@@ -348,8 +348,18 @@ What is drawn:
 
 - The background (the slide's, its layout's or its master's, colours worked out through the colour map), then the master's
   and layout's own shapes unless the slide hides them (`showMasterSp`), then the slide's shapes, back to front.
-- Shapes with their preset or custom geometry, fills (solid, gradient, pattern, picture), outlines, effects and theme
-  style references; groups; pictures with their cropping, stretching and tiling.
+- Shapes with their preset or custom geometry and theme style references; fills: solid, gradient (linear, scaled, and
+  circle, rectangle and shape paths from their focus), the 54 preset patterns as PowerPoint's bitmaps laid on the page,
+  pictures (stretched, cropped or tiled) and group fills spanning the group; colour changes such as luminance, tint, shade,
+  saturation, alpha, complement, inverse and grey.
+- Outlines with their width, caps, joins, preset and custom dashes, compound lines (double, thick-thin, thin-thick,
+  triple), arrowheads, and gradient or pattern fills.
+- Effects: outer shadows with their alignment, scale and skew, the 20 preset shadows, inner shadows, glow, reflection,
+  soft edges, blur and the theme's effect styles; top bevels lit by the light rig with their material. Extrusion and
+  camera turns are drawn flat, as the shape's front face.
+- Pictures with their outline, effects and bevel, their cropping, stretching and tiling, and their colour changes
+  (grayscale, black and white, duotone, colour change and replace, brightness and contrast, HSL, tint, transparency). A
+  picture with an artistic effect is drawn as PowerPoint stored it, with the effect applied.
 - Text with everything a placeholder inherits from its layout, master and the master's text styles: insets, anchoring,
   columns, vertical text, rotation, the stored autofit scale, alignment, indents, line and paragraph spacing, tab stops,
   right-to-left paragraphs, bullets (characters, automatic numbers, pictures), fonts by script, bold, italic, underline

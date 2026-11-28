@@ -48,6 +48,12 @@ public sealed partial class PdfCanvas
     private Matrix3x2 recordedMatrix;
     private int recordedDepth;
 
+    /// <summary>
+    /// Copies of the images drawn into the recorded layer: a caller may dispose an image once its draw call returns (Egami's
+    /// bevels do), and the recording only replays it when the layer ends.
+    /// </summary>
+    private readonly List<Raster> recordedImages = [];
+
     /// <summary>Adds a resource to what the content being written uses: the page's, or the form's when a layer, mask or picture is open.</summary>
     private PdfName AddResource(PdfName category, PdfObject value)
     {
@@ -181,6 +187,12 @@ public sealed partial class PdfCanvas
                 },
                 "a layer filter",
                 1);
+            foreach (Raster image in recordedImages)
+            {
+                image.Dispose();
+            }
+
+            recordedImages.Clear();
             return;
         }
 

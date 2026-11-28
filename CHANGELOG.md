@@ -55,6 +55,14 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   and right-to-left text; character, numbered and picture bullets; run fonts, sizes, styles, underlines, capitals,
   spacing, fills, outlines, highlights and hyperlink colours; and slide number and date fields. Lines are spaced and placed
   as PowerPoint places them. Tables, charts, SmartArt, embedded objects, media and embedded fonts are left out for now.
+- Drawing slides, fills and effects: the 54 preset patterns as PowerPoint's own bitmaps, laid on the page; gradient paths
+  (circle, rectangle and shape) from their focus, scaled linear gradients and tile rectangles; group fills spanning the
+  group; picture fills tiled with scale, offset, alignment and mirroring; outer shadows with their alignment, scale and
+  skew, the 20 preset shadows, inner shadows, glow, reflection, soft edges, blur and the theme's effect styles; top bevels
+  lit by the light rig, with their material; compound lines, dashes with round and square caps as PowerPoint shortens them,
+  and gradient and pattern outlines. Pictures (`p:pic`) take their outline, effects and bevel as shapes do, and their
+  colour changes: grayscale, black and white, duotone, colour change and replace, brightness and contrast, HSL, tint and
+  the alpha changes. A picture with an artistic effect is drawn as PowerPoint stored it, with the effect applied.
 
 ## Egap.Cli 2.4.0 (unreleased)
 
@@ -69,6 +77,11 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Documents 2.4.0 (unreleased)
 
+- DrawingML shapes in Word documents draw with Egap.Presentations' new fills and effects (the shared shape painter):
+  pattern fills are drawn as their bitmaps instead of their two inks blended, path gradients run from their focus, and
+  outer shadows, glows, soft edges, reflections, inner shadows, preset shadows, blur and top bevels are drawn. Colour
+  changes follow PowerPoint: `inv` inverts in linear light, `gray` takes Rec. 709's weights, `satMod` past 100 % reaches
+  the pure hue, and `hslClr`, `scrgbClr` and every preset and system colour name are read.
 - Space between paragraphs is laid out as Word lays it out: the larger of the first paragraph's space after and the next
   one's space before, where Egap used to add them up. Automatic spacing (`SpaceBeforeAuto`, `SpaceAfterAuto`, Word's
   beforeAutospacing and afterAutospacing), which was laid out as no space, is now Word's HTML spacing: 14 points, none
@@ -176,6 +189,8 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 - `FindText`, redaction and text replacement with `WholeWord` find whole Thai, Lao, Khmer and Myanmar words inside a run
   of letters with no spaces, at the word boundaries of Egami's dictionaries.
+- `PdfCanvas` keeps its own copy of an image drawn inside a layer it draws as an image (a blur, shadow or other filter), so
+  an image the caller disposes after the call, as Egami's bevels do, no longer fails when the layer ends.
 - Built on Egami 1.6.0-preview.1 and Egami.Barcodes 1.1.0-preview.1.
 - The package carries `AGENTS.md`, a guide for AI coding assistants with the package's own names, entry points,
   samples and common mistakes. The docs site publishes the same guides under `agents/`, and `llms.txt`, a list of every

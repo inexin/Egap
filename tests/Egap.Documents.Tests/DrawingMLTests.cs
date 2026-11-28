@@ -14,7 +14,7 @@ public sealed class DrawingMLTests
     [Fact]
     public void FindsTheFirstColourItKnows()
     {
-        XElement fill = new(A + "solidFill", new XElement(A + "hslClr"), new XElement(A + "schemeClr", new XAttribute("val", "accent2"), new XElement(A + "lumMod", new XAttribute("val", "75000"))));
+        XElement fill = new(A + "solidFill", new XElement(A + "unknownClr"), new XElement(A + "schemeClr", new XAttribute("val", "accent2"), new XElement(A + "lumMod", new XAttribute("val", "75000"))));
 
         DrawingColorElement found = DrawingColors.Find(fill)!.Value;
 
@@ -53,7 +53,7 @@ public sealed class DrawingMLTests
         Rgba8 blue = Rgba8.FromHex("4472C4");
 
         Assert.Equal(new Rgba8(0x44, 0x72, 0xC4, 128), DrawingColors.Apply(blue, "alpha", 0.5));
-        Assert.Equal(new Rgba8(0xBB, 0x8D, 0x3B, 255), DrawingColors.Apply(blue, "inv", 1));
+        Assert.Equal(new Rgba8(0xF8, 0xEB, 0xB3, 255), DrawingColors.Apply(blue, "inv", 1));
         Assert.Equal(blue, DrawingColors.Apply(blue, "unknown", 0.3));
         Rgba8 darker = DrawingColors.Apply(blue, "lumMod", 0.75);
         Assert.True(darker.R < blue.R && darker.G < blue.G && darker.B < blue.B);
