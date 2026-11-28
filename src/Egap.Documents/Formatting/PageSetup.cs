@@ -4,7 +4,7 @@ namespace Egap.Documents;
 /// <summary>A section's page setup: paper size, orientation, margins, columns, page numbering and where it starts. Every property is nullable: null means not set here.</summary>
 public sealed partial class PageSetup : FormatBase
 {
-    internal const int Count = 23;
+    internal const int Count = 26;
 
     internal const int PageWidthId = 0;
     internal const int PageHeightId = 1;
@@ -29,6 +29,9 @@ public sealed partial class PageSetup : FormatBase
     internal const int TextDirectionId = 20;
     internal const int BidiId = 21;
     internal const int BalanceColumnsId = 22;
+    internal const int DocumentGridId = 23;
+    internal const int GridLinePitchId = 24;
+    internal const int GridCharacterSpaceId = 25;
 
     internal override int PropertyCount => Count;
 
@@ -193,6 +196,27 @@ public sealed partial class PageSetup : FormatBase
         set => SetRaw(22, value);
     }
 
+    /// <summary>The section's document grid (Word's docGrid type): none, lines a GridLinePitch apart, or characters on the lines too.</summary>
+    public DocumentGridType? DocumentGrid
+    {
+        get => Get<DocumentGridType>(23);
+        set => SetEnum(23, value);
+    }
+
+    /// <summary>The distance between the document grid's lines in points (Word's docGrid linePitch).</summary>
+    public double? GridLinePitch
+    {
+        get => Get<double>(24);
+        set => SetLength(24, value);
+    }
+
+    /// <summary>The document grid's character pitch as Word stores it (docGrid charSpace): the change from the default font size's width, in 4096ths of a point; kept, not laid out.</summary>
+    public int? GridCharacterSpace
+    {
+        get => Get<int>(25);
+        set => SetRaw(25, value);
+    }
+
     internal override string PropertyName(int id)
     {
         return id switch
@@ -220,6 +244,9 @@ public sealed partial class PageSetup : FormatBase
             20 => nameof(TextDirection),
             21 => nameof(Bidi),
             22 => nameof(BalanceColumns),
+            23 => nameof(DocumentGrid),
+            24 => nameof(GridLinePitch),
+            25 => nameof(GridCharacterSpace),
             _ => throw new ArgumentOutOfRangeException(nameof(id)),
         };
     }

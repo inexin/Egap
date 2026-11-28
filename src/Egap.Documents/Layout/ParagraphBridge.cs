@@ -81,8 +81,14 @@ internal sealed class ParagraphContent
     /// <summary>The ruby of each of the text's ruby annotations, in their order, or null for none.</summary>
     public IReadOnlyList<Ruby>? Rubies { get; init; }
 
-    /// <summary>The lines last broken for this content, at the width they were broken for; layout keeps them here.</summary>
-    internal (double Width, object Lines)? Broken { get; set; }
+    /// <summary>The lines last broken for this content, at the width and grid step they were broken for; layout keeps them here.</summary>
+    internal (double Width, double Step, object Lines)? Broken { get; set; }
+
+    /// <summary>
+    /// The document grid's step the lines round up to (Word's <c>w:docGrid</c>), 0 for none: set by the layout from the
+    /// paragraph's section and place each time it takes the content.
+    /// </summary>
+    internal double GridStep { get; set; }
 
     /// <summary>The text's narrowest and widest widths, unwrapped and wrapped at every opportunity, once measured.</summary>
     internal (double Min, double Max)? IntrinsicWidths { get; set; }
@@ -684,6 +690,9 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
                 Lines = lines,
                 Style = decorationStyle,
                 Color = format.UnderlineColor.Kind == DocumentColorKind.Auto ? null : format.UnderlineColor.Resolve(theme, format.TextColor),
+
+                // Word ends an underline at a line's last character, before its trailing spaces, unless ulTrailSpace is on.
+                SkipTrailingSpaces = lines.HasFlag(TextDecorationLines.Underline) && SkipsTrailingSpaces,
             },
             LetterSpacing = format.Spacing == 0 ? null : (float)format.Spacing,
             WordSpacing = format.WordSpacing == 0 ? null : (float)format.WordSpacing,
@@ -943,6 +952,9 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
             MinAfter = format.HyphenationMinAfter is int after ? Math.Min(after, 255) : options.MinAfter,
         };
     }
+
+    /// <summary>Whether underlines leave out a line's trailing spaces: Word's way, unless its ulTrailSpace is on.</summary>
+    private bool SkipsTrailingSpaces => document.Settings.WordCompatibility is { DecoratesLikeWord: true, UnderlineTrailingSpaces: false };
 
     private EgamiParagraphStyle ParagraphStyleOf(ResolvedParagraphFormat format, TextStyle? defaultStyle, bool labelled = false)
     {

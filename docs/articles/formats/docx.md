@@ -102,6 +102,31 @@ Egap does not enforce the restriction: code can change any part of a protected d
 and keeps it through conversion between DOCX and RTF, so that Word enforces it when the file is opened. The hash is read
 from Word's attributes and from ECMA-376's newer ones (`algorithmName`, `hashValue`), and written back as it came.
 
+## Document grid
+
+East Asian templates often set a document grid on their sections (Word's `w:docGrid`): `PageSetup.DocumentGrid` says
+which kind (`None`, `Lines`, `LinesAndCharacters` or `SnapToCharacters`), `GridLinePitch` the distance between its lines
+in points and `GridCharacterSpace` the character pitch as Word stores it. DOCX reads and writes all three, DOC reads
+them, and RTF reads and writes the kind and the pitch (`\sectlinegrid`).
+
+On a grid with lines, each line of a paragraph that snaps to the grid (`ParagraphFormat.SnapToGrid`, on unless the
+paragraph turns it off) takes a whole number of steps, with the extra space half above and half below the text, as Word
+centres text in its rows. The step is the pitch times the line spacing for multiple spacing, so single spacing takes one
+pitch and 1.5 lines one and a half, and the pitch for at-least spacing; exact spacing does not snap. Lines in table cells
+snap only under `WordCompatibility.AdjustLineHeightInTable` (Word's `adjustLineHeightInTable`); lines in headers, footers,
+notes and text boxes keep their own height. Characters are not set on the grid: `GridCharacterSpace` is kept, not laid
+out.
+
+```csharp
+using Egap.Documents;
+
+Document document = new();
+Section section = document.AddSection();
+section.PageSetup.DocumentGrid = DocumentGridType.Lines;
+section.PageSetup.GridLinePitch = 18;          // every single-spaced line is 18 points high
+section.Body.AddParagraph("On the grid");
+```
+
 ## Word compatibility
 
 Word lays a file out by the rules of the Word version that made it: `DocumentSettings.CompatibilityMode` says which (15
@@ -126,6 +151,8 @@ default for the compatibility mode, so changing the mode changes every flag nobo
 | `DoNotUseHtmlParagraphAutoSpacing` | Space after and space before add up, and automatic spacing is a fixed 5 points before and 10 after. |
 | `DoNotVerticallyAlignInTextBox` | Text boxes lay their text out from the top, whatever their `Shape.TextVerticalAlignment` says. |
 | `UnderlineTabInNumberedList` | The tab after an underlined list label is underlined too; without it only the label's text is. |
+| `AdjustLineHeightInTable` | Lines in table cells snap to the section's document grid as the body's lines do. |
+| `UnderlineTrailingSpaces` | An underline runs on over the spaces at the end of a line; without it the underline ends at the line's last character. |
 
 Justified lines before breaks follow Word: without `DoNotExpandShiftReturn`, which new documents lack, the line before a
 manual line break or a display equation stretches like any wrapped line. Page and column breaks do not follow the flag:
@@ -144,6 +171,11 @@ ignored. With the flag, spacing adds up and automatic spacing is 5 points before
 default; RTF stores the flag the other way round (`\htmautsp`), so an RTF file without `\htmautsp` adds spacing up.
 Documents read from ODT, HTML, EPUB and Markdown add spacing up, as their applications do.
 
+Underlines leave out the spaces at the end of a line, as Word does without `UnderlineTrailingSpaces` (its `ulTrailSpace`):
+the underline stops at the line's last character. A tab or a no-break space at the end stays underlined, and so do
+strikethrough-only runs. Documents read from ODT, HTML, EPUB and Markdown underline trailing spaces, as their applications
+do.
+
 A new document has Word 2013's options, and saving it writes them. A file's options go back as they were read; a flag
 you set is written, and the options Egap does not act on stay in the file and are listed in `OtherSettings`.
 
@@ -153,7 +185,7 @@ using Egap.Documents;
 Document old = Document.LoadDocx("word-2007.docx");
 WordCompatibility compat = old.Settings.WordCompatibility;
 bool legacyTables = !compat.OverrideTableStyleFontSizeAndJustification;
-string? ulTrailSpace = compat.OtherSettings.GetValueOrDefault("ulTrailSpace");   // "1" when the file has it
+string? useFELayout = compat.OtherSettings.GetValueOrDefault("useFELayout");   // "1" when the file has it
 
 compat.EnableOpenTypeFeatures = true;          // shape with the runs' ligatures and number forms
 old.Settings.CompatibilityMode = 15;           // the flags nobody set follow Word 2013's rules

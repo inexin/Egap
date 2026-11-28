@@ -542,6 +542,7 @@ internal sealed partial class Paginator
     private ParagraphContent ContentOf(Paragraph paragraph, Func<Field, string?>? pageField = null)
     {
         ParagraphContent content = BuildContent(paragraph, pageField);
+        content.GridStep = GridStepOf(paragraph, content.Format);
         if (content.Format.Frame is not null && paragraph.Parent is not Body)
         {
             NoteInlineFloat(paragraph);
@@ -612,13 +613,13 @@ internal sealed partial class Paginator
     /// </summary>
     private static List<PlacedLine> Lines(ParagraphContent content, double width)
     {
-        if (content.Broken is { } broken && broken.Width == width)
+        if (content.Broken is { } broken && broken.Width == width && broken.Step == content.GridStep)
         {
             return (List<PlacedLine>)broken.Lines;
         }
 
         List<PlacedLine> lines = BreakLines(content, width);
-        content.Broken = (width, lines);
+        content.Broken = (width, content.GridStep, lines);
         return lines;
     }
 
@@ -635,7 +636,7 @@ internal sealed partial class Paginator
             double width1 = Math.Max(1, width - left - right);
             foreach (TextLine clamped in content.Text.Layout((float)width1).Lines)
             {
-                (double h, double a) = LineHeight(clamped, format);
+                (double h, double a) = LineHeight(clamped, format, content.GridStep);
                 lines.Add(new PlacedLine(clamped, left, h, a, width1));
             }
 
@@ -659,7 +660,7 @@ internal sealed partial class Paginator
                 break;
             }
 
-            (double height, double ascent) = LineHeight(line, format);
+            (double height, double ascent) = LineHeight(line, format, content.GridStep);
             lines.Add(new PlacedLine(line, indent, height, ascent, available));
         }
 
@@ -704,7 +705,64 @@ internal sealed partial class Paginator
         return (beside ? Math.Max(ascent, line.Ascent) : ascent, beside ? Math.Max(descent, line.Height - line.Ascent) : descent);
     }
 
-    private static (double Height, double Ascent) LineHeight(TextLine line, ResolvedParagraphFormat format)
+    /// <summary>
+    /// A line's height and baseline under the paragraph's spacing rule and, for a line on a document grid (a
+    /// <paramref name="step"/> above 0), rounded up to a whole number of steps with the extra split half above and half below
+    /// the line, as Word centres text in its rows (Egami's <c>ParagraphStyle.LineHeightStep</c> does the same).
+    /// </summary>
+    private static (double Height, double Ascent) LineHeight(TextLine line, ResolvedParagraphFormat format, double step)
+    {
+        (double height, double ascent) = SpacedLineHeight(line, format);
+        if (step > 0)
+        {
+            double stepped = Math.Max(1, Math.Ceiling((height / step) - 1e-6)) * step;
+            ascent += (stepped - height) / 2;
+            height = stepped;
+        }
+
+        return (height, ascent);
+    }
+
+    /// <summary>
+    /// The document grid step for <paramref name="paragraph"/>'s lines, 0 for none. Word snaps the lines of a paragraph that
+    /// snaps to the grid (its default) in a section whose grid has lines: a line with auto spacing takes its multiple of the
+    /// line pitch, at least spacing whole pitches and exact spacing is not snapped. Lines in table cells snap only under
+    /// Word's adjustLineHeightInTable; headers, footers, notes and text boxes are not snapped (not measured).
+    /// </summary>
+    private static double GridStepOf(Paragraph paragraph, ResolvedParagraphFormat format)
+    {
+        if (!format.SnapToGrid || format.LineSpacingRule == LineSpacingRule.Exactly)
+        {
+            return 0;
+        }
+
+        bool inCell = false;
+        Node? node = paragraph.Parent;
+        while (node is not null and not Body)
+        {
+            if (node is Cell)
+            {
+                inCell = true;
+            }
+            else if (node is not (Row or Table or ContentControl))
+            {
+                return 0;
+            }
+
+            node = node.Parent;
+        }
+
+        if ((node as Body)?.Section?.PageSetup is not { DocumentGrid: DocumentGridType.Lines or DocumentGridType.LinesAndCharacters or DocumentGridType.SnapToCharacters, GridLinePitch: double pitch } setup
+            || pitch <= 0 || (inCell && !paragraph.Document.Settings.WordCompatibility.AdjustLineHeightInTable))
+        {
+            return 0;
+        }
+
+        return format.LineSpacingRule is LineSpacingRule.AtLeast or LineSpacingRule.AtLeastCentered ? pitch
+            : pitch * (format.LineSpacing <= 0 ? 1 : format.LineSpacing);
+    }
+
+    private static (double Height, double Ascent) SpacedLineHeight(TextLine line, ResolvedParagraphFormat format)
     {
         (double ascent, double descent) = WordMetrics(line);
         double natural = ascent + descent;

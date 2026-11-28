@@ -220,6 +220,15 @@ internal enum WordSectionProperty : byte
 
     /// <summary>Columns of equal width; operand 0 or 1.</summary>
     EqualColumnWidths,
+
+    /// <summary>A <see cref="DocumentGridType"/>.</summary>
+    DocumentGrid,
+
+    /// <summary>The document grid's line pitch in twips, above 0.</summary>
+    GridLinePitch,
+
+    /// <summary>The document grid's character space as Word stores it.</summary>
+    GridCharacterSpace,
 }
 
 /// <summary>A table, row or cell property (<see cref="WordProperties.Set(WordRowDefinition, WordTableProperty, int)"/>).</summary>

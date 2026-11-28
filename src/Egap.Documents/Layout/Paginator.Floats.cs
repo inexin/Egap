@@ -262,7 +262,7 @@ internal sealed partial class Paginator
                 break;
             }
 
-            (double height, double ascent) = LineHeight(line, format);
+            (double height, double ascent) = LineHeight(line, format, content.GridStep);
             guess = height;
             if (top + height > ColumnBottom + 0.01 && (part.Count > 0 || !AtColumnTop))
             {

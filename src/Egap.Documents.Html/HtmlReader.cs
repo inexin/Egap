@@ -69,6 +69,7 @@ internal sealed partial class HtmlReader
             document = new Document();
             document.Settings.WordCompatibility.JustifiesLikeWord = false;
             document.Settings.WordCompatibility.SpacesLikeWord = false;
+            document.Settings.WordCompatibility.DecoratesLikeWord = false;
             // Browsers only stretch justified lines.
             document.Settings.WordCompatibility.ShrinkJustifiedSpaces = false;
         }
