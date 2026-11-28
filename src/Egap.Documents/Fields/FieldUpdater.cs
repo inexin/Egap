@@ -9,34 +9,56 @@ namespace Egap.Documents;
 /// or a formula reads their new results. Page fields (PAGE, NUMPAGES, SECTIONPAGES, PAGEREF) are left to
 /// the layout engine; locked fields and fields Egap does not know keep their stored result.
 /// </summary>
-internal sealed class FieldUpdater
+internal sealed partial class FieldUpdater
 {
     private static readonly System.Buffers.SearchValues<char> FormulaOperators = System.Buffers.SearchValues.Create("+-*/^%()");
     private readonly Document document;
     private readonly DateTimeOffset now;
+    private readonly FieldUpdateOptions options;
+    private readonly FieldInclude? including;
     private readonly Dictionary<FieldStart, int> sequenceValues = [];
     private Dictionary<string, Bookmark>? bookmarks;
 
-    private FieldUpdater(Document document, DateTimeOffset now)
+    private FieldUpdater(Document document, DateTimeOffset now, FieldUpdateOptions? options = null, FieldInclude? including = null)
     {
         this.document = document;
         this.now = now;
+        this.options = options ?? Defaults;
+        this.including = including;
     }
+
+    private static FieldUpdateOptions Defaults { get; } = new();
 
     public static int Update(Document document, DateTimeOffset now)
     {
         return new FieldUpdater(document, now).Run();
     }
 
+    public static int Update(Document document, FieldUpdateOptions options)
+    {
+        return new FieldUpdater(document, options.Now ?? DateTimeOffset.Now, options).Run();
+    }
+
     /// <summary>Recomputes one field, as <see cref="Update(Document, DateTimeOffset)"/> would.</summary>
     public static bool UpdateOne(Field field, DateTimeOffset now)
+    {
+        return UpdateOne(field, now, null);
+    }
+
+    /// <summary>Recomputes one field with <paramref name="options"/>.</summary>
+    public static bool UpdateOne(Field field, FieldUpdateOptions options)
+    {
+        return UpdateOne(field, options.Now ?? DateTimeOffset.Now, options);
+    }
+
+    private static bool UpdateOne(Field field, DateTimeOffset now, FieldUpdateOptions? options)
     {
         if (field.Start.IsLocked || field.Start.Parent is null)
         {
             return false;
         }
 
-        FieldUpdater updater = new(field.Start.Document, now);
+        FieldUpdater updater = new(field.Start.Document, now, options);
         if (field.Kind == FieldKind.Seq)
         {
             updater.NumberSequences([.. field.Start.Document.GetFields()]);
@@ -55,6 +77,12 @@ internal sealed class FieldUpdater
     {
         List<Field> fields = [.. document.GetFields()];
         NumberSequences(fields);
+        return Run(fields);
+    }
+
+    /// <summary>Updates <paramref name="fields"/> of the document, nested ones first.</summary>
+    private int Run(List<Field> fields)
+    {
         int updated = 0;
 
         // In the order the fields end: document order, with nested fields before the field holding them, as Word updates.
@@ -99,6 +127,8 @@ internal sealed class FieldUpdater
         {
             case FieldKind.Toc:
                 return TableOfContents.Build(field, code);
+            case FieldKind.Include when code.Instruction == "INCLUDETEXT":
+                return IncludeText(field, code);
             case FieldKind.Page or FieldKind.NumPages or FieldKind.SectionPages or FieldKind.PageRef:
                 return false;
         }

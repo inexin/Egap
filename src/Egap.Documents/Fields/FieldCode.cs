@@ -29,6 +29,7 @@ internal sealed class FieldCode
         List<string> arguments = [];
         List<(string, string?)> switches = [];
         bool barcode = instruction is "DISPLAYBARCODE" or "MERGEBARCODE";
+        bool include = instruction is "INCLUDETEXT";
         for (int i = 1; i < tokens.Count; i++)
         {
             string token = tokens[i];
@@ -36,7 +37,7 @@ internal sealed class FieldCode
             {
                 string name = token[..2].ToUpperInvariant();
                 string? value = token.Length > 2 ? token[2..] : null;
-                if (value is null && (barcode ? BarcodeTakesValue(name) : TakesValue(name)) && i + 1 < tokens.Count && !tokens[i + 1].StartsWith('\\'))
+                if (value is null && (barcode ? BarcodeTakesValue(name) : include ? IncludeTakesValue(name) : TakesValue(name)) && i + 1 < tokens.Count && !tokens[i + 1].StartsWith('\\'))
                 {
                     value = tokens[++i];
                 }
@@ -53,6 +54,9 @@ internal sealed class FieldCode
     }
 
     private static bool TakesValue(string name) => name is "\\@" or "\\#" or "\\*" or "\\R" or "\\S" or "\\O" or "\\T" or "\\L" or "\\B" or "\\F" or "\\C";
+
+    /// <summary>INCLUDETEXT's switches that take a value: <c>\c</c> (converter), <c>\n</c> (namespaces), <c>\t</c> (XSL transform) and <c>\x</c> (XPath).</summary>
+    private static bool IncludeTakesValue(string name) => name is "\\C" or "\\N" or "\\T" or "\\X" or "\\*";
 
     /// <summary>DISPLAYBARCODE's and MERGEBARCODE's switches that take a value; <c>\t</c>, <c>\x</c> and <c>\d</c> take none.</summary>
     private static bool BarcodeTakesValue(string name) => name is "\\H" or "\\S" or "\\Q" or "\\P" or "\\C" or "\\R" or "\\F" or "\\B" or "\\*";

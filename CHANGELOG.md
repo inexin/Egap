@@ -124,6 +124,13 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   digit, `x` drops digits, `-` and `+` show the sign, text in apostrophes, and positive, negative and zero sections.
   Before, the picture went to .NET's number formatting, which dropped missing digits and read sections and quotes its own
   way.
+- INCLUDETEXT fields include another document's text, or a bookmark's, when `UpdateFields(FieldUpdateOptions)` or
+  `Field.Update(FieldUpdateOptions)` is given an `IncludeResolver`; without one no file is read and the fields keep their
+  results. `FieldIncludes.FromFolder` makes a resolver that loads documents from under one folder only, refusing `..`,
+  rooted paths, links and junctions, UNC paths, addresses and other file kinds. Included paragraphs and tables are
+  spliced in as Word does, styles matched by name (missing ones copied) and lists kept; fields in them are updated in
+  the including document unless `\!` keeps their results; nesting stops at eight levels and at loops.
+  `FieldUpdateOptions.Now` sets the time DATE and TIME show.
 - IF fields compare numbers from nested fields (`IF { = SUM(ABOVE) } > 100 "Yes" "No"`), formulas and bookmarks as
   numbers, digit grouping included. A nested field's code no longer leaks into the IF's operands.
 - Ruby: a `Ruby` inline holds its base's inlines and the annotation's `Text`, `TextFormat`, `Position`, `Alignment`,
