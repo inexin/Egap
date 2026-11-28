@@ -1647,6 +1647,20 @@
     },
     {
       "type": "ManagedReference",
+      "source_relative_path": "api/Egap.Documents.DocumentVariableCollection.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Egap.Documents.DocumentVariableCollection.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "Egap.Documents.DocumentVariableCollection",
+      "Summary": "<p sourcefile=\"api/Egap.Documents.DocumentVariableCollection.yml\" sourcestartlinenumber=\"1\">A document's variables (Word's document variables): text values by name, which DOCVARIABLE fields show. Names compare\nwithout regard to case, as in Word, and keep the order they were added in.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
       "source_relative_path": "api/Egap.Documents.DocumentVisitor.yml",
       "output": {
         ".html": {

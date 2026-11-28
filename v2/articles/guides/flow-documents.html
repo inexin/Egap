@@ -282,7 +282,7 @@ label.Save(&quot;label.docx&quot;);
 </code></pre>
 <h2 id="fields">Fields</h2>
 <p><code>Document.UpdateFields</code> recomputes every field Egap understands, and <code>Field.Update</code> one of them: DATE, TIME and the other
-dates, document properties (AUTHOR, TITLE, DOCPROPERTY and the rest), FILENAME, REF, NOTEREF, SEQ, STYLEREF, HYPERLINK,
+dates, document properties (AUTHOR, TITLE, DOCPROPERTY and the rest), DOCVARIABLE, FILENAME, REF, NOTEREF, SEQ, STYLEREF, HYPERLINK,
 IF, formulas and TOC. Fields are updated in the order Word updates them, nested fields before the field that holds them, so
 an IF or a formula reads their new results. Page fields (PAGE, NUMPAGES, SECTIONPAGES, PAGEREF) are filled in by layout;
 locked fields and fields Egap does not know keep the result they have. A field's <code>\*</code> format (<code>Upper</code>, <code>ROMAN</code>, <code>CardText</code>
@@ -323,6 +323,22 @@ Console.WriteLine(total.Start.GetField()!.Result); // $1,204.50
 <p>An IF field compares numbers as numbers: a formula, a nested field's result or a bookmark holding one, as in
 <code>IF { = SUM(ABOVE) } &gt; 100 &quot;Yes&quot; &quot;No&quot;</code>. Other operands compare as text, <code>=</code> and <code>&lt;&gt;</code> with Word's <code>*</code> and <code>?</code> wildcards. A
 mail merge works out its IF fields the same way.</p>
+<h3 id="document-variables">Document variables</h3>
+<p><code>Document.Variables</code> holds a document's variables (Word's document variables): text values by name, which a DOCVARIABLE
+field (<code>FieldKind.DocVariable</code>) shows. Names compare without regard to case, as in Word. A field naming a variable the
+document does not have shows Word's text, <code>Error! No document variable supplied.</code> (one that names none,
+<code>Error! Document Variable not defined.</code>), whatever its switches. DOCX (<code>w:docVars</code>), RTF (<code>\docvar</code>) and DOC read the
+variables and DOCX and RTF write them; OpenDocument has no document variables, so saving as ODT leaves them out with a
+warning. <code>Clone</code> and mail merge copy them, and a comparison's document has the variables of the one it was built on.</p>
+<pre><code class="lang-csharp">using Egap.Documents;
+
+Document letter = new();
+letter.Variables[&quot;Customer&quot;] = &quot;Acme AS&quot;;
+Paragraph greeting = letter.AddSection().Body.AddParagraph(&quot;Dear &quot;);
+Field customer = greeting.AddField(&quot;DOCVARIABLE Customer&quot;);
+letter.UpdateFields();
+// The field's result, customer.Start.GetField()!.Result, is now &quot;Acme AS&quot;.
+</code></pre>
 <h2 id="mail-merge">Mail merge</h2>
 <p><code>FillMergeFields</code> fills a template's MERGEFIELD fields from one record. Each field becomes plain text in its own
 formatting, written with its number (<code>\#</code>), date (<code>\@</code>) and text (<code>\*</code>) formats and the text it puts before and after a

@@ -8518,6 +8518,19 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.Document.UpdateFields
   nameWithType: Document.UpdateFields
+- uid: Egap.Documents.Document.Variables
+  name: Variables
+  href: api/Egap.Documents.Document.html#Egap_Documents_Document_Variables
+  commentId: P:Egap.Documents.Document.Variables
+  fullName: Egap.Documents.Document.Variables
+  nameWithType: Document.Variables
+- uid: Egap.Documents.Document.Variables*
+  name: Variables
+  href: api/Egap.Documents.Document.html#Egap_Documents_Document_Variables_
+  commentId: Overload:Egap.Documents.Document.Variables
+  isSpec: "True"
+  fullName: Egap.Documents.Document.Variables
+  nameWithType: Document.Variables
 - uid: Egap.Documents.Document.Version
   name: Version
   href: api/Egap.Documents.Document.html#Egap_Documents_Document_Version
@@ -10241,6 +10254,160 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.DocumentSettings.WordCompatibility
   nameWithType: DocumentSettings.WordCompatibility
+- uid: Egap.Documents.DocumentVariableCollection
+  name: DocumentVariableCollection
+  href: api/Egap.Documents.DocumentVariableCollection.html
+  commentId: T:Egap.Documents.DocumentVariableCollection
+  fullName: Egap.Documents.DocumentVariableCollection
+  nameWithType: DocumentVariableCollection
+- uid: Egap.Documents.DocumentVariableCollection.Clear
+  name: Clear()
+  href: api/Egap.Documents.DocumentVariableCollection.html#Egap_Documents_DocumentVariableCollection_Clear
+  commentId: M:Egap.Documents.DocumentVariableCollection.Clear
+  fullName: Egap.Documents.DocumentVariableCollection.Clear()
+  nameWithType: DocumentVariableCollection.Clear()
+- uid: Egap.Documents.DocumentVariableCollection.Clear*
+  name: Clear
+  href: api/Egap.Documents.DocumentVariableCollection.html#Egap_Documents_DocumentVariableCollection_Clear_
+  commentId: Overload:Egap.Documents.DocumentVariableCollection.Clear
+  isSpec: "True"
+  fullName: Egap.Documents.DocumentVariableCollection.Clear
+  nameWithType: DocumentVariableCollection.Clear
+- uid: Egap.Documents.DocumentVariableCollection.ContainsKey(System.String)
+  name: ContainsKey(string)
+  href: api/Egap.Documents.DocumentVariableCollection.html#Egap_Documents_DocumentVariableCollection_ContainsKey_System_String_
+  commentId: M:Egap.Documents.DocumentVariableCollection.ContainsKey(System.String)
+  name.vb: ContainsKey(String)
+  fullName: Egap.Documents.DocumentVariableCollection.ContainsKey(string)
+  fullName.vb: Egap.Documents.DocumentVariableCollection.ContainsKey(String)
+  nameWithType: DocumentVariableCollection.ContainsKey(string)
+  nameWithType.vb: DocumentVariableCollection.ContainsKey(String)
+- uid: Egap.Documents.DocumentVariableCollection.ContainsKey*
+  name: ContainsKey
+  href: api/Egap.Documents.DocumentVariableCollection.html#Egap_Documents_DocumentVariableCollection_ContainsKey_
+  commentId: Overload:Egap.Documents.DocumentVariableCollection.ContainsKey
+  isSpec: "True"
+  fullName: Egap.Documents.DocumentVariableCollection.ContainsKey
+  nameWithType: DocumentVariableCollection.ContainsKey
+- uid: Egap.Documents.DocumentVariableCollection.Count
+  name: Count
+  href: api/Egap.Documents.DocumentVariableCollection.html#Egap_Documents_DocumentVariableCollection_Count
+  commentId: P:Egap.Documents.DocumentVariableCollection.Count
+  fullName: Egap.Documents.DocumentVariableCollection.Count
+  nameWithType: DocumentVariableCollection.Count
+- uid: Egap.Documents.DocumentVariableCollection.Count*
+  name: Count
+  href: api/Egap.Documents.DocumentVariableCollection.html#Egap_Documents_DocumentVariableCollection_Count_
+  commentId: Overload:Egap.Documents.DocumentVariableCollection.Count
+  isSpec: "True"
+  fullName: Egap.Documents.DocumentVariableCollection.Count
+  nameWithType: DocumentVariableCollection.Count
+- uid: Egap.Documents.DocumentVariableCollection.GetEnumerator
+  name: GetEnumerator()
+  href: api/Egap.Documents.DocumentVariableCollection.html#Egap_Documents_DocumentVariableCollection_GetEnumerator
+  commentId: M:Egap.Documents.DocumentVariableCollection.GetEnumerator
+  fullName: Egap.Documents.DocumentVariableCollection.GetEnumerator()
+  nameWithType: DocumentVariableCollection.GetEnumerator()
+- uid: Egap.Documents.DocumentVariableCollection.GetEnumerator*
+  name: GetEnumerator
+  href: api/Egap.Documents.DocumentVariableCollection.html#Egap_Documents_DocumentVariableCollection_GetEnumerator_
+  commentId: Overload:Egap.Documents.DocumentVariableCollection.GetEnumerator
+  isSpec: "True"
+  fullName: Egap.Documents.DocumentVariableCollection.GetEnumerator
+  nameWithType: DocumentVariableCollection.GetEnumerator
+- uid: Egap.Documents.DocumentVariableCollection.Item(System.String)
+  name: this[string]
+  href: api/Egap.Documents.DocumentVariableCollection.html#Egap_Documents_DocumentVariableCollection_Item_System_String_
+  commentId: P:Egap.Documents.DocumentVariableCollection.Item(System.String)
+  name.vb: this[](String)
+  fullName: Egap.Documents.DocumentVariableCollection.this[string]
+  fullName.vb: Egap.Documents.DocumentVariableCollection.this[](String)
+  nameWithType: DocumentVariableCollection.this[string]
+  nameWithType.vb: DocumentVariableCollection.this[](String)
+- uid: Egap.Documents.DocumentVariableCollection.Item*
+  name: this
+  href: api/Egap.Documents.DocumentVariableCollection.html#Egap_Documents_DocumentVariableCollection_Item_
+  commentId: Overload:Egap.Documents.DocumentVariableCollection.Item
+  isSpec: "True"
+  name.vb: this[]
+  fullName: Egap.Documents.DocumentVariableCollection.this
+  fullName.vb: Egap.Documents.DocumentVariableCollection.this[]
+  nameWithType: DocumentVariableCollection.this
+  nameWithType.vb: DocumentVariableCollection.this[]
+- uid: Egap.Documents.DocumentVariableCollection.Keys
+  name: Keys
+  href: api/Egap.Documents.DocumentVariableCollection.html#Egap_Documents_DocumentVariableCollection_Keys
+  commentId: P:Egap.Documents.DocumentVariableCollection.Keys
+  fullName: Egap.Documents.DocumentVariableCollection.Keys
+  nameWithType: DocumentVariableCollection.Keys
+- uid: Egap.Documents.DocumentVariableCollection.Keys*
+  name: Keys
+  href: api/Egap.Documents.DocumentVariableCollection.html#Egap_Documents_DocumentVariableCollection_Keys_
+  commentId: Overload:Egap.Documents.DocumentVariableCollection.Keys
+  isSpec: "True"
+  fullName: Egap.Documents.DocumentVariableCollection.Keys
+  nameWithType: DocumentVariableCollection.Keys
+- uid: Egap.Documents.DocumentVariableCollection.Remove(System.String)
+  name: Remove(string)
+  href: api/Egap.Documents.DocumentVariableCollection.html#Egap_Documents_DocumentVariableCollection_Remove_System_String_
+  commentId: M:Egap.Documents.DocumentVariableCollection.Remove(System.String)
+  name.vb: Remove(String)
+  fullName: Egap.Documents.DocumentVariableCollection.Remove(string)
+  fullName.vb: Egap.Documents.DocumentVariableCollection.Remove(String)
+  nameWithType: DocumentVariableCollection.Remove(string)
+  nameWithType.vb: DocumentVariableCollection.Remove(String)
+- uid: Egap.Documents.DocumentVariableCollection.Remove*
+  name: Remove
+  href: api/Egap.Documents.DocumentVariableCollection.html#Egap_Documents_DocumentVariableCollection_Remove_
+  commentId: Overload:Egap.Documents.DocumentVariableCollection.Remove
+  isSpec: "True"
+  fullName: Egap.Documents.DocumentVariableCollection.Remove
+  nameWithType: DocumentVariableCollection.Remove
+- uid: Egap.Documents.DocumentVariableCollection.Set(System.String,System.String)
+  name: Set(string, string)
+  href: api/Egap.Documents.DocumentVariableCollection.html#Egap_Documents_DocumentVariableCollection_Set_System_String_System_String_
+  commentId: M:Egap.Documents.DocumentVariableCollection.Set(System.String,System.String)
+  name.vb: Set(String, String)
+  fullName: Egap.Documents.DocumentVariableCollection.Set(string, string)
+  fullName.vb: Egap.Documents.DocumentVariableCollection.Set(String, String)
+  nameWithType: DocumentVariableCollection.Set(string, string)
+  nameWithType.vb: DocumentVariableCollection.Set(String, String)
+- uid: Egap.Documents.DocumentVariableCollection.Set*
+  name: Set
+  href: api/Egap.Documents.DocumentVariableCollection.html#Egap_Documents_DocumentVariableCollection_Set_
+  commentId: Overload:Egap.Documents.DocumentVariableCollection.Set
+  isSpec: "True"
+  fullName: Egap.Documents.DocumentVariableCollection.Set
+  nameWithType: DocumentVariableCollection.Set
+- uid: Egap.Documents.DocumentVariableCollection.TryGetValue(System.String,System.String@)
+  name: TryGetValue(string, out string)
+  href: api/Egap.Documents.DocumentVariableCollection.html#Egap_Documents_DocumentVariableCollection_TryGetValue_System_String_System_String__
+  commentId: M:Egap.Documents.DocumentVariableCollection.TryGetValue(System.String,System.String@)
+  name.vb: TryGetValue(String, String)
+  fullName: Egap.Documents.DocumentVariableCollection.TryGetValue(string, out string)
+  fullName.vb: Egap.Documents.DocumentVariableCollection.TryGetValue(String, String)
+  nameWithType: DocumentVariableCollection.TryGetValue(string, out string)
+  nameWithType.vb: DocumentVariableCollection.TryGetValue(String, String)
+- uid: Egap.Documents.DocumentVariableCollection.TryGetValue*
+  name: TryGetValue
+  href: api/Egap.Documents.DocumentVariableCollection.html#Egap_Documents_DocumentVariableCollection_TryGetValue_
+  commentId: Overload:Egap.Documents.DocumentVariableCollection.TryGetValue
+  isSpec: "True"
+  fullName: Egap.Documents.DocumentVariableCollection.TryGetValue
+  nameWithType: DocumentVariableCollection.TryGetValue
+- uid: Egap.Documents.DocumentVariableCollection.Values
+  name: Values
+  href: api/Egap.Documents.DocumentVariableCollection.html#Egap_Documents_DocumentVariableCollection_Values
+  commentId: P:Egap.Documents.DocumentVariableCollection.Values
+  fullName: Egap.Documents.DocumentVariableCollection.Values
+  nameWithType: DocumentVariableCollection.Values
+- uid: Egap.Documents.DocumentVariableCollection.Values*
+  name: Values
+  href: api/Egap.Documents.DocumentVariableCollection.html#Egap_Documents_DocumentVariableCollection_Values_
+  commentId: Overload:Egap.Documents.DocumentVariableCollection.Values
+  isSpec: "True"
+  fullName: Egap.Documents.DocumentVariableCollection.Values
+  nameWithType: DocumentVariableCollection.Values
 - uid: Egap.Documents.DocumentVisitor
   name: DocumentVisitor
   href: api/Egap.Documents.DocumentVisitor.html
@@ -12007,6 +12174,12 @@ references:
   commentId: F:Egap.Documents.FieldKind.DocProperty
   fullName: Egap.Documents.FieldKind.DocProperty
   nameWithType: FieldKind.DocProperty
+- uid: Egap.Documents.FieldKind.DocVariable
+  name: DocVariable
+  href: api/Egap.Documents.FieldKind.html#Egap_Documents_FieldKind_DocVariable
+  commentId: F:Egap.Documents.FieldKind.DocVariable
+  fullName: Egap.Documents.FieldKind.DocVariable
+  nameWithType: FieldKind.DocVariable
 - uid: Egap.Documents.FieldKind.Equation
   name: Equation
   href: api/Egap.Documents.FieldKind.html#Egap_Documents_FieldKind_Equation
