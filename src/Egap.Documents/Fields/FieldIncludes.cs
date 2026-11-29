@@ -48,6 +48,7 @@ public static class FieldIncludes
     /// address (<c>https:</c>, <c>file:</c>), or whose extension is not a word-processing or text document's (.docx, .doc,
     /// .rtf, .odt, .html, .md, .txt and their template kinds) gets null, as does a file that is missing or cannot be read.
     /// </summary>
+    /// <remarks>A backslash in the path separates folders on every system, as in Word's field codes.</remarks>
     /// <param name="folder">The folder included files must be in; its subfolders count.</param>
     public static Func<FieldInclude, Document?> FromFolder(string folder)
     {
@@ -81,6 +82,13 @@ public static class FieldIncludes
         {
             // Addresses, UNC paths, other streams of a file ("a.docx:x") and characters no path holds.
             return null;
+        }
+
+        // Word writes field code paths with backslashes; where a backslash is a file name character it is made a
+        // separator first, so a path such as "..\x.docx" is checked as the escape it is on every system.
+        if (System.IO.Path.DirectorySeparatorChar != '\\')
+        {
+            path = path.Replace('\\', System.IO.Path.DirectorySeparatorChar);
         }
 
         string full;
