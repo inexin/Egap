@@ -87,6 +87,12 @@ internal static class TextRuns
         }
 
         float size = (float)((Number(sources, "sz") ?? (DefaultSize * 100)) / 100) * fontScale;
+        if (fontScale != 1)
+        {
+            // PowerPoint draws shrunk text at whole points: the autofit scale times the size, rounded.
+            size = MathF.Max(1, MathF.Round(size, MidpointRounding.AwayFromZero));
+        }
+
         Rgba8 color = Black;
         XElement? fill = null;
         foreach (XElement? source in sources)

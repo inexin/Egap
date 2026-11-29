@@ -118,6 +118,7 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   `SlideBase.FitText` and `Presentation.FitText` fit the text as PowerPoint does when it changes: the font scale
   (`FontScale`, in PowerPoint's 7.5 % steps down to 25 %) and line spacing cut (`LineSpacingReduction`) that make it fit,
   measured as it is drawn, or the shape's height. Text changed through the model is fitted on save.
+- Drawing slides: shrunk text (a stored autofit font scale) is drawn at whole points, as PowerPoint draws it.
 
 ## Egap.Cli 2.4.0 (unreleased)
 

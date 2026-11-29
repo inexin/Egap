@@ -641,8 +641,8 @@ deck.Save("salaries-locked.pptx", new PresentationSaveOptions { Password = "Long
 - PowerPoint 97-2003 files (PPT) and files protected with rights management (IRM) are not read.
 - Drawing slides leaves out embedded objects (OLE); text is drawn with the stored autofit scale (refit it with `FitText`)
   and is not hyphenated.
-- Autofit matches PowerPoint's font scale on most text, but can land one 7.5 % step away from it near a step's edge.
-  Vertical and warped text is not fitted. Charts of the newer types (`cx:`, such as waterfall and treemap) can be read
+- Vertical and warped text is not fitted, and a shape that resizes to its text can come out a point or two shorter than
+  PowerPoint makes it. Charts of the newer types (`cx:`, such as waterfall and treemap) can be read
   and changed but not added, and their workbooks are not updated.
 - PDF export draws animations in their final state and leaves out media and comments; links inside a slide's picture on
   a notes page or handout are not made link annotations.
