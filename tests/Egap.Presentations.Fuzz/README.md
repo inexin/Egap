@@ -6,7 +6,7 @@ Egap.Pdf.Fuzz (`tests/Egap.Pdf.Fuzz/Dockerfile`, through `tools/fuzz-afl.py`), o
 | Target | Input | Seeds |
 |---|---|---|
 | `pptx` | Any bytes read as a PPTX package: every master, layout and slide walked (shapes, text, tables, placeholders, notes, comments, sections, transitions, animations, properties, show settings), then saved, loaded and walked again; may throw only `DocumentException` | `tests/fuzz-seeds/pptx/*` (deflated and stored) |
-| `pptxedit` | The same, with edits between: transitions changed, a shape's animations and a shape removed, tables grown, notes set, a slide added, moved and removed, properties and show settings set; saved as another kind (PPSX or PPTX), loaded, edited and saved again; may throw only `DocumentException` | `tests/fuzz-seeds/pptx/*` |
+| `pptxedit` | The same, with edits between: transitions changed, a shape's animations and a shape removed, tables grown, notes set, a slide added, moved, removed and duplicated, the slides imported into a new deck (keeping their masters, and taking its own) and one back, the slides resized to 4:3, properties and show settings set; saved as another kind (PPSX or PPTX), loaded, edited and saved again; may throw only `DocumentException` | `tests/fuzz-seeds/pptx/*` |
 | `pptxcrypt` | Any bytes read as an encrypted presentation with the password `Egap pässword 1`: the compound file, the EncryptionInfo, agile or standard decryption, then the deck walked and saved; may throw only `DocumentException` | `tests/fuzz-seeds/pptx-encrypted/*` (agile with one spin, and standard) |
 
 The seeds are decks Egap makes; `seeds <folder>` writes them again:

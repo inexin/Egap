@@ -636,3 +636,25 @@ static Egap.Presentations.HandoutOptions.operator ==(Egap.Presentations.HandoutO
 static Egap.Presentations.PresentationPdfOptions.Default.get -> Egap.Presentations.PresentationPdfOptions!
 static Egap.Presentations.PresentationPdfOptions.operator !=(Egap.Presentations.PresentationPdfOptions? left, Egap.Presentations.PresentationPdfOptions? right) -> bool
 static Egap.Presentations.PresentationPdfOptions.operator ==(Egap.Presentations.PresentationPdfOptions? left, Egap.Presentations.PresentationPdfOptions? right) -> bool
+Egap.Presentations.Presentation.SetSlideSize(Egap.Presentations.SlideSize size, Egap.Presentations.SlideScaling scaling) -> void
+Egap.Presentations.SlideCollection.Duplicate(Egap.Presentations.Slide! slide) -> Egap.Presentations.Slide!
+Egap.Presentations.SlideCollection.Duplicate(Egap.Presentations.Slide! slide, int index) -> Egap.Presentations.Slide!
+Egap.Presentations.SlideCollection.Import(Egap.Presentations.Slide! slide, Egap.Presentations.SlideImportOptions? options = null) -> Egap.Presentations.Slide!
+Egap.Presentations.SlideCollection.Import(Egap.Presentations.Slide! slide, int index, Egap.Presentations.SlideImportOptions? options = null) -> Egap.Presentations.Slide!
+Egap.Presentations.SlideCollection.ImportRange(System.Collections.Generic.IEnumerable<Egap.Presentations.Slide!>! slides, Egap.Presentations.SlideImportOptions? options = null) -> System.Collections.Generic.IReadOnlyList<Egap.Presentations.Slide!>!
+Egap.Presentations.SlideFormatting
+Egap.Presentations.SlideFormatting.KeepSource = 1 -> Egap.Presentations.SlideFormatting
+Egap.Presentations.SlideFormatting.UseDestination = 0 -> Egap.Presentations.SlideFormatting
+Egap.Presentations.SlideImportOptions
+Egap.Presentations.SlideImportOptions.Formatting.get -> Egap.Presentations.SlideFormatting
+Egap.Presentations.SlideImportOptions.Formatting.init -> void
+Egap.Presentations.SlideImportOptions.IncludeComments.get -> bool
+Egap.Presentations.SlideImportOptions.IncludeComments.init -> void
+Egap.Presentations.SlideImportOptions.IncludeNotes.get -> bool
+Egap.Presentations.SlideImportOptions.IncludeNotes.init -> void
+Egap.Presentations.SlideImportOptions.SlideImportOptions() -> void
+Egap.Presentations.SlideScaling
+Egap.Presentations.SlideScaling.Fill = 2 -> Egap.Presentations.SlideScaling
+Egap.Presentations.SlideScaling.Fit = 1 -> Egap.Presentations.SlideScaling
+Egap.Presentations.SlideScaling.None = 0 -> Egap.Presentations.SlideScaling
+Egap.Presentations.SlideScaling.Stretch = 3 -> Egap.Presentations.SlideScaling

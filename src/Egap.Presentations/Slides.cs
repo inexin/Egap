@@ -298,7 +298,7 @@ public sealed class SlideMaster : SlideBase
 /// The slides of a presentation, in the order they are shown. A slide the presentation lists whose part is missing from
 /// the file is left out; its entry is written back as it was.
 /// </summary>
-public sealed class SlideCollection : IReadOnlyList<Slide>
+public sealed partial class SlideCollection : IReadOnlyList<Slide>
 {
     private readonly Presentation presentation;
 

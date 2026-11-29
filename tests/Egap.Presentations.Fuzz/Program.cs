@@ -85,8 +85,9 @@ static void Pptx(Stream input)
     }
 }
 
-// The same, with edits between: transitions changed, animations and shapes removed, tables grown, slides added, moved and
-// removed, properties and show settings set, then saved as another kind and read again.
+// The same, with edits between: transitions changed, animations and shapes removed, tables grown, slides added, moved,
+// removed, duplicated, imported into another deck and back, and resized, properties and show settings set, then saved as
+// another kind and read again.
 static void PptxEdit(Stream input)
 {
     try
@@ -273,6 +274,20 @@ internal static class Edits
                 deck.Slides.Remove(deck.Slides[^1]);
             }
         }
+
+        // Slide editing: a duplicate, the deck's slides imported into a new deck both ways and back into itself, a resize.
+        if (deck.Slides.Count > 0)
+        {
+            deck.Slides.Duplicate(deck.Slides[^1], 0);
+            Presentation other = Presentation.Create();
+            other.Slides.ImportRange(deck.Slides, new SlideImportOptions { Formatting = SlideFormatting.KeepSource });
+            other.Slides.ImportRange(deck.Slides, new SlideImportOptions { IncludeNotes = false, IncludeComments = false });
+            deck.Slides.Import(other.Slides[0], 0, new SlideImportOptions { Formatting = SlideFormatting.KeepSource });
+            using MemoryStream saved = new();
+            other.Save(saved);
+        }
+
+        deck.SetSlideSize(new SlideSize(9_144_000, 6_858_000), SlideScaling.Fit);
     }
 }
 

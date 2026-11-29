@@ -223,6 +223,18 @@ public sealed class TransitionTests
         return builder.Build();
     }
 
+    [Fact]
+    public void AnEffectOutsideEveryNamespaceStillTakesADuration()
+    {
+        // A damaged deck's effect element in no namespace: the newer markup still binds its prefix to PowerPoint 2010's.
+        Presentation presentation = Load("<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr><p:transition><fade xmlns=\"\"/></p:transition>");
+        Slide slide = presentation.Slides[0];
+
+        slide.Transition = slide.Transition! with { DurationMilliseconds = 700 };
+
+        Assert.Equal(700, BuildingTests.Reload(presentation).Slides[0].Transition!.DurationMilliseconds);
+    }
+
     private static Presentation Load(string? tail = null) => Presentation.Load(new MemoryStream(Build(tail)));
 
     private static string SlideXml(Slide slide)

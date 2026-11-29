@@ -19,6 +19,8 @@ Namespace: `Egap.Presentations`, with `Egap.Documents` for `DocumentException`, 
 - `slide.Transition` (`SlideTransition(type) { AdvanceAfterMilliseconds = ... }`, null removes),
   `slide.Timing.Effects`, `slide.RemoveAnimations()`, `RemoveAnimations(shape)`.
 - `presentation.Slides.Add(layout)`, `Insert`, `Remove`, `RemoveAt`, `Move`; `master.GetLayout(SlideLayoutType.Title)`.
+- `presentation.Slides.Duplicate(slide)`; `Slides.Import(otherSlide, SlideImportOptions)` and `ImportRange` (`Formatting`
+  `UseDestination` or `KeepSource`, `IncludeNotes`, `IncludeComments`); `presentation.SetSlideSize(size, SlideScaling.Fit)`.
 - `slide.Shapes.AddShape(preset, transform, text)`, `AddTextBox`, `AddPicture(bytes)`, `AddGroup`, `AddConnector`,
   `AddTable(rows, columns, transform)`, `Remove`.
 - `shape.InheritedPlaceholder`, `shape.EffectiveTransform`; `frame.Table` (`Cell(r, c).Text`, `AddRow`, `Merge`);
@@ -64,6 +66,10 @@ Build a deck:
 
 {{snippet guides/presentations.md#Building a deck}}
 
+Duplicate, import and resize slides:
+
+{{snippet guides/presentations.md#Copying slides and changing the slide size}}
+
 Tables:
 
 {{snippet guides/presentations.md#Tables}}
@@ -99,6 +105,10 @@ PDF, pictures, notes pages and handouts:
 - Building a new `SlideTransition` to change one setting of a loaded one; that drops its sound and effect settings. Use
   `slide.Transition with { ... }`.
 - Expecting a save to keep the encryption. Without `PresentationSaveOptions.Password` the file is written unencrypted.
+- Setting `SlideSize` to change the slide shape and expecting the content to follow; it does not. Use
+  `SetSlideSize(size, SlideScaling.Fit)`.
+- Copying slide XML between decks by hand. `Slides.Import` copies the parts the slide uses and renames relationships
+  safely; a slide part alone opens in PowerPoint only after a repair.
 - Expecting hidden slides in a PDF or handout. They are left out, as PowerPoint does; set `IncludeHiddenSlides`.
 - Drawing onto a pixel canvas without scaling it. `Draw` works one canvas unit to the point; scale the canvas by
   dpi / 72 first, or call `Render`, which does.

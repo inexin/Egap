@@ -14,39 +14,11 @@ public sealed partial class Presentation
     internal Slide InsertSlide(int index, SlideLayout layout)
     {
         string name = Package.UniqueName("/ppt/slides/slide", ".xml");
-        PackagePart part = Package.AddXmlPart(name, DefaultTemplate.Ct + "slide+xml", DefaultTemplate.Slide());
+        Package.AddXmlPart(name, DefaultTemplate.Ct + "slide+xml", DefaultTemplate.Slide());
         Package.AddRelationship(name, PptxNames.SlideLayoutRelationship, layout.PartName);
-        string rid = Package.AddRelationship(main.Part.Name, PptxNames.SlideRelationship, name);
-
-        XElement list = main.Root.Element(PptxNames.P + "sldIdLst") ?? AddList();
-        uint id = Math.Max(255, list.Elements(PptxNames.P + "sldId").Select(e => PptxNames.UInt(e, "id") ?? 0).DefaultIfEmpty(0u).Max()) + 1;
-        XElement entry = new(PptxNames.P + "sldId", new XAttribute("id", PptxNames.Text(id)), new XAttribute(PptxNames.R + "id", rid));
-        if (index < Slides.Count)
-        {
-            Slides[index].IdElement.AddBeforeSelf(entry);
-        }
-        else if (Slides.Count > 0)
-        {
-            Slides[^1].IdElement.AddAfterSelf(entry);
-        }
-        else
-        {
-            list.Add(entry);
-        }
-
-        main.MarkChanged();
-        Slide slide = new(this, part.Xml!, layout, entry);
+        Slide slide = AddSlideEntry(index, name, layout);
         CopyPlaceholders(slide, layout);
-        Slides.List.Insert(index, slide);
-        Sections.SlideAdded(slide, index);
         return slide;
-
-        XElement AddList()
-        {
-            XElement made = new(PptxNames.P + "sldIdLst");
-            InsertInOrder(made);
-            return made;
-        }
     }
 
     internal void RemoveSlide(Slide slide)
