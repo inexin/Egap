@@ -100,6 +100,24 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   `Fit` (Ensure Fit, measured against PowerPoint 16), `Fill` (Maximize) or `Stretch`; positions, sizes, text sizes,
   indents, spacing and table grids follow, and layouts and masters are stretched to the new size.
 - Setting a duration on a transition whose effect element is in no namespace (a damaged file) no longer throws.
+- Content editing: `Slide.FindPlaceholder` finds a placeholder by type and index (a title also finding a centred title, a
+  body a content placeholder), restoring an empty one from the layout when the slide has none; `SetPlaceholderText` sets
+  its text, and `FillPlaceholder` puts a picture (cropped to fill a picture placeholder, fitted inside any other), a table
+  or a chart in its place, keeping its id, name and inherited position.
+- Find and replace: `Presentation.Find` and `Replace`, and the same on each slide, search slides and notes pages, their
+  groups, table cells and SmartArt text, by text with `FindOptions` (match case, whole words) or by a `Regex`, with a
+  replacement or a function of the match. A match across runs takes the first run's formatting; fields are left whole.
+- Pictures: `PictureShape.ReplaceImage` changes the image and keeps position, size, crop and effects, as Change Picture
+  does, dropping the old part when nothing else shows it; `SlideShape.Decorative` marks a shape as decorative.
+- Tables: changing a column's width or a row's height, and adding or removing rows, keeps the frame's size in step.
+- Charts: `GraphicFrame.Chart` gives a chart frame's chart in Egap.Documents' chart model, changed in place, and
+  `Shapes.AddChart` adds one. On save the chart's values go into its embedded workbook, so PowerPoint's Edit Data shows
+  them: series without cells get them in PowerPoint's layout, references are cut or grown to their values, and a table
+  over the data grows with it.
+- Autofit: `TextBody.Autofit` reads (through the placeholders) and sets shrink on overflow or resize shape, and `Fit`,
+  `SlideBase.FitText` and `Presentation.FitText` fit the text as PowerPoint does when it changes: the font scale
+  (`FontScale`, in PowerPoint's 7.5 % steps down to 25 %) and line spacing cut (`LineSpacingReduction`) that make it fit,
+  measured as it is drawn, or the shape's height. Text changed through the model is fitted on save.
 
 ## Egap.Cli 2.4.0 (unreleased)
 
@@ -114,6 +132,8 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Documents 2.4.0 (unreleased)
 
+- Charts: `ChartPlot.ChangeType` changes a plot's type within its family (column, bar, line, area and radar; pie and
+  doughnut), keeping its series, values, labels and axes.
 - Charts: an exploded 3D pie shows the cut faces of its slices that face the eye.
 - DrawingML shapes in Word documents and spreadsheets: dashes on closed outlines start where PowerPoint starts them, an HSL
   picture change with no saturation draws black, and circle and rectangle gradient paths with a tile rectangle are tiled

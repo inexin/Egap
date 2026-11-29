@@ -57,7 +57,7 @@ internal static class FindReplace
         return new Regex(pattern, flags, Timeout);
     }
 
-    private static IEnumerable<Match> MatchesIn(Regex regex, string text)
+    internal static IEnumerable<Match> MatchesIn(Regex regex, string text)
     {
         return regex is DictionaryWords.WholeWordRegex words ? words.WholeWords(text) : regex.Matches(text);
     }

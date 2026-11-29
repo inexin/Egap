@@ -66,13 +66,10 @@ public sealed partial class SlideShapeCollection
     /// <exception cref="ArgumentOutOfRangeException">The width or height is negative.</exception>
     public PictureShape AddPicture(ReadOnlyMemory<byte> image, ShapeTransform? transform = null)
     {
-        (string contentType, string extension, int width, int height) = Probe(image);
+        (string partName, int width, int height) = MediaPart(owner.Presentation.Package, image);
         ShapeTransform place = transform ?? new ShapeTransform(0, 0, width * EmusPerPixel, height * EmusPerPixel);
         uint id = NewId(place);
         PptxPackage package = owner.Presentation.Package;
-        string partName = package.Parts.FirstOrDefault(p => p.ContentType == contentType && p.Name.StartsWith("/ppt/media/", StringComparison.OrdinalIgnoreCase)
-            && p.Data.AsSpan().SequenceEqual(image.Span))?.Name
-            ?? package.AddPart(package.UniqueName("/ppt/media/image", "." + extension), contentType, image.ToArray()).Name;
         string rid = package.AddRelationship(owner.PartName, PptxNames.ImageRelationship, partName);
         XElement nonVisual = NonVisualElement("nvPicPr", "cNvPicPr", id, "Picture " + PptxNames.Text(id - 1));
         nonVisual.Element(PptxNames.P + "cNvPicPr")!.Add(new XElement(PptxNames.A + "picLocks", new XAttribute("noChangeAspect", "1")));
@@ -199,6 +196,20 @@ public sealed partial class SlideShapeCollection
             new XElement(PptxNames.A + "off", new XAttribute("x", PptxNames.Text(transform.X)), new XAttribute("y", PptxNames.Text(transform.Y))),
             new XElement(PptxNames.A + "ext", new XAttribute("cx", PptxNames.Text(transform.Width)), new XAttribute("cy", PptxNames.Text(transform.Height))));
         return xfrm;
+    }
+
+    /// <summary>
+    /// The media part holding <paramref name="image"/>: one the presentation has byte for byte, or a new one; and the image's
+    /// size in pixels.
+    /// </summary>
+    /// <exception cref="ArgumentException">The bytes are not an image of a kind PowerPoint shows.</exception>
+    internal static (string PartName, int Width, int Height) MediaPart(PptxPackage package, ReadOnlyMemory<byte> image)
+    {
+        (string contentType, string extension, int width, int height) = Probe(image);
+        string partName = package.Parts.FirstOrDefault(p => p.ContentType == contentType && p.Name.StartsWith("/ppt/media/", StringComparison.OrdinalIgnoreCase)
+            && p.Data.AsSpan().SequenceEqual(image.Span))?.Name
+            ?? package.AddPart(package.UniqueName("/ppt/media/image", "." + extension), contentType, image.ToArray()).Name;
+        return (partName, width, height);
     }
 
     /// <summary>The content type, extension and pixel size of an image PowerPoint shows.</summary>

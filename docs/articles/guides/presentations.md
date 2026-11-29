@@ -235,6 +235,101 @@ table.Merge(3, 1, 1, 2).Text = "Up 12 % on the half";
 deck.Save("sales.pptx");
 ```
 
+## Filling and editing content
+
+`Slide.FindPlaceholder` finds a slide's placeholder by type, and by index when a layout has more than one of a type: a
+title also finds a centred title, and a body a content placeholder. When the slide has none but its layout does, the slide
+gets an empty one, as PowerPoint's Reset does. `SetPlaceholderText` sets the text, keeping the look the layout gives it.
+`FillPlaceholder` puts a picture, a table or a chart where the placeholder was, as inserting one into it does in
+PowerPoint: a picture in a picture placeholder is cropped to fill its box, in any other it fits inside, centred; a table
+or chart fills the box. What takes the placeholder's place keeps its id, name and position.
+
+`Presentation.Find` and `Replace` search the text of every slide and notes page, inside groups, table cells and SmartArt,
+by text with `FindOptions` (match case, whole words) or by a `Regex`. A replacement that spans runs takes the first run's
+formatting; a match over a field (a slide number or date) is left alone. `Slide.Find` and `Replace` search one slide.
+
+`PictureShape.ReplaceImage` shows another image in a picture and keeps its position, size, crop and effects, as Change
+Picture does. `Description` is the alternative text, and `Decorative` marks a shape screen readers pass by.
+
+Setting a table column's `Width` or a row's `Height`, or adding or removing rows and columns, keeps the frame's size the
+sum of the grid, as PowerPoint keeps it.
+
+```csharp
+using Egap.Documents;
+using Egap.Presentations;
+
+Presentation deck = Presentation.Load("template.pptx");
+Slide slide = deck.Slides.Add(deck.SlideMasters[0].GetLayout(SlideLayoutType.TwoObjects)!);
+slide.SetPlaceholderText(PlaceholderType.Title, "Quarterly results");
+
+SlideShape left = slide.FindPlaceholder(PlaceholderType.Body, 1)!;
+slide.FillPlaceholder(left, File.ReadAllBytes("team.jpg")).Description = "The sales team";
+
+SlideShape right = slide.FindPlaceholder(PlaceholderType.Body, 2)!;
+SlideTable table = slide.FillPlaceholder(right, 3, 2).Table!;
+table.Cell(0, 0).Text = "Region";
+table.Cell(0, 1).Text = "Sales";
+
+deck.Replace("{{year}}", "2026");
+deck.Replace(new System.Text.RegularExpressions.Regex(@"Q[1-4] 2025"), m => m.Value.Replace("2025", "2026"));
+deck.Save("results.pptx");
+```
+
+## Charts
+
+`GraphicFrame.Chart` is a chart frame's chart in Egap.Documents' chart model, the one Egap.Spreadsheets and Word documents
+use: its plots, series, values, categories, axes, titles and formats. Change it in place. `ChartPlot.ChangeType` changes a
+plot's type within its family (column, bar, line, area and radar; pie and doughnut). `Shapes.AddChart` adds a copy of a
+chart made with `Chart.Create`, and `FillPlaceholder` puts one in a placeholder's place.
+
+PowerPoint keeps a chart's data in a workbook inside the deck, which Edit Data opens. On save, Egap writes the chart's
+values into it: series without cells get them in PowerPoint's layout (categories down column A, each series' name at the
+top of its own column and its values under it), references whose values grew or shrank are grown or cut from where they
+start, and a table over the data grows with it. A chart linked to a workbook outside the deck is left to that workbook.
+
+```csharp
+using Egap.Documents.Charts;
+using Egap.Presentations;
+
+Presentation deck = Presentation.Load("results.pptx");
+GraphicFrame frame = deck.Slides[1].Shapes.OfType<GraphicFrame>().First(f => f.Chart is not null);
+ChartSeries sales = frame.Chart!.Series[0];
+sales.Categories.SetText(["Q1", "Q2", "Q3", "Q4"]);
+sales.Values.SetNumbers([12.5, 14.1, 13.8, 16.0]);
+frame.Chart.Plots[0].ChangeType(ChartType.Line);
+
+Chart made = Chart.Create(ChartType.Column);
+made.Plots[0].Series.Add([3, 5, 4], ["North", "South", "West"], "Units");
+deck.Slides[2].Shapes.AddChart(made, ShapeTransform.FromPoints(60, 120, 480, 300));
+deck.Save("results.pptx");
+```
+
+## Autofit
+
+`TextBody.Autofit` says what a shape does when its text does not fit: nothing, shrink the text on overflow, or resize the
+shape to the text. It reads the shape's own setting or else its placeholder's on the layout and master; setting it
+writes the shape's own. PowerPoint works out the shrink when the text changes and stores it in the file, and other
+programs draw the text at the stored scale. `TextBody.Fit` does what PowerPoint does: it measures the text as it is drawn
+and stores the font scale (`FontScale`, in PowerPoint's steps of 7.5 % down to 25 %) and line spacing cut
+(`LineSpacingReduction`, up to 20 %) that make it fit, or sets the shape's height to its text. Text changed through the
+model (`Text`, `Replace`, `SetPlaceholderText`) is fitted on save; `Slide.FitText` and `Presentation.FitText` fit every
+shape, for text changed in the XML or a deck saved by a program that does not fit text.
+
+```csharp
+using Egap.Documents;
+using Egap.Presentations;
+
+Presentation deck = Presentation.Load("agenda.pptx");
+AutoShape body = (AutoShape)deck.Slides[0].FindPlaceholder(PlaceholderType.Body)!;
+body.TextBody!.Text = string.Join(ControlChar.ParagraphBreak, Enumerable.Range(1, 12).Select(i => $"Item {i}"));
+body.TextBody.Fit();
+Console.WriteLine($"Drawn at {body.TextBody.FontScale:P1}, line spacing cut {body.TextBody.LineSpacingReduction:P0}");
+
+AutoShape note = deck.Slides[0].Shapes.AddTextBox(ShapeTransform.FromPoints(60, 400, 300, 20), "A note that grows");
+note.TextBody!.Autofit = TextAutofit.ResizeShape;
+deck.Save("agenda.pptx");
+```
+
 ## Notes, comments and sections
 
 `Slide.NotesText` gets and sets the speaker's notes; setting it on a slide without notes makes a notes page, and a notes
@@ -507,6 +602,23 @@ foreach (string file in new[] { "part2.pptx", "part3.pptx" })
 merged.Save("all-parts.pptx");
 ```
 
+### Fill a template deck from data
+
+```csharp
+using Egap.Presentations;
+
+Presentation deck = Presentation.Load("offer-template.pptx");
+Dictionary<string, string> values = new() { ["{{customer}}"] = "Fabrikam", ["{{total}}"] = "12 400 EUR" };
+foreach ((string key, string value) in values)
+{
+    deck.Replace(key, value);
+}
+
+PictureShape logo = deck.Slides[0].Shapes.OfType<PictureShape>().First(p => p.Name == "Logo");
+logo.ReplaceImage(File.ReadAllBytes("fabrikam.png"));
+deck.Save("offer-fabrikam.pptx");     // replaced text is refitted on save
+```
+
 ### Encrypt a deck
 
 ```csharp
@@ -519,7 +631,7 @@ deck.Save("salaries-locked.pptx", new PresentationSaveOptions { Password = "Long
 ## Known limits
 
 - Fills, outlines and text formatting are kept and written back but not in the model; new shapes take the theme's look.
-  Charts and SmartArt are kept as they are.
+  SmartArt is kept as it is; its text can be found and replaced.
 - Transitions and animations are kept and can be set or removed, but not played; animation effects cannot be added.
 - New placeholders on a slide copy the layout's type and index only; the inherited text and list styles are not worked
   out, only the position (`EffectiveTransform`).
@@ -527,7 +639,10 @@ deck.Save("salaries-locked.pptx", new PresentationSaveOptions { Password = "Long
 - Importing a slide leaves out the fonts embedded in its deck and its custom shows; a slide from a deck of another size
   keeps its positions (use `SetSlideSize` first to match).
 - PowerPoint 97-2003 files (PPT) and files protected with rights management (IRM) are not read.
-- Drawing slides leaves out embedded objects (OLE); text is drawn with the stored autofit scale, not refitted, and is not
-  hyphenated.
+- Drawing slides leaves out embedded objects (OLE); text is drawn with the stored autofit scale (refit it with `FitText`)
+  and is not hyphenated.
+- Autofit matches PowerPoint's font scale on most text, but can land one 7.5 % step away from it near a step's edge.
+  Vertical and warped text is not fitted. Charts of the newer types (`cx:`, such as waterfall and treemap) can be read
+  and changed but not added, and their workbooks are not updated.
 - PDF export draws animations in their final state and leaves out media and comments; links inside a slide's picture on
   a notes page or handout are not made link annotations.

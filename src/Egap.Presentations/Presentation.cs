@@ -340,6 +340,7 @@ public sealed partial class Presentation
             throw new ArgumentException("A password can have at most 255 characters.", nameof(password));
         }
 
+        PrepareSave();
         string contentType = ContentTypeOf(format);
         PackageSave save = new(main.Part.Name, contentType == main.Part.ContentType ? null : contentType,
             DropMacros: format is PresentationFormat.Pptx or PresentationFormat.Potx or PresentationFormat.Ppsx);

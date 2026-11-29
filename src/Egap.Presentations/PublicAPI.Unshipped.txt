@@ -658,3 +658,56 @@ Egap.Presentations.SlideScaling.Fill = 2 -> Egap.Presentations.SlideScaling
 Egap.Presentations.SlideScaling.Fit = 1 -> Egap.Presentations.SlideScaling
 Egap.Presentations.SlideScaling.None = 0 -> Egap.Presentations.SlideScaling
 Egap.Presentations.SlideScaling.Stretch = 3 -> Egap.Presentations.SlideScaling
+Egap.Presentations.GraphicFrame.Chart.get -> Egap.Documents.Charts.Chart?
+Egap.Presentations.PictureShape.ReplaceImage(System.ReadOnlyMemory<byte> image) -> void
+Egap.Presentations.Presentation.Find(System.Text.RegularExpressions.Regex! regex) -> System.Collections.Generic.IReadOnlyList<Egap.Presentations.SlideTextMatch!>!
+Egap.Presentations.Presentation.Find(string! find, Egap.Documents.FindOptions? options = null) -> System.Collections.Generic.IReadOnlyList<Egap.Presentations.SlideTextMatch!>!
+Egap.Presentations.Presentation.FitText() -> void
+Egap.Presentations.Presentation.Replace(System.Text.RegularExpressions.Regex! regex, System.Func<System.Text.RegularExpressions.Match!, string!>! evaluator) -> int
+Egap.Presentations.Presentation.Replace(System.Text.RegularExpressions.Regex! regex, string! replacement) -> int
+Egap.Presentations.Presentation.Replace(string! find, string! replacement, Egap.Documents.FindOptions? options = null) -> int
+Egap.Presentations.Slide.FillPlaceholder(Egap.Presentations.SlideShape! placeholder, Egap.Documents.Charts.Chart! chart) -> Egap.Presentations.GraphicFrame!
+Egap.Presentations.Slide.FillPlaceholder(Egap.Presentations.SlideShape! placeholder, System.ReadOnlyMemory<byte> image) -> Egap.Presentations.PictureShape!
+Egap.Presentations.Slide.FillPlaceholder(Egap.Presentations.SlideShape! placeholder, int rows, int columns) -> Egap.Presentations.GraphicFrame!
+Egap.Presentations.Slide.FindPlaceholder(Egap.Presentations.PlaceholderType type, uint? index = null) -> Egap.Presentations.SlideShape?
+Egap.Presentations.Slide.SetPlaceholderText(Egap.Presentations.PlaceholderType type, string! text, uint? index = null) -> Egap.Presentations.AutoShape!
+Egap.Presentations.SlideBase.Find(System.Text.RegularExpressions.Regex! regex) -> System.Collections.Generic.IReadOnlyList<Egap.Presentations.SlideTextMatch!>!
+Egap.Presentations.SlideBase.Find(string! find, Egap.Documents.FindOptions? options = null) -> System.Collections.Generic.IReadOnlyList<Egap.Presentations.SlideTextMatch!>!
+Egap.Presentations.SlideBase.FitText() -> void
+Egap.Presentations.SlideBase.Replace(System.Text.RegularExpressions.Regex! regex, System.Func<System.Text.RegularExpressions.Match!, string!>! evaluator) -> int
+Egap.Presentations.SlideBase.Replace(System.Text.RegularExpressions.Regex! regex, string! replacement) -> int
+Egap.Presentations.SlideBase.Replace(string! find, string! replacement, Egap.Documents.FindOptions? options = null) -> int
+Egap.Presentations.SlideShape.Decorative.get -> bool
+Egap.Presentations.SlideShape.Decorative.set -> void
+Egap.Presentations.SlideShapeCollection.AddChart(Egap.Documents.Charts.Chart! chart, Egap.Presentations.ShapeTransform transform) -> Egap.Presentations.GraphicFrame!
+Egap.Presentations.SlideTextMatch
+Egap.Presentations.SlideTextMatch.<Clone>$() -> Egap.Presentations.SlideTextMatch!
+Egap.Presentations.SlideTextMatch.Deconstruct(out Egap.Presentations.SlideBase! Page, out Egap.Presentations.SlideShape! Shape, out Egap.Presentations.TextParagraph? Paragraph, out int Start, out int Length, out string! Value) -> void
+Egap.Presentations.SlideTextMatch.Equals(Egap.Presentations.SlideTextMatch? other) -> bool
+Egap.Presentations.SlideTextMatch.Length.get -> int
+Egap.Presentations.SlideTextMatch.Length.init -> void
+Egap.Presentations.SlideTextMatch.Page.get -> Egap.Presentations.SlideBase!
+Egap.Presentations.SlideTextMatch.Page.init -> void
+Egap.Presentations.SlideTextMatch.Paragraph.get -> Egap.Presentations.TextParagraph?
+Egap.Presentations.SlideTextMatch.Paragraph.init -> void
+Egap.Presentations.SlideTextMatch.Shape.get -> Egap.Presentations.SlideShape!
+Egap.Presentations.SlideTextMatch.Shape.init -> void
+Egap.Presentations.SlideTextMatch.SlideTextMatch(Egap.Presentations.SlideBase! Page, Egap.Presentations.SlideShape! Shape, Egap.Presentations.TextParagraph? Paragraph, int Start, int Length, string! Value) -> void
+Egap.Presentations.SlideTextMatch.Start.get -> int
+Egap.Presentations.SlideTextMatch.Start.init -> void
+Egap.Presentations.SlideTextMatch.Value.get -> string!
+Egap.Presentations.SlideTextMatch.Value.init -> void
+Egap.Presentations.TextAutofit
+Egap.Presentations.TextAutofit.None = 0 -> Egap.Presentations.TextAutofit
+Egap.Presentations.TextAutofit.ResizeShape = 2 -> Egap.Presentations.TextAutofit
+Egap.Presentations.TextAutofit.ShrinkOnOverflow = 1 -> Egap.Presentations.TextAutofit
+Egap.Presentations.TextBody.Autofit.get -> Egap.Presentations.TextAutofit
+Egap.Presentations.TextBody.Autofit.set -> void
+Egap.Presentations.TextBody.Fit() -> void
+Egap.Presentations.TextBody.FontScale.get -> double
+Egap.Presentations.TextBody.LineSpacingReduction.get -> double
+override Egap.Presentations.SlideTextMatch.Equals(object? obj) -> bool
+override Egap.Presentations.SlideTextMatch.GetHashCode() -> int
+override Egap.Presentations.SlideTextMatch.ToString() -> string!
+static Egap.Presentations.SlideTextMatch.operator !=(Egap.Presentations.SlideTextMatch? left, Egap.Presentations.SlideTextMatch? right) -> bool
+static Egap.Presentations.SlideTextMatch.operator ==(Egap.Presentations.SlideTextMatch? left, Egap.Presentations.SlideTextMatch? right) -> bool
