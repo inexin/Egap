@@ -61,6 +61,9 @@ Egap has its own names. Use them, not names from other PDF, Word or Excel librar
 - `TextBody.Paragraphs`, `TextParagraph.Runs`, `TextRun.Text` (settable, keeps the run's formatting).
 - `slide.Render(SlideRenderOptions)` (`Dpi`, `Width`, `Fonts`, `Date`) gives a `Raster<Rgba8>`; `slide.Draw(canvas)` draws
   onto any Egami.Drawing `Canvas`, one unit to the point. Layouts, masters and notes pages have the same members.
+- Shapes draw through Egap.Documents' shared DrawingML painter (`src/Egap.Documents/DrawingML`): fills, patterns,
+  gradients, picture fills and adjustments, effects, bevels and lines live there, so a change shows in Word documents
+  too. Check DOCX renders against main when changing it.
 
 ## Samples
 

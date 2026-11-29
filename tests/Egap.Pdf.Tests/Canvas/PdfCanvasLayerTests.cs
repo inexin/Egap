@@ -65,6 +65,24 @@ public sealed class PdfCanvasLayerTests
     }
 
     [Fact]
+    public void KeepsAnImageTheCallerDisposesInsideAFilteredLayer()
+    {
+        (PdfPage page, _, PdfCanvas canvas) = Draw(c =>
+        {
+            c.SaveLayer(new LayerOptions { Filter = o => o.Blur(2) });
+            using (Egami.Raster<RgbaF32> pixels = Egami.Raster.Create(4, 4, new RgbaF32(1, 0, 0, 1)))
+            {
+                c.DrawImage(pixels, new RectF(20, 20, 40, 40));
+            }
+
+            c.Restore();
+        });
+
+        Assert.Equal(PdfWarningCode.RasterFallback, Assert.Single(canvas.Warnings).Code);
+        Assert.Single(page.Resources!.Get<PdfDictionary>("XObject")!.Entries);
+    }
+
+    [Fact]
     public void WritesAPictureOnceAndDrawsItWhereverItIsUsed()
     {
         using PictureRecorder recorder = new(new RectF(0, 0, 20, 20));

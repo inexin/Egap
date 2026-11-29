@@ -78,12 +78,94 @@ public sealed class ShapePainterTests
     }
 
     [Fact]
-    public void PatternFillBlendsItsInks()
+    public void PatternFillDrawsItsBitmap()
+    {
+        // At 96 pixels to the inch one pattern bit is one pixel: pct50 is a checkerboard and vert a line every eight pixels,
+        // laid from the shape's corner when no page is given.
+        using Raster<Rgba8> raster = Raster.Create(120, 80, White);
+        using RasterCanvas<Rgba8> canvas = new(raster);
+        canvas.Scale(4f / 3, 4f / 3);
+        XElement checker = XElement.Parse($"""<a:spPr {Ns}><a:pattFill prst="pct50"><a:fgClr><a:srgbClr val="000000"/></a:fgClr><a:bgClr><a:srgbClr val="FFFFFF"/></a:bgClr></a:pattFill><a:ln><a:noFill/></a:ln></a:spPr>""");
+        XElement lines = XElement.Parse($"""<a:spPr {Ns}><a:pattFill prst="vert"><a:fgClr><a:srgbClr val="FF0000"/></a:fgClr><a:bgClr><a:srgbClr val="FFFF00"/></a:bgClr></a:pattFill><a:ln><a:noFill/></a:ln></a:spPr>""");
+        ShapePaintContext context = new(new Document().Theme);
+        ShapePainter.Draw(canvas, new RectF(0, 0, 36, 24), checker, null, context);
+        ShapePainter.Draw(canvas, new RectF(48, 0, 36, 24), lines, null, context);
+
+        Assert.Equal(new Rgba8(0, 0, 0, 255), At(raster, 10, 10));
+        Assert.Equal(White, At(raster, 11, 10));
+        Assert.Equal(White, At(raster, 10, 11));
+        Assert.Equal(new Rgba8(255, 0, 0, 255), At(raster, 64 + 8, 10));
+        Assert.Equal(new Rgba8(255, 255, 0, 255), At(raster, 64 + 9, 10));
+    }
+
+    [Fact]
+    public void OuterShadowFallsByDistanceAndDirection()
     {
         using Raster<Rgba8> raster = Draw(
-            """<a:pattFill prst="pct50"><a:fgClr><a:srgbClr val="000000"/></a:fgClr><a:bgClr><a:srgbClr val="FFFFFF"/></a:bgClr></a:pattFill><a:ln><a:noFill/></a:ln>""");
+            """<a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:ln><a:noFill/></a:ln><a:effectLst><a:outerShdw dist="76200" dir="2700000" rotWithShape="0"><a:srgbClr val="000000"/></a:outerShdw></a:effectLst>""",
+            width: 120, height: 80, box: new RectF(10, 10, 60, 40));
 
-        Assert.InRange(At(raster, 50, 30).R, 120, 135);
+        // 6 points at 45 degrees: about 4.2 points right and down, past the shape's bottom right corner.
+        Assert.True(At(raster, 72, 52).R < 40, At(raster, 72, 52).ToString());
+        Assert.Equal(White, At(raster, 40, 30));
+        Assert.Equal(White, At(raster, 8, 8));
+    }
+
+    [Fact]
+    public void GlowGrowsPastTheOutline()
+    {
+        using Raster<Rgba8> raster = Draw(
+            """<a:solidFill><a:srgbClr val="0000FF"/></a:solidFill><a:ln><a:noFill/></a:ln><a:effectLst><a:glow rad="127000"><a:srgbClr val="FF0000"/></a:glow></a:effectLst>""",
+            width: 120, height: 80, box: new RectF(30, 20, 60, 40));
+
+        Rgba8 beside = At(raster, 27, 40);
+        Assert.True(beside.R > 200 && beside.G < 200, beside.ToString());
+        Assert.Equal(new Rgba8(0, 0, 255, 255), At(raster, 60, 40));
+    }
+
+    [Fact]
+    public void SoftEdgeIsClearAtTheOutline()
+    {
+        using Raster<Rgba8> raster = Draw(
+            """<a:solidFill><a:srgbClr val="000000"/></a:solidFill><a:ln><a:noFill/></a:ln><a:effectLst><a:softEdge rad="127000"/></a:effectLst>""",
+            width: 120, height: 80, box: new RectF(10, 10, 100, 60));
+
+        Assert.True(At(raster, 11, 40).R > 150, At(raster, 11, 40).ToString());
+        Assert.True(At(raster, 60, 40).R < 10, At(raster, 60, 40).ToString());
+    }
+
+    [Fact]
+    public void RectanglePathGradientRunsFromTheFocus()
+    {
+        using Raster<Rgba8> raster = Draw(
+            """<a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="FFFFFF"/></a:gs><a:gs pos="100000"><a:srgbClr val="000000"/></a:gs></a:gsLst><a:path path="rect"><a:fillToRect l="50000" t="50000" r="50000" b="50000"/></a:path></a:gradFill><a:ln><a:noFill/></a:ln>""");
+
+        Assert.True(At(raster, 50, 30).R > 220, At(raster, 50, 30).ToString());
+        Assert.True(At(raster, 11, 30).R < 40, At(raster, 11, 30).ToString());
+        Assert.True(At(raster, 50, 11).R < 40, At(raster, 50, 11).ToString());
+    }
+
+    [Fact]
+    public void CompoundDoubleLineLeavesAGap()
+    {
+        using Raster<Rgba8> raster = Draw(
+            """<a:prstGeom prst="line"/><a:ln w="190500" cmpd="dbl"><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:ln>""",
+            width: 120, height: 60, box: new RectF(10, 30, 100, 0));
+
+        // A 15-point double line: two 5-point lines with a 5-point gap between them.
+        Assert.True(At(raster, 60, 24).R < 40, At(raster, 60, 24).ToString());
+        Assert.True(At(raster, 60, 30).R > 215, At(raster, 60, 30).ToString());
+        Assert.True(At(raster, 60, 36).R < 40, At(raster, 60, 36).ToString());
+    }
+
+    [Fact]
+    public void BevelLightsTheRim()
+    {
+        using Raster<Rgba8> raster = Draw(
+            """<a:solidFill><a:srgbClr val="808080"/></a:solidFill><a:ln><a:noFill/></a:ln><a:scene3d><a:camera prst="orthographicFront"/><a:lightRig rig="threePt" dir="t"/></a:scene3d><a:sp3d><a:bevelT w="127000" h="127000" prst="angle"/></a:sp3d>""",
+            width: 120, height: 80, box: new RectF(10, 10, 100, 60));
+
+        Assert.True(At(raster, 60, 13).R > At(raster, 60, 67).R + 30, $"{At(raster, 60, 13)} {At(raster, 60, 67)}");
     }
 
     [Fact]

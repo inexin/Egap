@@ -261,6 +261,19 @@ public sealed partial class PdfCanvas : Canvas
     /// <inheritdoc/>
     protected override void OnDrawImage(Raster image, RectF source, RectF destination, SamplingOptions sampling, Paint? paint)
     {
+        if (recorder is not null)
+        {
+            Raster kept = image.As<RgbaF32>();
+            if (ReferenceEquals(kept, image))
+            {
+                kept = ((Raster<RgbaF32>)image).Copy();
+            }
+
+            recordedImages.Add(kept);
+            recorder.DrawImage(kept, source, destination, sampling, paint);
+            return;
+        }
+
         if (Forward(c => c.DrawImage(image, source, destination, sampling, paint)))
         {
             return;
