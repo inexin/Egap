@@ -24,6 +24,7 @@ public sealed partial class Document : Node
         Theme = new Theme(this);
         Lists = new ListCollection(this);
         Properties = new DocumentProperties(this);
+        Variables = new DocumentVariableCollection(this);
         Settings = new DocumentSettings(this);
         Protection = new DocumentProtection(this);
         Revisions = new TrackedChangeCollection(this);
@@ -50,6 +51,9 @@ public sealed partial class Document : Node
 
     /// <summary>Title, author, dates and custom properties.</summary>
     public DocumentProperties Properties { get; }
+
+    /// <summary>The document variables by name, which DOCVARIABLE fields show (Word's document variables).</summary>
+    public DocumentVariableCollection Variables { get; }
 
     /// <summary>Document-wide settings: default tab stop, odd and even headers, note numbering, compatibility mode.</summary>
     public DocumentSettings Settings { get; }
@@ -114,8 +118,9 @@ public sealed partial class Document : Node
     }
 
     /// <summary>
-    /// Recomputes the fields Egap understands (Phase 6 design Q8): DATE, TIME and the other date fields, the document
-    /// property fields, REF, NOTEREF, SEQ, STYLEREF, HYPERLINK, IF on simple comparisons and TOC. Page fields are filled by
+    /// Recomputes the fields Egap understands: DATE, TIME and the other date fields, the document property fields,
+    /// FILENAME, REF, NOTEREF, SEQ, STYLEREF, HYPERLINK, IF, formulas (<see cref="FieldKind.Formula"/>, with table cell
+    /// references) and TOC, nested fields before the field holding them, as Word updates them. Page fields are filled by
     /// layout; locked fields and others keep their stored result.
     /// </summary>
     /// <param name="now">The time DATE and TIME show; the current time when null.</param>
@@ -194,6 +199,7 @@ public sealed partial class Document : Node
         copy.Styles.CopyFrom(Styles, context);
         copy.Theme.CopyFrom(Theme);
         copy.Properties.CopyFrom(Properties);
+        copy.Variables.CopyFrom(Variables);
         copy.Settings.CopyFrom(Settings);
         copy.Protection.CopyFrom(Protection);
         foreach ((string name, (string? AltName, string? Kind) hint) in FontHints)

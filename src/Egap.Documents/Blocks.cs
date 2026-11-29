@@ -174,10 +174,12 @@ public sealed class Paragraph : Block
             FieldKind.LastSavedBy => "LASTSAVEDBY",
             FieldKind.FileName => "FILENAME",
             FieldKind.DocProperty => "DOCPROPERTY",
+            FieldKind.DocVariable => "DOCVARIABLE",
             FieldKind.MergeField => "MERGEFIELD",
             FieldKind.FormField => "FORMTEXT",
             FieldKind.Include => "INCLUDETEXT",
             FieldKind.Equation => "EQ",
+            FieldKind.Formula => "=",
             _ => kind.ToString().ToUpperInvariant(),
         });
         field.Start.IsDirty = true;
