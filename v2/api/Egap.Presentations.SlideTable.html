@@ -324,7 +324,7 @@ in the presentation's table styles part; null when the table has none. Setting n
 
   <h3 id="Egap_Presentations_SlideTable_AddColumn_System_Int64_" data-uid="Egap.Presentations.SlideTable.AddColumn(System.Int64)">
   AddColumn(long)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Tables.cs/#L257"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Tables.cs/#L269"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Adds a column at the right, as <a class="xref" href="Egap.Presentations.SlideTable.html#Egap_Presentations_SlideTable_InsertColumn_System_Int32_System_Int64_">InsertColumn(int, long)</a> does.</p>
@@ -361,7 +361,7 @@ in the presentation's table styles part; null when the table has none. Setting n
 
   <h3 id="Egap_Presentations_SlideTable_AddRow" data-uid="Egap.Presentations.SlideTable.AddRow">
   AddRow()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Tables.cs/#L139"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Tables.cs/#L145"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Adds a row at the end, as <a class="xref" href="Egap.Presentations.SlideTable.html#Egap_Presentations_SlideTable_InsertRow_System_Int32_">InsertRow(int)</a> does.</p>
@@ -438,7 +438,7 @@ in the presentation's table styles part; null when the table has none. Setting n
 
   <h3 id="Egap_Presentations_SlideTable_InsertColumn_System_Int32_System_Int64_" data-uid="Egap.Presentations.SlideTable.InsertColumn(System.Int32,System.Int64)">
   InsertColumn(int, long)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Tables.cs/#L192"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Tables.cs/#L204"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Adds a column at <code class="paramref">index</code> (at the end when it is <a class="xref" href="Egap.Presentations.SlideTable.html#Egap_Presentations_SlideTable_Columns">Columns</a>' count) <code class="paramref">width</code>
@@ -485,11 +485,12 @@ inside a horizontal merge widens it.</p>
 
   <h3 id="Egap_Presentations_SlideTable_InsertRow_System_Int32_" data-uid="Egap.Presentations.SlideTable.InsertRow(System.Int32)">
   InsertRow(int)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Tables.cs/#L93"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Tables.cs/#L94"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Adds a row at <code class="paramref">index</code> (at the end when it is <a class="xref" href="Egap.Presentations.SlideTable.html#Egap_Presentations_SlideTable_Rows">Rows</a>' count), as tall as the row it
-follows, with one empty cell per column formatted as that row's. A row added inside a vertical merge widens it.</p>
+follows, with one empty cell per column formatted as that row's; the frame grows by as much. A row added inside a
+vertical merge widens it.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -529,7 +530,7 @@ follows, with one empty cell per column formatted as that row's. A row added ins
 
   <h3 id="Egap_Presentations_SlideTable_Merge_System_Int32_System_Int32_System_Int32_System_Int32_" data-uid="Egap.Presentations.SlideTable.Merge(System.Int32,System.Int32,System.Int32,System.Int32)">
   Merge(int, int, int, int)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Tables.cs/#L317"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Tables.cs/#L329"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Merges the <code class="paramref">rowSpan</code> by <code class="paramref">columnSpan</code> cells from <code class="paramref">row</code> and
@@ -580,7 +581,7 @@ PowerPoint does. A merge that covers any cell of the block, even one reaching pa
 
   <h3 id="Egap_Presentations_SlideTable_RemoveColumn_System_Int32_" data-uid="Egap.Presentations.SlideTable.RemoveColumn(System.Int32)">
   RemoveColumn(int)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Tables.cs/#L264"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Tables.cs/#L276"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Removes the column at <code class="paramref">index</code>, and its width from the frame's. A horizontal merge it starts passes
@@ -619,11 +620,11 @@ to the column at its right, keeping its text; one it is inside loses a column.</
 
   <h3 id="Egap_Presentations_SlideTable_RemoveRow_System_Int32_" data-uid="Egap.Presentations.SlideTable.RemoveRow(System.Int32)">
   RemoveRow(int)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Tables.cs/#L146"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Tables.cs/#L152"><i class="bi bi-code-slash"></i></a>
   </h3>
 
-  <div class="markdown level1 summary"><p>Removes the row at <code class="paramref">index</code>. A vertical merge it starts passes to the row below, keeping its text; one
-it is inside loses a row.</p>
+  <div class="markdown level1 summary"><p>Removes the row at <code class="paramref">index</code>, and its height from the frame's. A vertical merge it starts passes to the
+row below, keeping its text; one it is inside loses a row.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -658,7 +659,7 @@ it is inside loses a row.</p>
 
   <h3 id="Egap_Presentations_SlideTable_Split_Egap_Presentations_SlideTableCell_" data-uid="Egap.Presentations.SlideTable.Split(Egap.Presentations.SlideTableCell)">
   Split(SlideTableCell)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Tables.cs/#L350"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Tables.cs/#L362"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Splits a merged cell back into the cells it covers, each showing its own text again.</p>

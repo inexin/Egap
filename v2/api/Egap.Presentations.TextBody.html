@@ -6,7 +6,7 @@
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
       <meta name="title" content="Class TextBody | Egap ">
       
-      <meta name="description" content="A shape&#39;s text (p:txBody): its paragraphs and their runs. The body&#39;s and paragraphs&#39; properties, bullets and styles are kept as they are.">
+      <meta name="description" content="A text body&#39;s autofit.">
       <link rel="icon" href="../images/favicon.ico">
       <link rel="stylesheet" href="../public/docfx.min.css">
       <link rel="stylesheet" href="../public/main.css">
@@ -97,8 +97,7 @@ Class TextBody  <a class="header-action link-secondary" title="View source" href
   <dl><dt>Assembly</dt><dd>Egap.Presentations.dll</dd></dl>
   </div>
 
-  <div class="markdown summary"><p>A shape's text (<code>p:txBody</code>): its paragraphs and their runs. The body's and paragraphs' properties, bullets and
-styles are kept as they are.</p>
+  <div class="markdown summary"><p>A text body's autofit.</p>
 </div>
   <div class="markdown conceptual"></div>
 
@@ -149,6 +148,110 @@ styles are kept as they are.</p>
 
   <h2 class="section" id="properties">Properties
 </h2>
+
+
+  <a id="Egap_Presentations_TextBody_Autofit_" data-uid="Egap.Presentations.TextBody.Autofit*"></a>
+
+  <h3 id="Egap_Presentations_TextBody_Autofit" data-uid="Egap.Presentations.TextBody.Autofit">
+  Autofit
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Autofit.cs/#L31"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>What the shape does when its text does not fit: its own setting, or else its placeholder's on the layout or master.
+Setting it writes the shape's own, and fits the text at once.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public TextAutofit Autofit { get; set; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Presentations.TextAutofit.html">TextAutofit</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentoutofrangeexception">ArgumentOutOfRangeException</a></dt>
+    <dd><p>The value set is not one of the enum's.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="Egap_Presentations_TextBody_FontScale_" data-uid="Egap.Presentations.TextBody.FontScale*"></a>
+
+  <h3 id="Egap_Presentations_TextBody_FontScale" data-uid="Egap.Presentations.TextBody.FontScale">
+  FontScale
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Autofit.cs/#L67"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>The font scale the shape's shrinking text is drawn at, from 0.25 to 1 (<code>a:normAutofit/@fontScale</code>): 1 when the
+text is not shrunk.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public double FontScale { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.double">double</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="Egap_Presentations_TextBody_LineSpacingReduction_" data-uid="Egap.Presentations.TextBody.LineSpacingReduction*"></a>
+
+  <h3 id="Egap_Presentations_TextBody_LineSpacingReduction" data-uid="Egap.Presentations.TextBody.LineSpacingReduction">
+  LineSpacingReduction
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Autofit.cs/#L70"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>How much the shape's shrinking text's line spacing is cut, from 0 to 0.2 (<code>a:normAutofit/@lnSpcReduction</code>).</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public double LineSpacingReduction { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.double">double</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
 
 
   <a id="Egap_Presentations_TextBody_Paragraphs_" data-uid="Egap.Presentations.TextBody.Paragraphs*"></a>
@@ -255,6 +358,40 @@ new paragraphs take the first paragraph's properties and the first run's formatt
     <dd><p>The text set is null.</p>
 </dd>
   </dl>
+
+
+
+  <h2 class="section" id="methods">Methods
+</h2>
+
+
+  <a id="Egap_Presentations_TextBody_Fit_" data-uid="Egap.Presentations.TextBody.Fit*"></a>
+
+  <h3 id="Egap_Presentations_TextBody_Fit" data-uid="Egap.Presentations.TextBody.Fit">
+  Fit()
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Autofit.cs/#L78"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Fits the text to its shape as <a class="xref" href="Egap.Presentations.TextBody.html#Egap_Presentations_TextBody_Autofit">Autofit</a> says, as PowerPoint does when the text changes: text that shrinks
+on overflow gets the font scale and line spacing cut that make it fit, measured as it is drawn; a shape that resizes
+to its text gets its height. A shape whose text runs down the box, or that has no position, is left as it is; so is
+a table cell's text, whose row grows instead. Text changed through the model is fitted on save on its own.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public void Fit()</code></pre>
+  </div>
+
+
+
+
+
+
+
+
+
+
 
 
 

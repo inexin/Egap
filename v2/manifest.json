@@ -8965,7 +8965,7 @@
       "Uid": null,
       "IsMRef": true,
       "Title": "Egap.Presentations.GraphicFrame",
-      "Summary": "<p sourcefile=\"api/Egap.Presentations.GraphicFrame.yml\" sourcestartlinenumber=\"1\">A frame for a table, chart, SmartArt diagram or embedded object (<code>p:graphicFrame</code>). What it holds is kept as it is\nand written back; <xref href=\"Egap.Presentations.GraphicFrame.Kind\" data-throw-if-not-resolved=\"false\"></xref> says what it is.</p>\n"
+      "Summary": "<p sourcefile=\"api/Egap.Presentations.GraphicFrame.yml\" sourcestartlinenumber=\"1\">A chart frame's chart.</p>\n"
     },
     {
       "type": "ManagedReference",
@@ -9077,7 +9077,7 @@
       "Uid": null,
       "IsMRef": true,
       "Title": "Egap.Presentations.PictureShape",
-      "Summary": "<p sourcefile=\"api/Egap.Presentations.PictureShape.yml\" sourcestartlinenumber=\"1\">A picture (<code>p:pic</code>): an image from a part of the file, cropped and framed.</p>\n"
+      "Summary": "<p sourcefile=\"api/Egap.Presentations.PictureShape.yml\" sourcestartlinenumber=\"1\">Changing a picture's image.</p>\n"
     },
     {
       "type": "ManagedReference",
@@ -9105,7 +9105,7 @@
       "Uid": null,
       "IsMRef": true,
       "Title": "Egap.Presentations.Presentation",
-      "Summary": "<p sourcefile=\"api/Egap.Presentations.Presentation.yml\" sourcestartlinenumber=\"1\">Adding, removing and moving slides: the parts, relationships and slide list entries they need.</p>\n"
+      "Summary": "<p sourcefile=\"api/Egap.Presentations.Presentation.yml\" sourcestartlinenumber=\"1\">Fitting text to shapes.</p>\n"
     },
     {
       "type": "ManagedReference",
@@ -9455,7 +9455,7 @@
       "Uid": null,
       "IsMRef": true,
       "Title": "Egap.Presentations.SlideShape",
-      "Summary": "<p sourcefile=\"api/Egap.Presentations.SlideShape.yml\" sourcestartlinenumber=\"1\">A shape on a slide, layout or master: an <xref href=\"Egap.Presentations.AutoShape\" data-throw-if-not-resolved=\"false\"></xref>, <xref href=\"Egap.Presentations.PictureShape\" data-throw-if-not-resolved=\"false\"></xref>, <xref href=\"Egap.Presentations.GroupShape\" data-throw-if-not-resolved=\"false\"></xref>,\n<xref href=\"Egap.Presentations.ConnectorShape\" data-throw-if-not-resolved=\"false\"></xref> or <xref href=\"Egap.Presentations.GraphicFrame\" data-throw-if-not-resolved=\"false\"></xref>. Its id, name and position are read from the file and written\nback where they change; everything else the shape holds is kept as it was.</p>\n"
+      "Summary": "<p sourcefile=\"api/Egap.Presentations.SlideShape.yml\" sourcestartlinenumber=\"1\">Alternative text: a shape marked as decorative.</p>\n"
     },
     {
       "type": "ManagedReference",
@@ -9469,7 +9469,7 @@
       "Uid": null,
       "IsMRef": true,
       "Title": "Egap.Presentations.SlideShapeCollection",
-      "Summary": "<p sourcefile=\"api/Egap.Presentations.SlideShapeCollection.yml\" sourcestartlinenumber=\"1\">Adding and removing shapes.</p>\n"
+      "Summary": "<p sourcefile=\"api/Egap.Presentations.SlideShapeCollection.yml\" sourcestartlinenumber=\"1\">Adding charts.</p>\n"
     },
     {
       "type": "ManagedReference",
@@ -9571,6 +9571,20 @@
     },
     {
       "type": "ManagedReference",
+      "source_relative_path": "api/Egap.Presentations.SlideTextMatch.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Egap.Presentations.SlideTextMatch.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "Egap.Presentations.SlideTextMatch",
+      "Summary": "<p sourcefile=\"api/Egap.Presentations.SlideTextMatch.yml\" sourcestartlinenumber=\"1\">A match <xref href=\"Egap.Presentations.Presentation.Find(System.String%2cEgap.Documents.FindOptions)\" data-throw-if-not-resolved=\"false\"></xref> found: where it is in its paragraph's text as Find sees it\n(runs joined, a line break as \\v) and the text it matched. Matches never span paragraphs.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
       "source_relative_path": "api/Egap.Presentations.SlideTiming.yml",
       "output": {
         ".html": {
@@ -9613,6 +9627,20 @@
     },
     {
       "type": "ManagedReference",
+      "source_relative_path": "api/Egap.Presentations.TextAutofit.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Egap.Presentations.TextAutofit.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "Egap.Presentations.TextAutofit",
+      "Summary": "<p sourcefile=\"api/Egap.Presentations.TextAutofit.yml\" sourcestartlinenumber=\"1\">What a shape does when its text does not fit it (<code>a:bodyPr</code>'s autofit), as PowerPoint's Autofit options.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
       "source_relative_path": "api/Egap.Presentations.TextBody.yml",
       "output": {
         ".html": {
@@ -9623,7 +9651,7 @@
       "Uid": null,
       "IsMRef": true,
       "Title": "Egap.Presentations.TextBody",
-      "Summary": "<p sourcefile=\"api/Egap.Presentations.TextBody.yml\" sourcestartlinenumber=\"1\">A shape's text (<code>p:txBody</code>): its paragraphs and their runs. The body's and paragraphs' properties, bullets and\nstyles are kept as they are.</p>\n"
+      "Summary": "<p sourcefile=\"api/Egap.Presentations.TextBody.yml\" sourcestartlinenumber=\"1\">A text body's autofit.</p>\n"
     },
     {
       "type": "ManagedReference",

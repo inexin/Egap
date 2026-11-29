@@ -6,7 +6,7 @@
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
       <meta name="title" content="Class GraphicFrame | Egap ">
       
-      <meta name="description" content="A frame for a table, chart, SmartArt diagram or embedded object (p:graphicFrame). What it holds is kept as it is and written back;  says what it is.">
+      <meta name="description" content="A chart frame&#39;s chart.">
       <link rel="icon" href="../images/favicon.ico">
       <link rel="stylesheet" href="../public/docfx.min.css">
       <link rel="stylesheet" href="../public/main.css">
@@ -97,8 +97,7 @@ Class GraphicFrame  <a class="header-action link-secondary" title="View source" 
   <dl><dt>Assembly</dt><dd>Egap.Presentations.dll</dd></dl>
   </div>
 
-  <div class="markdown summary"><p>A frame for a table, chart, SmartArt diagram or embedded object (<code>p:graphicFrame</code>). What it holds is kept as it is
-and written back; <a class="xref" href="Egap.Presentations.GraphicFrame.html#Egap_Presentations_GraphicFrame_Kind">Kind</a> says what it is.</p>
+  <div class="markdown summary"><p>A chart frame's chart.</p>
 </div>
   <div class="markdown conceptual"></div>
 
@@ -123,6 +122,9 @@ and written back; <a class="xref" href="Egap.Presentations.GraphicFrame.html#Ega
   <dl class="typelist inheritedMembers">
     <dt>Inherited Members</dt>
     <dd>
+    <div>
+      <a class="xref" href="Egap.Presentations.SlideShape.html#Egap_Presentations_SlideShape_Decorative">SlideShape.Decorative</a>
+    </div>
     <div>
       <a class="xref" href="Egap.Presentations.SlideShape.html#Egap_Presentations_SlideShape_Owner">SlideShape.Owner</a>
     </div>
@@ -177,6 +179,41 @@ and written back; <a class="xref" href="Egap.Presentations.GraphicFrame.html#Ega
 
   <h2 class="section" id="properties">Properties
 </h2>
+
+
+  <a id="Egap_Presentations_GraphicFrame_Chart_" data-uid="Egap.Presentations.GraphicFrame.Chart*"></a>
+
+  <h3 id="Egap_Presentations_GraphicFrame_Chart" data-uid="Egap.Presentations.GraphicFrame.Chart">
+  Chart
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Charts.cs/#L21"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>The chart the frame holds, as Egap.Documents' chart model reads and changes it: its plots, series, values, axes,
+titles and formats. Change it in place; a save writes the chart, and writes its values into the workbook it keeps
+them in, so that PowerPoint's Edit Data shows them: series without cells get them, and references are cut or grown
+to their values. Null when the frame holds something else, or its chart part is missing or not a chart.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public Chart? Chart { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Documents.Charts.Chart.html">Chart</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
 
 
   <a id="Egap_Presentations_GraphicFrame_GraphicDataUri_" data-uid="Egap.Presentations.GraphicFrame.GraphicDataUri*"></a>

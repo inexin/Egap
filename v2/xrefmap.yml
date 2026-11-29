@@ -4546,6 +4546,19 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.Charts.ChartPlot.BubbleSizeIsWidth
   nameWithType: ChartPlot.BubbleSizeIsWidth
+- uid: Egap.Documents.Charts.ChartPlot.ChangeType(Egap.Documents.Charts.ChartType)
+  name: ChangeType(ChartType)
+  href: api/Egap.Documents.Charts.ChartPlot.html#Egap_Documents_Charts_ChartPlot_ChangeType_Egap_Documents_Charts_ChartType_
+  commentId: M:Egap.Documents.Charts.ChartPlot.ChangeType(Egap.Documents.Charts.ChartType)
+  fullName: Egap.Documents.Charts.ChartPlot.ChangeType(Egap.Documents.Charts.ChartType)
+  nameWithType: ChartPlot.ChangeType(ChartType)
+- uid: Egap.Documents.Charts.ChartPlot.ChangeType*
+  name: ChangeType
+  href: api/Egap.Documents.Charts.ChartPlot.html#Egap_Documents_Charts_ChartPlot_ChangeType_
+  commentId: Overload:Egap.Documents.Charts.ChartPlot.ChangeType
+  isSpec: "True"
+  fullName: Egap.Documents.Charts.ChartPlot.ChangeType
+  nameWithType: ChartPlot.ChangeType
 - uid: Egap.Documents.Charts.ChartPlot.DataLabels
   name: DataLabels
   href: api/Egap.Documents.Charts.ChartPlot.html#Egap_Documents_Charts_ChartPlot_DataLabels
@@ -59143,6 +59156,19 @@ references:
   commentId: T:Egap.Presentations.GraphicFrame
   fullName: Egap.Presentations.GraphicFrame
   nameWithType: GraphicFrame
+- uid: Egap.Presentations.GraphicFrame.Chart
+  name: Chart
+  href: api/Egap.Presentations.GraphicFrame.html#Egap_Presentations_GraphicFrame_Chart
+  commentId: P:Egap.Presentations.GraphicFrame.Chart
+  fullName: Egap.Presentations.GraphicFrame.Chart
+  nameWithType: GraphicFrame.Chart
+- uid: Egap.Presentations.GraphicFrame.Chart*
+  name: Chart
+  href: api/Egap.Presentations.GraphicFrame.html#Egap_Presentations_GraphicFrame_Chart_
+  commentId: Overload:Egap.Presentations.GraphicFrame.Chart
+  isSpec: "True"
+  fullName: Egap.Presentations.GraphicFrame.Chart
+  nameWithType: GraphicFrame.Chart
 - uid: Egap.Presentations.GraphicFrame.GraphicDataUri
   name: GraphicDataUri
   href: api/Egap.Presentations.GraphicFrame.html#Egap_Presentations_GraphicFrame_GraphicDataUri
@@ -59455,6 +59481,22 @@ references:
   isSpec: "True"
   fullName: Egap.Presentations.PictureShape.ImagePartName
   nameWithType: PictureShape.ImagePartName
+- uid: Egap.Presentations.PictureShape.ReplaceImage(System.ReadOnlyMemory{System.Byte})
+  name: ReplaceImage(ReadOnlyMemory<byte>)
+  href: api/Egap.Presentations.PictureShape.html#Egap_Presentations_PictureShape_ReplaceImage_System_ReadOnlyMemory_System_Byte__
+  commentId: M:Egap.Presentations.PictureShape.ReplaceImage(System.ReadOnlyMemory{System.Byte})
+  name.vb: ReplaceImage(ReadOnlyMemory(Of Byte))
+  fullName: Egap.Presentations.PictureShape.ReplaceImage(System.ReadOnlyMemory<byte>)
+  fullName.vb: Egap.Presentations.PictureShape.ReplaceImage(System.ReadOnlyMemory(Of Byte))
+  nameWithType: PictureShape.ReplaceImage(ReadOnlyMemory<byte>)
+  nameWithType.vb: PictureShape.ReplaceImage(ReadOnlyMemory(Of Byte))
+- uid: Egap.Presentations.PictureShape.ReplaceImage*
+  name: ReplaceImage
+  href: api/Egap.Presentations.PictureShape.html#Egap_Presentations_PictureShape_ReplaceImage_
+  commentId: Overload:Egap.Presentations.PictureShape.ReplaceImage
+  isSpec: "True"
+  fullName: Egap.Presentations.PictureShape.ReplaceImage
+  nameWithType: PictureShape.ReplaceImage
 - uid: Egap.Presentations.PlaceholderType
   name: PlaceholderType
   href: api/Egap.Presentations.PlaceholderType.html
@@ -59605,6 +59647,41 @@ references:
   isSpec: "True"
   fullName: Egap.Presentations.Presentation.DrawHandoutPage
   nameWithType: Presentation.DrawHandoutPage
+- uid: Egap.Presentations.Presentation.Find(System.String,Egap.Documents.FindOptions)
+  name: Find(string, FindOptions?)
+  href: api/Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_Find_System_String_Egap_Documents_FindOptions_
+  commentId: M:Egap.Presentations.Presentation.Find(System.String,Egap.Documents.FindOptions)
+  name.vb: Find(String, FindOptions)
+  fullName: Egap.Presentations.Presentation.Find(string, Egap.Documents.FindOptions?)
+  fullName.vb: Egap.Presentations.Presentation.Find(String, Egap.Documents.FindOptions)
+  nameWithType: Presentation.Find(string, FindOptions?)
+  nameWithType.vb: Presentation.Find(String, FindOptions)
+- uid: Egap.Presentations.Presentation.Find(System.Text.RegularExpressions.Regex)
+  name: Find(Regex)
+  href: api/Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_Find_System_Text_RegularExpressions_Regex_
+  commentId: M:Egap.Presentations.Presentation.Find(System.Text.RegularExpressions.Regex)
+  fullName: Egap.Presentations.Presentation.Find(System.Text.RegularExpressions.Regex)
+  nameWithType: Presentation.Find(Regex)
+- uid: Egap.Presentations.Presentation.Find*
+  name: Find
+  href: api/Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_Find_
+  commentId: Overload:Egap.Presentations.Presentation.Find
+  isSpec: "True"
+  fullName: Egap.Presentations.Presentation.Find
+  nameWithType: Presentation.Find
+- uid: Egap.Presentations.Presentation.FitText
+  name: FitText()
+  href: api/Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_FitText
+  commentId: M:Egap.Presentations.Presentation.FitText
+  fullName: Egap.Presentations.Presentation.FitText()
+  nameWithType: Presentation.FitText()
+- uid: Egap.Presentations.Presentation.FitText*
+  name: FitText
+  href: api/Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_FitText_
+  commentId: Overload:Egap.Presentations.Presentation.FitText
+  isSpec: "True"
+  fullName: Egap.Presentations.Presentation.FitText
+  nameWithType: Presentation.FitText
 - uid: Egap.Presentations.Presentation.Format
   name: Format
   href: api/Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_Format
@@ -59753,6 +59830,40 @@ references:
   isSpec: "True"
   fullName: Egap.Presentations.Presentation.RenderHandoutPage
   nameWithType: Presentation.RenderHandoutPage
+- uid: Egap.Presentations.Presentation.Replace(System.String,System.String,Egap.Documents.FindOptions)
+  name: Replace(string, string, FindOptions?)
+  href: api/Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_Replace_System_String_System_String_Egap_Documents_FindOptions_
+  commentId: M:Egap.Presentations.Presentation.Replace(System.String,System.String,Egap.Documents.FindOptions)
+  name.vb: Replace(String, String, FindOptions)
+  fullName: Egap.Presentations.Presentation.Replace(string, string, Egap.Documents.FindOptions?)
+  fullName.vb: Egap.Presentations.Presentation.Replace(String, String, Egap.Documents.FindOptions)
+  nameWithType: Presentation.Replace(string, string, FindOptions?)
+  nameWithType.vb: Presentation.Replace(String, String, FindOptions)
+- uid: Egap.Presentations.Presentation.Replace(System.Text.RegularExpressions.Regex,System.Func{System.Text.RegularExpressions.Match,System.String})
+  name: Replace(Regex, Func<Match, string>)
+  href: api/Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_Replace_System_Text_RegularExpressions_Regex_System_Func_System_Text_RegularExpressions_Match_System_String__
+  commentId: M:Egap.Presentations.Presentation.Replace(System.Text.RegularExpressions.Regex,System.Func{System.Text.RegularExpressions.Match,System.String})
+  name.vb: Replace(Regex, Func(Of Match, String))
+  fullName: Egap.Presentations.Presentation.Replace(System.Text.RegularExpressions.Regex, System.Func<System.Text.RegularExpressions.Match, string>)
+  fullName.vb: Egap.Presentations.Presentation.Replace(System.Text.RegularExpressions.Regex, System.Func(Of System.Text.RegularExpressions.Match, String))
+  nameWithType: Presentation.Replace(Regex, Func<Match, string>)
+  nameWithType.vb: Presentation.Replace(Regex, Func(Of Match, String))
+- uid: Egap.Presentations.Presentation.Replace(System.Text.RegularExpressions.Regex,System.String)
+  name: Replace(Regex, string)
+  href: api/Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_Replace_System_Text_RegularExpressions_Regex_System_String_
+  commentId: M:Egap.Presentations.Presentation.Replace(System.Text.RegularExpressions.Regex,System.String)
+  name.vb: Replace(Regex, String)
+  fullName: Egap.Presentations.Presentation.Replace(System.Text.RegularExpressions.Regex, string)
+  fullName.vb: Egap.Presentations.Presentation.Replace(System.Text.RegularExpressions.Regex, String)
+  nameWithType: Presentation.Replace(Regex, string)
+  nameWithType.vb: Presentation.Replace(Regex, String)
+- uid: Egap.Presentations.Presentation.Replace*
+  name: Replace
+  href: api/Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_Replace_
+  commentId: Overload:Egap.Presentations.Presentation.Replace
+  isSpec: "True"
+  fullName: Egap.Presentations.Presentation.Replace
+  nameWithType: Presentation.Replace
 - uid: Egap.Presentations.Presentation.Save(System.IO.Stream,Egap.Presentations.PresentationSaveOptions)
   name: Save(Stream, PresentationSaveOptions?)
   href: api/Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_Save_System_IO_Stream_Egap_Presentations_PresentationSaveOptions_
@@ -60907,6 +61018,53 @@ references:
   isSpec: "True"
   fullName: Egap.Presentations.Slide.DrawNotesPage
   nameWithType: Slide.DrawNotesPage
+- uid: Egap.Presentations.Slide.FillPlaceholder(Egap.Presentations.SlideShape,Egap.Documents.Charts.Chart)
+  name: FillPlaceholder(SlideShape, Chart)
+  href: api/Egap.Presentations.Slide.html#Egap_Presentations_Slide_FillPlaceholder_Egap_Presentations_SlideShape_Egap_Documents_Charts_Chart_
+  commentId: M:Egap.Presentations.Slide.FillPlaceholder(Egap.Presentations.SlideShape,Egap.Documents.Charts.Chart)
+  fullName: Egap.Presentations.Slide.FillPlaceholder(Egap.Presentations.SlideShape, Egap.Documents.Charts.Chart)
+  nameWithType: Slide.FillPlaceholder(SlideShape, Chart)
+- uid: Egap.Presentations.Slide.FillPlaceholder(Egap.Presentations.SlideShape,System.Int32,System.Int32)
+  name: FillPlaceholder(SlideShape, int, int)
+  href: api/Egap.Presentations.Slide.html#Egap_Presentations_Slide_FillPlaceholder_Egap_Presentations_SlideShape_System_Int32_System_Int32_
+  commentId: M:Egap.Presentations.Slide.FillPlaceholder(Egap.Presentations.SlideShape,System.Int32,System.Int32)
+  name.vb: FillPlaceholder(SlideShape, Integer, Integer)
+  fullName: Egap.Presentations.Slide.FillPlaceholder(Egap.Presentations.SlideShape, int, int)
+  fullName.vb: Egap.Presentations.Slide.FillPlaceholder(Egap.Presentations.SlideShape, Integer, Integer)
+  nameWithType: Slide.FillPlaceholder(SlideShape, int, int)
+  nameWithType.vb: Slide.FillPlaceholder(SlideShape, Integer, Integer)
+- uid: Egap.Presentations.Slide.FillPlaceholder(Egap.Presentations.SlideShape,System.ReadOnlyMemory{System.Byte})
+  name: FillPlaceholder(SlideShape, ReadOnlyMemory<byte>)
+  href: api/Egap.Presentations.Slide.html#Egap_Presentations_Slide_FillPlaceholder_Egap_Presentations_SlideShape_System_ReadOnlyMemory_System_Byte__
+  commentId: M:Egap.Presentations.Slide.FillPlaceholder(Egap.Presentations.SlideShape,System.ReadOnlyMemory{System.Byte})
+  name.vb: FillPlaceholder(SlideShape, ReadOnlyMemory(Of Byte))
+  fullName: Egap.Presentations.Slide.FillPlaceholder(Egap.Presentations.SlideShape, System.ReadOnlyMemory<byte>)
+  fullName.vb: Egap.Presentations.Slide.FillPlaceholder(Egap.Presentations.SlideShape, System.ReadOnlyMemory(Of Byte))
+  nameWithType: Slide.FillPlaceholder(SlideShape, ReadOnlyMemory<byte>)
+  nameWithType.vb: Slide.FillPlaceholder(SlideShape, ReadOnlyMemory(Of Byte))
+- uid: Egap.Presentations.Slide.FillPlaceholder*
+  name: FillPlaceholder
+  href: api/Egap.Presentations.Slide.html#Egap_Presentations_Slide_FillPlaceholder_
+  commentId: Overload:Egap.Presentations.Slide.FillPlaceholder
+  isSpec: "True"
+  fullName: Egap.Presentations.Slide.FillPlaceholder
+  nameWithType: Slide.FillPlaceholder
+- uid: Egap.Presentations.Slide.FindPlaceholder(Egap.Presentations.PlaceholderType,System.Nullable{System.UInt32})
+  name: FindPlaceholder(PlaceholderType, uint?)
+  href: api/Egap.Presentations.Slide.html#Egap_Presentations_Slide_FindPlaceholder_Egap_Presentations_PlaceholderType_System_Nullable_System_UInt32__
+  commentId: M:Egap.Presentations.Slide.FindPlaceholder(Egap.Presentations.PlaceholderType,System.Nullable{System.UInt32})
+  name.vb: FindPlaceholder(PlaceholderType, UInteger?)
+  fullName: Egap.Presentations.Slide.FindPlaceholder(Egap.Presentations.PlaceholderType, uint?)
+  fullName.vb: Egap.Presentations.Slide.FindPlaceholder(Egap.Presentations.PlaceholderType, UInteger?)
+  nameWithType: Slide.FindPlaceholder(PlaceholderType, uint?)
+  nameWithType.vb: Slide.FindPlaceholder(PlaceholderType, UInteger?)
+- uid: Egap.Presentations.Slide.FindPlaceholder*
+  name: FindPlaceholder
+  href: api/Egap.Presentations.Slide.html#Egap_Presentations_Slide_FindPlaceholder_
+  commentId: Overload:Egap.Presentations.Slide.FindPlaceholder
+  isSpec: "True"
+  fullName: Egap.Presentations.Slide.FindPlaceholder
+  nameWithType: Slide.FindPlaceholder
 - uid: Egap.Presentations.Slide.Hidden
   name: Hidden
   href: api/Egap.Presentations.Slide.html#Egap_Presentations_Slide_Hidden
@@ -61020,6 +61178,22 @@ references:
   isSpec: "True"
   fullName: Egap.Presentations.Slide.RenderNotesPage
   nameWithType: Slide.RenderNotesPage
+- uid: Egap.Presentations.Slide.SetPlaceholderText(Egap.Presentations.PlaceholderType,System.String,System.Nullable{System.UInt32})
+  name: SetPlaceholderText(PlaceholderType, string, uint?)
+  href: api/Egap.Presentations.Slide.html#Egap_Presentations_Slide_SetPlaceholderText_Egap_Presentations_PlaceholderType_System_String_System_Nullable_System_UInt32__
+  commentId: M:Egap.Presentations.Slide.SetPlaceholderText(Egap.Presentations.PlaceholderType,System.String,System.Nullable{System.UInt32})
+  name.vb: SetPlaceholderText(PlaceholderType, String, UInteger?)
+  fullName: Egap.Presentations.Slide.SetPlaceholderText(Egap.Presentations.PlaceholderType, string, uint?)
+  fullName.vb: Egap.Presentations.Slide.SetPlaceholderText(Egap.Presentations.PlaceholderType, String, UInteger?)
+  nameWithType: Slide.SetPlaceholderText(PlaceholderType, string, uint?)
+  nameWithType.vb: Slide.SetPlaceholderText(PlaceholderType, String, UInteger?)
+- uid: Egap.Presentations.Slide.SetPlaceholderText*
+  name: SetPlaceholderText
+  href: api/Egap.Presentations.Slide.html#Egap_Presentations_Slide_SetPlaceholderText_
+  commentId: Overload:Egap.Presentations.Slide.SetPlaceholderText
+  isSpec: "True"
+  fullName: Egap.Presentations.Slide.SetPlaceholderText
+  nameWithType: Slide.SetPlaceholderText
 - uid: Egap.Presentations.Slide.SlideId
   name: SlideId
   href: api/Egap.Presentations.Slide.html#Egap_Presentations_Slide_SlideId
@@ -61094,6 +61268,41 @@ references:
   isSpec: "True"
   fullName: Egap.Presentations.SlideBase.Draw
   nameWithType: SlideBase.Draw
+- uid: Egap.Presentations.SlideBase.Find(System.String,Egap.Documents.FindOptions)
+  name: Find(string, FindOptions?)
+  href: api/Egap.Presentations.SlideBase.html#Egap_Presentations_SlideBase_Find_System_String_Egap_Documents_FindOptions_
+  commentId: M:Egap.Presentations.SlideBase.Find(System.String,Egap.Documents.FindOptions)
+  name.vb: Find(String, FindOptions)
+  fullName: Egap.Presentations.SlideBase.Find(string, Egap.Documents.FindOptions?)
+  fullName.vb: Egap.Presentations.SlideBase.Find(String, Egap.Documents.FindOptions)
+  nameWithType: SlideBase.Find(string, FindOptions?)
+  nameWithType.vb: SlideBase.Find(String, FindOptions)
+- uid: Egap.Presentations.SlideBase.Find(System.Text.RegularExpressions.Regex)
+  name: Find(Regex)
+  href: api/Egap.Presentations.SlideBase.html#Egap_Presentations_SlideBase_Find_System_Text_RegularExpressions_Regex_
+  commentId: M:Egap.Presentations.SlideBase.Find(System.Text.RegularExpressions.Regex)
+  fullName: Egap.Presentations.SlideBase.Find(System.Text.RegularExpressions.Regex)
+  nameWithType: SlideBase.Find(Regex)
+- uid: Egap.Presentations.SlideBase.Find*
+  name: Find
+  href: api/Egap.Presentations.SlideBase.html#Egap_Presentations_SlideBase_Find_
+  commentId: Overload:Egap.Presentations.SlideBase.Find
+  isSpec: "True"
+  fullName: Egap.Presentations.SlideBase.Find
+  nameWithType: SlideBase.Find
+- uid: Egap.Presentations.SlideBase.FitText
+  name: FitText()
+  href: api/Egap.Presentations.SlideBase.html#Egap_Presentations_SlideBase_FitText
+  commentId: M:Egap.Presentations.SlideBase.FitText
+  fullName: Egap.Presentations.SlideBase.FitText()
+  nameWithType: SlideBase.FitText()
+- uid: Egap.Presentations.SlideBase.FitText*
+  name: FitText
+  href: api/Egap.Presentations.SlideBase.html#Egap_Presentations_SlideBase_FitText_
+  commentId: Overload:Egap.Presentations.SlideBase.FitText
+  isSpec: "True"
+  fullName: Egap.Presentations.SlideBase.FitText
+  nameWithType: SlideBase.FitText
 - uid: Egap.Presentations.SlideBase.Name
   name: Name
   href: api/Egap.Presentations.SlideBase.html#Egap_Presentations_SlideBase_Name
@@ -61149,6 +61358,40 @@ references:
   isSpec: "True"
   fullName: Egap.Presentations.SlideBase.Render
   nameWithType: SlideBase.Render
+- uid: Egap.Presentations.SlideBase.Replace(System.String,System.String,Egap.Documents.FindOptions)
+  name: Replace(string, string, FindOptions?)
+  href: api/Egap.Presentations.SlideBase.html#Egap_Presentations_SlideBase_Replace_System_String_System_String_Egap_Documents_FindOptions_
+  commentId: M:Egap.Presentations.SlideBase.Replace(System.String,System.String,Egap.Documents.FindOptions)
+  name.vb: Replace(String, String, FindOptions)
+  fullName: Egap.Presentations.SlideBase.Replace(string, string, Egap.Documents.FindOptions?)
+  fullName.vb: Egap.Presentations.SlideBase.Replace(String, String, Egap.Documents.FindOptions)
+  nameWithType: SlideBase.Replace(string, string, FindOptions?)
+  nameWithType.vb: SlideBase.Replace(String, String, FindOptions)
+- uid: Egap.Presentations.SlideBase.Replace(System.Text.RegularExpressions.Regex,System.Func{System.Text.RegularExpressions.Match,System.String})
+  name: Replace(Regex, Func<Match, string>)
+  href: api/Egap.Presentations.SlideBase.html#Egap_Presentations_SlideBase_Replace_System_Text_RegularExpressions_Regex_System_Func_System_Text_RegularExpressions_Match_System_String__
+  commentId: M:Egap.Presentations.SlideBase.Replace(System.Text.RegularExpressions.Regex,System.Func{System.Text.RegularExpressions.Match,System.String})
+  name.vb: Replace(Regex, Func(Of Match, String))
+  fullName: Egap.Presentations.SlideBase.Replace(System.Text.RegularExpressions.Regex, System.Func<System.Text.RegularExpressions.Match, string>)
+  fullName.vb: Egap.Presentations.SlideBase.Replace(System.Text.RegularExpressions.Regex, System.Func(Of System.Text.RegularExpressions.Match, String))
+  nameWithType: SlideBase.Replace(Regex, Func<Match, string>)
+  nameWithType.vb: SlideBase.Replace(Regex, Func(Of Match, String))
+- uid: Egap.Presentations.SlideBase.Replace(System.Text.RegularExpressions.Regex,System.String)
+  name: Replace(Regex, string)
+  href: api/Egap.Presentations.SlideBase.html#Egap_Presentations_SlideBase_Replace_System_Text_RegularExpressions_Regex_System_String_
+  commentId: M:Egap.Presentations.SlideBase.Replace(System.Text.RegularExpressions.Regex,System.String)
+  name.vb: Replace(Regex, String)
+  fullName: Egap.Presentations.SlideBase.Replace(System.Text.RegularExpressions.Regex, string)
+  fullName.vb: Egap.Presentations.SlideBase.Replace(System.Text.RegularExpressions.Regex, String)
+  nameWithType: SlideBase.Replace(Regex, string)
+  nameWithType.vb: SlideBase.Replace(Regex, String)
+- uid: Egap.Presentations.SlideBase.Replace*
+  name: Replace
+  href: api/Egap.Presentations.SlideBase.html#Egap_Presentations_SlideBase_Replace_
+  commentId: Overload:Egap.Presentations.SlideBase.Replace
+  isSpec: "True"
+  fullName: Egap.Presentations.SlideBase.Replace
+  nameWithType: SlideBase.Replace
 - uid: Egap.Presentations.SlideBase.SaveAsImage(System.String,Egap.Presentations.SlideRenderOptions)
   name: SaveAsImage(string, SlideRenderOptions?)
   href: api/Egap.Presentations.SlideBase.html#Egap_Presentations_SlideBase_SaveAsImage_System_String_Egap_Presentations_SlideRenderOptions_
@@ -62272,6 +62515,19 @@ references:
   commentId: T:Egap.Presentations.SlideShape
   fullName: Egap.Presentations.SlideShape
   nameWithType: SlideShape
+- uid: Egap.Presentations.SlideShape.Decorative
+  name: Decorative
+  href: api/Egap.Presentations.SlideShape.html#Egap_Presentations_SlideShape_Decorative
+  commentId: P:Egap.Presentations.SlideShape.Decorative
+  fullName: Egap.Presentations.SlideShape.Decorative
+  nameWithType: SlideShape.Decorative
+- uid: Egap.Presentations.SlideShape.Decorative*
+  name: Decorative
+  href: api/Egap.Presentations.SlideShape.html#Egap_Presentations_SlideShape_Decorative_
+  commentId: Overload:Egap.Presentations.SlideShape.Decorative
+  isSpec: "True"
+  fullName: Egap.Presentations.SlideShape.Decorative
+  nameWithType: SlideShape.Decorative
 - uid: Egap.Presentations.SlideShape.Description
   name: Description
   href: api/Egap.Presentations.SlideShape.html#Egap_Presentations_SlideShape_Description
@@ -62408,6 +62664,19 @@ references:
   commentId: T:Egap.Presentations.SlideShapeCollection
   fullName: Egap.Presentations.SlideShapeCollection
   nameWithType: SlideShapeCollection
+- uid: Egap.Presentations.SlideShapeCollection.AddChart(Egap.Documents.Charts.Chart,Egap.Presentations.ShapeTransform)
+  name: AddChart(Chart, ShapeTransform)
+  href: api/Egap.Presentations.SlideShapeCollection.html#Egap_Presentations_SlideShapeCollection_AddChart_Egap_Documents_Charts_Chart_Egap_Presentations_ShapeTransform_
+  commentId: M:Egap.Presentations.SlideShapeCollection.AddChart(Egap.Documents.Charts.Chart,Egap.Presentations.ShapeTransform)
+  fullName: Egap.Presentations.SlideShapeCollection.AddChart(Egap.Documents.Charts.Chart, Egap.Presentations.ShapeTransform)
+  nameWithType: SlideShapeCollection.AddChart(Chart, ShapeTransform)
+- uid: Egap.Presentations.SlideShapeCollection.AddChart*
+  name: AddChart
+  href: api/Egap.Presentations.SlideShapeCollection.html#Egap_Presentations_SlideShapeCollection_AddChart_
+  commentId: Overload:Egap.Presentations.SlideShapeCollection.AddChart
+  isSpec: "True"
+  fullName: Egap.Presentations.SlideShapeCollection.AddChart
+  nameWithType: SlideShapeCollection.AddChart
 - uid: Egap.Presentations.SlideShapeCollection.AddConnector(Egap.Presentations.ShapeTransform,System.String)
   name: AddConnector(ShapeTransform, string)
   href: api/Egap.Presentations.SlideShapeCollection.html#Egap_Presentations_SlideShapeCollection_AddConnector_Egap_Presentations_ShapeTransform_System_String_
@@ -63204,6 +63473,109 @@ references:
   isSpec: "True"
   fullName: Egap.Presentations.SlideTableRow.Table
   nameWithType: SlideTableRow.Table
+- uid: Egap.Presentations.SlideTextMatch
+  name: SlideTextMatch
+  href: api/Egap.Presentations.SlideTextMatch.html
+  commentId: T:Egap.Presentations.SlideTextMatch
+  fullName: Egap.Presentations.SlideTextMatch
+  nameWithType: SlideTextMatch
+- uid: Egap.Presentations.SlideTextMatch.#ctor(Egap.Presentations.SlideBase,Egap.Presentations.SlideShape,Egap.Presentations.TextParagraph,System.Int32,System.Int32,System.String)
+  name: SlideTextMatch(SlideBase, SlideShape, TextParagraph?, int, int, string)
+  href: api/Egap.Presentations.SlideTextMatch.html#Egap_Presentations_SlideTextMatch__ctor_Egap_Presentations_SlideBase_Egap_Presentations_SlideShape_Egap_Presentations_TextParagraph_System_Int32_System_Int32_System_String_
+  commentId: M:Egap.Presentations.SlideTextMatch.#ctor(Egap.Presentations.SlideBase,Egap.Presentations.SlideShape,Egap.Presentations.TextParagraph,System.Int32,System.Int32,System.String)
+  name.vb: New(SlideBase, SlideShape, TextParagraph, Integer, Integer, String)
+  fullName: Egap.Presentations.SlideTextMatch.SlideTextMatch(Egap.Presentations.SlideBase, Egap.Presentations.SlideShape, Egap.Presentations.TextParagraph?, int, int, string)
+  fullName.vb: Egap.Presentations.SlideTextMatch.New(Egap.Presentations.SlideBase, Egap.Presentations.SlideShape, Egap.Presentations.TextParagraph, Integer, Integer, String)
+  nameWithType: SlideTextMatch.SlideTextMatch(SlideBase, SlideShape, TextParagraph?, int, int, string)
+  nameWithType.vb: SlideTextMatch.New(SlideBase, SlideShape, TextParagraph, Integer, Integer, String)
+- uid: Egap.Presentations.SlideTextMatch.#ctor*
+  name: SlideTextMatch
+  href: api/Egap.Presentations.SlideTextMatch.html#Egap_Presentations_SlideTextMatch__ctor_
+  commentId: Overload:Egap.Presentations.SlideTextMatch.#ctor
+  isSpec: "True"
+  name.vb: New
+  fullName: Egap.Presentations.SlideTextMatch.SlideTextMatch
+  fullName.vb: Egap.Presentations.SlideTextMatch.New
+  nameWithType: SlideTextMatch.SlideTextMatch
+  nameWithType.vb: SlideTextMatch.New
+- uid: Egap.Presentations.SlideTextMatch.Length
+  name: Length
+  href: api/Egap.Presentations.SlideTextMatch.html#Egap_Presentations_SlideTextMatch_Length
+  commentId: P:Egap.Presentations.SlideTextMatch.Length
+  fullName: Egap.Presentations.SlideTextMatch.Length
+  nameWithType: SlideTextMatch.Length
+- uid: Egap.Presentations.SlideTextMatch.Length*
+  name: Length
+  href: api/Egap.Presentations.SlideTextMatch.html#Egap_Presentations_SlideTextMatch_Length_
+  commentId: Overload:Egap.Presentations.SlideTextMatch.Length
+  isSpec: "True"
+  fullName: Egap.Presentations.SlideTextMatch.Length
+  nameWithType: SlideTextMatch.Length
+- uid: Egap.Presentations.SlideTextMatch.Page
+  name: Page
+  href: api/Egap.Presentations.SlideTextMatch.html#Egap_Presentations_SlideTextMatch_Page
+  commentId: P:Egap.Presentations.SlideTextMatch.Page
+  fullName: Egap.Presentations.SlideTextMatch.Page
+  nameWithType: SlideTextMatch.Page
+- uid: Egap.Presentations.SlideTextMatch.Page*
+  name: Page
+  href: api/Egap.Presentations.SlideTextMatch.html#Egap_Presentations_SlideTextMatch_Page_
+  commentId: Overload:Egap.Presentations.SlideTextMatch.Page
+  isSpec: "True"
+  fullName: Egap.Presentations.SlideTextMatch.Page
+  nameWithType: SlideTextMatch.Page
+- uid: Egap.Presentations.SlideTextMatch.Paragraph
+  name: Paragraph
+  href: api/Egap.Presentations.SlideTextMatch.html#Egap_Presentations_SlideTextMatch_Paragraph
+  commentId: P:Egap.Presentations.SlideTextMatch.Paragraph
+  fullName: Egap.Presentations.SlideTextMatch.Paragraph
+  nameWithType: SlideTextMatch.Paragraph
+- uid: Egap.Presentations.SlideTextMatch.Paragraph*
+  name: Paragraph
+  href: api/Egap.Presentations.SlideTextMatch.html#Egap_Presentations_SlideTextMatch_Paragraph_
+  commentId: Overload:Egap.Presentations.SlideTextMatch.Paragraph
+  isSpec: "True"
+  fullName: Egap.Presentations.SlideTextMatch.Paragraph
+  nameWithType: SlideTextMatch.Paragraph
+- uid: Egap.Presentations.SlideTextMatch.Shape
+  name: Shape
+  href: api/Egap.Presentations.SlideTextMatch.html#Egap_Presentations_SlideTextMatch_Shape
+  commentId: P:Egap.Presentations.SlideTextMatch.Shape
+  fullName: Egap.Presentations.SlideTextMatch.Shape
+  nameWithType: SlideTextMatch.Shape
+- uid: Egap.Presentations.SlideTextMatch.Shape*
+  name: Shape
+  href: api/Egap.Presentations.SlideTextMatch.html#Egap_Presentations_SlideTextMatch_Shape_
+  commentId: Overload:Egap.Presentations.SlideTextMatch.Shape
+  isSpec: "True"
+  fullName: Egap.Presentations.SlideTextMatch.Shape
+  nameWithType: SlideTextMatch.Shape
+- uid: Egap.Presentations.SlideTextMatch.Start
+  name: Start
+  href: api/Egap.Presentations.SlideTextMatch.html#Egap_Presentations_SlideTextMatch_Start
+  commentId: P:Egap.Presentations.SlideTextMatch.Start
+  fullName: Egap.Presentations.SlideTextMatch.Start
+  nameWithType: SlideTextMatch.Start
+- uid: Egap.Presentations.SlideTextMatch.Start*
+  name: Start
+  href: api/Egap.Presentations.SlideTextMatch.html#Egap_Presentations_SlideTextMatch_Start_
+  commentId: Overload:Egap.Presentations.SlideTextMatch.Start
+  isSpec: "True"
+  fullName: Egap.Presentations.SlideTextMatch.Start
+  nameWithType: SlideTextMatch.Start
+- uid: Egap.Presentations.SlideTextMatch.Value
+  name: Value
+  href: api/Egap.Presentations.SlideTextMatch.html#Egap_Presentations_SlideTextMatch_Value
+  commentId: P:Egap.Presentations.SlideTextMatch.Value
+  fullName: Egap.Presentations.SlideTextMatch.Value
+  nameWithType: SlideTextMatch.Value
+- uid: Egap.Presentations.SlideTextMatch.Value*
+  name: Value
+  href: api/Egap.Presentations.SlideTextMatch.html#Egap_Presentations_SlideTextMatch_Value_
+  commentId: Overload:Egap.Presentations.SlideTextMatch.Value
+  isSpec: "True"
+  fullName: Egap.Presentations.SlideTextMatch.Value
+  nameWithType: SlideTextMatch.Value
 - uid: Egap.Presentations.SlideTiming
   name: SlideTiming
   href: api/Egap.Presentations.SlideTiming.html
@@ -63622,12 +63994,88 @@ references:
   commentId: F:Egap.Presentations.SlideTransitionType.Zoom
   fullName: Egap.Presentations.SlideTransitionType.Zoom
   nameWithType: SlideTransitionType.Zoom
+- uid: Egap.Presentations.TextAutofit
+  name: TextAutofit
+  href: api/Egap.Presentations.TextAutofit.html
+  commentId: T:Egap.Presentations.TextAutofit
+  fullName: Egap.Presentations.TextAutofit
+  nameWithType: TextAutofit
+- uid: Egap.Presentations.TextAutofit.None
+  name: None
+  href: api/Egap.Presentations.TextAutofit.html#Egap_Presentations_TextAutofit_None
+  commentId: F:Egap.Presentations.TextAutofit.None
+  fullName: Egap.Presentations.TextAutofit.None
+  nameWithType: TextAutofit.None
+- uid: Egap.Presentations.TextAutofit.ResizeShape
+  name: ResizeShape
+  href: api/Egap.Presentations.TextAutofit.html#Egap_Presentations_TextAutofit_ResizeShape
+  commentId: F:Egap.Presentations.TextAutofit.ResizeShape
+  fullName: Egap.Presentations.TextAutofit.ResizeShape
+  nameWithType: TextAutofit.ResizeShape
+- uid: Egap.Presentations.TextAutofit.ShrinkOnOverflow
+  name: ShrinkOnOverflow
+  href: api/Egap.Presentations.TextAutofit.html#Egap_Presentations_TextAutofit_ShrinkOnOverflow
+  commentId: F:Egap.Presentations.TextAutofit.ShrinkOnOverflow
+  fullName: Egap.Presentations.TextAutofit.ShrinkOnOverflow
+  nameWithType: TextAutofit.ShrinkOnOverflow
 - uid: Egap.Presentations.TextBody
   name: TextBody
   href: api/Egap.Presentations.TextBody.html
   commentId: T:Egap.Presentations.TextBody
   fullName: Egap.Presentations.TextBody
   nameWithType: TextBody
+- uid: Egap.Presentations.TextBody.Autofit
+  name: Autofit
+  href: api/Egap.Presentations.TextBody.html#Egap_Presentations_TextBody_Autofit
+  commentId: P:Egap.Presentations.TextBody.Autofit
+  fullName: Egap.Presentations.TextBody.Autofit
+  nameWithType: TextBody.Autofit
+- uid: Egap.Presentations.TextBody.Autofit*
+  name: Autofit
+  href: api/Egap.Presentations.TextBody.html#Egap_Presentations_TextBody_Autofit_
+  commentId: Overload:Egap.Presentations.TextBody.Autofit
+  isSpec: "True"
+  fullName: Egap.Presentations.TextBody.Autofit
+  nameWithType: TextBody.Autofit
+- uid: Egap.Presentations.TextBody.Fit
+  name: Fit()
+  href: api/Egap.Presentations.TextBody.html#Egap_Presentations_TextBody_Fit
+  commentId: M:Egap.Presentations.TextBody.Fit
+  fullName: Egap.Presentations.TextBody.Fit()
+  nameWithType: TextBody.Fit()
+- uid: Egap.Presentations.TextBody.Fit*
+  name: Fit
+  href: api/Egap.Presentations.TextBody.html#Egap_Presentations_TextBody_Fit_
+  commentId: Overload:Egap.Presentations.TextBody.Fit
+  isSpec: "True"
+  fullName: Egap.Presentations.TextBody.Fit
+  nameWithType: TextBody.Fit
+- uid: Egap.Presentations.TextBody.FontScale
+  name: FontScale
+  href: api/Egap.Presentations.TextBody.html#Egap_Presentations_TextBody_FontScale
+  commentId: P:Egap.Presentations.TextBody.FontScale
+  fullName: Egap.Presentations.TextBody.FontScale
+  nameWithType: TextBody.FontScale
+- uid: Egap.Presentations.TextBody.FontScale*
+  name: FontScale
+  href: api/Egap.Presentations.TextBody.html#Egap_Presentations_TextBody_FontScale_
+  commentId: Overload:Egap.Presentations.TextBody.FontScale
+  isSpec: "True"
+  fullName: Egap.Presentations.TextBody.FontScale
+  nameWithType: TextBody.FontScale
+- uid: Egap.Presentations.TextBody.LineSpacingReduction
+  name: LineSpacingReduction
+  href: api/Egap.Presentations.TextBody.html#Egap_Presentations_TextBody_LineSpacingReduction
+  commentId: P:Egap.Presentations.TextBody.LineSpacingReduction
+  fullName: Egap.Presentations.TextBody.LineSpacingReduction
+  nameWithType: TextBody.LineSpacingReduction
+- uid: Egap.Presentations.TextBody.LineSpacingReduction*
+  name: LineSpacingReduction
+  href: api/Egap.Presentations.TextBody.html#Egap_Presentations_TextBody_LineSpacingReduction_
+  commentId: Overload:Egap.Presentations.TextBody.LineSpacingReduction
+  isSpec: "True"
+  fullName: Egap.Presentations.TextBody.LineSpacingReduction
+  nameWithType: TextBody.LineSpacingReduction
 - uid: Egap.Presentations.TextBody.Paragraphs
   name: Paragraphs
   href: api/Egap.Presentations.TextBody.html#Egap_Presentations_TextBody_Paragraphs

@@ -6,7 +6,7 @@
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
       <meta name="title" content="Class PictureShape | Egap ">
       
-      <meta name="description" content="A picture (p:pic): an image from a part of the file, cropped and framed.">
+      <meta name="description" content="Changing a picture&#39;s image.">
       <link rel="icon" href="../images/favicon.ico">
       <link rel="stylesheet" href="../public/docfx.min.css">
       <link rel="stylesheet" href="../public/main.css">
@@ -97,7 +97,7 @@ Class PictureShape  <a class="header-action link-secondary" title="View source" 
   <dl><dt>Assembly</dt><dd>Egap.Presentations.dll</dd></dl>
   </div>
 
-  <div class="markdown summary"><p>A picture (<code>p:pic</code>): an image from a part of the file, cropped and framed.</p>
+  <div class="markdown summary"><p>Changing a picture's image.</p>
 </div>
   <div class="markdown conceptual"></div>
 
@@ -122,6 +122,9 @@ Class PictureShape  <a class="header-action link-secondary" title="View source" 
   <dl class="typelist inheritedMembers">
     <dt>Inherited Members</dt>
     <dd>
+    <div>
+      <a class="xref" href="Egap.Presentations.SlideShape.html#Egap_Presentations_SlideShape_Decorative">SlideShape.Decorative</a>
+    </div>
     <div>
       <a class="xref" href="Egap.Presentations.SlideShape.html#Egap_Presentations_SlideShape_Owner">SlideShape.Owner</a>
     </div>
@@ -278,6 +281,50 @@ Class PictureShape  <a class="header-action link-secondary" title="View source" 
 
 
 
+
+
+
+  <a id="Egap_Presentations_PictureShape_ReplaceImage_" data-uid="Egap.Presentations.PictureShape.ReplaceImage*"></a>
+
+  <h3 id="Egap_Presentations_PictureShape_ReplaceImage_System_ReadOnlyMemory_System_Byte__" data-uid="Egap.Presentations.PictureShape.ReplaceImage(System.ReadOnlyMemory{System.Byte})">
+  ReplaceImage(ReadOnlyMemory&lt;byte&gt;)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Pictures.cs/#L18"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Shows <code class="paramref">image</code> in the picture instead (a PNG, JPEG, GIF, BMP or TIFF file), keeping its position, size,
+crop, outline and effects, as PowerPoint's Change Picture does. An image the presentation already holds byte for
+byte is shared; the old image's part goes when nothing else shows it. An SVG or HD Photo kept beside the old image
+goes with it.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public void ReplaceImage(ReadOnlyMemory&lt;byte&gt; image)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>image</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.readonlymemory-1">ReadOnlyMemory</a>&lt;<a class="xref" href="https://learn.microsoft.com/dotnet/api/system.byte">byte</a>&gt;</dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>The bytes are not an image of a kind PowerPoint shows.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.invalidoperationexception">InvalidOperationException</a></dt>
+    <dd><p>The picture has no image of its own to change (<code>a:blip</code>), such as a linked one.</p>
+</dd>
+  </dl>
 
 
 

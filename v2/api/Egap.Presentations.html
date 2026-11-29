@@ -129,8 +129,7 @@ presentation writes: modern, unless it has authors of the older kind only.</p>
     </dl>
     <dl class="jumplist">
       <dt><a class="xref" href="Egap.Presentations.GraphicFrame.html">GraphicFrame</a></dt>
-      <dd><p>A frame for a table, chart, SmartArt diagram or embedded object (<code>p:graphicFrame</code>). What it holds is kept as it is
-and written back; <a class="xref" href="Egap.Presentations.GraphicFrame.html#Egap_Presentations_GraphicFrame_Kind">Kind</a> says what it is.</p>
+      <dd><p>A chart frame's chart.</p>
 </dd>
     </dl>
     <dl class="jumplist">
@@ -169,12 +168,12 @@ strokes are drawn; a renderer draws them as lines.</p>
     </dl>
     <dl class="jumplist">
       <dt><a class="xref" href="Egap.Presentations.PictureShape.html">PictureShape</a></dt>
-      <dd><p>A picture (<code>p:pic</code>): an image from a part of the file, cropped and framed.</p>
+      <dd><p>Changing a picture's image.</p>
 </dd>
     </dl>
     <dl class="jumplist">
       <dt><a class="xref" href="Egap.Presentations.Presentation.html">Presentation</a></dt>
-      <dd><p>Adding, removing and moving slides: the parts, relationships and slide list entries they need.</p>
+      <dd><p>Fitting text to shapes.</p>
 </dd>
     </dl>
     <dl class="jumplist">
@@ -272,14 +271,12 @@ one when there are any. Empty when the presentation has none.</p>
     </dl>
     <dl class="jumplist">
       <dt><a class="xref" href="Egap.Presentations.SlideShape.html">SlideShape</a></dt>
-      <dd><p>A shape on a slide, layout or master: an <a class="xref" href="Egap.Presentations.AutoShape.html">AutoShape</a>, <a class="xref" href="Egap.Presentations.PictureShape.html">PictureShape</a>, <a class="xref" href="Egap.Presentations.GroupShape.html">GroupShape</a>,
-<a class="xref" href="Egap.Presentations.ConnectorShape.html">ConnectorShape</a> or <a class="xref" href="Egap.Presentations.GraphicFrame.html">GraphicFrame</a>. Its id, name and position are read from the file and written
-back where they change; everything else the shape holds is kept as it was.</p>
+      <dd><p>Alternative text: a shape marked as decorative.</p>
 </dd>
     </dl>
     <dl class="jumplist">
       <dt><a class="xref" href="Egap.Presentations.SlideShapeCollection.html">SlideShapeCollection</a></dt>
-      <dd><p>Adding and removing shapes.</p>
+      <dd><p>Adding charts.</p>
 </dd>
     </dl>
     <dl class="jumplist">
@@ -311,6 +308,12 @@ column or cell object stays valid until a row or column is added or removed; rea
 </dd>
     </dl>
     <dl class="jumplist">
+      <dt><a class="xref" href="Egap.Presentations.SlideTextMatch.html">SlideTextMatch</a></dt>
+      <dd><p>A match <a class="xref" href="Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_Find_System_String_Egap_Documents_FindOptions_">Find(string, FindOptions?)</a> found: where it is in its paragraph's text as Find sees it
+(runs joined, a line break as \v) and the text it matched. Matches never span paragraphs.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
       <dt><a class="xref" href="Egap.Presentations.SlideTiming.html">SlideTiming</a></dt>
       <dd><p>The animations of a slide (<code>p:timing</code>) as a list of effects, read when asked. Egap keeps the timing tree whole and
 does not play it; it can remove all of it, or the effects on one shape. Removing a shape removes its effects too.</p>
@@ -325,8 +328,7 @@ with a <code>with</code> expression to keep what the model does not hold (its so
     </dl>
     <dl class="jumplist">
       <dt><a class="xref" href="Egap.Presentations.TextBody.html">TextBody</a></dt>
-      <dd><p>A shape's text (<code>p:txBody</code>): its paragraphs and their runs. The body's and paragraphs' properties, bullets and
-styles are kept as they are.</p>
+      <dd><p>A text body's autofit.</p>
 </dd>
     </dl>
     <dl class="jumplist">
@@ -420,6 +422,11 @@ Enums
     <dl class="jumplist">
       <dt><a class="xref" href="Egap.Presentations.SlideTransitionType.html">SlideTransitionType</a></dt>
       <dd><p>The transition effects: those of ECMA-376, of PowerPoint 2010 (<code>p14</code>), 2013 (<code>p15</code>) and Morph.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="Egap.Presentations.TextAutofit.html">TextAutofit</a></dt>
+      <dd><p>What a shape does when its text does not fit it (<code>a:bodyPr</code>'s autofit), as PowerPoint's Autofit options.</p>
 </dd>
     </dl>
     <dl class="jumplist">

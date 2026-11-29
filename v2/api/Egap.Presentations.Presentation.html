@@ -6,7 +6,7 @@
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
       <meta name="title" content="Class Presentation | Egap ">
       
-      <meta name="description" content="Adding, removing and moving slides: the parts, relationships and slide list entries they need.">
+      <meta name="description" content="Fitting text to shapes.">
       <link rel="icon" href="../images/favicon.ico">
       <link rel="stylesheet" href="../public/docfx.min.css">
       <link rel="stylesheet" href="../public/main.css">
@@ -97,7 +97,7 @@ Class Presentation  <a class="header-action link-secondary" title="View source" 
   <dl><dt>Assembly</dt><dd>Egap.Presentations.dll</dd></dl>
   </div>
 
-  <div class="markdown summary"><p>Adding, removing and moving slides: the parts, relationships and slide list entries they need.</p>
+  <div class="markdown summary"><p>Fitting text to shapes.</p>
 </div>
   <div class="markdown conceptual"></div>
 
@@ -669,6 +669,122 @@ and the slides in a grid, each numbered under it.</p>
 
 
 
+  <a id="Egap_Presentations_Presentation_Find_" data-uid="Egap.Presentations.Presentation.Find*"></a>
+
+  <h3 id="Egap_Presentations_Presentation_Find_System_String_Egap_Documents_FindOptions_" data-uid="Egap.Presentations.Presentation.Find(System.String,Egap.Documents.FindOptions)">
+  Find(string, FindOptions?)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Replacing.cs/#L33"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Finds every occurrence of <code class="paramref">find</code> on the slides and their notes pages, in order: each slide's shapes
+(in groups too), table cells and SmartArt text, then its notes. Matches cross run boundaries but not paragraphs.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public IReadOnlyList&lt;SlideTextMatch&gt; Find(string find, FindOptions? options = null)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>find</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+    <dt><code>options</code> <a class="xref" href="Egap.Documents.FindOptions.html">FindOptions</a></dt>
+    <dd></dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="Egap.Presentations.SlideTextMatch.html">SlideTextMatch</a>&gt;</dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>The text to find is null or empty.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="Egap_Presentations_Presentation_Find_" data-uid="Egap.Presentations.Presentation.Find*"></a>
+
+  <h3 id="Egap_Presentations_Presentation_Find_System_Text_RegularExpressions_Regex_" data-uid="Egap.Presentations.Presentation.Find(System.Text.RegularExpressions.Regex)">
+  Find(Regex)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Replacing.cs/#L37"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Finds every match of <code class="paramref">regex</code> on the slides and their notes pages, as <a class="xref" href="Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_Find_System_String_Egap_Documents_FindOptions_">Find(string, FindOptions?)</a> does.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public IReadOnlyList&lt;SlideTextMatch&gt; Find(Regex regex)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>regex</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.text.regularexpressions.regex">Regex</a></dt>
+    <dd></dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="Egap.Presentations.SlideTextMatch.html">SlideTextMatch</a>&gt;</dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p>The expression is null.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="Egap_Presentations_Presentation_FitText_" data-uid="Egap.Presentations.Presentation.FitText*"></a>
+
+  <h3 id="Egap_Presentations_Presentation_FitText" data-uid="Egap.Presentations.Presentation.FitText">
+  FitText()
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Autofit.cs/#L192"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Fits the text of every shape on every slide, as <a class="xref" href="Egap.Presentations.TextBody.html#Egap_Presentations_TextBody_Fit">Fit()</a> does.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public void FitText()</code></pre>
+  </div>
+
+
+
+
+
+
+
+
+
+
+
+
+
   <a id="Egap_Presentations_Presentation_GetHandoutPageCount_" data-uid="Egap.Presentations.Presentation.GetHandoutPageCount*"></a>
 
   <h3 id="Egap_Presentations_Presentation_GetHandoutPageCount_Egap_Presentations_HandoutOptions_" data-uid="Egap.Presentations.Presentation.GetHandoutPageCount(Egap.Presentations.HandoutOptions)">
@@ -867,6 +983,151 @@ and the slides in a grid, each numbered under it.</p>
   <dl class="parameters">
     <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentoutofrangeexception">ArgumentOutOfRangeException</a></dt>
     <dd><p>The page is not one of the handout's, or the slides per page is not 1, 2, 3, 4, 6 or 9.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="Egap_Presentations_Presentation_Replace_" data-uid="Egap.Presentations.Presentation.Replace*"></a>
+
+  <h3 id="Egap_Presentations_Presentation_Replace_System_String_System_String_Egap_Documents_FindOptions_" data-uid="Egap.Presentations.Presentation.Replace(System.String,System.String,Egap.Documents.FindOptions)">
+  Replace(string, string, FindOptions?)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Replacing.cs/#L57"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Replaces every occurrence of <code class="paramref">find</code> on the slides and their notes pages with
+<code class="paramref">replacement</code>, also where the text crosses run boundaries: the replacement takes the formatting of
+the first run a match touches, and runs it empties go. Shapes whose text shrinks to fit have it fitted again on save.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public int Replace(string find, string replacement, FindOptions? options = null)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>find</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+    <dt><code>replacement</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+    <dt><code>options</code> <a class="xref" href="Egap.Documents.FindOptions.html">FindOptions</a></dt>
+    <dd></dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd><p>How many occurrences were replaced.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>The text to find is null or empty.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p>The replacement is null.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="Egap_Presentations_Presentation_Replace_" data-uid="Egap.Presentations.Presentation.Replace*"></a>
+
+  <h3 id="Egap_Presentations_Presentation_Replace_System_Text_RegularExpressions_Regex_System_Func_System_Text_RegularExpressions_Match_System_String__" data-uid="Egap.Presentations.Presentation.Replace(System.Text.RegularExpressions.Regex,System.Func{System.Text.RegularExpressions.Match,System.String})">
+  Replace(Regex, Func&lt;Match, string&gt;)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Replacing.cs/#L75"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Replaces every match of <code class="paramref">regex</code> with what <code class="paramref">evaluator</code> returns for it.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public int Replace(Regex regex, Func&lt;Match, string&gt; evaluator)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>regex</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.text.regularexpressions.regex">Regex</a></dt>
+    <dd></dd>
+    <dt><code>evaluator</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.func-2">Func</a>&lt;<a class="xref" href="https://learn.microsoft.com/dotnet/api/system.text.regularexpressions.match">Match</a>, <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a>&gt;</dt>
+    <dd></dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd><p>How many matches were replaced.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p>The expression or the evaluator is null.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="Egap_Presentations_Presentation_Replace_" data-uid="Egap.Presentations.Presentation.Replace*"></a>
+
+  <h3 id="Egap_Presentations_Presentation_Replace_System_Text_RegularExpressions_Regex_System_String_" data-uid="Egap.Presentations.Presentation.Replace(System.Text.RegularExpressions.Regex,System.String)">
+  Replace(Regex, string)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Replacing.cs/#L66"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Replaces every match of <code class="paramref">regex</code>; <code class="paramref">replacement</code> may name groups as $1 or ${name}.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public int Replace(Regex regex, string replacement)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>regex</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.text.regularexpressions.regex">Regex</a></dt>
+    <dd></dd>
+    <dt><code>replacement</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd><p>How many matches were replaced.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p>The expression or the replacement is null.</p>
 </dd>
   </dl>
 
