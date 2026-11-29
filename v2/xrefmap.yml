@@ -59263,6 +59263,70 @@ references:
   isSpec: "True"
   fullName: Egap.Presentations.GroupShape.Shapes
   nameWithType: GroupShape.Shapes
+- uid: Egap.Presentations.HandoutMaster
+  name: HandoutMaster
+  href: api/Egap.Presentations.HandoutMaster.html
+  commentId: T:Egap.Presentations.HandoutMaster
+  fullName: Egap.Presentations.HandoutMaster
+  nameWithType: HandoutMaster
+- uid: Egap.Presentations.HandoutMaster.ColorMap
+  name: ColorMap
+  href: api/Egap.Presentations.HandoutMaster.html#Egap_Presentations_HandoutMaster_ColorMap
+  commentId: P:Egap.Presentations.HandoutMaster.ColorMap
+  fullName: Egap.Presentations.HandoutMaster.ColorMap
+  nameWithType: HandoutMaster.ColorMap
+- uid: Egap.Presentations.HandoutMaster.ColorMap*
+  name: ColorMap
+  href: api/Egap.Presentations.HandoutMaster.html#Egap_Presentations_HandoutMaster_ColorMap_
+  commentId: Overload:Egap.Presentations.HandoutMaster.ColorMap
+  isSpec: "True"
+  fullName: Egap.Presentations.HandoutMaster.ColorMap
+  nameWithType: HandoutMaster.ColorMap
+- uid: Egap.Presentations.HandoutOptions
+  name: HandoutOptions
+  href: api/Egap.Presentations.HandoutOptions.html
+  commentId: T:Egap.Presentations.HandoutOptions
+  fullName: Egap.Presentations.HandoutOptions
+  nameWithType: HandoutOptions
+- uid: Egap.Presentations.HandoutOptions.Default
+  name: Default
+  href: api/Egap.Presentations.HandoutOptions.html#Egap_Presentations_HandoutOptions_Default
+  commentId: P:Egap.Presentations.HandoutOptions.Default
+  fullName: Egap.Presentations.HandoutOptions.Default
+  nameWithType: HandoutOptions.Default
+- uid: Egap.Presentations.HandoutOptions.Default*
+  name: Default
+  href: api/Egap.Presentations.HandoutOptions.html#Egap_Presentations_HandoutOptions_Default_
+  commentId: Overload:Egap.Presentations.HandoutOptions.Default
+  isSpec: "True"
+  fullName: Egap.Presentations.HandoutOptions.Default
+  nameWithType: HandoutOptions.Default
+- uid: Egap.Presentations.HandoutOptions.IncludeHiddenSlides
+  name: IncludeHiddenSlides
+  href: api/Egap.Presentations.HandoutOptions.html#Egap_Presentations_HandoutOptions_IncludeHiddenSlides
+  commentId: P:Egap.Presentations.HandoutOptions.IncludeHiddenSlides
+  fullName: Egap.Presentations.HandoutOptions.IncludeHiddenSlides
+  nameWithType: HandoutOptions.IncludeHiddenSlides
+- uid: Egap.Presentations.HandoutOptions.IncludeHiddenSlides*
+  name: IncludeHiddenSlides
+  href: api/Egap.Presentations.HandoutOptions.html#Egap_Presentations_HandoutOptions_IncludeHiddenSlides_
+  commentId: Overload:Egap.Presentations.HandoutOptions.IncludeHiddenSlides
+  isSpec: "True"
+  fullName: Egap.Presentations.HandoutOptions.IncludeHiddenSlides
+  nameWithType: HandoutOptions.IncludeHiddenSlides
+- uid: Egap.Presentations.HandoutOptions.SlidesPerPage
+  name: SlidesPerPage
+  href: api/Egap.Presentations.HandoutOptions.html#Egap_Presentations_HandoutOptions_SlidesPerPage
+  commentId: P:Egap.Presentations.HandoutOptions.SlidesPerPage
+  fullName: Egap.Presentations.HandoutOptions.SlidesPerPage
+  nameWithType: HandoutOptions.SlidesPerPage
+- uid: Egap.Presentations.HandoutOptions.SlidesPerPage*
+  name: SlidesPerPage
+  href: api/Egap.Presentations.HandoutOptions.html#Egap_Presentations_HandoutOptions_SlidesPerPage_
+  commentId: Overload:Egap.Presentations.HandoutOptions.SlidesPerPage
+  isSpec: "True"
+  fullName: Egap.Presentations.HandoutOptions.SlidesPerPage
+  nameWithType: HandoutOptions.SlidesPerPage
 - uid: Egap.Presentations.InkShape
   name: InkShape
   href: api/Egap.Presentations.InkShape.html
@@ -59525,6 +59589,22 @@ references:
   isSpec: "True"
   fullName: Egap.Presentations.Presentation.Create
   nameWithType: Presentation.Create
+- uid: Egap.Presentations.Presentation.DrawHandoutPage(Egami.Drawing.Canvas,System.Int32,Egap.Presentations.HandoutOptions,Egap.Presentations.SlideRenderOptions)
+  name: DrawHandoutPage(Canvas, int, HandoutOptions?, SlideRenderOptions?)
+  href: api/Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_DrawHandoutPage_Egami_Drawing_Canvas_System_Int32_Egap_Presentations_HandoutOptions_Egap_Presentations_SlideRenderOptions_
+  commentId: M:Egap.Presentations.Presentation.DrawHandoutPage(Egami.Drawing.Canvas,System.Int32,Egap.Presentations.HandoutOptions,Egap.Presentations.SlideRenderOptions)
+  name.vb: DrawHandoutPage(Canvas, Integer, HandoutOptions, SlideRenderOptions)
+  fullName: Egap.Presentations.Presentation.DrawHandoutPage(Egami.Drawing.Canvas, int, Egap.Presentations.HandoutOptions?, Egap.Presentations.SlideRenderOptions?)
+  fullName.vb: Egap.Presentations.Presentation.DrawHandoutPage(Egami.Drawing.Canvas, Integer, Egap.Presentations.HandoutOptions, Egap.Presentations.SlideRenderOptions)
+  nameWithType: Presentation.DrawHandoutPage(Canvas, int, HandoutOptions?, SlideRenderOptions?)
+  nameWithType.vb: Presentation.DrawHandoutPage(Canvas, Integer, HandoutOptions, SlideRenderOptions)
+- uid: Egap.Presentations.Presentation.DrawHandoutPage*
+  name: DrawHandoutPage
+  href: api/Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_DrawHandoutPage_
+  commentId: Overload:Egap.Presentations.Presentation.DrawHandoutPage
+  isSpec: "True"
+  fullName: Egap.Presentations.Presentation.DrawHandoutPage
+  nameWithType: Presentation.DrawHandoutPage
 - uid: Egap.Presentations.Presentation.Format
   name: Format
   href: api/Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_Format
@@ -59538,6 +59618,35 @@ references:
   isSpec: "True"
   fullName: Egap.Presentations.Presentation.Format
   nameWithType: Presentation.Format
+- uid: Egap.Presentations.Presentation.GetHandoutPageCount(Egap.Presentations.HandoutOptions)
+  name: GetHandoutPageCount(HandoutOptions?)
+  href: api/Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_GetHandoutPageCount_Egap_Presentations_HandoutOptions_
+  commentId: M:Egap.Presentations.Presentation.GetHandoutPageCount(Egap.Presentations.HandoutOptions)
+  name.vb: GetHandoutPageCount(HandoutOptions)
+  fullName: Egap.Presentations.Presentation.GetHandoutPageCount(Egap.Presentations.HandoutOptions?)
+  fullName.vb: Egap.Presentations.Presentation.GetHandoutPageCount(Egap.Presentations.HandoutOptions)
+  nameWithType: Presentation.GetHandoutPageCount(HandoutOptions?)
+  nameWithType.vb: Presentation.GetHandoutPageCount(HandoutOptions)
+- uid: Egap.Presentations.Presentation.GetHandoutPageCount*
+  name: GetHandoutPageCount
+  href: api/Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_GetHandoutPageCount_
+  commentId: Overload:Egap.Presentations.Presentation.GetHandoutPageCount
+  isSpec: "True"
+  fullName: Egap.Presentations.Presentation.GetHandoutPageCount
+  nameWithType: Presentation.GetHandoutPageCount
+- uid: Egap.Presentations.Presentation.HandoutMaster
+  name: HandoutMaster
+  href: api/Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_HandoutMaster
+  commentId: P:Egap.Presentations.Presentation.HandoutMaster
+  fullName: Egap.Presentations.Presentation.HandoutMaster
+  nameWithType: Presentation.HandoutMaster
+- uid: Egap.Presentations.Presentation.HandoutMaster*
+  name: HandoutMaster
+  href: api/Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_HandoutMaster_
+  commentId: Overload:Egap.Presentations.Presentation.HandoutMaster
+  isSpec: "True"
+  fullName: Egap.Presentations.Presentation.HandoutMaster
+  nameWithType: Presentation.HandoutMaster
 - uid: Egap.Presentations.Presentation.HasModifyPassword
   name: HasModifyPassword
   href: api/Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_HasModifyPassword
@@ -59628,6 +59737,22 @@ references:
   isSpec: "True"
   fullName: Egap.Presentations.Presentation.Properties
   nameWithType: Presentation.Properties
+- uid: Egap.Presentations.Presentation.RenderHandoutPage(System.Int32,Egap.Presentations.HandoutOptions,Egap.Presentations.SlideRenderOptions)
+  name: RenderHandoutPage(int, HandoutOptions?, SlideRenderOptions?)
+  href: api/Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_RenderHandoutPage_System_Int32_Egap_Presentations_HandoutOptions_Egap_Presentations_SlideRenderOptions_
+  commentId: M:Egap.Presentations.Presentation.RenderHandoutPage(System.Int32,Egap.Presentations.HandoutOptions,Egap.Presentations.SlideRenderOptions)
+  name.vb: RenderHandoutPage(Integer, HandoutOptions, SlideRenderOptions)
+  fullName: Egap.Presentations.Presentation.RenderHandoutPage(int, Egap.Presentations.HandoutOptions?, Egap.Presentations.SlideRenderOptions?)
+  fullName.vb: Egap.Presentations.Presentation.RenderHandoutPage(Integer, Egap.Presentations.HandoutOptions, Egap.Presentations.SlideRenderOptions)
+  nameWithType: Presentation.RenderHandoutPage(int, HandoutOptions?, SlideRenderOptions?)
+  nameWithType.vb: Presentation.RenderHandoutPage(Integer, HandoutOptions, SlideRenderOptions)
+- uid: Egap.Presentations.Presentation.RenderHandoutPage*
+  name: RenderHandoutPage
+  href: api/Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_RenderHandoutPage_
+  commentId: Overload:Egap.Presentations.Presentation.RenderHandoutPage
+  isSpec: "True"
+  fullName: Egap.Presentations.Presentation.RenderHandoutPage
+  nameWithType: Presentation.RenderHandoutPage
 - uid: Egap.Presentations.Presentation.Save(System.IO.Stream,Egap.Presentations.PresentationSaveOptions)
   name: Save(Stream, PresentationSaveOptions?)
   href: api/Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_Save_System_IO_Stream_Egap_Presentations_PresentationSaveOptions_
@@ -59653,6 +59778,31 @@ references:
   isSpec: "True"
   fullName: Egap.Presentations.Presentation.Save
   nameWithType: Presentation.Save
+- uid: Egap.Presentations.Presentation.SaveAsPdf(System.IO.Stream,Egap.Presentations.PresentationPdfOptions)
+  name: SaveAsPdf(Stream, PresentationPdfOptions?)
+  href: api/Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_SaveAsPdf_System_IO_Stream_Egap_Presentations_PresentationPdfOptions_
+  commentId: M:Egap.Presentations.Presentation.SaveAsPdf(System.IO.Stream,Egap.Presentations.PresentationPdfOptions)
+  name.vb: SaveAsPdf(Stream, PresentationPdfOptions)
+  fullName: Egap.Presentations.Presentation.SaveAsPdf(System.IO.Stream, Egap.Presentations.PresentationPdfOptions?)
+  fullName.vb: Egap.Presentations.Presentation.SaveAsPdf(System.IO.Stream, Egap.Presentations.PresentationPdfOptions)
+  nameWithType: Presentation.SaveAsPdf(Stream, PresentationPdfOptions?)
+  nameWithType.vb: Presentation.SaveAsPdf(Stream, PresentationPdfOptions)
+- uid: Egap.Presentations.Presentation.SaveAsPdf(System.String,Egap.Presentations.PresentationPdfOptions)
+  name: SaveAsPdf(string, PresentationPdfOptions?)
+  href: api/Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_SaveAsPdf_System_String_Egap_Presentations_PresentationPdfOptions_
+  commentId: M:Egap.Presentations.Presentation.SaveAsPdf(System.String,Egap.Presentations.PresentationPdfOptions)
+  name.vb: SaveAsPdf(String, PresentationPdfOptions)
+  fullName: Egap.Presentations.Presentation.SaveAsPdf(string, Egap.Presentations.PresentationPdfOptions?)
+  fullName.vb: Egap.Presentations.Presentation.SaveAsPdf(String, Egap.Presentations.PresentationPdfOptions)
+  nameWithType: Presentation.SaveAsPdf(string, PresentationPdfOptions?)
+  nameWithType.vb: Presentation.SaveAsPdf(String, PresentationPdfOptions)
+- uid: Egap.Presentations.Presentation.SaveAsPdf*
+  name: SaveAsPdf
+  href: api/Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_SaveAsPdf_
+  commentId: Overload:Egap.Presentations.Presentation.SaveAsPdf
+  isSpec: "True"
+  fullName: Egap.Presentations.Presentation.SaveAsPdf
+  nameWithType: Presentation.SaveAsPdf
 - uid: Egap.Presentations.Presentation.Sections
   name: Sections
   href: api/Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_Sections
@@ -59824,6 +59974,205 @@ references:
   isSpec: "True"
   fullName: Egap.Presentations.PresentationLoadOptions.Password
   nameWithType: PresentationLoadOptions.Password
+- uid: Egap.Presentations.PresentationPdfContent
+  name: PresentationPdfContent
+  href: api/Egap.Presentations.PresentationPdfContent.html
+  commentId: T:Egap.Presentations.PresentationPdfContent
+  fullName: Egap.Presentations.PresentationPdfContent
+  nameWithType: PresentationPdfContent
+- uid: Egap.Presentations.PresentationPdfContent.Handouts
+  name: Handouts
+  href: api/Egap.Presentations.PresentationPdfContent.html#Egap_Presentations_PresentationPdfContent_Handouts
+  commentId: F:Egap.Presentations.PresentationPdfContent.Handouts
+  fullName: Egap.Presentations.PresentationPdfContent.Handouts
+  nameWithType: PresentationPdfContent.Handouts
+- uid: Egap.Presentations.PresentationPdfContent.NotesPages
+  name: NotesPages
+  href: api/Egap.Presentations.PresentationPdfContent.html#Egap_Presentations_PresentationPdfContent_NotesPages
+  commentId: F:Egap.Presentations.PresentationPdfContent.NotesPages
+  fullName: Egap.Presentations.PresentationPdfContent.NotesPages
+  nameWithType: PresentationPdfContent.NotesPages
+- uid: Egap.Presentations.PresentationPdfContent.Slides
+  name: Slides
+  href: api/Egap.Presentations.PresentationPdfContent.html#Egap_Presentations_PresentationPdfContent_Slides
+  commentId: F:Egap.Presentations.PresentationPdfContent.Slides
+  fullName: Egap.Presentations.PresentationPdfContent.Slides
+  nameWithType: PresentationPdfContent.Slides
+- uid: Egap.Presentations.PresentationPdfOptions
+  name: PresentationPdfOptions
+  href: api/Egap.Presentations.PresentationPdfOptions.html
+  commentId: T:Egap.Presentations.PresentationPdfOptions
+  fullName: Egap.Presentations.PresentationPdfOptions
+  nameWithType: PresentationPdfOptions
+- uid: Egap.Presentations.PresentationPdfOptions.Bookmarks
+  name: Bookmarks
+  href: api/Egap.Presentations.PresentationPdfOptions.html#Egap_Presentations_PresentationPdfOptions_Bookmarks
+  commentId: P:Egap.Presentations.PresentationPdfOptions.Bookmarks
+  fullName: Egap.Presentations.PresentationPdfOptions.Bookmarks
+  nameWithType: PresentationPdfOptions.Bookmarks
+- uid: Egap.Presentations.PresentationPdfOptions.Bookmarks*
+  name: Bookmarks
+  href: api/Egap.Presentations.PresentationPdfOptions.html#Egap_Presentations_PresentationPdfOptions_Bookmarks_
+  commentId: Overload:Egap.Presentations.PresentationPdfOptions.Bookmarks
+  isSpec: "True"
+  fullName: Egap.Presentations.PresentationPdfOptions.Bookmarks
+  nameWithType: PresentationPdfOptions.Bookmarks
+- uid: Egap.Presentations.PresentationPdfOptions.Conformance
+  name: Conformance
+  href: api/Egap.Presentations.PresentationPdfOptions.html#Egap_Presentations_PresentationPdfOptions_Conformance
+  commentId: P:Egap.Presentations.PresentationPdfOptions.Conformance
+  fullName: Egap.Presentations.PresentationPdfOptions.Conformance
+  nameWithType: PresentationPdfOptions.Conformance
+- uid: Egap.Presentations.PresentationPdfOptions.Conformance*
+  name: Conformance
+  href: api/Egap.Presentations.PresentationPdfOptions.html#Egap_Presentations_PresentationPdfOptions_Conformance_
+  commentId: Overload:Egap.Presentations.PresentationPdfOptions.Conformance
+  isSpec: "True"
+  fullName: Egap.Presentations.PresentationPdfOptions.Conformance
+  nameWithType: PresentationPdfOptions.Conformance
+- uid: Egap.Presentations.PresentationPdfOptions.Content
+  name: Content
+  href: api/Egap.Presentations.PresentationPdfOptions.html#Egap_Presentations_PresentationPdfOptions_Content
+  commentId: P:Egap.Presentations.PresentationPdfOptions.Content
+  fullName: Egap.Presentations.PresentationPdfOptions.Content
+  nameWithType: PresentationPdfOptions.Content
+- uid: Egap.Presentations.PresentationPdfOptions.Content*
+  name: Content
+  href: api/Egap.Presentations.PresentationPdfOptions.html#Egap_Presentations_PresentationPdfOptions_Content_
+  commentId: Overload:Egap.Presentations.PresentationPdfOptions.Content
+  isSpec: "True"
+  fullName: Egap.Presentations.PresentationPdfOptions.Content
+  nameWithType: PresentationPdfOptions.Content
+- uid: Egap.Presentations.PresentationPdfOptions.Default
+  name: Default
+  href: api/Egap.Presentations.PresentationPdfOptions.html#Egap_Presentations_PresentationPdfOptions_Default
+  commentId: P:Egap.Presentations.PresentationPdfOptions.Default
+  fullName: Egap.Presentations.PresentationPdfOptions.Default
+  nameWithType: PresentationPdfOptions.Default
+- uid: Egap.Presentations.PresentationPdfOptions.Default*
+  name: Default
+  href: api/Egap.Presentations.PresentationPdfOptions.html#Egap_Presentations_PresentationPdfOptions_Default_
+  commentId: Overload:Egap.Presentations.PresentationPdfOptions.Default
+  isSpec: "True"
+  fullName: Egap.Presentations.PresentationPdfOptions.Default
+  nameWithType: PresentationPdfOptions.Default
+- uid: Egap.Presentations.PresentationPdfOptions.IncludeHiddenSlides
+  name: IncludeHiddenSlides
+  href: api/Egap.Presentations.PresentationPdfOptions.html#Egap_Presentations_PresentationPdfOptions_IncludeHiddenSlides
+  commentId: P:Egap.Presentations.PresentationPdfOptions.IncludeHiddenSlides
+  fullName: Egap.Presentations.PresentationPdfOptions.IncludeHiddenSlides
+  nameWithType: PresentationPdfOptions.IncludeHiddenSlides
+- uid: Egap.Presentations.PresentationPdfOptions.IncludeHiddenSlides*
+  name: IncludeHiddenSlides
+  href: api/Egap.Presentations.PresentationPdfOptions.html#Egap_Presentations_PresentationPdfOptions_IncludeHiddenSlides_
+  commentId: Overload:Egap.Presentations.PresentationPdfOptions.IncludeHiddenSlides
+  isSpec: "True"
+  fullName: Egap.Presentations.PresentationPdfOptions.IncludeHiddenSlides
+  nameWithType: PresentationPdfOptions.IncludeHiddenSlides
+- uid: Egap.Presentations.PresentationPdfOptions.Language
+  name: Language
+  href: api/Egap.Presentations.PresentationPdfOptions.html#Egap_Presentations_PresentationPdfOptions_Language
+  commentId: P:Egap.Presentations.PresentationPdfOptions.Language
+  fullName: Egap.Presentations.PresentationPdfOptions.Language
+  nameWithType: PresentationPdfOptions.Language
+- uid: Egap.Presentations.PresentationPdfOptions.Language*
+  name: Language
+  href: api/Egap.Presentations.PresentationPdfOptions.html#Egap_Presentations_PresentationPdfOptions_Language_
+  commentId: Overload:Egap.Presentations.PresentationPdfOptions.Language
+  isSpec: "True"
+  fullName: Egap.Presentations.PresentationPdfOptions.Language
+  nameWithType: PresentationPdfOptions.Language
+- uid: Egap.Presentations.PresentationPdfOptions.Links
+  name: Links
+  href: api/Egap.Presentations.PresentationPdfOptions.html#Egap_Presentations_PresentationPdfOptions_Links
+  commentId: P:Egap.Presentations.PresentationPdfOptions.Links
+  fullName: Egap.Presentations.PresentationPdfOptions.Links
+  nameWithType: PresentationPdfOptions.Links
+- uid: Egap.Presentations.PresentationPdfOptions.Links*
+  name: Links
+  href: api/Egap.Presentations.PresentationPdfOptions.html#Egap_Presentations_PresentationPdfOptions_Links_
+  commentId: Overload:Egap.Presentations.PresentationPdfOptions.Links
+  isSpec: "True"
+  fullName: Egap.Presentations.PresentationPdfOptions.Links
+  nameWithType: PresentationPdfOptions.Links
+- uid: Egap.Presentations.PresentationPdfOptions.Render
+  name: Render
+  href: api/Egap.Presentations.PresentationPdfOptions.html#Egap_Presentations_PresentationPdfOptions_Render
+  commentId: P:Egap.Presentations.PresentationPdfOptions.Render
+  fullName: Egap.Presentations.PresentationPdfOptions.Render
+  nameWithType: PresentationPdfOptions.Render
+- uid: Egap.Presentations.PresentationPdfOptions.Render*
+  name: Render
+  href: api/Egap.Presentations.PresentationPdfOptions.html#Egap_Presentations_PresentationPdfOptions_Render_
+  commentId: Overload:Egap.Presentations.PresentationPdfOptions.Render
+  isSpec: "True"
+  fullName: Egap.Presentations.PresentationPdfOptions.Render
+  nameWithType: PresentationPdfOptions.Render
+- uid: Egap.Presentations.PresentationPdfOptions.Save
+  name: Save
+  href: api/Egap.Presentations.PresentationPdfOptions.html#Egap_Presentations_PresentationPdfOptions_Save
+  commentId: P:Egap.Presentations.PresentationPdfOptions.Save
+  fullName: Egap.Presentations.PresentationPdfOptions.Save
+  nameWithType: PresentationPdfOptions.Save
+- uid: Egap.Presentations.PresentationPdfOptions.Save*
+  name: Save
+  href: api/Egap.Presentations.PresentationPdfOptions.html#Egap_Presentations_PresentationPdfOptions_Save_
+  commentId: Overload:Egap.Presentations.PresentationPdfOptions.Save
+  isSpec: "True"
+  fullName: Egap.Presentations.PresentationPdfOptions.Save
+  nameWithType: PresentationPdfOptions.Save
+- uid: Egap.Presentations.PresentationPdfOptions.SlidesPerPage
+  name: SlidesPerPage
+  href: api/Egap.Presentations.PresentationPdfOptions.html#Egap_Presentations_PresentationPdfOptions_SlidesPerPage
+  commentId: P:Egap.Presentations.PresentationPdfOptions.SlidesPerPage
+  fullName: Egap.Presentations.PresentationPdfOptions.SlidesPerPage
+  nameWithType: PresentationPdfOptions.SlidesPerPage
+- uid: Egap.Presentations.PresentationPdfOptions.SlidesPerPage*
+  name: SlidesPerPage
+  href: api/Egap.Presentations.PresentationPdfOptions.html#Egap_Presentations_PresentationPdfOptions_SlidesPerPage_
+  commentId: Overload:Egap.Presentations.PresentationPdfOptions.SlidesPerPage
+  isSpec: "True"
+  fullName: Egap.Presentations.PresentationPdfOptions.SlidesPerPage
+  nameWithType: PresentationPdfOptions.SlidesPerPage
+- uid: Egap.Presentations.PresentationPdfOptions.Tagged
+  name: Tagged
+  href: api/Egap.Presentations.PresentationPdfOptions.html#Egap_Presentations_PresentationPdfOptions_Tagged
+  commentId: P:Egap.Presentations.PresentationPdfOptions.Tagged
+  fullName: Egap.Presentations.PresentationPdfOptions.Tagged
+  nameWithType: PresentationPdfOptions.Tagged
+- uid: Egap.Presentations.PresentationPdfOptions.Tagged*
+  name: Tagged
+  href: api/Egap.Presentations.PresentationPdfOptions.html#Egap_Presentations_PresentationPdfOptions_Tagged_
+  commentId: Overload:Egap.Presentations.PresentationPdfOptions.Tagged
+  isSpec: "True"
+  fullName: Egap.Presentations.PresentationPdfOptions.Tagged
+  nameWithType: PresentationPdfOptions.Tagged
+- uid: Egap.Presentations.PresentationPdfOptions.Title
+  name: Title
+  href: api/Egap.Presentations.PresentationPdfOptions.html#Egap_Presentations_PresentationPdfOptions_Title
+  commentId: P:Egap.Presentations.PresentationPdfOptions.Title
+  fullName: Egap.Presentations.PresentationPdfOptions.Title
+  nameWithType: PresentationPdfOptions.Title
+- uid: Egap.Presentations.PresentationPdfOptions.Title*
+  name: Title
+  href: api/Egap.Presentations.PresentationPdfOptions.html#Egap_Presentations_PresentationPdfOptions_Title_
+  commentId: Overload:Egap.Presentations.PresentationPdfOptions.Title
+  isSpec: "True"
+  fullName: Egap.Presentations.PresentationPdfOptions.Title
+  nameWithType: PresentationPdfOptions.Title
+- uid: Egap.Presentations.PresentationPdfOptions.UniversalAccessibility
+  name: UniversalAccessibility
+  href: api/Egap.Presentations.PresentationPdfOptions.html#Egap_Presentations_PresentationPdfOptions_UniversalAccessibility
+  commentId: P:Egap.Presentations.PresentationPdfOptions.UniversalAccessibility
+  fullName: Egap.Presentations.PresentationPdfOptions.UniversalAccessibility
+  nameWithType: PresentationPdfOptions.UniversalAccessibility
+- uid: Egap.Presentations.PresentationPdfOptions.UniversalAccessibility*
+  name: UniversalAccessibility
+  href: api/Egap.Presentations.PresentationPdfOptions.html#Egap_Presentations_PresentationPdfOptions_UniversalAccessibility_
+  commentId: Overload:Egap.Presentations.PresentationPdfOptions.UniversalAccessibility
+  isSpec: "True"
+  fullName: Egap.Presentations.PresentationPdfOptions.UniversalAccessibility
+  nameWithType: PresentationPdfOptions.UniversalAccessibility
 - uid: Egap.Presentations.PresentationProperties
   name: PresentationProperties
   href: api/Egap.Presentations.PresentationProperties.html
@@ -60076,6 +60425,19 @@ references:
   isSpec: "True"
   fullName: Egap.Presentations.PresentationSaveOptions.Password
   nameWithType: PresentationSaveOptions.Password
+- uid: Egap.Presentations.PresentationSaveOptions.Thumbnail
+  name: Thumbnail
+  href: api/Egap.Presentations.PresentationSaveOptions.html#Egap_Presentations_PresentationSaveOptions_Thumbnail
+  commentId: P:Egap.Presentations.PresentationSaveOptions.Thumbnail
+  fullName: Egap.Presentations.PresentationSaveOptions.Thumbnail
+  nameWithType: PresentationSaveOptions.Thumbnail
+- uid: Egap.Presentations.PresentationSaveOptions.Thumbnail*
+  name: Thumbnail
+  href: api/Egap.Presentations.PresentationSaveOptions.html#Egap_Presentations_PresentationSaveOptions_Thumbnail_
+  commentId: Overload:Egap.Presentations.PresentationSaveOptions.Thumbnail
+  isSpec: "True"
+  fullName: Egap.Presentations.PresentationSaveOptions.Thumbnail
+  nameWithType: PresentationSaveOptions.Thumbnail
 - uid: Egap.Presentations.PresentationTheme
   name: PresentationTheme
   href: api/Egap.Presentations.PresentationTheme.html
@@ -60516,6 +60878,22 @@ references:
   isSpec: "True"
   fullName: Egap.Presentations.Slide.Comments
   nameWithType: Slide.Comments
+- uid: Egap.Presentations.Slide.DrawNotesPage(Egami.Drawing.Canvas,Egap.Presentations.SlideRenderOptions)
+  name: DrawNotesPage(Canvas, SlideRenderOptions?)
+  href: api/Egap.Presentations.Slide.html#Egap_Presentations_Slide_DrawNotesPage_Egami_Drawing_Canvas_Egap_Presentations_SlideRenderOptions_
+  commentId: M:Egap.Presentations.Slide.DrawNotesPage(Egami.Drawing.Canvas,Egap.Presentations.SlideRenderOptions)
+  name.vb: DrawNotesPage(Canvas, SlideRenderOptions)
+  fullName: Egap.Presentations.Slide.DrawNotesPage(Egami.Drawing.Canvas, Egap.Presentations.SlideRenderOptions?)
+  fullName.vb: Egap.Presentations.Slide.DrawNotesPage(Egami.Drawing.Canvas, Egap.Presentations.SlideRenderOptions)
+  nameWithType: Slide.DrawNotesPage(Canvas, SlideRenderOptions?)
+  nameWithType.vb: Slide.DrawNotesPage(Canvas, SlideRenderOptions)
+- uid: Egap.Presentations.Slide.DrawNotesPage*
+  name: DrawNotesPage
+  href: api/Egap.Presentations.Slide.html#Egap_Presentations_Slide_DrawNotesPage_
+  commentId: Overload:Egap.Presentations.Slide.DrawNotesPage
+  isSpec: "True"
+  fullName: Egap.Presentations.Slide.DrawNotesPage
+  nameWithType: Slide.DrawNotesPage
 - uid: Egap.Presentations.Slide.Hidden
   name: Hidden
   href: api/Egap.Presentations.Slide.html#Egap_Presentations_Slide_Hidden
@@ -60613,6 +60991,22 @@ references:
   isSpec: "True"
   fullName: Egap.Presentations.Slide.RemoveAnimations
   nameWithType: Slide.RemoveAnimations
+- uid: Egap.Presentations.Slide.RenderNotesPage(Egap.Presentations.SlideRenderOptions)
+  name: RenderNotesPage(SlideRenderOptions?)
+  href: api/Egap.Presentations.Slide.html#Egap_Presentations_Slide_RenderNotesPage_Egap_Presentations_SlideRenderOptions_
+  commentId: M:Egap.Presentations.Slide.RenderNotesPage(Egap.Presentations.SlideRenderOptions)
+  name.vb: RenderNotesPage(SlideRenderOptions)
+  fullName: Egap.Presentations.Slide.RenderNotesPage(Egap.Presentations.SlideRenderOptions?)
+  fullName.vb: Egap.Presentations.Slide.RenderNotesPage(Egap.Presentations.SlideRenderOptions)
+  nameWithType: Slide.RenderNotesPage(SlideRenderOptions?)
+  nameWithType.vb: Slide.RenderNotesPage(SlideRenderOptions)
+- uid: Egap.Presentations.Slide.RenderNotesPage*
+  name: RenderNotesPage
+  href: api/Egap.Presentations.Slide.html#Egap_Presentations_Slide_RenderNotesPage_
+  commentId: Overload:Egap.Presentations.Slide.RenderNotesPage
+  isSpec: "True"
+  fullName: Egap.Presentations.Slide.RenderNotesPage
+  nameWithType: Slide.RenderNotesPage
 - uid: Egap.Presentations.Slide.SlideId
   name: SlideId
   href: api/Egap.Presentations.Slide.html#Egap_Presentations_Slide_SlideId
@@ -60742,6 +61136,38 @@ references:
   isSpec: "True"
   fullName: Egap.Presentations.SlideBase.Render
   nameWithType: SlideBase.Render
+- uid: Egap.Presentations.SlideBase.SaveAsImage(System.String,Egap.Presentations.SlideRenderOptions)
+  name: SaveAsImage(string, SlideRenderOptions?)
+  href: api/Egap.Presentations.SlideBase.html#Egap_Presentations_SlideBase_SaveAsImage_System_String_Egap_Presentations_SlideRenderOptions_
+  commentId: M:Egap.Presentations.SlideBase.SaveAsImage(System.String,Egap.Presentations.SlideRenderOptions)
+  name.vb: SaveAsImage(String, SlideRenderOptions)
+  fullName: Egap.Presentations.SlideBase.SaveAsImage(string, Egap.Presentations.SlideRenderOptions?)
+  fullName.vb: Egap.Presentations.SlideBase.SaveAsImage(String, Egap.Presentations.SlideRenderOptions)
+  nameWithType: SlideBase.SaveAsImage(string, SlideRenderOptions?)
+  nameWithType.vb: SlideBase.SaveAsImage(String, SlideRenderOptions)
+- uid: Egap.Presentations.SlideBase.SaveAsImage*
+  name: SaveAsImage
+  href: api/Egap.Presentations.SlideBase.html#Egap_Presentations_SlideBase_SaveAsImage_
+  commentId: Overload:Egap.Presentations.SlideBase.SaveAsImage
+  isSpec: "True"
+  fullName: Egap.Presentations.SlideBase.SaveAsImage
+  nameWithType: SlideBase.SaveAsImage
+- uid: Egap.Presentations.SlideBase.SaveAsSvg(System.IO.Stream,Egap.Presentations.SlideRenderOptions)
+  name: SaveAsSvg(Stream, SlideRenderOptions?)
+  href: api/Egap.Presentations.SlideBase.html#Egap_Presentations_SlideBase_SaveAsSvg_System_IO_Stream_Egap_Presentations_SlideRenderOptions_
+  commentId: M:Egap.Presentations.SlideBase.SaveAsSvg(System.IO.Stream,Egap.Presentations.SlideRenderOptions)
+  name.vb: SaveAsSvg(Stream, SlideRenderOptions)
+  fullName: Egap.Presentations.SlideBase.SaveAsSvg(System.IO.Stream, Egap.Presentations.SlideRenderOptions?)
+  fullName.vb: Egap.Presentations.SlideBase.SaveAsSvg(System.IO.Stream, Egap.Presentations.SlideRenderOptions)
+  nameWithType: SlideBase.SaveAsSvg(Stream, SlideRenderOptions?)
+  nameWithType.vb: SlideBase.SaveAsSvg(Stream, SlideRenderOptions)
+- uid: Egap.Presentations.SlideBase.SaveAsSvg*
+  name: SaveAsSvg
+  href: api/Egap.Presentations.SlideBase.html#Egap_Presentations_SlideBase_SaveAsSvg_
+  commentId: Overload:Egap.Presentations.SlideBase.SaveAsSvg
+  isSpec: "True"
+  fullName: Egap.Presentations.SlideBase.SaveAsSvg
+  nameWithType: SlideBase.SaveAsSvg
 - uid: Egap.Presentations.SlideBase.Shapes
   name: Shapes
   href: api/Egap.Presentations.SlideBase.html#Egap_Presentations_SlideBase_Shapes

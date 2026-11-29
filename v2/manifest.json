@@ -8997,6 +8997,34 @@
     },
     {
       "type": "ManagedReference",
+      "source_relative_path": "api/Egap.Presentations.HandoutMaster.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Egap.Presentations.HandoutMaster.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "Egap.Presentations.HandoutMaster",
+      "Summary": "<p sourcefile=\"api/Egap.Presentations.HandoutMaster.yml\" sourcestartlinenumber=\"1\">The handout master (<code>p:handoutMaster</code>): the header, footer, date and page number of printed handouts, which show the\nslides two, three, four, six or nine to a page.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/Egap.Presentations.HandoutOptions.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Egap.Presentations.HandoutOptions.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "Egap.Presentations.HandoutOptions",
+      "Summary": "<p sourcefile=\"api/Egap.Presentations.HandoutOptions.yml\" sourcestartlinenumber=\"1\">Which slides handouts show and how many to a page.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
       "source_relative_path": "api/Egap.Presentations.InkShape.yml",
       "output": {
         ".html": {
@@ -9106,6 +9134,34 @@
       "IsMRef": true,
       "Title": "Egap.Presentations.PresentationLoadOptions",
       "Summary": "<p sourcefile=\"api/Egap.Presentations.PresentationLoadOptions.yml\" sourcestartlinenumber=\"1\">How a presentation is loaded.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/Egap.Presentations.PresentationPdfContent.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Egap.Presentations.PresentationPdfContent.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "Egap.Presentations.PresentationPdfContent",
+      "Summary": "<p sourcefile=\"api/Egap.Presentations.PresentationPdfContent.yml\" sourcestartlinenumber=\"1\">What a presentation's PDF holds, as PowerPoint's Publish What choice.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/Egap.Presentations.PresentationPdfOptions.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Egap.Presentations.PresentationPdfOptions.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "Egap.Presentations.PresentationPdfOptions",
+      "Summary": "<p sourcefile=\"api/Egap.Presentations.PresentationPdfOptions.yml\" sourcestartlinenumber=\"1\">How a presentation exports to PDF.</p>\n"
     },
     {
       "type": "ManagedReference",
