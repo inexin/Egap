@@ -200,7 +200,7 @@ label.Save("label.docx");
 
 `Document.UpdateFields` recomputes every field Egap understands, and `Field.Update` one of them: DATE, TIME and the other
 dates, document properties (AUTHOR, TITLE, DOCPROPERTY and the rest), DOCVARIABLE, FILENAME, REF, NOTEREF, SEQ, STYLEREF, HYPERLINK,
-IF, formulas and TOC. Fields are updated in the order Word updates them, nested fields before the field that holds them, so
+IF, formulas, TOC and, with a resolver you give, INCLUDETEXT. Fields are updated in the order Word updates them, nested fields before the field that holds them, so
 an IF or a formula reads their new results. Page fields (PAGE, NUMPAGES, SECTIONPAGES, PAGEREF) are filled in by layout;
 locked fields and fields Egap does not know keep the result they have. A field's `\*` format (`Upper`, `ROMAN`, `CardText`
 and the rest) and `\#` numeric picture apply to its new result.
@@ -266,6 +266,39 @@ Field customer = greeting.AddField("DOCVARIABLE Customer");
 letter.UpdateFields();
 // The field's result, customer.Start.GetField()!.Result, is now "Acme AS".
 ```
+
+### Included text
+
+An INCLUDETEXT field (`FieldKind.Include`) shows the text of another document, or of a bookmark in it:
+`INCLUDETEXT "parts/terms.docx" Payment`. **Egap reads no file for an INCLUDETEXT field on its own.** `UpdateFields()`
+and `Field.Update()` leave every INCLUDETEXT field's result as it is; only an update with
+`FieldUpdateOptions.IncludeResolver` set includes anything, and the resolver decides what each field gets. A document from
+someone else can name any path or address in a field code, so never pass a resolver that opens whatever path it is given.
+`FieldIncludes.FromFolder(folder)` gives one that loads documents from under one folder only: a relative path is taken
+from that folder, and a path that leads out of it (`..`, another drive, a rooted path, a symbolic link or junction), a UNC
+path or an address (`https:`, `file:`), or a file that is not a word-processing or text document (.docx, .doc, .rtf, .odt,
+.html, .md, .txt and their template kinds) is refused, and the field keeps its result. A resolver of your own gets a
+`FieldInclude` with the field's `Path` and `Bookmark`, and `Including`, the include a nested field came in with; it returns
+the `Document` to include, or null to refuse.
+
+```csharp
+using Egap.Documents;
+
+Document letter = Document.Load("letter.docx");
+letter.UpdateFields(new FieldUpdateOptions { IncludeResolver = FieldIncludes.FromFolder("parts") });
+letter.Save("letter-updated.docx");
+```
+
+The included document's paragraphs and tables become the field's result, as Word splices them in: the first paragraph's
+text runs on after the field's start, and a whole document brings its last paragraph mark along, so the rest of the
+field's paragraph starts a new paragraph after it (a bookmark's part runs on into it). Styles are found by name in this
+document, and the ones it does not have are copied; lists keep their numbering. A bookmark the document does not have
+shows `Error! Bookmark not defined.` Fields in the included text are updated in this document, as Word does (a TITLE
+shows this document's title), unless the field has `\!`, which keeps their results from the included document.
+Included text can include more, twenty levels deep as in Word, where a field keeps its result; so a document that
+includes itself, directly or through others, stops there with no error, as it does in Word. One update includes at most
+1,000 documents, after which INCLUDETEXT fields keep their results. The `\c`, `\t`, `\x` and `\n` switches (converter,
+XSL transform, XPath and namespaces) are kept in the code and ignored.
 
 ## Mail merge
 

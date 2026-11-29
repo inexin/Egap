@@ -1,4 +1,5 @@
 #nullable enable
+Egap.Documents.Document.UpdateFields(Egap.Documents.FieldUpdateOptions! options) -> int
 Egap.Documents.Document.Variables.get -> Egap.Documents.DocumentVariableCollection!
 Egap.Documents.DocumentVariableCollection
 Egap.Documents.DocumentVariableCollection.Clear() -> void
@@ -18,10 +19,32 @@ Egap.Documents.EmphasisMark.Comma = 2 -> Egap.Documents.EmphasisMark
 Egap.Documents.EmphasisMark.Dot = 1 -> Egap.Documents.EmphasisMark
 Egap.Documents.EmphasisMark.None = 0 -> Egap.Documents.EmphasisMark
 Egap.Documents.EmphasisMark.UnderDot = 4 -> Egap.Documents.EmphasisMark
+Egap.Documents.Field.Update(Egap.Documents.FieldUpdateOptions! options) -> bool
+Egap.Documents.FieldInclude
+Egap.Documents.FieldInclude.<Clone>$() -> Egap.Documents.FieldInclude!
+Egap.Documents.FieldInclude.Bookmark.get -> string?
+Egap.Documents.FieldInclude.Bookmark.init -> void
+Egap.Documents.FieldInclude.Deconstruct(out string! Path, out string? Bookmark, out Egap.Documents.FieldInclude? Including) -> void
+Egap.Documents.FieldInclude.Depth.get -> int
+Egap.Documents.FieldInclude.Equals(Egap.Documents.FieldInclude? other) -> bool
+Egap.Documents.FieldInclude.FieldInclude(string! Path, string? Bookmark, Egap.Documents.FieldInclude? Including) -> void
+Egap.Documents.FieldInclude.Including.get -> Egap.Documents.FieldInclude?
+Egap.Documents.FieldInclude.Including.init -> void
+Egap.Documents.FieldInclude.Path.get -> string!
+Egap.Documents.FieldInclude.Path.init -> void
+Egap.Documents.FieldIncludes
 Egap.Documents.FieldKind.DisplayBarcode = 30 -> Egap.Documents.FieldKind
 Egap.Documents.FieldKind.DocVariable = 33 -> Egap.Documents.FieldKind
 Egap.Documents.FieldKind.Formula = 32 -> Egap.Documents.FieldKind
 Egap.Documents.FieldKind.MergeBarcode = 31 -> Egap.Documents.FieldKind
+Egap.Documents.FieldUpdateOptions
+Egap.Documents.FieldUpdateOptions.<Clone>$() -> Egap.Documents.FieldUpdateOptions!
+Egap.Documents.FieldUpdateOptions.Equals(Egap.Documents.FieldUpdateOptions? other) -> bool
+Egap.Documents.FieldUpdateOptions.FieldUpdateOptions() -> void
+Egap.Documents.FieldUpdateOptions.IncludeResolver.get -> System.Func<Egap.Documents.FieldInclude!, Egap.Documents.Document?>?
+Egap.Documents.FieldUpdateOptions.IncludeResolver.init -> void
+Egap.Documents.FieldUpdateOptions.Now.get -> System.DateTimeOffset?
+Egap.Documents.FieldUpdateOptions.Now.init -> void
 Egap.Documents.Layout.LayoutWarningKind.PictureNotDrawn = 4 -> Egap.Documents.Layout.LayoutWarningKind
 Egap.Documents.ResolvedRunFormat.CombineUpright.get -> bool
 Egap.Documents.ResolvedRunFormat.Emphasis.get -> Egap.Documents.EmphasisMark
@@ -68,8 +91,19 @@ Egap.Documents.WordCompatibility.ShrinkJustifiedSpaces.get -> bool
 Egap.Documents.WordCompatibility.ShrinkJustifiedSpaces.set -> void
 Egap.Documents.WordCompatibility.UnderlineTabInNumberedList.get -> bool
 Egap.Documents.WordCompatibility.UnderlineTabInNumberedList.set -> void
+override Egap.Documents.FieldInclude.Equals(object? obj) -> bool
+override Egap.Documents.FieldInclude.GetHashCode() -> int
+override Egap.Documents.FieldInclude.ToString() -> string!
+override Egap.Documents.FieldUpdateOptions.Equals(object? obj) -> bool
+override Egap.Documents.FieldUpdateOptions.GetHashCode() -> int
+override Egap.Documents.FieldUpdateOptions.ToString() -> string!
 override Egap.Documents.Ruby.Clone(bool deep = true) -> Egap.Documents.Ruby!
 override Egap.Documents.Ruby.ToString() -> string!
+static Egap.Documents.FieldInclude.operator !=(Egap.Documents.FieldInclude? left, Egap.Documents.FieldInclude? right) -> bool
+static Egap.Documents.FieldInclude.operator ==(Egap.Documents.FieldInclude? left, Egap.Documents.FieldInclude? right) -> bool
+static Egap.Documents.FieldIncludes.FromFolder(string! folder) -> System.Func<Egap.Documents.FieldInclude!, Egap.Documents.Document?>!
+static Egap.Documents.FieldUpdateOptions.operator !=(Egap.Documents.FieldUpdateOptions? left, Egap.Documents.FieldUpdateOptions? right) -> bool
+static Egap.Documents.FieldUpdateOptions.operator ==(Egap.Documents.FieldUpdateOptions? left, Egap.Documents.FieldUpdateOptions? right) -> bool
 virtual Egap.Documents.DocumentVisitor.VisitRubyEnd(Egap.Documents.Ruby! ruby) -> Egap.Documents.VisitorAction
 virtual Egap.Documents.DocumentVisitor.VisitRubyStart(Egap.Documents.Ruby! ruby) -> Egap.Documents.VisitorAction
 Egap.Documents.DocumentGridType

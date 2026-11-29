@@ -131,6 +131,18 @@ public sealed partial class Document : Node
     }
 
     /// <summary>
+    /// Recomputes the fields as <see cref="UpdateFields(DateTimeOffset?)"/> does, with <paramref name="options"/>: the time
+    /// DATE and TIME show, and the resolver INCLUDETEXT fields get their documents from. INCLUDETEXT fields read no file
+    /// unless <see cref="FieldUpdateOptions.IncludeResolver"/> is set; without it they keep their results.
+    /// </summary>
+    /// <returns>How many fields got a new result.</returns>
+    public int UpdateFields(FieldUpdateOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return FieldUpdater.Update(this, options);
+    }
+
+    /// <summary>
     /// Counts changes to styles, document defaults and the theme, which change the effective formatting of many paragraphs
     /// at once; each one also counts in <see cref="Version"/>.
     /// </summary>
