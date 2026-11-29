@@ -11,6 +11,10 @@ namespace Egap.Documents.DrawingML;
 /// <summary>A shape's outline (<c>a:ln</c>, ECMA-376 Part 1, 20.1.2.2.24): its paint, width, caps, joins, dashes and compound lines.</summary>
 internal static partial class ShapePainter
 {
+    /// <summary>Strokes <paramref name="path"/> with a DrawingML line (<c>a:ln</c>): its paint, width, caps, joins, dashes, compound lines and arrowheads.</summary>
+    internal static void Stroke(Canvas canvas, Path path, XElement line, Theme theme, Rgba8? placeholder, ShapePaintContext context) =>
+        StrokePath(canvas, path, line, theme, placeholder, context);
+
     private static void StrokePath(Canvas canvas, Path path, XElement line, Theme theme, Rgba8? placeholder, ShapePaintContext context)
     {
         float width = (float)((DrawingNs.Double((string?)line.Attribute("w")) ?? 9525) / DrawingNs.EmuPerPoint);
@@ -46,7 +50,17 @@ internal static partial class ShapePainter
 
         if (Dash(line, width) is { } dash)
         {
-            stroke = stroke with { Dash = new DashPattern(dash, 0) };
+            // On a closed outline PowerPoint starts the pattern a line's width before the end of the closing side, as
+            // measured against its renders; an open one starts at its first point.
+            float phase = 0;
+            if (path.Verbs.Length > 0 && path.Verbs[^1] == PathVerb.Close && path.Points.Length > 1)
+            {
+                float total = dash.Sum();
+                float closing = Vector2.Distance(path.Points[0], path.Points[^1]) - width;
+                phase = total > 0 ? ((closing % total) + total) % total : 0;
+            }
+
+            stroke = stroke with { Dash = new DashPattern(dash, phase) };
         }
 
         string compound = (string?)line.Attribute("cmpd") ?? "sng";

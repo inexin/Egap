@@ -7,6 +7,7 @@ using Egami.Fonts;
 using Egami.Fonts.Shaping;
 
 using Egap.Documents;
+using Egap.Documents.Charts;
 using Egap.Documents.DrawingML;
 using Egap.Documents.Layout;
 using Egap.Presentations.Pptx;
@@ -19,11 +20,14 @@ namespace Egap.Presentations.Drawing;
 /// </summary>
 internal sealed class RenderCache
 {
+    private const string StyleRelationship = "http://schemas.microsoft.com/office/2011/relationships/chartStyle";
+
     private readonly Presentation presentation;
     private readonly Lock gate = new();
     private readonly Dictionary<(string Part, string Map), Theme> themes = [];
     private readonly ConditionalWeakTable<PackagePart, BlipImage> pictures = [];
     private readonly ConditionalWeakTable<FontSettings, SlideFonts> fonts = [];
+    private readonly ConditionalWeakTable<PackagePart, ChartHolder> charts = [];
     private SlideFonts? defaultFonts;
 
     public RenderCache(Presentation presentation)
@@ -69,18 +73,79 @@ internal sealed class RenderCache
         return theme;
     }
 
-    /// <summary>The font chain for <paramref name="settings"/>: installed fonts, then the standard substitutes.</summary>
+    /// <summary>
+    /// The font chain for <paramref name="settings"/>: the fonts the deck embeds (<c>p:embeddedFontLst</c>), installed fonts,
+    /// then the standard substitutes.
+    /// </summary>
     public SlideFonts Fonts(FontSettings? settings)
     {
         lock (gate)
         {
             if (settings is null)
             {
-                return defaultFonts ??= new SlideFonts(new FontProvider(new Document()));
+                return defaultFonts ??= new SlideFonts(new FontProvider(FontDocument()));
             }
 
-            return fonts.GetValue(settings, s => new SlideFonts(new FontProvider(new Document(), s)));
+            return fonts.GetValue(settings, s => new SlideFonts(new FontProvider(FontDocument(), s)));
         }
+    }
+
+    /// <summary>
+    /// A document holding the deck's embedded fonts (ECMA-376 Part 1, 19.2.1.9 embeddedFont): each face's font part, which
+    /// PowerPoint writes as Embedded OpenType (<c>.fntdata</c>) and Egami's font loader reads.
+    /// </summary>
+    private Document FontDocument()
+    {
+        Document document = new();
+        XElement? list = presentation.Main.Root.Element(PptxNames.P + "embeddedFontLst");
+        foreach (XElement embedded in list?.Elements(PptxNames.P + "embeddedFont") ?? [])
+        {
+            if ((string?)embedded.Element(PptxNames.P + "font")?.Attribute("typeface") is not { Length: > 0 } family)
+            {
+                continue;
+            }
+
+            foreach ((string face, bool bold, bool italic) in (ReadOnlySpan<(string, bool, bool)>)[("regular", false, false), ("bold", true, false), ("italic", false, true), ("boldItalic", true, true)])
+            {
+                if ((string?)embedded.Element(PptxNames.P + face)?.Attribute(PptxNames.R + "id") is { } id
+                    && presentation.Package.Target(presentation.Main.Part.Name, id) is { } part)
+                {
+                    document.EmbeddedFonts.Add(new EmbeddedFont(family, bold, italic, part.Data));
+                }
+            }
+        }
+
+        return document;
+    }
+
+    /// <summary>The chart a chart part holds, read once (with its style part, for the newer chart types); null when it is not one.</summary>
+    public Chart? Chart(PackagePart part)
+    {
+        lock (gate)
+        {
+            if (charts.TryGetValue(part, out ChartHolder? held))
+            {
+                return held.Chart;
+            }
+        }
+
+        Chart? chart = null;
+        try
+        {
+            XElement? style = presentation.Package.Related(part.Name, StyleRelationship) is { } stylePart ? presentation.Package.Xml(stylePart).Root : null;
+            chart = Egap.Documents.Charts.Chart.Read(presentation.Package.Xml(part).Document, style);
+        }
+        catch (DocumentException)
+        {
+            // A damaged chart part leaves its frame empty.
+        }
+
+        lock (gate)
+        {
+            charts.AddOrUpdate(part, new ChartHolder(chart));
+        }
+
+        return chart;
     }
 
     /// <summary>The picture an image part holds, decoded once; null for a format nothing here draws.</summary>
@@ -130,3 +195,6 @@ internal sealed class SlideFonts
         return Math.Max(1.2f, ascent + descent);
     }
 }
+
+/// <summary>A chart read from its part, or null when it could not be: kept so a part is read once.</summary>
+internal sealed record ChartHolder(Chart? Chart);

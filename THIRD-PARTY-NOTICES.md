@@ -135,5 +135,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 formulas and paths are unchanged. That file lists `upDownArrow` twice and has no `upArrow`; `upArrow` is written by the script
 as `downArrow` turned upside down.
 
+`src/Egap.Documents/DrawingML/PresetTextWarps.g.cs` holds the 40 preset text warps (WordArt shapes) of
+`presetTextWarpDefinitions.xml`, from the same zip, rewritten by `tools/gen-preset-text-warps.py` in the same compact form;
+the formulas and paths are unchanged.
+
 Copyright © Ecma International. Ecma International publishes ECMA-376 free of charge at
 <https://ecma-international.org/publications-and-standards/standards/ecma-376/>.

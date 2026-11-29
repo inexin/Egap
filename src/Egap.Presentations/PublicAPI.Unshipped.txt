@@ -568,3 +568,4 @@ virtual Egap.Presentations.SlideShape.Transform.set -> void
 ~override Egap.Presentations.ShapeTransform.Equals(object obj) -> bool
 ~override Egap.Presentations.SlideSize.Equals(object obj) -> bool
 ~override Egap.Presentations.SlideSize.ToString() -> string
+Egap.Presentations.InkShape

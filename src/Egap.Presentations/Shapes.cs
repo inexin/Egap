@@ -164,15 +164,15 @@ public abstract class SlideShape
     /// <summary>The shape's <c>p:ph</c>, or null when it is not a placeholder.</summary>
     internal XElement? PlaceholderElement => NonVisual?.Element(PptxNames.P + "nvPr")?.Element(PptxNames.P + "ph");
 
-    /// <summary>The shape's non-visual properties (<c>p:nvSpPr</c>, <c>p:nvPicPr</c> and the rest), its first child.</summary>
-    private protected XElement? NonVisual => Element.Elements().FirstOrDefault(e => e.Name.Namespace == PptxNames.P && e.Name.LocalName.StartsWith("nv", StringComparison.Ordinal));
+    /// <summary>The shape's non-visual properties (<c>p:nvSpPr</c>, <c>p:nvPicPr</c> and the rest, or ink's <c>p14:nvContentPartPr</c>), its first child.</summary>
+    private protected XElement? NonVisual => Element.Elements().FirstOrDefault(e => (e.Name.Namespace == PptxNames.P || e.Name.Namespace == PptxNames.P14) && e.Name.LocalName.StartsWith("nv", StringComparison.Ordinal));
 
     /// <summary>The element that holds the shape's <c>a:xfrm</c>: its <c>p:spPr</c>, unless the kind of shape keeps it elsewhere.</summary>
     private protected virtual XElement? TransformContainer => Element.Element(PptxNames.P + "spPr");
 
     private protected virtual XName TransformName => PptxNames.A + "xfrm";
 
-    private XElement? Properties => NonVisual?.Element(PptxNames.P + "cNvPr");
+    private XElement? Properties => NonVisual?.Element(PptxNames.P + "cNvPr") ?? NonVisual?.Element(PptxNames.P14 + "cNvPr");
 
     /// <summary>Marks the shape's part as changed, so a save writes it again.</summary>
     internal void Changed() => Owner.Xml.MarkChanged();
@@ -556,6 +556,42 @@ public sealed class GraphicFrame : SlideShape
     }
 }
 
+/// <summary>
+/// Ink drawn on a slide (<c>p:contentPart</c>, ECMA-376 Part 1, 19.3.1.14): pen and highlighter strokes kept in an InkML part
+/// (W3C Ink Markup Language), placed by PowerPoint 2010's <c>p14:xfrm</c>. Its <see cref="SlideShape.Transform"/> is where the
+/// strokes are drawn; a renderer draws them as lines.
+/// </summary>
+public sealed class InkShape : SlideShape
+{
+    internal InkShape(SlideBase owner, GroupShape? group, XElement element)
+        : base(owner, group, element)
+    {
+    }
+
+    /// <summary>The relationship id of the InkML part (<c>r:id</c>).</summary>
+    internal string? PartId => (string?)Element.Attribute(PptxNames.R + "id");
+
+    private protected override XElement? TransformContainer => Element;
+
+    private protected override XName TransformName => PptxNames.P14 + "xfrm";
+
+    private protected override XElement EnsureTransformContainer() => Element;
+
+    private protected override void NewTransform(XElement xfrm, ShapeTransform transform)
+    {
+        // p14:xfrm goes after the non-visual properties.
+        xfrm.Remove();
+        if (NonVisual is { } nonVisual)
+        {
+            nonVisual.AddAfterSelf(xfrm);
+        }
+        else
+        {
+            Element.AddFirst(xfrm);
+        }
+    }
+}
+
 /// <summary>What a <see cref="GraphicFrame"/> holds.</summary>
 public enum GraphicFrameKind
 {
@@ -659,6 +695,7 @@ public sealed partial class SlideShapeCollection : IReadOnlyList<SlideShape>
             "grpSp" => new GroupShape(owner, group, element),
             "cxnSp" => new ConnectorShape(owner, group, element),
             "graphicFrame" => new GraphicFrame(owner, group, element),
+            "contentPart" => new InkShape(owner, group, element),
             _ => null,
         };
         if (shape is not null)

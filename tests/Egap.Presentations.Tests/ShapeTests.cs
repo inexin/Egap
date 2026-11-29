@@ -181,7 +181,8 @@ public sealed class ShapeTests
 
         SlideShapeCollection shapes = PresentationTests.Load(builder).Slides[0].Shapes;
 
-        Assert.Equal(["Modern", "Picked fallback"], shapes.Select(s => s.Name));
+        Assert.Equal(["Modern", "Picked fallback"], shapes.Where(s => s is not InkShape).Select(s => s.Name));
+        Assert.IsType<InkShape>(shapes[2]);
     }
 
     private static string Frame(int id, string name, string uri) =>

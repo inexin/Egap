@@ -10,6 +10,7 @@ using Egami.Pixels;
 
 using Egap.Documents;
 using Egap.Documents.DrawingML;
+using Egap.Documents.OfficeMath;
 using Egap.Presentations.Pptx;
 
 using FontStyle = Egami.Fonts.FontStyle;
@@ -48,8 +49,11 @@ internal sealed record RunLook(
     };
 }
 
-/// <summary>A piece of a paragraph's text in one style: a run, or the part of one in one script.</summary>
-internal sealed record TextAtom(string Text, TextStyle Style, RunLook Look);
+/// <summary>
+/// A piece of a paragraph's text in one style: a run, or the part of one in one script; or an equation (<see cref="Math"/>),
+/// set as a box in the line that stands for one character.
+/// </summary>
+internal sealed record TextAtom(string Text, TextStyle Style, RunLook Look, MathBox? Math = null);
 
 /// <summary>Turns runs into Egami text: their looks from the property chain, their text split by script so each script takes its own font.</summary>
 internal static class TextRuns

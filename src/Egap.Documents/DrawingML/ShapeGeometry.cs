@@ -468,3 +468,32 @@ internal static partial class PresetGeometries
         return Volatile.Read(ref Parsed[index]) ?? Interlocked.CompareExchange(ref Parsed[index], ShapeGeometry.Parse(Definitions[index].Definition), null) ?? Parsed[index];
     }
 }
+
+/// <summary>
+/// The 40 preset text warps of ECMA-376 (<c>a:prstTxWarp</c>, Part 1, 20.1.9.19), parsed once each when first asked for: each
+/// a geometry whose paths are the lines WordArt text is fitted to.
+/// </summary>
+internal static partial class PresetTextWarps
+{
+    private static readonly FrozenDictionary<string, int> Index;
+    private static readonly ShapeGeometry?[] Parsed;
+
+    static PresetTextWarps()
+    {
+        Index = Definitions.Select((d, i) => (d.Name, i)).ToFrozenDictionary(p => p.Name, p => p.i, StringComparer.Ordinal);
+        Parsed = new ShapeGeometry?[Definitions.Length];
+    }
+
+    /// <summary>The warp names, in order.</summary>
+    public static IEnumerable<string> Names => Definitions.Select(d => d.Name);
+
+    public static ShapeGeometry? Get(string? name)
+    {
+        if (name is null || !Index.TryGetValue(name, out int index))
+        {
+            return null;
+        }
+
+        return Volatile.Read(ref Parsed[index]) ?? Interlocked.CompareExchange(ref Parsed[index], ShapeGeometry.Parse(Definitions[index].Definition), null) ?? Parsed[index];
+    }
+}

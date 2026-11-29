@@ -156,11 +156,16 @@ internal static class BlipAdjustments
 
     /// <summary>
     /// A hue turn, with saturation and luminance scaled, as PowerPoint draws <c>hsl</c> on a picture: the hue turns by the
-    /// angle, and 100 % for saturation and luminance keeps them. PowerPoint draws some lower values black, which this does not
-    /// follow.
+    /// angle, and 100 % for saturation and luminance keeps them. A saturation of 0 or less turns the picture black, as
+    /// PowerPoint draws it (measured: 0 % with 0 % or 50 % luminance, and −50 %, all draw black).
     /// </summary>
     private static Func<Rgba8, Rgba8> Hsl(double hue, double saturation, double luminance) => p =>
     {
+        if (saturation <= 0)
+        {
+            return new Rgba8(0, 0, 0, p.A);
+        }
+
         (double h, double s, double l) = DrawingColors.ToHsl(p);
         return DrawingColors.FromHsl(h + hue, Math.Clamp(s * saturation, 0, 1), Math.Clamp(l * luminance, 0, 1), p.A);
     };

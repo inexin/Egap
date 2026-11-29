@@ -54,7 +54,7 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   insets, anchoring, columns, vertical text and the stored autofit scale; paragraph alignment, indents, spacing, tab stops
   and right-to-left text; character, numbered and picture bullets; run fonts, sizes, styles, underlines, capitals,
   spacing, fills, outlines, highlights and hyperlink colours; and slide number and date fields. Lines are spaced and placed
-  as PowerPoint places them. Tables, charts, SmartArt, embedded objects, media and embedded fonts are left out for now.
+  as PowerPoint places them. Embedded objects (OLE) are left out for now.
 - Drawing slides, fills and effects: the 54 preset patterns as PowerPoint's own bitmaps, laid on the page; gradient paths
   (circle, rectangle and shape) from their focus, scaled linear gradients and tile rectangles; group fills spanning the
   group; picture fills tiled with scale, offset, alignment and mirroring; outer shadows with their alignment, scale and
@@ -63,6 +63,16 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   and gradient and pattern outlines. Pictures (`p:pic`) take their outline, effects and bevel as shapes do, and their
   colour changes: grayscale, black and white, duotone, colour change and replace, brightness and contrast, HSL, tint and
   the alpha changes. A picture with an artistic effect is drawn as PowerPoint stored it, with the effect applied.
+- Drawing slides, frames and text: tables with their cell fills, borders, margins and text, merged cells, and table styles,
+  the deck's own and 70 of PowerPoint's 74 built-in ones (whole table, header and total rows, first and last columns, banded
+  rows and columns); charts with Egap.Documents' chart renderer; SmartArt from the drawing PowerPoint stores with it;
+  equations (`a14:m`, Office Math) in text; ink (`p:contentPart`, InkML traces with their brushes' colour, width, tip,
+  transparency and highlighter); video and audio as their poster pictures; fonts embedded in the deck
+  (`p:embeddedFontLst`); and WordArt, text fitted to the 40 preset text warps of ECMA-376 (`a:prstTxWarp`). A new
+  `InkShape` holds an ink part in the shape tree.
+- Drawing slides, closer to PowerPoint: dashes on closed outlines start where PowerPoint starts them, an HSL picture change
+  with no saturation draws black, linear gradients mirror past their tile rectangle, and circle and rectangle gradient
+  paths with a tile rectangle are tiled.
 
 ## Egap.Cli 2.4.0 (unreleased)
 
@@ -77,6 +87,9 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Documents 2.4.0 (unreleased)
 
+- DrawingML shapes in Word documents and spreadsheets: dashes on closed outlines start where PowerPoint starts them, an HSL
+  picture change with no saturation draws black, and circle and rectangle gradient paths with a tile rectangle are tiled
+  as PowerPoint tiles them (shared with Egap.Presentations).
 - DrawingML shapes in Word documents draw with Egap.Presentations' new fills and effects (the shared shape painter):
   pattern fills are drawn as their bitmaps instead of their two inks blended, path gradients run from their focus, and
   outer shadows, glows, soft edges, reflections, inner shadows, preset shadows, blur and top bevels are drawn. Colour

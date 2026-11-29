@@ -400,6 +400,21 @@ public sealed class Chart
         }
     }
 
+    /// <summary>
+    /// The chart a part's XML holds, or null when it is not a chart; <paramref name="stylePart"/> is the root of the chart style
+    /// part a newer chart type draws by. For hosts that keep their parts outside an OPC package of Egap.Documents.
+    /// </summary>
+    internal static Chart? Read(XDocument document, XElement? stylePart)
+    {
+        Chart? chart = Of(document);
+        if (chart is { IsExtended: true } && stylePart is not null)
+        {
+            chart.UseStylePart(stylePart);
+        }
+
+        return chart;
+    }
+
     /// <summary>A 3D chart's back wall.</summary>
     internal ChartFormat BackWallFormat => new(body["backWall"]);
 

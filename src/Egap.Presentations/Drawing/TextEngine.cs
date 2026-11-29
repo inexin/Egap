@@ -6,8 +6,10 @@ using Egami.Drawing;
 using Egami.Fonts;
 using Egami.Fonts.Layout;
 using Egami.Fonts.Unicode;
+using Egami.Pixels;
 
 using Egap.Documents.DrawingML;
+using Egap.Documents.OfficeMath;
 using Egap.Presentations.Pptx;
 
 using Path = Egami.Drawing.Path;
@@ -20,7 +22,7 @@ namespace Egap.Presentations.Drawing;
 /// each run as <see cref="TextRuns"/> sets it. Lines break through Egami's text layout, with shaping, bidi and line breaking
 /// for every script and no automatic hyphenation.
 /// </summary>
-internal static class TextEngine
+internal static partial class TextEngine
 {
     private static readonly XNamespace A = PptxNames.A;
 
@@ -82,6 +84,11 @@ internal static class TextEngine
                 "mongolianVert" or "wordArtVert" => WritingMode.VerticalLr,
                 _ => null,
             };
+            if (mode is null && frame.Warp is { } warp && DrawWarped(canvas, settings, warp, rect))
+            {
+                return;
+            }
+
             if (mode is WritingMode writing)
             {
                 DrawVertical(canvas, settings, writing, vert.StartsWith("wordArt", StringComparison.Ordinal) ? TextOrientation.Upright : TextOrientation.Mixed);
@@ -95,6 +102,42 @@ internal static class TextEngine
         {
             canvas.RestoreToCount(saved);
         }
+    }
+
+    /// <summary>
+    /// How tall <paramref name="frame"/>'s horizontal text stands when set <paramref name="width"/> points wide, its insets
+    /// included: what a table row needs to hold a cell's text.
+    /// </summary>
+    public static float Height(TextFrame frame, float width)
+    {
+        float left = Emu(frame.BodyNumber("lIns"), 91440), top = Emu(frame.BodyNumber("tIns"), 45720);
+        float right = Emu(frame.BodyNumber("rIns"), 91440), bottom = Emu(frame.BodyNumber("bIns"), 45720);
+        if (!frame.Paragraphs.Any())
+        {
+            return top + bottom;
+        }
+
+        RectF inner = new(0, 0, Math.Max(0, width - left - right), 1e5f);
+        List<Block> blocks = Lay(new Settings(frame, inner, frame.BodyAttribute("wrap") != "none", 1, 0), inner.Width, null, TextOrientation.Mixed);
+        float used = 0;
+        for (int i = 0; i < blocks.Count; i++)
+        {
+            Block block = blocks[i];
+            used += i == 0 ? 0 : block.Before;
+            foreach (Segment segment in block.Segments)
+            {
+                IReadOnlyList<TextLine> lines = segment.Layout.Lines;
+                int count = segment.FirstOnly ? Math.Min(1, lines.Count) : lines.Count;
+                for (int l = 0; l < count; l++)
+                {
+                    used += lines[l].Bottom - lines[l].Top;
+                }
+            }
+
+            used += i == blocks.Count - 1 ? 0 : block.After;
+        }
+
+        return used + top + bottom;
     }
 
     /// <summary>The body-wide settings a paragraph is laid out with.</summary>
@@ -252,7 +295,7 @@ internal static class TextEngine
                 canvas.ClipRect(RectF.FromEdges(-1e5f, origin.Y + first.Top, 1e5f, origin.Y + last.Bottom));
             }
 
-            canvas.DrawTextLayout(layout, origin);
+            canvas.DrawTextLayout(layout, origin, null, segment.Atoms.Exists(a => a.Math is not null) ? (c, index, box) => DrawMath(c, segment, index, box) : null);
             if (band.Block.Outlined)
             {
                 Outline(canvas, layout, band.First, band.Last, origin, segment, frame);
@@ -275,6 +318,15 @@ internal static class TextEngine
             {
                 picture.Draw(canvas, new RectF(bulletX, baseline - (bullet.Size * 0.8f), bullet.Size, bullet.Size), null, frame.Theme);
             }
+        }
+    }
+
+    /// <summary>Draws the segment's <paramref name="index"/>th equation into its box in the line, in its runs' colour.</summary>
+    private static void DrawMath(Canvas canvas, Segment segment, int index, RectF box)
+    {
+        if (segment.Atoms.Where(a => a.Math is not null).ElementAtOrDefault(index) is { Math: { } math } atom)
+        {
+            math.Draw(canvas, new Vector2(box.X, box.Y + math.Ascent), new SolidPaint(RgbaF32.FromRgba8(atom.Look.Color)));
         }
     }
 
@@ -415,6 +467,17 @@ internal static class TextEngine
         bool hasText = false;
         foreach (XElement child in p.Elements())
         {
+            if (child.Name == PptxNames.A14 + "m" && child.Elements().FirstOrDefault(e => e.Name.LocalName is "oMathPara" or "oMath") is { } math)
+            {
+                // An equation (a14:m): laid out by Egap.Documents' math engine at its runs' size, set in the line as one box.
+                RunLook mathLook = TextRuns.Look(math.Descendants(A + "rPr").FirstOrDefault(), chain, frame, fontScale);
+                MathBox box = MathRendering.Layout(Omml.Read(math), frame.Fonts.Provider, MathSettings.Default, mathLook.Size, settings.Inner.Width);
+                atoms.Add(new TextAtom("￼", TextRuns.Style(mathLook, mathLook.Latin, frame, LineHeightOf(mathLook, mathLook.Latin), settings.Inner), mathLook, box));
+                first ??= mathLook;
+                hasText = true;
+                continue;
+            }
+
             string? text = child.Name.LocalName switch
             {
                 "r" => (string?)child.Element(A + "t") ?? "",
@@ -717,7 +780,15 @@ internal static class TextEngine
         foreach (TextAtom atom in offset == 0 ? atoms : Slice(atoms, offset))
         {
             builder.Push(atom.Style);
-            builder.Append(atom.Text);
+            if (atom.Math is { } math)
+            {
+                builder.AddPlaceholder(new Placeholder(math.Width, math.Height, PlaceholderAlignment.Baseline, math.Ascent));
+            }
+            else
+            {
+                builder.Append(atom.Text);
+            }
+
             builder.Pop();
         }
 
