@@ -290,14 +290,15 @@ letter.Save("letter-updated.docx");
 ```
 
 The included document's paragraphs and tables become the field's result, as Word splices them in: the first paragraph's
-text runs on after the field's start and the last one's into the rest of the field's paragraph. Styles are found by name
-in this document, and the ones it does not have are copied; lists keep their numbering. With a bookmark only the
-bookmark's part is included, and a bookmark the document does not have shows `Error! Bookmark not defined.` Fields in
-the included text are updated in this document, as Word does (a TITLE shows this document's title), unless the field has
-`\!`, which keeps their results from the included document. Included text can include more, eight levels deep at
-most; an include that would open a document already being included above it, or a ninth level, shows
-`Error! Not a valid filename.` The `\c`, `\t`, `\x` and `\n` switches (converter, XSL transform, XPath and namespaces) are kept in
-the code and ignored.
+text runs on after the field's start, and a whole document brings its last paragraph mark along, so the rest of the
+field's paragraph starts a new paragraph after it (a bookmark's part runs on into it). Styles are found by name in this
+document, and the ones it does not have are copied; lists keep their numbering. A bookmark the document does not have
+shows `Error! Bookmark not defined.` Fields in the included text are updated in this document, as Word does (a TITLE
+shows this document's title), unless the field has `\!`, which keeps their results from the included document.
+Included text can include more, twenty levels deep as in Word, where a field keeps its result; so a document that
+includes itself, directly or through others, stops there with no error, as it does in Word. One update includes at most
+1,000 documents, after which INCLUDETEXT fields keep their results. The `\c`, `\t`, `\x` and `\n` switches (converter,
+XSL transform, XPath and namespaces) are kept in the code and ignored.
 
 ## Mail merge
 

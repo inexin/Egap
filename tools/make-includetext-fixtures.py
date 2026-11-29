@@ -131,7 +131,7 @@ def main():
     ]
     body = "".join(paragraph(label + ":") + field_paragraphs(code, result) for label, code, result in lines)
     write(os.path.join(ROOT, "includetext.docx"), body, "Main title")
-    loop = paragraph("Loop:") + field_paragraphs('INCLUDETEXT "include/loop-a.docx"', ["A B Error! Not a valid filename."])
+    loop = paragraph("Loop:") + field_paragraphs('INCLUDETEXT "include/loop-a.docx"', [" ".join("AB"[i % 2] for i in range(21))])
     write(os.path.join(ROOT, "includetext-loop.docx"), loop, "Loop title")
 
 

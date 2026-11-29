@@ -22,15 +22,20 @@ internal sealed partial class FieldUpdater
     private readonly DateTimeOffset now;
     private readonly FieldUpdateOptions options;
     private readonly FieldInclude? including;
+    private int[]? includes;
     private readonly Dictionary<FieldStart, int> sequenceValues = [];
     private Dictionary<string, Bookmark>? bookmarks;
 
-    private FieldUpdater(Document document, DateTimeOffset now, FieldUpdateOptions? options = null, FieldInclude? including = null)
+    private FieldUpdater(Document document, DateTimeOffset now, FieldUpdateOptions? options = null, FieldInclude? including = null, int[]? includes = null)
     {
         this.document = document;
         this.now = now;
         this.options = options ?? Defaults;
         this.including = including;
+
+        // How many documents this update has included, shared with the updaters of included text; made at the first
+        // INCLUDETEXT field, so updates without one allocate nothing for it.
+        this.includes = includes;
     }
 
     private static FieldUpdateOptions Defaults { get; } = new();

@@ -123,12 +123,13 @@ public sealed class IncludeTextFieldTests
         Assert.Equal(1, document.UpdateFields(new FieldUpdateOptions { IncludeResolver = _ => part }));
 
         List<Paragraph> paragraphs = [.. document.Sections[0].Body.Blocks.OfType<Paragraph>()];
-        Assert.Equal(["before first", "noted", "item", "last after"], paragraphs.Select(VisibleText));
+        // The document's last paragraph mark comes along, as in Word, so the rest of the field's paragraph starts a new one.
+        Assert.Equal(["before first", "noted", "item", "last", " after"], paragraphs.Select(VisibleText));
         Assert.Equal("Note", paragraphs[1].Style?.Name);
         Assert.NotSame(note, paragraphs[1].Style);
         Assert.True(document.Styles.GetByName("Note") is ParagraphStyle copied && copied.RunFormat.Italic == true);
         Assert.NotNull(paragraphs[2].GetEffectiveFormat().List);
-        Assert.Equal("first\nnoted\nitem\nlast", Shown(document.GetFields().Single()).Replace("\r", "\n", StringComparison.Ordinal));
+        Assert.Equal("first\nnoted\nitem\nlast\n", Shown(document.GetFields().Single()).Replace("\r", "\n", StringComparison.Ordinal));
         Assert.Equal("first", VisibleText(part.Sections[0].Body.Blocks.OfType<Paragraph>().First()));
     }
 
@@ -188,8 +189,8 @@ public sealed class IncludeTextFieldTests
         updated.UpdateFields(options);
         kept.UpdateFields(options);
 
-        Assert.Equal("Main", Shown(updated.GetFields().First()));
-        Assert.Equal("Part", Shown(kept.GetFields().First()));
+        Assert.Equal("Main\r", Shown(updated.GetFields().First()));
+        Assert.Equal("Part\r", Shown(kept.GetFields().First()));
     }
 
     [Fact]
@@ -203,47 +204,58 @@ public sealed class IncludeTextFieldTests
     }
 
     [Fact]
-    public void LoopsStop()
+    public void LoopsStopAtWordsDepth()
     {
-        // a includes b, b includes a: the include that would open a again shows the error instead.
+        // a includes b, b includes a: as in Word, the includes nest twenty deep and the twenty-first field keeps the result
+        // it had in the file.
         Dictionary<string, Document> files = new()
         {
-            ["a.docx"] = OneField("INCLUDETEXT b.docx", "", "A "),
-            ["b.docx"] = OneField("INCLUDETEXT a.docx", "", "B "),
+            ["a.docx"] = OneField("INCLUDETEXT b.docx", "B", "A "),
+            ["b.docx"] = OneField("INCLUDETEXT a.docx", "A", "B "),
         };
         Document document = OneField("INCLUDETEXT a.docx", "");
         List<int> depths = [];
 
         document.UpdateFields(new FieldUpdateOptions { IncludeResolver = i => { depths.Add(i.Depth); return files[i.Path]; } });
 
-        Assert.Equal("A B " + FieldUpdater.IncludeLoop, Shown(document.GetFields().First()));
-        Assert.Equal([0, 1], depths);
+        Assert.Equal(Enumerable.Range(0, FieldUpdater.MaxIncludeDepth), depths);
+        Assert.Equal(string.Join(' ', Enumerable.Range(0, 21).Select(i => i % 2 == 0 ? "A" : "B")), Flat(Shown(document.GetFields().First())));
     }
 
     [Fact]
-    public void SelfIncludeStops()
+    public void SelfIncludeKeepsTheResult()
     {
-        Document document = OneField("INCLUDETEXT me.docx", "");
+        Document document = OneField("INCLUDETEXT me.docx", "stored");
 
-        document.UpdateFields(new FieldUpdateOptions { IncludeResolver = _ => document });
-
-        Assert.Equal(FieldUpdater.IncludeLoop, Shown(document.GetFields().Single()));
+        Assert.False(document.GetFields().Single().Update(new FieldUpdateOptions { IncludeResolver = _ => document }));
+        Assert.Equal("stored", Shown(document.GetFields().Single()));
     }
 
     [Fact]
-    public void DepthStopsAtEight()
+    public void IncludesPerUpdateAreLimited()
     {
-        // Each level includes a new file, so no loop: the ninth include shows the error.
-        Document document = OneField("INCLUDETEXT 1.docx", "");
+        // Each included document includes two more, which would double the work at every level.
         int calls = 0;
+        Document document = OneField("INCLUDETEXT x.docx", "");
 
         document.UpdateFields(new FieldUpdateOptions
         {
-            IncludeResolver = i => { calls++; return OneField($"INCLUDETEXT {i.Depth + 2}.docx", "", $"{i.Depth + 1} "); },
+            IncludeResolver = _ =>
+            {
+                calls++;
+                Document part = OneField("INCLUDETEXT x.docx", "kept", "x ");
+                part.Sections[0].Body.Blocks.OfType<Paragraph>().First().AddField("INCLUDETEXT x.docx", "kept");
+                return part;
+            },
         });
 
-        Assert.Equal(FieldUpdater.MaxIncludeDepth, calls);
-        Assert.Equal("1 2 3 4 5 6 7 8 " + FieldUpdater.IncludeLoop, Shown(document.GetFields().First()));
+        Assert.Equal(FieldUpdater.MaxIncludes, calls);
+    }
+
+    /// <summary>The text with paragraph breaks and runs of spaces as single spaces.</summary>
+    private static string Flat(string text)
+    {
+        return string.Join(' ', text.Split([' ', '\r'], StringSplitOptions.RemoveEmptyEntries));
     }
 
     [Fact]
@@ -439,9 +451,9 @@ public sealed class IncludeTextFieldTests
         return text.ToString();
     }
 
-    /// <summary>Paragraph breaks as one space, as the fixture lists results.</summary>
+    /// <summary>The result with each paragraph break shown as a pilcrow, so the paragraphs compare too.</summary>
     private static string Normalize(string text)
     {
-        return string.Join(' ', text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)).Trim();
+        return text.Replace('\r', '¶');
     }
 }

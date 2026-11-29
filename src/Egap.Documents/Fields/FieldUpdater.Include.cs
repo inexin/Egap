@@ -6,14 +6,20 @@ namespace Egap.Documents;
 /// </summary>
 internal sealed partial class FieldUpdater
 {
-    /// <summary>How deep INCLUDETEXT fields nest in included text before the next one shows an error.</summary>
-    internal const int MaxIncludeDepth = 8;
+    /// <summary>
+    /// How deep INCLUDETEXT fields nest in included text: as in Word, a field this deep keeps its result, so a document
+    /// that includes itself, directly or through others, stops there.
+    /// </summary>
+    internal const int MaxIncludeDepth = 20;
+
+    /// <summary>
+    /// How many documents one update includes at most; the fields after that keep their results. Word has no such limit,
+    /// but a document whose includes each include several more would otherwise grow exponentially with the depth.
+    /// </summary>
+    internal const int MaxIncludes = 1000;
 
     /// <summary>Word's result for an INCLUDETEXT field whose bookmark the included document does not have.</summary>
     internal const string IncludeBookmarkMissing = "Error! Bookmark not defined.";
-
-    /// <summary>The result of an INCLUDETEXT field that includes a document already being included above it, or nests too deeply.</summary>
-    internal const string IncludeLoop = "Error! Not a valid filename.";
 
     private bool IncludeText(Field field, FieldCode code)
     {
@@ -23,21 +29,17 @@ internal sealed partial class FieldUpdater
         }
 
         FieldInclude include = new(code.Arguments[0], code.Arguments.Count > 1 && code.Arguments[1].Length > 0 ? code.Arguments[1] : null, including);
-        if (include.Depth >= MaxIncludeDepth || IsIncluding(include))
-        {
-            SetResult(field, IncludeLoop);
-            return true;
-        }
-
-        if (resolver(include) is not { } source)
+        includes ??= [0];
+        if (include.Depth >= MaxIncludeDepth || includes[0] >= MaxIncludes)
         {
             return false;
         }
 
-        if (source == document)
+        includes[0]++;
+        if (resolver(include) is not { } source || source == document)
         {
-            SetResult(field, IncludeLoop);
-            return true;
+            // This same document, which the include would copy into itself while it grows, keeps the result too.
+            return false;
         }
 
         List<Block>? blocks = IncludedBlocks(source, include.Bookmark);
@@ -47,34 +49,15 @@ internal sealed partial class FieldUpdater
             return true;
         }
 
-        List<Node> inserted = InsertBlocks(field, blocks);
+        List<Node> inserted = InsertBlocks(field, blocks, endsWithMark: include.Bookmark is null);
         if (!code.Has("\\!"))
         {
             // The included text's own fields are updated here, in this document, as Word does without \!.
             List<Field> nested = [.. inserted.SelectMany(n => n is FieldStart start ? [start] : n.Descendants<FieldStart>()).Select(s => s.GetField()).OfType<Field>()];
-            new FieldUpdater(document, now, options, include).Run(nested);
+            new FieldUpdater(document, now, options, include, includes).Run(nested);
         }
 
         return true;
-    }
-
-    /// <summary>Whether a field above this one already includes the same file and bookmark.</summary>
-    private static bool IsIncluding(FieldInclude include)
-    {
-        for (FieldInclude? above = include.Including; above is not null; above = above.Including)
-        {
-            if (SameFile(above.Path, include.Path) && string.Equals(above.Bookmark, include.Bookmark, StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static bool SameFile(string a, string b)
-    {
-        return string.Equals(a.Trim().Replace('\\', '/'), b.Trim().Replace('\\', '/'), StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -161,10 +144,11 @@ internal sealed partial class FieldUpdater
     /// <summary>
     /// Puts <paramref name="blocks"/> in as the field's result, as Word splices included text: the first paragraph's text
     /// goes on after the field's separator, the blocks between follow as paragraphs and tables of their own, and the last
-    /// paragraph's text runs on into the rest of the field's paragraph, which keeps its paragraph formatting there. Returns
-    /// the nodes put in.
+    /// paragraph's text runs on into the rest of the field's paragraph, which keeps its paragraph formatting there. A whole
+    /// document (<paramref name="endsWithMark"/>) brings its last paragraph mark along, as in Word: its last paragraph
+    /// keeps its own look and the rest of the field's paragraph starts a new one. Returns the nodes put in.
     /// </summary>
-    private List<Node> InsertBlocks(Field field, List<Block> blocks)
+    private List<Node> InsertBlocks(Field field, List<Block> blocks, bool endsWithMark)
     {
         FieldSeparator separator = ClearResult(field);
         List<Node> inserted = [];
@@ -192,7 +176,7 @@ internal sealed partial class FieldUpdater
             Block block = blocks[i];
             if (i == 0 && block is Paragraph opening)
             {
-                if (blocks.Count > 1)
+                if (blocks.Count > 1 || endsWithMark)
                 {
                     // The field's paragraph ends where the included first paragraph does, so it takes that paragraph's look.
                     host.Style = opening.Style;
@@ -219,7 +203,7 @@ internal sealed partial class FieldUpdater
             }
         }
 
-        if (previous is not Paragraph)
+        if (previous is not Paragraph || endsWithMark)
         {
             Paragraph closing = new(document);
             InsertAfter(previous, closing);

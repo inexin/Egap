@@ -134,7 +134,8 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   results. `FieldIncludes.FromFolder` makes a resolver that loads documents from under one folder only, refusing `..`,
   rooted paths, links and junctions, UNC paths, addresses and other file kinds. Included paragraphs and tables are
   spliced in as Word does, styles matched by name (missing ones copied) and lists kept; fields in them are updated in
-  the including document unless `\!` keeps their results; nesting stops at eight levels and at loops.
+  the including document unless `\!` keeps their results; nesting stops twenty levels deep, as in
+  Word, and one update includes at most 1,000 documents.
   `FieldUpdateOptions.Now` sets the time DATE and TIME show.
 - IF fields compare numbers from nested fields (`IF { = SUM(ABOVE) } > 100 "Yes" "No"`), formulas and bookmarks as
   numbers, digit grouping included. A nested field's code no longer leaks into the IF's operands.
