@@ -22,9 +22,6 @@ internal static class DocumentIndex
     /// <summary>Word's result for an INDEX field with no entries to list.</summary>
     internal const string NoEntries = "No index entries found.";
 
-    /// <summary>The heading of the entries that start with something other than a letter.</summary>
-    internal const string SymbolHeading = "#";
-
     private const int MaxLayouts = 3;
 
     /// <summary>Builds the INDEX fields that start at <paramref name="starts"/>; returns how many got a new result.</summary>
@@ -65,7 +62,7 @@ internal static class DocumentIndex
     }
 
     /// <summary>An XE field: its levels, switches and the pages it is on.</summary>
-    private sealed record Mark(FieldStart Start, int Order, string[] Levels, string? Yomi, string? Type, bool Bold, bool Italic, string? See, PageSpot? From, PageSpot? To)
+    private sealed record Mark(FieldStart Start, int Order, int EndOrder, string[] Levels, string? Yomi, string? Type, bool Bold, bool Italic, string? See, PageSpot? From, PageSpot? To)
     {
         public string Signature => $"{From?.Number}/{To?.Number}";
     }
@@ -124,10 +121,12 @@ internal static class DocumentIndex
             }
 
             PageSpot? from = null, to = null;
+            int endOrder = context.OrderOf(field.Start);
             if (context.Layout is { } layout)
             {
                 if (code.Switch("\\R") is { Length: > 0 } range && context.Document.GetBookmark(range) is { End: { } end } bookmark)
                 {
+                    endOrder = context.OrderOf(end);
                     from = PageAt(layout, bookmark.Start, after: true);
                     to = PageAt(layout, end, after: false);
                 }
@@ -137,7 +136,7 @@ internal static class DocumentIndex
                 }
             }
 
-            marks.Add(new Mark(field.Start, context.OrderOf(field.Start), Levels(code.Arguments[0]), code.Switch("\\Y"), code.Switch("\\F"),
+            marks.Add(new Mark(field.Start, context.OrderOf(field.Start), endOrder, Levels(code.Arguments[0]), code.Switch("\\Y"), code.Switch("\\F"),
                 code.Has("\\B"), code.Has("\\I"), code.Switch("\\T"), from, to));
         }
 
@@ -306,7 +305,7 @@ internal static class DocumentIndex
         {
             if (heading is not null)
             {
-                string key = GroupOf(root, group, compare);
+                string key = GroupOf(root, compare);
                 if (key != group)
                 {
                     group = key;
@@ -317,6 +316,10 @@ internal static class DocumentIndex
             Emit(root, 0, code, compare, sequences, lines);
         }
 
+        Paragraph ending = field.End.Paragraph!;
+        ParagraphStyle? hostStyle = ending.Style;
+        ParagraphFormat hostFormat = new();
+        hostFormat.CopyRaw(ending.Format);
         FieldSeparator separator = FieldUpdater.ClearResult(field);
         Paragraph current = separator.Paragraph!;
         List<Inline> tail = [];
@@ -337,6 +340,8 @@ internal static class DocumentIndex
             return true;
         }
 
+        // Word ends the result with a paragraph mark: the field's end goes in a paragraph of its own after the index,
+        // with the look of the paragraph the field ended in.
         bool fieldAlone = current.Inlines[0] == field.Start;
         for (int i = 0; i < lines.Count; i++)
         {
@@ -373,9 +378,12 @@ internal static class DocumentIndex
             }
         }
 
+        Paragraph closing = new(document) { Style = hostStyle };
+        closing.Format.Apply(hostFormat);
+        InsertAfter(current, closing);
         foreach (Inline inline in tail)
         {
-            current.Inlines.Add(inline);
+            closing.Inlines.Add(inline);
         }
 
         Columns(field.Start.GetField() ?? field, code);
@@ -392,7 +400,7 @@ internal static class DocumentIndex
             range = context.Document.GetBookmark(name) is { End: { } end } bookmark ? (context.OrderOf(bookmark.Start), context.OrderOf(end)) : (0, -1);
         }
 
-        (char From, char To)? letters = Letters(code.Switch("\\P"));
+        (string From, string To)? letters = Letters(code.Switch("\\P"));
         foreach (Mark mark in marks)
         {
             bool typed = type is null ? mark.Type is null || mark.Type.Equals("I", StringComparison.OrdinalIgnoreCase)
@@ -404,8 +412,8 @@ internal static class DocumentIndex
 
             if (letters is { } l)
             {
-                char first = char.ToUpperInvariant(mark.Levels[0].Length > 0 ? mark.Levels[0][0] : ' ');
-                if (first < l.From || first > l.To)
+                string first = mark.Levels[0].Length > 0 ? mark.Levels[0][..1] : "";
+                if (first.Length == 0 || compare.Compare(first, l.From, CompareOptions.IgnoreCase) < 0 || compare.Compare(first, l.To, CompareOptions.IgnoreCase) > 0)
                 {
                     continue;
                 }
@@ -416,7 +424,7 @@ internal static class DocumentIndex
     }
 
     /// <summary>The \p switch's letters, such as <c>a--m</c> or <c>a-m</c>.</summary>
-    private static (char, char)? Letters(string? spec)
+    private static (string, string)? Letters(string? spec)
     {
         if (spec is null)
         {
@@ -424,7 +432,7 @@ internal static class DocumentIndex
         }
 
         string[] parts = spec.Split('-', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        return parts.Length == 0 ? null : (char.ToUpperInvariant(parts[0][0]), char.ToUpperInvariant(parts[^1][0]));
+        return parts.Length == 0 ? null : (parts[0][..1], parts[^1][..1]);
     }
 
     private static CultureInfo Culture(Document document, string? lcid)
@@ -454,26 +462,68 @@ internal static class DocumentIndex
             .ThenBy(e => e.Text, StringComparer.Ordinal);
     }
 
-    /// <summary>
-    /// The letter an entry is grouped under for \h, or <see cref="SymbolHeading"/>: its first letter without accents, or
-    /// the group before when the sort order counts the entry's start as that letter (Æ after A in English).
-    /// </summary>
-    private static string GroupOf(Entry entry, string? group, CompareInfo compare)
+    /// <summary>The heading an entry is grouped under for \h: the letter or character it starts with (see <see cref="Letter"/>).</summary>
+    private static string GroupOf(Entry entry, CompareInfo compare)
     {
-        string text = entry.Yomi ?? entry.Text;
-        if (text.Length == 0 || !char.IsLetter(text[0]))
+        return Letter(entry.Yomi ?? entry.Text, compare);
+    }
+
+    /// <summary>
+    /// The letter <paramref name="text"/> sorts under, as Word heads an index: its first character in upper case, a digit
+    /// or symbol as it is. A letter whose accent the sort order does not count as a letter of its own goes under the plain
+    /// letter (É, and in English Å, under E and A), and a ligature it sorts as two letters under the first (Æ under A in
+    /// English, not in Norwegian).
+    /// </summary>
+    private static string Letter(string text, CompareInfo compare)
+    {
+        if (text.Length == 0)
         {
-            return SymbolHeading;
+            return "";
         }
 
-        if (group is { Length: > 0 } && group != SymbolHeading && compare.IsPrefix(text, group, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace))
+        string first = text[..1];
+        if (!char.IsLetter(first[0]))
         {
-            return group;
+            return first;
         }
 
-        string letter = text[..1].Normalize(System.Text.NormalizationForm.FormD)[..1];
-        return compare.Compare(letter, text[..1], CompareOptions.IgnoreNonSpace | CompareOptions.IgnoreCase) == 0
-            ? letter.ToUpperInvariant() : text[..1].ToUpperInvariant();
+        string plain = first.Normalize(System.Text.NormalizationForm.FormD)[..1];
+        if (plain != first && compare.Compare(plain, first, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) == 0)
+        {
+            return plain.ToUpperInvariant();
+        }
+
+        if (first[0] > 'z' && !SortsAsLatinLetter(first, compare))
+        {
+            // A ligature the sort order reads as two letters, such as Æ (AE) in English, goes under the first of them.
+            const CompareOptions loose = CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace;
+            for (char a = 'A'; a <= 'Z'; a++)
+            {
+                for (char b = 'A'; b <= 'Z'; b++)
+                {
+                    if (compare.Compare(first, string.Concat(a.ToString(), b.ToString()), loose) == 0)
+                    {
+                        return a.ToString();
+                    }
+                }
+            }
+        }
+
+        return first.ToUpperInvariant();
+    }
+
+    /// <summary>Whether the sort order reads <paramref name="letter"/> as a plain Latin letter with a mark, as Ø in English, which keeps its own heading.</summary>
+    private static bool SortsAsLatinLetter(string letter, CompareInfo compare)
+    {
+        for (char a = 'A'; a <= 'Z'; a++)
+        {
+            if (compare.Compare(letter, a.ToString(), CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) == 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>The \h text with its letter (the first) made the group's: <c>"A"</c> gives <c>B</c>, <c>" "</c> a blank line.</summary>
@@ -538,7 +588,7 @@ internal static class DocumentIndex
         {
             // Run-in: the sub-entries follow on the main entry's line, after a colon, separated by semicolons.
             bool first = true;
-            foreach (Entry child in Sorted(entry.Children.Values, compare))
+            foreach (Entry child in Descendants(entry, compare))
             {
                 pieces.Add(new Piece(first ? ": " : "; "));
                 pieces.Add(new Piece(child.Text));
@@ -557,13 +607,26 @@ internal static class DocumentIndex
         }
     }
 
+    /// <summary>An entry's sub-entries at every depth, each followed by its own, in sorted order.</summary>
+    private static IEnumerable<Entry> Descendants(Entry entry, CompareInfo compare)
+    {
+        foreach (Entry child in Sorted(entry.Children.Values, compare))
+        {
+            yield return child;
+            foreach (Entry grandchild in Descendants(child, compare))
+            {
+                yield return grandchild;
+            }
+        }
+    }
+
     /// <summary>An entry's page numbers and cross references, with the field's separators.</summary>
     private static void Locators(Entry entry, FieldCode code, List<(int Order, int Value)> sequences, List<Piece> pieces)
     {
         string entrySeparator = code.Switch("\\E") ?? ", ";
         string listSeparator = code.Switch("\\L") ?? ", ";
         string rangeSeparator = code.Switch("\\G") ?? "–";
-        string crossSeparator = code.Switch("\\K") ?? ". ";
+        string crossSeparator = code.Switch("\\K") ?? code.Switch("\\E") ?? ". ";
         string sequenceSeparator = code.Switch("\\D") ?? "-";
         bool chapters = code.Switch("\\S") is not null;
 
@@ -576,11 +639,10 @@ internal static class DocumentIndex
                 continue;
             }
 
-            string prefix = chapters && SequenceAt(sequences, mark.Order) is { } chapter ? chapter.ToString(CultureInfo.InvariantCulture) + sequenceSeparator : "";
-            string text = prefix + from.Number;
+            string text = Chapter(chapters, sequences, mark.Order, sequenceSeparator) + from.Number;
             if (mark.To is { } to && to.Index > from.Index)
             {
-                text += rangeSeparator + prefix + to.Number;
+                text += rangeSeparator + Chapter(chapters, sequences, mark.EndOrder, sequenceSeparator) + to.Number;
             }
 
             if (seen.Add($"{text}|{mark.Bold}|{mark.Italic}"))
@@ -597,9 +659,15 @@ internal static class DocumentIndex
 
         for (int i = 0; i < entry.CrossReferences.Count; i++)
         {
-            pieces.Add(new Piece(i == 0 ? crossSeparator : "; "));
+            pieces.Add(new Piece(i == 0 ? crossSeparator : listSeparator));
             pieces.Add(new Piece(entry.CrossReferences[i]));
         }
+    }
+
+    /// <summary>The \s chapter number in force at <paramref name="order"/> and the \d separator, or nothing.</summary>
+    private static string Chapter(bool chapters, List<(int Order, int Value)> sequences, int order, string separator)
+    {
+        return chapters && SequenceAt(sequences, order) is { } chapter ? chapter.ToString(CultureInfo.InvariantCulture) + separator : "";
     }
 
     /// <summary>The runs (and tabs, for tab characters) of a line.</summary>

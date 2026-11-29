@@ -4,15 +4,13 @@ namespace Egap.Documents.Tests;
 
 public sealed class IndexFieldTests
 {
-    [Theory]
-    [InlineData("index.word.docx")]
-    [InlineData("index-columns.word.docx")]
-    public void FixtureIndexesGiveWordsResults(string name)
+    [Fact]
+    public void FixtureIndexesGiveWordsResults()
     {
-        string path = Fixture(name);
+        string path = Fixture("index.word.docx");
         if (!File.Exists(path))
         {
-            Assert.Skip(name + " is made by tools/update-field-fixtures.ps1 and has not been yet.");
+            Assert.Skip("index.word.docx is made by tools/update-field-fixtures.ps1 and has not been yet.");
         }
 
         Document document = Document.Load(path);
@@ -36,6 +34,30 @@ public sealed class IndexFieldTests
     }
 
     [Fact]
+    public void ColumnsFixtureGivesWordsEntries()
+    {
+        // Word puts an index with columns in a section of its own between continuous section breaks, so its INDEX field
+        // starts in one section and ends in another, which Egap's model cannot hold: the field does not load from Word's
+        // file. Its paragraphs do, and Egap's index of the same fixture has the same lines.
+        string path = Fixture("index-columns.word.docx");
+        if (!File.Exists(path))
+        {
+            Assert.Skip("index-columns.word.docx is made by tools/update-field-fixtures.ps1 and has not been yet.");
+        }
+
+        Document word = Document.Load(path);
+        string expected = string.Join('\n', word.Descendants().OfType<Paragraph>().Where(p => StyleOf(p).StartsWith("Index", StringComparison.Ordinal))
+            .Select(p => StyleOf(p) + ": " + Shown(p)));
+        Section indexSection = word.Sections.Single(s => s.PageSetup.ColumnCount == 2);
+        Assert.Contains(indexSection.Body.Blocks.OfType<Paragraph>(), p => StyleOf(p) == "Index Heading");
+
+        Document document = Document.Load(Fixture("index-columns.docx"));
+        document.UpdateFields();
+        string actual = Lines(document.GetFields().Single(f => f.Kind == FieldKind.Index));
+        Assert.Equal(expected + "\n: ", actual);
+    }
+
+    [Fact]
     public void FixtureIndexListsEntriesWithTheirPages()
     {
         Document document = Document.Load(Fixture("index.docx"));
@@ -47,28 +69,37 @@ public sealed class IndexFieldTests
         Assert.Contains("Index 1: Banana, *1*", all);
         Assert.Contains("Index 1: Lemon, _*3*_", all);
         Assert.Contains("Index 1: Durian, 2–3", all);
-        Assert.Contains("Index 1: Cherry. See Fruit; Stone fruit", all);
+        Assert.Contains("Index 1: Cherry. See Fruit, Stone fruit", all);
         Assert.Contains("Index 1: Fruit\nIndex 2: Apple, 1\nIndex 2: Banana, 1\nIndex 2: Date\nIndex 3: Medjool, 2", all);
         Assert.Contains("Index 1: Ratio:Golden, 2", all);
         Assert.StartsWith("Index 1: 2024 report, 1", all);
+        Assert.EndsWith("Index 1: Ratio:Golden, 2\n: ", all);
         Assert.DoesNotContain("Elder", all);
 
-        Assert.Contains("Index Heading: #\nIndex 1: 2024 report", indexes[@"INDEX \h ""A"""]);
+        Assert.Contains("Index Heading: 2\nIndex 1: 2024 report", indexes[@"INDEX \h ""A"""]);
+        Assert.Contains("Index Heading: A\nIndex 1: Ærfugl, 1\nIndex 1: Ål, 4\nIndex 1: Apple", indexes[@"INDEX \h ""A"""]);
+        Assert.Contains("Index Heading: E\nIndex 1: Éclair, 2\nIndex 1: eel", indexes[@"INDEX \h ""A"""]);
+        Assert.Contains("Index Heading: Ø\nIndex 1: Østers", indexes[@"INDEX \h ""A"""]);
         Assert.Contains("Index Heading: B\nIndex 1: Banana", indexes[@"INDEX \h ""A"""]);
         Assert.Contains("Index 1: Apple; 1 and _2_ and 3", indexes[@"INDEX \e ""; "" \l "" and """]);
+        Assert.Contains("Index 1: Cherry; See Fruit and Stone fruit", indexes[@"INDEX \e ""; "" \l "" and """]);
         Assert.Contains("Index 1: Durian, 2 to 3", indexes[@"INDEX \g "" to """]);
-        Assert.Contains("Index 1: Cherry — See Fruit; Stone fruit", indexes[@"INDEX \k "" — """]);
-        Assert.Equal("Index 1: Elder, 2", indexes[@"INDEX \f ""x"""]);
-        Assert.Equal("Index 1: Ål, 4\nIndex 1: Kiwi, 3, 4\nIndex 1: Lemon, _*3*_", indexes[@"INDEX \b Late"]);
-        Assert.Contains("Index 1: Fruit: Apple, 1; Banana, 1; Date; Mango, 4", indexes[@"INDEX \r"]);
+        Assert.Contains("Index 1: Cherry — See Fruit, Stone fruit", indexes[@"INDEX \k "" — """]);
+        Assert.Equal("Index 1: Elder, 2\n: ", indexes[@"INDEX \f ""x"""]);
+        Assert.Equal("Index 1: Ål, 4\nIndex 1: Kiwi, 3, 4\nIndex 1: Lemon, _*3*_\n: ", indexes[@"INDEX \b Late"]);
+        Assert.Contains("Index 1: Fruit: Apple, 1; Banana, 1; Date; Medjool, 2; Mango, 4", indexes[@"INDEX \r"]);
+        Assert.Contains("Index 1: Grape: Red; Seedless, 3", indexes[@"INDEX \r"]);
         Assert.Contains("Index 1: Apple, 1.1, _1.2_, 2.3", indexes[@"INDEX \s Chapter \d ""."""]);
+        Assert.Contains("Index 1: Durian, 1.2–2.3", indexes[@"INDEX \s Chapter \d ""."""]);
         Assert.Contains("Index 1: Apple, 1, _2_, 3\nIndex 1: Fig, 3\nIndex 1: apple pie", indexes[@"INDEX \y"]);
-        Assert.EndsWith("Index 1: Ærfugl, 1\nIndex 1: Østers, 3\nIndex 1: Ål, 4", indexes[@"INDEX \z ""1044"""]);
+        Assert.EndsWith("Index 1: Ærfugl, 1\nIndex 1: Østers, 3\nIndex 1: Ål, 4\n: ", indexes[@"INDEX \z ""1044"""]);
         Assert.Contains("Index 1: Apple→" + "1", indexes["INDEX \\e \"\t\""]);
+        Assert.Contains("Index 1: Cherry→See Fruit, Stone fruit", indexes["INDEX \\e \"\t\""]);
 
         string letters = indexes[@"INDEX \p ""a--e"""];
-        Assert.StartsWith("Index 1: Apple", letters);
+        Assert.StartsWith("Index 1: Ærfugl, 1\nIndex 1: Ål, 4\nIndex 1: Apple", letters);
         Assert.DoesNotContain("Fig", letters);
+        Assert.DoesNotContain("Éclair", letters);
         Assert.DoesNotContain("2024", letters);
     }
 
@@ -95,7 +126,7 @@ public sealed class IndexFieldTests
         Field index = document.GetFields().Single(f => f.Kind == FieldKind.Index);
         Assert.Equal(2, index.Start.GetAncestor<Section>()!.PageSetup.ColumnCount);
         Assert.Equal(1, document.Sections[0].PageSetup.ColumnCount ?? 1);
-        Assert.StartsWith("Index Heading: #\nIndex 1: 2024 report, 1", Lines(index.Start.GetField()!));
+        Assert.StartsWith("Index Heading: 2\nIndex 1: 2024 report, 1", Lines(index.Start.GetField()!));
     }
 
     [Fact]
@@ -109,7 +140,7 @@ public sealed class IndexFieldTests
         builder.InsertField(@"INDEX \c ""2""");
         document.UpdateFields();
         Assert.Null(document.Sections[0].PageSetup.ColumnCount);
-        Assert.Equal("Index 1: Alpha, 1", Lines(document.GetFields().Single(f => f.Kind == FieldKind.Index)));
+        Assert.Equal("Index 1: Alpha, 1\n: ", Lines(document.GetFields().Single(f => f.Kind == FieldKind.Index)));
     }
 
     [Fact]
@@ -148,7 +179,7 @@ public sealed class IndexFieldTests
         builder.Writeln();
         Field index = builder.InsertField("INDEX");
         Assert.True(index.Update());
-        Assert.Equal("Index 1: Alpha, 2\nIndex 1: Beta, 1, 2", Lines(index.Start.GetField()!));
+        Assert.Equal("Index 1: Alpha, 2\nIndex 1: Beta, 1, 2\n: ", Lines(index.Start.GetField()!));
     }
 
     [Fact]
@@ -176,7 +207,7 @@ public sealed class IndexFieldTests
         builder.InsertField("INDEX");
         document.UpdateFields();
         document.UpdateFields();
-        Assert.Equal("Index 1: Body entry, 1", Lines(document.GetFields().Single(f => f.Kind == FieldKind.Index)));
+        Assert.Equal("Index 1: Body entry, 1\n: ", Lines(document.GetFields().Single(f => f.Kind == FieldKind.Index)));
     }
 
     [Theory]
@@ -244,6 +275,38 @@ public sealed class IndexFieldTests
 
         lines.Add(style + ": " + line);
         return string.Join('\n', lines);
+    }
+
+    /// <summary>A paragraph's text as shown, bold as *text*, italic as _text_, tabs as →, field codes left out.</summary>
+    private static string Shown(Paragraph paragraph)
+    {
+        System.Text.StringBuilder line = new();
+        Stack<bool> codes = new();
+        foreach (Inline inline in paragraph.Descendants().OfType<Inline>())
+        {
+            switch (inline)
+            {
+                case FieldStart:
+                    codes.Push(true);
+                    break;
+                case FieldSeparator when codes.Count > 0:
+                    codes.Pop();
+                    codes.Push(false);
+                    break;
+                case FieldEnd when codes.Count > 0:
+                    codes.Pop();
+                    break;
+                case Run run when !codes.Contains(true):
+                    line.Append(run.Format.Italic == true ? "_" : "").Append(run.Format.Bold == true ? "*" : "").Append(run.Text)
+                        .Append(run.Format.Bold == true ? "*" : "").Append(run.Format.Italic == true ? "_" : "");
+                    break;
+                case Tab when !codes.Contains(true):
+                    line.Append('→');
+                    break;
+            }
+        }
+
+        return line.ToString();
     }
 
     /// <summary>The paragraph's style as Word's UI names it: "Index 1", "Index Heading".</summary>

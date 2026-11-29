@@ -257,7 +257,7 @@ public sealed class Field
     public IReadOnlyList<Node> ResultNodes { get; }
 
     /// <summary>The code, such as " PAGE \* MERGEFORMAT ", nested fields' results in place of the fields.</summary>
-    public string Code => string.Concat(CodeNodes.OfType<Run>().Select(r => r.Text));
+    public string Code => string.Concat(CodeNodes.Select(static n => n switch { Run r => r.Text, Tab => "\t", _ => null }));
 
     /// <summary>The kind, from the code's first word.</summary>
     public FieldKind Kind => KindOf(Code);

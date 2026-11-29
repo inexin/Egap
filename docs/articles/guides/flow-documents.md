@@ -313,21 +313,22 @@ the document's language (or the one `\z` gives by its LCID, such as `\z "1044"` 
 marked more than once lists each page once, separated by `, `. **Updating an INDEX field lays the document out**, as Word
 does, to find the page each entry is on, and writes the numbers as plain text; it lays the document out again while the
 new index moves entries to other pages, at most three times. Updates of documents without an INDEX field lay nothing
-out. Without entries the field shows Word's text, `No index entries found.`
+out. As in Word, the index ends with a paragraph mark, so the field's end is in a paragraph of its own after the last
+entry, with the look the field's paragraph had. Without entries the field shows Word's text, `No index entries found.`
 
 | INDEX switch | What it does |
 |---|---|
-| `\h "A"` | A heading in the Index Heading style over each letter's entries, the letter put in place of the `A`; entries that start with a digit or symbol go under `#`. `\h " "` leaves a blank line. |
-| `\c "2"` | Two columns (up to four), when the index is all its section holds, as Word's Insert Index puts it; an index sharing its section with other text leaves the section's columns as they are. |
-| `\e ", "` | What goes between an entry and its first page number; a tab character gives a tab. |
+| `\h "A"` | A heading in the Index Heading style over each letter's entries, the letter put in place of the `A`. As in Word, a letter whose accent the sort order ignores goes under the plain letter (É under E, and in English Å under A), a ligature sorted as two letters under the first (Æ under A in English), and an entry that starts with a digit or symbol under that character. `\h " "` leaves a blank line. |
+| `\c "2"` | Two columns (up to four), when the index is all its section holds; an index sharing its section with other text leaves the section's columns as they are. Word instead puts the index between continuous section breaks of its own, so its field spans sections, and Egap does not load such a field from Word's file: its paragraphs load as text. |
+| `\e ", "` | What goes between an entry and its first page number, and before a cross-reference when there is no `\k`; a tab character gives a tab. |
 | `\l ", "` | What goes between page numbers. |
 | `\g "–"` | What goes between the first and last page of a range. |
-| `\k ". "` | What goes before a cross-reference (`\t`); several are separated by `; `. |
-| `\r` | Run-in: the sub-entries follow on their main entry's line, after a colon, separated by semicolons. |
-| `\s Chapter`, `\d "-"` | Each page number has the number of the last `SEQ Chapter` field before the entry in front of it, with the `\d` separator: `2-14`. |
+| `\k ". "` | What goes before a cross-reference (`\t`); several are separated by the `\l` separator. |
+| `\r` | Run-in: the sub-entries, at every level, follow on their main entry's line, after a colon, separated by semicolons. |
+| `\s Chapter`, `\d "-"` | Each page number has the number of the last `SEQ Chapter` field before it in front, with the `\d` separator: `2-14`, and a range's last page its own chapter's: `1-9–2-3`. |
 | `\b Name` | Only the entries inside the bookmark `Name`. |
 | `\f x` | Only the entries of type `x`; without `\f`, the entries with no type or type `I`. |
-| `\p "a--m"` | Only the entries that start with the letters `a` to `m`. |
+| `\p "a--m"` | Only the entries whose first character sorts from `a` to `m`, so in English Æ and Å are in and É, which sorts after e, is not. |
 | `\y` | Sorts by each entry's yomi, where it has one. |
 | `\z "1033"` | The language to sort in, by its LCID. |
 
