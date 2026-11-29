@@ -5,7 +5,7 @@ namespace Egap.Documents;
 
 /// <summary>
 /// Recomputes the fields Egap understands (Phase 6 design Q8): dates and times, document properties, REF, NOTEREF, SEQ,
-/// STYLEREF, HYPERLINK, IF, formulas (= fields) and TOC. Nested fields are updated before the field holding them, so an IF
+/// STYLEREF, HYPERLINK, IF, formulas (= fields), TOC and, after the others, INDEX. Nested fields are updated before the field holding them, so an IF
 /// or a formula reads their new results. Page fields (PAGE, NUMPAGES, SECTIONPAGES, PAGEREF) are left to
 /// the layout engine; locked fields and fields Egap does not know keep their stored result.
 /// </summary>
@@ -25,6 +25,9 @@ internal sealed partial class FieldUpdater
     private int[]? includes;
     private readonly Dictionary<FieldStart, int> sequenceValues = [];
     private Dictionary<string, Bookmark>? bookmarks;
+
+    // The INDEX fields met, built after every other field from layout; null in updates without one.
+    private List<FieldStart>? indexes;
 
     private FieldUpdater(Document document, DateTimeOffset now, FieldUpdateOptions? options = null, FieldInclude? including = null, int[]? includes = null)
     {
@@ -69,6 +72,11 @@ internal sealed partial class FieldUpdater
             return false;
         }
 
+        if (field.Kind == FieldKind.Index)
+        {
+            return DocumentIndex.Update(field.Start.Document, [field.Start]) > 0;
+        }
+
         FieldUpdater updater = new(field.Start.Document, now, options);
         if (field.Kind == FieldKind.Seq)
         {
@@ -88,7 +96,14 @@ internal sealed partial class FieldUpdater
     {
         List<Field> fields = [.. document.GetFields()];
         NumberSequences(fields);
-        return Run(fields);
+        int updated = Run(fields);
+        if (indexes is not null)
+        {
+            // Indexes last: they list the pages of the entries, after every other field has its new result.
+            updated += DocumentIndex.Update(document, indexes);
+        }
+
+        return updated;
     }
 
     /// <summary>Updates <paramref name="fields"/> of the document, nested ones first.</summary>
@@ -138,6 +153,15 @@ internal sealed partial class FieldUpdater
         {
             case FieldKind.Toc:
                 return TableOfContents.Build(field, code);
+            case FieldKind.Index:
+                if (including is null)
+                {
+                    (indexes ??= []).Add(field.Start);
+                }
+
+                return false;
+            case FieldKind.IndexEntry:
+                return false;
             case FieldKind.Include when code.Instruction == "INCLUDETEXT":
                 return IncludeText(field, code);
             case FieldKind.Page or FieldKind.NumPages or FieldKind.SectionPages or FieldKind.PageRef:

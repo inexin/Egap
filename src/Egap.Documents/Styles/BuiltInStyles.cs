@@ -128,6 +128,36 @@ public enum BuiltInStyle
 
     /// <summary>TOC 9.</summary>
     Toc9,
+
+    /// <summary>Index 1: the level 1 entries of an index (Word's "index 1").</summary>
+    Index1,
+
+    /// <summary>Index 2: the level 2 entries of an index (Word's "index 2").</summary>
+    Index2,
+
+    /// <summary>Index 3: the level 3 entries of an index (Word's "index 3").</summary>
+    Index3,
+
+    /// <summary>Index 4: the level 4 entries of an index (Word's "index 4").</summary>
+    Index4,
+
+    /// <summary>Index 5: the level 5 entries of an index (Word's "index 5").</summary>
+    Index5,
+
+    /// <summary>Index 6: the level 6 entries of an index (Word's "index 6").</summary>
+    Index6,
+
+    /// <summary>Index 7: the level 7 entries of an index (Word's "index 7").</summary>
+    Index7,
+
+    /// <summary>Index 8: the level 8 entries of an index (Word's "index 8").</summary>
+    Index8,
+
+    /// <summary>Index 9: the level 9 entries of an index (Word's "index 9").</summary>
+    Index9,
+
+    /// <summary>Index Heading: the letter headings of an index (Word's "index heading").</summary>
+    IndexHeading,
 }
 
 /// <summary>Word 2013+'s definitions of the built-in styles, as its Normal template has them.</summary>
@@ -139,6 +169,7 @@ internal static class BuiltInStyles
         return style switch
         {
             >= BuiltInStyle.Toc1 and <= BuiltInStyle.Toc9 => "TOC" + (style - BuiltInStyle.Toc1 + 1),
+            >= BuiltInStyle.Index1 and <= BuiltInStyle.Index9 => "Index" + (style - BuiltInStyle.Index1 + 1),
             BuiltInStyle.HtmlCode => "HTMLCode",
             BuiltInStyle.HtmlPreformatted => "HTMLPreformatted",
             _ => style.ToString(),
@@ -169,6 +200,8 @@ internal static class BuiltInStyles
             BuiltInStyle.HtmlPreformatted => "HTML Preformatted",
             BuiltInStyle.TableGrid => "Table Grid",
             >= BuiltInStyle.Toc1 and <= BuiltInStyle.Toc9 => "toc " + (style - BuiltInStyle.Toc1 + 1),
+            >= BuiltInStyle.Index1 and <= BuiltInStyle.Index9 => "index " + (style - BuiltInStyle.Index1 + 1),
+            BuiltInStyle.IndexHeading => "index heading",
             _ => style.ToString(),
         };
     }
@@ -404,6 +437,32 @@ internal static class BuiltInStyles
                     s.TableFormat.BorderRight = line;
                     s.TableFormat.BorderInsideHorizontal = line;
                     s.TableFormat.BorderInsideVertical = line;
+                    return s;
+                }
+
+            case >= BuiltInStyle.Index1 and <= BuiltInStyle.Index9:
+                {
+                    // Index 1 to Index 9: single spaced, nothing after, each level indented 11 pt more with an 11 pt hanging indent.
+                    ParagraphStyle s = Paragraph(styles, id, name);
+                    int level = style - BuiltInStyle.Index1;
+                    s.Priority = 99;
+                    s.ParagraphFormat.SpaceAfter = 0;
+                    s.ParagraphFormat.LineSpacing = 1;
+                    s.ParagraphFormat.LineSpacingRule = LineSpacingRule.Multiple;
+                    s.ParagraphFormat.LeftIndent = 11 * (level + 1);
+                    s.ParagraphFormat.FirstLineIndent = -11;
+                    return s;
+                }
+
+            case BuiltInStyle.IndexHeading:
+                {
+                    // The heading over each letter's entries: the heading font, bold; the next paragraph is Index 1.
+                    ParagraphStyle s = Paragraph(styles, id, name);
+                    s.Priority = 99;
+                    s.Next = (ParagraphStyle)GetOrAdd(styles, BuiltInStyle.Index1);
+                    MajorFonts(s.RunFormat);
+                    s.RunFormat.Bold = true;
+                    s.RunFormat.BoldComplexScript = true;
                     return s;
                 }
 

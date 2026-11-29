@@ -14,6 +14,9 @@
 # Document.Variables before the update, and is also saved as <name>.word.doc and <name>.word.rtf, so the DOC and RTF
 # readers are checked against the variables as Word itself writes them.
 #
+# The INDEX fixtures (index*.docx) are updated twice, so the index lists the pages as they are once every field has its
+# new result.
+#
 # The INCLUDETEXT fixtures (includetext*.docx) name the files they include by paths relative to tests/files/fields
 # ("include/plain.docx"), and Word resolves a relative path against its own current folder, not the document's. So the
 # script copies them and the include folder to a new temp folder, rewrites each "include/..." path in the copies'
@@ -176,6 +179,12 @@ try {
 
                 [void]$document.Fields.Update()
                 $document.Repaginate()
+                if ($fixture.Name -like 'index*') {
+                    # An index's pages are the ones after the first update laid the document out with the new results.
+                    [void]$document.Fields.Update()
+                    $document.Repaginate()
+                }
+
                 # wdFormatDocumentDefault = 16
                 $document.SaveAs2([string]$target, 16)
                 Write-Host "$($fixture.Name) -> $([System.IO.Path]::GetFileName($target)) ($($document.Fields.Count) fields, '$decimal' and '$list')"
