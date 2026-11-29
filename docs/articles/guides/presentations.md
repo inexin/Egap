@@ -146,6 +146,47 @@ shapes.Shapes.AddPicture(File.ReadAllBytes("logo.png"), ShapeTransform.FromPoint
 deck.Save("review.pptx");
 ```
 
+## Copying slides and changing the slide size
+
+`Slides.Duplicate` adds a copy of a slide just after it, as PowerPoint's Duplicate Slide does, or at the index given. The
+copy has its own notes page, comments, charts, diagrams and embedded objects, so changing one leaves the other alone; its
+pictures and media are shared, and it follows the same layout.
+
+`Slides.Import` copies a slide from another presentation, at the end or at an index, and `ImportRange` copies several at
+once, keeping links between them. Everything the slide uses comes with it: pictures and media (reusing one already in the
+deck when the bytes are the same), charts with their workbooks, diagrams, embedded objects, its notes page and its
+comments with their authors. `SlideImportOptions.Formatting` says whose look it takes:
+
+- `UseDestination` (the default, as PowerPoint's Reuse Slides): the slide follows this deck's layout of the same type
+  and name, then of the same name, then of the same type, then Title and Content.
+- `KeepSource`: the slide's layout and master come with it, the master with its theme and only the layouts used. A master
+  or layout the deck already has (the same XML, theme and pictures, from an earlier import say) is used instead of a
+  second copy.
+
+`IncludeNotes` and `IncludeComments` leave the notes page or the comments behind. Links to slides not imported with the
+slide are taken out, keeping their text.
+
+`SetSlideSize` changes the slide size and scales what is on the slides with it. `SlideScaling.Fit` is PowerPoint's Ensure
+Fit: each slide's content is scaled by the smaller of the width and height ratios, text sizes, indents and spacing with
+it, and centred, so all of it stays on the slide; layouts and masters are stretched to the new size. Making only one side
+longer centres the content without scaling it. `Fill` (PowerPoint's Maximize) scales by the larger ratio, `Stretch`
+stretches everything each way, and `None` changes the size alone, as setting `SlideSize` does.
+
+```csharp
+using Egap.Presentations;
+
+Presentation deck = Presentation.Load("review.pptx");
+Presentation appendix = Presentation.Load("appendix.pptx");
+
+Slide copy = deck.Slides.Duplicate(deck.Slides[0]);
+copy.Hidden = true;
+
+deck.Slides.ImportRange(appendix.Slides, new SlideImportOptions { Formatting = SlideFormatting.KeepSource, IncludeComments = false });
+
+deck.SetSlideSize(new SlideSize(9_144_000, 6_858_000), SlideScaling.Fit);   // 4:3
+deck.Save("review-4x3.pptx");
+```
+
 ## Placeholders and inheritance
 
 A placeholder on a slide takes what it does not set itself from the matching placeholder on its layout, and that one from
@@ -451,6 +492,21 @@ foreach (Slide slide in deck.Slides)
 deck.Save("handout.pptx");     // a .pptx has no macros
 ```
 
+### Merge decks into one
+
+```csharp
+using Egap.Presentations;
+
+Presentation merged = Presentation.Load("part1.pptx");
+foreach (string file in new[] { "part2.pptx", "part3.pptx" })
+{
+    Presentation part = Presentation.Load(file);
+    merged.Slides.ImportRange(part.Slides, new SlideImportOptions { Formatting = SlideFormatting.KeepSource });
+}
+
+merged.Save("all-parts.pptx");
+```
+
 ### Encrypt a deck
 
 ```csharp
@@ -468,6 +524,8 @@ deck.Save("salaries-locked.pptx", new PresentationSaveOptions { Password = "Long
 - New placeholders on a slide copy the layout's type and index only; the inherited text and list styles are not worked
   out, only the position (`EffectiveTransform`).
 - Removing a slide leaves links to it from other slides as they are.
+- Importing a slide leaves out the fonts embedded in its deck and its custom shows; a slide from a deck of another size
+  keeps its positions (use `SetSlideSize` first to match).
 - PowerPoint 97-2003 files (PPT) and files protected with rights management (IRM) are not read.
 - Drawing slides leaves out embedded objects (OLE); text is drawn with the stored autofit scale, not refitted, and is not
   hyphenated.

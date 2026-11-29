@@ -159,6 +159,27 @@ internal sealed class PptxPackage
         return id;
     }
 
+    /// <summary>
+    /// Adds a relationship from <paramref name="sourceName"/> with the id <paramref name="id"/>, which the caller has made sure
+    /// is free: to the part <paramref name="target"/>, or to the address it is when <paramref name="external"/>.
+    /// </summary>
+    public void AddRelationship(string sourceName, string type, string target, string id, bool external)
+    {
+        string relsName = OpcPackage.RelationshipsPartName(sourceName);
+        PackagePart rels = GetPart(relsName) ?? AddXmlPart(relsName, RelationshipsContentType, new XDocument(new XElement(RelationshipsNs + "Relationships")), register: false);
+        XmlPart xml = Xml(rels);
+        string written = external ? target : sourceName == "/" ? target[1..] : RelativeTarget(sourceName, target);
+        XElement element = new(xml.Root.Name.Namespace + "Relationship", new XAttribute("Id", id), new XAttribute("Type", RelationshipType(type)), new XAttribute("Target", written));
+        if (external)
+        {
+            element.Add(new XAttribute("TargetMode", "External"));
+        }
+
+        xml.Root.Add(element);
+        xml.MarkChanged();
+        relationships.Remove(sourceName);
+    }
+
     /// <summary>Removes the relationship <paramref name="id"/> from <paramref name="sourceName"/>.</summary>
     public void RemoveRelationship(string sourceName, string id)
     {

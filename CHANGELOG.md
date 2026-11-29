@@ -89,6 +89,17 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   file's thumbnail.
 - WordArt on a poured button (`textButtonPour`) fills its middle band with the middle line and sets the first and last
   lines on its arcs at their own size, as PowerPoint does.
+- Slide editing: `Slides.Duplicate` copies a slide just after itself (or at an index), with its own notes page,
+  comments, charts, diagrams and embedded objects and its pictures and media shared. `Slides.Import` and `ImportRange`
+  copy slides from another presentation with everything they use; `SlideImportOptions.Formatting` either gives them this
+  deck's layout matched by type and name (`UseDestination`, as PowerPoint's Reuse Slides) or brings their layout and
+  master with its theme (`KeepSource`), reusing one already here when it is the same, and `IncludeNotes` and
+  `IncludeComments` leave those behind. Pictures and media already in the deck are reused, comment authors are added, and
+  links between imported slides follow them while links to slides left behind are taken out.
+- `Presentation.SetSlideSize(size, SlideScaling)` changes the slide size and scales the content as PowerPoint does:
+  `Fit` (Ensure Fit, measured against PowerPoint 16), `Fill` (Maximize) or `Stretch`; positions, sizes, text sizes,
+  indents, spacing and table grids follow, and layouts and masters are stretched to the new size.
+- Setting a duration on a transition whose effect element is in no namespace (a damaged file) no longer throws.
 
 ## Egap.Cli 2.4.0 (unreleased)
 

@@ -371,7 +371,7 @@ internal static class Transitions
 
         // Newer effects and durations go in a choice for the applications that know them, with a fallback for the rest.
         string prefix = ns == P159 ? "p159" : ns == PptxNames.P15 ? "p15" : "p14";
-        XElement choice = new(MarkupCompatibility.Mc + "Choice", new XAttribute(XNamespace.Xmlns + prefix, ns == PptxNames.P ? PptxNames.P14.NamespaceName : ns.NamespaceName),
+        XElement choice = new(MarkupCompatibility.Mc + "Choice", new XAttribute(XNamespace.Xmlns + prefix, prefix == "p14" ? PptxNames.P14.NamespaceName : ns.NamespaceName),
             new XAttribute("Requires", prefix), Transition(withNewer: true));
         if (prefix != "p14" && value.DurationMilliseconds is not null)
         {
