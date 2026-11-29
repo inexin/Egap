@@ -1535,6 +1535,20 @@
     },
     {
       "type": "ManagedReference",
+      "source_relative_path": "api/Egap.Documents.DocumentGridType.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Egap.Documents.DocumentGridType.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "Egap.Documents.DocumentGridType",
+      "Summary": "<p sourcefile=\"api/Egap.Documents.DocumentGridType.yml\" sourcestartlinenumber=\"1\">A section's document grid (Word's <code>w:docGrid</code> type), the grid East Asian layouts set lines and characters on.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
       "source_relative_path": "api/Egap.Documents.DocumentLimitException.yml",
       "output": {
         ".html": {

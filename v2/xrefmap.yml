@@ -9495,6 +9495,36 @@ references:
   commentId: F:Egap.Documents.DocumentFormatKind.Xlsx
   fullName: Egap.Documents.DocumentFormatKind.Xlsx
   nameWithType: DocumentFormatKind.Xlsx
+- uid: Egap.Documents.DocumentGridType
+  name: DocumentGridType
+  href: api/Egap.Documents.DocumentGridType.html
+  commentId: T:Egap.Documents.DocumentGridType
+  fullName: Egap.Documents.DocumentGridType
+  nameWithType: DocumentGridType
+- uid: Egap.Documents.DocumentGridType.Lines
+  name: Lines
+  href: api/Egap.Documents.DocumentGridType.html#Egap_Documents_DocumentGridType_Lines
+  commentId: F:Egap.Documents.DocumentGridType.Lines
+  fullName: Egap.Documents.DocumentGridType.Lines
+  nameWithType: DocumentGridType.Lines
+- uid: Egap.Documents.DocumentGridType.LinesAndCharacters
+  name: LinesAndCharacters
+  href: api/Egap.Documents.DocumentGridType.html#Egap_Documents_DocumentGridType_LinesAndCharacters
+  commentId: F:Egap.Documents.DocumentGridType.LinesAndCharacters
+  fullName: Egap.Documents.DocumentGridType.LinesAndCharacters
+  nameWithType: DocumentGridType.LinesAndCharacters
+- uid: Egap.Documents.DocumentGridType.None
+  name: None
+  href: api/Egap.Documents.DocumentGridType.html#Egap_Documents_DocumentGridType_None
+  commentId: F:Egap.Documents.DocumentGridType.None
+  fullName: Egap.Documents.DocumentGridType.None
+  nameWithType: DocumentGridType.None
+- uid: Egap.Documents.DocumentGridType.SnapToCharacters
+  name: SnapToCharacters
+  href: api/Egap.Documents.DocumentGridType.html#Egap_Documents_DocumentGridType_SnapToCharacters
+  commentId: F:Egap.Documents.DocumentGridType.SnapToCharacters
+  fullName: Egap.Documents.DocumentGridType.SnapToCharacters
+  nameWithType: DocumentGridType.SnapToCharacters
 - uid: Egap.Documents.DocumentLimitException
   name: DocumentLimitException
   href: api/Egap.Documents.DocumentLimitException.html
@@ -20030,6 +20060,19 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.PageSetup.DifferentFirstPage
   nameWithType: PageSetup.DifferentFirstPage
+- uid: Egap.Documents.PageSetup.DocumentGrid
+  name: DocumentGrid
+  href: api/Egap.Documents.PageSetup.html#Egap_Documents_PageSetup_DocumentGrid
+  commentId: P:Egap.Documents.PageSetup.DocumentGrid
+  fullName: Egap.Documents.PageSetup.DocumentGrid
+  nameWithType: PageSetup.DocumentGrid
+- uid: Egap.Documents.PageSetup.DocumentGrid*
+  name: DocumentGrid
+  href: api/Egap.Documents.PageSetup.html#Egap_Documents_PageSetup_DocumentGrid_
+  commentId: Overload:Egap.Documents.PageSetup.DocumentGrid
+  isSpec: "True"
+  fullName: Egap.Documents.PageSetup.DocumentGrid
+  nameWithType: PageSetup.DocumentGrid
 - uid: Egap.Documents.PageSetup.EqualColumnWidths
   name: EqualColumnWidths
   href: api/Egap.Documents.PageSetup.html#Egap_Documents_PageSetup_EqualColumnWidths
@@ -20056,6 +20099,32 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.PageSetup.FooterDistance
   nameWithType: PageSetup.FooterDistance
+- uid: Egap.Documents.PageSetup.GridCharacterSpace
+  name: GridCharacterSpace
+  href: api/Egap.Documents.PageSetup.html#Egap_Documents_PageSetup_GridCharacterSpace
+  commentId: P:Egap.Documents.PageSetup.GridCharacterSpace
+  fullName: Egap.Documents.PageSetup.GridCharacterSpace
+  nameWithType: PageSetup.GridCharacterSpace
+- uid: Egap.Documents.PageSetup.GridCharacterSpace*
+  name: GridCharacterSpace
+  href: api/Egap.Documents.PageSetup.html#Egap_Documents_PageSetup_GridCharacterSpace_
+  commentId: Overload:Egap.Documents.PageSetup.GridCharacterSpace
+  isSpec: "True"
+  fullName: Egap.Documents.PageSetup.GridCharacterSpace
+  nameWithType: PageSetup.GridCharacterSpace
+- uid: Egap.Documents.PageSetup.GridLinePitch
+  name: GridLinePitch
+  href: api/Egap.Documents.PageSetup.html#Egap_Documents_PageSetup_GridLinePitch
+  commentId: P:Egap.Documents.PageSetup.GridLinePitch
+  fullName: Egap.Documents.PageSetup.GridLinePitch
+  nameWithType: PageSetup.GridLinePitch
+- uid: Egap.Documents.PageSetup.GridLinePitch*
+  name: GridLinePitch
+  href: api/Egap.Documents.PageSetup.html#Egap_Documents_PageSetup_GridLinePitch_
+  commentId: Overload:Egap.Documents.PageSetup.GridLinePitch
+  isSpec: "True"
+  fullName: Egap.Documents.PageSetup.GridLinePitch
+  nameWithType: PageSetup.GridLinePitch
 - uid: Egap.Documents.PageSetup.Gutter
   name: Gutter
   href: api/Egap.Documents.PageSetup.html#Egap_Documents_PageSetup_Gutter
@@ -31990,6 +32059,19 @@ references:
   commentId: T:Egap.Documents.WordCompatibility
   fullName: Egap.Documents.WordCompatibility
   nameWithType: WordCompatibility
+- uid: Egap.Documents.WordCompatibility.AdjustLineHeightInTable
+  name: AdjustLineHeightInTable
+  href: api/Egap.Documents.WordCompatibility.html#Egap_Documents_WordCompatibility_AdjustLineHeightInTable
+  commentId: P:Egap.Documents.WordCompatibility.AdjustLineHeightInTable
+  fullName: Egap.Documents.WordCompatibility.AdjustLineHeightInTable
+  nameWithType: WordCompatibility.AdjustLineHeightInTable
+- uid: Egap.Documents.WordCompatibility.AdjustLineHeightInTable*
+  name: AdjustLineHeightInTable
+  href: api/Egap.Documents.WordCompatibility.html#Egap_Documents_WordCompatibility_AdjustLineHeightInTable_
+  commentId: Overload:Egap.Documents.WordCompatibility.AdjustLineHeightInTable
+  isSpec: "True"
+  fullName: Egap.Documents.WordCompatibility.AdjustLineHeightInTable
+  nameWithType: WordCompatibility.AdjustLineHeightInTable
 - uid: Egap.Documents.WordCompatibility.AllowSpaceOfSameStyleInTable
   name: AllowSpaceOfSameStyleInTable
   href: api/Egap.Documents.WordCompatibility.html#Egap_Documents_WordCompatibility_AllowSpaceOfSameStyleInTable
@@ -32185,6 +32267,19 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.WordCompatibility.UnderlineTabInNumberedList
   nameWithType: WordCompatibility.UnderlineTabInNumberedList
+- uid: Egap.Documents.WordCompatibility.UnderlineTrailingSpaces
+  name: UnderlineTrailingSpaces
+  href: api/Egap.Documents.WordCompatibility.html#Egap_Documents_WordCompatibility_UnderlineTrailingSpaces
+  commentId: P:Egap.Documents.WordCompatibility.UnderlineTrailingSpaces
+  fullName: Egap.Documents.WordCompatibility.UnderlineTrailingSpaces
+  nameWithType: WordCompatibility.UnderlineTrailingSpaces
+- uid: Egap.Documents.WordCompatibility.UnderlineTrailingSpaces*
+  name: UnderlineTrailingSpaces
+  href: api/Egap.Documents.WordCompatibility.html#Egap_Documents_WordCompatibility_UnderlineTrailingSpaces_
+  commentId: Overload:Egap.Documents.WordCompatibility.UnderlineTrailingSpaces
+  isSpec: "True"
+  fullName: Egap.Documents.WordCompatibility.UnderlineTrailingSpaces
+  nameWithType: WordCompatibility.UnderlineTrailingSpaces
 - uid: Egap.Documents.WrapMode
   name: WrapMode
   href: api/Egap.Documents.WrapMode.html
