@@ -26,6 +26,13 @@ internal sealed class PartCopier
     /// <summary>The kinds of part a copy into another package looks for in it already, by their bytes, to use instead of a second copy.</summary>
     private static readonly string[] Reusable = ["image/", "audio/", "video/", "application/vnd.ms-office.hdphoto", "application/vnd.openxmlformats-officedocument.obfuscatedFont"];
 
+    /// <summary>The kinds of part, by the end of their content types, that slides copied one after another share.</summary>
+    private static readonly string[] KeptKinds =
+    [
+        ".slideMaster+xml", ".slideLayout+xml", ".notesMaster+xml", ".handoutMaster+xml", ".theme+xml", ".slide+xml",
+        ".commentAuthors+xml", ".authors+xml",
+    ];
+
     private readonly PptxPackage source;
     private readonly PptxPackage target;
     private readonly Dictionary<string, string> copies = new(StringComparer.OrdinalIgnoreCase);
@@ -127,6 +134,26 @@ internal sealed class PartCopier
         }
 
         return copyName;
+    }
+
+    /// <summary>
+    /// Forgets the copies of the parts a slide owns (its notes page, comments, charts, diagrams, embedded objects and the
+    /// like), so that the next slide copied makes its own even when it is the same slide again; the copies of masters,
+    /// layouts, themes, slides, comment authors and media stay, for the slides after to share.
+    /// </summary>
+    public void ForgetOwnedParts()
+    {
+        foreach (string name in copies.Keys.ToList())
+        {
+            if (source.GetPart(name) is not { } part || !Kept(part.ContentType))
+            {
+                copies.Remove(name);
+            }
+        }
+
+        static bool Kept(string contentType) =>
+            Reusable.Any(r => contentType.StartsWith(r, StringComparison.OrdinalIgnoreCase))
+            || KeptKinds.Any(k => contentType.EndsWith(k, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>A relationship type in its transitional spelling, as the model compares and the target writes them.</summary>

@@ -81,6 +81,7 @@ public sealed partial class Presentation
             state.Copier.Copy(slide.PartName, name);
             Slide copy = AddSlideEntry(index + made.Count, name, layout);
             AfterCopy(state.Copier, copy, slide.Presentation, [.. links.Select(l => l.Part + "|" + l.Link.Id)]);
+            state.Copier.ForgetOwnedParts();
             made.Add(copy);
         }
 

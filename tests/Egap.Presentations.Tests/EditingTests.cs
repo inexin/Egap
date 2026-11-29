@@ -78,6 +78,46 @@ public sealed class EditingTests
     }
 
     [Fact]
+    public void ASlideCopiedTwiceGetsItsOwnPartsEachTime()
+    {
+        Presentation source = Presentation.Create();
+        Slide slide = source.Slides.Add(source.SlideMasters[0].Layouts[6]);
+        AddChart(source, slide);
+        slide.NotesText = "Notes";
+        slide.Comments.Add(source.CommentAuthors.Add("Grace", "GH"), "Check");
+
+        Presentation imported = Presentation.Create();
+        imported.Slides.ImportRange([slide, slide]);
+        Presentation duplicated = source;
+        duplicated.Slides.Duplicate(slide);
+        duplicated.Slides.Duplicate(slide);
+
+        foreach (Presentation deck in new[] { imported, duplicated })
+        {
+            Presentation back = BuildingTests.Reload(deck);
+            string Owned(Slide s, string type) => back.Package.Relationships(s.PartName).Single(r => r.Type.EndsWith(type, StringComparison.Ordinal)).TargetName;
+            foreach (string type in new[] { "/chart", "/notesSlide", "/comments" })
+            {
+                string[] parts = [.. back.Slides.Select(s => Owned(s, type))];
+                Assert.Equal(parts.Length, parts.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+            }
+
+            foreach (Slide s in back.Slides)
+            {
+                // The notes page links back to its own slide, and the comment marks its own slide.
+                Assert.Equal(s.PartName, back.Package.Relationships(Owned(s, "/notesSlide")).Single(r => r.Type == PptxNames.SlideRelationship).TargetName);
+                XDocument comments = back.Package.Xml(back.Package.GetPart(Owned(s, "/comments"))!).Document;
+                Assert.Equal(PptxNames.Text(s.SlideId), (string?)comments.Descendants().Single(e => e.Name.LocalName == "sldMk").Attribute("sldId"));
+                Assert.Equal("Notes", s.NotesText);
+                Assert.Equal("Check", Assert.Single(s.Comments).Text);
+            }
+
+            string[] ids = [.. back.Slides.Select(s => (string)back.Package.Xml(back.Package.GetPart(Owned(s, "/comments"))!).Root.Descendants().First(e => e.Name.LocalName == "cm").Attribute("id")!)];
+            Assert.Equal(ids.Length, ids.Distinct().Count());
+        }
+    }
+
+    [Fact]
     public void ImportedSlidesTakeTheDestinationsLayoutByTypeAndName()
     {
         Presentation source = Presentation.Create();
