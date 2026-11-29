@@ -592,6 +592,22 @@ internal static class DocxPropertyWriter
         }
 
         OnOff(c, "bidi", s.Bidi);
+        if (s.DocumentGrid is not null || s.GridLinePitch is not null || s.GridCharacterSpace is not null)
+        {
+            XElement grid = new(Ns.W + "docGrid");
+            SetAttribute(grid, "type", s.DocumentGrid switch
+            {
+                DocumentGridType.Lines => "lines",
+                DocumentGridType.LinesAndCharacters => "linesAndChars",
+                DocumentGridType.SnapToCharacters => "snapToChars",
+                DocumentGridType.None => "default",
+                _ => null,
+            });
+            SetAttribute(grid, "linePitch", s.GridLinePitch is double pitch ? DocxUnits.Twips(pitch) : null);
+            SetAttribute(grid, "charSpace", s.GridCharacterSpace?.ToString(CultureInfo.InvariantCulture));
+            c.Add(grid);
+        }
+
         return Merge("sectPr", c, kept, SectionOrder) ?? new XElement(Ns.W + "sectPr");
     }
 

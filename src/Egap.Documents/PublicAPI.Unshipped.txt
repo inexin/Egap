@@ -72,3 +72,18 @@ override Egap.Documents.Ruby.Clone(bool deep = true) -> Egap.Documents.Ruby!
 override Egap.Documents.Ruby.ToString() -> string!
 virtual Egap.Documents.DocumentVisitor.VisitRubyEnd(Egap.Documents.Ruby! ruby) -> Egap.Documents.VisitorAction
 virtual Egap.Documents.DocumentVisitor.VisitRubyStart(Egap.Documents.Ruby! ruby) -> Egap.Documents.VisitorAction
+Egap.Documents.DocumentGridType
+Egap.Documents.DocumentGridType.Lines = 1 -> Egap.Documents.DocumentGridType
+Egap.Documents.DocumentGridType.LinesAndCharacters = 2 -> Egap.Documents.DocumentGridType
+Egap.Documents.DocumentGridType.None = 0 -> Egap.Documents.DocumentGridType
+Egap.Documents.DocumentGridType.SnapToCharacters = 3 -> Egap.Documents.DocumentGridType
+Egap.Documents.PageSetup.DocumentGrid.get -> Egap.Documents.DocumentGridType?
+Egap.Documents.PageSetup.DocumentGrid.set -> void
+Egap.Documents.PageSetup.GridCharacterSpace.get -> int?
+Egap.Documents.PageSetup.GridCharacterSpace.set -> void
+Egap.Documents.PageSetup.GridLinePitch.get -> double?
+Egap.Documents.PageSetup.GridLinePitch.set -> void
+Egap.Documents.WordCompatibility.AdjustLineHeightInTable.get -> bool
+Egap.Documents.WordCompatibility.AdjustLineHeightInTable.set -> void
+Egap.Documents.WordCompatibility.UnderlineTrailingSpaces.get -> bool
+Egap.Documents.WordCompatibility.UnderlineTrailingSpaces.set -> void

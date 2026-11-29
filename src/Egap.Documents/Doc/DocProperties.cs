@@ -820,6 +820,21 @@ internal static class DocProperties
                 case 0x3228:
                     WordProperties.Set(setup, WordSectionProperty.Bidi, operand[0]);
                     break;
+                case 0x5032:
+                    WordProperties.Set(setup, WordSectionProperty.DocumentGrid, (int)(U16(operand) switch
+                    {
+                        1 => DocumentGridType.LinesAndCharacters,
+                        2 => DocumentGridType.Lines,
+                        3 => DocumentGridType.SnapToCharacters,
+                        _ => DocumentGridType.None,
+                    }));
+                    break;
+                case 0x9031:
+                    WordProperties.Set(setup, WordSectionProperty.GridLinePitch, S16(operand));
+                    break;
+                case 0x7030:
+                    WordProperties.Set(setup, WordSectionProperty.GridCharacterSpace, BinaryPrimitives.ReadInt32LittleEndian(operand));
+                    break;
                 case 0x5033:
                     WordProperties.Set(setup, WordSectionProperty.TextDirection, (int)(U16(operand) switch
                     {

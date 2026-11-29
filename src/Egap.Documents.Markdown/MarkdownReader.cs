@@ -72,6 +72,7 @@ internal sealed class MarkdownReader
         // Markdown renders as HTML, which lays the line before a hard break out like a last line.
         document.Settings.WordCompatibility.JustifiesLikeWord = false;
         document.Settings.WordCompatibility.SpacesLikeWord = false;
+        document.Settings.WordCompatibility.DecoratesLikeWord = false;
         // Markdown renders as HTML, whose justified lines only stretch.
         document.Settings.WordCompatibility.ShrinkJustifiedSpaces = false;
         MarkdownReader reader = new(document, options);

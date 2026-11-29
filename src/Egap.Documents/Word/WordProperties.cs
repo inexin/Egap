@@ -444,6 +444,15 @@ internal static class WordProperties
             case WordSectionProperty.EqualColumnWidths:
                 setup.EqualColumnWidths = value != 0;
                 break;
+            case WordSectionProperty.DocumentGrid:
+                setup.DocumentGrid = value is >= 0 and <= 3 ? (DocumentGridType)(int)value : DocumentGridType.None;
+                break;
+            case WordSectionProperty.GridLinePitch:
+                setup.GridLinePitch = value > 0 ? Twips(value) : null;
+                break;
+            case WordSectionProperty.GridCharacterSpace:
+                setup.GridCharacterSpace = (int)value;
+                break;
         }
     }
 
@@ -487,6 +496,12 @@ internal static class WordProperties
                 break;
             case WordSectionProperty.PageNumberStart:
                 setup.PageNumberStart = null;
+                break;
+            case WordSectionProperty.GridLinePitch:
+                setup.GridLinePitch = null;
+                break;
+            case WordSectionProperty.GridCharacterSpace:
+                setup.GridCharacterSpace = null;
                 break;
         }
     }

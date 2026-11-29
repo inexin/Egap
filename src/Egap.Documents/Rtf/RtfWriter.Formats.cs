@@ -896,6 +896,23 @@ internal sealed partial class RtfWriter
             Word("linebetcol");
         }
 
+        // The document grid: its kind and line pitch (RTF 1.9's section grid words); the character space is not written.
+        if (s.DocumentGrid is { } grid)
+        {
+            Word(grid switch
+            {
+                DocumentGridType.Lines => "sectspecifyl",
+                DocumentGridType.LinesAndCharacters => "sectspecifycl",
+                DocumentGridType.SnapToCharacters => "sectspecifygen",
+                _ => "sectdefaultcl",
+            });
+        }
+
+        if (s.GridLinePitch is double pitch)
+        {
+            Word("sectlinegrid", Math.Max(1, Twips(pitch)));
+        }
+
         if (s.PageNumberStart is int pageStart)
         {
             Word("pgnstarts", Math.Max(0, pageStart));

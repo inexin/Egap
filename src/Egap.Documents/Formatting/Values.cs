@@ -738,6 +738,22 @@ public enum VerticalAlignment
     Justify,
 }
 
+/// <summary>A section's document grid (Word's <c>w:docGrid</c> type), the grid East Asian layouts set lines and characters on.</summary>
+public enum DocumentGridType
+{
+    /// <summary>No grid (Word's <c>default</c>).</summary>
+    None,
+
+    /// <summary>Lines snap to the grid's line pitch (Word's <c>lines</c>).</summary>
+    Lines,
+
+    /// <summary>Lines and characters snap to the grid (Word's <c>linesAndChars</c>).</summary>
+    LinesAndCharacters,
+
+    /// <summary>Lines and characters snap, characters to whole cells (Word's <c>snapToChars</c>).</summary>
+    SnapToCharacters,
+}
+
 /// <summary>A cell's part in a vertical merge.</summary>
 public enum VerticalMerge
 {

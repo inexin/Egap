@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 
@@ -266,6 +267,8 @@ internal static class PageDrawing
             }
         }
 
+        int? spacesStart = null;
+        bool? skipsTrailingSpaces = null;
         foreach (LayoutRun run in text.Runs)
         {
             if (run.Glyphs is not GlyphRun glyphs || glyphs.Count == 0)
@@ -296,7 +299,17 @@ internal static class PageDrawing
 
             if (style.Decoration is { } decoration && run.Advance > 0)
             {
-                DrawDecoration(canvas, decoration, style, origin.X + run.X, run.Advance, (float)line.Baseline - (style.BaselineShift ?? 0));
+                // Word ends an underline at a line's last character, before its trailing spaces, unless ulTrailSpace is on.
+                (float left, float width) = (run.X, run.Advance);
+                if (decoration.Lines.HasFlag(TextDecorationLines.Underline) && (skipsTrailingSpaces ??= SkipsTrailingSpaces(line.Content.Source.Document)))
+                {
+                    (left, width) = WithoutTrailingSpaces(run, glyphs, spacesStart ??= TrailingSpacesStart(text, paragraph.Text));
+                }
+
+                if (width > 0)
+                {
+                    DrawDecoration(canvas, decoration, style, origin.X + left, width, (float)line.Baseline - (style.BaselineShift ?? 0));
+                }
             }
         }
 
@@ -387,6 +400,53 @@ internal static class PageDrawing
 
             first = last;
         }
+    }
+
+    /// <summary>Whether underlines leave out a line's trailing spaces: Word's way, unless its ulTrailSpace is on.</summary>
+    internal static bool SkipsTrailingSpaces(Document document)
+    {
+        return document.Settings.WordCompatibility is { DecoratesLikeWord: true, UnderlineTrailingSpaces: false };
+    }
+
+    /// <summary>
+    /// Where the spaces at the end of <paramref name="line"/> start, before its line break: the text index after its last
+    /// character that is not a space separator (no-break spaces count as text, as Egami's
+    /// <c>TextDecoration.SkipTrailingSpaces</c> has it).
+    /// </summary>
+    private static int TrailingSpacesStart(TextLine line, string text)
+    {
+        int end = Math.Min(line.End, text.Length);
+        while (end > line.Start && text[end - 1] is '\n' or '\r' or '\u2028' or '\u2029' or '\u000B' or '\u000C' or '\u0085')
+        {
+            end--;
+        }
+
+        while (end > line.Start && text[end - 1] is not ('\u00A0' or '\u2007' or '\u202F') && char.GetUnicodeCategory(text[end - 1]) == UnicodeCategory.SpaceSeparator)
+        {
+            end--;
+        }
+
+        return end;
+    }
+
+    /// <summary>The part of <paramref name="run"/> a decoration that skips trailing spaces covers: its glyphs before <paramref name="spacesStart"/>.</summary>
+    private static (float Left, float Width) WithoutTrailingSpaces(LayoutRun run, GlyphRun glyphs, int spacesStart)
+    {
+        // Glyphs are in visual order: each one reaches the next one's position, the last the run's end.
+        float left = float.MaxValue;
+        float right = float.MinValue;
+        for (int g = 0; g < glyphs.Count; g++)
+        {
+            if (glyphs.Clusters[g] < spacesStart)
+            {
+                float start = glyphs.Positions[g].X;
+                float end = g + 1 < glyphs.Count ? glyphs.Positions[g + 1].X : run.X + run.Advance;
+                left = Math.Min(left, Math.Min(start, end));
+                right = Math.Max(right, Math.Max(start, end));
+            }
+        }
+
+        return right > left ? (left, right - left) : (run.X, 0);
     }
 
     private static void DrawDecoration(Canvas canvas, TextDecoration decoration, TextStyle style, float x, float width, float baseline)

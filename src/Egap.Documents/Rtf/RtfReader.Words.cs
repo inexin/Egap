@@ -898,6 +898,21 @@ internal sealed partial class RtfReader
             case "linebetcol":
                 Sect(WordSectionProperty.ColumnSeparator, 1);
                 return true;
+            case "sectlinegrid" when has:
+                Sect(WordSectionProperty.GridLinePitch, p);
+                return true;
+            case "sectdefaultcl":
+                Sect(WordSectionProperty.DocumentGrid, (int)DocumentGridType.None);
+                return true;
+            case "sectspecifyl":
+                Sect(WordSectionProperty.DocumentGrid, (int)DocumentGridType.Lines);
+                return true;
+            case "sectspecifycl":
+                Sect(WordSectionProperty.DocumentGrid, (int)DocumentGridType.LinesAndCharacters);
+                return true;
+            case "sectspecifygen":
+                Sect(WordSectionProperty.DocumentGrid, (int)DocumentGridType.SnapToCharacters);
+                return true;
             case "pgnstarts" when has:
                 sectionPageStart = Math.Max(0, p);
                 return true;

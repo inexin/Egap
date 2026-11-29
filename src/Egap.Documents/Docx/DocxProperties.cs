@@ -578,6 +578,21 @@ internal static class DocxProperties
                     }));
                     break;
                 case "titlePg": WordProperties.Set(setup, WordSectionProperty.TitlePage, DocxUnits.OnOff(e) ? 1 : 0); break;
+                case "docGrid":
+                    if (e.W("type") is { } gridType)
+                    {
+                        WordProperties.Set(setup, WordSectionProperty.DocumentGrid, (int)(gridType switch
+                        {
+                            "lines" => DocumentGridType.Lines,
+                            "linesAndChars" => DocumentGridType.LinesAndCharacters,
+                            "snapToChars" => DocumentGridType.SnapToCharacters,
+                            _ => DocumentGridType.None,
+                        }));
+                    }
+
+                    Measure(setup, WordSectionProperty.GridLinePitch, DocxUnits.Raw(e.W("linePitch")));
+                    Measure(setup, WordSectionProperty.GridCharacterSpace, DocxUnits.Int(e.W("charSpace")));
+                    break;
                 case "bidi": WordProperties.Set(setup, WordSectionProperty.Bidi, DocxUnits.OnOff(e) ? 1 : 0); break;
                 case "vAlign":
                     WordProperties.Set(setup, WordSectionProperty.VerticalAlignment, (int)(e.Val() switch

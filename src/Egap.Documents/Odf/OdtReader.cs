@@ -116,6 +116,7 @@ internal sealed partial class OdtReader
         // Justified lines before a break are laid out like last lines, not by Word's rules.
         document.Settings.WordCompatibility.JustifiesLikeWord = false;
         document.Settings.WordCompatibility.SpacesLikeWord = false;
+        document.Settings.WordCompatibility.DecoratesLikeWord = false;
         // LibreOffice only stretches justified lines.
         document.Settings.WordCompatibility.ShrinkJustifiedSpaces = false;
         ReadSettings();

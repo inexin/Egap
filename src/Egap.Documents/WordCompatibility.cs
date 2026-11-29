@@ -30,6 +30,8 @@ public sealed class WordCompatibility
         ("doNotUseHTMLParagraphAutoSpacing", false),
         ("doNotVertAlignInTxbx", false),
         ("underlineTabInNumList", false),
+        ("adjustLineHeightInTable", false),
+        ("ulTrailSpace", false),
     ];
 
     internal const int AllowSpaceOfSameStyleInTableId = 0;
@@ -45,6 +47,8 @@ public sealed class WordCompatibility
     internal const int DoNotUseHtmlParagraphAutoSpacingId = 10;
     internal const int DoNotVerticallyAlignInTextBoxId = 11;
     internal const int UnderlineTabInNumberedListId = 12;
+    internal const int AdjustLineHeightInTableId = 13;
+    internal const int UnderlineTrailingSpacesId = 14;
 
     private readonly DocumentSettings settings;
     private readonly Document document;
@@ -208,6 +212,26 @@ public sealed class WordCompatibility
     }
 
     /// <summary>
+    /// Lines in table cells snap to the section's document grid (<see cref="PageSetup.DocumentGrid"/>) as the body's lines do
+    /// (Word's <c>adjustLineHeightInTable</c>). Off by default: Word lays a cell's lines out at their own height.
+    /// </summary>
+    public bool AdjustLineHeightInTable
+    {
+        get => Get(AdjustLineHeightInTableId);
+        set => Set(AdjustLineHeightInTableId, value);
+    }
+
+    /// <summary>
+    /// An underline runs on over the spaces at the end of a line (Word's <c>ulTrailSpace</c>). Off by default: Word ends the
+    /// underline at a line's last character before its trailing spaces; a no-break space at the end stays underlined.
+    /// </summary>
+    public bool UnderlineTrailingSpaces
+    {
+        get => Get(UnderlineTrailingSpacesId);
+        set => Set(UnderlineTrailingSpacesId, value);
+    }
+
+    /// <summary>
     /// Word's compatibility options read from the file that Egap keeps but does not act on, by name: a <c>w:compat</c>
     /// child's local name with its value (<c>1</c> when on), or a <c>w:compatSetting</c>'s name with its <c>val</c>.
     /// </summary>
@@ -248,6 +272,12 @@ public sealed class WordCompatibility
     /// </summary>
     internal bool SpacesLikeWord { get; set; } = true;
 
+    /// <summary>
+    /// Whether decorations leave out a line's trailing spaces as Word does (<see cref="UnderlineTrailingSpaces"/>): true but for
+    /// documents the ODT, HTML, EPUB and Markdown readers make, whose applications decorate them. Not saved.
+    /// </summary>
+    internal bool DecoratesLikeWord { get; set; } = true;
+
     /// <summary>Sets what a reader found, without a change notification.</summary>
     internal void Load(bool?[] values, IEnumerable<KeyValuePair<string, string>> others)
     {
@@ -264,6 +294,7 @@ public sealed class WordCompatibility
         Load(source.explicitValues, source.other);
         JustifiesLikeWord = source.JustifiesLikeWord;
         SpacesLikeWord = source.SpacesLikeWord;
+        DecoratesLikeWord = source.DecoratesLikeWord;
     }
 
     private bool Get(int id)

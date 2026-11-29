@@ -13,7 +13,7 @@ public class WordCompatibilityTests
     private static readonly XNamespace W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 
     private const string Compat = """
-        <w:compat><w:ulTrailSpace/><w:doNotExpandShiftReturn/><w:doNotUseIndentAsNumberingTabStop/><w:allowSpaceOfSameStyleInTable/>
+        <w:compat><w:doNotLeaveBackslashAlone/><w:doNotExpandShiftReturn/><w:doNotUseIndentAsNumberingTabStop/><w:allowSpaceOfSameStyleInTable/>
         <w:splitPgBreakAndParaMark/>
         <w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="14"/>
         <w:compatSetting w:name="overrideTableStyleFontSizeAndJustification" w:uri="http://schemas.microsoft.com/office/word" w:val="0"/>
@@ -74,7 +74,7 @@ public class WordCompatibilityTests
         Assert.False(compat.EnableOpenTypeFeatures);
         Assert.True(compat.TableIndentFromCellText);
         Assert.True(compat.DoNotExpandShiftReturn);
-        Assert.Equal(new Dictionary<string, string> { ["ulTrailSpace"] = "1", ["doNotFlipMirrorIndents"] = "1" }, compat.OtherSettings);
+        Assert.Equal(new Dictionary<string, string> { ["doNotLeaveBackslashAlone"] = "1", ["doNotFlipMirrorIndents"] = "1" }, compat.OtherSettings);
     }
 
     [Fact]
@@ -98,7 +98,7 @@ public class WordCompatibilityTests
         XElement written = SettingsOf(Save(document)).Element(W + "compat")!;
 
         Assert.Equal(
-            ["ulTrailSpace", "doNotExpandShiftReturn", "doNotBreakWrappedTables", "doNotUseIndentAsNumberingTabStop", "splitPgBreakAndParaMark",
+            ["doNotLeaveBackslashAlone", "doNotExpandShiftReturn", "doNotBreakWrappedTables", "doNotUseIndentAsNumberingTabStop", "splitPgBreakAndParaMark",
                 "compatSetting", "compatSetting", "compatSetting", "compatSetting"],
             written.Elements().Select(e => e.Name.LocalName));
         Assert.Equal("1", Setting(written, "overrideTableStyleFontSizeAndJustification"));
