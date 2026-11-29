@@ -20,6 +20,11 @@
     <ProjectReference Include="../Egap.Documents/Egap.Documents.csproj" />
   </ItemGroup>
 
+  <!-- PowerPoint's built-in table styles, for decks that name one without defining it. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Drawing/BuiltInTableStyles.xml" LogicalName="Egap.Presentations.Drawing.BuiltInTableStyles.xml" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="Egap.Presentations.Tests" />
   </ItemGroup>

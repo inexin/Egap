@@ -50,6 +50,8 @@ public class DrawingAdjustmentTests
     [InlineData("""<a:lum bright="70000" contrast="-70000"/>""", 235, 70, 0, 255, 226, 205)]
     [InlineData("""<a:tint hue="3600000" amt="50000"/>""", 0, 46, 154, 0, 153, 52)]
     [InlineData("""<a:hsl hue="5400000" sat="100000" lum="100000"/>""", 235, 70, 0, 48, 235, 0)]
+    [InlineData("""<a:hsl hue="0" sat="0" lum="50000"/>""", 235, 70, 0, 0, 0, 0)]
+    [InlineData("""<a:hsl hue="0" sat="-50000" lum="20000"/>""", 120, 200, 240, 0, 0, 0)]
     public void PictureAdjustmentsMatchPowerPoint(string change, int r, int g, int b, int er, int eg, int eb)
     {
         Rgba8 result = Adjust(new Rgba8((byte)r, (byte)g, (byte)b, 255), change);

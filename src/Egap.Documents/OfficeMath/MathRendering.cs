@@ -45,7 +45,18 @@ internal static class MathRendering
         return box;
     }
 
-    /// <summary>The box <see cref="Layout"/> made for <paramref name="island"/> last; null when it made none.</summary>
+    /// <summary>
+    /// The box of an equation tree read from markup outside a Word document, such as a slide's <c>a14:m</c>: an inline equation
+    /// in text style, a display paragraph one display line per equation, at <paramref name="size"/> points.
+    /// </summary>
+    public static MathBox Layout(MathNode tree, FontProvider fonts, MathSettings settings, float size, float maxWidth = float.PositiveInfinity)
+    {
+        (Typeface face, TypefaceMath math) = MathFonts.Resolve(fonts, settings);
+        MathLayout layout = new(face, math, settings, size);
+        return tree is MathParagraph paragraph ? Display(layout, paragraph, settings, maxWidth) : layout.Node(tree, display: IsDisplayTree(tree));
+    }
+
+    /// <summary>The box <see cref="Layout(Island, FontProvider, Document, float, float)"/> made for <paramref name="island"/> last; null when it made none.</summary>
     public static MathBox? Box(Island island) => Boxes.TryGetValue(island, out Laid? laid) ? laid.Box : null;
 
     /// <summary>Whether <paramref name="island"/> is a display equation paragraph.</summary>

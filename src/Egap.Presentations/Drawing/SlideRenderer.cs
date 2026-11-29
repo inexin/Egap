@@ -17,7 +17,7 @@ namespace Egap.Presentations.Drawing;
 /// Shapes are painted by Egap.Documents' DrawingML shape engine; text by <see cref="TextEngine"/>, with the placeholder,
 /// master and presentation text styles it inherits.
 /// </summary>
-internal sealed class SlideRenderer
+internal sealed partial class SlideRenderer
 {
     private static readonly XNamespace A = PptxNames.A;
     private static readonly XNamespace P = PptxNames.P;
@@ -202,9 +202,11 @@ internal sealed class SlideRenderer
                 case PictureShape picture:
                     DrawPicture(picture, place);
                     break;
-                case GraphicFrame:
-                    // Tables, charts, SmartArt diagrams, embedded objects: drawn from stage B3 of the plan. Until then they leave
-                    // their frame empty rather than draw a stand-in.
+                case GraphicFrame frame:
+                    DrawFrame(frame, place);
+                    break;
+                case InkShape ink:
+                    DrawInk(ink, place);
                     break;
                 default:
                     DrawShape(shape, place, groupFill);
@@ -414,6 +416,32 @@ internal sealed class SlideRenderer
         }
 
         ShapePainter.Draw(canvas, rect, properties, look.Style, Context(picture.Owner.PartName));
+    }
+
+    /// <summary>
+    /// Draws a graphic frame's content: a table, a chart, a SmartArt diagram, or an embedded object's picture. A frame whose
+    /// content cannot be read stays empty.
+    /// </summary>
+    private void DrawFrame(GraphicFrame frame, Func<double, double, double, double, RectF> place)
+    {
+        if (Offset(frame.Element.Element(P + "xfrm"), "off", "ext") is not { } box)
+        {
+            return;
+        }
+
+        RectF rect = place(box.X, box.Y, box.Width, box.Height);
+        switch (frame.Kind)
+        {
+            case GraphicFrameKind.Table when frame.Table is { } table:
+                DrawTable(frame, table, rect);
+                break;
+            case GraphicFrameKind.Chart:
+                DrawChart(frame, rect);
+                break;
+            case GraphicFrameKind.Diagram:
+                DrawDiagram(frame, rect, (box.Width, box.Height));
+                break;
+        }
     }
 
     /// <summary>An <c>a:xfrm</c>'s offset and extent (or child offset and extent), in EMUs; null when either is missing.</summary>

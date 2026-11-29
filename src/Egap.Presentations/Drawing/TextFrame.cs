@@ -35,6 +35,23 @@ internal sealed class TextFrame
         fontReference = FontReference(look.Style?.Element(A + "fontRef"));
     }
 
+    /// <summary>
+    /// A frame for text outside a shape, such as a table cell's: its own text body, <paramref name="body"/> as the body properties
+    /// beneath the text body's own, and <paramref name="runDefaults"/> (an <c>a:pPr</c> holding <c>a:defRPr</c>) ranked as a
+    /// shape style's font reference is.
+    /// </summary>
+    public TextFrame(XElement textBody, XElement body, XElement? runDefaults, XElement? masterStyle, XElement? defaultStyle, Theme theme, SlideFonts fonts, FieldValues fields)
+    {
+        Bodies = [textBody];
+        MasterStyle = masterStyle;
+        DefaultStyle = defaultStyle;
+        Theme = theme;
+        Fonts = fonts;
+        Fields = fields;
+        BodyProperties = [.. new[] { textBody.Element(A + "bodyPr"), body }.OfType<XElement>()];
+        fontReference = runDefaults;
+    }
+
     /// <summary>The picture a bullet's <c>a:blip</c> names by relationship id, from the part that holds the element; null when there is none.</summary>
     public Func<XElement, string, BlipImage?>? Pictures { get; init; }
 
@@ -79,6 +96,23 @@ internal sealed class TextFrame
     /// <summary>A body property attribute as a number, the first the chain sets.</summary>
     public double? BodyNumber(string name) =>
         double.TryParse(BodyAttribute(name), NumberStyles.Float, CultureInfo.InvariantCulture, out double value) ? value : null;
+
+    /// <summary>The WordArt warp (<c>a:prstTxWarp</c>) the chain sets, or null; <c>textNoShape</c> counts as none.</summary>
+    public XElement? Warp
+    {
+        get
+        {
+            foreach (XElement properties in BodyProperties)
+            {
+                if (properties.Element(A + "prstTxWarp") is { } warp)
+                {
+                    return (string?)warp.Attribute("prst") is null or "textNoShape" ? null : warp;
+                }
+            }
+
+            return null;
+        }
+    }
 
     /// <summary>The autofit setting (<c>a:normAutofit</c>, <c>a:spAutoFit</c> or <c>a:noAutofit</c>), the first the chain has.</summary>
     public XElement? Autofit
@@ -133,7 +167,7 @@ internal sealed class TextFrame
     /// A shape style's font reference (<c>a:fontRef</c>) as run defaults: the theme's major or minor fonts and the
     /// reference's colour, ranked below the shape's list styles and above the master's text styles.
     /// </summary>
-    private static XElement? FontReference(XElement? reference)
+    internal static XElement? FontReference(XElement? reference)
     {
         if (reference is null)
         {

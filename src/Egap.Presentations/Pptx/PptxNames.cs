@@ -30,11 +30,25 @@ internal static class PptxNames
     public const string DiagramUri = "http://schemas.openxmlformats.org/drawingml/2006/diagram";
     public const string OleUri = "http://schemas.openxmlformats.org/presentationml/2006/ole";
 
+    /// <summary>The namespaces PowerPoint's newer charts (waterfall, treemap, sunburst and the others) require in <c>mc:Choice</c>: drawn by Egap.Documents' chart renderer.</summary>
+    private static readonly HashSet<string> ChartExRequirements = new(StringComparer.Ordinal)
+    {
+        "http://schemas.microsoft.com/office/drawing/2014/chartex",
+        "http://schemas.microsoft.com/office/drawing/2015/9/8/chartex",
+        "http://schemas.microsoft.com/office/drawing/2015/10/21/chartex",
+        "http://schemas.microsoft.com/office/drawing/2016/5/9/chartex",
+        "http://schemas.microsoft.com/office/drawing/2016/5/10/chartex",
+        "http://schemas.microsoft.com/office/drawing/2016/5/11/chartex",
+        "http://schemas.microsoft.com/office/drawing/2016/5/12/chartex",
+        "http://schemas.microsoft.com/office/drawing/2016/5/13/chartex",
+        "http://schemas.microsoft.com/office/drawing/2016/5/14/chartex",
+    };
+
     /// <summary>The namespaces the reader understands, for markup compatibility choices.</summary>
     public static bool Understood(string ns)
     {
         return ns == P.NamespaceName || ns == A.NamespaceName || ns == R.NamespaceName || ns == P14.NamespaceName
-            || ns == P15.NamespaceName || ns == A14.NamespaceName || ns == A16.NamespaceName;
+            || ns == P15.NamespaceName || ns == A14.NamespaceName || ns == A16.NamespaceName || ChartExRequirements.Contains(ns);
     }
 
     /// <summary>An integer attribute, or null when it is missing or not a number.</summary>

@@ -365,6 +365,14 @@ What is drawn:
   right-to-left paragraphs, bullets (characters, automatic numbers, pictures), fonts by script, bold, italic, underline
   styles, strikethrough, superscript and subscript, capitals, character spacing, kerning, solid and gradient text fills,
   outlines, highlights, hyperlink colours, and slide number and date fields.
+- Tables with their cell fills, borders, margins and text, merged cells, and their table style: the deck's own or one of
+  PowerPoint's built-in styles, with the parts the table turns on (header and total rows, first and last columns, banded
+  rows and columns).
+- Charts, drawn by Egap.Documents' chart renderer; SmartArt diagrams, from the drawing PowerPoint stores with them;
+  equations in text; ink, with each stroke's colour, width, tip and transparency, highlighters at half strength; video and
+  audio as their poster pictures.
+- WordArt: text with a preset text warp (`a:prstTxWarp`) bent to the warp's paths, all 40 that ECMA-376 defines.
+- Fonts embedded in the deck (`p:embeddedFontLst`), used before the fonts `SlideRenderOptions.Fonts` names.
 
 `SlideRenderOptions.Fonts` sets where fonts come from and what stands in for missing ones, as Egap.Documents'
 `FontSettings` does; `Date` the date that date fields show, today when it is null. Lines are spaced as PowerPoint spaces
@@ -407,5 +415,5 @@ deck.Save("salaries-locked.pptx", new PresentationSaveOptions { Password = "Long
   out, only the position (`EffectiveTransform`).
 - Removing a slide leaves links to it from other slides as they are.
 - PowerPoint 97-2003 files (PPT) and files protected with rights management (IRM) are not read.
-- Drawing slides leaves out tables, charts, SmartArt diagrams, embedded objects, media and fonts embedded in the file;
-  text is drawn with the stored autofit scale, not refitted, and is not hyphenated.
+- Drawing slides leaves out embedded objects (OLE); text is drawn with the stored autofit scale, not refitted, and is not
+  hyphenated.
