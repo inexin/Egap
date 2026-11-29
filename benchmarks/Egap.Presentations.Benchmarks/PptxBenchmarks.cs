@@ -6,7 +6,7 @@ namespace Egap.Presentations.Benchmarks;
 
 /// <summary>
 /// A 50-slide deck made with Egap (titles, bullets, five shapes and a 4x4 table a slide, notes, transitions): loaded, saved,
-/// and loaded, edited and saved.
+/// loaded, edited and saved, and read as a document through <c>Document.Load</c>.
 /// </summary>
 [MemoryDiagnoser]
 public class PptxBenchmarks
@@ -45,10 +45,14 @@ public class PptxBenchmarks
         using MemoryStream stream = new();
         deck.Save(stream);
         file = stream.ToArray();
+        PresentationDocument.Register();
     }
 
     [Benchmark(Description = "Load 50 slides")]
     public Presentation Load() => Presentation.Load(new MemoryStream(file, writable: false));
+
+    [Benchmark(Description = "Document.Load 50 slides")]
+    public Documents.Document LoadAsDocument() => Documents.Document.Load(new MemoryStream(file, writable: false));
 
     [Benchmark(Description = "Save 50 slides")]
     public long Save()

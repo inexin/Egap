@@ -78,13 +78,27 @@ static void Pptx(Stream input)
 {
     try
     {
-        Presentation deck = Presentation.Load(new MemoryStream(Bytes(input), writable: false), Options());
+        byte[] bytes = Bytes(input);
+        Presentation deck = Presentation.Load(new MemoryStream(bytes, writable: false), Options());
         Walk.Deck(deck);
         Walk.Deck(SaveAndLoad(deck, null));
+        AsDocument(deck, bytes);
     }
     catch (DocumentException)
     {
     }
+}
+
+// A deck as a document: with hidden slides and notes, saved as DOCX and read back, and through Document.Load.
+static void AsDocument(Presentation deck, byte[] bytes)
+{
+    Document document = deck.ToDocument(out _, new PresentationDocumentOptions { IncludeHiddenSlides = true });
+    using MemoryStream docx = new();
+    document.SaveAsDocx(docx);
+    docx.Position = 0;
+    Document.Load(docx);
+    PresentationDocument.Register();
+    Document.Load(new MemoryStream(bytes, writable: false), new DocumentLoadOptions { Limits = Limits() });
 }
 
 // The same, with edits between: transitions changed, animations and shapes removed, tables grown, slides added, moved,
