@@ -283,7 +283,7 @@ and the separator (or the end); the result is between the separator and the end.
 
   <h3 id="Egap_Documents_Field_Result" data-uid="Egap.Documents.Field.Result">
   Result
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Inlines/Fields.cs/#L303"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Inlines/Fields.cs/#L315"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The result's text, paragraph breaks as <a class="xref" href="Egap.Documents.ControlChar.html#Egap_Documents_ControlChar_ParagraphBreak">ParagraphBreak</a>.</p>
@@ -415,7 +415,7 @@ and the separator (or the end); the result is between the separator and the end.
 
   <h3 id="Egap_Documents_Field_KindOf_System_String_" data-uid="Egap.Documents.Field.KindOf(System.String)">
   KindOf(string)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Inlines/Fields.cs/#L332"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Inlines/Fields.cs/#L344"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The kind a field code names, by its first word (case-insensitive).</p>
@@ -436,6 +436,46 @@ and the separator (or the end); the result is between the separator and the end.
   <dl class="parameters">
     <dt><a class="xref" href="Egap.Documents.FieldKind.html">FieldKind</a></dt>
     <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="Egap_Documents_Field_Update_" data-uid="Egap.Documents.Field.Update*"></a>
+
+  <h3 id="Egap_Documents_Field_Update_Egap_Documents_FieldUpdateOptions_" data-uid="Egap.Documents.Field.Update(Egap.Documents.FieldUpdateOptions)">
+  Update(FieldUpdateOptions)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Inlines/Fields.cs/#L308"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Recomputes this field's result as <a class="xref" href="Egap.Documents.Field.html#Egap_Documents_Field_Update_System_Nullable_System_DateTimeOffset__">Update(DateTimeOffset?)</a> does, with <code class="paramref">options</code>. An
+INCLUDETEXT field reads its document only through <a class="xref" href="Egap.Documents.FieldUpdateOptions.html#Egap_Documents_FieldUpdateOptions_IncludeResolver">IncludeResolver</a>; without one it
+keeps its result.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public bool Update(FieldUpdateOptions options)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>options</code> <a class="xref" href="Egap.Documents.FieldUpdateOptions.html">FieldUpdateOptions</a></dt>
+    <dd></dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd><p>False when the field is locked, no longer in the document, or of a kind Egap does not compute.</p>
+</dd>
   </dl>
 
 

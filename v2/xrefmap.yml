@@ -8505,6 +8505,12 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.Document.Theme
   nameWithType: Document.Theme
+- uid: Egap.Documents.Document.UpdateFields(Egap.Documents.FieldUpdateOptions)
+  name: UpdateFields(FieldUpdateOptions)
+  href: api/Egap.Documents.Document.html#Egap_Documents_Document_UpdateFields_Egap_Documents_FieldUpdateOptions_
+  commentId: M:Egap.Documents.Document.UpdateFields(Egap.Documents.FieldUpdateOptions)
+  fullName: Egap.Documents.Document.UpdateFields(Egap.Documents.FieldUpdateOptions)
+  nameWithType: Document.UpdateFields(FieldUpdateOptions)
 - uid: Egap.Documents.Document.UpdateFields(System.Nullable{System.DateTimeOffset})
   name: UpdateFields(DateTimeOffset?)
   href: api/Egap.Documents.Document.html#Egap_Documents_Document_UpdateFields_System_Nullable_System_DateTimeOffset__
@@ -12108,6 +12114,12 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.Field.Start
   nameWithType: Field.Start
+- uid: Egap.Documents.Field.Update(Egap.Documents.FieldUpdateOptions)
+  name: Update(FieldUpdateOptions)
+  href: api/Egap.Documents.Field.html#Egap_Documents_Field_Update_Egap_Documents_FieldUpdateOptions_
+  commentId: M:Egap.Documents.Field.Update(Egap.Documents.FieldUpdateOptions)
+  fullName: Egap.Documents.Field.Update(Egap.Documents.FieldUpdateOptions)
+  nameWithType: Field.Update(FieldUpdateOptions)
 - uid: Egap.Documents.Field.Update(System.Nullable{System.DateTimeOffset})
   name: Update(DateTimeOffset?)
   href: api/Egap.Documents.Field.html#Egap_Documents_Field_Update_System_Nullable_System_DateTimeOffset__
@@ -12162,6 +12174,105 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.FieldEnd.Clone
   nameWithType: FieldEnd.Clone
+- uid: Egap.Documents.FieldInclude
+  name: FieldInclude
+  href: api/Egap.Documents.FieldInclude.html
+  commentId: T:Egap.Documents.FieldInclude
+  fullName: Egap.Documents.FieldInclude
+  nameWithType: FieldInclude
+- uid: Egap.Documents.FieldInclude.#ctor(System.String,System.String,Egap.Documents.FieldInclude)
+  name: FieldInclude(string, string?, FieldInclude?)
+  href: api/Egap.Documents.FieldInclude.html#Egap_Documents_FieldInclude__ctor_System_String_System_String_Egap_Documents_FieldInclude_
+  commentId: M:Egap.Documents.FieldInclude.#ctor(System.String,System.String,Egap.Documents.FieldInclude)
+  name.vb: New(String, String, FieldInclude)
+  fullName: Egap.Documents.FieldInclude.FieldInclude(string, string?, Egap.Documents.FieldInclude?)
+  fullName.vb: Egap.Documents.FieldInclude.New(String, String, Egap.Documents.FieldInclude)
+  nameWithType: FieldInclude.FieldInclude(string, string?, FieldInclude?)
+  nameWithType.vb: FieldInclude.New(String, String, FieldInclude)
+- uid: Egap.Documents.FieldInclude.#ctor*
+  name: FieldInclude
+  href: api/Egap.Documents.FieldInclude.html#Egap_Documents_FieldInclude__ctor_
+  commentId: Overload:Egap.Documents.FieldInclude.#ctor
+  isSpec: "True"
+  name.vb: New
+  fullName: Egap.Documents.FieldInclude.FieldInclude
+  fullName.vb: Egap.Documents.FieldInclude.New
+  nameWithType: FieldInclude.FieldInclude
+  nameWithType.vb: FieldInclude.New
+- uid: Egap.Documents.FieldInclude.Bookmark
+  name: Bookmark
+  href: api/Egap.Documents.FieldInclude.html#Egap_Documents_FieldInclude_Bookmark
+  commentId: P:Egap.Documents.FieldInclude.Bookmark
+  fullName: Egap.Documents.FieldInclude.Bookmark
+  nameWithType: FieldInclude.Bookmark
+- uid: Egap.Documents.FieldInclude.Bookmark*
+  name: Bookmark
+  href: api/Egap.Documents.FieldInclude.html#Egap_Documents_FieldInclude_Bookmark_
+  commentId: Overload:Egap.Documents.FieldInclude.Bookmark
+  isSpec: "True"
+  fullName: Egap.Documents.FieldInclude.Bookmark
+  nameWithType: FieldInclude.Bookmark
+- uid: Egap.Documents.FieldInclude.Depth
+  name: Depth
+  href: api/Egap.Documents.FieldInclude.html#Egap_Documents_FieldInclude_Depth
+  commentId: P:Egap.Documents.FieldInclude.Depth
+  fullName: Egap.Documents.FieldInclude.Depth
+  nameWithType: FieldInclude.Depth
+- uid: Egap.Documents.FieldInclude.Depth*
+  name: Depth
+  href: api/Egap.Documents.FieldInclude.html#Egap_Documents_FieldInclude_Depth_
+  commentId: Overload:Egap.Documents.FieldInclude.Depth
+  isSpec: "True"
+  fullName: Egap.Documents.FieldInclude.Depth
+  nameWithType: FieldInclude.Depth
+- uid: Egap.Documents.FieldInclude.Including
+  name: Including
+  href: api/Egap.Documents.FieldInclude.html#Egap_Documents_FieldInclude_Including
+  commentId: P:Egap.Documents.FieldInclude.Including
+  fullName: Egap.Documents.FieldInclude.Including
+  nameWithType: FieldInclude.Including
+- uid: Egap.Documents.FieldInclude.Including*
+  name: Including
+  href: api/Egap.Documents.FieldInclude.html#Egap_Documents_FieldInclude_Including_
+  commentId: Overload:Egap.Documents.FieldInclude.Including
+  isSpec: "True"
+  fullName: Egap.Documents.FieldInclude.Including
+  nameWithType: FieldInclude.Including
+- uid: Egap.Documents.FieldInclude.Path
+  name: Path
+  href: api/Egap.Documents.FieldInclude.html#Egap_Documents_FieldInclude_Path
+  commentId: P:Egap.Documents.FieldInclude.Path
+  fullName: Egap.Documents.FieldInclude.Path
+  nameWithType: FieldInclude.Path
+- uid: Egap.Documents.FieldInclude.Path*
+  name: Path
+  href: api/Egap.Documents.FieldInclude.html#Egap_Documents_FieldInclude_Path_
+  commentId: Overload:Egap.Documents.FieldInclude.Path
+  isSpec: "True"
+  fullName: Egap.Documents.FieldInclude.Path
+  nameWithType: FieldInclude.Path
+- uid: Egap.Documents.FieldIncludes
+  name: FieldIncludes
+  href: api/Egap.Documents.FieldIncludes.html
+  commentId: T:Egap.Documents.FieldIncludes
+  fullName: Egap.Documents.FieldIncludes
+  nameWithType: FieldIncludes
+- uid: Egap.Documents.FieldIncludes.FromFolder(System.String)
+  name: FromFolder(string)
+  href: api/Egap.Documents.FieldIncludes.html#Egap_Documents_FieldIncludes_FromFolder_System_String_
+  commentId: M:Egap.Documents.FieldIncludes.FromFolder(System.String)
+  name.vb: FromFolder(String)
+  fullName: Egap.Documents.FieldIncludes.FromFolder(string)
+  fullName.vb: Egap.Documents.FieldIncludes.FromFolder(String)
+  nameWithType: FieldIncludes.FromFolder(string)
+  nameWithType.vb: FieldIncludes.FromFolder(String)
+- uid: Egap.Documents.FieldIncludes.FromFolder*
+  name: FromFolder
+  href: api/Egap.Documents.FieldIncludes.html#Egap_Documents_FieldIncludes_FromFolder_
+  commentId: Overload:Egap.Documents.FieldIncludes.FromFolder
+  isSpec: "True"
+  fullName: Egap.Documents.FieldIncludes.FromFolder
+  nameWithType: FieldIncludes.FromFolder
 - uid: Egap.Documents.FieldKind
   name: FieldKind
   href: api/Egap.Documents.FieldKind.html
@@ -12493,6 +12604,38 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.FieldStart.IsLocked
   nameWithType: FieldStart.IsLocked
+- uid: Egap.Documents.FieldUpdateOptions
+  name: FieldUpdateOptions
+  href: api/Egap.Documents.FieldUpdateOptions.html
+  commentId: T:Egap.Documents.FieldUpdateOptions
+  fullName: Egap.Documents.FieldUpdateOptions
+  nameWithType: FieldUpdateOptions
+- uid: Egap.Documents.FieldUpdateOptions.IncludeResolver
+  name: IncludeResolver
+  href: api/Egap.Documents.FieldUpdateOptions.html#Egap_Documents_FieldUpdateOptions_IncludeResolver
+  commentId: P:Egap.Documents.FieldUpdateOptions.IncludeResolver
+  fullName: Egap.Documents.FieldUpdateOptions.IncludeResolver
+  nameWithType: FieldUpdateOptions.IncludeResolver
+- uid: Egap.Documents.FieldUpdateOptions.IncludeResolver*
+  name: IncludeResolver
+  href: api/Egap.Documents.FieldUpdateOptions.html#Egap_Documents_FieldUpdateOptions_IncludeResolver_
+  commentId: Overload:Egap.Documents.FieldUpdateOptions.IncludeResolver
+  isSpec: "True"
+  fullName: Egap.Documents.FieldUpdateOptions.IncludeResolver
+  nameWithType: FieldUpdateOptions.IncludeResolver
+- uid: Egap.Documents.FieldUpdateOptions.Now
+  name: Now
+  href: api/Egap.Documents.FieldUpdateOptions.html#Egap_Documents_FieldUpdateOptions_Now
+  commentId: P:Egap.Documents.FieldUpdateOptions.Now
+  fullName: Egap.Documents.FieldUpdateOptions.Now
+  nameWithType: FieldUpdateOptions.Now
+- uid: Egap.Documents.FieldUpdateOptions.Now*
+  name: Now
+  href: api/Egap.Documents.FieldUpdateOptions.html#Egap_Documents_FieldUpdateOptions_Now_
+  commentId: Overload:Egap.Documents.FieldUpdateOptions.Now
+  isSpec: "True"
+  fullName: Egap.Documents.FieldUpdateOptions.Now
+  nameWithType: FieldUpdateOptions.Now
 - uid: Egap.Documents.FindOptions
   name: FindOptions
   href: api/Egap.Documents.FindOptions.html

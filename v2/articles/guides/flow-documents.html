@@ -283,7 +283,7 @@ label.Save(&quot;label.docx&quot;);
 <h2 id="fields">Fields</h2>
 <p><code>Document.UpdateFields</code> recomputes every field Egap understands, and <code>Field.Update</code> one of them: DATE, TIME and the other
 dates, document properties (AUTHOR, TITLE, DOCPROPERTY and the rest), DOCVARIABLE, FILENAME, REF, NOTEREF, SEQ, STYLEREF, HYPERLINK,
-IF, formulas and TOC. Fields are updated in the order Word updates them, nested fields before the field that holds them, so
+IF, formulas, TOC and, with a resolver you give, INCLUDETEXT. Fields are updated in the order Word updates them, nested fields before the field that holds them, so
 an IF or a formula reads their new results. Page fields (PAGE, NUMPAGES, SECTIONPAGES, PAGEREF) are filled in by layout;
 locked fields and fields Egap does not know keep the result they have. A field's <code>\*</code> format (<code>Upper</code>, <code>ROMAN</code>, <code>CardText</code>
 and the rest) and <code>\#</code> numeric picture apply to its new result.</p>
@@ -339,6 +339,34 @@ Field customer = greeting.AddField(&quot;DOCVARIABLE Customer&quot;);
 letter.UpdateFields();
 // The field's result, customer.Start.GetField()!.Result, is now &quot;Acme AS&quot;.
 </code></pre>
+<h3 id="included-text">Included text</h3>
+<p>An INCLUDETEXT field (<code>FieldKind.Include</code>) shows the text of another document, or of a bookmark in it:
+<code>INCLUDETEXT &quot;parts/terms.docx&quot; Payment</code>. <strong>Egap reads no file for an INCLUDETEXT field on its own.</strong> <code>UpdateFields()</code>
+and <code>Field.Update()</code> leave every INCLUDETEXT field's result as it is; only an update with
+<code>FieldUpdateOptions.IncludeResolver</code> set includes anything, and the resolver decides what each field gets. A document from
+someone else can name any path or address in a field code, so never pass a resolver that opens whatever path it is given.
+<code>FieldIncludes.FromFolder(folder)</code> gives one that loads documents from under one folder only: a relative path is taken
+from that folder, and a path that leads out of it (<code>..</code>, another drive, a rooted path, a symbolic link or junction), a UNC
+path or an address (<code>https:</code>, <code>file:</code>), or a file that is not a word-processing or text document (.docx, .doc, .rtf, .odt,
+.html, .md, .txt and their template kinds) is refused, and the field keeps its result. A resolver of your own gets a
+<code>FieldInclude</code> with the field's <code>Path</code> and <code>Bookmark</code>, and <code>Including</code>, the include a nested field came in with; it returns
+the <code>Document</code> to include, or null to refuse.</p>
+<pre><code class="lang-csharp">using Egap.Documents;
+
+Document letter = Document.Load(&quot;letter.docx&quot;);
+letter.UpdateFields(new FieldUpdateOptions { IncludeResolver = FieldIncludes.FromFolder(&quot;parts&quot;) });
+letter.Save(&quot;letter-updated.docx&quot;);
+</code></pre>
+<p>The included document's paragraphs and tables become the field's result, as Word splices them in: the first paragraph's
+text runs on after the field's start, and a whole document brings its last paragraph mark along, so the rest of the
+field's paragraph starts a new paragraph after it (a bookmark's part runs on into it). Styles are found by name in this
+document, and the ones it does not have are copied; lists keep their numbering. A bookmark the document does not have
+shows <code>Error! Bookmark not defined.</code> Fields in the included text are updated in this document, as Word does (a TITLE
+shows this document's title), unless the field has <code>\!</code>, which keeps their results from the included document.
+Included text can include more, twenty levels deep as in Word, where a field keeps its result; so a document that
+includes itself, directly or through others, stops there with no error, as it does in Word. One update includes at most
+1,000 documents, after which INCLUDETEXT fields keep their results. The <code>\c</code>, <code>\t</code>, <code>\x</code> and <code>\n</code> switches (converter,
+XSL transform, XPath and namespaces) are kept in the code and ignored.</p>
 <h2 id="mail-merge">Mail merge</h2>
 <p><code>FillMergeFields</code> fills a template's MERGEFIELD fields from one record. Each field becomes plain text in its own
 formatting, written with its number (<code>\#</code>), date (<code>\@</code>) and text (<code>\*</code>) formats and the text it puts before and after a
