@@ -30,13 +30,19 @@ internal sealed partial class SlideRenderer
     private readonly SlideBase? master;
     private readonly PackagePart? themePart;
     private Matrix3x2 pageMatrix = Matrix3x2.Identity;
+    private readonly SlideRenderOptions options;
+    private readonly IDrawObserver? observer;
+    private readonly Slide? slideFor;
     private (RectF Box, Matrix3x2 Matrix)? groupArea;
 
     public SlideRenderer(SlideBase target, Canvas canvas, SlideRenderOptions options)
     {
         this.target = target;
         this.canvas = canvas;
+        this.options = options;
+        observer = options.Observer;
         presentation = target.Presentation;
+        slideFor = options.SlideFor ?? (target as NotesSlide)?.Slide;
         (layout, master) = target switch
         {
             Slide slide => ((SlideBase?)slide.Layout, (SlideBase?)slide.Layout?.Master),
@@ -49,7 +55,7 @@ internal sealed partial class SlideRenderer
         themePart = presentation.Package.Related(themeOwner.PartName, PptxNames.ThemeRelationship);
         Theme = presentation.RenderCache.Theme(themePart, target.ColorMap);
         Fonts = presentation.RenderCache.Fonts(options.Fonts);
-        Fields = new FieldValues(target is Slide s ? SlideNumber(s) : null, options.Date ?? DateTime.Now);
+        Fields = new FieldValues(target is Slide s ? SlideNumber(s) : slideFor is not null ? SlideNumber(slideFor) : options.PageNumber, options.Date ?? DateTime.Now);
     }
 
     /// <summary>The theme with the page's colour map applied.</summary>
@@ -71,6 +77,7 @@ internal sealed partial class SlideRenderer
         try
         {
             canvas.ClipRect(page);
+            observer?.BeginDecoration();
             DrawBackground(page);
 
             bool showMaster = Shows(target) && (target is not Slide || layout is null || Shows(layout));
@@ -84,7 +91,8 @@ internal sealed partial class SlideRenderer
                 DrawTree(layout.Shapes, Points, null, inheritedOnly: true);
             }
 
-            DrawTree(target.Shapes, Points, null, inheritedOnly: false);
+            observer?.End();
+            DrawTree(target.Shapes, Points, null, inheritedOnly: false, top: true);
         }
         finally
         {
@@ -102,6 +110,13 @@ internal sealed partial class SlideRenderer
 
     /// <summary>Whether a page lets the shapes of the master (and for a slide, the layout) behind it show (<c>showMasterSp</c>).</summary>
     private static bool Shows(SlideBase page) => PptxNames.Bool(page.Xml.Root, "showMasterSp", fallback: true);
+
+    /// <summary>
+    /// Whether a shape stays out of a notes page drawn from the notes master for a slide without notes: the master's notes
+    /// placeholder, whose text only prompts for notes.
+    /// </summary>
+    private bool NotesPrompt(SlideShape shape) =>
+        target is NotesMaster && slideFor is not null && shape.Owner == target && shape.Placeholder?.Type == PlaceholderType.Body;
 
     private static RectF Points(double x, double y, double width, double height) =>
         new((float)(x / ShapeTransform.EmusPerPoint), (float)(y / ShapeTransform.EmusPerPoint), (float)(width / ShapeTransform.EmusPerPoint), (float)(height / ShapeTransform.EmusPerPoint));
@@ -185,33 +200,53 @@ internal sealed partial class SlideRenderer
     /// Draws shapes back to front, each placed by <paramref name="place"/> from its EMU offset and size. With
     /// <paramref name="inheritedOnly"/>, a master's or layout's placeholders are left out: on a slide they only lend their looks.
     /// </summary>
-    private void DrawTree(SlideShapeCollection shapes, Func<double, double, double, double, RectF> place, XElement? groupFill, bool inheritedOnly)
+    private void DrawTree(SlideShapeCollection shapes, Func<double, double, double, double, RectF> place, XElement? groupFill, bool inheritedOnly, bool top = false)
     {
         foreach (SlideShape shape in shapes)
         {
-            if (shape.Hidden || (inheritedOnly && shape.PlaceholderElement is not null) || HiddenByHeaderFooter(shape))
+            if (shape.Hidden || (inheritedOnly && shape.PlaceholderElement is not null) || HiddenByHeaderFooter(shape) || NotesPrompt(shape))
             {
                 continue;
             }
 
-            switch (shape)
+            if (top && observer is not null)
             {
-                case GroupShape group:
-                    DrawGroup(group, place, groupFill);
-                    break;
-                case PictureShape picture:
-                    DrawPicture(picture, place);
-                    break;
-                case GraphicFrame frame:
-                    DrawFrame(frame, place);
-                    break;
-                case InkShape ink:
-                    DrawInk(ink, place);
-                    break;
-                default:
-                    DrawShape(shape, place, groupFill);
-                    break;
+                observer.BeginShape(shape);
+                try
+                {
+                    DrawOne(shape, place, groupFill);
+                }
+                finally
+                {
+                    observer.End();
+                }
             }
+            else
+            {
+                DrawOne(shape, place, groupFill);
+            }
+        }
+    }
+
+    private void DrawOne(SlideShape shape, Func<double, double, double, double, RectF> place, XElement? groupFill)
+    {
+        switch (shape)
+        {
+            case GroupShape group:
+                DrawGroup(group, place, groupFill);
+                break;
+            case PictureShape picture:
+                DrawPicture(picture, place);
+                break;
+            case GraphicFrame frame:
+                DrawFrame(frame, place);
+                break;
+            case InkShape ink:
+                DrawInk(ink, place);
+                break;
+            default:
+                DrawShape(shape, place, groupFill);
+                break;
         }
     }
 
@@ -253,6 +288,7 @@ internal sealed partial class SlideRenderer
         }
 
         RectF rect = place(box.X, box.Y, box.Width, box.Height);
+        ReportLink(group, rect);
         XElement? fill = properties!.Elements().FirstOrDefault(DrawingFills.IsFill);
         if (fill?.Name == A + "grpFill")
         {
@@ -293,6 +329,7 @@ internal sealed partial class SlideRenderer
         }
 
         RectF rect = place(box.X, box.Y, box.Width, box.Height);
+        ReportLink(shape, rect);
         string owner = shape.Owner.PartName;
         ShapePaintContext context = Context(owner);
         if (groupFill is not null && groupArea is { } area)
@@ -300,14 +337,91 @@ internal sealed partial class SlideRenderer
             context = context with { Group = area };
         }
 
+        if (slideFor is not null && shape.Placeholder?.Type == PlaceholderType.SlideImage)
+        {
+            DrawSlideImage(slideFor, rect, look, context);
+            return;
+        }
+
         ShapePainter.Draw(canvas, rect, look.Properties, look.Style, context, groupFill);
         if (look.TextBodies.Count > 0 && shape is AutoShape)
         {
-            DrawText(look, rect);
+            DrawText(look, rect, shape.Owner.PartName);
         }
     }
 
-    private void DrawText(ShapeLook look, RectF box)
+    /// <summary>
+    /// A notes page's slide image placeholder (<c>sldImg</c>): the slide drawn into it, as high as the placeholder and centred
+    /// across, then the placeholder's own outline around the slide.
+    /// </summary>
+    private void DrawSlideImage(Slide slide, RectF rect, ShapeLook look, ShapePaintContext context)
+    {
+        observer?.BeginSlideImage(slide);
+        try
+        {
+            (double width, double height) = slide.SizePoints;
+            // PowerPoint scales the slide to the placeholder's height and centres it across, even where a wide slide then runs
+            // past the placeholder's sides.
+            float scale = (float)(rect.Height / Math.Max(height, 1e-6));
+            RectF image = new(rect.X + ((rect.Width - (float)(width * scale)) / 2), rect.Y + ((rect.Height - (float)(height * scale)) / 2), (float)(width * scale), (float)(height * scale));
+            DrawSlide(canvas, slide, image, options);
+            XElement outline = new(look.Properties);
+            outline.Elements().Where(DrawingFills.IsFill).Remove();
+            outline.Add(new XElement(A + "noFill"));
+            ShapePainter.Draw(canvas, image, outline, look.Style, context);
+        }
+        finally
+        {
+            observer?.End();
+        }
+    }
+
+    /// <summary>Draws <paramref name="slide"/> scaled into <paramref name="area"/>, on white, as a notes page or handout shows it.</summary>
+    internal static void DrawSlide(Canvas canvas, Slide slide, RectF area, SlideRenderOptions options)
+    {
+        (double width, double height) = slide.SizePoints;
+        int saved = canvas.Save();
+        try
+        {
+            canvas.FillRect(area, new Rgba8(255, 255, 255, 255));
+            canvas.Translate(area.X, area.Y);
+            canvas.Scale((float)(area.Width / Math.Max(width, 1e-6)), (float)(area.Height / Math.Max(height, 1e-6)));
+            new SlideRenderer(slide, canvas, options.Nested()).Draw();
+        }
+        finally
+        {
+            canvas.RestoreToCount(saved);
+        }
+    }
+
+    /// <summary>Tells the observer of a shape's own link (<c>p:cNvPr/a:hlinkClick</c>), over the shape's box.</summary>
+    private void ReportLink(SlideShape shape, RectF rect)
+    {
+        if (observer is not null && shape.Properties?.Element(A + "hlinkClick") is { } link)
+        {
+            observer.Link(ToPage(rect, canvas.Matrix), link, shape.Owner.PartName);
+        }
+    }
+
+    /// <summary>A rectangle in the canvas's current units as the page's points: the bounds of its corners, mapped.</summary>
+    private RectF ToPage(RectF rect, Matrix3x2 matrix)
+    {
+        Matrix3x2 map = Matrix3x2.Invert(pageMatrix, out Matrix3x2 inverse) ? matrix * inverse : matrix;
+        ReadOnlySpan<Vector2> corners = [new(rect.X, rect.Y), new(rect.X + rect.Width, rect.Y), new(rect.X, rect.Y + rect.Height), new(rect.X + rect.Width, rect.Y + rect.Height)];
+        float minX = float.MaxValue, minY = float.MaxValue, maxX = float.MinValue, maxY = float.MinValue;
+        foreach (Vector2 corner in corners)
+        {
+            Vector2 p = Vector2.Transform(corner, map);
+            minX = Math.Min(minX, p.X);
+            minY = Math.Min(minY, p.Y);
+            maxX = Math.Max(maxX, p.X);
+            maxY = Math.Max(maxY, p.Y);
+        }
+
+        return RectF.FromEdges(minX, minY, maxX, maxY);
+    }
+
+    private void DrawText(ShapeLook look, RectF box, string ownerPart)
     {
         XElement spPr = look.Properties;
         XElement? xfrm = spPr.Element(A + "xfrm");
@@ -333,6 +447,7 @@ internal sealed partial class SlideRenderer
         TextFrame frame = new(look, MasterTextStyle(look), presentation.Main.Root.Element(P + "defaultTextStyle"), Theme, Fonts, Fields)
         {
             Pictures = BulletPicture,
+            Links = observer is null ? null : (area, matrix, link) => observer.Link(ToPage(area, matrix), link, ownerPart),
         };
         if (frame.Upright)
         {
@@ -400,6 +515,7 @@ internal sealed partial class SlideRenderer
         }
 
         RectF rect = place(box.X, box.Y, box.Width, box.Height);
+        ReportLink(picture, rect);
         XElement properties = new(look.Properties);
         if (picture.Element.Element(P + "blipFill") is { } blipFill)
         {
@@ -430,6 +546,7 @@ internal sealed partial class SlideRenderer
         }
 
         RectF rect = place(box.X, box.Y, box.Width, box.Height);
+        ReportLink(frame, rect);
         switch (frame.Kind)
         {
             case GraphicFrameKind.Table when frame.Table is { } table:

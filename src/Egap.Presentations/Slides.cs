@@ -119,8 +119,24 @@ public sealed partial class Slide : SlideBase
     /// <summary>The slide's id in the presentation (<c>p:sldId/@id</c>), from 256; stable while slides move.</summary>
     public uint SlideId => PptxNames.UInt(IdElement, "id") ?? 0;
 
-    /// <summary>Whether the slide show skips the slide (<c>show="0"</c>).</summary>
-    public bool Hidden => !PptxNames.Bool(Xml.Root, "show", fallback: true);
+    /// <summary>
+    /// Whether the slide show skips the slide (<c>show="0"</c>). Hidden slides are left out of PDFs and handouts unless
+    /// <see cref="PresentationPdfOptions.IncludeHiddenSlides"/> asks for them.
+    /// </summary>
+    public bool Hidden
+    {
+        get => !PptxNames.Bool(Xml.Root, "show", fallback: true);
+        set
+        {
+            if (value == Hidden)
+            {
+                return;
+            }
+
+            Xml.Root.SetAttributeValue("show", value ? "0" : null);
+            Xml.MarkChanged();
+        }
+    }
 
     /// <summary>
     /// The name of the slide's notes page part, such as <c>/ppt/notesSlides/notesSlide1.xml</c>, or null when it has none.

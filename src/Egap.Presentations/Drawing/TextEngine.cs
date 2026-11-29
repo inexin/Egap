@@ -300,6 +300,11 @@ internal static partial class TextEngine
             {
                 Outline(canvas, layout, band.First, band.Last, origin, segment, frame);
             }
+
+            if (frame.Links is { } links)
+            {
+                ReportLinks(canvas, band, origin, links);
+            }
         }
         finally
         {
@@ -359,6 +364,30 @@ internal static partial class TextEngine
                     canvas.StrokePath(path, new Stroke(Math.Max(0.1f, width)) { Join = LineJoin.Round }, paint);
                 }
             }
+        }
+    }
+
+    /// <summary>Tells where the band's linked runs are drawn: a rectangle a line per run, in the canvas's units.</summary>
+    private static void ReportLinks(Canvas canvas, Band band, Vector2 origin, Action<RectF, Matrix3x2, XElement> links)
+    {
+        TextLayout layout = band.Segment.Layout;
+        float top = layout.Lines[band.First].Top - 0.01f, bottom = layout.Lines[band.Last].Bottom + 0.01f;
+        int start = 0;
+        foreach (TextAtom atom in band.Segment.Atoms)
+        {
+            int end = start + atom.Text.Length;
+            if (atom.Look.Link is { } link && end > start)
+            {
+                foreach (TextBounds bounds in layout.GetSelectionRects(start, end))
+                {
+                    if (!bounds.IsEmpty && bounds.Top >= top && bounds.Bottom <= bottom)
+                    {
+                        links(new RectF(origin.X + bounds.Left, origin.Y + bounds.Top, bounds.Width, bounds.Height), canvas.Matrix, link);
+                    }
+                }
+            }
+
+            start = end;
         }
     }
 

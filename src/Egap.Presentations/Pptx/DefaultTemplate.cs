@@ -129,6 +129,21 @@ internal static class DefaultTemplate
         return master;
     }
 
+    /// <summary>
+    /// The handout master PowerPoint lays handouts out with when a file has none, as PowerPoint writes it when one is made: the
+    /// header and footer (empty), the date the file is printed and the page number, at the corners of a 7.5 by 10 inch page.
+    /// </summary>
+    public static XDocument HandoutMaster()
+    {
+        const string Insets = "<a:bodyPr vert='horz' lIns='91440' tIns='45720' rIns='91440' bIns='45720' rtlCol='0'{0}/>";
+        string shapes =
+            Placeholder(2, "Header Placeholder 1", "type='hdr' sz='quarter'", Box(0, 0, 2971800, 458788), string.Format(CultureInfo.InvariantCulture, Insets, ""), "<a:lvl1pPr algn='l'><a:defRPr sz='1200'/></a:lvl1pPr>", null)
+            + Placeholder(3, "Date Placeholder 2", "type='dt' sz='quarter' idx='1'", Box(3884613, 0, 2971800, 458788), string.Format(CultureInfo.InvariantCulture, Insets, ""), "<a:lvl1pPr algn='r'><a:defRPr sz='1200'/></a:lvl1pPr>", null, field: "datetimeFigureOut")
+            + Placeholder(4, "Footer Placeholder 3", "type='ftr' sz='quarter' idx='2'", Box(0, 8685213, 2971800, 458787), string.Format(CultureInfo.InvariantCulture, Insets, " anchor='b'"), "<a:lvl1pPr algn='l'><a:defRPr sz='1200'/></a:lvl1pPr>", null)
+            + Placeholder(5, "Slide Number Placeholder 4", "type='sldNum' sz='quarter' idx='3'", Box(3884613, 8685213, 2971800, 458787), string.Format(CultureInfo.InvariantCulture, Insets, " anchor='b'"), "<a:lvl1pPr algn='r'><a:defRPr sz='1200'/></a:lvl1pPr>", null, field: "slidenum");
+        return Parse($"<p:handoutMaster {Namespaces}><p:cSld><p:bg><p:bgRef idx='1001'><a:schemeClr val='bg1'/></p:bgRef></p:bg>{Tree(shapes)}</p:cSld><p:clrMap {StandardColorMap}/></p:handoutMaster>");
+    }
+
     /// <summary>The XML of a new notes page: the slide's picture and the notes text.</summary>
     public static XDocument NotesSlide(string text)
     {

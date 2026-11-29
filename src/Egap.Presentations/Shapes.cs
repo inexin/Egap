@@ -172,7 +172,7 @@ public abstract class SlideShape
 
     private protected virtual XName TransformName => PptxNames.A + "xfrm";
 
-    private XElement? Properties => NonVisual?.Element(PptxNames.P + "cNvPr") ?? NonVisual?.Element(PptxNames.P14 + "cNvPr");
+    internal XElement? Properties => NonVisual?.Element(PptxNames.P + "cNvPr") ?? NonVisual?.Element(PptxNames.P14 + "cNvPr");
 
     /// <summary>Marks the shape's part as changed, so a save writes it again.</summary>
     internal void Changed() => Owner.Xml.MarkChanged();

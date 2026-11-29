@@ -19,6 +19,9 @@ public class RenderBenchmarks
     private Presentation deck = null!;
     private byte[] file = [];
 
+    /// <summary>The loaded deck, its render cache warm once <see cref="Setup"/> has run.</summary>
+    public Presentation Deck => deck;
+
     [GlobalSetup]
     public void Setup()
     {

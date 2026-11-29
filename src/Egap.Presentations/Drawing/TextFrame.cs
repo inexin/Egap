@@ -1,5 +1,8 @@
 using System.Globalization;
+using System.Numerics;
 using System.Xml.Linq;
+
+using Egami.Drawing;
 
 using Egap.Documents;
 using Egap.Documents.DrawingML;
@@ -51,6 +54,12 @@ internal sealed class TextFrame
         BodyProperties = [.. new[] { textBody.Element(A + "bodyPr"), body }.OfType<XElement>()];
         fontReference = runDefaults;
     }
+
+    /// <summary>
+    /// Told where each run with a link (<c>a:hlinkClick</c>) is drawn: a rectangle in the canvas's units, the canvas's matrix
+    /// then, and the link; null when nobody asks.
+    /// </summary>
+    public Action<RectF, Matrix3x2, XElement>? Links { get; init; }
 
     /// <summary>The picture a bullet's <c>a:blip</c> names by relationship id, from the part that holds the element; null when there is none.</summary>
     public Func<XElement, string, BlipImage?>? Pictures { get; init; }

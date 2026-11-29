@@ -80,12 +80,21 @@ internal static partial class TextEngine
             return true;
         }
 
+        // A poured button is different (measured): its middle line fills the straight band, its first and last lines sit on
+        // the inner top arc and the outer bottom arc at their own size.
+        bool button = (string?)warp.Attribute("prst") == "textButtonPour" && bands == 3;
         for (int b = 0; b < bands; b++)
         {
             int from = b * lines.Count / bands, to = (b + 1) * lines.Count / bands;
             List<WarpLine> mine = lines.GetRange(from, to - from);
             RectF ink = Ink(mine);
-            Between(canvas, mine, RectF.FromEdges(all.X, ink.Y, all.X + all.Width, ink.Y + ink.Height), paths[2 * b], paths[(2 * b) + 1], settings.Frame);
+            if (button && b != 1)
+            {
+                OnPath(canvas, mine, b == 0 ? paths[1] : paths[5], settings.Frame, sit: true);
+                continue;
+            }
+
+            Between(canvas, mine, button ? ink : RectF.FromEdges(all.X, ink.Y, all.X + all.Width, ink.Y + ink.Height), paths[2 * b], paths[(2 * b) + 1], settings.Frame);
         }
 
         return true;
@@ -147,11 +156,12 @@ internal static partial class TextEngine
     }
 
     /// <summary>Lines set along <paramref name="path"/> at their own size, centred on it: the first line hanging from it, the rest below.</summary>
-    private static void OnPath(Canvas canvas, List<WarpLine> lines, ContourMeasure path, TextFrame frame)
+    private static void OnPath(Canvas canvas, List<WarpLine> lines, ContourMeasure path, TextFrame frame, bool sit = false)
     {
         RectF ink = Ink(lines);
-        // PowerPoint hangs the line below the path by its descent (measured on arches, circles and a button's middle line).
-        float baseline = lines[0].Baseline - lines[0].Descent;
+        // PowerPoint hangs the line below the path by its descent (measured on arches, circles and a button's middle line), or
+        // for a poured button's arcs sits its descent on the path.
+        float baseline = lines[0].Baseline + (sit ? lines[0].Descent : -lines[0].Descent);
         float length = path.Length;
         Vector2 Map(Vector2 p)
         {

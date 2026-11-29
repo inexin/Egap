@@ -21,6 +21,22 @@ public sealed class SlideRenderOptions
 
     /// <summary>The date and time date fields show; null for now, as PowerPoint shows the day the file is opened.</summary>
     public DateTime? Date { get; init; }
+
+    /// <summary>Told where links are and what each piece of drawing is, for a PDF; null when nobody asks.</summary>
+    internal IDrawObserver? Observer { get; init; }
+
+    /// <summary>The slide a notes page or the notes master is drawn for: its picture in the slide image placeholder, its number in the fields.</summary>
+    internal Slide? SlideFor { get; init; }
+
+    /// <summary>The number a slide number field shows on a page that is not a slide's, such as a handout page.</summary>
+    internal int? PageNumber { get; init; }
+
+    /// <summary>These options for a slide drawn inside another page: the same fonts and date, nobody told.</summary>
+    internal SlideRenderOptions Nested() => new() { Dpi = Dpi, Width = Width, Fonts = Fonts, Date = Date };
+
+    /// <summary>These options with an observer, a slide a notes page is for, and a page number.</summary>
+    internal SlideRenderOptions With(IDrawObserver? observer, Slide? slideFor = null, int? pageNumber = null) =>
+        new() { Dpi = Dpi, Width = Width, Fonts = Fonts, Date = Date, Observer = observer, SlideFor = slideFor, PageNumber = pageNumber };
 }
 
 public sealed partial class Presentation
@@ -67,25 +83,7 @@ public abstract partial class SlideBase
     {
         options ??= new SlideRenderOptions();
         (double width, double height) = SizePoints;
-        double scale;
-        if (options.Width is int pixels)
-        {
-            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pixels, nameof(options));
-            scale = pixels / Math.Max(width, 1e-6);
-        }
-        else
-        {
-            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.Dpi, nameof(options));
-            scale = options.Dpi / 72;
-        }
-
-        int w = options.Width ?? Math.Max(1, (int)Math.Ceiling((width * scale) - 1e-6));
-        int h = Math.Max(1, (int)Math.Ceiling((height * scale) - 1e-6));
-        Raster<Rgba8> raster = Raster.Create(w, h, new Rgba8(255, 255, 255, 255));
-        using RasterCanvas<Rgba8> canvas = new(raster);
-        canvas.Scale((float)scale, (float)scale);
-        Draw(canvas, options);
-        return raster;
+        return RenderPage(width, height, options, canvas => Draw(canvas, options));
     }
 
     /// <summary>The page's width and height in points: the presentation's slide size, or its notes size for a notes page or master.</summary>
@@ -93,7 +91,7 @@ public abstract partial class SlideBase
     {
         get
         {
-            SlideSize size = this is NotesSlide or NotesMaster ? Presentation.NotesSize : Presentation.SlideSize;
+            SlideSize size = this is NotesSlide or NotesMaster or HandoutMaster ? Presentation.NotesSize : Presentation.SlideSize;
             return (size.WidthPoints, size.HeightPoints);
         }
     }

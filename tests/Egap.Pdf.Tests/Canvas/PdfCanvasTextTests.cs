@@ -182,6 +182,20 @@ public sealed class PdfCanvasTextTests
     }
 
     /// <summary>Draws on a 100 by 100 page and saves, so the fonts are written, and gives the reopened document.</summary>
+    [Fact]
+    public void ARunThatCarriesItsParagraphsTextGivesOnlyItsOwnPart()
+    {
+        // A laid-out line's run carries the whole paragraph's text, its clusters pointing into it: the text extracted is the
+        // run's own, not the rest of the paragraph after its last glyph.
+        const string Paragraph = "one two three";
+        Font font = new(Noto, 10);
+        ushort[] glyphs = [.. "two".Select(c => Noto.GetGlyph(c))];
+        Vector2[] positions = [new(0, 0), new(font.GetAdvance(glyphs[0]), 0), new(font.GetAdvance(glyphs[0]) + font.GetAdvance(glyphs[1]), 0)];
+        GlyphRun run = GlyphRun.Create(font, glyphs, positions, Paragraph, [4, 5, 6]);
+        (PdfDocument pdf, _, _) = Draw(c => c.DrawGlyphRun(run, new Vector2(10, 50), Black));
+        Assert.Equal("two", pdf.Pages[0].ExtractText().Trim());
+    }
+
     private static (PdfDocument Pdf, string Content, PdfCanvas Canvas) Draw(Action<Egami.Drawing.Canvas> draw)
     {
         using PdfDocument pdf = PdfDocument.Create();

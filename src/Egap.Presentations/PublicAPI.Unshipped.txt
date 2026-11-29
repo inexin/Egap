@@ -569,3 +569,70 @@ virtual Egap.Presentations.SlideShape.Transform.set -> void
 ~override Egap.Presentations.SlideSize.Equals(object obj) -> bool
 ~override Egap.Presentations.SlideSize.ToString() -> string
 Egap.Presentations.InkShape
+Egap.Presentations.HandoutMaster
+Egap.Presentations.HandoutOptions
+Egap.Presentations.HandoutOptions.<Clone>$() -> Egap.Presentations.HandoutOptions!
+Egap.Presentations.HandoutOptions.Equals(Egap.Presentations.HandoutOptions? other) -> bool
+Egap.Presentations.HandoutOptions.HandoutOptions() -> void
+Egap.Presentations.HandoutOptions.IncludeHiddenSlides.get -> bool
+Egap.Presentations.HandoutOptions.IncludeHiddenSlides.init -> void
+Egap.Presentations.HandoutOptions.SlidesPerPage.get -> int
+Egap.Presentations.HandoutOptions.SlidesPerPage.init -> void
+Egap.Presentations.Presentation.DrawHandoutPage(Egami.Drawing.Canvas! canvas, int index, Egap.Presentations.HandoutOptions? handout = null, Egap.Presentations.SlideRenderOptions? options = null) -> void
+Egap.Presentations.Presentation.GetHandoutPageCount(Egap.Presentations.HandoutOptions? handout = null) -> int
+Egap.Presentations.Presentation.HandoutMaster.get -> Egap.Presentations.HandoutMaster?
+Egap.Presentations.Presentation.RenderHandoutPage(int index, Egap.Presentations.HandoutOptions? handout = null, Egap.Presentations.SlideRenderOptions? options = null) -> Egami.Raster<Egami.Pixels.Rgba8>!
+Egap.Presentations.Presentation.SaveAsPdf(System.IO.Stream! stream, Egap.Presentations.PresentationPdfOptions? options = null) -> void
+Egap.Presentations.Presentation.SaveAsPdf(string! path, Egap.Presentations.PresentationPdfOptions? options = null) -> void
+Egap.Presentations.PresentationPdfContent
+Egap.Presentations.PresentationPdfContent.Handouts = 2 -> Egap.Presentations.PresentationPdfContent
+Egap.Presentations.PresentationPdfContent.NotesPages = 1 -> Egap.Presentations.PresentationPdfContent
+Egap.Presentations.PresentationPdfContent.Slides = 0 -> Egap.Presentations.PresentationPdfContent
+Egap.Presentations.PresentationPdfOptions
+Egap.Presentations.PresentationPdfOptions.<Clone>$() -> Egap.Presentations.PresentationPdfOptions!
+Egap.Presentations.PresentationPdfOptions.Bookmarks.get -> bool
+Egap.Presentations.PresentationPdfOptions.Bookmarks.init -> void
+Egap.Presentations.PresentationPdfOptions.Conformance.get -> Egap.Pdf.PdfAConformance
+Egap.Presentations.PresentationPdfOptions.Conformance.init -> void
+Egap.Presentations.PresentationPdfOptions.Content.get -> Egap.Presentations.PresentationPdfContent
+Egap.Presentations.PresentationPdfOptions.Content.init -> void
+Egap.Presentations.PresentationPdfOptions.Equals(Egap.Presentations.PresentationPdfOptions? other) -> bool
+Egap.Presentations.PresentationPdfOptions.IncludeHiddenSlides.get -> bool
+Egap.Presentations.PresentationPdfOptions.IncludeHiddenSlides.init -> void
+Egap.Presentations.PresentationPdfOptions.Language.get -> string?
+Egap.Presentations.PresentationPdfOptions.Language.init -> void
+Egap.Presentations.PresentationPdfOptions.Links.get -> bool
+Egap.Presentations.PresentationPdfOptions.Links.init -> void
+Egap.Presentations.PresentationPdfOptions.PresentationPdfOptions() -> void
+Egap.Presentations.PresentationPdfOptions.Render.get -> Egap.Presentations.SlideRenderOptions?
+Egap.Presentations.PresentationPdfOptions.Render.init -> void
+Egap.Presentations.PresentationPdfOptions.Save.get -> Egap.Pdf.PdfSaveOptions?
+Egap.Presentations.PresentationPdfOptions.Save.init -> void
+Egap.Presentations.PresentationPdfOptions.SlidesPerPage.get -> int
+Egap.Presentations.PresentationPdfOptions.SlidesPerPage.init -> void
+Egap.Presentations.PresentationPdfOptions.Tagged.get -> bool
+Egap.Presentations.PresentationPdfOptions.Tagged.init -> void
+Egap.Presentations.PresentationPdfOptions.Title.get -> string?
+Egap.Presentations.PresentationPdfOptions.Title.init -> void
+Egap.Presentations.PresentationPdfOptions.UniversalAccessibility.get -> bool
+Egap.Presentations.PresentationPdfOptions.UniversalAccessibility.init -> void
+Egap.Presentations.PresentationSaveOptions.Thumbnail.get -> bool
+Egap.Presentations.PresentationSaveOptions.Thumbnail.init -> void
+Egap.Presentations.Slide.DrawNotesPage(Egami.Drawing.Canvas! canvas, Egap.Presentations.SlideRenderOptions? options = null) -> void
+Egap.Presentations.Slide.Hidden.set -> void
+Egap.Presentations.Slide.RenderNotesPage(Egap.Presentations.SlideRenderOptions? options = null) -> Egami.Raster<Egami.Pixels.Rgba8>!
+Egap.Presentations.SlideBase.SaveAsImage(string! path, Egap.Presentations.SlideRenderOptions? options = null) -> void
+Egap.Presentations.SlideBase.SaveAsSvg(System.IO.Stream! stream, Egap.Presentations.SlideRenderOptions? options = null) -> void
+override Egap.Presentations.HandoutMaster.ColorMap.get -> Egap.Presentations.ColorMap!
+override Egap.Presentations.HandoutOptions.Equals(object? obj) -> bool
+override Egap.Presentations.HandoutOptions.GetHashCode() -> int
+override Egap.Presentations.HandoutOptions.ToString() -> string!
+override Egap.Presentations.PresentationPdfOptions.Equals(object? obj) -> bool
+override Egap.Presentations.PresentationPdfOptions.GetHashCode() -> int
+override Egap.Presentations.PresentationPdfOptions.ToString() -> string!
+static Egap.Presentations.HandoutOptions.Default.get -> Egap.Presentations.HandoutOptions!
+static Egap.Presentations.HandoutOptions.operator !=(Egap.Presentations.HandoutOptions? left, Egap.Presentations.HandoutOptions? right) -> bool
+static Egap.Presentations.HandoutOptions.operator ==(Egap.Presentations.HandoutOptions? left, Egap.Presentations.HandoutOptions? right) -> bool
+static Egap.Presentations.PresentationPdfOptions.Default.get -> Egap.Presentations.PresentationPdfOptions!
+static Egap.Presentations.PresentationPdfOptions.operator !=(Egap.Presentations.PresentationPdfOptions? left, Egap.Presentations.PresentationPdfOptions? right) -> bool
+static Egap.Presentations.PresentationPdfOptions.operator ==(Egap.Presentations.PresentationPdfOptions? left, Egap.Presentations.PresentationPdfOptions? right) -> bool
