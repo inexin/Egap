@@ -21,6 +21,7 @@ internal sealed class SlideDocumentWriter
     private static readonly XNamespace A = PptxNames.A;
     private static readonly XNamespace P = PptxNames.P;
     private static readonly XNamespace R = PptxNames.R;
+    private static readonly XNamespace M = "http://schemas.openxmlformats.org/officeDocument/2006/math";
     private static readonly XNamespace Dgm = "http://schemas.openxmlformats.org/drawingml/2006/diagram";
 
     private readonly Presentation deck;
@@ -301,6 +302,16 @@ internal sealed class SlideDocumentWriter
             if (child.Name == A + "br")
             {
                 paragraph.AddBreak();
+                continue;
+            }
+
+            if (MathOf(child) is { } math)
+            {
+                if (MathText(math) is { Length: > 0 } equation)
+                {
+                    paragraph.AddRun(equation);
+                }
+
                 continue;
             }
 
@@ -633,9 +644,67 @@ internal sealed class SlideDocumentWriter
             {
                 text.Append(Clean((string?)child.Element(A + "t") ?? ""));
             }
+            else if (MathOf(child) is { } math)
+            {
+                text.Append(MathText(math));
+            }
         }
 
         return text.ToString();
+    }
+
+    /// <summary>An equation in a paragraph (<c>a14:m</c>), on its own or as the choice of markup compatibility that holds one.</summary>
+    private static XElement? MathOf(XElement child)
+    {
+        if (child.Name == PptxNames.A14 + "m")
+        {
+            return child;
+        }
+
+        return child.Name.LocalName == "AlternateContent" ? child.Descendants(PptxNames.A14 + "m").FirstOrDefault() : null;
+    }
+
+    /// <summary>
+    /// An equation's text in a line (Office Math, ECMA-376 Part 1, 22.1): its runs' text in order, an n-ary operator's sign
+    /// before its terms, and a space between a fraction's numerator and denominator and between equations.
+    /// </summary>
+    private static string MathText(XElement math)
+    {
+        StringBuilder text = new();
+        Walk(math);
+        return text.ToString().Trim();
+
+        void Walk(XElement element)
+        {
+            foreach (XElement child in element.Elements())
+            {
+                if (child.Name.Namespace != M)
+                {
+                    continue;
+                }
+
+                switch (child.Name.LocalName)
+                {
+                    case "t":
+                        text.Append(Clean(child.Value));
+                        break;
+                    case "nary":
+                        text.Append((string?)child.Element(M + "naryPr")?.Element(M + "chr")?.Attribute(M + "val") ?? "\u222B");
+                        Walk(child);
+                        break;
+                    case "den":
+                    case "oMath" when text.Length > 0:
+                        text.Append(' ');
+                        Walk(child);
+                        break;
+                    case "naryPr" or "fPr" or "radPr" or "sSupPr" or "sSubPr" or "dPr" or "accPr" or "funcPr" or "ctrlPr" or "oMathParaPr":
+                        break;
+                    default:
+                        Walk(child);
+                        break;
+                }
+            }
+        }
     }
 
     /// <summary>Text with the vertical tab PowerPoint keeps for a soft line break, and other control characters, as spaces.</summary>

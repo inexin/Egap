@@ -119,6 +119,14 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   (`FontScale`, in PowerPoint's 7.5 % steps down to 25 %) and line spacing cut (`LineSpacingReduction`) that make it fit,
   measured as it is drawn, or the shape's height. Text changed through the model is fitted on save.
 - Drawing slides: shrunk text (a stored autofit font scale) is drawn at whole points, as PowerPoint draws it.
+- Decks as documents: `presentation.ToDocument(PresentationDocumentOptions)` makes an Egap.Documents `Document` with a
+  section per slide: the title as a Heading 1, then the text in reading order (placeholders by type, other shapes top
+  to bottom, groups taken apart) with its lists, bold, italic, underline and links, equations as text, tables with their
+  merged cells and header row, pictures with their alternative text, charts as their title and a data table, SmartArt as
+  a list of its text, and the notes under a Notes heading (`IncludeNotes`, on by default; `IncludeHiddenSlides`). OLE
+  objects and media are reported as conversion warnings. `PresentationDocument.Register()` lets `Document.Load` read
+  decks, encrypted ones too. Checked against PowerPoint's own PDF text: 244 of 246 slides match (99.2 %).
+- `Fonts.GetFontNames()` and `EmbeddedFontNames` list the typefaces a deck uses and embeds.
 
 ## Egap.Cli 2.4.0 (unreleased)
 
@@ -130,9 +138,16 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   `egap://schema/workflow` (the workflow schema), `egap://formats` (what `convert` reads and writes, with each format's
   `--set` settings) and `egap://guide` (the agent guide), and the prompts `convert_folder`, `mail_merge`,
   `compare_documents`, `redact_pdf` and `shrink_pdf`, each one message naming the tools to call.
+- Decks: `convert`, `render`, `info` and `text` read PowerPoint files (PPTX, PPTM, PPSX, PPSM, POTX, POTM). `convert`
+  writes a deck as PDF (`--print slides|notes|handouts`, `--handout-slides`), pictures or SVG per slide, and DOCX, HTML,
+  Markdown, text and the other document formats (`--no-notes`); `--slides` and `--hidden` choose slides. `info` lists
+  slides, size, layouts, masters, hidden slides and fonts (JSON in `egap-info-1.json`); `text` writes each slide's text,
+  with `--notes`.
 
 ## Egap.Documents 2.4.0 (unreleased)
 
+- `DocumentFormatKind.Pptx`: `Document.Identify` tells a PowerPoint deck by its `ppt/` parts or its extension, and
+  `Document.Load` reads one once Egap.Presentations' `PresentationDocument.Register()` has run (it says so otherwise).
 - Charts: `ChartPlot.ChangeType` changes a plot's type within its family (column, bar, line, area and radar; pie and
   doughnut), keeping its series, values, labels and axes.
 - Charts: an exploded 3D pie shows the cut faces of its slices that face the eye.

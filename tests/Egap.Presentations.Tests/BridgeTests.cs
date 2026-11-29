@@ -180,6 +180,31 @@ public sealed class BridgeTests
     }
 
     [Fact]
+    public void EquationsBecomeTheirTextInALine()
+    {
+        XNamespace a14 = "http://schemas.microsoft.com/office/drawing/2010/main";
+        XNamespace m = "http://schemas.openxmlformats.org/officeDocument/2006/math";
+        Presentation deck = Presentation.Create();
+        Slide slide = deck.Slides.Add(deck.SlideMasters[0].GetLayout(SlideLayoutType.Blank)!);
+        AutoShape box = slide.Shapes.AddTextBox(new ShapeTransform(0, 0, 914400, 914400), "x");
+        XElement Run(string text) => new(m + "r", new XElement(m + "t", text));
+        box.TextBody!.Element.Element(A + "p")!.ReplaceNodes(
+            new XElement(A + "r", new XElement(A + "t", "Sum ")),
+            new XElement(a14 + "m", new XElement(m + "oMathPara", new XElement(m + "oMath",
+                Run("y="),
+                new XElement(m + "f", new XElement(m + "fPr"), new XElement(m + "num", Run("a")), new XElement(m + "den", Run("b"))),
+                new XElement(m + "nary",
+                    new XElement(m + "naryPr", new XElement(m + "chr", new XAttribute(m + "val", "∑"))),
+                    new XElement(m + "sub", Run("k")),
+                    new XElement(m + "e", Run("k")))))));
+        box.TextBody.Refresh();
+
+        Paragraph paragraph = deck.ToDocument().Sections[0].Body.Paragraphs.Skip(1).Single();
+
+        Assert.Equal("Sum y=a b∑kk", paragraph.GetText());
+    }
+
+    [Fact]
     public void DocumentLoadReadsADeckOnceRegistered()
     {
         Presentation deck = Presentation.Create();
