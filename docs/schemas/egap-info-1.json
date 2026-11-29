@@ -8,9 +8,45 @@
   "additionalProperties": false,
   "properties": {
     "schema": { "description": "The schema's version.", "const": 1 },
-    "files": { "type": "array", "items": { "anyOf": [ { "$ref": "#/$defs/file" }, { "$ref": "#/$defs/workbook" } ] } }
+    "files": { "type": "array", "items": { "anyOf": [ { "$ref": "#/$defs/file" }, { "$ref": "#/$defs/workbook" }, { "$ref": "#/$defs/deck" } ] } }
   },
   "$defs": {
+    "deck": {
+      "description": "A PowerPoint deck: its slides, size, layouts, masters, hidden slides and fonts.",
+      "type": "object",
+      "required": [ "path", "format", "slides", "slideSize", "hiddenSlides", "slideLayouts", "masters", "fonts", "embeddedFonts" ],
+      "additionalProperties": false,
+      "properties": {
+        "path": { "description": "The file as the command line named it, or as a glob found it.", "type": "string" },
+        "format": { "description": "The file's extension, such as pptx or ppsx.", "type": "string" },
+        "slides": { "type": "integer", "minimum": 0 },
+        "slideSize": { "description": "The slide's width and height in points.", "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
+        "hiddenSlides": { "description": "The hidden slides' numbers, from 1.", "type": "array", "items": { "type": "integer", "minimum": 1 } },
+        "slideLayouts": { "description": "Each slide's layout name, in slide order.", "type": "array", "items": { "type": "string" } },
+        "masters": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [ "name", "layouts" ],
+            "additionalProperties": false,
+            "properties": {
+              "name": { "type": "string" },
+              "layouts": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [ "name", "slides" ],
+                  "additionalProperties": false,
+                  "properties": { "name": { "type": "string" }, "slides": { "description": "How many slides use the layout.", "type": "integer", "minimum": 0 } }
+                }
+              }
+            }
+          }
+        },
+        "fonts": { "description": "The typefaces the deck's text names, theme fonts resolved.", "type": "array", "items": { "type": "string" } },
+        "embeddedFonts": { "description": "The typefaces the file embeds.", "type": "array", "items": { "type": "string" } }
+      }
+    },
     "workbook": {
       "description": "A workbook: its sheets, their sizes and the formula errors it saved.",
       "type": "object",

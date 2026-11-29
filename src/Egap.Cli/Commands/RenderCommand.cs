@@ -6,10 +6,11 @@ using Egami.Pixels;
 
 using Egap.Cli.Host;
 using Egap.Pdf;
+using Egap.Presentations;
 
 namespace Egap.Cli.Commands;
 
-/// <summary><c>egap render</c>: pages to PNG, JPEG, WebP or TIFF at a resolution, one file per page.</summary>
+/// <summary><c>egap render</c>: PDF pages or a deck's slides to PNG, JPEG, WebP or TIFF at a resolution, one file per page.</summary>
 internal static class RenderCommand
 {
     /// <summary>The image formats render writes, by extension.</summary>
@@ -19,14 +20,17 @@ internal static class RenderCommand
     {
         InputOptions inputs = new();
         OutputOptions output = new(inPlace: false);
-        PageOption pages = new("The pages to render");
+        PageOption pages = new("The pages, or a deck's slides, to render");
         SecretOptions password = new("password", "password that opens encrypted inputs");
         Option<double> dpi = new("--dpi") { Description = "Dots per inch; 150 by default.", HelpName = "dpi", DefaultValueFactory = _ => 150 };
         Option<string?> fit = new("--fit") { Description = "Scale each page to fit a box in pixels instead of --dpi: W, xH or WxH.", HelpName = "size" };
         Option<string?> format = new("--format", "-f") { Description = $"The image format when -o does not say: {string.Join(", ", Formats)}.", HelpName = "format" };
         Option<bool> transparent = new("--transparent") { Description = "Leave the page background transparent instead of white (PNG, WebP, TIFF)." };
         Option<string?> box = new("--box") { Description = "The page box to render: crop (the default), media, bleed, trim or art.", HelpName = "box" };
-        Command command = new("render", "Render PDF pages to images, one file per page, named by a template such as out/{name}-{page}.png.");
+        Option<bool> hidden = new("--hidden") { Description = "A deck: render hidden slides too." };
+        Option<string?> print = new("--print") { Description = "A deck: slides (the default), notes pages or handouts.", HelpName = "slides|notes|handouts" };
+        Option<int> handoutSlides = new("--handout-slides") { Description = "A deck's handouts: slides to a page, 1, 2, 3, 4, 6 (the default) or 9.", HelpName = "count", DefaultValueFactory = _ => 6 };
+        Command command = new("render", "Render PDF pages or a deck's slides to images, one file per page, named by a template such as out/{name}-{page}.png.");
         inputs.AddTo(command);
         output.AddTo(command);
         command.Options.Add(pages.Pages);
@@ -35,6 +39,9 @@ internal static class RenderCommand
         command.Options.Add(format);
         command.Options.Add(transparent);
         command.Options.Add(box);
+        command.Options.Add(hidden);
+        command.Options.Add(print);
+        command.Options.Add(handoutSlides);
         password.AddTo(command);
         command.SetAction(result =>
         {
@@ -57,8 +64,22 @@ internal static class RenderCommand
             PdfRenderOptions options = Options(result.GetValue(dpi), result.GetValue(fit), result.GetValue(transparent), result.GetValue(box));
             PdfPageRange? range = pages.Range(result);
             string? secret = password.Read(session, result);
+            PresentationPdfContent printed = PresentationConvert.Content(result.GetValue(print));
+            int perPage = PresentationConvert.PerPage(result.GetValue(handoutSlides));
             return Batch.Run(session, files, batch, file =>
             {
+                if (file.Path is { } source && PresentationFiles.IsDeck(source))
+                {
+                    if (result.GetValue(transparent) || result.GetValue(box) is not null || options.FitHeight is not null)
+                    {
+                        throw new UsageException($"{file.Display} is a deck; --transparent, --box and --fit with a height apply to PDFs.");
+                    }
+
+                    Presentation deck = PresentationFiles.Load(file, secret);
+                    List<Slide> slides = PresentationFiles.Choose(deck, range, result.GetValue(hidden));
+                    return PresentationConvert.ToImages(session, file, deck, slides, template, extension, printed, perPage, options.Dpi, options.FitWidth);
+                }
+
                 using PdfDocument document = PdfInput.Open(session, file, secret);
                 List<string> written = [];
                 foreach (int index in PageOption.Indices(document, range))

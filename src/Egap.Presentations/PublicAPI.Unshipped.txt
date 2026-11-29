@@ -729,3 +729,5 @@ Egap.Presentations.PresentationDocumentOptions.IncludeNotes.get -> bool
 Egap.Presentations.PresentationDocumentOptions.IncludeNotes.init -> void
 Egap.Presentations.PresentationDocumentOptions.IncludeHiddenSlides.get -> bool
 Egap.Presentations.PresentationDocumentOptions.IncludeHiddenSlides.init -> void
+Egap.Presentations.Presentation.GetFontNames() -> System.Collections.Generic.IReadOnlyList<string!>!
+Egap.Presentations.Presentation.EmbeddedFontNames.get -> System.Collections.Generic.IReadOnlyList<string!>!

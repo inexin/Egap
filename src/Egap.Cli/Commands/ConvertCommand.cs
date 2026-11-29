@@ -7,6 +7,7 @@ using Egap.Documents;
 using Egap.Documents.Layout;
 using Egap.Documents.Pdf;
 using Egap.Pdf;
+using Egap.Presentations;
 
 namespace Egap.Cli.Commands;
 
@@ -19,14 +20,14 @@ namespace Egap.Cli.Commands;
 internal static class ConvertCommand
 {
     /// <summary>The formats convert writes, by extension.</summary>
-    internal static readonly string[] Targets = ["pdf", "docx", "odt", "ott", "fodt", "fott", "rtf", "html", "md", "txt", "xlsx", "csv", .. WorkbookConvert.Images];
+    internal static readonly string[] Targets = ["pdf", "docx", "odt", "ott", "fodt", "fott", "rtf", "html", "md", "txt", "xlsx", "csv", .. WorkbookConvert.Images, "svg"];
 
     /// <summary>The most one remote resource may be (Q7).</summary>
     private const int MaxRemoteBytes = 50 << 20;
 
     public static Command Create(EgapSession session)
     {
-        InputOptions inputs = new("HTML, Markdown, DOCX, DOC, RTF, text, image or PDF files, globs (*, ?, **), or folders with --recursive.");
+        InputOptions inputs = new("HTML, Markdown, DOCX, DOC, RTF, text, image, PDF, workbook or PowerPoint files, globs (*, ?, **), or folders with --recursive.");
         OutputOptions output = new(inPlace: false);
         SaveOptions save = new();
         SecretOptions password = new("password", "password that opens encrypted PDF, DOCX, DOC and ODT inputs");
@@ -54,14 +55,19 @@ internal static class ConvertCommand
         Option<string?> mode = new("--mode") { Description = "From PDF: flow (reflowing text, the default) or exact (every line where it stands).", HelpName = "flow|exact" };
         Option<string?> comments = new("--comments") { Description = "To PDF: the document's comments left out (none, the default), written as annotations a PDF viewer shows, or printed in a pane beside each page (margin).", HelpName = "none|annotations|margin" };
         Option<bool> embedSource = new("--embed-source") { Description = "To PDF: embed a DOCX of the document as the PDF's source (a hybrid PDF that converts back to the document); not with PDF/A-1 or 2." };
-        Option<double> dpi = new("--dpi") { Description = "A workbook to images: dots per inch; 150 by default.", HelpName = "dpi", DefaultValueFactory = _ => 150 };
+        Option<double> dpi = new("--dpi") { Description = "A workbook or deck to images: dots per inch; 150 by default.", HelpName = "dpi", DefaultValueFactory = _ => 150 };
         Option<string?> revisions = new("--revisions") { Description = "Documents with tracked changes: write them accepted (final), with the changes marked (markup) or rejected (original). PDF, HTML and Markdown show markup coloured; DOCX, RTF and ODT keep the tracked changes.", HelpName = "final|markup|original" };
+        Option<string?> slides = new("--slides") { Description = "A deck: the slides to convert, by number, such as 1-3,z or 2-z:even (z is the last slide); all by default.", HelpName = "range" };
+        Option<bool> hidden = new("--hidden") { Description = "A deck: convert hidden slides too, which PowerPoint leaves out." };
+        Option<string?> print = new("--print") { Description = "A deck to PDF or images: slides (the default), notes pages or handouts.", HelpName = "slides|notes|handouts" };
+        Option<int> handoutSlides = new("--handout-slides") { Description = "A deck's handouts: slides to a page, 1, 2, 3, 4, 6 (the default) or 9.", HelpName = "count", DefaultValueFactory = _ => 6 };
+        Option<bool> noNotes = new("--no-notes") { Description = "A deck to DOCX, HTML, Markdown, text and the like: leave the speaker notes out." };
         Option<bool> ignoreSource = new("--ignore-embedded-source") { Description = "From PDF: analyse the pages even when the PDF carries an embedded source document Egap can use." };
-        Command command = new("convert", "Convert between formats by the output's extension: HTML, Markdown, DOCX, DOC, RTF, text and images to PDF; PDF to DOCX, RTF, HTML, Markdown or text; and the flow formats to each other.");
+        Command command = new("convert", "Convert between formats by the output's extension: HTML, Markdown, DOCX, DOC, RTF, text and images to PDF; PDF to DOCX, RTF, HTML, Markdown or text; decks to PDF, images, SVG and the flow formats; and the flow formats to each other.");
         inputs.AddTo(command);
         output.AddTo(command);
         command.Options.Add(to);
-        foreach (Option option in (Option[])[dpi, pageSize, landscape, margins, header, footer, headerHtml, footerHtml, toc, pdfa, tagged, set, baseDir, allowPath, allowNetwork, mode, embedSource, ignoreSource, comments, revisions])
+        foreach (Option option in (Option[])[dpi, slides, hidden, print, handoutSlides, noNotes, pageSize, landscape, margins, header, footer, headerHtml, footerHtml, toc, pdfa, tagged, set, baseDir, allowPath, allowNetwork, mode, embedSource, ignoreSource, comments, revisions])
         {
             command.Options.Add(option);
         }
@@ -142,6 +148,12 @@ internal static class ConvertCommand
                 throw new UsageException("--header, --footer and --toc are not available with --allow-path or --allow-network yet.");
             }
 
+            PdfPageRange? slideRange = PageOption.Parse(result.GetValue(slides), slides.Name);
+            bool showHidden = result.GetValue(hidden);
+            PresentationPdfContent printed = PresentationConvert.Content(result.GetValue(print));
+            int perPage = PresentationConvert.PerPage(result.GetValue(handoutSlides));
+            bool withNotes = !result.GetValue(noNotes);
+            bool deckOptions = slideRange is not null || showHidden || result.GetValue(print) is not null || result.GetValue(noNotes);
             PdfToDocumentMode fromPdf = result.GetValue(mode) switch
             {
                 null or "flow" => PdfToDocumentMode.Flow,
@@ -159,6 +171,21 @@ internal static class ConvertCommand
                 string path = OutputOptions.PathFor(session, template, file, target);
                 bool isPdf = Document.Identify(file.Path) == DocumentFormatKind.Pdf;
                 bool isWorkbook = WorkbookFiles.IsWorkbook(file.Path);
+                if (PresentationFiles.IsDeck(file.Path))
+                {
+                    return FromDeck(file, path, target);
+                }
+
+                if (deckOptions)
+                {
+                    throw new UsageException($"{file.Display} is not a deck; --slides, --hidden, --print and --no-notes apply to decks.");
+                }
+
+                if (target == "svg")
+                {
+                    throw new UsageException($"{file.Display} is not a deck; convert writes SVG from decks.");
+                }
+
                 if (WorkbookConvert.Images.Contains(target))
                 {
                     if (!isWorkbook)
@@ -214,6 +241,48 @@ internal static class ConvertCommand
                 });
                 return [path];
             });
+
+            // A deck draws its slides, notes pages or handouts for PDF and images, and becomes a document for the rest.
+            List<string> FromDeck(InputFile file, string path, string target)
+            {
+                if (target is "xlsx" or "csv")
+                {
+                    throw new UsageException($"{file.Display} is a deck; convert puts a document's tables on sheets, so convert the deck to DOCX first.");
+                }
+
+                Presentation deck = PresentationFiles.Load(file, secret);
+                List<Slide> chosen = PresentationFiles.Choose(deck, slideRange, showHidden);
+                if (WorkbookConvert.Images.Contains(target) || target == "svg")
+                {
+                    return PresentationConvert.ToImages(session, file, deck, chosen, template, target, printed, perPage, result.GetValue(dpi), null);
+                }
+
+                if (target == "pdf")
+                {
+                    if (options.PageSize is not null || options.Margins is not null || options.Header is not null || options.Footer is not null || options.TableOfContents != TableOfContentsMode.None)
+                    {
+                        session.Warn($"{file.Display}: a deck prints at its slide size; --page-size, --margins, --header, --footer and --toc apply to documents.");
+                    }
+
+                    PresentationConvert.ToPdf(session, deck, path, printed, perPage, options.Tagged, options.Conformance);
+                    return [path];
+                }
+
+                Document document = deck.ToDocument(out IReadOnlyList<ConversionWarning> found, new PresentationDocumentOptions { IncludeNotes = withNotes });
+                foreach (ConversionWarning warning in found)
+                {
+                    session.Warn($"{file.Display}: {warning.Message}");
+                }
+
+                SaveOptions.WriteFile(session, path, target, temporary =>
+                {
+                    foreach (ConversionWarning warning in Write(document, temporary, path, target, settings, saveSecret, view))
+                    {
+                        session.Warn($"{file.Display}: {warning.Message}");
+                    }
+                });
+                return [path];
+            }
         });
         return command;
     }

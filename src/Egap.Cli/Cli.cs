@@ -144,11 +144,12 @@ internal static class Cli
         return root;
     }
 
-    /// <summary>Registers the HTML and Markdown add-ons, for the commands that read or write those formats (Q3).</summary>
+    /// <summary>Registers the HTML, Markdown, workbook and deck add-ons, for the commands that read or write those formats (Q3).</summary>
     internal static void RegisterFormats()
     {
         Documents.HtmlFormat.Register();
         Documents.MarkdownFormat.Register();
         Spreadsheets.SpreadsheetFormat.Register();
+        Presentations.PresentationDocument.Register();
     }
 }

@@ -8,7 +8,7 @@ share. Options every command takes: `--help`, `--verbose`, `--debug`, `--quiet`,
 
 `egap info <inputs>... [options]`
 
-Show what PDFs are: version, pages and sizes, encryption, signatures, PDF/A claim, forms and attachments; with --all, much more.
+Show what PDFs are: version, pages and sizes, encryption, signatures, PDF/A claim, forms and attachments; with --all, much more. Workbooks show their sheets, and decks their slides, size, layouts, masters, hidden slides and fonts.
 
 | Argument or option | What it does |
 | --- | --- |
@@ -26,17 +26,22 @@ Show what PDFs are: version, pages and sizes, encryption, signatures, PDF/A clai
 
 `egap convert <inputs>... [options]`
 
-Convert between formats by the output's extension: HTML, Markdown, DOCX, DOC, RTF, text and images to PDF; PDF to DOCX, RTF, HTML, Markdown or text; and the flow formats to each other.
+Convert between formats by the output's extension: HTML, Markdown, DOCX, DOC, RTF, text and images to PDF; PDF to DOCX, RTF, HTML, Markdown or text; decks to PDF, images, SVG and the flow formats; and the flow formats to each other.
 
 | Argument or option | What it does |
 | --- | --- |
-| `<inputs>` | HTML, Markdown, DOCX, DOC, RTF, text, image or PDF files, globs (\*, ?, \*\*), or folders with --recursive. |
+| `<inputs>` | HTML, Markdown, DOCX, DOC, RTF, text, image, PDF, workbook or PowerPoint files, globs (\*, ?, \*\*), or folders with --recursive. |
 | `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
 | `--output <path>`, `-o` | Where to write: a file, a folder, a template with {name}, {ext}, {dir}, {index} and {format}, or - for standard output. |
-| `--to <format>` | The output format when -o does not say: pdf, docx, odt, ott, fodt, fott, rtf, html, md, txt, xlsx, csv, png, jpg, webp, tif. |
-| `--dpi <dpi>` | A workbook to images: dots per inch; 150 by default. |
+| `--to <format>` | The output format when -o does not say: pdf, docx, odt, ott, fodt, fott, rtf, html, md, txt, xlsx, csv, png, jpg, webp, tif, svg. |
+| `--dpi <dpi>` | A workbook or deck to images: dots per inch; 150 by default. |
+| `--slides <range>` | A deck: the slides to convert, by number, such as 1-3,z or 2-z:even (z is the last slide); all by default. |
+| `--hidden` | A deck: convert hidden slides too, which PowerPoint leaves out. |
+| `--print <slides|notes|handouts>` | A deck to PDF or images: slides (the default), notes pages or handouts. |
+| `--handout-slides <count>` | A deck's handouts: slides to a page, 1, 2, 3, 4, 6 (the default) or 9. |
+| `--no-notes` | A deck to DOCX, HTML, Markdown, text and the like: leave the speaker notes out. |
 | `--page-size <size>` | To PDF: the page size, A3, A4, A5, Letter, Legal, Tabloid or WxH such as 210mmx297mm. |
 | `--landscape` | To PDF: turn the page size to landscape. |
 | `--margins <lengths>` | To PDF: page margins, one length for all sides, two (top and bottom, then the sides) or four (top, right, bottom, left), such as 2cm or 20mm,15mm. |
@@ -104,7 +109,7 @@ Read a range of cells from workbooks, as tab-separated text or JSON. Nothing is 
 
 `egap text <inputs>... [options]`
 
-Write the text of PDF pages: to standard output, or with -o to a file per input. Pages are separated by a form feed.
+Write the text of PDF pages or a deck's slides: to standard output, or with -o to a file per input. Pages and slides are separated by a form feed.
 
 | Argument or option | What it does |
 | --- | --- |
@@ -116,6 +121,8 @@ Write the text of PDF pages: to standard output, or with -o to a file per input.
 | `--pages <range>`, `-p` | The pages to read, such as 1-3,z or 2-z:even (z is the last page, r2 the second to last, x leaves pages out); all by default. |
 | `--order <position|content>` | position (reading order, the default) or content (the order the page draws text in). |
 | `--json` | Write lines and words with their boxes in points as JSON (schema 1, docs/schemas/egap-text-1.json). |
+| `--notes` | A deck: each slide's speaker notes after its text. |
+| `--hidden` | A deck: hidden slides too. |
 | `--password <text>` | The password that opens encrypted inputs. Prefer --password-env or --password-file: a value here lands in shell history. |
 | `--password-env <NAME>` | Read the password that opens encrypted inputs from this environment variable. |
 | `--password-file <path>` | Read the password that opens encrypted inputs from the first line of this file. |
@@ -124,7 +131,7 @@ Write the text of PDF pages: to standard output, or with -o to a file per input.
 
 `egap render <inputs>... [options]`
 
-Render PDF pages to images, one file per page, named by a template such as out/{name}-{page}.png.
+Render PDF pages or a deck's slides to images, one file per page, named by a template such as out/{name}-{page}.png.
 
 | Argument or option | What it does |
 | --- | --- |
@@ -133,12 +140,15 @@ Render PDF pages to images, one file per page, named by a template such as out/{
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
 | `--output <path>`, `-o` | Where to write: a file, a folder, a template with {name}, {ext}, {dir}, {index} and {format}, or - for standard output. |
-| `--pages <range>`, `-p` | The pages to render, such as 1-3,z or 2-z:even (z is the last page, r2 the second to last, x leaves pages out); all by default. |
+| `--pages <range>`, `-p` | The pages, or a deck's slides, to render, such as 1-3,z or 2-z:even (z is the last page, r2 the second to last, x leaves pages out); all by default. |
 | `--dpi <dpi>` | Dots per inch; 150 by default. |
 | `--fit <size>` | Scale each page to fit a box in pixels instead of --dpi: W, xH or WxH. |
 | `--format <format>`, `-f` | The image format when -o does not say: png, jpg, webp, tif. |
 | `--transparent` | Leave the page background transparent instead of white (PNG, WebP, TIFF). |
 | `--box <box>` | The page box to render: crop (the default), media, bleed, trim or art. |
+| `--hidden` | A deck: render hidden slides too. |
+| `--print <slides|notes|handouts>` | A deck: slides (the default), notes pages or handouts. |
+| `--handout-slides <count>` | A deck's handouts: slides to a page, 1, 2, 3, 4, 6 (the default) or 9. |
 | `--password <text>` | The password that opens encrypted inputs. Prefer --password-env or --password-file: a value here lands in shell history. |
 | `--password-env <NAME>` | Read the password that opens encrypted inputs from this environment variable. |
 | `--password-file <path>` | Read the password that opens encrypted inputs from the first line of this file. |
