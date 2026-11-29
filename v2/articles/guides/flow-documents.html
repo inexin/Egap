@@ -283,7 +283,7 @@ label.Save(&quot;label.docx&quot;);
 <h2 id="fields">Fields</h2>
 <p><code>Document.UpdateFields</code> recomputes every field Egap understands, and <code>Field.Update</code> one of them: DATE, TIME and the other
 dates, document properties (AUTHOR, TITLE, DOCPROPERTY and the rest), DOCVARIABLE, FILENAME, REF, NOTEREF, SEQ, STYLEREF, HYPERLINK,
-IF, formulas, TOC and, with a resolver you give, INCLUDETEXT. Fields are updated in the order Word updates them, nested fields before the field that holds them, so
+IF, formulas, TOC, INDEX and, with a resolver you give, INCLUDETEXT. Fields are updated in the order Word updates them, nested fields before the field that holds them, so
 an IF or a formula reads their new results. Page fields (PAGE, NUMPAGES, SECTIONPAGES, PAGEREF) are filled in by layout;
 locked fields and fields Egap does not know keep the result they have. A field's <code>\*</code> format (<code>Upper</code>, <code>ROMAN</code>, <code>CardText</code>
 and the rest) and <code>\#</code> numeric picture apply to its new result.</p>
@@ -367,6 +367,92 @@ Included text can include more, twenty levels deep as in Word, where a field kee
 includes itself, directly or through others, stops there with no error, as it does in Word. One update includes at most
 1,000 documents, after which INCLUDETEXT fields keep their results. The <code>\c</code>, <code>\t</code>, <code>\x</code> and <code>\n</code> switches (converter,
 XSL transform, XPath and namespaces) are kept in the code and ignored.</p>
+<h3 id="index">Index</h3>
+<p>An XE field (<code>FieldKind.IndexEntry</code>) marks an index entry and shows nothing: <code>XE &quot;Fruit:Apple&quot;</code>, where a colon starts a
+sub-entry (up to nine levels; <code>\:</code> is a colon in the text). <code>\b</code> and <code>\i</code> make its page number bold or italic, <code>\r Name</code>
+gives the pages of the bookmark <code>Name</code> as a range (<code>4–6</code>), <code>\t &quot;See Fruit&quot;</code> shows that text in place of a page number,
+<code>\f x</code> gives the entry a type and <code>\y</code> its yomi, the text it sorts by.</p>
+<p>An INDEX field (<code>FieldKind.Index</code>) lists the entries in the document's body when the fields are updated: one paragraph per
+entry, in the built-in styles Index 1 to Index 9 by level (<code>BuiltInStyle.Index1</code> and on), sorted as Word sorts them in
+the document's language (or the one <code>\z</code> gives by its LCID, such as <code>\z &quot;1044&quot;</code> for Norwegian), case left out. An entry
+marked more than once lists each page once, separated by <code>, </code>. <strong>Updating an INDEX field lays the document out</strong>, as Word
+does, to find the page each entry is on, and writes the numbers as plain text; it lays the document out again while the
+new index moves entries to other pages, at most three times. Updates of documents without an INDEX field lay nothing
+out. As in Word, the index ends with a paragraph mark, so the field's end is in a paragraph of its own after the last
+entry, with the look the field's paragraph had. Without entries the field shows Word's text, <code>No index entries found.</code></p>
+<table>
+<thead>
+<tr>
+<th>INDEX switch</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>\h &quot;A&quot;</code></td>
+<td>A heading in the Index Heading style over each letter's entries, the letter put in place of the <code>A</code>. As in Word, a letter whose accent the sort order ignores goes under the plain letter (É under E, and in English Å under A), a ligature sorted as two letters under the first (Æ under A in English), and an entry that starts with a digit or symbol under that character. <code>\h &quot; &quot;</code> leaves a blank line.</td>
+</tr>
+<tr>
+<td><code>\c &quot;2&quot;</code></td>
+<td>Two columns (up to four), when the index is all its section holds; an index sharing its section with other text leaves the section's columns as they are. Word instead puts the index between continuous section breaks of its own, so its field spans sections, and Egap does not load such a field from Word's file: its paragraphs load as text.</td>
+</tr>
+<tr>
+<td><code>\e &quot;, &quot;</code></td>
+<td>What goes between an entry and its first page number, and before a cross-reference when there is no <code>\k</code>; a tab character gives a tab.</td>
+</tr>
+<tr>
+<td><code>\l &quot;, &quot;</code></td>
+<td>What goes between page numbers.</td>
+</tr>
+<tr>
+<td><code>\g &quot;–&quot;</code></td>
+<td>What goes between the first and last page of a range.</td>
+</tr>
+<tr>
+<td><code>\k &quot;. &quot;</code></td>
+<td>What goes before a cross-reference (<code>\t</code>); several are separated by the <code>\l</code> separator.</td>
+</tr>
+<tr>
+<td><code>\r</code></td>
+<td>Run-in: the sub-entries, at every level, follow on their main entry's line, after a colon, separated by semicolons.</td>
+</tr>
+<tr>
+<td><code>\s Chapter</code>, <code>\d &quot;-&quot;</code></td>
+<td>Each page number has the number of the last <code>SEQ Chapter</code> field before it in front, with the <code>\d</code> separator: <code>2-14</code>, and a range's last page its own chapter's: <code>1-9–2-3</code>.</td>
+</tr>
+<tr>
+<td><code>\b Name</code></td>
+<td>Only the entries inside the bookmark <code>Name</code>.</td>
+</tr>
+<tr>
+<td><code>\f x</code></td>
+<td>Only the entries of type <code>x</code>; without <code>\f</code>, the entries with no type or type <code>I</code>.</td>
+</tr>
+<tr>
+<td><code>\p &quot;a--m&quot;</code></td>
+<td>Only the entries whose first character sorts from <code>a</code> to <code>m</code>, so in English Æ and Å are in and É, which sorts after e, is not.</td>
+</tr>
+<tr>
+<td><code>\y</code></td>
+<td>Sorts by each entry's yomi, where it has one.</td>
+</tr>
+<tr>
+<td><code>\z &quot;1033&quot;</code></td>
+<td>The language to sort in, by its LCID.</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="lang-csharp">using Egap.Documents;
+
+Document book = new();
+Body body = book.AddSection().Body;
+Paragraph apples = body.AddParagraph(&quot;Apples grow on trees.&quot;);
+apples.AddField(@&quot;XE &quot;&quot;Fruit:Apple&quot;&quot;&quot;);
+apples.AddField(@&quot;XE &quot;&quot;Apple&quot;&quot; \b&quot;);
+body.AddParagraph().AddField(@&quot;INDEX \h &quot;&quot;A&quot;&quot;&quot;);
+book.UpdateFields();
+// The index: the headings A and F, &quot;Apple, 1&quot; with the 1 in bold, then &quot;Fruit&quot; with &quot;Apple, 1&quot; under it.
+</code></pre>
 <h2 id="mail-merge">Mail merge</h2>
 <p><code>FillMergeFields</code> fills a template's MERGEFIELD fields from one record. Each field becomes plain text in its own
 formatting, written with its number (<code>\#</code>), date (<code>\@</code>) and text (<code>\*</code>) formats and the text it puts before and after a

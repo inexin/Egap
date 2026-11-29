@@ -8997,6 +8997,20 @@
     },
     {
       "type": "ManagedReference",
+      "source_relative_path": "api/Egap.Presentations.InkShape.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Egap.Presentations.InkShape.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "Egap.Presentations.InkShape",
+      "Summary": "<p sourcefile=\"api/Egap.Presentations.InkShape.yml\" sourcestartlinenumber=\"1\">Ink drawn on a slide (<code>p:contentPart</code>, ECMA-376 Part 1, 19.3.1.14): pen and highlighter strokes kept in an InkML part\n(W3C Ink Markup Language), placed by PowerPoint 2010's <code>p14:xfrm</code>. Its <xref href=\"Egap.Presentations.SlideShape.Transform\" data-throw-if-not-resolved=\"false\"></xref> is where the\nstrokes are drawn; a renderer draws them as lines.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
       "source_relative_path": "api/Egap.Presentations.NotesMaster.yml",
       "output": {
         ".html": {

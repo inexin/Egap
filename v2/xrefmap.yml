@@ -1364,6 +1364,66 @@ references:
   commentId: F:Egap.Documents.BuiltInStyle.Hyperlink
   fullName: Egap.Documents.BuiltInStyle.Hyperlink
   nameWithType: BuiltInStyle.Hyperlink
+- uid: Egap.Documents.BuiltInStyle.Index1
+  name: Index1
+  href: api/Egap.Documents.BuiltInStyle.html#Egap_Documents_BuiltInStyle_Index1
+  commentId: F:Egap.Documents.BuiltInStyle.Index1
+  fullName: Egap.Documents.BuiltInStyle.Index1
+  nameWithType: BuiltInStyle.Index1
+- uid: Egap.Documents.BuiltInStyle.Index2
+  name: Index2
+  href: api/Egap.Documents.BuiltInStyle.html#Egap_Documents_BuiltInStyle_Index2
+  commentId: F:Egap.Documents.BuiltInStyle.Index2
+  fullName: Egap.Documents.BuiltInStyle.Index2
+  nameWithType: BuiltInStyle.Index2
+- uid: Egap.Documents.BuiltInStyle.Index3
+  name: Index3
+  href: api/Egap.Documents.BuiltInStyle.html#Egap_Documents_BuiltInStyle_Index3
+  commentId: F:Egap.Documents.BuiltInStyle.Index3
+  fullName: Egap.Documents.BuiltInStyle.Index3
+  nameWithType: BuiltInStyle.Index3
+- uid: Egap.Documents.BuiltInStyle.Index4
+  name: Index4
+  href: api/Egap.Documents.BuiltInStyle.html#Egap_Documents_BuiltInStyle_Index4
+  commentId: F:Egap.Documents.BuiltInStyle.Index4
+  fullName: Egap.Documents.BuiltInStyle.Index4
+  nameWithType: BuiltInStyle.Index4
+- uid: Egap.Documents.BuiltInStyle.Index5
+  name: Index5
+  href: api/Egap.Documents.BuiltInStyle.html#Egap_Documents_BuiltInStyle_Index5
+  commentId: F:Egap.Documents.BuiltInStyle.Index5
+  fullName: Egap.Documents.BuiltInStyle.Index5
+  nameWithType: BuiltInStyle.Index5
+- uid: Egap.Documents.BuiltInStyle.Index6
+  name: Index6
+  href: api/Egap.Documents.BuiltInStyle.html#Egap_Documents_BuiltInStyle_Index6
+  commentId: F:Egap.Documents.BuiltInStyle.Index6
+  fullName: Egap.Documents.BuiltInStyle.Index6
+  nameWithType: BuiltInStyle.Index6
+- uid: Egap.Documents.BuiltInStyle.Index7
+  name: Index7
+  href: api/Egap.Documents.BuiltInStyle.html#Egap_Documents_BuiltInStyle_Index7
+  commentId: F:Egap.Documents.BuiltInStyle.Index7
+  fullName: Egap.Documents.BuiltInStyle.Index7
+  nameWithType: BuiltInStyle.Index7
+- uid: Egap.Documents.BuiltInStyle.Index8
+  name: Index8
+  href: api/Egap.Documents.BuiltInStyle.html#Egap_Documents_BuiltInStyle_Index8
+  commentId: F:Egap.Documents.BuiltInStyle.Index8
+  fullName: Egap.Documents.BuiltInStyle.Index8
+  nameWithType: BuiltInStyle.Index8
+- uid: Egap.Documents.BuiltInStyle.Index9
+  name: Index9
+  href: api/Egap.Documents.BuiltInStyle.html#Egap_Documents_BuiltInStyle_Index9
+  commentId: F:Egap.Documents.BuiltInStyle.Index9
+  fullName: Egap.Documents.BuiltInStyle.Index9
+  nameWithType: BuiltInStyle.Index9
+- uid: Egap.Documents.BuiltInStyle.IndexHeading
+  name: IndexHeading
+  href: api/Egap.Documents.BuiltInStyle.html#Egap_Documents_BuiltInStyle_IndexHeading
+  commentId: F:Egap.Documents.BuiltInStyle.IndexHeading
+  fullName: Egap.Documents.BuiltInStyle.IndexHeading
+  nameWithType: BuiltInStyle.IndexHeading
 - uid: Egap.Documents.BuiltInStyle.ListParagraph
   name: ListParagraph
   href: api/Egap.Documents.BuiltInStyle.html#Egap_Documents_BuiltInStyle_ListParagraph
@@ -12363,6 +12423,18 @@ references:
   commentId: F:Egap.Documents.FieldKind.Include
   fullName: Egap.Documents.FieldKind.Include
   nameWithType: FieldKind.Include
+- uid: Egap.Documents.FieldKind.Index
+  name: Index
+  href: api/Egap.Documents.FieldKind.html#Egap_Documents_FieldKind_Index
+  commentId: F:Egap.Documents.FieldKind.Index
+  fullName: Egap.Documents.FieldKind.Index
+  nameWithType: FieldKind.Index
+- uid: Egap.Documents.FieldKind.IndexEntry
+  name: IndexEntry
+  href: api/Egap.Documents.FieldKind.html#Egap_Documents_FieldKind_IndexEntry
+  commentId: F:Egap.Documents.FieldKind.IndexEntry
+  fullName: Egap.Documents.FieldKind.IndexEntry
+  nameWithType: FieldKind.IndexEntry
 - uid: Egap.Documents.FieldKind.Keywords
   name: Keywords
   href: api/Egap.Documents.FieldKind.html#Egap_Documents_FieldKind_Keywords
@@ -59191,6 +59263,12 @@ references:
   isSpec: "True"
   fullName: Egap.Presentations.GroupShape.Shapes
   nameWithType: GroupShape.Shapes
+- uid: Egap.Presentations.InkShape
+  name: InkShape
+  href: api/Egap.Presentations.InkShape.html
+  commentId: T:Egap.Presentations.InkShape
+  fullName: Egap.Presentations.InkShape
+  nameWithType: InkShape
 - uid: Egap.Presentations.NotesMaster
   name: NotesMaster
   href: api/Egap.Presentations.NotesMaster.html
