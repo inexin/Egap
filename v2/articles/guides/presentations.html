@@ -212,6 +212,41 @@ shapes.Shapes.AddPicture(File.ReadAllBytes(&quot;logo.png&quot;), ShapeTransform
 
 deck.Save(&quot;review.pptx&quot;);
 </code></pre>
+<h2 id="copying-slides-and-changing-the-slide-size">Copying slides and changing the slide size</h2>
+<p><code>Slides.Duplicate</code> adds a copy of a slide just after it, as PowerPoint's Duplicate Slide does, or at the index given. The
+copy has its own notes page, comments, charts, diagrams and embedded objects, so changing one leaves the other alone; its
+pictures and media are shared, and it follows the same layout.</p>
+<p><code>Slides.Import</code> copies a slide from another presentation, at the end or at an index, and <code>ImportRange</code> copies several at
+once, keeping links between them. Everything the slide uses comes with it: pictures and media (reusing one already in the
+deck when the bytes are the same), charts with their workbooks, diagrams, embedded objects, its notes page and its
+comments with their authors. <code>SlideImportOptions.Formatting</code> says whose look it takes:</p>
+<ul>
+<li><code>UseDestination</code> (the default, as PowerPoint's Reuse Slides): the slide follows this deck's layout of the same type
+and name, then of the same name, then of the same type, then Title and Content.</li>
+<li><code>KeepSource</code>: the slide's layout and master come with it, the master with its theme and only the layouts used. A master
+or layout the deck already has (the same XML, theme and pictures, from an earlier import say) is used instead of a
+second copy.</li>
+</ul>
+<p><code>IncludeNotes</code> and <code>IncludeComments</code> leave the notes page or the comments behind. Links to slides not imported with the
+slide are taken out, keeping their text.</p>
+<p><code>SetSlideSize</code> changes the slide size and scales what is on the slides with it. <code>SlideScaling.Fit</code> is PowerPoint's Ensure
+Fit: each slide's content is scaled by the smaller of the width and height ratios, text sizes, indents and spacing with
+it, and centred, so all of it stays on the slide; layouts and masters are stretched to the new size. Making only one side
+longer centres the content without scaling it. <code>Fill</code> (PowerPoint's Maximize) scales by the larger ratio, <code>Stretch</code>
+stretches everything each way, and <code>None</code> changes the size alone, as setting <code>SlideSize</code> does.</p>
+<pre><code class="lang-csharp">using Egap.Presentations;
+
+Presentation deck = Presentation.Load(&quot;review.pptx&quot;);
+Presentation appendix = Presentation.Load(&quot;appendix.pptx&quot;);
+
+Slide copy = deck.Slides.Duplicate(deck.Slides[0]);
+copy.Hidden = true;
+
+deck.Slides.ImportRange(appendix.Slides, new SlideImportOptions { Formatting = SlideFormatting.KeepSource, IncludeComments = false });
+
+deck.SetSlideSize(new SlideSize(9_144_000, 6_858_000), SlideScaling.Fit);   // 4:3
+deck.Save(&quot;review-4x3.pptx&quot;);
+</code></pre>
 <h2 id="placeholders-and-inheritance">Placeholders and inheritance</h2>
 <p>A placeholder on a slide takes what it does not set itself from the matching placeholder on its layout, and that one from
 the master's. <code>InheritedPlaceholder</code> gives the placeholder one step up: for a slide's placeholder the layout's with the same
@@ -469,6 +504,18 @@ foreach (Slide slide in deck.Slides)
 
 deck.Save(&quot;handout.pptx&quot;);     // a .pptx has no macros
 </code></pre>
+<h3 id="merge-decks-into-one">Merge decks into one</h3>
+<pre><code class="lang-csharp">using Egap.Presentations;
+
+Presentation merged = Presentation.Load(&quot;part1.pptx&quot;);
+foreach (string file in new[] { &quot;part2.pptx&quot;, &quot;part3.pptx&quot; })
+{
+    Presentation part = Presentation.Load(file);
+    merged.Slides.ImportRange(part.Slides, new SlideImportOptions { Formatting = SlideFormatting.KeepSource });
+}
+
+merged.Save(&quot;all-parts.pptx&quot;);
+</code></pre>
 <h3 id="encrypt-a-deck">Encrypt a deck</h3>
 <pre><code class="lang-csharp">using Egap.Presentations;
 
@@ -483,6 +530,8 @@ Charts and SmartArt are kept as they are.</li>
 <li>New placeholders on a slide copy the layout's type and index only; the inherited text and list styles are not worked
 out, only the position (<code>EffectiveTransform</code>).</li>
 <li>Removing a slide leaves links to it from other slides as they are.</li>
+<li>Importing a slide leaves out the fonts embedded in its deck and its custom shows; a slide from a deck of another size
+keeps its positions (use <code>SetSlideSize</code> first to match).</li>
 <li>PowerPoint 97-2003 files (PPT) and files protected with rights management (IRM) are not read.</li>
 <li>Drawing slides leaves out embedded objects (OLE); text is drawn with the stored autofit scale, not refitted, and is not
 hyphenated.</li>

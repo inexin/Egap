@@ -9287,7 +9287,7 @@
       "Uid": null,
       "IsMRef": true,
       "Title": "Egap.Presentations.SlideCollection",
-      "Summary": "<p sourcefile=\"api/Egap.Presentations.SlideCollection.yml\" sourcestartlinenumber=\"1\">The slides of a presentation, in the order they are shown. A slide the presentation lists whose part is missing from\nthe file is left out; its entry is written back as it was.</p>\n"
+      "Summary": "<p sourcefile=\"api/Egap.Presentations.SlideCollection.yml\" sourcestartlinenumber=\"1\">Duplicating slides and importing them.</p>\n"
     },
     {
       "type": "ManagedReference",
@@ -9316,6 +9316,34 @@
       "IsMRef": true,
       "Title": "Egap.Presentations.SlideCommentCollection",
       "Summary": "<p sourcefile=\"api/Egap.Presentations.SlideCommentCollection.yml\" sourcestartlinenumber=\"1\">The comment threads on a slide, of both kinds, oldest first; each with its replies. The list is read when\n<xref href=\"Egap.Presentations.Slide.Comments\" data-throw-if-not-resolved=\"false\"></xref> is; read it again after a change made another way.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/Egap.Presentations.SlideFormatting.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Egap.Presentations.SlideFormatting.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "Egap.Presentations.SlideFormatting",
+      "Summary": "<p sourcefile=\"api/Egap.Presentations.SlideFormatting.yml\" sourcestartlinenumber=\"1\">How <xref href=\"Egap.Presentations.SlideCollection.Import(Egap.Presentations.Slide%2cEgap.Presentations.SlideImportOptions)\" data-throw-if-not-resolved=\"false\"></xref> dresses a slide from another presentation.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/Egap.Presentations.SlideImportOptions.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Egap.Presentations.SlideImportOptions.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "Egap.Presentations.SlideImportOptions",
+      "Summary": "<p sourcefile=\"api/Egap.Presentations.SlideImportOptions.yml\" sourcestartlinenumber=\"1\">How slides from another presentation are imported.</p>\n"
     },
     {
       "type": "ManagedReference",
@@ -9372,6 +9400,20 @@
       "IsMRef": true,
       "Title": "Egap.Presentations.SlideRenderOptions",
       "Summary": "<p sourcefile=\"api/Egap.Presentations.SlideRenderOptions.yml\" sourcestartlinenumber=\"1\">How a slide, layout or master is drawn: the size of the picture, the fonts and the date fields show.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/Egap.Presentations.SlideScaling.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Egap.Presentations.SlideScaling.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "Egap.Presentations.SlideScaling",
+      "Summary": "<p sourcefile=\"api/Egap.Presentations.SlideScaling.yml\" sourcestartlinenumber=\"1\">What happens to the shapes when <xref href=\"Egap.Presentations.Presentation.SetSlideSize(Egap.Presentations.SlideSize%2cEgap.Presentations.SlideScaling)\" data-throw-if-not-resolved=\"false\"></xref> changes the slide size.</p>\n"
     },
     {
       "type": "ManagedReference",

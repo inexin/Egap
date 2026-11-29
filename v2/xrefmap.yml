@@ -59832,6 +59832,19 @@ references:
   isSpec: "True"
   fullName: Egap.Presentations.Presentation.SetModifyPassword
   nameWithType: Presentation.SetModifyPassword
+- uid: Egap.Presentations.Presentation.SetSlideSize(Egap.Presentations.SlideSize,Egap.Presentations.SlideScaling)
+  name: SetSlideSize(SlideSize, SlideScaling)
+  href: api/Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_SetSlideSize_Egap_Presentations_SlideSize_Egap_Presentations_SlideScaling_
+  commentId: M:Egap.Presentations.Presentation.SetSlideSize(Egap.Presentations.SlideSize,Egap.Presentations.SlideScaling)
+  fullName: Egap.Presentations.Presentation.SetSlideSize(Egap.Presentations.SlideSize, Egap.Presentations.SlideScaling)
+  nameWithType: Presentation.SetSlideSize(SlideSize, SlideScaling)
+- uid: Egap.Presentations.Presentation.SetSlideSize*
+  name: SetSlideSize
+  href: api/Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_SetSlideSize_
+  commentId: Overload:Egap.Presentations.Presentation.SetSlideSize
+  isSpec: "True"
+  fullName: Egap.Presentations.Presentation.SetSlideSize
+  nameWithType: Presentation.SetSlideSize
 - uid: Egap.Presentations.Presentation.SlideMasters
   name: SlideMasters
   href: api/Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_SlideMasters
@@ -61213,6 +61226,28 @@ references:
   isSpec: "True"
   fullName: Egap.Presentations.SlideCollection.Count
   nameWithType: SlideCollection.Count
+- uid: Egap.Presentations.SlideCollection.Duplicate(Egap.Presentations.Slide)
+  name: Duplicate(Slide)
+  href: api/Egap.Presentations.SlideCollection.html#Egap_Presentations_SlideCollection_Duplicate_Egap_Presentations_Slide_
+  commentId: M:Egap.Presentations.SlideCollection.Duplicate(Egap.Presentations.Slide)
+  fullName: Egap.Presentations.SlideCollection.Duplicate(Egap.Presentations.Slide)
+  nameWithType: SlideCollection.Duplicate(Slide)
+- uid: Egap.Presentations.SlideCollection.Duplicate(Egap.Presentations.Slide,System.Int32)
+  name: Duplicate(Slide, int)
+  href: api/Egap.Presentations.SlideCollection.html#Egap_Presentations_SlideCollection_Duplicate_Egap_Presentations_Slide_System_Int32_
+  commentId: M:Egap.Presentations.SlideCollection.Duplicate(Egap.Presentations.Slide,System.Int32)
+  name.vb: Duplicate(Slide, Integer)
+  fullName: Egap.Presentations.SlideCollection.Duplicate(Egap.Presentations.Slide, int)
+  fullName.vb: Egap.Presentations.SlideCollection.Duplicate(Egap.Presentations.Slide, Integer)
+  nameWithType: SlideCollection.Duplicate(Slide, int)
+  nameWithType.vb: SlideCollection.Duplicate(Slide, Integer)
+- uid: Egap.Presentations.SlideCollection.Duplicate*
+  name: Duplicate
+  href: api/Egap.Presentations.SlideCollection.html#Egap_Presentations_SlideCollection_Duplicate_
+  commentId: Overload:Egap.Presentations.SlideCollection.Duplicate
+  isSpec: "True"
+  fullName: Egap.Presentations.SlideCollection.Duplicate
+  nameWithType: SlideCollection.Duplicate
 - uid: Egap.Presentations.SlideCollection.FindById(System.UInt32)
   name: FindById(uint)
   href: api/Egap.Presentations.SlideCollection.html#Egap_Presentations_SlideCollection_FindById_System_UInt32_
@@ -61242,6 +61277,47 @@ references:
   isSpec: "True"
   fullName: Egap.Presentations.SlideCollection.GetEnumerator
   nameWithType: SlideCollection.GetEnumerator
+- uid: Egap.Presentations.SlideCollection.Import(Egap.Presentations.Slide,Egap.Presentations.SlideImportOptions)
+  name: Import(Slide, SlideImportOptions?)
+  href: api/Egap.Presentations.SlideCollection.html#Egap_Presentations_SlideCollection_Import_Egap_Presentations_Slide_Egap_Presentations_SlideImportOptions_
+  commentId: M:Egap.Presentations.SlideCollection.Import(Egap.Presentations.Slide,Egap.Presentations.SlideImportOptions)
+  name.vb: Import(Slide, SlideImportOptions)
+  fullName: Egap.Presentations.SlideCollection.Import(Egap.Presentations.Slide, Egap.Presentations.SlideImportOptions?)
+  fullName.vb: Egap.Presentations.SlideCollection.Import(Egap.Presentations.Slide, Egap.Presentations.SlideImportOptions)
+  nameWithType: SlideCollection.Import(Slide, SlideImportOptions?)
+  nameWithType.vb: SlideCollection.Import(Slide, SlideImportOptions)
+- uid: Egap.Presentations.SlideCollection.Import(Egap.Presentations.Slide,System.Int32,Egap.Presentations.SlideImportOptions)
+  name: Import(Slide, int, SlideImportOptions?)
+  href: api/Egap.Presentations.SlideCollection.html#Egap_Presentations_SlideCollection_Import_Egap_Presentations_Slide_System_Int32_Egap_Presentations_SlideImportOptions_
+  commentId: M:Egap.Presentations.SlideCollection.Import(Egap.Presentations.Slide,System.Int32,Egap.Presentations.SlideImportOptions)
+  name.vb: Import(Slide, Integer, SlideImportOptions)
+  fullName: Egap.Presentations.SlideCollection.Import(Egap.Presentations.Slide, int, Egap.Presentations.SlideImportOptions?)
+  fullName.vb: Egap.Presentations.SlideCollection.Import(Egap.Presentations.Slide, Integer, Egap.Presentations.SlideImportOptions)
+  nameWithType: SlideCollection.Import(Slide, int, SlideImportOptions?)
+  nameWithType.vb: SlideCollection.Import(Slide, Integer, SlideImportOptions)
+- uid: Egap.Presentations.SlideCollection.Import*
+  name: Import
+  href: api/Egap.Presentations.SlideCollection.html#Egap_Presentations_SlideCollection_Import_
+  commentId: Overload:Egap.Presentations.SlideCollection.Import
+  isSpec: "True"
+  fullName: Egap.Presentations.SlideCollection.Import
+  nameWithType: SlideCollection.Import
+- uid: Egap.Presentations.SlideCollection.ImportRange(System.Collections.Generic.IEnumerable{Egap.Presentations.Slide},Egap.Presentations.SlideImportOptions)
+  name: ImportRange(IEnumerable<Slide>, SlideImportOptions?)
+  href: api/Egap.Presentations.SlideCollection.html#Egap_Presentations_SlideCollection_ImportRange_System_Collections_Generic_IEnumerable_Egap_Presentations_Slide__Egap_Presentations_SlideImportOptions_
+  commentId: M:Egap.Presentations.SlideCollection.ImportRange(System.Collections.Generic.IEnumerable{Egap.Presentations.Slide},Egap.Presentations.SlideImportOptions)
+  name.vb: ImportRange(IEnumerable(Of Slide), SlideImportOptions)
+  fullName: Egap.Presentations.SlideCollection.ImportRange(System.Collections.Generic.IEnumerable<Egap.Presentations.Slide>, Egap.Presentations.SlideImportOptions?)
+  fullName.vb: Egap.Presentations.SlideCollection.ImportRange(System.Collections.Generic.IEnumerable(Of Egap.Presentations.Slide), Egap.Presentations.SlideImportOptions)
+  nameWithType: SlideCollection.ImportRange(IEnumerable<Slide>, SlideImportOptions?)
+  nameWithType.vb: SlideCollection.ImportRange(IEnumerable(Of Slide), SlideImportOptions)
+- uid: Egap.Presentations.SlideCollection.ImportRange*
+  name: ImportRange
+  href: api/Egap.Presentations.SlideCollection.html#Egap_Presentations_SlideCollection_ImportRange_
+  commentId: Overload:Egap.Presentations.SlideCollection.ImportRange
+  isSpec: "True"
+  fullName: Egap.Presentations.SlideCollection.ImportRange
+  nameWithType: SlideCollection.ImportRange
 - uid: Egap.Presentations.SlideCollection.IndexOf(Egap.Presentations.Slide)
   name: IndexOf(Slide)
   href: api/Egap.Presentations.SlideCollection.html#Egap_Presentations_SlideCollection_IndexOf_Egap_Presentations_Slide_
@@ -61541,6 +61617,69 @@ references:
   isSpec: "True"
   fullName: Egap.Presentations.SlideCommentCollection.Remove
   nameWithType: SlideCommentCollection.Remove
+- uid: Egap.Presentations.SlideFormatting
+  name: SlideFormatting
+  href: api/Egap.Presentations.SlideFormatting.html
+  commentId: T:Egap.Presentations.SlideFormatting
+  fullName: Egap.Presentations.SlideFormatting
+  nameWithType: SlideFormatting
+- uid: Egap.Presentations.SlideFormatting.KeepSource
+  name: KeepSource
+  href: api/Egap.Presentations.SlideFormatting.html#Egap_Presentations_SlideFormatting_KeepSource
+  commentId: F:Egap.Presentations.SlideFormatting.KeepSource
+  fullName: Egap.Presentations.SlideFormatting.KeepSource
+  nameWithType: SlideFormatting.KeepSource
+- uid: Egap.Presentations.SlideFormatting.UseDestination
+  name: UseDestination
+  href: api/Egap.Presentations.SlideFormatting.html#Egap_Presentations_SlideFormatting_UseDestination
+  commentId: F:Egap.Presentations.SlideFormatting.UseDestination
+  fullName: Egap.Presentations.SlideFormatting.UseDestination
+  nameWithType: SlideFormatting.UseDestination
+- uid: Egap.Presentations.SlideImportOptions
+  name: SlideImportOptions
+  href: api/Egap.Presentations.SlideImportOptions.html
+  commentId: T:Egap.Presentations.SlideImportOptions
+  fullName: Egap.Presentations.SlideImportOptions
+  nameWithType: SlideImportOptions
+- uid: Egap.Presentations.SlideImportOptions.Formatting
+  name: Formatting
+  href: api/Egap.Presentations.SlideImportOptions.html#Egap_Presentations_SlideImportOptions_Formatting
+  commentId: P:Egap.Presentations.SlideImportOptions.Formatting
+  fullName: Egap.Presentations.SlideImportOptions.Formatting
+  nameWithType: SlideImportOptions.Formatting
+- uid: Egap.Presentations.SlideImportOptions.Formatting*
+  name: Formatting
+  href: api/Egap.Presentations.SlideImportOptions.html#Egap_Presentations_SlideImportOptions_Formatting_
+  commentId: Overload:Egap.Presentations.SlideImportOptions.Formatting
+  isSpec: "True"
+  fullName: Egap.Presentations.SlideImportOptions.Formatting
+  nameWithType: SlideImportOptions.Formatting
+- uid: Egap.Presentations.SlideImportOptions.IncludeComments
+  name: IncludeComments
+  href: api/Egap.Presentations.SlideImportOptions.html#Egap_Presentations_SlideImportOptions_IncludeComments
+  commentId: P:Egap.Presentations.SlideImportOptions.IncludeComments
+  fullName: Egap.Presentations.SlideImportOptions.IncludeComments
+  nameWithType: SlideImportOptions.IncludeComments
+- uid: Egap.Presentations.SlideImportOptions.IncludeComments*
+  name: IncludeComments
+  href: api/Egap.Presentations.SlideImportOptions.html#Egap_Presentations_SlideImportOptions_IncludeComments_
+  commentId: Overload:Egap.Presentations.SlideImportOptions.IncludeComments
+  isSpec: "True"
+  fullName: Egap.Presentations.SlideImportOptions.IncludeComments
+  nameWithType: SlideImportOptions.IncludeComments
+- uid: Egap.Presentations.SlideImportOptions.IncludeNotes
+  name: IncludeNotes
+  href: api/Egap.Presentations.SlideImportOptions.html#Egap_Presentations_SlideImportOptions_IncludeNotes
+  commentId: P:Egap.Presentations.SlideImportOptions.IncludeNotes
+  fullName: Egap.Presentations.SlideImportOptions.IncludeNotes
+  nameWithType: SlideImportOptions.IncludeNotes
+- uid: Egap.Presentations.SlideImportOptions.IncludeNotes*
+  name: IncludeNotes
+  href: api/Egap.Presentations.SlideImportOptions.html#Egap_Presentations_SlideImportOptions_IncludeNotes_
+  commentId: Overload:Egap.Presentations.SlideImportOptions.IncludeNotes
+  isSpec: "True"
+  fullName: Egap.Presentations.SlideImportOptions.IncludeNotes
+  nameWithType: SlideImportOptions.IncludeNotes
 - uid: Egap.Presentations.SlideLayout
   name: SlideLayout
   href: api/Egap.Presentations.SlideLayout.html
@@ -61937,6 +62076,36 @@ references:
   isSpec: "True"
   fullName: Egap.Presentations.SlideRenderOptions.Width
   nameWithType: SlideRenderOptions.Width
+- uid: Egap.Presentations.SlideScaling
+  name: SlideScaling
+  href: api/Egap.Presentations.SlideScaling.html
+  commentId: T:Egap.Presentations.SlideScaling
+  fullName: Egap.Presentations.SlideScaling
+  nameWithType: SlideScaling
+- uid: Egap.Presentations.SlideScaling.Fill
+  name: Fill
+  href: api/Egap.Presentations.SlideScaling.html#Egap_Presentations_SlideScaling_Fill
+  commentId: F:Egap.Presentations.SlideScaling.Fill
+  fullName: Egap.Presentations.SlideScaling.Fill
+  nameWithType: SlideScaling.Fill
+- uid: Egap.Presentations.SlideScaling.Fit
+  name: Fit
+  href: api/Egap.Presentations.SlideScaling.html#Egap_Presentations_SlideScaling_Fit
+  commentId: F:Egap.Presentations.SlideScaling.Fit
+  fullName: Egap.Presentations.SlideScaling.Fit
+  nameWithType: SlideScaling.Fit
+- uid: Egap.Presentations.SlideScaling.None
+  name: None
+  href: api/Egap.Presentations.SlideScaling.html#Egap_Presentations_SlideScaling_None
+  commentId: F:Egap.Presentations.SlideScaling.None
+  fullName: Egap.Presentations.SlideScaling.None
+  nameWithType: SlideScaling.None
+- uid: Egap.Presentations.SlideScaling.Stretch
+  name: Stretch
+  href: api/Egap.Presentations.SlideScaling.html#Egap_Presentations_SlideScaling_Stretch
+  commentId: F:Egap.Presentations.SlideScaling.Stretch
+  fullName: Egap.Presentations.SlideScaling.Stretch
+  nameWithType: SlideScaling.Stretch
 - uid: Egap.Presentations.SlideSection
   name: SlideSection
   href: api/Egap.Presentations.SlideSection.html

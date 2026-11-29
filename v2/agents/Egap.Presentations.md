@@ -47,6 +47,8 @@ Egap has its own names. Use them, not names from other PDF, Word or Excel librar
 - `slide.Transition` (`SlideTransition(type) { AdvanceAfterMilliseconds = ... }`, null removes),
   `slide.Timing.Effects`, `slide.RemoveAnimations()`, `RemoveAnimations(shape)`.
 - `presentation.Slides.Add(layout)`, `Insert`, `Remove`, `RemoveAt`, `Move`; `master.GetLayout(SlideLayoutType.Title)`.
+- `presentation.Slides.Duplicate(slide)`; `Slides.Import(otherSlide, SlideImportOptions)` and `ImportRange` (`Formatting`
+  `UseDestination` or `KeepSource`, `IncludeNotes`, `IncludeComments`); `presentation.SetSlideSize(size, SlideScaling.Fit)`.
 - `slide.Shapes.AddShape(preset, transform, text)`, `AddTextBox`, `AddPicture(bytes)`, `AddGroup`, `AddConnector`,
   `AddTable(rows, columns, transform)`, `Remove`.
 - `shape.InheritedPlaceholder`, `shape.EffectiveTransform`; `frame.Table` (`Cell(r, c).Text`, `AddRow`, `Merge`);
@@ -149,6 +151,23 @@ shapes.Shapes.AddTextBox(ShapeTransform.FromPoints(60, 300, 400, 40), "Two steps
 shapes.Shapes.AddPicture(File.ReadAllBytes("logo.png"), ShapeTransform.FromPoints(760, 30, 160, 80));
 
 deck.Save("review.pptx");
+```
+
+Duplicate, import and resize slides:
+
+```csharp
+using Egap.Presentations;
+
+Presentation deck = Presentation.Load("review.pptx");
+Presentation appendix = Presentation.Load("appendix.pptx");
+
+Slide copy = deck.Slides.Duplicate(deck.Slides[0]);
+copy.Hidden = true;
+
+deck.Slides.ImportRange(appendix.Slides, new SlideImportOptions { Formatting = SlideFormatting.KeepSource, IncludeComments = false });
+
+deck.SetSlideSize(new SlideSize(9_144_000, 6_858_000), SlideScaling.Fit);   // 4:3
+deck.Save("review-4x3.pptx");
 ```
 
 Tables:
@@ -263,6 +282,10 @@ deck.SaveAsPdf("quarterly-handout.pdf", new PresentationPdfOptions
 - Building a new `SlideTransition` to change one setting of a loaded one; that drops its sound and effect settings. Use
   `slide.Transition with { ... }`.
 - Expecting a save to keep the encryption. Without `PresentationSaveOptions.Password` the file is written unencrypted.
+- Setting `SlideSize` to change the slide shape and expecting the content to follow; it does not. Use
+  `SetSlideSize(size, SlideScaling.Fit)`.
+- Copying slide XML between decks by hand. `Slides.Import` copies the parts the slide uses and renames relationships
+  safely; a slide part alone opens in PowerPoint only after a repair.
 - Expecting hidden slides in a PDF or handout. They are left out, as PowerPoint does; set `IncludeHiddenSlides`.
 - Drawing onto a pixel canvas without scaling it. `Draw` works one canvas unit to the point; scale the canvas by
   dpi / 72 first, or call `Render`, which does.

@@ -1089,6 +1089,48 @@ later write it.</p>
 
 
 
+  <a id="Egap_Presentations_Presentation_SetSlideSize_" data-uid="Egap.Presentations.Presentation.SetSlideSize*"></a>
+
+  <h3 id="Egap_Presentations_Presentation_SetSlideSize_Egap_Presentations_SlideSize_Egap_Presentations_SlideScaling_" data-uid="Egap.Presentations.Presentation.SetSlideSize(Egap.Presentations.SlideSize,Egap.Presentations.SlideScaling)">
+  SetSlideSize(SlideSize, SlideScaling)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Resizing.cs/#L44"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Sets the size of every slide (<a class="xref" href="Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_SlideSize">SlideSize</a>) and moves and scales the shapes of every slide, layout and
+master as <code class="paramref">scaling</code> says: their positions and sizes, the sizes of their text, its indents and
+spacing, and table rows and columns. Shapes inside groups follow their group.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public void SetSlideSize(SlideSize size, SlideScaling scaling)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>size</code> <a class="xref" href="Egap.Presentations.SlideSize.html">SlideSize</a></dt>
+    <dd></dd>
+    <dt><code>scaling</code> <a class="xref" href="Egap.Presentations.SlideScaling.html">SlideScaling</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentoutofrangeexception">ArgumentOutOfRangeException</a></dt>
+    <dd><p>A side is shorter than 1 inch or longer than 56 inches, or <code class="paramref">scaling</code> is not a value of the enum.</p>
+</dd>
+  </dl>
+
+
+
   <a id="Egap_Presentations_Presentation_VerifyModifyPassword_" data-uid="Egap.Presentations.Presentation.VerifyModifyPassword*"></a>
 
   <h3 id="Egap_Presentations_Presentation_VerifyModifyPassword_System_String_" data-uid="Egap.Presentations.Presentation.VerifyModifyPassword(System.String)">

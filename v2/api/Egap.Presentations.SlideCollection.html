@@ -6,7 +6,7 @@
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
       <meta name="title" content="Class SlideCollection | Egap ">
       
-      <meta name="description" content="The slides of a presentation, in the order they are shown. A slide the presentation lists whose part is missing from the file is left out; its entry is written back as it was.">
+      <meta name="description" content="Duplicating slides and importing them.">
       <link rel="icon" href="../images/favicon.ico">
       <link rel="stylesheet" href="../public/docfx.min.css">
       <link rel="stylesheet" href="../public/main.css">
@@ -97,8 +97,7 @@ Class SlideCollection  <a class="header-action link-secondary" title="View sourc
   <dl><dt>Assembly</dt><dd>Egap.Presentations.dll</dd></dl>
   </div>
 
-  <div class="markdown summary"><p>The slides of a presentation, in the order they are shown. A slide the presentation lists whose part is missing from
-the file is left out; its entry is written back as it was.</p>
+  <div class="markdown summary"><p>Duplicating slides and importing them.</p>
 </div>
   <div class="markdown conceptual"></div>
 
@@ -286,6 +285,104 @@ but the date, footer and slide number, as PowerPoint makes one. It joins the las
 
 
 
+  <a id="Egap_Presentations_SlideCollection_Duplicate_" data-uid="Egap.Presentations.SlideCollection.Duplicate*"></a>
+
+  <h3 id="Egap_Presentations_SlideCollection_Duplicate_Egap_Presentations_Slide_" data-uid="Egap.Presentations.SlideCollection.Duplicate(Egap.Presentations.Slide)">
+  Duplicate(Slide)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Editing.cs/#L572"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Adds a copy of <code class="paramref">slide</code> just after it, as PowerPoint's Duplicate Slide does: its shapes, notes page,
+comments, charts, diagrams and embedded objects copied, its pictures and media shared with it, and its layout the same.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public Slide Duplicate(Slide slide)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>slide</code> <a class="xref" href="Egap.Presentations.Slide.html">Slide</a></dt>
+    <dd></dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Presentations.Slide.html">Slide</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p>The slide is null.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>The slide is not in this presentation.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="Egap_Presentations_SlideCollection_Duplicate_" data-uid="Egap.Presentations.SlideCollection.Duplicate*"></a>
+
+  <h3 id="Egap_Presentations_SlideCollection_Duplicate_Egap_Presentations_Slide_System_Int32_" data-uid="Egap.Presentations.SlideCollection.Duplicate(Egap.Presentations.Slide,System.Int32)">
+  Duplicate(Slide, int)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Editing.cs/#L582"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Adds a copy of <code class="paramref">slide</code>, as <a class="xref" href="Egap.Presentations.SlideCollection.html#Egap_Presentations_SlideCollection_Duplicate_Egap_Presentations_Slide_">Duplicate(Slide)</a> does, at <code class="paramref">index</code>.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public Slide Duplicate(Slide slide, int index)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>slide</code> <a class="xref" href="Egap.Presentations.Slide.html">Slide</a></dt>
+    <dd></dd>
+    <dt><code>index</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd></dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Presentations.Slide.html">Slide</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p>The slide is null.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>The slide is not in this presentation.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentoutofrangeexception">ArgumentOutOfRangeException</a></dt>
+    <dd><p>The index is negative or past <a class="xref" href="Egap.Presentations.SlideCollection.html#Egap_Presentations_SlideCollection_Count">Count</a>.</p>
+</dd>
+  </dl>
+
+
+
   <a id="Egap_Presentations_SlideCollection_FindById_" data-uid="Egap.Presentations.SlideCollection.FindById*"></a>
 
   <h3 id="Egap_Presentations_SlideCollection_FindById_System_UInt32_" data-uid="Egap.Presentations.SlideCollection.FindById(System.UInt32)">
@@ -353,6 +450,151 @@ but the date, footer and slide number, as PowerPoint makes one. It joins the las
 
 
 
+
+
+
+  <a id="Egap_Presentations_SlideCollection_Import_" data-uid="Egap.Presentations.SlideCollection.Import*"></a>
+
+  <h3 id="Egap_Presentations_SlideCollection_Import_Egap_Presentations_Slide_Egap_Presentations_SlideImportOptions_" data-uid="Egap.Presentations.SlideCollection.Import(Egap.Presentations.Slide,Egap.Presentations.SlideImportOptions)">
+  Import(Slide, SlideImportOptions?)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Editing.cs/#L597"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Adds at the end a copy of <code class="paramref">slide</code> from another presentation, with its pictures, media, charts,
+diagrams and embedded objects, and its notes and comments unless <code class="paramref">options</code> leave them out. Its layout
+is chosen by <a class="xref" href="Egap.Presentations.SlideImportOptions.html#Egap_Presentations_SlideImportOptions_Formatting">Formatting</a>; links to slides not imported with it are taken out. A slide
+of this presentation is duplicated.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public Slide Import(Slide slide, SlideImportOptions? options = null)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>slide</code> <a class="xref" href="Egap.Presentations.Slide.html">Slide</a></dt>
+    <dd></dd>
+    <dt><code>options</code> <a class="xref" href="Egap.Presentations.SlideImportOptions.html">SlideImportOptions</a></dt>
+    <dd></dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Presentations.Slide.html">Slide</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p>The slide is null.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="Egap_Presentations_SlideCollection_Import_" data-uid="Egap.Presentations.SlideCollection.Import*"></a>
+
+  <h3 id="Egap_Presentations_SlideCollection_Import_Egap_Presentations_Slide_System_Int32_Egap_Presentations_SlideImportOptions_" data-uid="Egap.Presentations.SlideCollection.Import(Egap.Presentations.Slide,System.Int32,Egap.Presentations.SlideImportOptions)">
+  Import(Slide, int, SlideImportOptions?)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Editing.cs/#L602"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Adds a copy of <code class="paramref">slide</code>, as <a class="xref" href="Egap.Presentations.SlideCollection.html#Egap_Presentations_SlideCollection_Import_Egap_Presentations_Slide_Egap_Presentations_SlideImportOptions_">Import(Slide, SlideImportOptions?)</a> does, at <code class="paramref">index</code>.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public Slide Import(Slide slide, int index, SlideImportOptions? options = null)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>slide</code> <a class="xref" href="Egap.Presentations.Slide.html">Slide</a></dt>
+    <dd></dd>
+    <dt><code>index</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd></dd>
+    <dt><code>options</code> <a class="xref" href="Egap.Presentations.SlideImportOptions.html">SlideImportOptions</a></dt>
+    <dd></dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Presentations.Slide.html">Slide</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p>The slide is null.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentoutofrangeexception">ArgumentOutOfRangeException</a></dt>
+    <dd><p>The index is negative or past <a class="xref" href="Egap.Presentations.SlideCollection.html#Egap_Presentations_SlideCollection_Count">Count</a>.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="Egap_Presentations_SlideCollection_ImportRange_" data-uid="Egap.Presentations.SlideCollection.ImportRange*"></a>
+
+  <h3 id="Egap_Presentations_SlideCollection_ImportRange_System_Collections_Generic_IEnumerable_Egap_Presentations_Slide__Egap_Presentations_SlideImportOptions_" data-uid="Egap.Presentations.SlideCollection.ImportRange(System.Collections.Generic.IEnumerable{Egap.Presentations.Slide},Egap.Presentations.SlideImportOptions)">
+  ImportRange(IEnumerable&lt;Slide&gt;, SlideImportOptions?)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Editing.cs/#L616"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Adds copies of <code class="paramref">slides</code> at the end, in order, as <a class="xref" href="Egap.Presentations.SlideCollection.html#Egap_Presentations_SlideCollection_Import_Egap_Presentations_Slide_Egap_Presentations_SlideImportOptions_">Import(Slide, SlideImportOptions?)</a> does;
+links between them point at the copies.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public IReadOnlyList&lt;Slide&gt; ImportRange(IEnumerable&lt;Slide&gt; slides, SlideImportOptions? options = null)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>slides</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ienumerable-1">IEnumerable</a>&lt;<a class="xref" href="Egap.Presentations.Slide.html">Slide</a>&gt;</dt>
+    <dd></dd>
+    <dt><code>options</code> <a class="xref" href="Egap.Presentations.SlideImportOptions.html">SlideImportOptions</a></dt>
+    <dd></dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="Egap.Presentations.Slide.html">Slide</a>&gt;</dt>
+    <dd><p>The copies, in order.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p>The list or a slide in it is null.</p>
+</dd>
+  </dl>
 
 
 
