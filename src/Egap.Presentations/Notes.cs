@@ -42,6 +42,21 @@ public sealed class NotesMaster : SlideBase
     public override ColorMap ColorMap => Xml.Root.Element(PptxNames.P + "clrMap") is { } map ? new ColorMap(map) : ColorMap.Default;
 }
 
+/// <summary>
+/// The handout master (<c>p:handoutMaster</c>): the header, footer, date and page number of printed handouts, which show the
+/// slides two, three, four, six or nine to a page.
+/// </summary>
+public sealed class HandoutMaster : SlideBase
+{
+    internal HandoutMaster(Presentation presentation, XmlPart xml)
+        : base(presentation, xml)
+    {
+    }
+
+    /// <inheritdoc/>
+    public override ColorMap ColorMap => Xml.Root.Element(PptxNames.P + "clrMap") is { } map ? new ColorMap(map) : ColorMap.Default;
+}
+
 /// <summary>The notes of a slide.</summary>
 public sealed partial class Slide
 {

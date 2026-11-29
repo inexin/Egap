@@ -21,6 +21,8 @@ internal static class PptxNames
     public const string SlideMasterRelationship = Office + "slideMaster";
     public const string NotesSlideRelationship = Office + "notesSlide";
     public const string NotesMasterRelationship = Office + "notesMaster";
+    public const string HandoutMasterRelationship = Office + "handoutMaster";
+    public const string ThumbnailRelationship = "http://schemas.openxmlformats.org/package/2006/relationships/metadata/thumbnail";
     public const string ThemeRelationship = Office + "theme";
     public const string ImageRelationship = Office + "image";
 

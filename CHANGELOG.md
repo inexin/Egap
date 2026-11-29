@@ -73,6 +73,22 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 - Drawing slides, closer to PowerPoint: dashes on closed outlines start where PowerPoint starts them, an HSL picture change
   with no saturation draws black, linear gradients mirror past their tile rectangle, and circle and rectangle gradient
   paths with a tile rectangle are tiled.
+- Output: `SaveAsImage` writes a slide, layout or master as PNG, JPEG or any raster format Egami writes, by extension, or
+  as SVG (`.svg`), and `SaveAsSvg` writes SVG to a stream. `Slide.DrawNotesPage` and `RenderNotesPage` draw the slide's
+  notes page as PowerPoint prints it, from its own notes page or the notes master; `Presentation.DrawHandoutPage`,
+  `RenderHandoutPage` and `GetHandoutPageCount` draw handouts with 1, 2, 3, 4, 6 or 9 slides to a page (`HandoutOptions`),
+  laid out by the handout master (`Presentation.HandoutMaster`, or PowerPoint's standard one when the file has none).
+- `Presentation.SaveAsPdf` writes the slides, notes pages or handouts to PDF through Egap.Pdf (`PresentationPdfOptions`):
+  text stays text with embedded font subsets, links on runs and shapes become link annotations (web addresses, slide jumps
+  and first, last, next and previous slide), the slide titles become bookmarks named as PowerPoint names them, and the
+  document's title, author, subject and keywords come from the presentation's properties. A tagged PDF, PDF/UA-1 and
+  PDF/A are options: a section per slide, its title a heading, text shapes paragraphs, pictures, tables, charts and slide
+  pictures figures with their alternative text, and backgrounds, master shapes, headers and footers artifacts.
+- Hidden slides are left out of PDFs and handouts unless `IncludeHiddenSlides` asks for them; `Slide.Hidden` can be set.
+- `PresentationSaveOptions.Thumbnail` writes `docProps/thumbnail.jpeg`, the first slide 256 pixels wide, replacing the
+  file's thumbnail.
+- WordArt on a poured button (`textButtonPour`) fills its middle band with the middle line and sets the first and last
+  lines on its arcs at their own size, as PowerPoint does.
 
 ## Egap.Cli 2.4.0 (unreleased)
 
@@ -87,6 +103,7 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Documents 2.4.0 (unreleased)
 
+- Charts: an exploded 3D pie shows the cut faces of its slices that face the eye.
 - DrawingML shapes in Word documents and spreadsheets: dashes on closed outlines start where PowerPoint starts them, an HSL
   picture change with no saturation draws black, and circle and rectangle gradient paths with a tile rectangle are tiled
   as PowerPoint tiles them (shared with Egap.Presentations).
@@ -245,6 +262,9 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Pdf 2.4.0 (unreleased)
 
+- `PdfCanvas`: a glyph run that carries its whole paragraph's text, as a laid-out line's runs do, writes only its own part
+  of it to ToUnicode and ActualText, so text extracted from the PDF no longer repeats the rest of the paragraph after each
+  line.
 - `FindText`, redaction and text replacement with `WholeWord` find whole Thai, Lao, Khmer and Myanmar words inside a run
   of letters with no spaces, at the word boundaries of Egami's dictionaries.
 - `PdfCanvas` keeps its own copy of an image drawn inside a layer it draws as an image (a blur, shadow or other filter), so

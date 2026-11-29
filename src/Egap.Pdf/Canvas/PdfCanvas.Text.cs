@@ -37,7 +37,7 @@ public sealed partial class PdfCanvas
         if (font.ColorGlyphs && face.ColorFormats != ColorGlyphFormats.None && HasColorGlyph(run, face))
         {
             // Colour glyphs are drawn by Egami as paths, gradients and images on this canvas; the text they stand for stays.
-            MarkActualText(run.Text, () => base.OnDrawGlyphRun(run, origin, paint));
+            MarkActualText(OwnText(run), () => base.OnDrawGlyphRun(run, origin, paint));
             return;
         }
 
@@ -49,7 +49,7 @@ public sealed partial class PdfCanvas
             }
 
             Warn(PdfWarningCode.RasterFallback, $"The licence of {face.FullName} does not allow embedding it; its glyphs were drawn as outlines.");
-            MarkActualText(run.Text, () => base.OnDrawGlyphRun(run, origin, paint));
+            MarkActualText(OwnText(run), () => base.OnDrawGlyphRun(run, origin, paint));
             return;
         }
 
@@ -70,7 +70,7 @@ public sealed partial class PdfCanvas
         if (actual)
         {
             CloseGroup();
-            content.BeginMarkedContent("Span", new PdfDictionary { ["ActualText"] = PdfString.FromText(run.Text!) });
+            content.BeginMarkedContent("Span", new PdfDictionary { ["ActualText"] = PdfString.FromText(OwnText(run)!) });
         }
 
         WriteRun(run, origin, paint, embedded);
@@ -226,11 +226,83 @@ public sealed partial class PdfCanvas
                 continue;
             }
 
-            int next = starts.FirstOrDefault(s => s > start, text.Length);
-            texts[i] = text[start..Math.Clamp(next, start, text.Length)];
+            int next = starts.FirstOrDefault(s => s > start, -1);
+            texts[i] = text[start..(next < 0 ? LastClusterEnd(run, text, start, i) : next)];
         }
 
         return texts;
+    }
+
+    /// <summary>
+    /// The text a run stands for: from its first cluster to the end of its last. A run laid out by a text layout carries its
+    /// whole paragraph's text, so this is the run's own part of it.
+    /// </summary>
+    private static string? OwnText(GlyphRun run)
+    {
+        string? text = run.Text;
+        ReadOnlySpan<int> clusters = run.Clusters;
+        if (text is null || clusters.Length != run.Count || run.Count == 0)
+        {
+            return text;
+        }
+
+        int first = int.MaxValue, last = -1, glyph = 0;
+        for (int i = 0; i < clusters.Length; i++)
+        {
+            int c = Math.Clamp(clusters[i], 0, text.Length);
+            first = Math.Min(first, c);
+            if (c > last)
+            {
+                last = c;
+                glyph = i;
+            }
+        }
+
+        return text[first..LastClusterEnd(run, text, last, glyph)];
+    }
+
+    /// <summary>
+    /// Where the run's last cluster ends, which the run does not say: past the characters its glyphs are the font's own glyphs
+    /// for, in order, or for a ligature or other substitute the letters after it, at most three (as in <c>ffi</c>).
+    /// </summary>
+    private static int LastClusterEnd(GlyphRun run, string text, int start, int glyph)
+    {
+        if (start >= text.Length)
+        {
+            return text.Length;
+        }
+
+        ReadOnlySpan<int> clusters = run.Clusters;
+        Typeface? face = run.Font.Typeface;
+        int end = start;
+        bool nominal = face is not null;
+        for (int i = glyph; nominal && i < run.Count && clusters[i] == start && end < text.Length; i++)
+        {
+            int code = char.IsHighSurrogate(text[end]) && end + 1 < text.Length && char.IsLowSurrogate(text[end + 1]) ? char.ConvertToUtf32(text[end], text[end + 1]) : text[end];
+            if (face!.GetGlyph(code) != run.Glyphs[i])
+            {
+                nominal = false;
+                break;
+            }
+
+            end += code > 0xFFFF ? 2 : 1;
+        }
+
+        if (!nominal || end == start)
+        {
+            end = start + System.Globalization.StringInfo.GetNextTextElementLength(text, start);
+            while (end < text.Length && end - start < 3 && char.IsLetterOrDigit(text[end]))
+            {
+                end++;
+            }
+        }
+        else if (end < text.Length)
+        {
+            // Combining marks after the base character, drawn with its glyph, belong to its cluster.
+            end = Math.Max(end, start + System.Globalization.StringInfo.GetNextTextElementLength(text, start));
+        }
+
+        return end;
     }
 
     /// <summary>

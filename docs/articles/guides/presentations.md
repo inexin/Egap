@@ -378,6 +378,60 @@ What is drawn:
 `FontSettings` does; `Date` the date that date fields show, today when it is null. Lines are spaced as PowerPoint spaces
 them, 1.2 times the font size at single spacing.
 
+## PDF, pictures, notes pages and handouts
+
+`presentation.SaveAsPdf` writes the slides to PDF as PowerPoint's Save as PDF does: a page per slide, text kept as text in
+embedded font subsets, links on runs and shapes as link annotations (web addresses and jumps to other slides), and the
+slide titles as bookmarks. `PresentationPdfOptions.Content` picks notes pages or handouts instead; hidden slides are left
+out unless `IncludeHiddenSlides` is set. `Tagged`, `UniversalAccessibility` (PDF/UA-1) and `Conformance` (PDF/A) make a
+tagged PDF: a section per slide with its title as a heading, text shapes as paragraphs, pictures, tables and charts as
+figures with their alternative text, and backgrounds and the master's shapes as artifacts.
+
+```csharp
+using Egap.Pdf;
+using Egap.Presentations;
+
+Presentation deck = Presentation.Load("quarterly.pptx");
+deck.SaveAsPdf("quarterly.pdf");
+deck.SaveAsPdf("quarterly-notes.pdf", new PresentationPdfOptions { Content = PresentationPdfContent.NotesPages });
+deck.SaveAsPdf("quarterly-handout.pdf", new PresentationPdfOptions
+{
+    Content = PresentationPdfContent.Handouts,
+    SlidesPerPage = 3,
+    UniversalAccessibility = true,
+    Language = "en-US",
+});
+```
+
+`SaveAsImage` writes a slide as a picture in the format its extension names, PNG, JPEG, WebP, TIFF or any other raster
+format Egami writes, or SVG; `SaveAsSvg` writes SVG to a stream. `RenderNotesPage` and `RenderHandoutPage` draw a notes
+page or a handout page as a picture, and `DrawNotesPage` and `DrawHandoutPage` onto any canvas. Handouts show 1, 2, 3, 4,
+6 or 9 slides to a page, each numbered under it, three to a page with lines for notes, laid out by the deck's handout
+master or PowerPoint's standard one.
+
+```csharp
+using Egami;
+using Egami.Pixels;
+using Egap.Presentations;
+
+Presentation deck = Presentation.Load("quarterly.pptx");
+deck.Slides[0].SaveAsImage("title.png", new SlideRenderOptions { Width = 1920 });
+deck.Slides[0].SaveAsImage("title.svg");
+
+using Raster<Rgba8> notes = deck.Slides[0].RenderNotesPage();
+notes.Save("title-notes.png");
+
+HandoutOptions handout = new() { SlidesPerPage = 6 };
+for (int page = 0; page < deck.GetHandoutPageCount(handout); page++)
+{
+    using Raster<Rgba8> picture = deck.RenderHandoutPage(page, handout);
+    picture.Save($"handout-{page + 1}.png");
+}
+
+// A thumbnail of the first slide for file browsers, written into the file.
+deck.Save("quarterly.pptx", new PresentationSaveOptions { Thumbnail = true });
+```
+
 ## Recipes
 
 Short answers to common tasks in this area. Each one is complete: open, change, save.
@@ -417,3 +471,5 @@ deck.Save("salaries-locked.pptx", new PresentationSaveOptions { Password = "Long
 - PowerPoint 97-2003 files (PPT) and files protected with rights management (IRM) are not read.
 - Drawing slides leaves out embedded objects (OLE); text is drawn with the stored autofit scale, not refitted, and is not
   hyphenated.
+- PDF export draws animations in their final state and leaves out media and comments; links inside a slide's picture on
+  a notes page or handout are not made link annotations.

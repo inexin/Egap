@@ -38,7 +38,8 @@ internal sealed record RunLook(
     Rgba8? Highlight,
     Rgba8? UnderlineColor,
     string? Language,
-    XElement? Effects)
+    XElement? Effects,
+    XElement? Link = null)
 {
     public FontStyle FontStyle => (Bold, Italic) switch
     {
@@ -145,7 +146,8 @@ internal static class TextRuns
             highlight,
             underlineColor,
             Text(sources, "lang"),
-            Find(sources, "effectLst"));
+            Find(sources, "effectLst"),
+            rPr?.Element(A + "hlinkClick"));
     }
 
     /// <summary>A theme font reference (<c>+mj-lt</c>, <c>+mn-ea</c> and the rest) as the theme's font; any other name as it is.</summary>

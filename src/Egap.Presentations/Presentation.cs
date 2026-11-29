@@ -3,6 +3,7 @@ using System.Xml.Linq;
 using Egap.Documents;
 using Egap.Documents.Docx;
 using Egap.Documents.Office;
+using Egap.Presentations.Drawing;
 using Egap.Presentations.Pptx;
 
 namespace Egap.Presentations;
@@ -20,6 +21,7 @@ public sealed partial class Presentation
     private readonly XmlPart main;
     private readonly List<SlideMaster> masters = [];
     private NotesMaster? notesMaster;
+    private HandoutMaster? handoutMaster;
 
     private Presentation(PptxPackage package, XmlPart main)
     {
@@ -128,6 +130,26 @@ public sealed partial class Presentation
             }
 
             return notesMaster is not null && notesMaster.Xml.Part == part ? notesMaster : notesMaster = new NotesMaster(this, Package.Xml(part));
+        }
+    }
+
+    /// <summary>
+    /// The handout master, which lays out printed handouts, or null when the presentation has none: PowerPoint then prints
+    /// handouts with its standard one, as <see cref="SaveAsPdf(string, PresentationPdfOptions?)"/> does.
+    /// </summary>
+    public HandoutMaster? HandoutMaster
+    {
+        get
+        {
+            foreach (XElement id in main.Root.Element(PptxNames.P + "handoutMasterIdLst")?.Elements(PptxNames.P + "handoutMasterId") ?? [])
+            {
+                if (IdTarget(main.Part.Name, id, PptxNames.HandoutMasterRelationship) is { } part)
+                {
+                    return handoutMaster is not null && handoutMaster.Xml.Part == part ? handoutMaster : handoutMaster = new HandoutMaster(this, Package.Xml(part));
+                }
+            }
+
+            return handoutMaster = null;
         }
     }
 
@@ -247,6 +269,11 @@ public sealed partial class Presentation
         PresentationFormat format = options?.Format ?? FormatOfExtension(Path.GetExtension(path))
             ?? throw new ArgumentException($"No PowerPoint kind has the extension \"{Path.GetExtension(path)}\"; name one in the options.", nameof(path));
         using MemoryStream buffer = new();
+        if (options?.Thumbnail == true)
+        {
+            Thumbnails.Write(this);
+        }
+
         Write(buffer, format, options?.Password);
         using FileStream stream = File.Create(path);
         buffer.Position = 0;
@@ -259,6 +286,11 @@ public sealed partial class Presentation
     public void Save(Stream stream, PresentationSaveOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(stream);
+        if (options?.Thumbnail == true)
+        {
+            Thumbnails.Write(this);
+        }
+
         Write(stream, options?.Format ?? Format, options?.Password);
     }
 
@@ -477,6 +509,12 @@ public sealed class PresentationSaveOptions
 
     /// <summary>A password to encrypt the file with (agile encryption: AES-256 and SHA-512), or null to write it unencrypted.</summary>
     public string? Password { get; init; }
+
+    /// <summary>
+    /// Whether to write a thumbnail of the first slide (<c>docProps/thumbnail.jpeg</c>, 256 pixels wide), which file browsers
+    /// show for the file; false by default, which keeps the thumbnail the file has. The thumbnail stays in the presentation.
+    /// </summary>
+    public bool Thumbnail { get; init; }
 }
 
 /// <summary>The size of a slide or notes page, in EMUs (English Metric Units: 914,400 to the inch, 12,700 to the point).</summary>

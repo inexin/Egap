@@ -1177,6 +1177,30 @@ internal sealed partial class ChartRenderer
 
         Vector2 E(Vector2 at, double degrees, float drop) => at + new Vector2((float)Math.Cos(degrees * Math.PI / 180) * rx, ((float)Math.Sin(degrees * Math.PI / 180) * ry) + drop);
 
+        // The cut faces an exploded slice shows: each radial side that faces the eye, from the centre to the edge and down the
+        // rim, the slices furthest back first. Unexploded, the tops and rims drawn after cover them.
+        if (largest > 0)
+        {
+            List<(float Depth, Vector2[] Corners, Rgba8 Color)> walls = [];
+            foreach ((double from, double sweep, Rgba8 color, _, Vector2 push) in slices)
+            {
+                Vector2 at = center + push;
+                foreach ((double edge, bool facing) in new[] { (from, Math.Cos(from * Math.PI / 180) < 0), (from + sweep, Math.Cos((from + sweep) * Math.PI / 180) > 0) })
+                {
+                    if (facing && sweep < 360)
+                    {
+                        Vector2 rimEdge = E(at, edge, 0);
+                        walls.Add((Math.Max(at.Y, rimEdge.Y), [at, rimEdge, rimEdge + new Vector2(0, rim), at + new Vector2(0, rim)], color));
+                    }
+                }
+            }
+
+            foreach ((_, Vector2[] corners, Rgba8 color) in walls.OrderBy(w => w.Depth))
+            {
+                canvas.FillPath(Path.Polygon(corners, close: true), new SolidPaint(Shade(color, Pie3DWallShade)));
+            }
+        }
+
         // The rims that face the eye: the disc's lower half, whichever slices it falls in.
         foreach ((double from, double sweep, Rgba8 color, _, Vector2 push) in slices.OrderBy(x => Math.Abs(Math.Sin((x.From + (x.Sweep / 2)) * Math.PI / 180))))
         {
@@ -1496,6 +1520,9 @@ internal sealed partial class ChartRenderer
     private static int AutomaticSecond(int count) => Math.Max((count + 2) / 3, 1);
 
     private const float PieOfPieExplosionShare = 0.8f;
+
+    /// <summary>How dark an exploded 3D pie slice's cut faces are against its top: measured on PowerPoint's.</summary>
+    private const float Pie3DWallShade = 0.62f;
     private const float Pie3DOutline = 0.75f;
     private const float Pie3DRim = 0.129f;
     private const float Pie3DSquash = 0.94f;
