@@ -28,8 +28,14 @@ internal sealed class FieldCode
         string instruction = tokens.Count > 0 ? tokens[0].ToUpperInvariant() : "";
         List<string> arguments = [];
         List<(string, string?)> switches = [];
-        bool barcode = instruction is "DISPLAYBARCODE" or "MERGEBARCODE";
-        bool include = instruction is "INCLUDETEXT";
+        Func<string, bool> takesValue = instruction switch
+        {
+            "DISPLAYBARCODE" or "MERGEBARCODE" => BarcodeTakesValue,
+            "INDEX" => IndexTakesValue,
+            "XE" => EntryTakesValue,
+            "INCLUDETEXT" => IncludeTakesValue,
+            _ => TakesValue,
+        };
         for (int i = 1; i < tokens.Count; i++)
         {
             string token = tokens[i];
@@ -37,7 +43,7 @@ internal sealed class FieldCode
             {
                 string name = token[..2].ToUpperInvariant();
                 string? value = token.Length > 2 ? token[2..] : null;
-                if (value is null && (barcode ? BarcodeTakesValue(name) : include ? IncludeTakesValue(name) : TakesValue(name)) && i + 1 < tokens.Count && !tokens[i + 1].StartsWith('\\'))
+                if (value is null && takesValue(name) && i + 1 < tokens.Count && !tokens[i + 1].StartsWith('\\'))
                 {
                     value = tokens[++i];
                 }
@@ -57,6 +63,12 @@ internal sealed class FieldCode
 
     /// <summary>INCLUDETEXT's switches that take a value: <c>\c</c> (converter), <c>\n</c> (namespaces), <c>\t</c> (XSL transform) and <c>\x</c> (XPath).</summary>
     private static bool IncludeTakesValue(string name) => name is "\\C" or "\\N" or "\\T" or "\\X" or "\\*";
+
+    /// <summary>INDEX's switches that take a value; <c>\r</c> (run-in) and <c>\y</c> (yomi) take none.</summary>
+    private static bool IndexTakesValue(string name) => name is @"\B" or @"\C" or @"\D" or @"\E" or @"\F" or @"\G" or @"\H" or @"\K" or @"\L" or @"\P" or @"\S" or @"\Z" or @"\*";
+
+    /// <summary>XE's switches that take a value; <c>\b</c> (bold) and <c>\i</c> (italic) take none.</summary>
+    private static bool EntryTakesValue(string name) => name is @"\F" or @"\R" or @"\T" or @"\Y" or @"\*";
 
     /// <summary>DISPLAYBARCODE's and MERGEBARCODE's switches that take a value; <c>\t</c>, <c>\x</c> and <c>\d</c> take none.</summary>
     private static bool BarcodeTakesValue(string name) => name is "\\H" or "\\S" or "\\Q" or "\\P" or "\\C" or "\\R" or "\\F" or "\\B" or "\\*";

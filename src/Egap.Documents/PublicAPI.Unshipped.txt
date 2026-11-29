@@ -1,6 +1,21 @@
 #nullable enable
+Egap.Documents.BuiltInStyle.Index1 = 42 -> Egap.Documents.BuiltInStyle
+Egap.Documents.BuiltInStyle.Index2 = 43 -> Egap.Documents.BuiltInStyle
+Egap.Documents.BuiltInStyle.Index3 = 44 -> Egap.Documents.BuiltInStyle
+Egap.Documents.BuiltInStyle.Index4 = 45 -> Egap.Documents.BuiltInStyle
+Egap.Documents.BuiltInStyle.Index5 = 46 -> Egap.Documents.BuiltInStyle
+Egap.Documents.BuiltInStyle.Index6 = 47 -> Egap.Documents.BuiltInStyle
+Egap.Documents.BuiltInStyle.Index7 = 48 -> Egap.Documents.BuiltInStyle
+Egap.Documents.BuiltInStyle.Index8 = 49 -> Egap.Documents.BuiltInStyle
+Egap.Documents.BuiltInStyle.Index9 = 50 -> Egap.Documents.BuiltInStyle
+Egap.Documents.BuiltInStyle.IndexHeading = 51 -> Egap.Documents.BuiltInStyle
 Egap.Documents.Document.UpdateFields(Egap.Documents.FieldUpdateOptions! options) -> int
 Egap.Documents.Document.Variables.get -> Egap.Documents.DocumentVariableCollection!
+Egap.Documents.DocumentGridType
+Egap.Documents.DocumentGridType.Lines = 1 -> Egap.Documents.DocumentGridType
+Egap.Documents.DocumentGridType.LinesAndCharacters = 2 -> Egap.Documents.DocumentGridType
+Egap.Documents.DocumentGridType.None = 0 -> Egap.Documents.DocumentGridType
+Egap.Documents.DocumentGridType.SnapToCharacters = 3 -> Egap.Documents.DocumentGridType
 Egap.Documents.DocumentVariableCollection
 Egap.Documents.DocumentVariableCollection.Clear() -> void
 Egap.Documents.DocumentVariableCollection.ContainsKey(string! key) -> bool
@@ -36,6 +51,8 @@ Egap.Documents.FieldIncludes
 Egap.Documents.FieldKind.DisplayBarcode = 30 -> Egap.Documents.FieldKind
 Egap.Documents.FieldKind.DocVariable = 33 -> Egap.Documents.FieldKind
 Egap.Documents.FieldKind.Formula = 32 -> Egap.Documents.FieldKind
+Egap.Documents.FieldKind.Index = 34 -> Egap.Documents.FieldKind
+Egap.Documents.FieldKind.IndexEntry = 35 -> Egap.Documents.FieldKind
 Egap.Documents.FieldKind.MergeBarcode = 31 -> Egap.Documents.FieldKind
 Egap.Documents.FieldUpdateOptions
 Egap.Documents.FieldUpdateOptions.<Clone>$() -> Egap.Documents.FieldUpdateOptions!
@@ -46,6 +63,12 @@ Egap.Documents.FieldUpdateOptions.IncludeResolver.init -> void
 Egap.Documents.FieldUpdateOptions.Now.get -> System.DateTimeOffset?
 Egap.Documents.FieldUpdateOptions.Now.init -> void
 Egap.Documents.Layout.LayoutWarningKind.PictureNotDrawn = 4 -> Egap.Documents.Layout.LayoutWarningKind
+Egap.Documents.PageSetup.DocumentGrid.get -> Egap.Documents.DocumentGridType?
+Egap.Documents.PageSetup.DocumentGrid.set -> void
+Egap.Documents.PageSetup.GridCharacterSpace.get -> int?
+Egap.Documents.PageSetup.GridCharacterSpace.set -> void
+Egap.Documents.PageSetup.GridLinePitch.get -> double?
+Egap.Documents.PageSetup.GridLinePitch.set -> void
 Egap.Documents.ResolvedRunFormat.CombineUpright.get -> bool
 Egap.Documents.ResolvedRunFormat.Emphasis.get -> Egap.Documents.EmphasisMark
 Egap.Documents.Ruby
@@ -81,6 +104,8 @@ Egap.Documents.RunFormat.Emphasis.get -> Egap.Documents.EmphasisMark?
 Egap.Documents.RunFormat.Emphasis.set -> void
 Egap.Documents.Shape.TextVerticalAlignment.get -> Egap.Documents.VerticalAlignment
 Egap.Documents.Shape.TextVerticalAlignment.set -> void
+Egap.Documents.WordCompatibility.AdjustLineHeightInTable.get -> bool
+Egap.Documents.WordCompatibility.AdjustLineHeightInTable.set -> void
 Egap.Documents.WordCompatibility.DoNotExpandShiftReturn.get -> bool
 Egap.Documents.WordCompatibility.DoNotExpandShiftReturn.set -> void
 Egap.Documents.WordCompatibility.DoNotUseHtmlParagraphAutoSpacing.get -> bool
@@ -91,6 +116,8 @@ Egap.Documents.WordCompatibility.ShrinkJustifiedSpaces.get -> bool
 Egap.Documents.WordCompatibility.ShrinkJustifiedSpaces.set -> void
 Egap.Documents.WordCompatibility.UnderlineTabInNumberedList.get -> bool
 Egap.Documents.WordCompatibility.UnderlineTabInNumberedList.set -> void
+Egap.Documents.WordCompatibility.UnderlineTrailingSpaces.get -> bool
+Egap.Documents.WordCompatibility.UnderlineTrailingSpaces.set -> void
 override Egap.Documents.FieldInclude.Equals(object? obj) -> bool
 override Egap.Documents.FieldInclude.GetHashCode() -> int
 override Egap.Documents.FieldInclude.ToString() -> string!
@@ -106,18 +133,3 @@ static Egap.Documents.FieldUpdateOptions.operator !=(Egap.Documents.FieldUpdateO
 static Egap.Documents.FieldUpdateOptions.operator ==(Egap.Documents.FieldUpdateOptions? left, Egap.Documents.FieldUpdateOptions? right) -> bool
 virtual Egap.Documents.DocumentVisitor.VisitRubyEnd(Egap.Documents.Ruby! ruby) -> Egap.Documents.VisitorAction
 virtual Egap.Documents.DocumentVisitor.VisitRubyStart(Egap.Documents.Ruby! ruby) -> Egap.Documents.VisitorAction
-Egap.Documents.DocumentGridType
-Egap.Documents.DocumentGridType.Lines = 1 -> Egap.Documents.DocumentGridType
-Egap.Documents.DocumentGridType.LinesAndCharacters = 2 -> Egap.Documents.DocumentGridType
-Egap.Documents.DocumentGridType.None = 0 -> Egap.Documents.DocumentGridType
-Egap.Documents.DocumentGridType.SnapToCharacters = 3 -> Egap.Documents.DocumentGridType
-Egap.Documents.PageSetup.DocumentGrid.get -> Egap.Documents.DocumentGridType?
-Egap.Documents.PageSetup.DocumentGrid.set -> void
-Egap.Documents.PageSetup.GridCharacterSpace.get -> int?
-Egap.Documents.PageSetup.GridCharacterSpace.set -> void
-Egap.Documents.PageSetup.GridLinePitch.get -> double?
-Egap.Documents.PageSetup.GridLinePitch.set -> void
-Egap.Documents.WordCompatibility.AdjustLineHeightInTable.get -> bool
-Egap.Documents.WordCompatibility.AdjustLineHeightInTable.set -> void
-Egap.Documents.WordCompatibility.UnderlineTrailingSpaces.get -> bool
-Egap.Documents.WordCompatibility.UnderlineTrailingSpaces.set -> void

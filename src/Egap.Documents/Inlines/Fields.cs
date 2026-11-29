@@ -112,6 +112,14 @@ public enum FieldKind
 
     /// <summary>DOCVARIABLE: a document variable's value (<see cref="Document.Variables"/>).</summary>
     DocVariable,
+
+    /// <summary>
+    /// INDEX: an index built from the document's XE fields, with the pages they are on; updating it lays the document out.
+    /// </summary>
+    Index,
+
+    /// <summary>XE: an index entry, such as <c>XE "Fruit:Apple" \b</c>, which shows nothing and which INDEX fields list.</summary>
+    IndexEntry,
 }
 
 /// <summary>
@@ -378,6 +386,8 @@ public sealed class Field
             "FILENAME" => FieldKind.FileName,
             "DOCPROPERTY" => FieldKind.DocProperty,
             "DOCVARIABLE" => FieldKind.DocVariable,
+            "INDEX" => FieldKind.Index,
+            "XE" => FieldKind.IndexEntry,
             "MERGEFIELD" => FieldKind.MergeField,
             "FORMTEXT" or "FORMCHECKBOX" or "FORMDROPDOWN" => FieldKind.FormField,
             "SYMBOL" => FieldKind.Symbol,

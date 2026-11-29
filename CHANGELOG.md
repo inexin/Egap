@@ -150,6 +150,13 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   the including document unless `\!` keeps their results; nesting stops twenty levels deep, as in
   Word, and one update includes at most 1,000 documents.
   `FieldUpdateOptions.Now` sets the time DATE and TIME show.
+- INDEX and XE fields (`FieldKind.Index`, `FieldKind.IndexEntry`): updating an INDEX field lays the document out, as Word
+  does, and lists the body's XE entries with the pages they are on, as plain numbers, in the new built-in styles Index 1
+  to Index 9 and Index Heading (`BuiltInStyle.Index1` to `Index9`, `IndexHeading`). XE takes sub-entries (`Fruit:Apple`),
+  `\b`, `\i`, `\r` page ranges, `\t` cross-references, `\f` types and `\y` yomi; INDEX takes `\b`, `\c`, `\d`, `\e`,
+  `\f`, `\g`, `\h`, `\k`, `\l`, `\p`, `\r`, `\s`, `\y` and `\z`. Entries sort in the document's language, or `\z`'s.
+  Layout runs again while the index moves entries to other pages, at most three times; updates without an INDEX field lay
+  nothing out.
 - IF fields compare numbers from nested fields (`IF { = SUM(ABOVE) } > 100 "Yes" "No"`), formulas and bookmarks as
   numbers, digit grouping included. A nested field's code no longer leaks into the IF's operands.
 - Ruby: a `Ruby` inline holds its base's inlines and the annotation's `Text`, `TextFormat`, `Position`, `Alignment`,
