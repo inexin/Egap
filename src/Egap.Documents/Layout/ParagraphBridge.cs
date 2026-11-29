@@ -690,9 +690,6 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
                 Lines = lines,
                 Style = decorationStyle,
                 Color = format.UnderlineColor.Kind == DocumentColorKind.Auto ? null : format.UnderlineColor.Resolve(theme, format.TextColor),
-
-                // Word ends an underline at a line's last character, before its trailing spaces, unless ulTrailSpace is on.
-                SkipTrailingSpaces = lines.HasFlag(TextDecorationLines.Underline) && SkipsTrailingSpaces,
             },
             LetterSpacing = format.Spacing == 0 ? null : (float)format.Spacing,
             WordSpacing = format.WordSpacing == 0 ? null : (float)format.WordSpacing,
@@ -952,9 +949,6 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
             MinAfter = format.HyphenationMinAfter is int after ? Math.Min(after, 255) : options.MinAfter,
         };
     }
-
-    /// <summary>Whether underlines leave out a line's trailing spaces: Word's way, unless its ulTrailSpace is on.</summary>
-    private bool SkipsTrailingSpaces => document.Settings.WordCompatibility is { DecoratesLikeWord: true, UnderlineTrailingSpaces: false };
 
     private EgamiParagraphStyle ParagraphStyleOf(ResolvedParagraphFormat format, TextStyle? defaultStyle, bool labelled = false)
     {

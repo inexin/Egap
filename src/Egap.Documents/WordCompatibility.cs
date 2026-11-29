@@ -223,8 +223,7 @@ public sealed class WordCompatibility
 
     /// <summary>
     /// An underline runs on over the spaces at the end of a line (Word's <c>ulTrailSpace</c>). Off by default: Word ends the
-    /// underline at a line's last character before its trailing spaces; a tab or a no-break space at the end stays
-    /// underlined.
+    /// underline at a line's last character before its trailing spaces; a no-break space at the end stays underlined.
     /// </summary>
     public bool UnderlineTrailingSpaces
     {

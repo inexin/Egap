@@ -172,8 +172,8 @@ default; RTF stores the flag the other way round (`\htmautsp`), so an RTF file w
 Documents read from ODT, HTML, EPUB and Markdown add spacing up, as their applications do.
 
 Underlines leave out the spaces at the end of a line, as Word does without `UnderlineTrailingSpaces` (its `ulTrailSpace`):
-the underline stops at the line's last character. A tab or a no-break space at the end stays underlined, and so do
-strikethrough-only runs. Documents read from ODT, HTML, EPUB and Markdown underline trailing spaces, as their applications
+the underline stops at the line's last character. A no-break space at the end stays underlined, and
+strikethrough-only runs keep their trailing spaces struck. Documents read from ODT, HTML, EPUB and Markdown underline trailing spaces, as their applications
 do.
 
 A new document has Word 2013's options, and saving it writes them. A file's options go back as they were read; a flag

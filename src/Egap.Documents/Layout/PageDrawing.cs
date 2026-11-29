@@ -268,6 +268,7 @@ internal static class PageDrawing
         }
 
         int? spacesStart = null;
+        bool? skipsTrailingSpaces = null;
         foreach (LayoutRun run in text.Runs)
         {
             if (run.Glyphs is not GlyphRun glyphs || glyphs.Count == 0)
@@ -298,8 +299,9 @@ internal static class PageDrawing
 
             if (style.Decoration is { } decoration && run.Advance > 0)
             {
+                // Word ends an underline at a line's last character, before its trailing spaces, unless ulTrailSpace is on.
                 (float left, float width) = (run.X, run.Advance);
-                if (decoration.SkipTrailingSpaces)
+                if (decoration.Lines.HasFlag(TextDecorationLines.Underline) && (skipsTrailingSpaces ??= SkipsTrailingSpaces(line.Content.Source.Document)))
                 {
                     (left, width) = WithoutTrailingSpaces(run, glyphs, spacesStart ??= TrailingSpacesStart(text, paragraph.Text));
                 }
@@ -400,10 +402,16 @@ internal static class PageDrawing
         }
     }
 
+    /// <summary>Whether underlines leave out a line's trailing spaces: Word's way, unless its ulTrailSpace is on.</summary>
+    internal static bool SkipsTrailingSpaces(Document document)
+    {
+        return document.Settings.WordCompatibility is { DecoratesLikeWord: true, UnderlineTrailingSpaces: false };
+    }
+
     /// <summary>
     /// Where the spaces at the end of <paramref name="line"/> start, before its line break: the text index after its last
-    /// character that is not a space separator (no-break spaces count as text, as <see cref="TextDecoration.SkipTrailingSpaces"/>
-    /// has it).
+    /// character that is not a space separator (no-break spaces count as text, as Egami's
+    /// <c>TextDecoration.SkipTrailingSpaces</c> has it).
     /// </summary>
     private static int TrailingSpacesStart(TextLine line, string text)
     {

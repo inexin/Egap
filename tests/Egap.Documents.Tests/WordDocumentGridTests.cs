@@ -4,6 +4,9 @@ using System.Xml.Linq;
 using Egami.Fonts.Layout;
 
 using Egap.Documents.Layout;
+using Egap.Documents.Pdf;
+using Egap.Pdf;
+using Egap.Pdf.Content;
 
 namespace Egap.Documents.Tests;
 
@@ -193,13 +196,12 @@ public class WordDocumentGridTests
         Document document = new();
         Paragraph paragraph = document.AddSection().Body.AddParagraph();
         paragraph.AddRun("Name:   ", new RunFormat { Underline = UnderlineStyle.Single });
-        paragraph.AddRun("plain");
         document.Settings.WordCompatibility.UnderlineTrailingSpaces = flag;
 
-        TextDecoration decoration = DecorationAt(document, paragraph, 0)!;
+        (double text, double bar) = DecorationEnd(document);
 
-        Assert.Equal(!flag, decoration.SkipTrailingSpaces);
-        Assert.Null(DecorationAt(document, paragraph, 9));
+        Assert.Equal(!flag, Math.Abs(bar - text) < 0.5);
+        Assert.Equal(flag, bar > text + 3);
     }
 
     [Fact]
@@ -209,7 +211,9 @@ public class WordDocumentGridTests
         Paragraph paragraph = document.AddSection().Body.AddParagraph();
         paragraph.AddRun("struck   ", new RunFormat { Strikethrough = true });
 
-        Assert.False(DecorationAt(document, paragraph, 0)!.SkipTrailingSpaces);
+        (double text, double bar) = DecorationEnd(document);
+
+        Assert.True(bar > text + 3, $"{text} {bar}");
     }
 
     [Fact]
@@ -221,9 +225,9 @@ public class WordDocumentGridTests
         using MemoryStream stream = new();
         OdtFormat.Save(document, stream);
 
-        Document odt = OdtFormat.Load(new MemoryStream(stream.ToArray()));
+        (double text, double bar) = DecorationEnd(OdtFormat.Load(new MemoryStream(stream.ToArray())));
 
-        Assert.False(DecorationAt(odt, odt.Sections[0].Body.Paragraphs.First(), 0)!.SkipTrailingSpaces);
+        Assert.True(bar > text + 3, $"{text} {bar}");
     }
 
     [Fact]
@@ -239,10 +243,49 @@ public class WordDocumentGridTests
         Assert.True(copy.Settings.WordCompatibility.AdjustLineHeightInTable);
     }
 
-    private static TextDecoration? DecorationAt(Document document, Paragraph paragraph, int index)
+    /// <summary>
+    /// The right edge of the first line's last visible glyph and of the decoration bars drawn under or through it, from the
+    /// page Egap draws: the line's glyphs from its layout, the bars from the page's PDF.
+    /// </summary>
+    private static (double Text, double Bar) DecorationEnd(Document document)
     {
-        ParagraphContent content = new ParagraphBridge(new FontProvider(document, new FontSettings { UseSystemFonts = false }), document).Build(paragraph);
-        return content.Text.RichText.Spans.Where(s => s.Start <= index && index < s.End).Select(s => s.Style.Decoration).FirstOrDefault(d => d is not null);
+        DocumentLayout layout = document.Layout(Isolated);
+        LineBox line = layout.Pages[0].Boxes.SelectMany(b => b.Descendants()).OfType<LineBox>().First();
+        double text = double.MinValue;
+        foreach (LayoutRun run in line.Line.Runs)
+        {
+            if (run.Glyphs is not { } glyphs)
+            {
+                continue;
+            }
+
+            for (int g = 0; g < glyphs.Count; g++)
+            {
+                int c = glyphs.Clusters[g] - line.Line.Start;
+                if (c >= 0 && c < line.Text.Length && !char.IsWhiteSpace(line.Text[c]))
+                {
+                    text = Math.Max(text, line.Bounds.X + (g + 1 < glyphs.Count ? glyphs.Positions[g + 1].X : run.X + run.Advance));
+                }
+            }
+        }
+
+        using PdfDocument pdf = layout.ToPdf();
+        Bars bars = new();
+        bars.Walk(pdf.Pages[0]);
+        return (text, bars.Right);
+    }
+
+    private sealed class Bars : PdfContentWalker
+    {
+        public double Right { get; private set; } = double.MinValue;
+
+        protected override void OnPaintPath(PdfPath path, PdfPathPaint paint)
+        {
+            if (paint != PdfPathPaint.None && path.GetBounds(State.Matrix) is { Height: < 2.5, Width: > 2 } bounds)
+            {
+                Right = Math.Max(Right, bounds.Right);
+            }
+        }
     }
 
     private static Document GridDocument(DocumentGridType? type, double pitch, double size = 11)

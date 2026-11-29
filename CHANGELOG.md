@@ -148,8 +148,8 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   `WordCompatibility.AdjustLineHeightInTable` (Word's `adjustLineHeightInTable`). In the 140 grid files of the Word
   corpus, line-to-line distances that match Word's PDFs within 1 point went from 102 to 2182.
 - Underlines stop before the spaces at the end of a line, as in Word; `WordCompatibility.UnderlineTrailingSpaces` (Word's
-  `ulTrailSpace`, which was kept in `OtherSettings` before) underlines them again. Tabs and no-break spaces at a line's
-  end stay underlined. Documents read from ODT, HTML, EPUB and Markdown keep underlining them.
+  `ulTrailSpace`, which was kept in `OtherSettings` before) underlines them again. No-break spaces at a line's end stay
+  underlined. Documents read from ODT, HTML, EPUB and Markdown keep underlining them.
 - The RTF writer writes SVG pictures (barcodes among them), charts, shape groups, SmartArt and DrawingML shapes as EMF
   pictures (EMF+ with GDI records beside them, through Egami.Metafiles' `EmfCanvas`), so Word shows them as vectors,
   with a PNG of each in `\nonshppict` for readers without EMF. SVG pictures were PNGs, and charts, shape groups and
