@@ -602,7 +602,7 @@ canvas.EndTag();</code></pre>
 
   <h3 id="Egap_Pdf_PdfCanvas_Dispose_System_Boolean_" data-uid="Egap.Pdf.PdfCanvas.Dispose(System.Boolean)">
   Dispose(bool)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Canvas/PdfCanvas.cs/#L273"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Canvas/PdfCanvas.cs/#L286"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Releases the backend's resources; called once by <span class="xref">Egami.Drawing.Canvas.Dispose()</span> after every state is restored.</p>
@@ -994,7 +994,7 @@ backend with text of its own, such as a PDF page writing text operators, overrid
 
   <h3 id="Egap_Pdf_PdfCanvas_OnDrawMesh_Egami_Drawing_Mesh_Egami_Drawing_Paint_Egami_Operations_BlendMode_System_ReadOnlySpan_Egami_Drawing_GradientStop__" data-uid="Egap.Pdf.PdfCanvas.OnDrawMesh(Egami.Drawing.Mesh,Egami.Drawing.Paint,Egami.Operations.BlendMode,System.ReadOnlySpan{Egami.Drawing.GradientStop})">
   OnDrawMesh(Mesh, Paint, BlendMode, ReadOnlySpan&lt;GradientStop&gt;)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Canvas/PdfCanvas.Layers.cs/#L395"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Canvas/PdfCanvas.Layers.cs/#L407"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Draws a mesh with at least one triangle; a mesh with values comes with stops. A PDF backend can write it as a free-form or
@@ -1038,7 +1038,7 @@ device unit, over the mesh's bounds, and placed with <span class="xref">Egami.Dr
 
   <h3 id="Egap_Pdf_PdfCanvas_OnDrawPatch_Egami_Drawing_Patch_Egami_Drawing_Paint_Egami_Operations_BlendMode_System_ReadOnlySpan_Egami_Drawing_GradientStop__" data-uid="Egap.Pdf.PdfCanvas.OnDrawPatch(Egami.Drawing.Patch,Egami.Drawing.Paint,Egami.Operations.BlendMode,System.ReadOnlySpan{Egami.Drawing.GradientStop})">
   OnDrawPatch(Patch, Paint, BlendMode, ReadOnlySpan&lt;GradientStop&gt;)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Canvas/PdfCanvas.Layers.cs/#L431"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Canvas/PdfCanvas.Layers.cs/#L443"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Draws a patch. A PDF backend can write it as a Coons or tensor-product shading (types 6 and 7). By default it is cut into
@@ -1123,7 +1123,7 @@ triangles under the current transform and drawn with <a class="xref" href="https
 
   <h3 id="Egap_Pdf_PdfCanvas_OnDrawPicture_Egami_Drawing_Picture_System_Numerics_Matrix3x2_Egami_Drawing_Paint_System_Boolean_" data-uid="Egap.Pdf.PdfCanvas.OnDrawPicture(Egami.Drawing.Picture,System.Numerics.Matrix3x2,Egami.Drawing.Paint,System.Boolean)">
   OnDrawPicture(Picture, Matrix3x2, Paint?, bool)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Canvas/PdfCanvas.Layers.cs/#L283"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Canvas/PdfCanvas.Layers.cs/#L295"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Draws a recorded picture. A PDF backend can write it once as a form XObject and reference it each time. By default it saves
@@ -1260,7 +1260,7 @@ draws its cached image) and restores.</p>
 
   <h3 id="Egap_Pdf_PdfCanvas_OnRestoreLayer" data-uid="Egap.Pdf.PdfCanvas.OnRestoreLayer">
   OnRestoreLayer()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Canvas/PdfCanvas.Layers.cs/#L155"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Canvas/PdfCanvas.Layers.cs/#L161"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Called by <span class="xref">Egami.Drawing.Canvas.Restore()</span> for a state saved by <span class="xref">Egami.Drawing.Canvas.SaveLayer(Egami.Drawing.LayerOptions)</span>, after it is popped, so
@@ -1316,7 +1316,7 @@ layer through that clip. By default it calls <span class="xref">Egami.Drawing.Ca
 
   <h3 id="Egap_Pdf_PdfCanvas_OnSaveLayer_Egami_Drawing_LayerOptions_" data-uid="Egap.Pdf.PdfCanvas.OnSaveLayer(Egami.Drawing.LayerOptions)">
   OnSaveLayer(LayerOptions)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Canvas/PdfCanvas.Layers.cs/#L117"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Canvas/PdfCanvas.Layers.cs/#L123"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Called by <span class="xref">Egami.Drawing.Canvas.SaveLayer(Egami.Drawing.LayerOptions)</span> after the state is pushed; <span class="xref">Egami.Drawing.Canvas.DeviceClipBounds</span> is already limited
