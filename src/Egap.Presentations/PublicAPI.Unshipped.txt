@@ -711,3 +711,21 @@ override Egap.Presentations.SlideTextMatch.GetHashCode() -> int
 override Egap.Presentations.SlideTextMatch.ToString() -> string!
 static Egap.Presentations.SlideTextMatch.operator !=(Egap.Presentations.SlideTextMatch? left, Egap.Presentations.SlideTextMatch? right) -> bool
 static Egap.Presentations.SlideTextMatch.operator ==(Egap.Presentations.SlideTextMatch? left, Egap.Presentations.SlideTextMatch? right) -> bool
+Egap.Presentations.Presentation.ToDocument(Egap.Presentations.PresentationDocumentOptions? options = null) -> Egap.Documents.Document!
+Egap.Presentations.Presentation.ToDocument(out System.Collections.Generic.IReadOnlyList<Egap.Documents.ConversionWarning!>! warnings, Egap.Presentations.PresentationDocumentOptions? options = null) -> Egap.Documents.Document!
+Egap.Presentations.PresentationDocument
+static Egap.Presentations.PresentationDocument.Register() -> void
+Egap.Presentations.PresentationDocumentOptions
+Egap.Presentations.PresentationDocumentOptions.<Clone>$() -> Egap.Presentations.PresentationDocumentOptions!
+Egap.Presentations.PresentationDocumentOptions.Equals(Egap.Presentations.PresentationDocumentOptions? other) -> bool
+Egap.Presentations.PresentationDocumentOptions.PresentationDocumentOptions() -> void
+override Egap.Presentations.PresentationDocumentOptions.Equals(object? obj) -> bool
+override Egap.Presentations.PresentationDocumentOptions.GetHashCode() -> int
+override Egap.Presentations.PresentationDocumentOptions.ToString() -> string!
+static Egap.Presentations.PresentationDocumentOptions.operator !=(Egap.Presentations.PresentationDocumentOptions? left, Egap.Presentations.PresentationDocumentOptions? right) -> bool
+static Egap.Presentations.PresentationDocumentOptions.operator ==(Egap.Presentations.PresentationDocumentOptions? left, Egap.Presentations.PresentationDocumentOptions? right) -> bool
+static Egap.Presentations.PresentationDocumentOptions.Default.get -> Egap.Presentations.PresentationDocumentOptions!
+Egap.Presentations.PresentationDocumentOptions.IncludeNotes.get -> bool
+Egap.Presentations.PresentationDocumentOptions.IncludeNotes.init -> void
+Egap.Presentations.PresentationDocumentOptions.IncludeHiddenSlides.get -> bool
+Egap.Presentations.PresentationDocumentOptions.IncludeHiddenSlides.init -> void

@@ -336,7 +336,7 @@ public sealed partial class PictureShape : SlideShape
     /// <summary>A copy of the image's bytes as the file holds them, or null when the picture has no image part.</summary>
     public byte[]? GetImageData() => ImagePart?.Data.ToArray();
 
-    private PackagePart? ImagePart
+    internal PackagePart? ImagePart
     {
         get
         {

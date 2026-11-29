@@ -16,8 +16,8 @@ namespace Egap.Presentations.Tests;
 /// </summary>
 public sealed class FrameDrawingTests
 {
-    private const long Inch = 914400;
-    private const string Rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/";
+    internal const long Inch = 914400;
+    internal const string Rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/";
 
     private static readonly SlideRenderOptions Options = new() { Fonts = FontSettings.Portable };
 
@@ -212,7 +212,7 @@ public sealed class FrameDrawingTests
         return Frame("http://schemas.openxmlformats.org/drawingml/2006/table", $"<a:tbl>{tblPr}<a:tblGrid><a:gridCol w=\"{Inch}\"/><a:gridCol w=\"{Inch}\"/><a:gridCol w=\"{Inch}\"/></a:tblGrid>{rows}</a:tbl>");
     }
 
-    private static string Frame(string uri, string content) =>
+    internal static string Frame(string uri, string content) =>
         $"<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"4\" name=\"Frame 3\"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"{Inch}\" y=\"{Inch}\"/><a:ext cx=\"{2 * Inch}\" cy=\"{2 * Inch}\"/></p:xfrm>"
         + $"<a:graphic><a:graphicData uri=\"{uri}\">{content}</a:graphicData></a:graphic></p:graphicFrame>";
 
@@ -248,7 +248,7 @@ public sealed class FrameDrawingTests
     }
 
     /// <summary>A one-slide deck with <paramref name="shapes"/>, extra parts, and extra relationships from the slide.</summary>
-    private static byte[] Package(string shapes, (string Name, string ContentType, string Xml)[] parts, (string Id, string Type, string Target)[] slideRels)
+    internal static byte[] Package(string shapes, (string Name, string ContentType, string Xml)[] parts, (string Id, string Type, string Target)[] slideRels)
     {
         PptxBuilder builder = new();
         builder.Slides.Add(shapes);
@@ -270,7 +270,7 @@ public sealed class FrameDrawingTests
         return package;
     }
 
-    private static string Rels(params (string Id, string Type, string Target)[] list) =>
+    internal static string Rels(params (string Id, string Type, string Target)[] list) =>
         "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
         + string.Concat(list.Select(r => $"<Relationship Id=\"{r.Id}\" Type=\"{r.Type}\" Target=\"{r.Target}\"/>")) + "</Relationships>";
 
