@@ -87,7 +87,8 @@ public sealed class SlideTable
 
     /// <summary>
     /// Adds a row at <paramref name="index"/> (at the end when it is <see cref="Rows"/>' count), as tall as the row it
-    /// follows, with one empty cell per column formatted as that row's. A row added inside a vertical merge widens it.
+    /// follows, with one empty cell per column formatted as that row's; the frame grows by as much. A row added inside a
+    /// vertical merge widens it.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The index is negative or past the number of rows.</exception>
     public SlideTableRow InsertRow(int index)
@@ -130,6 +131,11 @@ public sealed class SlideTable
             Element.Add(row);
         }
 
+        if (Frame.Transform is { } frame)
+        {
+            Frame.Transform = frame with { Height = frame.Height + (PptxNames.Long(row, "h") ?? 0) };
+        }
+
         Changed();
         Read();
         return rows[index];
@@ -139,8 +145,8 @@ public sealed class SlideTable
     public SlideTableRow AddRow() => InsertRow(rows.Count);
 
     /// <summary>
-    /// Removes the row at <paramref name="index"/>. A vertical merge it starts passes to the row below, keeping its text; one
-    /// it is inside loses a row.
+    /// Removes the row at <paramref name="index"/>, and its height from the frame's. A vertical merge it starts passes to the
+    /// row below, keeping its text; one it is inside loses a row.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">There is no row at that position.</exception>
     public void RemoveRow(int index)
@@ -178,7 +184,13 @@ public sealed class SlideTable
             }
         }
 
+        long height = rows[index].Height;
         rows[index].Element.Remove();
+        if (Frame.Transform is { } frame)
+        {
+            Frame.Transform = frame with { Height = Math.Max(0, frame.Height - height) };
+        }
+
         Changed();
         Read();
     }
@@ -454,7 +466,10 @@ public sealed class SlideTableRow
     /// <summary>The row's cells, one per grid column, merged ones included.</summary>
     public IReadOnlyList<SlideTableCell> Cells => cells;
 
-    /// <summary>The row's height in EMUs (<c>a:tr/@h</c>): its least height, as PowerPoint makes a row taller to fit its text.</summary>
+    /// <summary>
+    /// The row's height in EMUs (<c>a:tr/@h</c>): its least height, as PowerPoint makes a row taller to fit its text.
+    /// Setting it makes the frame taller or shorter by as much, as PowerPoint keeps it.
+    /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The height set is negative.</exception>
     public long Height
     {
@@ -462,9 +477,15 @@ public sealed class SlideTableRow
         set
         {
             ArgumentOutOfRangeException.ThrowIfNegative(value);
-            if (value != Height)
+            long old = Height;
+            if (value != old)
             {
                 Element.SetAttributeValue("h", PptxNames.Text(value));
+                if (Table.Frame.Transform is { } frame)
+                {
+                    Table.Frame.Transform = frame with { Height = Math.Max(0, frame.Height + value - old) };
+                }
+
                 Table.Changed();
             }
         }
@@ -489,7 +510,10 @@ public sealed class SlideTableColumn
     /// <summary>The column's position, from 0 at the left.</summary>
     public int Index { get; }
 
-    /// <summary>The column's width in EMUs (<c>a:gridCol/@w</c>). Setting it leaves the frame's width as it is.</summary>
+    /// <summary>
+    /// The column's width in EMUs (<c>a:gridCol/@w</c>). Setting it widens or narrows the frame by as much, so that the
+    /// frame stays as wide as its columns, as PowerPoint keeps it.
+    /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The width set is negative.</exception>
     public long Width
     {
@@ -497,9 +521,15 @@ public sealed class SlideTableColumn
         set
         {
             ArgumentOutOfRangeException.ThrowIfNegative(value);
-            if (value != Width)
+            long old = Width;
+            if (value != old)
             {
                 Element.SetAttributeValue("w", PptxNames.Text(value));
+                if (Table.Frame.Transform is { } frame)
+                {
+                    Table.Frame.Transform = frame with { Width = Math.Max(0, frame.Width + value - old) };
+                }
+
                 Table.Changed();
             }
         }

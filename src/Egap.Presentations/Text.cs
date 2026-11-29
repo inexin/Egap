@@ -10,7 +10,7 @@ namespace Egap.Presentations;
 /// A shape's text (<c>p:txBody</c>): its paragraphs and their runs. The body's and paragraphs' properties, bullets and
 /// styles are kept as they are.
 /// </summary>
-public sealed class TextBody
+public sealed partial class TextBody
 {
     private readonly List<TextParagraph> paragraphs = [];
 
@@ -55,13 +55,21 @@ public sealed class TextBody
             Element.Elements(PptxNames.A + "p").Remove();
             Element.Add(made);
             Read();
-            Shape.Changed();
+            Changed();
         }
     }
 
     internal XElement Element { get; }
 
-    internal void Changed() => Shape.Changed();
+    /// <summary>Marks the text as changed: its part is written again, and a shape that fits its text is fitted again on save.</summary>
+    internal void Changed()
+    {
+        Shape.Changed();
+        Shape.Owner.Presentation.TextEdited(this);
+    }
+
+    /// <summary>Reads the paragraphs again after their XML changed.</summary>
+    internal void Refresh() => Read();
 
     /// <summary>A new text body (<c>p:txBody</c>, or <c>a:txBody</c> in a table cell) holding <paramref name="text"/>.</summary>
     internal static XElement NewElement(string text, XName? name = null, XElement? bodyProperties = null)

@@ -26,6 +26,12 @@ Namespace: `Egap.Presentations`, with `Egap.Documents` for `DocumentException`, 
 - `shape.InheritedPlaceholder`, `shape.EffectiveTransform`; `frame.Table` (`Cell(r, c).Text`, `AddRow`, `Merge`);
   `slide.NotesText`; `presentation.CommentAuthors.Add`, `slide.Comments.Add`, `comment.Reply`;
   `presentation.Sections.Add`, `MoveSlide`.
+- Content: `slide.FindPlaceholder(PlaceholderType.Title)`, `SetPlaceholderText`, `FillPlaceholder(placeholder, bytes |
+  rows, columns | chart)`; `presentation.Replace(find, replacement, FindOptions)` and `Find` (or with a `Regex`),
+  slides and notes; `picture.ReplaceImage(bytes)`, `shape.Decorative`.
+- Charts: `frame.Chart` (Egap.Documents' `Chart`: `Series[i].Values.SetNumbers`, `Categories.SetText`,
+  `Plots[0].ChangeType`), `slide.Shapes.AddChart(Chart.Create(...), transform)`; the embedded workbook follows on save.
+- Autofit: `textBody.Autofit` (`TextAutofit`), `Fit()`, `FontScale`, `LineSpacingReduction`; `presentation.FitText()`.
 - `presentation.Slides` (`[0]`, `FindById`), `SlideMasters` (each with `Layouts`, `Theme`, `ColorMap`), `SlideSize`
   (settable, `SlideSize.FromPoints`), `NotesSize`.
 - `Slide`: `Layout`, `Master`, `SlideId`, `Hidden`, `NotesPartName`, `ColorMap`, `ColorMapOverride`, `Shapes`.
@@ -74,6 +80,18 @@ Tables:
 
 {{snippet guides/presentations.md#Tables}}
 
+Fill placeholders, find and replace:
+
+{{snippet guides/presentations.md#Filling and editing content}}
+
+Charts:
+
+{{snippet guides/presentations.md#Charts}}
+
+Autofit:
+
+{{snippet guides/presentations.md#Autofit}}
+
 Passwords and file kinds:
 
 {{snippet guides/presentations.md#Passwords and file kinds}}
@@ -112,3 +130,8 @@ PDF, pictures, notes pages and handouts:
 - Expecting hidden slides in a PDF or handout. They are left out, as PowerPoint does; set `IncludeHiddenSlides`.
 - Drawing onto a pixel canvas without scaling it. `Draw` works one canvas unit to the point; scale the canvas by
   dpi / 72 first, or call `Render`, which does.
+- Editing a chart's cached values and leaving the workbook stale. Change charts through `GraphicFrame.Chart`; a save
+  writes the values into the embedded workbook. Editing the chart part's XML directly does not.
+- Leaving text overflowing after a change in the XML. Model edits are refitted on save; after changing `a:t` elements
+  yourself, call `presentation.FitText()`.
+- Looking for a slide's placeholder by `Shapes[0]`. Use `FindPlaceholder(type)`, which also restores one the slide lost.

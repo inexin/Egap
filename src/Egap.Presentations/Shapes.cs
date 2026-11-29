@@ -12,7 +12,7 @@ namespace Egap.Presentations;
 /// <see cref="ConnectorShape"/> or <see cref="GraphicFrame"/>. Its id, name and position are read from the file and written
 /// back where they change; everything else the shape holds is kept as it was.
 /// </summary>
-public abstract class SlideShape
+public abstract partial class SlideShape
 {
     private protected SlideShape(SlideBase owner, GroupShape? group, XElement element)
     {
@@ -320,7 +320,7 @@ public sealed class AutoShape : SlideShape
 }
 
 /// <summary>A picture (<c>p:pic</c>): an image from a part of the file, cropped and framed.</summary>
-public sealed class PictureShape : SlideShape
+public sealed partial class PictureShape : SlideShape
 {
     internal PictureShape(SlideBase owner, GroupShape? group, XElement element)
         : base(owner, group, element)
@@ -486,7 +486,7 @@ public sealed class ConnectorShape : SlideShape
 /// A frame for a table, chart, SmartArt diagram or embedded object (<c>p:graphicFrame</c>). What it holds is kept as it is
 /// and written back; <see cref="Kind"/> says what it is.
 /// </summary>
-public sealed class GraphicFrame : SlideShape
+public sealed partial class GraphicFrame : SlideShape
 {
     private SlideTable? table;
 

@@ -1,7 +1,9 @@
 using System.Globalization;
 using System.IO.Compression;
+using System.Text.RegularExpressions;
 
 using Egap.Documents;
+using Egap.Documents.Charts;
 using Egap.Documents.Office;
 using Egap.Pdf.Fuzz;
 using Egap.Presentations;
@@ -275,6 +277,8 @@ internal static class Edits
             }
         }
 
+        Content(deck);
+
         // Slide editing: a duplicate, the deck's slides imported into a new deck both ways and back into itself, a resize.
         if (deck.Slides.Count > 0)
         {
@@ -288,6 +292,88 @@ internal static class Edits
         }
 
         deck.SetSlideSize(new SlideSize(9_144_000, 6_858_000), SlideScaling.Fit);
+        deck.FitText();
+    }
+
+    private static readonly byte[] Png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
+
+    /// <summary>Content edits: find and replace, placeholders filled, pictures changed, charts changed and added, text fitted.</summary>
+    private static void Content(Presentation deck)
+    {
+        _ = deck.Find("e").Count;
+        deck.Replace("e", "ee", new FindOptions { MatchCase = true });
+        deck.Replace(new Regex("[A-Z]+"), m => m.Value.ToLowerInvariant());
+        foreach (Slide slide in deck.Slides.ToList())
+        {
+            if (slide.FindPlaceholder(PlaceholderType.Title) is AutoShape { TextBody: { } title })
+            {
+                title.Text = "Fuzzed title\rwith a long second line that has to wrap, and wrap again, to make autofit shrink";
+                _ = (title.Autofit, title.FontScale, title.LineSpacingReduction);
+                title.Fit();
+            }
+
+            if (slide.FindPlaceholder(PlaceholderType.Body) is { } body && body is not GraphicFrame)
+            {
+                slide.FillPlaceholder(body, Png);
+            }
+
+            foreach (SlideShape shape in slide.Shapes.ToList())
+            {
+                shape.Decorative = !shape.Decorative;
+                if (shape is PictureShape picture)
+                {
+                    try
+                    {
+                        picture.ReplaceImage(Png);
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        // A linked picture, or one without an image of its own: documented, not a failure.
+                    }
+                }
+                else if (shape is AutoShape { TextBody: { } text })
+                {
+                    text.Autofit = (TextAutofit)(shape.Id % 3);
+                }
+                else if (shape is GraphicFrame frame)
+                {
+                    if (frame.Table is { Columns.Count: > 0 } table)
+                    {
+                        table.Columns[0].Width += 12_700;
+                    }
+
+                    ChangeChart(frame.Chart);
+                }
+            }
+
+            if (slide.Shapes.Count < 64)
+            {
+                Chart made = Chart.Create(ChartType.Column);
+                made.Plots[0].Series.Add([1, 2], ["A", "B"], "S");
+                ChangeChart(slide.Shapes.AddChart(made, ShapeTransform.FromPoints(10, 10, 200, 100)).Chart);
+            }
+        }
+    }
+
+    /// <summary>A chart's first series given a value more, its type changed within its family.</summary>
+    private static void ChangeChart(Chart? chart)
+    {
+        if (chart is null || chart.Series.Count == 0)
+        {
+            return;
+        }
+
+        ChartSeries series = chart.Series[0];
+        series.Values.SetNumbers([.. series.Values.Numbers, 7]);
+        if (series.Categories.Reference is not null || series.Categories.Count > 0)
+        {
+            series.Categories.SetText([.. series.Categories.Text, "New"]);
+        }
+
+        if (!chart.IsExtended && chart.Plots.Count > 0 && chart.Plots[0].Type is ChartType.Column or ChartType.Bar)
+        {
+            chart.Plots[0].ChangeType(chart.Plots[0].Type == ChartType.Column ? ChartType.Bar : ChartType.Column);
+        }
     }
 }
 
@@ -340,6 +426,12 @@ internal static class Seeds
         Slide table = deck.Slides.Add(master.GetLayout(SlideLayoutType.TitleOnly)!);
         SlideTable grid = table.Shapes.AddTable(3, 3, ShapeTransform.FromPoints(60, 150, 600, 120)).Table!;
         grid.Merge(1, 1, 2, 2).Text = "Merged";
+        Slide chart = deck.Slides.Add(master.GetLayout(SlideLayoutType.TitleAndContent)!);
+        chart.SetPlaceholderText(PlaceholderType.Title, "Chart");
+        Chart columns = Chart.Create(ChartType.Column);
+        columns.Plots[0].Series.Add([1, 2, 3], ["A", "B", "C"], "North");
+        columns.Plots[0].Series.Add([4, 5, 6], ["A", "B", "C"], "South");
+        chart.FillPlaceholder(chart.FindPlaceholder(PlaceholderType.Body)!, columns);
         CommentAuthor ada = deck.CommentAuthors.Add("Ada Example", "AE");
         table.Comments.Add(ada, "A comment").Reply(ada, "A reply");
         deck.Sections.Add("One");

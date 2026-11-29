@@ -54,6 +54,12 @@ Egap has its own names. Use them, not names from other PDF, Word or Excel librar
 - `shape.InheritedPlaceholder`, `shape.EffectiveTransform`; `frame.Table` (`Cell(r, c).Text`, `AddRow`, `Merge`);
   `slide.NotesText`; `presentation.CommentAuthors.Add`, `slide.Comments.Add`, `comment.Reply`;
   `presentation.Sections.Add`, `MoveSlide`.
+- Content: `slide.FindPlaceholder(PlaceholderType.Title)`, `SetPlaceholderText`, `FillPlaceholder(placeholder, bytes |
+  rows, columns | chart)`; `presentation.Replace(find, replacement, FindOptions)` and `Find` (or with a `Regex`),
+  slides and notes; `picture.ReplaceImage(bytes)`, `shape.Decorative`.
+- Charts: `frame.Chart` (Egap.Documents' `Chart`: `Series[i].Values.SetNumbers`, `Categories.SetText`,
+  `Plots[0].ChangeType`), `slide.Shapes.AddChart(Chart.Create(...), transform)`; the embedded workbook follows on save.
+- Autofit: `textBody.Autofit` (`TextAutofit`), `Fit()`, `FontScale`, `LineSpacingReduction`; `presentation.FitText()`.
 - `presentation.Slides` (`[0]`, `FindById`), `SlideMasters` (each with `Layouts`, `Theme`, `ColorMap`), `SlideSize`
   (settable, `SlideSize.FromPoints`), `NotesSize`.
 - `Slide`: `Layout`, `Master`, `SlideId`, `Hidden`, `NotesPartName`, `ColorMap`, `ColorMapOverride`, `Shapes`.
@@ -193,6 +199,65 @@ table.Merge(3, 1, 1, 2).Text = "Up 12 % on the half";
 deck.Save("sales.pptx");
 ```
 
+Fill placeholders, find and replace:
+
+```csharp
+using Egap.Documents;
+using Egap.Presentations;
+
+Presentation deck = Presentation.Load("template.pptx");
+Slide slide = deck.Slides.Add(deck.SlideMasters[0].GetLayout(SlideLayoutType.TwoObjects)!);
+slide.SetPlaceholderText(PlaceholderType.Title, "Quarterly results");
+
+SlideShape left = slide.FindPlaceholder(PlaceholderType.Body, 1)!;
+slide.FillPlaceholder(left, File.ReadAllBytes("team.jpg")).Description = "The sales team";
+
+SlideShape right = slide.FindPlaceholder(PlaceholderType.Body, 2)!;
+SlideTable table = slide.FillPlaceholder(right, 3, 2).Table!;
+table.Cell(0, 0).Text = "Region";
+table.Cell(0, 1).Text = "Sales";
+
+deck.Replace("{{year}}", "2026");
+deck.Replace(new System.Text.RegularExpressions.Regex(@"Q[1-4] 2025"), m => m.Value.Replace("2025", "2026"));
+deck.Save("results.pptx");
+```
+
+Charts:
+
+```csharp
+using Egap.Documents.Charts;
+using Egap.Presentations;
+
+Presentation deck = Presentation.Load("results.pptx");
+GraphicFrame frame = deck.Slides[1].Shapes.OfType<GraphicFrame>().First(f => f.Chart is not null);
+ChartSeries sales = frame.Chart!.Series[0];
+sales.Categories.SetText(["Q1", "Q2", "Q3", "Q4"]);
+sales.Values.SetNumbers([12.5, 14.1, 13.8, 16.0]);
+frame.Chart.Plots[0].ChangeType(ChartType.Line);
+
+Chart made = Chart.Create(ChartType.Column);
+made.Plots[0].Series.Add([3, 5, 4], ["North", "South", "West"], "Units");
+deck.Slides[2].Shapes.AddChart(made, ShapeTransform.FromPoints(60, 120, 480, 300));
+deck.Save("results.pptx");
+```
+
+Autofit:
+
+```csharp
+using Egap.Documents;
+using Egap.Presentations;
+
+Presentation deck = Presentation.Load("agenda.pptx");
+AutoShape body = (AutoShape)deck.Slides[0].FindPlaceholder(PlaceholderType.Body)!;
+body.TextBody!.Text = string.Join(ControlChar.ParagraphBreak, Enumerable.Range(1, 12).Select(i => $"Item {i}"));
+body.TextBody.Fit();
+Console.WriteLine($"Drawn at {body.TextBody.FontScale:P1}, line spacing cut {body.TextBody.LineSpacingReduction:P0}");
+
+AutoShape note = deck.Slides[0].Shapes.AddTextBox(ShapeTransform.FromPoints(60, 400, 300, 20), "A note that grows");
+note.TextBody!.Autofit = TextAutofit.ResizeShape;
+deck.Save("agenda.pptx");
+```
+
 Passwords and file kinds:
 
 ```csharp
@@ -289,3 +354,8 @@ deck.SaveAsPdf("quarterly-handout.pdf", new PresentationPdfOptions
 - Expecting hidden slides in a PDF or handout. They are left out, as PowerPoint does; set `IncludeHiddenSlides`.
 - Drawing onto a pixel canvas without scaling it. `Draw` works one canvas unit to the point; scale the canvas by
   dpi / 72 first, or call `Render`, which does.
+- Editing a chart's cached values and leaving the workbook stale. Change charts through `GraphicFrame.Chart`; a save
+  writes the values into the embedded workbook. Editing the chart part's XML directly does not.
+- Leaving text overflowing after a change in the XML. Model edits are refitted on save; after changing `a:t` elements
+  yourself, call `presentation.FitText()`.
+- Looking for a slide's placeholder by `Shapes[0]`. Use `FindPlaceholder(type)`, which also restores one the slide lost.

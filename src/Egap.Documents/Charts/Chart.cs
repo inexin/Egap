@@ -251,6 +251,9 @@ public sealed class Chart
     /// <summary>Whether the part has changed since it was read.</summary>
     internal bool IsChanged { get; private set; }
 
+    /// <summary>Counts the chart as unchanged from here: its host wrote it.</summary>
+    internal void AcceptChanges() => IsChanged = false;
+
     internal XElement Root { get; }
 
     private ChartNode PlotArea => body["plotArea"];
@@ -718,7 +721,7 @@ public sealed class Chart
         return stream.ToArray();
     }
 
-    private static XElement PlotElement(ChartType type, bool threeD)
+    internal static XElement PlotElement(ChartType type, bool threeD)
     {
         static XElement V(string name, object value) => new(ChartNs.C + name, new XAttribute("val", value));
         return type switch

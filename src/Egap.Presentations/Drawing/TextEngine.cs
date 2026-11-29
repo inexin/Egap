@@ -108,7 +108,13 @@ internal static partial class TextEngine
     /// How tall <paramref name="frame"/>'s horizontal text stands when set <paramref name="width"/> points wide, its insets
     /// included: what a table row needs to hold a cell's text.
     /// </summary>
-    public static float Height(TextFrame frame, float width)
+    public static float Height(TextFrame frame, float width) => Height(frame, width, 1, 0);
+
+    /// <summary>
+    /// As <see cref="Height(TextFrame, float)"/>, with the text's sizes scaled by <paramref name="fontScale"/> and its line
+    /// spacing cut by <paramref name="spacingCut"/>, as a body that shrinks its text on overflow (<c>a:normAutofit</c>) sets it.
+    /// </summary>
+    public static float Height(TextFrame frame, float width, float fontScale, float spacingCut)
     {
         float left = Emu(frame.BodyNumber("lIns"), 91440), top = Emu(frame.BodyNumber("tIns"), 45720);
         float right = Emu(frame.BodyNumber("rIns"), 91440), bottom = Emu(frame.BodyNumber("bIns"), 45720);
@@ -118,7 +124,7 @@ internal static partial class TextEngine
         }
 
         RectF inner = new(0, 0, Math.Max(0, width - left - right), 1e5f);
-        List<Block> blocks = Lay(new Settings(frame, inner, frame.BodyAttribute("wrap") != "none", 1, 0), inner.Width, null, TextOrientation.Mixed);
+        List<Block> blocks = Lay(new Settings(frame, inner, frame.BodyAttribute("wrap") != "none", fontScale, spacingCut), inner.Width, null, TextOrientation.Mixed);
         float used = 0;
         for (int i = 0; i < blocks.Count; i++)
         {

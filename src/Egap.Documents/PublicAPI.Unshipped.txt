@@ -133,3 +133,4 @@ static Egap.Documents.FieldUpdateOptions.operator !=(Egap.Documents.FieldUpdateO
 static Egap.Documents.FieldUpdateOptions.operator ==(Egap.Documents.FieldUpdateOptions? left, Egap.Documents.FieldUpdateOptions? right) -> bool
 virtual Egap.Documents.DocumentVisitor.VisitRubyEnd(Egap.Documents.Ruby! ruby) -> Egap.Documents.VisitorAction
 virtual Egap.Documents.DocumentVisitor.VisitRubyStart(Egap.Documents.Ruby! ruby) -> Egap.Documents.VisitorAction
+Egap.Documents.Charts.ChartPlot.ChangeType(Egap.Documents.Charts.ChartType type) -> Egap.Documents.Charts.ChartPlot!

@@ -213,6 +213,111 @@ public sealed class ChartPlot
         }
     }
 
+    /// <summary>The series' children each kind of plot takes (ECMA-376 Part 1, 21.2.2), for moving series to another kind.</summary>
+    private static readonly Dictionary<string, HashSet<string>> SeriesChildren = new()
+    {
+        ["barChart"] = ["idx", "order", "tx", "spPr", "invertIfNegative", "pictureOptions", "dPt", "dLbls", "trendline", "errBars", "cat", "val", "shape", "extLst"],
+        ["lineChart"] = ["idx", "order", "tx", "spPr", "marker", "dPt", "dLbls", "trendline", "errBars", "cat", "val", "smooth", "extLst"],
+        ["areaChart"] = ["idx", "order", "tx", "spPr", "pictureOptions", "dPt", "dLbls", "trendline", "errBars", "cat", "val", "extLst"],
+        ["radarChart"] = ["idx", "order", "tx", "spPr", "marker", "dPt", "dLbls", "cat", "val", "extLst"],
+        ["pieChart"] = ["idx", "order", "tx", "spPr", "explosion", "dPt", "dLbls", "cat", "val", "extLst"],
+        ["doughnutChart"] = ["idx", "order", "tx", "spPr", "explosion", "dPt", "dLbls", "cat", "val", "extLst"],
+    };
+
+    /// <summary>
+    /// Makes this plot draw as another type, keeping its series (their names, data, colours and labels), its axes and the
+    /// way its series stack, and returns the plot as it is now; this object reads the old plot no more. A plot drawn against
+    /// axes (column, bar, line, area, radar) becomes another of those, and a pie or doughnut the other; what the new type
+    /// has no place for, such as a bar's gap width or a line's markers going to a bar, is left out.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">This is a cx: chart's plot, or a 3D, scatter, bubble, stock, surface or of-pie plot.</exception>
+    /// <exception cref="ArgumentException">The type is not one this plot can become.</exception>
+    public ChartPlot ChangeType(ChartType type)
+    {
+        string from = Element.Name.LocalName;
+        bool axes = from is "barChart" or "lineChart" or "areaChart" or "radarChart";
+        if (chart.IsExtended || !(axes || from is "pieChart" or "doughnutChart"))
+        {
+            throw new InvalidOperationException($"A {Type} plot cannot change its type.");
+        }
+
+        bool toAxes = type is ChartType.Column or ChartType.Bar or ChartType.Line or ChartType.Area or ChartType.Radar;
+        if (axes ? !toAxes : type is not (ChartType.Pie or ChartType.Doughnut))
+        {
+            throw new ArgumentException($"A {Type} plot cannot become a {type} plot.", nameof(type));
+        }
+
+        if (type == Type)
+        {
+            return this;
+        }
+
+        XElement made = Chart.PlotElement(type, false);
+        string to = made.Name.LocalName;
+        if (Groupings.Parse(Classic.Value("grouping")) is { } grouping && made.Element(ChartNs.C + "grouping") is { } own)
+        {
+            // Bars cluster where lines and areas stand side by side; stacking carries over.
+            ChartGrouping kept = grouping switch
+            {
+                ChartGrouping.Clustered when to != "barChart" => ChartGrouping.Standard,
+                ChartGrouping.Standard when to == "barChart" => ChartGrouping.Clustered,
+                _ => grouping,
+            };
+            own.SetAttributeValue("val", Groupings.Name(kept));
+        }
+
+        if (to == "barChart" && Classic.Value("grouping") is "stacked" or "percentStacked")
+        {
+            // Excel stacks bars with no gap between a series' parts.
+            made.Add(new XElement(ChartNs.C + "overlap", new XAttribute("val", 100)));
+        }
+
+        HashSet<string> allowed = SeriesChildren[to];
+        foreach (XElement series in Element.Elements(ChartNs.C + "ser"))
+        {
+            XElement copy = new(series.Name, series.Attributes(), series.Elements().Where(e => allowed.Contains(e.Name.LocalName)).Select(e => new XElement(e)));
+            if (to == "lineChart" && copy.Element(ChartNs.C + "marker") is null)
+            {
+                // As Excel's line charts: a line with no markers.
+                ChartOrder.Insert(copy, new XElement(ChartNs.C + "marker", new XElement(ChartNs.C + "symbol", new XAttribute("val", "none"))));
+            }
+
+            ChartOrder.Insert(made, copy);
+        }
+
+        if (Element.Element(ChartNs.C + "dLbls") is { } labels)
+        {
+            ChartOrder.Insert(made, new XElement(labels));
+        }
+
+        if (toAxes)
+        {
+            foreach (XElement id in Element.Elements(ChartNs.C + "axId"))
+            {
+                made.Add(new XElement(id));
+            }
+        }
+
+        bool wasSideways = from == "barChart" && Classic.Value("barDir") == "bar";
+        bool sideways = type == ChartType.Bar;
+        if (toAxes && wasSideways != sideways && Element.Parent is { } plotArea)
+        {
+            // Sideways bars put the categories up the left and the values along the bottom: the axes turn with them.
+            HashSet<string> ids = [.. Element.Elements(ChartNs.C + "axId").Select(e => (string?)e.Attribute("val") ?? "")];
+            foreach (XElement axis in plotArea.Elements().Where(e => ids.Contains((string?)e.Element(ChartNs.C + "axId")?.Attribute("val") ?? "-")))
+            {
+                if (axis.Element(ChartNs.C + "axPos") is { } position)
+                {
+                    position.SetAttributeValue("val", (string?)position.Attribute("val") switch { "l" => "b", "b" => "l", "r" => "t", "t" => "r", var other => other });
+                }
+            }
+        }
+
+        Element.ReplaceWith(made);
+        ChartRules.RemoveLabelPositionsNotAllowed(made);
+        return new ChartPlot(chart, made);
+    }
+
     /// <summary>The shape a series's bars say for themselves, or null.</summary>
     internal static ChartBarShape? ShapeOf(ChartSeries series) => Shapes.Parse((string?)series.Element.Element(ChartNs.C + "shape")?.Attribute("val"));
 

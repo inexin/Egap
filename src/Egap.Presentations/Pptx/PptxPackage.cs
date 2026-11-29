@@ -207,6 +207,24 @@ internal sealed class PptxPackage
         return part;
     }
 
+    /// <summary>Gives a part new bytes, in its place in the package, keeping its name, content type and relationships.</summary>
+    public PackagePart SetData(PackagePart part, byte[] data)
+    {
+        PackagePart made = new(part.Name, part.ContentType, data);
+        int index = order.IndexOf(part);
+        parts[part.Name] = made;
+        if (index >= 0)
+        {
+            order[index] = made;
+        }
+        else
+        {
+            order.Add(made);
+        }
+
+        return made;
+    }
+
     /// <summary>Adds an XML part, written from its XML, in the package's Strict namespaces where it has them.</summary>
     public PackagePart AddXmlPart(string name, string contentType, XDocument document, bool register = true)
     {
