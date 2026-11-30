@@ -125,6 +125,35 @@ contract.SaveAsPdf("contract-balloons.pdf", new PdfExportOptions { RevisionView 
 contract.SaveAsPdf("contract-simple.pdf", new PdfExportOptions { RevisionView = RevisionView.Simple });
 ```
 
+### Images and file size
+
+Without options a picture goes into the PDF at its full size: a JPEG as it is stored, anything else lossless. `Optimize`
+takes the presets of [`PdfDocument.Optimize`](pdf-tools.md#optimize) and applies them while the PDF is written. Each picture is
+written once, after the last page is drawn, at the size its largest placement needs: above 1.5 times the preset's
+resolution (Print 300, Ebook 150, Screen 96 dpi) it is downsampled with a bicubic filter, a photo is written as JPEG at
+the preset's quality, a chart or screenshot stays lossless, and a black and white scan becomes CCITT G4. A JPEG already at
+or under the target size and quality goes in with its samples untouched, its Huffman tables optimized. The parts of a
+picture a crop hides are cut out of the samples, so they leave the file; a stored JPEG is cut only when the preset allows
+lossy changes, and otherwise kept whole and clipped. `Lossless` changes no pixel. Duplicates are merged, fonts subset and
+empty content removed afterwards, as `PdfDocument.Optimize` does; `ToPdf` returns a document whose
+`LastOptimizeReport` lists every picture made smaller.
+
+```csharp
+using Egap.Documents;
+using Egap.Documents.Pdf;
+using Egap.Pdf;
+
+Document brochure = Document.Load("brochure.docx");
+brochure.SaveAsPdf("brochure-web.pdf", new PdfExportOptions { Optimize = PdfOptimizeOptions.Ebook });
+
+using PdfDocument print = brochure.ToPdf(new PdfExportOptions { Optimize = PdfOptimizeOptions.Print with { JpegQuality = 90 } });
+Console.WriteLine($"{print.LastOptimizeReport!.Images.Count} pictures made smaller");
+print.Save("brochure-print.pdf");
+```
+
+This is faster than exporting and then optimizing, which writes every picture at full size, reads it back and writes it
+again, and it can cut cropped parts away, which the optimizer on a finished PDF cannot tell from the rest.
+
 ## One-line conversions
 
 `PdfConvert` turns HTML, Markdown, DOCX and images into PDF in one call. A page size and margins in the options replace the
@@ -359,3 +388,18 @@ page.SaveAsMhtml("offer.mhtml");
 ```
 
 The archive holds the page with its pictures, and opens in Chromium, Edge and Word. See [MHTML](../formats/mhtml.md).
+
+### Smaller PDFs with images
+
+```csharp
+using Egap.Documents;
+using Egap.Documents.Pdf;
+using Egap.Pdf;
+
+Document report = Document.Load("site-survey.docx");
+report.SaveAsPdf("site-survey.pdf", new PdfExportOptions { Optimize = PdfOptimizeOptions.Screen with { ImageResolution = 120 } });
+```
+
+Photos are written once, at 120 dpi where they are shown larger than that, as JPEG at quality 60; cropped parts are cut
+away. Use `PdfOptimizeOptions.Print` for a file to print and `Ebook` for reading on screens. From the command line:
+`egap convert site-survey.docx -o site-survey.pdf --optimize screen --image-dpi 120`.

@@ -27,11 +27,16 @@ internal sealed class SheetPdfExporter : IPageTagger
         this.options = options;
     }
 
-    public PdfDocument Export(Workbook book, string? title)
+    public PdfDocument Export(Workbook book, string? title, bool measure = true)
     {
         PdfDocument pdf = PdfDocument.Create(new PdfCreateOptions { Conformance = options.Conformance, UniversalAccessibility = options.UniversalAccessibility });
         try
         {
+            if (options.Optimize is { } optimize)
+            {
+                pdf.OptimizeAsDrawn(optimize);
+            }
+
             string? language = options.Language ?? (book.Culture.Equals(CultureInfo.InvariantCulture) ? null : book.Culture.Name);
             if (options.UniversalAccessibility && string.IsNullOrEmpty(language))
             {
@@ -98,6 +103,12 @@ internal sealed class SheetPdfExporter : IPageTagger
                 () => layout.Fonts.Font(layout.Fonts.NormalFont.Name, false, false, 10).Typeface,
                 stamp => options.OnWarning?.Invoke(new Egap.Documents.ConversionWarning(Egap.Documents.ConversionWarningKind.StampDrawnOpaque,
                     string.Create(CultureInfo.InvariantCulture, $"PDF/A-1 has no transparency: {(stamp.Template is null ? "a stamp" : $"the stamp \"{stamp.Template}\"")} is drawn opaque, its colour lightened as at opacity {stamp.Opacity:0.##}."), 1)));
+
+            if (pdf.OptimizingAsDrawn is not null)
+            {
+                pdf.FinishOptimize(measure);
+            }
+
             return pdf;
         }
         catch

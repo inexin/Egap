@@ -64,6 +64,7 @@ internal static class ConvertCommand
         Option<string?> print = new("--print") { Description = "A deck to PDF or images: slides (the default), notes pages or handouts.", HelpName = "slides|notes|handouts" };
         Option<int> handoutSlides = new("--handout-slides") { Description = "A deck's handouts: slides to a page, 1, 2, 3, 4, 6 (the default) or 9.", HelpName = "count", DefaultValueFactory = _ => 6 };
         Option<bool> noNotes = new("--no-notes") { Description = "A deck to DOCX, HTML, Markdown, text and the like: leave the speaker notes out." };
+        OptimizeOptions optimize = OptimizeOptions.ForConvert();
         PageOption pages = new("To PDF: the pages to write, counted as laid out");
         Option<string?> blankPages = new("--blank-pages") { Description = "To PDF: keep (the default) or omit the blank pages a document gets so a section starts on an odd or even page.", HelpName = "keep|omit" };
         StampOptions stamp = new();
@@ -77,6 +78,7 @@ internal static class ConvertCommand
             command.Options.Add(option);
         }
 
+        optimize.AddPresetOnly(command);
         stamp.AddTo(command);
 
         save.AddTo(command, edits: false);
@@ -115,9 +117,14 @@ internal static class ConvertCommand
                 Tagged = result.GetValue(tagged),
                 EmbedSource = result.GetValue(embedSource),
                 BaseDirectory = result.GetValue(baseDir) is { } folder ? session.ResolvePath(folder) : null,
-                Export = Export(settings, saveOptions),
+                Export = Export(settings, saveOptions) with { Optimize = optimize.Build(result, presetRequired: true) },
                 Password = secret,
             };
+            if (options.Export?.Optimize is not null && target != "pdf")
+            {
+                throw new UsageException("--optimize makes PDFs smaller; this writes " + target + ".");
+            }
+
             PdfCommentMode commentMode = result.GetValue(comments) switch
             {
                 null or "none" => PdfCommentMode.None,
@@ -276,6 +283,7 @@ internal static class ConvertCommand
                         Conformance = options.Conformance,
                         Pages = pageRange,
                         Stamps = stamped is null ? null : [stamped],
+                        Optimize = options.Export?.Optimize,
                         OnWarning = warning => session.Warn($"{file.Display}: {warning.Message}"),
                     });
                     return [path];
@@ -290,6 +298,11 @@ internal static class ConvertCommand
 
                     PdfConvertOptions told = WithLayoutWarnings(session, options, file.Display);
                     using PdfDocument pdf = allowed.Length > 0 || network ? FromHtml(session, file.Path, told, allowed, network) : PdfConvert.FromFile(file.Path, told);
+                    if (pdf.LastOptimizeReport is { } report)
+                    {
+                        session.Info($"{file.Display}: {report.BytesAfter.ToString(CultureInfo.InvariantCulture)} bytes, {report.Images.Count} images made smaller, {report.Savings.ImageBytes.ToString(CultureInfo.InvariantCulture)} image bytes saved");
+                    }
+
                     SaveOptions.Save(session, pdf, path, saveOptions);
                     return [path];
                 }
@@ -330,6 +343,11 @@ internal static class ConvertCommand
                     if (pageOptions)
                     {
                         session.Warn($"{file.Display}: --pages, --blank-pages and the stamp options apply to documents and workbooks; give --slides to choose slides.");
+                    }
+
+                    if (options.Export?.Optimize is not null)
+                    {
+                        session.Warn($"{file.Display}: --optimize applies to documents and workbooks; a deck is written as it is, and egap optimize makes its PDF smaller.");
                     }
 
                     PresentationConvert.ToPdf(session, deck, path, printed, perPage, options.Tagged, options.Conformance);

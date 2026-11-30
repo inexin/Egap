@@ -6,7 +6,7 @@ using Egap.Pdf;
 namespace Egap.Documents.Pdf;
 
 /// <summary>One export of a layout to a new PDF (Build Plan task 22).</summary>
-internal sealed class PdfExporter(DocumentLayout layout, PdfExportOptions options)
+internal sealed class PdfExporter(DocumentLayout layout, PdfExportOptions options, bool measure = true)
 {
     private readonly Document document = layout.Document;
     private readonly List<PdfPage> pages = [];
@@ -20,6 +20,11 @@ internal sealed class PdfExporter(DocumentLayout layout, PdfExportOptions option
         pdf = PdfDocument.Create(new PdfCreateOptions { Conformance = options.Conformance, UniversalAccessibility = options.UniversalAccessibility });
         try
         {
+            if (options.Optimize is { } optimize)
+            {
+                pdf.OptimizeAsDrawn(optimize);
+            }
+
             string? language = options.Language ?? document.Styles.DefaultRunFormat.Language;
             if (options.IsTagged)
             {
@@ -109,7 +114,14 @@ internal sealed class PdfExporter(DocumentLayout layout, PdfExportOptions option
                     break;
             }
 
+            // Stamps go on the drawn pages first, so the optimizer's other passes see them too.
             AddStamps();
+
+            if (pdf.OptimizingAsDrawn is not null)
+            {
+                pdf.FinishOptimize(measure);
+            }
+
             return pdf;
         }
         catch

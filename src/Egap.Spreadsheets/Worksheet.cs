@@ -268,6 +268,12 @@ public sealed partial class Worksheet
     /// </summary>
     public SheetPrintLayout Paginate(SheetPrintOptions? options = null) => SheetPrintLayout.Create(Workbook, [this], options);
 
+    /// <summary>
+    /// Makes a new PDF of the sheet's printed pages, open for more changes before it is saved; with
+    /// <see cref="SheetPdfOptions.Optimize"/>, its <see cref="Egap.Pdf.PdfDocument.LastOptimizeReport"/> says what was made smaller.
+    /// </summary>
+    public Egap.Pdf.PdfDocument ToPdf(SheetPdfOptions? options = null) => Printing.SheetPdf.ToPdf(Workbook, [this], options);
+
     /// <summary>Writes the sheet's printed pages to a PDF file.</summary>
     /// <exception cref="ArgumentException">The path is null or empty.</exception>
     public void SaveAsPdf(string path, SheetPdfOptions? options = null)
