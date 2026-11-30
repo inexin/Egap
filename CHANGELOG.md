@@ -155,6 +155,10 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Documents 2.4.0 (unreleased)
 
+- Fixed: cropped pictures are drawn cropped. A picture's crop (DOCX `a:srcRect`, and the crops DOC, RTF and ODT carry)
+  was read and written but not drawn, so PDF export and page rendering showed the whole image squeezed into the box. Now
+  the shown part fills the box: the whole image is embedded as stored, placed larger and clipped, and a negative crop
+  leaves space. Raster, SVG, EMF and WMF pictures all crop.
 - PDF export: `PdfExportOptions.Pages` writes only the pages a `PdfPageRange` chooses (`"1-3,z"`), counted as laid out;
   `PdfExportOptions.BlankPages = BlankPageMode.Omit` leaves out the blank pages the layout adds so a section starts on an
   odd or even page; and `PdfExportOptions.Stamps` draws `PdfStamp`s (a watermark, page numbers, Bates numbers, images) on
