@@ -303,6 +303,96 @@ public sealed class ConvertTests : IDisposable
         Egap.Documents.DocxFormat.Save(document, _tool.PathOf("picture.docx"));
     }
 
+    /// <summary>Three sections, the later two starting on an odd page, saved as DOCX: five laid-out pages, the 2nd and 4th blank.</summary>
+    private string OddSections()
+    {
+        Egap.Documents.Document document = new();
+        for (int s = 1; s <= 3; s++)
+        {
+            Egap.Documents.Section section = document.AddSection();
+            if (s > 1)
+            {
+                section.PageSetup.SectionStart = Egap.Documents.SectionStart.OddPage;
+            }
+
+            section.Body.AddParagraph("Chapter " + s);
+        }
+
+        Egap.Documents.DocxFormat.Save(document, _tool.PathOf("chapters.docx"));
+        return "chapters.docx";
+    }
+
+    [Fact]
+    public void BlankPagesAndAPageRangeToPdf()
+    {
+        string docx = OddSections();
+        Assert.Equal(ExitCodes.Success, _tool.Run("convert", docx, "-o", "all.pdf").Code);
+        Assert.Equal(ExitCodes.Success, _tool.Run("convert", docx, "-o", "omit.pdf", "--blank-pages", "omit").Code);
+        Assert.Equal(ExitCodes.Success, _tool.Run("convert", docx, "-o", "last.pdf", "--pages", "3-z", "--blank-pages", "omit").Code);
+
+        using PdfDocument all = PdfDocument.Open(_tool.PathOf("all.pdf"));
+        using PdfDocument omit = PdfDocument.Open(_tool.PathOf("omit.pdf"));
+        using PdfDocument last = PdfDocument.Open(_tool.PathOf("last.pdf"));
+        Assert.Equal(5, all.Pages.Count);
+        Assert.Equal(["1", "3", "5"], Enumerable.Range(0, 3).Select(omit.Pages.GetLabel).ToArray());
+        Assert.Equal(["3", "5"], Enumerable.Range(0, 2).Select(last.Pages.GetLabel).ToArray());
+    }
+
+    [Fact]
+    public void AWatermarkAtConvertMeansWhatItMeansInStamp()
+    {
+        string docx = OddSections();
+        Assert.Equal(ExitCodes.Success, _tool.Run("convert", docx, "-o", "plain.pdf", "--blank-pages", "omit", "--deterministic").Code);
+        Assert.Equal(ExitCodes.Success, _tool.Run("convert", docx, "-o", "draft.pdf", "--blank-pages", "omit", "--watermark", "DRAFT", "--opacity", "0.2", "--deterministic").Code);
+        Assert.Equal(ExitCodes.Success, _tool.Run("stamp", "plain.pdf", "-o", "stamped.pdf", "--watermark", "DRAFT", "--opacity", "0.2").Code);
+
+        using PdfDocument draft = PdfDocument.Open(_tool.PathOf("draft.pdf"));
+        using PdfDocument stamped = PdfDocument.Open(_tool.PathOf("stamped.pdf"));
+        Assert.Equal(3, draft.Pages.Count);
+        Assert.Equal(draft.Pages[0].GetText().Lines.Select(l => l.Text), stamped.Pages[0].GetText().Lines.Select(l => l.Text));
+        Assert.Equal(3, draft.RemoveStamps());
+    }
+
+    [Fact]
+    public void PageNumbersAtConvertCountTheWrittenPages()
+    {
+        string docx = OddSections();
+        Assert.Equal(ExitCodes.Success, _tool.Run("convert", docx, "-o", "out.pdf", "--blank-pages", "omit", "--text", "Sheet {page} of {total-pages}", "--anchor", "top-right").Code);
+
+        using PdfDocument pdf = PdfDocument.Open(_tool.PathOf("out.pdf"));
+        Assert.Contains("Sheet 3 of 3", string.Join(" ", pdf.Pages[2].GetText().Lines.Select(l => l.Text)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AWorkbookTakesPagesAndStamps()
+    {
+        Egap.Spreadsheets.Workbook book = Egap.Spreadsheets.Workbook.Create();
+        Egap.Spreadsheets.Worksheet sheet = book.Worksheets[0];
+        sheet.PageSetup.PaperSize = 9;
+        for (int r = 0; r < 150; r++)
+        {
+            sheet[r, 0].Value = "Row " + (r + 1);
+        }
+
+        book.Save(_tool.PathOf("rows.xlsx"));
+        Assert.Equal(ExitCodes.Success, _tool.Run("convert", "rows.xlsx", "-o", "rows.pdf", "--pages", "z", "--watermark", "DRAFT").Code);
+
+        using PdfDocument pdf = PdfDocument.Open(_tool.PathOf("rows.pdf"));
+        PdfPage page = Assert.Single(pdf.Pages);
+        Assert.Contains("Row 150", string.Join(" ", page.GetText().Lines.Select(l => l.Text)), StringComparison.Ordinal);
+        Assert.Equal(1, pdf.RemoveStamps());
+    }
+
+    [Fact]
+    public void WrongPageOptionsAreUsageErrors()
+    {
+        string docx = OddSections();
+        Assert.Equal(ExitCodes.Usage, _tool.Run("convert", docx, "-o", "out.pdf", "--blank-pages", "drop").Code);
+        Assert.Equal(ExitCodes.Usage, _tool.Run("convert", docx, "-o", "out.pdf", "--pages", "one").Code);
+        Assert.Equal(ExitCodes.Usage, _tool.Run("convert", docx, "-o", "out.pdf", "--watermark", "A", "--text", "B").Code);
+        Assert.Equal(ExitCodes.Usage, _tool.Run("convert", docx, "-o", "out.md", "--pages", "1").Code);
+    }
+
     private void WriteInputs()
     {
         _tool.Write("report.html", Encoding.UTF8.GetBytes(Html));

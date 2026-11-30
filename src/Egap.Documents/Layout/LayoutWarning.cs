@@ -33,6 +33,12 @@ public enum LayoutWarningKind
     /// need its PostScript run. One warning for each such picture.
     /// </summary>
     PictureNotDrawn,
+
+    /// <summary>
+    /// A stamp added at PDF export with an opacity below 1 drawn opaque, its colour blended toward white, because PDF/A-1 has
+    /// no transparency. One warning for each such stamp; it names the document and the first page.
+    /// </summary>
+    StampDrawnOpaque,
 }
 
 /// <summary>Something a layout laid out differently from what the document asks for, with the node and page it is on.</summary>
