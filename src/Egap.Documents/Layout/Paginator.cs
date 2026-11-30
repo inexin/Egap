@@ -807,6 +807,22 @@ internal sealed partial class Paginator
     {
         ParagraphContent content = ContentOf(paragraph);
         ResolvedParagraphFormat format = content.Format;
+        if (content.Vanishes)
+        {
+            // A deleted paragraph takes no room: a line of no height where the next one's first line will start keeps its
+            // balloon's anchor.
+            List<PlacedLine> gone = Lines(content, Column.Width);
+            if (gone.Count > 0)
+            {
+                double at = y + (AtColumnTop ? 0 : SpaceBefore(paragraph, format, previous));
+                PlacedLine line = gone[0];
+                LineBox box = new(content.Source, new LayoutRect(Column.X + line.Indent, at, line.Available, 0), at + line.Ascent, line.Line, content);
+                page!.Add(column, new ParagraphBox(content.Source, new LayoutRect(Column.X, at, Column.Width, 0), [box], false, false, []));
+            }
+
+            return;
+        }
+
         if (format.PageBreakBefore && !AtPageTop())
         {
             NewPage();

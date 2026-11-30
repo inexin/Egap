@@ -13,7 +13,7 @@ internal sealed class PdfExporter(DocumentLayout layout, PdfExportOptions option
     private readonly Dictionary<PageLayout, PdfPage> pageOf = [];
     private PdfDocument pdf = null!;
     private PdfTagger? tagger;
-    private MarginComments? margin;
+    private MarginPane? margin;
 
     public PdfDocument Export()
     {
@@ -26,14 +26,15 @@ internal sealed class PdfExporter(DocumentLayout layout, PdfExportOptions option
                 tagger = new PdfTagger(pdf, document, language);
             }
 
-            if (options.Comments == PdfCommentMode.Margin)
+            // Comments in the margin and tracked changes in balloons share one pane beside the page, as Word prints them.
+            if (options.Comments == PdfCommentMode.Margin || layout.Pages.Any(p => p.Balloons != RevisionBalloons.Inline))
             {
                 if (options.FormFields)
                 {
-                    throw new ArgumentException("Form fields cannot be written with comments in the margin: the fields would not follow the scaled page.", nameof(options));
+                    throw new ArgumentException("Form fields cannot be written with comments in the margin or revision balloons: the fields would not follow the scaled page.", nameof(options));
                 }
 
-                margin = new MarginComments(layout, options.Layout, tagger, options.IncludeResolvedComments);
+                margin = new MarginPane(layout, options.Layout, tagger, options.Comments == PdfCommentMode.Margin, options.IncludeResolvedComments);
             }
 
             IReadOnlyList<PageLayout> written = WrittenPages();
@@ -82,7 +83,7 @@ internal sealed class PdfExporter(DocumentLayout layout, PdfExportOptions option
 
             if (options.Comments == PdfCommentMode.Annotations)
             {
-                new CommentExport(layout, pageOf, tagger, options.IncludeResolvedComments).Write();
+                new CommentExport(layout, pageOf, tagger, options.IncludeResolvedComments, margin is null ? null : margin.Map).Write();
             }
 
             if (written.Count != layout.Pages.Count)
@@ -234,7 +235,7 @@ internal sealed class PdfExporter(DocumentLayout layout, PdfExportOptions option
                     return null;
                 }
 
-                LayoutRect at = margin is null ? line.Bounds : MarginComments.Map(page, line.Bounds);
+                LayoutRect at = margin is null ? line.Bounds : margin.Map(page, line.Bounds);
                 return PdfDestination.ToPage(pdfPage, PdfDestinationFit.Xyz) with { Left = at.X, Top = page.Height - at.Y };
             }
         }
@@ -291,7 +292,7 @@ internal sealed class PdfExporter(DocumentLayout layout, PdfExportOptions option
 
             PdfPage page = pageOf[rect.Page];
             double height = rect.Page.Height;
-            LayoutRect b = margin is null ? rect.Bounds : MarginComments.Map(rect.Page, rect.Bounds);
+            LayoutRect b = margin is null ? rect.Bounds : margin.Map(rect.Page, rect.Bounds);
             // Each annotation gets its own action dictionary: a PDF object lives in one container.
             PdfLinkAnnotation annotation = new(new PdfRectangle(b.X, height - b.Bottom, b.Right, height - b.Y), action())
             {

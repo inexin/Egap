@@ -57,7 +57,8 @@ internal static class ConvertCommand
         Option<string?> comments = new("--comments") { Description = "To PDF: the document's comments left out (none, the default), written as annotations a PDF viewer shows, or printed in a pane beside each page (margin).", HelpName = "none|annotations|margin" };
         Option<bool> embedSource = new("--embed-source") { Description = "To PDF: embed a DOCX of the document as the PDF's source (a hybrid PDF that converts back to the document); not with PDF/A-1 or 2." };
         Option<double> dpi = new("--dpi") { Description = "A workbook or deck to images: dots per inch; 150 by default.", HelpName = "dpi", DefaultValueFactory = _ => 150 };
-        Option<string?> revisions = new("--revisions") { Description = "Documents with tracked changes: write them accepted (final), with the changes marked (markup) or rejected (original). PDF, HTML and Markdown show markup coloured; DOCX, RTF and ODT keep the tracked changes.", HelpName = "final|markup|original" };
+        Option<string?> revisions = new("--revisions") { Description = "Documents with tracked changes: write them accepted (final), with the changes marked (markup), accepted with a bar beside each changed line (simple) or rejected (original). PDF, HTML and Markdown show markup coloured; DOCX, RTF and ODT keep the tracked changes.", HelpName = "final|markup|simple|original" };
+        Option<string?> balloons = new("--balloons") { Description = "To PDF with --revisions markup: show every change in the text (inline, the default), formatting changes in balloons in a pane beside the page (formatting), or deletions and formatting changes in balloons (revisions), as Word prints markup.", HelpName = "inline|formatting|revisions" };
         Option<string?> slides = new("--slides") { Description = "A deck: the slides to convert, by number, such as 1-3,z or 2-z:even (z is the last slide); all by default.", HelpName = "range" };
         Option<bool> hidden = new("--hidden") { Description = "A deck: convert hidden slides too, which PowerPoint leaves out." };
         Option<string?> print = new("--print") { Description = "A deck to PDF or images: slides (the default), notes pages or handouts.", HelpName = "slides|notes|handouts" };
@@ -71,7 +72,7 @@ internal static class ConvertCommand
         inputs.AddTo(command);
         output.AddTo(command);
         command.Options.Add(to);
-        foreach (Option option in (Option[])[dpi, slides, hidden, print, handoutSlides, noNotes, pageSize, landscape, margins, header, footer, headerHtml, footerHtml, toc, pdfa, tagged, set, baseDir, allowPath, allowNetwork, mode, embedSource, ignoreSource, comments, revisions, pages.Pages, blankPages])
+        foreach (Option option in (Option[])[dpi, slides, hidden, print, handoutSlides, noNotes, pageSize, landscape, margins, header, footer, headerHtml, footerHtml, toc, pdfa, tagged, set, baseDir, allowPath, allowNetwork, mode, embedSource, ignoreSource, comments, revisions, pages.Pages, blankPages, balloons])
         {
             command.Options.Add(option);
         }
@@ -139,17 +140,41 @@ internal static class ConvertCommand
                 null => null,
                 "final" => RevisionView.Final,
                 "markup" => RevisionView.Markup,
+                "simple" => RevisionView.Simple,
                 "original" => RevisionView.Original,
-                string other => throw new UsageException($"--revisions '{other}' is not final, markup or original."),
+                string other => throw new UsageException($"--revisions '{other}' is not final, markup, simple or original."),
             };
-            if (view == RevisionView.Markup && target == "txt")
+            if (view is RevisionView.Markup or RevisionView.Simple && target == "txt")
             {
-                throw new UsageException("--revisions markup needs a format that shows changes; text has none, so give final or original.");
+                throw new UsageException($"--revisions {result.GetValue(revisions)} needs a format that shows changes; text has none, so give final or original.");
             }
 
             if (view is { } shown)
             {
                 options = options with { Export = (options.Export ?? PdfExportOptions.Default) with { RevisionView = shown } };
+            }
+
+            RevisionBalloons? balloonMode = result.GetValue(balloons) switch
+            {
+                null => null,
+                "inline" => RevisionBalloons.Inline,
+                "formatting" => RevisionBalloons.Formatting,
+                "revisions" => RevisionBalloons.Revisions,
+                string other => throw new UsageException($"--balloons '{other}' is not inline, formatting or revisions."),
+            };
+            if (balloonMode is RevisionBalloons.Formatting or RevisionBalloons.Revisions)
+            {
+                if (view != RevisionView.Markup)
+                {
+                    throw new UsageException("--balloons needs --revisions markup: balloons show the changes markup marks.");
+                }
+
+                if (target != "pdf")
+                {
+                    throw new UsageException("--balloons is for PDF: other formats show the changes in the text or keep them as tracked changes.");
+                }
+
+                options = options with { Export = (options.Export ?? PdfExportOptions.Default) with { RevisionBalloons = balloonMode.Value } };
             }
 
             PdfPageRange? pageRange = pages.Range(result);

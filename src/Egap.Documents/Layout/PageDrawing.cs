@@ -88,6 +88,12 @@ internal static class PageDrawing
         observer?.BeginDecoration();
         foreach (PageRevisionAnchor placed in anchors)
         {
+            // A paragraph's formatting change has no mark in the text; Word's pane points at the paragraph with an arrow.
+            if (placed.Anchor is { Revision: null, Node: Paragraph })
+            {
+                continue;
+            }
+
             float x = (float)placed.X;
             float tip = (float)placed.Baseline + Below;
             float bottom = placed.Anchor.PointsUp ? tip + Height : tip - Height;
@@ -114,27 +120,47 @@ internal static class PageDrawing
         const double Out = 36;
         double rightMargin = page.Width - (body.Bounds.X + body.Bounds.Width);
         float x = (float)(right ? body.Bounds.X + body.Bounds.Width + Math.Min(Out, rightMargin / 2) : body.Bounds.X - Math.Min(Out, body.Bounds.X / 2));
-        bool begun = false;
+        // One bar for each run of changed lines, over the space between them, as Word draws it.
+        List<(double Top, double Bottom)> bars = [];
+        bool previousChanged = false;
+        bool carried = false;
         foreach (LineBox line in page.Boxes.SelectMany(b => b.Descendants()).OfType<LineBox>())
         {
-            if (line.Content.Changes is not { Count: > 0 } changes || !Touches(changes, line.Line.Start, line.Line.Length))
+            bool changed = line.Content.Changes is { Count: > 0 } changes && Touches(changes, line.Line.Start, line.Line.Length);
+
+            // A line of no height (a deleted paragraph's, with deletions in balloons) bars the line that takes its place.
+            if (line.Bounds.Height <= 0)
             {
+                carried |= changed;
                 continue;
             }
 
-            if (!begun)
+            changed |= carried;
+            carried = false;
+            if (changed && previousChanged && bars[^1].Bottom <= line.Bounds.Y + 0.01)
             {
-                observer?.BeginDecoration();
-                begun = true;
+                bars[^1] = (bars[^1].Top, line.Bounds.Bottom);
+            }
+            else if (changed)
+            {
+                bars.Add((line.Bounds.Y, line.Bounds.Bottom));
             }
 
-            canvas.DrawLine(new Vector2(x, (float)line.Bounds.Y), new Vector2(x, (float)line.Bounds.Bottom), new Stroke(0.72f), Black);
+            previousChanged = changed;
         }
 
-        if (begun)
+        if (bars.Count == 0)
         {
-            observer?.EndDecoration();
+            return;
         }
+
+        observer?.BeginDecoration();
+        foreach ((double top, double bottom) in bars)
+        {
+            canvas.DrawLine(new Vector2(x, (float)top), new Vector2(x, (float)bottom), new Stroke(0.72f), Black);
+        }
+
+        observer?.EndDecoration();
 
         static bool Touches(IReadOnlyList<(int Start, int Length)> changes, int start, int length)
         {

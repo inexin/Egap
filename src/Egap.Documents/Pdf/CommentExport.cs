@@ -30,7 +30,7 @@ public enum PdfCommentMode
 /// Every annotation prints and has an appearance, as PDF/A asks; tagged output puts each in an <c>Annot</c> element of its
 /// paragraph.
 /// </summary>
-internal sealed class CommentExport(DocumentLayout layout, Dictionary<PageLayout, PdfPage> pageOf, PdfTagger? tagger, bool includeResolved)
+internal sealed class CommentExport(DocumentLayout layout, Dictionary<PageLayout, PdfPage> pageOf, PdfTagger? tagger, bool includeResolved, Func<PageLayout, LayoutRect, LayoutRect>? map = null)
 {
     private static readonly PdfRgbColor Yellow = new(1, 0.92, 0.23);
     private readonly Dictionary<int, (PdfMarkupAnnotation Annotation, PdfPage Page)> annotations = [];
@@ -111,6 +111,12 @@ internal sealed class CommentExport(DocumentLayout layout, Dictionary<PageLayout
 
     private void Annotate(Comment comment, PageLayout page, List<LayoutRect> rects)
     {
+        // On a page scaled beside the margin pane, the marks follow the scaled text.
+        if (map is not null)
+        {
+            rects = [.. rects.Select(r => map(page, r))];
+        }
+
         if (!pageOf.TryGetValue(page, out PdfPage? pdfPage))
         {
             // On a page left out of the PDF.

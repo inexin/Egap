@@ -60,8 +60,8 @@ public sealed class MarginCommentTests
         // The body text sits in the left two thirds, the balloons in the pane.
         PdfTextLine body = pdf.Pages[0].GetText().Lines.First(l => l.Text.Contains("Paragraph 1", StringComparison.Ordinal));
         PdfTextLine balloon = pdf.Pages[0].GetText().Lines.First(l => l.Text.Contains("Check this. 1", StringComparison.Ordinal));
-        Assert.True(body.Box.Right < 612 * MarginComments.ContentShare, $"body to {body.Box.Right}");
-        Assert.True(balloon.Box.Left > 612 * MarginComments.ContentShare, $"balloon from {balloon.Box.Left}");
+        Assert.True(body.Box.Right < 612 - MarginPane.PaneWidth * 0.75, $"body to {body.Box.Right}");
+        Assert.True(balloon.Box.Left > 612 - MarginPane.PaneWidth * 0.75, $"balloon from {balloon.Box.Left}");
     }
 
     [Fact]
@@ -94,11 +94,11 @@ public sealed class MarginCommentTests
     public void BalloonsStackNearTheirLinesAndMoveUpWhenCrowded()
     {
         // Room for all three: each where it wants to be unless the one above is in the way.
-        double[] free = MarginComments.Stack([(20, 100), (20, 105), (20, 300)], 6, 400);
+        double[] free = MarginPane.Stack([(20, 100), (20, 105), (20, 300)], 6, 400, 6);
         Assert.Equal([100, 126, 300], free);
 
         // Near the foot: the last boxes are pulled up so they stay on the page, pushing the ones above up too.
-        double[] crowded = MarginComments.Stack([(50, 300), (50, 320), (50, 340)], 6, 400);
+        double[] crowded = MarginPane.Stack([(50, 300), (50, 320), (50, 340)], 6, 400, 6);
         Assert.Equal([238, 294, 350], crowded);
     }
 

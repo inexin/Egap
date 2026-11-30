@@ -121,6 +121,14 @@ internal sealed partial class Paginator
         for (int r = 0; r < table.Rows.Count; r++)
         {
             Row row = table.Rows[r];
+
+            // With deletions in balloons a deleted row leaves the table, as Word prints it; its balloon's anchor goes to the
+            // start of the next row (see ParagraphBridge).
+            if (balloons == RevisionBalloons.Revisions && row.Revision is { Removes: true } && r + 1 < table.Rows.Count && table.Rows[r + 1].Cells.Count > 0)
+            {
+                continue;
+            }
+
             List<CellPlan> cells = [];
             int column = 0;
             double cx = left;
