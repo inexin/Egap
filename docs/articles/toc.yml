@@ -78,6 +78,8 @@
       href: formats/odp.md
     - name: OpenDocument Text
       href: formats/odt.md
+    - name: PowerPoint 97-2003 (PPT)
+      href: formats/ppt.md
     - name: Plain text
       href: formats/text.md
     - name: RTF

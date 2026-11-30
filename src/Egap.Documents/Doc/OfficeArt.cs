@@ -162,6 +162,50 @@ internal static class OfficeArt
         return art;
     }
 
+    /// <summary>
+    /// The pictures of an OfficeArtDggContainer's blip store (OfficeArtBStoreContainer) in order, a null for each one that is
+    /// missing or not a picture; an FBSE without its blip points into <paramref name="delay"/> for it.
+    /// </summary>
+    public static List<ImageData?> Store(byte[] data, int start, int end, byte[] delay, long maxPicture)
+    {
+        List<ImageData?> blips = [];
+        if (Records(data, start, end).Cast<Record?>().FirstOrDefault() is not { Type: DggContainer } dgg)
+        {
+            return blips;
+        }
+
+        foreach (Record record in Records(data, dgg.Body, dgg.End))
+        {
+            if (record.Type == BStoreContainer)
+            {
+                foreach (Record fbse in Records(data, record.Body, record.End))
+                {
+                    blips.Add(fbse.Type == Fbse ? StoredBlip(data, fbse, delay, maxPicture) : null);
+                }
+            }
+        }
+
+        return blips;
+    }
+
+    /// <summary>The properties of an OfficeArtDggContainer's default property tables: the defaults of the drawing group's shapes.</summary>
+    public static OfficeArtShape Defaults(byte[] data, int start, int end)
+    {
+        OfficeArtShape defaults = new();
+        if (Records(data, start, end).Cast<Record?>().FirstOrDefault() is { Type: DggContainer } dgg)
+        {
+            foreach (Record record in Records(data, dgg.Body, dgg.End))
+            {
+                if (record.Type is Fopt or SecondaryFopt or TertiaryFopt)
+                {
+                    ReadProperties(data, record, defaults);
+                }
+            }
+        }
+
+        return defaults;
+    }
+
     /// <summary>The members of a group container: its first shape is the group itself, which the members leave out.</summary>
     private static List<OfficeArtShape> Group(byte[] data, Record group, int depth)
     {

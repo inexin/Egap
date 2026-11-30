@@ -182,7 +182,9 @@ public sealed partial class Presentation
     /// (<see cref="PresentationLoadOptions.Password"/>) by agile or standard encryption. It loads OpenDocument presentations
     /// too (ODP, OTP and flat FODP, encrypted ones with the password), chosen by their content: their pages, master pages,
     /// notes, shapes, pictures, tables, charts and equations become slides, masters and layouts as PowerPoint would make
-    /// them, so the deck draws, converts and edits as a PowerPoint file does, and saves as one or as ODP again.
+    /// them, so the deck draws, converts and edits as a PowerPoint file does, and saves as one or as ODP again. PowerPoint
+    /// 97-2003 decks (PPT, PPS and POT) load the same way, their binary records made into PresentationML parts; they save as
+    /// PPTX or ODP, not as PPT, and an encrypted one is not read yet.
     /// </summary>
     /// <exception cref="ArgumentException">The path is null or empty.</exception>
     /// <exception cref="DocumentPasswordException">The file is encrypted and the password is missing or wrong.</exception>
@@ -236,6 +238,11 @@ public sealed partial class Presentation
 
             byte[] decrypted = OfficeEncryption.Decrypt(file, options.Password, null, limits);
             return Load(new MemoryStream(decrypted, writable: false), new PresentationLoadOptions { Limits = limits });
+        }
+
+        if (IsCompound(stream))
+        {
+            return LoadPpt(stream, limits);
         }
 
         PptxPackage package = PptxPackage.Read(stream, limits);
@@ -300,6 +307,45 @@ public sealed partial class Presentation
 
         using StreamReader reader = new(entry.Open());
         return OdfNames.IsPresentation(reader.ReadToEnd().Trim());
+    }
+
+    /// <summary>Whether a seekable stream starts with a compound file's signature ([MS-CFB] 2.2).</summary>
+    private static bool IsCompound(Stream stream)
+    {
+        long start = stream.Position;
+        Span<byte> head = stackalloc byte[8];
+        int read = stream.ReadAtLeast(head, head.Length, throwOnEndOfStream: false);
+        stream.Position = start;
+        return read == head.Length && CompoundFile.IsCompoundFile(head);
+    }
+
+    /// <summary>Loads a PowerPoint 97-2003 file (.ppt, .pps, .pot), translated to PresentationML parts; it saves as PPTX.</summary>
+    private static Presentation LoadPpt(Stream stream, DocumentLimits limits)
+    {
+        if (stream.Length - stream.Position > limits.MaxTotalSize)
+        {
+            throw new DocumentLimitException($"The file is larger than {limits.MaxTotalSize} bytes.");
+        }
+
+        CompoundFile file;
+        try
+        {
+            file = CompoundFile.Read(stream, limits);
+        }
+        catch (InvalidDataException e)
+        {
+            throw new DocumentException("The compound file is damaged: " + e.Message, e);
+        }
+
+        if (!Ppt.PptReader.IsPpt(file))
+        {
+            throw new DocumentException("The compound file has no PowerPoint Document stream: it is not a PowerPoint presentation.");
+        }
+
+        (Ppt.PptReader reader, XmlPart main) = Ppt.PptReader.Read(file, limits);
+        Presentation presentation = new(reader.Package, main) { Format = PresentationFormat.Pptx };
+        presentation.Read();
+        return presentation;
     }
 
     /// <summary>Loads an ODP, OTP or FODP file, translated to PresentationML parts.</summary>

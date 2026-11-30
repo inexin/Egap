@@ -4,7 +4,7 @@ namespace Egap.Presentations;
 
 /// <summary>
 /// Connects decks to <see cref="Document.Load(string)"/>: after <see cref="Register"/>, PPTX, PPTM, PPSX, PPSM, POTX and
-/// POTM files, and ODP, OTP and FODP files, load as documents, a section per slide with its title as a heading, its text in reading order, its tables,
+/// POTM files, PowerPoint 97-2003 PPT, PPS and POT files, and ODP, OTP and FODP files, load as documents, a section per slide with its title as a heading, its text in reading order, its tables,
 /// pictures, chart data, SmartArt text and notes, so that DOCX, Markdown, HTML, text, document compare and RAG chunks work
 /// on them. <see cref="Presentation.ToDocument(PresentationDocumentOptions?)"/> does the same for a deck already in hand.
 /// </summary>
@@ -18,14 +18,14 @@ namespace Egap.Presentations;
 public static class PresentationDocument
 {
     /// <summary>
-    /// Lets <see cref="Document.Load(string)"/> read PowerPoint files (PPTX, PPTM, PPSX, PPSM, POTX and POTM) and OpenDocument
-    /// presentations (ODP, OTP and FODP), encrypted ones with <see cref="DocumentLoadOptions.Password"/>, as
+    /// Lets <see cref="Document.Load(string)"/> read PowerPoint files (PPTX, PPTM, PPSX, PPSM, POTX and POTM, and PowerPoint
+    /// 97-2003's PPT, PPS and POT) and OpenDocument presentations (ODP, OTP and FODP), encrypted ones with <see cref="DocumentLoadOptions.Password"/>, as
     /// <see cref="Presentation.ToDocument(PresentationDocumentOptions?)"/> writes them with its default options. Call it once
     /// at startup; calling it again changes nothing.
     /// </summary>
     public static void Register()
     {
-        foreach (DocumentFormatKind kind in new[] { DocumentFormatKind.Pptx, DocumentFormatKind.Odp })
+        foreach (DocumentFormatKind kind in new[] { DocumentFormatKind.Pptx, DocumentFormatKind.Odp, DocumentFormatKind.Ppt })
         {
             DocumentFormatRegistry.Register(new(
                 kind,

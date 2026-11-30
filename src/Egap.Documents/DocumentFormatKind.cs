@@ -71,4 +71,10 @@ public enum DocumentFormatKind
     /// needs the Egap.Presentations package and <c>PresentationDocument.Register()</c>.
     /// </summary>
     Odp = 16,
+
+    /// <summary>
+    /// A PowerPoint 97-2003 deck: PPT, PPS or POT, a compound file with a <c>PowerPoint Document</c> stream. Loading one as a
+    /// document needs the Egap.Presentations package and <c>PresentationDocument.Register()</c>; Egap reads it and does not write it.
+    /// </summary>
+    Ppt = 17,
 }

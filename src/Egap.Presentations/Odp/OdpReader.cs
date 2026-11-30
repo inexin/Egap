@@ -766,7 +766,7 @@ internal sealed partial class OdpReader
     };
 
     /// <summary>The kind of a picture's bytes, by their signature, or null when Egap draws no such picture.</summary>
-    private static (string Extension, string ContentType)? Sniff(byte[] bytes)
+    internal static (string Extension, string ContentType)? Sniff(byte[] bytes)
     {
         ReadOnlySpan<byte> head = bytes;
         if (Signature(head, 0x89, 0x50, 0x4E, 0x47))

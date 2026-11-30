@@ -8,11 +8,11 @@ namespace Egap.Cli.Commands;
 /// <summary>What the commands that read decks share: telling a deck from other files, loading one and choosing its slides.</summary>
 internal static class PresentationFiles
 {
-    /// <summary>Whether the file, by its contents and then its extension, is a PowerPoint deck or an OpenDocument presentation.</summary>
+    /// <summary>Whether the file, by its contents and then its extension, is a PowerPoint deck (PPTX or PPT) or an OpenDocument presentation.</summary>
     public static bool IsDeck(string path)
     {
         PresentationDocument.Register();
-        return File.Exists(path) && Document.Identify(path) is DocumentFormatKind.Pptx or DocumentFormatKind.Odp;
+        return File.Exists(path) && Document.Identify(path) is DocumentFormatKind.Pptx or DocumentFormatKind.Odp or DocumentFormatKind.Ppt;
     }
 
     /// <summary>The deck in an input, which must be a named file holding one.</summary>
@@ -25,7 +25,7 @@ internal static class PresentationFiles
 
         if (!IsDeck(file.Path))
         {
-            throw new UsageException($"{file.Display} is not a PPTX, PPTM, PPSX, PPSM, POTX, POTM, ODP, OTP or FODP deck.");
+            throw new UsageException($"{file.Display} is not a PPTX, PPTM, PPSX, PPSM, POTX, POTM, PPT, PPS, POT, ODP, OTP or FODP deck.");
         }
 
         return Presentation.Load(file.Path, new PresentationLoadOptions { Password = password });

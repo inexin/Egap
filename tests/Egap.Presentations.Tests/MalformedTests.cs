@@ -16,11 +16,17 @@ public sealed class MalformedTests
     }
 
     [Fact]
-    public void ACompoundFileThrows()
+    public void ACompoundFileThatIsNotAPowerPointFileThrows()
     {
+        // A compound file is read as PowerPoint 97-2003: a damaged one, or one without a PowerPoint Document stream, throws.
         byte[] head = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, 0, 0, 0, 0];
         DocumentException e = Assert.Throws<DocumentException>(() => Presentation.Load(new MemoryStream(head)));
-        Assert.Contains("PowerPoint 97-2003", e.Message, StringComparison.Ordinal);
+        Assert.Contains("compound file", e.Message, StringComparison.Ordinal);
+
+        using MemoryStream word = new();
+        Egap.Documents.Office.CompoundFileWriter.Write(word, [("WordDocument", new byte[64])]);
+        e = Assert.Throws<DocumentException>(() => Presentation.Load(new MemoryStream(word.ToArray())));
+        Assert.Contains("PowerPoint Document", e.Message, StringComparison.Ordinal);
     }
 
     [Fact]
