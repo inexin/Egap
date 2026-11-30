@@ -152,6 +152,11 @@ not read, whose error names it. An encrypted Word file is this kind too; <a clas
   
   <dd><p>An MHTML web archive (.mht, .mhtml); reading and writing it needs the Egap.Documents.Html package.</p>
 </dd>
+    <dt id="Egap_Documents_DocumentFormatKind_Odp"><code>Odp = 16</code></dt>
+  
+  <dd><p>An OpenDocument presentation: ODP, OTP or FODP, known by its media type or by its extension. Loading one as a document
+needs the Egap.Presentations package and <code>PresentationDocument.Register()</code>.</p>
+</dd>
     <dt id="Egap_Documents_DocumentFormatKind_Odt"><code>Odt = 11</code></dt>
   
   <dd><p>OpenDocument Text: an ODT document or OTT template (a ZIP package whose stored first entry is its <code>mimetype</code>), or a

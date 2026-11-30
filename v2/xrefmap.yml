@@ -9544,6 +9544,12 @@ references:
   commentId: F:Egap.Documents.DocumentFormatKind.Mhtml
   fullName: Egap.Documents.DocumentFormatKind.Mhtml
   nameWithType: DocumentFormatKind.Mhtml
+- uid: Egap.Documents.DocumentFormatKind.Odp
+  name: Odp
+  href: api/Egap.Documents.DocumentFormatKind.html#Egap_Documents_DocumentFormatKind_Odp
+  commentId: F:Egap.Documents.DocumentFormatKind.Odp
+  fullName: Egap.Documents.DocumentFormatKind.Odp
+  nameWithType: DocumentFormatKind.Odp
 - uid: Egap.Documents.DocumentFormatKind.Odt
   name: Odt
   href: api/Egap.Documents.DocumentFormatKind.html#Egap_Documents_DocumentFormatKind_Odt
@@ -60480,6 +60486,24 @@ references:
   commentId: T:Egap.Presentations.PresentationFormat
   fullName: Egap.Presentations.PresentationFormat
   nameWithType: PresentationFormat
+- uid: Egap.Presentations.PresentationFormat.Fodp
+  name: Fodp
+  href: api/Egap.Presentations.PresentationFormat.html#Egap_Presentations_PresentationFormat_Fodp
+  commentId: F:Egap.Presentations.PresentationFormat.Fodp
+  fullName: Egap.Presentations.PresentationFormat.Fodp
+  nameWithType: PresentationFormat.Fodp
+- uid: Egap.Presentations.PresentationFormat.Odp
+  name: Odp
+  href: api/Egap.Presentations.PresentationFormat.html#Egap_Presentations_PresentationFormat_Odp
+  commentId: F:Egap.Presentations.PresentationFormat.Odp
+  fullName: Egap.Presentations.PresentationFormat.Odp
+  nameWithType: PresentationFormat.Odp
+- uid: Egap.Presentations.PresentationFormat.Otp
+  name: Otp
+  href: api/Egap.Presentations.PresentationFormat.html#Egap_Presentations_PresentationFormat_Otp
+  commentId: F:Egap.Presentations.PresentationFormat.Otp
+  fullName: Egap.Presentations.PresentationFormat.Otp
+  nameWithType: PresentationFormat.Otp
 - uid: Egap.Presentations.PresentationFormat.Potm
   name: Potm
   href: api/Egap.Presentations.PresentationFormat.html#Egap_Presentations_PresentationFormat_Potm

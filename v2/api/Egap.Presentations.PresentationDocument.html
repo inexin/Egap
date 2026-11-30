@@ -6,7 +6,7 @@
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
       <meta name="title" content="Class PresentationDocument | Egap ">
       
-      <meta name="description" content="Connects decks to : after , PPTX, PPTM, PPSX, PPSM, POTX and POTM files load as documents, a section per slide with its title as a heading, its text in reading order, its tables, pictures, chart data, SmartArt text and notes, so that DOCX, Markdown, HTML, text, document compare and RAG chunks work on them.  does the same for a deck already in hand.">
+      <meta name="description" content="Connects decks to : after , PPTX, PPTM, PPSX, PPSM, POTX and POTM files, and ODP, OTP and FODP files, load as documents, a section per slide with its title as a heading, its text in reading order, its tables, pictures, chart data, SmartArt text and notes, so that DOCX, Markdown, HTML, text, document compare and RAG chunks work on them.  does the same for a deck already in hand.">
       <link rel="icon" href="../images/favicon.ico">
       <link rel="stylesheet" href="../public/docfx.min.css">
       <link rel="stylesheet" href="../public/main.css">
@@ -98,7 +98,7 @@ Class PresentationDocument  <a class="header-action link-secondary" title="View 
   </div>
 
   <div class="markdown summary"><p>Connects decks to <a class="xref" href="Egap.Documents.Document.html#Egap_Documents_Document_Load_System_String_">Load(string)</a>: after <a class="xref" href="Egap.Presentations.PresentationDocument.html#Egap_Presentations_PresentationDocument_Register">Register()</a>, PPTX, PPTM, PPSX, PPSM, POTX and
-POTM files load as documents, a section per slide with its title as a heading, its text in reading order, its tables,
+POTM files, and ODP, OTP and FODP files, load as documents, a section per slide with its title as a heading, its text in reading order, its tables,
 pictures, chart data, SmartArt text and notes, so that DOCX, Markdown, HTML, text, document compare and RAG chunks work
 on them. <a class="xref" href="Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_ToDocument_Egap_Presentations_PresentationDocumentOptions_">ToDocument(PresentationDocumentOptions?)</a> does the same for a deck already in hand.</p>
 </div>
@@ -165,12 +165,13 @@ outline.SaveAsDocx("talk.docx");</code></pre>
 
   <h3 id="Egap_Presentations_PresentationDocument_Register" data-uid="Egap.Presentations.PresentationDocument.Register">
   Register()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Bridge/PresentationDocument.cs/#L25"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Bridge/PresentationDocument.cs/#L26"><i class="bi bi-code-slash"></i></a>
   </h3>
 
-  <div class="markdown level1 summary"><p>Lets <a class="xref" href="Egap.Documents.Document.html#Egap_Documents_Document_Load_System_String_">Load(string)</a> read PowerPoint files (PPTX, PPTM, PPSX, PPSM, POTX and POTM), encrypted ones
-with <a class="xref" href="Egap.Documents.DocumentLoadOptions.html#Egap_Documents_DocumentLoadOptions_Password">Password</a>, as <a class="xref" href="Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_ToDocument_Egap_Presentations_PresentationDocumentOptions_">ToDocument(PresentationDocumentOptions?)</a>
-writes them with its default options. Call it once at startup; calling it again changes nothing.</p>
+  <div class="markdown level1 summary"><p>Lets <a class="xref" href="Egap.Documents.Document.html#Egap_Documents_Document_Load_System_String_">Load(string)</a> read PowerPoint files (PPTX, PPTM, PPSX, PPSM, POTX and POTM) and OpenDocument
+presentations (ODP, OTP and FODP), encrypted ones with <a class="xref" href="Egap.Documents.DocumentLoadOptions.html#Egap_Documents_DocumentLoadOptions_Password">Password</a>, as
+<a class="xref" href="Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_ToDocument_Egap_Presentations_PresentationDocumentOptions_">ToDocument(PresentationDocumentOptions?)</a> writes them with its default options. Call it once
+at startup; calling it again changes nothing.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 

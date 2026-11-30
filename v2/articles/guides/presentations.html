@@ -90,8 +90,8 @@
 <p>Egap.Presentations loads and makes PowerPoint files and lets you read and edit their slides from code: the slide
 masters, their layouts and themes, the slides, and the shapes on each, with their ids, names, positions, placeholders and
 text, tables, notes, comments and sections, transitions and animations, and the file's properties. It reads
-PPTX, PPTM, POTX, POTM, PPSX and PPSM files, in transitional or Strict namespaces, encrypted or not. The types are in
-<code>Egap.Presentations</code>.</p>
+PPTX, PPTM, POTX, POTM, PPSX and PPSM files, in transitional or Strict namespaces, encrypted or not, and OpenDocument
+presentations (ODP, OTP and FODP), which it saves as PPTX. The types are in <code>Egap.Presentations</code>.</p>
 <div class="NOTE">
 <h5>Note</h5>
 <p><a href="#known-limits">Known limits</a> lists what Egap.Presentations does not do yet.</p>
@@ -123,6 +123,17 @@ SlideShape title = deck.Slides[0].Shapes[0];
 title.Name = &quot;Main title&quot;;
 title.Description = &quot;The quarter's headline&quot;;
 deck.Save(&quot;quarterly-4x3.pptx&quot;);
+</code></pre>
+<p><code>Load</code> reads OpenDocument presentations too: ODP decks, OTP templates and flat FODP files, encrypted or not, found by
+their content whatever the extension. Such a deck is a presentation like any other, with its master pages as masters and
+layouts and its pages as slides; it draws, exports and converts as a PPTX deck does, and saves as PPTX (<code>Save</code> to a path
+ending in .pptx, or with <code>PresentationSaveOptions.Format</code>). Writing ODP is not supported yet. The
+<a href="../formats/odp.html">OpenDocument Presentation</a> page lists what the reader maps.</p>
+<pre><code class="lang-csharp">using Egap.Presentations;
+
+Presentation impress = Presentation.Load(&quot;handout.odp&quot;);
+Console.WriteLine(impress.Format);                   // Odp
+impress.Save(&quot;handout.pptx&quot;);
 </code></pre>
 <p>A file that is not a presentation, or one damaged past reading, throws <code>DocumentException</code> (from Egap.Documents) with a
 message that names the problem and the part. <code>PresentationLoadOptions.Limits</code> caps what an untrusted file may make the
@@ -580,7 +591,8 @@ breaks and web links; an equation becomes its text in a line.</li>
 <li>Tables keep their merged cells and their header row.</li>
 <li>Pictures keep their alternative text; a picture in a format a document cannot hold leaves its alternative text as a
 caption, with a warning.</li>
-<li>A chart becomes its title, as a caption, and a table of its data: a row per category, a column per series.</li>
+<li>A chart becomes its title as PowerPoint shows it (&quot;Chart Title&quot; or the series name when the file asks only for a
+title), as a caption, and a table of its data: a row per category, a column per series.</li>
 <li>SmartArt becomes its text, as a bulleted list by the diagram's levels.</li>
 <li>The notes follow each slide under a Notes heading (Heading 2), in the <code>Slide Notes</code> paragraph style.</li>
 </ul>
@@ -601,9 +613,10 @@ foreach (ConversionWarning warning in warnings)
     Console.WriteLine(warning.Message);
 }
 </code></pre>
-<p><code>PresentationDocument.Register()</code> lets <code>Document.Load</code> read decks (PPTX, PPTM, PPSX, PPSM, POTX and POTM, encrypted ones
-with <code>DocumentLoadOptions.Password</code>), as <code>ToDocument</code> writes them with its default options. Call it once at startup;
-<code>Document.Identify</code> tells a deck by its <code>ppt/</code> parts as <code>DocumentFormatKind.Pptx</code>.</p>
+<p><code>PresentationDocument.Register()</code> lets <code>Document.Load</code> read decks (PPTX, PPTM, PPSX, PPSM, POTX and POTM, and ODP, OTP and
+FODP, encrypted ones with <code>DocumentLoadOptions.Password</code>), as <code>ToDocument</code> writes them with its default options. Call it
+once at startup; <code>Document.Identify</code> tells a deck by its <code>ppt/</code> parts as <code>DocumentFormatKind.Pptx</code>, and an OpenDocument
+presentation by its mimetype or root element as <code>DocumentFormatKind.Odp</code>.</p>
 <pre><code class="lang-csharp">using Egap.Documents;
 using Egap.Presentations;
 
@@ -612,7 +625,7 @@ Document talk = Document.Load(&quot;talk.pptx&quot;);
 talk.Save(&quot;talk.md&quot;);     // with Egap.Documents.Markdown registered
 </code></pre>
 <h2 id="the-egap-command">The egap command</h2>
-<p>The <code>egap</code> command line tool reads decks too. <code>convert</code> writes a deck as PDF (<code>--print notes</code> or <code>--print handouts</code> with
+<p>The <code>egap</code> command line tool reads decks too, ODP among them. <code>convert</code> writes a deck as PDF (<code>--print notes</code> or <code>--print handouts</code> with
 <code>--handout-slides</code> for notes pages and handouts), as a picture or SVG file per slide, and as DOCX, HTML, Markdown, text and
 the other document formats through <code>ToDocument</code> (<code>--no-notes</code> leaves the notes out). <code>--slides</code> picks slides by number in
 the range syntax egap uses everywhere, and <code>--hidden</code> takes hidden slides too. <code>render</code> writes slides as pictures, <code>info</code>
@@ -682,6 +695,8 @@ out, only the position (<code>EffectiveTransform</code>).</li>
 <li>Importing a slide leaves out the fonts embedded in its deck and its custom shows; a slide from a deck of another size
 keeps its positions (use <code>SetSlideSize</code> first to match).</li>
 <li>PowerPoint 97-2003 files (PPT) and files protected with rights management (IRM) are not read.</li>
+<li>OpenDocument presentations are read but not written (save them as PPTX); their animations are not read, and their 3D
+scenes, form controls and media are left out.</li>
 <li>A deck as a document leaves out what is drawn but not text: shapes' fills and outlines, and chart axes and legends.
 An equation becomes its text in a line, without its layout.</li>
 <li>Drawing slides leaves out embedded objects (OLE); text is drawn with the stored autofit scale (refit it with <code>FitText</code>)
