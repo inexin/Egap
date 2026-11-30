@@ -127,6 +127,17 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   objects and media are reported as conversion warnings. `PresentationDocument.Register()` lets `Document.Load` read
   decks, encrypted ones too. Checked against PowerPoint's own PDF text: 244 of 246 slides match (99.2 %).
 - `Fonts.GetFontNames()` and `EmbeddedFontNames` list the typefaces a deck uses and embeds.
+- OpenDocument presentations: `Presentation.Load` reads ODP, OTP and flat FODP files (ODF 1.2 to 1.4), found by their
+  content, encrypted ones too (AES-256-CBC, and AES-256-GCM with Argon2id) with `PresentationLoadOptions.Password`, as
+  `PresentationFormat.Odp`, `Otp` and `Fodp`. Master pages become masters and layouts (PowerPoint's
+  `Master1-Layout2-obj-…` pages as layouts of their master), pages become slides with their backgrounds, transitions,
+  footer, date and page number fields and notes, and shapes come with their placeholders, geometry, transforms, fills,
+  outlines, shadows, text formatting, lists, tables, pictures (cropped and with their colour effects), charts (converted
+  from the chart object and its own table), equations and links. Such a deck draws, exports, converts to a document,
+  edits and saves as PPTX; saving as ODP throws `NotSupportedException` for now. Animations are not read. Checked
+  against PowerPoint's render of the same files: 242 of 247 slides within 5 % of pixels; PowerPoint's PDF text matches
+  on 237 of 246 slides (96.3 %), the rest being rotated and vertical text PowerPoint's PDF leaves out, equations and
+  text order. `PresentationDocument.Register()` lets `Document.Load` read them too. A fuzz target `odp`.
 
 ## Egap.Cli 2.4.0 (unreleased)
 
@@ -142,10 +153,13 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   writes a deck as PDF (`--print slides|notes|handouts`, `--handout-slides`), pictures or SVG per slide, and DOCX, HTML,
   Markdown, text and the other document formats (`--no-notes`); `--slides` and `--hidden` choose slides. `info` lists
   slides, size, layouts, masters, hidden slides and fonts (JSON in `egap-info-1.json`); `text` writes each slide's text,
-  with `--notes`.
+  with `--notes`. They read OpenDocument presentations (ODP, OTP, FODP) too.
 
 ## Egap.Documents 2.4.0 (unreleased)
 
+- `DocumentFormatKind.Odp`: `Document.Identify` tells an OpenDocument presentation (ODP, OTP or flat FODP) by its
+  mimetype or root element, and `Document.Load` reads one once Egap.Presentations' `PresentationDocument.Register()` has
+  run (it says so otherwise).
 - `DocumentFormatKind.Pptx`: `Document.Identify` tells a PowerPoint deck by its `ppt/` parts or its extension, and
   `Document.Load` reads one once Egap.Presentations' `PresentationDocument.Register()` has run (it says so otherwise).
 - Charts: `ChartPlot.ChangeType` changes a plot's type within its family (column, bar, line, area and radar; pie and

@@ -65,4 +65,10 @@ public enum DocumentFormatKind
     /// Loading one as a document needs the Egap.Presentations package and <c>PresentationDocument.Register()</c>.
     /// </summary>
     Pptx = 15,
+
+    /// <summary>
+    /// An OpenDocument presentation: ODP, OTP or FODP, known by its media type or by its extension. Loading one as a document
+    /// needs the Egap.Presentations package and <c>PresentationDocument.Register()</c>.
+    /// </summary>
+    Odp = 16,
 }

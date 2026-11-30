@@ -188,7 +188,7 @@ public sealed partial class Document
         }
 
         // An encrypted OpenDocument package says so in its manifest, which a stream that cannot seek may hold too late to read.
-        if (kind == DocumentFormatKind.Odt && stream.CanSeek && head is [0x50, 0x4B, 0x03, 0x04, ..] && Odf.OdfPackage.IsEncryptedZip(stream))
+        if (kind is DocumentFormatKind.Odt or DocumentFormatKind.Odp && stream.CanSeek && head is [0x50, 0x4B, 0x03, 0x04, ..] && Odf.OdfPackage.IsEncryptedZip(stream))
         {
             encrypted = true;
         }
@@ -338,6 +338,13 @@ public sealed partial class Document
             return DocumentFormatKind.Odt;
         }
 
+        // An OpenDocument presentation names its type the same way.
+        if (Odf.OdfNames.IsPresentation(Odf.OdfPackage.MediaTypeOfZip(head))
+            || (head is [0x50, 0x4B, 0x03, 0x04, ..] && KindOfExtension(extension) == DocumentFormatKind.Odp))
+        {
+            return DocumentFormatKind.Odp;
+        }
+
         // A ZIP package with a part under xl/, or one named as a workbook, is Excel's.
         if (head is [0x50, 0x4B, 0x03, 0x04, ..] && (HasPart(head, "xl/"u8) || KindOfExtension(extension) == DocumentFormatKind.Xlsx))
         {
@@ -387,6 +394,11 @@ public sealed partial class Document
             return DocumentFormatKind.Odt;
         }
 
+        if (Odf.OdfPackage.IsFlatPresentation(head))
+        {
+            return DocumentFormatKind.Odp;
+        }
+
         if (StartsWithMarkup(head))
         {
             return DocumentFormatKind.Html;
@@ -412,6 +424,7 @@ public sealed partial class Document
         ".XLSX" or ".XLSM" or ".XLTX" or ".XLTM" => DocumentFormatKind.Xlsx,
         ".CSV" or ".TSV" or ".TAB" => DocumentFormatKind.Csv,
         ".PPTX" or ".PPTM" or ".PPSX" or ".PPSM" or ".POTX" or ".POTM" => DocumentFormatKind.Pptx,
+        ".ODP" or ".OTP" or ".FODP" => DocumentFormatKind.Odp,
         _ => DocumentFormatKind.Unknown,
     };
 

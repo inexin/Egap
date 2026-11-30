@@ -17,7 +17,7 @@ namespace Egap.Documents.Odf;
 internal sealed class OdfPackage
 {
     private readonly Dictionary<string, byte[]> files = new(StringComparer.Ordinal);
-    private bool spreadsheet;
+    private OdfKind kind;
 
     private OdfPackage()
     {
@@ -65,8 +65,20 @@ internal sealed class OdfPackage
     /// <exception cref="DocumentLimitException">Past a limit.</exception>
     public static OdfPackage Read(byte[] bytes, DocumentLimits limits, string? password = null, Func<int, string?>? callback = null, bool spreadsheet = false)
     {
+        return Read(bytes, limits, password, callback, spreadsheet ? OdfKind.Spreadsheet : OdfKind.Text);
+    }
+
+    /// <summary>
+    /// Reads an OpenDocument file of <paramref name="kind"/>: packaged (ODT, ODS, ODP and their templates) or flat (FODT, FODS,
+    /// FODP), decrypting an encrypted one with <paramref name="password"/> or the passwords <paramref name="callback"/> gives.
+    /// </summary>
+    /// <exception cref="DocumentException">Not an OpenDocument file of the kind asked for.</exception>
+    /// <exception cref="DocumentPasswordException">Encrypted, and no password or no right one was given.</exception>
+    /// <exception cref="DocumentLimitException">Past a limit.</exception>
+    public static OdfPackage Read(byte[] bytes, DocumentLimits limits, string? password, Func<int, string?>? callback, OdfKind kind)
+    {
         ArgumentNullException.ThrowIfNull(bytes);
-        OdfPackage package = new() { spreadsheet = spreadsheet };
+        OdfPackage package = new() { kind = kind };
         if (bytes is [0x50, 0x4B, 0x03, 0x04, ..])
         {
             package.ReadZip(bytes, limits, password, callback, inner: false);
@@ -106,6 +118,9 @@ internal sealed class OdfPackage
 
     /// <summary>Whether the bytes start a flat ODF spreadsheet: XML whose root is <c>office:document</c> of a spreadsheet type.</summary>
     public static bool IsFlatSpreadsheet(ReadOnlySpan<byte> head) => IsFlatOf(head, "\"application/vnd.oasis.opendocument.spreadsheet"u8);
+
+    /// <summary>Whether the bytes start a flat ODF presentation: XML whose root is <c>office:document</c> of a presentation type.</summary>
+    public static bool IsFlatPresentation(ReadOnlySpan<byte> head) => IsFlatOf(head, "\"application/vnd.oasis.opendocument.presentation"u8);
 
     private static bool IsFlatOf(ReadOnlySpan<byte> head, ReadOnlySpan<byte> mediaType)
     {
@@ -329,9 +344,19 @@ internal sealed class OdfPackage
         Version = root.Attr(OfficeNs, "version");
     }
 
-    private bool Accepts(string? mediaType) => spreadsheet ? IsSpreadsheet(mediaType) : IsText(mediaType);
+    private bool Accepts(string? mediaType) => kind switch
+    {
+        OdfKind.Spreadsheet => IsSpreadsheet(mediaType),
+        OdfKind.Presentation => IsPresentation(mediaType),
+        _ => IsText(mediaType),
+    };
 
-    private string Kind => spreadsheet ? "spreadsheet" : "text document";
+    private string Kind => kind switch
+    {
+        OdfKind.Spreadsheet => "spreadsheet",
+        OdfKind.Presentation => "presentation",
+        _ => "text document",
+    };
 
     private static XElement LoadXml(byte[] data, string name, DocumentLimits limits)
     {
@@ -355,4 +380,17 @@ internal sealed class OdfPackage
             throw new DocumentException($"{name} is not well-formed XML: {e.Message}", e);
         }
     }
+}
+
+/// <summary>The kinds of OpenDocument file a package is read as.</summary>
+internal enum OdfKind
+{
+    /// <summary>A text document: ODT, OTT or FODT.</summary>
+    Text,
+
+    /// <summary>A spreadsheet: ODS, OTS or FODS.</summary>
+    Spreadsheet,
+
+    /// <summary>A presentation: ODP, OTP or FODP.</summary>
+    Presentation,
 }

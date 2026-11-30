@@ -110,7 +110,15 @@ internal static class DefaultTemplate
     /// <summary>Adds a notes master, with its own copy of the theme, to a presentation that has none; returns its part.</summary>
     public static PackagePart AddNotesMaster(Presentation presentation)
     {
-        PptxPackage package = presentation.Package;
+        PackagePart master = NotesMaster(presentation.Package);
+        string rid = presentation.Package.AddRelationship(presentation.Main.Part.Name, PptxNames.NotesMasterRelationship, master.Name);
+        presentation.InsertInOrder(new XElement(PptxNames.P + "notesMasterIdLst", new XElement(PptxNames.P + "notesMasterId", new XAttribute(PptxNames.R + "id", rid))));
+        return master;
+    }
+
+    /// <summary>Adds a notes master, with its own copy of the theme, to a package; returns its part, which nothing relates to yet.</summary>
+    public static PackagePart NotesMaster(PptxPackage package)
+    {
         PackagePart theme = package.AddXmlPart(package.UniqueName("/ppt/theme/theme", ".xml"), ThemeContentType, Theme());
         string shapes =
             Placeholder(2, "Header Placeholder 1", "type=\"hdr\" sz=\"quarter\"", Box(0, 0, 2971800, 458788), "<a:bodyPr vert=\"horz\" lIns=\"91440\" tIns=\"45720\" rIns=\"91440\" bIns=\"45720\" rtlCol=\"0\"/>", "<a:lvl1pPr algn=\"l\"><a:defRPr sz=\"1200\"/></a:lvl1pPr>", null)
@@ -124,8 +132,6 @@ internal static class DefaultTemplate
             $"<p:notesMaster {Namespaces}><p:cSld><p:bg><p:bgRef idx=\"1001\"><a:schemeClr val=\"bg1\"/></p:bgRef></p:bg>{Tree(shapes)}</p:cSld><p:clrMap {StandardColorMap}/>"
             + $"<p:notesStyle>{Levels(i => "<a:defRPr sz=\"1200\" kern=\"1200\"><a:solidFill><a:schemeClr val=\"tx1\"/></a:solidFill><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/></a:defRPr>", 457200, 0, withDefault: false)}</p:notesStyle></p:notesMaster>"));
         package.AddRelationship(master.Name, PptxNames.ThemeRelationship, theme.Name);
-        string rid = package.AddRelationship(presentation.Main.Part.Name, PptxNames.NotesMasterRelationship, master.Name);
-        presentation.InsertInOrder(new XElement(PptxNames.P + "notesMasterIdLst", new XElement(PptxNames.P + "notesMasterId", new XAttribute(PptxNames.R + "id", rid))));
         return master;
     }
 
@@ -161,9 +167,9 @@ internal static class DefaultTemplate
 
     public static XDocument Parse(string xml) => XDocument.Parse(xml, LoadOptions.PreserveWhitespace);
 
-    private const string StandardColorMap = "bg1=\"lt1\" tx1=\"dk1\" bg2=\"lt2\" tx2=\"dk2\" accent1=\"accent1\" accent2=\"accent2\" accent3=\"accent3\" accent4=\"accent4\" accent5=\"accent5\" accent6=\"accent6\" hlink=\"hlink\" folHlink=\"folHlink\"";
+    public const string StandardColorMap = "bg1=\"lt1\" tx1=\"dk1\" bg2=\"lt2\" tx2=\"dk2\" accent1=\"accent1\" accent2=\"accent2\" accent3=\"accent3\" accent4=\"accent4\" accent5=\"accent5\" accent6=\"accent6\" hlink=\"hlink\" folHlink=\"folHlink\"";
 
-    private static string Tree(string shapes) =>
+    public static string Tree(string shapes) =>
         "<p:spTree><p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"0\" cy=\"0\"/></a:xfrm></p:grpSpPr>"
         + shapes + "</p:spTree>";
 
@@ -207,7 +213,7 @@ internal static class DefaultTemplate
             + Footers(2, master: true);
     }
 
-    private static string TextStyles()
+    public static string TextStyles()
     {
         int[] sizes = [2800, 2400, 2000, 1800, 1800, 1800, 1800, 1800, 1800];
         string body = Levels(i => $"<a:defRPr sz=\"{sizes[i]}\" kern=\"1200\"><a:solidFill><a:schemeClr val=\"tx1\"/></a:solidFill><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/></a:defRPr>",
@@ -219,7 +225,7 @@ internal static class DefaultTemplate
     }
 
     /// <summary>Nine list levels (a:lvl1pPr to a:lvl9pPr), indented <paramref name="step"/> EMUs a level.</summary>
-    private static string Levels(Func<int, string> run, long step, long hanging, bool withDefault, string bullet = "")
+    public static string Levels(Func<int, string> run, long step, long hanging, bool withDefault, string bullet = "")
     {
         StringBuilder levels = new(withDefault ? "<a:defPPr><a:defRPr lang=\"en-US\"/></a:defPPr>" : "");
         for (int i = 0; i < 9; i++)
@@ -232,7 +238,7 @@ internal static class DefaultTemplate
         return levels.ToString();
     }
 
-    private static XDocument Theme()
+    public static XDocument Theme()
     {
         static string Color(string slot, string hex) => $"<a:{slot}><a:srgbClr val=\"{hex}\"/></a:{slot}>";
         static string Fill(string inner) => $"<a:solidFill><a:schemeClr val=\"phClr\">{inner}</a:schemeClr></a:solidFill>";

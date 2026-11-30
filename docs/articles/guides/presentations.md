@@ -3,8 +3,8 @@
 Egap.Presentations loads and makes PowerPoint files and lets you read and edit their slides from code: the slide
 masters, their layouts and themes, the slides, and the shapes on each, with their ids, names, positions, placeholders and
 text, tables, notes, comments and sections, transitions and animations, and the file's properties. It reads
-PPTX, PPTM, POTX, POTM, PPSX and PPSM files, in transitional or Strict namespaces, encrypted or not. The types are in
-`Egap.Presentations`.
+PPTX, PPTM, POTX, POTM, PPSX and PPSM files, in transitional or Strict namespaces, encrypted or not, and OpenDocument
+presentations (ODP, OTP and FODP), which it saves as PPTX. The types are in `Egap.Presentations`.
 
 > [!NOTE]
 > [Known limits](#known-limits) lists what Egap.Presentations does not do yet.
@@ -41,6 +41,20 @@ SlideShape title = deck.Slides[0].Shapes[0];
 title.Name = "Main title";
 title.Description = "The quarter's headline";
 deck.Save("quarterly-4x3.pptx");
+```
+
+`Load` reads OpenDocument presentations too: ODP decks, OTP templates and flat FODP files, encrypted or not, found by
+their content whatever the extension. Such a deck is a presentation like any other, with its master pages as masters and
+layouts and its pages as slides; it draws, exports and converts as a PPTX deck does, and saves as PPTX (`Save` to a path
+ending in .pptx, or with `PresentationSaveOptions.Format`). Writing ODP is not supported yet. The
+[OpenDocument Presentation](../formats/odp.md) page lists what the reader maps.
+
+```csharp
+using Egap.Presentations;
+
+Presentation impress = Presentation.Load("handout.odp");
+Console.WriteLine(impress.Format);                   // Odp
+impress.Save("handout.pptx");
 ```
 
 A file that is not a presentation, or one damaged past reading, throws `DocumentException` (from Egap.Documents) with a
@@ -604,9 +618,10 @@ foreach (ConversionWarning warning in warnings)
 }
 ```
 
-`PresentationDocument.Register()` lets `Document.Load` read decks (PPTX, PPTM, PPSX, PPSM, POTX and POTM, encrypted ones
-with `DocumentLoadOptions.Password`), as `ToDocument` writes them with its default options. Call it once at startup;
-`Document.Identify` tells a deck by its `ppt/` parts as `DocumentFormatKind.Pptx`.
+`PresentationDocument.Register()` lets `Document.Load` read decks (PPTX, PPTM, PPSX, PPSM, POTX and POTM, and ODP, OTP and
+FODP, encrypted ones with `DocumentLoadOptions.Password`), as `ToDocument` writes them with its default options. Call it
+once at startup; `Document.Identify` tells a deck by its `ppt/` parts as `DocumentFormatKind.Pptx`, and an OpenDocument
+presentation by its mimetype or root element as `DocumentFormatKind.Odp`.
 
 ```csharp
 using Egap.Documents;
@@ -619,7 +634,7 @@ talk.Save("talk.md");     // with Egap.Documents.Markdown registered
 
 ## The egap command
 
-The `egap` command line tool reads decks too. `convert` writes a deck as PDF (`--print notes` or `--print handouts` with
+The `egap` command line tool reads decks too, ODP among them. `convert` writes a deck as PDF (`--print notes` or `--print handouts` with
 `--handout-slides` for notes pages and handouts), as a picture or SVG file per slide, and as DOCX, HTML, Markdown, text and
 the other document formats through `ToDocument` (`--no-notes` leaves the notes out). `--slides` picks slides by number in
 the range syntax egap uses everywhere, and `--hidden` takes hidden slides too. `render` writes slides as pictures, `info`
@@ -706,6 +721,8 @@ deck.Save("salaries-locked.pptx", new PresentationSaveOptions { Password = "Long
 - Importing a slide leaves out the fonts embedded in its deck and its custom shows; a slide from a deck of another size
   keeps its positions (use `SetSlideSize` first to match).
 - PowerPoint 97-2003 files (PPT) and files protected with rights management (IRM) are not read.
+- OpenDocument presentations are read but not written (save them as PPTX); their animations are not read, and their 3D
+  scenes, form controls and media are left out.
 - A deck as a document leaves out what is drawn but not text: shapes' fills and outlines, and chart axes and legends.
   An equation becomes its text in a line, without its layout.
 - Drawing slides leaves out embedded objects (OLE); text is drawn with the stored autofit scale (refit it with `FitText`)
