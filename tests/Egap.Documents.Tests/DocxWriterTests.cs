@@ -379,6 +379,44 @@ public class DocxWriterTests
         Assert.Null(cleared.Element(W + "doNotHyphenateCaps"));
     }
 
+    [Fact]
+    public void TheRevisionViewRoundTrips()
+    {
+        Document document = new();
+        document.AddSection().Body.AddParagraph("Changes");
+        Assert.Null(Part(Save(document), "word/settings.xml").Element(W + "revisionView"));
+
+        document.Settings.MarkupVisibility = new MarkupVisibility { Formatting = false, InsertionsAndDeletions = false };
+        byte[] saved = Save(document);
+        XElement settings = Part(saved, "word/settings.xml");
+        XElement view = settings.Element(W + "revisionView")!;
+        Assert.Equal("0", view.Attribute(W + "formatting")?.Value);
+        Assert.Equal("0", view.Attribute(W + "insDel")?.Value);
+        Assert.Null(view.Attribute(W + "markup"));
+        Assert.Null(view.Attribute(W + "comments"));
+
+        // Schema order: revisionView before trackRevisions and the hyphenation settings.
+        string[] names = [.. settings.Elements().Select(e => e.Name.LocalName)];
+        Assert.True(Array.IndexOf(names, "revisionView") < Array.IndexOf(names, "defaultTabStop"));
+
+        Document read = DocxFormat.Load(new MemoryStream(saved));
+        Assert.Equal(new MarkupVisibility { Formatting = false, InsertionsAndDeletions = false }, read.Settings.MarkupVisibility);
+
+        // Showing everything again removes the element.
+        read.Settings.MarkupVisibility = MarkupVisibility.All;
+        Assert.Null(Part(Save(read), "word/settings.xml").Element(W + "revisionView"));
+    }
+
+    [Fact]
+    public void TheRevisionViewReadsEveryOnOffSpelling()
+    {
+        foreach ((string value, bool on) in (ReadOnlySpan<(string, bool)>)[("false", false), ("off", false), ("0", false), ("true", true), ("1", true)])
+        {
+            XElement root = XElement.Parse($"<w:settings xmlns:w=\"{W.NamespaceName}\"><w:revisionView w:insDel=\"{value}\"/></w:settings>");
+            Assert.Equal(on, Egap.Documents.Docx.DocxRevisionView.Read(root).InsertionsAndDeletions);
+        }
+    }
+
     private static Document RoundTrip(Document document)
     {
         return DocxFormat.Load(new MemoryStream(Save(document)));

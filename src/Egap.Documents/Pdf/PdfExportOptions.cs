@@ -16,6 +16,19 @@ public enum OutlineFrom
     Bookmarks,
 }
 
+/// <summary>Whether the blank pages a layout adds go into the PDF.</summary>
+public enum BlankPageMode
+{
+    /// <summary>Every page is written, the inserted blank pages too, as Word and LibreOffice do.</summary>
+    Keep,
+
+    /// <summary>
+    /// The blank pages the layout added so a section starts on an odd or even page (<see cref="PageLayout.IsInserted"/>)
+    /// are left out. A page the document itself leaves empty, such as one between two page breaks, stays.
+    /// </summary>
+    Omit,
+}
+
 /// <summary>How a flow document is saved as PDF (Phase 6 design Q2, Build Plan task 22).</summary>
 public sealed record PdfExportOptions
 {
@@ -32,6 +45,13 @@ public sealed record PdfExportOptions
     /// <see cref="RevisionView.Final"/> here wins over the one in <see cref="Layout"/>.
     /// </summary>
     public RevisionView RevisionView { get; init; }
+
+    /// <summary>
+    /// Which tracked changes <see cref="RevisionView.Markup"/> shows in balloons instead of in the text, as Word's Balloons
+    /// choices do; none by default. A choice other than <see cref="RevisionBalloons.Inline"/> here wins over the one in
+    /// <see cref="Layout"/>.
+    /// </summary>
+    public RevisionBalloons RevisionBalloons { get; init; }
 
     /// <summary>
     /// Whether the PDF is tagged: a structure tree from the model (headings, paragraphs, lists, tables, figures with their
@@ -82,6 +102,39 @@ public sealed record PdfExportOptions
     /// <see cref="ArgumentException"/> with them; PDF/A-3, PDF/A-4f and no PDF/A do.
     /// </summary>
     public bool EmbedSource { get; init; }
+
+    /// <summary>
+    /// The pages to write, such as <c>PdfPageRange.Parse("1-3,8,z")</c>; every page when <see langword="null"/> (the default).
+    /// Pages are counted as laid out (the first page is 1), before <see cref="BlankPages"/> leaves any out, and are written in
+    /// the order chosen, each once. Links, named destinations and outline entries that lead to a page not written are left
+    /// out. When pages are left out, the PDF gets page labels, so a viewer shows each page's printed number.
+    /// </summary>
+    /// <remarks>
+    /// The export throws an <see cref="ArgumentOutOfRangeException"/> when the range names a page the document does not have,
+    /// and an <see cref="ArgumentException"/> when it chooses no page.
+    /// </remarks>
+    public PdfPageRange? Pages { get; init; }
+
+    /// <summary>
+    /// Whether the blank pages the layout adds before a section that starts on an odd or even page are written;
+    /// <see cref="BlankPageMode.Keep"/> by default. With <see cref="BlankPageMode.Omit"/> the other pages keep their numbers:
+    /// page fields such as PAGE and NUMPAGES count the laid-out pages, and page labels make a viewer show those numbers.
+    /// </summary>
+    public BlankPageMode BlankPages { get; init; }
+
+    /// <summary>
+    /// Stamps drawn on the new PDF after its pages (see <see cref="PdfStamp"/>): a watermark, page numbers, a Bates number,
+    /// an image or another page, marked as page furniture, so tagged PDFs and PDF/UA stay valid. None by default.
+    /// </summary>
+    /// <remarks>
+    /// Templates such as <c>{page}</c> and <c>{total-pages}</c> count the PDF's own pages, after <see cref="Pages"/> and
+    /// <see cref="BlankPages"/>. Where the file must embed its fonts (PDF/A, PDF/UA), a text stamp without a
+    /// <see cref="PdfStamp.Font"/> takes the document's default font. PDF/A-1 has no transparency: a stamp with an
+    /// <see cref="PdfStamp.Opacity"/> below 1 is drawn opaque, its colour blended toward white by the opacity, and a
+    /// <see cref="LayoutWarning"/> of kind <see cref="LayoutWarningKind.StampDrawnOpaque"/> goes to the
+    /// <see cref="LayoutOptions.OnWarning"/> of <see cref="Layout"/> (or of the document's default layout options).
+    /// </remarks>
+    public IReadOnlyList<PdfStamp>? Stamps { get; init; }
 
     /// <summary>How the PDF is saved by <see cref="PdfExport.SaveAsPdf(Egap.Documents.Document, string, PdfExportOptions?)"/>.</summary>
     public PdfSaveOptions? Save { get; init; }

@@ -15,10 +15,9 @@ internal static class WorkbookConvert
     public static readonly string[] Images = ["png", "jpg", "webp", "tif"];
 
     /// <summary>A workbook as Excel prints it: its own page setup decides the pages.</summary>
-    public static void ToPdf(EgapSession session, InputFile file, string path, bool tagged, PdfAConformance conformance)
+    public static void ToPdf(EgapSession session, InputFile file, string path, SheetPdfOptions pdf)
     {
         Workbook book = WorkbookFiles.Load(file);
-        SheetPdfOptions pdf = new() { Tagged = tagged, Conformance = conformance };
         SaveOptions.WriteFile(session, path, "pdf", temporary => book.SaveAsPdf(temporary, pdf));
     }
 

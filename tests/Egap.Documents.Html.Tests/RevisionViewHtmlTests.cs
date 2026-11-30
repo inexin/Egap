@@ -60,8 +60,8 @@ public class RevisionViewHtmlTests
             + "<p>Last.</p>\n",
             Body(html));
         Assert.Contains(".egap-format-change { text-decoration: underline dotted; }\n", html, StringComparison.Ordinal);
-        Assert.Contains(".egap-author-1 { color: #c00000; text-decoration-color: #c00000; }\n", html, StringComparison.Ordinal);
-        Assert.Contains(".egap-author-2 { color: #0046be; text-decoration-color: #0046be; }\n", html, StringComparison.Ordinal);
+        Assert.Contains(".egap-author-1 { color: #d13438; text-decoration-color: #d13438; }\n", html, StringComparison.Ordinal);
+        Assert.Contains(".egap-author-2 { color: #0078d4; text-decoration-color: #0078d4; }\n", html, StringComparison.Ordinal);
         Assert.DoesNotContain(warnings, w => w.Kind == ConversionWarningKind.ChangesAccepted);
     }
 

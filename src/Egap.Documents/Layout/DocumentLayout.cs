@@ -30,6 +30,13 @@ public sealed class LayoutOptions
     public RevisionView RevisionView { get; init; }
 
     /// <summary>
+    /// Which tracked changes <see cref="RevisionView.Markup"/> moves out of the text into balloons; none by default
+    /// (<see cref="RevisionBalloons.Inline"/>). With <see cref="RevisionBalloons.Revisions"/>, deleted text is left out of
+    /// the lines. The balloons themselves are drawn in the PDF export's margin pane.
+    /// </summary>
+    public RevisionBalloons RevisionBalloons { get; init; }
+
+    /// <summary>
     /// The hyphenation dictionaries automatic hyphenation looks words up in, by each run's language;
     /// <see cref="HyphenationDictionaries.BuiltIn"/> by default. Words are hyphenated only where the document asks for it
     /// (<see cref="DocumentSettings.AutoHyphenation"/>, and not in paragraphs with
@@ -177,6 +184,18 @@ public sealed class PageLayout
     /// <summary>The section the page belongs to.</summary>
     public Section Section { get; }
 
+    /// <summary>
+    /// Whether this is a blank page the layout added so a section starts on an odd or even page, as Word does for an odd or
+    /// even page section break. Such a page holds only its header and footer.
+    /// </summary>
+    public bool IsInserted { get; internal init; }
+
+    /// <summary>The page number as a number, before <see cref="NumberStyle"/> writes it.</summary>
+    internal int NumberValue { get; init; }
+
+    /// <summary>How the section writes its page numbers.</summary>
+    internal NumberStyle NumberStyle { get; init; } = NumberStyle.Decimal;
+
     /// <summary>The page width in points.</summary>
     public double Width { get; }
 
@@ -186,8 +205,54 @@ public sealed class PageLayout
     /// <summary>The page's areas: header, body columns, notes and footer, then floating objects.</summary>
     public IReadOnlyList<LayoutBox> Boxes { get; }
 
-    /// <summary>Whether the page is drawn with change bars beside lines with tracked changes (<see cref="RevisionView.Markup"/>).</summary>
+    /// <summary>
+    /// Whether the page is drawn with change bars beside lines with tracked changes (<see cref="RevisionView.Markup"/> and
+    /// <see cref="RevisionView.Simple"/>).
+    /// </summary>
     internal bool ChangeBars { get; set; }
+
+    /// <summary>Which tracked changes the page shows in balloons, with an anchor mark where each is (<see cref="LayoutOptions.RevisionBalloons"/>).</summary>
+    internal RevisionBalloons Balloons { get; set; }
+
+    /// <summary>
+    /// The places on this page of the tracked changes shown in balloons, in reading order (body, then notes, headers and
+    /// footers as the boxes come): where each balloon's connector starts.
+    /// </summary>
+    internal IReadOnlyList<PageRevisionAnchor> RevisionAnchors => revisionAnchors ??= FindRevisionAnchors();
+
+    private IReadOnlyList<PageRevisionAnchor>? revisionAnchors;
+
+    private List<PageRevisionAnchor> FindRevisionAnchors()
+    {
+        List<PageRevisionAnchor> found = [];
+        if (Balloons == RevisionBalloons.Inline)
+        {
+            return found;
+        }
+
+        foreach (LineBox line in Boxes.SelectMany(b => b.Descendants()).OfType<LineBox>())
+        {
+            if (line.Content.Anchors is not { Count: > 0 } anchors)
+            {
+                continue;
+            }
+
+            int start = line.Line.Start;
+            int end = line.Line.End;
+            bool last = LayoutInteraction.IsLast(line);
+            foreach (RevisionAnchor anchor in anchors)
+            {
+                // An anchor between two lines belongs to the line it starts, unless it is at the paragraph's end.
+                if ((anchor.Index >= start && anchor.Index < end) || (last && anchor.Index >= end) || (start == end && anchor.Index == start))
+                {
+                    double x = line.Bounds.X + LayoutInteraction.CaretX(line.Line, Math.Clamp(anchor.Index, start, end));
+                    found.Add(new PageRevisionAnchor(anchor, line, x, line.Baseline));
+                }
+            }
+        }
+
+        return found;
+    }
 
     /// <summary>
     /// Draws the page onto <paramref name="canvas"/> with its top left corner at the canvas's origin, one canvas unit to the

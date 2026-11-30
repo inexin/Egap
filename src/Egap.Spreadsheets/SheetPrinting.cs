@@ -60,6 +60,35 @@ public sealed record SheetPdfOptions
     /// <summary>The document's title; null for the file name, or the first sheet's name.</summary>
     public string? Title { get; init; }
 
+    /// <summary>
+    /// The pages to write, such as <c>PdfPageRange.Parse("1-3,z")</c>; every page when <see langword="null"/> (the default).
+    /// Pages are counted in print order, the chart sheets' pages after the others, and are written in the order chosen, each
+    /// once. When pages are left out, the PDF gets page labels, so a viewer shows each page's place in the whole print.
+    /// </summary>
+    /// <remarks>
+    /// The export throws an <see cref="ArgumentOutOfRangeException"/> when the range names a page the print does not have,
+    /// and an <see cref="ArgumentException"/> when it chooses no page.
+    /// </remarks>
+    public PdfPageRange? Pages { get; init; }
+
+    /// <summary>
+    /// Stamps drawn on the new PDF after its pages (see <see cref="PdfStamp"/>): a watermark, page numbers, a Bates number,
+    /// an image or another page, marked as page furniture, so tagged PDFs and PDF/UA stay valid. None by default.
+    /// </summary>
+    /// <remarks>
+    /// Templates such as <c>{page}</c> and <c>{total-pages}</c> count the PDF's own pages, after <see cref="Pages"/>. Where the
+    /// file must embed its fonts (PDF/A, PDF/UA), a text stamp without a <see cref="PdfStamp.Font"/> takes the workbook's
+    /// normal font. PDF/A-1 has no transparency: a stamp with an <see cref="PdfStamp.Opacity"/> below 1 is drawn opaque, its
+    /// colour blended toward white by the opacity, and <see cref="OnWarning"/> hears of it.
+    /// </remarks>
+    public IReadOnlyList<PdfStamp>? Stamps { get; init; }
+
+    /// <summary>
+    /// Called for each thing the export writes differently from what was asked, such as a see-through stamp drawn opaque in
+    /// PDF/A-1 (<see cref="Egap.Documents.ConversionWarningKind.StampDrawnOpaque"/>); null to hear of none.
+    /// </summary>
+    public Action<Egap.Documents.ConversionWarning>? OnWarning { get; init; }
+
     /// <summary>How the PDF is saved: compression, encryption and the like; null for the defaults.</summary>
     public PdfSaveOptions? Save { get; init; }
 
