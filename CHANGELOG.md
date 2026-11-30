@@ -299,6 +299,8 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 - The package carries `AGENTS.md`, a guide for AI coding assistants with the package's own names, entry points,
   samples and common mistakes. The docs site publishes the same guides under `agents/`, and `llms.txt`, a list of every
   page for AI assistants.
+- The DOCX writer no longer writes an empty `w:tabs` (the schema needs at least one `w:tab`) for a paragraph whose tab
+  stops are an empty list, such as one whose own tabs a tracked change took away; it leaves the element out, as Word does.
 
 ## Egap.Documents.Html 2.4.0 (unreleased)
 

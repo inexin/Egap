@@ -256,7 +256,9 @@ internal static class DocxPropertyWriter
             c.Add(Shading(shading));
         }
 
-        if (f.TabStops is { } tabs)
+        // An empty list adds no tab stops: w:tabs needs at least one w:tab, so it is left out, as Word leaves it out when
+        // a paragraph's own tabs are taken away. A tab a style gives is taken away by a Clear stop (w:val="clear").
+        if (f.TabStops is { Count: > 0 } tabs)
         {
             c.Add(new XElement(Ns.W + "tabs", tabs.Select(Tab)));
         }
