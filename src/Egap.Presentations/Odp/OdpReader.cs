@@ -79,7 +79,7 @@ internal sealed partial class OdpReader
         {
             // A flat file holds its pictures in office:binary-data: each gets a name its href points to, so that pictures and
             // picture fills find it as they find a picture of a package.
-            foreach (XElement image in odf.Content.AncestorsAndSelf().Last().Descendants().Where(e => e.Name == DrawNs + "image" || e.Name == DrawNs + "fill-image").ToList())
+            foreach (XElement image in odf.Content.AncestorsAndSelf().Last().Descendants().Where(e => Embeds(e.Name)).ToList())
             {
                 if (image.Attr(XLinkNs, "href") is null && reader.Inline(image) is { } key)
                 {
@@ -127,6 +127,13 @@ internal sealed partial class OdpReader
 
         return odf.GetFile(Uri.UnescapeDataString(href));
     }
+
+    /// <summary>
+    /// Whether an element may hold its picture as <c>office:binary-data</c> instead of a link (ODF 1.3 Part 3, 19.4.3): pictures,
+    /// picture fills, picture bullets and background pictures.
+    /// </summary>
+    internal static bool Embeds(XName name) =>
+        name == DrawNs + "image" || name == DrawNs + "fill-image" || name == TextNs + "list-level-style-image" || name == StyleNs + "background-image";
 
     /// <summary>A name for a picture a flat file holds in office:binary-data, under which <see cref="Media"/> finds it; null when there is none.</summary>
     private string? Inline(XElement image)

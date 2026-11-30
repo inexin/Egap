@@ -39,6 +39,9 @@ public class OdpBenchmarks
     [Benchmark(Description = "Load 50 slides, ODP")]
     public Presentation LoadOdp() => Presentation.Load(new MemoryStream(odp, writable: false));
 
+    /// <summary>The hand-written ODP deck, for <see cref="OdpSaveBenchmarks"/>.</summary>
+    internal byte[] File => odp;
+
     private static byte[] Odp()
     {
         StringBuilder pages = new();
@@ -109,5 +112,40 @@ public class OdpBenchmarks
         }
 
         return stream.ToArray();
+    }
+}
+
+/// <summary>The 50-slide deck of <see cref="PptxBenchmarks"/> saved as PPTX and as ODP, and the ODP deck saved as ODP again.</summary>
+[MemoryDiagnoser]
+public class OdpSaveBenchmarks
+{
+    private Presentation fromPptx = null!;
+    private Presentation fromOdp = null!;
+
+    [GlobalSetup]
+    public void Setup()
+    {
+        OdpBenchmarks odp = new();
+        odp.Setup();
+        PptxBenchmarks pptx = new();
+        pptx.Setup();
+        fromPptx = Presentation.Load(new MemoryStream(pptx.File, writable: false));
+        fromOdp = Presentation.Load(new MemoryStream(odp.File, writable: false));
+    }
+
+    [Benchmark(Baseline = true, Description = "Save 50 slides as PPTX")]
+    public long SavePptx() => Save(fromPptx, PresentationFormat.Pptx);
+
+    [Benchmark(Description = "Save 50 slides as ODP")]
+    public long SaveOdp() => Save(fromPptx, PresentationFormat.Odp);
+
+    [Benchmark(Description = "Save 50 slides read from ODP as ODP")]
+    public long SaveOdpFromOdp() => Save(fromOdp, PresentationFormat.Odp);
+
+    private static long Save(Presentation deck, PresentationFormat format)
+    {
+        using MemoryStream stream = new();
+        deck.Save(stream, new PresentationSaveOptions { Format = format });
+        return stream.Length;
     }
 }
