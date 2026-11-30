@@ -424,6 +424,11 @@ internal sealed partial class BlockComparer
             emit(target[p], manyIsBase || p == k - 1);
         }
 
+        foreach (Paragraph paragraph in a.Concat(b))
+        {
+            Forget(paragraph);
+        }
+
         // The output of piece p, once the marks of the pieces before it are recorded, so changes stay in document order.
         List<Inline> Output(int p)
         {

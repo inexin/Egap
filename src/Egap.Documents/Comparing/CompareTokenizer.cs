@@ -160,6 +160,17 @@ internal sealed class ParagraphTokens
         }
     }
 
+    /// <summary>Counts the words.</summary>
+    internal struct CountSink : ITokenSink
+    {
+        public int Words { get; private set; }
+
+        public void Add(int id, int start, bool word)
+        {
+            Words += word ? 1 : 0;
+        }
+    }
+
     /// <summary>Hashes the token ids as <see cref="ParagraphTokens.Hash(ReadOnlySpan{int}, ulong)"/> does.</summary>
     private struct KeySink(ulong seed) : ITokenSink
     {

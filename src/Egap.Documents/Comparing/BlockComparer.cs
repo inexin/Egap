@@ -388,13 +388,15 @@ internal sealed partial class BlockComparer
             for (; ra < toA; ra++)
             {
                 MovedA(atA[ra]);
-                Whole(a[x++], fromA: true, emit);
+                Whole(a[x], fromA: true, emit);
+                Forget(a[x++]);
             }
 
             for (; rb < toB; rb++)
             {
                 MovedB(atB[rb]);
-                Whole(b[y++], fromA: false, emit);
+                Whole(b[y], fromA: false, emit);
+                Forget(b[y++]);
             }
 
             if (!whole)
@@ -407,6 +409,8 @@ internal sealed partial class BlockComparer
             if (group.CountA == 1 && group.CountB == 1)
             {
                 Paired(a[x], b[y], emit);
+                Forget(a[x]);
+                Forget(b[y]);
             }
             else
             {
@@ -426,6 +430,7 @@ internal sealed partial class BlockComparer
             for (; x < until; x++)
             {
                 Whole(a[x], fromA: true, emit, moves[movesA[x] - 1]);
+                Forget(a[x]);
             }
         }
 
@@ -434,6 +439,7 @@ internal sealed partial class BlockComparer
             for (; y < until; y++)
             {
                 Whole(b[y], fromA: false, emit, moves[movesB[y] - 1]);
+                Forget(b[y]);
             }
         }
     }
@@ -451,11 +457,13 @@ internal sealed partial class BlockComparer
             for (; i < group.A; i++)
             {
                 Whole(a[i], fromA: true, emit);
+                Forget(a[i]);
             }
 
             for (; j < group.B; j++)
             {
                 Whole(b[j], fromA: false, emit);
+                Forget(b[j]);
             }
 
             if (group.A < a.Count)
@@ -463,6 +471,8 @@ internal sealed partial class BlockComparer
                 if (group.CountA == 1 && group.CountB == 1)
                 {
                     Paired(a[group.A], b[group.B], emit);
+                    Forget(a[group.A]);
+                    Forget(b[group.B]);
                 }
                 else
                 {
@@ -473,6 +483,37 @@ internal sealed partial class BlockComparer
                 j = group.B + group.CountB;
             }
         }
+    }
+
+    /// <summary>
+    /// Drops what was kept of a block's paragraphs (their tokens, characters' runs and word sets) once the block is written,
+    /// as nothing asks for them again.
+    /// </summary>
+    private void Forget(Block block)
+    {
+        if (block is Paragraph paragraph)
+        {
+            Forget(paragraph);
+            return;
+        }
+
+        if (block is Table or ContentControl or FlexContainer or GridContainer)
+        {
+            foreach (Paragraph inner in block.Descendants<Paragraph>())
+            {
+                Forget(inner);
+            }
+        }
+    }
+
+    private void Forget(Paragraph paragraph)
+    {
+        if (tokens.Remove(paragraph, out ParagraphTokens? t))
+        {
+            runsAt.Remove(t);
+        }
+
+        wordSets.Remove(paragraph);
     }
 
     /// <summary>Pairs items of two changed stretches whose score reaches the threshold, best pairs first, keeping their order.</summary>
@@ -970,6 +1011,8 @@ internal sealed partial class BlockComparer
         }
 
         Replace(baseTokens.Paragraph.Inlines, output);
+        Forget(a.Paragraph);
+        Forget(b.Paragraph);
     }
 
     /// <summary>
@@ -1483,8 +1526,15 @@ internal sealed partial class BlockComparer
 
     private int CountWords(Paragraph paragraph)
     {
-        ParagraphTokens t = Tokens(paragraph);
-        return CountWords(t, 0, t.Count);
+        if (tokens.TryGetValue(paragraph, out ParagraphTokens? t))
+        {
+            return CountWords(t, 0, t.Count);
+        }
+
+        // Counted as the tokens are cut, without keeping them.
+        ParagraphTokens.CountSink sink = new();
+        ParagraphTokens.Walk(paragraph, table, ref sink, null);
+        return sink.Words;
     }
 
     private ParagraphTokens Tokens(Paragraph paragraph)
