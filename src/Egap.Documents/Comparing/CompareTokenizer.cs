@@ -77,8 +77,24 @@ internal sealed class ParagraphTokens
             return "";
         }
 
-        StringBuilder text = new();
         int from = Starts[start], to = Starts[end];
+        bool atoms = false;
+        foreach (ParagraphPiece piece in Pieces)
+        {
+            if (piece.Kind == PieceKind.Atom && piece.Start < to && piece.Start + piece.Length > from)
+            {
+                atoms = true;
+                break;
+            }
+        }
+
+        if (!atoms)
+        {
+            // Without atoms the compared text is the plain text.
+            return from == 0 && to == Text.Length ? Text : Text.Substring(from, to - from);
+        }
+
+        StringBuilder text = new();
         foreach (ParagraphPiece piece in Pieces)
         {
             if (piece.Start + piece.Length <= from || piece.Start >= to || piece.Kind == PieceKind.Marker)

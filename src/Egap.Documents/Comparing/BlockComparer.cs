@@ -688,7 +688,7 @@ internal sealed partial class BlockComparer
             }
         });
 
-        string text = node is Paragraph para ? para.GetText() : node.GetText().TrimEnd(ControlChar.ParagraphBreak);
+        string text = node is Paragraph para ? TextOf(para) : node.GetText().TrimEnd(ControlChar.ParagraphBreak);
         if (move is not null)
         {
             // One change for the whole move, both sides; its text is the source's.
@@ -1544,6 +1544,42 @@ internal sealed partial class BlockComparer
         changes.Add(new DocumentChange(CompareChangeKind.Formatted, text, text, node, [new TrackedChange(node, TrackedChangeTarget.Format)]));
         formattingChanges++;
         return true;
+    }
+
+    /// <summary>A paragraph's text, as <see cref="Node.GetText"/> gives it, without a builder when it holds only runs.</summary>
+    private static string TextOf(Paragraph paragraph)
+    {
+        int length = 0, runs = 0;
+        Run? only = null;
+        NodeCollection<Inline> inlines = paragraph.Inlines;
+        for (int i = 0; i < inlines.Count; i++)
+        {
+            if (inlines[i] is not Run run)
+            {
+                return paragraph.GetText();
+            }
+
+            length += run.Text.Length;
+            only = run;
+            runs++;
+        }
+
+        if (runs <= 1)
+        {
+            return only?.Text ?? "";
+        }
+
+        return string.Create(length, paragraph, static (span, paragraph) =>
+        {
+            int at = 0;
+            NodeCollection<Inline> inlines = paragraph.Inlines;
+            for (int i = 0; i < inlines.Count; i++)
+            {
+                string text = ((Run)inlines[i]).Text;
+                text.CopyTo(span[at..]);
+                at += text.Length;
+            }
+        });
     }
 
     private static int CountWords(ParagraphTokens paragraph, int start, int end)
