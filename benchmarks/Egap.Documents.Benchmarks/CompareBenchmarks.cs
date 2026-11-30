@@ -6,8 +6,10 @@ namespace Egap.Documents.Benchmarks;
 
 /// <summary>
 /// Comparing documents (compare design Q9): a 300-page document against itself with 1 % and 10 % of its paragraphs edited,
-/// and two unrelated 1,000-page documents, which the edit-distance guard must finish quickly. <c>CloneInputs</c> copies the
-/// two inputs, so its allocations are the inputs' model size the compare's allocations are measured against.
+/// two 1,000-page documents written from the same words (every paragraph rewritten, so many still pair), which the
+/// edit-distance guard must finish quickly, and two 1,000-page documents written from different words, so nothing pairs.
+/// <c>CloneInputs</c> copies the two inputs, so its allocations are the inputs' model size the compare's allocations are
+/// measured against.
 /// </summary>
 [MemoryDiagnoser]
 public class CompareBenchmarks
@@ -15,7 +17,7 @@ public class CompareBenchmarks
     private Document original = null!;
     private Document revised = null!;
 
-    [Params("300 pages 1%", "300 pages 10%", "1000 pages unrelated")]
+    [Params("300 pages 1%", "300 pages 10%", "1000 pages rewritten", "1000 pages unrelated")]
     public string Case { get; set; } = "300 pages 1%";
 
     [GlobalSetup]
@@ -40,9 +42,13 @@ public class CompareBenchmarks
                 original = CompareSamples.Make(300, seed: 1);
                 revised = CompareSamples.Edit(original, 0.10, seed: 3);
                 break;
-            default:
+            case "1000 pages rewritten":
                 original = CompareSamples.Make(1000, seed: 4);
                 revised = CompareSamples.Make(1000, seed: 5);
+                break;
+            default:
+                original = CompareSamples.Make(1000, seed: 4);
+                revised = CompareSamples.Make(1000, seed: 5, otherWords: true);
                 break;
         }
     }

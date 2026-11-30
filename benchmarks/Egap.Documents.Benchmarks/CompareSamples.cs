@@ -17,9 +17,26 @@ internal static class CompareSamples
         "property", "confidential", "information", "disclose", "employee", "supplier", "customer", "invoice", "amount",
     ];
 
-    /// <summary>A document of about <paramref name="pages"/> pages.</summary>
-    public static Document Make(int pages, int seed)
+    // Words none of which is in Vocabulary, for a document that shares only its headings' "Section" and numbers with the others.
+    private static readonly string[] OtherVocabulary =
+    [
+        "river", "mountain", "garden", "window", "kitchen", "morning", "evening", "summer", "winter", "harbor",
+        "village", "travel", "letter", "music", "painting", "bridge", "island", "forest", "valley", "meadow", "cloud",
+        "storm", "light", "shadow", "stone", "silver", "golden", "quiet", "gentle", "bright", "narrow", "ancient",
+        "modern", "simple", "careful", "sudden", "slowly", "often", "never", "always", "around", "through", "above",
+        "below", "beside", "toward", "children", "teacher", "friend", "neighbor", "stranger", "captain", "farmer",
+        "baker", "painter", "sailor", "horse", "bird", "fish", "apple", "bread", "coffee", "candle", "lantern",
+        "blanket", "basket", "ladder", "wagon", "engine", "harvest", "festival", "journey", "story", "dream", "memory",
+        "season",
+    ];
+
+    /// <summary>
+    /// A document of about <paramref name="pages"/> pages; with <paramref name="otherWords"/>, written from words the other
+    /// documents do not use, so none of its paragraphs pairs with theirs.
+    /// </summary>
+    public static Document Make(int pages, int seed, bool otherWords = false)
     {
+        string[] vocabulary = otherWords ? OtherVocabulary : Vocabulary;
         Random random = new(seed);
         Document document = new();
         Body body = document.AddSection().Body;
@@ -28,7 +45,7 @@ internal static class CompareSamples
         {
             if (p % 12 == 0)
             {
-                body.AddParagraph($"Section {p / 12 + 1} {Words(random, 3)}");
+                body.AddParagraph($"Section {p / 12 + 1} {Words(random, 3, vocabulary)}");
             }
 
             if (p % 30 == 29)
@@ -36,12 +53,12 @@ internal static class CompareSamples
                 Table table = body.AddTable(5, 3);
                 foreach (Cell cell in table.Descendants<Cell>())
                 {
-                    cell.Paragraphs.First().AddRun(Words(random, 1 + random.Next(4)));
+                    cell.Paragraphs.First().AddRun(Words(random, 1 + random.Next(4), vocabulary));
                 }
             }
 
             int count = 40 + random.Next(81);
-            body.AddParagraph(Words(random, count));
+            body.AddParagraph(Words(random, count, vocabulary));
             words += count;
         }
 
@@ -104,8 +121,9 @@ internal static class CompareSamples
         paragraph.AddRun(text);
     }
 
-    private static string Words(Random random, int count)
+    private static string Words(Random random, int count, string[]? vocabulary = null)
     {
-        return string.Join(' ', Enumerable.Range(0, count).Select(_ => Vocabulary[random.Next(Vocabulary.Length)]));
+        vocabulary ??= Vocabulary;
+        return string.Join(' ', Enumerable.Range(0, count).Select(_ => vocabulary[random.Next(vocabulary.Length)]));
     }
 }
