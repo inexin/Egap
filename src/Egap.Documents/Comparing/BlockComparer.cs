@@ -28,7 +28,7 @@ internal sealed partial class BlockComparer
     private readonly Dictionary<Paragraph, ParagraphTokens> tokens = [];
     private readonly Dictionary<Node, int[]> wordSets = [];
     private readonly List<int> words = [];
-    private readonly List<PendingChange> changes = [];
+    private readonly List<DocumentChange> changes = [];
     private readonly List<Action> marks = [];
     private readonly DocumentCompareOptions options;
     private readonly bool formatting;
@@ -70,9 +70,6 @@ internal sealed partial class BlockComparer
         bool sameContext = (run.Style is null || run.Style.Document == result) && run.FormatRevision is null;
         return (Run)run.CloneInto(sameContext ? runCopies : new CloneContext(result), deep: true);
     }
-
-    /// <summary>A change found, kept until the result's tree is final so its story can be named.</summary>
-    private sealed record PendingChange(CompareChangeKind Kind, string OldText, string NewText, Node Anchor, List<TrackedChange> Tracked);
 
     /// <summary>A run of moved paragraphs: its two revisions, its change once one side is placed, and its text.</summary>
     private sealed class Move(Revision from, Revision to)
@@ -128,7 +125,7 @@ internal sealed partial class BlockComparer
         foreach (Move move in moves.Where(m => m.Change >= 0))
         {
             string text = move.Text.ToString().TrimEnd(ControlChar.ParagraphBreak);
-            changes[move.Change] = changes[move.Change] with { OldText = text, NewText = text };
+            (changes[move.Change].OldText, changes[move.Change].NewText) = (text, text);
         }
 
         if (limitReached)
@@ -143,11 +140,11 @@ internal sealed partial class BlockComparer
                 DocumentCompareWarningKind.ContentNotTracked, "Content that cannot be marked as a tracked change was kept as in the base document.", notTracked));
         }
 
-        List<DocumentChange> list = [];
-        foreach (PendingChange change in InDocumentOrder())
+        List<DocumentChange> list = InDocumentOrder();
+        foreach (DocumentChange change in list)
         {
-            Story story = change.Anchor as Story ?? change.Anchor.GetAncestor<Story>() ?? result.Sections[0].Body;
-            list.Add(new DocumentChange(change.Kind, change.OldText, change.NewText, story, change.Tracked));
+            Node anchor = change.Anchor;
+            change.InStory(anchor as Story ?? anchor.GetAncestor<Story>() ?? result.Sections[0].Body);
         }
 
         DocumentCompareStatistics statistics = new()
@@ -163,37 +160,55 @@ internal sealed partial class BlockComparer
 
     /// <summary>
     /// The changes to list: those moved text left empty go, and when moved text added changes at the end, all are put in
-    /// document order by their first tracked change's paragraph.
+    /// document order by their first tracked change's paragraph. The changes are found in document order, so without moved
+    /// text the list is the one they were found in.
     /// </summary>
-    private IEnumerable<PendingChange> InDocumentOrder()
+    private List<DocumentChange> InDocumentOrder()
     {
-        IEnumerable<PendingChange> kept = changes.Where((_, i) => !removedChanges.Contains(i));
+        List<DocumentChange> kept = removedChanges.Count == 0 ? changes : [.. changes.Where((_, i) => !removedChanges.Contains(i))];
         if (!sortChanges)
         {
             return kept;
         }
 
+        // Where each change's paragraph is among the result's paragraphs; only those paragraphs are kept.
+        Paragraph?[] paragraphs = new Paragraph?[kept.Count];
         Dictionary<Paragraph, int> order = [];
-        foreach (Paragraph paragraph in result.Descendants<Paragraph>())
+        for (int c = 0; c < kept.Count; c++)
         {
-            order[paragraph] = order.Count;
+            DocumentChange change = kept[c];
+            Node node = change.Tracked.Count > 0 ? change.Tracked[0].Node : change.Anchor;
+            paragraphs[c] = node as Paragraph ?? node.GetAncestor<Paragraph>();
+            if (paragraphs[c] is { } paragraph)
+            {
+                order[paragraph] = -1;
+            }
         }
 
-        List<(PendingChange Change, int Key)> keyed = [];
-        int last = -1;
-        foreach (PendingChange change in kept)
+        int index = 0;
+        foreach (Paragraph paragraph in result.Descendants<Paragraph>())
         {
-            Node? node = change.Tracked.Count > 0 ? change.Tracked[0].Node : change.Anchor;
-            Paragraph? paragraph = node as Paragraph ?? node.GetAncestor<Paragraph>();
-            if (paragraph is not null && order.TryGetValue(paragraph, out int key))
+            if (order.ContainsKey(paragraph))
+            {
+                order[paragraph] = index;
+            }
+
+            index++;
+        }
+
+        List<(DocumentChange Change, int Key)> keyed = new(kept.Count);
+        int last = -1;
+        for (int c = 0; c < kept.Count; c++)
+        {
+            if (paragraphs[c] is { } paragraph && order[paragraph] is int key and >= 0)
             {
                 last = key;
             }
 
-            keyed.Add((change, last));
+            keyed.Add((kept[c], last));
         }
 
-        return keyed.OrderBy(x => x.Key).Select(x => x.Change);
+        return [.. keyed.OrderBy(x => x.Key).Select(x => x.Change)];
     }
 
     private static List<(Block, Body)> Flatten(Document document)
@@ -680,7 +695,7 @@ internal sealed partial class BlockComparer
             if (move.Change < 0)
             {
                 move.Change = changes.Count;
-                changes.Add(new PendingChange(CompareChangeKind.Moved, "", "", node, move.Tracked));
+                changes.Add(new DocumentChange(CompareChangeKind.Moved, "", "", node, move.Tracked));
             }
 
             move.Tracked.AddRange(tracked);
@@ -695,7 +710,7 @@ internal sealed partial class BlockComparer
             return;
         }
 
-        changes.Add(new PendingChange(fromA ? CompareChangeKind.Deleted : CompareChangeKind.Inserted, fromA ? text : "", fromA ? "" : text, node, tracked));
+        changes.Add(new DocumentChange(fromA ? CompareChangeKind.Deleted : CompareChangeKind.Inserted, fromA ? text : "", fromA ? "" : text, node, tracked));
         if (fromA)
         {
             deletedWords += words;
@@ -895,7 +910,7 @@ internal sealed partial class BlockComparer
         });
 
         string text = string.Join("\t", node.Cells.Select(c => c.GetText().TrimEnd(ControlChar.ParagraphBreak)));
-        changes.Add(new PendingChange(fromA ? CompareChangeKind.Deleted : CompareChangeKind.Inserted, fromA ? text : "", fromA ? "" : text, node, tracked));
+        changes.Add(new DocumentChange(fromA ? CompareChangeKind.Deleted : CompareChangeKind.Inserted, fromA ? text : "", fromA ? "" : text, node, tracked));
         if (fromA)
         {
             deletedWords += words;
@@ -1019,7 +1034,7 @@ internal sealed partial class BlockComparer
             deletedWords += CountWords(a, i, i + deleted);
             insertedWords += CountWords(b, j, j + inserted);
             CompareChangeKind kind = deleted == 0 ? CompareChangeKind.Inserted : inserted == 0 ? CompareChangeKind.Deleted : CompareChangeKind.Replaced;
-            changes.Add(new PendingChange(kind, a.TextOf(i, i + deleted), b.TextOf(j, j + inserted), baseTokens.Paragraph, tracked));
+            changes.Add(new DocumentChange(kind, a.TextOf(i, i + deleted), b.TextOf(j, j + inserted), baseTokens.Paragraph, tracked));
             i += deleted;
             j += inserted;
         }
@@ -1116,7 +1131,7 @@ internal sealed partial class BlockComparer
             AddFrame([inlines[^1]]);
         }
 
-        changes.Add(new PendingChange(CompareChangeKind.Replaced, a.TextOf(i, i + 1), b.TextOf(j, j + 1), baseSide.Paragraph, tracked));
+        changes.Add(new DocumentChange(CompareChangeKind.Replaced, a.TextOf(i, i + 1), b.TextOf(j, j + 1), baseSide.Paragraph, tracked));
 
         void AddFrame(IEnumerable<Inline> frame)
         {
@@ -1486,7 +1501,7 @@ internal sealed partial class BlockComparer
         });
 
         string text = string.Concat(runs.Select(r => r.Text));
-        changes.Add(new PendingChange(CompareChangeKind.Formatted, text, text, paragraph, tracked));
+        changes.Add(new DocumentChange(CompareChangeKind.Formatted, text, text, paragraph, tracked));
         formattingChanges++;
     }
 
@@ -1526,7 +1541,7 @@ internal sealed partial class BlockComparer
         });
 
         string text = node.GetText().TrimEnd(ControlChar.ParagraphBreak);
-        changes.Add(new PendingChange(CompareChangeKind.Formatted, text, text, node, [new TrackedChange(node, TrackedChangeTarget.Format)]));
+        changes.Add(new DocumentChange(CompareChangeKind.Formatted, text, text, node, [new TrackedChange(node, TrackedChangeTarget.Format)]));
         formattingChanges++;
         return true;
     }

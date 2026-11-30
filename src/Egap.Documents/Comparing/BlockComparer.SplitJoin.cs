@@ -394,7 +394,7 @@ internal sealed partial class BlockComparer
             int anchor = Side(true, i, i + deleted, deletion, split ? j : i + deleted, tracked);
             int anchorB = Side(false, j, j + inserted, insertion, split ? j : i + deleted, tracked);
             CompareChangeKind kind = deleted == 0 ? CompareChangeKind.Inserted : inserted == 0 ? CompareChangeKind.Deleted : CompareChangeKind.Replaced;
-            changes.Add(new PendingChange(kind, TextOf(ta, offA, i, i + deleted), TextOf(tb, offB, j, j + inserted), target[anchor >= 0 ? anchor : anchorB], tracked));
+            changes.Add(new DocumentChange(kind, TextOf(ta, offA, i, i + deleted), TextOf(tb, offB, j, j + inserted), target[anchor >= 0 ? anchor : anchorB], tracked));
             i += deleted;
             j += inserted;
         }
@@ -438,7 +438,7 @@ internal sealed partial class BlockComparer
                 Revision revision = split ? insertion : deletion;
                 marks.Add(() => paragraph.MarkRevision = revision);
                 string mark = ControlChar.ParagraphBreak.ToString();
-                changes.Add(new PendingChange(
+                changes.Add(new DocumentChange(
                     split ? CompareChangeKind.Inserted : CompareChangeKind.Deleted, split ? "" : mark, split ? mark : "", paragraph, [new TrackedChange(paragraph, TrackedChangeTarget.ParagraphMark)]));
             }
 
