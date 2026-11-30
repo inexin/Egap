@@ -24,7 +24,7 @@ internal sealed partial class BlockComparer
     private readonly Revision deletion;
     private readonly string author;
     private readonly DateTimeOffset? date;
-    private readonly Dictionary<ParagraphTokens, Run?[]> runsAt = [];
+    private readonly Stack<List<(int Start, int End, Run? A, Run? B)>> sparePieces = [];
     private readonly Dictionary<Paragraph, ParagraphTokens> tokens = [];
     private readonly Dictionary<Node, int[]> wordSets = [];
     private readonly List<int> words = [];
@@ -537,11 +537,7 @@ internal sealed partial class BlockComparer
 
     private void Forget(Paragraph paragraph)
     {
-        if (tokens.Remove(paragraph, out ParagraphTokens? t))
-        {
-            runsAt.Remove(t);
-        }
-
+        tokens.Remove(paragraph);
         wordSets.Remove(paragraph);
     }
 
@@ -1270,8 +1266,10 @@ internal sealed partial class BlockComparer
     /// </summary>
     private bool EmitEqual(ParagraphTokens a, ParagraphTokens b, int i, int j, int count, Emitter emitter, List<Inline> output)
     {
-        Run?[] runsA = RunsAt(a), runsB = RunsAt(b);
-        List<(int Start, int End, Run? A, Run? B)> pieces = [];
+        // The tokens go forward on both sides, so the runs are found by walking the pieces once. The list is taken from the
+        // spares, as comparing atoms' stories can come back here before it is used up.
+        RunCursor runsA = new(a.Pieces), runsB = new(b.Pieces);
+        List<(int Start, int End, Run? A, Run? B)> pieces = sparePieces.TryPop(out var spare) ? spare : [];
         for (int k = 0; k < count; k++)
         {
             int startA = a.Starts[i + k], endA = a.Starts[i + k + 1], startB = b.Starts[j + k], endB = b.Starts[j + k + 1];
@@ -1280,13 +1278,13 @@ internal sealed partial class BlockComparer
             {
                 for (int o = 0; o < length; o++)
                 {
-                    Add(start + o, start + o + 1, runsA[startA + o], runsB[startB + o]);
+                    Add(start + o, start + o + 1, runsA.At(startA + o), runsB.At(startB + o));
                 }
             }
             else
             {
                 // Folded white space or case of another length: the token goes by the runs it starts in.
-                Add(start, start + length, length == 0 ? null : runsA[startA], length == 0 ? null : runsB[startB]);
+                Add(start, start + length, length == 0 ? null : runsA.At(startA), length == 0 ? null : runsB.At(startB));
             }
         }
 
@@ -1302,6 +1300,8 @@ internal sealed partial class BlockComparer
             }
         }
 
+        pieces.Clear();
+        sparePieces.Push(pieces);
         return changed;
 
         void Add(int start, int end, Run? runA, Run? runB)
@@ -1387,24 +1387,21 @@ internal sealed partial class BlockComparer
         return null;
     }
 
-    /// <summary>The run each character of a paragraph's compared text is in; null for atoms and marks.</summary>
-    private Run?[] RunsAt(ParagraphTokens paragraph)
+    /// <summary>Finds the run characters of a paragraph's compared text are in, for positions that only go forward.</summary>
+    private struct RunCursor(ParagraphPiece[] pieces)
     {
-        if (!runsAt.TryGetValue(paragraph, out Run?[]? runs))
+        private int index;
+
+        /// <summary>The run the character at <paramref name="position"/> is in; null for atoms.</summary>
+        public Run? At(int position)
         {
-            runs = new Run?[paragraph.Text.Length];
-            foreach (ParagraphPiece piece in paragraph.Pieces)
+            while (index < pieces.Length && pieces[index].Start + pieces[index].Length <= position)
             {
-                if (piece.Kind == PieceKind.Text)
-                {
-                    Array.Fill(runs, (Run)piece.First, piece.Start, piece.Length);
-                }
+                index++;
             }
 
-            runsAt[paragraph] = runs;
+            return index < pieces.Length && pieces[index] is { Kind: PieceKind.Text } piece && piece.Start <= position ? (Run)piece.First : null;
         }
-
-        return runs;
     }
 
     /// <summary>
