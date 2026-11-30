@@ -737,7 +737,7 @@ internal sealed class PptReader
 
         if (master.Layouts.Count == 0)
         {
-            master.Layouts.Add(LegacyLayout(master, 16));
+            LegacyLayout(master, 16);
         }
 
         XElement layoutIds = new(P + "sldLayoutIdLst");

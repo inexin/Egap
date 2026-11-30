@@ -1,3 +1,5 @@
+using System.Xml.Linq;
+
 using Egami;
 using Egami.Pixels;
 
@@ -64,6 +66,25 @@ public sealed class PptTests
         Assert.Equal(PresentationFormat.Pptx, again.Format);
         Assert.Equal(["Second slide", "Three"], Texts(again.Slides[1]));
         Assert.Throws<ArgumentException>(() => deck.Save(Path.Combine(Path.GetTempPath(), "never.ppt")));
+    }
+
+    [Fact]
+    public void AMasterNoSlideUsesListsItsLayoutOnce()
+    {
+        // A deck without slides: its master gets one blank layout, related and listed once.
+        Presentation deck = Presentation.Load(new MemoryStream(new PptBuilder().Build()));
+        Assert.Empty(deck.Slides);
+        using MemoryStream saved = new();
+        deck.Save(saved);
+
+        XDocument master = XDocument.Parse(PptxBuilder.Entry(saved.ToArray(), "ppt/slideMasters/slideMaster1.xml"));
+        XNamespace p = "http://schemas.openxmlformats.org/presentationml/2006/main", r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+        Assert.Single(master.Descendants(p + "sldLayoutId"));
+        XDocument rels = XDocument.Parse(PptxBuilder.Entry(saved.ToArray(), "ppt/slideMasters/_rels/slideMaster1.xml.rels"));
+        Assert.Single(rels.Root!.Elements(), e => ((string)e.Attribute("Type")!).EndsWith("/slideLayout", StringComparison.Ordinal));
+
+        Presentation again = Presentation.Load(new MemoryStream(saved.ToArray()));
+        Assert.Single(again.SlideMasters[0].Layouts);
     }
 
     [Fact]
