@@ -149,6 +149,9 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   Markdown, text and the other document formats (`--no-notes`); `--slides` and `--hidden` choose slides. `info` lists
   slides, size, layouts, masters, hidden slides and fonts (JSON in `egap-info-1.json`); `text` writes each slide's text,
   with `--notes`.
+- `convert --balloons inline|formatting|revisions` prints tracked changes in balloons beside the page, with
+  `--revisions markup`, as Word's Print Markup does; `--revisions simple` prints the final text with change bars. The MCP
+  `convert` tool takes both.
 
 ## Egap.Documents 2.4.0 (unreleased)
 
@@ -165,7 +168,16 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   - `RevisionBalloons` on `LayoutOptions` and `PdfExportOptions` (the export's wins unless it is `Inline`): with
     `Revisions`, `RevisionView.Markup` takes deleted and moved-away text out of the lines, which break as in the final
     text, and marks where it was with a small triangle in the change's colour; with `Formatting`, formatting changes get the
-    triangle instead of their dotted underline. The balloons themselves come in the margin pane in a later change of 2.4.0.
+    triangle instead of their dotted underline.
+  - The balloons print in a pane beside the page, the one `PdfCommentMode.Margin` uses, in one stack with the comments in
+    the order of their lines, as Word lays them out: "Deleted:", "Formatted:" with Word's words for the change ("Font:
+    Bold", "Centered"), "Moved up [n]:" and "Moved (insertion) [n]", each in its author's colour,
+    with a dotted line to its line (an arrow for a paragraph's formatting). A deleted paragraph or table row takes no room;
+    its balloon shows its text, a row's first cell with a "..." button. Only pages with balloons shrink; balloons that do
+    not fit go to the list at the end, then called "Comments and Changes". In tagged output change balloons are artifacts,
+    so PDF/UA-1 and PDF/A-2 hold.
+  - Newly numbered paragraphs show their number as an insertion, and a commented line gets a change bar, as Word prints
+    them.
   - `RevisionView.Simple`: the final text with change bars (Word's Simple Markup). HTML, EPUB and Markdown write it as
     `Final`.
   - `DocumentSettings.MarkupVisibility` (`MarkupVisibility`), read from and written to DOCX `w:revisionView`: the markup
@@ -175,6 +187,10 @@ internal milestones whose public API was frozen and reviewed, and they are liste
     other six colours are as before); moved text is green (#2C6234) with a double underline or strike; change bars are
     black, 0.72 points wide and 36 points out from the text (half the margin when that is narrower), where they were
     1 point wide and 9 points out.
+- `PdfCommentMode.Margin` prints the page smaller by Word's rule (the page width over the width up to the right margin
+  plus a 266.45-point pane: 75.4 % on A4 with 1-inch margins) where it was a fixed 76 %, only on pages with balloons, and
+  draws the comment balloons as Word does: a grey pane, "Commented [initials n]:" balloons, replies under their comment,
+  dotted lines, and a change bar beside the commented lines.
 - `DocumentFormatKind.Pptx`: `Document.Identify` tells a PowerPoint deck by its `ppt/` parts or its extension, and
   `Document.Load` reads one once Egap.Presentations' `PresentationDocument.Register()` has run (it says so otherwise).
 - Charts: `ChartPlot.ChangeType` changes a plot's type within its family (column, bar, line, area and radar; pie and

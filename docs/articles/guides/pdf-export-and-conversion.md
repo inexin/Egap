@@ -50,13 +50,14 @@ draft.SaveAsPdf("draft-printed.pdf", new PdfExportOptions { Comments = PdfCommen
 ```
 
 `PdfCommentMode.Margin` prints the comments instead, as Word prints a document showing markup: each page keeps its paper
-size, its content is drawn at 76 % on the left, and a pane on the right holds a balloon per comment, replies under it, beside
-the line it is about, moved up or down only as far as the balloons around it need. The commented words are shaded in their
-author's colour, the balloon shows the text with the author and date under it, and a dashed line runs from an arrow under
-the comment's first character to its balloon. Balloons that do not fit on
-their page go to a Comments list at the end of the document, each with its page number. Links and bookmarks follow the
-smaller page; form fields cannot be written with this mode. In tagged output each balloon is a `Note` beside the
-paragraph its comment is in. Tracked changes are not printed in the margin.
+size, its content is drawn smaller on the left by Word's rule (the page width over the width up to the right margin plus
+the 266.45-point pane, about 75 % on A4 and Letter), and a grey pane on the right holds a balloon per comment, replies under
+it, beside the line it is about, moved up or down only as far as the balloons around it need. The commented words are shaded in
+their author's colour, their lines get a change bar, the balloon starts "Commented [initials and number]:", and a dotted
+line runs from the line to its balloon. Balloons that do not fit on their page go to a Comments list at the end of the
+document, each with its page number. Links and bookmarks follow the smaller page; form fields cannot be written with this
+mode. In tagged output each balloon is a `Note` beside the paragraph its comment is in. With `RevisionBalloons`, tracked
+changes share the pane (see [Print markup as Word does](#print-markup-as-word-does)).
 
 ### Pages, blank pages and stamps
 
@@ -104,8 +105,10 @@ deletions hidden inserted text is plain and deleted text is left out; change bar
 `RevisionBalloons` says which changes leave the text for balloons in the margin, as Word's Show Revisions in Balloons does:
 `Revisions` takes deleted and moved-away text out of the lines, so they break as in the final text, and marks where it was
 with a small triangle; `Formatting` does that for formatting changes only, which then lose their dotted underline;
-`Inline` (the default) keeps everything in the text. The balloons themselves are drawn in a margin pane beside the page,
-from 2.4.0 on. The same views are on
+`Inline` (the default) keeps everything in the text. The balloons are drawn in the pane beside the page that
+`PdfCommentMode.Margin` uses, in one stack with the comments: "Deleted:", "Formatted:" (with Word's words for the change,
+such as "Font: Bold" or "Centered") and "Moved up [1]:", each in its author's colour, with a dotted line to its place.
+Only pages with balloons shrink. The same views are on
 `LayoutOptions`, for pages, images and previews, and on the HTML, EPUB and Markdown save options, where a redline is
 `<ins>` and `<del>` markup ([HTML](../formats/html.md#writing), [Markdown](../formats/markdown.md#writing)). In tagged output the marked-up text keeps its reading order and the
 change bars are artifacts.
@@ -317,6 +320,30 @@ book.SaveAsPdf("novel.pdf", new PdfExportOptions { Outline = OutlineFrom.Heading
 ```
 
 Each chapter starts a new page, and the book's table of contents becomes the PDF's bookmarks.
+
+### Print markup as Word does
+
+```csharp
+using Egap.Documents;
+using Egap.Documents.Layout;
+using Egap.Documents.Pdf;
+
+Document contract = Document.Load("contract-redline.docx");
+contract.SaveAsPdf("contract-review.pdf", new PdfExportOptions
+{
+    RevisionView = RevisionView.Markup,
+    RevisionBalloons = RevisionBalloons.Revisions,
+    Comments = PdfCommentMode.Margin,
+    Tagged = true,
+});
+```
+
+This is Word's *Print Markup* with *Show Revisions in Balloons*: insertions stay underlined in the text, deletions, moves
+and formatting changes leave it for balloons in a grey pane beside the page, and comments share the pane, all in the
+order of the lines they belong to. A deleted paragraph or table row takes no room, its balloon saying what went. Use
+`RevisionBalloons.Formatting` for Word's *Show Only Comments and Formatting in Balloons*, or leave `Comments` out to print
+the changes alone. Balloons are artifacts in tagged output and comments `Note`s, so PDF/UA-1 and PDF/A-2 hold. From the
+command line: `egap convert contract-redline.docx -o contract-review.pdf --revisions markup --balloons revisions --comments margin`.
 
 ### Save a page as one file
 
