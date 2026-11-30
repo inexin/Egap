@@ -72,9 +72,9 @@ egap convert budget.xlsx -o budget.csv     # one CSV per visible sheet
 
 ## Decks
 
-`convert`, `render`, `info` and `text` read PowerPoint decks (PPTX, PPTM, PPSX, PPSM, POTX and POTM). A deck converts to PDF,
-to a picture or SVG file per slide, and through its document form to DOCX, HTML, Markdown, text and the other document
-formats. `--slides` picks slides by number and `--hidden` takes hidden slides too; `--print` chooses slides, notes pages or
+`convert`, `render`, `info` and `text` read PowerPoint decks (PPTX, PPTM, PPSX, PPSM, POTX and POTM) and OpenDocument
+presentations (ODP, OTP and FODP). A deck converts to PDF, to a picture or SVG file per slide, and through its document
+form to DOCX, HTML, Markdown, text and the other document formats. `--slides` picks slides by number and `--hidden` takes hidden slides too; `--print` chooses slides, notes pages or
 handouts for PDF and pictures.
 
 ```powershell

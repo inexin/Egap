@@ -2,8 +2,10 @@ using System.Xml.Linq;
 
 using Egap.Documents;
 using Egap.Documents.Docx;
+using Egap.Documents.Odf;
 using Egap.Documents.Office;
 using Egap.Presentations.Drawing;
+using Egap.Presentations.Odp;
 using Egap.Presentations.Pptx;
 
 namespace Egap.Presentations;
@@ -177,7 +179,10 @@ public sealed partial class Presentation
 
     /// <summary>
     /// Loads a PowerPoint file: PPTX, PPTM, POTX, POTM, PPSX or PPSM, transitional or Strict, and encrypted with a password
-    /// (<see cref="PresentationLoadOptions.Password"/>) by agile or standard encryption.
+    /// (<see cref="PresentationLoadOptions.Password"/>) by agile or standard encryption. It loads OpenDocument presentations
+    /// too (ODP, OTP and flat FODP, encrypted ones with the password), chosen by their content: their pages, master pages,
+    /// notes, shapes, pictures, tables, charts and equations become slides, masters and layouts as PowerPoint would make
+    /// them, so the deck draws, converts and edits as a PowerPoint file does, and saves as one or as ODP again.
     /// </summary>
     /// <exception cref="ArgumentException">The path is null or empty.</exception>
     /// <exception cref="DocumentPasswordException">The file is encrypted and the password is missing or wrong.</exception>
@@ -190,7 +195,7 @@ public sealed partial class Presentation
         return Load(stream, options);
     }
 
-    /// <summary>Loads a PowerPoint file from a stream, which is left open.</summary>
+    /// <summary>Loads a PowerPoint file or an OpenDocument presentation from a stream, which is left open.</summary>
     /// <exception cref="ArgumentNullException">The stream is null.</exception>
     /// <exception cref="DocumentPasswordException">The file is encrypted and the password is missing or wrong.</exception>
     /// <exception cref="DocumentException">The stream does not hold a presentation Egap can read.</exception>
@@ -207,6 +212,11 @@ public sealed partial class Presentation
         }
 
         DocumentLimits limits = options?.Limits ?? new DocumentLimits();
+        if (IsOpenDocument(stream))
+        {
+            return LoadOpenDocument(stream, options, limits);
+        }
+
         if (OfficeEncryption.IsEncryptedPackage(stream))
         {
             CompoundFile file;
@@ -242,6 +252,75 @@ public sealed partial class Presentation
         return presentation;
     }
 
+    /// <summary>Whether a seekable stream holds an OpenDocument presentation: packaged (encrypted or not) or flat.</summary>
+    private static bool IsOpenDocument(Stream stream)
+    {
+        long start = stream.Position;
+        byte[] head = new byte[4096];
+        int read = stream.ReadAtLeast(head, head.Length, throwOnEndOfStream: false);
+        stream.Position = start;
+        ReadOnlySpan<byte> span = head.AsSpan(0, read);
+        if (OdfPackage.MediaTypeOfZip(span) is { } mediaType)
+        {
+            return OdfNames.IsPresentation(mediaType);
+        }
+
+        if (span is [0x50, 0x4B, 0x03, 0x04, ..])
+        {
+            // A ZIP without [Content_Types].xml but with content.xml is an ODF package whose mimetype is missing or not first.
+            try
+            {
+                using System.IO.Compression.ZipArchive zip = new(stream, System.IO.Compression.ZipArchiveMode.Read, leaveOpen: true);
+                if (zip.GetEntry("[Content_Types].xml") is not null || zip.GetEntry("content.xml") is null)
+                {
+                    return false;
+                }
+
+                return zip.GetEntry("mimetype") is not { } entry || IsPresentationMimetype(entry);
+            }
+            catch (InvalidDataException)
+            {
+                return false;
+            }
+            finally
+            {
+                stream.Position = start;
+            }
+        }
+
+        return OdfPackage.IsFlatPresentation(span);
+    }
+
+    private static bool IsPresentationMimetype(System.IO.Compression.ZipArchiveEntry? entry)
+    {
+        if (entry is null || entry.Length > 256)
+        {
+            return false;
+        }
+
+        using StreamReader reader = new(entry.Open());
+        return OdfNames.IsPresentation(reader.ReadToEnd().Trim());
+    }
+
+    /// <summary>Loads an ODP, OTP or FODP file, translated to PresentationML parts.</summary>
+    private static Presentation LoadOpenDocument(Stream stream, PresentationLoadOptions? options, DocumentLimits limits)
+    {
+        if (stream.Length - stream.Position > limits.MaxTotalSize)
+        {
+            throw new DocumentLimitException($"The file is larger than {limits.MaxTotalSize} bytes.");
+        }
+
+        using MemoryStream copy = new();
+        stream.CopyTo(copy);
+        (OdpReader reader, XmlPart main) = OdpReader.Read(copy.ToArray(), limits, options?.Password);
+        Presentation presentation = new(reader.Package, main)
+        {
+            Format = reader.IsFlat ? PresentationFormat.Fodp : reader.IsTemplate ? PresentationFormat.Otp : PresentationFormat.Odp,
+        };
+        presentation.Read();
+        return presentation;
+    }
+
     /// <summary>
     /// A new presentation with 16:9 slides and no slides yet: one slide master with Egap's own theme (Office-like colours,
     /// Calibri Light and Calibri) and the eleven standard layouts, from Title Slide to Vertical Title and Text. Add slides
@@ -257,17 +336,17 @@ public sealed partial class Presentation
     }
 
     /// <summary>
-    /// Saves the presentation to a file as the kind its extension names (.pptx, .pptm, .potx, .potm, .ppsx or .ppsm), unless
-    /// <see cref="PresentationSaveOptions.Format"/> names one. A deck with macros saved as a kind without them leaves the
-    /// macros out. With <see cref="PresentationSaveOptions.Password"/>, the file is encrypted (agile encryption, as
-    /// PowerPoint 2010 and later write it).
+    /// Saves the presentation to a file as the kind its extension names (.pptx, .pptm, .potx, .potm, .ppsx, .ppsm, .odp, .otp
+    /// or .fodp), unless <see cref="PresentationSaveOptions.Format"/> names one. A deck with macros saved as a kind without
+    /// them leaves the macros out. With <see cref="PresentationSaveOptions.Password"/>, the file is encrypted: agile
+    /// encryption for a PowerPoint kind, as PowerPoint 2010 and later write it; ODF's AES encryption for ODP and OTP.
     /// </summary>
-    /// <exception cref="ArgumentException">The path is null or empty, the extension names no PowerPoint kind and the options name none, or the password is longer than 255 characters.</exception>
+    /// <exception cref="ArgumentException">The path is null or empty, the extension names no kind and the options name none, the password is longer than 255 characters, or a password is given for FODP, which cannot be encrypted.</exception>
     public void Save(string path, PresentationSaveOptions? options = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
         PresentationFormat format = options?.Format ?? FormatOfExtension(Path.GetExtension(path))
-            ?? throw new ArgumentException($"No PowerPoint kind has the extension \"{Path.GetExtension(path)}\"; name one in the options.", nameof(path));
+            ?? throw new ArgumentException($"No presentation kind has the extension \"{Path.GetExtension(path)}\"; name one in the options.", nameof(path));
         using MemoryStream buffer = new();
         if (options?.Thumbnail == true)
         {
@@ -282,7 +361,7 @@ public sealed partial class Presentation
 
     /// <summary>Saves the presentation to a stream, which is left open, as <see cref="PresentationSaveOptions.Format"/> or else <see cref="Format"/>.</summary>
     /// <exception cref="ArgumentNullException">The stream is null.</exception>
-    /// <exception cref="ArgumentException">The password is longer than 255 characters.</exception>
+    /// <exception cref="ArgumentException">The password is longer than 255 characters, or a password is given for FODP, which cannot be encrypted.</exception>
     public void Save(Stream stream, PresentationSaveOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(stream);
@@ -338,6 +417,13 @@ public sealed partial class Presentation
         if (password is { Length: > OfficeEncryption.MaxPasswordLength })
         {
             throw new ArgumentException("A password can have at most 255 characters.", nameof(password));
+        }
+
+        if (format is PresentationFormat.Odp or PresentationFormat.Otp or PresentationFormat.Fodp)
+        {
+            PrepareSave();
+            Odp.OdpWriter.Write(this, stream, format, password);
+            return;
         }
 
         PrepareSave();
@@ -456,6 +542,9 @@ public sealed partial class Presentation
         ".POTM" => PresentationFormat.Potm,
         ".PPSX" => PresentationFormat.Ppsx,
         ".PPSM" => PresentationFormat.Ppsm,
+        ".ODP" => PresentationFormat.Odp,
+        ".OTP" => PresentationFormat.Otp,
+        ".FODP" => PresentationFormat.Fodp,
         _ => null,
     };
 
@@ -490,6 +579,15 @@ public enum PresentationFormat
 
     /// <summary>A show with macros (.ppsm).</summary>
     Ppsm,
+
+    /// <summary>An OpenDocument presentation (.odp), encrypted with ODF's AES encryption when saved with a password.</summary>
+    Odp,
+
+    /// <summary>An OpenDocument presentation template (.otp), encrypted with ODF's AES encryption when saved with a password.</summary>
+    Otp,
+
+    /// <summary>A flat OpenDocument presentation, one XML file (.fodp); it cannot be encrypted, so saving one with a password throws.</summary>
+    Fodp,
 }
 
 /// <summary>How a presentation is loaded.</summary>

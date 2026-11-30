@@ -18,6 +18,7 @@ without naming the format, how a file's format is found, warnings and limits.
 | [HTML](html.md) | Egap.Documents.Html | HTML and XHTML, parsed as browsers parse it and styled through the CSS cascade | HTML (UTF-8), with the page setup as `@page` rules |
 | [Markdown](markdown.md) | Egap.Documents.Markdown | CommonMark with GitHub's extensions and YAML front matter | GitHub Flavored Markdown (UTF-8) |
 | [MHTML](mhtml.md) | Egap.Documents.Html | Web archives as Chromium, Edge and Word save them | One-file web archives in Chromium's shape |
+| [OpenDocument Presentation](odp.md) | Egap.Presentations | ODP, OTP and flat FODP decks from ODF 1.2 to 1.4, encrypted ones too, as presentations that draw, export and convert like PPTX; `Document.Load` reads them after `PresentationDocument.Register()` | Not written: save as PPTX |
 | [OpenDocument Text](odt.md) | Egap.Documents | ODT, OTT and flat FODT from ODF 1.2 to 1.4, with styles, lists, tables, page styles, notes, fields and tracked changes | ODF 1.3 (1.2 and 1.4 as options) as ODT, OTT, FODT and FOTT, encrypted with a password if asked; ODT to ODT keeps what the model does not name |
 | [RTF](rtf.md) | Egap.Documents | RTF as Word 2007 and later write it, with tables, lists, notes, comments, tracked changes and pictures | RTF 1.9.1 as Word writes it, 7-bit with Unicode escapes |
 | [Plain text](text.md) | Egap.Documents | One paragraph per line | The text in reading order, for search and indexing |

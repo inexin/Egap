@@ -14,6 +14,9 @@ public class PptxBenchmarks
     private Presentation deck = null!;
     private byte[] file = [];
 
+    /// <summary>The deck as saved by <see cref="Setup"/>, for <see cref="OdpBenchmarks"/> to compare with.</summary>
+    internal byte[] File => file;
+
     [GlobalSetup]
     public void Setup()
     {

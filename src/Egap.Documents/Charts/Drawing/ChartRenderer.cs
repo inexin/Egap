@@ -244,27 +244,7 @@ internal sealed partial class ChartRenderer
         float.IsFinite(rect.X) && float.IsFinite(rect.Y) && float.IsFinite(rect.Width) && float.IsFinite(rect.Height) ? rect : otherwise;
 
     /// <summary>The text the title shows: its own, or the series's name when the file says only that a title is wanted.</summary>
-    private string? TitleText()
-    {
-        if (chart.IsExtended)
-        {
-            return chart.HasTitle ? chart.Title.Text : null;
-        }
-
-        if (chart.HasTitle)
-        {
-            return chart.Title.Text is { Length: > 0 } text ? text : seriesCount == 1 && plots.First(p => p.Series.Count > 0).Series[0].Name is { Length: > 0 } name ? name : "Chart Title";
-        }
-
-        // With no title element and the flag not set, a chart of one series titles itself with the series's name.
-        // So does a pie, which shows only its first series however many the file holds.
-        if (!chart.AutoTitleDeleted && (seriesCount == 1 || (plots.Count == 1 && plots[0].Type == ChartType.Pie && seriesCount > 0)))
-        {
-            return SeriesName(plots.First(p => p.Series.Count > 0).Series[0]);
-        }
-
-        return null;
-    }
+    private string? TitleText() => chart.ShownTitle();
 
     private static string SeriesName(ChartSeries series) => series.Name is { Length: > 0 } name ? name : "Series" + (series.Index + 1).ToString(CultureInfo.InvariantCulture);
 

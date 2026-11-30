@@ -122,11 +122,38 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 - Decks as documents: `presentation.ToDocument(PresentationDocumentOptions)` makes an Egap.Documents `Document` with a
   section per slide: the title as a Heading 1, then the text in reading order (placeholders by type, other shapes top
   to bottom, groups taken apart) with its lists, bold, italic, underline and links, equations as text, tables with their
-  merged cells and header row, pictures with their alternative text, charts as their title and a data table, SmartArt as
+  merged cells and header row, pictures with their alternative text, charts as their title (the automatic one too) and a data table, SmartArt as
   a list of its text, and the notes under a Notes heading (`IncludeNotes`, on by default; `IncludeHiddenSlides`). OLE
   objects and media are reported as conversion warnings. `PresentationDocument.Register()` lets `Document.Load` read
   decks, encrypted ones too. Checked against PowerPoint's own PDF text: 244 of 246 slides match (99.2 %).
 - `Fonts.GetFontNames()` and `EmbeddedFontNames` list the typefaces a deck uses and embeds.
+- OpenDocument presentations: `Presentation.Load` reads ODP, OTP and flat FODP files (ODF 1.2 to 1.4), found by their
+  content, encrypted ones too (AES-256-CBC, and AES-256-GCM with Argon2id) with `PresentationLoadOptions.Password`, as
+  `PresentationFormat.Odp`, `Otp` and `Fodp`. Master pages become masters and layouts (PowerPoint's
+  `Master1-Layout2-obj-…` pages as layouts of their master), pages become slides with their backgrounds, transitions,
+  footer, date and page number fields and notes, and shapes come with their placeholders, geometry, transforms, fills,
+  outlines, shadows, text formatting, lists, tables, pictures (cropped and with their colour effects), charts (converted
+  from the chart object and its own table), equations and links. Such a deck draws, exports, converts to a document,
+  edits and saves as PPTX or ODP. Animations are not read. Checked
+  against PowerPoint's render of the same files: 242 of 247 slides within 5 % of pixels; PowerPoint's PDF text matches
+  on 237 of 246 slides (96.3 %), the rest being rotated and vertical text PowerPoint's PDF leaves out, equations and
+  text order. Egap's text of each ODP matches its text of the PPTX PowerPoint saved it from on 233 of 246
+  slides; the rest are SmartArt, which an ODP holds only as drawn shapes (the same words in another order), and the newer
+  chart types, which PowerPoint saves to ODP as pictures. `PresentationDocument.Register()` lets `Document.Load` read
+  them too. A fuzz target `odp`.
+- OpenDocument presentations are written too: `Save` writes ODP, OTP and flat FODP (by the path's extension or
+  `PresentationSaveOptions.Format`), from a deck read from PPTX or ODP or made in code, and `Password` encrypts an ODP or
+  OTP with ODF's AES-256-CBC (a password for FODP throws `ArgumentException`). The writer follows ODF 1.3 and writes as
+  PowerPoint does: masters and layouts as master pages named as PowerPoint names them, slides as pages with their
+  backgrounds, transitions and notes, and every style written out in full (fills with transparency, two-colour gradients
+  as ODF gradients and others and patterns as pictures, outlines with dashes and arrow heads, shadows, custom shapes with
+  their geometry, flips and rotation, pictures with crop and colour adjustments, groups, tables with each cell's look,
+  paragraphs, bullets and numbers, runs, links and fields). What ODF has no form for (charts, SmartArt, WordArt warps,
+  ink, embedded objects, recoloured pictures) is written as a picture drawn by Egap's renderer. Checked in PowerPoint:
+  each of the 32 gate decks written as ODP opens without a repair prompt, and 237 of 247 slides (96.0 %) are within 5 %
+  of pixels of PowerPoint's render of the source PPTX, where PowerPoint's own ODP export of the same decks reaches 222
+  (89.9 %); a PPTX or ODP deck written as ODP and read back draws within 2 % of pixels of the original. A fuzz target
+  `odpwrite`.
 
 ## Egap.Cli 2.4.0 (unreleased)
 
@@ -151,13 +178,20 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   writes a deck as PDF (`--print slides|notes|handouts`, `--handout-slides`), pictures or SVG per slide, and DOCX, HTML,
   Markdown, text and the other document formats (`--no-notes`); `--slides` and `--hidden` choose slides. `info` lists
   slides, size, layouts, masters, hidden slides and fonts (JSON in `egap-info-1.json`); `text` writes each slide's text,
-  with `--notes`.
+  with `--notes`. They read OpenDocument presentations (ODP, OTP, FODP) too.
 - `convert --balloons inline|formatting|revisions` prints tracked changes in balloons beside the page, with
   `--revisions markup`, as Word's Print Markup does; `--revisions simple` prints the final text with change bars. The MCP
   `convert` tool takes both.
 
 ## Egap.Documents 2.4.0 (unreleased)
 
+- `DocumentFormatKind.Odp`: `Document.Identify` tells an OpenDocument presentation (ODP, OTP or flat FODP) by its
+  mimetype or root element, and `Document.Load` reads one once Egap.Presentations' `PresentationDocument.Register()` has
+  run (it says so otherwise).
+- Fixed: cropped pictures are drawn cropped. A picture's crop (DOCX `a:srcRect`, and the crops DOC, RTF and ODT carry)
+  was read and written but not drawn, so PDF export and page rendering showed the whole image squeezed into the box. Now
+  the shown part fills the box: the whole image is embedded as stored, placed larger and clipped, and a negative crop
+  leaves space. Raster, SVG, EMF and WMF pictures all crop.
 - PDF export: `PdfExportOptions.Pages` writes only the pages a `PdfPageRange` chooses (`"1-3,z"`), counted as laid out;
   `PdfExportOptions.BlankPages = BlankPageMode.Omit` leaves out the blank pages the layout adds so a section starts on an
   odd or even page; and `PdfExportOptions.Stamps` draws `PdfStamp`s (a watermark, page numbers, Bates numbers, images) on

@@ -843,6 +843,12 @@ internal static class PageDrawing
         chart.Draw(canvas, rect, new ChartDrawOptions { Theme = island.Document.Theme, Provider = fonts, Host = ChartHost.Word });
     }
 
+    /// <summary>
+    /// Draws an image into its box. A crop (fractions cut off each side, as <c>a:srcRect</c> gives them; negative leaves that
+    /// much of the box empty) makes the shown part fill the box. A raster image is drawn by its kept part
+    /// (<see cref="Cropped"/>): a PDF canvas places the whole image and clips it, or, when the document is optimized as drawn,
+    /// cuts the part out of the samples it writes. A vector picture is drawn whole, larger by what is cut off, and clipped.
+    /// </summary>
     private static void DrawImage(Canvas canvas, Document document, ImageData image, RectF rect, (double Left, double Top, double Right, double Bottom) crop = default)
     {
         try
@@ -850,25 +856,53 @@ internal static class PageDrawing
             // EMF, WMF and SVG stay vector, drawn by their own drawer onto whatever canvas this is.
             if (PictureDrawers.For(image.ContentType) is { } drawer)
             {
-                drawer.Draw(image.Bytes, canvas, rect);
+                DrawVector(canvas, drawer, image, rect, crop);
                 return;
             }
 
             EncodedImage encoded = Images.GetOrCreateValue(document).GetOrAdd(image, i => EncodedImage.Load(i.Bytes, Imaging.Context));
-
-            // A cropped picture shows only its part, cut out of the samples, when the export optimizes images; without that
-            // the whole image fills the box, as before.
-            if (crop != default && canvas is Egap.Pdf.PdfCanvas { OptimizingAsDrawn.OptimizeImages: true } && Cropped(encoded, rect, crop) is (RectF source, RectF shown))
+            if (crop == default)
+            {
+                canvas.DrawImage(encoded, rect);
+            }
+            else if (Cropped(encoded, rect, crop) is (RectF source, RectF shown))
             {
                 canvas.DrawImage(encoded, source, shown);
-                return;
             }
-
-            canvas.DrawImage(encoded, rect);
         }
         catch (Exception e) when (PictureDrawers.IsDrawFailure(e))
         {
             // A format Egami has no decoder for (or a damaged image): the box stays empty.
+        }
+    }
+
+    /// <summary>A vector picture in its box: with a crop, drawn whole and larger by what is cut off, clipped to the box.</summary>
+    private static void DrawVector(Canvas canvas, IPictureDrawer drawer, ImageData image, RectF rect, (double Left, double Top, double Right, double Bottom) crop)
+    {
+        if (crop == default)
+        {
+            drawer.Draw(image.Bytes, canvas, rect);
+            return;
+        }
+
+        (double l, double t, double r, double b) = crop;
+        double shownWidth = 1 - l - r, shownHeight = 1 - t - b;
+        if (!(shownWidth > 1e-6 && shownHeight > 1e-6) || !double.IsFinite(shownWidth + shownHeight))
+        {
+            return;
+        }
+
+        double width = rect.Width / shownWidth, height = rect.Height / shownHeight;
+        RectF whole = new((float)(rect.X - (l * width)), (float)(rect.Y - (t * height)), (float)width, (float)height);
+        int saved = canvas.Save();
+        try
+        {
+            canvas.ClipRect(rect);
+            drawer.Draw(image.Bytes, canvas, whole);
+        }
+        finally
+        {
+            canvas.RestoreToCount(saved);
         }
     }
 

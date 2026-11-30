@@ -9,6 +9,8 @@ using Egap.Presentations.Pptx;
 
 using Path = Egami.Drawing.Path;
 
+using Theme = Egap.Documents.Theme;
+
 namespace Egap.Presentations.Drawing;
 
 /// <summary>
@@ -19,7 +21,7 @@ namespace Egap.Presentations.Drawing;
 internal sealed partial class SlideRenderer
 {
     /// <summary>The parts of a table style, in the order they apply: a later part wins where it says something.</summary>
-    private static readonly string[] TableParts = ["wholeTbl", "band1V", "band2V", "band1H", "band2H", "lastCol", "firstCol", "lastRow", "firstRow", "seCell", "swCell", "neCell", "nwCell"];
+    internal static readonly string[] TableParts = ["wholeTbl", "band1V", "band2V", "band1H", "band2H", "lastCol", "firstCol", "lastRow", "firstRow", "seCell", "swCell", "neCell", "nwCell"];
 
     private void DrawTable(GraphicFrame frame, SlideTable table, RectF rect)
     {
@@ -53,7 +55,7 @@ internal sealed partial class SlideRenderer
                 }
 
                 int rowSpan = Math.Min(cell.RowSpan, rows - r), columnSpan = Math.Min(cell.ColumnSpan, columns - c);
-                cells.Add(new TableCellDraw(cell.Element, r, c, rowSpan, columnSpan, Resolve(style, look, cell.Element, r, c, rowSpan, columnSpan)));
+                cells.Add(new TableCellDraw(cell.Element, r, c, rowSpan, columnSpan, Resolve(style, look, cell.Element, r, c, rowSpan, columnSpan, Theme)));
             }
         }
 
@@ -101,7 +103,7 @@ internal sealed partial class SlideRenderer
         {
             ShapePainter.FillArea(canvas, Path.Rect(whole), background, null, context);
         }
-        else if (StyleFill(styleBackground) is ({ } fill, var placeholder))
+        else if (StyleFill(styleBackground, Theme) is ({ } fill, var placeholder))
         {
             ShapePainter.FillArea(canvas, Path.Rect(whole), fill, placeholder, context);
         }
@@ -238,7 +240,7 @@ internal sealed partial class SlideRenderer
     }
 
     /// <summary>What the style's parts and the cell's own properties give a cell: its fill, borders and text look.</summary>
-    private TableCellLook Resolve(XElement? style, TableLook look, XElement tc, int row, int column, int rowSpan, int columnSpan)
+    internal static TableCellLook Resolve(XElement? style, TableLook look, XElement tc, int row, int column, int rowSpan, int columnSpan, Theme theme)
     {
         TableCellLook result = new();
         int lastRow = row + rowSpan - 1, lastColumn = column + columnSpan - 1;
@@ -253,7 +255,7 @@ internal sealed partial class SlideRenderer
             }
 
             XElement? tcStyle = part.Element(A + "tcStyle");
-            if (StyleFill(tcStyle) is ({ } fill, var placeholder))
+            if (StyleFill(tcStyle, theme) is ({ } fill, var placeholder))
             {
                 result.Fill = fill;
                 result.FillPlaceholder = placeholder;
@@ -261,12 +263,12 @@ internal sealed partial class SlideRenderer
 
             if (tcStyle?.Element(A + "tcBdr") is { } borders)
             {
-                result.Left = Side(borders, column == region.Left ? "left" : "insideV", rank) ?? result.Left;
-                result.Right = Side(borders, lastColumn == region.Right ? "right" : "insideV", rank) ?? result.Right;
-                result.Top = Side(borders, row == region.Top ? "top" : "insideH", rank) ?? result.Top;
-                result.Bottom = Side(borders, lastRow == region.Bottom ? "bottom" : "insideH", rank) ?? result.Bottom;
-                result.Down = Side(borders, "tl2br", rank) ?? result.Down;
-                result.Up = Side(borders, "tr2bl", rank) ?? result.Up;
+                result.Left = Side(borders, column == region.Left ? "left" : "insideV", rank, theme) ?? result.Left;
+                result.Right = Side(borders, lastColumn == region.Right ? "right" : "insideV", rank, theme) ?? result.Right;
+                result.Top = Side(borders, row == region.Top ? "top" : "insideH", rank, theme) ?? result.Top;
+                result.Bottom = Side(borders, lastRow == region.Bottom ? "bottom" : "insideH", rank, theme) ?? result.Bottom;
+                result.Down = Side(borders, "tl2br", rank, theme) ?? result.Down;
+                result.Up = Side(borders, "tr2bl", rank, theme) ?? result.Up;
             }
 
             if (part.Element(A + "tcTxStyle") is { } text)
@@ -312,7 +314,7 @@ internal sealed partial class SlideRenderer
     }
 
     /// <summary>A border side of a style part: its own line, or the theme's line its <c>lnRef</c> names.</summary>
-    private TableBorder? Side(XElement borders, string name, int rank)
+    internal static TableBorder? Side(XElement borders, string name, int rank, Theme theme)
     {
         if (borders.Element(A + name) is not { } side)
         {
@@ -326,7 +328,7 @@ internal sealed partial class SlideRenderer
 
         if (side.Element(A + "lnRef") is { } reference)
         {
-            (XElement? themed, Rgba8? placeholder) = ShapePainter.LineOf(null, new XElement(A + "style", new XElement(reference)), Theme);
+            (XElement? themed, Rgba8? placeholder) = ShapePainter.LineOf(null, new XElement(A + "style", new XElement(reference)), theme);
             return themed is null ? null : new TableBorder(themed, placeholder, rank);
         }
 
@@ -334,7 +336,7 @@ internal sealed partial class SlideRenderer
     }
 
     /// <summary>A style part's fill: its own (<c>a:fill</c>), or the theme's its <c>a:fillRef</c> names.</summary>
-    private (XElement? Fill, Rgba8? Placeholder) StyleFill(XElement? holder)
+    internal static (XElement? Fill, Rgba8? Placeholder) StyleFill(XElement? holder, Theme theme)
     {
         if (holder?.Element(A + "fill")?.Elements().FirstOrDefault(DrawingFills.IsFill) is { } fill)
         {
@@ -343,14 +345,14 @@ internal sealed partial class SlideRenderer
 
         if (holder?.Element(A + "fillRef") is { } reference)
         {
-            return ShapePainter.FillOf(null, new XElement(A + "style", new XElement(reference)), Theme);
+            return ShapePainter.FillOf(null, new XElement(A + "style", new XElement(reference)), theme);
         }
 
         return (null, null);
     }
 
     /// <summary>A style part's text look (<c>a:tcTxStyle</c>) as run defaults: its font, or the theme font its reference names, and its colour.</summary>
-    private static XElement TextDefaults(XElement text, XElement? before)
+    internal static XElement TextDefaults(XElement text, XElement? before)
     {
         XElement pPr = before is null ? new XElement(A + "pPr", new XElement(A + "defRPr")) : new XElement(before);
         XElement defaults = pPr.Element(A + "defRPr")!;
@@ -378,7 +380,7 @@ internal sealed partial class SlideRenderer
     }
 
     /// <summary>A table's look flags (<c>a:tblPr</c>): which style parts its cells take.</summary>
-    private sealed class TableLook(XElement? tblPr, int rows, int columns)
+    internal sealed class TableLook(XElement? tblPr, int rows, int columns)
     {
         private readonly bool firstRow = PptxNames.Bool(tblPr, "firstRow");
         private readonly bool lastRow = PptxNames.Bool(tblPr, "lastRow");
@@ -443,10 +445,10 @@ internal sealed partial class SlideRenderer
     }
 
     /// <summary>A border line and the placeholder colour its theme line takes; <see cref="Rank"/> orders the settings that may give a shared edge.</summary>
-    private sealed record TableBorder(XElement Line, Rgba8? Placeholder, int Rank);
+    internal sealed record TableBorder(XElement Line, Rgba8? Placeholder, int Rank);
 
     /// <summary>What a cell draws with once its style and own properties are worked out.</summary>
-    private sealed class TableCellLook
+    internal sealed class TableCellLook
     {
         public XElement? Fill { get; set; }
 

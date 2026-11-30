@@ -731,3 +731,6 @@ Egap.Presentations.PresentationDocumentOptions.IncludeHiddenSlides.get -> bool
 Egap.Presentations.PresentationDocumentOptions.IncludeHiddenSlides.init -> void
 Egap.Presentations.Presentation.GetFontNames() -> System.Collections.Generic.IReadOnlyList<string!>!
 Egap.Presentations.Presentation.EmbeddedFontNames.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Egap.Presentations.PresentationFormat.Odp = 6 -> Egap.Presentations.PresentationFormat
+Egap.Presentations.PresentationFormat.Otp = 7 -> Egap.Presentations.PresentationFormat
+Egap.Presentations.PresentationFormat.Fodp = 8 -> Egap.Presentations.PresentationFormat

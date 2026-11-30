@@ -1,7 +1,7 @@
 # Egap.Presentations: guide for coding agents
 
-Egap.Presentations loads PowerPoint files (PPTX, PPTM, POTX, POTM, PPSX, PPSM, transitional or Strict) and makes new
-ones, reads and edits their slides, layouts, masters, shapes, tables, notes, comments, sections, transitions, animations
+Egap.Presentations loads PowerPoint files (PPTX, PPTM, POTX, POTM, PPSX, PPSM, transitional or Strict) and
+OpenDocument presentations (ODP, OTP, FODP, read and written), makes new ones, reads and edits their slides, layouts, masters, shapes, tables, notes, comments, sections, transitions, animations
 and properties, opens and writes encrypted files, and saves them with everything the model does not hold kept as it was.
 
 Namespace: `Egap.Presentations`, with `Egap.Documents` for `DocumentException`, `ThemeColor` and `ThemeFont`, and
@@ -14,6 +14,11 @@ Namespace: `Egap.Presentations`, with `Egap.Documents` for `DocumentException`, 
 - `Presentation.Load(path | stream, PresentationLoadOptions)` (`Password` for an encrypted file), `Presentation.Create()`
   (16:9, eleven layouts) and `presentation.Save(path | stream, PresentationSaveOptions)` (`Format`, `Password`); a path's
   extension picks the kind, a stream gets `presentation.Format` (settable).
+- OpenDocument: `Presentation.Load("talk.odp")` (ODP, OTP, FODP, encrypted with `Password`) gives `Format` `Odp`, `Otp`
+  or `Fodp`; the reader (`Odp/OdpReader.cs`, `OdpShapes*.cs`, `OdpText.cs`, `OdpCharts.cs`) translates the ODF into an
+  in-memory PPTX package, so the deck then behaves as a PPTX one. Any deck saves as ODP, OTP or FODP (a path's extension
+  or `Format`; `Password` encrypts ODP and OTP, and throws for FODP): the writer (`Odp/OdpWriter*.cs`) writes every style
+  out in full, as PowerPoint does, and writes charts, SmartArt, WordArt warps and ink as pictures drawn by the renderer.
 - `presentation.SetModifyPassword`, `HasModifyPassword`, `VerifyModifyPassword`; `presentation.Properties` (`Title`,
   `Author`, `Company`, `SetCustom`); `presentation.SlideShow` (`Type`, `Loop`, `UseTimings`).
 - `slide.Transition` (`SlideTransition(type) { AdvanceAfterMilliseconds = ... }`, null removes),
@@ -134,6 +139,11 @@ Decks as documents:
   `SetSlideSize(size, SlideScaling.Fit)`.
 - Copying slide XML between decks by hand. `Slides.Import` copies the parts the slide uses and renames relationships
   safely; a slide part alone opens in PowerPoint only after a repair.
+- Saving a deck loaded from ODP to a stream without `PresentationSaveOptions.Format` and expecting PPTX: `Format` is still
+  `Odp`, so it saves as ODP. Pass `Format = PresentationFormat.Pptx` or a `.pptx` path.
+- Reading LibreOffice's or OpenOffice's source to fix the ODP reader or writer. Work from the OpenDocument specification
+  only.
+- Opening an encrypted ODP in PowerPoint or LibreOffice to check it. Check it by reading it back with Egap.
 - Calling `Document.Load` on a deck without `PresentationDocument.Register()`; it throws `NotSupportedException`.
 - Expecting hidden slides in a PDF or handout. They are left out, as PowerPoint does; set `IncludeHiddenSlides`.
 - Drawing onto a pixel canvas without scaling it. `Draw` works one canvas unit to the point; scale the canvas by

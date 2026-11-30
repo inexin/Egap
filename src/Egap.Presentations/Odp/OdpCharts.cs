@@ -1,0 +1,795 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
+
+using Egap.Presentations.Pptx;
+
+using static Egap.Documents.Odf.OdfNames;
+
+namespace Egap.Presentations.Odp;
+
+/// <summary>
+/// Charts of an OpenDocument presentation (ODF 1.3 Part 3, 11: an office:chart object with its own data table) as DrawingML
+/// chart parts (ECMA-376 Part 1, 21.2): the chart type, its grouping and 3-D look, the series with their values, categories and
+/// formatting, the axes, gridlines, title and legend. PowerPoint keeps no picture of a chart in the files it saves, so the
+/// chart is drawn from this data.
+/// </summary>
+internal static partial class OdpCharts
+{
+    public static readonly XNamespace ChartNs = "urn:oasis:names:tc:opendocument:xmlns:chart:1.0";
+    private static readonly XNamespace C = "http://schemas.openxmlformats.org/drawingml/2006/chart";
+    private static readonly XNamespace A = PptxNames.A;
+    private static readonly XNamespace R = PptxNames.R;
+    private const int Scope = OdpStyles.ContentScope;
+    private const int MaxSeries = 255, MaxPoints = 4000;
+
+    /// <summary>A chart part (c:chartSpace) for a chart object, or null when it holds no chart Egap can make.</summary>
+    public static XDocument? Convert(XElement chart, XElement content, XElement? stylesRoot, OdpContext context)
+    {
+        OdpStyles styles = new(stylesRoot, content, flat: false);
+        Builder builder = new(chart, styles, context);
+        return builder.Build();
+    }
+
+    private sealed class Builder(XElement chart, OdpStyles styles, OdpContext context)
+    {
+        private readonly DataTable table = new(chart.Element(TableNs + "table"), context);
+        private int nextAxis = 50000001;
+
+        public XDocument? Build()
+        {
+            XElement? plotArea = chart.Element(ChartNs + "plot-area");
+            if (plotArea is null)
+            {
+                return null;
+            }
+
+            string kind = Kind(chart.Attr(ChartNs, "class"));
+            IReadOnlyDictionary<XName, string> plotProps = Props(plotArea.Attr(ChartNs, "style-name"), "chart-properties");
+            IReadOnlyDictionary<XName, string> chartProps = Props(chart.Attr(ChartNs, "style-name"), "chart-properties");
+            string Prop(string name) => plotProps.Get(ChartNs, name) ?? chartProps.Get(ChartNs, name) ?? "";
+            bool threeD = Prop("three-dimensional") == "true";
+            bool stacked = Prop("stacked") == "true", percent = Prop("percentage") == "true";
+            bool horizontal = Prop("vertical") == "true";
+            bool smooth = Prop("interpolation") is "cubic-spline" or "b-spline";
+            string grouping = percent ? "percentStacked" : stacked ? "stacked" : kind is "bar" ? "clustered" : "standard";
+
+            // PowerPoint orders a chart's series by the columns of their values, whatever order the file lists them in.
+            List<XElement> seriesElements = [.. plotArea.Elements(ChartNs + "series").Take(MaxSeries)
+                .Select((s, i) => (Series: s, Index: i, Column: DataTable.ColumnOf(s.Attr(ChartNs, "values-cell-range-address")) ?? int.MaxValue))
+                .OrderBy(x => x.Column).ThenBy(x => x.Index).Select(x => x.Series)];
+            if (seriesElements.Count == 0)
+            {
+                return null;
+            }
+
+            XElement? xAxis = plotArea.Elements(ChartNs + "axis").FirstOrDefault(a => a.Attr(ChartNs, "dimension") == "x");
+            XElement? yAxis = plotArea.Elements(ChartNs + "axis").FirstOrDefault(a => a.Attr(ChartNs, "dimension") == "y");
+            Cells? categories = table.Range(xAxis?.Element(ChartNs + "categories")?.Attr(TableNs, "cell-range-address"));
+
+            XElement plot = new(C + PlotName(kind, threeD));
+            switch (kind)
+            {
+                case "bar":
+                    plot.Add(Val("barDir", horizontal ? "bar" : "col"), Val("grouping", grouping));
+                    break;
+                case "line" or "area":
+                    plot.Add(Val("grouping", grouping));
+                    break;
+                case "radar":
+                    plot.Add(Val("radarStyle", chart.Attr(ChartNs, "class") == "chart:filled-radar" ? "filled" : "marker"));
+                    break;
+                case "scatter":
+                    plot.Add(Val("scatterStyle", smooth ? "smoothMarker" : "lineMarker"));
+                    break;
+            }
+
+            bool pie = kind is "pie" or "doughnut";
+            plot.Add(Val("varyColors", pie ? "1" : "0"));
+
+            int index = 0;
+            foreach (XElement series in seriesElements)
+            {
+                context.Count();
+                plot.Add(Series(series, index, kind, categories, smooth, pie));
+                index++;
+            }
+
+            // The 3-D plots hold fewer settings (ECMA-376 Part 1, the chart schema): c:bar3DChart has no c:overlap,
+            // c:line3DChart no c:marker and c:pie3DChart no c:firstSliceAng, and PowerPoint repairs a file that has them.
+            IReadOnlyDictionary<XName, string> yProps = Props(yAxis?.Attr(ChartNs, "style-name"), "chart-properties");
+            switch (kind)
+            {
+                case "bar":
+                    plot.Add(Val("gapWidth", yProps.Get(ChartNs, "gap-width") ?? chartProps.Get(ChartNs, "gap-width") ?? "150"));
+                    string? overlap = yProps.Get(ChartNs, "overlap") ?? chartProps.Get(ChartNs, "overlap");
+                    if (stacked || percent)
+                    {
+                        overlap = "100";
+                    }
+
+                    if (overlap is not null && !threeD)
+                    {
+                        plot.Add(Val("overlap", overlap));
+                    }
+
+                    if (threeD)
+                    {
+                        plot.Add(Val("shape", "box"));
+                    }
+
+                    break;
+                case "line" when !threeD:
+                    plot.Add(Val("marker", "1"));
+                    break;
+                case "pie" when !threeD:
+                    plot.Add(Val("firstSliceAng", FirstSlice(plotProps)));
+                    break;
+                case "doughnut":
+                    plot.Add(Val("firstSliceAng", FirstSlice(plotProps)));
+                    plot.Add(Val("holeSize", ((int)Math.Clamp(OdpValues.Percent(plotProps.Get(ChartNs, "hole-size")) ?? 50, 10, 90)).ToString(CultureInfo.InvariantCulture)));
+                    break;
+                case "bubble":
+                    plot.Add(Val("bubbleScale", "100"), Val("showNegBubbles", "0"));
+                    break;
+            }
+
+            XElement plotAreaElement = new(C + "plotArea", new XElement(C + "layout"), plot);
+            if (!pie)
+            {
+                long xId = nextAxis++, yId = nextAxis++;
+                plot.Add(Val("axId", xId.ToString(CultureInfo.InvariantCulture)), Val("axId", yId.ToString(CultureInfo.InvariantCulture)));
+                if (threeD && kind is "bar" or "line" or "area")
+                {
+                    plot.Add(Val("axId", "0"));
+                }
+
+                bool valueX = kind is "scatter" or "bubble";
+                string xPos = horizontal ? "l" : "b", yPos = horizontal ? "b" : "l";
+                plotAreaElement.Add(Axis(xAxis, valueX ? "valAx" : "catAx", xId, yId, xPos, isValue: valueX));
+                plotAreaElement.Add(Axis(yAxis, "valAx", yId, xId, yPos, isValue: true, percent, midCategory: kind == "area"));
+            }
+
+            if (Shape(plotArea.Element(ChartNs + "wall")?.Attr(ChartNs, "style-name")) is { } wall)
+            {
+                plotAreaElement.Add(wall);
+            }
+
+            XElement chartElement = new(C + "chart");
+            if (chart.Element(ChartNs + "title") is { } title)
+            {
+                chartElement.Add(Title(title), Val("autoTitleDeleted", "0"));
+            }
+            else
+            {
+                chartElement.Add(Val("autoTitleDeleted", "1"));
+            }
+
+            if (threeD)
+            {
+                chartElement.Add(new XElement(C + "view3D", Val("rotX", pie ? "30" : "15"), Val("rotY", pie ? "0" : "20"), Val("rAngAx", pie ? "0" : "1")));
+            }
+
+            chartElement.Add(plotAreaElement);
+            if (chart.Element(ChartNs + "legend") is { } legend)
+            {
+                chartElement.Add(Legend(legend));
+            }
+
+            chartElement.Add(Val("plotVisOnly", "1"), Val("dispBlanksAs", chartProps.Get(ChartNs, "treat-empty-cells") == "use-zero" ? "zero" : "gap"));
+
+            XElement space = new(C + "chartSpace", new XAttribute(XNamespace.Xmlns + "c", C.NamespaceName), new XAttribute(XNamespace.Xmlns + "a", A.NamespaceName), new XAttribute(XNamespace.Xmlns + "r", R.NamespaceName),
+                Val("date1904", "0"), Val("roundedCorners", "0"), chartElement);
+            space.Add(Shape(chart.Attr(ChartNs, "style-name")) ?? new XElement(C + "spPr", new XElement(A + "noFill"), new XElement(A + "ln", new XElement(A + "noFill"))));
+            space.Add(TextProperties(chart.Attr(ChartNs, "style-name"), rotation: null));
+            return new XDocument(space);
+        }
+
+        /// <summary>A series (c:ser): its name, formatting, data points, labels, categories and values.</summary>
+        private XElement Series(XElement series, int index, string kind, Cells? categories, bool smooth, bool pie)
+        {
+            string? styleName = series.Attr(ChartNs, "style-name");
+            XElement ser = new(C + "ser", Val("idx", index.ToString(CultureInfo.InvariantCulture)), Val("order", index.ToString(CultureInfo.InvariantCulture)));
+            Cells? label = table.Range(series.Attr(ChartNs, "label-cell-address"));
+            Cells? values = table.Range(series.Attr(ChartNs, "values-cell-range-address")) ?? table.Column(index + 1);
+            if (label is { Count: > 0 })
+            {
+                ser.Add(new XElement(C + "tx", StringReference(label)));
+            }
+
+            IReadOnlyDictionary<XName, string> chartProps = Props(styleName, "chart-properties");
+            XElement? spPr = Shape(styleName, line: kind is "line" or "scatter" or "radar" && chart.Attr(ChartNs, "class") != "chart:filled-radar");
+            if (spPr is not null)
+            {
+                ser.Add(spPr);
+            }
+
+            if (kind is "bar" or "bubble")
+            {
+                ser.Add(Val("invertIfNegative", "0"));
+            }
+
+            if (kind is "line" or "scatter" or "radar")
+            {
+                ser.Add(Marker(chartProps, spPr));
+            }
+
+            if (pie && OdpValues.Percent(chartProps.Get(ChartNs, "pie-offset")) is { } explosion && explosion > 0)
+            {
+                ser.Add(Val("explosion", ((int)explosion).ToString(CultureInfo.InvariantCulture)));
+            }
+
+            int point = 0;
+            foreach (XElement dataPoint in series.Elements(ChartNs + "data-point"))
+            {
+                int repeat = Math.Clamp(int.TryParse(dataPoint.Attr(ChartNs, "repeated"), out int r) ? r : 1, 1, MaxPoints);
+                if (dataPoint.Attr(ChartNs, "style-name") is { } pointStyle && Shape(pointStyle) is { } pointShape)
+                {
+                    for (int i = 0; i < repeat && point + i < MaxPoints; i++)
+                    {
+                        XElement dPt = new(C + "dPt", Val("idx", (point + i).ToString(CultureInfo.InvariantCulture)));
+                        if (kind is "bar" or "bubble")
+                        {
+                            dPt.Add(Val("invertIfNegative", "0"));
+                        }
+
+                        if (pie || kind == "bubble")
+                        {
+                            dPt.Add(Val("bubble3D", "0"));
+                        }
+
+                        IReadOnlyDictionary<XName, string> pointProps = Props(pointStyle, "chart-properties");
+                        if (pie && OdpValues.Percent(pointProps.Get(ChartNs, "pie-offset")) is { } pointExplosion && pointExplosion > 0)
+                        {
+                            dPt.Add(Val("explosion", ((int)pointExplosion).ToString(CultureInfo.InvariantCulture)));
+                        }
+
+                        dPt.Add(new XElement(pointShape));
+                        ser.Add(dPt);
+                    }
+                }
+
+                point += repeat;
+            }
+
+            if (DataLabels(chartProps, styleName) is { } labels)
+            {
+                ser.Add(labels);
+            }
+
+            List<XElement> domains = [.. series.Elements(ChartNs + "domain")];
+            if (kind is "scatter" or "bubble")
+            {
+                // A scatter series' first domain holds its x values. A bubble series' values are its sizes, its first domain its x
+                // values and its second its y values, as PowerPoint writes and reads them; with one domain, that is the y values.
+                Cells? x, y;
+                if (kind == "bubble")
+                {
+                    x = domains.Count > 1 ? table.Range(domains[0].Attr(TableNs, "cell-range-address")) : categories;
+                    y = domains.Count > 1 ? table.Range(domains[1].Attr(TableNs, "cell-range-address"))
+                        : domains.Count > 0 ? table.Range(domains[0].Attr(TableNs, "cell-range-address")) : null;
+                }
+                else
+                {
+                    x = domains.Count > 0 ? table.Range(domains[0].Attr(TableNs, "cell-range-address")) : categories;
+                    y = values;
+                }
+
+                if (x is not null)
+                {
+                    ser.Add(new XElement(C + "xVal", x.Numeric ? NumberReference(x) : StringReference(x)));
+                }
+
+                ser.Add(new XElement(C + "yVal", NumberReference(y ?? Cells.Empty)));
+                if (kind == "bubble")
+                {
+                    ser.Add(new XElement(C + "bubbleSize", NumberReference(values ?? Cells.Empty)), Val("bubble3D", "0"));
+                }
+                else
+                {
+                    ser.Add(Val("smooth", smooth ? "1" : "0"));
+                }
+
+                return ser;
+            }
+
+            if (categories is not null)
+            {
+                ser.Add(new XElement(C + "cat", categories.Numeric ? NumberReference(categories) : StringReference(categories)));
+            }
+
+            ser.Add(new XElement(C + "val", NumberReference(values ?? Cells.Empty)));
+            if (kind == "line")
+            {
+                ser.Add(Val("smooth", smooth ? "1" : "0"));
+            }
+
+            return ser;
+        }
+
+        /// <summary>A series' marker (c:marker) from its symbol: none, or an automatic or named symbol in the series' colour.</summary>
+        private static XElement Marker(IReadOnlyDictionary<XName, string> props, XElement? spPr)
+        {
+            string type = props.Get(ChartNs, "symbol-type") ?? "automatic";
+            if (type == "none")
+            {
+                return new XElement(C + "marker", Val("symbol", "none"));
+            }
+
+            string symbol = props.Get(ChartNs, "symbol-name") switch
+            {
+                "square" => "square",
+                "diamond" => "diamond",
+                "arrow-down" or "arrow-up" or "arrow-left" or "arrow-right" => "triangle",
+                "x" => "x",
+                "plus" => "plus",
+                "asterisk" or "star" => "star",
+                "horizontal-bar" or "vertical-bar" => "dash",
+                _ => "circle",
+            };
+            XElement marker = new(C + "marker", Val("symbol", symbol), Val("size", "5"));
+            if (spPr?.Element(A + "ln")?.Element(A + "solidFill") is { } color)
+            {
+                marker.Add(new XElement(C + "spPr", new XElement(color), new XElement(A + "ln", new XElement(color))));
+            }
+
+            return marker;
+        }
+
+        /// <summary>A series' data labels (chart:data-label-number, chart:data-label-text and the like) as c:dLbls, or null when it shows none.</summary>
+        private XElement? DataLabels(IReadOnlyDictionary<XName, string> props, string? styleName)
+        {
+            string number = props.Get(ChartNs, "data-label-number") ?? "none";
+            bool value = number is "value" or "value-and-percentage";
+            bool percent = number is "percentage" or "value-and-percentage";
+            bool category = props.Get(ChartNs, "data-label-text") == "true";
+            bool series = props.Get(ChartNs, "data-label-series") == "true";
+            if (!value && !percent && !category && !series)
+            {
+                return null;
+            }
+
+            return new XElement(C + "dLbls", new XElement(C + "spPr", new XElement(A + "noFill"), new XElement(A + "ln", new XElement(A + "noFill"))), TextProperties(styleName, rotation: null),
+                Val("showLegendKey", "0"), Val("showVal", value ? "1" : "0"), Val("showCatName", category ? "1" : "0"), Val("showSerName", series ? "1" : "0"),
+                Val("showPercent", percent ? "1" : "0"), Val("showBubbleSize", "0"));
+        }
+
+        /// <summary>An axis (c:catAx or c:valAx): scaling, visibility, title, gridlines, tick marks, its line and its labels' text.</summary>
+        private XElement Axis(XElement? axis, string name, long id, long crossId, string position, bool isValue, bool percent = false, bool midCategory = false)
+        {
+            string? styleName = axis?.Attr(ChartNs, "style-name");
+            IReadOnlyDictionary<XName, string> props = Props(styleName, "chart-properties");
+            XElement scaling = new(C + "scaling");
+            if (props.Get(ChartNs, "logarithmic") == "true")
+            {
+                scaling.Add(Val("logBase", "10"));
+            }
+
+            scaling.Add(Val("orientation", props.Get(ChartNs, "reverse-direction") == "true" ? "maxMin" : "minMax"));
+            if (isValue && Number(props.Get(ChartNs, "maximum")) is { } max)
+            {
+                scaling.Add(Val("max", Text(percent ? max / 100 : max)));
+            }
+
+            if (isValue && Number(props.Get(ChartNs, "minimum")) is { } min)
+            {
+                scaling.Add(Val("min", Text(percent ? min / 100 : min)));
+            }
+
+            bool visible = axis is not null && props.Get(ChartNs, "visible") != "false";
+            XElement element = new(C + name, Val("axId", id.ToString(CultureInfo.InvariantCulture)), scaling, Val("delete", visible ? "0" : "1"), Val("axPos", position));
+            if (axis?.Elements(ChartNs + "grid").FirstOrDefault(g => g.Attr(ChartNs, "class") != "minor") is { } major)
+            {
+                element.Add(new XElement(C + "majorGridlines", Shape(major.Attr(ChartNs, "style-name"), line: true)));
+            }
+
+            if (axis?.Elements(ChartNs + "grid").FirstOrDefault(g => g.Attr(ChartNs, "class") == "minor") is { } minor)
+            {
+                element.Add(new XElement(C + "minorGridlines", Shape(minor.Attr(ChartNs, "style-name"), line: true)));
+            }
+
+            if (axis?.Element(ChartNs + "title") is { } title)
+            {
+                element.Add(Title(title));
+            }
+
+            // A radar chart's category labels keep their cells' format, as PowerPoint draws them.
+            string? format = props.Get(ChartNs, "link-data-style-to-source") == "true" || (name == "catAx" && chart.Attr(ChartNs, "class") is "chart:radar" or "chart:filled-radar") ? null
+                : NumberFormat(axis?.Attr(StyleNs, "data-style-name") ?? styles.StyleAttribute(Scope, "chart", styleName, StyleNs + "data-style-name"));
+            element.Add(new XElement(C + "numFmt", new XAttribute("formatCode", format ?? (percent ? "0%" : "General")), new XAttribute("sourceLinked", format is null ? "1" : "0")));
+            element.Add(Val("majorTickMark", Ticks(props, "major")), Val("minorTickMark", Ticks(props, "minor")),
+                Val("tickLblPos", props.Get(ChartNs, "display-label") == "false" ? "none" : "nextTo"));
+            element.Add(Shape(styleName, line: true) ?? new XElement(C + "spPr", new XElement(A + "ln", new XElement(A + "noFill"))));
+            double? rotation = OdpValues.Degrees(props.Get(StyleNs, "rotation-angle"), tenths: false);
+            element.Add(TextProperties(styleName, rotation));
+            element.Add(Val("crossAx", crossId.ToString(CultureInfo.InvariantCulture)), Val("crosses", "autoZero"));
+            if (name == "catAx")
+            {
+                element.Add(Val("auto", "1"), Val("lblAlgn", "ctr"), Val("lblOffset", "100"), Val("noMultiLvlLbl", "0"));
+            }
+            else
+            {
+                element.Add(Val("crossBetween", midCategory ? "midCat" : "between"));
+                if (Number(props.Get(ChartNs, "interval-major")) is { } majorUnit && majorUnit > 0)
+                {
+                    element.Add(Val("majorUnit", Text(percent ? majorUnit / 100 : majorUnit)));
+                }
+            }
+
+            return element;
+        }
+
+        /// <summary>
+        /// The format code (as Excel writes it) of an ODF data style (number:number-style, number:percentage-style,
+        /// number:date-style, number:time-style; ODF 1.3 Part 3, 16.29), or null for none or a plain number.
+        /// </summary>
+        private string? NumberFormat(string? name)
+        {
+            if (name is null || styles.DataStyle(name) is not { } style)
+            {
+                return null;
+            }
+
+            System.Text.StringBuilder code = new();
+            foreach (XElement part in style.Elements())
+            {
+                bool longForm = part.Attr(NumberNs, "style") == "long";
+                switch (part.Name.LocalName)
+                {
+                    case "number":
+                        {
+                            int decimals = int.TryParse(part.Attr(NumberNs, "decimal-places"), out int d) ? Math.Clamp(d, 0, 15) : 0;
+                            code.Append(part.Attr(NumberNs, "grouping") == "true" ? "#,##0" : "0");
+                            if (decimals > 0)
+                            {
+                                code.Append('.').Append('0', decimals);
+                            }
+
+                            break;
+                        }
+
+                    case "day":
+                        code.Append(longForm ? "dd" : "d");
+                        break;
+                    case "month":
+                        code.Append(part.Attr(NumberNs, "textual") == "true" ? (longForm ? "mmmm" : "mmm") : longForm ? "mm" : "m");
+                        break;
+                    case "year":
+                        code.Append(longForm ? "yyyy" : "yy");
+                        break;
+                    case "day-of-week":
+                        code.Append(longForm ? "dddd" : "ddd");
+                        break;
+                    case "hours":
+                        code.Append(longForm ? "hh" : "h");
+                        break;
+                    case "minutes":
+                        code.Append(longForm ? "mm" : "m");
+                        break;
+                    case "seconds":
+                        code.Append(longForm ? "ss" : "s");
+                        break;
+                    case "am-pm":
+                        code.Append("AM/PM");
+                        break;
+                    case "text":
+                        string literal = part.Value;
+                        code.Append(literal is "%" or "." or "," or "-" or "/" or ":" or " " ? literal : "\"" + literal.Replace("\"", "", StringComparison.Ordinal) + "\"");
+                        break;
+                }
+            }
+
+            string result = code.ToString();
+            return result is "" or "0" ? null : result;
+        }
+
+        private static string Ticks(IReadOnlyDictionary<XName, string> props, string kind)
+        {
+            bool inner = props.Get(ChartNs, "tick-marks-" + kind + "-inner") == "true";
+            bool outer = props.Get(ChartNs, "tick-marks-" + kind + "-outer") == "true";
+            return inner && outer ? "cross" : inner ? "in" : outer ? "out" : "none";
+        }
+
+        /// <summary>A title (c:title) with its text and formatting, overlaying nothing.</summary>
+        private XElement Title(XElement title)
+        {
+            string? styleName = title.Attr(ChartNs, "style-name");
+            string text = string.Join("\n", title.Elements(TextNs + "p").Select(p => p.Value));
+            XElement defRPr = RunProperties(styleName, "defRPr");
+            List<XElement> paragraphs = [.. text.Split('\n').Select(line =>
+                new XElement(A + "p", new XElement(A + "pPr", new XElement(defRPr)), new XElement(A + "r", RunProperties(styleName, "rPr"), new XElement(A + "t", line))))];
+            XElement element = new(C + "title", new XElement(C + "tx", new XElement(C + "rich", new XElement(A + "bodyPr"), new XElement(A + "lstStyle"), paragraphs)),
+                Val("overlay", "0"));
+            if (Shape(styleName) is { } shape)
+            {
+                element.Add(shape);
+            }
+
+            return element;
+        }
+
+        private XElement Legend(XElement legend)
+        {
+            string position = legend.Attr(ChartNs, "legend-position") switch
+            {
+                "start" => "l",
+                "top" => "t",
+                "bottom" => "b",
+                "top-end" => "tr",
+                _ => "r",
+            };
+            string? styleName = legend.Attr(ChartNs, "style-name");
+            XElement element = new(C + "legend", Val("legendPos", position), Val("overlay", "0"));
+            if (Shape(styleName) is { } shape)
+            {
+                element.Add(shape);
+            }
+
+            element.Add(TextProperties(styleName, rotation: null));
+            return element;
+        }
+
+        /// <summary>The fill and outline (c:spPr) of a chart style's graphic properties, or null when it has none.</summary>
+        private XElement? Shape(string? styleName, bool line = false)
+        {
+            if (styleName is null || styles.Style(Scope, "chart", styleName) is null)
+            {
+                return null;
+            }
+
+            IReadOnlyDictionary<XName, string> graphic = Props(styleName, "graphic-properties");
+            XElement spPr = new(C + "spPr");
+            if (line)
+            {
+                spPr.Add(new XElement(A + "noFill"));
+            }
+            else
+            {
+                spPr.Add(graphic.Get(DrawNs, "fill") == "none" ? new XElement(A + "noFill") : OdpGraphics.Fill(graphic, styles, _ => null) ?? new XElement(A + "noFill"));
+            }
+
+            spPr.Add(OdpGraphics.Line(graphic, styles) ?? new XElement(A + "ln", new XElement(A + "noFill")));
+            return spPr;
+        }
+
+        /// <summary>Text properties (c:txPr) from a chart style's text properties: font, size, weight, style and colour.</summary>
+        private XElement TextProperties(string? styleName, double? rotation)
+        {
+            XElement bodyPr = new(A + "bodyPr");
+            if (rotation is { } degrees && degrees != 0)
+            {
+                bodyPr.Add(new XAttribute("rot", (long)Math.Round(-degrees * 60000)), new XAttribute("vert", "horz"));
+            }
+
+            return new XElement(C + "txPr", bodyPr, new XElement(A + "lstStyle"),
+                new XElement(A + "p", new XElement(A + "pPr", RunProperties(styleName, "defRPr")), new XElement(A + "endParaRPr", new XAttribute("lang", "en-US"))));
+        }
+
+        private XElement RunProperties(string? styleName, string name)
+        {
+            IReadOnlyDictionary<XName, string> text = Props(styleName, "text-properties");
+            IReadOnlyDictionary<XName, string> chartText = Props(chart.Attr(ChartNs, "style-name"), "text-properties");
+            string? Get(XNamespace ns, string local) => text.Get(ns, local) ?? chartText.Get(ns, local);
+            XElement rPr = new(A + name);
+            if (OdpValues.Points(Get(FoNs, "font-size")) is { } size && size > 0)
+            {
+                rPr.Add(new XAttribute("sz", (int)Math.Round(Math.Clamp(size, 1, 4000) * 100)));
+            }
+
+            rPr.Add(new XAttribute("b", Get(FoNs, "font-weight") is "bold" or "600" or "700" or "800" or "900" ? "1" : "0"));
+            rPr.Add(new XAttribute("i", Get(FoNs, "font-style") is "italic" or "oblique" ? "1" : "0"));
+            if (OdpValues.Hex(Get(FoNs, "color")) is { } color)
+            {
+                rPr.Add(OdpGraphics.Solid(color));
+            }
+
+            string? family = Get(FoNs, "font-family") ?? (Get(StyleNs, "font-name") is { } fontName ? styles.FontFamily(fontName) : null);
+            if (family is not null)
+            {
+                rPr.Add(new XElement(A + "latin", new XAttribute("typeface", OdpStyles.Unquote(family))));
+            }
+
+            return rPr;
+        }
+
+        private IReadOnlyDictionary<XName, string> Props(string? styleName, string kind) => styles.Properties(Scope, "chart", styleName, StyleNs + kind);
+
+        private static string FirstSlice(IReadOnlyDictionary<XName, string> props)
+        {
+            // PowerPoint writes its first slice angle (clockwise from 12 o'clock) as chart:angle-offset.
+            double angle = Number(props.Get(ChartNs, "angle-offset")) ?? 0;
+            return ((int)(((angle % 360) + 360) % 360)).ToString(CultureInfo.InvariantCulture);
+        }
+
+        private static XElement StringReference(Cells cells)
+        {
+            XElement cache = new(C + "strCache", Val("ptCount", cells.Count.ToString(CultureInfo.InvariantCulture)));
+            for (int i = 0; i < cells.Count; i++)
+            {
+                if (cells.Texts[i] is { } text)
+                {
+                    cache.Add(new XElement(C + "pt", new XAttribute("idx", i), new XElement(C + "v", text)));
+                }
+            }
+
+            return new XElement(C + "strRef", new XElement(C + "f", cells.Formula), cache);
+        }
+
+        private static XElement NumberReference(Cells cells)
+        {
+            XElement cache = new(C + "numCache", new XElement(C + "formatCode", "General"), Val("ptCount", cells.Count.ToString(CultureInfo.InvariantCulture)));
+            for (int i = 0; i < cells.Count; i++)
+            {
+                if (cells.Values[i] is { } value)
+                {
+                    cache.Add(new XElement(C + "pt", new XAttribute("idx", i), new XElement(C + "v", Text(value))));
+                }
+            }
+
+            return new XElement(C + "numRef", new XElement(C + "f", cells.Formula), cache);
+        }
+    }
+
+    /// <summary>The kind of plot an ODF chart class makes: bar, line, area, pie, doughnut, scatter, bubble or radar.</summary>
+    private static string Kind(string? chartClass) => chartClass switch
+    {
+        "chart:line" or "chart:stock" => "line",
+        "chart:area" => "area",
+        "chart:circle" => "pie",
+        "chart:ring" => "doughnut",
+        "chart:scatter" => "scatter",
+        "chart:bubble" => "bubble",
+        "chart:radar" or "chart:filled-radar" => "radar",
+        _ => "bar",
+    };
+
+    private static string PlotName(string kind, bool threeD) => kind switch
+    {
+        "bar" => threeD ? "bar3DChart" : "barChart",
+        "line" => threeD ? "line3DChart" : "lineChart",
+        "area" => threeD ? "area3DChart" : "areaChart",
+        "pie" => threeD ? "pie3DChart" : "pieChart",
+        "doughnut" => "doughnutChart",
+        "scatter" => "scatterChart",
+        "bubble" => "bubbleChart",
+        _ => "radarChart",
+    };
+
+    private static XElement Val(string name, string value) => new(C + name, new XAttribute("val", value));
+
+    private static string Text(double value) => value.ToString("R", CultureInfo.InvariantCulture);
+
+    private static double? Number(string? text) =>
+        double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value) && double.IsFinite(value) ? value : null;
+
+    /// <summary>The cells of a range in the chart's data table: their numbers and texts, and a formula naming them.</summary>
+    private sealed class Cells(string formula, List<double?> values, List<string?> texts)
+    {
+        public static readonly Cells Empty = new("Sheet1!$A$1", [], []);
+
+        public string Formula { get; } = formula;
+
+        public List<double?> Values { get; } = values;
+
+        public List<string?> Texts { get; } = texts;
+
+        public int Count => Values.Count;
+
+        /// <summary>Whether every cell with content holds a number.</summary>
+        public bool Numeric => Values.Any(v => v is not null) && Values.Zip(Texts).All(p => p.First is not null || p.Second is null);
+    }
+
+    /// <summary>A chart's own data table (table:table "local-table"): header rows and rows, header columns and columns, as a grid.</summary>
+    private sealed partial class DataTable
+    {
+        private readonly List<List<(double? Value, string? Text)>> rows = [];
+
+        public DataTable(XElement? table, OdpContext context)
+        {
+            if (table is null)
+            {
+                return;
+            }
+
+            foreach (XElement row in table.Descendants(TableNs + "table-row"))
+            {
+                context.Count();
+                int repeatRows = Math.Clamp(int.TryParse(row.Attr(TableNs, "number-rows-repeated"), out int rr) ? rr : 1, 1, 100);
+                List<(double?, string?)> cells = [];
+                foreach (XElement cell in row.Elements())
+                {
+                    if (cell.Name != TableNs + "table-cell" && cell.Name != TableNs + "covered-table-cell")
+                    {
+                        continue;
+                    }
+
+                    int repeat = Math.Clamp(int.TryParse(cell.Attr(TableNs, "number-columns-repeated"), out int r) ? r : 1, 1, 100);
+                    double? value = cell.Attr(OfficeNs, "value-type") is "float" or "percentage" or "currency" ? Number(cell.Attr(OfficeNs, "value")) : null;
+                    string? text = cell.Elements(TextNs + "p").Any() ? string.Join("\n", cell.Elements(TextNs + "p").Select(p => p.Value)) : value?.ToString(CultureInfo.InvariantCulture);
+                    for (int i = 0; i < repeat && cells.Count < MaxSeries + 1; i++)
+                    {
+                        cells.Add((value, text));
+                    }
+                }
+
+                for (int i = 0; i < repeatRows && rows.Count < MaxPoints; i++)
+                {
+                    rows.Add(cells);
+                }
+            }
+        }
+
+        /// <summary>The cells of a range address ("local-table.$B$2:.$B$5"), by row then column; null when there is none.</summary>
+        public Cells? Range(string? address)
+        {
+            if (address is null || RangePattern().Match(address.Split(' ')[0]) is not { Success: true } match)
+            {
+                return null;
+            }
+
+            int column1 = Column(match.Groups[1].Value), row1 = int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture);
+            int column2 = match.Groups[3].Success ? Column(match.Groups[3].Value) : column1;
+            int row2 = match.Groups[4].Success ? int.Parse(match.Groups[4].Value, CultureInfo.InvariantCulture) : row1;
+            (column1, column2) = (Math.Min(column1, column2), Math.Max(column1, column2));
+            (row1, row2) = (Math.Min(row1, row2), Math.Max(row1, row2));
+            List<double?> values = [];
+            List<string?> texts = [];
+            for (int row = row1; row <= row2 && values.Count < MaxPoints; row++)
+            {
+                for (int column = column1; column <= column2 && values.Count < MaxPoints; column++)
+                {
+                    (double? value, string? text) = Cell(row - 1, column - 1);
+                    values.Add(value);
+                    texts.Add(text);
+                }
+            }
+
+            string formula = string.Create(CultureInfo.InvariantCulture, $"Sheet1!${Letters(column1)}${row1}:${Letters(column2)}${row2}");
+            return new Cells(formula, values, texts);
+        }
+
+        /// <summary>The first column a range address names, or null.</summary>
+        public static int? ColumnOf(string? address) =>
+            address is not null && RangePattern().Match(address.Split(' ')[0]) is { Success: true } match ? Column(match.Groups[1].Value) : null;
+
+        /// <summary>The values of a column under its header row, for a series that names no range.</summary>
+        public Cells? Column(int column)
+        {
+            if (rows.Count < 2)
+            {
+                return null;
+            }
+
+            string letters = Letters(column + 1);
+            return Range(string.Create(CultureInfo.InvariantCulture, $"local-table.${letters}$2:.${letters}${rows.Count}"));
+        }
+
+        private (double? Value, string? Text) Cell(int row, int column) =>
+            row >= 0 && row < rows.Count && column >= 0 && column < rows[row].Count ? rows[row][column] : (null, null);
+
+        private static int Column(string letters)
+        {
+            int column = 0;
+            foreach (char c in letters.ToUpperInvariant())
+            {
+                column = Math.Min((column * 26) + (c - 'A' + 1), 100000);
+            }
+
+            return column;
+        }
+
+        private static string Letters(int column)
+        {
+            string letters = "";
+            for (int c = Math.Clamp(column, 1, 100000); c > 0; c = (c - 1) / 26)
+            {
+                letters = (char)('A' + ((c - 1) % 26)) + letters;
+            }
+
+            return letters;
+        }
+
+        [GeneratedRegex(@"\.\$?([A-Za-z]{1,3})\$?(\d{1,6})(?::[^.]*\.\$?([A-Za-z]{1,3})\$?(\d{1,6}))?$")]
+        private static partial Regex RangePattern();
+    }
+}

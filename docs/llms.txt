@@ -66,6 +66,7 @@ workbook, and `PdfConvert` turns HTML, Markdown, DOCX and images into PDF in one
 - [HTML](https://inexin.github.io/Egap/v2/articles/formats/html.html): HTML and XHTML come from the add-on package Egap.Documents.Html.
 - [Markdown](https://inexin.github.io/Egap/v2/articles/formats/markdown.html): Markdown comes from the add-on package Egap.Documents.Markdown.
 - [MHTML](https://inexin.github.io/Egap/v2/articles/formats/mhtml.html): MHTML web archives (`.mht`, `.mhtml`) come from the add-on package Egap.Documents.Html.
+- [OpenDocument Presentation](https://inexin.github.io/Egap/v2/articles/formats/odp.html): Egap.Presentations reads and writes OpenDocument presentations, the format LibreOffice Impress and OpenOffice write and PowerPoint opens.
 - [OpenDocument Text](https://inexin.github.io/Egap/v2/articles/formats/odt.html): Egap.Documents reads OpenDocument Text, the format LibreOffice and OpenOffice write and Word opens.
 - [Plain text](https://inexin.github.io/Egap/v2/articles/formats/text.html): Egap.Documents reads and writes plain text without an add-on package.
 - [RTF](https://inexin.github.io/Egap/v2/articles/formats/rtf.html): Egap.Documents reads and writes RTF, the Rich Text Format that Word, WordPad, TextEdit and many other programs write.

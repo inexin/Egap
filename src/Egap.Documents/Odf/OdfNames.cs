@@ -43,6 +43,15 @@ internal static class OdfNames
     /// <summary>Whether <paramref name="mediaType"/> is a spreadsheet's or a spreadsheet template's.</summary>
     public static bool IsSpreadsheet(string? mediaType) => mediaType is SpreadsheetMediaType or SpreadsheetTemplateMediaType;
 
+    /// <summary>The media type of an OpenDocument presentation (ODP, and FODP's office:mimetype).</summary>
+    public const string PresentationMediaType = "application/vnd.oasis.opendocument.presentation";
+
+    /// <summary>The media type of an OpenDocument presentation template (OTP).</summary>
+    public const string PresentationTemplateMediaType = "application/vnd.oasis.opendocument.presentation-template";
+
+    /// <summary>Whether a media type is an OpenDocument presentation's or presentation template's.</summary>
+    public static bool IsPresentation(string? mediaType) => mediaType is PresentationMediaType or PresentationTemplateMediaType;
+
     /// <summary>The attribute <paramref name="name"/> in <paramref name="ns"/>, or null.</summary>
     public static string? Attr(this XElement element, XNamespace ns, string name) => element.Attribute(ns + name)?.Value;
 }
