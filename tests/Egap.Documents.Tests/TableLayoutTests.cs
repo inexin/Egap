@@ -33,6 +33,8 @@ public class TableLayoutTests
         Document document = new();
         Table table = document.AddSection().Body.AddTable(1, 2);
         table.Grid = [100, 200];
+        table.Rows[0].Cells[0].Format.Width = TableWidth.Points(100);
+        table.Rows[0].Cells[1].Format.Width = TableWidth.Points(200);
         table.Format.Width = TableWidth.Percent(50);
 
         DocumentLayout layout = document.Layout(Isolated);
@@ -40,6 +42,42 @@ public class TableLayoutTests
         CellBox[] cells = [.. Rows(layout, table).Single().Children.Cast<CellBox>()];
         Assert.Equal(78, cells[0].Bounds.Width, 1);
         Assert.Equal(156, cells[1].Bounds.Width, 1);
+    }
+
+    [Fact]
+    public void AnAutofitTableWithoutCellWidthsFitsItsContentNotItsGrid()
+    {
+        // Word's PDF of a DOCX whose autofit tables have an even grid (4680 twips twice, as Egap writes) and no w:tcW: the
+        // columns follow the content, "Row 0" narrow beside a long cell that then takes the rest of the line, and a table of
+        // single letters as narrow as they are. A fixed layout, or a width on a cell, keeps the grid.
+        Document document = new();
+        Body body = document.AddSection().Body;
+        Table wide = body.AddTable(1, 2);
+        wide.Grid = [234, 234];
+        wide.Rows[0].Cells[0].Paragraphs.Single().AddRun("Row 0");
+        wide.Rows[0].Cells[1].Paragraphs.Single().AddRun("Two lines: The finance officer agreed to circulate revised figures before the next meeting, and the board to read them.");
+        Table narrow = body.AddTable(1, 2);
+        narrow.Grid = [234, 234];
+        narrow.Rows[0].Cells[0].Paragraphs.Single().AddRun("a");
+        narrow.Rows[0].Cells[1].Paragraphs.Single().AddRun("b");
+        Table fixedLayout = body.AddTable(1, 2);
+        fixedLayout.Grid = [234, 234];
+        fixedLayout.Format.Layout = TableLayoutKind.Fixed;
+        fixedLayout.Rows[0].Cells[0].Paragraphs.Single().AddRun("a");
+        Table oneWidth = body.AddTable(1, 2);
+        oneWidth.Grid = [234, 234];
+        oneWidth.Rows[0].Cells[0].Format.Width = TableWidth.Points(234);
+        oneWidth.Rows[0].Cells[0].Paragraphs.Single().AddRun("a");
+
+        DocumentLayout layout = document.Layout(Isolated);
+
+        CellBox[] Cells(Table table) => [.. Rows(layout, table).Single().Children.Cast<CellBox>()];
+        CellBox[] fitted = Cells(wide);
+        Assert.True(fitted[0].Bounds.Width < 70, $"{fitted[0].Bounds.Width}");
+        Assert.Equal(468, fitted[0].Bounds.Width + fitted[1].Bounds.Width, 1);
+        Assert.True(Cells(narrow).Sum(c => c.Bounds.Width) < 60, $"{Cells(narrow).Sum(c => c.Bounds.Width)}");
+        Assert.All(Cells(fixedLayout), c => Assert.Equal(234, c.Bounds.Width, 1));
+        Assert.All(Cells(oneWidth), c => Assert.Equal(234, c.Bounds.Width, 1));
     }
 
     [Fact]
