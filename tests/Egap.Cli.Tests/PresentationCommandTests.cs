@@ -43,6 +43,23 @@ public sealed class PresentationCommandTests : IDisposable
     }
 
     [Fact]
+    public void APowerPoint97DeckReadsLikeAnyOther()
+    {
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "Oracle", "ppt", "d-text.ppt"), _tool.PathOf("old.ppt"));
+        ToolRun info = _tool.Run("info", "old.ppt");
+        Assert.Equal(ExitCodes.Success, info.Code);
+        Assert.Contains("old.ppt: PPT deck, 7 slides, 13.33 x 7.5 in", info.Text, StringComparison.Ordinal);
+
+        ToolRun text = _tool.Run("text", "old.ppt", "--pages", "3");
+        Assert.Equal(ExitCodes.Success, text.Code);
+        Assert.Equal("Next steps\nPlan the launch\nTrain the team\nShip the product\n", text.Text);
+
+        Assert.Equal(ExitCodes.Success, _tool.Run("convert", "old.ppt", "-o", "old.pdf").Code);
+        using PdfDocument pdf = PdfDocument.Open(_tool.PathOf("old.pdf"));
+        Assert.Equal(7, pdf.Pages.Count);
+    }
+
+    [Fact]
     public void InfoJsonMatchesItsSchema()
     {
         ToolRun run = _tool.Run("info", Deck(), "--json");

@@ -1,0 +1,1048 @@
+using System.Globalization;
+using System.Xml.Linq;
+
+using Egap.Documents;
+using Egap.Documents.Doc;
+using Egap.Documents.Docx;
+using Egap.Documents.Office;
+using Egap.Presentations.Odp;
+using Egap.Presentations.Pptx;
+
+namespace Egap.Presentations.Ppt;
+
+/// <summary>
+/// Reads a PowerPoint 97-2003 presentation ([MS-PPT]: .ppt, .pps and .pot) into a package of PresentationML parts, as
+/// PowerPoint 2007 and later open one: the main masters become slide masters, their text styles and colour schemes the
+/// masters' text styles and themes, the slides and notes slides and notes, their Office Art drawings shapes, pictures and
+/// groups. A file a newer PowerPoint saved keeps the parts it saved beside the binary records (theme, layouts, text styles
+/// and the DrawingML of shapes), which the reader takes where they agree with the binary.
+/// </summary>
+internal sealed class PptReader
+{
+    private static readonly XNamespace P = PptxNames.P;
+    private static readonly XNamespace A = PptxNames.A;
+    private static readonly XNamespace R = PptxNames.R;
+
+    private const string Ct = DefaultTemplate.Ct;
+    private const double EmuPerMaster = 914400.0 / 576;
+
+    private readonly PptFile file;
+    private readonly List<string> fonts = [];
+    private readonly Dictionary<object, string?> media = [];
+    private readonly Dictionary<int, (string Target, string Location)> hyperlinks = [];
+    private readonly Dictionary<int, string> slidePartsById = [];
+    private readonly List<string> slidePartsByNumber = [];
+    private readonly List<MasterInfo> masters = [];
+    private List<ImageData?> blips = [];
+    private PptMasterStyle?[] documentStyles = new PptMasterStyle?[9];
+    private int elements;
+    private long nextLayoutId = 2147483648L;
+
+    private PptReader(PptFile file, DocumentLimits limits)
+    {
+        this.file = file;
+        Limits = limits;
+        Package = PptxPackage.Create();
+        Defaults = new OfficeArtShape();
+    }
+
+    public PptxPackage Package { get; }
+
+    public DocumentLimits Limits { get; }
+
+    /// <summary>The drawing group's default shape properties.</summary>
+    public OfficeArtShape Defaults { get; private set; }
+
+    /// <summary>Whether a compound file is a PowerPoint 97-2003 presentation.</summary>
+    public static bool IsPpt(CompoundFile compound) => PptFile.IsPpt(compound);
+
+    /// <summary>Reads a PowerPoint 97-2003 presentation into a PresentationML package; returns the package and its presentation part.</summary>
+    /// <exception cref="DocumentException">The file is not a PowerPoint 97-2003 presentation, is damaged, or is encrypted.</exception>
+    /// <exception cref="DocumentLimitException">The file goes past one of the limits.</exception>
+    public static (PptReader Reader, XmlPart Main) Read(CompoundFile compound, DocumentLimits limits)
+    {
+        PptFile file = PptFile.Read(compound, limits);
+        if (file.IsEncrypted)
+        {
+            throw new DocumentException("The PowerPoint 97-2003 presentation is encrypted (RC4 CryptoAPI): Egap does not read encrypted .ppt files yet.");
+        }
+
+        PptReader reader = new(file, limits);
+        return (reader, reader.Build());
+    }
+
+    /// <summary>Counts an element read, against the limit on entries.</summary>
+    /// <exception cref="DocumentLimitException">Past the limit.</exception>
+    public void Count()
+    {
+        if (++elements > Limits.MaxEntries * 64)
+        {
+            throw new DocumentLimitException($"The presentation has more than {Limits.MaxEntries * 64} elements.");
+        }
+    }
+
+    /// <summary>A picture of the blip store by its 1-based index (a pib), or null.</summary>
+    public ImageData? Blip(int pib) => pib >= 1 && pib <= blips.Count ? blips[pib - 1] : null;
+
+    /// <summary>The part name of a picture in the package (adding it once by <paramref name="key"/>), or null when Egap draws no such picture.</summary>
+    public string? Media(byte[] bytes, object key)
+    {
+        if (media.TryGetValue(key, out string? name))
+        {
+            return name;
+        }
+
+        name = null;
+        if (OdpReader.Sniff(bytes) is { } kind)
+        {
+            name = Package.UniqueName("/ppt/media/image", "." + kind.Extension);
+            Package.AddPart(name, kind.ContentType, bytes);
+        }
+
+        media[key] = name;
+        return name;
+    }
+
+    /// <summary>
+    /// An action of an InteractiveInfo ([MS-PPT] 2.6.4 InteractiveInfoAtom) as a DrawingML link (<paramref name="name"/>: a
+    /// click or a hover): a hyperlink to an address or to a slide of the deck, or a jump (next, previous, first, last slide,
+    /// end of show); null for other actions.
+    /// </summary>
+    public XElement? Click(PptRecord info, PptPart part, XName name)
+    {
+        PptRecord atom = info.Child(PptTypes.InteractiveInfoAtom);
+        if (atom.IsEmpty)
+        {
+            return null;
+        }
+
+        int action = atom.U8(8);
+        int jump = atom.U8(10);
+        if (action == 3)
+        {
+            string? target = jump switch
+            {
+                1 => "nextslide",
+                2 => "previousslide",
+                3 => "firstslide",
+                4 => "lastslide",
+                5 => "lastslideviewed",
+                6 => "endshow",
+                _ => null,
+            };
+            return target is null ? null : new XElement(name, new XAttribute(R + "id", ""), new XAttribute("action", "ppaction://hlinkshowjump?jump=" + target));
+        }
+
+        if (action != 4 || !hyperlinks.TryGetValue((int)atom.U32(4), out var link))
+        {
+            return null;
+        }
+
+        if (link.Target.Length > 0)
+        {
+            return new XElement(name, new XAttribute(R + "id", part.Hyperlink(link.Target + (link.Location.Length > 0 ? "#" + link.Location : ""))));
+        }
+
+        // A slide of the deck: "slide id,slide number,title".
+        string[] fields = link.Location.Split(',');
+        if (fields.Length > 0 && int.TryParse(fields[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out int slideId) && slidePartsById.TryGetValue(slideId, out string? slidePart))
+        {
+            return new XElement(name, new XAttribute(R + "id", part.SlideLink(slidePart)), new XAttribute("action", "ppaction://hlinksldjump"));
+        }
+
+        if (fields.Length > 1 && int.TryParse(fields[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int number) && number >= 1 && number <= slidePartsByNumber.Count)
+        {
+            return new XElement(name, new XAttribute(R + "id", part.SlideLink(slidePartsByNumber[number - 1])), new XAttribute("action", "ppaction://hlinksldjump"));
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Brings the relationships of DrawingML from a round-trip package into <paramref name="part"/>: pictures added to the
+    /// package once, links kept, and the parts a frame relates to (a diagram's data, layout, styles and drawing; a chart and
+    /// its workbook) copied with theirs; false when the XML needs what the package does not hold, so the binary records
+    /// stand in.
+    /// </summary>
+    public static bool Adopt(XElement xml, PptRoundTrip trip, PptPart part)
+    {
+        Dictionary<string, (string Type, string Target, bool External)> relationships = [];
+        foreach ((string id, string type, string target, bool external) in trip.Relationships())
+        {
+            relationships[id] = (type, target, external);
+        }
+
+        Dictionary<string, string> ids = new(StringComparer.Ordinal);
+        Dictionary<string, PackagePart> copied = new(StringComparer.OrdinalIgnoreCase);
+        string? Bring(string id)
+        {
+            if (ids.TryGetValue(id, out string? known))
+            {
+                return known;
+            }
+
+            if (!relationships.TryGetValue(id, out var relationship))
+            {
+                return null;
+            }
+
+            string? made = null;
+            if (relationship.Type.EndsWith("/image", StringComparison.Ordinal) && !relationship.External)
+            {
+                made = trip.Related(id) is { } bytes ? part.Image(bytes) : null;
+            }
+            else if (relationship.Type.EndsWith("/hyperlink", StringComparison.Ordinal) && relationship.External)
+            {
+                made = part.Hyperlink(relationship.Target);
+            }
+            else if (!relationship.External && Copy(trip, relationship.Target, part.Reader.Package, copied, ids) is { } target)
+            {
+                made = part.Relate(relationship.Type, target.Name);
+            }
+
+            if (made is not null)
+            {
+                ids[id] = made;
+            }
+
+            return made;
+        }
+
+        // A diagram's drawing first: its data names it by the relationship id of the part that shows the diagram.
+        foreach ((string id, string type, _, _) in trip.Relationships())
+        {
+            if (type.EndsWith("/diagramDrawing", StringComparison.Ordinal))
+            {
+                Bring(id);
+            }
+        }
+
+        foreach (XAttribute attribute in xml.DescendantsAndSelf().Attributes().Where(a => a.Name.Namespace == R).ToList())
+        {
+            if (attribute.Value.Length == 0)
+            {
+                continue;
+            }
+
+            if (Bring(attribute.Value) is not { } id)
+            {
+                return false;
+            }
+
+            attribute.Value = id;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Copies a part of a round-trip package into the package (once), with the parts it relates to, in a folder of /ppt/
+    /// named as its folder in the round-trip package. A diagram data part's drawing reference takes the relationship id
+    /// the drawing has now. Null when the part is missing or has no content type.
+    /// </summary>
+    private static PackagePart? Copy(PptRoundTrip trip, string name, PptxPackage package, Dictionary<string, PackagePart> copied, Dictionary<string, string> ids)
+    {
+        if (copied.TryGetValue(name, out PackagePart? done))
+        {
+            return done;
+        }
+
+        if (copied.Count > 64 || trip.Part(name) is not { } bytes || trip.ContentType(name) is not { } contentType)
+        {
+            return null;
+        }
+
+        string file = name[(name.LastIndexOf('/') + 1)..];
+        string folder = name[..Math.Max(0, name.LastIndexOf('/'))];
+        folder = folder[(folder.LastIndexOf('/') + 1)..];
+        if (folder is "drs" or "" or "_rels")
+        {
+            folder = "objects";
+        }
+
+        int dot = file.LastIndexOf('.');
+        string stem = (dot > 0 ? file[..dot] : file).TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9');
+        string extension = dot > 0 ? file[dot..] : "";
+        if (contentType.EndsWith("diagramData+xml", StringComparison.Ordinal))
+        {
+            bytes = Renamed(bytes, ids);
+        }
+
+        PackagePart made = package.AddPart(package.UniqueName("/ppt/" + folder + "/" + (stem.Length > 0 ? stem : "part"), extension), contentType, bytes);
+        copied[name] = made;
+        foreach ((string id, string type, string to, bool external) in trip.RelationshipsOf(name))
+        {
+            if (external)
+            {
+                package.AddRelationship(made.Name, type, to, id, external: true);
+            }
+            else if (Copy(trip, to, package, copied, ids) is { } related)
+            {
+                package.AddRelationship(made.Name, type, related.Name, id, external: false);
+            }
+        }
+
+        return made;
+    }
+
+    /// <summary>A diagram data part with its drawing's relationship id (dsp:dataModelExt relId) renamed; as it was when there is none.</summary>
+    private static byte[] Renamed(byte[] bytes, Dictionary<string, string> ids)
+    {
+        XNamespace dsp = "http://schemas.microsoft.com/office/drawing/2008/diagram";
+        try
+        {
+            using System.Xml.XmlReader reader = System.Xml.XmlReader.Create(new MemoryStream(bytes), new System.Xml.XmlReaderSettings { DtdProcessing = System.Xml.DtdProcessing.Prohibit, XmlResolver = null });
+            XDocument document = XDocument.Load(reader);
+            bool changed = false;
+            foreach (XElement extension in document.Descendants(dsp + "dataModelExt"))
+            {
+                if ((string?)extension.Attribute("relId") is { } old && ids.TryGetValue(old, out string? renamed))
+                {
+                    extension.SetAttributeValue("relId", renamed);
+                    changed = true;
+                }
+            }
+
+            if (!changed)
+            {
+                return bytes;
+            }
+
+            using MemoryStream stream = new();
+            document.Save(stream, SaveOptions.DisableFormatting);
+            return stream.ToArray();
+        }
+        catch (System.Xml.XmlException)
+        {
+            return bytes;
+        }
+    }
+
+    private XmlPart Build()
+    {
+        PptRecord document = file.Document;
+        PptRecord documentAtom = document.Child(PptTypes.DocumentAtom);
+        long width = Math.Clamp((long)Math.Round(documentAtom.S32(0) * EmuPerMaster), 914400, 51206400);
+        long height = Math.Clamp((long)Math.Round(documentAtom.S32(4) * EmuPerMaster), 914400, 51206400);
+        if (documentAtom.IsEmpty)
+        {
+            (width, height) = (9144000, 6858000);
+        }
+
+        ReadEnvironment(document.Child(PptTypes.Environment));
+        ReadDrawingGroup(document.Child(PptTypes.DrawingGroup));
+        ReadHyperlinks(document.Child(PptTypes.ExObjList));
+
+        PackagePart main = Package.AddXmlPart("/ppt/presentation.xml", Ct + "presentation.main+xml", DefaultTemplate.Parse($"<p:presentation {DefaultTemplate.Namespaces} saveSubsetFonts=\"1\"/>"));
+        Package.AddRelationship("/", OpcRelationshipTypes.OfficeDocument, main.Name);
+        XElement presentation = main.Xml!.Root;
+        AddProperties();
+
+        List<(PptRecord Persist, List<PptTextBlock> Texts)> slides = SlideList(document, 0);
+        List<(PptRecord Persist, List<PptTextBlock> Texts)> masterList = SlideList(document, 1);
+        List<(PptRecord Persist, List<PptTextBlock> Texts)> notesList = SlideList(document, 2);
+        if (slides.Count + masterList.Count + notesList.Count > Limits.MaxEntries)
+        {
+            throw new DocumentLimitException($"The presentation has more than {Limits.MaxEntries} slides.");
+        }
+
+        // Part names of the slides first: links between slides need them.
+        List<(PptRecord Container, int SlideId, List<PptTextBlock> Texts, string PartName)> slideInfos = [];
+        foreach ((PptRecord persist, List<PptTextBlock> texts) in slides)
+        {
+            PptRecord container = file.Persisted((int)persist.U32(0));
+            if (container.Type != PptTypes.Slide)
+            {
+                continue;
+            }
+
+            string name = "/ppt/slides/slide" + (slideInfos.Count + 1).ToString(CultureInfo.InvariantCulture) + ".xml";
+            int slideId = (int)persist.U32(12);
+            slideInfos.Add((container, slideId, texts, name));
+            slidePartsById.TryAdd(slideId, name);
+            slidePartsByNumber.Add(name);
+        }
+
+        ReadMasters(masterList);
+        if (masters.Count == 0)
+        {
+            masters.Add(NewMaster(default, 0, []));
+        }
+
+        Dictionary<int, PptRecord> notesById = [];
+        foreach ((PptRecord persist, _) in notesList)
+        {
+            notesById.TryAdd((int)persist.U32(12), file.Persisted((int)persist.U32(0)));
+        }
+
+        PackagePart? notesMaster = null;
+        XElement slideIds = new(P + "sldIdLst");
+        int number = 0;
+        foreach ((PptRecord container, int slideId, List<PptTextBlock> texts, string partName) in slideInfos)
+        {
+            number++;
+            PptRecord slideAtom = container.Child(PptTypes.SlideAtom);
+            PptRecord notes = notesById.TryGetValue(slideAtom.S32(16), out PptRecord found) && found.Type == PptTypes.Notes ? found : default;
+            if (!notes.IsEmpty && notesMaster is null)
+            {
+                notesMaster = DefaultTemplate.NotesMaster(Package);
+            }
+
+            Slide(container, texts, partName, number, notes, notesMaster);
+            string rid = Package.AddRelationship(main.Name, PptxNames.SlideRelationship, partName);
+            slideIds.Add(new XElement(P + "sldId", new XAttribute("id", slideId is >= 256 and < int.MaxValue ? slideId : 255 + number), new XAttribute(R + "id", rid)));
+        }
+
+        XElement masterIds = new(P + "sldMasterIdLst");
+        foreach (MasterInfo master in masters)
+        {
+            WriteMaster(master);
+            string rid = Package.AddRelationship(main.Name, PptxNames.SlideMasterRelationship, master.PartName);
+            masterIds.Add(new XElement(P + "sldMasterId", new XAttribute("id", master.Id), new XAttribute(R + "id", rid)));
+        }
+
+        Package.AddRelationship(main.Name, PptxNames.ThemeRelationship, masters[0].ThemeName);
+        presentation.Add(masterIds);
+        if (notesMaster is not null)
+        {
+            string rid = Package.AddRelationship(main.Name, PptxNames.NotesMasterRelationship, notesMaster.Name);
+            presentation.Add(new XElement(P + "notesMasterIdLst", new XElement(P + "notesMasterId", new XAttribute(R + "id", rid))));
+        }
+
+        if (number > 0)
+        {
+            presentation.Add(slideIds);
+        }
+
+        presentation.Add(new XElement(P + "sldSz", new XAttribute("cx", width), new XAttribute("cy", height)));
+        long notesWidth = documentAtom.S32(8) > 0 ? (long)Math.Round(documentAtom.S32(8) * EmuPerMaster) : 6858000;
+        long notesHeight = documentAtom.S32(12) > 0 ? (long)Math.Round(documentAtom.S32(12) * EmuPerMaster) : 9144000;
+        presentation.Add(new XElement(P + "notesSz", new XAttribute("cx", Math.Clamp(notesWidth, 914400, 51206400)), new XAttribute("cy", Math.Clamp(notesHeight, 914400, 51206400))));
+        presentation.Add(DefaultTextStyle());
+
+        Package.AddRelationship(main.Name, PptxNames.Office + "presProps", Package.AddXmlPart("/ppt/presProps.xml", Ct + "presProps+xml", DefaultTemplate.Parse($"<p:presentationPr {DefaultTemplate.Namespaces}/>")).Name);
+        Package.AddRelationship(main.Name, PptxNames.Office + "viewProps", Package.AddXmlPart("/ppt/viewProps.xml", Ct + "viewProps+xml",
+            DefaultTemplate.Parse($"<p:viewPr {DefaultTemplate.Namespaces}><p:normalViewPr><p:restoredLeft sz=\"15620\"/><p:restoredTop sz=\"94660\"/></p:normalViewPr><p:gridSpacing cx=\"76200\" cy=\"76200\"/></p:viewPr>")).Name);
+        XDocument tableStyles = document.Child(PptTypes.RoundTripCustomTableStyles12Atom) is { IsEmpty: false } styles && PptRoundTrip.Open(styles.Bytes, Limits) is { } trip && trip.Root.Name == A + "tblStyleLst"
+            ? new XDocument(trip.Root)
+            : DefaultTemplate.Parse("<a:tblStyleLst xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" def=\"{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}\"/>");
+        Package.AddRelationship(main.Name, PptxNames.Office + "tableStyles", Package.AddXmlPart("/ppt/tableStyles.xml", "application/vnd.openxmlformats-officedocument.drawingml.tableStyles+xml", tableStyles).Name);
+        return main.Xml!;
+    }
+
+    /// <summary>The fonts (FontCollection) and default text styles (TxMasterStyleAtom) of the document's Environment.</summary>
+    private void ReadEnvironment(PptRecord environment)
+    {
+        PptRecord collection = environment.Child(PptTypes.FontCollection);
+        foreach (PptRecord font in collection.All(PptTypes.FontEntityAtom))
+        {
+            Count();
+            string face = font.Length >= 64 ? System.Text.Encoding.Unicode.GetString(font.Data, font.Body, 64) : "";
+            int end = face.IndexOf('\0', StringComparison.Ordinal);
+            face = end >= 0 ? face[..end] : face;
+            while (fonts.Count <= font.Instance && fonts.Count < 4096)
+            {
+                fonts.Add("");
+            }
+
+            if (font.Instance < fonts.Count)
+            {
+                fonts[font.Instance] = face;
+            }
+        }
+
+        documentStyles = Styles(environment, new PptMasterStyle?[9]);
+    }
+
+    /// <summary>The text styles of a container's TxMasterStyleAtoms over <paramref name="inherited"/>: the center, half and quarter body types take the body's, the center title the title's.</summary>
+    private static PptMasterStyle?[] Styles(PptRecord container, PptMasterStyle?[] inherited)
+    {
+        PptMasterStyle?[] styles = (PptMasterStyle?[])inherited.Clone();
+        Dictionary<int, PptRecord> atoms = [];
+        foreach (PptRecord atom in container.All(PptTypes.TxMasterStyleAtom))
+        {
+            if (atom.Instance is >= 0 and <= 8)
+            {
+                atoms.TryAdd(atom.Instance, atom);
+            }
+        }
+
+        foreach (int type in new[] { 0, 1, 2, 3, 4, 6, 5, 7, 8 })
+        {
+            PptMasterStyle? under = type switch
+            {
+                PptText.CenterTitle => styles[PptText.Title],
+                PptText.CenterBody or PptText.HalfBody or PptText.QuarterBody => styles[PptText.Body],
+                _ => styles[type],
+            };
+            if (atoms.TryGetValue(type, out PptRecord atom))
+            {
+                styles[type] = PptText.ReadMaster(atom, under ?? inherited[type]);
+            }
+            else
+            {
+                styles[type] ??= under;
+            }
+        }
+
+        return styles;
+    }
+
+    /// <summary>The drawing group's blip store (pictures in the Pictures stream) and default shape properties.</summary>
+    private void ReadDrawingGroup(PptRecord group)
+    {
+        PptRecord dgg = group.Child(PptTypes.OfficeArtDggContainer);
+        if (dgg.IsEmpty)
+        {
+            return;
+        }
+
+        blips = OfficeArt.Store(dgg.Data, dgg.Start, dgg.End, file.Pictures, Limits.MaxPartSize);
+        Defaults = OfficeArt.Defaults(dgg.Data, dgg.Start, dgg.End);
+    }
+
+    /// <summary>The hyperlinks of the ExObjList (ExHyperlinkContainer: id, then the target and location CStrings) by id.</summary>
+    private void ReadHyperlinks(PptRecord list)
+    {
+        foreach (PptRecord link in list.All(PptTypes.ExHyperlink))
+        {
+            Count();
+            PptRecord atom = link.Child(PptTypes.ExHyperlinkAtom);
+            if (atom.IsEmpty)
+            {
+                continue;
+            }
+
+            string target = link.Child(PptTypes.CString, 1) is { IsEmpty: false } t ? t.Utf16() : "";
+            string location = link.Child(PptTypes.CString, 3) is { IsEmpty: false } l ? l.Utf16() : "";
+            hyperlinks.TryAdd((int)atom.U32(0), (target, location));
+        }
+    }
+
+    /// <summary>A SlideListWithText's SlidePersistAtoms (instance 0 slides, 1 masters, 2 notes), each with the text bodies that follow it.</summary>
+    private static List<(PptRecord Persist, List<PptTextBlock> Texts)> SlideList(PptRecord document, int instance)
+    {
+        List<(PptRecord, List<PptTextBlock>)> list = [];
+        PptRecord slideList = document.Child(PptTypes.SlideListWithText, instance);
+        if (slideList.IsEmpty)
+        {
+            return list;
+        }
+
+        PptRecord current = default;
+        List<PptRecord> records = [];
+        foreach (PptRecord record in slideList.Children())
+        {
+            if (record.Type == PptTypes.SlidePersistAtom)
+            {
+                if (!current.IsEmpty)
+                {
+                    list.Add((current, PptTextBlock.Read(records)));
+                }
+
+                current = record;
+                records = [];
+            }
+            else
+            {
+                records.Add(record);
+            }
+        }
+
+        if (!current.IsEmpty)
+        {
+            list.Add((current, PptTextBlock.Read(records)));
+        }
+
+        return list;
+    }
+
+    /// <summary>The main masters of the master list, and the title masters as layouts of theirs.</summary>
+    private void ReadMasters(List<(PptRecord Persist, List<PptTextBlock> Texts)> list)
+    {
+        List<(PptRecord Container, List<PptTextBlock> Texts)> titleMasters = [];
+        foreach ((PptRecord persist, List<PptTextBlock> texts) in list)
+        {
+            Count();
+            PptRecord container = file.Persisted((int)persist.U32(0));
+            if (container.Type == PptTypes.MainMaster)
+            {
+                masters.Add(NewMaster(container, (int)persist.U32(12), texts));
+            }
+            else if (container.Type == PptTypes.Slide)
+            {
+                titleMasters.Add((container, texts));
+            }
+        }
+
+        foreach ((PptRecord container, List<PptTextBlock> texts) in titleMasters)
+        {
+            int masterId = container.Child(PptTypes.SlideAtom).S32(12);
+            MasterInfo? master = masters.FirstOrDefault(m => m.SlideId == masterId) ?? masters.FirstOrDefault();
+            if (master is null)
+            {
+                continue;
+            }
+
+            string name = LayoutName();
+            PptStyleContext style = new(fonts, Scheme(container) ?? master.Scheme);
+            PptPart part = new(this, name);
+            PptShapes shapes = new(part, new PptSheet(PptSheetKind.Layout, style) { Outline = texts });
+            PptRecord atom = container.Child(PptTypes.SlideAtom);
+            List<XElement> tree = shapes.Shapes(container.Child(PptTypes.Drawing));
+            XElement layout = new(P + "sldLayout", new XAttribute(XNamespace.Xmlns + "a", A.NamespaceName), new XAttribute(XNamespace.Xmlns + "r", R.NamespaceName), new XAttribute(XNamespace.Xmlns + "p", P.NamespaceName),
+                new XAttribute("type", "title"), new XAttribute("preserve", "1"));
+            if ((atom.U16(20) & 0x1) == 0)
+            {
+                layout.Add(new XAttribute("showMasterSp", "0"));
+            }
+
+            layout.Add(new XElement(P + "cSld", new XAttribute("name", "Title Slide"), (atom.U16(20) & 0x4) == 0 ? shapes.Background : null, SpTree(tree)),
+                new XElement(P + "clrMapOvr", new XElement(A + "masterClrMapping")));
+            Package.AddXmlPart(name, Ct + "slideLayout+xml", new XDocument(layout));
+            part.Relate(PptxNames.SlideMasterRelationship, master.PartName);
+            master.Layouts.Add(name);
+            master.TitleLayout = name;
+        }
+    }
+
+    /// <summary>
+    /// A slide master from a MainMasterContainer: its theme (the round-trip theme, or Egap's with the colour scheme), its
+    /// layouts (the round-trip layouts) and text styles.
+    /// </summary>
+    private MasterInfo NewMaster(PptRecord container, int slideId, List<PptTextBlock> texts)
+    {
+        int index = masters.Count + 1;
+        MasterInfo master = new("/ppt/slideMasters/slideMaster" + index.ToString(CultureInfo.InvariantCulture) + ".xml", container, slideId, texts)
+        {
+            Scheme = Scheme(container) ?? [0xFFFFFF, 0x000000, 0x808080, 0x000000, 0xBBE0E3, 0x993333, 0x009999, 0x99CC00],
+        };
+        master.Styles = Styles(container, documentStyles);
+        master.MainMasterId = container.Child(0x041C) is { IsEmpty: false, Length: >= 4 } id ? (int)id.U32(0) : -1;
+
+        XDocument? theme = null;
+        if (container.Child(PptTypes.RoundTripTheme12Atom) is { IsEmpty: false } themeAtom && PptRoundTrip.Open(themeAtom.Bytes, Limits) is { } trip && trip.Root.Name == A + "theme")
+        {
+            theme = new XDocument(new XElement(trip.Root));
+        }
+
+        theme ??= SchemeTheme(master.Scheme);
+        master.ThemeName = Package.UniqueName("/ppt/theme/theme", ".xml");
+        Package.AddXmlPart(master.ThemeName, DefaultTemplate.ThemeContentType, theme);
+
+        if (container.Child(PptTypes.RoundTripColorMapping12Atom) is { IsEmpty: false } mapAtom && PptRoundTrip.Open(mapAtom.Bytes, Limits) is { } map && map.Root.Name == A + "clrMap")
+        {
+            master.ColorMap = map.Root;
+        }
+
+        if (container.Child(PptTypes.RoundTripOArtTextStyles12Atom) is { IsEmpty: false } stylesAtom && PptRoundTrip.Open(stylesAtom.Bytes, Limits) is { } styles && styles.Root.Name == P + "txStyles")
+        {
+            master.TextStyles = new XElement(styles.Root);
+        }
+
+        foreach (PptRecord layoutAtom in container.IsEmpty ? Enumerable.Empty<PptRecord>() : container.All(PptTypes.RoundTripContentMasterInfo12Atom).OrderBy(a => a.Instance))
+        {
+            Count();
+            if (PptRoundTrip.Open(layoutAtom.Bytes, Limits) is not { } layoutTrip || layoutTrip.Root.Name != P + "sldLayout")
+            {
+                continue;
+            }
+
+            string name = LayoutName();
+            PptPart part = new(this, name);
+            XElement layout = new(layoutTrip.Root);
+            if (!Adopt(layout, layoutTrip, part))
+            {
+                // Pictures are brought in; anything else a layout relates to is left out with its element.
+                continue;
+            }
+
+            Package.AddXmlPart(name, Ct + "slideLayout+xml", new XDocument(layout));
+            part.Relate(PptxNames.SlideMasterRelationship, master.PartName);
+            master.Layouts.Add(name);
+            master.LayoutsByInstance.TryAdd(layoutAtom.Instance, name);
+        }
+
+        return master;
+    }
+
+    private string LayoutName() => Package.UniqueName("/ppt/slideLayouts/slideLayout", ".xml");
+
+    /// <summary>A theme of Egap's with a master's colour scheme ([MS-PPT] 2.4.17: background, text, shadow, title, fill, accent, hyperlink, followed hyperlink).</summary>
+    private static XDocument SchemeTheme(List<uint> scheme)
+    {
+        XDocument theme = DefaultTemplate.Theme();
+        XElement? colors = theme.Root?.Element(A + "themeElements")?.Element(A + "clrScheme");
+        if (colors is null)
+        {
+            return theme;
+        }
+
+        void Set(string name, int index)
+        {
+            if (index < scheme.Count && colors.Element(A + name) is { } slot)
+            {
+                slot.RemoveNodes();
+                slot.Add(PptStyleContext.Srgb(scheme[index]));
+            }
+        }
+
+        Set("lt1", 0);
+        Set("dk1", 1);
+        Set("lt2", 2);
+        Set("dk2", 3);
+        Set("accent1", 4);
+        Set("accent2", 5);
+        Set("hlink", 6);
+        Set("folHlink", 7);
+        return theme;
+    }
+
+    /// <summary>A container's colour scheme: its ColorSchemeAtom of instance 1.</summary>
+    private static List<uint>? Scheme(PptRecord container)
+    {
+        if (container.IsEmpty)
+        {
+            return null;
+        }
+
+        PptRecord atom = container.Child(PptTypes.ColorSchemeAtom, 1);
+        if (atom.IsEmpty || atom.Length < 32)
+        {
+            return null;
+        }
+
+        List<uint> colors = [];
+        for (int i = 0; i < 8; i++)
+        {
+            colors.Add(atom.U32(i * 4) & 0xFFFFFF);
+        }
+
+        return colors;
+    }
+
+    /// <summary>Writes a master's part: its shapes, background, layouts, colour map and text styles.</summary>
+    private void WriteMaster(MasterInfo master)
+    {
+        master.Id = nextLayoutId;
+        PptPart part = new(this, master.PartName);
+        PptStyleContext style = new(fonts, master.Scheme);
+        PptShapes shapes = new(part, new PptSheet(PptSheetKind.Master, style) { Outline = master.Texts });
+        List<XElement> tree = master.Container.IsEmpty ? [] : shapes.Shapes(master.Container.Child(PptTypes.Drawing));
+        string? name = master.Container.IsEmpty ? null : master.Container.Child(PptTypes.CString, 2) is { IsEmpty: false } cstring ? cstring.Utf16() : null;
+        XElement cSld = new(P + "cSld", name is { Length: > 0 } ? new XAttribute("name", name) : null,
+            shapes.Background ?? new XElement(P + "bg", new XElement(P + "bgPr", new XElement(A + "solidFill", PptStyleContext.Srgb(master.Scheme[0])), new XElement(A + "effectLst"))),
+            SpTree(tree));
+        part.Relate(PptxNames.ThemeRelationship, master.ThemeName);
+
+        if (master.Layouts.Count == 0)
+        {
+            master.Layouts.Add(LegacyLayout(master, 16));
+        }
+
+        XElement layoutIds = new(P + "sldLayoutIdLst");
+        long id = master.Id + 1;
+        foreach (string layout in master.Layouts)
+        {
+            string rid = part.Relate(PptxNames.SlideLayoutRelationship, layout);
+            layoutIds.Add(new XElement(P + "sldLayoutId", new XAttribute("id", id++), new XAttribute(R + "id", rid)));
+        }
+
+        nextLayoutId = id + 1;
+        XElement colorMap = master.ColorMap is { } map ? new XElement(P + "clrMap", map.Attributes()) : DefaultTemplate.Parse($"<p:clrMap {DefaultTemplate.Namespaces} {DefaultTemplate.StandardColorMap}/>").Root!;
+        colorMap.Attributes().Where(a => a.IsNamespaceDeclaration).Remove();
+        XElement root = new(P + "sldMaster", new XAttribute(XNamespace.Xmlns + "a", A.NamespaceName), new XAttribute(XNamespace.Xmlns + "r", R.NamespaceName), new XAttribute(XNamespace.Xmlns + "p", P.NamespaceName),
+            cSld, colorMap, layoutIds, master.TextStyles ?? TextStyles(master.Styles));
+        Package.AddXmlPart(master.PartName, Ct + "slideMaster+xml", new XDocument(root));
+    }
+
+    /// <summary>A layout for slides whose file has none ([MS-PPT] 2.13.27 SlideLayoutType): empty, so its slides' placeholders take the master's look.</summary>
+    private string LegacyLayout(MasterInfo master, int geometry)
+    {
+        if (master.LegacyLayouts.TryGetValue(geometry, out string? existing))
+        {
+            return existing;
+        }
+
+        (string type, string name) = geometry switch
+        {
+            0 => ("title", "Title Slide"),
+            1 => ("obj", "Title and Content"),
+            7 => ("titleOnly", "Title Only"),
+            8 => ("twoObj", "Two Content"),
+            14 => ("fourObj", "Four Content"),
+            15 => ("objOnly", "Content"),
+            16 => ("blank", "Blank"),
+            17 => ("vertTitleAndTx", "Vertical Title and Text"),
+            _ => ("cust", "Custom Layout"),
+        };
+        string partName = LayoutName();
+        XElement layout = new(P + "sldLayout", new XAttribute(XNamespace.Xmlns + "a", A.NamespaceName), new XAttribute(XNamespace.Xmlns + "r", R.NamespaceName), new XAttribute(XNamespace.Xmlns + "p", P.NamespaceName),
+            new XAttribute("type", type), new XAttribute("preserve", "1"),
+            new XElement(P + "cSld", new XAttribute("name", name), SpTree([])), new XElement(P + "clrMapOvr", new XElement(A + "masterClrMapping")));
+        Package.AddXmlPart(partName, Ct + "slideLayout+xml", new XDocument(layout));
+        Package.AddRelationship(partName, PptxNames.SlideMasterRelationship, master.PartName);
+        master.LegacyLayouts[geometry] = partName;
+        if (!master.Layouts.Contains(partName))
+        {
+            master.Layouts.Add(partName);
+        }
+
+        return partName;
+    }
+
+    /// <summary>A slide (and its notes) from a SlideContainer.</summary>
+    private void Slide(PptRecord container, List<PptTextBlock> texts, string partName, int number, PptRecord notes, PackagePart? notesMaster)
+    {
+        Count();
+        PptRecord atom = container.Child(PptTypes.SlideAtom);
+        int flags = atom.U16(20);
+        int masterRef = atom.S32(12);
+        MasterInfo master = masters.FirstOrDefault(m => m.SlideId == masterRef) ?? masters[0];
+        string layout;
+        if (container.Child(PptTypes.RoundTripContentMasterId12Atom) is { IsEmpty: false } layoutAtom)
+        {
+            int mainMaster = (int)layoutAtom.U32(0);
+            int instance = (int)(layoutAtom.U32(4) & 0xFFFF);
+            MasterInfo owner = masters.FirstOrDefault(m => m.MainMasterId == mainMaster && m.LayoutsByInstance.ContainsKey(instance)) ?? master;
+            master = owner;
+            layout = owner.LayoutsByInstance.TryGetValue(instance, out string? found) ? found : owner.Layouts.FirstOrDefault() ?? LegacyLayout(owner, (int)atom.U32(0));
+        }
+        else if (atom.U32(0) == 0 && master.TitleLayout is { } title)
+        {
+            layout = title;
+        }
+        else
+        {
+            layout = LegacyLayout(master, (int)atom.U32(0));
+        }
+
+        IReadOnlyList<uint> scheme = (flags & 0x2) == 0 && Scheme(container) is { } own ? own : master.Scheme;
+        PptPart part = new(this, partName);
+        PptShapes shapes = new(part, new PptSheet(PptSheetKind.Slide, new PptStyleContext(fonts, scheme)) { Outline = texts });
+        List<XElement> tree = shapes.Shapes(container.Child(PptTypes.Drawing));
+
+        XElement slide = new(P + "sld", new XAttribute(XNamespace.Xmlns + "a", A.NamespaceName), new XAttribute(XNamespace.Xmlns + "r", R.NamespaceName), new XAttribute(XNamespace.Xmlns + "p", P.NamespaceName));
+        if ((flags & 0x1) == 0)
+        {
+            slide.Add(new XAttribute("showMasterSp", "0"));
+        }
+
+        PptRecord show = container.Child(PptTypes.SlideShowSlideInfoAtom);
+        if (!show.IsEmpty && (show.U16(10) & 0x4) != 0)
+        {
+            slide.Add(new XAttribute("show", "0"));
+        }
+
+        slide.Add(new XElement(P + "cSld", (flags & 0x4) == 0 ? shapes.Background : null, SpTree(tree)), new XElement(P + "clrMapOvr", new XElement(A + "masterClrMapping")));
+        if (Transition(show) is { } transition)
+        {
+            slide.Add(transition);
+        }
+
+        Package.AddXmlPart(partName, Ct + "slide+xml", new XDocument(slide));
+        part.Relate(PptxNames.SlideLayoutRelationship, layout);
+
+        if (!notes.IsEmpty && notesMaster is not null)
+        {
+            string notesName = "/ppt/notesSlides/notesSlide" + number.ToString(CultureInfo.InvariantCulture) + ".xml";
+            PptPart notesPart = new(this, notesName);
+            PptRecord notesAtom = notes.Child(PptTypes.NotesAtom);
+            IReadOnlyList<uint> notesScheme = (notesAtom.U16(4) & 0x2) == 0 && Scheme(notes) is { } ownNotes ? ownNotes : master.Scheme;
+            PptShapes notesShapes = new(notesPart, new PptSheet(PptSheetKind.Notes, new PptStyleContext(fonts, notesScheme)));
+            XElement notesSlide = new(P + "notes", new XAttribute(XNamespace.Xmlns + "a", A.NamespaceName), new XAttribute(XNamespace.Xmlns + "r", R.NamespaceName), new XAttribute(XNamespace.Xmlns + "p", P.NamespaceName),
+                new XElement(P + "cSld", SpTree(notesShapes.Shapes(notes.Child(PptTypes.Drawing)))), new XElement(P + "clrMapOvr", new XElement(A + "masterClrMapping")));
+            Package.AddXmlPart(notesName, Ct + "notesSlide+xml", new XDocument(notesSlide));
+            notesPart.Relate(PptxNames.NotesMasterRelationship, notesMaster.Name);
+            notesPart.Relate(PptxNames.SlideRelationship, partName);
+            part.Relate(PptxNames.NotesSlideRelationship, notesName);
+        }
+    }
+
+    /// <summary>
+    /// A slide's transition ([MS-PPT] 2.5.? SlideShowSlideInfoAtom: advance time, sound, direction, effect, flags, speed) as
+    /// <c>p:transition</c>, or null when it has none.
+    /// </summary>
+    private static XElement? Transition(PptRecord show)
+    {
+        if (show.IsEmpty || show.Length < 16)
+        {
+            return null;
+        }
+
+        int time = show.S32(0);
+        int direction = show.U8(8);
+        int effect = show.U8(9);
+        int flags = show.U16(10);
+        int speed = show.U8(12);
+        bool auto = (flags & 0x400) != 0;
+        if (effect == 0 && direction == 0 && !auto)
+        {
+            return null;
+        }
+
+        XElement transition = new(P + "transition", new XAttribute("spd", speed switch { 0 => "slow", 1 => "med", _ => "fast" }));
+        if ((flags & 0x1) == 0 && auto)
+        {
+            transition.Add(new XAttribute("advClick", "0"));
+        }
+
+        if (auto)
+        {
+            transition.Add(new XAttribute("advTm", Math.Max(0, time)));
+        }
+
+        string Side(int value) => value switch { 0 => "l", 1 => "u", 2 => "r", _ => "d" };
+        string Corner(int value) => value switch { 4 => "lu", 5 => "ru", 6 => "ld", 7 => "rd", _ => Side(value) };
+        XElement? element = effect switch
+        {
+            0 when direction == 1 => new XElement(P + "cut", new XAttribute("thruBlk", "1")),
+            0 => null,
+            1 => new XElement(P + "random"),
+            2 => new XElement(P + "blinds", new XAttribute("dir", direction == 0 ? "horz" : "vert")),
+            3 => new XElement(P + "checker", new XAttribute("dir", direction == 0 ? "horz" : "vert")),
+            4 => new XElement(P + "cover", new XAttribute("dir", Corner(direction))),
+            5 => new XElement(P + "dissolve"),
+            6 => new XElement(P + "fade", direction == 0 ? new XAttribute("thruBlk", "1") : null),
+            7 => new XElement(P + "pull", new XAttribute("dir", Corner(direction))),
+            8 => new XElement(P + "randomBar", new XAttribute("dir", direction == 0 ? "horz" : "vert")),
+            9 => new XElement(P + "strips", new XAttribute("dir", direction switch { 4 => "lu", 5 => "ru", 6 => "ld", _ => "rd" })),
+            10 => new XElement(P + "wipe", new XAttribute("dir", Side(direction))),
+            11 => new XElement(P + "zoom", new XAttribute("dir", direction == 0 ? "out" : "in")),
+            13 => new XElement(P + "split", new XAttribute("orient", direction is 0 or 1 ? "horz" : "vert"), new XAttribute("dir", direction is 0 or 2 ? "out" : "in")),
+            17 => new XElement(P + "diamond"),
+            18 => new XElement(P + "plus"),
+            19 => new XElement(P + "wedge"),
+            20 => new XElement(P + "push", new XAttribute("dir", Side(direction))),
+            21 => new XElement(P + "comb", new XAttribute("dir", direction == 0 ? "horz" : "vert")),
+            22 => new XElement(P + "newsflash"),
+            23 => new XElement(P + "fade"),
+            26 => new XElement(P + "wheel", new XAttribute("spokes", Math.Max(1, direction))),
+            27 => new XElement(P + "circle"),
+            _ => new XElement(P + "fade"),
+        };
+        if (element is not null)
+        {
+            transition.Add(element);
+        }
+
+        return transition;
+    }
+
+    /// <summary>A master's text styles from its TxMasterStyleAtoms: the title, body and other text types.</summary>
+    private XElement TextStyles(PptMasterStyle?[] styles)
+    {
+        PptStyleContext context = new(fonts, masters.Count > 0 ? masters[0].Scheme : [0xFFFFFF, 0]);
+        return new XElement(P + "txStyles",
+            new XElement(P + "titleStyle", Levels(styles[PptText.Title], context)),
+            new XElement(P + "bodyStyle", Levels(styles[PptText.Body], context)),
+            new XElement(P + "otherStyle", Levels(styles[PptText.Other], context)));
+    }
+
+    /// <summary>The presentation's default text style: the first master's "other" text type, which text boxes take.</summary>
+    private XElement DefaultTextStyle()
+    {
+        PptMasterStyle? style = masters.Count > 0 ? masters[0].Styles[PptText.Other] : documentStyles[PptText.Other];
+        return new XElement(P + "defaultTextStyle", Levels(style, new PptStyleContext(fonts, masters.Count > 0 ? masters[0].Scheme : [0xFFFFFF, 0])));
+    }
+
+    private static IEnumerable<XElement> Levels(PptMasterStyle? style, PptStyleContext context)
+    {
+        if (style is null)
+        {
+            yield break;
+        }
+
+        for (int level = 0; level < 9; level++)
+        {
+            int from = Math.Min(level, 4);
+            yield return PptText.ParagraphProperties(A + $"lvl{level + 1}pPr", style.Paragraphs[from], null, style.Runs[from], context);
+        }
+    }
+
+    /// <summary>The summary information's title, author, subject, keywords, comments and dates as the package's core properties.</summary>
+    private void AddProperties()
+    {
+        XNamespace cp = "http://schemas.openxmlformats.org/package/2006/metadata/core-properties";
+        XNamespace dc = "http://purl.org/dc/elements/1.1/";
+        XNamespace dcterms = "http://purl.org/dc/terms/";
+        XNamespace xsi = "http://www.w3.org/2001/XMLSchema-instance";
+        XElement core = new(cp + "coreProperties", new XAttribute(XNamespace.Xmlns + "cp", cp.NamespaceName), new XAttribute(XNamespace.Xmlns + "dc", dc.NamespaceName),
+            new XAttribute(XNamespace.Xmlns + "dcterms", dcterms.NamespaceName), new XAttribute(XNamespace.Xmlns + "xsi", xsi.NamespaceName));
+        Dictionary<int, object> summary = file.Compound.Find("\u0005SummaryInformation") is { Type: CompoundFileEntryType.Stream } entry && entry.Size <= 1 << 20
+            ? OlePropertySet.Read(file.Compound.ReadStream(entry))
+            : [];
+        void Text(XName name, int id)
+        {
+            if (summary.TryGetValue(id, out object? value) && value is string { Length: > 0 } text)
+            {
+                core.Add(new XElement(name, text));
+            }
+        }
+
+        void Date(string name, int id)
+        {
+            if (summary.TryGetValue(id, out object? value) && value is DateTime date && date.Year > 1601)
+            {
+                core.Add(new XElement(dcterms + name, new XAttribute(xsi + "type", "dcterms:W3CDTF"), date.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture)));
+            }
+        }
+
+        Text(dc + "title", OlePropertySet.Title);
+        Text(dc + "subject", OlePropertySet.Subject);
+        Text(dc + "creator", OlePropertySet.Author);
+        Text(cp + "keywords", OlePropertySet.Keywords);
+        Text(dc + "description", OlePropertySet.Comments);
+        Text(cp + "lastModifiedBy", OlePropertySet.LastAuthor);
+        Date("created", OlePropertySet.Created);
+        Date("modified", OlePropertySet.Saved);
+
+        Package.AddXmlPart("/docProps/core.xml", "application/vnd.openxmlformats-package.core-properties+xml", new XDocument(core));
+        Package.AddRelationship("/", OpcRelationshipTypes.CoreProperties, "/docProps/core.xml");
+        Package.AddXmlPart("/docProps/app.xml", "application/vnd.openxmlformats-officedocument.extended-properties+xml", DefaultTemplate.Parse(
+            "<Properties xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/extended-properties\"><Application>Egap.Presentations</Application></Properties>"));
+        Package.AddRelationship("/", OpcRelationshipTypes.ExtendedProperties, "/docProps/app.xml");
+    }
+
+    private static XElement SpTree(IEnumerable<XElement> shapes)
+    {
+        XElement tree = DefaultTemplate.Parse($"<p:root {DefaultTemplate.Namespaces}>{DefaultTemplate.Tree("")}</p:root>").Root!.Element(P + "spTree")!;
+        tree.Remove();
+        tree.Add(shapes);
+        return tree;
+    }
+
+    /// <summary>A slide master being made: its container, ids, scheme, styles, theme and layouts.</summary>
+    private sealed class MasterInfo(string partName, PptRecord container, int slideId, List<PptTextBlock> texts)
+    {
+        public string PartName { get; } = partName;
+
+        public PptRecord Container { get; } = container;
+
+        public int SlideId { get; } = slideId;
+
+        public List<PptTextBlock> Texts { get; } = texts;
+
+        public int MainMasterId { get; set; } = -1;
+
+        public long Id { get; set; }
+
+        public List<uint> Scheme { get; init; } = [];
+
+        public PptMasterStyle?[] Styles { get; set; } = new PptMasterStyle?[9];
+
+        public string ThemeName { get; set; } = "";
+
+        public XElement? ColorMap { get; set; }
+
+        public XElement? TextStyles { get; set; }
+
+        public string? TitleLayout { get; set; }
+
+        public List<string> Layouts { get; } = [];
+
+        public Dictionary<int, string> LayoutsByInstance { get; } = [];
+
+        public Dictionary<int, string> LegacyLayouts { get; } = [];
+    }
+}

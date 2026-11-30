@@ -1,7 +1,7 @@
 # Egap.Presentations: guide for coding agents
 
-Egap.Presentations loads PowerPoint files (PPTX, PPTM, POTX, POTM, PPSX, PPSM, transitional or Strict) and
-OpenDocument presentations (ODP, OTP, FODP, read and written), makes new ones, reads and edits their slides, layouts, masters, shapes, tables, notes, comments, sections, transitions, animations
+Egap.Presentations loads PowerPoint files (PPTX, PPTM, POTX, POTM, PPSX, PPSM, transitional or Strict; PowerPoint
+97-2003 PPT, PPS and POT, read only) and OpenDocument presentations (ODP, OTP, FODP, read and written), makes new ones, reads and edits their slides, layouts, masters, shapes, tables, notes, comments, sections, transitions, animations
 and properties, opens and writes encrypted files, and saves them with everything the model does not hold kept as it was.
 
 Namespace: `Egap.Presentations`, with `Egap.Documents` for `DocumentException`, `ThemeColor` and `ThemeFont`, and
@@ -19,6 +19,11 @@ Namespace: `Egap.Presentations`, with `Egap.Documents` for `DocumentException`, 
   in-memory PPTX package, so the deck then behaves as a PPTX one. Any deck saves as ODP, OTP or FODP (a path's extension
   or `Format`; `Password` encrypts ODP and OTP, and throws for FODP): the writer (`Odp/OdpWriter*.cs`) writes every style
   out in full, as PowerPoint does, and writes charts as ODF chart objects (`Odp/OdpChartWriter.cs`, with a picture of each) and SmartArt, WordArt warps and ink as pictures drawn by the renderer.
+- PowerPoint 97-2003: `Presentation.Load("old.ppt")` (PPT, PPS, POT, found by the `PowerPoint Document` stream) gives a
+  deck whose `Format` is `Pptx`; the reader (`Ppt/PptFile.cs` for user edits and the persist directory, `PptReader.cs`,
+  `PptShapes.cs` for OfficeArt shapes, `PptText.cs`, `PptRoundTrip.cs` for the PresentationML copies newer PowerPoint
+  keeps beside the records) builds an in-memory PPTX package. It saves as PPTX or ODP; Egap does not write PPT. An
+  encrypted PPT throws `DocumentException`. Tests write small PPT files with `tests/Egap.Presentations.Tests/PptBuilder.cs`.
 - `presentation.SetModifyPassword`, `HasModifyPassword`, `VerifyModifyPassword`; `presentation.Properties` (`Title`,
   `Author`, `Company`, `SetCustom`); `presentation.SlideShow` (`Type`, `Loop`, `UseTimings`).
 - `slide.Transition` (`SlideTransition(type) { AdvanceAfterMilliseconds = ... }`, null removes),

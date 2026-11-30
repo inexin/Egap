@@ -85,6 +85,45 @@ internal static class DrawingPatterns
     public static bool Knows(string? name) => name is not null && Bits.ContainsKey(name);
 
     /// <summary>
+    /// The preset whose bits are <paramref name="rows"/> (8 rows, the high bit leftmost, a set bit foreground), at any offset
+    /// within the 8 by 8 tile, or the closest one when none is; null when none is within 8 bits.
+    /// </summary>
+    public static string? Find(ReadOnlySpan<byte> rows)
+    {
+        if (rows.Length < 8)
+        {
+            return null;
+        }
+
+        string? best = null;
+        int fewest = int.MaxValue;
+        foreach ((string name, byte[] bits) in Bits)
+        {
+            for (int dy = 0; dy < 8 && fewest > 0; dy++)
+            {
+                for (int dx = 0; dx < 8; dx++)
+                {
+                    int differ = 0;
+                    for (int y = 0; y < 8; y++)
+                    {
+                        int row = bits[(y + dy) & 7];
+                        byte shifted = (byte)((row << dx) | (row >> (8 - dx)));
+                        differ += BitOperations.PopCount((uint)(shifted ^ rows[y]));
+                    }
+
+                    if (differ < fewest)
+                    {
+                        fewest = differ;
+                        best = name;
+                    }
+                }
+            }
+        }
+
+        return fewest <= 8 ? best : null;
+    }
+
+    /// <summary>
     /// A paint that repeats preset <paramref name="name"/> in <paramref name="ink"/> on <paramref name="paper"/>, its bits laid out
     /// by <paramref name="patternToLocal"/>: from pattern bits to the canvas's current coordinates. An unknown name is 50 %.
     /// </summary>

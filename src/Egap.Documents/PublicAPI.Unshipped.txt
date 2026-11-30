@@ -179,5 +179,6 @@ static Egap.Documents.MarkupVisibility.operator ==(Egap.Documents.MarkupVisibili
 virtual Egap.Documents.DocumentVisitor.VisitRubyEnd(Egap.Documents.Ruby! ruby) -> Egap.Documents.VisitorAction
 virtual Egap.Documents.DocumentVisitor.VisitRubyStart(Egap.Documents.Ruby! ruby) -> Egap.Documents.VisitorAction
 Egap.Documents.DocumentFormatKind.Odp = 16 -> Egap.Documents.DocumentFormatKind
+Egap.Documents.DocumentFormatKind.Ppt = 17 -> Egap.Documents.DocumentFormatKind
 Egap.Documents.Pdf.PdfExportOptions.Optimize.get -> Egap.Pdf.PdfOptimizeOptions?
 Egap.Documents.Pdf.PdfExportOptions.Optimize.init -> void

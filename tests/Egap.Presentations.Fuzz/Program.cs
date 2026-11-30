@@ -11,8 +11,8 @@ using Egap.Presentations;
 using SharpFuzz;
 
 // Fuzz targets for Egap.Presentations: a PPTX package read, walked, edited, saved and read again, an encrypted one opened
-// with a password, an OpenDocument presentation read, walked, edited and saved as PPTX, and either saved as ODP, FODP and
-// encrypted ODP and read again. Each may refuse its input only with
+// with a password, an OpenDocument presentation read, walked, edited and saved as PPTX, either saved as ODP, FODP and
+// encrypted ODP and read again, and a PowerPoint 97-2003 file read, walked, edited and saved as PPTX. Each may refuse its input only with
 // a DocumentException (a DocumentLimitException or a DocumentPasswordException among them). Anything else is a finding.
 Dictionary<string, Action<Stream>> targets = new(StringComparer.Ordinal)
 {
@@ -21,6 +21,7 @@ Dictionary<string, Action<Stream>> targets = new(StringComparer.Ordinal)
     ["pptxcrypt"] = Encrypted,
     ["odp"] = Odp,
     ["odpwrite"] = OdpWrite,
+    ["ppt"] = Ppt,
 };
 
 if (args is ["mutate", string mutateTarget, string seconds, string seeds, string findings])
@@ -32,6 +33,7 @@ if (args is ["seeds", string folder])
 {
     Seeds.Write(folder);
     OdpSeeds.Write(folder, Seeds.Password);
+    PptSeeds.Write(folder);
     return 0;
 }
 
@@ -139,6 +141,26 @@ static void OdpWrite(Stream input)
         using MemoryStream encrypted = new();
         deck.Save(encrypted, new PresentationSaveOptions { Format = PresentationFormat.Odp, Password = Seeds.Password });
         Walk.Deck(Presentation.Load(new MemoryStream(encrypted.ToArray(), writable: false), new PresentationLoadOptions { Password = Seeds.Password, Limits = Limits() }));
+    }
+    catch (DocumentException)
+    {
+    }
+}
+
+// Any bytes read as a PowerPoint 97-2003 file: the compound file, the user edits and persist directory, the records of the
+// document, masters, slides and notes, their OfficeArt drawings and text, and the round-trip packages newer PowerPoint keeps
+// beside them, made into the deck, which is walked, saved as PPTX, loaded and walked, edited, saved again, and made a document.
+static void Ppt(Stream input)
+{
+    try
+    {
+        byte[] bytes = Bytes(input);
+        Presentation deck = Presentation.Load(new MemoryStream(bytes, writable: false), Options());
+        Walk.Deck(deck);
+        Walk.Deck(SaveAndLoad(deck, PresentationFormat.Pptx));
+        Edits.Apply(deck);
+        Walk.Deck(SaveAndLoad(deck, PresentationFormat.Pptx));
+        AsDocument(deck, bytes);
     }
     catch (DocumentException)
     {

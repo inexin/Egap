@@ -3,8 +3,8 @@
 Egap.Presentations loads and makes PowerPoint files and lets you read and edit their slides from code: the slide
 masters, their layouts and themes, the slides, and the shapes on each, with their ids, names, positions, placeholders and
 text, tables, notes, comments and sections, transitions and animations, and the file's properties. It reads
-PPTX, PPTM, POTX, POTM, PPSX and PPSM files, in transitional or Strict namespaces, encrypted or not, and OpenDocument
-presentations (ODP, OTP and FODP), which it saves as PPTX. The types are in `Egap.Presentations`.
+PPTX, PPTM, POTX, POTM, PPSX and PPSM files, in transitional or Strict namespaces, encrypted or not, PowerPoint 97-2003
+decks (PPT, PPS and POT) and OpenDocument presentations (ODP, OTP and FODP), which it saves as PPTX. The types are in `Egap.Presentations`.
 
 > [!NOTE]
 > [Known limits](#known-limits) lists what Egap.Presentations does not do yet.
@@ -49,6 +49,11 @@ layouts and its pages as slides; it draws, exports and converts as a PPTX deck d
 a path ending in .pptx or .odp, or with `PresentationSaveOptions.Format`). Any deck saves as ODP, OTP or FODP, an ODP or
 OTP encrypted with a password. The [OpenDocument Presentation](../formats/odp.md) page lists what the reader and the
 writer map.
+
+`Load` reads PowerPoint 97-2003 decks too (PPT, PPS and POT), found by their content: the binary records become
+PresentationML parts as the deck loads, with the copy of the theme, layouts and newer content PowerPoint 2007 and later keep
+beside them, so the deck draws, exports, converts and edits as a PPTX deck does and saves as PPTX or ODP. Egap does not
+write PPT. The [PowerPoint 97-2003](../formats/ppt.md) page lists what the reader maps.
 
 ```csharp
 using Egap.Presentations;
@@ -620,9 +625,10 @@ foreach (ConversionWarning warning in warnings)
 }
 ```
 
-`PresentationDocument.Register()` lets `Document.Load` read decks (PPTX, PPTM, PPSX, PPSM, POTX and POTM, and ODP, OTP and
-FODP, encrypted ones with `DocumentLoadOptions.Password`), as `ToDocument` writes them with its default options. Call it
-once at startup; `Document.Identify` tells a deck by its `ppt/` parts as `DocumentFormatKind.Pptx`, and an OpenDocument
+`PresentationDocument.Register()` lets `Document.Load` read decks (PPTX, PPTM, PPSX, PPSM, POTX and POTM, PPT, PPS and
+POT, and ODP, OTP and FODP, encrypted ones with `DocumentLoadOptions.Password`), as `ToDocument` writes them with its
+default options. Call it once at startup; `Document.Identify` tells a deck by its `ppt/` parts as `DocumentFormatKind.Pptx`,
+a PowerPoint 97-2003 deck by its `PowerPoint Document` stream as `DocumentFormatKind.Ppt`, and an OpenDocument
 presentation by its mimetype or root element as `DocumentFormatKind.Odp`.
 
 ```csharp

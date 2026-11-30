@@ -13,4 +13,9 @@
     <PackageReference Include="BenchmarkDotNet" />
   </ItemGroup>
 
+  <!-- Decks PowerPoint saved as PowerPoint 97-2003, shared with the tests, for PptBenchmarks. -->
+  <ItemGroup>
+    <None Include="..\..\tests\Egap.Presentations.Tests\Oracle\ppt\*.ppt" LinkBase="Oracle\ppt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

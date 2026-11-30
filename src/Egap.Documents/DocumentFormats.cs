@@ -211,8 +211,8 @@ public sealed partial class Document
     }
 
     /// <summary>
-    /// Which file a compound file is: a binary Word file (DOC), an encrypted package (an Excel workbook or PowerPoint deck when
-    /// its name says so, else Word's), or else DOCX, whose reader names it.
+    /// Which file a compound file is: a binary Word file (DOC), a PowerPoint 97-2003 deck (PPT), an encrypted package (an
+    /// Excel workbook or PowerPoint deck when its name says so, else Word's), or else DOCX, whose reader names it.
     /// </summary>
     private static DocumentFormatKind CompoundKind(Stream source, string? extension, out bool binaryWord, out bool encrypted)
     {
@@ -233,6 +233,11 @@ public sealed partial class Document
                 binaryWord = true;
                 encrypted = passwordProtected;
                 return DocumentFormatKind.Doc;
+            }
+
+            if (file.Find("PowerPoint Document") is { Type: Office.CompoundFileEntryType.Stream })
+            {
+                return DocumentFormatKind.Ppt;
             }
 
             return DocumentFormatKind.Docx;
@@ -273,8 +278,8 @@ public sealed partial class Document
                 return Doc.DocReader.Read(bytes, options.Limits, options.Password, options.PasswordCallback, out warnings);
             }
 
-            // An encrypted workbook or deck goes to its package's reader, which takes the password.
-            if (compound is DocumentFormatKind.Xlsx or DocumentFormatKind.Pptx)
+            // An encrypted workbook or deck, or a binary deck, goes to its package's reader, which takes the password.
+            if (compound is DocumentFormatKind.Xlsx or DocumentFormatKind.Pptx or DocumentFormatKind.Ppt)
             {
                 kind = compound;
                 if (options is not null && DocumentFormatRegistry.OptionsReaderFor(kind) is { } encrypted)
@@ -425,6 +430,7 @@ public sealed partial class Document
         ".CSV" or ".TSV" or ".TAB" => DocumentFormatKind.Csv,
         ".PPTX" or ".PPTM" or ".PPSX" or ".PPSM" or ".POTX" or ".POTM" => DocumentFormatKind.Pptx,
         ".ODP" or ".OTP" or ".FODP" => DocumentFormatKind.Odp,
+        ".PPT" or ".PPS" or ".POT" => DocumentFormatKind.Ppt,
         _ => DocumentFormatKind.Unknown,
     };
 

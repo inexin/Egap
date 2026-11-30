@@ -161,6 +161,21 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   of pixels of PowerPoint's render of the source PPTX, where PowerPoint's own ODP export of the same decks reaches 222
   (89.9 %); a PPTX or ODP deck written as ODP and read back draws within 2 % of pixels of the original. A fuzz target
   `odpwrite`.
+- PowerPoint 97-2003 decks: `Presentation.Load` reads PPT, PPS and POT files ([MS-PPT], [MS-ODRAW]), found by their
+  `PowerPoint Document` stream, into PresentationML parts, so the deck draws, exports, converts and edits as a PPTX deck
+  does and saves as PPTX or ODP (Egap does not write PPT). The reader follows the user edits and persist directories of a
+  fast-saved file, and reads the document, masters and title masters (as title layouts), slides, notes, slide size,
+  colour schemes and master text styles; text with its paragraph and character runs, rulers, bullets, PowerPoint 2000's
+  automatic numbering, fields and links; OfficeArt shapes (preset and freeform geometry, text boxes, lines and connectors,
+  groups, rotation and flips) with their fills (solid, preset patterns, gradients, textures, pictures), outlines and
+  shadows; pictures from the Pictures stream, EMF and WMF too, with crops and colour effects; placeholders, hyperlinks,
+  hidden slides, transitions and the summary information. Where PowerPoint 2007 and later kept a PresentationML copy
+  beside the records (themes, layouts, newer effects, tables, SmartArt and WordArt), that copy is used. An encrypted PPT
+  throws `DocumentException`; OLE objects, sounds, movies and animations are not read yet. Checked in PowerPoint: of 246
+  slides in 32 decks PowerPoint saved as PPT, 241 (98.0 %) of Egap's renders are within 5 % of pixels of PowerPoint's
+  render of the same PPT, mean 1.1 % (97.2 % from the binary records alone), and the words of 232 match PowerPoint's PDF
+  text. Loading a PPT takes 1.5 times as long as loading the same deck as PPTX (2.4 to 2.7 ms for six and seven slides,
+  `PptBenchmarks`). A fuzz target `ppt`.
 
 ## Egap.Cli 2.4.0 (unreleased)
 
@@ -185,13 +200,16 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   writes a deck as PDF (`--print slides|notes|handouts`, `--handout-slides`), pictures or SVG per slide, and DOCX, HTML,
   Markdown, text and the other document formats (`--no-notes`); `--slides` and `--hidden` choose slides. `info` lists
   slides, size, layouts, masters, hidden slides and fonts (JSON in `egap-info-1.json`); `text` writes each slide's text,
-  with `--notes`. They read OpenDocument presentations (ODP, OTP, FODP) too.
+  with `--notes`. They read OpenDocument presentations (ODP, OTP, FODP) and PowerPoint 97-2003 decks (PPT, PPS, POT) too.
 - `convert --balloons inline|formatting|revisions` prints tracked changes in balloons beside the page, with
   `--revisions markup`, as Word's Print Markup does; `--revisions simple` prints the final text with change bars. The MCP
   `convert` tool takes both.
 
 ## Egap.Documents 2.4.0 (unreleased)
 
+- `DocumentFormatKind.Ppt`: `Document.Identify` tells a PowerPoint 97-2003 deck (PPT, PPS or POT) by its
+  `PowerPoint Document` stream, or by its extension, and `Document.Load` reads one once Egap.Presentations'
+  `PresentationDocument.Register()` has run (it says so otherwise).
 - `DocumentFormatKind.Odp`: `Document.Identify` tells an OpenDocument presentation (ODP, OTP or flat FODP) by its
   mimetype or root element, and `Document.Load` reads one once Egap.Presentations' `PresentationDocument.Register()` has
   run (it says so otherwise).
