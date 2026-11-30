@@ -136,9 +136,18 @@ paragraph its comment is in. Tracked changes are not printed in the margin.</p>
 <h3 id="tracked-changes">Tracked changes</h3>
 <p>A document's tracked changes print as if accepted unless <code>RevisionView</code> says otherwise; the layout then warns
 <code>ChangesAccepted</code> once. <code>RevisionView.Markup</code> prints a redline: inserted text underlined and deleted text struck through,
-each in its author's colour (the first author red, then blue, green and five more), text whose formatting changed in its new
-look with a dotted underline, and a bar in the outside margin beside each changed line. Deleted paragraphs and rows keep
-their space. <code>RevisionView.Original</code> prints the document as if every change were rejected. The same views are on
+each in its author's colour (the first author red, then blue, as Word prints them, then green and five more), moved text
+green with a double line, text whose formatting changed in its new look with a dotted underline, and a black bar in the
+outside margin beside each changed line. Deleted paragraphs and rows keep their space. <code>RevisionView.Simple</code> prints the
+text as if every change were accepted, with the change bars only (Word's Simple Markup). <code>RevisionView.Original</code> prints the
+document as if every change were rejected. A document's own Show Markup choices (<code>DocumentSettings.MarkupVisibility</code>, DOCX
+<code>w:revisionView</code>) are followed: with formatting hidden the formatting changes are not marked, and with insertions and
+deletions hidden inserted text is plain and deleted text is left out; change bars stay.</p>
+<p><code>RevisionBalloons</code> says which changes leave the text for balloons in the margin, as Word's Show Revisions in Balloons does:
+<code>Revisions</code> takes deleted and moved-away text out of the lines, so they break as in the final text, and marks where it was
+with a small triangle; <code>Formatting</code> does that for formatting changes only, which then lose their dotted underline;
+<code>Inline</code> (the default) keeps everything in the text. The balloons themselves are drawn in a margin pane beside the page,
+from 2.4.0 on. The same views are on
 <code>LayoutOptions</code>, for pages, images and previews, and on the HTML, EPUB and Markdown save options, where a redline is
 <code>&lt;ins&gt;</code> and <code>&lt;del&gt;</code> markup (<a href="../formats/html.html#writing">HTML</a>, <a href="../formats/markdown.html#writing">Markdown</a>). In tagged output the marked-up text keeps its reading order and the
 change bars are artifacts.</p>
@@ -149,6 +158,8 @@ using Egap.Documents.Pdf;
 Document contract = Document.Load(&quot;contract-redline.docx&quot;);
 contract.SaveAsPdf(&quot;contract-markup.pdf&quot;, new PdfExportOptions { RevisionView = RevisionView.Markup, Tagged = true });
 contract.SaveAsPdf(&quot;contract-before.pdf&quot;, new PdfExportOptions { RevisionView = RevisionView.Original });
+contract.SaveAsPdf(&quot;contract-balloons.pdf&quot;, new PdfExportOptions { RevisionView = RevisionView.Markup, RevisionBalloons = RevisionBalloons.Revisions });
+contract.SaveAsPdf(&quot;contract-simple.pdf&quot;, new PdfExportOptions { RevisionView = RevisionView.Simple });
 </code></pre>
 <h2 id="one-line-conversions">One-line conversions</h2>
 <p><code>PdfConvert</code> turns HTML, Markdown, DOCX and images into PDF in one call. A page size and margins in the options replace the

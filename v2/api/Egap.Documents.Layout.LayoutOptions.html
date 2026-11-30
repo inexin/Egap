@@ -186,7 +186,7 @@ Class LayoutOptions  <a class="header-action link-secondary" title="View source"
 
   <h3 id="Egap_Documents_Layout_LayoutOptions_Hyphenation" data-uid="Egap.Documents.Layout.LayoutOptions.Hyphenation">
   Hyphenation
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Layout/DocumentLayout.cs/#L41"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Layout/DocumentLayout.cs/#L48"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The hyphenation dictionaries automatic hyphenation looks words up in, by each run's language;
@@ -224,7 +224,7 @@ hyphens (U+00AD) in the text.</p>
 
   <h3 id="Egap_Documents_Layout_LayoutOptions_LineFill" data-uid="Egap.Documents.Layout.LayoutOptions.LineFill">
   LineFill
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Layout/DocumentLayout.cs/#L49"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Layout/DocumentLayout.cs/#L56"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>How paragraphs are broken into lines: <span class="xref">Egami.Fonts.Layout.LineFill.Greedy</span> (the default) fills each line as far as it goes,
@@ -278,6 +278,40 @@ lists them: the way to hear of them when the layout is not kept, as when a docum
   <h4 class="section">Property Value</h4>
   <dl class="parameters">
     <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.action-1">Action</a>&lt;<a class="xref" href="Egap.Documents.Layout.LayoutWarning.html">LayoutWarning</a>&gt;</dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="Egap_Documents_Layout_LayoutOptions_RevisionBalloons_" data-uid="Egap.Documents.Layout.LayoutOptions.RevisionBalloons*"></a>
+
+  <h3 id="Egap_Documents_Layout_LayoutOptions_RevisionBalloons" data-uid="Egap.Documents.Layout.LayoutOptions.RevisionBalloons">
+  RevisionBalloons
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Layout/DocumentLayout.cs/#L37"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Which tracked changes <a class="xref" href="Egap.Documents.RevisionView.html#Egap_Documents_RevisionView_Markup">Markup</a> moves out of the text into balloons; none by default
+(<a class="xref" href="Egap.Documents.RevisionBalloons.html#Egap_Documents_RevisionBalloons_Inline">Inline</a>). With <a class="xref" href="Egap.Documents.RevisionBalloons.html#Egap_Documents_RevisionBalloons_Revisions">Revisions</a>, deleted text is left out of
+the lines. The balloons themselves are drawn in the PDF export's margin pane.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public RevisionBalloons RevisionBalloons { get; init; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Documents.RevisionBalloons.html">RevisionBalloons</a></dt>
     <dd></dd>
   </dl>
 

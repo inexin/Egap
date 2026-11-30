@@ -10330,6 +10330,19 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.DocumentSettings.HyphenationZone
   nameWithType: DocumentSettings.HyphenationZone
+- uid: Egap.Documents.DocumentSettings.MarkupVisibility
+  name: MarkupVisibility
+  href: api/Egap.Documents.DocumentSettings.html#Egap_Documents_DocumentSettings_MarkupVisibility
+  commentId: P:Egap.Documents.DocumentSettings.MarkupVisibility
+  fullName: Egap.Documents.DocumentSettings.MarkupVisibility
+  nameWithType: DocumentSettings.MarkupVisibility
+- uid: Egap.Documents.DocumentSettings.MarkupVisibility*
+  name: MarkupVisibility
+  href: api/Egap.Documents.DocumentSettings.html#Egap_Documents_DocumentSettings_MarkupVisibility_
+  commentId: Overload:Egap.Documents.DocumentSettings.MarkupVisibility
+  isSpec: "True"
+  fullName: Egap.Documents.DocumentSettings.MarkupVisibility
+  nameWithType: DocumentSettings.MarkupVisibility
 - uid: Egap.Documents.DocumentSettings.MirrorMargins
   name: MirrorMargins
   href: api/Egap.Documents.DocumentSettings.html#Egap_Documents_DocumentSettings_MirrorMargins
@@ -17023,6 +17036,19 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.Layout.LayoutOptions.OnWarning
   nameWithType: LayoutOptions.OnWarning
+- uid: Egap.Documents.Layout.LayoutOptions.RevisionBalloons
+  name: RevisionBalloons
+  href: api/Egap.Documents.Layout.LayoutOptions.html#Egap_Documents_Layout_LayoutOptions_RevisionBalloons
+  commentId: P:Egap.Documents.Layout.LayoutOptions.RevisionBalloons
+  fullName: Egap.Documents.Layout.LayoutOptions.RevisionBalloons
+  nameWithType: LayoutOptions.RevisionBalloons
+- uid: Egap.Documents.Layout.LayoutOptions.RevisionBalloons*
+  name: RevisionBalloons
+  href: api/Egap.Documents.Layout.LayoutOptions.html#Egap_Documents_Layout_LayoutOptions_RevisionBalloons_
+  commentId: Overload:Egap.Documents.Layout.LayoutOptions.RevisionBalloons
+  isSpec: "True"
+  fullName: Egap.Documents.Layout.LayoutOptions.RevisionBalloons
+  nameWithType: LayoutOptions.RevisionBalloons
 - uid: Egap.Documents.Layout.LayoutOptions.RevisionView
   name: RevisionView
   href: api/Egap.Documents.Layout.LayoutOptions.html#Egap_Documents_Layout_LayoutOptions_RevisionView
@@ -19274,6 +19300,90 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.MarkdownSaveOptions.WriteFrontMatter
   nameWithType: MarkdownSaveOptions.WriteFrontMatter
+- uid: Egap.Documents.MarkupVisibility
+  name: MarkupVisibility
+  href: api/Egap.Documents.MarkupVisibility.html
+  commentId: T:Egap.Documents.MarkupVisibility
+  fullName: Egap.Documents.MarkupVisibility
+  nameWithType: MarkupVisibility
+- uid: Egap.Documents.MarkupVisibility.All
+  name: All
+  href: api/Egap.Documents.MarkupVisibility.html#Egap_Documents_MarkupVisibility_All
+  commentId: P:Egap.Documents.MarkupVisibility.All
+  fullName: Egap.Documents.MarkupVisibility.All
+  nameWithType: MarkupVisibility.All
+- uid: Egap.Documents.MarkupVisibility.All*
+  name: All
+  href: api/Egap.Documents.MarkupVisibility.html#Egap_Documents_MarkupVisibility_All_
+  commentId: Overload:Egap.Documents.MarkupVisibility.All
+  isSpec: "True"
+  fullName: Egap.Documents.MarkupVisibility.All
+  nameWithType: MarkupVisibility.All
+- uid: Egap.Documents.MarkupVisibility.Comments
+  name: Comments
+  href: api/Egap.Documents.MarkupVisibility.html#Egap_Documents_MarkupVisibility_Comments
+  commentId: P:Egap.Documents.MarkupVisibility.Comments
+  fullName: Egap.Documents.MarkupVisibility.Comments
+  nameWithType: MarkupVisibility.Comments
+- uid: Egap.Documents.MarkupVisibility.Comments*
+  name: Comments
+  href: api/Egap.Documents.MarkupVisibility.html#Egap_Documents_MarkupVisibility_Comments_
+  commentId: Overload:Egap.Documents.MarkupVisibility.Comments
+  isSpec: "True"
+  fullName: Egap.Documents.MarkupVisibility.Comments
+  nameWithType: MarkupVisibility.Comments
+- uid: Egap.Documents.MarkupVisibility.Formatting
+  name: Formatting
+  href: api/Egap.Documents.MarkupVisibility.html#Egap_Documents_MarkupVisibility_Formatting
+  commentId: P:Egap.Documents.MarkupVisibility.Formatting
+  fullName: Egap.Documents.MarkupVisibility.Formatting
+  nameWithType: MarkupVisibility.Formatting
+- uid: Egap.Documents.MarkupVisibility.Formatting*
+  name: Formatting
+  href: api/Egap.Documents.MarkupVisibility.html#Egap_Documents_MarkupVisibility_Formatting_
+  commentId: Overload:Egap.Documents.MarkupVisibility.Formatting
+  isSpec: "True"
+  fullName: Egap.Documents.MarkupVisibility.Formatting
+  nameWithType: MarkupVisibility.Formatting
+- uid: Egap.Documents.MarkupVisibility.InkAnnotations
+  name: InkAnnotations
+  href: api/Egap.Documents.MarkupVisibility.html#Egap_Documents_MarkupVisibility_InkAnnotations
+  commentId: P:Egap.Documents.MarkupVisibility.InkAnnotations
+  fullName: Egap.Documents.MarkupVisibility.InkAnnotations
+  nameWithType: MarkupVisibility.InkAnnotations
+- uid: Egap.Documents.MarkupVisibility.InkAnnotations*
+  name: InkAnnotations
+  href: api/Egap.Documents.MarkupVisibility.html#Egap_Documents_MarkupVisibility_InkAnnotations_
+  commentId: Overload:Egap.Documents.MarkupVisibility.InkAnnotations
+  isSpec: "True"
+  fullName: Egap.Documents.MarkupVisibility.InkAnnotations
+  nameWithType: MarkupVisibility.InkAnnotations
+- uid: Egap.Documents.MarkupVisibility.InsertionsAndDeletions
+  name: InsertionsAndDeletions
+  href: api/Egap.Documents.MarkupVisibility.html#Egap_Documents_MarkupVisibility_InsertionsAndDeletions
+  commentId: P:Egap.Documents.MarkupVisibility.InsertionsAndDeletions
+  fullName: Egap.Documents.MarkupVisibility.InsertionsAndDeletions
+  nameWithType: MarkupVisibility.InsertionsAndDeletions
+- uid: Egap.Documents.MarkupVisibility.InsertionsAndDeletions*
+  name: InsertionsAndDeletions
+  href: api/Egap.Documents.MarkupVisibility.html#Egap_Documents_MarkupVisibility_InsertionsAndDeletions_
+  commentId: Overload:Egap.Documents.MarkupVisibility.InsertionsAndDeletions
+  isSpec: "True"
+  fullName: Egap.Documents.MarkupVisibility.InsertionsAndDeletions
+  nameWithType: MarkupVisibility.InsertionsAndDeletions
+- uid: Egap.Documents.MarkupVisibility.Markup
+  name: Markup
+  href: api/Egap.Documents.MarkupVisibility.html#Egap_Documents_MarkupVisibility_Markup
+  commentId: P:Egap.Documents.MarkupVisibility.Markup
+  fullName: Egap.Documents.MarkupVisibility.Markup
+  nameWithType: MarkupVisibility.Markup
+- uid: Egap.Documents.MarkupVisibility.Markup*
+  name: Markup
+  href: api/Egap.Documents.MarkupVisibility.html#Egap_Documents_MarkupVisibility_Markup_
+  commentId: Overload:Egap.Documents.MarkupVisibility.Markup
+  isSpec: "True"
+  fullName: Egap.Documents.MarkupVisibility.Markup
+  nameWithType: MarkupVisibility.Markup
 - uid: Egap.Documents.MergeData
   name: MergeData
   href: api/Egap.Documents.MergeData.html
@@ -23410,6 +23520,19 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.Pdf.PdfExportOptions.Outline
   nameWithType: PdfExportOptions.Outline
+- uid: Egap.Documents.Pdf.PdfExportOptions.RevisionBalloons
+  name: RevisionBalloons
+  href: api/Egap.Documents.Pdf.PdfExportOptions.html#Egap_Documents_Pdf_PdfExportOptions_RevisionBalloons
+  commentId: P:Egap.Documents.Pdf.PdfExportOptions.RevisionBalloons
+  fullName: Egap.Documents.Pdf.PdfExportOptions.RevisionBalloons
+  nameWithType: PdfExportOptions.RevisionBalloons
+- uid: Egap.Documents.Pdf.PdfExportOptions.RevisionBalloons*
+  name: RevisionBalloons
+  href: api/Egap.Documents.Pdf.PdfExportOptions.html#Egap_Documents_Pdf_PdfExportOptions_RevisionBalloons_
+  commentId: Overload:Egap.Documents.Pdf.PdfExportOptions.RevisionBalloons
+  isSpec: "True"
+  fullName: Egap.Documents.Pdf.PdfExportOptions.RevisionBalloons
+  nameWithType: PdfExportOptions.RevisionBalloons
 - uid: Egap.Documents.Pdf.PdfExportOptions.RevisionView
   name: RevisionView
   href: api/Egap.Documents.Pdf.PdfExportOptions.html#Egap_Documents_Pdf_PdfExportOptions_RevisionView
@@ -27488,6 +27611,30 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.Revision.Removes
   nameWithType: Revision.Removes
+- uid: Egap.Documents.RevisionBalloons
+  name: RevisionBalloons
+  href: api/Egap.Documents.RevisionBalloons.html
+  commentId: T:Egap.Documents.RevisionBalloons
+  fullName: Egap.Documents.RevisionBalloons
+  nameWithType: RevisionBalloons
+- uid: Egap.Documents.RevisionBalloons.Formatting
+  name: Formatting
+  href: api/Egap.Documents.RevisionBalloons.html#Egap_Documents_RevisionBalloons_Formatting
+  commentId: F:Egap.Documents.RevisionBalloons.Formatting
+  fullName: Egap.Documents.RevisionBalloons.Formatting
+  nameWithType: RevisionBalloons.Formatting
+- uid: Egap.Documents.RevisionBalloons.Inline
+  name: Inline
+  href: api/Egap.Documents.RevisionBalloons.html#Egap_Documents_RevisionBalloons_Inline
+  commentId: F:Egap.Documents.RevisionBalloons.Inline
+  fullName: Egap.Documents.RevisionBalloons.Inline
+  nameWithType: RevisionBalloons.Inline
+- uid: Egap.Documents.RevisionBalloons.Revisions
+  name: Revisions
+  href: api/Egap.Documents.RevisionBalloons.html#Egap_Documents_RevisionBalloons_Revisions
+  commentId: F:Egap.Documents.RevisionBalloons.Revisions
+  fullName: Egap.Documents.RevisionBalloons.Revisions
+  nameWithType: RevisionBalloons.Revisions
 - uid: Egap.Documents.RevisionKind
   name: RevisionKind
   href: api/Egap.Documents.RevisionKind.html
@@ -27542,6 +27689,12 @@ references:
   commentId: F:Egap.Documents.RevisionView.Original
   fullName: Egap.Documents.RevisionView.Original
   nameWithType: RevisionView.Original
+- uid: Egap.Documents.RevisionView.Simple
+  name: Simple
+  href: api/Egap.Documents.RevisionView.html#Egap_Documents_RevisionView_Simple
+  commentId: F:Egap.Documents.RevisionView.Simple
+  fullName: Egap.Documents.RevisionView.Simple
+  nameWithType: RevisionView.Simple
 - uid: Egap.Documents.Row
   name: Row
   href: api/Egap.Documents.Row.html
