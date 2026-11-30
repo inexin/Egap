@@ -164,6 +164,12 @@ internal static class OdpSeeds
             $"draw:enhanced-path=\"M ?f0 0 L 21600 21600 N\"><draw:equation draw:name=\"f0\" draw:formula=\"{new string('-', 200_000)}1\"/></draw:enhanced-geometry>")));
         File.WriteAllBytes(Path.Combine(odp, "own-hostile-arc.odp"), Package(MediaType, CompressionLevel.NoCompression, Hostile(
             "draw:enhanced-path=\"T 0 0 10 10 1e300 0 T 0 0 10 10 1e15 0 Z N\"/>")));
+
+        // A table of one wide row over many empty ones, which pads to millions of cells.
+        File.WriteAllBytes(Path.Combine(odp, "own-hostile-table.odp"), Package(MediaType, CompressionLevel.Optimal,
+            "<draw:page draw:name=\"page1\" draw:master-page-name=\"Office\"><draw:frame svg:x=\"1in\" svg:y=\"1in\" svg:width=\"4in\" svg:height=\"1in\"><table:table><table:table-row>"
+            + string.Concat(Enumerable.Repeat("<table:table-cell/>", 2000)) + "</table:table-row>"
+            + string.Concat(Enumerable.Repeat("<table:table-row/>", 2000)) + "</table:table></draw:frame></draw:page>"));
     }
 
     private static string Flat() =>

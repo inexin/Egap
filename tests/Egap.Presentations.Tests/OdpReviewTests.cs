@@ -202,6 +202,49 @@ public sealed class OdpReviewTests
         Assert.True(text.IndexOf("First", StringComparison.Ordinal) < text.IndexOf("Second", StringComparison.Ordinal), text);
     }
 
+    [Theory]
+    [InlineData("scale(-1 1)", "", true, 0)]
+    [InlineData("scale(1 -1)", "", true, 180)]
+    [InlineData("scale(-1 -1)", "", false, 180)]
+    [InlineData("rotate(0.5235987756)", "", false, 330)]
+    [InlineData("scale(-1 1) rotate(0.5235987756)", "", true, 330)]
+    [InlineData("rotate(0.5235987756) scale(-1 1)", "", true, 30)]
+    [InlineData("scale(1 -1) rotate(1.5707963268)", "", true, 90)]
+    [InlineData("scale(-1 1)", " draw:mirror-horizontal=\"true\"", false, 0)]
+    [InlineData("scale(1 -1)", " draw:mirror-horizontal=\"true\"", false, 180)]
+    public void AMirroringTransformRotatesAfterItsFlip(string transform, string mirror, bool flipH, double rotation)
+    {
+        // DrawingML flips a shape first and then turns it, so a mirror in draw:transform is a flipH and the rest a rotation.
+        string pages = "<draw:page draw:master-page-name=\"Default\">"
+            + $"<draw:custom-shape svg:x=\"1in\" svg:y=\"1in\" svg:width=\"2in\" svg:height=\"1in\" draw:transform=\"{transform} translate(4in 3in)\">"
+            + $"<text:p>Text</text:p><draw:enhanced-geometry draw:type=\"rectangle\"{mirror}/></draw:custom-shape></draw:page>";
+        ShapeTransform shape = Load(pages).Slides[0].Shapes[0].Transform!.Value;
+        Assert.Equal(flipH, shape.FlipHorizontal);
+        Assert.False(shape.FlipVertical);
+        Assert.Equal(rotation, shape.Rotation, 3);
+    }
+
+    [Fact]
+    public void AWideRowOverManyEmptyRowsIsPastTheLimit()
+    {
+        // 2,000 cells in one row and 2,000 empty rows pad to four million cells from four thousand elements.
+        StringBuilder table = new("<draw:page draw:master-page-name=\"Default\"><draw:frame svg:x=\"1in\" svg:y=\"1in\" svg:width=\"4in\" svg:height=\"1in\"><table:table><table:table-row>");
+        table.Insert(table.Length, "<table:table-cell/>", 2000).Append("</table:table-row>").Insert(table.Length, "<table:table-row/>", 2000);
+        table.Append("</table:table></draw:frame></draw:page>");
+        Assert.Throws<DocumentLimitException>(() => Load(table.ToString()));
+    }
+
+    [Fact]
+    public void OverlappingSpansCoverEachCellOnce()
+    {
+        // Every cell of a 40 by 40 table spans to the far corner; only the first span counts, so the table loads at once.
+        string row = string.Concat(Enumerable.Repeat("<table:table-cell table:number-columns-spanned=\"40\" table:number-rows-spanned=\"40\"><text:p>x</text:p></table:table-cell>", 40));
+        string pages = "<draw:page draw:master-page-name=\"Default\"><draw:frame svg:x=\"1in\" svg:y=\"1in\" svg:width=\"4in\" svg:height=\"1in\"><table:table>"
+            + string.Concat(Enumerable.Repeat($"<table:table-row>{row}</table:table-row>", 40)) + "</table:table></draw:frame></draw:page>";
+        GraphicFrame frame = Assert.IsType<GraphicFrame>(Load(pages).Slides[0].Shapes[0]);
+        Assert.Equal(GraphicFrameKind.Table, frame.Kind);
+    }
+
     private static string ChartPage() =>
         "<draw:page draw:master-page-name=\"Default\"><draw:frame svg:x=\"1in\" svg:y=\"1in\" svg:width=\"6in\" svg:height=\"4in\"><draw:object xlink:href=\"./Object 1\"/></draw:frame></draw:page>";
 

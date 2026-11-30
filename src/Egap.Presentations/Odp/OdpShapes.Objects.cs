@@ -198,10 +198,13 @@ internal sealed partial class OdpShapes
 
         tbl.Add(tblPr, new XElement(A + "tblGrid", columns.Select(w => new XElement(A + "gridCol", new XAttribute("w", w)))));
 
+        // Every cell of the grid counts against the limit, the repeated and padded ones too: one wide row and many empty
+        // ones would otherwise make rows times columns cells from a few elements.
         long rowsHeight = 0;
         List<List<(XElement Cell, bool Covered)>> grid = [];
         foreach (XElement row in rows)
         {
+            part.Context.Count();
             List<(XElement, bool)> cells = [];
             foreach (XElement cell in row.Elements())
             {
@@ -214,12 +217,18 @@ internal sealed partial class OdpShapes
                 int repeat = Math.Clamp(int.TryParse(cell.Attr(TableNs, "number-columns-repeated"), out int r) ? r : 1, 1, 1000);
                 for (int i = 0; i < repeat && cells.Count < columnCount; i++)
                 {
+                    if (i > 0)
+                    {
+                        part.Context.Count();
+                    }
+
                     cells.Add((cell, cell.Name == TableNs + "covered-table-cell"));
                 }
             }
 
             while (cells.Count < columnCount)
             {
+                part.Context.Count();
                 cells.Add((new XElement(TableNs + "table-cell"), false));
             }
 
@@ -232,8 +241,10 @@ internal sealed partial class OdpShapes
         {
             for (int c = 0; c < columnCount; c++)
             {
+                // A cell a span already covers starts none of its own, and each cell a span covers counts against the limit,
+                // so spans that overlap cannot multiply the work.
                 (XElement cell, bool covered) = grid[r][c];
-                if (covered)
+                if (covered || horizontal[r, c] || vertical[r, c])
                 {
                     continue;
                 }
@@ -249,6 +260,7 @@ internal sealed partial class OdpShapes
                             continue;
                         }
 
+                        part.Context.Count();
                         if (y == r)
                         {
                             horizontal[y, x] = true;

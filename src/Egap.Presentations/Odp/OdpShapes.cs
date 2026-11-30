@@ -631,11 +631,10 @@ internal sealed partial class OdpShapes
             (double bx, double by) = matrix.Vector(0, 1);
             double sx = Math.Sqrt((ax * ax) + (ay * ay)), sy = Math.Sqrt((bx * bx) + (by * by));
             double determinant = (ax * by) - (ay * bx);
-            rotation = Math.Atan2(ay, ax) * 180 / Math.PI;
-            if (determinant < 0)
-            {
-                flipH = true;
-            }
+            // DrawingML mirrors before it rotates (M = R·diag(-1, 1)), so a mirroring matrix carries the x axis to
+            // -(cos θ, sin θ) and the rotation is read off the negated axis.
+            flipH = determinant < 0;
+            rotation = (flipH ? Math.Atan2(-ay, -ax) : Math.Atan2(ay, ax)) * 180 / Math.PI;
 
             width *= sx;
             height *= sy;
