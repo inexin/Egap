@@ -55,6 +55,11 @@ internal static class PageDrawing
             DrawChangeBars(page, canvas, observer);
         }
 
+        if (page.Balloons != RevisionBalloons.Inline)
+        {
+            DrawAnchorMarks(page, canvas, observer);
+        }
+
         // The note separator: a third of the body's width, as Word draws it.
         if (page.Boxes.OfType<AreaBox>().FirstOrDefault(a => a.Area == PageArea.Notes) is { } notes)
         {
@@ -65,8 +70,38 @@ internal static class PageDrawing
     }
 
     /// <summary>
+    /// A small triangle in the change's colour where each change shown in a balloon is, as Word marks them: its tip on a line
+    /// 3 points below the baseline (where the balloon's connector will run), pointing down for a deletion and a move's
+    /// destination, up for a formatting change and a move's source.
+    /// </summary>
+    private static void DrawAnchorMarks(PageLayout page, Canvas canvas, LayoutDrawObserver? observer)
+    {
+        IReadOnlyList<PageRevisionAnchor> anchors = page.RevisionAnchors;
+        if (anchors.Count == 0)
+        {
+            return;
+        }
+
+        const float Width = 2.9f;
+        const float Height = 3f;
+        const float Below = 3f;
+        observer?.BeginDecoration();
+        foreach (PageRevisionAnchor placed in anchors)
+        {
+            float x = (float)placed.X;
+            float tip = (float)placed.Baseline + Below;
+            float bottom = placed.Anchor.PointsUp ? tip + Height : tip - Height;
+            Egami.Drawing.Path triangle = Egami.Drawing.Path.Polygon([new Vector2(x, tip), new Vector2(x - (Width / 2), bottom), new Vector2(x + (Width / 2), bottom)], close: true);
+            canvas.FillPath(triangle, placed.Anchor.Color);
+        }
+
+        observer?.EndDecoration();
+    }
+
+    /// <summary>
     /// A bar in the outside margin beside each line with a tracked change, as Word marks changed lines: in the left margin,
-    /// or with mirrored margins in the right one on odd pages.
+    /// or with mirrored margins in the right one on odd pages. Word's bar is black, 0.72 points wide, 36 points out from the
+    /// text (half the margin when that is narrower).
     /// </summary>
     private static void DrawChangeBars(PageLayout page, Canvas canvas, LayoutDrawObserver? observer)
     {
@@ -76,7 +111,9 @@ internal static class PageDrawing
         }
 
         bool right = page.Section.Document.Settings.MirrorMargins && page.Index % 2 == 0;
-        float x = (float)(right ? body.Bounds.X + body.Bounds.Width + 9 : body.Bounds.X - 9);
+        const double Out = 36;
+        double rightMargin = page.Width - (body.Bounds.X + body.Bounds.Width);
+        float x = (float)(right ? body.Bounds.X + body.Bounds.Width + Math.Min(Out, rightMargin / 2) : body.Bounds.X - Math.Min(Out, body.Bounds.X / 2));
         bool begun = false;
         foreach (LineBox line in page.Boxes.SelectMany(b => b.Descendants()).OfType<LineBox>())
         {
@@ -91,7 +128,7 @@ internal static class PageDrawing
                 begun = true;
             }
 
-            canvas.DrawLine(new Vector2(x, (float)line.Bounds.Y), new Vector2(x, (float)line.Bounds.Bottom), new Stroke(1f), Black);
+            canvas.DrawLine(new Vector2(x, (float)line.Bounds.Y), new Vector2(x, (float)line.Bounds.Bottom), new Stroke(0.72f), Black);
         }
 
         if (begun)

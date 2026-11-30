@@ -150,6 +150,20 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   was read and written but not drawn, so PDF export and page rendering showed the whole image squeezed into the box. Now
   the shown part fills the box: the whole image is embedded as stored, placed larger and clipped, and a negative crop
   leaves space. Raster, SVG, EMF and WMF pictures all crop.
+- Tracked changes, as Word's PDF export with markup prints them (part 1 of balloons in the margin):
+  - `RevisionBalloons` on `LayoutOptions` and `PdfExportOptions` (the export's wins unless it is `Inline`): with
+    `Revisions`, `RevisionView.Markup` takes deleted and moved-away text out of the lines, which break as in the final
+    text, and marks where it was with a small triangle in the change's colour; with `Formatting`, formatting changes get the
+    triangle instead of their dotted underline. The balloons themselves come in the margin pane in a later change of 2.4.0.
+  - `RevisionView.Simple`: the final text with change bars (Word's Simple Markup). HTML, EPUB and Markdown write it as
+    `Final`.
+  - `DocumentSettings.MarkupVisibility` (`MarkupVisibility`), read from and written to DOCX `w:revisionView`: the markup
+    view leaves out formatting marks, or insertion and deletion marks (deleted text then leaves the page), as the document
+    asks. Change bars stay.
+  - Marks follow Word: the first two authors are Word's red (#D13438) and blue (#0078D4), in pages, PDFs and HTML (the
+    other six colours are as before); moved text is green (#2C6234) with a double underline or strike; change bars are
+    black, 0.72 points wide and 36 points out from the text (half the margin when that is narrower), where they were
+    1 point wide and 9 points out.
 - `DocumentFormatKind.Pptx`: `Document.Identify` tells a PowerPoint deck by its `ppt/` parts or its extension, and
   `Document.Load` reads one once Egap.Presentations' `PresentationDocument.Register()` has run (it says so otherwise).
 - Charts: `ChartPlot.ChangeType` changes a plot's type within its family (column, bar, line, area and radar; pie and

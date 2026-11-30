@@ -211,7 +211,7 @@ internal static class LayoutInteraction
         }
     }
 
-    private static bool IsLast(LineBox line)
+    internal static bool IsLast(LineBox line)
     {
         return line.Line.End >= line.Content.Text.Text.Length;
     }

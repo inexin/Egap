@@ -15,6 +15,7 @@ public sealed class DocumentSettings
     private int footnoteStartAt = 1;
     private int endnoteStartAt = 1;
     private bool trackRevisions;
+    private MarkupVisibility markupVisibility = MarkupVisibility.All;
     private int compatibilityMode = 15;
     private bool mirrorMargins;
     private bool gutterAtTop;
@@ -79,6 +80,16 @@ public sealed class DocumentSettings
     {
         get => trackRevisions;
         set => Set(ref trackRevisions, value);
+    }
+
+    /// <summary>
+    /// Which kinds of markup the document asks to show (Word's Show Markup choices); everything by default.
+    /// <see cref="RevisionView.Markup"/> leaves out the marks of the kinds turned off.
+    /// </summary>
+    public MarkupVisibility MarkupVisibility
+    {
+        get => markupVisibility;
+        set => Set(ref markupVisibility, value ?? throw new ArgumentNullException(nameof(value)));
     }
 
     /// <summary>Word's compatibility mode: 15 for Word 2013 and later, 14 for 2010, 12 for 2007, 11 and below for older layouts.</summary>
@@ -159,6 +170,7 @@ public sealed class DocumentSettings
         trackRevisions = source.trackRevisions;
         compatibilityMode = source.compatibilityMode;
         mirrorMargins = source.mirrorMargins;
+        markupVisibility = source.markupVisibility;
         gutterAtTop = source.gutterAtTop;
         autoHyphenation = source.autoHyphenation;
         consecutiveHyphenLimit = source.consecutiveHyphenLimit;
