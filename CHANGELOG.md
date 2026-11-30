@@ -130,6 +130,8 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Cli 2.4.0 (unreleased)
 
+- `egap stamp --tile <gap>` (and the `stamp` step): repeat the stamp in a grid over each page, such as `--tile 200` or
+  `--tile 25mm,20mm` (across, up).
 - Built on Egami.Cli.Host 1.6.0-preview.1 and Egami 1.6.0-preview.1.
 - The package carries `AGENTS.md`, a guide for AI coding assistants with the package's own names, entry points,
   samples and common mistakes. The docs site publishes the same guides under `agents/`, and `llms.txt`, a list of every
@@ -309,6 +311,9 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Pdf 2.4.0 (unreleased)
 
+- `PdfStamp.Tile`: the gaps between copies of a stamp repeated in a grid over each shown page, through the place the anchor
+  and offset give one stamp. Copies are turned about their own centres, those wholly off the page are left out, the stamp
+  is written once per page as a form XObject, and `RemoveStamps` removes the whole grid. Null keeps one stamp.
 - `PdfCanvas`: a glyph run that carries its whole paragraph's text, as a laid-out line's runs do, writes only its own part
   of it to ToUnicode and ActualText, so text extracted from the PDF no longer repeats the rest of the paragraph after each
   line.

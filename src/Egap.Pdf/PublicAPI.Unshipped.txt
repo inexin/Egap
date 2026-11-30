@@ -1,1 +1,3 @@
 #nullable enable
+Egap.Pdf.PdfStamp.Tile.get -> Egap.Pdf.PdfPoint?
+Egap.Pdf.PdfStamp.Tile.init -> void

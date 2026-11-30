@@ -232,6 +232,7 @@ internal sealed class StampEdit : Edit
     private readonly Option<double?> _rotation = new("--rotation") { Description = "Degrees, counterclockwise.", HelpName = "degrees" };
     private readonly PageOption _pages = new("The pages to stamp");
     private readonly Option<bool> _under = new("--under") { Description = "Put the stamp under the page's content instead of over it." };
+    private readonly Option<string?> _tile = new("--tile") { Description = "Repeat the stamp in a grid over each page, with these gaps between copies, such as 200 or 72pt,1in (across,up).", HelpName = "gap" };
     private readonly Option<string?> _layer = new("--layer") { Description = "Put the stamp on a layer of this name, which viewers can hide.", HelpName = "name" };
 
     /// <inheritdoc/>
@@ -246,7 +247,7 @@ internal sealed class StampEdit : Edit
     /// <inheritdoc/>
     public override void AddTo(Command command)
     {
-        foreach (Option option in (Option[])[_text, _pageNumbers, _watermark, _image, _barcode, _bates, _batesDigits, _batesStart, _remove, _anchor, _offset, _width, _height, _fontSize, _color, _opacity, _rotation, _pages.Pages, _under, _layer])
+        foreach (Option option in (Option[])[_text, _pageNumbers, _watermark, _image, _barcode, _bates, _batesDigits, _batesStart, _remove, _anchor, _offset, _width, _height, _fontSize, _color, _opacity, _rotation, _pages.Pages, _under, _tile, _layer])
         {
             command.Options.Add(option);
         }
@@ -281,6 +282,12 @@ internal sealed class StampEdit : Edit
         {
             (double x, double y) = Values.Pair(offset, "--offset");
             stamp = stamp with { Offset = new PdfPoint(x, y) };
+        }
+
+        if (result.GetValue(_tile) is { } tile)
+        {
+            (double x, double y) = tile.Contains(',', StringComparison.Ordinal) ? Values.Pair(tile, "--tile") : (Values.Points(tile, "--tile"), Values.Points(tile, "--tile"));
+            stamp = stamp with { Tile = x >= 0 && y >= 0 ? new PdfPoint(x, y) : throw new UsageException("--tile gaps must be zero or more.") };
         }
 
         stamp = stamp with
