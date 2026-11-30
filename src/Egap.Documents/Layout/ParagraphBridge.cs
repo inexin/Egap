@@ -313,12 +313,12 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
             hasRevisions = true;
 
             // A change to the mark is on the last line; Word bars a formatting change's first line.
-            if (paragraph.MarkRevision is not null)
+            if (paragraph.MarkRevision is not null && (!markup || visibility.InsertionsAndDeletions))
             {
                 changes?.Add((Math.Max(0, text.Length - 1), 1));
             }
 
-            if (paragraph.FormatRevision is not null)
+            if (paragraph.FormatRevision is not null && (!markup || visibility.Formatting))
             {
                 changes?.Add((0, 1));
             }
@@ -646,7 +646,8 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
                 return;
             }
 
-            if (changes is not null && (marking is not null || formatMarking is not null))
+            // Word bars only the kinds of change the markup shows.
+            if (changes is not null && ((marking is not null && (!markup || visibility.InsertionsAndDeletions)) || (formatMarking is not null && (!markup || visibility.Formatting))))
             {
                 changes.Add((text.Length, value.Length));
             }

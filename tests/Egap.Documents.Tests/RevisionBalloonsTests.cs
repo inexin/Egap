@@ -257,6 +257,27 @@ public class RevisionBalloonsTests
     }
 
     [Fact]
+    public void ABarCoversTheChangedParagraphsSpaceAfterAndNotHiddenChanges()
+    {
+        (Document document, Paragraph changed) = Sample();
+        changed.Format.SpaceAfter = 20;
+        Paragraph centred = document.Sections[0].Body.AddParagraph("Centred");
+        centred.Format.Alignment = ParagraphAlignment.Center;
+        centred.FormatRevision = new FormatRevision("Ann", null, new ParagraphFormat());
+
+        DocumentLayout layout = document.Layout(View(RevisionView.Markup));
+        LayoutRect line = Lines(layout, changed)[0].Bounds;
+        LayoutRect after = new(line.X, line.Bottom + 4, line.Width, 12);
+        Assert.True(RevisionViewTests.DarkAt(layout.Pages[0].Render(72), line.X - 36, after), "the bar runs on over the space after");
+        Assert.True(RevisionViewTests.DarkAt(layout.Pages[0].Render(72), line.X - 36, Lines(layout, centred)[0].Bounds), "a formatting change is barred");
+
+        // Word bars only the changes its markup shows.
+        document.Settings.MarkupVisibility = new MarkupVisibility { Formatting = false };
+        DocumentLayout hidden = document.Layout(View(RevisionView.Markup));
+        Assert.False(RevisionViewTests.DarkAt(hidden.Pages[0].Render(72), line.X - 36, Lines(hidden, centred)[0].Bounds), "a hidden formatting change is not");
+    }
+
+    [Fact]
     public void TheDocumentsRevisionViewHidesFormattingMarks()
     {
         Document document = new();

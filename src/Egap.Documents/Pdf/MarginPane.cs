@@ -146,8 +146,8 @@ internal sealed class MarginPane
             Decoration(canvas, () => Shade(canvas, thread));
         }
 
-        // Word bars the lines of commented text beside the changed ones.
-        if (page.ChangeBars)
+        // Word bars the lines of commented text beside the changed ones when changes print in balloons too.
+        if (page.ChangeBars && page.Balloons == RevisionBalloons.Revisions)
         {
             HashSet<LineBox> commented = [];
             List<LineBox> lines = [.. page.Boxes.SelectMany(b => b.Descendants()).OfType<LineBox>()];

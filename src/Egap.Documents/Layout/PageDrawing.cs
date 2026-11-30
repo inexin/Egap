@@ -124,8 +124,10 @@ internal static class PageDrawing
         List<(double Top, double Bottom)> bars = [];
         bool previousChanged = false;
         bool carried = false;
-        foreach (LineBox line in page.Boxes.SelectMany(b => b.Descendants()).OfType<LineBox>())
+        LineBox[] lines = [.. page.Boxes.SelectMany(b => b.Descendants()).OfType<LineBox>()];
+        for (int i = 0; i < lines.Length; i++)
         {
+            LineBox line = lines[i];
             bool changed = (line.Content.Changes is { Count: > 0 } changes && Touches(changes, line.Line.Start, line.Line.Length))
                 || page.CommentLines?.Contains(line) == true;
 
@@ -138,13 +140,35 @@ internal static class PageDrawing
 
             changed |= carried;
             carried = false;
-            if (changed && previousChanged && bars[^1].Bottom <= line.Bounds.Y + 0.01)
+
+            // Word's bar covers a paragraph's space before beside its first line, from where the paragraph above ends, and
+            // its space after beside its last line.
+            double top = line.Bounds.Y, bottom = line.Bounds.Bottom;
+            if (changed)
             {
-                bars[^1] = (bars[^1].Top, line.Bounds.Bottom);
+                LineBox? before = i > 0 ? lines[i - 1] : null, after = i + 1 < lines.Length ? lines[i + 1] : null;
+                if (before is not null && !ReferenceEquals(before.Node, line.Node) && before.Bounds.Bottom <= top)
+                {
+                    double above = before.Bounds.Bottom + before.Content.Format.SpaceAfter;
+                    top = Math.Min(top, Math.Max(above, top - line.Content.Format.SpaceBefore));
+                }
+
+                // A deleted mark joins the paragraph to the next one when deletions are in balloons: no space after to bar.
+                bool joined = page.Balloons == RevisionBalloons.Revisions && line.Content.Source.MarkRevision is { Kind: RevisionKind.Deletion };
+                if (!joined && (after is null || !ReferenceEquals(after.Node, line.Node)))
+                {
+                    double below = bottom + line.Content.Format.SpaceAfter;
+                    bottom = after is not null && after.Bounds.Y >= bottom ? Math.Min(below, after.Bounds.Y) : below;
+                }
+            }
+
+            if (changed && previousChanged && bars[^1].Bottom <= top + 0.01)
+            {
+                bars[^1] = (bars[^1].Top, bottom);
             }
             else if (changed)
             {
-                bars.Add((line.Bounds.Y, line.Bounds.Bottom));
+                bars.Add((top, bottom));
             }
 
             previousChanged = changed;

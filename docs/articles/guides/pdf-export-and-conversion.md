@@ -100,7 +100,7 @@ outside margin beside each changed line. Deleted paragraphs and rows keep their 
 text as if every change were accepted, with the change bars only (Word's Simple Markup). `RevisionView.Original` prints the
 document as if every change were rejected. A document's own Show Markup choices (`DocumentSettings.MarkupVisibility`, DOCX
 `w:revisionView`) are followed: with formatting hidden the formatting changes are not marked, and with insertions and
-deletions hidden inserted text is plain and deleted text is left out; change bars stay.
+deletions hidden inserted text is plain and deleted text is left out; change bars mark only the changes shown, as in Word.
 
 `RevisionBalloons` says which changes leave the text for balloons in the margin, as Word's Show Revisions in Balloons does:
 `Revisions` takes deleted and moved-away text out of the lines, so they break as in the final text, and marks where it was
