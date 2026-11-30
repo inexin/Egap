@@ -240,7 +240,8 @@ internal static class PptGeometry
             size = 2;
         }
 
-        for (int i = 0; i < count && 6 + ((i + 1) * size) <= data.Length; i++)
+        // Each entry is read as 16 bits whatever size the array gives, so 2 bytes must be left at each.
+        for (int i = 0; i < count && 6 + (i * size) + 2 <= data.Length; i++)
         {
             segments.Add(BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(6 + (i * size))));
         }

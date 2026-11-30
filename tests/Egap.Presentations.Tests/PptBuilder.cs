@@ -26,6 +26,9 @@ internal sealed class PptBuilder
     /// <summary>The rectangle's fill as a COLORREF (0x00BBGGRR).</summary>
     public uint Fill { get; set; } = 0x0000FF;
 
+    /// <summary>The rectangle's pVertices and pSegmentInfo arrays (IMsoArray, [MS-ODRAW] 2.3.6.1 and 2.3.6.2), as stored; null leaves them out.</summary>
+    public (byte[] Vertices, byte[] Segments)? Freeform { get; set; }
+
     /// <summary>Whether the Current User stream says the file is encrypted.</summary>
     public bool Encrypted { get; set; }
 
@@ -194,15 +197,26 @@ internal sealed class PptBuilder
     /// <summary>A rectangle filled with <see cref="Fill"/> (fillColor and fFilled in its FOPT, [MS-ODRAW] 2.3.7).</summary>
     private byte[] Rectangle(int spid, (int, int, int, int) box)
     {
-        byte[] options = new byte[12];
+        int count = Freeform is null ? 2 : 4;
+        byte[] options = new byte[count * 6];
         BinaryPrimitives.WriteUInt16LittleEndian(options, 0x0181);
         BinaryPrimitives.WriteUInt32LittleEndian(options.AsSpan(2), Fill);
         BinaryPrimitives.WriteUInt16LittleEndian(options.AsSpan(6), 0x01BF);
         BinaryPrimitives.WriteUInt32LittleEndian(options.AsSpan(8), 0x00100010);
+        if (Freeform is { } freeform)
+        {
+            // Complex properties: the id with fComplex, the data's length, the data after the fixed entries.
+            BinaryPrimitives.WriteUInt16LittleEndian(options.AsSpan(12), 0x8145);
+            BinaryPrimitives.WriteInt32LittleEndian(options.AsSpan(14), freeform.Vertices.Length);
+            BinaryPrimitives.WriteUInt16LittleEndian(options.AsSpan(18), 0x8146);
+            BinaryPrimitives.WriteInt32LittleEndian(options.AsSpan(20), freeform.Segments.Length);
+            options = [.. options, .. freeform.Vertices, .. freeform.Segments];
+        }
+
         return Container(
             0xF004,
             Record(0xF00A, Ints(spid, 0xA00), 1, 2),
-            Record(0xF00B, options, 2, 3),
+            Record(0xF00B, options, count, 3),
             Anchor(box));
     }
 

@@ -87,6 +87,34 @@ public sealed class PptTests
         Assert.Single(again.SlideMasters[0].Layouts);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    [InlineData(0xFFF0)]
+    public void ASegmentArrayWithAnOddElementSizeLoads(int size)
+    {
+        // Three vertices of a triangle, then segment arrays whose element size is 1, 3 or the 16-bit default: the reader
+        // reads what fits and stops at the array's end.
+        byte[] vertices = [3, 0, 3, 0, 0xF0, 0xFF, 0, 0, 0, 0, 0x60, 0x54, 0, 0, 0, 0, 0x60, 0x54];
+        byte[] segments = [5, 0, 5, 0, (byte)size, (byte)(size >> 8), 0, 0x40, 1, 0, 1, 0, 1, 0x60, 0, 0x80];
+        PptBuilder builder = TwoSlides();
+        builder.Freeform = (vertices, segments);
+        Presentation deck = Presentation.Load(new MemoryStream(builder.Build()));
+
+        Assert.Equal(3, deck.Slides[0].Shapes.Count);
+        using MemoryStream saved = new();
+        deck.Save(saved);
+        Assert.Equal(2, Presentation.Load(new MemoryStream(saved.ToArray())).Slides.Count);
+
+        // Cut short anywhere, the arrays still load or throw DocumentException.
+        for (int cut = 0; cut < segments.Length; cut++)
+        {
+            builder.Freeform = (vertices, segments[..cut]);
+            Exception? error = Record.Exception(() => Presentation.Load(new MemoryStream(builder.Build())));
+            Assert.True(error is null or DocumentException, error?.ToString());
+        }
+    }
+
     [Fact]
     public void TheNewestUserEditWins()
     {
