@@ -417,6 +417,42 @@ public class DocxWriterTests
         }
     }
 
+    [Fact]
+    public void TakingAwayTabStopsWritesNoEmptyTabsElement()
+    {
+        Document document = new();
+        var style = (ParagraphStyle)document.Styles.AddBuiltIn(BuiltInStyle.Heading1);
+        style.ParagraphFormat.TabStops = [new TabStop(72)];
+        Body body = document.AddSection().Body;
+        Paragraph removed = body.AddParagraph("Own tabs taken away.");
+        removed.Format.TabStops = [];
+        removed.FormatRevision = new FormatRevision("Ann", null, new ParagraphFormat { TabStops = [new TabStop(72), new TabStop(144, TabAlignment.Right)] });
+        Paragraph cleared = body.AddParagraph("Style tab taken away.");
+        cleared.Style = style;
+        cleared.Format.TabStops = [new TabStop(72, TabAlignment.Clear)];
+        cleared.FormatRevision = new FormatRevision("Ann", null, new ParagraphFormat());
+
+        byte[] saved = Save(document);
+        XElement[] properties = [.. Part(saved, "word/document.xml").Descendants(W + "pPr")];
+        Assert.DoesNotContain(properties.SelectMany(p => p.Elements(W + "tabs")), t => !t.HasElements);
+
+        // The paragraph's own tabs are left out; the old ones stay in the change.
+        XElement own = properties.First(p => p.Element(W + "pPrChange") is not null);
+        Assert.Null(own.Element(W + "tabs"));
+        Assert.Equal(["1440", "2880"], own.Element(W + "pPrChange")!.Descendants(W + "tab").Select(t => t.Attribute(W + "pos")!.Value));
+
+        // A style's tab is taken away by a clear entry.
+        XElement clear = Assert.Single(properties.Where(p => p.Element(W + "pStyle") is not null).Elements(W + "tabs").Elements());
+        Assert.Equal("clear", clear.Attribute(W + "val")!.Value);
+        Assert.Equal("1440", clear.Attribute(W + "pos")!.Value);
+
+        Document read = DocxFormat.Load(new MemoryStream(saved));
+        Paragraph[] paragraphs = [.. read.Sections[0].Body.Blocks.OfType<Paragraph>()];
+        Assert.Empty(paragraphs[0].GetEffectiveFormat().TabStops);
+        Assert.Equal(2, paragraphs[0].FormatRevision!.OldFormat is ParagraphFormat { TabStops: { } old } ? old.Count : 0);
+        Assert.Empty(paragraphs[1].GetEffectiveFormat().TabStops);
+    }
+
     private static Document RoundTrip(Document document)
     {
         return DocxFormat.Load(new MemoryStream(Save(document)));
