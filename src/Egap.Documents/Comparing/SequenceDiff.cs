@@ -1,3 +1,5 @@
+using System.Buffers;
+
 namespace Egap.Documents.Comparing;
 
 /// <summary>What one step of an edit script does.</summary>
@@ -36,8 +38,33 @@ internal static class SequenceDiff
     public static List<DiffStep> Diff<T>(ReadOnlySpan<T> a, ReadOnlySpan<T> b, out bool limitReached, long workLimit = DefaultWorkLimit)
         where T : IEquatable<T>
     {
-        Search<T> search = new(a.ToArray(), b.ToArray(), workLimit);
-        search.Run();
+        // The common head and tail are cut off first, so equal sequences need no search, and the search's buffers are sized
+        // for what is left.
+        int head = 0;
+        while (head < a.Length && head < b.Length && a[head].Equals(b[head]))
+        {
+            head++;
+        }
+
+        int tail = 0;
+        while (tail < a.Length - head && tail < b.Length - head && a[a.Length - tail - 1].Equals(b[b.Length - tail - 1]))
+        {
+            tail++;
+        }
+
+        Search<T> search = new(a, b, workLimit);
+        search.Add(DiffOperation.Equal, head);
+        if (head + tail == a.Length || head + tail == b.Length)
+        {
+            search.Add(DiffOperation.Delete, a.Length - head - tail);
+            search.Add(DiffOperation.Insert, b.Length - head - tail);
+        }
+        else
+        {
+            search.Run(head, a.Length - tail, head, b.Length - tail);
+        }
+
+        search.Add(DiffOperation.Equal, tail);
         limitReached = search.LimitReached;
         return search.Script;
     }
@@ -49,26 +76,39 @@ internal static class SequenceDiff
         return Diff(a, b, out _, long.MaxValue);
     }
 
-    private sealed class Search<T>(T[] a, T[] b, long workLimit)
+    // Regions still to solve, kept for the next search on this thread.
+    [ThreadStatic]
+    private static Stack<(int A0, int A1, int B0, int B1, DiffOperation Known, int Count)>? pendingCache;
+
+    private ref struct Search<T>(ReadOnlySpan<T> a, ReadOnlySpan<T> b, long workLimit)
         where T : IEquatable<T>
     {
-        private readonly int[] forward = new int[a.Length + b.Length + 5];
-        private readonly int[] backward = new int[a.Length + b.Length + 5];
+        private readonly ReadOnlySpan<T> a = a;
+        private readonly ReadOnlySpan<T> b = b;
+        private int[] forward = [];
+        private int[] backward = [];
         private long work;
 
         public List<DiffStep> Script { get; } = [];
 
         public bool LimitReached { get; private set; }
 
-        public void Run()
+        /// <summary>Solves the region a[a0..a1] against b[b0..b1], which differ at both ends, adding its steps.</summary>
+        public void Run(int a0, int a1, int b0, int b1)
         {
+            // The search's two rows of furthest points, from the shared pool: the region's length bounds every region in it.
+            int size = (a1 - a0) + (b1 - b0) + 5;
+            forward = ArrayPool<int>.Shared.Rent(size);
+            backward = ArrayPool<int>.Shared.Rent(size);
+
             // Regions still to solve, as an explicit stack so deep inputs cannot overflow the call stack. Each entry is a region
             // or a step already known; the halves of a split region are pushed in reverse so they come out in order.
-            Stack<(int A0, int A1, int B0, int B1, DiffOperation Known, int Count)> pending = [];
-            pending.Push((0, a.Length, 0, b.Length, default, -1));
+            Stack<(int A0, int A1, int B0, int B1, DiffOperation Known, int Count)> pending = pendingCache ?? [];
+            pendingCache = null;
+            pending.Push((a0, a1, b0, b1, default, -1));
             while (pending.Count > 0)
             {
-                (int a0, int a1, int b0, int b1, DiffOperation known, int count) = pending.Pop();
+                (a0, a1, b0, b1, DiffOperation known, int count) = pending.Pop();
                 if (count >= 0)
                 {
                     Add(known, count);
@@ -116,9 +156,14 @@ internal static class SequenceDiff
                 pending.Push((x, a1, y, b1, default, -1));
                 pending.Push((a0, x, b0, y, default, -1));
             }
+
+            pendingCache = pending;
+            ArrayPool<int>.Shared.Return(forward);
+            ArrayPool<int>.Shared.Return(backward);
+            forward = backward = [];
         }
 
-        private void Add(DiffOperation operation, int count)
+        public readonly void Add(DiffOperation operation, int count)
         {
             if (count == 0)
             {
