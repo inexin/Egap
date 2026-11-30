@@ -517,6 +517,51 @@ the page. Off by default.</p>
 
 
 
+  <a id="Egap_Documents_Pdf_PdfExportOptions_Optimize_" data-uid="Egap.Documents.Pdf.PdfExportOptions.Optimize*"></a>
+
+  <h3 id="Egap_Documents_Pdf_PdfExportOptions_Optimize" data-uid="Egap.Documents.Pdf.PdfExportOptions.Optimize">
+  Optimize
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfExportOptions.cs/#L157"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>How the PDF is made smaller: a preset of <a class="xref" href="Egap.Pdf.PdfOptimizeOptions.html">PdfOptimizeOptions</a> such as
+<a class="xref" href="Egap.Pdf.PdfOptimizeOptions.html#Egap_Pdf_PdfOptimizeOptions_Ebook">Ebook</a>, changeable with <code>with</code>; null (the default) writes every image as before.
+Images are written once each, after the last page is drawn, at the size their largest placement needs: downsampled
+above the threshold times the target resolution, photos as JPEG and the rest as Flate or CCITT G4 by
+<a class="xref" href="Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_Optimize_Egap_Pdf_PdfOptimizeOptions_System_Threading_CancellationToken_">Optimize(PdfOptimizeOptions?, CancellationToken)</a>'s rules, and a JPEG already at or under the target and quality goes in as stored.
+The parts of pictures a crop hides are cut out of the samples (a stored JPEG's only when
+<a class="xref" href="Egap.Pdf.PdfOptimizeOptions.html#Egap_Pdf_PdfOptimizeOptions_LossyImages">LossyImages</a>). Unlike <a class="xref" href="Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_Optimize_Egap_Pdf_PdfOptimizeOptions_System_Threading_CancellationToken_">Optimize(PdfOptimizeOptions?, CancellationToken)</a>, which keeps an image's
+stored encoding unless the new one is 5% smaller, nothing is encoded twice to compare: a photo is written as JPEG
+without checking Flate. Then duplicates are merged, fonts subset and empty content removed as the options say
+(<a class="xref" href="Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_OptimizeAsDrawn_Egap_Pdf_PdfOptimizeOptions_">OptimizeAsDrawn(PdfOptimizeOptions)</a>). <a class="xref" href="Egap.Documents.Pdf.PdfExport.html#Egap_Documents_Pdf_PdfExport_ToPdf_Egap_Documents_Document_Egap_Documents_Pdf_PdfExportOptions_">ToPdf(Document, PdfExportOptions?)</a>
+returns a document whose <a class="xref" href="Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_LastOptimizeReport">LastOptimizeReport</a> says what was done.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public PdfOptimizeOptions? Optimize { get; init; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Pdf.PdfOptimizeOptions.html">PdfOptimizeOptions</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+  <h4 class="section" id="Egap_Documents_Pdf_PdfExportOptions_Optimize_examples">Examples</h4>
+  <pre><code class="lang-csharp">word.SaveAsPdf("small.pdf", new PdfExportOptions { Optimize = PdfOptimizeOptions.Ebook with { JpegQuality = 80 } });</code></pre>
+
+
+
+
+
+
   <a id="Egap_Documents_Pdf_PdfExportOptions_Outline_" data-uid="Egap.Documents.Pdf.PdfExportOptions.Outline*"></a>
 
   <h3 id="Egap_Documents_Pdf_PdfExportOptions_Outline" data-uid="Egap.Documents.Pdf.PdfExportOptions.Outline">
@@ -661,7 +706,7 @@ choices do; none by default. A choice other than <a class="xref" href="Egap.Docu
 
   <h3 id="Egap_Documents_Pdf_PdfExportOptions_Save" data-uid="Egap.Documents.Pdf.PdfExportOptions.Save">
   Save
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfExportOptions.cs/#L140"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfExportOptions.cs/#L160"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>How the PDF is saved by <a class="xref" href="Egap.Documents.Pdf.PdfExport.html#Egap_Documents_Pdf_PdfExport_SaveAsPdf_Egap_Documents_Document_System_String_Egap_Documents_Pdf_PdfExportOptions_">SaveAsPdf(Document, string, PdfExportOptions?)</a>.</p>

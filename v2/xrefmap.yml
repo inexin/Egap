@@ -23563,6 +23563,19 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.Pdf.PdfExportOptions.NamedDestinations
   nameWithType: PdfExportOptions.NamedDestinations
+- uid: Egap.Documents.Pdf.PdfExportOptions.Optimize
+  name: Optimize
+  href: api/Egap.Documents.Pdf.PdfExportOptions.html#Egap_Documents_Pdf_PdfExportOptions_Optimize
+  commentId: P:Egap.Documents.Pdf.PdfExportOptions.Optimize
+  fullName: Egap.Documents.Pdf.PdfExportOptions.Optimize
+  nameWithType: PdfExportOptions.Optimize
+- uid: Egap.Documents.Pdf.PdfExportOptions.Optimize*
+  name: Optimize
+  href: api/Egap.Documents.Pdf.PdfExportOptions.html#Egap_Documents_Pdf_PdfExportOptions_Optimize_
+  commentId: Overload:Egap.Documents.Pdf.PdfExportOptions.Optimize
+  isSpec: "True"
+  fullName: Egap.Documents.Pdf.PdfExportOptions.Optimize
+  nameWithType: PdfExportOptions.Optimize
 - uid: Egap.Documents.Pdf.PdfExportOptions.Outline
   name: Outline
   href: api/Egap.Documents.Pdf.PdfExportOptions.html#Egap_Documents_Pdf_PdfExportOptions_Outline
@@ -36737,6 +36750,19 @@ references:
   isSpec: "True"
   fullName: Egap.Pdf.PdfCanvas.OnSetMatrix
   nameWithType: PdfCanvas.OnSetMatrix
+- uid: Egap.Pdf.PdfCanvas.OptimizingAsDrawn
+  name: OptimizingAsDrawn
+  href: api/Egap.Pdf.PdfCanvas.html#Egap_Pdf_PdfCanvas_OptimizingAsDrawn
+  commentId: P:Egap.Pdf.PdfCanvas.OptimizingAsDrawn
+  fullName: Egap.Pdf.PdfCanvas.OptimizingAsDrawn
+  nameWithType: PdfCanvas.OptimizingAsDrawn
+- uid: Egap.Pdf.PdfCanvas.OptimizingAsDrawn*
+  name: OptimizingAsDrawn
+  href: api/Egap.Pdf.PdfCanvas.html#Egap_Pdf_PdfCanvas_OptimizingAsDrawn_
+  commentId: Overload:Egap.Pdf.PdfCanvas.OptimizingAsDrawn
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfCanvas.OptimizingAsDrawn
+  nameWithType: PdfCanvas.OptimizingAsDrawn
 - uid: Egap.Pdf.PdfCanvas.Page
   name: Page
   href: api/Egap.Pdf.PdfCanvas.html#Egap_Pdf_PdfCanvas_Page
@@ -40517,6 +40543,22 @@ references:
   isSpec: "True"
   fullName: Egap.Pdf.PdfDocument.FindText
   nameWithType: PdfDocument.FindText
+- uid: Egap.Pdf.PdfDocument.FinishOptimize(System.Boolean,System.Threading.CancellationToken)
+  name: FinishOptimize(bool, CancellationToken)
+  href: api/Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_FinishOptimize_System_Boolean_System_Threading_CancellationToken_
+  commentId: M:Egap.Pdf.PdfDocument.FinishOptimize(System.Boolean,System.Threading.CancellationToken)
+  name.vb: FinishOptimize(Boolean, CancellationToken)
+  fullName: Egap.Pdf.PdfDocument.FinishOptimize(bool, System.Threading.CancellationToken)
+  fullName.vb: Egap.Pdf.PdfDocument.FinishOptimize(Boolean, System.Threading.CancellationToken)
+  nameWithType: PdfDocument.FinishOptimize(bool, CancellationToken)
+  nameWithType.vb: PdfDocument.FinishOptimize(Boolean, CancellationToken)
+- uid: Egap.Pdf.PdfDocument.FinishOptimize*
+  name: FinishOptimize
+  href: api/Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_FinishOptimize_
+  commentId: Overload:Egap.Pdf.PdfDocument.FinishOptimize
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfDocument.FinishOptimize
+  nameWithType: PdfDocument.FinishOptimize
 - uid: Egap.Pdf.PdfDocument.FlattenAnnotations(Egap.Pdf.PdfFlattenFilter,System.Boolean)
   name: FlattenAnnotations(PdfFlattenFilter, bool)
   href: api/Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_FlattenAnnotations_Egap_Pdf_PdfFlattenFilter_System_Boolean_
@@ -40636,6 +40678,19 @@ references:
   isSpec: "True"
   fullName: Egap.Pdf.PdfDocument.IsReadOnly
   nameWithType: PdfDocument.IsReadOnly
+- uid: Egap.Pdf.PdfDocument.LastOptimizeReport
+  name: LastOptimizeReport
+  href: api/Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_LastOptimizeReport
+  commentId: P:Egap.Pdf.PdfDocument.LastOptimizeReport
+  fullName: Egap.Pdf.PdfDocument.LastOptimizeReport
+  nameWithType: PdfDocument.LastOptimizeReport
+- uid: Egap.Pdf.PdfDocument.LastOptimizeReport*
+  name: LastOptimizeReport
+  href: api/Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_LastOptimizeReport_
+  commentId: Overload:Egap.Pdf.PdfDocument.LastOptimizeReport
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfDocument.LastOptimizeReport
+  nameWithType: PdfDocument.LastOptimizeReport
 - uid: Egap.Pdf.PdfDocument.Layers
   name: Layers
   href: api/Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_Layers
@@ -40795,6 +40850,32 @@ references:
   isSpec: "True"
   fullName: Egap.Pdf.PdfDocument.Optimize
   nameWithType: PdfDocument.Optimize
+- uid: Egap.Pdf.PdfDocument.OptimizeAsDrawn(Egap.Pdf.PdfOptimizeOptions)
+  name: OptimizeAsDrawn(PdfOptimizeOptions)
+  href: api/Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_OptimizeAsDrawn_Egap_Pdf_PdfOptimizeOptions_
+  commentId: M:Egap.Pdf.PdfDocument.OptimizeAsDrawn(Egap.Pdf.PdfOptimizeOptions)
+  fullName: Egap.Pdf.PdfDocument.OptimizeAsDrawn(Egap.Pdf.PdfOptimizeOptions)
+  nameWithType: PdfDocument.OptimizeAsDrawn(PdfOptimizeOptions)
+- uid: Egap.Pdf.PdfDocument.OptimizeAsDrawn*
+  name: OptimizeAsDrawn
+  href: api/Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_OptimizeAsDrawn_
+  commentId: Overload:Egap.Pdf.PdfDocument.OptimizeAsDrawn
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfDocument.OptimizeAsDrawn
+  nameWithType: PdfDocument.OptimizeAsDrawn
+- uid: Egap.Pdf.PdfDocument.OptimizingAsDrawn
+  name: OptimizingAsDrawn
+  href: api/Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_OptimizingAsDrawn
+  commentId: P:Egap.Pdf.PdfDocument.OptimizingAsDrawn
+  fullName: Egap.Pdf.PdfDocument.OptimizingAsDrawn
+  nameWithType: PdfDocument.OptimizingAsDrawn
+- uid: Egap.Pdf.PdfDocument.OptimizingAsDrawn*
+  name: OptimizingAsDrawn
+  href: api/Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_OptimizingAsDrawn_
+  commentId: Overload:Egap.Pdf.PdfDocument.OptimizingAsDrawn
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfDocument.OptimizingAsDrawn
+  nameWithType: PdfDocument.OptimizingAsDrawn
 - uid: Egap.Pdf.PdfDocument.Options
   name: Options
   href: api/Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_Options
@@ -72509,6 +72590,19 @@ references:
   isSpec: "True"
   fullName: Egap.Spreadsheets.SheetPdfOptions.OnWarning
   nameWithType: SheetPdfOptions.OnWarning
+- uid: Egap.Spreadsheets.SheetPdfOptions.Optimize
+  name: Optimize
+  href: api/Egap.Spreadsheets.SheetPdfOptions.html#Egap_Spreadsheets_SheetPdfOptions_Optimize
+  commentId: P:Egap.Spreadsheets.SheetPdfOptions.Optimize
+  fullName: Egap.Spreadsheets.SheetPdfOptions.Optimize
+  nameWithType: SheetPdfOptions.Optimize
+- uid: Egap.Spreadsheets.SheetPdfOptions.Optimize*
+  name: Optimize
+  href: api/Egap.Spreadsheets.SheetPdfOptions.html#Egap_Spreadsheets_SheetPdfOptions_Optimize_
+  commentId: Overload:Egap.Spreadsheets.SheetPdfOptions.Optimize
+  isSpec: "True"
+  fullName: Egap.Spreadsheets.SheetPdfOptions.Optimize
+  nameWithType: SheetPdfOptions.Optimize
 - uid: Egap.Spreadsheets.SheetPdfOptions.Pages
   name: Pages
   href: api/Egap.Spreadsheets.SheetPdfOptions.html#Egap_Spreadsheets_SheetPdfOptions_Pages
@@ -74721,6 +74815,22 @@ references:
   isSpec: "True"
   fullName: Egap.Spreadsheets.Workbook.ToDocument
   nameWithType: Workbook.ToDocument
+- uid: Egap.Spreadsheets.Workbook.ToPdf(Egap.Spreadsheets.SheetPdfOptions)
+  name: ToPdf(SheetPdfOptions?)
+  href: api/Egap.Spreadsheets.Workbook.html#Egap_Spreadsheets_Workbook_ToPdf_Egap_Spreadsheets_SheetPdfOptions_
+  commentId: M:Egap.Spreadsheets.Workbook.ToPdf(Egap.Spreadsheets.SheetPdfOptions)
+  name.vb: ToPdf(SheetPdfOptions)
+  fullName: Egap.Spreadsheets.Workbook.ToPdf(Egap.Spreadsheets.SheetPdfOptions?)
+  fullName.vb: Egap.Spreadsheets.Workbook.ToPdf(Egap.Spreadsheets.SheetPdfOptions)
+  nameWithType: Workbook.ToPdf(SheetPdfOptions?)
+  nameWithType.vb: Workbook.ToPdf(SheetPdfOptions)
+- uid: Egap.Spreadsheets.Workbook.ToPdf*
+  name: ToPdf
+  href: api/Egap.Spreadsheets.Workbook.html#Egap_Spreadsheets_Workbook_ToPdf_
+  commentId: Overload:Egap.Spreadsheets.Workbook.ToPdf
+  isSpec: "True"
+  fullName: Egap.Spreadsheets.Workbook.ToPdf
+  nameWithType: Workbook.ToPdf
 - uid: Egap.Spreadsheets.Workbook.Worksheets
   name: Worksheets
   href: api/Egap.Spreadsheets.Workbook.html#Egap_Spreadsheets_Workbook_Worksheets
@@ -75526,6 +75636,22 @@ references:
   isSpec: "True"
   fullName: Egap.Spreadsheets.Worksheet.Tables
   nameWithType: Worksheet.Tables
+- uid: Egap.Spreadsheets.Worksheet.ToPdf(Egap.Spreadsheets.SheetPdfOptions)
+  name: ToPdf(SheetPdfOptions?)
+  href: api/Egap.Spreadsheets.Worksheet.html#Egap_Spreadsheets_Worksheet_ToPdf_Egap_Spreadsheets_SheetPdfOptions_
+  commentId: M:Egap.Spreadsheets.Worksheet.ToPdf(Egap.Spreadsheets.SheetPdfOptions)
+  name.vb: ToPdf(SheetPdfOptions)
+  fullName: Egap.Spreadsheets.Worksheet.ToPdf(Egap.Spreadsheets.SheetPdfOptions?)
+  fullName.vb: Egap.Spreadsheets.Worksheet.ToPdf(Egap.Spreadsheets.SheetPdfOptions)
+  nameWithType: Worksheet.ToPdf(SheetPdfOptions?)
+  nameWithType.vb: Worksheet.ToPdf(SheetPdfOptions)
+- uid: Egap.Spreadsheets.Worksheet.ToPdf*
+  name: ToPdf
+  href: api/Egap.Spreadsheets.Worksheet.html#Egap_Spreadsheets_Worksheet_ToPdf_
+  commentId: Overload:Egap.Spreadsheets.Worksheet.ToPdf
+  isSpec: "True"
+  fullName: Egap.Spreadsheets.Worksheet.ToPdf
+  nameWithType: Worksheet.ToPdf
 - uid: Egap.Spreadsheets.Worksheet.ToString
   name: ToString()
   href: api/Egap.Spreadsheets.Worksheet.html#Egap_Spreadsheets_Worksheet_ToString

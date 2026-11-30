@@ -1737,7 +1737,7 @@ changed. See <a class="xref" href="Egap.Spreadsheets.CellRange.html#Egap_Spreads
 
   <h3 id="Egap_Spreadsheets_Worksheet_SaveAsPdf_System_IO_Stream_Egap_Spreadsheets_SheetPdfOptions_" data-uid="Egap.Spreadsheets.Worksheet.SaveAsPdf(System.IO.Stream,Egap.Spreadsheets.SheetPdfOptions)">
   SaveAsPdf(Stream, SheetPdfOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Worksheet.cs/#L281"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Worksheet.cs/#L287"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Writes the sheet's printed pages as a PDF to a stream, which is left open.</p>
@@ -1777,7 +1777,7 @@ changed. See <a class="xref" href="Egap.Spreadsheets.CellRange.html#Egap_Spreads
 
   <h3 id="Egap_Spreadsheets_Worksheet_SaveAsPdf_System_String_Egap_Spreadsheets_SheetPdfOptions_" data-uid="Egap.Spreadsheets.Worksheet.SaveAsPdf(System.String,Egap.Spreadsheets.SheetPdfOptions)">
   SaveAsPdf(string, SheetPdfOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Worksheet.cs/#L273"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Worksheet.cs/#L279"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Writes the sheet's printed pages to a PDF file.</p>
@@ -1810,6 +1810,44 @@ changed. See <a class="xref" href="Egap.Spreadsheets.CellRange.html#Egap_Spreads
     <dd><p>The path is null or empty.</p>
 </dd>
   </dl>
+
+
+
+  <a id="Egap_Spreadsheets_Worksheet_ToPdf_" data-uid="Egap.Spreadsheets.Worksheet.ToPdf*"></a>
+
+  <h3 id="Egap_Spreadsheets_Worksheet_ToPdf_Egap_Spreadsheets_SheetPdfOptions_" data-uid="Egap.Spreadsheets.Worksheet.ToPdf(Egap.Spreadsheets.SheetPdfOptions)">
+  ToPdf(SheetPdfOptions?)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Worksheet.cs/#L275"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Makes a new PDF of the sheet's printed pages, open for more changes before it is saved; with
+<a class="xref" href="Egap.Spreadsheets.SheetPdfOptions.html#Egap_Spreadsheets_SheetPdfOptions_Optimize">Optimize</a>, its <a class="xref" href="Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_LastOptimizeReport">LastOptimizeReport</a> says what was made smaller.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public PdfDocument ToPdf(SheetPdfOptions? options = null)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>options</code> <a class="xref" href="Egap.Spreadsheets.SheetPdfOptions.html">SheetPdfOptions</a></dt>
+    <dd></dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Pdf.PdfDocument.html">PdfDocument</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
 
 
 

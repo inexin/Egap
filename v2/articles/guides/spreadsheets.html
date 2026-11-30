@@ -515,6 +515,16 @@ sheets' pages last; the PDF's page labels then give each page its place in the w
 stamps, such as <code>PdfStamp.Watermark(&quot;DRAFT&quot;)</code>, on every page of the new PDF, as page furniture that keeps tagged and PDF/UA
 files valid. PDF/A-1 has no transparency, so a see-through stamp is drawn opaque in a lighter colour there, and
 <code>SheetPdfOptions.OnWarning</code> hears of it.</p>
+<p><code>SheetPdfOptions.Optimize</code> makes the PDF smaller with a preset of <code>PdfOptimizeOptions</code> as a document's export does (see
+<a href="pdf-export-and-conversion.html#images-and-file-size">PDF export</a>): each picture is written once, at the size its largest
+placement on the printed pages needs, a sheet fitted to a page counting at its scale. <code>Workbook.ToPdf</code> and
+<code>Worksheet.ToPdf</code> return the PDF instead of saving it, with the report in <code>LastOptimizeReport</code>.</p>
+<pre><code class="lang-csharp">using Egap.Pdf;
+using Egap.Spreadsheets;
+
+Workbook catalog = Workbook.Load(&quot;catalog.xlsx&quot;);
+catalog.SaveAsPdf(&quot;catalog.pdf&quot;, new SheetPdfOptions { Optimize = PdfOptimizeOptions.Ebook });
+</code></pre>
 <h2 id="formulas">Formulas</h2>
 <p>Formulas follow Excel's grammar: A1 references with <code>$</code> (<code>$B$4</code>, <code>A:C</code>, <code>2:5</code>), sheet, 3D and external references
 (<code>'Q 1'!A1</code>, <code>Jan:Mar!B2</code>, <code>[1]Prices!A1</code>), structured references to tables (<code>Sales[Amount]</code>, <code>Sales[[#Headers],[Region]]</code>,

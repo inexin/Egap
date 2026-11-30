@@ -283,6 +283,18 @@ share. Options every command takes: <code>--help</code>, <code>--verbose</code>,
 <td>To PDF: keep (the default) or omit the blank pages a document gets so a section starts on an odd or even page.</td>
 </tr>
 <tr>
+<td><code>--optimize &lt;preset&gt;</code></td>
+<td>To PDF: make the file smaller with an egap optimize preset, lossless, print (300 dpi), ebook (150 dpi) or screen (96 dpi); images are written once, at the size they are shown.</td>
+</tr>
+<tr>
+<td><code>--image-dpi &lt;ppi&gt;</code>, <code>--image-resolution</code></td>
+<td>Downsample images above this many pixels per inch.</td>
+</tr>
+<tr>
+<td><code>--jpeg-quality &lt;quality&gt;</code></td>
+<td>JPEG quality for recompressed images, 1 to 100.</td>
+</tr>
+<tr>
 <td><code>--text &lt;template&gt;</code></td>
 <td>Text with {page}, {total-pages}, {label}, {date}, {time}, {title} and {file}, such as &quot;Page {page} of {total-pages}&quot;.</td>
 </tr>
@@ -1274,7 +1286,7 @@ share. Options every command takes: <code>--help</code>, <code>--verbose</code>,
 <td>lossless (the default), print, ebook or screen.</td>
 </tr>
 <tr>
-<td><code>--image-resolution &lt;ppi&gt;</code></td>
+<td><code>--image-resolution &lt;ppi&gt;</code>, <code>--image-dpi</code></td>
 <td>Downsample images above this many pixels per inch.</td>
 </tr>
 <tr>
@@ -3909,7 +3921,7 @@ without the dashes.</p>
 <td>lossless (the default), print, ebook or screen.</td>
 </tr>
 <tr>
-<td><code>--image-resolution &lt;ppi&gt;</code></td>
+<td><code>--image-resolution &lt;ppi&gt;</code>, <code>--image-dpi</code></td>
 <td>Downsample images above this many pixels per inch.</td>
 </tr>
 <tr>

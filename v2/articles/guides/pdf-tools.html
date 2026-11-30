@@ -100,6 +100,10 @@ PdfOptimizeReport smaller = scan.Optimize(PdfOptimizeOptions.Ebook with { JpegQu
 Console.WriteLine($&quot;{smaller.BytesBefore} -&gt; {smaller.BytesAfter} bytes, {smaller.Images.Count} images changed&quot;);
 scan.Save(&quot;scan-small.pdf&quot;);                                      // every save after Optimize is a compact rewrite
 </code></pre>
+<p>A new document can be optimized as it is drawn instead: call <code>OptimizeAsDrawn</code> with the options before drawing pages and
+<code>FinishOptimize</code> after the last one. Each image is then encoded once, at the size its largest placement needs, rather than
+drawn whole and re-encoded. The export options <code>Optimize</code> of Egap.Documents and Egap.Spreadsheets work this way (see
+<a href="pdf-export-and-conversion.html#images-and-file-size">PDF export</a>).</p>
 <h2 id="stamps-and-imposition">Stamps and imposition</h2>
 <p>Stamps are page numbers, headers and footers, Bates numbers, watermarks, text, images or whole pages. They are written as
 pagination artifacts, so a viewer or a later pass can tell them from the content. <code>PdfImpose</code> places pages onto sheets:

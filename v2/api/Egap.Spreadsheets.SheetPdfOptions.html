@@ -285,6 +285,47 @@ PDF/A-1 (<a class="xref" href="Egap.Documents.ConversionWarningKind.html#Egap_Do
 
 
 
+  <a id="Egap_Spreadsheets_SheetPdfOptions_Optimize_" data-uid="Egap.Spreadsheets.SheetPdfOptions.Optimize*"></a>
+
+  <h3 id="Egap_Spreadsheets_SheetPdfOptions_Optimize" data-uid="Egap.Spreadsheets.SheetPdfOptions.Optimize">
+  Optimize
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/SheetPrinting.cs/#L104"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>How the PDF is made smaller: a preset of <a class="xref" href="Egap.Pdf.PdfOptimizeOptions.html">PdfOptimizeOptions</a> such as
+<a class="xref" href="Egap.Pdf.PdfOptimizeOptions.html#Egap_Pdf_PdfOptimizeOptions_Ebook">Ebook</a>, changeable with <code>with</code>; null (the default) writes every picture as before.
+Pictures are written once each, after the last page is drawn, at the size their largest placement needs (a sheet
+printed fitted to a page counts at its scale): downsampled above the threshold times the target resolution, photos as
+JPEG and the rest as Flate or CCITT G4 by <a class="xref" href="Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_Optimize_Egap_Pdf_PdfOptimizeOptions_System_Threading_CancellationToken_">Optimize(PdfOptimizeOptions?, CancellationToken)</a>'s rules, and a JPEG already at or under
+the target and quality goes in as stored. Unlike <a class="xref" href="Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_Optimize_Egap_Pdf_PdfOptimizeOptions_System_Threading_CancellationToken_">Optimize(PdfOptimizeOptions?, CancellationToken)</a>, which keeps an image's stored
+encoding unless the new one is 5% smaller, nothing is encoded twice to compare: a photo is written as JPEG without
+checking Flate. Then duplicates are merged, fonts subset and empty content removed as the options say
+(<a class="xref" href="Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_OptimizeAsDrawn_Egap_Pdf_PdfOptimizeOptions_">OptimizeAsDrawn(PdfOptimizeOptions)</a>). <a class="xref" href="Egap.Spreadsheets.Workbook.html#Egap_Spreadsheets_Workbook_ToPdf_Egap_Spreadsheets_SheetPdfOptions_">ToPdf(SheetPdfOptions?)</a> returns a document whose
+<a class="xref" href="Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_LastOptimizeReport">LastOptimizeReport</a> says what was done.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public PdfOptimizeOptions? Optimize { get; init; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Pdf.PdfOptimizeOptions.html">PdfOptimizeOptions</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
   <a id="Egap_Spreadsheets_SheetPdfOptions_Pages_" data-uid="Egap.Spreadsheets.SheetPdfOptions.Pages*"></a>
 
   <h3 id="Egap_Spreadsheets_SheetPdfOptions_Pages" data-uid="Egap.Spreadsheets.SheetPdfOptions.Pages">
@@ -359,7 +400,7 @@ and an <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argum
 
   <h3 id="Egap_Spreadsheets_SheetPdfOptions_Save" data-uid="Egap.Spreadsheets.SheetPdfOptions.Save">
   Save
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/SheetPrinting.cs/#L93"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/SheetPrinting.cs/#L107"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>How the PDF is saved: compression, encryption and the like; null for the defaults.</p>
