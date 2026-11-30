@@ -103,26 +103,65 @@ internal sealed class ParagraphTokens
     /// <summary>Cuts <paramref name="paragraph"/> into tokens.</summary>
     public static ParagraphTokens Create(Paragraph paragraph, TokenTable table)
     {
-        List<ParagraphPiece> pieces = [];
-        ListSink sink = new();
-        Walk(paragraph, table, ref sink, pieces);
-        StringBuilder text = new();
+        // The pieces and tokens go into the table's buffers, kept for the whole comparison, and are copied out once at their
+        // size.
+        TokenBuilder builder = table.Builder;
+        builder.Clear();
+        Walk(paragraph, table, ref builder.Sink, builder.Pieces);
+        string text = TextOf(builder.Pieces);
+        builder.Sink.Add(0, text.Length, false);
+        int count = builder.Sink.Count - 1;
+        int[] ids = builder.Sink.Ids.AsSpan(0, count).ToArray();
+        return new ParagraphTokens(
+            paragraph, text, [.. builder.Pieces], ids, builder.Sink.Starts.AsSpan(0, count + 1).ToArray(), builder.Sink.Words.AsSpan(0, count).ToArray(), Hash(ids));
+    }
+
+    /// <summary>The compared text of a paragraph's pieces: the run's own text when it is the only one with text.</summary>
+    private static string TextOf(List<ParagraphPiece> pieces)
+    {
+        int length = 0, texts = 0;
+        Run? only = null;
         foreach (ParagraphPiece piece in pieces)
         {
-            if (piece.Kind == PieceKind.Text)
+            if (piece.Kind == PieceKind.Marker)
             {
-                text.Append(((Run)piece.First).Text);
+                continue;
             }
-            else if (piece.Kind == PieceKind.Atom)
+
+            length += piece.Length;
+            if (piece.Kind == PieceKind.Atom)
             {
-                text.Append(AtomChar);
+                texts += 2;
+            }
+            else if (piece.Length > 0)
+            {
+                only = (Run)piece.First;
+                texts++;
             }
         }
 
-        string all = text.ToString();
-        sink.Starts.Add(all.Length);
-        int[] idArray = [.. sink.Ids];
-        return new ParagraphTokens(paragraph, all, [.. pieces], idArray, [.. sink.Starts], [.. sink.Words], Hash(idArray));
+        if (texts == 1)
+        {
+            return only!.Text;
+        }
+
+        return length == 0 ? "" : string.Create(length, pieces, static (span, pieces) =>
+        {
+            int at = 0;
+            foreach (ParagraphPiece piece in pieces)
+            {
+                if (piece.Kind == PieceKind.Text)
+                {
+                    ((Run)piece.First).Text.CopyTo(span[at..]);
+                }
+                else if (piece.Kind == PieceKind.Atom)
+                {
+                    span[at] = AtomChar;
+                }
+
+                at += piece.Length;
+            }
+        });
     }
 
     /// <summary>
@@ -143,20 +182,39 @@ internal sealed class ParagraphTokens
         void Add(int id, int start, bool word);
     }
 
-    /// <summary>Keeps the tokens in lists.</summary>
-    private readonly struct ListSink() : ITokenSink
+    /// <summary>Keeps the tokens in growing arrays, reused from one paragraph to the next.</summary>
+    internal struct ArraySink() : ITokenSink
     {
-        public List<int> Ids { get; } = [];
+        public int[] Ids { get; private set; } = new int[64];
 
-        public List<int> Starts { get; } = [];
+        public int[] Starts { get; private set; } = new int[64];
 
-        public List<bool> Words { get; } = [];
+        public bool[] Words { get; private set; } = new bool[64];
+
+        public int Count { get; private set; }
+
+        public void Clear()
+        {
+            Count = 0;
+        }
 
         public void Add(int id, int start, bool word)
         {
-            Ids.Add(id);
-            Starts.Add(start);
-            Words.Add(word);
+            if (Count == Ids.Length)
+            {
+                int size = Count * 2;
+                int[] ids = Ids, starts = Starts;
+                bool[] words = Words;
+                Array.Resize(ref ids, size);
+                Array.Resize(ref starts, size);
+                Array.Resize(ref words, size);
+                (Ids, Starts, Words) = (ids, starts, words);
+            }
+
+            Ids[Count] = id;
+            Starts[Count] = start;
+            Words[Count] = word;
+            Count++;
         }
     }
 
@@ -586,6 +644,9 @@ internal sealed class TokenTable(bool characters, bool ignoreCase, bool ignoreWh
     /// <summary>Where the tokenizer puts together the text of a stretch of several runs, kept for the whole comparison.</summary>
     public CharBuffer Buffer { get; } = new();
 
+    /// <summary>Where <see cref="ParagraphTokens.Create"/> gathers a paragraph's pieces and tokens, kept for the whole comparison.</summary>
+    public TokenBuilder Builder { get; } = new();
+
     /// <summary>Whether a field is compared by its code as well as its result.</summary>
     public bool FieldCodes => fieldCodes;
 
@@ -668,5 +729,21 @@ internal sealed class CharBuffer
 
         text.CopyTo(chars.AsSpan(length));
         length += text.Length;
+    }
+}
+
+/// <summary>A paragraph's pieces and tokens while <see cref="ParagraphTokens.Create"/> cuts it.</summary>
+internal sealed class TokenBuilder
+{
+    /// <summary>The tokens.</summary>
+    public ParagraphTokens.ArraySink Sink = new();
+
+    /// <summary>The pieces.</summary>
+    public List<ParagraphPiece> Pieces { get; } = [];
+
+    public void Clear()
+    {
+        Sink.Clear();
+        Pieces.Clear();
     }
 }
