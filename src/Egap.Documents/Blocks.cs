@@ -295,7 +295,9 @@ public sealed class Table : Block
 
     /// <summary>
     /// The widths of the table's grid columns in points (Word's tblGrid), which cells span with <see cref="CellFormat.GridSpan"/>;
-    /// null when not given, and the layout finds them from the cells.
+    /// null when not given, and the layout finds them from the cells. As in Word, an autofit table none of whose cells has a
+    /// <see cref="CellFormat.Width"/> is fitted to its content whatever the grid says; set <see cref="TableFormat.Layout"/>
+    /// to <see cref="TableLayoutKind.Fixed"/> or give the cells widths to keep the grid.
     /// </summary>
     public IReadOnlyList<double>? Grid
     {

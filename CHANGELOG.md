@@ -217,6 +217,13 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   was read and written but not drawn, so PDF export and page rendering showed the whole image squeezed into the box. Now
   the shown part fills the box: the whole image is embedded as stored, placed larger and clipped, and a negative crop
   leaves space. Raster, SVG, EMF and WMF pictures all crop.
+- Fixed: an autofit table whose cells give no width (no `w:tcW`, or `auto`) is fitted to its content, as Word does when it
+  opens the file, instead of taking the widths of its grid (`Table.Grid`), which is then only what the content measured
+  when the file was saved, or an even split a program wrote. Without a table width (`TableFormat.Width`) the table is as
+  narrow as its content allows; with one it spans that width. Egap's own DOCX files have such tables, so a long cell next
+  to a short one no longer wraps in half the width, and the table is no longer taller than in Word, moving everything
+  after it. A fixed layout, or a width on any cell, keeps the grid as before; tables without a grid still span the text
+  width.
 - PDF export: `PdfExportOptions.Pages` writes only the pages a `PdfPageRange` chooses (`"1-3,z"`), counted as laid out;
   `PdfExportOptions.BlankPages = BlankPageMode.Omit` leaves out the blank pages the layout adds so a section starts on an
   odd or even page; and `PdfExportOptions.Stamps` draws `PdfStamp`s (a watermark, page numbers, Bates numbers, images) on

@@ -658,7 +658,10 @@ internal sealed partial class Paginator
 
     /// <summary>
     /// The widths of the table's grid columns. A fixed layout or a grid the file gives is used as is, scaled to the table's
-    /// preferred width when it has one; otherwise columns are fitted to their content between its narrowest and widest.
+    /// preferred width when it has one; otherwise columns are fitted to their content between its narrowest and widest. A
+    /// grid does not hold in an autofit table none of whose cells asks for a width: Word fits that table to its content when
+    /// it opens the file, the grid being only what the content measured when the file was saved (or an even split a program
+    /// wrote), and spans its preferred width, or with none makes it as narrow as the content allows.
     /// </summary>
     private double[] GridWidths(Table table, TableFormat format, double available)
     {
@@ -671,6 +674,12 @@ internal sealed partial class Paginator
         };
         if (table.Grid is { Count: > 0 } grid && grid.Sum() > 0)
         {
+            if (format.Layout != TableLayoutKind.Fixed
+                && table.Rows.All(r => r.Cells.All(c => c.GetEffectiveFormat().Width is null or { Unit: WidthUnit.Auto })))
+            {
+                return AutoFit(table, format, columns, preferred ?? available, fill: preferred is not null);
+            }
+
             double[] widths = [.. grid];
             if (widths.Length < columns)
             {
@@ -687,17 +696,19 @@ internal sealed partial class Paginator
         }
 
         // A table without a grid spans the text width as Word's own new tables do; its columns share it by their content.
-        return AutoFit(table, columns, preferred ?? available, fill: true);
+        return AutoFit(table, format, columns, preferred ?? available, fill: true);
     }
 
     /// <summary>
     /// Column widths fitted to content, as browsers and Word's autofit do: each column between its narrowest content (the
-    /// longest word) and its widest (no wrapping), the space shared out in proportion.
+    /// longest word) and its widest (no wrapping), the space shared out in proportion. A cell spanning columns gives them
+    /// what more it needs than they have, in equal parts.
     /// </summary>
-    private double[] AutoFit(Table table, int columns, double width, bool fill)
+    private double[] AutoFit(Table table, TableFormat format, int columns, double width, bool fill)
     {
         double[] min = new double[columns];
         double[] max = new double[columns];
+        List<(int Column, int Span, double Min, double Max)> spanning = [];
         foreach (Row row in table.Rows)
         {
             int column = 0;
@@ -705,7 +716,7 @@ internal sealed partial class Paginator
             {
                 CellFormat cellFormat = cell.GetEffectiveFormat();
                 int span = Math.Max(1, cellFormat.GridSpan ?? 1);
-                double margins = (cellFormat.MarginLeft ?? 5.4) + (cellFormat.MarginRight ?? 5.4);
+                double margins = (cellFormat.MarginLeft ?? format.CellMarginLeft ?? 5.4) + (cellFormat.MarginRight ?? format.CellMarginRight ?? 5.4);
                 (double cellMin, double cellMax) = Intrinsic(cell);
                 if (cellFormat.Width is { Unit: WidthUnit.Points, Value: > 0 } given)
                 {
@@ -717,8 +728,28 @@ internal sealed partial class Paginator
                     min[column] = Math.Max(min[column], cellMin + margins);
                     max[column] = Math.Max(max[column], cellMax + margins);
                 }
+                else if (column < columns)
+                {
+                    spanning.Add((column, Math.Min(span, columns - column), cellMin + margins, cellMax + margins));
+                }
 
                 column += span;
+            }
+        }
+
+        foreach ((int column, int span, double cellMin, double cellMax) in spanning)
+        {
+            double haveMin = 0, haveMax = 0;
+            for (int i = column; i < column + span; i++)
+            {
+                haveMin += min[i];
+                haveMax += max[i];
+            }
+
+            for (int i = column; i < column + span; i++)
+            {
+                min[i] += Math.Max(0, cellMin - haveMin) / span;
+                max[i] += Math.Max(0, cellMax - haveMax) / span;
             }
         }
 
