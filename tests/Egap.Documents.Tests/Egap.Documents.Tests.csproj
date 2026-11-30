@@ -31,6 +31,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The compare benchmarks' documents, for the compare's allocation budgets. -->
+    <Compile Include="../../benchmarks/Egap.Documents.Benchmarks/CompareSamples.cs" Link="Comparing/CompareSamples.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\Egap.Documents\Egap.Documents.csproj" />
   </ItemGroup>
 
