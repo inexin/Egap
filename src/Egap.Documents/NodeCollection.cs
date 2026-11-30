@@ -97,6 +97,12 @@ public class NodeCollection<T> : IReadOnlyList<T>, INodeCollection
         return true;
     }
 
+    /// <summary>Makes room for <paramref name="count"/> nodes, so adding that many grows the collection once.</summary>
+    internal void EnsureCapacity(int count)
+    {
+        items.EnsureCapacity(count);
+    }
+
     /// <summary>Takes every node out of the collection and the tree.</summary>
     public void Clear()
     {

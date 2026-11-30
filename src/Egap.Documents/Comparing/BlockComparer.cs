@@ -25,6 +25,8 @@ internal sealed partial class BlockComparer
     private readonly string author;
     private readonly DateTimeOffset? date;
     private readonly Stack<List<(int Start, int End, Run? A, Run? B)>> sparePieces = [];
+    private readonly Stack<List<Inline>> spareInlines = [];
+    private readonly Stack<List<DiffStep>> spareScripts = [];
     private readonly Dictionary<Paragraph, ParagraphTokens> tokens = [];
     private readonly Dictionary<Node, int[]> wordSets = [];
     private readonly List<int> words = [];
@@ -234,6 +236,7 @@ internal sealed partial class BlockComparer
         }
 
         collection.Clear();
+        collection.EnsureCapacity(items.Count);
         foreach (T item in items)
         {
             collection.Add(item);
@@ -967,12 +970,15 @@ internal sealed partial class BlockComparer
     /// </summary>
     private void MergeParagraph(ParagraphTokens a, ParagraphTokens b)
     {
-        List<DiffStep> script = SequenceDiff.Diff<int>(a.Ids, b.Ids, out bool limit);
+        // The script and output lists are taken from the spares and given back at the end; comparing atoms' stories can come
+        // back here while they are in use.
+        List<DiffStep> script = spareScripts.TryPop(out List<DiffStep>? spareScript) ? spareScript : [];
+        SequenceDiff.Diff<int>(a.Ids, b.Ids, script, out bool limit);
         limitReached |= limit;
         ParagraphTokens baseTokens = baseIsRevised ? b : a;
         placed?.TryAdd(b.Paragraph, a.Paragraph);
         Emitter fromA = new(this, a, isBase: !baseIsRevised), fromB = new(this, b, isBase: baseIsRevised);
-        List<Inline> output = [];
+        List<Inline> output = spareInlines.TryPop(out List<Inline>? spareOutput) ? spareOutput : [];
         int i = 0, j = 0;
         bool touched = false;
         for (int s = 0; s < script.Count; s++)
@@ -1045,6 +1051,10 @@ internal sealed partial class BlockComparer
         Replace(baseTokens.Paragraph.Inlines, output);
         Forget(a.Paragraph);
         Forget(b.Paragraph);
+        script.Clear();
+        spareScripts.Push(script);
+        output.Clear();
+        spareInlines.Push(output);
     }
 
     /// <summary>

@@ -38,6 +38,18 @@ internal static class SequenceDiff
     public static List<DiffStep> Diff<T>(ReadOnlySpan<T> a, ReadOnlySpan<T> b, out bool limitReached, long workLimit = DefaultWorkLimit)
         where T : IEquatable<T>
     {
+        List<DiffStep> script = [];
+        Diff(a, b, script, out limitReached, workLimit);
+        return script;
+    }
+
+    /// <summary>
+    /// Adds the edit script that turns <paramref name="a"/> into <paramref name="b"/> to <paramref name="script"/>, which
+    /// should be empty, as <see cref="Diff{T}(ReadOnlySpan{T}, ReadOnlySpan{T}, out bool, long)"/> gives it.
+    /// </summary>
+    public static void Diff<T>(ReadOnlySpan<T> a, ReadOnlySpan<T> b, List<DiffStep> script, out bool limitReached, long workLimit = DefaultWorkLimit)
+        where T : IEquatable<T>
+    {
         // The common head and tail are cut off first, so equal sequences need no search, and the search's buffers are sized
         // for what is left.
         int head = 0;
@@ -52,7 +64,7 @@ internal static class SequenceDiff
             tail++;
         }
 
-        Search<T> search = new(a, b, workLimit);
+        Search<T> search = new(a, b, script, workLimit);
         search.Add(DiffOperation.Equal, head);
         if (head + tail == a.Length || head + tail == b.Length)
         {
@@ -66,7 +78,6 @@ internal static class SequenceDiff
 
         search.Add(DiffOperation.Equal, tail);
         limitReached = search.LimitReached;
-        return search.Script;
     }
 
     /// <summary>The edit script that turns <paramref name="a"/> into <paramref name="b"/>, with no work limit.</summary>
@@ -80,7 +91,7 @@ internal static class SequenceDiff
     [ThreadStatic]
     private static Stack<(int A0, int A1, int B0, int B1, DiffOperation Known, int Count)>? pendingCache;
 
-    private ref struct Search<T>(ReadOnlySpan<T> a, ReadOnlySpan<T> b, long workLimit)
+    private ref struct Search<T>(ReadOnlySpan<T> a, ReadOnlySpan<T> b, List<DiffStep> script, long workLimit)
         where T : IEquatable<T>
     {
         private readonly ReadOnlySpan<T> a = a;
@@ -89,7 +100,7 @@ internal static class SequenceDiff
         private int[] backward = [];
         private long work;
 
-        public List<DiffStep> Script { get; } = [];
+        public List<DiffStep> Script { get; } = script;
 
         public bool LimitReached { get; private set; }
 
