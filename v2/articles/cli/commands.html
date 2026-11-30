@@ -271,8 +271,12 @@ share. Options every command takes: <code>--help</code>, <code>--verbose</code>,
 <td>To PDF: the document's comments left out (none, the default), written as annotations a PDF viewer shows, or printed in a pane beside each page (margin).</td>
 </tr>
 <tr>
-<td><code>--revisions &lt;final|markup|original&gt;</code></td>
-<td>Documents with tracked changes: write them accepted (final), with the changes marked (markup) or rejected (original). PDF, HTML and Markdown show markup coloured; DOCX, RTF and ODT keep the tracked changes.</td>
+<td><code>--revisions &lt;final|markup|simple|original&gt;</code></td>
+<td>Documents with tracked changes: write them accepted (final), with the changes marked (markup), accepted with a bar beside each changed line (simple) or rejected (original). PDF, HTML and Markdown show markup coloured; DOCX, RTF and ODT keep the tracked changes.</td>
+</tr>
+<tr>
+<td><code>--balloons &lt;inline|formatting|revisions&gt;</code></td>
+<td>To PDF with --revisions markup: show every change in the text (inline, the default), formatting changes in balloons in a pane beside the page (formatting), or deletions and formatting changes in balloons (revisions), as Word prints markup.</td>
 </tr>
 <tr>
 <td><code>--pages &lt;range&gt;</code>, <code>-p</code></td>

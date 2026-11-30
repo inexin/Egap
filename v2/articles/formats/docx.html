@@ -117,6 +117,9 @@ objects. Display equations sit on lines of their own, justified as the document'
 display equation wider than its line breaks at its operators as those settings say, and a manual break (<code>m:brk</code>) starts
 a new line. An equation's <code>Island.Text</code> is its linear form (UnicodeMath, such as <code>(a+b)/2</code>), which text output and
 search use.</p>
+<p>A document's comments and tracked changes print to PDF as Word prints markup: changes marked in the text or in balloons
+beside the page, comments in the same pane or as PDF annotations. See
+<a href="../guides/pdf-export-and-conversion.html#print-markup-as-word-does">Print markup as Word does</a>.</p>
 <h2 id="passwords">Passwords</h2>
 <p>A Word file saved with a password to open it is encrypted: its package sits, encrypted, in a compound file.
 <code>Document.Identify</code> calls it <code>Docx</code> and <code>Document.IsEncrypted</code> says it is encrypted, so a program can ask for the password before it loads the file. Give the password
