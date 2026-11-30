@@ -69,8 +69,17 @@ internal sealed class ParagraphContent
     /// <summary>Whether the paragraph has tracked changes: of its inlines, their formatting, its mark or its formatting.</summary>
     public bool HasRevisions { get; init; }
 
-    /// <summary>The text ranges with tracked changes, for change bars; null unless changes are shown (<see cref="RevisionView.Markup"/>).</summary>
+    /// <summary>
+    /// The text ranges with tracked changes, for change bars (zero length where text was taken out); null unless changes are
+    /// shown (<see cref="RevisionView.Markup"/> or <see cref="RevisionView.Simple"/>).
+    /// </summary>
     public IReadOnlyList<(int Start, int Length)>? Changes { get; init; }
+
+    /// <summary>
+    /// The places of the changes that show in balloons (<see cref="LayoutOptions.RevisionBalloons"/>), in text order; null
+    /// for none.
+    /// </summary>
+    public IReadOnlyList<RevisionAnchor>? Anchors { get; init; }
 
     /// <summary>
     /// The languages of words the paragraph would hyphenate automatically that have no hyphenation dictionary, or null; for
@@ -113,15 +122,22 @@ internal sealed class ParagraphContent
 /// <param name="view">How tracked changes show.</param>
 /// <param name="dictionaries">The hyphenation dictionaries (<see cref="LayoutOptions.Hyphenation"/>), or null for none.</param>
 /// <param name="lineFill">How lines are filled (<see cref="LayoutOptions.LineFill"/>).</param>
+/// <param name="balloons">Which changes <see cref="RevisionView.Markup"/> shows in balloons (<see cref="LayoutOptions.RevisionBalloons"/>).</param>
 internal sealed class ParagraphBridge(FontProvider fonts, Document document, RevisionView view = RevisionView.Final,
-    HyphenationDictionaries? dictionaries = null, LineFill lineFill = LineFill.Greedy)
+    HyphenationDictionaries? dictionaries = null, LineFill lineFill = LineFill.Greedy, RevisionBalloons balloons = RevisionBalloons.Inline)
 {
-    /// <summary>The authors' colours in order: the first author of the document's changes gets the first.</summary>
+    /// <summary>
+    /// The authors' colours in order: the first author of the document's changes gets the first. The first two are the ones
+    /// Word's PDF export with markup uses; the rest are Egap's own.
+    /// </summary>
     internal static readonly Rgba8[] AuthorColors =
     [
-        new(192, 0, 0, 255), new(0, 70, 190, 255), new(0, 128, 0, 255), new(128, 0, 160, 255),
+        new(0xD1, 0x34, 0x38, 255), new(0x00, 0x78, 0xD4, 255), new(0, 128, 0, 255), new(128, 0, 160, 255),
         new(210, 105, 0, 255), new(0, 128, 128, 255), new(190, 0, 120, 255), new(120, 80, 30, 255),
     ];
+
+    /// <summary>The colour of moved text, whoever moved it, as Word marks moves.</summary>
+    internal static readonly Rgba8 MoveColor = new(0x2C, 0x62, 0x34, 255);
 
     private readonly Dictionary<string, IReadOnlyList<FontFamily>> families = new(StringComparer.OrdinalIgnoreCase);
     private Dictionary<string, int>? authors;
@@ -133,8 +149,11 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
     /// <summary>The same options without a hyphenation zone, for justified paragraphs whose spaces shrink, made when needed.</summary>
     private (long Version, HyphenationOptions Options)? hyphenationNoZone;
 
-    /// <summary>How tracked changes show: <see cref="RevisionView.Final"/> or <see cref="RevisionView.Markup"/>.</summary>
+    /// <summary>How tracked changes show: <see cref="RevisionView.Final"/>, <see cref="RevisionView.Simple"/> or <see cref="RevisionView.Markup"/>.</summary>
     public RevisionView View => view;
+
+    /// <summary>Which changes <see cref="RevisionView.Markup"/> shows in balloons.</summary>
+    public RevisionBalloons Balloons => balloons;
 
     /// <summary>The hyphenation dictionaries, or null for none.</summary>
     public HyphenationDictionaries? Dictionaries => dictionaries;
@@ -162,7 +181,16 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
         bool afterDisplay = false;
         bool markup = view == RevisionView.Markup;
         bool hasRevisions = false;
-        List<(int, int)>? changes = markup ? [] : null;
+        // Markup marks insertions and deletions, and formatting changes, unless the document's revision view hides them.
+        // Balloons take deleted text out of the line, and formatting changes out of the text's marks, each leaving an anchor.
+        MarkupVisibility visibility = document.Settings.MarkupVisibility;
+        bool marksInsertions = markup && visibility.InsertionsAndDeletions;
+        bool deletedInLine = marksInsertions && balloons != RevisionBalloons.Revisions;
+        bool deletionAnchors = marksInsertions && balloons == RevisionBalloons.Revisions;
+        bool marksFormatInLine = markup && visibility.Formatting && balloons == RevisionBalloons.Inline;
+        bool formatAnchors = markup && visibility.Formatting && balloons != RevisionBalloons.Inline;
+        List<(int, int)>? changes = markup || view == RevisionView.Simple ? [] : null;
+        List<RevisionAnchor>? anchors = null;
         List<Ruby>? rubies = null;
         Revision? marking = null;
         FormatRevision? formatMarking = null;
@@ -217,7 +245,13 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
             AddText(noteMark.Mark, noteMark, markStyle with { Size = markSize * 0.65f, BaselineShift = -markSize * 0.35f });
         }
 
+        if (formatAnchors && paragraph.FormatRevision is { } paragraphFormat)
+        {
+            AddAnchor(paragraph, null, paragraphFormat, "");
+        }
+
         Walk(paragraph.Inlines);
+        int inlinesEnd = text.Length;
 
         if (wordLike && endsInLineBreak)
         {
@@ -242,6 +276,11 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
         {
             hasRevisions = true;
             changes?.Add((Math.Max(0, text.Length - 1), 1));
+            if (deletionAnchors && paragraph.MarkRevision is { Removes: true } markRevision)
+            {
+                // A deleted paragraph mark shows as a pilcrow, after the paragraph's deleted text when one change took both.
+                AddAnchor(paragraph, markRevision, null, "\u00B6", inlinesEnd);
+            }
         }
 
         RichText rich = text.ToRichText();
@@ -262,6 +301,7 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
             MaxFontSize = maxSize,
             HasRevisions = hasRevisions,
             Changes = changes,
+            Anchors = anchors,
             MissingDictionaries = unhyphenated,
             Rubies = rubies,
         };
@@ -294,10 +334,23 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
                 if (revision is not null)
                 {
                     hasRevisions = true;
-                    if (revision.Removes && !markup && inline is not (FieldStart or FieldSeparator or FieldEnd))
+                    if (revision.Removes && !deletedInLine && inline is not (FieldStart or FieldSeparator or FieldEnd))
                     {
-                        // The final view shows the document with its changes accepted.
+                        // The final and simple views show the document with its changes accepted; balloons show deleted text
+                        // in the margin, so it leaves the line, which breaks as if it were not there.
+                        changes?.Add((text.Length, 0));
+                        if (deletionAnchors)
+                        {
+                            AddAnchor(inline, revision, null, inline is Run removed ? removed.Text : inline.GetText());
+                        }
+
                         continue;
+                    }
+
+                    if (deletionAnchors && revision.Kind == RevisionKind.MoveTo)
+                    {
+                        // Moved text stays in the line where it went; a balloon there says it moved.
+                        AddAnchor(inline, revision, null, "");
                     }
                 }
 
@@ -462,8 +515,21 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
                 return;
             }
 
-            formatMarking = markup ? run.FormatRevision : null;
-            AddRunText(run, runFormat);
+            formatMarking = changes is not null ? run.FormatRevision : null;
+            if (formatAnchors && run.FormatRevision is { } runFormatRevision)
+            {
+                // Runs next to each other with the same change share one anchor.
+                RevisionAnchor anchor = anchors is [.., { Format: { } previous } lastAnchor] && lastAnchor.End == text.Length && previous == runFormatRevision
+                    ? lastAnchor
+                    : AddAnchor(run, null, runFormatRevision, "");
+                AddRunText(run, runFormat);
+                anchor.End = text.Length;
+            }
+            else
+            {
+                AddRunText(run, runFormat);
+            }
+
             formatMarking = null;
         }
 
@@ -508,9 +574,11 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
                 return;
             }
 
-            if (markup && (marking is not null || formatMarking is not null))
+            Revision? insertion = marksInsertions ? marking : null;
+            FormatRevision? formatChange = marksFormatInLine ? formatMarking : null;
+            if (insertion is not null || formatChange is not null)
             {
-                style = Marked(style, marking, formatMarking);
+                style = Marked(style, insertion, formatChange);
             }
 
             BreakAfterDisplay();
@@ -530,15 +598,34 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
                 return;
             }
 
-            if (markup && (marking is not null || formatMarking is not null))
+            if (changes is not null && (marking is not null || formatMarking is not null))
             {
-                changes!.Add((text.Length, value.Length));
+                changes.Add((text.Length, value.Length));
             }
 
             spans.Add(new InlineSpan(text.Length, value.Length, node, nodeOffset));
             text.Push(style).Append(value).Pop();
             last = style;
             endsInLineBreak = endsInBreak = false;
+        }
+
+        // An anchor at the text's end for a change shown in a balloon. A deletion right after another of the same change joins
+        // it: one change over several inlines (or a paragraph's text and its mark) shows in one balloon. So does the next inline
+        // of a move's destination.
+        RevisionAnchor AddAnchor(Node node, Revision? revision, FormatRevision? formatRevision, string removed, int? at = null)
+        {
+            int index = at ?? text.Length;
+            if (revision is not null && anchors is [.., { Revision: { } previous } lastAnchor] && previous == revision
+                && (lastAnchor.Index == index || revision.Kind == RevisionKind.MoveTo))
+            {
+                lastAnchor.Text += removed;
+                return lastAnchor;
+            }
+
+            Rgba8 color = revision?.Kind is RevisionKind.MoveFrom or RevisionKind.MoveTo ? MoveColor : AuthorColor(revision?.Author ?? formatRevision!.Author);
+            RevisionAnchor anchor = new(index, node, revision, formatRevision, removed, color);
+            (anchors ??= []).Add(anchor);
+            return anchor;
         }
 
         void BreakAfterDisplay()
@@ -553,9 +640,9 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
         void AddObject(Inline node, FloatingPlacement? floating, double width, double height)
         {
             BreakAfterDisplay();
-            if (markup && marking is not null)
+            if (changes is not null && marking is not null)
             {
-                changes!.Add((text.Length, floating is null ? 1 : 0));
+                changes.Add((text.Length, floating is null ? 1 : 0));
             }
 
             if (floating is not null)
@@ -573,16 +660,22 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
 
     /// <summary>
     /// <paramref name="style"/> marked up as a tracked change shows, in its author's colour: inserted text underlined,
-    /// deleted text struck through, text whose formatting changed in its new look with a dotted underline.
+    /// deleted text struck through, text whose formatting changed in its new look with a dotted underline. Moved text is
+    /// green, whoever moved it, with a double line.
     /// </summary>
     private TextStyle Marked(TextStyle style, Revision? revision, FormatRevision? format)
     {
-        Rgba8 color = AuthorColor(revision?.Author ?? format!.Author);
+        bool moved = revision?.Kind is RevisionKind.MoveFrom or RevisionKind.MoveTo;
+        Rgba8 color = moved ? MoveColor : AuthorColor(revision?.Author ?? format!.Author);
         TextDecorationLines lines = style.Decoration?.Lines ?? TextDecorationLines.None;
         TextDecorationStyle decoration = style.Decoration?.Style ?? TextDecorationStyle.Solid;
         if (revision is not null)
         {
             lines |= revision.Removes ? TextDecorationLines.LineThrough : TextDecorationLines.Underline;
+            if (moved)
+            {
+                decoration = TextDecorationStyle.Double;
+            }
         }
         else if (!lines.HasFlag(TextDecorationLines.Underline))
         {

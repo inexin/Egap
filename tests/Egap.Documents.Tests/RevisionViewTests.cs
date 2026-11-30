@@ -93,9 +93,9 @@ public class RevisionViewTests
         TextStyle inserted = StyleOf(layout, changed, "new");
         TextStyle deleted = StyleOf(layout, changed, "old");
         TextStyle kept = StyleOf(layout, changed, "Keep");
-        Assert.Equal(new Rgba8(192, 0, 0, 255), inserted.Color);
+        Assert.Equal(new Rgba8(0xD1, 0x34, 0x38, 255), inserted.Color);
         Assert.Equal(TextDecorationLines.Underline, inserted.Decoration!.Lines);
-        Assert.Equal(new Rgba8(0, 70, 190, 255), deleted.Color);
+        Assert.Equal(new Rgba8(0x00, 0x78, 0xD4, 255), deleted.Color);
         Assert.Equal(TextDecorationLines.LineThrough, deleted.Decoration!.Lines);
         Assert.Null(kept.Decoration);
         Assert.All(layout.Pages, p => Assert.True(p.ChangeBars));
@@ -115,7 +115,7 @@ public class RevisionViewTests
         Egami.Raster<Rgba8> page = layout.Pages[0].Render(72);
 
         LayoutRect line = layout.FindBoxes(paragraph).Single(b => b.Box is LineBox).Box.Bounds;
-        Assert.True(CountPixels(page, line, p => p.R > 150 && p.G < 80 && p.B < 80) > 50, "red inserted text");
+        Assert.True(CountPixels(page, line, p => p.R > 150 && p.G < 100 && p.B < 100) > 50, "red inserted text");
         Assert.True(CountPixels(page, line, p => p.R < 80 && p.G < 80 && p.B < 80) > 50, "black plain text");
     }
 
@@ -172,8 +172,8 @@ public class RevisionViewTests
         Assert.Equal(700, style.FontStyle!.Value.Weight);
         Assert.Equal(TextDecorationStyle.Dotted, style.Decoration!.Style);
         Assert.Equal(TextDecorationLines.Underline, style.Decoration.Lines);
-        Assert.Equal(new Rgba8(192, 0, 0, 255), style.Decoration.Color);
-        Assert.NotEqual(new Rgba8(192, 0, 0, 255), style.Color);
+        Assert.Equal(new Rgba8(0xD1, 0x34, 0x38, 255), style.Decoration.Color);
+        Assert.NotEqual(new Rgba8(0xD1, 0x34, 0x38, 255), style.Color);
     }
 
     [Fact]
@@ -231,9 +231,9 @@ public class RevisionViewTests
 
         LayoutRect line = markup.FindBoxes(changed).Single(b => b.Box is LineBox).Box.Bounds;
         LayoutRect plainLine = markup.FindBoxes(plain).Single(b => b.Box is LineBox).Box.Bounds;
-        Assert.True(DarkAt(marked, line.X - 9, line), "a bar beside the changed line");
-        Assert.False(DarkAt(marked, line.X - 9, plainLine), "no bar beside the plain line");
-        Assert.False(DarkAt(final, line.X - 9, line), "no bars in the final view");
+        Assert.True(DarkAt(marked, line.X - 36, line), "a bar beside the changed line");
+        Assert.False(DarkAt(marked, line.X - 36, plainLine), "no bar beside the plain line");
+        Assert.False(DarkAt(final, line.X - 36, line), "no bars in the final view");
     }
 
     [Fact]
@@ -247,8 +247,8 @@ public class RevisionViewTests
         AreaBox body = markup.Pages[0].Boxes.OfType<AreaBox>().Single(a => a.Area == PageArea.Body);
         LayoutRect line = markup.FindBoxes(changed).Single(b => b.Box is LineBox).Box.Bounds;
 
-        Assert.True(DarkAt(page, body.Bounds.X + body.Bounds.Width + 9, line));
-        Assert.False(DarkAt(page, body.Bounds.X - 9, line));
+        Assert.True(DarkAt(page, body.Bounds.X + body.Bounds.Width + 36, line));
+        Assert.False(DarkAt(page, body.Bounds.X - 36, line));
     }
 
     [Fact]
@@ -295,12 +295,13 @@ public class RevisionViewTests
         }
     }
 
-    private static bool DarkAt(Egami.Raster<Rgba8> page, double x, LayoutRect line)
+    /// <summary>Whether the pixels at <paramref name="x"/> beside the line's middle are dark enough for a 0.72 pt bar at 72 dpi.</summary>
+    internal static bool DarkAt(Egami.Raster<Rgba8> page, double x, LayoutRect line)
     {
         int middle = (int)(line.Y + (line.Height / 2));
         for (int dx = -1; dx <= 1; dx++)
         {
-            if (page.GetPixel((int)Math.Round(x) + dx, middle).R < 128)
+            if (page.GetPixel((int)Math.Round(x) + dx, middle).R < 200)
             {
                 return true;
             }

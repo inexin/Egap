@@ -37,7 +37,8 @@ public static class PdfExport
     {
         ArgumentNullException.ThrowIfNull(document);
         LayoutOptions? layout = options?.Layout;
-        if (options is { RevisionView: not RevisionView.Final } && layout?.RevisionView != options.RevisionView)
+        if ((options is { RevisionView: not RevisionView.Final } && layout?.RevisionView != options.RevisionView)
+            || (options is { RevisionBalloons: not RevisionBalloons.Inline } && layout?.RevisionBalloons != options.RevisionBalloons))
         {
             layout ??= document.DefaultLayoutOptions;
             layout = new LayoutOptions
@@ -45,7 +46,8 @@ public static class PdfExport
                 Fonts = layout?.Fonts,
                 Strict = layout?.Strict ?? false,
                 OnWarning = layout?.OnWarning,
-                RevisionView = options.RevisionView,
+                RevisionView = options.RevisionView != RevisionView.Final ? options.RevisionView : layout?.RevisionView ?? default,
+                RevisionBalloons = options.RevisionBalloons != RevisionBalloons.Inline ? options.RevisionBalloons : layout?.RevisionBalloons ?? default,
                 Hyphenation = layout is null ? Egami.Fonts.Layout.HyphenationDictionaries.BuiltIn : layout.Hyphenation,
                 LineFill = layout?.LineFill ?? default,
             };

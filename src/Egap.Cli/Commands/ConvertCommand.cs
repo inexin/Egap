@@ -344,6 +344,7 @@ internal static class ConvertCommand
                     Fonts = layout.Fonts,
                     Strict = layout.Strict,
                     RevisionView = layout.RevisionView,
+                    RevisionBalloons = layout.RevisionBalloons,
                     Hyphenation = layout.Hyphenation,
                     LineFill = layout.LineFill,
                     OnWarning = warning => session.Warn($"{input}: {warning}"),
