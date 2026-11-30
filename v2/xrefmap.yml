@@ -9550,6 +9550,12 @@ references:
   commentId: F:Egap.Documents.DocumentFormatKind.Pdf
   fullName: Egap.Documents.DocumentFormatKind.Pdf
   nameWithType: DocumentFormatKind.Pdf
+- uid: Egap.Documents.DocumentFormatKind.Pptx
+  name: Pptx
+  href: api/Egap.Documents.DocumentFormatKind.html#Egap_Documents_DocumentFormatKind_Pptx
+  commentId: F:Egap.Documents.DocumentFormatKind.Pptx
+  fullName: Egap.Documents.DocumentFormatKind.Pptx
+  nameWithType: DocumentFormatKind.Pptx
 - uid: Egap.Documents.DocumentFormatKind.Rtf
   name: Rtf
   href: api/Egap.Documents.DocumentFormatKind.html#Egap_Documents_DocumentFormatKind_Rtf
@@ -59647,6 +59653,19 @@ references:
   isSpec: "True"
   fullName: Egap.Presentations.Presentation.DrawHandoutPage
   nameWithType: Presentation.DrawHandoutPage
+- uid: Egap.Presentations.Presentation.EmbeddedFontNames
+  name: EmbeddedFontNames
+  href: api/Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_EmbeddedFontNames
+  commentId: P:Egap.Presentations.Presentation.EmbeddedFontNames
+  fullName: Egap.Presentations.Presentation.EmbeddedFontNames
+  nameWithType: Presentation.EmbeddedFontNames
+- uid: Egap.Presentations.Presentation.EmbeddedFontNames*
+  name: EmbeddedFontNames
+  href: api/Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_EmbeddedFontNames_
+  commentId: Overload:Egap.Presentations.Presentation.EmbeddedFontNames
+  isSpec: "True"
+  fullName: Egap.Presentations.Presentation.EmbeddedFontNames
+  nameWithType: Presentation.EmbeddedFontNames
 - uid: Egap.Presentations.Presentation.Find(System.String,Egap.Documents.FindOptions)
   name: Find(string, FindOptions?)
   href: api/Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_Find_System_String_Egap_Documents_FindOptions_
@@ -59695,6 +59714,19 @@ references:
   isSpec: "True"
   fullName: Egap.Presentations.Presentation.Format
   nameWithType: Presentation.Format
+- uid: Egap.Presentations.Presentation.GetFontNames
+  name: GetFontNames()
+  href: api/Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_GetFontNames
+  commentId: M:Egap.Presentations.Presentation.GetFontNames
+  fullName: Egap.Presentations.Presentation.GetFontNames()
+  nameWithType: Presentation.GetFontNames()
+- uid: Egap.Presentations.Presentation.GetFontNames*
+  name: GetFontNames
+  href: api/Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_GetFontNames_
+  commentId: Overload:Egap.Presentations.Presentation.GetFontNames
+  isSpec: "True"
+  fullName: Egap.Presentations.Presentation.GetFontNames
+  nameWithType: Presentation.GetFontNames
 - uid: Egap.Presentations.Presentation.GetHandoutPageCount(Egap.Presentations.HandoutOptions)
   name: GetHandoutPageCount(HandoutOptions?)
   href: api/Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_GetHandoutPageCount_Egap_Presentations_HandoutOptions_
@@ -60008,6 +60040,31 @@ references:
   isSpec: "True"
   fullName: Egap.Presentations.Presentation.Slides
   nameWithType: Presentation.Slides
+- uid: Egap.Presentations.Presentation.ToDocument(Egap.Presentations.PresentationDocumentOptions)
+  name: ToDocument(PresentationDocumentOptions?)
+  href: api/Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_ToDocument_Egap_Presentations_PresentationDocumentOptions_
+  commentId: M:Egap.Presentations.Presentation.ToDocument(Egap.Presentations.PresentationDocumentOptions)
+  name.vb: ToDocument(PresentationDocumentOptions)
+  fullName: Egap.Presentations.Presentation.ToDocument(Egap.Presentations.PresentationDocumentOptions?)
+  fullName.vb: Egap.Presentations.Presentation.ToDocument(Egap.Presentations.PresentationDocumentOptions)
+  nameWithType: Presentation.ToDocument(PresentationDocumentOptions?)
+  nameWithType.vb: Presentation.ToDocument(PresentationDocumentOptions)
+- uid: Egap.Presentations.Presentation.ToDocument(System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Presentations.PresentationDocumentOptions)
+  name: ToDocument(out IReadOnlyList<ConversionWarning>, PresentationDocumentOptions?)
+  href: api/Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_ToDocument_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Presentations_PresentationDocumentOptions_
+  commentId: M:Egap.Presentations.Presentation.ToDocument(System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Presentations.PresentationDocumentOptions)
+  name.vb: ToDocument(IReadOnlyList(Of ConversionWarning), PresentationDocumentOptions)
+  fullName: Egap.Presentations.Presentation.ToDocument(out System.Collections.Generic.IReadOnlyList<Egap.Documents.ConversionWarning>, Egap.Presentations.PresentationDocumentOptions?)
+  fullName.vb: Egap.Presentations.Presentation.ToDocument(System.Collections.Generic.IReadOnlyList(Of Egap.Documents.ConversionWarning), Egap.Presentations.PresentationDocumentOptions)
+  nameWithType: Presentation.ToDocument(out IReadOnlyList<ConversionWarning>, PresentationDocumentOptions?)
+  nameWithType.vb: Presentation.ToDocument(IReadOnlyList(Of ConversionWarning), PresentationDocumentOptions)
+- uid: Egap.Presentations.Presentation.ToDocument*
+  name: ToDocument
+  href: api/Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_ToDocument_
+  commentId: Overload:Egap.Presentations.Presentation.ToDocument
+  isSpec: "True"
+  fullName: Egap.Presentations.Presentation.ToDocument
+  nameWithType: Presentation.ToDocument
 - uid: Egap.Presentations.Presentation.VerifyModifyPassword(System.String)
   name: VerifyModifyPassword(string?)
   href: api/Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_VerifyModifyPassword_System_String_
@@ -60024,6 +60081,70 @@ references:
   isSpec: "True"
   fullName: Egap.Presentations.Presentation.VerifyModifyPassword
   nameWithType: Presentation.VerifyModifyPassword
+- uid: Egap.Presentations.PresentationDocument
+  name: PresentationDocument
+  href: api/Egap.Presentations.PresentationDocument.html
+  commentId: T:Egap.Presentations.PresentationDocument
+  fullName: Egap.Presentations.PresentationDocument
+  nameWithType: PresentationDocument
+- uid: Egap.Presentations.PresentationDocument.Register
+  name: Register()
+  href: api/Egap.Presentations.PresentationDocument.html#Egap_Presentations_PresentationDocument_Register
+  commentId: M:Egap.Presentations.PresentationDocument.Register
+  fullName: Egap.Presentations.PresentationDocument.Register()
+  nameWithType: PresentationDocument.Register()
+- uid: Egap.Presentations.PresentationDocument.Register*
+  name: Register
+  href: api/Egap.Presentations.PresentationDocument.html#Egap_Presentations_PresentationDocument_Register_
+  commentId: Overload:Egap.Presentations.PresentationDocument.Register
+  isSpec: "True"
+  fullName: Egap.Presentations.PresentationDocument.Register
+  nameWithType: PresentationDocument.Register
+- uid: Egap.Presentations.PresentationDocumentOptions
+  name: PresentationDocumentOptions
+  href: api/Egap.Presentations.PresentationDocumentOptions.html
+  commentId: T:Egap.Presentations.PresentationDocumentOptions
+  fullName: Egap.Presentations.PresentationDocumentOptions
+  nameWithType: PresentationDocumentOptions
+- uid: Egap.Presentations.PresentationDocumentOptions.Default
+  name: Default
+  href: api/Egap.Presentations.PresentationDocumentOptions.html#Egap_Presentations_PresentationDocumentOptions_Default
+  commentId: P:Egap.Presentations.PresentationDocumentOptions.Default
+  fullName: Egap.Presentations.PresentationDocumentOptions.Default
+  nameWithType: PresentationDocumentOptions.Default
+- uid: Egap.Presentations.PresentationDocumentOptions.Default*
+  name: Default
+  href: api/Egap.Presentations.PresentationDocumentOptions.html#Egap_Presentations_PresentationDocumentOptions_Default_
+  commentId: Overload:Egap.Presentations.PresentationDocumentOptions.Default
+  isSpec: "True"
+  fullName: Egap.Presentations.PresentationDocumentOptions.Default
+  nameWithType: PresentationDocumentOptions.Default
+- uid: Egap.Presentations.PresentationDocumentOptions.IncludeHiddenSlides
+  name: IncludeHiddenSlides
+  href: api/Egap.Presentations.PresentationDocumentOptions.html#Egap_Presentations_PresentationDocumentOptions_IncludeHiddenSlides
+  commentId: P:Egap.Presentations.PresentationDocumentOptions.IncludeHiddenSlides
+  fullName: Egap.Presentations.PresentationDocumentOptions.IncludeHiddenSlides
+  nameWithType: PresentationDocumentOptions.IncludeHiddenSlides
+- uid: Egap.Presentations.PresentationDocumentOptions.IncludeHiddenSlides*
+  name: IncludeHiddenSlides
+  href: api/Egap.Presentations.PresentationDocumentOptions.html#Egap_Presentations_PresentationDocumentOptions_IncludeHiddenSlides_
+  commentId: Overload:Egap.Presentations.PresentationDocumentOptions.IncludeHiddenSlides
+  isSpec: "True"
+  fullName: Egap.Presentations.PresentationDocumentOptions.IncludeHiddenSlides
+  nameWithType: PresentationDocumentOptions.IncludeHiddenSlides
+- uid: Egap.Presentations.PresentationDocumentOptions.IncludeNotes
+  name: IncludeNotes
+  href: api/Egap.Presentations.PresentationDocumentOptions.html#Egap_Presentations_PresentationDocumentOptions_IncludeNotes
+  commentId: P:Egap.Presentations.PresentationDocumentOptions.IncludeNotes
+  fullName: Egap.Presentations.PresentationDocumentOptions.IncludeNotes
+  nameWithType: PresentationDocumentOptions.IncludeNotes
+- uid: Egap.Presentations.PresentationDocumentOptions.IncludeNotes*
+  name: IncludeNotes
+  href: api/Egap.Presentations.PresentationDocumentOptions.html#Egap_Presentations_PresentationDocumentOptions_IncludeNotes_
+  commentId: Overload:Egap.Presentations.PresentationDocumentOptions.IncludeNotes
+  isSpec: "True"
+  fullName: Egap.Presentations.PresentationDocumentOptions.IncludeNotes
+  nameWithType: PresentationDocumentOptions.IncludeNotes
 - uid: Egap.Presentations.PresentationFormat
   name: PresentationFormat
   href: api/Egap.Presentations.PresentationFormat.html

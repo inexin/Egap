@@ -9109,6 +9109,34 @@
     },
     {
       "type": "ManagedReference",
+      "source_relative_path": "api/Egap.Presentations.PresentationDocument.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Egap.Presentations.PresentationDocument.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "Egap.Presentations.PresentationDocument",
+      "Summary": "<p sourcefile=\"api/Egap.Presentations.PresentationDocument.yml\" sourcestartlinenumber=\"1\">Connects decks to <xref href=\"Egap.Documents.Document.Load(System.String)\" data-throw-if-not-resolved=\"false\"></xref>: after <xref href=\"Egap.Presentations.PresentationDocument.Register\" data-throw-if-not-resolved=\"false\"></xref>, PPTX, PPTM, PPSX, PPSM, POTX and\nPOTM files load as documents, a section per slide with its title as a heading, its text in reading order, its tables,\npictures, chart data, SmartArt text and notes, so that DOCX, Markdown, HTML, text, document compare and RAG chunks work\non them. <xref href=\"Egap.Presentations.Presentation.ToDocument(Egap.Presentations.PresentationDocumentOptions)\" data-throw-if-not-resolved=\"false\"></xref> does the same for a deck already in hand.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/Egap.Presentations.PresentationDocumentOptions.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Egap.Presentations.PresentationDocumentOptions.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "Egap.Presentations.PresentationDocumentOptions",
+      "Summary": "<p sourcefile=\"api/Egap.Presentations.PresentationDocumentOptions.yml\" sourcestartlinenumber=\"1\">What <xref href=\"Egap.Presentations.Presentation.ToDocument(Egap.Presentations.PresentationDocumentOptions)\" data-throw-if-not-resolved=\"false\"></xref> puts in the document.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
       "source_relative_path": "api/Egap.Presentations.PresentationFormat.yml",
       "output": {
         ".html": {

@@ -182,6 +182,38 @@ Class Presentation  <a class="header-action link-secondary" title="View source" 
 
 
 
+  <a id="Egap_Presentations_Presentation_EmbeddedFontNames_" data-uid="Egap.Presentations.Presentation.EmbeddedFontNames*"></a>
+
+  <h3 id="Egap_Presentations_Presentation_EmbeddedFontNames" data-uid="Egap.Presentations.Presentation.EmbeddedFontNames">
+  EmbeddedFontNames
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Fonts.cs/#L77"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>The typefaces the file embeds (PowerPoint's Embed fonts), in the order its font list gives them.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public IReadOnlyList&lt;string&gt; EmbeddedFontNames { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a>&gt;</dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
   <a id="Egap_Presentations_Presentation_Format_" data-uid="Egap.Presentations.Presentation.Format*"></a>
 
   <h3 id="Egap_Presentations_Presentation_Format" data-uid="Egap.Presentations.Presentation.Format">
@@ -774,6 +806,40 @@ and the slides in a grid, each numbered under it.</p>
   </div>
 
 
+
+
+
+
+
+
+
+
+
+
+
+  <a id="Egap_Presentations_Presentation_GetFontNames_" data-uid="Egap.Presentations.Presentation.GetFontNames*"></a>
+
+  <h3 id="Egap_Presentations_Presentation_GetFontNames" data-uid="Egap.Presentations.Presentation.GetFontNames">
+  GetFontNames()
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Fonts.cs/#L16"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>The typefaces the slides, their layouts and masters and the notes name for their text, the theme fonts they refer to
+(<code>+mj-lt</code> and the like) named as the master's theme gives them, and the theme's heading and body fonts; sorted,
+each once. Whether a font is installed does not matter here; <a class="xref" href="Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_EmbeddedFontNames">EmbeddedFontNames</a> lists those the file carries.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public IReadOnlyList&lt;string&gt; GetFontNames()</code></pre>
+  </div>
+
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a>&gt;</dt>
+    <dd></dd>
+  </dl>
 
 
 
@@ -1389,6 +1455,90 @@ spacing, and table rows and columns. Shapes inside groups follow their group.</p
     <dd><p>A side is shorter than 1 inch or longer than 56 inches, or <code class="paramref">scaling</code> is not a value of the enum.</p>
 </dd>
   </dl>
+
+
+
+  <a id="Egap_Presentations_Presentation_ToDocument_" data-uid="Egap.Presentations.Presentation.ToDocument*"></a>
+
+  <h3 id="Egap_Presentations_Presentation_ToDocument_Egap_Presentations_PresentationDocumentOptions_" data-uid="Egap.Presentations.Presentation.ToDocument(Egap.Presentations.PresentationDocumentOptions)">
+  ToDocument(PresentationDocumentOptions?)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Bridge/Presentation.Bridge.cs/#L17"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>The deck as a document: a section per slide (hidden ones left out unless asked for), with the slide's title as a
+heading (Heading 1, or &quot;Slide n&quot; when it has none) and its content in reading order: the placeholders by type (title,
+subtitle, then the rest by index), then the other shapes top to bottom and left to right, groups taken apart. Text keeps
+its paragraphs, bullets and numbering as lists at their levels, bold, italic and web links; tables keep their merged cells
+and header row; pictures keep their alternative text; a chart becomes its title and a table of its data; SmartArt its
+text as a list by the diagram's levels; and notes follow, marked as notes. Dates, footers and slide numbers are left out.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public Document ToDocument(PresentationDocumentOptions? options = null)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>options</code> <a class="xref" href="Egap.Presentations.PresentationDocumentOptions.html">PresentationDocumentOptions</a></dt>
+    <dd><p>Notes and hidden slides; null for notes in and hidden slides out.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Documents.Document.html">Document</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="Egap_Presentations_Presentation_ToDocument_" data-uid="Egap.Presentations.Presentation.ToDocument*"></a>
+
+  <h3 id="Egap_Presentations_Presentation_ToDocument_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Presentations_PresentationDocumentOptions_" data-uid="Egap.Presentations.Presentation.ToDocument(System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Presentations.PresentationDocumentOptions)">
+  ToDocument(out IReadOnlyList&lt;ConversionWarning&gt;, PresentationDocumentOptions?)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Bridge/Presentation.Bridge.cs/#L22"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>The deck as a document, reporting what it could not hold. See <a class="xref" href="Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_ToDocument_Egap_Presentations_PresentationDocumentOptions_">ToDocument(PresentationDocumentOptions?)</a>.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public Document ToDocument(out IReadOnlyList&lt;ConversionWarning&gt; warnings, PresentationDocumentOptions? options = null)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>warnings</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="Egap.Documents.ConversionWarning.html">ConversionWarning</a>&gt;</dt>
+    <dd><p>What was left out: OLE objects, media and pictures in formats a document cannot hold.</p>
+</dd>
+    <dt><code>options</code> <a class="xref" href="Egap.Presentations.PresentationDocumentOptions.html">PresentationDocumentOptions</a></dt>
+    <dd><p>Notes and hidden slides; null for notes in and hidden slides out.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Documents.Document.html">Document</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
 
 
 

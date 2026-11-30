@@ -569,6 +569,62 @@ for (int page = 0; page &lt; deck.GetHandoutPageCount(handout); page++)
 // A thumbnail of the first slide for file browsers, written into the file.
 deck.Save(&quot;quarterly.pptx&quot;, new PresentationSaveOptions { Thumbnail = true });
 </code></pre>
+<h2 id="decks-as-documents">Decks as documents</h2>
+<p><code>presentation.ToDocument()</code> makes an Egap.Documents <code>Document</code> of a deck, so a deck can be written as DOCX, HTML, Markdown
+or text, compared with <code>DocumentComparer</code> and cut into chunks for search and RAG like any other document. Each slide is a
+section: its title as a Heading 1 (or &quot;Slide n&quot; when it has none), then its content in reading order, the placeholders by
+type (title, subtitle, then the rest by index) and the other shapes top to bottom and left to right, groups taken apart.</p>
+<ul>
+<li>Text keeps its paragraphs, and its bullets and numbering as lists at their levels, with bold, italic, underline, line
+breaks and web links; an equation becomes its text in a line.</li>
+<li>Tables keep their merged cells and their header row.</li>
+<li>Pictures keep their alternative text; a picture in a format a document cannot hold leaves its alternative text as a
+caption, with a warning.</li>
+<li>A chart becomes its title, as a caption, and a table of its data: a row per category, a column per series.</li>
+<li>SmartArt becomes its text, as a bulleted list by the diagram's levels.</li>
+<li>The notes follow each slide under a Notes heading (Heading 2), in the <code>Slide Notes</code> paragraph style.</li>
+</ul>
+<p>Dates, footers and slide numbers are left out, and so are the master's and layout's own shapes; hidden slides are left out
+unless <code>IncludeHiddenSlides</code> is set. Embedded objects (OLE) and media are reported as warnings.</p>
+<pre><code class="lang-csharp">using Egap.Documents;
+using Egap.Presentations;
+
+Presentation deck = Presentation.Load(&quot;quarterly.pptx&quot;);
+Document document = deck.ToDocument(out IReadOnlyList&lt;ConversionWarning&gt; warnings, new PresentationDocumentOptions
+{
+    IncludeNotes = false,
+    IncludeHiddenSlides = true,
+});
+document.SaveAsDocx(&quot;quarterly.docx&quot;);
+foreach (ConversionWarning warning in warnings)
+{
+    Console.WriteLine(warning.Message);
+}
+</code></pre>
+<p><code>PresentationDocument.Register()</code> lets <code>Document.Load</code> read decks (PPTX, PPTM, PPSX, PPSM, POTX and POTM, encrypted ones
+with <code>DocumentLoadOptions.Password</code>), as <code>ToDocument</code> writes them with its default options. Call it once at startup;
+<code>Document.Identify</code> tells a deck by its <code>ppt/</code> parts as <code>DocumentFormatKind.Pptx</code>.</p>
+<pre><code class="lang-csharp">using Egap.Documents;
+using Egap.Presentations;
+
+PresentationDocument.Register();
+Document talk = Document.Load(&quot;talk.pptx&quot;);
+talk.Save(&quot;talk.md&quot;);     // with Egap.Documents.Markdown registered
+</code></pre>
+<h2 id="the-egap-command">The egap command</h2>
+<p>The <code>egap</code> command line tool reads decks too. <code>convert</code> writes a deck as PDF (<code>--print notes</code> or <code>--print handouts</code> with
+<code>--handout-slides</code> for notes pages and handouts), as a picture or SVG file per slide, and as DOCX, HTML, Markdown, text and
+the other document formats through <code>ToDocument</code> (<code>--no-notes</code> leaves the notes out). <code>--slides</code> picks slides by number in
+the range syntax egap uses everywhere, and <code>--hidden</code> takes hidden slides too. <code>render</code> writes slides as pictures, <code>info</code>
+lists the slides, size, masters and layouts, hidden slides and fonts, and <code>text</code> writes each slide's text, a form feed
+between slides, with <code>--notes</code> for the notes.</p>
+<pre><code class="lang-powershell">egap info quarterly.pptx
+egap convert quarterly.pptx -o quarterly.pdf --print handouts --handout-slides 3
+egap convert quarterly.pptx -o quarterly.docx --no-notes
+egap convert quarterly.pptx -o slides/ --to svg --slides 2-4
+egap render quarterly.pptx -o pictures/{name}-{page}.png --dpi 150 --hidden
+egap text quarterly.pptx --notes --pages 1-3
+</code></pre>
 <h2 id="recipes">Recipes</h2>
 <p>Short answers to common tasks in this area. Each one is complete: open, change, save.</p>
 <h3 id="strip-the-animations-and-macros-from-a-deck">Strip the animations and macros from a deck</h3>
@@ -626,6 +682,8 @@ out, only the position (<code>EffectiveTransform</code>).</li>
 <li>Importing a slide leaves out the fonts embedded in its deck and its custom shows; a slide from a deck of another size
 keeps its positions (use <code>SetSlideSize</code> first to match).</li>
 <li>PowerPoint 97-2003 files (PPT) and files protected with rights management (IRM) are not read.</li>
+<li>A deck as a document leaves out what is drawn but not text: shapes' fills and outlines, and chart axes and legends.
+An equation becomes its text in a line, without its layout.</li>
 <li>Drawing slides leaves out embedded objects (OLE); text is drawn with the stored autofit scale (refit it with <code>FitText</code>)
 and is not hyphenated.</li>
 <li>Vertical and warped text is not fitted, and a shape that resizes to its text can come out a point or two shorter than
