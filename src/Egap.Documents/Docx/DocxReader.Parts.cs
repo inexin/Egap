@@ -351,6 +351,7 @@ internal sealed partial class DocxReader
         settings.EvenAndOddHeaders = root.Element(Ns.W + "evenAndOddHeaders") is { } evenOdd && DocxUnits.OnOff(evenOdd);
         settings.TrackRevisions = root.Element(Ns.W + "trackRevisions") is { } track && DocxUnits.OnOff(track);
         settings.MirrorMargins = root.Element(Ns.W + "mirrorMargins") is { } mirror && DocxUnits.OnOff(mirror);
+        settings.MarkupVisibility = DocxRevisionView.Read(root);
         settings.GutterAtTop = root.Element(Ns.W + "gutterAtTop") is { } gutterAtTop && DocxUnits.OnOff(gutterAtTop);
         DocxHyphenation.Read(root, settings);
         if (root.Element(Ns.W + "footnotePr") is { } footnotePr)

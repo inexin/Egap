@@ -34,6 +34,13 @@ public sealed record PdfExportOptions
     public RevisionView RevisionView { get; init; }
 
     /// <summary>
+    /// Which tracked changes <see cref="RevisionView.Markup"/> shows in balloons instead of in the text, as Word's Balloons
+    /// choices do; none by default. A choice other than <see cref="RevisionBalloons.Inline"/> here wins over the one in
+    /// <see cref="Layout"/>.
+    /// </summary>
+    public RevisionBalloons RevisionBalloons { get; init; }
+
+    /// <summary>
     /// Whether the PDF is tagged: a structure tree from the model (headings, paragraphs, lists, tables, figures with their
     /// alternative text, notes, links), with headers, footers and borders as artifacts. Always on for PDF/A level a and for
     /// <see cref="UniversalAccessibility"/>.
