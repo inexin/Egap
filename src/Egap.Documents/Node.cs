@@ -404,19 +404,27 @@ public abstract class Node : IFormatOwner
             return;
         }
 
-        Stack<Node> pending = new();
-        pending.Push(this);
-        while (pending.Count > 0)
+        // Only children with children of their own wait on the stack, so a paragraph of runs needs none.
+        Stack<Node>? pending = null;
+        Node node = this;
+        while (true)
         {
-            Node node = pending.Pop();
             for (int i = 0; i < node.ChildCount; i++)
             {
                 Node child = node.GetChild(i);
                 if (child is not Story)
                 {
                     child.OwnerStory = story;
-                    pending.Push(child);
+                    if (child.ChildCount > 0)
+                    {
+                        (pending ??= new()).Push(child);
+                    }
                 }
+            }
+
+            if (pending is null || !pending.TryPop(out node!))
+            {
+                return;
             }
         }
     }
