@@ -523,6 +523,11 @@ as artifacts. `Conformance` makes a PDF/A file (the a levels are tagged) and `Un
 Egap.Documents' font chain; `SheetPrintOptions.Fonts` chooses it, and `layout.FontSubstitutions` lists the fonts used in
 place of ones a sheet asks for, such as Carlito for Calibri.
 
+`SheetPdfOptions.Pages` writes only some printed pages (`PdfPageRange.Parse("2-z")`), counted in print order with the chart
+sheets' pages last; the PDF's page labels then give each page its place in the whole print. `SheetPdfOptions.Stamps` draws
+stamps, such as `PdfStamp.Watermark("DRAFT")`, on every page of the new PDF, as page furniture that keeps tagged and PDF/UA
+files valid.
+
 ## Formulas
 
 Formulas follow Excel's grammar: A1 references with `$` (`$B$4`, `A:C`, `2:5`), sheet, 3D and external references

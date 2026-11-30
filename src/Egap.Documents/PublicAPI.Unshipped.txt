@@ -9,8 +9,10 @@ Egap.Documents.BuiltInStyle.Index7 = 48 -> Egap.Documents.BuiltInStyle
 Egap.Documents.BuiltInStyle.Index8 = 49 -> Egap.Documents.BuiltInStyle
 Egap.Documents.BuiltInStyle.Index9 = 50 -> Egap.Documents.BuiltInStyle
 Egap.Documents.BuiltInStyle.IndexHeading = 51 -> Egap.Documents.BuiltInStyle
+Egap.Documents.Charts.ChartPlot.ChangeType(Egap.Documents.Charts.ChartType type) -> Egap.Documents.Charts.ChartPlot!
 Egap.Documents.Document.UpdateFields(Egap.Documents.FieldUpdateOptions! options) -> int
 Egap.Documents.Document.Variables.get -> Egap.Documents.DocumentVariableCollection!
+Egap.Documents.DocumentFormatKind.Pptx = 15 -> Egap.Documents.DocumentFormatKind
 Egap.Documents.DocumentGridType
 Egap.Documents.DocumentGridType.Lines = 1 -> Egap.Documents.DocumentGridType
 Egap.Documents.DocumentGridType.LinesAndCharacters = 2 -> Egap.Documents.DocumentGridType
@@ -63,12 +65,23 @@ Egap.Documents.FieldUpdateOptions.IncludeResolver.init -> void
 Egap.Documents.FieldUpdateOptions.Now.get -> System.DateTimeOffset?
 Egap.Documents.FieldUpdateOptions.Now.init -> void
 Egap.Documents.Layout.LayoutWarningKind.PictureNotDrawn = 4 -> Egap.Documents.Layout.LayoutWarningKind
+Egap.Documents.Layout.LayoutWarningKind.StampDrawnOpaque = 5 -> Egap.Documents.Layout.LayoutWarningKind
+Egap.Documents.Layout.PageLayout.IsInserted.get -> bool
 Egap.Documents.PageSetup.DocumentGrid.get -> Egap.Documents.DocumentGridType?
 Egap.Documents.PageSetup.DocumentGrid.set -> void
 Egap.Documents.PageSetup.GridCharacterSpace.get -> int?
 Egap.Documents.PageSetup.GridCharacterSpace.set -> void
 Egap.Documents.PageSetup.GridLinePitch.get -> double?
 Egap.Documents.PageSetup.GridLinePitch.set -> void
+Egap.Documents.Pdf.BlankPageMode
+Egap.Documents.Pdf.BlankPageMode.Keep = 0 -> Egap.Documents.Pdf.BlankPageMode
+Egap.Documents.Pdf.BlankPageMode.Omit = 1 -> Egap.Documents.Pdf.BlankPageMode
+Egap.Documents.Pdf.PdfExportOptions.BlankPages.get -> Egap.Documents.Pdf.BlankPageMode
+Egap.Documents.Pdf.PdfExportOptions.BlankPages.init -> void
+Egap.Documents.Pdf.PdfExportOptions.Pages.get -> Egap.Pdf.PdfPageRange?
+Egap.Documents.Pdf.PdfExportOptions.Pages.init -> void
+Egap.Documents.Pdf.PdfExportOptions.Stamps.get -> System.Collections.Generic.IReadOnlyList<Egap.Pdf.PdfStamp!>?
+Egap.Documents.Pdf.PdfExportOptions.Stamps.init -> void
 Egap.Documents.ResolvedRunFormat.CombineUpright.get -> bool
 Egap.Documents.ResolvedRunFormat.Emphasis.get -> Egap.Documents.EmphasisMark
 Egap.Documents.Ruby
@@ -133,5 +146,3 @@ static Egap.Documents.FieldUpdateOptions.operator !=(Egap.Documents.FieldUpdateO
 static Egap.Documents.FieldUpdateOptions.operator ==(Egap.Documents.FieldUpdateOptions? left, Egap.Documents.FieldUpdateOptions? right) -> bool
 virtual Egap.Documents.DocumentVisitor.VisitRubyEnd(Egap.Documents.Ruby! ruby) -> Egap.Documents.VisitorAction
 virtual Egap.Documents.DocumentVisitor.VisitRubyStart(Egap.Documents.Ruby! ruby) -> Egap.Documents.VisitorAction
-Egap.Documents.Charts.ChartPlot.ChangeType(Egap.Documents.Charts.ChartType type) -> Egap.Documents.Charts.ChartPlot!
-Egap.Documents.DocumentFormatKind.Pptx = 15 -> Egap.Documents.DocumentFormatKind

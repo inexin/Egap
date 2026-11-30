@@ -296,6 +296,7 @@ internal sealed partial class Paginator
                 if (odd != (start == SectionStart.OddPage))
                 {
                     // A blank page keeps the section on the side it asks for.
+                    page!.Inserted = true;
                     NewPage();
                 }
 

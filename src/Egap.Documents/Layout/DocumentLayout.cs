@@ -177,6 +177,18 @@ public sealed class PageLayout
     /// <summary>The section the page belongs to.</summary>
     public Section Section { get; }
 
+    /// <summary>
+    /// Whether this is a blank page the layout added so a section starts on an odd or even page, as Word does for an odd or
+    /// even page section break. Such a page holds only its header and footer.
+    /// </summary>
+    public bool IsInserted { get; internal init; }
+
+    /// <summary>The page number as a number, before <see cref="NumberStyle"/> writes it.</summary>
+    internal int NumberValue { get; init; }
+
+    /// <summary>How the section writes its page numbers.</summary>
+    internal NumberStyle NumberStyle { get; init; } = NumberStyle.Decimal;
+
     /// <summary>The page width in points.</summary>
     public double Width { get; }
 

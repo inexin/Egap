@@ -104,6 +104,9 @@ internal sealed class PageBuilder
 
     public bool FirstOfSection { get; }
 
+    /// <summary>Whether this is a blank page put in so the next section starts on an odd or even page.</summary>
+    public bool Inserted { get; set; }
+
     public Geometry Geometry { get; private set; }
 
     public AreaBox? Header { get; set; }
@@ -201,7 +204,13 @@ internal sealed class PageBuilder
 
         boxes.AddRange(Floats.Select(f => f.Box));
 
-        return new PageLayout(index, Numbering.Format(Number, Section.PageSetup.PageNumberStyle ?? NumberStyle.Decimal), Section, Geometry.PageWidth, Geometry.PageHeight, boxes);
+        NumberStyle style = Section.PageSetup.PageNumberStyle ?? NumberStyle.Decimal;
+        return new PageLayout(index, Numbering.Format(Number, style), Section, Geometry.PageWidth, Geometry.PageHeight, boxes)
+        {
+            IsInserted = Inserted,
+            NumberValue = Number,
+            NumberStyle = style,
+        };
     }
 }
 
