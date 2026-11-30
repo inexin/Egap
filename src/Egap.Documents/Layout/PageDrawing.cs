@@ -128,8 +128,7 @@ internal static class PageDrawing
         for (int i = 0; i < lines.Length; i++)
         {
             LineBox line = lines[i];
-            bool changed = (line.Content.Changes is { Count: > 0 } changes && Touches(changes, line.Line.Start, line.Line.Length))
-                || page.CommentLines?.Contains(line) == true;
+            bool changed = line.Content.Changes is { Count: > 0 } changes && Touches(changes, line.Line.Start, line.Line.Length);
 
             // A line of no height (a deleted paragraph's, with deletions in balloons) bars the line that takes its place.
             if (line.Bounds.Height <= 0)

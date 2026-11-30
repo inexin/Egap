@@ -190,7 +190,7 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 - `PdfCommentMode.Margin` prints the page smaller by Word's rule (the page width over the width up to the right margin
   plus a 266.45-point pane: 75.4 % on A4 with 1-inch margins) where it was a fixed 76 %, only on pages with balloons, and
   draws the comment balloons as Word does: a grey pane, "Commented [initials n]:" balloons, replies under their comment,
-  dotted lines, and a change bar beside the commented lines.
+  and dotted lines.
 - `DocumentFormatKind.Pptx`: `Document.Identify` tells a PowerPoint deck by its `ppt/` parts or its extension, and
   `Document.Load` reads one once Egap.Presentations' `PresentationDocument.Register()` has run (it says so otherwise).
 - Charts: `ChartPlot.ChangeType` changes a plot's type within its family (column, bar, line, area and radar; pie and

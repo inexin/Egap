@@ -53,7 +53,7 @@ draft.SaveAsPdf("draft-printed.pdf", new PdfExportOptions { Comments = PdfCommen
 size, its content is drawn smaller on the left by Word's rule (the page width over the width up to the right margin plus
 the 266.45-point pane, about 75 % on A4 and Letter), and a grey pane on the right holds a balloon per comment, replies under
 it, beside the line it is about, moved up or down only as far as the balloons around it need. The commented words are shaded in
-their author's colour, their lines get a change bar, the balloon starts "Commented [initials and number]:", and a dotted
+their author's colour, the balloon starts "Commented [initials and number]:", and a dotted
 line runs from the line to its balloon. Balloons that do not fit on their page go to a Comments list at the end of the
 document, each with its page number. Links and bookmarks follow the smaller page; form fields cannot be written with this
 mode. In tagged output each balloon is a `Note` beside the paragraph its comment is in. With `RevisionBalloons`, tracked
