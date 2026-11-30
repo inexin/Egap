@@ -38,6 +38,10 @@ display equation wider than its line breaks at its operators as those settings s
 a new line. An equation's `Island.Text` is its linear form (UnicodeMath, such as `(a+b)/2`), which text output and
 search use.
 
+A document's comments and tracked changes print to PDF as Word prints markup: changes marked in the text or in balloons
+beside the page, comments in the same pane or as PDF annotations. See
+[Print markup as Word does](../guides/pdf-export-and-conversion.md#print-markup-as-word-does).
+
 ## Passwords
 
 A Word file saved with a password to open it is encrypted: its package sits, encrypted, in a compound file.

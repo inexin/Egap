@@ -7,19 +7,25 @@ namespace Egap.Documents.Benchmarks;
 
 /// <summary>
 /// Exporting a redline to PDF: about 30 pages of paragraphs by two authors, with an insertion, a deletion and a formatting
-/// change in every paragraph, in <see cref="RevisionView.Markup"/> with the changes in the text (no balloons). Each run
-/// exports a fresh copy, so the paragraphs are built again rather than taken from the layout cache.
+/// change in every paragraph, in <see cref="RevisionView.Markup"/> with the changes in the text (<see cref="RevisionBalloons.Inline"/>)
+/// or with deletions and formatting changes in balloons in the margin pane (<see cref="RevisionBalloons.Revisions"/>). Each
+/// run exports a fresh copy, so the paragraphs are built again rather than taken from the layout cache.
 /// </summary>
 [MemoryDiagnoser]
 public class MarkupExportBenchmarks
 {
-    private readonly PdfExportOptions options = new() { Layout = new LayoutOptions { Fonts = FontSettings.Portable }, RevisionView = RevisionView.Markup };
+    private PdfExportOptions options = null!;
     private Document source = null!;
     private Document copy = null!;
+
+    /// <summary>Where the changes print.</summary>
+    [Params(RevisionBalloons.Inline, RevisionBalloons.Revisions)]
+    public RevisionBalloons Balloons { get; set; }
 
     [GlobalSetup]
     public void Setup()
     {
+        options = new PdfExportOptions { Layout = new LayoutOptions { Fonts = FontSettings.Portable }, RevisionView = RevisionView.Markup, RevisionBalloons = Balloons };
         source = new Document();
         Body body = source.AddSection().Body;
         Random random = new(7);

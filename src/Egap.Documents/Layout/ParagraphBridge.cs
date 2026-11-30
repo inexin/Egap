@@ -82,6 +82,13 @@ internal sealed class ParagraphContent
     public IReadOnlyList<RevisionAnchor>? Anchors { get; init; }
 
     /// <summary>
+    /// Whether the paragraph leaves the page: its text and its mark were deleted and deletions show in balloons
+    /// (<see cref="RevisionBalloons.Revisions"/>), so Word prints the next paragraph in its place, with the deletion's
+    /// anchor at its start.
+    /// </summary>
+    public bool Vanishes { get; init; }
+
+    /// <summary>
     /// The languages of words the paragraph would hyphenate automatically that have no hyphenation dictionary, or null; for
     /// <see cref="LayoutWarningKind.HyphenationDictionaryMissing"/>.
     /// </summary>
@@ -210,12 +217,21 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
         if (paragraph.ListLabel is { } label && label.Text.Length + 1 is int length)
         {
             TextStyle labelStyle = LabelStyle(paragraph, label);
+
+            // Numbering a tracked change added shows as inserted, its tab too, as Word marks it.
+            bool inserted = marksInsertions && paragraph.FormatRevision is { OldFormat: ParagraphFormat { List: null } } && paragraph.Format.List is not null;
+            if (inserted)
+            {
+                labelStyle = Marked(labelStyle, new Revision(RevisionKind.Insertion, paragraph.FormatRevision!.Author, paragraph.FormatRevision.Date), null);
+                changes?.Add((0, 1));
+            }
+
             text.Push(labelStyle).Append(SymbolFonts.Map(label.Text, label.Format.RunFormat.FontAscii ?? ""));
             switch (label.Format.Suffix)
             {
                 case ListLabelSuffix.Tab:
                     // Word leaves the tab after an underlined label plain, unless its underlineTabInNumList says otherwise.
-                    if (labelStyle.Decoration is { } decoration && decoration.Lines.HasFlag(TextDecorationLines.Underline) && !compatibility.UnderlineTabInNumberedList)
+                    if (!inserted && labelStyle.Decoration is { } decoration && decoration.Lines.HasFlag(TextDecorationLines.Underline) && !compatibility.UnderlineTabInNumberedList)
                     {
                         TextDecorationLines rest = decoration.Lines & ~TextDecorationLines.Underline;
                         text.Push(labelStyle with { Decoration = rest == TextDecorationLines.None ? null : decoration with { Lines = rest } }).Append("\t");
@@ -250,6 +266,25 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
             AddAnchor(paragraph, null, paragraphFormat, "");
         }
 
+        // The rows deleted just above this row, which the table leaves out with deletions in balloons, anchor here: at the
+        // start of the next row's first cell, each with its first cell's text.
+        if (deletionAnchors && paragraph is { Parent: Cell { Parent: Row { Parent: Table table } row } cell } && cell == row.Cells[0] && cell.Blocks.Count > 0 && paragraph == cell.Blocks[0])
+        {
+            int index = table.Rows.IndexOf(row);
+            int first = index;
+            while (first > 0 && table.Rows[first - 1].Revision is { Removes: true })
+            {
+                first--;
+            }
+
+            for (int r = first; r < index; r++)
+            {
+                Row deleted = table.Rows[r];
+                string cellText = deleted.Cells.Count == 0 ? "" : string.Concat(deleted.Cells[0].Descendants<Run>().Select(run => run.Text));
+                AddAnchor(deleted, deleted.Revision, null, cellText).Text = cellText;
+            }
+        }
+
         Walk(paragraph.Inlines);
         int inlinesEnd = text.Length;
 
@@ -275,7 +310,17 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
         if (paragraph.MarkRevision is not null || paragraph.FormatRevision is not null)
         {
             hasRevisions = true;
-            changes?.Add((Math.Max(0, text.Length - 1), 1));
+
+            // A change to the mark is on the last line; Word bars a formatting change's first line.
+            if (paragraph.MarkRevision is not null && (!markup || visibility.InsertionsAndDeletions))
+            {
+                changes?.Add((Math.Max(0, text.Length - 1), 1));
+            }
+
+            if (paragraph.FormatRevision is not null && (!markup || visibility.Formatting))
+            {
+                changes?.Add((0, 1));
+            }
             if (deletionAnchors && paragraph.MarkRevision is { Removes: true } markRevision)
             {
                 // A deleted paragraph mark shows as a pilcrow, after the paragraph's deleted text when one change took both.
@@ -302,6 +347,8 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
             HasRevisions = hasRevisions,
             Changes = changes,
             Anchors = anchors,
+            Vanishes = deletionAnchors && paragraph.MarkRevision is { Removes: true } && labelLength == 0 && objects.Count == 0 && floats.Count == 0
+                && paragraph.Inlines.OfType<Run>().All(r => r.Revision is { Removes: true } || r.Text.Length == 0),
             MissingDictionaries = unhyphenated,
             Rubies = rubies,
         };
@@ -598,7 +645,8 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
                 return;
             }
 
-            if (changes is not null && (marking is not null || formatMarking is not null))
+            // Word bars only the kinds of change the markup shows.
+            if (changes is not null && ((marking is not null && (!markup || visibility.InsertionsAndDeletions)) || (formatMarking is not null && (!markup || visibility.Formatting))))
             {
                 changes.Add((text.Length, value.Length));
             }
@@ -615,7 +663,7 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
         RevisionAnchor AddAnchor(Node node, Revision? revision, FormatRevision? formatRevision, string removed, int? at = null)
         {
             int index = at ?? text.Length;
-            if (revision is not null && anchors is [.., { Revision: { } previous } lastAnchor] && previous == revision
+            if (revision is not null && node is not Row && anchors is [.., { Revision: { } previous, Node: not Row } lastAnchor] && previous == revision
                 && (lastAnchor.Index == index || revision.Kind == RevisionKind.MoveTo))
             {
                 lastAnchor.Text += removed;

@@ -80,7 +80,8 @@ Encrypted files:
   FontSettings.Portable }` uses only embedded fonts and the bundled substitutes, and `Strict = true` throws a
   `LayoutException` instead of degrading.
 - Tracked changes printed by surprise: PDF export prints them accepted unless `PdfExportOptions.RevisionView` says
-  `Markup` or `Original`.
+  `Markup` or `Original`. For Word's Print Markup with balloons, add `RevisionBalloons = RevisionBalloons.Revisions` and
+  `Comments = PdfCommentMode.Margin`.
 - Untrusted files: DOCX, RTF, ODT, HTML and EPUB are read under `DocumentLimits`; a file past them throws a
   `DocumentLimitException`. Keep the defaults or lower them.
 - Spreadsheets are a separate package: `Document.Identify` reports `Xlsx`, but loading a workbook as a document needs

@@ -88,6 +88,12 @@ internal static class PageDrawing
         observer?.BeginDecoration();
         foreach (PageRevisionAnchor placed in anchors)
         {
+            // A paragraph's formatting change has no mark in the text; Word's pane points at the paragraph with an arrow.
+            if (placed.Anchor is { Revision: null, Node: Paragraph })
+            {
+                continue;
+            }
+
             float x = (float)placed.X;
             float tip = (float)placed.Baseline + Below;
             float bottom = placed.Anchor.PointsUp ? tip + Height : tip - Height;
@@ -114,27 +120,111 @@ internal static class PageDrawing
         const double Out = 36;
         double rightMargin = page.Width - (body.Bounds.X + body.Bounds.Width);
         float x = (float)(right ? body.Bounds.X + body.Bounds.Width + Math.Min(Out, rightMargin / 2) : body.Bounds.X - Math.Min(Out, body.Bounds.X / 2));
-        bool begun = false;
-        foreach (LineBox line in page.Boxes.SelectMany(b => b.Descendants()).OfType<LineBox>())
+        // One bar for each run of changed lines, over the space between them, as Word draws it.
+        List<(double Top, double Bottom)> bars = [];
+        bool previousChanged = false;
+        bool carried = false;
+        LineBox[] lines = [.. page.Boxes.SelectMany(b => b.Descendants()).OfType<LineBox>()];
+
+        // Word bars a changed table row from its top to 7.2 points below its bottom, whatever its lines hold, and a deleted
+        // row taken out for its balloon over the 12 points above where it was.
+        List<(double Top, double Bottom)> rowBars = [];
+        HashSet<LineBox> inChangedRows = [];
+        if (page.Section.Document.Settings.MarkupVisibility.InsertionsAndDeletions)
         {
-            if (line.Content.Changes is not { Count: > 0 } changes || !Touches(changes, line.Line.Start, line.Line.Length))
+            foreach (RowBox rowBox in page.Boxes.SelectMany(b => b.Descendants()).OfType<RowBox>())
             {
+                Row row = (Row)rowBox.Node!;
+                if (row.Revision is not null)
+                {
+                    rowBars.Add((rowBox.Bounds.Y, rowBox.Bounds.Bottom + 7.2));
+                    inChangedRows.UnionWith(rowBox.Descendants().OfType<LineBox>());
+                }
+
+                if (page.Balloons == RevisionBalloons.Revisions && row.PreviousSibling is Row { Revision.Removes: true })
+                {
+                    rowBars.Add((rowBox.Bounds.Y - 12, rowBox.Bounds.Y));
+                }
+            }
+        }
+
+        for (int i = 0; i < lines.Length; i++)
+        {
+            LineBox line = lines[i];
+            bool changed = line.Content.Changes is { Count: > 0 } changes && Touches(changes, line.Line.Start, line.Line.Length) && !inChangedRows.Contains(line);
+
+            // A line of no height (a deleted paragraph's, with deletions in balloons) bars the line that takes its place.
+            if (line.Bounds.Height <= 0)
+            {
+                carried |= changed;
                 continue;
             }
 
-            if (!begun)
+            changed |= carried;
+            carried = false;
+
+            // Word's bar covers a paragraph's space before beside its first line, from where the paragraph above ends, and
+            // its space after beside its last line.
+            double top = line.Bounds.Y, bottom = line.Bounds.Bottom;
+            if (changed)
             {
-                observer?.BeginDecoration();
-                begun = true;
+                LineBox? before = i > 0 ? lines[i - 1] : null, after = i + 1 < lines.Length ? lines[i + 1] : null;
+                if (before is not null && !ReferenceEquals(before.Node, line.Node) && before.Bounds.Bottom <= top)
+                {
+                    double above = before.Bounds.Bottom + before.Content.Format.SpaceAfter;
+                    top = Math.Min(top, Math.Max(above, top - line.Content.Format.SpaceBefore));
+                }
+
+                // A deleted mark joins the paragraph to the next one when deletions are in balloons: no space after to bar.
+                bool joined = page.Balloons == RevisionBalloons.Revisions && line.Content.Source.MarkRevision is { Kind: RevisionKind.Deletion };
+                if (!joined && (after is null || !ReferenceEquals(after.Node, line.Node)))
+                {
+                    double below = bottom + line.Content.Format.SpaceAfter;
+                    bottom = after is not null && after.Bounds.Y >= bottom ? Math.Min(below, after.Bounds.Y) : below;
+                }
             }
 
-            canvas.DrawLine(new Vector2(x, (float)line.Bounds.Y), new Vector2(x, (float)line.Bounds.Bottom), new Stroke(0.72f), Black);
+            if (changed && previousChanged && bars[^1].Bottom <= top + 0.01)
+            {
+                bars[^1] = (bars[^1].Top, bottom);
+            }
+            else if (changed)
+            {
+                bars.Add((top, bottom));
+            }
+
+            previousChanged = changed;
         }
 
-        if (begun)
+        if (rowBars.Count > 0)
         {
-            observer?.EndDecoration();
+            List<(double Top, double Bottom)> all = [.. bars.Concat(rowBars).OrderBy(b => b.Top)];
+            bars = [all[0]];
+            foreach ((double top, double bottom) in all.Skip(1))
+            {
+                if (top <= bars[^1].Bottom + 0.01)
+                {
+                    bars[^1] = (bars[^1].Top, Math.Max(bars[^1].Bottom, bottom));
+                }
+                else
+                {
+                    bars.Add((top, bottom));
+                }
+            }
         }
+
+        if (bars.Count == 0)
+        {
+            return;
+        }
+
+        observer?.BeginDecoration();
+        foreach ((double top, double bottom) in bars)
+        {
+            canvas.DrawLine(new Vector2(x, (float)top), new Vector2(x, (float)bottom), new Stroke(0.72f), Black);
+        }
+
+        observer?.EndDecoration();
 
         static bool Touches(IReadOnlyList<(int Start, int Length)> changes, int start, int length)
         {

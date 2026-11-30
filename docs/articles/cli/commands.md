@@ -60,7 +60,8 @@ Convert between formats by the output's extension: HTML, Markdown, DOCX, DOC, RT
 | `--embed-source` | To PDF: embed a DOCX of the document as the PDF's source (a hybrid PDF that converts back to the document); not with PDF/A-1 or 2. |
 | `--ignore-embedded-source` | From PDF: analyse the pages even when the PDF carries an embedded source document Egap can use. |
 | `--comments <none|annotations|margin>` | To PDF: the document's comments left out (none, the default), written as annotations a PDF viewer shows, or printed in a pane beside each page (margin). |
-| `--revisions <final|markup|original>` | Documents with tracked changes: write them accepted (final), with the changes marked (markup) or rejected (original). PDF, HTML and Markdown show markup coloured; DOCX, RTF and ODT keep the tracked changes. |
+| `--revisions <final|markup|simple|original>` | Documents with tracked changes: write them accepted (final), with the changes marked (markup), accepted with a bar beside each changed line (simple) or rejected (original). PDF, HTML and Markdown show markup coloured; DOCX, RTF and ODT keep the tracked changes. |
+| `--balloons <inline|formatting|revisions>` | To PDF with --revisions markup: show every change in the text (inline, the default), formatting changes in balloons in a pane beside the page (formatting), or deletions and formatting changes in balloons (revisions), as Word prints markup. |
 | `--pages <range>`, `-p` | To PDF: the pages to write, counted as laid out, such as 1-3,z or 2-z:even (z is the last page, r2 the second to last, x leaves pages out); all by default. |
 | `--blank-pages <keep|omit>` | To PDF: keep (the default) or omit the blank pages a document gets so a section starts on an odd or even page. |
 | `--optimize <preset>` | To PDF: make the file smaller with an egap optimize preset, lossless, print (300 dpi), ebook (150 dpi) or screen (96 dpi); images are written once, at the size they are shown. |

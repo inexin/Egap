@@ -257,6 +257,54 @@ public class RevisionBalloonsTests
     }
 
     [Fact]
+    public void ABarCoversTheChangedParagraphsSpaceAfterAndNotHiddenChanges()
+    {
+        (Document document, Paragraph changed) = Sample();
+        changed.Format.SpaceAfter = 20;
+        Paragraph centred = document.Sections[0].Body.AddParagraph("Centred");
+        centred.Format.Alignment = ParagraphAlignment.Center;
+        centred.FormatRevision = new FormatRevision("Ann", null, new ParagraphFormat());
+
+        DocumentLayout layout = document.Layout(View(RevisionView.Markup));
+        LayoutRect line = Lines(layout, changed)[0].Bounds;
+        LayoutRect after = new(line.X, line.Bottom + 4, line.Width, 12);
+        Assert.True(RevisionViewTests.DarkAt(layout.Pages[0].Render(72), line.X - 36, after), "the bar runs on over the space after");
+        Assert.True(RevisionViewTests.DarkAt(layout.Pages[0].Render(72), line.X - 36, Lines(layout, centred)[0].Bounds), "a formatting change is barred");
+
+        // Word bars only the changes its markup shows.
+        document.Settings.MarkupVisibility = new MarkupVisibility { Formatting = false };
+        DocumentLayout hidden = document.Layout(View(RevisionView.Markup));
+        Assert.False(RevisionViewTests.DarkAt(hidden.Pages[0].Render(72), line.X - 36, Lines(hidden, centred)[0].Bounds), "a hidden formatting change is not");
+    }
+
+    [Fact]
+    public void AnInsertedRowIsBarredToBelowItsBottom()
+    {
+        Document document = new();
+        Body body = document.AddSection().Body;
+        Table table = body.AddTable(3, 2);
+        for (int r = 0; r < 3; r++)
+        {
+            for (int c = 0; c < 2; c++)
+            {
+                Paragraph cell = (Paragraph)table.Rows[r].Cells[c].Blocks[0];
+                cell.Format.SpaceAfter = 0;
+                cell.AddRun("Row " + r).Revision = r == 1 ? new Revision(RevisionKind.Insertion, "Ann") : null;
+            }
+        }
+
+        table.Rows[1].Revision = new Revision(RevisionKind.Insertion, "Ann");
+
+        DocumentLayout layout = document.Layout(View(RevisionView.Markup));
+        RowBox[] rows = [.. layout.Pages[0].Boxes.SelectMany(b => b.Descendants()).OfType<RowBox>()];
+        Egami.Raster<Rgba8> page = layout.Pages[0].Render(72);
+        double x = rows[1].Bounds.X - 36;
+        Assert.False(RevisionViewTests.DarkAt(page, x, new LayoutRect(0, rows[0].Bounds.Y, 1, 4)), "no bar beside the row above");
+        Assert.True(RevisionViewTests.DarkAt(page, x, new LayoutRect(0, rows[1].Bounds.Bottom + 1, 1, 4)), "Word's bar runs on 7.2 points below the row");
+        Assert.False(RevisionViewTests.DarkAt(page, x, new LayoutRect(0, rows[1].Bounds.Bottom + 9, 1, 2)), "and stops there");
+    }
+
+    [Fact]
     public void TheDocumentsRevisionViewHidesFormattingMarks()
     {
         Document document = new();
