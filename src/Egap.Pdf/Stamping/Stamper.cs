@@ -25,6 +25,9 @@ internal static partial class Stamper
 
     private const double HelveticaAscent = 0.718, HelveticaDescent = 0.207;
 
+    /// <summary>The most copies a tiled stamp puts on one page.</summary>
+    internal const int MaxTiles = 10_000;
+
     public static PdfStampResult Apply(PdfDocument document, PdfStamp stamp)
     {
         int part = PdfA.PdfAWriter.ClaimedPart(document);
@@ -105,9 +108,29 @@ internal static partial class Stamper
                 height = (HelveticaAscent + HelveticaDescent) * stamp.FontSize;
                 helvetica ??= Helvetica(document);
                 Rgba8 c = stamp.Color;
-                PdfName fontName = page.AddResource("Font", helvetica);
-                draw = w => w.Rgb(c.R / 255.0, c.G / 255.0, c.B / 255.0).BeginText().Font(fontName, stamp.FontSize)
+                void Text(PdfContentWriter w, PdfName font) => w.Rgb(c.R / 255.0, c.G / 255.0, c.B / 255.0).BeginText().Font(font, stamp.FontSize)
                     .MoveText(0, HelveticaDescent * stamp.FontSize).ShowText(codes).EndText();
+                if (stamp.Tile is null)
+                {
+                    PdfName fontName = page.AddResource("Font", helvetica);
+                    draw = w => Text(w, fontName);
+                }
+                else
+                {
+                    // Tiled, the text is drawn once in a form that each copy places.
+                    PdfContentWriter body = new();
+                    Text(body, PdfName.Get("F1"));
+                    PdfStream textForm = new(new PdfDictionary
+                    {
+                        ["Type"] = PdfName.Get("XObject"),
+                        ["Subtype"] = PdfName.Get("Form"),
+                        ["BBox"] = new PdfArray { new PdfInteger(0), new PdfInteger(0), new PdfReal(Math.Max(width, 1)), new PdfReal(height) },
+                        ["Resources"] = new PdfDictionary { ["Font"] = new PdfDictionary { ["F1"] = helvetica } },
+                    });
+                    textForm.SetDecodedBytes(body.ToArray());
+                    PdfName textName = page.AddResource("XObject", document.Objects.Add(textForm));
+                    draw = w => w.Draw(textName);
+                }
             }
             else
             {
@@ -153,8 +176,21 @@ internal static partial class Stamper
                 content.GraphicsState(page.AddResource("ExtGState", state));
             }
 
-            content.Transform(Placement(page, stamp, width, height));
-            draw(content);
+            if (stamp.Tile is null)
+            {
+                content.Transform(Placement(page, stamp, width, height));
+                draw(content);
+            }
+            else
+            {
+                foreach (PdfMatrix copy in Tiles(page, stamp, width, height))
+                {
+                    content.Save().Transform(copy);
+                    draw(content);
+                    content.Restore();
+                }
+            }
+
             content.Restore().EndMarkedContent();
             if (layer is not null)
             {
@@ -172,6 +208,51 @@ internal static partial class Stamper
     internal static PdfMatrix Placement(PdfPage page, PdfStamp stamp, double width, double height)
     {
         (PdfMatrix shown, double pageWidth, double pageHeight) = PdfPage.Displayed(page.CropBox.Normalize(), page.Rotate, page.UserUnit);
+        (double cx, double cy) = Centre(stamp, pageWidth, pageHeight, width, height);
+        PdfMatrix inShown = PdfMatrix.Translation(-width / 2, -height / 2) * PdfMatrix.Rotation(stamp.Rotation) * PdfMatrix.Translation(cx, cy);
+        return shown.TryInvert(out PdfMatrix back) ? inShown * back : inShown;
+    }
+
+    /// <summary>
+    /// The matrices of a tiled stamp's copies, from their boxes to the page's user space: a grid on the shown page through
+    /// the one stamp's place, its pitch the turned box's bounds and the gaps, leaving out copies whose bounds miss the page.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The page would take more than <see cref="MaxTiles"/> copies.</exception>
+    internal static List<PdfMatrix> Tiles(PdfPage page, PdfStamp stamp, double width, double height)
+    {
+        PdfPoint gap = stamp.Tile!.Value;
+        (PdfMatrix shown, double pageWidth, double pageHeight) = PdfPage.Displayed(page.CropBox.Normalize(), page.Rotate, page.UserUnit);
+        (double cx, double cy) = Centre(stamp, pageWidth, pageHeight, width, height);
+        double turn = stamp.Rotation * Math.PI / 180, cos = Math.Abs(Math.Cos(turn)), sin = Math.Abs(Math.Sin(turn));
+        double boundsX = (width * cos) + (height * sin), boundsY = (width * sin) + (height * cos);
+        double stepX = Math.Max(boundsX + gap.X, 1), stepY = Math.Max(boundsY + gap.Y, 1);
+
+        // Copy i's bounds, centred at cx + i * stepX, overlap 0 to pageWidth when i lies strictly between these.
+        int firstX = (int)Math.Floor((-boundsX / 2 - cx) / stepX) + 1, lastX = (int)Math.Ceiling((pageWidth + (boundsX / 2) - cx) / stepX) - 1;
+        int firstY = (int)Math.Floor((-boundsY / 2 - cy) / stepY) + 1, lastY = (int)Math.Ceiling((pageHeight + (boundsY / 2) - cy) / stepY) - 1;
+        long copies = (long)Math.Max(0, lastX - firstX + 1) * Math.Max(0, lastY - firstY + 1);
+        if (copies > MaxTiles)
+        {
+            throw new InvalidOperationException($"A tiled stamp would put {copies} copies on a page; at most {MaxTiles} are allowed. Make the gaps larger.");
+        }
+
+        PdfMatrix back = shown.TryInvert(out PdfMatrix inverse) ? inverse : PdfMatrix.Identity;
+        PdfMatrix box = PdfMatrix.Translation(-width / 2, -height / 2) * PdfMatrix.Rotation(stamp.Rotation);
+        List<PdfMatrix> tiles = new((int)copies);
+        for (int j = firstY; j <= lastY; j++)
+        {
+            for (int i = firstX; i <= lastX; i++)
+            {
+                tiles.Add(box * PdfMatrix.Translation(cx + (i * stepX), cy + (j * stepY)) * back);
+            }
+        }
+
+        return tiles;
+    }
+
+    /// <summary>The centre of the one stamp on the shown page: its box aligned to the anchor, then moved by the offset.</summary>
+    private static (double X, double Y) Centre(PdfStamp stamp, double pageWidth, double pageHeight, double width, double height)
+    {
         int column = (int)stamp.Anchor % 3, row = (int)stamp.Anchor / 3;
         double x = column switch
         {
@@ -185,9 +266,7 @@ internal static partial class Stamper
             1 => (pageHeight - height) / 2,
             _ => 0,
         };
-        double cx = x + stamp.Offset.X + (width / 2), cy = y + stamp.Offset.Y + (height / 2);
-        PdfMatrix inShown = PdfMatrix.Translation(-width / 2, -height / 2) * PdfMatrix.Rotation(stamp.Rotation) * PdfMatrix.Translation(cx, cy);
-        return shown.TryInvert(out PdfMatrix back) ? inShown * back : inShown;
+        return (x + stamp.Offset.X + (width / 2), y + stamp.Offset.Y + (height / 2));
     }
 
     private static PdfStampSubtype SubtypeOf(StampAnchor anchor) => ((int)anchor / 3) switch

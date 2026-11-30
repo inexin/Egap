@@ -83,6 +83,7 @@ Convert between formats by the output's extension: HTML, Markdown, DOCX, DOC, RT
 | `--opacity <0-1>` | From 0 (invisible) to 1 (solid). |
 | `--rotation <degrees>` | Degrees, counterclockwise. |
 | `--under` | Put the stamp under the page's content instead of over it. |
+| `--tile <gap>` | Repeat the stamp in a grid over each page, with these gaps between copies, such as 200 or 72pt,1in (across,up). |
 | `--layer <name>` | Put the stamp on a layer of this name, which viewers can hide. |
 | `--linearize` | Lay the file out for fast web view; writes the whole file. |
 | `--compress` | Pack objects into compressed object streams; writes the whole file. |
@@ -483,6 +484,7 @@ Stamp pages with text, page numbers, a watermark, an image, a barcode or Bates n
 | `--rotation <degrees>` | Degrees, counterclockwise. |
 | `--pages <range>`, `-p` | The pages to stamp, such as 1-3,z or 2-z:even (z is the last page, r2 the second to last, x leaves pages out); all by default. |
 | `--under` | Put the stamp under the page's content instead of over it. |
+| `--tile <gap>` | Repeat the stamp in a grid over each page, with these gaps between copies, such as 200 or 72pt,1in (across,up). |
 | `--layer <name>` | Put the stamp on a layer of this name, which viewers can hide. |
 | `--rewrite` | Write the whole file anew instead of appending the changes (breaks signatures). |
 | `--linearize` | Lay the file out for fast web view; writes the whole file. |
@@ -1330,6 +1332,7 @@ Stamp pages with text, page numbers, a watermark, an image, a barcode or Bates n
 | `--rotation <degrees>` | Degrees, counterclockwise. |
 | `--pages <range>`, `-p` | The pages to stamp, such as 1-3,z or 2-z:even (z is the last page, r2 the second to last, x leaves pages out); all by default. |
 | `--under` | Put the stamp under the page's content instead of over it. |
+| `--tile <gap>` | Repeat the stamp in a grid over each page, with these gaps between copies, such as 200 or 72pt,1in (across,up). |
 | `--layer <name>` | Put the stamp on a layer of this name, which viewers can hide. |
 
 ### redact

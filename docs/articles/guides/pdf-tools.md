@@ -111,3 +111,22 @@ pdf.Stamp(PdfStamp.Text("Page {page} of {total-pages}") with
 });
 pdf.Save("report-numbered.pdf");
 ```
+
+### Tiled watermark
+
+`Tile` repeats a stamp in a grid over each page, with the gaps between copies in points. Each copy is turned about its own
+centre; the grid runs through the place the anchor gives, so a centred stamp is centred on the page. The stamp is written
+once per page and placed for each copy, so the file stays small, and `RemoveStamps` takes the whole grid off.
+
+```csharp
+using Egap.Pdf;
+
+using PdfDocument pdf = PdfDocument.Open("report.pdf");
+pdf.Stamp(PdfStamp.Watermark("CONFIDENTIAL") with
+{
+    FontSize = 28,
+    Opacity = 0.15,
+    Tile = new PdfPoint(Length.Mm(25), Length.Mm(20)),  // gaps across and up
+});
+pdf.Save("report-confidential.pdf");
+```
