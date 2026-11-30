@@ -233,6 +233,12 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   see-through stamp is drawn opaque in a lighter colour, with a `StampDrawnOpaque` layout warning. The defaults write the
   same file as before.
 - Layout: `PageLayout.IsInserted` tells a blank page the layout added for an odd or even page section start.
+- Layout: text goes on both sides of a float, as Word lays it out. A line beside a picture, shape or text box with
+  `WrapSide.Both` (Word's `wrapText="bothSides"`, ODT's parallel wrap, RTF and DOC shapes) and beside a floating table read
+  from Word fills the gap on the left of it and then the gap on the right at the same height, each gap a line of its own
+  for breaking and justification. As in Word, a gap narrower than 18 points stays empty, and so does a gap the next word
+  does not fit in. Before, the text took only the side with more room. `WrapSide.Largest`, `Left` and `Right` are
+  unchanged, and floating tables read from HTML or made by a report's `Floating` still wrap on one side.
 - `PdfExportOptions.Optimize` makes the PDF smaller with a `PdfOptimizeOptions` preset as it is written: each picture is
   encoded once, after the last page is drawn, at the size its largest placement needs, by `PdfDocument.Optimize`'s rules
   (downsampled above 1.5 times the target, photos as JPEG, the rest as Flate or CCITT G4, a JPEG at or under the target

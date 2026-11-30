@@ -1191,20 +1191,30 @@ internal sealed partial class Paginator
         ColumnGeometry geometry = Column;
         List<LineBox> boxes = [];
         double at = top;
+        double row = 0;
         for (int i = start; i < start + count; i++)
         {
             PlacedLine line = lines[i];
+            if (!line.Beside)
+            {
+                at += row;
+                row = 0;
+            }
+
             double x = geometry.X + line.Indent;
             boxes.Add(new LineBox(content.Source, new LayoutRect(x, at, line.Available, line.Height), at + line.Ascent, line.Line, content));
             TakeNotes(content, line.Line.Start, line.Line.End);
-            at += line.Height;
+            row = Math.Max(row, line.Height);
         }
 
-        double height = at - top;
+        double height = at + row - top;
         page!.Add(column, new ParagraphBox(content.Source, new LayoutRect(geometry.X, top, geometry.Width, height), boxes, continued, continues, InlineObjectBoxes(content, boxes)));
         return height;
     }
 
-    /// <summary>One line of a paragraph with its place in the paragraph.</summary>
-    private readonly record struct PlacedLine(TextLine Line, double Indent, double Height, double Ascent, double Available);
+    /// <summary>
+    /// One line of a paragraph with its place in the paragraph; <c>Beside</c> when it sits at the same top as the line before
+    /// it, in the next gap beside a float with text on both sides.
+    /// </summary>
+    private readonly record struct PlacedLine(TextLine Line, double Indent, double Height, double Ascent, double Available, bool Beside = false);
 }
