@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Xml.Linq;
 
 using Egami;
@@ -255,6 +256,41 @@ public sealed class PptTests
         Assert.IsType<DateTime>(properties[OlePropertySet.Created]);
         Assert.Empty(OlePropertySet.Read([1, 2, 3]));
         Assert.Empty(OlePropertySet.Read(null));
+    }
+
+    [Fact]
+    public void DamagedSummaryInformationLoadsWithoutIt()
+    {
+        PptBuilder builder = TwoSlides();
+        builder.Title = "Summary";
+        Assert.Equal("Summary", Presentation.Load(new MemoryStream(builder.Build())).Properties.Title);
+
+        // The property set's offset (byte 44) and a property's offset far past the stream, up to where adding to them
+        // would wrap: the deck loads, without the properties they lead to.
+        byte[] good = PptBuilder.Summary("Summary");
+        foreach ((int at, uint value) in (ReadOnlySpan<(int, uint)>)[(44, 0xFFFFFFFF), (44, 0x7FFFFFFF), (44, 0x7FFFFFF9), (48 + 20, 0x7FFFFFFD), (48 + 20, 0xFFFFFFFF), (48 + 12, 0x7FFFFFFE), (48 + 36, 0x7FFFFFFF)])
+        {
+            byte[] damaged = [.. good];
+            BinaryPrimitives.WriteUInt32LittleEndian(damaged.AsSpan(at), value);
+            Assert.True(Presentation.Load(new MemoryStream(WithSummary(damaged))).Properties.Title is null or "Summary");
+        }
+
+        // Every byte changed in turn: the deck loads or throws DocumentException.
+        for (int i = 0; i < good.Length; i++)
+        {
+            byte[] damaged = [.. good];
+            damaged[i] ^= 0xFF;
+            Exception? error = Record.Exception(() => Presentation.Load(new MemoryStream(WithSummary(damaged))));
+            Assert.True(error is null or DocumentException, error?.ToString());
+        }
+
+        static byte[] WithSummary(byte[] summary)
+        {
+            CompoundFile compound = CompoundFile.Read(new MemoryStream(TwoSlides().Build()), new DocumentLimits());
+            using MemoryStream file = new();
+            CompoundFileWriter.Write(file, [("PowerPoint Document", compound.ReadStream("PowerPoint Document")!), ("Current User", compound.ReadStream("Current User")!), ("\u0005SummaryInformation", summary)]);
+            return file.ToArray();
+        }
     }
 
     [Fact]

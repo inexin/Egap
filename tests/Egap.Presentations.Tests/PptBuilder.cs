@@ -32,6 +32,9 @@ internal sealed class PptBuilder
     /// <summary>Whether the Current User stream says the file is encrypted.</summary>
     public bool Encrypted { get; set; }
 
+    /// <summary>The title in the summary information; null writes no summary information.</summary>
+    public string? Title { get; set; }
+
     /// <summary>Whether to leave the Current User stream out, so that the reader looks for the last user edit itself.</summary>
     public bool NoCurrentUser { get; set; }
 
@@ -80,6 +83,11 @@ internal sealed class PptBuilder
             streams.Add(("Current User", CurrentUser(edit)));
         }
 
+        if (Title is not null)
+        {
+            streams.Add(("\u0005SummaryInformation", Summary(Title)));
+        }
+
         using MemoryStream file = new();
         CompoundFileWriter.Write(file, streams);
         return file.ToArray();
@@ -109,6 +117,32 @@ internal sealed class PptBuilder
         }
 
         return bytes;
+    }
+
+    /// <summary>A summary information property set ([MS-OLEPS] 2.21): the code page (1252) and the title as an 8-bit string.</summary>
+    public static byte[] Summary(string title)
+    {
+        byte[] text = [.. Encoding.Latin1.GetBytes(title), 0];
+        int padded = (text.Length + 3) & ~3;
+        byte[] set = new byte[8 + 16 + 8 + 8 + padded];
+        BinaryPrimitives.WriteInt32LittleEndian(set, set.Length);
+        BinaryPrimitives.WriteInt32LittleEndian(set.AsSpan(4), 2);
+        BinaryPrimitives.WriteInt32LittleEndian(set.AsSpan(8), 1);
+        BinaryPrimitives.WriteInt32LittleEndian(set.AsSpan(12), 24);
+        BinaryPrimitives.WriteInt32LittleEndian(set.AsSpan(16), 2);
+        BinaryPrimitives.WriteInt32LittleEndian(set.AsSpan(20), 32);
+        BinaryPrimitives.WriteInt32LittleEndian(set.AsSpan(24), 2);
+        BinaryPrimitives.WriteInt16LittleEndian(set.AsSpan(28), 1252);
+        BinaryPrimitives.WriteInt32LittleEndian(set.AsSpan(32), 0x1E);
+        BinaryPrimitives.WriteInt32LittleEndian(set.AsSpan(36), text.Length);
+        text.CopyTo(set, 40);
+
+        byte[] head = new byte[48];
+        BinaryPrimitives.WriteUInt16LittleEndian(head, 0xFFFE);
+        BinaryPrimitives.WriteInt32LittleEndian(head.AsSpan(24), 1);
+        new Guid("F29F85E0-4FF9-1068-AB91-08002B27B3D9").ToByteArray().CopyTo(head, 28);
+        BinaryPrimitives.WriteInt32LittleEndian(head.AsSpan(44), 48);
+        return [.. head, .. set];
     }
 
     private byte[] Document()

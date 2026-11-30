@@ -27,7 +27,7 @@ internal static class OlePropertySet
         }
 
         int set = (int)Math.Min(BinaryPrimitives.ReadUInt32LittleEndian(stream.AsSpan(44)), int.MaxValue);
-        if (set < 0 || set + 8 > stream.Length)
+        if (set > stream.Length - 8)
         {
             return properties;
         }
@@ -44,7 +44,7 @@ internal static class OlePropertySet
             {
                 int id = BinaryPrimitives.ReadInt32LittleEndian(data[(8 + (i * 8))..]);
                 int offset = BinaryPrimitives.ReadInt32LittleEndian(data[(12 + (i * 8))..]);
-                if (offset < 8 || offset + 4 > data.Length || (pass == 0) != (id == 1))
+                if (offset < 8 || offset > data.Length - 4 || (pass == 0) != (id == 1))
                 {
                     continue;
                 }

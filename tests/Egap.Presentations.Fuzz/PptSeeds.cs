@@ -2,7 +2,7 @@ using Egap.Presentations.Tests;
 
 /// <summary>
 /// The seed PowerPoint 97-2003 files, written by the tests' writer from [MS-PPT]: two slides with text and a filled
-/// rectangle, the same with a second user edit, and without the Current User stream.
+/// rectangle, the same with a second user edit, without the Current User stream, and with summary information.
 /// </summary>
 internal static class PptSeeds
 {
@@ -19,6 +19,10 @@ internal static class PptSeeds
         PptBuilder noUser = Deck();
         noUser.NoCurrentUser = true;
         File.WriteAllBytes(Path.Combine(ppt, "own-no-current-user.ppt"), noUser.Build());
+
+        PptBuilder summary = Deck();
+        summary.Title = "Seed";
+        File.WriteAllBytes(Path.Combine(ppt, "own-summary.ppt"), summary.Build());
     }
 
     private static PptBuilder Deck()
