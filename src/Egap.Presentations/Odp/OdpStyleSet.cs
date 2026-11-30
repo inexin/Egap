@@ -23,6 +23,10 @@ internal sealed class OdpStyleSet(string prefix)
     /// </summary>
     public string Style(string family, params XElement?[] content) => Add(new XElement(StyleNs + "style", new XAttribute(StyleNs + "family", family), Clean(content)));
 
+    /// <summary>As <see cref="Style"/>, with a <c>style:data-style-name</c> naming a data style of this set.</summary>
+    public string StyleWithData(string family, string dataStyle, params XElement?[] content) => Add(new XElement(StyleNs + "style",
+        new XAttribute(StyleNs + "family", family), new XAttribute(StyleNs + "data-style-name", dataStyle), Clean(content)));
+
     /// <summary>The name of a <c>text:list-style</c> holding <paramref name="levels"/>.</summary>
     public string List(IEnumerable<XElement> levels) => Add(new XElement(TextNs + "list-style", levels));
 

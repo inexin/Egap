@@ -33,6 +33,7 @@ internal sealed partial class OdpReader
     private readonly Dictionary<string, string?> media = new(StringComparer.Ordinal);
     private readonly Dictionary<string, byte[]> inline = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string?> charts = new(StringComparer.Ordinal);
+    private readonly Dictionary<XElement, string?> inlineCharts = [];
     private readonly Dictionary<string, (MasterInfo Master, string Layout)> layoutsByPage = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> footers = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> headers = new(StringComparer.Ordinal);
@@ -229,6 +230,24 @@ internal sealed partial class OdpReader
             }
 
             charts[folder] = name;
+        }
+
+        return name is null ? null : part.Relate(PptxNames.Office + "chart", name);
+    }
+
+    /// <summary>The relationship id, from <paramref name="part"/>, of a chart part made from a chart object a flat file holds inline; null when it is not a chart.</summary>
+    public string? ChartPart(XElement document, OdpPart part)
+    {
+        if (!inlineCharts.TryGetValue(document, out string? name))
+        {
+            name = null;
+            if (document.Descendants(OdpCharts.ChartNs + "chart").FirstOrDefault() is { } chart && OdpCharts.Convert(chart, document, document, Context) is { } chartSpace)
+            {
+                name = Package.UniqueName("/ppt/charts/chart", ".xml");
+                Package.AddXmlPart(name, "application/vnd.openxmlformats-officedocument.drawingml.chart+xml", chartSpace);
+            }
+
+            inlineCharts[document] = name;
         }
 
         return name is null ? null : part.Relate(PptxNames.Office + "chart", name);

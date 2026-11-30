@@ -594,6 +594,7 @@ internal sealed partial class OdpWriter
         return frame.Kind switch
         {
             GraphicFrameKind.Table when frame.Table is { } table => Table(frame, table, sheet, place.Map(own)),
+            GraphicFrameKind.Chart => ChartFrame(frame, sheet, place, own) ?? Rendered(frame, sheet, place, own),
             _ => Rendered(frame, sheet, place, own),
         };
     }

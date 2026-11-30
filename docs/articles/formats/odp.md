@@ -96,12 +96,20 @@ that PowerPoint, LibreOffice and Egap read it back alike:
   Text box insets, anchoring, wrapping, autofit and vertical text.
 - Tables with their columns, row heights, merged cells, each cell's fill, borders, padding and text as its table style
   and own settings give them, and the style's id as the template name.
+- Charts as ODF chart objects (in an ODP or OTP an `Object N` part with its data table, and a picture of the chart in
+  `ObjectReplacements`; in an FODP inline): their type and grouping, data, titles, legend, axes, data labels, series and
+  plot area looks.
 - The meta part's title, author, subject, keywords, dates and custom properties, and the show settings.
 
 ## Limits
 
+- Charts become ODF chart objects that PowerPoint and LibreOffice can edit, written as PowerPoint writes them, each with
+  a picture of itself. ODF has no form for some of a chart's settings, so they take the closest one: a gradient fill
+  keeps its first and last stops, a pattern fill its foreground colour, a title over the plot area becomes a title and
+  plot area placed where PowerPoint places them, and a 3-D chart's camera is PowerPoint's for its rotation. PowerPoint
+  draws a 3-D area chart's depth differently from the source.
 - What ODF has no form for is written as a picture of itself drawn by Egap's renderer, with its alternative text:
-  charts, SmartArt, WordArt bent along a path, ink, embedded objects, pictures with colour changes other than
+  the newer chart types (waterfall, funnel, histogram, treemap, sunburst, box and whisker, map), SmartArt, WordArt bent along a path, ink, embedded objects, pictures with colour changes other than
   transparency, grey scale, brightness and contrast (duotone, recolouring, artistic effects), and tiled pictures. Such a
   shape reads back as a picture.
 - Animations are not written; transitions are.

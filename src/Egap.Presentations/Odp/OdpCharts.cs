@@ -77,7 +77,7 @@ internal static partial class OdpCharts
                     plot.Add(Val("grouping", grouping));
                     break;
                 case "radar":
-                    plot.Add(Val("radarStyle", chart.Attr(ChartNs, "class") == "chart:filled-radar" ? "filled" : "marker"));
+                    plot.Add(Val("radarStyle", FilledRadar(chart, seriesElements[0]) ? "filled" : "marker"));
                     break;
                 case "scatter":
                     plot.Add(Val("scatterStyle", smooth ? "smoothMarker" : "lineMarker"));
@@ -198,7 +198,7 @@ internal static partial class OdpCharts
             }
 
             IReadOnlyDictionary<XName, string> chartProps = Props(styleName, "chart-properties");
-            XElement? spPr = Shape(styleName, line: kind is "line" or "scatter" or "radar" && chart.Attr(ChartNs, "class") != "chart:filled-radar");
+            XElement? spPr = Shape(styleName, line: kind is "line" or "scatter" || (kind == "radar" && !FilledRadar(chart, series)));
             if (spPr is not null)
             {
                 ser.Add(spPr);
@@ -590,6 +590,20 @@ internal static partial class OdpCharts
             }
 
             return rPr;
+        }
+
+        /// <summary>A filled radar: chart:filled-radar, or (as PowerPoint writes it) a radar whose series are filled and have no symbols.</summary>
+        private bool FilledRadar(XElement chart, XElement series)
+        {
+            string? kind = chart.Attr(ChartNs, "class");
+            if (kind == "chart:filled-radar")
+            {
+                return true;
+            }
+
+            string? style = series.Attr(ChartNs, "style-name");
+            return kind == "chart:radar" && Props(style, "chart-properties").Get(ChartNs, "symbol-type") == "none"
+                && Props(style, "graphic-properties").Get(DrawNs, "fill") is { } fill && fill != "none";
         }
 
         private IReadOnlyDictionary<XName, string> Props(string? styleName, string kind) => styles.Properties(Scope, "chart", styleName, StyleNs + kind);

@@ -435,7 +435,10 @@ internal sealed partial class OdpShapes
     /// <summary>A chart object (draw:object holding an office:chart) as a chart graphic frame, or null when the object is not a chart.</summary>
     private XElement? Chart(XElement frame, XElement embedded)
     {
-        if (embedded.Attr(XLinkNs, "href") is not { } href || reader.ChartPart(href, part) is not { } relationship)
+        // A flat file holds the chart in the draw:object, as an office:document of its own.
+        string? relationship = embedded.Attr(XLinkNs, "href") is { } href ? reader.ChartPart(href, part)
+            : embedded.Element(OfficeNs + "document") is { } inline ? reader.ChartPart(inline, part) : null;
+        if (relationship is null)
         {
             return null;
         }

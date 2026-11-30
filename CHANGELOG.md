@@ -148,9 +148,16 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   backgrounds, transitions and notes, and every style written out in full (fills with transparency, two-colour gradients
   as ODF gradients and others and patterns as pictures, outlines with dashes and arrow heads, shadows, custom shapes with
   their geometry, flips and rotation, pictures with crop and colour adjustments, groups, tables with each cell's look,
-  paragraphs, bullets and numbers, runs, links and fields). What ODF has no form for (charts, SmartArt, WordArt warps,
-  ink, embedded objects, recoloured pictures) is written as a picture drawn by Egap's renderer. Checked in PowerPoint:
-  each of the 32 gate decks written as ODP opens without a repair prompt, and 237 of 247 slides (96.0 %) are within 5 %
+  paragraphs, bullets and numbers, runs, links and fields). Charts are written as editable ODF chart objects (FODP holds
+  them inline), in the form PowerPoint writes and reads: bar, column, line, area, pie, doughnut, scatter, bubble, radar
+  and stock, stacked and percent-stacked, 3-D with their camera, with titles, legend, axes (titles, number formats,
+  scaling, gridlines), data labels, series fills, lines and markers, and the plot area's look, each with a picture of
+  itself for readers that do not draw charts; Egap reads them back as charts. What ODF has no form for (the newer chart
+  types, SmartArt, WordArt warps, ink, embedded objects, recoloured pictures) is written as a picture drawn by Egap's
+  renderer. Checked in PowerPoint: the 22 slides of the chart gate deck written as ODP are all within 5 % of pixels of
+  PowerPoint's render of the source (mean 0.65 %), and 16 generated chart slides average 4.4 %, as PowerPoint's own ODP
+  export of them does (on the 15 it exports), against 10.0 % as pictures. Checked in PowerPoint:
+  each of the 32 gate decks written as ODP opens without a repair prompt, and 238 of 247 slides (96.4 %) are within 5 %
   of pixels of PowerPoint's render of the source PPTX, where PowerPoint's own ODP export of the same decks reaches 222
   (89.9 %); a PPTX or ODP deck written as ODP and read back draws within 2 % of pixels of the original. A fuzz target
   `odpwrite`.
