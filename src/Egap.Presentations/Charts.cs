@@ -57,6 +57,32 @@ public sealed partial class GraphicFrame
         }
     }
 
+    /// <summary>
+    /// The frame's chart as its part holds it, read afresh and not tracked for saving: what a writer of another format reads.
+    /// Null when the frame holds no chart, or its part is missing or not a chart.
+    /// </summary>
+    internal Chart? ReadChart()
+    {
+        XElement? reference = Kind == GraphicFrameKind.Chart
+            ? Element.Element(PptxNames.A + "graphic")?.Element(PptxNames.A + "graphicData")?.Elements().FirstOrDefault(e => e.Name.LocalName == "chart")
+            : null;
+        PptxPackage package = Owner.Presentation.Package;
+        if ((string?)reference?.Attribute(PptxNames.R + "id") is not { } id || package.Target(Owner.PartName, id) is not { } part)
+        {
+            return null;
+        }
+
+        try
+        {
+            XElement? style = package.Related(part.Name, "http://schemas.microsoft.com/office/2011/relationships/chartStyle") is { } stylePart ? package.Xml(stylePart).Root : null;
+            return Chart.Read(new XDocument(package.Xml(part).Document), style);
+        }
+        catch (DocumentException)
+        {
+            return null;
+        }
+    }
+
     internal void UseChart(Chart made)
     {
         chart = made;

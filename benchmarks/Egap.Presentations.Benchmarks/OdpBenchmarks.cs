@@ -4,6 +4,8 @@ using System.Text;
 
 using BenchmarkDotNet.Attributes;
 
+using Egap.Documents.Charts;
+
 namespace Egap.Presentations.Benchmarks;
 
 /// <summary>
@@ -143,6 +145,46 @@ public class OdpSaveBenchmarks
     public long SaveOdpFromOdp() => Save(fromOdp, PresentationFormat.Odp);
 
     private static long Save(Presentation deck, PresentationFormat format)
+    {
+        using MemoryStream stream = new();
+        deck.Save(stream, new PresentationSaveOptions { Format = format });
+        return stream.Length;
+    }
+}
+
+/// <summary>Saves a deck of 20 slides, a chart each (column, line, pie and scatter in turn), as ODP: each chart an ODF chart object with its picture.</summary>
+[MemoryDiagnoser]
+public class OdpChartSaveBenchmarks
+{
+    private static readonly ChartType[] Types = [ChartType.Column, ChartType.Line, ChartType.Pie, ChartType.Scatter];
+    private Presentation deck = null!;
+
+    [GlobalSetup]
+    public void Setup()
+    {
+        deck = Presentation.Create();
+        for (int i = 0; i < 20; i++)
+        {
+            Slide slide = deck.Slides.Add(deck.SlideMasters[0].GetLayout(SlideLayoutType.Blank)!);
+            Chart chart = Chart.Create(Types[i % Types.Length]);
+            for (int s = 0; s < 3; s++)
+            {
+                chart.Plots[0].Series.Add([1 + s, 4 - s, 2.5, 3 + i % 4, 5], ["Jan", "Feb", "Mar", "Apr", "May"], "Series " + (s + 1).ToString(CultureInfo.InvariantCulture));
+            }
+
+            chart.HasTitle = true;
+            chart.Title.Text = "Chart " + (i + 1).ToString(CultureInfo.InvariantCulture);
+            slide.Shapes.AddChart(chart, new ShapeTransform(914400, 914400, 6400800, 4114800));
+        }
+    }
+
+    [Benchmark(Baseline = true, Description = "Save 20 chart slides as PPTX")]
+    public long SavePptx() => Save(PresentationFormat.Pptx);
+
+    [Benchmark(Description = "Save 20 chart slides as ODP")]
+    public long SaveOdp() => Save(PresentationFormat.Odp);
+
+    private long Save(PresentationFormat format)
     {
         using MemoryStream stream = new();
         deck.Save(stream, new PresentationSaveOptions { Format = format });
