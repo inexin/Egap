@@ -157,8 +157,21 @@ internal sealed class PptShapes(PptPart part, PptSheet sheet)
         return shapes;
     }
 
-    /// <summary>A shape or group record as a PresentationML element, or null when it is deleted or empty.</summary>
+    /// <summary>A shape or group record as a PresentationML element, or null when it is deleted or empty; notes its id by its spid.</summary>
     private XElement? Shape(PptRecord record, int depth)
+    {
+        XElement? made = ShapeOf(record, depth);
+        PptRecord fsp = (record.Type == PptTypes.OfficeArtSpgrContainer ? record.Children().FirstOrDefault() : record).Child(PptTypes.OfficeArtFsp);
+        if (made?.Elements().FirstOrDefault()?.Element(P + "cNvPr")?.Attribute("id") is { } id && fsp.Length >= 4
+            && int.TryParse(id.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int shapeId))
+        {
+            part.ShapeIds.TryAdd(fsp.S32(0), shapeId);
+        }
+
+        return made;
+    }
+
+    private XElement? ShapeOf(PptRecord record, int depth)
     {
         reader.Count();
         if (record.Type == PptTypes.OfficeArtSpgrContainer)
@@ -220,6 +233,12 @@ internal sealed class PptShapes(PptPart part, PptSheet sheet)
         if (ph is not null)
         {
             nvPr.Add(ph);
+        }
+
+        // A movie or a sound (ExObjRefAtom): its file, linked or embedded, beside the picture that stands for it.
+        if (!data.IsEmpty && data.Child(PptTypes.ExObjRefAtom) is { IsEmpty: false } objectRef && reader.MediaFile(part, objectRef.S32(0)) is { } mediaFile)
+        {
+            nvPr.Add(mediaFile);
         }
 
         XElement xfrm = Xfrm(shape, props, box, out _);
@@ -359,6 +378,12 @@ internal sealed class PptShapes(PptPart part, PptSheet sheet)
             {
                 group.Add(member);
             }
+        }
+
+        // A table (tableProperties' fIsTable): its cells and border lines made a DrawingML table.
+        if (self[0x39F] is uint table && (table & 1) != 0 && PptTable.From(group) is { } frame)
+        {
+            return frame;
         }
 
         return group;

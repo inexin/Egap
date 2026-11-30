@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 
 using Egap.Documents;
+using Egap.Documents.Doc;
 using Egap.Documents.Office;
 
 namespace Egap.Presentations.Ppt;
@@ -8,7 +9,9 @@ namespace Egap.Presentations.Ppt;
 /// <summary>
 /// The streams of a PowerPoint 97-2003 file ([MS-PPT] 2.1): the compound file's "PowerPoint Document" stream with its
 /// persist directory, built from the user edits the "Current User" stream leads to (the last save's first, each older one
-/// filling in what newer ones did not write), the "Pictures" stream and the property sets.
+/// filling in what newer ones did not write), the "Pictures" stream and the property sets. An encrypted file ([MS-PPT]
+/// 2.3.7, RC4 CryptoAPI) is decrypted with its password: each persist object with the key of its id, the Pictures stream's
+/// records field by field with the key of block 0, and the summary information from the "EncryptedSummary" stream.
 /// </summary>
 internal sealed class PptFile
 {
@@ -17,6 +20,8 @@ internal sealed class PptFile
     private const int MaxEdits = 4096;
 
     private readonly Dictionary<int, int> persist = [];
+    private int documentId = -1;
+    private int cryptId = -1;
 
     private PptFile(CompoundFile file, byte[] document, byte[] pictures)
     {
@@ -31,7 +36,10 @@ internal sealed class PptFile
     public byte[] Stream { get; }
 
     /// <summary>The "Pictures" stream, empty when there is none.</summary>
-    public byte[] Pictures { get; }
+    public byte[] Pictures { get; private set; }
+
+    /// <summary>The summary information property set: the "\u0005SummaryInformation" stream, or an encrypted file's from its "EncryptedSummary" stream; null when there is none.</summary>
+    public byte[]? Summary { get; private set; }
 
     /// <summary>The DocumentContainer the last user edit names.</summary>
     public PptRecord Document { get; private set; }
@@ -42,14 +50,24 @@ internal sealed class PptFile
     /// <summary>Whether a compound file is a PowerPoint 97-2003 file: it has a "PowerPoint Document" stream.</summary>
     public static bool IsPpt(CompoundFile file) => file.Find("PowerPoint Document") is { Type: CompoundFileEntryType.Stream };
 
-    /// <summary>Reads the file's streams and persist directory.</summary>
+    /// <summary>Reads the file's streams and persist directory, decrypting an encrypted file with <paramref name="password"/>.</summary>
     /// <exception cref="DocumentException">The file is not a PowerPoint 97-2003 file or its records are damaged.</exception>
-    public static PptFile Read(CompoundFile file, DocumentLimits limits)
+    /// <exception cref="DocumentPasswordException">The file is encrypted and the password is missing or wrong.</exception>
+    public static PptFile Read(CompoundFile file, DocumentLimits limits, string? password = null)
     {
         byte[] stream = file.ReadStream("PowerPoint Document") ?? throw new DocumentException("The compound file has no PowerPoint Document stream: it is not a PowerPoint 97-2003 file.");
         byte[] pictures = file.Find("Pictures") is { Type: CompoundFileEntryType.Stream } entry && entry.Size <= limits.MaxPartSize ? file.ReadStream(entry) : [];
         PptFile ppt = new(file, stream, pictures);
         ppt.ReadEdits(file.ReadStream("Current User"), limits);
+        if (ppt.IsEncrypted)
+        {
+            ppt.Decrypt(password, limits);
+        }
+
+        // An encrypted file that leaves its properties in clear (fDocProps) has the plain stream too.
+        ppt.Summary ??= file.Find("\u0005SummaryInformation") is { Type: CompoundFileEntryType.Stream } summary && summary.Size <= 1 << 20 ? file.ReadStream(summary) : null;
+
+        ppt.FindDocument();
         return ppt;
     }
 
@@ -83,7 +101,6 @@ internal sealed class PptFile
             edit = LastUserEdit();
         }
 
-        int documentId = -1, cryptId = -1;
         HashSet<int> seen = [];
         for (int i = 0; i < MaxEdits && edit >= 0 && seen.Add(edit); i++)
         {
@@ -111,12 +128,11 @@ internal sealed class PptFile
         {
             IsEncrypted = true;
         }
+    }
 
-        if (IsEncrypted)
-        {
-            return;
-        }
-
+    /// <summary>The DocumentContainer the last user edit names.</summary>
+    private void FindDocument()
+    {
         Document = Persisted(documentId);
         if (Document.Type != PptTypes.Document)
         {
@@ -128,6 +144,53 @@ internal sealed class PptFile
         {
             throw new DocumentException("The PowerPoint Document stream has no DocumentContainer: the file is damaged.");
         }
+    }
+
+    /// <summary>
+    /// Decrypts the file ([MS-PPT] 2.3.7): the CryptSession10Container the user edit names holds the RC4 CryptoAPI
+    /// encryption header ([MS-OFFCRYPTO] 2.3.5.1); every other persist object, its record header too, is one RC4 run with the
+    /// key of its persist id. The user edits and persist directories are not encrypted.
+    /// </summary>
+    private void Decrypt(string? password, DocumentLimits limits)
+    {
+        PptRecord crypt = cryptId > 0 ? Persisted(cryptId) : default;
+        if (crypt.Type != PptTypes.CryptSession10Container)
+        {
+            throw new DocumentException("The PowerPoint 97-2003 presentation says it is encrypted but has no CryptSession10Container: the file is damaged.");
+        }
+
+        if (crypt.U16(0) is < 2 or > 4)
+        {
+            // [MS-PPT] 2.3.7 allows RC4 CryptoAPI only (versions 2.2 to 4.2).
+            throw new DocumentException($"The presentation is encrypted with an encryption PowerPoint 97-2003 files do not use (version {crypt.U16(0)}.{crypt.U16(2)}).");
+        }
+
+        Func<string, DocEncryption.IDecryptor?> keyFor = DocEncryption.RcKeyMaker(crypt.Bytes, 512, "presentation");
+        if (password is null)
+        {
+            throw new DocumentPasswordException("The presentation is encrypted: give its password in the load options.", wrongPassword: false);
+        }
+
+        DocEncryption.IDecryptor decryptor = keyFor(password) ?? throw new DocumentPasswordException("The password of the encrypted presentation is wrong.", wrongPassword: true);
+        HashSet<int> done = [crypt.Start];
+        foreach ((int id, int offset) in persist)
+        {
+            if (id == cryptId || offset < 0 || offset > Stream.Length - 8 || !done.Add(offset))
+            {
+                continue;
+            }
+
+            DocEncryption.IBlockRun run = decryptor.Run((uint)id)!;
+            run.Apply(Stream.AsSpan(offset, 8));
+            uint length = BinaryPrimitives.ReadUInt32LittleEndian(Stream.AsSpan(offset + 4));
+            run.Apply(Stream.AsSpan(offset + 8, (int)Math.Min(length, (uint)(Stream.Length - offset - 8))));
+        }
+
+        Pictures = [.. Pictures];
+        PptCrypt.DecryptPictures(Pictures, decryptor);
+        Summary = Compound.Find("EncryptedSummary") is { Type: CompoundFileEntryType.Stream } entry && entry.Size <= limits.MaxPartSize
+            ? PptCrypt.Summary(Compound.ReadStream(entry), decryptor)
+            : null;
     }
 
     /// <summary>A PersistDirectoryAtom's entries ([MS-PPT] 2.3.4): a 20-bit first id and 12-bit count, then the count's offsets.</summary>

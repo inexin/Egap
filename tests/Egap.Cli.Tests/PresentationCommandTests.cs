@@ -57,6 +57,20 @@ public sealed class PresentationCommandTests : IDisposable
         Assert.Equal(ExitCodes.Success, _tool.Run("convert", "old.ppt", "-o", "old.pdf").Code);
         using PdfDocument pdf = PdfDocument.Open(_tool.PathOf("old.pdf"));
         Assert.Equal(7, pdf.Pages.Count);
+
+        // The deck written as PPTX, ODP, OTP or FODP by the output's extension, with every slide.
+        foreach (string target in (string[])["new.pptx", "new.odp", "new.otp", "new.fodp"])
+        {
+            Assert.Equal(ExitCodes.Success, _tool.Run("convert", "old.ppt", "-o", target).Code);
+            Presentation written = Presentation.Load(_tool.PathOf(target));
+            Assert.Equal(7, written.Slides.Count);
+            Assert.Equal(Path.GetExtension(target)[1..], written.Format.ToString().ToLowerInvariant());
+        }
+
+        Assert.Equal(ExitCodes.Success, _tool.Run("convert", "old.ppt", "-o", "locked.pptx", "--save-password", "secret").Code);
+        Assert.Equal(7, Presentation.Load(_tool.PathOf("locked.pptx"), new PresentationLoadOptions { Password = "secret" }).Slides.Count);
+        File.WriteAllText(_tool.PathOf("note.md"), "# Note\n");
+        Assert.Equal(ExitCodes.Usage, _tool.Run("convert", "note.md", "-o", "note.pptx").Code);
     }
 
     [Fact]

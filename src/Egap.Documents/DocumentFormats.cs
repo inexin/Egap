@@ -237,6 +237,8 @@ public sealed partial class Document
 
             if (file.Find("PowerPoint Document") is { Type: Office.CompoundFileEntryType.Stream })
             {
+                // [MS-PPT] 2.3.7: an encrypted deck keeps its summary in "EncryptedSummary", and its Current User stream says so.
+                encrypted = file.Find("EncryptedSummary") is { Type: Office.CompoundFileEntryType.Stream } || PptTokenSaysEncrypted(file);
                 return DocumentFormatKind.Ppt;
             }
 
@@ -250,6 +252,18 @@ public sealed partial class Document
         {
             source.Position = start;
         }
+    }
+
+    /// <summary>Whether a PowerPoint 97-2003 file's CurrentUserAtom has the encrypted header token ([MS-PPT] 2.3.2).</summary>
+    private static bool PptTokenSaysEncrypted(Office.CompoundFile file)
+    {
+        if (file.Find("Current User") is not { Type: Office.CompoundFileEntryType.Stream, Size: >= 16 and <= 4096 } entry)
+        {
+            return false;
+        }
+
+        byte[] currentUser = file.ReadStream(entry);
+        return currentUser.Length >= 16 && System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(currentUser.AsSpan(12)) == 0xF3D1C4DF;
     }
 
     private static Document Load(byte[] bytes, string? extension, out IReadOnlyList<ConversionWarning> warnings, DocumentLoadOptions? options)

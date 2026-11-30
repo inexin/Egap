@@ -21,6 +21,9 @@ internal sealed class PptPart(PptReader reader, string partName)
     /// <summary>A new shape id, unique in the part.</summary>
     public int NextId() => nextId++;
 
+    /// <summary>The shape ids (<c>cNvPr</c>) of the drawing's shapes by their OfficeArt spid, for the animations' targets.</summary>
+    public Dictionary<int, int> ShapeIds { get; } = [];
+
     /// <summary>Adds a relationship to a part of the package; returns its id.</summary>
     public string Relate(string type, string targetName)
     {
@@ -62,6 +65,14 @@ internal sealed class PptPart(PptReader reader, string partName)
 
         id = Relate(PptxNames.ImageRelationship, name);
         images[name] = id;
+        return id;
+    }
+
+    /// <summary>The relationship id of an external target, such as a linked movie's file.</summary>
+    public string Link(string type, string target)
+    {
+        string id = NewId();
+        Reader.Package.AddRelationship(PartName, type, target, id, external: true);
         return id;
     }
 

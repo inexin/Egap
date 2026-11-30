@@ -170,14 +170,21 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   groups, rotation and flips) with their fills (solid, preset patterns, gradients, textures, pictures), outlines and
   shadows; pictures from the Pictures stream, EMF and WMF too, with crops and colour effects; placeholders, hyperlinks,
   hidden slides, transitions and the summary information. Where PowerPoint 2007 and later kept a PresentationML copy
-  beside the records (themes, layouts, newer effects, tables, SmartArt and WordArt), that copy is used. An encrypted PPT
-  throws `DocumentException`; OLE objects, sounds, movies and animations are not read yet. Checked in PowerPoint: of 246
+  beside the records (themes, layouts, newer effects, tables, SmartArt and WordArt), that copy is used. Tables stored as
+  groups of cells and lines become DrawingML tables; movies and sounds become the shapes' media links (an embedded sound
+  a part of the deck); animations (the time node tree and build list of PowerPoint 2002 and later) become the slides'
+  `p:timing`, so `Slide.Timing` lists them. Decks encrypted with RC4 CryptoAPI open with
+  `PresentationLoadOptions.Password` (`DocumentPasswordException` without it or with a wrong one). Saving to a `.ppt`,
+  `.pps` or `.pot` path throws an `ArgumentException` that says to save as PPTX or ODP. Checked in PowerPoint: of 246
   slides in 32 decks PowerPoint saved as PPT, 241 (98.0 %) of Egap's renders are within 5 % of pixels of PowerPoint's
   render of the same PPT, mean 1.1 % (97.2 % from the binary records alone), and the words of 232 match PowerPoint's PDF
   text. Loading a PPT takes 1.5 times as long as loading the same deck as PPTX (2.4 to 2.7 ms for six and seven slides,
-  `PptBenchmarks`). A fuzz target `ppt`.
+  `PptBenchmarks`). Fuzz targets `ppt` and `pptcrypt`.
 
 ## Egap.Cli 2.4.0 (unreleased)
+
+- `convert` writes a deck (PPTX, ODP or PowerPoint 97-2003) as another deck by the output's extension: PPTX, ODP, OTP or
+  FODP, and `--save-password` encrypts a PPTX, ODP or OTP output.
 
 - `convert` to PDF: `--pages` writes some pages of a document or workbook, `--blank-pages omit` leaves out the blank
   pages before odd or even page sections, and the stamp options of `egap stamp` (`--watermark`, `--text`,
@@ -209,7 +216,8 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 - `DocumentFormatKind.Ppt`: `Document.Identify` tells a PowerPoint 97-2003 deck (PPT, PPS or POT) by its
   `PowerPoint Document` stream, or by its extension, and `Document.Load` reads one once Egap.Presentations'
-  `PresentationDocument.Register()` has run (it says so otherwise).
+  `PresentationDocument.Register()` has run (it says so otherwise). `Document.IsEncrypted` and `Identify` tell a PPT
+  encrypted with a password by its EncryptedSummary stream or its Current User token.
 - `DocumentFormatKind.Odp`: `Document.Identify` tells an OpenDocument presentation (ODP, OTP or flat FODP) by its
   mimetype or root element, and `Document.Load` reads one once Egap.Presentations' `PresentationDocument.Register()` has
   run (it says so otherwise).

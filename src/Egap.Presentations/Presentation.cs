@@ -242,7 +242,7 @@ public sealed partial class Presentation
 
         if (IsCompound(stream))
         {
-            return LoadPpt(stream, limits);
+            return LoadPpt(stream, limits, options?.Password);
         }
 
         PptxPackage package = PptxPackage.Read(stream, limits);
@@ -320,7 +320,7 @@ public sealed partial class Presentation
     }
 
     /// <summary>Loads a PowerPoint 97-2003 file (.ppt, .pps, .pot), translated to PresentationML parts; it saves as PPTX.</summary>
-    private static Presentation LoadPpt(Stream stream, DocumentLimits limits)
+    private static Presentation LoadPpt(Stream stream, DocumentLimits limits, string? password)
     {
         if (stream.Length - stream.Position > limits.MaxTotalSize)
         {
@@ -342,7 +342,7 @@ public sealed partial class Presentation
             throw new DocumentException("The compound file has no PowerPoint Document stream: it is not a PowerPoint presentation.");
         }
 
-        (Ppt.PptReader reader, XmlPart main) = Ppt.PptReader.Read(file, limits);
+        (Ppt.PptReader reader, XmlPart main) = Ppt.PptReader.Read(file, limits, password);
         Presentation presentation = new(reader.Package, main) { Format = PresentationFormat.Pptx };
         presentation.Read();
         return presentation;
@@ -387,12 +387,17 @@ public sealed partial class Presentation
     /// them leaves the macros out. With <see cref="PresentationSaveOptions.Password"/>, the file is encrypted: agile
     /// encryption for a PowerPoint kind, as PowerPoint 2010 and later write it; ODF's AES encryption for ODP and OTP.
     /// </summary>
-    /// <exception cref="ArgumentException">The path is null or empty, the extension names no kind and the options name none, the password is longer than 255 characters, or a password is given for FODP, which cannot be encrypted.</exception>
+    /// <exception cref="ArgumentException">The path is null or empty, the extension names no kind Egap writes (a PowerPoint 97-2003 extension among them) and the options name none, the password is longer than 255 characters, or a password is given for FODP, which cannot be encrypted.</exception>
     public void Save(string path, PresentationSaveOptions? options = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
-        PresentationFormat format = options?.Format ?? FormatOfExtension(Path.GetExtension(path))
-            ?? throw new ArgumentException($"No presentation kind has the extension \"{Path.GetExtension(path)}\"; name one in the options.", nameof(path));
+        string extension = Path.GetExtension(path);
+        PresentationFormat format = options?.Format ?? FormatOfExtension(extension)
+            ?? throw new ArgumentException(
+                extension.ToUpperInvariant() is ".PPT" or ".PPS" or ".POT"
+                    ? $"Egap reads PowerPoint 97-2003 files but does not write them: save as .pptx or .odp instead of \"{extension}\"."
+                    : $"No presentation kind has the extension \"{extension}\"; name one in the options.",
+                nameof(path));
         using MemoryStream buffer = new();
         if (options?.Thumbnail == true)
         {

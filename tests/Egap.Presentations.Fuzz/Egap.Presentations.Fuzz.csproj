@@ -23,6 +23,7 @@
   <!-- The tests' PowerPoint 97-2003 writer, for the ppt seeds. -->
   <ItemGroup>
     <Compile Include="..\Egap.Presentations.Tests\PptBuilder.cs" Link="PptBuilder.cs" />
+    <Compile Include="..\Egap.Presentations.Tests\PptEncryptor.cs" Link="PptEncryptor.cs" />
   </ItemGroup>
 
 </Project>

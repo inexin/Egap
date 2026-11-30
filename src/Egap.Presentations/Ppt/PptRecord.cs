@@ -132,6 +132,30 @@ internal static class PptTypes
     public const int MainMaster = 0x03F8;
     public const int SlideShowSlideInfoAtom = 0x03F9;
     public const int ExObjList = 0x0409;
+
+    /// <summary>ExObjRefAtom ([MS-PPT] 2.7.7): the shape's external object's id, in its ClientData.</summary>
+    public const int ExObjRefAtom = 0x0BC1;
+
+    /// <summary>ExMediaAtom ([MS-PPT] 2.10.6): an external object's id and play flags.</summary>
+    public const int ExMediaAtom = 0x1004;
+
+    /// <summary>ExVideoContainer ([MS-PPT] 2.10.5): a movie's ExMediaAtom and its path.</summary>
+    public const int ExVideo = 0x1005;
+
+    /// <summary>ExWAVAudioEmbeddedContainer ([MS-PPT] 2.10.31): a sound of the SoundCollectionContainer.</summary>
+    public const int ExWavAudioEmbedded = 0x100F;
+
+    /// <summary>ExWAVAudioEmbeddedAtom ([MS-PPT] 2.10.32): the sound's id and duration.</summary>
+    public const int ExWavAudioEmbeddedAtom = 0x1013;
+
+    /// <summary>SoundCollectionContainer ([MS-PPT] 2.4.16.1): the embedded sounds.</summary>
+    public const int SoundCollection = 0x07E4;
+
+    /// <summary>SoundContainer ([MS-PPT] 2.4.16.3): name, extension and id CStrings, then the sound's data.</summary>
+    public const int Sound = 0x07E6;
+
+    /// <summary>SoundDataBlob ([MS-PPT] 2.11.29): the sound file.</summary>
+    public const int SoundData = 0x07E7;
     public const int DrawingGroup = 0x040B;
     public const int Drawing = 0x040C;
     public const int RoundTripTheme12Atom = 0x040E;
