@@ -278,6 +278,33 @@ public class RevisionBalloonsTests
     }
 
     [Fact]
+    public void AnInsertedRowIsBarredToBelowItsBottom()
+    {
+        Document document = new();
+        Body body = document.AddSection().Body;
+        Table table = body.AddTable(3, 2);
+        for (int r = 0; r < 3; r++)
+        {
+            for (int c = 0; c < 2; c++)
+            {
+                Paragraph cell = (Paragraph)table.Rows[r].Cells[c].Blocks[0];
+                cell.Format.SpaceAfter = 0;
+                cell.AddRun("Row " + r).Revision = r == 1 ? new Revision(RevisionKind.Insertion, "Ann") : null;
+            }
+        }
+
+        table.Rows[1].Revision = new Revision(RevisionKind.Insertion, "Ann");
+
+        DocumentLayout layout = document.Layout(View(RevisionView.Markup));
+        RowBox[] rows = [.. layout.Pages[0].Boxes.SelectMany(b => b.Descendants()).OfType<RowBox>()];
+        Egami.Raster<Rgba8> page = layout.Pages[0].Render(72);
+        double x = rows[1].Bounds.X - 36;
+        Assert.False(RevisionViewTests.DarkAt(page, x, new LayoutRect(0, rows[0].Bounds.Y, 1, 4)), "no bar beside the row above");
+        Assert.True(RevisionViewTests.DarkAt(page, x, new LayoutRect(0, rows[1].Bounds.Bottom + 1, 1, 4)), "Word's bar runs on 7.2 points below the row");
+        Assert.False(RevisionViewTests.DarkAt(page, x, new LayoutRect(0, rows[1].Bounds.Bottom + 9, 1, 2)), "and stops there");
+    }
+
+    [Fact]
     public void TheDocumentsRevisionViewHidesFormattingMarks()
     {
         Document document = new();

@@ -125,10 +125,33 @@ internal static class PageDrawing
         bool previousChanged = false;
         bool carried = false;
         LineBox[] lines = [.. page.Boxes.SelectMany(b => b.Descendants()).OfType<LineBox>()];
+
+        // Word bars a changed table row from its top to 7.2 points below its bottom, whatever its lines hold, and a deleted
+        // row taken out for its balloon over the 12 points above where it was.
+        List<(double Top, double Bottom)> rowBars = [];
+        HashSet<LineBox> inChangedRows = [];
+        if (page.Section.Document.Settings.MarkupVisibility.InsertionsAndDeletions)
+        {
+            foreach (RowBox rowBox in page.Boxes.SelectMany(b => b.Descendants()).OfType<RowBox>())
+            {
+                Row row = (Row)rowBox.Node!;
+                if (row.Revision is not null)
+                {
+                    rowBars.Add((rowBox.Bounds.Y, rowBox.Bounds.Bottom + 7.2));
+                    inChangedRows.UnionWith(rowBox.Descendants().OfType<LineBox>());
+                }
+
+                if (page.Balloons == RevisionBalloons.Revisions && row.PreviousSibling is Row { Revision.Removes: true })
+                {
+                    rowBars.Add((rowBox.Bounds.Y - 12, rowBox.Bounds.Y));
+                }
+            }
+        }
+
         for (int i = 0; i < lines.Length; i++)
         {
             LineBox line = lines[i];
-            bool changed = line.Content.Changes is { Count: > 0 } changes && Touches(changes, line.Line.Start, line.Line.Length);
+            bool changed = line.Content.Changes is { Count: > 0 } changes && Touches(changes, line.Line.Start, line.Line.Length) && !inChangedRows.Contains(line);
 
             // A line of no height (a deleted paragraph's, with deletions in balloons) bars the line that takes its place.
             if (line.Bounds.Height <= 0)
@@ -171,6 +194,23 @@ internal static class PageDrawing
             }
 
             previousChanged = changed;
+        }
+
+        if (rowBars.Count > 0)
+        {
+            List<(double Top, double Bottom)> all = [.. bars.Concat(rowBars).OrderBy(b => b.Top)];
+            bars = [all[0]];
+            foreach ((double top, double bottom) in all.Skip(1))
+            {
+                if (top <= bars[^1].Bottom + 0.01)
+                {
+                    bars[^1] = (bars[^1].Top, Math.Max(bars[^1].Bottom, bottom));
+                }
+                else
+                {
+                    bars.Add((top, bottom));
+                }
+            }
         }
 
         if (bars.Count == 0)

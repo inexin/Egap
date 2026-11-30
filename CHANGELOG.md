@@ -177,7 +177,9 @@ internal milestones whose public API was frozen and reviewed, and they are liste
     not fit go to the list at the end, then called "Comments and Changes". In tagged output change balloons are artifacts,
     so PDF/UA-1 and PDF/A-2 hold.
   - Newly numbered paragraphs show their number as an insertion. A change bar covers the paragraph's space before beside
-    its first line and its space after beside its last, as Word draws them.
+    its first line and its space after beside its last, and an inserted or deleted table row from its top to 7.2 points
+    below its bottom (a row left out for its balloon, the 12 points above where it was), as Word draws them. A change's
+    balloon is as many lines high as its changed text's font makes them, as in Word, not its bold label's.
   - `RevisionView.Simple`: the final text with change bars (Word's Simple Markup). HTML, EPUB and Markdown write it as
     `Final`.
   - `DocumentSettings.MarkupVisibility` (`MarkupVisibility`), read from and written to DOCX `w:revisionView`: the markup

@@ -52,6 +52,7 @@ internal sealed class MarginPane
     private readonly LayoutOptions? layoutOptions;
     private readonly PdfTagger? tagger;
     private readonly FormatDescriptionOptions describe;
+    private readonly Dictionary<string, double> lineHeights = new(StringComparer.Ordinal);
     private readonly Dictionary<PageLayout, List<Item>> items = [];
     private readonly Dictionary<PageLayout, double> scales = [];
     private readonly Dictionary<Comment, string> labels = [];
@@ -152,7 +153,7 @@ internal sealed class MarginPane
         List<(Item Item, List<Box> Boxes, double Height)> groups = [];
         foreach (Item item in list)
         {
-            List<Box> boxes = [.. item.Balloons(this).Select(b => b with { Text = Lay(b.Content) })];
+            List<Box> boxes = [.. item.Balloons(this).Select(b => b with { Text = Lay(b.Content, b.Comment is null) })];
             groups.Add((item, boxes, boxes.Sum(b => b.Height) + (Gap * (boxes.Count - 1))));
         }
 
@@ -377,8 +378,36 @@ internal sealed class MarginPane
         }
     }
 
-    /// <summary>A balloon's text laid out at the balloon's inner width.</summary>
-    private PageLayout Lay(Action<Paragraph> content)
+    /// <summary>
+    /// A balloon's text laid out at the balloon's inner width. In a change's balloon Word spaces the lines by the changed
+    /// text's font alone, the bold Segoe UI label not making the first line taller: "Deleted:" before Calibri text is a
+    /// Calibri line high.
+    /// </summary>
+    private PageLayout Lay(Action<Paragraph> content, bool change = false)
+    {
+        PageLayout laid = Lay(content, null);
+        if (change && laid.Boxes.SelectMany(b => b.Descendants()).OfType<LineBox>().FirstOrDefault() is { } first)
+        {
+            Paragraph source = first.Content.Source;
+            Run? last = source.Runs.LastOrDefault();
+            if (source.Runs.Count() > 1 && last is not null && last.Format.FontAscii is not LabelFont)
+            {
+                string? font = last.Format.FontAscii;
+                if (!lineHeights.TryGetValue(font ?? "", out double height))
+                {
+                    PageLayout plain = Lay(p => Text(p, "x", font), null);
+                    height = plain.Boxes.SelectMany(b => b.Descendants()).OfType<LineBox>().First().Bounds.Height;
+                    lineHeights[font ?? ""] = height;
+                }
+
+                return Lay(content, height);
+            }
+        }
+
+        return laid;
+    }
+
+    private PageLayout Lay(Action<Paragraph> content, double? exactly)
     {
         Document text = new();
         Section section = text.AddSection();
@@ -388,8 +417,8 @@ internal sealed class MarginPane
         Paragraph paragraph = section.Body.AddParagraph();
         paragraph.Format.SpaceAfter = 0;
         paragraph.Format.SpaceBefore = 0;
-        paragraph.Format.LineSpacing = 1;
-        paragraph.Format.LineSpacingRule = LineSpacingRule.Multiple;
+        paragraph.Format.LineSpacing = exactly ?? 1;
+        paragraph.Format.LineSpacingRule = exactly is null ? LineSpacingRule.Multiple : LineSpacingRule.Exactly;
         content(paragraph);
         return text.Layout(layoutOptions).Pages[0];
     }

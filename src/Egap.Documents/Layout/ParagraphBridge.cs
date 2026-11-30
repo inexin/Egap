@@ -282,7 +282,6 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
                 Row deleted = table.Rows[r];
                 string cellText = deleted.Cells.Count == 0 ? "" : string.Concat(deleted.Cells[0].Descendants<Run>().Select(run => run.Text));
                 AddAnchor(deleted, deleted.Revision, null, cellText).Text = cellText;
-                changes?.Add((text.Length, 0));
             }
         }
 
