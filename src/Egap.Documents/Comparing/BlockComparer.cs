@@ -33,6 +33,10 @@ internal sealed partial class BlockComparer
     private readonly bool formatting;
     private readonly List<Move> moves = [];
 
+    // One clone context for all copies of runs that bring no style or format revision into the result: such a copy leaves
+    // nothing in its context, so a context of its own would be the same.
+    private readonly CloneContext runCopies;
+
     // Each paragraph of the non-base document and the result's paragraph that holds its text, for placing comments.
     private readonly Dictionary<Paragraph, Paragraph>? placed;
     private int insertedWords;
@@ -56,6 +60,14 @@ internal sealed partial class BlockComparer
         deletion = new Revision(RevisionKind.Deletion, options.Author, options.Date);
         author = options.Author;
         date = options.Date;
+        runCopies = new CloneContext(result);
+    }
+
+    /// <summary>A copy of <paramref name="run"/> (of either document) in the result, as <see cref="Document.Import{T}(T, bool)"/> makes it.</summary>
+    private Run CopyRun(Run run)
+    {
+        bool sameContext = (run.Style is null || run.Style.Document == result) && run.FormatRevision is null;
+        return (Run)run.CloneInto(sameContext ? runCopies : new CloneContext(result), deep: true);
     }
 
     /// <summary>A change found, kept until the result's tree is final so its story can be named.</summary>
@@ -1710,7 +1722,7 @@ internal sealed partial class BlockComparer
                     }
                     else
                     {
-                        part = isBase ? run.Clone() : owner.result.Import(run);
+                        part = owner.CopyRun(run);
                         part.Text = run.Text.Substring(s - p.Start, e - s);
                     }
 

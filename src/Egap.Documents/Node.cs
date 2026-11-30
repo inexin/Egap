@@ -263,7 +263,9 @@ public abstract class Node : IFormatOwner
         Node copy = CloneShallow(context);
         copy.extensions = extensions?.Copy();
         CopyVersion(this, copy, context);
-        if (deep)
+
+        // A node without children (a run, a mark) is copied whole by its shallow copy, with no stack of children to walk.
+        if (deep && ChildCount > 0)
         {
             Stack<(Node Source, Node Copy)> pending = new();
             pending.Push((this, copy));
