@@ -15,4 +15,10 @@ public enum RevisionView
 
     /// <summary>As if every change were rejected: the document before the changes.</summary>
     Original,
+
+    /// <summary>
+    /// The final text, as if every change were accepted, with a bar in the outside margin beside each line with a change (Word's
+    /// Simple Markup on screen). HTML, EPUB and Markdown are written as in <see cref="Final"/>.
+    /// </summary>
+    Simple,
 }
