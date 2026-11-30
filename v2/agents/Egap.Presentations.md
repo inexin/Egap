@@ -46,7 +46,7 @@ Egap has its own names. Use them, not names from other PDF, Word or Excel librar
   or `Fodp`; the reader (`Odp/OdpReader.cs`, `OdpShapes*.cs`, `OdpText.cs`, `OdpCharts.cs`) translates the ODF into an
   in-memory PPTX package, so the deck then behaves as a PPTX one. Any deck saves as ODP, OTP or FODP (a path's extension
   or `Format`; `Password` encrypts ODP and OTP, and throws for FODP): the writer (`Odp/OdpWriter*.cs`) writes every style
-  out in full, as PowerPoint does, and writes charts, SmartArt, WordArt warps and ink as pictures drawn by the renderer.
+  out in full, as PowerPoint does, and writes charts as ODF chart objects (`Odp/OdpChartWriter.cs`, with a picture of each) and SmartArt, WordArt warps and ink as pictures drawn by the renderer.
 - `presentation.SetModifyPassword`, `HasModifyPassword`, `VerifyModifyPassword`; `presentation.Properties` (`Title`,
   `Author`, `Company`, `SetCustom`); `presentation.SlideShow` (`Type`, `Loop`, `UseTimings`).
 - `slide.Transition` (`SlideTransition(type) { AdvanceAfterMilliseconds = ... }`, null removes),
