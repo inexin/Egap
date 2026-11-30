@@ -134,3 +134,4 @@ static Egap.Documents.FieldUpdateOptions.operator ==(Egap.Documents.FieldUpdateO
 virtual Egap.Documents.DocumentVisitor.VisitRubyEnd(Egap.Documents.Ruby! ruby) -> Egap.Documents.VisitorAction
 virtual Egap.Documents.DocumentVisitor.VisitRubyStart(Egap.Documents.Ruby! ruby) -> Egap.Documents.VisitorAction
 Egap.Documents.Charts.ChartPlot.ChangeType(Egap.Documents.Charts.ChartType type) -> Egap.Documents.Charts.ChartPlot!
+Egap.Documents.DocumentFormatKind.Pptx = 15 -> Egap.Documents.DocumentFormatKind

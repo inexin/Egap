@@ -3,11 +3,13 @@ using System.Text;
 using System.Text.Json;
 
 using Egap.Cli.Host;
+using Egap.Documents;
 using Egap.Pdf;
+using Egap.Presentations;
 
 namespace Egap.Cli.Commands;
 
-/// <summary><c>egap text</c>: the text of chosen pages, in reading order, or as lines and words with their boxes.</summary>
+/// <summary><c>egap text</c>: the text of chosen pages or slides, in reading order, or as lines and words with their boxes.</summary>
 internal static class TextCommand
 {
     /// <summary>The version of the <c>text --json</c> schema, docs/schemas/egap-text-1.json.</summary>
@@ -21,12 +23,16 @@ internal static class TextCommand
         SecretOptions password = new("password", "password that opens encrypted inputs");
         Option<bool> json = new("--json") { Description = $"Write lines and words with their boxes in points as JSON (schema {Schema}, docs/schemas/egap-text-1.json)." };
         Option<string?> order = new("--order") { Description = "position (reading order, the default) or content (the order the page draws text in).", HelpName = "position|content" };
-        Command command = new("text", "Write the text of PDF pages: to standard output, or with -o to a file per input. Pages are separated by a form feed.");
+        Option<bool> notes = new("--notes") { Description = "A deck: each slide's speaker notes after its text." };
+        Option<bool> hidden = new("--hidden") { Description = "A deck: hidden slides too." };
+        Command command = new("text", "Write the text of PDF pages or a deck's slides: to standard output, or with -o to a file per input. Pages and slides are separated by a form feed.");
         inputs.AddTo(command);
         output.AddTo(command);
         command.Options.Add(pages.Pages);
         command.Options.Add(order);
         command.Options.Add(json);
+        command.Options.Add(notes);
+        command.Options.Add(hidden);
         password.AddTo(command);
         command.SetAction(result =>
         {
@@ -48,9 +54,23 @@ internal static class TextCommand
             string?[] texts = new string?[files.Count];
             int code = Batch.Run(session, files, batch, file =>
             {
-                using PdfDocument document = PdfInput.Open(session, file, secret);
-                IReadOnlyList<int> indices = PageOption.Indices(document, range);
-                string text = asJson ? Json(file, document, indices, options) : Text(document, indices, options);
+                string text;
+                if (file.Path is { } source && PresentationFiles.IsDeck(source))
+                {
+                    if (asJson)
+                    {
+                        throw new UsageException($"{file.Display} is a deck; --json writes the lines and words of PDF pages.");
+                    }
+
+                    text = SlideText(PresentationFiles.Load(file, secret), range, result.GetValue(notes), result.GetValue(hidden));
+                }
+                else
+                {
+                    using PdfDocument document = PdfInput.Open(session, file, secret);
+                    IReadOnlyList<int> indices = PageOption.Indices(document, range);
+                    text = asJson ? Json(file, document, indices, options) : Text(document, indices, options);
+                }
+
                 if (template is null)
                 {
                     texts[file.Index] = text;
@@ -95,6 +115,49 @@ internal static class TextCommand
         }
 
         return text.ToString();
+    }
+
+    /// <summary>
+    /// The chosen slides' text in reading order, as the deck's document holds it: the title, then the shapes' paragraphs, a
+    /// table's rows as cells separated by tabs, and the notes with <paramref name="notes"/>; a form feed between slides.
+    /// </summary>
+    internal static string SlideText(Presentation deck, PdfPageRange? range, bool notes, bool hidden)
+    {
+        PresentationFiles.Choose(deck, range, hidden);
+        Document document = deck.ToDocument(new PresentationDocumentOptions { IncludeNotes = notes });
+        StringBuilder text = new();
+        for (int i = 0; i < document.Sections.Count; i++)
+        {
+            if (i > 0)
+            {
+                text.Append('\f');
+            }
+
+            foreach (Block block in document.Sections[i].Body.Blocks)
+            {
+                Lines(text, block);
+            }
+        }
+
+        return text.ToString();
+
+        static void Lines(StringBuilder text, Block block)
+        {
+            switch (block)
+            {
+                case Paragraph paragraph:
+                    string line = paragraph.GetText().Replace('\v', ' ').Replace('\r', ' ').Replace('\n', ' ');
+                    text.Append(line).Append('\n');
+                    break;
+                case Table table:
+                    foreach (Row row in table.Rows)
+                    {
+                        text.AppendJoin('\t', row.Cells.Select(c => c.GetText().Trim().Replace('\r', ' ').Replace('\n', ' ').Replace('\v', ' '))).Append('\n');
+                    }
+
+                    break;
+            }
+        }
     }
 
     private static string Json(InputFile file, PdfDocument document, IReadOnlyList<int> indices, PdfTextOptions options)

@@ -7,7 +7,7 @@ using Egap.Pdf;
 
 namespace Egap.Cli.Commands;
 
-/// <summary><c>egap info</c>: what PDFs and workbooks are, without rendering them (CLI design Q11).</summary>
+/// <summary><c>egap info</c>: what PDFs, workbooks and decks are, without rendering them (CLI design Q11).</summary>
 internal static class InfoCommand
 {
     /// <summary>The version of the <c>info --json</c> schema, docs/schemas/egap-info-1.json.</summary>
@@ -19,7 +19,7 @@ internal static class InfoCommand
         SecretOptions password = new("password", "password that opens encrypted inputs");
         Option<bool> all = new("--all", "-a") { Description = "Also list the metadata, fonts, page sizes, layers, attachments, signatures and revisions." };
         Option<bool> json = new("--json") { Description = $"Write JSON (schema {Schema}, docs/schemas/egap-info-1.json) instead of text." };
-        Command command = new("info", "Show what PDFs are: version, pages and sizes, encryption, signatures, PDF/A claim, forms and attachments; with --all, much more.");
+        Command command = new("info", "Show what PDFs are: version, pages and sizes, encryption, signatures, PDF/A claim, forms and attachments; with --all, much more. Workbooks show their sheets, and decks their slides, size, layouts, masters, hidden slides and fonts.");
         inputs.AddTo(command);
         password.AddTo(command);
         command.Options.Add(all);
@@ -32,11 +32,18 @@ internal static class InfoCommand
             bool everything = result.GetValue(all), asJson = result.GetValue(json);
             Report?[] found = new Report?[files.Count];
             WorkbookInfo.Report?[] workbooks = new WorkbookInfo.Report?[files.Count];
+            PresentationInfo.Report?[] decks = new PresentationInfo.Report?[files.Count];
             int code = Batch.Run(session, files, batch, file =>
             {
                 if (file.Path is { } path && WorkbookFiles.IsWorkbook(path))
                 {
                     workbooks[file.Index] = WorkbookInfo.Read(file);
+                    return [];
+                }
+
+                if (file.Path is { } deck && PresentationFiles.IsDeck(deck))
+                {
+                    decks[file.Index] = PresentationInfo.Read(file, secret);
                     return [];
                 }
 
@@ -62,6 +69,10 @@ internal static class InfoCommand
                         {
                             WorkbookInfo.WriteJson(writer, workbook);
                         }
+                        else if (decks[i] is { } deck)
+                        {
+                            PresentationInfo.WriteJson(writer, deck);
+                        }
                     }
 
                     writer.WriteEndArray();
@@ -79,6 +90,10 @@ internal static class InfoCommand
                     else if (workbooks[i] is { } workbook)
                     {
                         WorkbookInfo.WriteText(session.Console.Text, workbook);
+                    }
+                    else if (decks[i] is { } deck)
+                    {
+                        PresentationInfo.WriteText(session.Console.Text, deck);
                     }
                 }
             }

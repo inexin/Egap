@@ -39,7 +39,8 @@ One document model for DOCX, DOC, RTF, OpenDocument Text, HTML, Markdown and pla
 PowerPoint files read and edited from code.
 
 - [Presentations](presentations.md): masters, layouts, themes, slides and shapes, transitions and animations, passwords
-  and file kinds, and saving with everything else kept.
+  and file kinds, saving with everything else kept, decks as documents (DOCX, HTML, Markdown, RAG chunks) and the egap
+  command on decks.
 
 ## Egap.Spreadsheets
 

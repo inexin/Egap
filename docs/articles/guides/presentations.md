@@ -568,6 +568,73 @@ for (int page = 0; page < deck.GetHandoutPageCount(handout); page++)
 deck.Save("quarterly.pptx", new PresentationSaveOptions { Thumbnail = true });
 ```
 
+## Decks as documents
+
+`presentation.ToDocument()` makes an Egap.Documents `Document` of a deck, so a deck can be written as DOCX, HTML, Markdown
+or text, compared with `DocumentComparer` and cut into chunks for search and RAG like any other document. Each slide is a
+section: its title as a Heading 1 (or "Slide n" when it has none), then its content in reading order, the placeholders by
+type (title, subtitle, then the rest by index) and the other shapes top to bottom and left to right, groups taken apart.
+
+- Text keeps its paragraphs, and its bullets and numbering as lists at their levels, with bold, italic, underline, line
+  breaks and web links; an equation becomes its text in a line.
+- Tables keep their merged cells and their header row.
+- Pictures keep their alternative text; a picture in a format a document cannot hold leaves its alternative text as a
+  caption, with a warning.
+- A chart becomes its title, as a caption, and a table of its data: a row per category, a column per series.
+- SmartArt becomes its text, as a bulleted list by the diagram's levels.
+- The notes follow each slide under a Notes heading (Heading 2), in the `Slide Notes` paragraph style.
+
+Dates, footers and slide numbers are left out, and so are the master's and layout's own shapes; hidden slides are left out
+unless `IncludeHiddenSlides` is set. Embedded objects (OLE) and media are reported as warnings.
+
+```csharp
+using Egap.Documents;
+using Egap.Presentations;
+
+Presentation deck = Presentation.Load("quarterly.pptx");
+Document document = deck.ToDocument(out IReadOnlyList<ConversionWarning> warnings, new PresentationDocumentOptions
+{
+    IncludeNotes = false,
+    IncludeHiddenSlides = true,
+});
+document.SaveAsDocx("quarterly.docx");
+foreach (ConversionWarning warning in warnings)
+{
+    Console.WriteLine(warning.Message);
+}
+```
+
+`PresentationDocument.Register()` lets `Document.Load` read decks (PPTX, PPTM, PPSX, PPSM, POTX and POTM, encrypted ones
+with `DocumentLoadOptions.Password`), as `ToDocument` writes them with its default options. Call it once at startup;
+`Document.Identify` tells a deck by its `ppt/` parts as `DocumentFormatKind.Pptx`.
+
+```csharp
+using Egap.Documents;
+using Egap.Presentations;
+
+PresentationDocument.Register();
+Document talk = Document.Load("talk.pptx");
+talk.Save("talk.md");     // with Egap.Documents.Markdown registered
+```
+
+## The egap command
+
+The `egap` command line tool reads decks too. `convert` writes a deck as PDF (`--print notes` or `--print handouts` with
+`--handout-slides` for notes pages and handouts), as a picture or SVG file per slide, and as DOCX, HTML, Markdown, text and
+the other document formats through `ToDocument` (`--no-notes` leaves the notes out). `--slides` picks slides by number in
+the range syntax egap uses everywhere, and `--hidden` takes hidden slides too. `render` writes slides as pictures, `info`
+lists the slides, size, masters and layouts, hidden slides and fonts, and `text` writes each slide's text, a form feed
+between slides, with `--notes` for the notes.
+
+```powershell
+egap info quarterly.pptx
+egap convert quarterly.pptx -o quarterly.pdf --print handouts --handout-slides 3
+egap convert quarterly.pptx -o quarterly.docx --no-notes
+egap convert quarterly.pptx -o slides/ --to svg --slides 2-4
+egap render quarterly.pptx -o pictures/{name}-{page}.png --dpi 150 --hidden
+egap text quarterly.pptx --notes --pages 1-3
+```
+
 ## Recipes
 
 Short answers to common tasks in this area. Each one is complete: open, change, save.
@@ -639,6 +706,8 @@ deck.Save("salaries-locked.pptx", new PresentationSaveOptions { Password = "Long
 - Importing a slide leaves out the fonts embedded in its deck and its custom shows; a slide from a deck of another size
   keeps its positions (use `SetSlideSize` first to match).
 - PowerPoint 97-2003 files (PPT) and files protected with rights management (IRM) are not read.
+- A deck as a document leaves out what is drawn but not text: shapes' fills and outlines, and chart axes and legends.
+  An equation becomes its text in a line, without its layout.
 - Drawing slides leaves out embedded objects (OLE); text is drawn with the stored autofit scale (refit it with `FitText`)
   and is not hyphenated.
 - Vertical and warped text is not fitted, and a shape that resizes to its text can come out a point or two shorter than

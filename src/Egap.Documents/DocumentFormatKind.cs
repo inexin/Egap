@@ -59,4 +59,10 @@ public enum DocumentFormatKind
     /// the Egap.Spreadsheets package and <c>SpreadsheetFormat.Register()</c>.
     /// </summary>
     Csv = 14,
+
+    /// <summary>
+    /// A PowerPoint deck: PPTX, PPTM, PPSX, PPSM, POTX or POTM, known by a package part under <c>ppt/</c> or by its extension.
+    /// Loading one as a document needs the Egap.Presentations package and <c>PresentationDocument.Register()</c>.
+    /// </summary>
+    Pptx = 15,
 }

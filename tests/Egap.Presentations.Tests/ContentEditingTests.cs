@@ -326,7 +326,7 @@ public sealed class ContentEditingTests
         Assert.Equal(TextAutofit.ResizeShape, BuildingTests.Reload(deck).Slides[0].Shapes[0] is AutoShape { TextBody: { } b } ? b.Autofit : TextAutofit.None);
     }
 
-    private static Chart SampleChart()
+    internal static Chart SampleChart()
     {
         Chart chart = Chart.Create(ChartType.Column);
         chart.Plots[0].Series.Add([1, 2, 3], ["Jan", "Feb", "Mar"], "North");

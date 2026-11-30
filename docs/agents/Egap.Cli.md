@@ -48,6 +48,8 @@ Egap has its own names. Use them, not names from other PDF, Word or Excel librar
 - Sign and check: `sign`, `verify`, `compare`, `pdfa check`, `pdfa convert`, `pdfx check`, `pdfx convert`, `preflight`,
   `separations`, `color`.
 - Scans: `ocr` (through an OCR program you install, such as Tesseract), `ocr-layer`, `clean`.
+- Decks (PPTX and kin): `convert` to PDF (`--print slides|notes|handouts`), images, SVG and the document formats
+  (`--no-notes`), `--slides` and `--hidden`; `render`, `info` and `text` (`--notes`) read them too.
 - Pipelines: `run` chains steps joined by a bare `+`, each step a command with the same options, ending in `save`;
   `--save-workflow` and `--workflow` keep a recipe as JSON. `egap run --list` lists the steps.
 - `egap mcp --allow <folder>`: the commands as MCP tools, inside the folders allowed; `--allow-sign` adds sign, encrypt
@@ -61,6 +63,7 @@ egap info report.pdf --json
 egap convert notes.md -o notes.pdf --page-size A4 --footer "Page {page} of {total-pages}"
 egap convert report.pdf -o report.docx
 egap convert budget.xlsx -o budget.pdf
+egap convert talk.pptx -o talk.docx --no-notes
 egap merge cover.pdf body.pdf#2-z appendix.pdf -o book.pdf
 egap redact statement.pdf --regex "\d{4} \d{4} \d{4} \d{4}" -o redacted.pdf
 egap pdfa convert report.pdf --level 2b -o report-a.pdf

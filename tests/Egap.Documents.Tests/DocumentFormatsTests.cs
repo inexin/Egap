@@ -123,6 +123,32 @@ public sealed class DocumentFormatsTests : IDisposable
     }
 
     [Fact]
+    public void IdentifyKnowsPowerPointDecksAndLoadingOneNamesThePackage()
+    {
+        using MemoryStream deck = new();
+        using (System.IO.Compression.ZipArchive zip = new(deck, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (string part in new[] { "[Content_Types].xml", "_rels/.rels", "ppt/presentation.xml" })
+            {
+                using StreamWriter writer = new(zip.CreateEntry(part).Open());
+                writer.Write("<x/>");
+            }
+        }
+
+        deck.Position = 0;
+        Assert.Equal(DocumentFormatKind.Pptx, Document.Identify(deck));
+        Assert.Equal(DocumentFormatKind.Pptx, Document.Identify(deck, "talk.docx"));
+        NotSupportedException error = Assert.Throws<NotSupportedException>(() => Document.Load(deck));
+        Assert.Contains("Egap.Presentations", error.Message, StringComparison.Ordinal);
+        Assert.Contains("PresentationDocument.Register()", error.Message, StringComparison.Ordinal);
+
+        using MemoryStream docx = new();
+        DocxFormat.Save(Sample(), docx);
+        docx.Position = 0;
+        Assert.Equal(DocumentFormatKind.Pptx, Document.Identify(docx, "renamed.ppsx"));
+    }
+
+    [Fact]
     public void IdentifyPutsTheStreamBackAndNeedsNoAddOn()
     {
         using MemoryStream docx = new();

@@ -28,6 +28,10 @@ deck.Slides[0].Shapes[0].Transform = ShapeTransform.FromPoints(36, 36, 400, 80);
 deck.Save("quarterly-edited.pptx");
 ```
 
+A deck also becomes an Egap.Documents document, a section per slide with its title, text in reading order, tables,
+pictures, chart data, SmartArt text and notes, for DOCX, HTML, Markdown and RAG chunks: `deck.ToDocument()`, or
+`Document.Load("talk.pptx")` after `PresentationDocument.Register()`.
+
 A save writes every part the model did not change byte for byte, and a changed part with every element and attribute but
 the values set, so transitions, animations, charts, notes and parts Egap does not know come back as they were.
 

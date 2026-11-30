@@ -142,7 +142,7 @@ public sealed partial class Document
     public static DocumentFormatKind Identify(Stream stream, string? fileName = null) => Identify(stream, fileName, out _);
 
     /// <summary>
-    /// Whether a file needs a password to load, without loading it: an encrypted Office package (DOCX or XLSX), a
+    /// Whether a file needs a password to load, without loading it: an encrypted Office package (DOCX, XLSX or PPTX), a
     /// password-protected binary Word file (DOC) or a password-protected OpenDocument text package. Loading one needs its
     /// password, in <see cref="DocumentLoadOptions.Password"/>, <see cref="DocxLoadOptions.Password"/> or
     /// <see cref="OdtLoadOptions.Password"/>; <see cref="Identify(Stream, string?)"/> tells which format it is.
@@ -211,8 +211,8 @@ public sealed partial class Document
     }
 
     /// <summary>
-    /// Which file a compound file is: a binary Word file (DOC), an encrypted package (an Excel workbook when its name says so,
-    /// else Word's), or else DOCX, whose reader names it.
+    /// Which file a compound file is: a binary Word file (DOC), an encrypted package (an Excel workbook or PowerPoint deck when
+    /// its name says so, else Word's), or else DOCX, whose reader names it.
     /// </summary>
     private static DocumentFormatKind CompoundKind(Stream source, string? extension, out bool binaryWord, out bool encrypted)
     {
@@ -225,7 +225,7 @@ public sealed partial class Document
             if (Office.OfficeEncryption.IsEncryptedPackage(file))
             {
                 encrypted = true;
-                return KindOfExtension(extension) == DocumentFormatKind.Xlsx ? DocumentFormatKind.Xlsx : DocumentFormatKind.Docx;
+                return KindOfExtension(extension) is DocumentFormatKind.Xlsx or DocumentFormatKind.Pptx ? KindOfExtension(extension) : DocumentFormatKind.Docx;
             }
 
             if (Doc.DocReader.IsWordDocument(file, out bool passwordProtected))
@@ -265,12 +265,24 @@ public sealed partial class Document
         // A binary Word file, password-protected or not, takes the options' password and limits.
         if (kind == DocumentFormatKind.Docx && Office.CompoundFile.IsCompoundFile(bytes))
         {
-            CompoundKind(new MemoryStream(bytes, writable: false), extension, out bool binaryWord, out _);
+            DocumentFormatKind compound = CompoundKind(new MemoryStream(bytes, writable: false), extension, out bool binaryWord, out _);
             if (binaryWord)
             {
                 kind = DocumentFormatKind.Doc;
                 options ??= new DocumentLoadOptions();
                 return Doc.DocReader.Read(bytes, options.Limits, options.Password, options.PasswordCallback, out warnings);
+            }
+
+            // An encrypted workbook or deck goes to its package's reader, which takes the password.
+            if (compound is DocumentFormatKind.Xlsx or DocumentFormatKind.Pptx)
+            {
+                kind = compound;
+                if (options is not null && DocumentFormatRegistry.OptionsReaderFor(kind) is { } encrypted)
+                {
+                    return encrypted(bytes, options, out warnings);
+                }
+
+                return DocumentFormatRegistry.ReaderFor(kind)(bytes, out warnings);
             }
         }
 
@@ -327,9 +339,15 @@ public sealed partial class Document
         }
 
         // A ZIP package with a part under xl/, or one named as a workbook, is Excel's.
-        if (head is [0x50, 0x4B, 0x03, 0x04, ..] && (HasWorkbookPart(head) || KindOfExtension(extension) == DocumentFormatKind.Xlsx))
+        if (head is [0x50, 0x4B, 0x03, 0x04, ..] && (HasPart(head, "xl/"u8) || KindOfExtension(extension) == DocumentFormatKind.Xlsx))
         {
             return DocumentFormatKind.Xlsx;
+        }
+
+        // A ZIP package with a part under ppt/, or one named as a deck, is PowerPoint's.
+        if (head is [0x50, 0x4B, 0x03, 0x04, ..] && (HasPart(head, "ppt/"u8) || KindOfExtension(extension) == DocumentFormatKind.Pptx))
+        {
+            return DocumentFormatKind.Pptx;
         }
 
         // Another ZIP package, or an old compound file (whose error names it), is Word's.
@@ -393,14 +411,16 @@ public sealed partial class Document
         ".ODT" or ".OTT" or ".FODT" or ".FOTT" => DocumentFormatKind.Odt,
         ".XLSX" or ".XLSM" or ".XLTX" or ".XLTM" => DocumentFormatKind.Xlsx,
         ".CSV" or ".TSV" or ".TAB" => DocumentFormatKind.Csv,
+        ".PPTX" or ".PPTM" or ".PPSX" or ".PPSM" or ".POTX" or ".POTM" => DocumentFormatKind.Pptx,
         _ => DocumentFormatKind.Unknown,
     };
 
     /// <summary>
-    /// Whether a ZIP file's local headers among its first bytes name a part under <c>xl/</c>, as every SpreadsheetML package
-    /// has (ECMA-376 Part 1, 12.3). The walk stops at an entry whose size its header does not give.
+    /// Whether a ZIP file's local headers among its first bytes name a part under <paramref name="prefix"/>: <c>xl/</c>, as
+    /// every SpreadsheetML package has (ECMA-376 Part 1, 12.3), or <c>ppt/</c>, as every PresentationML package has (13.3).
+    /// The walk stops at an entry whose size its header does not give.
     /// </summary>
-    private static bool HasWorkbookPart(ReadOnlySpan<byte> head)
+    private static bool HasPart(ReadOnlySpan<byte> head, ReadOnlySpan<byte> prefix)
     {
         int at = 0;
         while (at + 30 <= head.Length && head[at..] is [0x50, 0x4B, 0x03, 0x04, ..])
@@ -414,7 +434,7 @@ public sealed partial class Document
                 return false;
             }
 
-            if (head.Slice(at + 30, nameLength).StartsWith("xl/"u8))
+            if (head.Slice(at + 30, nameLength).StartsWith(prefix))
             {
                 return true;
             }
