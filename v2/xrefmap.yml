@@ -9562,6 +9562,12 @@ references:
   commentId: F:Egap.Documents.DocumentFormatKind.Pdf
   fullName: Egap.Documents.DocumentFormatKind.Pdf
   nameWithType: DocumentFormatKind.Pdf
+- uid: Egap.Documents.DocumentFormatKind.Ppt
+  name: Ppt
+  href: api/Egap.Documents.DocumentFormatKind.html#Egap_Documents_DocumentFormatKind_Ppt
+  commentId: F:Egap.Documents.DocumentFormatKind.Ppt
+  fullName: Egap.Documents.DocumentFormatKind.Ppt
+  nameWithType: DocumentFormatKind.Ppt
 - uid: Egap.Documents.DocumentFormatKind.Pptx
   name: Pptx
   href: api/Egap.Documents.DocumentFormatKind.html#Egap_Documents_DocumentFormatKind_Pptx
