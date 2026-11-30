@@ -121,6 +121,22 @@ public sealed record PdfStamp
     /// <summary>Gets the size an image or page stamp is drawn at, as a multiple of its own. Defaults to 1.</summary>
     public double Scale { get; init; } = 1;
 
+    /// <summary>
+    /// Gets the gaps between tiled copies, in points, across (<see cref="PdfPoint.X"/>) and up (<see cref="PdfPoint.Y"/>);
+    /// null (the default) for one stamp. With it the stamp is repeated in a grid over the shown page, through the place
+    /// <see cref="Anchor"/> and <see cref="Offset"/> give one stamp, so with the <see cref="StampAnchor.Center"/> anchor
+    /// the grid is centred on the page. Neighbouring copies' boxes, as turned by <see cref="Rotation"/>, are the gaps
+    /// apart; each copy is turned about its own centre, and copies wholly off the page are left out. The stamp is drawn
+    /// once per page as a form XObject that each copy places, and all copies on a page are one stamp to
+    /// <see cref="PdfDocument.RemoveStamps"/>. A page takes at most 10,000 copies.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// pdf.Stamp(PdfStamp.Watermark("CONFIDENTIAL") with { FontSize = 36, Tile = new PdfPoint(72, 72) });
+    /// </code>
+    /// </example>
+    public PdfPoint? Tile { get; init; }
+
     internal PdfStampKind Kind { get; }
 
     internal Raster? ImageRaster { get; private init; }
@@ -238,6 +254,11 @@ public sealed record PdfStamp
         if (!(FontSize > 0 && double.IsFinite(FontSize)) || !(Scale > 0 && double.IsFinite(Scale)) || !double.IsFinite(Rotation))
         {
             throw new ArgumentOutOfRangeException(name, "FontSize and Scale must be positive, and Rotation finite.");
+        }
+
+        if (Tile is { } tile && !(tile.X >= 0 && tile.Y >= 0 && double.IsFinite(tile.X) && double.IsFinite(tile.Y)))
+        {
+            throw new ArgumentOutOfRangeException(name, Tile, "Tile gaps must be zero or more points.");
         }
     }
 }

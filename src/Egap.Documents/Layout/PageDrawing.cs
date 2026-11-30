@@ -754,56 +754,93 @@ internal static class PageDrawing
     }
 
     /// <summary>
-    /// Draws an image into its box. A crop (fractions cut off each side, as <c>a:srcRect</c> gives them; negative adds space)
-    /// makes the shown part fill the box: the whole image is drawn larger, by what is cut off, and clipped to the box, so its
-    /// samples are kept as stored.
+    /// Draws an image into its box. A crop (fractions cut off each side, as <c>a:srcRect</c> gives them; negative leaves that
+    /// much of the box empty) makes the shown part fill the box. A raster image is drawn by its kept part
+    /// (<see cref="Cropped"/>): a PDF canvas places the whole image and clips it, or, when the document is optimized as drawn,
+    /// cuts the part out of the samples it writes. A vector picture is drawn whole, larger by what is cut off, and clipped.
     /// </summary>
     private static void DrawImage(Canvas canvas, Document document, ImageData image, RectF rect, (double Left, double Top, double Right, double Bottom) crop = default)
     {
-        RectF whole = rect;
-        bool clip = false;
-        if (crop != default)
-        {
-            (double l, double t, double r, double b) = crop;
-            double shownWidth = 1 - l - r, shownHeight = 1 - t - b;
-            if (!(shownWidth > 1e-6 && shownHeight > 1e-6) || !double.IsFinite(shownWidth + shownHeight))
-            {
-                return;
-            }
-
-            double width = rect.Width / shownWidth, height = rect.Height / shownHeight;
-            whole = new RectF((float)(rect.X - (l * width)), (float)(rect.Y - (t * height)), (float)width, (float)height);
-            clip = l > 0 || t > 0 || r > 0 || b > 0;
-        }
-
-        int saved = clip ? canvas.Save() : -1;
         try
         {
-            if (clip)
-            {
-                canvas.ClipRect(rect);
-            }
-
             // EMF, WMF and SVG stay vector, drawn by their own drawer onto whatever canvas this is.
             if (PictureDrawers.For(image.ContentType) is { } drawer)
             {
-                drawer.Draw(image.Bytes, canvas, whole);
+                DrawVector(canvas, drawer, image, rect, crop);
                 return;
             }
 
-            canvas.DrawImage(Images.GetOrCreateValue(document).GetOrAdd(image, i => EncodedImage.Load(i.Bytes, Imaging.Context)), whole);
+            EncodedImage encoded = Images.GetOrCreateValue(document).GetOrAdd(image, i => EncodedImage.Load(i.Bytes, Imaging.Context));
+            if (crop == default)
+            {
+                canvas.DrawImage(encoded, rect);
+            }
+            else if (Cropped(encoded, rect, crop) is (RectF source, RectF shown))
+            {
+                canvas.DrawImage(encoded, source, shown);
+            }
         }
         catch (Exception e) when (PictureDrawers.IsDrawFailure(e))
         {
             // A format Egami has no decoder for (or a damaged image): the box stays empty.
         }
+    }
+
+    /// <summary>A vector picture in its box: with a crop, drawn whole and larger by what is cut off, clipped to the box.</summary>
+    private static void DrawVector(Canvas canvas, IPictureDrawer drawer, ImageData image, RectF rect, (double Left, double Top, double Right, double Bottom) crop)
+    {
+        if (crop == default)
+        {
+            drawer.Draw(image.Bytes, canvas, rect);
+            return;
+        }
+
+        (double l, double t, double r, double b) = crop;
+        double shownWidth = 1 - l - r, shownHeight = 1 - t - b;
+        if (!(shownWidth > 1e-6 && shownHeight > 1e-6) || !double.IsFinite(shownWidth + shownHeight))
+        {
+            return;
+        }
+
+        double width = rect.Width / shownWidth, height = rect.Height / shownHeight;
+        RectF whole = new((float)(rect.X - (l * width)), (float)(rect.Y - (t * height)), (float)width, (float)height);
+        int saved = canvas.Save();
+        try
+        {
+            canvas.ClipRect(rect);
+            drawer.Draw(image.Bytes, canvas, whole);
+        }
         finally
         {
-            if (clip)
-            {
-                canvas.RestoreToCount(saved);
-            }
+            canvas.RestoreToCount(saved);
         }
+    }
+
+    /// <summary>
+    /// The part of an image a crop keeps and where it goes in the box: a positive crop cuts that fraction of the image off a
+    /// side, a negative one leaves that much of the box empty. Null when nothing is left to show.
+    /// </summary>
+    internal static (RectF Source, RectF Destination)? Cropped(EncodedImage image, RectF box, (double Left, double Top, double Right, double Bottom) crop)
+    {
+        double spanX = 1 - crop.Left - crop.Right, spanY = 1 - crop.Top - crop.Bottom;
+        if (spanX <= 0 || spanY <= 0)
+        {
+            return null;
+        }
+
+        double u0 = Math.Max(0, crop.Left), u1 = Math.Min(1, 1 - crop.Right), v0 = Math.Max(0, crop.Top), v1 = Math.Min(1, 1 - crop.Bottom);
+        if (u1 <= u0 || v1 <= v0)
+        {
+            return null;
+        }
+
+        RectF source = RectF.FromEdges((float)(u0 * image.Width), (float)(v0 * image.Height), (float)(u1 * image.Width), (float)(v1 * image.Height));
+        RectF destination = RectF.FromEdges(
+            (float)(box.Left + ((u0 - crop.Left) / spanX * box.Width)),
+            (float)(box.Top + ((v0 - crop.Top) / spanY * box.Height)),
+            (float)(box.Left + ((u1 - crop.Left) / spanX * box.Width)),
+            (float)(box.Top + ((v1 - crop.Top) / spanY * box.Height)));
+        return (source, destination);
     }
 
     private static void DrawBorders(Canvas canvas, LayoutRect bounds, Border? top, Border? left, Border? bottom, Border? right, Theme? theme = null)

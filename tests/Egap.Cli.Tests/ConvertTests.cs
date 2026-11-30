@@ -294,6 +294,57 @@ public sealed class ConvertTests : IDisposable
         Assert.Contains(expected, run.Error, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void OptimizeEqualsTheLibraryCallByteForByte()
+    {
+        WritePhotoDocx();
+        ToolRun run = _tool.Run("convert", "photo.docx", "-o", "out.pdf", "--optimize", "ebook", "--jpeg-quality", "70", "--image-dpi", "120", "--deterministic", "--verbose");
+        Assert.Equal(ExitCodes.Success, run.Code);
+        Assert.Contains("1 images made smaller", run.Error, StringComparison.Ordinal);
+
+        PdfConvertOptions options = new() { Export = PdfExportOptions.Default with { Optimize = PdfOptimizeOptions.Ebook with { JpegQuality = 70, ImageResolution = 120 } } };
+        using PdfDocument expected = PdfConvert.FromFile(_tool.PathOf("photo.docx"), options);
+        using MemoryStream bytes = new();
+        expected.Save(bytes, PdfSaveOptions.Default with { Deterministic = true });
+        Assert.Equal(bytes.ToArray(), File.ReadAllBytes(_tool.PathOf("out.pdf")));
+        Assert.True(bytes.Length < new FileInfo(_tool.PathOf("photo.docx")).Length / 2);
+    }
+
+    [Theory]
+    [InlineData("out.pdf", "--image-dpi", "--image-dpi and --jpeg-quality go with --optimize")]
+    [InlineData("out.docx", "--optimize", "--optimize makes PDFs smaller; this writes docx")]
+    [InlineData("out.pdf", "--optimize", "--optimize 'tiny' is not lossless, print, ebook or screen")]
+    public void OptimizeOptionsOutOfPlaceAreUsageErrors(string output, string option, string expected)
+    {
+        WritePhotoDocx();
+        string value = option == "--image-dpi" ? "150" : output.EndsWith(".pdf", StringComparison.Ordinal) ? "tiny" : "ebook";
+        ToolRun run = _tool.Run("convert", "photo.docx", "-o", output, option, value);
+        Assert.Equal(ExitCodes.Usage, run.Code);
+        Assert.Contains(expected, run.Error, StringComparison.Ordinal);
+    }
+
+    /// <summary>A DOCX with a 1600 by 1200 JPEG photo shown at 240 by 180 points, 480 dpi.</summary>
+    private void WritePhotoDocx()
+    {
+        using Egami.Raster<Egami.Pixels.Rgb8> photo = Egami.Raster.Create<Egami.Pixels.Rgb8>(1600, 1200);
+        Random random = new(7);
+        for (int y = 0; y < photo.Height; y++)
+        {
+            Span<Egami.Pixels.Rgb8> row = photo.Row(y);
+            for (int x = 0; x < photo.Width; x++)
+            {
+                int grain = random.Next(-10, 11);
+                row[x] = new Egami.Pixels.Rgb8((byte)Math.Clamp((x / 7) + grain, 0, 255), (byte)Math.Clamp((y / 5) + grain, 0, 255), (byte)Math.Clamp(120 + grain, 0, 255));
+            }
+        }
+
+        using MemoryStream jpeg = new();
+        photo.Save(jpeg, Egami.Formats.Jpeg.JpegFormat.Info, new Egami.Formats.Jpeg.JpegWriterOptions { Quality = 95 });
+        Egap.Documents.Document document = new();
+        document.AddSection().Body.AddParagraph().AddPicture(new Egap.Documents.ImageData(jpeg.ToArray(), "image/jpeg"), 240, 180);
+        Egap.Documents.DocxFormat.Save(document, _tool.PathOf("photo.docx"));
+    }
+
     /// <summary>A DOCX with an embedded 40 by 30 point picture, which has no address of its own.</summary>
     private void WritePictureDocx()
     {
@@ -381,6 +432,17 @@ public sealed class ConvertTests : IDisposable
         PdfPage page = Assert.Single(pdf.Pages);
         Assert.Contains("Row 150", string.Join(" ", page.GetText().Lines.Select(l => l.Text)), StringComparison.Ordinal);
         Assert.Equal(1, pdf.RemoveStamps());
+    }
+
+    [Fact]
+    public void ConvertTilesAStamp()
+    {
+        string docx = OddSections();
+        Assert.Equal(ExitCodes.Success, _tool.Run("convert", docx, "-o", "tiled.pdf", "--watermark", "DRAFT", "--tile", "1in").Code);
+
+        using PdfDocument pdf = PdfDocument.Open(_tool.PathOf("tiled.pdf"));
+        Assert.True(pdf.Pages[0].GetContent().Count(o => o.Operator == "Do") > 4);
+        Assert.Equal(pdf.Pages.Count, pdf.RemoveStamps());
     }
 
     [Fact]

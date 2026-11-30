@@ -12,17 +12,7 @@ namespace Egap.Cli.Commands;
 /// <summary><c>egap optimize</c> and the <c>optimize</c> step: a preset (lossless, print, ebook, screen) with its options as flags.</summary>
 internal sealed class OptimizeEdit : Edit
 {
-    private readonly Option<string?> _preset = new("--preset") { Description = "lossless (the default), print, ebook or screen.", HelpName = "preset" };
-    private readonly Option<double?> _resolution = new("--image-resolution") { Description = "Downsample images above this many pixels per inch.", HelpName = "ppi" };
-    private readonly Option<double?> _threshold = new("--downsample-threshold") { Description = "Downsample only images more than this many times the target resolution, such as 1.5.", HelpName = "factor" };
-    private readonly Option<int?> _quality = new("--jpeg-quality") { Description = "JPEG quality for recompressed images, 1 to 100.", HelpName = "quality" };
-    private readonly Option<bool?> _lossy = new("--lossy-images") { Description = "Allow lossy recompression of images (true or false)." };
-    private readonly Option<bool?> _images = new("--optimize-images") { Description = "Recompress and downsample images (true or false)." };
-    private readonly Option<bool?> _fonts = new("--subset-fonts") { Description = "Keep only the glyphs used of embedded fonts (true or false)." };
-    private readonly Option<bool?> _duplicates = new("--merge-duplicates") { Description = "Store identical images, fonts and other streams once (true or false)." };
-    private readonly Option<bool?> _thumbnails = new("--remove-thumbnails") { Description = "Remove page thumbnails (true or false)." };
-    private readonly Option<bool?> _private = new("--remove-private-data") { Description = "Remove private application data (true or false)." };
-    private readonly Option<bool?> _empty = new("--remove-empty-content") { Description = "Remove content streams that draw nothing (true or false)." };
+    private readonly OptimizeOptions _options = OptimizeOptions.ForOptimize();
 
     /// <inheritdoc/>
     public override string Name => "optimize";
@@ -31,47 +21,16 @@ internal sealed class OptimizeEdit : Edit
     public override string Description => "Make PDFs smaller: a preset (lossless, print, ebook, screen) and its settings, such as --image-resolution 150.";
 
     /// <inheritdoc/>
-    public override void AddTo(Command command)
-    {
-        foreach (Option option in (Option[])[_preset, _resolution, _threshold, _quality, _lossy, _images, _fonts, _duplicates, _thumbnails, _private, _empty])
-        {
-            command.Options.Add(option);
-        }
-    }
+    public override void AddTo(Command command) => _options.AddAll(command);
 
     /// <inheritdoc/>
     public override EditAction Bind(EgapSession session, ParseResult result)
     {
-        PdfOptimizeOptions options = result.GetValue(_preset) switch
-        {
-            null or "lossless" => PdfOptimizeOptions.Lossless,
-            "print" => PdfOptimizeOptions.Print,
-            "ebook" => PdfOptimizeOptions.Ebook,
-            "screen" => PdfOptimizeOptions.Screen,
-            string other => throw new UsageException($"--preset '{other}' is not lossless, print, ebook or screen."),
-        };
-        if (result.GetValue(_quality) is int quality && quality is < 1 or > 100)
-        {
-            throw new UsageException("--jpeg-quality runs from 1 to 100.");
-        }
-
-        options = options with
-        {
-            ImageResolution = result.GetValue(_resolution) ?? options.ImageResolution,
-            DownsampleThreshold = result.GetValue(_threshold) ?? options.DownsampleThreshold,
-            JpegQuality = result.GetValue(_quality) ?? options.JpegQuality,
-            LossyImages = result.GetValue(_lossy) ?? options.LossyImages,
-            OptimizeImages = result.GetValue(_images) ?? options.OptimizeImages,
-            SubsetFonts = result.GetValue(_fonts) ?? options.SubsetFonts,
-            MergeDuplicates = result.GetValue(_duplicates) ?? options.MergeDuplicates,
-            RemoveThumbnails = result.GetValue(_thumbnails) ?? options.RemoveThumbnails,
-            RemovePrivateData = result.GetValue(_private) ?? options.RemovePrivateData,
-            RemoveEmptyContent = result.GetValue(_empty) ?? options.RemoveEmptyContent,
-        };
+        PdfOptimizeOptions options = _options.Build(result, presetRequired: false)!;
         return (document, context) =>
         {
             PdfOptimizeReport report = document.Optimize(options with { AllowInvalidatingSignatures = context.AllowInvalidatingSignatures }, session.Cancellation);
-            session.Info($"{context.File.Display}: {report.BytesBefore.ToString(CultureInfo.InvariantCulture)} to {report.BytesAfter.ToString(CultureInfo.InvariantCulture)} bytes, {report.Images.Count} images recompressed, {report.Savings.FontsSubset} fonts subset");
+            session.Info(OptimizeOptions.Summary(context.File.Display, report));
             foreach (string skipped in report.Skipped)
             {
                 session.Info($"{context.File.Display}: {skipped}");

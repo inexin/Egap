@@ -89,6 +89,20 @@ public sealed record SheetPdfOptions
     /// </summary>
     public Action<Egap.Documents.ConversionWarning>? OnWarning { get; init; }
 
+    /// <summary>
+    /// How the PDF is made smaller: a preset of <see cref="PdfOptimizeOptions"/> such as
+    /// <see cref="PdfOptimizeOptions.Ebook"/>, changeable with <c>with</c>; null (the default) writes every picture as before.
+    /// Pictures are written once each, after the last page is drawn, at the size their largest placement needs (a sheet
+    /// printed fitted to a page counts at its scale): downsampled above the threshold times the target resolution, photos as
+    /// JPEG and the rest as Flate or CCITT G4 by <see cref="PdfDocument.Optimize"/>'s rules, and a JPEG already at or under
+    /// the target and quality goes in as stored. Unlike <see cref="PdfDocument.Optimize"/>, which keeps an image's stored
+    /// encoding unless the new one is 5% smaller, nothing is encoded twice to compare: a photo is written as JPEG without
+    /// checking Flate. Then duplicates are merged, fonts subset and empty content removed as the options say
+    /// (<see cref="PdfDocument.OptimizeAsDrawn"/>). <see cref="Workbook.ToPdf(SheetPdfOptions?)"/> returns a document whose
+    /// <see cref="PdfDocument.LastOptimizeReport"/> says what was done.
+    /// </summary>
+    public PdfOptimizeOptions? Optimize { get; init; }
+
     /// <summary>How the PDF is saved: compression, encryption and the like; null for the defaults.</summary>
     public PdfSaveOptions? Save { get; init; }
 

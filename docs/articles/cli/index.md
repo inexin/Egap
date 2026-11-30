@@ -105,6 +105,8 @@ egap convert report.pdf -o report.md --mode flow
 egap convert draft.docx -o review.pdf --comments annotations   # comments as PDF annotations
 egap convert draft.docx -o printed.pdf --comments margin        # comments in balloons beside each page
 egap convert report.docx -o report.pdf --embed-source        # a hybrid PDF: converts back to the DOCX
+egap convert brochure.docx -o brochure.pdf --optimize ebook  # pictures written once, at 150 dpi
+egap convert survey.docx -o survey.pdf --optimize screen --image-dpi 120 --jpeg-quality 70
 egap convert book.docx -o book.pdf --blank-pages omit         # without the blank pages before odd-page sections
 egap convert report.docx -o summary.pdf --pages 1-3,z        # some pages only, counted as laid out
 egap convert report.docx -o draft.pdf --watermark DRAFT      # a watermark, as egap stamp draws it
@@ -185,6 +187,7 @@ egap impose handout.pdf --nup 2x2 --sheet A4 -o handout-4up.pdf
 egap impose zine.pdf --booklet -o zine-booklet.pdf
 egap stamp report.pdf --page-numbers -o numbered.pdf
 egap stamp draft.pdf --watermark DRAFT --opacity 0.2 -o watermarked.pdf
+egap stamp draft.pdf --watermark CONFIDENTIAL --font-size 28 --opacity 0.15 --tile 25mm,20mm -o tiled.pdf
 egap stamp "evidence/*.pdf" --bates ACME- --bates-digits 6 -o stamped/
 ```
 

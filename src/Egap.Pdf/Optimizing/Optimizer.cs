@@ -19,7 +19,48 @@ internal static class Optimizer
         JpegQuality = options.JpegQuality,
     };
 
+    /// <summary>
+    /// Starts optimizing a document as it is drawn (<see cref="PdfDocument.OptimizeAsDrawn"/>): with images to optimize,
+    /// the canvas hands every encoded image to <see cref="ExportImages"/> to be written once, when <see cref="EndExport"/> runs.
+    /// </summary>
+    /// <param name="document">The new document, before any page is drawn.</param>
+    /// <param name="options">The options; checked here.</param>
+    /// <param name="name">The name of the option, for the exception when a value is out of range.</param>
+    internal static void BeginExport(PdfDocument document, PdfOptimizeOptions options, string name)
+    {
+        options.Check(name);
+        document.ExportImages = options.OptimizeImages ? new ExportImages(document, options) : null;
+    }
+
+    /// <summary>
+    /// Ends what <see cref="BeginExport"/> started, after the last page and stamp: writes the images, runs the other passes
+    /// and sets <see cref="PdfDocument.LastOptimizeReport"/> (<see cref="PdfDocument.FinishOptimize"/>).
+    /// </summary>
+    /// <param name="document">The document.</param>
+    /// <param name="options">The options given to <see cref="BeginExport"/>.</param>
+    /// <param name="measure">
+    /// Whether to measure the size the document saves at for the report, by writing it once; false leaves
+    /// <see cref="PdfOptimizeReport.BytesAfter"/> 0, for an exporter that saves the document straight away and shows no report.
+    /// </param>
+    /// <param name="cancellationToken">Stops the work between images and passes.</param>
+    internal static PdfOptimizeReport EndExport(PdfDocument document, PdfOptimizeOptions options, bool measure, CancellationToken cancellationToken = default)
+    {
+        ExportImages? images = document.ExportImages;
+        document.ExportImages = null;
+        images?.Finish(cancellationToken);
+        PdfOptimizeReport report = Run(document, options with { OptimizeImages = false }, images?.Changed, images?.SavedBytes ?? 0, measure, cancellationToken);
+        document.LastOptimizeReport = report;
+        return report;
+    }
+
     public static PdfOptimizeReport Run(PdfDocument document, PdfOptimizeOptions options, CancellationToken cancellationToken = default)
+    {
+        return Run(document, options, null, 0, measure: true, cancellationToken);
+    }
+
+    /// <summary>The passes; images an export already wrote are added to the report, and the size is measured when asked.</summary>
+    private static PdfOptimizeReport Run(PdfDocument document, PdfOptimizeOptions options, IReadOnlyList<PdfOptimizedImage>? exported, long exportedBytes,
+        bool measure, CancellationToken cancellationToken)
     {
         long before = document.SourceLength;
         List<string> skipped = [];
@@ -30,8 +71,8 @@ internal static class Optimizer
         }
 
         bool pdfa1 = PdfA.PdfAWriter.ClaimedPart(document) == 1;
-        List<PdfOptimizedImage> images = [];
-        long imageBytes = 0;
+        List<PdfOptimizedImage> images = [.. exported ?? []];
+        long imageBytes = exportedBytes;
         if (options.OptimizeImages)
         {
             ImageSettings settings = Images(options);
@@ -89,7 +130,11 @@ internal static class Optimizer
 
         cancellationToken.ThrowIfCancellationRequested();
         using CountingStream counter = new();
-        document.Save(counter, new PdfSaveOptions { AllowInvalidatingSignatures = options.AllowInvalidatingSignatures });
+        if (measure)
+        {
+            document.Save(counter, new PdfSaveOptions { AllowInvalidatingSignatures = options.AllowInvalidatingSignatures });
+        }
+
         document.SignaturesMayBreak = options.AllowInvalidatingSignatures;
         return new PdfOptimizeReport(before, counter.Length, images,
             new PdfOptimizeSavings(imageBytes, merged, mergedBytes, fonts, fontBytes, thumbnails, privateData, empty), skipped);
