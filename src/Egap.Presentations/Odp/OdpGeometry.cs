@@ -35,10 +35,11 @@ internal static class OdpGeometry
         }
 
         (double x, double y, double w, double h) = ViewBox(geometry.Attr(SvgNs, "viewBox")) ?? (0, 0, 21600, 21600);
-        Evaluator evaluator = new(geometry, x, y, w, h, width, height);
+        Evaluator evaluator;
         List<PathOp> ops;
         try
         {
+            evaluator = new(geometry, x, y, w, h, width, height);
             ops = EnhancedPath(path, evaluator);
         }
         catch (FormatException)
@@ -48,10 +49,18 @@ internal static class OdpGeometry
 
         if (geometry.Attr(DrawNs, "text-areas") is { } areas)
         {
-            double[] values = [.. Tokens(areas).Take(4).Select(evaluator.Value)];
-            if (values.Length == 4 && w > 0 && h > 0)
+            // A text area whose formulas do not evaluate is left out: the text takes the whole shape.
+            try
             {
-                textArea = (Scale(values[0] - x, w, width), Scale(values[1] - y, h, height), Scale(values[2] - x, w, width), Scale(values[3] - y, h, height));
+                double[] values = [.. Tokens(areas).Take(4).Select(evaluator.Value)];
+                if (values.Length == 4 && w > 0 && h > 0)
+                {
+                    textArea = (Scale(values[0] - x, w, width), Scale(values[1] - y, h, height), Scale(values[2] - x, w, width), Scale(values[3] - y, h, height));
+                }
+            }
+            catch (FormatException)
+            {
+                textArea = null;
             }
         }
 
@@ -783,9 +792,17 @@ internal static class OdpGeometry
                 case 'T' or 'U':
                     {
                         // Centre, radii and angles in degrees, counter-clockwise as on a y-up page: an angle-ellipse.
+                        // The sweep goes clockwise on the page, less than a whole turn. Angles of any size come into one turn
+                        // by a remainder, not by a loop: subtracting a turn from 1e300 changes nothing.
                         double from = -v[4] * Math.PI / 180, to = -v[5] * Math.PI / 180;
-                        double sweep = to - from;
-                        while (sweep >= -1e-12)
+                        if (!double.IsFinite(from) || !double.IsFinite(to))
+                        {
+                            break;
+                        }
+
+                        double sweep = (to - from) % (2 * Math.PI);
+                        from %= 2 * Math.PI;
+                        if (sweep >= -1e-12)
                         {
                             sweep -= 2 * Math.PI;
                         }
@@ -878,6 +895,12 @@ internal static class OdpGeometry
         private readonly Dictionary<string, double> values = new(StringComparer.Ordinal);
         private readonly HashSet<string> evaluating = new(StringComparer.Ordinal);
         private readonly double[] modifiers;
+
+        /// <summary>
+        /// How deep the formulas nest now, across every equation an equation calls: one budget for the whole geometry, so that
+        /// chained equations cannot multiply each formula's nesting.
+        /// </summary>
+        private int depth;
         private readonly double left, top, width, height, logWidth, logHeight, xStretch, yStretch;
 
         public Evaluator(XElement geometry, double x, double y, double w, double h, long widthEmu, long heightEmu)
@@ -931,7 +954,7 @@ internal static class OdpGeometry
                 return value;
             }
 
-            if (!formulas.TryGetValue(name, out string? formula) || evaluating.Count > 1_000 || !evaluating.Add(name))
+            if (!formulas.TryGetValue(name, out string? formula) || !evaluating.Add(name))
             {
                 return 0;
             }
@@ -978,11 +1001,13 @@ internal static class OdpGeometry
             _ => throw new FormatException($"The formula names \"{name}\"."),
         };
 
+        /// <summary>The most formulas, parentheses and function calls may nest, equations calling equations included.</summary>
+        private const int MaxDepth = 128;
+
         /// <summary>A recursive descent parser over one formula.</summary>
         private sealed class Parser(Evaluator evaluator, string text)
         {
             private int position;
-            private int depth;
 
             public bool AtEnd
             {
@@ -995,28 +1020,35 @@ internal static class OdpGeometry
 
             public double Expression()
             {
-                if (++depth > 64)
+                if (++evaluator.depth > MaxDepth)
                 {
+                    evaluator.depth--;
                     throw new FormatException("The formula nests too deep.");
                 }
 
-                double value = Term();
-                while (true)
+                try
                 {
-                    Skip();
-                    if (Take('+'))
+                    double value = Term();
+                    while (true)
                     {
-                        value += Term();
+                        Skip();
+                        if (Take('+'))
+                        {
+                            value += Term();
+                        }
+                        else if (Take('-'))
+                        {
+                            value -= Term();
+                        }
+                        else
+                        {
+                            return value;
+                        }
                     }
-                    else if (Take('-'))
-                    {
-                        value -= Term();
-                    }
-                    else
-                    {
-                        depth--;
-                        return value;
-                    }
+                }
+                finally
+                {
+                    evaluator.depth--;
                 }
             }
 
@@ -1044,18 +1076,23 @@ internal static class OdpGeometry
 
             private double Unary()
             {
-                Skip();
-                if (Take('-'))
+                // Signs in a loop, not by recursion: a formula of a million minus signs must not take a frame each.
+                bool negate = false;
+                while (true)
                 {
-                    return -Unary();
+                    Skip();
+                    if (Take('-'))
+                    {
+                        negate = !negate;
+                    }
+                    else if (!Take('+'))
+                    {
+                        break;
+                    }
                 }
 
-                if (Take('+'))
-                {
-                    return Unary();
-                }
-
-                return Primary();
+                double value = Primary();
+                return negate ? -value : value;
             }
 
             private double Primary()

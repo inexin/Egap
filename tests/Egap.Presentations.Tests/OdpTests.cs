@@ -12,7 +12,7 @@ namespace Egap.Presentations.Tests;
 /// <summary>OpenDocument presentations (ODP, OTP, FODP, encrypted ODP) read into the presentation model.</summary>
 public sealed class OdpTests
 {
-    private const string Ns =
+    internal const string Ns =
         "xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" "
         + "xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" "
         + "xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" "
@@ -20,9 +20,9 @@ public sealed class OdpTests
         + "xmlns:presentation=\"urn:oasis:names:tc:opendocument:xmlns:presentation:1.0\" xmlns:chart=\"urn:oasis:names:tc:opendocument:xmlns:chart:1.0\" "
         + "xmlns:smil=\"urn:oasis:names:tc:opendocument:xmlns:smil-compatible:1.0\" xmlns:math=\"http://www.w3.org/1998/Math/MathML\" office:version=\"1.3\"";
 
-    private const string MediaType = "application/vnd.oasis.opendocument.presentation";
+    internal const string MediaType = "application/vnd.oasis.opendocument.presentation";
 
-    private const string Styles =
+    internal const string Styles =
         "<office:styles><style:style style:name=\"Default-title\" style:family=\"presentation\"><style:graphic-properties draw:fill=\"none\" draw:stroke=\"none\"/>"
         + "<style:text-properties fo:font-size=\"40pt\" fo:color=\"#1f3864\"/></style:style>"
         + "<style:style style:name=\"Default-outline1\" style:family=\"presentation\"><style:graphic-properties draw:fill=\"none\" draw:stroke=\"none\"/>"

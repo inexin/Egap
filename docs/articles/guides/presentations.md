@@ -594,7 +594,8 @@ type (title, subtitle, then the rest by index) and the other shapes top to botto
 - Tables keep their merged cells and their header row.
 - Pictures keep their alternative text; a picture in a format a document cannot hold leaves its alternative text as a
   caption, with a warning.
-- A chart becomes its title, as a caption, and a table of its data: a row per category, a column per series.
+- A chart becomes its title as PowerPoint shows it ("Chart Title" or the series name when the file asks only for a
+  title), as a caption, and a table of its data: a row per category, a column per series.
 - SmartArt becomes its text, as a bulleted list by the diagram's levels.
 - The notes follow each slide under a Notes heading (Heading 2), in the `Slide Notes` paragraph style.
 

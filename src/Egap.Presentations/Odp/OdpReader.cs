@@ -159,8 +159,49 @@ internal sealed partial class OdpReader
             math = odf.GetXml(OdfPackage.NormalizePath(href) + "/content.xml", limits) is { } root ? Egap.Documents.OfficeMath.MathMLReader.Find(root) : null;
         }
 
-        return math is null ? null : Egap.Documents.OfficeMath.MathMLReader.Read(math);
+        return math is null ? null : Egap.Documents.OfficeMath.MathMLReader.Read(PlainItalics(math));
     }
+
+    /// <summary>
+    /// The MathML with each mi that holds one mathematical italic letter (as PowerPoint writes them, such as U+1D70B for pi) given
+    /// the plain letter instead: a one-letter mi is italic already, and an equation keeps plain letters, as PowerPoint's own do.
+    /// </summary>
+    private static XElement PlainItalics(XElement math)
+    {
+        // In place: the file's XML is the reader's own, and copying a deeply nested tree would recurse.
+        foreach (XElement mi in math.Descendants(MathMLNs + "mi"))
+        {
+            string text = mi.Value;
+            if (!mi.HasElements && text.Length == 2 && char.IsSurrogatePair(text, 0) && mi.Attribute("mathvariant") is null
+                && PlainOfItalic(char.ConvertToUtf32(text, 0)) is { } plain)
+            {
+                mi.Value = char.ConvertFromUtf32(plain);
+            }
+        }
+
+        return math;
+    }
+
+    /// <summary>The plain letter of a mathematical italic one (Unicode's Mathematical Alphanumeric Symbols), or null.</summary>
+    internal static int? PlainOfItalic(int code) => code switch
+    {
+        0x1D455 => null,                                   // reserved: italic h is U+210E
+        >= 0x1D434 and <= 0x1D44D => 'A' + (code - 0x1D434),
+        >= 0x1D44E and <= 0x1D467 => 'a' + (code - 0x1D44E),
+        >= 0x1D6E2 and <= 0x1D6F2 => 0x391 + (code - 0x1D6E2), // Alpha to Rho
+        0x1D6F3 => 0x3F4,                                  // capital theta symbol
+        >= 0x1D6F4 and <= 0x1D6FA => 0x3A3 + (code - 0x1D6F4), // Sigma to Omega
+        0x1D6FB => 0x2207,                                 // nabla
+        >= 0x1D6FC and <= 0x1D714 => 0x3B1 + (code - 0x1D6FC), // alpha to omega
+        0x1D715 => 0x2202,                                 // partial differential
+        0x1D716 => 0x3F5,
+        0x1D717 => 0x3D1,
+        0x1D718 => 0x3F0,
+        0x1D719 => 0x3D5,
+        0x1D71A => 0x3F1,
+        0x1D71B => 0x3D6,
+        _ => null,
+    };
 
     /// <summary>The relationship id, from <paramref name="part"/>, of a chart part made from the chart object at <paramref name="href"/>; null when the object is not a chart.</summary>
     public string? ChartPart(string href, OdpPart part)

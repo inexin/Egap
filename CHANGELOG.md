@@ -122,7 +122,7 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 - Decks as documents: `presentation.ToDocument(PresentationDocumentOptions)` makes an Egap.Documents `Document` with a
   section per slide: the title as a Heading 1, then the text in reading order (placeholders by type, other shapes top
   to bottom, groups taken apart) with its lists, bold, italic, underline and links, equations as text, tables with their
-  merged cells and header row, pictures with their alternative text, charts as their title and a data table, SmartArt as
+  merged cells and header row, pictures with their alternative text, charts as their title (the automatic one too) and a data table, SmartArt as
   a list of its text, and the notes under a Notes heading (`IncludeNotes`, on by default; `IncludeHiddenSlides`). OLE
   objects and media are reported as conversion warnings. `PresentationDocument.Register()` lets `Document.Load` read
   decks, encrypted ones too. Checked against PowerPoint's own PDF text: 244 of 246 slides match (99.2 %).
@@ -137,7 +137,10 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   edits and saves as PPTX; saving as ODP throws `NotSupportedException` for now. Animations are not read. Checked
   against PowerPoint's render of the same files: 242 of 247 slides within 5 % of pixels; PowerPoint's PDF text matches
   on 237 of 246 slides (96.3 %), the rest being rotated and vertical text PowerPoint's PDF leaves out, equations and
-  text order. `PresentationDocument.Register()` lets `Document.Load` read them too. A fuzz target `odp`.
+  text order. Egap's text of each ODP matches its text of the PPTX PowerPoint saved it from on 233 of 246
+  slides; the rest are SmartArt, which an ODP holds only as drawn shapes (the same words in another order), and the newer
+  chart types, which PowerPoint saves to ODP as pictures. `PresentationDocument.Register()` lets `Document.Load` read
+  them too. A fuzz target `odp`.
 
 ## Egap.Cli 2.4.0 (unreleased)
 

@@ -155,6 +155,15 @@ internal static class OdpSeeds
         using MemoryStream encrypted = new();
         OdfEncryption.Encrypt(features, password, OdfEncryptionMethod.AesCbc, encrypted);
         File.WriteAllBytes(Path.Combine(odp, "own-encrypted.odp"), encrypted.ToArray());
+
+        // Hostile geometry, once a finding each: a text area whose formula does not parse, a formula of many minus signs, and
+        // an arc whose angle no loop brings into one turn.
+        File.WriteAllBytes(Path.Combine(odp, "own-hostile-text-area.odp"), Package(MediaType, CompressionLevel.NoCompression, Hostile(
+            "draw:enhanced-path=\"M 0 0 L 21600 21600 N\" draw:text-areas=\"foo ?bad ?f0 0\"><draw:equation draw:name=\"f0\" draw:formula=\"1+\"/></draw:enhanced-geometry>")));
+        File.WriteAllBytes(Path.Combine(odp, "own-hostile-signs.odp"), Package(MediaType, CompressionLevel.Optimal, Hostile(
+            $"draw:enhanced-path=\"M ?f0 0 L 21600 21600 N\"><draw:equation draw:name=\"f0\" draw:formula=\"{new string('-', 200_000)}1\"/></draw:enhanced-geometry>")));
+        File.WriteAllBytes(Path.Combine(odp, "own-hostile-arc.odp"), Package(MediaType, CompressionLevel.NoCompression, Hostile(
+            "draw:enhanced-path=\"T 0 0 10 10 1e300 0 T 0 0 10 10 1e15 0 Z N\"/>")));
     }
 
     private static string Flat() =>
@@ -162,7 +171,12 @@ internal static class OdpSeeds
         + Styles.Replace("<office:automatic-styles>", "<office:automatic-styles>" + Automatic["<office:automatic-styles>".Length..^"</office:automatic-styles>".Length], StringComparison.Ordinal)
         + $"<office:body><office:presentation>{Pages.Replace("Pictures/dot.png", "missing.png", StringComparison.Ordinal)}</office:presentation></office:body></office:document>";
 
-    private static byte[] Package(string mediaType, CompressionLevel level)
+    /// <summary>A page holding one custom shape whose enhanced geometry ends with <paramref name="geometry"/> (its attributes and children).</summary>
+    private static string Hostile(string geometry) =>
+        "<draw:page draw:name=\"page1\" draw:master-page-name=\"Office\"><draw:custom-shape svg:x=\"1in\" svg:y=\"1in\" svg:width=\"2in\" svg:height=\"1in\">"
+        + "<text:p>Hostile</text:p><draw:enhanced-geometry svg:viewBox=\"0 0 21600 21600\" " + geometry + "</draw:custom-shape></draw:page>";
+
+    private static byte[] Package(string mediaType, CompressionLevel level, string pages = Pages)
     {
         using MemoryStream stream = new();
         using (ZipArchive zip = new(stream, ZipArchiveMode.Create, leaveOpen: true))
@@ -176,7 +190,7 @@ internal static class OdpSeeds
             void Text(string name, string text) => Add(name, Encoding.UTF8.GetBytes(text), level);
 
             Add("mimetype", Encoding.ASCII.GetBytes(mediaType), CompressionLevel.NoCompression);
-            Text("content.xml", $"<office:document-content {Ns}>{Automatic}<office:body><office:presentation>{Pages}</office:presentation></office:body></office:document-content>");
+            Text("content.xml", $"<office:document-content {Ns}>{Automatic}<office:body><office:presentation>{pages}</office:presentation></office:body></office:document-content>");
             Text("styles.xml", $"<office:document-styles {Ns}>{Styles}</office:document-styles>");
             Text("meta.xml", $"<office:document-meta {Ns}>{Meta}</office:document-meta>");
             Text("settings.xml", $"<office:document-settings {Ns}/>");

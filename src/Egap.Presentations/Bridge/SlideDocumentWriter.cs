@@ -127,10 +127,13 @@ internal sealed class SlideDocumentWriter
         Collect(slide.Shapes, null, placed);
         placed.Sort((a, b) => a.Rank != b.Rank ? a.Rank.CompareTo(b.Rank)
             : a.Index != b.Index ? a.Index.CompareTo(b.Index)
-            : a.Y != b.Y ? a.Y.CompareTo(b.Y)
+            : Row(a.Y) != Row(b.Y) ? Row(a.Y).CompareTo(Row(b.Y))
             : a.X.CompareTo(b.X));
         return placed;
     }
+
+    /// <summary>A shape's top to the nearest point, so that shapes a rounding apart (as an OpenDocument file's inches put them) share a row.</summary>
+    private static double Row(double y) => Math.Round(y / 12700);
 
     private static void Collect(SlideShapeCollection shapes, Func<ShapeTransform, (double X, double Y)>? map, List<Placed> placed)
     {
@@ -474,7 +477,7 @@ internal sealed class SlideDocumentWriter
             return;
         }
 
-        if (chart.Title.Text is { Length: > 0 } title)
+        if (chart.ShownTitle() is { Length: > 0 } title)
         {
             body.AddParagraph(Clean(title)).Style = caption ??= (ParagraphStyle)document.Styles.AddBuiltIn(BuiltInStyle.Caption);
         }

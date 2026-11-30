@@ -95,6 +95,8 @@ internal static partial class OdpCharts
                 index++;
             }
 
+            // The 3-D plots hold fewer settings (ECMA-376 Part 1, the chart schema): c:bar3DChart has no c:overlap,
+            // c:line3DChart no c:marker and c:pie3DChart no c:firstSliceAng, and PowerPoint repairs a file that has them.
             IReadOnlyDictionary<XName, string> yProps = Props(yAxis?.Attr(ChartNs, "style-name"), "chart-properties");
             switch (kind)
             {
@@ -106,7 +108,7 @@ internal static partial class OdpCharts
                         overlap = "100";
                     }
 
-                    if (overlap is not null)
+                    if (overlap is not null && !threeD)
                     {
                         plot.Add(Val("overlap", overlap));
                     }
@@ -117,10 +119,10 @@ internal static partial class OdpCharts
                     }
 
                     break;
-                case "line":
+                case "line" when !threeD:
                     plot.Add(Val("marker", "1"));
                     break;
-                case "pie":
+                case "pie" when !threeD:
                     plot.Add(Val("firstSliceAng", FirstSlice(plotProps)));
                     break;
                 case "doughnut":
@@ -258,12 +260,14 @@ internal static partial class OdpCharts
             List<XElement> domains = [.. series.Elements(ChartNs + "domain")];
             if (kind is "scatter" or "bubble")
             {
-                // A scatter series' first domain holds its x values; a bubble series' first its y values and its second its x values.
+                // A scatter series' first domain holds its x values. A bubble series' values are its sizes, its first domain its x
+                // values and its second its y values, as PowerPoint writes and reads them; with one domain, that is the y values.
                 Cells? x, y;
                 if (kind == "bubble")
                 {
-                    y = domains.Count > 0 ? table.Range(domains[0].Attr(TableNs, "cell-range-address")) : null;
-                    x = domains.Count > 1 ? table.Range(domains[1].Attr(TableNs, "cell-range-address")) : categories;
+                    x = domains.Count > 1 ? table.Range(domains[0].Attr(TableNs, "cell-range-address")) : categories;
+                    y = domains.Count > 1 ? table.Range(domains[1].Attr(TableNs, "cell-range-address"))
+                        : domains.Count > 0 ? table.Range(domains[0].Attr(TableNs, "cell-range-address")) : null;
                 }
                 else
                 {
