@@ -1,2 +1,6 @@
 #nullable enable
 Egap.Pdf.PdfDocument.LastOptimizeReport.get -> Egap.Pdf.PdfOptimizeReport?
+Egap.Pdf.PdfDocument.FinishOptimize(bool measureSize = true, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Egap.Pdf.PdfOptimizeReport!
+Egap.Pdf.PdfDocument.OptimizeAsDrawn(Egap.Pdf.PdfOptimizeOptions! options) -> void
+Egap.Pdf.PdfDocument.OptimizingAsDrawn.get -> Egap.Pdf.PdfOptimizeOptions?
+Egap.Pdf.PdfCanvas.OptimizingAsDrawn.get -> Egap.Pdf.PdfOptimizeOptions?

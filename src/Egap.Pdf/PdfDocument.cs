@@ -412,12 +412,80 @@ public sealed partial class PdfDocument : IDisposable
 
     /// <summary>
     /// Gets what the last optimization of this document did: the report <see cref="Optimize"/> returned, or, for a document
-    /// an exporter made with optimize options (such as Egap.Documents' <c>PdfExportOptions.Optimize</c>), the report of that
-    /// export, its images encoded as they were drawn. Null when the document was not optimized.
+    /// one optimized as it was drawn, the report <see cref="FinishOptimize"/> returned (as for an export with Egap.Documents'
+    /// <c>PdfExportOptions.Optimize</c>). Null when the document was not optimized.
     /// </summary>
     public PdfOptimizeReport? LastOptimizeReport { get; internal set; }
 
-    /// <summary>The image pass of an export being written with optimize options, which the canvas hands each encoded image to.</summary>
+    /// <summary>
+    /// Starts optimizing a document as it is drawn, for a new document about to get pages with pictures (Phase 7 design 7.1):
+    /// every image drawn on a page canvas from now on is encoded once, at the size its largest placement needs and by the
+    /// options' rules, when <see cref="FinishOptimize"/> runs. It makes a small file without encoding each picture twice, as
+    /// drawing it whole and then calling <see cref="Optimize"/> does; Egap.Documents' and Egap.Spreadsheets' <c>Optimize</c>
+    /// export options use it. The images stay empty until then: render or save only after it (a save finishes it first).
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// using PdfDocument pdf = PdfDocument.Create();
+    /// pdf.OptimizeAsDrawn(PdfOptimizeOptions.Ebook);
+    /// // ... draw pages with images ...
+    /// PdfOptimizeReport report = pdf.FinishOptimize();
+    /// pdf.Save("small.pdf");
+    /// </code>
+    /// </example>
+    /// <param name="options">What to change, as for <see cref="Optimize"/>.</param>
+    /// <exception cref="ArgumentOutOfRangeException">An option is outside what it can mean.</exception>
+    /// <exception cref="InvalidOperationException">The document is already being optimized as it is drawn.</exception>
+    public void OptimizeAsDrawn(PdfOptimizeOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ThrowIfReadOnly();
+        if (OptimizingAsDrawn is not null)
+        {
+            throw new InvalidOperationException("The document is already being optimized as it is drawn; call FinishOptimize first.");
+        }
+
+        Optimizing.Optimizer.BeginExport(this, options, nameof(options));
+        OptimizingAsDrawn = options;
+    }
+
+    /// <summary>
+    /// Finishes what <see cref="OptimizeAsDrawn"/> started, after the last page is drawn: writes each image drawn since,
+    /// runs the optimizer's other passes (duplicates, fonts, clean-up) as <see cref="Optimize"/> does, and sets
+    /// <see cref="LastOptimizeReport"/>. An image is encoded once, so a photo is written as JPEG without checking that Flate
+    /// would not be 5% smaller, the check <see cref="Optimize"/> makes against an image's stored encoding.
+    /// </summary>
+    /// <param name="measureSize">
+    /// Whether to measure the size the document saves at for <see cref="PdfOptimizeReport.BytesAfter"/>, by writing it once;
+    /// false leaves it 0, for a document saved straight away.
+    /// </param>
+    /// <param name="cancellationToken">Stops the work between images and passes.</param>
+    /// <exception cref="InvalidOperationException"><see cref="OptimizeAsDrawn"/> was not called.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public PdfOptimizeReport FinishOptimize(bool measureSize = true, CancellationToken cancellationToken = default)
+    {
+        ThrowIfReadOnly();
+        PdfOptimizeOptions options = OptimizingAsDrawn
+            ?? throw new InvalidOperationException("The document is not being optimized as it is drawn; call OptimizeAsDrawn first.");
+        OptimizingAsDrawn = null;
+        try
+        {
+            return Optimizing.Optimizer.EndExport(this, options, measureSize, cancellationToken);
+        }
+        finally
+        {
+            ResetRenderCache();
+        }
+    }
+
+    /// <summary>
+    /// Gets the options the document is being optimized with as it is drawn, between <see cref="OptimizeAsDrawn"/> and
+    /// <see cref="FinishOptimize"/>, or null. A drawer can check it to hand the canvas only the part of a picture it shows,
+    /// so a cropped-away part is cut out of the samples.
+    /// </summary>
+    public PdfOptimizeOptions? OptimizingAsDrawn { get; private set; }
+
+    /// <summary>The image pass of a document being optimized as it is drawn, which the canvas hands each encoded image to.</summary>
     internal Optimizing.ExportImages? ExportImages { get; set; }
 
     /// <summary>
@@ -864,6 +932,7 @@ public sealed partial class PdfDocument : IDisposable
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
         ThrowIfReadOnly();
+        FinishPending();
         options = Forced(options ?? PdfSaveOptions.Default);
         BeforeSave(options);
         string full = Path.GetFullPath(path);
@@ -934,6 +1003,7 @@ public sealed partial class PdfDocument : IDisposable
     private void SaveTo(Stream output, PdfSaveOptions? options)
     {
         ThrowIfReadOnly();
+        FinishPending();
         options = Forced(options ?? PdfSaveOptions.Default);
         BeforeSave(options);
         if (WritesWhole(options))
@@ -1005,6 +1075,15 @@ public sealed partial class PdfDocument : IDisposable
     public PdfMetadata Metadata => new(this);
 
     /// <summary>Sets the modification date before a save with changes, unless the options say not to (Phase 2 Q9).</summary>
+    /// <summary>Finishes an optimization as drawn that is still open, so no image is saved empty.</summary>
+    private void FinishPending()
+    {
+        if (OptimizingAsDrawn is not null)
+        {
+            FinishOptimize(measureSize: false);
+        }
+    }
+
     private void BeforeSave(PdfSaveOptions options)
     {
         // Font subsets drawing used are written now, when their glyphs are known.

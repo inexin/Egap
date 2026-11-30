@@ -731,7 +731,7 @@ internal static class PageDrawing
 
             // A cropped picture shows only its part, cut out of the samples, when the export optimizes images; without that
             // the whole image fills the box, as before.
-            if (crop != default && canvas is Egap.Pdf.PdfCanvas { Page.Document.ExportImages: not null } && Cropped(encoded, rect, crop) is (RectF source, RectF shown))
+            if (crop != default && canvas is Egap.Pdf.PdfCanvas { OptimizingAsDrawn.OptimizeImages: true } && Cropped(encoded, rect, crop) is (RectF source, RectF shown))
             {
                 canvas.DrawImage(encoded, source, shown);
                 return;

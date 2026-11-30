@@ -20,10 +20,8 @@ internal static class Optimizer
     };
 
     /// <summary>
-    /// Starts optimizing a document an exporter is about to draw (Egap.Documents' and Egap.Spreadsheets'
-    /// <c>Optimize</c> export option): with images to optimize, the canvas hands every encoded image to
-    /// <see cref="ExportImages"/> to be written once, when <see cref="EndExport"/> runs. The one way in for the exporters,
-    /// which see these internals.
+    /// Starts optimizing a document as it is drawn (<see cref="PdfDocument.OptimizeAsDrawn"/>): with images to optimize,
+    /// the canvas hands every encoded image to <see cref="ExportImages"/> to be written once, when <see cref="EndExport"/> runs.
     /// </summary>
     /// <param name="document">The new document, before any page is drawn.</param>
     /// <param name="options">The options; checked here.</param>
@@ -36,7 +34,7 @@ internal static class Optimizer
 
     /// <summary>
     /// Ends what <see cref="BeginExport"/> started, after the last page and stamp: writes the images, runs the other passes
-    /// and sets <see cref="PdfDocument.LastOptimizeReport"/>.
+    /// and sets <see cref="PdfDocument.LastOptimizeReport"/> (<see cref="PdfDocument.FinishOptimize"/>).
     /// </summary>
     /// <param name="document">The document.</param>
     /// <param name="options">The options given to <see cref="BeginExport"/>.</param>

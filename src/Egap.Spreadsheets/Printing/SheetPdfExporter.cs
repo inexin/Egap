@@ -33,7 +33,7 @@ internal sealed class SheetPdfExporter : IPageTagger
         {
             if (options.Optimize is { } optimize)
             {
-                Egap.Pdf.Optimizing.Optimizer.BeginExport(pdf, optimize, nameof(options));
+                pdf.OptimizeAsDrawn(optimize);
             }
 
             string? language = options.Language ?? (book.Culture.Equals(CultureInfo.InvariantCulture) ? null : book.Culture.Name);
@@ -92,9 +92,9 @@ internal sealed class SheetPdfExporter : IPageTagger
                 pdf.Catalog["Lang"] = PdfString.FromText(language);
             }
 
-            if (options.Optimize is { } optimized)
+            if (pdf.OptimizingAsDrawn is not null)
             {
-                Egap.Pdf.Optimizing.Optimizer.EndExport(pdf, optimized, measure);
+                pdf.FinishOptimize(measure);
             }
 
             return pdf;

@@ -18,6 +18,11 @@ Console.WriteLine($"{smaller.BytesBefore} -> {smaller.BytesAfter} bytes, {smalle
 scan.Save("scan-small.pdf");                                      // every save after Optimize is a compact rewrite
 ```
 
+A new document can be optimized as it is drawn instead: call `OptimizeAsDrawn` with the options before drawing pages and
+`FinishOptimize` after the last one. Each image is then encoded once, at the size its largest placement needs, rather than
+drawn whole and re-encoded. The export options `Optimize` of Egap.Documents and Egap.Spreadsheets work this way (see
+[PDF export](pdf-export-and-conversion.md#images-and-file-size)).
+
 ## Stamps and imposition
 
 Stamps are page numbers, headers and footers, Bates numbers, watermarks, text, images or whole pages. They are written as

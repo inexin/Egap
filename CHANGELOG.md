@@ -323,9 +323,11 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Pdf 2.4.0 (unreleased)
 
-- `PdfDocument.LastOptimizeReport`: the report of the last `Optimize`, or of an export that optimized the document as it
-  was written (Egap.Documents' and Egap.Spreadsheets' `Optimize` export options, which write each image once through
-  the optimizer's image pass).
+- `PdfDocument.OptimizeAsDrawn` and `FinishOptimize`: optimize a new document as it is drawn. Images drawn on its pages in
+  between are encoded once, at the size their largest placement needs, by `Optimize`'s rules; then the other passes run.
+  `PdfDocument.OptimizingAsDrawn` and `PdfCanvas.OptimizingAsDrawn` tell a drawer it is on, and a save finishes it.
+  Egap.Documents' and Egap.Spreadsheets' `Optimize` export options use it.
+- `PdfDocument.LastOptimizeReport`: the report of the last `Optimize` or `FinishOptimize`.
 
 - `PdfCanvas`: a glyph run that carries its whole paragraph's text, as a laid-out line's runs do, writes only its own part
   of it to ToUnicode and ActualText, so text extracted from the PDF no longer repeats the rest of the paragraph after each

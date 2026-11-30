@@ -22,7 +22,7 @@ internal sealed class PdfExporter(DocumentLayout layout, PdfExportOptions option
         {
             if (options.Optimize is { } optimize)
             {
-                Egap.Pdf.Optimizing.Optimizer.BeginExport(pdf, optimize, nameof(options));
+                pdf.OptimizeAsDrawn(optimize);
             }
 
             string? language = options.Language ?? document.Styles.DefaultRunFormat.Language;
@@ -103,9 +103,9 @@ internal sealed class PdfExporter(DocumentLayout layout, PdfExportOptions option
                     break;
             }
 
-            if (options.Optimize is { } optimized)
+            if (pdf.OptimizingAsDrawn is not null)
             {
-                Egap.Pdf.Optimizing.Optimizer.EndExport(pdf, optimized, measure);
+                pdf.FinishOptimize(measure);
             }
 
             return pdf;
