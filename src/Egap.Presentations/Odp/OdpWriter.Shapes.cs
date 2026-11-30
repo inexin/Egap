@@ -630,7 +630,23 @@ internal sealed partial class OdpWriter
         Position(frame, box, box.Rotation);
         frame.Add(new XElement(DrawNs + "image",
             new XAttribute(XLinkNs + "href", href), new XAttribute(XLinkNs + "type", "simple"), new XAttribute(XLinkNs + "show", "embed"), new XAttribute(XLinkNs + "actuate", "onLoad"),
-            new XElement(TextNs + "p", shape is AutoShape { TextBody: { } body } ? body.Text : null)), Titles(shape));
+            FallbackText(shape)), Titles(shape));
         return frame;
+    }
+
+    /// <summary>The text of a shape drawn as a picture, as plain paragraphs under its image: one text:p per paragraph, line breaks kept.</summary>
+    private static IEnumerable<XElement> FallbackText(SlideShape shape)
+    {
+        if (shape is not AutoShape { TextBody: { } body } || body.Text.Length == 0)
+        {
+            yield break;
+        }
+
+        foreach (string line in body.Text.Split('\r'))
+        {
+            XElement paragraph = new(TextNs + "p");
+            Characters(paragraph, line);
+            yield return paragraph;
+        }
     }
 }

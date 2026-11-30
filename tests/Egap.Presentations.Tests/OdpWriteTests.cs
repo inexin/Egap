@@ -221,6 +221,73 @@ public sealed class OdpWriteTests
         }
     }
 
+    [Theory]
+    [InlineData(PresentationFormat.Odp)]
+    [InlineData(PresentationFormat.Fodp)]
+    public void WarpedTextWithBreaksIsWrittenAsPlainParagraphs(PresentationFormat format)
+    {
+        Presentation deck = Presentation.Create();
+        Slide slide = deck.Slides.Add(deck.SlideMasters[0].GetLayout(SlideLayoutType.Blank)!);
+        AutoShape warped = slide.Shapes.AddTextBox(new ShapeTransform(914400, 914400, 4572000, 1828800), "x");
+        XElement txBody = warped.Element.Descendants(A + "p").First().Parent!;
+        txBody.Element(A + "bodyPr")!.Add(new XElement(A + "prstTxWarp", new XAttribute("prst", "textArchUp"), new XElement(A + "avLst")));
+        txBody.Elements(A + "p").Remove();
+        txBody.Add(
+            new XElement(A + "p", Run("First"), new XElement(A + "br"), Run("line\u0001")),
+            new XElement(A + "p", Run("Second")));
+        warped.Element.Descendants().First(e => e.Name.LocalName == "cNvPr").SetAttributeValue("descr", "Alt\u0002 text");
+
+        byte[] bytes = Save(deck, format);
+
+        XDocument content = format == PresentationFormat.Fodp ? XDocument.Load(new MemoryStream(bytes)) : Part(bytes, "content.xml");
+        XNamespace draw = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0", text = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
+        XElement image = content.Descendants(draw + "image").Single(i => i.Elements(text + "p").Any());
+        Assert.Equal(["Firstline", "Second"], image.Elements(text + "p").Select(p => p.Value));
+        Assert.Single(image.Elements(text + "p").First().Elements(text + "line-break"));
+        Assert.Contains(content.Descendants(), e => e.Name.LocalName == "desc" && e.Value == "Alt text");
+
+        Presentation back = Presentation.Load(new MemoryStream(bytes));
+        Assert.Contains(back.Slides[0].Shapes, s => s is PictureShape);
+
+        static XElement Run(string value) => new(A + "r", new XElement(A + "rPr", new XAttribute("lang", "en-US")), new XElement(A + "t", value));
+    }
+
+    [Fact]
+    public void APictureBulletSurvivesAFlatFodp()
+    {
+        Presentation deck = Presentation.Create();
+        Slide slide = deck.Slides.Add(deck.SlideMasters[0].GetLayout(SlideLayoutType.Blank)!);
+        PictureShape picture = slide.Shapes.AddPicture(Png, new ShapeTransform(6400800, 4572000, 914400, 914400));
+        string rid = picture.Element.Descendants(A + "blip").Single().Attributes().Single(a => a.Name.LocalName == "embed").Value;
+        AutoShape list = slide.Shapes.AddTextBox(new ShapeTransform(914400, 914400, 4572000, 1828800), "x");
+        XElement txBody = list.Element.Descendants(A + "p").First().Parent!;
+        txBody.Elements(A + "p").Remove();
+        XNamespace r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+        txBody.Add(new XElement(A + "p",
+            new XElement(A + "pPr", new XAttribute("marL", 342900), new XAttribute("indent", -342900),
+                new XElement(A + "buBlip", new XElement(A + "blip", new XAttribute(r + "embed", rid)))),
+            new XElement(A + "r", new XElement(A + "rPr", new XAttribute("lang", "en-US")), new XElement(A + "t", "Pictured"))));
+
+        byte[] bytes = Save(deck, PresentationFormat.Fodp);
+
+        XDocument flat = XDocument.Load(new MemoryStream(bytes));
+        XNamespace text = "urn:oasis:names:tc:opendocument:xmlns:text:1.0", office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
+        XElement level = flat.Descendants(text + "list-level-style-image").Single();
+        Assert.Null(level.Attributes().FirstOrDefault(a => a.Name.LocalName == "href"));
+        Assert.NotNull(level.Element(office + "binary-data"));
+
+        Presentation back = Presentation.Load(new MemoryStream(bytes));
+        AutoShape shape = back.Slides[0].Shapes.OfType<AutoShape>().Single(s => s.TextBody?.Text == "Pictured");
+        Assert.NotNull(shape.Element.Descendants(A + "buBlip").SingleOrDefault());
+    }
+
+    private static XDocument Part(byte[] package, string name)
+    {
+        using ZipArchive zip = new(new MemoryStream(package));
+        using Stream stream = zip.GetEntry(name)!.Open();
+        return XDocument.Load(stream);
+    }
+
     /// <summary>A deck with styled text, a turned shape, bullets and numbers, a group, a picture and a table.</summary>
     private static Presentation Built()
     {

@@ -263,6 +263,7 @@ internal sealed partial class OdpWriter
     private static byte[] Xml(XElement root)
     {
         using MemoryStream stream = new();
+        Clean(root);
         using (XmlWriter writer = XmlWriter.Create(stream, XmlSettings))
         {
             new XDocument(new XDeclaration("1.0", "UTF-8", null), root).Save(writer);
@@ -288,7 +289,7 @@ internal sealed partial class OdpWriter
             content.Element(OfficeNs + "body"));
 
         // The two sets of automatic styles share one element in a flat file: their prefixes keep their names apart.
-        foreach (XElement holder in document.Descendants().Where(e => e.Name == DrawNs + "image" || e.Name == DrawNs + "fill-image").ToList())
+        foreach (XElement holder in document.Descendants().Where(e => OdpReader.Embeds(e.Name)).ToList())
         {
             if (holder.Attr(XLinkNs, "href") is { } href && byPath.TryGetValue(href, out byte[]? data))
             {
@@ -316,8 +317,74 @@ internal sealed partial class OdpWriter
             }
         }
 
+        Clean(document);
         using XmlWriter writer = XmlWriter.Create(stream, XmlSettings);
         new XDocument(new XDeclaration("1.0", "UTF-8", null), document).Save(writer);
+    }
+
+    /// <summary>
+    /// Drops the characters XML 1.0 cannot hold (control characters other than tab, line feed and carriage return, lone
+    /// surrogates, U+FFFE and U+FFFF) from every attribute and text node, so a name, title or note taken from the model as
+    /// it is can never make the XML writer throw.
+    /// </summary>
+    private static void Clean(XElement root)
+    {
+        foreach (XElement element in root.DescendantsAndSelf())
+        {
+            foreach (XAttribute attribute in element.Attributes())
+            {
+                if (!IsXmlText(attribute.Value))
+                {
+                    attribute.Value = XmlText(attribute.Value);
+                }
+            }
+
+            foreach (XText text in element.Nodes().OfType<XText>())
+            {
+                if (!IsXmlText(text.Value))
+                {
+                    text.Value = XmlText(text.Value);
+                }
+            }
+        }
+    }
+
+    private static bool IsXmlText(string value)
+    {
+        for (int i = 0; i < value.Length; i++)
+        {
+            char c = value[i];
+            if (char.IsHighSurrogate(c) && i + 1 < value.Length && char.IsLowSurrogate(value[i + 1]))
+            {
+                i++;
+            }
+            else if (!XmlConvert.IsXmlChar(c))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static string XmlText(string value)
+    {
+        StringBuilder kept = new(value.Length);
+        for (int i = 0; i < value.Length; i++)
+        {
+            char c = value[i];
+            if (char.IsHighSurrogate(c) && i + 1 < value.Length && char.IsLowSurrogate(value[i + 1]))
+            {
+                kept.Append(c).Append(value[i + 1]);
+                i++;
+            }
+            else if (XmlConvert.IsXmlChar(c))
+            {
+                kept.Append(c);
+            }
+        }
+
+        return kept.ToString();
     }
 
     // ----- Meta and settings -----
