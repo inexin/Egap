@@ -130,6 +130,10 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Cli 2.4.0 (unreleased)
 
+- `convert` to PDF: `--pages` writes some pages of a document or workbook, `--blank-pages omit` leaves out the blank
+  pages before odd or even page sections, and the stamp options of `egap stamp` (`--watermark`, `--text`,
+  `--page-numbers`, `--image`, `--barcode`, `--bates`, with `--anchor`, `--opacity` and the rest) stamp the new PDF.
+  `egap stamp` and `convert` share the one definition of these options.
 - Built on Egami.Cli.Host 1.6.0-preview.1 and Egami 1.6.0-preview.1.
 - The package carries `AGENTS.md`, a guide for AI coding assistants with the package's own names, entry points,
   samples and common mistakes. The docs site publishes the same guides under `agents/`, and `llms.txt`, a list of every
@@ -150,6 +154,15 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   was read and written but not drawn, so PDF export and page rendering showed the whole image squeezed into the box. Now
   the shown part fills the box: the whole image is embedded as stored, placed larger and clipped, and a negative crop
   leaves space. Raster, SVG, EMF and WMF pictures all crop.
+- PDF export: `PdfExportOptions.Pages` writes only the pages a `PdfPageRange` chooses (`"1-3,z"`), counted as laid out;
+  `PdfExportOptions.BlankPages = BlankPageMode.Omit` leaves out the blank pages the layout adds so a section starts on an
+  odd or even page; and `PdfExportOptions.Stamps` draws `PdfStamp`s (a watermark, page numbers, Bates numbers, images) on
+  the new PDF, counting its own pages. Pages left out keep their printed numbers as page labels; links, named destinations,
+  outline entries, comments and form fields on them are dropped, and so are the structure elements of a tagged PDF that
+  showed only them. In PDF/A and PDF/UA a text stamp without a font takes the document's default font; in PDF/A-1 a
+  see-through stamp is drawn opaque in a lighter colour, with a `StampDrawnOpaque` layout warning. The defaults write the
+  same file as before.
+- Layout: `PageLayout.IsInserted` tells a blank page the layout added for an odd or even page section start.
 - Tracked changes, as Word's PDF export with markup prints them (part 1 of balloons in the margin):
   - `RevisionBalloons` on `LayoutOptions` and `PdfExportOptions` (the export's wins unless it is `Inline`): with
     `Revisions`, `RevisionView.Markup` takes deleted and moved-away text out of the lines, which break as in the final
@@ -320,6 +333,11 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Spreadsheets 2.4.0 (unreleased)
 
+- PDF export: `SheetPdfOptions.Pages` writes only the printed pages a `PdfPageRange` chooses, with page labels giving
+  each its place in the whole print, and `SheetPdfOptions.Stamps` draws `PdfStamp`s on the new PDF, as the document
+  export does. The defaults write the same file as before. `SheetPdfOptions.OnWarning` hears of what the export writes
+  differently from what was asked: in PDF/A-1 a see-through stamp is drawn opaque, reported as a `ConversionWarning` of
+  the new kind `StampDrawnOpaque`.
 - Built on Egami 1.6.0-preview.1.
 - The package carries `AGENTS.md`, a guide for AI coding assistants with the package's own names, entry points,
   samples and common mistakes. The docs site publishes the same guides under `agents/`, and `llms.txt`, a list of every
