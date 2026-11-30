@@ -529,6 +529,19 @@ stamps, such as `PdfStamp.Watermark("DRAFT")`, on every page of the new PDF, as 
 files valid. PDF/A-1 has no transparency, so a see-through stamp is drawn opaque in a lighter colour there, and
 `SheetPdfOptions.OnWarning` hears of it.
 
+`SheetPdfOptions.Optimize` makes the PDF smaller with a preset of `PdfOptimizeOptions` as a document's export does (see
+[PDF export](pdf-export-and-conversion.md#images-and-file-size)): each picture is written once, at the size its largest
+placement on the printed pages needs, a sheet fitted to a page counting at its scale. `Workbook.ToPdf` and
+`Worksheet.ToPdf` return the PDF instead of saving it, with the report in `LastOptimizeReport`.
+
+```csharp
+using Egap.Pdf;
+using Egap.Spreadsheets;
+
+Workbook catalog = Workbook.Load("catalog.xlsx");
+catalog.SaveAsPdf("catalog.pdf", new SheetPdfOptions { Optimize = PdfOptimizeOptions.Ebook });
+```
+
 ## Formulas
 
 Formulas follow Excel's grammar: A1 references with `$` (`$B$4`, `A:C`, `2:5`), sheet, 3D and external references

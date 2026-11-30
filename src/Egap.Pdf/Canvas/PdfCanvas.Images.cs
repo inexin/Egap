@@ -28,10 +28,16 @@ public sealed partial class PdfCanvas
             return;
         }
 
-        RasterInfo info = image.Info;
-        bool passthrough = info.Format.Name == "JPEG" && info.Layout.BitsPerChannel == 8 && info.Layout.ChannelOrder is PixelChannelOrder.Gray or PixelChannelOrder.Rgb
-            && info.Orientation == Egami.Metadata.ImageOrientation.Normal;
-        if (!passthrough || (paint is not null && (paint.Blur is not null || !PdfBlendModes.ContainsKey(paint.BlendMode))))
+        bool expressible = paint is null || (paint.Blur is null && PdfBlendModes.ContainsKey(paint.BlendMode));
+        if (expressible && Page.Document.ExportImages is { } export)
+        {
+            // Optimize options: the image is written once all pages are drawn, at the size its largest placement needs.
+            (PdfReference placed, int width, int height, RectF part) = export.Place(Page, image, source, destination, Matrix);
+            PlaceImage(placed, width, height, part, destination, paint);
+            return;
+        }
+
+        if (!Optimizing.ExportImages.StoredJpeg(image) || !expressible)
         {
             base.OnDrawEncodedImage(image, source, destination, sampling, paint);
             return;

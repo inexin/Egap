@@ -134,6 +134,9 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   pages before odd or even page sections, and the stamp options of `egap stamp` (`--watermark`, `--text`,
   `--page-numbers`, `--image`, `--barcode`, `--bates`, with `--anchor`, `--opacity` and the rest) stamp the new PDF.
   `egap stamp` and `convert` share the one definition of these options.
+- `convert --optimize lossless|print|ebook|screen` makes a document's or workbook's PDF smaller as it is written, with
+  `--image-dpi` and `--jpeg-quality`; the options are `optimize`'s own, which also takes `--image-dpi` as another name for
+  `--image-resolution`.
 - `--tile <gap>` for `egap stamp`, its `stamp` step and `convert` (shared with the other stamp options): repeat the stamp
   in a grid over each page, such as `--tile 200` or `--tile 25mm,20mm` (across, up).
 - Built on Egami.Cli.Host 1.6.0-preview.1 and Egami 1.6.0-preview.1.
@@ -161,6 +164,11 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   see-through stamp is drawn opaque in a lighter colour, with a `StampDrawnOpaque` layout warning. The defaults write the
   same file as before.
 - Layout: `PageLayout.IsInserted` tells a blank page the layout added for an odd or even page section start.
+- `PdfExportOptions.Optimize` makes the PDF smaller with a `PdfOptimizeOptions` preset as it is written: each picture is
+  encoded once, after the last page is drawn, at the size its largest placement needs, by `PdfDocument.Optimize`'s rules
+  (downsampled above 1.5 times the target, photos as JPEG, the rest as Flate or CCITT G4, a JPEG at or under the target
+  and quality kept), cropped parts of pictures cut away, then the other optimize passes run. `ToPdf` returns a document
+  whose `LastOptimizeReport` says what was done. Null, the default, writes the same file as before.
 - Tracked changes, as Word's PDF export with markup prints them (part 1 of balloons in the margin):
   - `RevisionBalloons` on `LayoutOptions` and `PdfExportOptions` (the export's wins unless it is `Inline`): with
     `Revisions`, `RevisionView.Markup` takes deleted and moved-away text out of the lines, which break as in the final
@@ -338,6 +346,9 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   export does. The defaults write the same file as before. `SheetPdfOptions.OnWarning` hears of what the export writes
   differently from what was asked: in PDF/A-1 a see-through stamp is drawn opaque, reported as a `ConversionWarning` of
   the new kind `StampDrawnOpaque`.
+- `SheetPdfOptions.Optimize` makes the PDF smaller with a `PdfOptimizeOptions` preset as a document's export does, each
+  picture written once at the size its largest placement needs. `Workbook.ToPdf` and `Worksheet.ToPdf` return the PDF
+  open, with the report in `LastOptimizeReport`.
 - Built on Egami 1.6.0-preview.1.
 - The package carries `AGENTS.md`, a guide for AI coding assistants with the package's own names, entry points,
   samples and common mistakes. The docs site publishes the same guides under `agents/`, and `llms.txt`, a list of every
@@ -345,6 +356,11 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Pdf 2.4.0 (unreleased)
 
+- `PdfDocument.OptimizeAsDrawn` and `FinishOptimize`: optimize a new document as it is drawn. Images drawn on its pages in
+  between are encoded once, at the size their largest placement needs, by `Optimize`'s rules; then the other passes run.
+  `PdfDocument.OptimizingAsDrawn` and `PdfCanvas.OptimizingAsDrawn` tell a drawer it is on, and a save finishes it.
+  Egap.Documents' and Egap.Spreadsheets' `Optimize` export options use it.
+- `PdfDocument.LastOptimizeReport`: the report of the last `Optimize` or `FinishOptimize`.
 - `PdfStamp.Tile`: the gaps between copies of a stamp repeated in a grid over each shown page, through the place the anchor
   and offset give one stamp. Copies are turned about their own centres, those wholly off the page are left out, the stamp
   is written once per page as a form XObject, and `RemoveStamps` removes the whole grid. Null keeps one stamp.

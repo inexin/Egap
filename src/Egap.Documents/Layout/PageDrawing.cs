@@ -537,7 +537,7 @@ internal static class PageDrawing
         switch (box.Node)
         {
             case Picture picture when picture.Image.Bytes.Length > 0:
-                DrawImage(canvas, picture.Document, picture.Image, rect);
+                DrawImage(canvas, picture.Document, picture.Image, rect, picture.Crop);
                 break;
             case Island { Kind: IslandKind.Math } island when OfficeMath.MathRendering.Box(island) is { } math:
                 math.Draw(canvas, new Vector2(rect.Left, rect.Top + math.Ascent), new SolidPaint(Black));
@@ -753,7 +753,7 @@ internal static class PageDrawing
         chart.Draw(canvas, rect, new ChartDrawOptions { Theme = island.Document.Theme, Provider = fonts, Host = ChartHost.Word });
     }
 
-    private static void DrawImage(Canvas canvas, Document document, ImageData image, RectF rect)
+    private static void DrawImage(Canvas canvas, Document document, ImageData image, RectF rect, (double Left, double Top, double Right, double Bottom) crop = default)
     {
         try
         {
@@ -764,12 +764,49 @@ internal static class PageDrawing
                 return;
             }
 
-            canvas.DrawImage(Images.GetOrCreateValue(document).GetOrAdd(image, i => EncodedImage.Load(i.Bytes, Imaging.Context)), rect);
+            EncodedImage encoded = Images.GetOrCreateValue(document).GetOrAdd(image, i => EncodedImage.Load(i.Bytes, Imaging.Context));
+
+            // A cropped picture shows only its part, cut out of the samples, when the export optimizes images; without that
+            // the whole image fills the box, as before.
+            if (crop != default && canvas is Egap.Pdf.PdfCanvas { OptimizingAsDrawn.OptimizeImages: true } && Cropped(encoded, rect, crop) is (RectF source, RectF shown))
+            {
+                canvas.DrawImage(encoded, source, shown);
+                return;
+            }
+
+            canvas.DrawImage(encoded, rect);
         }
         catch (Exception e) when (PictureDrawers.IsDrawFailure(e))
         {
             // A format Egami has no decoder for (or a damaged image): the box stays empty.
         }
+    }
+
+    /// <summary>
+    /// The part of an image a crop keeps and where it goes in the box: a positive crop cuts that fraction of the image off a
+    /// side, a negative one leaves that much of the box empty. Null when nothing is left to show.
+    /// </summary>
+    internal static (RectF Source, RectF Destination)? Cropped(EncodedImage image, RectF box, (double Left, double Top, double Right, double Bottom) crop)
+    {
+        double spanX = 1 - crop.Left - crop.Right, spanY = 1 - crop.Top - crop.Bottom;
+        if (spanX <= 0 || spanY <= 0)
+        {
+            return null;
+        }
+
+        double u0 = Math.Max(0, crop.Left), u1 = Math.Min(1, 1 - crop.Right), v0 = Math.Max(0, crop.Top), v1 = Math.Min(1, 1 - crop.Bottom);
+        if (u1 <= u0 || v1 <= v0)
+        {
+            return null;
+        }
+
+        RectF source = RectF.FromEdges((float)(u0 * image.Width), (float)(v0 * image.Height), (float)(u1 * image.Width), (float)(v1 * image.Height));
+        RectF destination = RectF.FromEdges(
+            (float)(box.Left + ((u0 - crop.Left) / spanX * box.Width)),
+            (float)(box.Top + ((v0 - crop.Top) / spanY * box.Height)),
+            (float)(box.Left + ((u1 - crop.Left) / spanX * box.Width)),
+            (float)(box.Top + ((v1 - crop.Top) / spanY * box.Height)));
+        return (source, destination);
     }
 
     private static void DrawBorders(Canvas canvas, LayoutRect bounds, Border? top, Border? left, Border? bottom, Border? right, Theme? theme = null)

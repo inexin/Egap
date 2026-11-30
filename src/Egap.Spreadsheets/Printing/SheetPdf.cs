@@ -9,7 +9,7 @@ internal static class SheetPdf
     {
         options ??= SheetPdfOptions.Default;
         SheetPrintLayout layout = SheetPrintLayout.Create(book, sheets, options.Print, path is null ? null : Path.ChangeExtension(path, ".xlsx"), chartSheets);
-        using PdfDocument pdf = new SheetPdfExporter(layout, options).Export(book, path is null ? null : Path.GetFileNameWithoutExtension(path));
+        using PdfDocument pdf = new SheetPdfExporter(layout, options).Export(book, path is null ? null : Path.GetFileNameWithoutExtension(path), measure: false);
         if (path is not null)
         {
             pdf.Save(path, options.Save);
@@ -18,5 +18,13 @@ internal static class SheetPdf
         {
             pdf.Save(stream!, options.Save);
         }
+    }
+
+    /// <summary>The printed pages as a new PDF, open for more changes before it is saved.</summary>
+    public static PdfDocument ToPdf(Workbook book, IEnumerable<Worksheet> sheets, SheetPdfOptions? options, bool chartSheets = false)
+    {
+        options ??= SheetPdfOptions.Default;
+        SheetPrintLayout layout = SheetPrintLayout.Create(book, sheets, options.Print, null, chartSheets);
+        return new SheetPdfExporter(layout, options).Export(book, null);
     }
 }
