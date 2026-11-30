@@ -140,7 +140,10 @@ internal sealed class OdpChartWriter
         if (threeD && !pie)
         {
             plotArea.Add(new XElement(ChartNs + "axis", new XAttribute(ChartNs + "dimension", "z"), new XAttribute(ChartNs + "name", "primary-z"),
-                new XAttribute(ChartNs + "style-name", styles.Style("chart", new XElement(StyleNs + "chart-properties", new XAttribute(ChartNs + "visible", "false"))))));
+                new XAttribute(ChartNs + "style-name", Legacy
+                    ? styles.Style("chart", new XElement(StyleNs + "chart-properties", new XAttribute(ChartNs + "visible", "true"), new XAttribute(ChartNs + "display-label", "true")),
+                        new XElement(StyleNs + "graphic-properties", new XAttribute(DrawNs + "stroke", "solid"), new XAttribute(SvgNs + "stroke-color", "#000000"), new XAttribute(SvgNs + "stroke-width", "0.5pt")))
+                    : styles.Style("chart", new XElement(StyleNs + "chart-properties", new XAttribute(ChartNs + "visible", "false"))))));
         }
 
         plotArea.Add(series);
@@ -159,6 +162,12 @@ internal sealed class OdpChartWriter
             plotProperties.SetAttributeValue(ChartNs + "pie-offset", Math.Min(explosion, 400).ToString(CultureInfo.InvariantCulture));
         }
 
+        if (!threeD && !pie)
+        {
+            // As PowerPoint, a flat plot area's fill goes on the plot area as well as its wall.
+            Fill(plotGraphic, chart.PlotAreaFormat, null);
+        }
+
         plotArea.SetAttributeValue(ChartNs + "style-name", styles.Style("chart", plotProperties, plotGraphic));
         XElement wall = new(StyleNs + "graphic-properties");
         Fill(wall, chart.PlotAreaFormat, null);
@@ -166,8 +175,16 @@ internal sealed class OdpChartWriter
         plotArea.Add(new XElement(ChartNs + "wall", new XAttribute(ChartNs + "style-name", styles.Style("chart", wall))));
         if (threeD)
         {
-            plotArea.Add(new XElement(ChartNs + "floor", new XAttribute(ChartNs + "style-name", styles.Style("chart",
-                new XElement(StyleNs + "graphic-properties", new XAttribute(DrawNs + "fill", "none"), new XAttribute(DrawNs + "stroke", "none"))))));
+            // An unstyled chart's floor has PowerPoint's grey hairline edge.
+            XElement floor = new(StyleNs + "graphic-properties", new XAttribute(DrawNs + "fill", "none"), new XAttribute(DrawNs + "stroke", "none"));
+            if (Legacy)
+            {
+                floor.SetAttributeValue(DrawNs + "stroke", "solid");
+                floor.SetAttributeValue(SvgNs + "stroke-color", "#898989");
+                floor.SetAttributeValue(SvgNs + "stroke-width", "0.5pt");
+            }
+
+            plotArea.Add(new XElement(ChartNs + "floor", new XAttribute(ChartNs + "style-name", styles.Style("chart", floor))));
         }
 
         XElement chartGraphic = new(StyleNs + "graphic-properties");
@@ -213,13 +230,25 @@ internal sealed class OdpChartWriter
     private void Camera(XElement plotArea, bool pie)
     {
         double rotX = chart.View3D.RotationX ?? (pie ? 30 : 15), rotY = chart.View3D.RotationY ?? (pie ? 0 : 20);
+        // PowerPoint's cameras, measured from the ODP it writes: a pie's, a plot's with right-angled axes, and one in perspective.
+        bool perspective = !pie && chart.View3D.RightAngleAxes == false;
         double[,] m = pie
             ? Multiply(Rotate('x', 90 - rotX + 10), Rotate('y', rotY - 25))
-            : Transpose(Multiply(Rotate('y', 25.5 - rotY), Rotate('x', rotX - 10.5)));
+            : perspective
+                ? Transpose(Multiply(Multiply(Rotate('y', 25), Rotate('x', rotX - 10)), Rotate('y', -rotY)))
+                : Transpose(Multiply(Rotate('y', 25.5 - rotY), Rotate('x', rotX - 10.5)));
         string matrix = string.Join(' ', Enumerable.Range(0, 9).Select(i => m[i / 3, i % 3].ToString("R", CultureInfo.InvariantCulture)));
+        string vrp = "(17634.6218373783 10271.4823817647 24594.8639082739)";
+        if (pie || perspective)
+        {
+            // The view point moves along one line, nearer as the perspective grows.
+            double distance = ViewDistance(chart.View3D.Perspective ?? 30);
+            vrp = "(" + string.Join(' ', new[] { 1, 0.582461170, 1.394691880 }.Select(f => (f * distance).ToString("0.####", CultureInfo.InvariantCulture))) + ")";
+        }
+
         plotArea.Add(
             new XAttribute(Dr3dNs + "transform", "matrix (" + matrix + " 0cm 0cm 0cm)"),
-            new XAttribute(Dr3dNs + "vrp", pie ? "(25200.9704004218 14678.5865814625 35147.5888210462)" : "(17634.6218373783 10271.4823817647 24594.8639082739)"),
+            new XAttribute(Dr3dNs + "vrp", vrp),
             new XAttribute(Dr3dNs + "vpn", "(0.416199821709347 0.173649045905254 0.892537795986984)"),
             new XAttribute(Dr3dNs + "vup", "(-0.0733876362771618 0.984807599917971 -0.157379306090273)"),
             new XAttribute(Dr3dNs + "projection", "perspective"),
@@ -244,6 +273,22 @@ internal sealed class OdpChartWriter
             }
 
             return r;
+        }
+
+        // PowerPoint's view point x for a perspective, at the perspectives measured; in between, 1/x is interpolated.
+        static double ViewDistance(int perspective)
+        {
+            ReadOnlySpan<double> angles = [0, 15, 30, 45, 60, 90, 120, 240];
+            ReadOnlySpan<double> distances = [107939.416161701, 42943.1638166431, 25200.9704004218, 18426.3385586978, 14009.3950484174, 9487.79268940218, 6976.38775280173, 2427.77968551625];
+            double p = Math.Clamp(perspective, 0, 240);
+            int i = 1;
+            while (i < angles.Length - 1 && angles[i] < p)
+            {
+                i++;
+            }
+
+            double t = (p - angles[i - 1]) / (angles[i] - angles[i - 1]);
+            return 1 / (((1 - t) / distances[i - 1]) + (t / distances[i]));
         }
 
         static double[,] Transpose(double[,] a) => new[,] { { a[0, 0], a[1, 0], a[2, 0] }, { a[0, 1], a[1, 1], a[2, 1] }, { a[0, 2], a[1, 2], a[2, 2] } };
@@ -351,7 +396,9 @@ internal sealed class OdpChartWriter
     {
         bool pie = kind is "circle" or "ring";
         bool filled = kind == "radar" && plot.RadarStyle == ChartRadarStyle.Filled;
-        bool lines = kind is "line" or "scatter" or "stock" || (kind == "radar" && !filled);
+        // A 3-D line is a ribbon, filled and without symbols.
+        bool ribbon = kind == "line" && plot.Is3D;
+        bool lines = (kind is "line" && !ribbon) || kind is "scatter" or "stock" || (kind == "radar" && !filled);
         Rgba8 own = palette.Series(s.Index, seriesCount);
 
         XElement graphic = new(StyleNs + "graphic-properties");
@@ -380,7 +427,7 @@ internal sealed class OdpChartWriter
             }
             else
             {
-                Line(graphic, s.Format, lineColor, s.Format.LineWidth is null ? 2.25 : 0.75);
+                Line(graphic, s.Format, lineColor, s.Format.LineWidth is not null ? 0.75 : Legacy ? 1.5 : 2.25);
             }
 
             Symbol(chartProperties, s, plot, kind);
@@ -389,7 +436,7 @@ internal sealed class OdpChartWriter
         {
             Fill(graphic, s.Format, pie && plot.VaryColors != false ? null : own);
             Line(graphic, s.Format, null, 0.75);
-            if (filled)
+            if (filled || ribbon)
             {
                 chartProperties.SetAttributeValue(ChartNs + "symbol-type", "none");
             }
@@ -692,7 +739,7 @@ internal sealed class OdpChartWriter
         properties.Add(new XAttribute(ChartNs + "link-data-style-to-source", "false"));
 
         XElement graphic = new(StyleNs + "graphic-properties");
-        Line(graphic, axis.Format, null, 0.75);
+        Line(graphic, axis.Format, Legacy ? Rgba8.Black : null, Legacy ? 0.5 : 0.75);
         XElement text = TextProperties(axis.TextFormat, baseSize, false);
         if (axis.TextFormat.Rotation is { } rotation && rotation != 0)
         {
@@ -734,7 +781,7 @@ internal sealed class OdpChartWriter
     private XElement Grid(ChartFormat format, string kind)
     {
         XElement graphic = new(StyleNs + "graphic-properties", new XAttribute(DrawNs + "fill", "none"));
-        Line(graphic, format, palette.AutomaticLine, 0.75);
+        Line(graphic, format, Legacy ? Rgba8.Black : palette.AutomaticLine, Legacy ? 0.5 : 0.75);
         return new XElement(ChartNs + "grid", new XAttribute(ChartNs + "class", kind), new XAttribute(ChartNs + "style-name", styles.Style("chart", graphic)));
     }
 
@@ -849,24 +896,29 @@ internal sealed class OdpChartWriter
         const double Margin = 11;
         float size = TitleSize();
         string text = TitleText();
-        double titleWidth = TextWidth(text.Split('\n').Max(l => l.Length), size);
+        // PowerPoint's title box: about 0.467 of the size a character, and a small margin.
+        double titleWidth = (text.Split('\n').Max(l => l.Length) * size * 0.467) + (size * 0.17);
         title.Add(new XAttribute(SvgNs + "x", OdpWriter.Pt(Math.Max((width - titleWidth) / 2, 0))), new XAttribute(SvgNs + "y", OdpWriter.Pt(6)));
 
-        // A pie with labels outside it keeps PowerPoint's own inset plot area.
+        double x = Margin, y = Margin, w = width - (2 * Margin), h = height - (2 * Margin);
+
+        // A pie with labels is inset to leave its labels room, by as much as PowerPoint insets it.
         if (chart.Plots[0].Type is ChartType.Pie or ChartType.Doughnut && chart.Series.Any(s => Shown(s.HasDataLabels ? s.DataLabels : chart.Plots[0].DataLabels)))
         {
-            return;
+            double across = baseSize * 4.995, down = baseSize * 2.925;
+            x += across;
+            y += down;
+            w -= 2 * across;
+            h -= 2 * down;
         }
 
-        double x = Margin, y = Margin, w = width - (2 * Margin), h = height - (2 * Margin);
         if (chart.HasLegend && chart.Legend.Overlay != true)
         {
             // A pie's legend lists its categories, other charts' their series.
             bool pie = chart.Plots[0].Type is ChartType.Pie or ChartType.Doughnut or ChartType.PieOfPie or ChartType.BarOfPie && chart.Plots[0].VaryColors != false;
             IEnumerable<string> entries = pie && chart.Series.Count > 0 ? chart.Series[0].Categories.Text.Select(t => t ?? "") : chart.Series.Select(series => series.Name ?? "");
             int longest = entries.Select(entry => entry.Length).DefaultIfEmpty(0).Max();
-            bool lineKey = chart.Plots.Any(p => p.Type is ChartType.Line or ChartType.Scatter or ChartType.Radar);
-            double legendWidth = TextWidth(longest, baseSize) + 31.5 + (lineKey ? 17 : 0);
+            double legendWidth = (longest * baseSize * 0.274) + 32.63 + KeyWidth();
             double legendHeight = (baseSize * 1.5) + Margin;
             switch (chart.Legend.Position ?? ChartLegendPosition.Right)
             {
@@ -891,11 +943,42 @@ internal sealed class OdpChartWriter
             new XAttribute(SvgNs + "width", OdpWriter.Pt(Math.Max(w, 1))), new XAttribute(SvgNs + "height", OdpWriter.Pt(Math.Max(h, 1))));
     }
 
+    /// <summary>What a legend's keys add to its width for series with symbols, as PowerPoint measures them.</summary>
+    private double KeyWidth()
+    {
+        double? largest = null;
+        foreach (ChartPlot plot in chart.Plots.Where(p => (p.Type is ChartType.Line && !p.Is3D) || p.Type == ChartType.Scatter || (p.Type == ChartType.Radar && p.RadarStyle != ChartRadarStyle.Filled)))
+        {
+            string kind = Class(plot) ?? "";
+            foreach (ChartSeries series in plot.Series)
+            {
+                XElement symbol = new(StyleNs + "chart-properties");
+                Symbol(symbol, series, plot, kind);
+                if ((string?)symbol.Attribute(ChartNs + "symbol-type") is { } type && type != "none")
+                {
+                    double size = type == "named-symbol" ? Math.Clamp(series.Marker.Size ?? 5, 2, 72) : 5;
+                    largest = Math.Max(largest ?? 0, size);
+                }
+            }
+        }
+
+        if (largest is not { } marker)
+        {
+            return 0;
+        }
+
+        // Beside other plots' keys a symbol's key is wider still.
+        return chart.Plots.Any(p => p.Type is not (ChartType.Line or ChartType.Scatter or ChartType.Radar)) ? 16.8 : 13 + (Math.Max(marker - 5, 0) * 2.5);
+    }
+
+    /// <summary>
+    /// A chart with no style number: PowerPoint draws its automatic axis and grid lines as black hairlines and its series
+    /// lines thinner, and writes them so to ODP.
+    /// </summary>
+    private bool Legacy => chart.Style is null;
+
     private static bool Shown(ChartDataLabels labels) =>
         !labels.Deleted && (labels.ShowValue || labels.ShowPercent || labels.ShowCategoryName || labels.ShowSeriesName);
-
-    /// <summary>About how wide <paramref name="characters"/> characters of text are at <paramref name="size"/> points.</summary>
-    private static double TextWidth(int characters, float size) => characters * size * 0.43;
 
     private float TitleSize() => baseSizeSet ? baseSize * 1.2f : baseSize * 1.8f;
 

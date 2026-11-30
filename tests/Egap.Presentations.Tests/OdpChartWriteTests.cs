@@ -105,6 +105,27 @@ public sealed class OdpChartWriteTests
     }
 
     [Fact]
+    public void APerspectiveChartGetsPowerPointsCamera()
+    {
+        Chart chart = Chart.Create(ChartType.Column, true);
+        chart.Plots[0].Series.Add([1, 2, 3], ["Jan", "Feb", "Mar"], "North");
+        chart.View3D.RotationX = 15;
+        chart.View3D.RotationY = 20;
+        chart.View3D.RightAngleAxes = false;
+
+        using ZipArchive zip = new(new MemoryStream(Save(Deck(chart), PresentationFormat.Odp)));
+        XElement plotArea = XDocument.Load(zip.GetEntry("Object 1/content.xml")!.Open()).Descendants(ChartNs + "plot-area").Single();
+
+        // As PowerPoint writes a perspective of 30 at these rotations.
+        XNamespace dr3d = "urn:oasis:names:tc:opendocument:xmlns:dr3d:1.0";
+        Assert.Equal("(25200.9704 14678.5867 35147.5888)", (string?)plotArea.Attribute(dr3d + "vrp"));
+        double[] matrix = [.. ((string)plotArea.Attribute(dr3d + "transform")!)["matrix (".Length..].Split(' ').Take(9).Select(v => double.Parse(v, System.Globalization.CultureInfo.InvariantCulture))];
+        Assert.Equal(0.99564, matrix[0], 5);
+        Assert.Equal(-0.0819, matrix[7], 3);
+        Assert.Equal(ChartType.Column, Single(Presentation.Load(new MemoryStream(Save(Deck(chart), PresentationFormat.Odp)))).Type);
+    }
+
+    [Fact]
     public void AChartSurvivesTwoRoundTrips()
     {
         Presentation once = Reload(Deck(Sample(ChartType.Column)), PresentationFormat.Odp);

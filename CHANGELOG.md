@@ -155,9 +155,9 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   itself for readers that do not draw charts; Egap reads them back as charts. What ODF has no form for (the newer chart
   types, SmartArt, WordArt warps, ink, embedded objects, recoloured pictures) is written as a picture drawn by Egap's
   renderer. Checked in PowerPoint: the 22 slides of the chart gate deck written as ODP are all within 5 % of pixels of
-  PowerPoint's render of the source (mean 0.65 %), and 16 generated chart slides average 6.1 % against 10.0 % as
-  pictures and 4.4 % for PowerPoint's own ODP export of the 15 it exports. Checked in PowerPoint:
-  each of the 32 gate decks written as ODP opens without a repair prompt, and 237 of 247 slides (96.0 %) are within 5 %
+  PowerPoint's render of the source (mean 0.65 %), and 16 generated chart slides average 4.4 %, as PowerPoint's own ODP
+  export of them does (on the 15 it exports), against 10.0 % as pictures. Checked in PowerPoint:
+  each of the 32 gate decks written as ODP opens without a repair prompt, and 238 of 247 slides (96.4 %) are within 5 %
   of pixels of PowerPoint's render of the source PPTX, where PowerPoint's own ODP export of the same decks reaches 222
   (89.9 %); a PPTX or ODP deck written as ODP and read back draws within 2 % of pixels of the original. A fuzz target
   `odpwrite`.
