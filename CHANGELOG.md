@@ -164,7 +164,7 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   see-through stamp is drawn opaque in a lighter colour, with a `StampDrawnOpaque` layout warning. The defaults write the
   same file as before.
 - Layout: `PageLayout.IsInserted` tells a blank page the layout added for an odd or even page section start.
-- Tracked changes, as Word's PDF export with markup prints them (part 1 of balloons in the margin):
+- Tracked changes, as Word's PDF export with markup prints them:
   - `RevisionBalloons` on `LayoutOptions` and `PdfExportOptions` (the export's wins unless it is `Inline`): with
     `Revisions`, `RevisionView.Markup` takes deleted and moved-away text out of the lines, which break as in the final
     text, and marks where it was with a small triangle in the change's colour; with `Formatting`, formatting changes get the
@@ -173,8 +173,9 @@ internal milestones whose public API was frozen and reviewed, and they are liste
     the order of their lines, as Word lays them out: "Deleted:", "Formatted:" with Word's words for the change ("Font:
     Bold", "Centered"), "Moved up [n]:" and "Moved (insertion) [n]", each in its author's colour,
     with a dotted line to its line (an arrow for a paragraph's formatting). A deleted paragraph or table row takes no room;
-    its balloon shows its text, a row's first cell with a "..." button. Only pages with balloons shrink; balloons that do
-    not fit go to the list at the end, then called "Comments and Changes". In tagged output change balloons are artifacts,
+    its balloon shows its text, a row's first cell with a "..." button. Only pages with balloons shrink. When a page's
+    balloons do not all fit, the first beside each line stays, as Word keeps it, and the rest go to the list at the end,
+    then called "Comments and Changes", with their page numbers. In tagged output change balloons are artifacts,
     so PDF/UA-1 and PDF/A-2 hold.
   - Newly numbered paragraphs show their number as an insertion. A change bar covers the paragraph's space before beside
     its first line and its space after beside its last, and an inserted or deleted table row from its top to 7.2 points

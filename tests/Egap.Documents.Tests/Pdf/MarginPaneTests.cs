@@ -211,6 +211,32 @@ public sealed class MarginPaneTests
     }
 
     [Fact]
+    public void ACrowdedPageKeepsTheFirstBalloonBesideEachLineAsWordDoes()
+    {
+        Document document = new();
+        Body body = document.AddSection().Body;
+        for (int i = 0; i < 12; i++)
+        {
+            Paragraph paragraph = body.AddParagraph("Line " + i + " ");
+            for (int w = 0; w < 6; w++)
+            {
+                paragraph.AddRun("gone" + i + "x" + w + " ").Revision = new Revision(RevisionKind.Deletion, "Ann", When);
+                paragraph.AddRun("kept ");
+            }
+        }
+
+        using PdfDocument pdf = Export(document, Balloons());
+
+        string first = Words(pdf.Pages[0]);
+        Assert.All(Enumerable.Range(0, 12), i => Assert.Contains("Deleted: gone" + i + "x0", first, StringComparison.Ordinal));
+        Assert.DoesNotContain("x1", first, StringComparison.Ordinal);
+        string list = string.Join(' ', Enumerable.Range(1, pdf.Pages.Count - 1).Select(p => Words(pdf.Pages[p])));
+        Assert.StartsWith("Changes", list, StringComparison.Ordinal);
+        Assert.Contains("Deleted: gone0x1", list, StringComparison.Ordinal);
+        Assert.True(list.IndexOf("gone0x5", StringComparison.Ordinal) < list.IndexOf("gone1x1", StringComparison.Ordinal), "listed in the order of the page");
+    }
+
+    [Fact]
     public void ChangeBalloonsAreArtifactsAndCommentBalloonsNotesInPdfUa()
     {
         Document document = Changed(false);

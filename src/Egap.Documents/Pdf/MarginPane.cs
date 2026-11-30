@@ -157,7 +157,23 @@ internal sealed class MarginPane
             groups.Add((item, boxes, boxes.Sum(b => b.Height) + (Gap * (boxes.Count - 1))));
         }
 
-        // As many as fit in the pane stay, in their order; the rest go to the list at the end.
+        // When the balloons do not all fit in the pane, Word keeps the first balloon beside each line and drops the others
+        // (fixture 23: twelve lines of six deletions print twelve balloons); here they go to the list at the end. If even
+        // those do not fit, as many as fit stay, in their order.
+        List<Item> dropped = [];
+        if (Height(groups) > page.Height)
+        {
+            HashSet<double> lines = [];
+            foreach (var group in groups.ToList())
+            {
+                if (!lines.Add(Math.Round(group.Item.Y, 1)))
+                {
+                    dropped.Add(group.Item);
+                    groups.Remove(group);
+                }
+            }
+        }
+
         int kept = 0;
         double used = 0;
         while (kept < groups.Count && used + groups[kept].Height + (kept > 0 ? Gap : 0) <= page.Height)
@@ -166,10 +182,8 @@ internal sealed class MarginPane
             kept++;
         }
 
-        foreach ((Item item, _, _) in groups.Skip(kept))
-        {
-            overflow.Add((page.Number, item));
-        }
+        dropped.AddRange(groups.Skip(kept).Select(g => g.Item));
+        overflow.AddRange(dropped.OrderBy(list.IndexOf).Select(item => (page.Number, item)));
 
         // A balloon wants its top level with the top of its anchor's line, as Word places them.
         double[] tops = Stack([.. groups.Take(kept).Select(g => (g.Height, g.Item.Top))], 0, page.Height, Gap);
@@ -274,6 +288,12 @@ internal sealed class MarginPane
         LayoutRect last = thread.Lines[^1];
         canvas.DrawLine(new Vector2((float)first.X, (float)first.Y), new Vector2((float)first.X, (float)first.Bottom), thin, thread.Color);
         canvas.DrawLine(new Vector2((float)last.Right, (float)last.Y), new Vector2((float)last.Right, (float)last.Bottom), thin, thread.Color);
+    }
+
+    /// <summary>The height of balloon groups stacked with Word's gap between them.</summary>
+    private static double Height(List<(Item Item, List<Box> Boxes, double Height)> groups)
+    {
+        return groups.Sum(g => g.Height) + (Gap * Math.Max(0, groups.Count - 1));
     }
 
     /// <summary>
