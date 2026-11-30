@@ -172,32 +172,15 @@ internal sealed class ImposeEdit : Edit
 /// </summary>
 internal sealed class StampEdit : Edit
 {
-    private readonly Option<string?> _text = new("--text") { Description = "Text with {page}, {total-pages}, {label}, {date}, {time}, {title} and {file}, such as \"Page {page} of {total-pages}\".", HelpName = "template" };
-    private readonly Option<bool> _pageNumbers = new("--page-numbers") { Description = "\"Page {page} of {total-pages}\" at the bottom centre." };
-    private readonly Option<string?> _watermark = new("--watermark") { Description = "Large faint text across the middle of each page, such as DRAFT.", HelpName = "text" };
-    private readonly Option<string?> _image = new("--image") { Description = "An image file (PNG, JPEG, SVG and the other formats Egami reads); give --width.", HelpName = "file" };
-    private readonly Option<string?> _barcode = new("--barcode") { Description = "A barcode, format:data such as qr:https://example.com or code128:A-123; give --width.", HelpName = "format:data" };
-    private readonly Option<string?> _bates = new("--bates") { Description = "Bates numbers with this prefix, such as ACME-; numbering goes on across the files of a batch, one file at a time in input order.", HelpName = "prefix" };
-    private readonly Option<int?> _batesDigits = new("--bates-digits") { Description = "Digits in a Bates number; 6 by default.", HelpName = "count" };
-    private readonly Option<long?> _batesStart = new("--bates-start") { Description = "The first Bates number; 1 by default.", HelpName = "number" };
+    private readonly StampOptions _stamp = new();
     private readonly Option<bool> _remove = new("--remove") { Description = "Remove the stamps egap and Egap added before." };
-    private readonly Option<string?> _anchor = new("--anchor") { Description = "Where on the page: top-left, top-center, top-right, middle-left, center, middle-right, bottom-left, bottom-center or bottom-right.", HelpName = "place" };
-    private readonly Option<string?> _offset = new("--offset") { Description = "Move from the anchor, x right and y up, such as 10mm,15mm.", HelpName = "x,y" };
-    private readonly Option<string?> _width = new("--width") { Description = "The image's or barcode's width, such as 40mm.", HelpName = "length" };
-    private readonly Option<string?> _height = new("--height") { Description = "The image's or barcode's height; by default from its shape.", HelpName = "length" };
-    private readonly Option<double?> _fontSize = new("--font-size") { Description = "Text size in points.", HelpName = "points" };
-    private readonly Option<string?> _color = new("--color") { Description = "Text color, such as #c00 or #336699.", HelpName = "color" };
-    private readonly Option<double?> _opacity = new("--opacity") { Description = "From 0 (invisible) to 1 (solid).", HelpName = "0-1" };
-    private readonly Option<double?> _rotation = new("--rotation") { Description = "Degrees, counterclockwise.", HelpName = "degrees" };
     private readonly PageOption _pages = new("The pages to stamp");
-    private readonly Option<bool> _under = new("--under") { Description = "Put the stamp under the page's content instead of over it." };
-    private readonly Option<string?> _layer = new("--layer") { Description = "Put the stamp on a layer of this name, which viewers can hide.", HelpName = "name" };
 
     /// <inheritdoc/>
     public override string Name => "stamp";
 
     /// <inheritdoc/>
-    public override bool InOrder(ParseResult result) => result.GetValue(_bates) is not null;
+    public override bool InOrder(ParseResult result) => _stamp.HasBates(result);
 
     /// <inheritdoc/>
     public override string Description => "Stamp pages with text, page numbers, a watermark, an image, a barcode or Bates numbers; or --remove earlier stamps.";
@@ -205,18 +188,13 @@ internal sealed class StampEdit : Edit
     /// <inheritdoc/>
     public override void AddTo(Command command)
     {
-        foreach (Option option in (Option[])[_text, _pageNumbers, _watermark, _image, _barcode, _bates, _batesDigits, _batesStart, _remove, _anchor, _offset, _width, _height, _fontSize, _color, _opacity, _rotation, _pages.Pages, _under, _layer])
-        {
-            command.Options.Add(option);
-        }
+        _stamp.AddTo(command, _remove, _pages.Pages);
     }
 
     /// <inheritdoc/>
     public override EditAction Bind(EgapSession session, ParseResult result)
     {
-        int kinds = (result.GetValue(_text) is null ? 0 : 1) + (result.GetValue(_pageNumbers) ? 1 : 0) + (result.GetValue(_watermark) is null ? 0 : 1)
-            + (result.GetValue(_image) is null ? 0 : 1) + (result.GetValue(_barcode) is null ? 0 : 1) + (result.GetValue(_bates) is null ? 0 : 1) + (result.GetValue(_remove) ? 1 : 0);
-        if (kinds != 1)
+        if ((_stamp.Kinds(result) + (result.GetValue(_remove) ? 1 : 0)) != 1)
         {
             throw new UsageException("Give one of --text, --page-numbers, --watermark, --image, --barcode, --bates and --remove.");
         }
@@ -230,93 +208,13 @@ internal sealed class StampEdit : Edit
             };
         }
 
-        PdfStamp stamp = Create(session, result);
-        if (result.GetValue(_anchor) is { } anchor)
-        {
-            stamp = stamp with { Anchor = Anchor(anchor) };
-        }
-
-        if (result.GetValue(_offset) is { } offset)
-        {
-            (double x, double y) = Values.Pair(offset, "--offset");
-            stamp = stamp with { Offset = new PdfPoint(x, y) };
-        }
-
-        stamp = stamp with
-        {
-            FontSize = result.GetValue(_fontSize) ?? stamp.FontSize,
-            Color = result.GetValue(_color) is { } color ? Values.Color(color, "--color") : stamp.Color,
-            Opacity = result.GetValue(_opacity) is double opacity ? opacity is >= 0 and <= 1 ? opacity : throw new UsageException("--opacity runs from 0 to 1.") : stamp.Opacity,
-            Rotation = result.GetValue(_rotation) ?? stamp.Rotation,
-            PageRange = _pages.Range(result) ?? stamp.PageRange,
-            Under = result.GetValue(_under) || stamp.Under,
-            Layer = result.GetValue(_layer) ?? stamp.Layer,
-        };
+        PdfStamp stamp = _stamp.Build(session, result)!;
+        stamp = stamp with { PageRange = _pages.Range(result) ?? stamp.PageRange };
         return (document, context) =>
         {
             PdfStampResult done = document.Stamp(stamp);
             session.Info($"{context.File.Display}: stamped {done.Pages} pages{(done.FirstBates is null ? string.Empty : $", Bates {done.FirstBates} to {done.LastBates}")}");
             return document;
-        };
-    }
-
-    private PdfStamp Create(EgapSession session, ParseResult result)
-    {
-        if (result.GetValue(_text) is { } text)
-        {
-            return PdfStamp.Text(text);
-        }
-
-        if (result.GetValue(_pageNumbers))
-        {
-            return PdfStamp.Text("Page {page} of {total-pages}");
-        }
-
-        if (result.GetValue(_watermark) is { } watermark)
-        {
-            return PdfStamp.Watermark(watermark);
-        }
-
-        if (result.GetValue(_bates) is { } prefix)
-        {
-            // One sequence for the whole command, so the numbers run on from one file of a batch to the next.
-            return PdfStamp.Bates(new PdfBatesSequence(prefix, result.GetValue(_batesDigits) ?? 6, result.GetValue(_batesStart) ?? 1));
-        }
-
-        double width = result.GetValue(_width) is { } w ? Values.Points(w, "--width") : throw new UsageException("An image or barcode stamp needs --width, such as 40mm.");
-        if (result.GetValue(_image) is { } file)
-        {
-            Raster image = Raster.Load(session.ResolvePath(file));
-            double height = result.GetValue(_height) is { } h ? Values.Points(h, "--height") : width * image.Height / image.Width;
-            return PdfStamp.Image(image, width, height);
-        }
-
-        string spec = result.GetValue(_barcode)!;
-        int colon = spec.IndexOf(':', StringComparison.Ordinal);
-        if (colon <= 0 || !Enum.TryParse(spec[..colon].Replace("-", string.Empty, StringComparison.Ordinal), ignoreCase: true, out BarcodeFormat format) || format is BarcodeFormat.None or BarcodeFormat.Linear or BarcodeFormat.Matrix or BarcodeFormat.All)
-        {
-            throw new UsageException($"--barcode '{spec}' is not format:data with a format of qr, data-matrix, pdf417, aztec, code128, code39, itf, ean13, ean8, upc-a or upc-e.");
-        }
-
-        Barcode barcode = Barcode.Create(format, spec[(colon + 1)..]);
-        double barHeight = result.GetValue(_height) is { } bh ? Values.Points(bh, "--height") : format is BarcodeFormat.Qr or BarcodeFormat.DataMatrix or BarcodeFormat.Aztec ? width : width / 3;
-        return PdfStamp.Barcode(barcode, width, barHeight);
-    }
-
-    private static StampAnchor Anchor(string text)
-    {
-        return text switch
-        {
-            "top-left" => StampAnchor.TopLeft,
-            "top-center" => StampAnchor.TopCenter,
-            "top-right" => StampAnchor.TopRight,
-            "middle-left" => StampAnchor.MiddleLeft,
-            "center" => StampAnchor.Center,
-            "middle-right" => StampAnchor.MiddleRight,
-            "bottom-left" => StampAnchor.BottomLeft,
-            "bottom-center" => StampAnchor.BottomCenter,
-            "bottom-right" => StampAnchor.BottomRight,
-            _ => throw new UsageException($"--anchor '{text}' is not top-left, top-center, top-right, middle-left, center, middle-right, bottom-left, bottom-center or bottom-right."),
         };
     }
 }

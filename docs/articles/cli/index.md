@@ -90,6 +90,11 @@ egap text talk.pptx --notes
 `convert` picks the direction from the output's extension. HTML reads its images and style sheets from its own folder
 only, unless `--allow-path` or `--allow-network` says otherwise.
 
+To PDF, `--pages` writes only the pages chosen, counted as laid out, and `--blank-pages omit` leaves out the blank pages a
+document gets so a section starts on an odd or even page; the pages keep their printed numbers as page labels. The stamp
+options of `egap stamp` (`--watermark`, `--text`, `--page-numbers`, `--image`, `--barcode`, `--bates` with their placement and
+look) stamp every page of the new PDF, counting its own pages. A workbook takes `--pages` and the stamp options too.
+
 ```sh
 egap convert page.html -o page.pdf --page-size Letter --margins 20mm --tagged
 egap convert "docs/*.md" -o out/{name}.pdf --toc pages --header "|{title}|"
@@ -102,6 +107,10 @@ egap convert draft.docx -o printed.pdf --comments margin        # comments in ba
 egap convert report.docx -o report.pdf --embed-source        # a hybrid PDF: converts back to the DOCX
 egap convert brochure.docx -o brochure.pdf --optimize ebook  # pictures written once, at 150 dpi
 egap convert survey.docx -o survey.pdf --optimize screen --image-dpi 120 --jpeg-quality 70
+egap convert book.docx -o book.pdf --blank-pages omit         # without the blank pages before odd-page sections
+egap convert report.docx -o summary.pdf --pages 1-3,z        # some pages only, counted as laid out
+egap convert report.docx -o draft.pdf --watermark DRAFT      # a watermark, as egap stamp draws it
+egap convert sales.xlsx -o sales.pdf --text "Page {page} of {total-pages}" --anchor bottom-right
 egap convert notes.md -o notes.html
 egap convert letter.rtf -o letter.docx
 egap convert report.docx -o report.rtf

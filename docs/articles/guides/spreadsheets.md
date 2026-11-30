@@ -523,6 +523,12 @@ as artifacts. `Conformance` makes a PDF/A file (the a levels are tagged) and `Un
 Egap.Documents' font chain; `SheetPrintOptions.Fonts` chooses it, and `layout.FontSubstitutions` lists the fonts used in
 place of ones a sheet asks for, such as Carlito for Calibri.
 
+`SheetPdfOptions.Pages` writes only some printed pages (`PdfPageRange.Parse("2-z")`), counted in print order with the chart
+sheets' pages last; the PDF's page labels then give each page its place in the whole print. `SheetPdfOptions.Stamps` draws
+stamps, such as `PdfStamp.Watermark("DRAFT")`, on every page of the new PDF, as page furniture that keeps tagged and PDF/UA
+files valid. PDF/A-1 has no transparency, so a see-through stamp is drawn opaque in a lighter colour there, and
+`SheetPdfOptions.OnWarning` hears of it.
+
 `SheetPdfOptions.Optimize` makes the PDF smaller with a preset of `PdfOptimizeOptions` as a document's export does (see
 [PDF export](pdf-export-and-conversion.md#images-and-file-size)): each picture is written once, at the size its largest
 placement on the printed pages needs, a sheet fitted to a page counting at its scale. `Workbook.ToPdf` and

@@ -130,10 +130,13 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Cli 2.4.0 (unreleased)
 
+- `convert` to PDF: `--pages` writes some pages of a document or workbook, `--blank-pages omit` leaves out the blank
+  pages before odd or even page sections, and the stamp options of `egap stamp` (`--watermark`, `--text`,
+  `--page-numbers`, `--image`, `--barcode`, `--bates`, with `--anchor`, `--opacity` and the rest) stamp the new PDF.
+  `egap stamp` and `convert` share the one definition of these options.
 - `convert --optimize lossless|print|ebook|screen` makes a document's or workbook's PDF smaller as it is written, with
   `--image-dpi` and `--jpeg-quality`; the options are `optimize`'s own, which also takes `--image-dpi` as another name for
   `--image-resolution`.
-
 - Built on Egami.Cli.Host 1.6.0-preview.1 and Egami 1.6.0-preview.1.
 - The package carries `AGENTS.md`, a guide for AI coding assistants with the package's own names, entry points,
   samples and common mistakes. The docs site publishes the same guides under `agents/`, and `llms.txt`, a list of every
@@ -150,6 +153,15 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Documents 2.4.0 (unreleased)
 
+- PDF export: `PdfExportOptions.Pages` writes only the pages a `PdfPageRange` chooses (`"1-3,z"`), counted as laid out;
+  `PdfExportOptions.BlankPages = BlankPageMode.Omit` leaves out the blank pages the layout adds so a section starts on an
+  odd or even page; and `PdfExportOptions.Stamps` draws `PdfStamp`s (a watermark, page numbers, Bates numbers, images) on
+  the new PDF, counting its own pages. Pages left out keep their printed numbers as page labels; links, named destinations,
+  outline entries, comments and form fields on them are dropped, and so are the structure elements of a tagged PDF that
+  showed only them. In PDF/A and PDF/UA a text stamp without a font takes the document's default font; in PDF/A-1 a
+  see-through stamp is drawn opaque in a lighter colour, with a `StampDrawnOpaque` layout warning. The defaults write the
+  same file as before.
+- Layout: `PageLayout.IsInserted` tells a blank page the layout added for an odd or even page section start.
 - `PdfExportOptions.Optimize` makes the PDF smaller with a `PdfOptimizeOptions` preset as it is written: each picture is
   encoded once, after the last page is drawn, at the size its largest placement needs, by `PdfDocument.Optimize`'s rules
   (downsampled above 1.5 times the target, photos as JPEG, the rest as Flate or CCITT G4, a JPEG at or under the target
@@ -325,10 +337,14 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Spreadsheets 2.4.0 (unreleased)
 
+- PDF export: `SheetPdfOptions.Pages` writes only the printed pages a `PdfPageRange` chooses, with page labels giving
+  each its place in the whole print, and `SheetPdfOptions.Stamps` draws `PdfStamp`s on the new PDF, as the document
+  export does. The defaults write the same file as before. `SheetPdfOptions.OnWarning` hears of what the export writes
+  differently from what was asked: in PDF/A-1 a see-through stamp is drawn opaque, reported as a `ConversionWarning` of
+  the new kind `StampDrawnOpaque`.
 - `SheetPdfOptions.Optimize` makes the PDF smaller with a `PdfOptimizeOptions` preset as a document's export does, each
   picture written once at the size its largest placement needs. `Workbook.ToPdf` and `Worksheet.ToPdf` return the PDF
   open, with the report in `LastOptimizeReport`.
-
 - Built on Egami 1.6.0-preview.1.
 - The package carries `AGENTS.md`, a guide for AI coding assistants with the package's own names, entry points,
   samples and common mistakes. The docs site publishes the same guides under `agents/`, and `llms.txt`, a list of every

@@ -58,6 +58,37 @@ their page go to a Comments list at the end of the document, each with its page 
 smaller page; form fields cannot be written with this mode. In tagged output each balloon is a `Note` beside the
 paragraph its comment is in. Tracked changes are not printed in the margin.
 
+### Pages, blank pages and stamps
+
+`Pages` writes only some pages, chosen as `PdfPageRange` reads them (`"1-3,z"`, where `z` is the last page), counted as laid
+out. `BlankPages = BlankPageMode.Omit` leaves out the blank pages the layout adds so a section starts on an odd or even page,
+as Word does for odd and even page section breaks; a page the document itself leaves empty stays. The pages left keep their
+printed numbers: page fields such as PAGE and NUMPAGES count the laid-out pages, and the PDF gets page labels so a viewer
+shows the same numbers. Links, named destinations and outline entries that lead to a page left out are dropped. Each
+laid-out page tells whether the layout added it with `PageLayout.IsInserted`.
+
+`Stamps` draws stamps on the new PDF after its pages, as `PdfDocument.Stamp` does: a watermark, page numbers, a Bates number,
+an image or another page. They are page furniture, so tagged PDFs and PDF/UA stay valid, and `{page}` and `{total-pages}`
+count the PDF's own pages. In PDF/A and PDF/UA a text stamp without a font takes the document's default font, so it is
+embedded. PDF/A-1 has no transparency: a stamp less than fully opaque is drawn opaque, its colour blended toward white by
+its opacity, and the layout warns `StampDrawnOpaque`.
+
+```csharp
+using Egap.Documents;
+using Egap.Documents.Pdf;
+using Egap.Pdf;
+
+Document book = Document.Load("book.docx");
+book.SaveAsPdf("book-screen.pdf", new PdfExportOptions
+{
+    Pages = PdfPageRange.Parse("1-20"),
+    BlankPages = BlankPageMode.Omit,
+    Stamps = [PdfStamp.Watermark("DRAFT"), PdfStamp.Text("Sheet {page} of {total-pages}") with { Anchor = StampAnchor.TopRight }],
+});
+```
+
+`SheetPdfOptions` takes `Pages` and `Stamps` the same way for workbooks, counting pages in print order.
+
 ### Tracked changes
 
 A document's tracked changes print as if accepted unless `RevisionView` says otherwise; the layout then warns
@@ -223,6 +254,50 @@ page stays a picture unless you load with `Document.LoadPdfAsync` and an OCR eng
 ## Recipes
 
 Short answers to common tasks in this area. Each one is complete: open, change, save.
+
+### Export some pages
+
+```csharp
+using Egap.Documents;
+using Egap.Documents.Pdf;
+using Egap.Pdf;
+
+Document report = Document.Load("report.docx");
+report.SaveAsPdf("summary.pdf", new PdfExportOptions { Pages = PdfPageRange.Parse("1-3,z") });
+```
+
+Pages are counted as laid out, from 1; `z` is the last page. The PDF's page labels keep the printed numbers, so the last page
+still shows as, say, page 42.
+
+### Leave out blank pages
+
+```csharp
+using Egap.Documents;
+using Egap.Documents.Pdf;
+
+Document book = Document.Load("book.docx");
+book.SaveAsPdf("book-screen.pdf", new PdfExportOptions { BlankPages = BlankPageMode.Omit });
+```
+
+Only the blank pages the layout adds before a section that starts on an odd or even page go; the others keep their numbers.
+
+### Watermark at export
+
+```csharp
+using Egap.Documents;
+using Egap.Documents.Pdf;
+using Egap.Pdf;
+
+Document contract = Document.Load("contract.docx");
+contract.SaveAsPdf("contract-draft.pdf", new PdfExportOptions
+{
+    Stamps = [PdfStamp.Watermark("DRAFT") with { Color = new Egami.Pixels.Rgba8(200, 0, 0, 255) }],
+    Tagged = true,
+});
+```
+
+The watermark is page furniture, so the tagged PDF stays valid and `RemoveStamps` takes it off again. In PDF/A-1 it is drawn
+opaque in a lighter colour instead.
 
 ### Turn a Word file into an e-book
 

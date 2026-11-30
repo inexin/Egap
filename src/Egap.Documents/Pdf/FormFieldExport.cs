@@ -37,7 +37,12 @@ internal static class FormFieldExport
                 continue;
             }
 
-            PdfPage pdfPage = pageOf[page];
+            if (!pageOf.TryGetValue(page, out PdfPage? pdfPage))
+            {
+                // On a page left out of the PDF.
+                continue;
+            }
+
             PdfRectangle rectangle = new(bounds.X, page.Height - bounds.Bottom, bounds.Right, page.Height - bounds.Y);
             controls.Add(new Control(node, properties, pdf.Pages.IndexOf(pdfPage), rectangle, Value(node, properties), FontSize(node)));
         }
