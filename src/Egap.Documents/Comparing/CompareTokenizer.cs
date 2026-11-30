@@ -218,6 +218,18 @@ internal sealed class ParagraphTokens
         }
     }
 
+    /// <summary>Adds the ids of the words to a list.</summary>
+    internal readonly struct WordSink(List<int> words) : ITokenSink
+    {
+        public void Add(int id, int start, bool word)
+        {
+            if (word)
+            {
+                words.Add(id);
+            }
+        }
+    }
+
     /// <summary>Counts the words.</summary>
     internal struct CountSink : ITokenSink
     {
@@ -329,7 +341,10 @@ internal sealed class ParagraphTokens
             }
             else
             {
-                sink.Add(table.Atom(AtomKey(atom, table.FieldCodes, table.AcrossFormats)), At, false);
+                StringBuilder key = table.AtomKey;
+                key.Clear();
+                AtomKey(atom, table.FieldCodes, table.AcrossFormats, key);
+                sink.Add(table.Atom(key), At, false);
             }
 
             count++;
@@ -540,11 +555,10 @@ internal sealed class ParagraphTokens
     /// <summary>
     /// What an atom is compared by: its kind, its settings that show, and its text. A note goes by its kind and mark and a
     /// shape by its kind and size, as their text is compared as a story of its own; a picture by its image and size; a field
-    /// by its code and result, or by its result only.
+    /// by its code and result, or by its result only. Written to <paramref name="key"/>.
     /// </summary>
-    private static string AtomKey(ParagraphPiece atom, bool fieldCodes, bool acrossFormats)
+    private static void AtomKey(ParagraphPiece atom, bool fieldCodes, bool acrossFormats, StringBuilder key)
     {
-        StringBuilder key = new();
         bool skipping = !fieldCodes && atom.First is FieldStart;
         int depth = 0;
         foreach (Inline inline in InlinesOf(atom))
@@ -614,8 +628,6 @@ internal sealed class ParagraphTokens
 
             key.Append('\u0001');
         }
-
-        return key.ToString();
     }
 
     private static ulong Hash(ReadOnlySpan<byte> bytes)
@@ -637,6 +649,7 @@ internal sealed class ParagraphTokens
 internal sealed class TokenTable(bool characters, bool ignoreCase, bool ignoreWhitespace, bool fieldCodes = true, bool acrossFormats = false)
 {
     private readonly Dictionary<string, int> ids = new(StringComparer.Ordinal);
+    private readonly CharBuffer atomKey = new();
 
     /// <summary>Whether tokens are grapheme clusters rather than words.</summary>
     public bool Characters => characters;
@@ -674,10 +687,21 @@ internal sealed class TokenTable(bool characters, bool ignoreCase, bool ignoreWh
         return Id(token);
     }
 
+    /// <summary>Where the tokenizer writes an atom's key, kept for the whole comparison.</summary>
+    public StringBuilder AtomKey { get; } = new();
+
     /// <summary>The id of an atom with <paramref name="key"/>.</summary>
-    public int Atom(string key)
+    public int Atom(StringBuilder key)
     {
-        return Id(("\u0000" + key).AsSpan());
+        // The key is looked up behind a mark that keeps it apart from text, without making a string of it unless it is new.
+        atomKey.Clear();
+        atomKey.Append("\u0000");
+        foreach (ReadOnlyMemory<char> chunk in key.GetChunks())
+        {
+            atomKey.Append(chunk.Span);
+        }
+
+        return Id(atomKey.Span);
     }
 
     private int Id(ReadOnlySpan<char> key)
@@ -720,7 +744,7 @@ internal sealed class CharBuffer
         length = 0;
     }
 
-    public void Append(string text)
+    public void Append(ReadOnlySpan<char> text)
     {
         if (length + text.Length > chars.Length)
         {

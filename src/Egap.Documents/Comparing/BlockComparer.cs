@@ -26,7 +26,8 @@ internal sealed partial class BlockComparer
     private readonly DateTimeOffset? date;
     private readonly Dictionary<ParagraphTokens, Run?[]> runsAt = [];
     private readonly Dictionary<Paragraph, ParagraphTokens> tokens = [];
-    private readonly Dictionary<Paragraph, int[]> wordSets = [];
+    private readonly Dictionary<Node, int[]> wordSets = [];
+    private readonly List<int> words = [];
     private readonly List<PendingChange> changes = [];
     private readonly List<Action> marks = [];
     private readonly DocumentCompareOptions options;
@@ -511,6 +512,7 @@ internal sealed partial class BlockComparer
 
         if (block is Table or ContentControl or FlexContainer or GridContainer)
         {
+            wordSets.Remove(block);
             foreach (Paragraph inner in block.Descendants<Paragraph>())
             {
                 Forget(inner);
@@ -558,7 +560,7 @@ internal sealed partial class BlockComparer
         bool[] usedB = new bool[b.Count];
         foreach ((_, int ca, int cb) in candidates)
         {
-            int at = pairs.BinarySearch((ca, -1), Comparer<(int A, int B)>.Create((x, y) => x.A.CompareTo(y.A)));
+            int at = pairs.BinarySearch((ca, -1), ByA);
             if (at >= 0 || usedB[cb])
             {
                 continue;
@@ -576,6 +578,9 @@ internal sealed partial class BlockComparer
 
         return pairs;
     }
+
+    // Orders pairs by their item of A.
+    private static readonly Comparer<(int A, int B)> ByA = Comparer<(int A, int B)>.Create((x, y) => x.A.CompareTo(y.A));
 
     private double Score(Block a, Block b)
     {
@@ -795,6 +800,10 @@ internal sealed partial class BlockComparer
             else
             {
                 pairs = Pair(stretchA, stretchB, (x, y) => x.Cells.Count == y.Cells.Count ? Dice(WordSet(x), WordSet(y)) : 0);
+                foreach (Row row in stretchA.Concat(stretchB))
+                {
+                    wordSets.Remove(row);
+                }
             }
 
             int pi = 0, pj = 0;
@@ -1560,25 +1569,53 @@ internal sealed partial class BlockComparer
         return t;
     }
 
-    /// <summary>The sorted ids of a block's words, for the Dice coefficient.</summary>
+    /// <summary>
+    /// The sorted ids of a block's words (a paragraph's, or all the paragraphs' in a table, row or container), for the Dice
+    /// coefficient. Kept until the block is written; a paragraph's words are taken as its tokens are cut, without keeping them.
+    /// </summary>
     private int[] WordSet(Node block)
     {
-        if (block is Paragraph paragraph)
+        if (wordSets.TryGetValue(block, out int[]? set))
         {
-            if (!wordSets.TryGetValue(paragraph, out int[]? set))
-            {
-                ParagraphTokens t = Tokens(paragraph);
-                set = [.. t.Ids.Where((_, k) => t.Words[k])];
-                Array.Sort(set);
-                wordSets[paragraph] = set;
-            }
-
             return set;
         }
 
-        int[] all = [.. block.Descendants<Paragraph>().SelectMany(WordSet)];
-        Array.Sort(all);
-        return all;
+        words.Clear();
+        if (block is Paragraph paragraph)
+        {
+            AddWords(paragraph);
+        }
+        else
+        {
+            foreach (Paragraph inner in block.Descendants<Paragraph>())
+            {
+                AddWords(inner);
+            }
+        }
+
+        set = [.. words];
+        Array.Sort(set);
+        wordSets[block] = set;
+        return set;
+    }
+
+    private void AddWords(Paragraph paragraph)
+    {
+        if (tokens.TryGetValue(paragraph, out ParagraphTokens? t))
+        {
+            for (int k = 0; k < t.Count; k++)
+            {
+                if (t.Words[k])
+                {
+                    words.Add(t.Ids[k]);
+                }
+            }
+
+            return;
+        }
+
+        ParagraphTokens.WordSink sink = new(words);
+        ParagraphTokens.Walk(paragraph, table, ref sink, null);
     }
 
     /// <summary>Twice the common words over all words of both, counting repeats: 1 for the same words, 0 for none in common.</summary>
