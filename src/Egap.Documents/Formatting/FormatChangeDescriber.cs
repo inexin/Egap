@@ -109,6 +109,25 @@ internal static class FormatChangeDescriber
         [0xCCFFFF] = "Light Turquoise",
         [0x99CCFF] = "Pale Blue",
         [0xCC99FF] = "Lavender",
+        [0xF3F3F3] = "Gray-5%",
+        [0xE6E6E6] = "Gray-10%",
+        [0xE0E0E0] = "Gray-12.5%",
+        [0xCCCCCC] = "Gray-20%",
+        [0xB3B3B3] = "Gray-30%",
+        [0xA0A0A0] = "Gray-37.5%",
+        [0x999999] = "Gray-40%",
+        [0x8C8C8C] = "Gray-45%",
+        [0x737373] = "Gray-55%",
+        [0x666666] = "Gray-60%",
+        [0x606060] = "Gray-62.5%",
+        [0x4C4C4C] = "Gray-70%",
+        [0x202020] = "Gray-87.5%",
+        [0x191919] = "Gray-90%",
+        [0x0C0C0C] = "Gray-95%",
+        [0x666699] = "Blue-Gray",
+        [0x0066CC] = "Ocean Blue",
+        [0xCCCCFF] = "Ice Blue",
+        [0xFF8080] = "Coral",
     };
 
     /// <summary>Word's names for languages where they differ from .NET's English names.</summary>
@@ -165,6 +184,13 @@ internal static class FormatChangeDescriber
         return !EqualityComparer<T>.Default.Equals(old, now);
     }
 
+    // Whether an on/off property changed as Word sees it: a property set to its default where it was not set before (such as
+    // "not double strikethrough" over nothing) is no change, so Word says nothing of it.
+    private static bool Changed(bool? old, bool? now, bool fallback)
+    {
+        return old != now && !(old is null && now == fallback);
+    }
+
     private static void DescribeRun(RunFormat old, RunFormat now, ResolvedRunFormat shown, Writer w, List<string> items)
     {
         // Word's Font group comes first, after "Font: ": the font, the size, bold and italic.
@@ -180,12 +206,12 @@ internal static class FormatChangeDescriber
             font.Add(w.Points(shown.Size));
         }
 
-        if (Changed(old.Bold, now.Bold))
+        if (Changed(old.Bold, now.Bold, false))
         {
             font.Add(shown.Bold ? "Bold" : "Not Bold");
         }
 
-        if (Changed(old.Italic, now.Italic))
+        if (Changed(old.Italic, now.Italic, false))
         {
             font.Add(shown.Italic ? "Italic" : "Not Italic");
         }
@@ -241,7 +267,7 @@ internal static class FormatChangeDescriber
             {
                 > 0 => "Expanded by " + w.SpacedPoints(shown.Spacing),
                 < 0 => "Condensed by " + w.SpacedPoints(-shown.Spacing),
-                _ => "Not Expanded by / Condensed by",
+                _ => "Not Expanded by / Condensed by ",
             });
         }
 
@@ -251,13 +277,14 @@ internal static class FormatChangeDescriber
             {
                 > 0 => "Raised by " + w.SpacedPoints(shown.Position),
                 < 0 => "Lowered by " + w.SpacedPoints(-shown.Position),
-                _ => "Not Raised by / Lowered by",
+                _ => "Not Raised by / Lowered by ",
             });
         }
 
-        if (Changed(old.Kerning, now.Kerning))
+        if (Changed(old.Kerning, now.Kerning) && shown.Kerning > 0)
         {
-            items.Add(shown.Kerning > 0 ? "Kern at " + w.Points(shown.Kerning) : "Not Kern");
+            // Kerning turned off is not named.
+            items.Add("Kern at " + w.Points(shown.Kerning));
         }
 
         if (Changed(old.Border, now.Border))
@@ -277,7 +304,7 @@ internal static class FormatChangeDescriber
 
         void Toggle(bool? before, bool? after, bool value, string name)
         {
-            if (Changed(before, after))
+            if (Changed(before, after, false))
             {
                 items.Add(value ? name : "Not " + name);
             }
@@ -300,12 +327,7 @@ internal static class FormatChangeDescriber
 
         if (Changed(old.OutlineLevel, now.OutlineLevel))
         {
-            items.Add(shown.OutlineLevel is >= 0 and < 9 ? "Level " + (shown.OutlineLevel + 1).ToString(CultureInfo.InvariantCulture) : "Body Text");
-        }
-
-        if (Changed(old.List, now.List))
-        {
-            items.Add(ListText(shown, w));
+            items.Add(shown.OutlineLevel is >= 0 and < 9 ? "Level " + (shown.OutlineLevel + 1).ToString(CultureInfo.InvariantCulture) : "None");
         }
 
         // The indents: "Indent: " before the left and first-line ones; Word's left indent is where a hanging line starts.
@@ -349,7 +371,12 @@ internal static class FormatChangeDescriber
             items.AddRange(space);
         }
 
-        if (Changed(old.ContextualSpacing, now.ContextualSpacing))
+        if (Changed(old.List, now.List))
+        {
+            items.Add(ListText(shown, w));
+        }
+
+        if (Changed(old.ContextualSpacing, now.ContextualSpacing, false))
         {
             items.Add(shown.ContextualSpacing ? "Don't add space between paragraphs of the same style" : "Add space between paragraphs of the same style");
         }
@@ -359,29 +386,40 @@ internal static class FormatChangeDescriber
             items.Add("Line spacing:  " + w.LineSpacing(shown.LineSpacing, shown.LineSpacingRule));
         }
 
-        if (Changed(old.WidowControl, now.WidowControl))
+        if (Changed(old.WidowControl, now.WidowControl, true))
         {
             items.Add(shown.WidowControl ? "Widow/Orphan control" : "No widow/orphan control");
         }
 
-        if (Changed(old.KeepWithNext, now.KeepWithNext))
-        {
-            items.Add(shown.KeepWithNext ? "Keep with next" : "Don't keep with next");
-        }
-
-        if (Changed(old.KeepTogether, now.KeepTogether))
-        {
-            items.Add(shown.KeepTogether ? "Keep lines together" : "Don't keep lines together");
-        }
-
-        if (Changed(old.PageBreakBefore, now.PageBreakBefore))
+        if (Changed(old.PageBreakBefore, now.PageBreakBefore, false))
         {
             items.Add(shown.PageBreakBefore ? "Page break before" : "No page break before");
         }
 
-        if (Changed(old.SuppressAutoHyphens, now.SuppressAutoHyphens))
+        if (Changed(old.KeepWithNext, now.KeepWithNext, false))
+        {
+            items.Add(shown.KeepWithNext ? "Keep with next" : "Don't keep with next");
+        }
+
+        if (Changed(old.KeepTogether, now.KeepTogether, false))
+        {
+            items.Add(shown.KeepTogether ? "Keep lines together" : "Don't keep lines together");
+        }
+
+        if (Changed(old.SuppressLineNumbers, now.SuppressLineNumbers, false))
+        {
+            items.Add(shown.SuppressLineNumbers ? "Suppress line numbers" : "Don't suppress line numbers");
+        }
+
+        if (Changed(old.SuppressAutoHyphens, now.SuppressAutoHyphens, false))
         {
             items.Add(shown.SuppressAutoHyphens ? "Don't hyphenate" : "Hyphenate");
+        }
+
+        if (Changed(old.MirrorIndents, now.MirrorIndents, false))
+        {
+            // Word's words for mirrored indents, measured as such.
+            items.Add(shown.MirrorIndents ? "Don't swap indents on facing pages" : "Swap indents on facing pages");
         }
 
         List<string> borders = [];
@@ -409,7 +447,7 @@ internal static class FormatChangeDescriber
             List<string> tabs = [];
             foreach (TabStop tab in after.Where(t => !before.Contains(t)).OrderBy(t => t.Position))
             {
-                tabs.Add(w.SpacedLength(tab.Position) + ", " + TabAlignmentName(tab.Alignment) + (tab.Leader == TabLeader.None ? "" : ",Leader: " + TabLeaderText(tab.Leader)));
+                tabs.Add(w.SpacedLength(tab.Position) + ", " + TabAlignmentName(tab.Alignment) + TabLeaderText(tab.Leader));
             }
 
             foreach (TabStop tab in before.Where(t => !after.Any(a => a.Position == t.Position)).OrderBy(t => t.Position))
@@ -441,13 +479,15 @@ internal static class FormatChangeDescriber
             return " No bullets or numbering";
         }
 
+        // A level without numbers counts as bulleted.
+
         int index = Math.Clamp(shown.ListLevel, 0, 8);
         ListLevel level = list.GetLevel(index);
         double left = level.ParagraphFormat.LeftIndent ?? 0;
         double first = level.ParagraphFormat.FirstLineIndent ?? 0;
         string where = " + Aligned at: " + w.SpacedLength(left + first) + " + Indent at: " + w.SpacedLength(left);
         string number = "Level: " + (index + 1).ToString(CultureInfo.InvariantCulture);
-        if (level.NumberStyle == NumberStyle.Bullet)
+        if (level.NumberStyle is NumberStyle.Bullet or NumberStyle.None)
         {
             return "Bulleted + " + number + where;
         }
@@ -471,9 +511,9 @@ internal static class FormatChangeDescriber
             NumberStyle.LowerRoman => "i, ii, iii, …",
             NumberStyle.UpperRoman => "I, II, III, …",
             NumberStyle.DecimalZero => "01, 02, 03, …",
-            NumberStyle.Ordinal => "1st, 2nd, 3rd, …",
-            NumberStyle.CardinalText => "One, Two, Three, …",
-            NumberStyle.OrdinalText => "First, Second, Third, …",
+            NumberStyle.Ordinal => "1st, 2nd, 3rd …",
+            NumberStyle.CardinalText => "One, Two, Three …",
+            NumberStyle.OrdinalText => "First, Second, Third …",
             _ => "1, 2, 3, …",
         };
     }
@@ -517,11 +557,14 @@ internal static class FormatChangeDescriber
 
     private static string TabLeaderText(TabLeader leader)
     {
+        // Word lists a heavy leader without "Leader:" and leaves a middle-dot leader out.
         return leader switch
         {
-            TabLeader.Dot => "…",
-            TabLeader.Hyphen => "---",
-            _ => "___",
+            TabLeader.Dot => ",Leader: …",
+            TabLeader.Hyphen => ",Leader: ---",
+            TabLeader.Underscore => ",Leader: ___",
+            TabLeader.Heavy => ",Heavy",
+            _ => "",
         };
     }
 
@@ -647,7 +690,7 @@ internal static class FormatChangeDescriber
 
             return shading.Pattern switch
             {
-                ShadingPattern.Clear or ShadingPattern.Nil => "Clear (" + Color(shading.Fill) + ")",
+                ShadingPattern.Clear or ShadingPattern.Nil => shading.Fill.Kind == DocumentColorKind.Auto ? "Clear" : "Clear (" + Color(shading.Fill) + ")",
                 ShadingPattern.Solid => "Solid (100%) (" + Color(shading.PatternColor) + ")",
                 ShadingPattern.Percent => Number(shading.Percent) + "% (" + Color(shading.PatternColor) + " Foreground, " + Color(shading.Fill) + " Background)",
                 _ => shading.Pattern + " (" + Color(shading.PatternColor) + " Foreground, " + Color(shading.Fill) + " Background)",
@@ -665,10 +708,24 @@ internal static class FormatChangeDescriber
                 BorderStyle.Dashed => "Dashed (large gap)",
                 BorderStyle.DashSmallGap => "Dashed (small gap)",
                 BorderStyle.Thick => "Thick",
-                BorderStyle.DotDash => "Dot dash",
-                BorderStyle.DotDotDash => "Dot dot dash",
-                BorderStyle.Wave => "Wave",
-                BorderStyle.DoubleWave => "Double wave",
+                BorderStyle.DotDash => "Dash dot",
+                BorderStyle.DotDotDash => "Dash dot dot",
+                BorderStyle.ThinThickSmallGap => "Thin-thick small gap",
+                BorderStyle.ThickThinSmallGap => "Thick-thin small gap",
+                BorderStyle.ThinThickThinSmallGap => "Thin-thick-thin small gap",
+                BorderStyle.ThinThickMediumGap => "Thin-thick medium gap",
+                BorderStyle.ThickThinMediumGap => "Thick-thin medium gap",
+                BorderStyle.ThinThickThinMediumGap => "Thin-thick-thin medium gap",
+                BorderStyle.ThinThickLargeGap => "Thin-thick large gap",
+                BorderStyle.ThickThinLargeGap => "Thick-thin large gap",
+                BorderStyle.ThinThickThinLargeGap => "Thin-thick-thin large gap",
+                BorderStyle.Wave => "Single wavy",
+                BorderStyle.DoubleWave => "Double wavy",
+                BorderStyle.DashDotStroked => "Dash dot (stroked)",
+                BorderStyle.ThreeDEmboss => "Emboss 3D",
+                BorderStyle.ThreeDEngrave => "Engrave 3D",
+                BorderStyle.Outset => "Outset",
+                BorderStyle.Inset => "Inset",
                 _ => style.ToString(),
             };
         }

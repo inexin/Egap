@@ -447,6 +447,239 @@ public class FormatChangeDescriberTests
     }
 
     [Fact]
+    public void RunPropertiesTurnedOffAreNamedAsWordNamesThem()
+    {
+        Assert.Equal("Formatted: Not Strikethrough", Run(f => f.Strikethrough = false, f => f.Strikethrough = true));
+        Assert.Equal("Formatted: Not Double strikethrough", Run(f => f.DoubleStrikethrough = false, f => f.DoubleStrikethrough = true));
+        Assert.Equal("Formatted: Not Small caps", Run(f => f.SmallCaps = false, f => f.SmallCaps = true));
+        Assert.Equal("Formatted: Not Outline", Run(f => f.Outline = false, f => f.Outline = true));
+        Assert.Equal("Formatted: Not Shadow", Run(f => f.Shadow = false, f => f.Shadow = true));
+        Assert.Equal("Formatted: Not Emboss", Run(f => f.Emboss = false, f => f.Emboss = true));
+        Assert.Equal("Formatted: Engrave", Run(f => f.Imprint = true));
+        Assert.Equal("Formatted: Not Engrave", Run(f => f.Imprint = false, f => f.Imprint = true));
+        Assert.Equal("Formatted: Hidden", Run(f => f.Hidden = true));
+        Assert.Equal("Formatted: Not Highlight", Run(f => f.Highlight = HighlightColor.None, f => f.Highlight = HighlightColor.Yellow));
+        Assert.Equal("Formatted", Run(f => f.Kerning = 0, f => f.Kerning = 12));
+        Assert.Equal("Formatted: Not Superscript/ Subscript", Run(f => f.VerticalPosition = VerticalTextPosition.Baseline, f => f.VerticalPosition = VerticalTextPosition.Superscript));
+        Assert.Equal("Formatted: Not Superscript/ Subscript", Run(f => f.VerticalPosition = VerticalTextPosition.Baseline, f => f.VerticalPosition = VerticalTextPosition.Subscript));
+        Assert.Equal("Formatted: Not Expanded by / Condensed by ", Run(f => f.Spacing = 0, f => f.Spacing = 2));
+        Assert.Equal("Formatted: Not Raised by / Lowered by ", Run(f => f.Position = 0, f => f.Position = 3));
+        Assert.Equal("Formatted: Character scale: 100%", Run(f => f.Scale = 100, f => f.Scale = 150));
+        Assert.Equal("Formatted: Pattern: Clear", Run(f => f.Shading = new Shading(ShadingPattern.Clear, DocumentColor.Auto), f => f.Shading = new Shading(ShadingPattern.Clear, DocumentColor.FromHex("FFFF00"))));
+        Assert.Equal("Formatted: Border: : (No border)", Run(f => f.Border = new Border(BorderStyle.None), f => f.Border = new Border(BorderStyle.Single, 0.5, DocumentColor.FromHex("000000"))));
+    }
+
+    [Fact]
+    public void EveryRunPropertyComesInWordsOrder()
+    {
+        Assert.Equal(
+            "Formatted: Font: Arial, Dotted underline, Font color: Blue, German (Germany), Strikethrough, Subscript, Shadow, Outline, Emboss, Small caps, Hidden, Character scale: 90%, Condensed by  1 pt, Lowered by  3 pt, Kern at 14 pt, Border: : (Single solid line, Red,  0,5 pt Line width), Highlight",
+            Run(f =>
+            {
+                f.FontAscii = f.FontHighAnsi = "Arial";
+                f.Strikethrough = true;
+                f.DoubleStrikethrough = false;
+                f.Shadow = true;
+                f.Outline = true;
+                f.Emboss = true;
+                f.SmallCaps = true;
+                f.Hidden = true;
+                f.Scale = 90;
+                f.Kerning = 14;
+                f.Border = new Border(BorderStyle.Single, 0.5, DocumentColor.FromHex("FF0000"));
+                f.Highlight = HighlightColor.Yellow;
+                f.Underline = UnderlineStyle.Dotted;
+                f.Spacing = -1;
+                f.Position = -3;
+                f.VerticalPosition = VerticalTextPosition.Subscript;
+                f.Language = "de-DE";
+                f.Color = DocumentColor.FromHex("0070C0");
+            }));
+        Assert.Equal("Formatted: Engrave, Not Small caps, All caps, Hidden", Run(f => { f.AllCaps = true; f.Hidden = true; f.Imprint = true; f.SmallCaps = false; }, f => f.SmallCaps = true));
+    }
+
+    [Theory]
+    [InlineData("F3F3F3", "Gray-5%")]
+    [InlineData("E0E0E0", "Gray-12.5%")]
+    [InlineData("CCCCCC", "Gray-20%")]
+    [InlineData("A0A0A0", "Gray-37.5%")]
+    [InlineData("606060", "Gray-62.5%")]
+    [InlineData("0C0C0C", "Gray-95%")]
+    [InlineData("666699", "Blue-Gray")]
+    [InlineData("0066CC", "Ocean Blue")]
+    [InlineData("CCCCFF", "Ice Blue")]
+    [InlineData("FF8080", "Coral")]
+    [InlineData("D8D8D8", "Custom Color(RGB(216;216;216))")]
+    [InlineData("7F7F7F", "Custom Color(RGB(127;127;127))")]
+    public void GreysAndOtherColoursHaveWordsNames(string hex, string name)
+    {
+        Assert.Equal("Formatted: Font color: " + name, Run(f => f.Color = DocumentColor.FromHex(hex)));
+    }
+
+    [Fact]
+    public void ParagraphPropertiesTurnedBackAreNamedAsWordNamesThem()
+    {
+        Assert.Equal("Formatted: Widow/Orphan control", Para(f => f.WidowControl = true, f => f.WidowControl = false));
+        Assert.Equal("Formatted: Don't keep lines together", Para(f => f.KeepTogether = false, f => f.KeepTogether = true));
+        Assert.Equal("Formatted: No page break before", Para(f => f.PageBreakBefore = false, f => f.PageBreakBefore = true));
+        Assert.Equal("Formatted: Hyphenate", Para(f => f.SuppressAutoHyphens = false, f => f.SuppressAutoHyphens = true));
+        Assert.Equal("Formatted: Add space between paragraphs of the same style", Para(f => f.ContextualSpacing = false, f => f.ContextualSpacing = true));
+        Assert.Equal("Formatted: Border: Top: (No border)", Para(f => f.BorderTop = new Border(BorderStyle.None), f => f.BorderTop = new Border(BorderStyle.Single, 0.5, DocumentColor.FromHex("000000"))));
+        Assert.Equal("Formatted: Pattern: Clear", Para(f => f.Shading = new Shading(ShadingPattern.Clear, DocumentColor.Auto), f => f.Shading = new Shading(ShadingPattern.Clear, DocumentColor.FromHex("FFFF00"))));
+        Assert.Equal("Formatted: None", Para(f => f.OutlineLevel = 9, f => f.OutlineLevel = 0));
+        Assert.Equal("Formatted: Right:  0 cm", Para(f => f.RightIndent = 0, f => f.RightIndent = 36));
+        Assert.Equal("Formatted: Indent: First line:  0 cm", Para(f => f.FirstLineIndent = 0, f => f.FirstLineIndent = 18));
+        Assert.Equal("Formatted: Indent: Hanging:  0,63 cm", Para(f => f.FirstLineIndent = -18));
+        Assert.Equal("Formatted: Indent: Hanging:  0.25\"", Para(f => f.FirstLineIndent = -18, options: American));
+    }
+
+    [Fact]
+    public void ParagraphFlagsComeInWordsOrder()
+    {
+        Assert.Equal(
+            "Formatted: Right, Indent: Left:  0,63 cm, Space After:  4 pt, Don't add space between paragraphs of the same style, Line spacing:  Exactly 12 pt, No widow/orphan control, Page break before, Keep with next, Keep lines together, Suppress line numbers, Don't hyphenate, Don't swap indents on facing pages, Tab stops:  3,53 cm, Bar",
+            Para(f =>
+            {
+                f.Alignment = ParagraphAlignment.Right;
+                f.ContextualSpacing = true;
+                f.SuppressAutoHyphens = true;
+                f.PageBreakBefore = true;
+                f.KeepTogether = true;
+                f.KeepWithNext = true;
+                f.WidowControl = false;
+                f.SpaceAfter = 4;
+                f.LeftIndent = 18;
+                f.Bidi = true;
+                f.LineSpacing = 12;
+                f.LineSpacingRule = LineSpacingRule.Exactly;
+                f.MirrorIndents = true;
+                f.SuppressLineNumbers = true;
+                f.TabStops = [new TabStop(100, TabAlignment.Bar)];
+            }));
+    }
+
+    [Fact]
+    public void AListComesAfterTheSpacing()
+    {
+        Document document = new();
+        Paragraph paragraph = document.AddSection().Body.AddParagraph("List and more.");
+        paragraph.SetList(document.Lists.AddNumbered());
+        paragraph.Format.Alignment = ParagraphAlignment.Center;
+        paragraph.Format.KeepWithNext = true;
+        paragraph.Format.SpaceBefore = 6;
+        FormatRevision revision = new("Ann", null, new ParagraphFormat());
+
+        Assert.Equal(
+            "Formatted: Centered, Space Before:  6 pt, Numbered + Level: 1 + Numbering Style: 1, 2, 3, … + Start at: 1 + Alignment: Left + Aligned at:  0,63 cm + Indent at:  1,27 cm, Keep with next",
+            FormatChangeDescriber.Describe(paragraph, revision, Norwegian));
+    }
+
+    [Theory]
+    [InlineData(BorderStyle.DotDash, "Dash dot")]
+    [InlineData(BorderStyle.DotDotDash, "Dash dot dot")]
+    [InlineData(BorderStyle.Triple, "Triple solid lines")]
+    [InlineData(BorderStyle.ThinThickSmallGap, "Thin-thick small gap")]
+    [InlineData(BorderStyle.ThickThinMediumGap, "Thick-thin medium gap")]
+    [InlineData(BorderStyle.ThinThickThinLargeGap, "Thin-thick-thin large gap")]
+    [InlineData(BorderStyle.Wave, "Single wavy")]
+    [InlineData(BorderStyle.DoubleWave, "Double wavy")]
+    [InlineData(BorderStyle.DashSmallGap, "Dashed (small gap)")]
+    [InlineData(BorderStyle.DashDotStroked, "Dash dot (stroked)")]
+    [InlineData(BorderStyle.ThreeDEmboss, "Emboss 3D")]
+    [InlineData(BorderStyle.ThreeDEngrave, "Engrave 3D")]
+    [InlineData(BorderStyle.Outset, "Outset")]
+    [InlineData(BorderStyle.Inset, "Inset")]
+    public void BorderStylesHaveWordsNames(BorderStyle style, string name)
+    {
+        Assert.Equal($"Formatted: Border: Bottom: ({name},  1,5 pt Line width)", Para(f => f.BorderBottom = new Border(style, 1.5, DocumentColor.FromHex("000000"))));
+    }
+
+    [Theory]
+    [InlineData(TabLeader.Dot, "Formatted: Tab stops:  5,08 cm, Right,Leader: …")]
+    [InlineData(TabLeader.Hyphen, "Formatted: Tab stops:  5,08 cm, Right,Leader: ---")]
+    [InlineData(TabLeader.Underscore, "Formatted: Tab stops:  5,08 cm, Right,Leader: ___")]
+    [InlineData(TabLeader.Heavy, "Formatted: Tab stops:  5,08 cm, Right,Heavy")]
+    [InlineData(TabLeader.MiddleDot, "Formatted: Tab stops:  5,08 cm, Right")]
+    public void TabLeadersAreWrittenAsWordWritesThem(TabLeader leader, string expected)
+    {
+        Assert.Equal(expected, Para(f => f.TabStops = [new TabStop(144, TabAlignment.Right, leader)]));
+    }
+
+    [Theory]
+    [InlineData(NumberStyle.UpperRoman, "Numbered + Level: 1 + Numbering Style: I, II, III, … + Start at: 3")]
+    [InlineData(NumberStyle.UpperLetter, "Numbered + Level: 1 + Numbering Style: A, B, C, … + Start at: 3")]
+    [InlineData(NumberStyle.Ordinal, "Numbered + Level: 1 + Numbering Style: 1st, 2nd, 3rd … + Start at: 3")]
+    [InlineData(NumberStyle.CardinalText, "Numbered + Level: 1 + Numbering Style: One, Two, Three … + Start at: 3")]
+    [InlineData(NumberStyle.OrdinalText, "Numbered + Level: 1 + Numbering Style: First, Second, Third … + Start at: 3")]
+    [InlineData(NumberStyle.DecimalZero, "Numbered + Level: 1 + Numbering Style: 01, 02, 03, … + Start at: 3")]
+    public void NumberStylesAreWrittenAsWordWritesThem(NumberStyle style, string expected)
+    {
+        Document document = new();
+        List list = document.Lists.AddNumbered();
+        list.Definition.Levels[0].NumberStyle = style;
+        list.Definition.Levels[0].StartAt = 3;
+        Paragraph paragraph = document.AddSection().Body.AddParagraph("numbered");
+        paragraph.SetList(list);
+
+        Assert.Equal(
+            "Formatted: " + expected + " + Alignment: Left + Aligned at:  0,63 cm + Indent at:  1,27 cm",
+            FormatChangeDescriber.Describe(paragraph, new FormatRevision("Ann", null, new ParagraphFormat()), Norwegian));
+    }
+
+    [Fact]
+    public void ALevelWithoutNumbersCountsAsBulleted()
+    {
+        Document document = new();
+        List list = document.Lists.AddNumbered();
+        list.Definition.Levels[0].NumberStyle = NumberStyle.None;
+        Paragraph paragraph = document.AddSection().Body.AddParagraph("no number");
+        paragraph.SetList(list);
+
+        Assert.Equal(
+            "Formatted: Bulleted + Level: 1 + Aligned at:  0,63 cm + Indent at:  1,27 cm",
+            FormatChangeDescriber.Describe(paragraph, new FormatRevision("Ann", null, new ParagraphFormat()), Norwegian));
+    }
+
+    [Theory]
+    [InlineData(BuiltInStyle.Heading3, "Heading 3")]
+    [InlineData(BuiltInStyle.Heading9, "Heading 9")]
+    [InlineData(BuiltInStyle.Subtitle, "Subtitle")]
+    [InlineData(BuiltInStyle.Quote, "Quote")]
+    [InlineData(BuiltInStyle.ListParagraph, "List Paragraph")]
+    [InlineData(BuiltInStyle.Caption, "Caption")]
+    [InlineData(BuiltInStyle.NoSpacing, "No Spacing")]
+    [InlineData(BuiltInStyle.Header, "Header")]
+    [InlineData(BuiltInStyle.Footer, "Footer")]
+    [InlineData(BuiltInStyle.FootnoteText, "Footnote Text")]
+    [InlineData(BuiltInStyle.EndnoteText, "Endnote Text")]
+    [InlineData(BuiltInStyle.CommentText, "Comment Text")]
+    [InlineData(BuiltInStyle.HtmlPreformatted, "HTML Preformatted")]
+    [InlineData(BuiltInStyle.Toc1, "TOC 1")]
+    [InlineData(BuiltInStyle.Toc5, "TOC 5")]
+    public void BuiltInParagraphStylesHaveWordsNames(BuiltInStyle builtIn, string name)
+    {
+        Document document = new();
+        Paragraph paragraph = document.AddSection().Body.AddParagraph("styled");
+        paragraph.Style = (ParagraphStyle)document.Styles.AddBuiltIn(builtIn);
+
+        Assert.Equal("Formatted: " + name, FormatChangeDescriber.Describe(paragraph, new FormatRevision("Ann", null, new ParagraphFormat()) { StyleChanged = true }, Norwegian));
+    }
+
+    [Theory]
+    [InlineData(BuiltInStyle.Emphasis, "Emphasis")]
+    [InlineData(BuiltInStyle.Hyperlink, "Hyperlink")]
+    [InlineData(BuiltInStyle.FootnoteReference, "Footnote Reference")]
+    [InlineData(BuiltInStyle.CommentReference, "Comment Reference")]
+    public void BuiltInCharacterStylesHaveWordsNames(BuiltInStyle builtIn, string name)
+    {
+        Document document = new();
+        Run run = document.AddSection().Body.AddParagraph().AddRun("styled");
+        run.Style = (CharacterStyle)document.Styles.AddBuiltIn(builtIn);
+
+        Assert.Equal("Formatted: " + name, FormatChangeDescriber.Describe(run, new FormatRevision("Ann", null, new RunFormat()) { StyleChanged = true }, Norwegian));
+    }
+
+    [Fact]
     public void TheUnitFollowsTheCulturesRegionUnlessSet()
     {
         Assert.Equal(DescriptionUnit.Centimeters, Norwegian.EffectiveUnit);
