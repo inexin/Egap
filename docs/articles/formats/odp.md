@@ -1,9 +1,9 @@
 # OpenDocument Presentation
 
-Egap.Presentations reads OpenDocument presentations, the format LibreOffice Impress and OpenOffice write and PowerPoint
-opens: ODP decks, OTP templates and flat FODP files, from ODF 1.2 to 1.4, encrypted ones too. A deck read from ODP is a
-`Presentation` like one read from PPTX: it draws, exports to PDF and pictures, becomes a document, can be edited and is
-saved as PPTX. Writing ODP is not supported yet.
+Egap.Presentations reads and writes OpenDocument presentations, the format LibreOffice Impress and OpenOffice write and
+PowerPoint opens: ODP decks, OTP templates and flat FODP files, from ODF 1.2 to 1.4, encrypted ones too. A deck read from
+ODP is a `Presentation` like one read from PPTX: it draws, exports to PDF and pictures, becomes a document, can be edited
+and is saved as PPTX or as ODP again; a deck read from PPTX or made in code saves as ODP.
 
 ## Reading
 
@@ -56,9 +56,60 @@ when it opens one:
 `Document.Identify` tells an OpenDocument presentation by its mimetype or root element as `DocumentFormatKind.Odp`, and
 `Document.Load` reads one once `PresentationDocument.Register()` has run.
 
+## Writing
+
+`Save` writes ODP, OTP or FODP when the path's extension or `PresentationSaveOptions.Format` names one. With
+`PresentationSaveOptions.Password`, an ODP or OTP package is encrypted as ODF 1.2 encrypts one (AES-256-CBC, the key from
+PBKDF2), which LibreOffice and Egap open; a flat FODP file cannot be encrypted, so a password with `Fodp` throws
+`ArgumentException`.
+
+```csharp
+using Egap.Presentations;
+
+Presentation deck = Presentation.Load("talk.pptx");
+deck.Save("talk.odp");                                             // ODP, by the extension
+deck.Save("talk.fodp");                                            // one XML file, pictures inline
+
+using FileStream stream = File.Create("board.odp");
+deck.Save(stream, new PresentationSaveOptions { Format = PresentationFormat.Odp, Password = "open sesame" });
+```
+
+The writer follows the OpenDocument 1.3 specification and writes the deck as PowerPoint does when it saves one as ODP, so
+that PowerPoint, LibreOffice and Egap read it back alike:
+
+- Each slide master becomes a master page, and each layout a master page of its own named as PowerPoint names them
+  (`Master1-Layout2-obj-Title-and-Content`), with the master's decoration and the layout's shapes; Egap's reader turns
+  them back into masters and layouts. The slide and notes sizes become page layouts.
+- Slides become pages with their names, hidden flag, background (colours, gradients and pictures), transition and their
+  layout's master page; notes pages become `presentation:notes` with the slide image and the notes text.
+- Every style is written out in full, as PowerPoint writes them: each shape, paragraph and run carries its own fill,
+  outline, font, size, colour and spacing, worked out from the placeholder, layout, master and theme it inherits from.
+- Shapes become custom shapes with their geometry as an enhanced path at their size, flips and rotation; placeholders
+  and text boxes become frames with `presentation:class`; pictures keep their crop, flips, transparency, grey scale,
+  brightness and contrast; groups keep their shapes, placed on the page.
+- Fills: solid colours with transparency, two-colour linear and radial gradients as ODF gradients, other gradients and
+  every pattern as a picture the fill stretches or tiles, and picture fills stretched or tiled. Outlines with their
+  width, colour, dashes, joins, caps and arrow heads; outer shadows.
+- Text: paragraph alignment, indents, spacing, line height and tab stops; bullets, numbers and picture bullets as a list
+  of their own a paragraph (numbers carry their place in the list); run fonts, sizes, colours, bold, italics,
+  underlines, strikes, capitals, raised and lowered text, spacing, highlighting, links, and slide number and date fields.
+  Text box insets, anchoring, wrapping, autofit and vertical text.
+- Tables with their columns, row heights, merged cells, each cell's fill, borders, padding and text as its table style
+  and own settings give them, and the style's id as the template name.
+- The meta part's title, author, subject, keywords, dates and custom properties, and the show settings.
+
 ## Limits
 
-- Writing ODP, OTP and FODP is not supported: `Save` throws `NotSupportedException` for those kinds. Save as PPTX.
+- What ODF has no form for is written as a picture of itself drawn by Egap's renderer, with its alternative text:
+  charts, SmartArt, WordArt bent along a path, ink, embedded objects, pictures with colour changes other than
+  transparency, grey scale, brightness and contrast (duotone, recolouring, artistic effects), and tiled pictures. Such a
+  shape reads back as a picture.
+- Animations are not written; transitions are.
+- PowerPoint reads no cell fills from an ODP table: it draws the table style the template name gives in its own default
+  theme instead, so a table with a style of a theme other than PowerPoint's own, or with fills of its own, shows other
+  colours there. LibreOffice and Egap read each cell's fill as written.
+- PowerPoint does not apply a picture's crop (`fo:clip`) or a shape's text columns from an ODP; LibreOffice and Egap do.
+- Equations are written as their text.
 - Animations (`anim:` elements) are not read; transitions are.
 - Gradients are drawn with PowerPoint's gradients, so a radial or square ODF gradient's falloff and a tiled fill picture
   can look a little different from LibreOffice's.

@@ -1,7 +1,7 @@
 # Egap.Presentations
 
 PowerPoint files for .NET 10: presentations (PPTX, PPTM, POTX, POTM, PPSX, PPSM, transitional or Strict, and
-OpenDocument ODP, OTP and FODP, read and saved as PPTX) loaded or made new, read and edited from code, and saved with what they hold kept. The model has the slide masters with their themes,
+OpenDocument ODP, OTP and FODP, read and written) loaded or made new, read and edited from code, and saved with what they hold kept. The model has the slide masters with their themes,
 colour maps and layouts, and the slides with their shapes: shapes with text, pictures, groups, connectors, tables, and
 frames for charts, SmartArt and embedded objects, each with its id, name, placeholder and position; and the slides' notes,
 comments and sections, their transitions and animations, and the file's properties. Slides and shapes can be added, moved

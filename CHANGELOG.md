@@ -134,13 +134,26 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   footer, date and page number fields and notes, and shapes come with their placeholders, geometry, transforms, fills,
   outlines, shadows, text formatting, lists, tables, pictures (cropped and with their colour effects), charts (converted
   from the chart object and its own table), equations and links. Such a deck draws, exports, converts to a document,
-  edits and saves as PPTX; saving as ODP throws `NotSupportedException` for now. Animations are not read. Checked
+  edits and saves as PPTX or ODP. Animations are not read. Checked
   against PowerPoint's render of the same files: 242 of 247 slides within 5 % of pixels; PowerPoint's PDF text matches
   on 237 of 246 slides (96.3 %), the rest being rotated and vertical text PowerPoint's PDF leaves out, equations and
   text order. Egap's text of each ODP matches its text of the PPTX PowerPoint saved it from on 233 of 246
   slides; the rest are SmartArt, which an ODP holds only as drawn shapes (the same words in another order), and the newer
   chart types, which PowerPoint saves to ODP as pictures. `PresentationDocument.Register()` lets `Document.Load` read
   them too. A fuzz target `odp`.
+- OpenDocument presentations are written too: `Save` writes ODP, OTP and flat FODP (by the path's extension or
+  `PresentationSaveOptions.Format`), from a deck read from PPTX or ODP or made in code, and `Password` encrypts an ODP or
+  OTP with ODF's AES-256-CBC (a password for FODP throws `ArgumentException`). The writer follows ODF 1.3 and writes as
+  PowerPoint does: masters and layouts as master pages named as PowerPoint names them, slides as pages with their
+  backgrounds, transitions and notes, and every style written out in full (fills with transparency, two-colour gradients
+  as ODF gradients and others and patterns as pictures, outlines with dashes and arrow heads, shadows, custom shapes with
+  their geometry, flips and rotation, pictures with crop and colour adjustments, groups, tables with each cell's look,
+  paragraphs, bullets and numbers, runs, links and fields). What ODF has no form for (charts, SmartArt, WordArt warps,
+  ink, embedded objects, recoloured pictures) is written as a picture drawn by Egap's renderer. Checked in PowerPoint:
+  each of the 32 gate decks written as ODP opens without a repair prompt, and 237 of 247 slides (96.0 %) are within 5 %
+  of pixels of PowerPoint's render of the source PPTX, where PowerPoint's own ODP export of the same decks reaches 222
+  (89.9 %); a PPTX or ODP deck written as ODP and read back draws within 2 % of pixels of the original. A fuzz target
+  `odpwrite`.
 
 ## Egap.Cli 2.4.0 (unreleased)
 

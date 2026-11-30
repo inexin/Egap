@@ -182,7 +182,7 @@ public sealed partial class Presentation
     /// (<see cref="PresentationLoadOptions.Password"/>) by agile or standard encryption. It loads OpenDocument presentations
     /// too (ODP, OTP and flat FODP, encrypted ones with the password), chosen by their content: their pages, master pages,
     /// notes, shapes, pictures, tables, charts and equations become slides, masters and layouts as PowerPoint would make
-    /// them, so the deck draws, converts and edits as a PowerPoint file does and saves as one (Egap does not write ODP yet).
+    /// them, so the deck draws, converts and edits as a PowerPoint file does, and saves as one or as ODP again.
     /// </summary>
     /// <exception cref="ArgumentException">The path is null or empty.</exception>
     /// <exception cref="DocumentPasswordException">The file is encrypted and the password is missing or wrong.</exception>
@@ -336,17 +336,17 @@ public sealed partial class Presentation
     }
 
     /// <summary>
-    /// Saves the presentation to a file as the kind its extension names (.pptx, .pptm, .potx, .potm, .ppsx or .ppsm), unless
-    /// <see cref="PresentationSaveOptions.Format"/> names one. A deck with macros saved as a kind without them leaves the
-    /// macros out. With <see cref="PresentationSaveOptions.Password"/>, the file is encrypted (agile encryption, as
-    /// PowerPoint 2010 and later write it).
+    /// Saves the presentation to a file as the kind its extension names (.pptx, .pptm, .potx, .potm, .ppsx, .ppsm, .odp, .otp
+    /// or .fodp), unless <see cref="PresentationSaveOptions.Format"/> names one. A deck with macros saved as a kind without
+    /// them leaves the macros out. With <see cref="PresentationSaveOptions.Password"/>, the file is encrypted: agile
+    /// encryption for a PowerPoint kind, as PowerPoint 2010 and later write it; ODF's AES encryption for ODP and OTP.
     /// </summary>
-    /// <exception cref="ArgumentException">The path is null or empty, the extension names no PowerPoint kind and the options name none, or the password is longer than 255 characters.</exception>
+    /// <exception cref="ArgumentException">The path is null or empty, the extension names no kind and the options name none, the password is longer than 255 characters, or a password is given for FODP, which cannot be encrypted.</exception>
     public void Save(string path, PresentationSaveOptions? options = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
         PresentationFormat format = options?.Format ?? FormatOfExtension(Path.GetExtension(path))
-            ?? throw new ArgumentException($"No PowerPoint kind has the extension \"{Path.GetExtension(path)}\"; name one in the options.", nameof(path));
+            ?? throw new ArgumentException($"No presentation kind has the extension \"{Path.GetExtension(path)}\"; name one in the options.", nameof(path));
         using MemoryStream buffer = new();
         if (options?.Thumbnail == true)
         {
@@ -361,7 +361,7 @@ public sealed partial class Presentation
 
     /// <summary>Saves the presentation to a stream, which is left open, as <see cref="PresentationSaveOptions.Format"/> or else <see cref="Format"/>.</summary>
     /// <exception cref="ArgumentNullException">The stream is null.</exception>
-    /// <exception cref="ArgumentException">The password is longer than 255 characters.</exception>
+    /// <exception cref="ArgumentException">The password is longer than 255 characters, or a password is given for FODP, which cannot be encrypted.</exception>
     public void Save(Stream stream, PresentationSaveOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(stream);
@@ -421,7 +421,9 @@ public sealed partial class Presentation
 
         if (format is PresentationFormat.Odp or PresentationFormat.Otp or PresentationFormat.Fodp)
         {
-            throw new NotSupportedException($"Egap reads {format} files but does not write them yet: save as a PowerPoint kind.");
+            PrepareSave();
+            Odp.OdpWriter.Write(this, stream, format, password);
+            return;
         }
 
         PrepareSave();
@@ -578,13 +580,13 @@ public enum PresentationFormat
     /// <summary>A show with macros (.ppsm).</summary>
     Ppsm,
 
-    /// <summary>An OpenDocument presentation (.odp). Egap reads it; saving one is not supported yet.</summary>
+    /// <summary>An OpenDocument presentation (.odp), encrypted with ODF's AES encryption when saved with a password.</summary>
     Odp,
 
-    /// <summary>An OpenDocument presentation template (.otp). Egap reads it; saving one is not supported yet.</summary>
+    /// <summary>An OpenDocument presentation template (.otp), encrypted with ODF's AES encryption when saved with a password.</summary>
     Otp,
 
-    /// <summary>A flat OpenDocument presentation, one XML file (.fodp). Egap reads it; saving one is not supported yet.</summary>
+    /// <summary>A flat OpenDocument presentation, one XML file (.fodp); it cannot be encrypted, so saving one with a password throws.</summary>
     Fodp,
 }
 

@@ -145,14 +145,6 @@ public sealed class OdpTests
     }
 
     [Fact]
-    public void SavingAsOdpIsNotSupportedYet()
-    {
-        Presentation deck = Presentation.Load(new MemoryStream(Package(MediaType)));
-        Assert.Throws<NotSupportedException>(() => deck.Save(new MemoryStream()));
-        Assert.Throws<NotSupportedException>(() => deck.Save(new MemoryStream(), new PresentationSaveOptions { Format = PresentationFormat.Fodp }));
-    }
-
-    [Fact]
     public void ATemplateLoadsAsOtp()
     {
         Presentation deck = Presentation.Load(new MemoryStream(Package(MediaType + "-template")));
