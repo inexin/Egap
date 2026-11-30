@@ -131,9 +131,11 @@ internal static class ImageEncoder
     }
 
     /// <summary>
-    /// A raster as a JPEG image XObject at a quality: gray when every pixel is, else RGB; alpha as a Flate soft mask.
+    /// A raster as a JPEG image XObject at a quality: gray when every pixel is, else RGB; alpha as a Flate soft mask. With
+    /// <paramref name="keepProfile"/>, the raster's RGB or gray ICC profile goes with it as <see cref="Encode"/> writes it;
+    /// with <paramref name="optimizeHuffman"/>, the JPEG gets Huffman tables made for its own data.
     /// </summary>
-    public static PdfStream EncodeJpeg(PdfDocument document, Raster image, int quality)
+    public static PdfStream EncodeJpeg(PdfDocument document, Raster image, int quality, bool optimizeHuffman = false, bool keepProfile = false)
     {
         using Raster<Rgba8> pixels = image.As<Rgba8>();
         bool gray = true, hasAlpha = false;
@@ -149,8 +151,22 @@ internal static class ImageEncoder
             }
         }
 
+        PdfObject? profile = null;
+        if (keepProfile)
+        {
+            profile = Profile(document, image.Metadata.IccProfile, out int profileComponents);
+            if (profileComponents == 3)
+            {
+                gray = false;
+            }
+            else if (profileComponents != 1 || !gray)
+            {
+                profile = null;
+            }
+        }
+
         using MemoryStream jpeg = new();
-        Egami.Formats.Jpeg.JpegWriterOptions options = new() { Quality = quality };
+        Egami.Formats.Jpeg.JpegWriterOptions options = new() { Quality = quality, OptimizeHuffman = optimizeHuffman };
         if (gray)
         {
             using Raster<Gray8> g = pixels.As<Gray8>();
@@ -163,6 +179,11 @@ internal static class ImageEncoder
         }
 
         PdfStream stream = JpegStream(jpeg.ToArray(), pixels.Width, pixels.Height, gray);
+        if (profile is not null)
+        {
+            stream.Dictionary["ColorSpace"] = profile;
+        }
+
         if (hasAlpha)
         {
             stream.Dictionary["SMask"] = document.Objects.Add(ImageStream(alpha, pixels.Width, pixels.Height, 1, PdfName.Get("DeviceGray"), 8));

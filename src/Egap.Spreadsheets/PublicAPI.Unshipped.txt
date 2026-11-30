@@ -1,1 +1,5 @@
 #nullable enable
+Egap.Spreadsheets.SheetPdfOptions.Optimize.get -> Egap.Pdf.PdfOptimizeOptions?
+Egap.Spreadsheets.SheetPdfOptions.Optimize.init -> void
+Egap.Spreadsheets.Workbook.ToPdf(Egap.Spreadsheets.SheetPdfOptions? options = null) -> Egap.Pdf.PdfDocument!
+Egap.Spreadsheets.Worksheet.ToPdf(Egap.Spreadsheets.SheetPdfOptions? options = null) -> Egap.Pdf.PdfDocument!

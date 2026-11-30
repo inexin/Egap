@@ -61,6 +61,9 @@ Convert between formats by the output's extension: HTML, Markdown, DOCX, DOC, RT
 | `--ignore-embedded-source` | From PDF: analyse the pages even when the PDF carries an embedded source document Egap can use. |
 | `--comments <none|annotations|margin>` | To PDF: the document's comments left out (none, the default), written as annotations a PDF viewer shows, or printed in a pane beside each page (margin). |
 | `--revisions <final|markup|original>` | Documents with tracked changes: write them accepted (final), with the changes marked (markup) or rejected (original). PDF, HTML and Markdown show markup coloured; DOCX, RTF and ODT keep the tracked changes. |
+| `--optimize <preset>` | To PDF: make the file smaller with an egap optimize preset, lossless, print (300 dpi), ebook (150 dpi) or screen (96 dpi); images are written once, at the size they are shown. |
+| `--image-dpi <ppi>`, `--image-resolution` | Downsample images above this many pixels per inch. |
+| `--jpeg-quality <quality>` | JPEG quality for recompressed images, 1 to 100. |
 | `--linearize` | Lay the file out for fast web view; writes the whole file. |
 | `--compress` | Pack objects into compressed object streams; writes the whole file. |
 | `--deterministic` | Derive the file ID from the content, so the same input always gives the same bytes. |
@@ -368,7 +371,7 @@ Make PDFs smaller: a preset (lossless, print, ebook, screen) and its settings, s
 | `--output <path>`, `-o` | Where to write: a file, a folder, a template with {name}, {ext}, {dir}, {index} and {format}, or - for standard output. |
 | `--in-place` | Write each output over its input. |
 | `--preset <preset>` | lossless (the default), print, ebook or screen. |
-| `--image-resolution <ppi>` | Downsample images above this many pixels per inch. |
+| `--image-resolution <ppi>`, `--image-dpi` | Downsample images above this many pixels per inch. |
 | `--downsample-threshold <factor>` | Downsample only images more than this many times the target resolution, such as 1.5. |
 | `--jpeg-quality <quality>` | JPEG quality for recompressed images, 1 to 100. |
 | `--lossy-images` | Allow lossy recompression of images (true or false). |
@@ -1247,7 +1250,7 @@ Make PDFs smaller: a preset (lossless, print, ebook, screen) and its settings, s
 | Argument or option | What it does |
 | --- | --- |
 | `--preset <preset>` | lossless (the default), print, ebook or screen. |
-| `--image-resolution <ppi>` | Downsample images above this many pixels per inch. |
+| `--image-resolution <ppi>`, `--image-dpi` | Downsample images above this many pixels per inch. |
 | `--downsample-threshold <factor>` | Downsample only images more than this many times the target resolution, such as 1.5. |
 | `--jpeg-quality <quality>` | JPEG quality for recompressed images, 1 to 100. |
 | `--lossy-images` | Allow lossy recompression of images (true or false). |

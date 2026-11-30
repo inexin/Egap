@@ -406,8 +406,19 @@ public sealed partial class PdfDocument : IDisposable
             ResetRenderCache();
         }
 
+        LastOptimizeReport = report;
         return report;
     }
+
+    /// <summary>
+    /// Gets what the last optimization of this document did: the report <see cref="Optimize"/> returned, or, for a document
+    /// an exporter made with optimize options (such as Egap.Documents' <c>PdfExportOptions.Optimize</c>), the report of that
+    /// export, its images encoded as they were drawn. Null when the document was not optimized.
+    /// </summary>
+    public PdfOptimizeReport? LastOptimizeReport { get; internal set; }
+
+    /// <summary>The image pass of an export being written with optimize options, which the canvas hands each encoded image to.</summary>
+    internal Optimizing.ExportImages? ExportImages { get; set; }
 
     /// <summary>
     /// Stamps the document's pages (Phase 7 design 7.3): text from a template, a Bates number, an image or another page,

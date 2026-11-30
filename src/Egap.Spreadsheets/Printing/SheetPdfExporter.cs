@@ -26,11 +26,16 @@ internal sealed class SheetPdfExporter : IPageTagger
         this.options = options;
     }
 
-    public PdfDocument Export(Workbook book, string? title)
+    public PdfDocument Export(Workbook book, string? title, bool measure = true)
     {
         PdfDocument pdf = PdfDocument.Create(new PdfCreateOptions { Conformance = options.Conformance, UniversalAccessibility = options.UniversalAccessibility });
         try
         {
+            if (options.Optimize is { } optimize)
+            {
+                Egap.Pdf.Optimizing.Optimizer.BeginExport(pdf, optimize, nameof(options));
+            }
+
             string? language = options.Language ?? (book.Culture.Equals(CultureInfo.InvariantCulture) ? null : book.Culture.Name);
             if (options.UniversalAccessibility && string.IsNullOrEmpty(language))
             {
@@ -85,6 +90,11 @@ internal sealed class SheetPdfExporter : IPageTagger
             if (!string.IsNullOrWhiteSpace(language))
             {
                 pdf.Catalog["Lang"] = PdfString.FromText(language);
+            }
+
+            if (options.Optimize is { } optimized)
+            {
+                Egap.Pdf.Optimizing.Optimizer.EndExport(pdf, optimized, measure);
             }
 
             return pdf;

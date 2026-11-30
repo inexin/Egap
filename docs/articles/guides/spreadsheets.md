@@ -523,6 +523,19 @@ as artifacts. `Conformance` makes a PDF/A file (the a levels are tagged) and `Un
 Egap.Documents' font chain; `SheetPrintOptions.Fonts` chooses it, and `layout.FontSubstitutions` lists the fonts used in
 place of ones a sheet asks for, such as Carlito for Calibri.
 
+`SheetPdfOptions.Optimize` makes the PDF smaller with a preset of `PdfOptimizeOptions` as a document's export does (see
+[PDF export](pdf-export-and-conversion.md#images-and-file-size)): each picture is written once, at the size its largest
+placement on the printed pages needs, a sheet fitted to a page counting at its scale. `Workbook.ToPdf` and
+`Worksheet.ToPdf` return the PDF instead of saving it, with the report in `LastOptimizeReport`.
+
+```csharp
+using Egap.Pdf;
+using Egap.Spreadsheets;
+
+Workbook catalog = Workbook.Load("catalog.xlsx");
+catalog.SaveAsPdf("catalog.pdf", new SheetPdfOptions { Optimize = PdfOptimizeOptions.Ebook });
+```
+
 ## Formulas
 
 Formulas follow Excel's grammar: A1 references with `$` (`$B$4`, `A:C`, `2:5`), sheet, 3D and external references

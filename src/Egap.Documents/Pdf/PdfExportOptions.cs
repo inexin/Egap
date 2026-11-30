@@ -83,6 +83,24 @@ public sealed record PdfExportOptions
     /// </summary>
     public bool EmbedSource { get; init; }
 
+    /// <summary>
+    /// How the PDF is made smaller: a preset of <see cref="PdfOptimizeOptions"/> such as
+    /// <see cref="PdfOptimizeOptions.Ebook"/>, changeable with <c>with</c>; null (the default) writes every image as before.
+    /// Images are written once each, after the last page is drawn, at the size their largest placement needs: downsampled
+    /// above the threshold times the target resolution, photos as JPEG and the rest as Flate or CCITT G4 by
+    /// <see cref="PdfDocument.Optimize"/>'s rules, and a JPEG already at or under the target and quality goes in as stored.
+    /// The parts of pictures a crop hides are cut out of the samples (a stored JPEG's only when
+    /// <see cref="PdfOptimizeOptions.LossyImages"/>). Then duplicates are merged, fonts subset and empty content removed as
+    /// the options say. <see cref="PdfExport.ToPdf(Egap.Documents.Document, PdfExportOptions?)"/> returns a document whose
+    /// <see cref="PdfDocument.LastOptimizeReport"/> says what was done.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// word.SaveAsPdf("small.pdf", new PdfExportOptions { Optimize = PdfOptimizeOptions.Ebook with { JpegQuality = 80 } });
+    /// </code>
+    /// </example>
+    public PdfOptimizeOptions? Optimize { get; init; }
+
     /// <summary>How the PDF is saved by <see cref="PdfExport.SaveAsPdf(Egap.Documents.Document, string, PdfExportOptions?)"/>.</summary>
     public PdfSaveOptions? Save { get; init; }
 

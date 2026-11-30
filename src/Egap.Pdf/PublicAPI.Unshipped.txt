@@ -1,1 +1,2 @@
 #nullable enable
+Egap.Pdf.PdfDocument.LastOptimizeReport.get -> Egap.Pdf.PdfOptimizeReport?

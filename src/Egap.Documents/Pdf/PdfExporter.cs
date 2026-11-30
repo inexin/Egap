@@ -6,7 +6,7 @@ using Egap.Pdf;
 namespace Egap.Documents.Pdf;
 
 /// <summary>One export of a layout to a new PDF (Build Plan task 22).</summary>
-internal sealed class PdfExporter(DocumentLayout layout, PdfExportOptions options)
+internal sealed class PdfExporter(DocumentLayout layout, PdfExportOptions options, bool measure = true)
 {
     private readonly Document document = layout.Document;
     private readonly List<PdfPage> pages = [];
@@ -20,6 +20,11 @@ internal sealed class PdfExporter(DocumentLayout layout, PdfExportOptions option
         pdf = PdfDocument.Create(new PdfCreateOptions { Conformance = options.Conformance, UniversalAccessibility = options.UniversalAccessibility });
         try
         {
+            if (options.Optimize is { } optimize)
+            {
+                Egap.Pdf.Optimizing.Optimizer.BeginExport(pdf, optimize, nameof(options));
+            }
+
             string? language = options.Language ?? document.Styles.DefaultRunFormat.Language;
             if (options.IsTagged)
             {
@@ -96,6 +101,11 @@ internal sealed class PdfExporter(DocumentLayout layout, PdfExportOptions option
                     }
 
                     break;
+            }
+
+            if (options.Optimize is { } optimized)
+            {
+                Egap.Pdf.Optimizing.Optimizer.EndExport(pdf, optimized, measure);
             }
 
             return pdf;

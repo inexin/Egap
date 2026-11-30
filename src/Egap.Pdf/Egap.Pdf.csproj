@@ -54,6 +54,9 @@
     <InternalsVisibleTo Include="Egap.Pdf.Tests" />
     <InternalsVisibleTo Include="Egap.Pdf.Benchmarks" />
     <InternalsVisibleTo Include="Egap.Pdf.Fuzz" />
+    <!-- The PDF exporters write images through the optimizer's image pass (Optimizer.BeginExport and EndExport only). -->
+    <InternalsVisibleTo Include="Egap.Documents" />
+    <InternalsVisibleTo Include="Egap.Spreadsheets" />
     <!-- The private comparison harness checks Phase 7's internal passes (image survey) on the corpus. -->
     <InternalsVisibleTo Include="Compare" />
     <InternalsVisibleTo Include="Compare.Tests" />

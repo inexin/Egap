@@ -130,6 +130,10 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Cli 2.4.0 (unreleased)
 
+- `convert --optimize lossless|print|ebook|screen` makes a document's or workbook's PDF smaller as it is written, with
+  `--image-dpi` and `--jpeg-quality`; the options are `optimize`'s own, which also takes `--image-dpi` as another name for
+  `--image-resolution`.
+
 - Built on Egami.Cli.Host 1.6.0-preview.1 and Egami 1.6.0-preview.1.
 - The package carries `AGENTS.md`, a guide for AI coding assistants with the package's own names, entry points,
   samples and common mistakes. The docs site publishes the same guides under `agents/`, and `llms.txt`, a list of every
@@ -145,6 +149,12 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   with `--notes`.
 
 ## Egap.Documents 2.4.0 (unreleased)
+
+- `PdfExportOptions.Optimize` makes the PDF smaller with a `PdfOptimizeOptions` preset as it is written: each picture is
+  encoded once, after the last page is drawn, at the size its largest placement needs, by `PdfDocument.Optimize`'s rules
+  (downsampled above 1.5 times the target, photos as JPEG, the rest as Flate or CCITT G4, a JPEG at or under the target
+  and quality kept), cropped parts of pictures cut away, then the other optimize passes run. `ToPdf` returns a document
+  whose `LastOptimizeReport` says what was done. Null, the default, writes the same file as before.
 
 - `DocumentFormatKind.Pptx`: `Document.Identify` tells a PowerPoint deck by its `ppt/` parts or its extension, and
   `Document.Load` reads one once Egap.Presentations' `PresentationDocument.Register()` has run (it says so otherwise).
@@ -302,12 +312,20 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Spreadsheets 2.4.0 (unreleased)
 
+- `SheetPdfOptions.Optimize` makes the PDF smaller with a `PdfOptimizeOptions` preset as a document's export does, each
+  picture written once at the size its largest placement needs. `Workbook.ToPdf` and `Worksheet.ToPdf` return the PDF
+  open, with the report in `LastOptimizeReport`.
+
 - Built on Egami 1.6.0-preview.1.
 - The package carries `AGENTS.md`, a guide for AI coding assistants with the package's own names, entry points,
   samples and common mistakes. The docs site publishes the same guides under `agents/`, and `llms.txt`, a list of every
   page for AI assistants.
 
 ## Egap.Pdf 2.4.0 (unreleased)
+
+- `PdfDocument.LastOptimizeReport`: the report of the last `Optimize`, or of an export that optimized the document as it
+  was written (Egap.Documents' and Egap.Spreadsheets' `Optimize` export options, which write each image once through
+  the optimizer's image pass).
 
 - `PdfCanvas`: a glyph run that carries its whole paragraph's text, as a laid-out line's runs do, writes only its own part
   of it to ToUnicode and ActualText, so text extracted from the PDF no longer repeats the rest of the paragraph after each
