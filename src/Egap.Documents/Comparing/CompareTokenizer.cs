@@ -77,8 +77,24 @@ internal sealed class ParagraphTokens
             return "";
         }
 
-        StringBuilder text = new();
         int from = Starts[start], to = Starts[end];
+        bool atoms = false;
+        foreach (ParagraphPiece piece in Pieces)
+        {
+            if (piece.Kind == PieceKind.Atom && piece.Start < to && piece.Start + piece.Length > from)
+            {
+                atoms = true;
+                break;
+            }
+        }
+
+        if (!atoms)
+        {
+            // Without atoms the compared text is the plain text.
+            return from == 0 && to == Text.Length ? Text : Text.Substring(from, to - from);
+        }
+
+        StringBuilder text = new();
         foreach (ParagraphPiece piece in Pieces)
         {
             if (piece.Start + piece.Length <= from || piece.Start >= to || piece.Kind == PieceKind.Marker)
@@ -103,143 +119,326 @@ internal sealed class ParagraphTokens
     /// <summary>Cuts <paramref name="paragraph"/> into tokens.</summary>
     public static ParagraphTokens Create(Paragraph paragraph, TokenTable table)
     {
-        StringBuilder text = new();
-        List<ParagraphPiece> pieces = [];
-        List<string?> atomKeys = [];
+        // The pieces and tokens go into the table's buffers, kept for the whole comparison, and are copied out once at their
+        // size.
+        TokenBuilder builder = table.Builder;
+        builder.Clear();
+        Walk(paragraph, table, ref builder.Sink, builder.Pieces);
+        string text = TextOf(builder.Pieces);
+        builder.Sink.Add(0, text.Length, false);
+        int count = builder.Sink.Count - 1;
+        int[] ids = builder.Sink.Ids.AsSpan(0, count).ToArray();
+        return new ParagraphTokens(
+            paragraph, text, [.. builder.Pieces], ids, builder.Sink.Starts.AsSpan(0, count + 1).ToArray(), builder.Sink.Words.AsSpan(0, count).ToArray(), Hash(ids));
+    }
+
+    /// <summary>The compared text of a paragraph's pieces: the run's own text when it is the only one with text.</summary>
+    private static string TextOf(List<ParagraphPiece> pieces)
+    {
+        int length = 0, texts = 0;
+        Run? only = null;
+        foreach (ParagraphPiece piece in pieces)
+        {
+            if (piece.Kind == PieceKind.Marker)
+            {
+                continue;
+            }
+
+            length += piece.Length;
+            if (piece.Kind == PieceKind.Atom)
+            {
+                texts += 2;
+            }
+            else if (piece.Length > 0)
+            {
+                only = (Run)piece.First;
+                texts++;
+            }
+        }
+
+        if (texts == 1)
+        {
+            return only!.Text;
+        }
+
+        return length == 0 ? "" : string.Create(length, pieces, static (span, pieces) =>
+        {
+            int at = 0;
+            foreach (ParagraphPiece piece in pieces)
+            {
+                if (piece.Kind == PieceKind.Text)
+                {
+                    ((Run)piece.First).Text.CopyTo(span[at..]);
+                }
+                else if (piece.Kind == PieceKind.Atom)
+                {
+                    span[at] = AtomChar;
+                }
+
+                at += piece.Length;
+            }
+        });
+    }
+
+    /// <summary>
+    /// The <see cref="Key"/> <see cref="Create"/> would give <paramref name="paragraph"/>, worked out as the tokens are cut,
+    /// without keeping its text or tokens.
+    /// </summary>
+    public static ulong KeyOf(Paragraph paragraph, TokenTable table)
+    {
+        KeySink sink = new(14695981039346656037UL);
+        Walk(paragraph, table, ref sink, null);
+        return sink.Hash;
+    }
+
+    /// <summary>Receives a paragraph's tokens in order from <see cref="Walk"/>.</summary>
+    internal interface ITokenSink
+    {
+        /// <summary>A token: its id, where it starts in the compared text, and whether it is a word.</summary>
+        void Add(int id, int start, bool word);
+    }
+
+    /// <summary>Keeps the tokens in growing arrays, reused from one paragraph to the next.</summary>
+    internal struct ArraySink() : ITokenSink
+    {
+        public int[] Ids { get; private set; } = new int[64];
+
+        public int[] Starts { get; private set; } = new int[64];
+
+        public bool[] Words { get; private set; } = new bool[64];
+
+        public int Count { get; private set; }
+
+        public void Clear()
+        {
+            Count = 0;
+        }
+
+        public void Add(int id, int start, bool word)
+        {
+            if (Count == Ids.Length)
+            {
+                int size = Count * 2;
+                int[] ids = Ids, starts = Starts;
+                bool[] words = Words;
+                Array.Resize(ref ids, size);
+                Array.Resize(ref starts, size);
+                Array.Resize(ref words, size);
+                (Ids, Starts, Words) = (ids, starts, words);
+            }
+
+            Ids[Count] = id;
+            Starts[Count] = start;
+            Words[Count] = word;
+            Count++;
+        }
+    }
+
+    /// <summary>Adds the ids of the words to a list.</summary>
+    internal readonly struct WordSink(List<int> words) : ITokenSink
+    {
+        public void Add(int id, int start, bool word)
+        {
+            if (word)
+            {
+                words.Add(id);
+            }
+        }
+    }
+
+    /// <summary>Counts the words.</summary>
+    internal struct CountSink : ITokenSink
+    {
+        public int Words { get; private set; }
+
+        public void Add(int id, int start, bool word)
+        {
+            Words += word ? 1 : 0;
+        }
+    }
+
+    /// <summary>Hashes the token ids as <see cref="ParagraphTokens.Hash(ReadOnlySpan{int}, ulong)"/> does.</summary>
+    private struct KeySink(ulong seed) : ITokenSink
+    {
+        public ulong Hash { get; private set; } = seed;
+
+        public void Add(int id, int start, bool word)
+        {
+            Hash = (Hash ^ (uint)id) * 1099511628211UL;
+        }
+    }
+
+    /// <summary>
+    /// Cuts a paragraph into tokens and hands each to <paramref name="sink"/>, in order: the one place tokens are cut, so
+    /// every use of them gets the same ids. The text between two atoms is segmented on its own, so an atom always stands
+    /// alone; a stretch of more than one run is put together in the table's buffer. <paramref name="pieces"/>, when given,
+    /// gets the paragraph's pieces.
+    /// </summary>
+    internal static void Walk<TSink>(Paragraph paragraph, TokenTable table, ref TSink sink, List<ParagraphPiece>? pieces)
+        where TSink : struct, ITokenSink
+    {
         NodeCollection<Inline> inlines = paragraph.Inlines;
+        Walker walker = new(table);
         for (int i = 0; i < inlines.Count; i++)
         {
             Inline inline = inlines[i];
             switch (inline)
             {
                 case Run run:
-                    pieces.Add(new ParagraphPiece(PieceKind.Text, run, 1, text.Length, run.Text.Length));
-                    text.Append(run.Text);
+                    pieces?.Add(new ParagraphPiece(PieceKind.Text, run, 1, walker.At, run.Text.Length));
+                    walker.Text(run);
                     break;
                 case BookmarkStart or BookmarkEnd or CommentRangeStart or CommentRangeEnd or EditableRangeStart or EditableRangeEnd or Comment:
-                    pieces.Add(new ParagraphPiece(PieceKind.Marker, inline, 1, text.Length, 0));
-                    break;
-                case FieldStart when FieldEndIndex(inlines, i) is int end:
-                    pieces.Add(new ParagraphPiece(PieceKind.Atom, inline, end - i + 1, text.Length, 1));
-                    text.Append(AtomChar);
-                    i = end;
+                    pieces?.Add(new ParagraphPiece(PieceKind.Marker, inline, 1, walker.At, 0));
                     break;
                 default:
-                    pieces.Add(new ParagraphPiece(PieceKind.Atom, inline, 1, text.Length, 1));
-                    text.Append(AtomChar);
+                    int count = inline is FieldStart && FieldEndIndex(inlines, i) is int end ? end - i + 1 : 1;
+                    ParagraphPiece atom = new(PieceKind.Atom, inline, count, walker.At, 1);
+                    pieces?.Add(atom);
+                    walker.Atom(ref sink, atom);
+                    i += count - 1;
                     break;
             }
         }
 
-        string all = text.ToString();
-        int[] atomAt = new int[all.Length];
-        Array.Fill(atomAt, -1);
-        for (int p = 0; p < pieces.Count; p++)
+        walker.Flush(ref sink);
+    }
+
+    /// <summary>Where <see cref="Walk"/> is in a paragraph: the compared text so far, and the stretch of runs since the last atom.</summary>
+    private struct Walker(TokenTable table)
+    {
+        private int count;
+        private int spaceEnd = -1;
+        private int stretchStart;
+        private int stretchRuns;
+        private Run? stretchRun;
+
+        /// <summary>Where the next piece starts in the compared text.</summary>
+        public int At { get; private set; }
+
+        /// <summary>A run: its text joins the stretch.</summary>
+        public void Text(Run run)
         {
-            if (pieces[p].Kind == PieceKind.Atom)
+            string text = run.Text;
+            if (text.Length == 0)
             {
-                atomAt[pieces[p].Start] = p;
+                return;
             }
+
+            if (stretchRuns == 0)
+            {
+                stretchRun = run;
+            }
+            else
+            {
+                if (stretchRuns == 1)
+                {
+                    table.Buffer.Clear();
+                    table.Buffer.Append(stretchRun!.Text);
+                }
+
+                table.Buffer.Append(text);
+            }
+
+            stretchRuns++;
+            At += text.Length;
         }
 
-        List<int> ids = [];
-        List<int> starts = [];
-        List<bool> words = [];
-        int spaceEnd = -1;
-        int start = 0;
-        while (start < all.Length)
+        /// <summary>An atom: the stretch before it is cut, then the atom is one token.</summary>
+        public void Atom<TSink>(ref TSink sink, ParagraphPiece atom)
+            where TSink : struct, ITokenSink
         {
-            if (atomAt[start] >= 0)
+            Flush(ref sink);
+            if (table.AcrossFormats && ShownText(atom) is string shown && IsSingleWord(shown))
             {
-                starts.Add(start);
-                ParagraphPiece atom = pieces[atomAt[start]];
-                if (table.AcrossFormats && ShownText(atom) is string shown && IsSingleWord(shown))
-                {
-                    // Across formats a field that shows one word, such as a page number in a table of contents, is that
-                    // word, as another format may keep it as plain text.
-                    ids.Add(table.Text(shown));
-                    words.Add(true);
-                }
-                else
-                {
-                    ids.Add(table.Atom(AtomKey(atom, table.FieldCodes, table.AcrossFormats)));
-                    words.Add(false);
-                }
-
-                start++;
-                continue;
+                // Across formats a field that shows one word, such as a page number in a table of contents, is that word,
+                // as another format may keep it as plain text.
+                sink.Add(table.Text(shown), At, true);
+            }
+            else
+            {
+                StringBuilder key = table.AtomKey;
+                key.Clear();
+                AtomKey(atom, table.FieldCodes, table.AcrossFormats, key);
+                sink.Add(table.Atom(key), At, false);
             }
 
-            // A stretch of text up to the next atom, segmented on its own so an atom always stands alone.
-            int end = start;
-            while (end < all.Length && atomAt[end] < 0)
+            count++;
+            At++;
+            stretchStart = At;
+        }
+
+        /// <summary>Cuts the stretch since the last atom into tokens, segmented on its own so an atom always stands alone.</summary>
+        public void Flush<TSink>(ref TSink sink)
+            where TSink : struct, ITokenSink
+        {
+            if (stretchRuns == 0)
             {
-                end++;
+                stretchStart = At;
+                return;
             }
 
-            ReadOnlySpan<char> stretch = all.AsSpan(start, end - start);
+            ReadOnlySpan<char> stretch = stretchRuns == 1 ? stretchRun!.Text : table.Buffer.Span;
             if (table.Characters)
             {
                 foreach (TextSegment segment in TextSegmenter.Graphemes(stretch))
                 {
-                    AddText(stretch.Slice(segment.Start, segment.Length), start + segment.Start);
+                    AddText(ref sink, stretch.Slice(segment.Start, segment.Length), stretchStart + segment.Start);
                 }
             }
             else
             {
                 foreach (TextSegment segment in TextSegmenter.Words(stretch, null))
                 {
-                    AddWord(stretch.Slice(segment.Start, segment.Length), start + segment.Start);
+                    AddWord(ref sink, stretch.Slice(segment.Start, segment.Length), stretchStart + segment.Start);
                 }
             }
 
-            start = end;
+            stretchRuns = 0;
+            stretchRun = null;
+            stretchStart = At;
         }
-
-        starts.Add(all.Length);
-        int[] idArray = [.. ids];
-        return new ParagraphTokens(paragraph, all, [.. pieces], idArray, [.. starts], [.. words], Hash(idArray));
 
         // UAX #29 keeps a full stop between letters inside a word ("one.This", where a space is missing); Word reads two
         // words and the stop, so the word is cut there.
-        void AddWord(ReadOnlySpan<char> token, int at)
+        private void AddWord<TSink>(ref TSink sink, ReadOnlySpan<char> token, int start)
+            where TSink : struct, ITokenSink
         {
             int from = 0;
             for (int k = 1; k + 1 < token.Length; k++)
             {
                 if (token[k] == '.' && char.IsLetter(token[k - 1]) && char.IsLetter(token[k + 1]))
                 {
-                    AddText(token[from..k], at + from);
-                    AddText(token.Slice(k, 1), at + k);
+                    AddText(ref sink, token[from..k], start + from);
+                    AddText(ref sink, token.Slice(k, 1), start + k);
                     from = k + 1;
                 }
             }
 
-            AddText(token[from..], at + from);
+            AddText(ref sink, token[from..], start + from);
         }
 
-        void AddText(ReadOnlySpan<char> token, int at)
+        private void AddText<TSink>(ref TSink sink, ReadOnlySpan<char> token, int start)
+            where TSink : struct, ITokenSink
         {
             if (table.AcrossFormats && token.Length > 0 && token.Trim().IsEmpty)
             {
                 // Across formats a stretch of white space is one, whatever it is made of: HTML keeps runs of spaces and tabs
                 // as no-break spaces, so only that there is space counts.
-                if (spaceEnd == at && starts.Count > 0)
+                if (spaceEnd == start && count > 0)
                 {
-                    spaceEnd = at + token.Length;
+                    spaceEnd = start + token.Length;
                     return;
                 }
 
-                starts.Add(at);
-                ids.Add(table.Text(" "));
-                words.Add(false);
-                spaceEnd = at + token.Length;
+                sink.Add(table.Text(" "), start, false);
+                count++;
+                spaceEnd = start + token.Length;
                 return;
             }
 
-            starts.Add(at);
-            ids.Add(table.Text(token));
-            words.Add(IsWord(token));
+            sink.Add(table.Text(token), start, IsWord(token));
+            count++;
         }
     }
 
@@ -372,11 +571,10 @@ internal sealed class ParagraphTokens
     /// <summary>
     /// What an atom is compared by: its kind, its settings that show, and its text. A note goes by its kind and mark and a
     /// shape by its kind and size, as their text is compared as a story of its own; a picture by its image and size; a field
-    /// by its code and result, or by its result only.
+    /// by its code and result, or by its result only. Written to <paramref name="key"/>.
     /// </summary>
-    private static string AtomKey(ParagraphPiece atom, bool fieldCodes, bool acrossFormats)
+    private static void AtomKey(ParagraphPiece atom, bool fieldCodes, bool acrossFormats, StringBuilder key)
     {
-        StringBuilder key = new();
         bool skipping = !fieldCodes && atom.First is FieldStart;
         int depth = 0;
         foreach (Inline inline in InlinesOf(atom))
@@ -446,8 +644,6 @@ internal sealed class ParagraphTokens
 
             key.Append('\u0001');
         }
-
-        return key.ToString();
     }
 
     private static ulong Hash(ReadOnlySpan<byte> bytes)
@@ -469,9 +665,16 @@ internal sealed class ParagraphTokens
 internal sealed class TokenTable(bool characters, bool ignoreCase, bool ignoreWhitespace, bool fieldCodes = true, bool acrossFormats = false)
 {
     private readonly Dictionary<string, int> ids = new(StringComparer.Ordinal);
+    private readonly CharBuffer atomKey = new();
 
     /// <summary>Whether tokens are grapheme clusters rather than words.</summary>
     public bool Characters => characters;
+
+    /// <summary>Where the tokenizer puts together the text of a stretch of several runs, kept for the whole comparison.</summary>
+    public CharBuffer Buffer { get; } = new();
+
+    /// <summary>Where <see cref="ParagraphTokens.Create"/> gathers a paragraph's pieces and tokens, kept for the whole comparison.</summary>
+    public TokenBuilder Builder { get; } = new();
 
     /// <summary>Whether a field is compared by its code as well as its result.</summary>
     public bool FieldCodes => fieldCodes;
@@ -500,10 +703,21 @@ internal sealed class TokenTable(bool characters, bool ignoreCase, bool ignoreWh
         return Id(token);
     }
 
+    /// <summary>Where the tokenizer writes an atom's key, kept for the whole comparison.</summary>
+    public StringBuilder AtomKey { get; } = new();
+
     /// <summary>The id of an atom with <paramref name="key"/>.</summary>
-    public int Atom(string key)
+    public int Atom(StringBuilder key)
     {
-        return Id(("\u0000" + key).AsSpan());
+        // The key is looked up behind a mark that keeps it apart from text, without making a string of it unless it is new.
+        atomKey.Clear();
+        atomKey.Append("\u0000");
+        foreach (ReadOnlyMemory<char> chunk in key.GetChunks())
+        {
+            atomKey.Append(chunk.Span);
+        }
+
+        return Id(atomKey.Span);
     }
 
     private int Id(ReadOnlySpan<char> key)
@@ -529,5 +743,47 @@ internal sealed class TokenTable(bool characters, bool ignoreCase, bool ignoreWh
         }
 
         return token.Length > 0;
+    }
+}
+
+/// <summary>A growing buffer of characters, cleared and filled again for each use.</summary>
+internal sealed class CharBuffer
+{
+    private char[] chars = new char[256];
+    private int length;
+
+    /// <summary>The characters put in since the last <see cref="Clear"/>.</summary>
+    public ReadOnlySpan<char> Span => chars.AsSpan(0, length);
+
+    public void Clear()
+    {
+        length = 0;
+    }
+
+    public void Append(ReadOnlySpan<char> text)
+    {
+        if (length + text.Length > chars.Length)
+        {
+            Array.Resize(ref chars, Math.Max(chars.Length * 2, length + text.Length));
+        }
+
+        text.CopyTo(chars.AsSpan(length));
+        length += text.Length;
+    }
+}
+
+/// <summary>A paragraph's pieces and tokens while <see cref="ParagraphTokens.Create"/> cuts it.</summary>
+internal sealed class TokenBuilder
+{
+    /// <summary>The tokens.</summary>
+    public ParagraphTokens.ArraySink Sink = new();
+
+    /// <summary>The pieces.</summary>
+    public List<ParagraphPiece> Pieces { get; } = [];
+
+    public void Clear()
+    {
+        Sink.Clear();
+        Pieces.Clear();
     }
 }

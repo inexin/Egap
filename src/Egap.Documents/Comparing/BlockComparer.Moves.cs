@@ -233,7 +233,7 @@ internal sealed partial class BlockComparer
             move.Tracked.AddRange(sourceFirst ? sources[m] : destinations[m]);
             move.Tracked.AddRange(sourceFirst ? destinations[m] : sources[m]);
             move.Change = changes.Count;
-            changes.Add(new PendingChange(CompareChangeKind.Moved, "", "", found[m].From.Runs[0].Paragraph ?? (Node)result, move.Tracked));
+            changes.Add(new DocumentChange(CompareChangeKind.Moved, "", "", found[m].From.Runs[0].Paragraph ?? (Node)result, move.Tracked));
             int words = found[m].Count;
             movedWords += words;
             deletedWords = Math.Max(0, deletedWords - words);
@@ -242,7 +242,7 @@ internal sealed partial class BlockComparer
 
         foreach (int c in touched)
         {
-            PendingChange change = changes[c];
+            DocumentChange change = changes[c];
             if (change.Tracked.Count == 0)
             {
                 removedChanges.Add(c);
@@ -252,7 +252,7 @@ internal sealed partial class BlockComparer
             string old = string.Concat(change.Tracked.Where(t => t.Node is Inline { Revision.Removes: true }).Select(t => t.Node.GetText()));
             string @new = string.Concat(change.Tracked.Where(t => t.Node is Inline { Revision.Removes: false }).Select(t => t.Node.GetText()));
             CompareChangeKind kind = old.Length == 0 ? CompareChangeKind.Inserted : @new.Length == 0 ? CompareChangeKind.Deleted : CompareChangeKind.Replaced;
-            changes[c] = change with { Kind = kind, OldText = old, NewText = @new };
+            (change.Kind, change.OldText, change.NewText) = (kind, old, @new);
         }
 
         sortChanges = true;
@@ -298,7 +298,7 @@ internal sealed partial class BlockComparer
     /// Cuts the stretch's runs so that characters <paramref name="start"/> to <paramref name="end"/> of its text are whole runs,
     /// and returns those. A run cut in two keeps its change for both parts.
     /// </summary>
-    private static List<Run> Isolate(Stretch stretch, int start, int end, Dictionary<Run, int> changeOf, List<PendingChange> changes)
+    private static List<Run> Isolate(Stretch stretch, int start, int end, Dictionary<Run, int> changeOf, List<DocumentChange> changes)
     {
         List<Run> inside = [];
         int at = 0;

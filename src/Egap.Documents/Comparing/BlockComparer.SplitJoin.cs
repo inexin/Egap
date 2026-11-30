@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text;
 
 namespace Egap.Documents.Comparing;
@@ -40,7 +41,9 @@ internal sealed partial class BlockComparer
     /// </summary>
     private List<Group> Groups(List<Block> a, List<Block> b)
     {
-        List<(double Score, int A, int B)> singles = [];
+        // The pairs that reach the threshold can be many in a long stretch; their buffer is rented and given back.
+        (double Score, int A, int B)[] singles = ArrayPool<(double, int, int)>.Shared.Rent(256);
+        int count = 0;
         List<(double Score, Group Group)> groups = [];
         int[] sizesA = Sizes(a), sizesB = Sizes(b);
         RowScores scores = new(this, a, b);
@@ -52,7 +55,15 @@ internal sealed partial class BlockComparer
                 double value = scores[i, j];
                 if (value >= PairThreshold)
                 {
-                    singles.Add((value, i, j));
+                    if (count == singles.Length)
+                    {
+                        (double, int, int)[] larger = ArrayPool<(double, int, int)>.Shared.Rent(count * 2);
+                        singles.AsSpan(0, count).CopyTo(larger);
+                        ArrayPool<(double, int, int)>.Shared.Return(singles);
+                        singles = larger;
+                    }
+
+                    singles[count++] = (value, i, j);
                 }
 
                 if (value > 0 && sizesA[i] > 0 && sizesB[j] > 0)
@@ -63,7 +74,9 @@ internal sealed partial class BlockComparer
             }
         }
 
-        return Pick(singles, groups, a.Count, b.Count);
+        List<Group> picked = Pick(singles.AsSpan(0, count), groups, a.Count, b.Count);
+        ArrayPool<(double, int, int)>.Shared.Return(singles);
+        return picked;
     }
 
     /// <summary>
@@ -257,7 +270,7 @@ internal sealed partial class BlockComparer
     /// Takes candidates best first (a pair before a group of the same score), each only when its blocks are free and it
     /// keeps both documents' order.
     /// </summary>
-    private static List<Group> Pick(List<(double Score, int A, int B)> singles, List<(double Score, Group Group)> candidates, int countA, int countB)
+    private static List<Group> Pick(Span<(double Score, int A, int B)> singles, List<(double Score, Group Group)> candidates, int countA, int countB)
     {
         singles.Sort((x, y) => x.Score != y.Score ? y.Score.CompareTo(x.Score) : x.A != y.A ? x.A.CompareTo(y.A) : x.B.CompareTo(y.B));
         candidates.Sort((x, y) =>
@@ -268,10 +281,10 @@ internal sealed partial class BlockComparer
         List<Group> groups = [];
         bool[] usedA = new bool[countA], usedB = new bool[countB];
         int s = 0, c = 0;
-        while (s < singles.Count || c < candidates.Count)
+        while (s < singles.Length || c < candidates.Count)
         {
             Group group;
-            if (c == candidates.Count || (s < singles.Count && singles[s].Score >= candidates[c].Score))
+            if (c == candidates.Count || (s < singles.Length && singles[s].Score >= candidates[c].Score))
             {
                 group = new Group(singles[s].A, 1, singles[s].B, 1);
                 s++;
@@ -394,7 +407,7 @@ internal sealed partial class BlockComparer
             int anchor = Side(true, i, i + deleted, deletion, split ? j : i + deleted, tracked);
             int anchorB = Side(false, j, j + inserted, insertion, split ? j : i + deleted, tracked);
             CompareChangeKind kind = deleted == 0 ? CompareChangeKind.Inserted : inserted == 0 ? CompareChangeKind.Deleted : CompareChangeKind.Replaced;
-            changes.Add(new PendingChange(kind, TextOf(ta, offA, i, i + deleted), TextOf(tb, offB, j, j + inserted), target[anchor >= 0 ? anchor : anchorB], tracked));
+            changes.Add(new DocumentChange(kind, TextOf(ta, offA, i, i + deleted), TextOf(tb, offB, j, j + inserted), target[anchor >= 0 ? anchor : anchorB], tracked));
             i += deleted;
             j += inserted;
         }
@@ -424,6 +437,11 @@ internal sealed partial class BlockComparer
             emit(target[p], manyIsBase || p == k - 1);
         }
 
+        foreach (Paragraph paragraph in a.Concat(b))
+        {
+            Forget(paragraph);
+        }
+
         // The output of piece p, once the marks of the pieces before it are recorded, so changes stay in document order.
         List<Inline> Output(int p)
         {
@@ -433,7 +451,7 @@ internal sealed partial class BlockComparer
                 Revision revision = split ? insertion : deletion;
                 marks.Add(() => paragraph.MarkRevision = revision);
                 string mark = ControlChar.ParagraphBreak.ToString();
-                changes.Add(new PendingChange(
+                changes.Add(new DocumentChange(
                     split ? CompareChangeKind.Inserted : CompareChangeKind.Deleted, split ? "" : mark, split ? mark : "", paragraph, [new TrackedChange(paragraph, TrackedChangeTarget.ParagraphMark)]));
             }
 

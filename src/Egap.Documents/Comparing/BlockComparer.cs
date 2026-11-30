@@ -24,14 +24,21 @@ internal sealed partial class BlockComparer
     private readonly Revision deletion;
     private readonly string author;
     private readonly DateTimeOffset? date;
-    private readonly Dictionary<ParagraphTokens, Run?[]> runsAt = [];
+    private readonly Stack<List<(int Start, int End, Run? A, Run? B)>> sparePieces = [];
+    private readonly Stack<List<Inline>> spareInlines = [];
+    private readonly Stack<List<DiffStep>> spareScripts = [];
     private readonly Dictionary<Paragraph, ParagraphTokens> tokens = [];
-    private readonly Dictionary<Paragraph, int[]> wordSets = [];
-    private readonly List<PendingChange> changes = [];
+    private readonly Dictionary<Node, int[]> wordSets = [];
+    private readonly List<int> words = [];
+    private readonly List<DocumentChange> changes = [];
     private readonly List<Action> marks = [];
     private readonly DocumentCompareOptions options;
     private readonly bool formatting;
     private readonly List<Move> moves = [];
+
+    // One clone context for all copies of runs that bring no style or format revision into the result: such a copy leaves
+    // nothing in its context, so a context of its own would be the same.
+    private readonly CloneContext runCopies;
 
     // Each paragraph of the non-base document and the result's paragraph that holds its text, for placing comments.
     private readonly Dictionary<Paragraph, Paragraph>? placed;
@@ -56,10 +63,15 @@ internal sealed partial class BlockComparer
         deletion = new Revision(RevisionKind.Deletion, options.Author, options.Date);
         author = options.Author;
         date = options.Date;
+        runCopies = new CloneContext(result);
     }
 
-    /// <summary>A change found, kept until the result's tree is final so its story can be named.</summary>
-    private sealed record PendingChange(CompareChangeKind Kind, string OldText, string NewText, Node Anchor, List<TrackedChange> Tracked);
+    /// <summary>A copy of <paramref name="run"/> (of either document) in the result, as <see cref="Document.Import{T}(T, bool)"/> makes it.</summary>
+    private Run CopyRun(Run run)
+    {
+        bool sameContext = (run.Style is null || run.Style.Document == result) && run.FormatRevision is null;
+        return (Run)run.CloneInto(sameContext ? runCopies : new CloneContext(result), deep: true);
+    }
 
     /// <summary>A run of moved paragraphs: its two revisions, its change once one side is placed, and its text.</summary>
     private sealed class Move(Revision from, Revision to)
@@ -115,7 +127,7 @@ internal sealed partial class BlockComparer
         foreach (Move move in moves.Where(m => m.Change >= 0))
         {
             string text = move.Text.ToString().TrimEnd(ControlChar.ParagraphBreak);
-            changes[move.Change] = changes[move.Change] with { OldText = text, NewText = text };
+            (changes[move.Change].OldText, changes[move.Change].NewText) = (text, text);
         }
 
         if (limitReached)
@@ -130,11 +142,11 @@ internal sealed partial class BlockComparer
                 DocumentCompareWarningKind.ContentNotTracked, "Content that cannot be marked as a tracked change was kept as in the base document.", notTracked));
         }
 
-        List<DocumentChange> list = [];
-        foreach (PendingChange change in InDocumentOrder())
+        List<DocumentChange> list = InDocumentOrder();
+        foreach (DocumentChange change in list)
         {
-            Story story = change.Anchor as Story ?? change.Anchor.GetAncestor<Story>() ?? result.Sections[0].Body;
-            list.Add(new DocumentChange(change.Kind, change.OldText, change.NewText, story, change.Tracked));
+            Node anchor = change.Anchor;
+            change.InStory(anchor as Story ?? anchor.GetAncestor<Story>() ?? result.Sections[0].Body);
         }
 
         DocumentCompareStatistics statistics = new()
@@ -150,37 +162,55 @@ internal sealed partial class BlockComparer
 
     /// <summary>
     /// The changes to list: those moved text left empty go, and when moved text added changes at the end, all are put in
-    /// document order by their first tracked change's paragraph.
+    /// document order by their first tracked change's paragraph. The changes are found in document order, so without moved
+    /// text the list is the one they were found in.
     /// </summary>
-    private IEnumerable<PendingChange> InDocumentOrder()
+    private List<DocumentChange> InDocumentOrder()
     {
-        IEnumerable<PendingChange> kept = changes.Where((_, i) => !removedChanges.Contains(i));
+        List<DocumentChange> kept = removedChanges.Count == 0 ? changes : [.. changes.Where((_, i) => !removedChanges.Contains(i))];
         if (!sortChanges)
         {
             return kept;
         }
 
+        // Where each change's paragraph is among the result's paragraphs; only those paragraphs are kept.
+        Paragraph?[] paragraphs = new Paragraph?[kept.Count];
         Dictionary<Paragraph, int> order = [];
-        foreach (Paragraph paragraph in result.Descendants<Paragraph>())
+        for (int c = 0; c < kept.Count; c++)
         {
-            order[paragraph] = order.Count;
+            DocumentChange change = kept[c];
+            Node node = change.Tracked.Count > 0 ? change.Tracked[0].Node : change.Anchor;
+            paragraphs[c] = node as Paragraph ?? node.GetAncestor<Paragraph>();
+            if (paragraphs[c] is { } paragraph)
+            {
+                order[paragraph] = -1;
+            }
         }
 
-        List<(PendingChange Change, int Key)> keyed = [];
-        int last = -1;
-        foreach (PendingChange change in kept)
+        int index = 0;
+        foreach (Paragraph paragraph in result.Descendants<Paragraph>())
         {
-            Node? node = change.Tracked.Count > 0 ? change.Tracked[0].Node : change.Anchor;
-            Paragraph? paragraph = node as Paragraph ?? node.GetAncestor<Paragraph>();
-            if (paragraph is not null && order.TryGetValue(paragraph, out int key))
+            if (order.ContainsKey(paragraph))
+            {
+                order[paragraph] = index;
+            }
+
+            index++;
+        }
+
+        List<(DocumentChange Change, int Key)> keyed = new(kept.Count);
+        int last = -1;
+        for (int c = 0; c < kept.Count; c++)
+        {
+            if (paragraphs[c] is { } paragraph && order[paragraph] is int key and >= 0)
             {
                 last = key;
             }
 
-            keyed.Add((change, last));
+            keyed.Add((kept[c], last));
         }
 
-        return keyed.OrderBy(x => x.Key).Select(x => x.Change);
+        return [.. keyed.OrderBy(x => x.Key).Select(x => x.Change)];
     }
 
     private static List<(Block, Body)> Flatten(Document document)
@@ -206,6 +236,7 @@ internal sealed partial class BlockComparer
         }
 
         collection.Clear();
+        collection.EnsureCapacity(items.Count);
         foreach (T item in items)
         {
             collection.Add(item);
@@ -388,13 +419,15 @@ internal sealed partial class BlockComparer
             for (; ra < toA; ra++)
             {
                 MovedA(atA[ra]);
-                Whole(a[x++], fromA: true, emit);
+                Whole(a[x], fromA: true, emit);
+                Forget(a[x++]);
             }
 
             for (; rb < toB; rb++)
             {
                 MovedB(atB[rb]);
-                Whole(b[y++], fromA: false, emit);
+                Whole(b[y], fromA: false, emit);
+                Forget(b[y++]);
             }
 
             if (!whole)
@@ -407,6 +440,8 @@ internal sealed partial class BlockComparer
             if (group.CountA == 1 && group.CountB == 1)
             {
                 Paired(a[x], b[y], emit);
+                Forget(a[x]);
+                Forget(b[y]);
             }
             else
             {
@@ -426,6 +461,7 @@ internal sealed partial class BlockComparer
             for (; x < until; x++)
             {
                 Whole(a[x], fromA: true, emit, moves[movesA[x] - 1]);
+                Forget(a[x]);
             }
         }
 
@@ -434,6 +470,7 @@ internal sealed partial class BlockComparer
             for (; y < until; y++)
             {
                 Whole(b[y], fromA: false, emit, moves[movesB[y] - 1]);
+                Forget(b[y]);
             }
         }
     }
@@ -451,11 +488,13 @@ internal sealed partial class BlockComparer
             for (; i < group.A; i++)
             {
                 Whole(a[i], fromA: true, emit);
+                Forget(a[i]);
             }
 
             for (; j < group.B; j++)
             {
                 Whole(b[j], fromA: false, emit);
+                Forget(b[j]);
             }
 
             if (group.A < a.Count)
@@ -463,6 +502,8 @@ internal sealed partial class BlockComparer
                 if (group.CountA == 1 && group.CountB == 1)
                 {
                     Paired(a[group.A], b[group.B], emit);
+                    Forget(a[group.A]);
+                    Forget(b[group.B]);
                 }
                 else
                 {
@@ -473,6 +514,34 @@ internal sealed partial class BlockComparer
                 j = group.B + group.CountB;
             }
         }
+    }
+
+    /// <summary>
+    /// Drops what was kept of a block's paragraphs (their tokens, characters' runs and word sets) once the block is written,
+    /// as nothing asks for them again.
+    /// </summary>
+    private void Forget(Block block)
+    {
+        if (block is Paragraph paragraph)
+        {
+            Forget(paragraph);
+            return;
+        }
+
+        if (block is Table or ContentControl or FlexContainer or GridContainer)
+        {
+            wordSets.Remove(block);
+            foreach (Paragraph inner in block.Descendants<Paragraph>())
+            {
+                Forget(inner);
+            }
+        }
+    }
+
+    private void Forget(Paragraph paragraph)
+    {
+        tokens.Remove(paragraph);
+        wordSets.Remove(paragraph);
     }
 
     /// <summary>Pairs items of two changed stretches whose score reaches the threshold, best pairs first, keeping their order.</summary>
@@ -505,7 +574,7 @@ internal sealed partial class BlockComparer
         bool[] usedB = new bool[b.Count];
         foreach ((_, int ca, int cb) in candidates)
         {
-            int at = pairs.BinarySearch((ca, -1), Comparer<(int A, int B)>.Create((x, y) => x.A.CompareTo(y.A)));
+            int at = pairs.BinarySearch((ca, -1), ByA);
             if (at >= 0 || usedB[cb])
             {
                 continue;
@@ -523,6 +592,9 @@ internal sealed partial class BlockComparer
 
         return pairs;
     }
+
+    // Orders pairs by their item of A.
+    private static readonly Comparer<(int A, int B)> ByA = Comparer<(int A, int B)>.Create((x, y) => x.A.CompareTo(y.A));
 
     private double Score(Block a, Block b)
     {
@@ -615,14 +687,14 @@ internal sealed partial class BlockComparer
             }
         });
 
-        string text = node is Paragraph para ? para.GetText() : node.GetText().TrimEnd(ControlChar.ParagraphBreak);
+        string text = node is Paragraph para ? TextOf(para) : node.GetText().TrimEnd(ControlChar.ParagraphBreak);
         if (move is not null)
         {
             // One change for the whole move, both sides; its text is the source's.
             if (move.Change < 0)
             {
                 move.Change = changes.Count;
-                changes.Add(new PendingChange(CompareChangeKind.Moved, "", "", node, move.Tracked));
+                changes.Add(new DocumentChange(CompareChangeKind.Moved, "", "", node, move.Tracked));
             }
 
             move.Tracked.AddRange(tracked);
@@ -637,7 +709,7 @@ internal sealed partial class BlockComparer
             return;
         }
 
-        changes.Add(new PendingChange(fromA ? CompareChangeKind.Deleted : CompareChangeKind.Inserted, fromA ? text : "", fromA ? "" : text, node, tracked));
+        changes.Add(new DocumentChange(fromA ? CompareChangeKind.Deleted : CompareChangeKind.Inserted, fromA ? text : "", fromA ? "" : text, node, tracked));
         if (fromA)
         {
             deletedWords += words;
@@ -742,6 +814,10 @@ internal sealed partial class BlockComparer
             else
             {
                 pairs = Pair(stretchA, stretchB, (x, y) => x.Cells.Count == y.Cells.Count ? Dice(WordSet(x), WordSet(y)) : 0);
+                foreach (Row row in stretchA.Concat(stretchB))
+                {
+                    wordSets.Remove(row);
+                }
             }
 
             int pi = 0, pj = 0;
@@ -833,7 +909,7 @@ internal sealed partial class BlockComparer
         });
 
         string text = string.Join("\t", node.Cells.Select(c => c.GetText().TrimEnd(ControlChar.ParagraphBreak)));
-        changes.Add(new PendingChange(fromA ? CompareChangeKind.Deleted : CompareChangeKind.Inserted, fromA ? text : "", fromA ? "" : text, node, tracked));
+        changes.Add(new DocumentChange(fromA ? CompareChangeKind.Deleted : CompareChangeKind.Inserted, fromA ? text : "", fromA ? "" : text, node, tracked));
         if (fromA)
         {
             deletedWords += words;
@@ -894,12 +970,15 @@ internal sealed partial class BlockComparer
     /// </summary>
     private void MergeParagraph(ParagraphTokens a, ParagraphTokens b)
     {
-        List<DiffStep> script = SequenceDiff.Diff<int>(a.Ids, b.Ids, out bool limit);
+        // The script and output lists are taken from the spares and given back at the end; comparing atoms' stories can come
+        // back here while they are in use.
+        List<DiffStep> script = spareScripts.TryPop(out List<DiffStep>? spareScript) ? spareScript : [];
+        SequenceDiff.Diff<int>(a.Ids, b.Ids, script, out bool limit);
         limitReached |= limit;
         ParagraphTokens baseTokens = baseIsRevised ? b : a;
         placed?.TryAdd(b.Paragraph, a.Paragraph);
         Emitter fromA = new(this, a, isBase: !baseIsRevised), fromB = new(this, b, isBase: baseIsRevised);
-        List<Inline> output = [];
+        List<Inline> output = spareInlines.TryPop(out List<Inline>? spareOutput) ? spareOutput : [];
         int i = 0, j = 0;
         bool touched = false;
         for (int s = 0; s < script.Count; s++)
@@ -957,7 +1036,7 @@ internal sealed partial class BlockComparer
             deletedWords += CountWords(a, i, i + deleted);
             insertedWords += CountWords(b, j, j + inserted);
             CompareChangeKind kind = deleted == 0 ? CompareChangeKind.Inserted : inserted == 0 ? CompareChangeKind.Deleted : CompareChangeKind.Replaced;
-            changes.Add(new PendingChange(kind, a.TextOf(i, i + deleted), b.TextOf(j, j + inserted), baseTokens.Paragraph, tracked));
+            changes.Add(new DocumentChange(kind, a.TextOf(i, i + deleted), b.TextOf(j, j + inserted), baseTokens.Paragraph, tracked));
             i += deleted;
             j += inserted;
         }
@@ -970,6 +1049,12 @@ internal sealed partial class BlockComparer
         }
 
         Replace(baseTokens.Paragraph.Inlines, output);
+        Forget(a.Paragraph);
+        Forget(b.Paragraph);
+        script.Clear();
+        spareScripts.Push(script);
+        output.Clear();
+        spareInlines.Push(output);
     }
 
     /// <summary>
@@ -1052,7 +1137,7 @@ internal sealed partial class BlockComparer
             AddFrame([inlines[^1]]);
         }
 
-        changes.Add(new PendingChange(CompareChangeKind.Replaced, a.TextOf(i, i + 1), b.TextOf(j, j + 1), baseSide.Paragraph, tracked));
+        changes.Add(new DocumentChange(CompareChangeKind.Replaced, a.TextOf(i, i + 1), b.TextOf(j, j + 1), baseSide.Paragraph, tracked));
 
         void AddFrame(IEnumerable<Inline> frame)
         {
@@ -1075,7 +1160,7 @@ internal sealed partial class BlockComparer
     {
         if (a is Paragraph pa && b is Paragraph pb)
         {
-            MergeParagraph(Tokens(pa), Tokens(pb));
+            MergeEqual(pa, pb);
             return;
         }
 
@@ -1089,10 +1174,100 @@ internal sealed partial class BlockComparer
             {
                 for (int k = 0; k < paragraphsA.Count; k++)
                 {
-                    MergeParagraph(Tokens(paragraphsA[k]), Tokens(paragraphsB[k]));
+                    MergeEqual(paragraphsA[k], paragraphsB[k]);
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Two paragraphs whose text compares equal. When both are runs (and marks) whose texts are the same run for run, and the
+    /// base has no empty run, the result is the base paragraph as it is, with each run whose formatting differs marked: the
+    /// runs are walked side by side. Anything else (runs cut at other places, notes, text boxes, fields and other atoms, or
+    /// documents from different formats) goes through <see cref="MergeParagraph"/>.
+    /// </summary>
+    private void MergeEqual(Paragraph a, Paragraph b)
+    {
+        if (!formatting || table.AcrossFormats || !SameRuns(a, b))
+        {
+            MergeParagraph(Tokens(a), Tokens(b));
+            return;
+        }
+
+        placed?.TryAdd(b, a);
+        Paragraph node = baseIsRevised ? b : a;
+        bool touched = false;
+        int i = 0, j = 0;
+        while (NextRun(a.Inlines, ref i) is Run runA)
+        {
+            Run runB = NextRun(b.Inlines, ref j)!;
+            if (!SameFormatting(runA, runB))
+            {
+                MarkFormat([baseIsRevised ? runB : runA], runA, runB, node);
+                touched = true;
+            }
+        }
+
+        touched |= CompareParagraphFormat(a, b);
+        if (touched)
+        {
+            paragraphsTouched++;
+        }
+    }
+
+    /// <summary>
+    /// Whether two paragraphs hold only runs and marks, their runs with text are the same text one for one, and the base has
+    /// no empty run (the word diff would leave it out).
+    /// </summary>
+    private bool SameRuns(Paragraph a, Paragraph b)
+    {
+        NodeCollection<Inline> inlinesA = a.Inlines, inlinesB = b.Inlines;
+        if (!OnlyRuns(inlinesA, !baseIsRevised) || !OnlyRuns(inlinesB, baseIsRevised))
+        {
+            return false;
+        }
+
+        int i = 0, j = 0;
+        while (true)
+        {
+            Run? runA = NextRun(inlinesA, ref i), runB = NextRun(inlinesB, ref j);
+            if (runA is null || runB is null)
+            {
+                return runA is null && runB is null;
+            }
+
+            if (!string.Equals(runA.Text, runB.Text, StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+
+        static bool OnlyRuns(NodeCollection<Inline> inlines, bool isBase)
+        {
+            for (int k = 0; k < inlines.Count; k++)
+            {
+                if (inlines[k] is Run run ? isBase && run.Text.Length == 0 : !IsMarker(inlines[k]))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+    }
+
+    /// <summary>The next run with text from <paramref name="at"/> on, with <paramref name="at"/> moved past it; null at the end.</summary>
+    private static Run? NextRun(NodeCollection<Inline> inlines, ref int at)
+    {
+        while (at < inlines.Count)
+        {
+            if (inlines[at++] is Run { Text.Length: > 0 } run)
+            {
+                return run;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -1101,8 +1276,10 @@ internal sealed partial class BlockComparer
     /// </summary>
     private bool EmitEqual(ParagraphTokens a, ParagraphTokens b, int i, int j, int count, Emitter emitter, List<Inline> output)
     {
-        Run?[] runsA = RunsAt(a), runsB = RunsAt(b);
-        List<(int Start, int End, Run? A, Run? B)> pieces = [];
+        // The tokens go forward on both sides, so the runs are found by walking the pieces once. The list is taken from the
+        // spares, as comparing atoms' stories can come back here before it is used up.
+        RunCursor runsA = new(a.Pieces), runsB = new(b.Pieces);
+        List<(int Start, int End, Run? A, Run? B)> pieces = sparePieces.TryPop(out var spare) ? spare : [];
         for (int k = 0; k < count; k++)
         {
             int startA = a.Starts[i + k], endA = a.Starts[i + k + 1], startB = b.Starts[j + k], endB = b.Starts[j + k + 1];
@@ -1111,13 +1288,13 @@ internal sealed partial class BlockComparer
             {
                 for (int o = 0; o < length; o++)
                 {
-                    Add(start + o, start + o + 1, runsA[startA + o], runsB[startB + o]);
+                    Add(start + o, start + o + 1, runsA.At(startA + o), runsB.At(startB + o));
                 }
             }
             else
             {
                 // Folded white space or case of another length: the token goes by the runs it starts in.
-                Add(start, start + length, length == 0 ? null : runsA[startA], length == 0 ? null : runsB[startB]);
+                Add(start, start + length, length == 0 ? null : runsA.At(startA), length == 0 ? null : runsB.At(startB));
             }
         }
 
@@ -1133,6 +1310,8 @@ internal sealed partial class BlockComparer
             }
         }
 
+        pieces.Clear();
+        sparePieces.Push(pieces);
         return changed;
 
         void Add(int start, int end, Run? runA, Run? runB)
@@ -1218,24 +1397,21 @@ internal sealed partial class BlockComparer
         return null;
     }
 
-    /// <summary>The run each character of a paragraph's compared text is in; null for atoms and marks.</summary>
-    private Run?[] RunsAt(ParagraphTokens paragraph)
+    /// <summary>Finds the run characters of a paragraph's compared text are in, for positions that only go forward.</summary>
+    private struct RunCursor(ParagraphPiece[] pieces)
     {
-        if (!runsAt.TryGetValue(paragraph, out Run?[]? runs))
+        private int index;
+
+        /// <summary>The run the character at <paramref name="position"/> is in; null for atoms.</summary>
+        public Run? At(int position)
         {
-            runs = new Run?[paragraph.Text.Length];
-            foreach (ParagraphPiece piece in paragraph.Pieces)
+            while (index < pieces.Length && pieces[index].Start + pieces[index].Length <= position)
             {
-                if (piece.Kind == PieceKind.Text)
-                {
-                    Array.Fill(runs, (Run)piece.First, piece.Start, piece.Length);
-                }
+                index++;
             }
 
-            runsAt[paragraph] = runs;
+            return index < pieces.Length && pieces[index] is { Kind: PieceKind.Text } piece && piece.Start <= position ? (Run)piece.First : null;
         }
-
-        return runs;
     }
 
     /// <summary>
@@ -1332,7 +1508,7 @@ internal sealed partial class BlockComparer
         });
 
         string text = string.Concat(runs.Select(r => r.Text));
-        changes.Add(new PendingChange(CompareChangeKind.Formatted, text, text, paragraph, tracked));
+        changes.Add(new DocumentChange(CompareChangeKind.Formatted, text, text, paragraph, tracked));
         formattingChanges++;
     }
 
@@ -1372,9 +1548,45 @@ internal sealed partial class BlockComparer
         });
 
         string text = node.GetText().TrimEnd(ControlChar.ParagraphBreak);
-        changes.Add(new PendingChange(CompareChangeKind.Formatted, text, text, node, [new TrackedChange(node, TrackedChangeTarget.Format)]));
+        changes.Add(new DocumentChange(CompareChangeKind.Formatted, text, text, node, [new TrackedChange(node, TrackedChangeTarget.Format)]));
         formattingChanges++;
         return true;
+    }
+
+    /// <summary>A paragraph's text, as <see cref="Node.GetText"/> gives it, without a builder when it holds only runs.</summary>
+    private static string TextOf(Paragraph paragraph)
+    {
+        int length = 0, runs = 0;
+        Run? only = null;
+        NodeCollection<Inline> inlines = paragraph.Inlines;
+        for (int i = 0; i < inlines.Count; i++)
+        {
+            if (inlines[i] is not Run run)
+            {
+                return paragraph.GetText();
+            }
+
+            length += run.Text.Length;
+            only = run;
+            runs++;
+        }
+
+        if (runs <= 1)
+        {
+            return only?.Text ?? "";
+        }
+
+        return string.Create(length, paragraph, static (span, paragraph) =>
+        {
+            int at = 0;
+            NodeCollection<Inline> inlines = paragraph.Inlines;
+            for (int i = 0; i < inlines.Count; i++)
+            {
+                string text = ((Run)inlines[i]).Text;
+                text.CopyTo(span[at..]);
+                at += text.Length;
+            }
+        });
     }
 
     private static int CountWords(ParagraphTokens paragraph, int start, int end)
@@ -1393,8 +1605,15 @@ internal sealed partial class BlockComparer
 
     private int CountWords(Paragraph paragraph)
     {
-        ParagraphTokens t = Tokens(paragraph);
-        return CountWords(t, 0, t.Count);
+        if (tokens.TryGetValue(paragraph, out ParagraphTokens? t))
+        {
+            return CountWords(t, 0, t.Count);
+        }
+
+        // Counted as the tokens are cut, without keeping them.
+        ParagraphTokens.CountSink sink = new();
+        ParagraphTokens.Walk(paragraph, table, ref sink, null);
+        return sink.Words;
     }
 
     private ParagraphTokens Tokens(Paragraph paragraph)
@@ -1408,25 +1627,53 @@ internal sealed partial class BlockComparer
         return t;
     }
 
-    /// <summary>The sorted ids of a block's words, for the Dice coefficient.</summary>
+    /// <summary>
+    /// The sorted ids of a block's words (a paragraph's, or all the paragraphs' in a table, row or container), for the Dice
+    /// coefficient. Kept until the block is written; a paragraph's words are taken as its tokens are cut, without keeping them.
+    /// </summary>
     private int[] WordSet(Node block)
     {
-        if (block is Paragraph paragraph)
+        if (wordSets.TryGetValue(block, out int[]? set))
         {
-            if (!wordSets.TryGetValue(paragraph, out int[]? set))
-            {
-                ParagraphTokens t = Tokens(paragraph);
-                set = [.. t.Ids.Where((_, k) => t.Words[k])];
-                Array.Sort(set);
-                wordSets[paragraph] = set;
-            }
-
             return set;
         }
 
-        int[] all = [.. block.Descendants<Paragraph>().SelectMany(WordSet)];
-        Array.Sort(all);
-        return all;
+        words.Clear();
+        if (block is Paragraph paragraph)
+        {
+            AddWords(paragraph);
+        }
+        else
+        {
+            foreach (Paragraph inner in block.Descendants<Paragraph>())
+            {
+                AddWords(inner);
+            }
+        }
+
+        set = [.. words];
+        Array.Sort(set);
+        wordSets[block] = set;
+        return set;
+    }
+
+    private void AddWords(Paragraph paragraph)
+    {
+        if (tokens.TryGetValue(paragraph, out ParagraphTokens? t))
+        {
+            for (int k = 0; k < t.Count; k++)
+            {
+                if (t.Words[k])
+                {
+                    words.Add(t.Ids[k]);
+                }
+            }
+
+            return;
+        }
+
+        ParagraphTokens.WordSink sink = new(words);
+        ParagraphTokens.Walk(paragraph, table, ref sink, null);
     }
 
     /// <summary>Twice the common words over all words of both, counting repeats: 1 for the same words, 0 for none in common.</summary>
@@ -1465,7 +1712,8 @@ internal sealed partial class BlockComparer
         switch (block)
         {
             case Paragraph paragraph:
-                return Mix(1, Tokens(paragraph).Key);
+                // Hashed as the tokens are cut: only paragraphs in a changed stretch keep their tokens.
+                return Mix(1, tokens.TryGetValue(paragraph, out ParagraphTokens? cut) ? cut.Key : ParagraphTokens.KeyOf(paragraph, table));
             case Table t:
                 return t.Rows.Aggregate(Mix(2, (ulong)t.Rows.Count), (k, row) => Mix(k, Key(row)));
             case ContentControl control:
@@ -1569,7 +1817,7 @@ internal sealed partial class BlockComparer
                     }
                     else
                     {
-                        part = isBase ? run.Clone() : owner.result.Import(run);
+                        part = owner.CopyRun(run);
                         part.Text = run.Text.Substring(s - p.Start, e - s);
                     }
 

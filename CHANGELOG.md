@@ -369,6 +369,8 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   page for AI assistants.
 - The DOCX writer no longer writes an empty `w:tabs` (the schema needs at least one `w:tab`) for a paragraph whose tab
   stops are an empty list, such as one whose own tabs a tracked change took away; it leaves the element out, as Word does.
+- `DocumentCompare.Run` uses less memory and runs faster: a 300-page document with 1 % of its paragraphs edited allocates
+  about 4 MB instead of 76 MB, and two rewritten 1,000-page documents 152 MB instead of 592 MB. The results are the same.
 
 ## Egap.Documents.Html 2.4.0 (unreleased)
 

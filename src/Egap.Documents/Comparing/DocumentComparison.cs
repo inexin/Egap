@@ -28,29 +28,45 @@ public enum CompareChangeKind
 /// </summary>
 public sealed class DocumentChange
 {
-    internal DocumentChange(CompareChangeKind kind, string oldText, string newText, Story story, IReadOnlyList<TrackedChange> trackedChanges)
+    // The node the change is at while the comparison runs, then the story it is in.
+    private Node at;
+
+    /// <summary>A change the comparison found at <paramref name="anchor"/>; its story is named once the result is final.</summary>
+    internal DocumentChange(CompareChangeKind kind, string oldText, string newText, Node anchor, List<TrackedChange> trackedChanges)
     {
         Kind = kind;
         OldText = oldText;
         NewText = newText;
-        Story = story;
-        TrackedChanges = trackedChanges;
+        at = anchor;
+        Tracked = trackedChanges;
     }
 
     /// <summary>What the change did.</summary>
-    public CompareChangeKind Kind { get; }
+    public CompareChangeKind Kind { get; internal set; }
 
     /// <summary>The text in the original document; empty for an insertion.</summary>
-    public string OldText { get; }
+    public string OldText { get; internal set; }
 
     /// <summary>The text in the revised document; empty for a deletion.</summary>
-    public string NewText { get; }
+    public string NewText { get; internal set; }
 
     /// <summary>The story of the result document the change is in, such as a section's <see cref="Body"/>.</summary>
-    public Story Story { get; }
+    public Story Story => (Story)at;
 
     /// <summary>The tracked changes in the result document that make up this change.</summary>
-    public IReadOnlyList<TrackedChange> TrackedChanges { get; }
+    public IReadOnlyList<TrackedChange> TrackedChanges => Tracked;
+
+    /// <summary>The tracked changes, while the comparison still edits them.</summary>
+    internal List<TrackedChange> Tracked { get; }
+
+    /// <summary>The node the change is at, while the comparison runs.</summary>
+    internal Node Anchor => at;
+
+    /// <summary>Names the story the change is in, once the result is final.</summary>
+    internal void InStory(Story story)
+    {
+        at = story;
+    }
 
     /// <summary>Accepts every tracked change of this change: the result shows the revised content here.</summary>
     public void Accept()

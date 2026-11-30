@@ -190,7 +190,7 @@ internal sealed partial class BlockComparer
         marks.Add(() => paragraph.MarkRevision = revision);
         breakMarks.Add(paragraph);
         tracked.Add(new TrackedChange(paragraph, TrackedChangeTarget.ParagraphMark));
-        changes.Add(new PendingChange(deleted ? CompareChangeKind.Deleted : CompareChangeKind.Inserted, deleted ? "\r" : "", deleted ? "" : "\r", paragraph, tracked));
+        changes.Add(new DocumentChange(deleted ? CompareChangeKind.Deleted : CompareChangeKind.Inserted, deleted ? "\r" : "", deleted ? "" : "\r", paragraph, tracked));
         paragraphsTouched++;
         return paragraph;
     }
@@ -222,7 +222,7 @@ internal sealed partial class BlockComparer
 
             kept.MarkRevision = revision;
             last.MarkRevision = null;
-            foreach (PendingChange change in changes)
+            foreach (DocumentChange change in changes)
             {
                 int at = change.Tracked.FindIndex(t => t.Node == last && t.Target == TrackedChangeTarget.ParagraphMark);
                 if (at >= 0)
