@@ -500,7 +500,7 @@ internal static class PageDrawing
         switch (box.Node)
         {
             case Picture picture when picture.Image.Bytes.Length > 0:
-                DrawImage(canvas, picture.Document, picture.Image, rect);
+                DrawImage(canvas, picture.Document, picture.Image, rect, picture.Crop);
                 break;
             case Island { Kind: IslandKind.Math } island when OfficeMath.MathRendering.Box(island) is { } math:
                 math.Draw(canvas, new Vector2(rect.Left, rect.Top + math.Ascent), new SolidPaint(Black));
@@ -716,22 +716,56 @@ internal static class PageDrawing
         chart.Draw(canvas, rect, new ChartDrawOptions { Theme = island.Document.Theme, Provider = fonts, Host = ChartHost.Word });
     }
 
-    private static void DrawImage(Canvas canvas, Document document, ImageData image, RectF rect)
+    /// <summary>
+    /// Draws an image into its box. A crop (fractions cut off each side, as <c>a:srcRect</c> gives them; negative adds space)
+    /// makes the shown part fill the box: the whole image is drawn larger, by what is cut off, and clipped to the box, so its
+    /// samples are kept as stored.
+    /// </summary>
+    private static void DrawImage(Canvas canvas, Document document, ImageData image, RectF rect, (double Left, double Top, double Right, double Bottom) crop = default)
     {
-        try
+        RectF whole = rect;
+        bool clip = false;
+        if (crop != default)
         {
-            // EMF, WMF and SVG stay vector, drawn by their own drawer onto whatever canvas this is.
-            if (PictureDrawers.For(image.ContentType) is { } drawer)
+            (double l, double t, double r, double b) = crop;
+            double shownWidth = 1 - l - r, shownHeight = 1 - t - b;
+            if (!(shownWidth > 1e-6 && shownHeight > 1e-6) || !double.IsFinite(shownWidth + shownHeight))
             {
-                drawer.Draw(image.Bytes, canvas, rect);
                 return;
             }
 
-            canvas.DrawImage(Images.GetOrCreateValue(document).GetOrAdd(image, i => EncodedImage.Load(i.Bytes, Imaging.Context)), rect);
+            double width = rect.Width / shownWidth, height = rect.Height / shownHeight;
+            whole = new RectF((float)(rect.X - (l * width)), (float)(rect.Y - (t * height)), (float)width, (float)height);
+            clip = l > 0 || t > 0 || r > 0 || b > 0;
+        }
+
+        int saved = clip ? canvas.Save() : -1;
+        try
+        {
+            if (clip)
+            {
+                canvas.ClipRect(rect);
+            }
+
+            // EMF, WMF and SVG stay vector, drawn by their own drawer onto whatever canvas this is.
+            if (PictureDrawers.For(image.ContentType) is { } drawer)
+            {
+                drawer.Draw(image.Bytes, canvas, whole);
+                return;
+            }
+
+            canvas.DrawImage(Images.GetOrCreateValue(document).GetOrAdd(image, i => EncodedImage.Load(i.Bytes, Imaging.Context)), whole);
         }
         catch (Exception e) when (PictureDrawers.IsDrawFailure(e))
         {
             // A format Egami has no decoder for (or a damaged image): the box stays empty.
+        }
+        finally
+        {
+            if (clip)
+            {
+                canvas.RestoreToCount(saved);
+            }
         }
     }
 

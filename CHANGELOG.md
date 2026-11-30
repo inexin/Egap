@@ -146,6 +146,10 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Documents 2.4.0 (unreleased)
 
+- Fixed: cropped pictures are drawn cropped. A picture's crop (DOCX `a:srcRect`, and the crops DOC, RTF and ODT carry)
+  was read and written but not drawn, so PDF export and page rendering showed the whole image squeezed into the box. Now
+  the shown part fills the box: the whole image is embedded as stored, placed larger and clipped, and a negative crop
+  leaves space. Raster, SVG, EMF and WMF pictures all crop.
 - `DocumentFormatKind.Pptx`: `Document.Identify` tells a PowerPoint deck by its `ppt/` parts or its extension, and
   `Document.Load` reads one once Egap.Presentations' `PresentationDocument.Register()` has run (it says so otherwise).
 - Charts: `ChartPlot.ChangeType` changes a plot's type within its family (column, bar, line, area and radar; pie and
