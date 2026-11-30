@@ -259,6 +259,21 @@ public sealed class PdfExportOptimizeTests
     }
 
     [Fact]
+    public void StampsGoOnBeforeTheOptimizerRuns()
+    {
+        using PdfDocument pdf = Photos().ToPdf(new PdfExportOptions
+        {
+            Layout = Isolated,
+            Optimize = PdfOptimizeOptions.Ebook,
+            Stamps = [PdfStamp.Watermark("DRAFT {page}")],
+        });
+
+        Assert.NotNull(pdf.LastOptimizeReport);
+        Assert.Contains("DRAFT 1", pdf.Pages[0].ExtractText(), StringComparison.Ordinal);
+        Assert.Contains(pdf.LastOptimizeReport!.Images, i => i.OldWidth == 2000);
+    }
+
+    [Fact]
     public void ToPdfReportsWhatWasDone()
     {
         using PdfDocument pdf = Photos().ToPdf(new PdfExportOptions { Layout = Isolated, Optimize = PdfOptimizeOptions.Ebook });
