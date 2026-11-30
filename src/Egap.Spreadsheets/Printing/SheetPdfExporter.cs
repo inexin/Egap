@@ -95,7 +95,9 @@ internal sealed class SheetPdfExporter : IPageTagger
             }
 
             ExportPages.Stamp(pdf, options.Stamps, options.Conformance, options.UniversalAccessibility,
-                () => layout.Fonts.Font(layout.Fonts.NormalFont.Name, false, false, 10).Typeface, null);
+                () => layout.Fonts.Font(layout.Fonts.NormalFont.Name, false, false, 10).Typeface,
+                stamp => options.OnWarning?.Invoke(new Egap.Documents.ConversionWarning(Egap.Documents.ConversionWarningKind.StampDrawnOpaque,
+                    string.Create(CultureInfo.InvariantCulture, $"PDF/A-1 has no transparency: {(stamp.Template is null ? "a stamp" : $"the stamp \"{stamp.Template}\"")} is drawn opaque, its colour lightened as at opacity {stamp.Opacity:0.##}."), 1)));
             return pdf;
         }
         catch

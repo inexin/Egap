@@ -79,9 +79,15 @@ public sealed record SheetPdfOptions
     /// Templates such as <c>{page}</c> and <c>{total-pages}</c> count the PDF's own pages, after <see cref="Pages"/>. Where the
     /// file must embed its fonts (PDF/A, PDF/UA), a text stamp without a <see cref="PdfStamp.Font"/> takes the workbook's
     /// normal font. PDF/A-1 has no transparency: a stamp with an <see cref="PdfStamp.Opacity"/> below 1 is drawn opaque, its
-    /// colour blended toward white by the opacity.
+    /// colour blended toward white by the opacity, and <see cref="OnWarning"/> hears of it.
     /// </remarks>
     public IReadOnlyList<PdfStamp>? Stamps { get; init; }
+
+    /// <summary>
+    /// Called for each thing the export writes differently from what was asked, such as a see-through stamp drawn opaque in
+    /// PDF/A-1 (<see cref="Egap.Documents.ConversionWarningKind.StampDrawnOpaque"/>); null to hear of none.
+    /// </summary>
+    public Action<Egap.Documents.ConversionWarning>? OnWarning { get; init; }
 
     /// <summary>How the PDF is saved: compression, encryption and the like; null for the defaults.</summary>
     public PdfSaveOptions? Save { get; init; }

@@ -251,6 +251,7 @@ internal static class ConvertCommand
                         Conformance = options.Conformance,
                         Pages = pageRange,
                         Stamps = stamped is null ? null : [stamped],
+                        OnWarning = warning => session.Warn($"{file.Display}: {warning.Message}"),
                     });
                     return [path];
                 }

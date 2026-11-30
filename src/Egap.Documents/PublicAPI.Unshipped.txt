@@ -10,6 +10,7 @@ Egap.Documents.BuiltInStyle.Index8 = 49 -> Egap.Documents.BuiltInStyle
 Egap.Documents.BuiltInStyle.Index9 = 50 -> Egap.Documents.BuiltInStyle
 Egap.Documents.BuiltInStyle.IndexHeading = 51 -> Egap.Documents.BuiltInStyle
 Egap.Documents.Charts.ChartPlot.ChangeType(Egap.Documents.Charts.ChartType type) -> Egap.Documents.Charts.ChartPlot!
+Egap.Documents.ConversionWarningKind.StampDrawnOpaque = 15 -> Egap.Documents.ConversionWarningKind
 Egap.Documents.Document.UpdateFields(Egap.Documents.FieldUpdateOptions! options) -> int
 Egap.Documents.Document.Variables.get -> Egap.Documents.DocumentVariableCollection!
 Egap.Documents.DocumentFormatKind.Pptx = 15 -> Egap.Documents.DocumentFormatKind

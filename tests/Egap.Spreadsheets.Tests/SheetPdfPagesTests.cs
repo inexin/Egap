@@ -82,11 +82,22 @@ public sealed class SheetPdfPagesTests
     [InlineData(PdfAConformance.PdfA2b)]
     public void AWatermarkInPdfAStaysValid(PdfAConformance conformance)
     {
-        using PdfDocument pdf = Reopen(Rows(), new SheetPdfOptions { Conformance = conformance, Title = "Rows", Stamps = [PdfStamp.Watermark("DRAFT")] });
+        List<Egap.Documents.ConversionWarning> warnings = [];
+        using PdfDocument pdf = Reopen(Rows(), new SheetPdfOptions { Conformance = conformance, Title = "Rows", Stamps = [PdfStamp.Watermark("DRAFT")], OnWarning = warnings.Add });
 
         PdfAReport report = PdfAConverter.Check(pdf, conformance);
         Assert.True(report.Succeeded, string.Join("\n", report.Unmet.Select(i => i.Clause + " " + i.Description)));
         Assert.Equal(pdf.Pages.Count, pdf.RemoveStamps());
+        if (conformance == PdfAConformance.PdfA1b)
+        {
+            Egap.Documents.ConversionWarning warning = Assert.Single(warnings);
+            Assert.Equal(Egap.Documents.ConversionWarningKind.StampDrawnOpaque, warning.Kind);
+            Assert.Contains("DRAFT", warning.Message, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.Empty(warnings);
+        }
     }
 
     [Fact]

@@ -526,7 +526,8 @@ place of ones a sheet asks for, such as Carlito for Calibri.
 `SheetPdfOptions.Pages` writes only some printed pages (`PdfPageRange.Parse("2-z")`), counted in print order with the chart
 sheets' pages last; the PDF's page labels then give each page its place in the whole print. `SheetPdfOptions.Stamps` draws
 stamps, such as `PdfStamp.Watermark("DRAFT")`, on every page of the new PDF, as page furniture that keeps tagged and PDF/UA
-files valid.
+files valid. PDF/A-1 has no transparency, so a see-through stamp is drawn opaque in a lighter colour there, and
+`SheetPdfOptions.OnWarning` hears of it.
 
 ## Formulas
 

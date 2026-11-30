@@ -47,6 +47,12 @@ public enum ConversionWarningKind
 
     /// <summary>Tracked moves, written as a deletion at the source and an insertion at the destination.</summary>
     MovesSplit,
+
+    /// <summary>
+    /// A stamp less than fully opaque drawn opaque in a PDF/A-1 file, which has no transparency: its colour blended toward
+    /// white by its opacity, so it looks as it would see-through on a white page.
+    /// </summary>
+    StampDrawnOpaque,
 }
 
 /// <summary>One kind of thing a writer left out, with how many times it happened.</summary>

@@ -317,7 +317,9 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 - PDF export: `SheetPdfOptions.Pages` writes only the printed pages a `PdfPageRange` chooses, with page labels giving
   each its place in the whole print, and `SheetPdfOptions.Stamps` draws `PdfStamp`s on the new PDF, as the document
-  export does. The defaults write the same file as before.
+  export does. The defaults write the same file as before. `SheetPdfOptions.OnWarning` hears of what the export writes
+  differently from what was asked: in PDF/A-1 a see-through stamp is drawn opaque, reported as a `ConversionWarning` of
+  the new kind `StampDrawnOpaque`.
 - Built on Egami 1.6.0-preview.1.
 - The package carries `AGENTS.md`, a guide for AI coding assistants with the package's own names, entry points,
   samples and common mistakes. The docs site publishes the same guides under `agents/`, and `llms.txt`, a list of every
