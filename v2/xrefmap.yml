@@ -55026,6 +55026,19 @@ references:
   isSpec: "True"
   fullName: Egap.Pdf.PdfStamp.Text
   nameWithType: PdfStamp.Text
+- uid: Egap.Pdf.PdfStamp.Tile
+  name: Tile
+  href: api/Egap.Pdf.PdfStamp.html#Egap_Pdf_PdfStamp_Tile
+  commentId: P:Egap.Pdf.PdfStamp.Tile
+  fullName: Egap.Pdf.PdfStamp.Tile
+  nameWithType: PdfStamp.Tile
+- uid: Egap.Pdf.PdfStamp.Tile*
+  name: Tile
+  href: api/Egap.Pdf.PdfStamp.html#Egap_Pdf_PdfStamp_Tile_
+  commentId: Overload:Egap.Pdf.PdfStamp.Tile
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfStamp.Tile
+  nameWithType: PdfStamp.Tile
 - uid: Egap.Pdf.PdfStamp.Under
   name: Under
   href: api/Egap.Pdf.PdfStamp.html#Egap_Pdf_PdfStamp_Under
