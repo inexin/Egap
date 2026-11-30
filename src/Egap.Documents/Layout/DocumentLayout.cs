@@ -211,6 +211,12 @@ public sealed class PageLayout
     /// </summary>
     internal bool ChangeBars { get; set; }
 
+    /// <summary>
+    /// Lines of commented text that get a change bar too, as Word bars them when it prints comments in the margin; set by the
+    /// PDF export's margin pane while it draws the page.
+    /// </summary>
+    internal IReadOnlySet<LineBox>? CommentLines { get; set; }
+
     /// <summary>Which tracked changes the page shows in balloons, with an anchor mark where each is (<see cref="LayoutOptions.RevisionBalloons"/>).</summary>
     internal RevisionBalloons Balloons { get; set; }
 

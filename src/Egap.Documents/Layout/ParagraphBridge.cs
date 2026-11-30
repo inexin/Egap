@@ -217,12 +217,21 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
         if (paragraph.ListLabel is { } label && label.Text.Length + 1 is int length)
         {
             TextStyle labelStyle = LabelStyle(paragraph, label);
+
+            // Numbering a tracked change added shows as inserted, its tab too, as Word marks it.
+            bool inserted = marksInsertions && paragraph.FormatRevision is { OldFormat: ParagraphFormat { List: null } } && paragraph.Format.List is not null;
+            if (inserted)
+            {
+                labelStyle = Marked(labelStyle, new Revision(RevisionKind.Insertion, paragraph.FormatRevision!.Author, paragraph.FormatRevision.Date), null);
+                changes?.Add((0, 1));
+            }
+
             text.Push(labelStyle).Append(SymbolFonts.Map(label.Text, label.Format.RunFormat.FontAscii ?? ""));
             switch (label.Format.Suffix)
             {
                 case ListLabelSuffix.Tab:
                     // Word leaves the tab after an underlined label plain, unless its underlineTabInNumList says otherwise.
-                    if (labelStyle.Decoration is { } decoration && decoration.Lines.HasFlag(TextDecorationLines.Underline) && !compatibility.UnderlineTabInNumberedList)
+                    if (!inserted && labelStyle.Decoration is { } decoration && decoration.Lines.HasFlag(TextDecorationLines.Underline) && !compatibility.UnderlineTabInNumberedList)
                     {
                         TextDecorationLines rest = decoration.Lines & ~TextDecorationLines.Underline;
                         text.Push(labelStyle with { Decoration = rest == TextDecorationLines.None ? null : decoration with { Lines = rest } }).Append("\t");

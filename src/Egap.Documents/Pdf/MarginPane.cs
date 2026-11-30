@@ -146,7 +146,27 @@ internal sealed class MarginPane
             Decoration(canvas, () => Shade(canvas, thread));
         }
 
-        page.Draw(canvas, observer);
+        // Word bars the lines of commented text beside the changed ones.
+        if (page.ChangeBars)
+        {
+            HashSet<LineBox> commented = [];
+            List<LineBox> lines = [.. page.Boxes.SelectMany(b => b.Descendants()).OfType<LineBox>()];
+            foreach (LayoutRect r in list.OfType<CommentItem>().SelectMany(t => t.Lines))
+            {
+                commented.UnionWith(lines.Where(l => r.Y < l.Bounds.Bottom && r.Bottom > l.Bounds.Y && r.X <= l.Bounds.Right && r.Right >= l.Bounds.X));
+            }
+
+            page.CommentLines = commented;
+        }
+
+        try
+        {
+            page.Draw(canvas, observer);
+        }
+        finally
+        {
+            page.CommentLines = null;
+        }
 
         // Each item's balloons laid out at the balloon's text width, kept together.
         List<(Item Item, List<Box> Boxes, double Height)> groups = [];
