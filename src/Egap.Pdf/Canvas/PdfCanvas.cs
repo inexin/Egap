@@ -86,6 +86,13 @@ public sealed partial class PdfCanvas : Canvas
     public PdfPage Page { get; }
 
     /// <summary>
+    /// Gets the options the canvas's document is being optimized with as it is drawn
+    /// (<see cref="PdfDocument.OptimizeAsDrawn"/>), or null. A drawer can check it to hand the canvas only the part of a
+    /// picture it shows, so a cropped-away part is cut out of the samples.
+    /// </summary>
+    public PdfOptimizeOptions? OptimizingAsDrawn => Page.Document.OptimizingAsDrawn;
+
+    /// <summary>
     /// A canvas that draws the content of a form XObject <paramref name="width"/> by <paramref name="height"/> points, such as
     /// a signature's appearance (Phase 5 task 6): y down from the top left, as on a page. It draws on a page that is in no
     /// page tree; once disposed, <see cref="FormContent"/> and <see cref="FormResources"/> are the form's stream and resources.

@@ -1,5 +1,6 @@
 using System.Globalization;
 
+using Egap.Documents.Pdf;
 using Egap.Pdf;
 
 namespace Egap.Spreadsheets.Printing;
@@ -26,11 +27,16 @@ internal sealed class SheetPdfExporter : IPageTagger
         this.options = options;
     }
 
-    public PdfDocument Export(Workbook book, string? title)
+    public PdfDocument Export(Workbook book, string? title, bool measure = true)
     {
         PdfDocument pdf = PdfDocument.Create(new PdfCreateOptions { Conformance = options.Conformance, UniversalAccessibility = options.UniversalAccessibility });
         try
         {
+            if (options.Optimize is { } optimize)
+            {
+                pdf.OptimizeAsDrawn(optimize);
+            }
+
             string? language = options.Language ?? (book.Culture.Equals(CultureInfo.InvariantCulture) ? null : book.Culture.Name);
             if (options.UniversalAccessibility && string.IsNullOrEmpty(language))
             {
@@ -42,33 +48,39 @@ internal sealed class SheetPdfExporter : IPageTagger
                 BuildStructure(pdf, language);
             }
 
-            foreach (SheetPage page in layout.Pages)
+            int total = layout.Pages.Count + layout.ChartPages.Count;
+            IReadOnlyList<int> written = options.Pages is null || total == 0 ? [.. Enumerable.Range(0, total)] : [.. options.Pages.Resolve(total).Distinct()];
+            if (written.Count == 0 && total > 0)
             {
-                PdfPage pdfPage = pdf.Pages.AddBlank(new PdfRectangle(0, 0, page.Width, page.Height));
-                using PdfCanvas pageCanvas = new(pdfPage);
-                canvas = pageCanvas;
-                new SheetPageRenderer(page, pageCanvas, options.IsTagged ? this : null).Draw();
-                canvas = null;
-                if (options.IsTagged)
-                {
-                    pdfPage.Dictionary["Tabs"] = PdfName.Get("S");
-                }
+                throw new ArgumentException($"The page range '{options.Pages}' chooses none of the {total} printed pages.");
             }
 
-            foreach (ChartSheetPage page in layout.ChartPages)
+            foreach (int index in written)
             {
-                PdfPage pdfPage = pdf.Pages.AddBlank(new PdfRectangle(0, 0, page.Width, page.Height));
-                using PdfCanvas pageCanvas = new(pdfPage);
-                if (options.IsTagged && chartFigures.TryGetValue(page, out PdfStructureElement? figure))
+                if (index < layout.Pages.Count)
                 {
-                    pageCanvas.BeginTag(figure);
-                    page.Draw(pageCanvas);
-                    pageCanvas.EndTag();
-                    pdfPage.Dictionary["Tabs"] = PdfName.Get("S");
+                    DrawSheetPage(pdf, layout.Pages[index]);
                 }
                 else
                 {
-                    page.Draw(pageCanvas);
+                    DrawChartPage(pdf, layout.ChartPages[index - layout.Pages.Count]);
+                }
+            }
+
+            if (written.Count != total)
+            {
+                // Labels give each page its place in the whole print, so a viewer shows the numbers print preview does.
+                for (int i = 0; i < written.Count; i++)
+                {
+                    if (i == 0 || written[i] != written[i - 1] + 1)
+                    {
+                        pdf.Pages.SetLabelRange(new PdfPageLabelRange(i, PdfPageLabelStyle.Arabic, null, written[i] + 1));
+                    }
+                }
+
+                if (options.IsTagged)
+                {
+                    ExportPages.RemoveEmptyElements(pdf);
                 }
             }
 
@@ -87,12 +99,52 @@ internal sealed class SheetPdfExporter : IPageTagger
                 pdf.Catalog["Lang"] = PdfString.FromText(language);
             }
 
+            ExportPages.Stamp(pdf, options.Stamps, options.Conformance, options.UniversalAccessibility,
+                () => layout.Fonts.Font(layout.Fonts.NormalFont.Name, false, false, 10).Typeface,
+                stamp => options.OnWarning?.Invoke(new Egap.Documents.ConversionWarning(Egap.Documents.ConversionWarningKind.StampDrawnOpaque,
+                    string.Create(CultureInfo.InvariantCulture, $"PDF/A-1 has no transparency: {(stamp.Template is null ? "a stamp" : $"the stamp \"{stamp.Template}\"")} is drawn opaque, its colour lightened as at opacity {stamp.Opacity:0.##}."), 1)));
+
+            if (pdf.OptimizingAsDrawn is not null)
+            {
+                pdf.FinishOptimize(measure);
+            }
+
             return pdf;
         }
         catch
         {
             pdf.Dispose();
             throw;
+        }
+    }
+
+    private void DrawSheetPage(PdfDocument pdf, SheetPage page)
+    {
+        PdfPage pdfPage = pdf.Pages.AddBlank(new PdfRectangle(0, 0, page.Width, page.Height));
+        using PdfCanvas pageCanvas = new(pdfPage);
+        canvas = pageCanvas;
+        new SheetPageRenderer(page, pageCanvas, options.IsTagged ? this : null).Draw();
+        canvas = null;
+        if (options.IsTagged)
+        {
+            pdfPage.Dictionary["Tabs"] = PdfName.Get("S");
+        }
+    }
+
+    private void DrawChartPage(PdfDocument pdf, ChartSheetPage page)
+    {
+        PdfPage pdfPage = pdf.Pages.AddBlank(new PdfRectangle(0, 0, page.Width, page.Height));
+        using PdfCanvas pageCanvas = new(pdfPage);
+        if (options.IsTagged && chartFigures.TryGetValue(page, out PdfStructureElement? figure))
+        {
+            pageCanvas.BeginTag(figure);
+            page.Draw(pageCanvas);
+            pageCanvas.EndTag();
+            pdfPage.Dictionary["Tabs"] = PdfName.Get("S");
+        }
+        else
+        {
+            page.Draw(pageCanvas);
         }
     }
 

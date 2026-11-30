@@ -144,6 +144,15 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Cli 2.4.0 (unreleased)
 
+- `convert` to PDF: `--pages` writes some pages of a document or workbook, `--blank-pages omit` leaves out the blank
+  pages before odd or even page sections, and the stamp options of `egap stamp` (`--watermark`, `--text`,
+  `--page-numbers`, `--image`, `--barcode`, `--bates`, with `--anchor`, `--opacity` and the rest) stamp the new PDF.
+  `egap stamp` and `convert` share the one definition of these options.
+- `convert --optimize lossless|print|ebook|screen` makes a document's or workbook's PDF smaller as it is written, with
+  `--image-dpi` and `--jpeg-quality`; the options are `optimize`'s own, which also takes `--image-dpi` as another name for
+  `--image-resolution`.
+- `--tile <gap>` for `egap stamp`, its `stamp` step and `convert` (shared with the other stamp options): repeat the stamp
+  in a grid over each page, such as `--tile 200` or `--tile 25mm,20mm` (across, up).
 - Built on Egami.Cli.Host 1.6.0-preview.1 and Egami 1.6.0-preview.1.
 - The package carries `AGENTS.md`, a guide for AI coding assistants with the package's own names, entry points,
   samples and common mistakes. The docs site publishes the same guides under `agents/`, and `llms.txt`, a list of every
@@ -163,6 +172,38 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 - `DocumentFormatKind.Odp`: `Document.Identify` tells an OpenDocument presentation (ODP, OTP or flat FODP) by its
   mimetype or root element, and `Document.Load` reads one once Egap.Presentations' `PresentationDocument.Register()` has
   run (it says so otherwise).
+- Fixed: cropped pictures are drawn cropped. A picture's crop (DOCX `a:srcRect`, and the crops DOC, RTF and ODT carry)
+  was read and written but not drawn, so PDF export and page rendering showed the whole image squeezed into the box. Now
+  the shown part fills the box: the whole image is embedded as stored, placed larger and clipped, and a negative crop
+  leaves space. Raster, SVG, EMF and WMF pictures all crop.
+- PDF export: `PdfExportOptions.Pages` writes only the pages a `PdfPageRange` chooses (`"1-3,z"`), counted as laid out;
+  `PdfExportOptions.BlankPages = BlankPageMode.Omit` leaves out the blank pages the layout adds so a section starts on an
+  odd or even page; and `PdfExportOptions.Stamps` draws `PdfStamp`s (a watermark, page numbers, Bates numbers, images) on
+  the new PDF, counting its own pages. Pages left out keep their printed numbers as page labels; links, named destinations,
+  outline entries, comments and form fields on them are dropped, and so are the structure elements of a tagged PDF that
+  showed only them. In PDF/A and PDF/UA a text stamp without a font takes the document's default font; in PDF/A-1 a
+  see-through stamp is drawn opaque in a lighter colour, with a `StampDrawnOpaque` layout warning. The defaults write the
+  same file as before.
+- Layout: `PageLayout.IsInserted` tells a blank page the layout added for an odd or even page section start.
+- `PdfExportOptions.Optimize` makes the PDF smaller with a `PdfOptimizeOptions` preset as it is written: each picture is
+  encoded once, after the last page is drawn, at the size its largest placement needs, by `PdfDocument.Optimize`'s rules
+  (downsampled above 1.5 times the target, photos as JPEG, the rest as Flate or CCITT G4, a JPEG at or under the target
+  and quality kept), cropped parts of pictures cut away, then the other optimize passes run. `ToPdf` returns a document
+  whose `LastOptimizeReport` says what was done. Null, the default, writes the same file as before.
+- Tracked changes, as Word's PDF export with markup prints them (part 1 of balloons in the margin):
+  - `RevisionBalloons` on `LayoutOptions` and `PdfExportOptions` (the export's wins unless it is `Inline`): with
+    `Revisions`, `RevisionView.Markup` takes deleted and moved-away text out of the lines, which break as in the final
+    text, and marks where it was with a small triangle in the change's colour; with `Formatting`, formatting changes get the
+    triangle instead of their dotted underline. The balloons themselves come in the margin pane in a later change of 2.4.0.
+  - `RevisionView.Simple`: the final text with change bars (Word's Simple Markup). HTML, EPUB and Markdown write it as
+    `Final`.
+  - `DocumentSettings.MarkupVisibility` (`MarkupVisibility`), read from and written to DOCX `w:revisionView`: the markup
+    view leaves out formatting marks, or insertion and deletion marks (deleted text then leaves the page), as the document
+    asks. Change bars stay.
+  - Marks follow Word: the first two authors are Word's red (#D13438) and blue (#0078D4), in pages, PDFs and HTML (the
+    other six colours are as before); moved text is green (#2C6234) with a double underline or strike; change bars are
+    black, 0.72 points wide and 36 points out from the text (half the margin when that is narrower), where they were
+    1 point wide and 9 points out.
 - `DocumentFormatKind.Pptx`: `Document.Identify` tells a PowerPoint deck by its `ppt/` parts or its extension, and
   `Document.Load` reads one once Egap.Presentations' `PresentationDocument.Register()` has run (it says so otherwise).
 - Charts: `ChartPlot.ChangeType` changes a plot's type within its family (column, bar, line, area and radar; pie and
@@ -287,6 +328,8 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 - The package carries `AGENTS.md`, a guide for AI coding assistants with the package's own names, entry points,
   samples and common mistakes. The docs site publishes the same guides under `agents/`, and `llms.txt`, a list of every
   page for AI assistants.
+- The DOCX writer no longer writes an empty `w:tabs` (the schema needs at least one `w:tab`) for a paragraph whose tab
+  stops are an empty list, such as one whose own tabs a tracked change took away; it leaves the element out, as Word does.
 
 ## Egap.Documents.Html 2.4.0 (unreleased)
 
@@ -319,6 +362,14 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Spreadsheets 2.4.0 (unreleased)
 
+- PDF export: `SheetPdfOptions.Pages` writes only the printed pages a `PdfPageRange` chooses, with page labels giving
+  each its place in the whole print, and `SheetPdfOptions.Stamps` draws `PdfStamp`s on the new PDF, as the document
+  export does. The defaults write the same file as before. `SheetPdfOptions.OnWarning` hears of what the export writes
+  differently from what was asked: in PDF/A-1 a see-through stamp is drawn opaque, reported as a `ConversionWarning` of
+  the new kind `StampDrawnOpaque`.
+- `SheetPdfOptions.Optimize` makes the PDF smaller with a `PdfOptimizeOptions` preset as a document's export does, each
+  picture written once at the size its largest placement needs. `Workbook.ToPdf` and `Worksheet.ToPdf` return the PDF
+  open, with the report in `LastOptimizeReport`.
 - Built on Egami 1.6.0-preview.1.
 - The package carries `AGENTS.md`, a guide for AI coding assistants with the package's own names, entry points,
   samples and common mistakes. The docs site publishes the same guides under `agents/`, and `llms.txt`, a list of every
@@ -326,6 +377,14 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Pdf 2.4.0 (unreleased)
 
+- `PdfDocument.OptimizeAsDrawn` and `FinishOptimize`: optimize a new document as it is drawn. Images drawn on its pages in
+  between are encoded once, at the size their largest placement needs, by `Optimize`'s rules; then the other passes run.
+  `PdfDocument.OptimizingAsDrawn` and `PdfCanvas.OptimizingAsDrawn` tell a drawer it is on, and a save finishes it.
+  Egap.Documents' and Egap.Spreadsheets' `Optimize` export options use it.
+- `PdfDocument.LastOptimizeReport`: the report of the last `Optimize` or `FinishOptimize`.
+- `PdfStamp.Tile`: the gaps between copies of a stamp repeated in a grid over each shown page, through the place the anchor
+  and offset give one stamp. Copies are turned about their own centres, those wholly off the page are left out, the stamp
+  is written once per page as a form XObject, and `RemoveStamps` removes the whole grid. Null keeps one stamp.
 - `PdfCanvas`: a glyph run that carries its whole paragraph's text, as a laid-out line's runs do, writes only its own part
   of it to ToUnicode and ActualText, so text extracted from the PDF no longer repeats the rest of the paragraph after each
   line.

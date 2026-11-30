@@ -6,7 +6,7 @@ using Egap.Pdf;
 namespace Egap.Documents.Pdf;
 
 /// <summary>One export of a layout to a new PDF (Build Plan task 22).</summary>
-internal sealed class PdfExporter(DocumentLayout layout, PdfExportOptions options)
+internal sealed class PdfExporter(DocumentLayout layout, PdfExportOptions options, bool measure = true)
 {
     private readonly Document document = layout.Document;
     private readonly List<PdfPage> pages = [];
@@ -20,6 +20,11 @@ internal sealed class PdfExporter(DocumentLayout layout, PdfExportOptions option
         pdf = PdfDocument.Create(new PdfCreateOptions { Conformance = options.Conformance, UniversalAccessibility = options.UniversalAccessibility });
         try
         {
+            if (options.Optimize is { } optimize)
+            {
+                pdf.OptimizeAsDrawn(optimize);
+            }
+
             string? language = options.Language ?? document.Styles.DefaultRunFormat.Language;
             if (options.IsTagged)
             {
@@ -36,7 +41,8 @@ internal sealed class PdfExporter(DocumentLayout layout, PdfExportOptions option
                 margin = new MarginComments(layout, options.Layout, tagger, options.IncludeResolvedComments);
             }
 
-            foreach (PageLayout page in layout.Pages)
+            IReadOnlyList<PageLayout> written = WrittenPages();
+            foreach (PageLayout page in written)
             {
                 PdfPage pdfPage = pdf.Pages.AddBlank(new PdfRectangle(0, 0, page.Width, page.Height));
                 pages.Add(pdfPage);
@@ -84,6 +90,15 @@ internal sealed class PdfExporter(DocumentLayout layout, PdfExportOptions option
                 new CommentExport(layout, pageOf, tagger, options.IncludeResolvedComments).Write();
             }
 
+            if (written.Count != layout.Pages.Count)
+            {
+                WritePageLabels(written);
+                if (tagger is not null)
+                {
+                    ExportPages.RemoveEmptyElements(pdf);
+                }
+            }
+
             switch (options.Outline)
             {
                 case OutlineFrom.Headings:
@@ -98,6 +113,14 @@ internal sealed class PdfExporter(DocumentLayout layout, PdfExportOptions option
                     break;
             }
 
+            // Stamps go on the drawn pages first, so the optimizer's other passes see them too.
+            AddStamps();
+
+            if (pdf.OptimizingAsDrawn is not null)
+            {
+                pdf.FinishOptimize(measure);
+            }
+
             return pdf;
         }
         catch
@@ -105,6 +128,72 @@ internal sealed class PdfExporter(DocumentLayout layout, PdfExportOptions option
             pdf.Dispose();
             throw;
         }
+    }
+
+    /// <summary>The laid-out pages the PDF gets: those <see cref="PdfExportOptions.Pages"/> chooses, less inserted blank pages when asked.</summary>
+    private IReadOnlyList<PageLayout> WrittenPages()
+    {
+        if (options.Pages is null && options.BlankPages == BlankPageMode.Keep)
+        {
+            return layout.Pages;
+        }
+
+        IEnumerable<PageLayout> chosen = options.Pages is null ? layout.Pages : options.Pages.Resolve(layout.Pages.Count).Distinct().Select(i => layout.Pages[i]);
+        if (options.BlankPages == BlankPageMode.Omit)
+        {
+            chosen = chosen.Where(p => !p.IsInserted);
+        }
+
+        List<PageLayout> written = [.. chosen];
+        return written.Count > 0 ? written : throw new ArgumentException($"The page range '{options.Pages}' chooses none of the document's {layout.Pages.Count} pages.", nameof(options));
+    }
+
+    /// <summary>
+    /// Page labels (ISO 32000-2 12.4.2) that give each written page its printed number, so a viewer shows the numbers the
+    /// pages carry when some were left out.
+    /// </summary>
+    private void WritePageLabels(IReadOnlyList<PageLayout> written)
+    {
+        PdfPageLabelStyle? lastStyle = null;
+        int lastValue = 0;
+        for (int i = 0; i < written.Count; i++)
+        {
+            PageLayout page = written[i];
+            PdfPageLabelStyle? style = page.NumberValue < 1 ? null : page.NumberStyle switch
+            {
+                NumberStyle.Decimal => PdfPageLabelStyle.Arabic,
+                NumberStyle.UpperRoman => PdfPageLabelStyle.UpperRoman,
+                NumberStyle.LowerRoman => PdfPageLabelStyle.LowerRoman,
+                NumberStyle.UpperLetter => PdfPageLabelStyle.UpperLetters,
+                NumberStyle.LowerLetter => PdfPageLabelStyle.LowerLetters,
+                _ => null,
+            };
+            if (style is null)
+            {
+                // A number style labels cannot count in (ordinals, words, zero-padded) gets the printed number as its own label.
+                pdf.Pages.SetLabelRange(new PdfPageLabelRange(i, PdfPageLabelStyle.None, page.Number));
+            }
+            else if (style != lastStyle || page.NumberValue != lastValue + 1)
+            {
+                pdf.Pages.SetLabelRange(new PdfPageLabelRange(i, style.Value, null, page.NumberValue));
+            }
+
+            lastStyle = style;
+            lastValue = page.NumberValue;
+        }
+    }
+
+    /// <summary>Applies <see cref="PdfExportOptions.Stamps"/>, warning of each stamp PDF/A-1 makes opaque.</summary>
+    private void AddStamps()
+    {
+        ExportPages.Stamp(pdf, options.Stamps, options.Conformance, options.UniversalAccessibility,
+            () => new FontProvider(document, options.Layout?.Fonts ?? document.DefaultLayoutOptions?.Fonts).Resolve(null, default).Typeface,
+            stamp =>
+            {
+                string what = stamp.Template is null ? "a stamp" : $"the stamp \"{stamp.Template}\"";
+                (options.Layout?.OnWarning ?? document.DefaultLayoutOptions?.OnWarning)?.Invoke(new LayoutWarning(LayoutWarningKind.StampDrawnOpaque,
+                    string.Create(System.Globalization.CultureInfo.InvariantCulture, $"PDF/A-1 has no transparency: {what} is drawn opaque, its colour lightened as at opacity {stamp.Opacity:0.##}."), document, 0));
+            });
     }
 
     private void WriteMetadata(string? language)
@@ -151,8 +240,14 @@ internal sealed class PdfExporter(DocumentLayout layout, PdfExportOptions option
         {
             if (box is LineBox line)
             {
+                if (!pageOf.TryGetValue(page, out PdfPage? pdfPage))
+                {
+                    // The paragraph starts on a page left out of the PDF.
+                    return null;
+                }
+
                 LayoutRect at = margin is null ? line.Bounds : MarginComments.Map(page, line.Bounds);
-                return PdfDestination.ToPage(pageOf[page], PdfDestinationFit.Xyz) with { Left = at.X, Top = page.Height - at.Y };
+                return PdfDestination.ToPage(pdfPage, PdfDestinationFit.Xyz) with { Left = at.X, Top = page.Height - at.Y };
             }
         }
 
@@ -201,7 +296,7 @@ internal sealed class PdfExporter(DocumentLayout layout, PdfExportOptions option
     {
         foreach (PageRect rect in rects)
         {
-            if (rect.Bounds.Width <= 0)
+            if (rect.Bounds.Width <= 0 || !pageOf.ContainsKey(rect.Page))
             {
                 continue;
             }

@@ -1,1 +1,11 @@
 #nullable enable
+Egap.Spreadsheets.SheetPdfOptions.Optimize.get -> Egap.Pdf.PdfOptimizeOptions?
+Egap.Spreadsheets.SheetPdfOptions.Optimize.init -> void
+Egap.Spreadsheets.Workbook.ToPdf(Egap.Spreadsheets.SheetPdfOptions? options = null) -> Egap.Pdf.PdfDocument!
+Egap.Spreadsheets.Worksheet.ToPdf(Egap.Spreadsheets.SheetPdfOptions? options = null) -> Egap.Pdf.PdfDocument!
+Egap.Spreadsheets.SheetPdfOptions.OnWarning.get -> System.Action<Egap.Documents.ConversionWarning!>?
+Egap.Spreadsheets.SheetPdfOptions.OnWarning.init -> void
+Egap.Spreadsheets.SheetPdfOptions.Pages.get -> Egap.Pdf.PdfPageRange?
+Egap.Spreadsheets.SheetPdfOptions.Pages.init -> void
+Egap.Spreadsheets.SheetPdfOptions.Stamps.get -> System.Collections.Generic.IReadOnlyList<Egap.Pdf.PdfStamp!>?
+Egap.Spreadsheets.SheetPdfOptions.Stamps.init -> void

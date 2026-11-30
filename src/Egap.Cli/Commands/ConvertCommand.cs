@@ -8,6 +8,7 @@ using Egap.Documents.Layout;
 using Egap.Documents.Pdf;
 using Egap.Pdf;
 using Egap.Presentations;
+using Egap.Spreadsheets;
 
 namespace Egap.Cli.Commands;
 
@@ -62,15 +63,22 @@ internal static class ConvertCommand
         Option<string?> print = new("--print") { Description = "A deck to PDF or images: slides (the default), notes pages or handouts.", HelpName = "slides|notes|handouts" };
         Option<int> handoutSlides = new("--handout-slides") { Description = "A deck's handouts: slides to a page, 1, 2, 3, 4, 6 (the default) or 9.", HelpName = "count", DefaultValueFactory = _ => 6 };
         Option<bool> noNotes = new("--no-notes") { Description = "A deck to DOCX, HTML, Markdown, text and the like: leave the speaker notes out." };
+        OptimizeOptions optimize = OptimizeOptions.ForConvert();
+        PageOption pages = new("To PDF: the pages to write, counted as laid out");
+        Option<string?> blankPages = new("--blank-pages") { Description = "To PDF: keep (the default) or omit the blank pages a document gets so a section starts on an odd or even page.", HelpName = "keep|omit" };
+        StampOptions stamp = new();
         Option<bool> ignoreSource = new("--ignore-embedded-source") { Description = "From PDF: analyse the pages even when the PDF carries an embedded source document Egap can use." };
         Command command = new("convert", "Convert between formats by the output's extension: HTML, Markdown, DOCX, DOC, RTF, text and images to PDF; PDF to DOCX, RTF, HTML, Markdown or text; decks to PDF, images, SVG and the flow formats; and the flow formats to each other.");
         inputs.AddTo(command);
         output.AddTo(command);
         command.Options.Add(to);
-        foreach (Option option in (Option[])[dpi, slides, hidden, print, handoutSlides, noNotes, pageSize, landscape, margins, header, footer, headerHtml, footerHtml, toc, pdfa, tagged, set, baseDir, allowPath, allowNetwork, mode, embedSource, ignoreSource, comments, revisions])
+        foreach (Option option in (Option[])[dpi, slides, hidden, print, handoutSlides, noNotes, pageSize, landscape, margins, header, footer, headerHtml, footerHtml, toc, pdfa, tagged, set, baseDir, allowPath, allowNetwork, mode, embedSource, ignoreSource, comments, revisions, pages.Pages, blankPages])
         {
             command.Options.Add(option);
         }
+
+        optimize.AddPresetOnly(command);
+        stamp.AddTo(command);
 
         save.AddTo(command, edits: false);
         password.AddTo(command);
@@ -79,6 +87,12 @@ internal static class ConvertCommand
         {
             Cli.RegisterFormats();
             BatchOptions batch = inputs.Batch(session, result);
+            if (stamp.HasBates(result))
+            {
+                // Bates numbers run on from one file to the next, so the files go one at a time in input order.
+                batch = batch with { Jobs = 1 };
+            }
+
             List<InputFile> files = inputs.Expand(session, result);
             OutputTemplate template = output.Template(session, result, files)!;
             string target = Target(result.GetValue(to), template);
@@ -102,9 +116,14 @@ internal static class ConvertCommand
                 Tagged = result.GetValue(tagged),
                 EmbedSource = result.GetValue(embedSource),
                 BaseDirectory = result.GetValue(baseDir) is { } folder ? session.ResolvePath(folder) : null,
-                Export = Export(settings, saveOptions),
+                Export = Export(settings, saveOptions) with { Optimize = optimize.Build(result, presetRequired: true) },
                 Password = secret,
             };
+            if (options.Export?.Optimize is not null && target != "pdf")
+            {
+                throw new UsageException("--optimize makes PDFs smaller; this writes " + target + ".");
+            }
+
             PdfCommentMode commentMode = result.GetValue(comments) switch
             {
                 null or "none" => PdfCommentMode.None,
@@ -138,6 +157,25 @@ internal static class ConvertCommand
             if (view is { } shown)
             {
                 options = options with { Export = (options.Export ?? PdfExportOptions.Default) with { RevisionView = shown } };
+            }
+
+            PdfPageRange? pageRange = pages.Range(result);
+            BlankPageMode blank = result.GetValue(blankPages) switch
+            {
+                null or "keep" => BlankPageMode.Keep,
+                "omit" => BlankPageMode.Omit,
+                string other => throw new UsageException($"--blank-pages '{other}' is not keep or omit."),
+            };
+            PdfStamp? stamped = stamp.Build(session, result);
+            bool pageOptions = pageRange is not null || blank != BlankPageMode.Keep || stamped is not null;
+            if (pageOptions && target != "pdf")
+            {
+                throw new UsageException("--pages, --blank-pages and the stamp options apply when converting to PDF.");
+            }
+
+            if (pageOptions)
+            {
+                options = options with { Export = (options.Export ?? PdfExportOptions.Default) with { Pages = pageRange, BlankPages = blank, Stamps = stamped is null ? null : [stamped] } };
             }
 
             EmbeddedSourceMode embedded = result.GetValue(ignoreSource) ? EmbeddedSourceMode.Ignore : EmbeddedSourceMode.Prefer;
@@ -214,7 +252,15 @@ internal static class ConvertCommand
                         session.Warn($"{file.Display}: a workbook prints with its own page setup; --page-size, --margins, --header, --footer and --toc apply to documents.");
                     }
 
-                    WorkbookConvert.ToPdf(session, file, path, options.Tagged, options.Conformance);
+                    WorkbookConvert.ToPdf(session, file, path, new SheetPdfOptions
+                    {
+                        Tagged = options.Tagged,
+                        Conformance = options.Conformance,
+                        Pages = pageRange,
+                        Stamps = stamped is null ? null : [stamped],
+                        Optimize = options.Export?.Optimize,
+                        OnWarning = warning => session.Warn($"{file.Display}: {warning.Message}"),
+                    });
                     return [path];
                 }
 
@@ -227,6 +273,11 @@ internal static class ConvertCommand
 
                     PdfConvertOptions told = WithLayoutWarnings(session, options, file.Display);
                     using PdfDocument pdf = allowed.Length > 0 || network ? FromHtml(session, file.Path, told, allowed, network) : PdfConvert.FromFile(file.Path, told);
+                    if (pdf.LastOptimizeReport is { } report)
+                    {
+                        session.Info($"{file.Display}: {report.BytesAfter.ToString(CultureInfo.InvariantCulture)} bytes, {report.Images.Count} images made smaller, {report.Savings.ImageBytes.ToString(CultureInfo.InvariantCulture)} image bytes saved");
+                    }
+
                     SaveOptions.Save(session, pdf, path, saveOptions);
                     return [path];
                 }
@@ -262,6 +313,16 @@ internal static class ConvertCommand
                     if (options.PageSize is not null || options.Margins is not null || options.Header is not null || options.Footer is not null || options.TableOfContents != TableOfContentsMode.None)
                     {
                         session.Warn($"{file.Display}: a deck prints at its slide size; --page-size, --margins, --header, --footer and --toc apply to documents.");
+                    }
+
+                    if (pageOptions)
+                    {
+                        session.Warn($"{file.Display}: --pages, --blank-pages and the stamp options apply to documents and workbooks; give --slides to choose slides.");
+                    }
+
+                    if (options.Export?.Optimize is not null)
+                    {
+                        session.Warn($"{file.Display}: --optimize applies to documents and workbooks; a deck is written as it is, and egap optimize makes its PDF smaller.");
                     }
 
                     PresentationConvert.ToPdf(session, deck, path, printed, perPage, options.Tagged, options.Conformance);
@@ -301,6 +362,7 @@ internal static class ConvertCommand
                     Fonts = layout.Fonts,
                     Strict = layout.Strict,
                     RevisionView = layout.RevisionView,
+                    RevisionBalloons = layout.RevisionBalloons,
                     Hyphenation = layout.Hyphenation,
                     LineFill = layout.LineFill,
                     OnWarning = warning => session.Warn($"{input}: {warning}"),

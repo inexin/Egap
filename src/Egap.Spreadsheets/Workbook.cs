@@ -656,6 +656,12 @@ public sealed partial class Workbook
         Printing.SheetPdf.Save(this, VisibleSheets, path, null, options, chartSheets: true);
     }
 
+    /// <summary>
+    /// Makes a new PDF of the visible sheets' printed pages, open for more changes before it is saved; with
+    /// <see cref="SheetPdfOptions.Optimize"/>, its <see cref="Egap.Pdf.PdfDocument.LastOptimizeReport"/> says what was made smaller.
+    /// </summary>
+    public Egap.Pdf.PdfDocument ToPdf(SheetPdfOptions? options = null) => Printing.SheetPdf.ToPdf(this, VisibleSheets, options, chartSheets: true);
+
     /// <summary>Writes the visible sheets' printed pages as a PDF to a stream, which is left open.</summary>
     /// <exception cref="ArgumentNullException">The stream is null.</exception>
     public void SaveAsPdf(Stream stream, SheetPdfOptions? options = null)

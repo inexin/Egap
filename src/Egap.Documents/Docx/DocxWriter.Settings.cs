@@ -87,6 +87,17 @@ internal sealed partial class DocxWriter
             changed = true;
         }
 
+        if (read is null ? settings.MarkupVisibility != MarkupVisibility.All : read.MarkupVisibility != settings.MarkupVisibility)
+        {
+            root.Element(Ns.W + "revisionView")?.Remove();
+            if (DocxRevisionView.Write(settings.MarkupVisibility) is { } view)
+            {
+                Set(root, view);
+            }
+
+            changed = true;
+        }
+
         if (read is null ? settings.MirrorMargins : read.MirrorMargins != settings.MirrorMargins)
         {
             SetFlag(root, "mirrorMargins", settings.MirrorMargins);
@@ -222,6 +233,7 @@ internal sealed partial class DocxWriter
         settings.EvenAndOddHeaders = root.Element(Ns.W + "evenAndOddHeaders") is { } evenOdd && DocxUnits.OnOff(evenOdd);
         settings.TrackRevisions = root.Element(Ns.W + "trackRevisions") is { } track && DocxUnits.OnOff(track);
         settings.MirrorMargins = root.Element(Ns.W + "mirrorMargins") is { } mirror && DocxUnits.OnOff(mirror);
+        settings.MarkupVisibility = DocxRevisionView.Read(root);
         settings.GutterAtTop = root.Element(Ns.W + "gutterAtTop") is { } gutterAtTop && DocxUnits.OnOff(gutterAtTop);
         DocxHyphenation.Read(root, settings);
         if (root.Element(Ns.W + "footnotePr") is { } footnotePr)

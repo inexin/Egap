@@ -58,13 +58,54 @@ their page go to a Comments list at the end of the document, each with its page 
 smaller page; form fields cannot be written with this mode. In tagged output each balloon is a `Note` beside the
 paragraph its comment is in. Tracked changes are not printed in the margin.
 
+### Pages, blank pages and stamps
+
+`Pages` writes only some pages, chosen as `PdfPageRange` reads them (`"1-3,z"`, where `z` is the last page), counted as laid
+out. `BlankPages = BlankPageMode.Omit` leaves out the blank pages the layout adds so a section starts on an odd or even page,
+as Word does for odd and even page section breaks; a page the document itself leaves empty stays. The pages left keep their
+printed numbers: page fields such as PAGE and NUMPAGES count the laid-out pages, and the PDF gets page labels so a viewer
+shows the same numbers. Links, named destinations and outline entries that lead to a page left out are dropped. Each
+laid-out page tells whether the layout added it with `PageLayout.IsInserted`.
+
+`Stamps` draws stamps on the new PDF after its pages, as `PdfDocument.Stamp` does: a watermark, page numbers, a Bates number,
+an image or another page. They are page furniture, so tagged PDFs and PDF/UA stay valid, and `{page}` and `{total-pages}`
+count the PDF's own pages. In PDF/A and PDF/UA a text stamp without a font takes the document's default font, so it is
+embedded. PDF/A-1 has no transparency: a stamp less than fully opaque is drawn opaque, its colour blended toward white by
+its opacity, and the layout warns `StampDrawnOpaque`.
+
+```csharp
+using Egap.Documents;
+using Egap.Documents.Pdf;
+using Egap.Pdf;
+
+Document book = Document.Load("book.docx");
+book.SaveAsPdf("book-screen.pdf", new PdfExportOptions
+{
+    Pages = PdfPageRange.Parse("1-20"),
+    BlankPages = BlankPageMode.Omit,
+    Stamps = [PdfStamp.Watermark("DRAFT"), PdfStamp.Text("Sheet {page} of {total-pages}") with { Anchor = StampAnchor.TopRight }],
+});
+```
+
+`SheetPdfOptions` takes `Pages` and `Stamps` the same way for workbooks, counting pages in print order.
+
 ### Tracked changes
 
 A document's tracked changes print as if accepted unless `RevisionView` says otherwise; the layout then warns
 `ChangesAccepted` once. `RevisionView.Markup` prints a redline: inserted text underlined and deleted text struck through,
-each in its author's colour (the first author red, then blue, green and five more), text whose formatting changed in its new
-look with a dotted underline, and a bar in the outside margin beside each changed line. Deleted paragraphs and rows keep
-their space. `RevisionView.Original` prints the document as if every change were rejected. The same views are on
+each in its author's colour (the first author red, then blue, as Word prints them, then green and five more), moved text
+green with a double line, text whose formatting changed in its new look with a dotted underline, and a black bar in the
+outside margin beside each changed line. Deleted paragraphs and rows keep their space. `RevisionView.Simple` prints the
+text as if every change were accepted, with the change bars only (Word's Simple Markup). `RevisionView.Original` prints the
+document as if every change were rejected. A document's own Show Markup choices (`DocumentSettings.MarkupVisibility`, DOCX
+`w:revisionView`) are followed: with formatting hidden the formatting changes are not marked, and with insertions and
+deletions hidden inserted text is plain and deleted text is left out; change bars stay.
+
+`RevisionBalloons` says which changes leave the text for balloons in the margin, as Word's Show Revisions in Balloons does:
+`Revisions` takes deleted and moved-away text out of the lines, so they break as in the final text, and marks where it was
+with a small triangle; `Formatting` does that for formatting changes only, which then lose their dotted underline;
+`Inline` (the default) keeps everything in the text. The balloons themselves are drawn in a margin pane beside the page,
+from 2.4.0 on. The same views are on
 `LayoutOptions`, for pages, images and previews, and on the HTML, EPUB and Markdown save options, where a redline is
 `<ins>` and `<del>` markup ([HTML](../formats/html.md#writing), [Markdown](../formats/markdown.md#writing)). In tagged output the marked-up text keeps its reading order and the
 change bars are artifacts.
@@ -77,7 +118,38 @@ using Egap.Documents.Pdf;
 Document contract = Document.Load("contract-redline.docx");
 contract.SaveAsPdf("contract-markup.pdf", new PdfExportOptions { RevisionView = RevisionView.Markup, Tagged = true });
 contract.SaveAsPdf("contract-before.pdf", new PdfExportOptions { RevisionView = RevisionView.Original });
+contract.SaveAsPdf("contract-balloons.pdf", new PdfExportOptions { RevisionView = RevisionView.Markup, RevisionBalloons = RevisionBalloons.Revisions });
+contract.SaveAsPdf("contract-simple.pdf", new PdfExportOptions { RevisionView = RevisionView.Simple });
 ```
+
+### Images and file size
+
+Without options a picture goes into the PDF at its full size: a JPEG as it is stored, anything else lossless. `Optimize`
+takes the presets of [`PdfDocument.Optimize`](pdf-tools.md#optimize) and applies them while the PDF is written. Each picture is
+written once, after the last page is drawn, at the size its largest placement needs: above 1.5 times the preset's
+resolution (Print 300, Ebook 150, Screen 96 dpi) it is downsampled with a bicubic filter, a photo is written as JPEG at
+the preset's quality, a chart or screenshot stays lossless, and a black and white scan becomes CCITT G4. A JPEG already at
+or under the target size and quality goes in with its samples untouched, its Huffman tables optimized. The parts of a
+picture a crop hides are cut out of the samples, so they leave the file; a stored JPEG is cut only when the preset allows
+lossy changes, and otherwise kept whole and clipped. `Lossless` changes no pixel. Duplicates are merged, fonts subset and
+empty content removed afterwards, as `PdfDocument.Optimize` does; `ToPdf` returns a document whose
+`LastOptimizeReport` lists every picture made smaller.
+
+```csharp
+using Egap.Documents;
+using Egap.Documents.Pdf;
+using Egap.Pdf;
+
+Document brochure = Document.Load("brochure.docx");
+brochure.SaveAsPdf("brochure-web.pdf", new PdfExportOptions { Optimize = PdfOptimizeOptions.Ebook });
+
+using PdfDocument print = brochure.ToPdf(new PdfExportOptions { Optimize = PdfOptimizeOptions.Print with { JpegQuality = 90 } });
+Console.WriteLine($"{print.LastOptimizeReport!.Images.Count} pictures made smaller");
+print.Save("brochure-print.pdf");
+```
+
+This is faster than exporting and then optimizing, which writes every picture at full size, reads it back and writes it
+again, and it can cut cropped parts away, which the optimizer on a finished PDF cannot tell from the rest.
 
 ## One-line conversions
 
@@ -183,6 +255,50 @@ page stays a picture unless you load with `Document.LoadPdfAsync` and an OCR eng
 
 Short answers to common tasks in this area. Each one is complete: open, change, save.
 
+### Export some pages
+
+```csharp
+using Egap.Documents;
+using Egap.Documents.Pdf;
+using Egap.Pdf;
+
+Document report = Document.Load("report.docx");
+report.SaveAsPdf("summary.pdf", new PdfExportOptions { Pages = PdfPageRange.Parse("1-3,z") });
+```
+
+Pages are counted as laid out, from 1; `z` is the last page. The PDF's page labels keep the printed numbers, so the last page
+still shows as, say, page 42.
+
+### Leave out blank pages
+
+```csharp
+using Egap.Documents;
+using Egap.Documents.Pdf;
+
+Document book = Document.Load("book.docx");
+book.SaveAsPdf("book-screen.pdf", new PdfExportOptions { BlankPages = BlankPageMode.Omit });
+```
+
+Only the blank pages the layout adds before a section that starts on an odd or even page go; the others keep their numbers.
+
+### Watermark at export
+
+```csharp
+using Egap.Documents;
+using Egap.Documents.Pdf;
+using Egap.Pdf;
+
+Document contract = Document.Load("contract.docx");
+contract.SaveAsPdf("contract-draft.pdf", new PdfExportOptions
+{
+    Stamps = [PdfStamp.Watermark("DRAFT") with { Color = new Egami.Pixels.Rgba8(200, 0, 0, 255) }],
+    Tagged = true,
+});
+```
+
+The watermark is page furniture, so the tagged PDF stays valid and `RemoveStamps` takes it off again. In PDF/A-1 it is drawn
+opaque in a lighter colour instead.
+
 ### Turn a Word file into an e-book
 
 ```csharp
@@ -245,3 +361,18 @@ page.SaveAsMhtml("offer.mhtml");
 ```
 
 The archive holds the page with its pictures, and opens in Chromium, Edge and Word. See [MHTML](../formats/mhtml.md).
+
+### Smaller PDFs with images
+
+```csharp
+using Egap.Documents;
+using Egap.Documents.Pdf;
+using Egap.Pdf;
+
+Document report = Document.Load("site-survey.docx");
+report.SaveAsPdf("site-survey.pdf", new PdfExportOptions { Optimize = PdfOptimizeOptions.Screen with { ImageResolution = 120 } });
+```
+
+Photos are written once, at 120 dpi where they are shown larger than that, as JPEG at quality 60; cropped parts are cut
+away. Use `PdfOptimizeOptions.Print` for a file to print and `Ebook` for reading on screens. From the command line:
+`egap convert site-survey.docx -o site-survey.pdf --optimize screen --image-dpi 120`.

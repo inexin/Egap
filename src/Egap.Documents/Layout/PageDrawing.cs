@@ -55,6 +55,11 @@ internal static class PageDrawing
             DrawChangeBars(page, canvas, observer);
         }
 
+        if (page.Balloons != RevisionBalloons.Inline)
+        {
+            DrawAnchorMarks(page, canvas, observer);
+        }
+
         // The note separator: a third of the body's width, as Word draws it.
         if (page.Boxes.OfType<AreaBox>().FirstOrDefault(a => a.Area == PageArea.Notes) is { } notes)
         {
@@ -65,8 +70,38 @@ internal static class PageDrawing
     }
 
     /// <summary>
+    /// A small triangle in the change's colour where each change shown in a balloon is, as Word marks them: its tip on a line
+    /// 3 points below the baseline (where the balloon's connector will run), pointing down for a deletion and a move's
+    /// destination, up for a formatting change and a move's source.
+    /// </summary>
+    private static void DrawAnchorMarks(PageLayout page, Canvas canvas, LayoutDrawObserver? observer)
+    {
+        IReadOnlyList<PageRevisionAnchor> anchors = page.RevisionAnchors;
+        if (anchors.Count == 0)
+        {
+            return;
+        }
+
+        const float Width = 2.9f;
+        const float Height = 3f;
+        const float Below = 3f;
+        observer?.BeginDecoration();
+        foreach (PageRevisionAnchor placed in anchors)
+        {
+            float x = (float)placed.X;
+            float tip = (float)placed.Baseline + Below;
+            float bottom = placed.Anchor.PointsUp ? tip + Height : tip - Height;
+            Egami.Drawing.Path triangle = Egami.Drawing.Path.Polygon([new Vector2(x, tip), new Vector2(x - (Width / 2), bottom), new Vector2(x + (Width / 2), bottom)], close: true);
+            canvas.FillPath(triangle, placed.Anchor.Color);
+        }
+
+        observer?.EndDecoration();
+    }
+
+    /// <summary>
     /// A bar in the outside margin beside each line with a tracked change, as Word marks changed lines: in the left margin,
-    /// or with mirrored margins in the right one on odd pages.
+    /// or with mirrored margins in the right one on odd pages. Word's bar is black, 0.72 points wide, 36 points out from the
+    /// text (half the margin when that is narrower).
     /// </summary>
     private static void DrawChangeBars(PageLayout page, Canvas canvas, LayoutDrawObserver? observer)
     {
@@ -76,7 +111,9 @@ internal static class PageDrawing
         }
 
         bool right = page.Section.Document.Settings.MirrorMargins && page.Index % 2 == 0;
-        float x = (float)(right ? body.Bounds.X + body.Bounds.Width + 9 : body.Bounds.X - 9);
+        const double Out = 36;
+        double rightMargin = page.Width - (body.Bounds.X + body.Bounds.Width);
+        float x = (float)(right ? body.Bounds.X + body.Bounds.Width + Math.Min(Out, rightMargin / 2) : body.Bounds.X - Math.Min(Out, body.Bounds.X / 2));
         bool begun = false;
         foreach (LineBox line in page.Boxes.SelectMany(b => b.Descendants()).OfType<LineBox>())
         {
@@ -91,7 +128,7 @@ internal static class PageDrawing
                 begun = true;
             }
 
-            canvas.DrawLine(new Vector2(x, (float)line.Bounds.Y), new Vector2(x, (float)line.Bounds.Bottom), new Stroke(1f), Black);
+            canvas.DrawLine(new Vector2(x, (float)line.Bounds.Y), new Vector2(x, (float)line.Bounds.Bottom), new Stroke(0.72f), Black);
         }
 
         if (begun)
@@ -500,7 +537,7 @@ internal static class PageDrawing
         switch (box.Node)
         {
             case Picture picture when picture.Image.Bytes.Length > 0:
-                DrawImage(canvas, picture.Document, picture.Image, rect);
+                DrawImage(canvas, picture.Document, picture.Image, rect, picture.Crop);
                 break;
             case Island { Kind: IslandKind.Math } island when OfficeMath.MathRendering.Box(island) is { } math:
                 math.Draw(canvas, new Vector2(rect.Left, rect.Top + math.Ascent), new SolidPaint(Black));
@@ -716,23 +753,94 @@ internal static class PageDrawing
         chart.Draw(canvas, rect, new ChartDrawOptions { Theme = island.Document.Theme, Provider = fonts, Host = ChartHost.Word });
     }
 
-    private static void DrawImage(Canvas canvas, Document document, ImageData image, RectF rect)
+    /// <summary>
+    /// Draws an image into its box. A crop (fractions cut off each side, as <c>a:srcRect</c> gives them; negative leaves that
+    /// much of the box empty) makes the shown part fill the box. A raster image is drawn by its kept part
+    /// (<see cref="Cropped"/>): a PDF canvas places the whole image and clips it, or, when the document is optimized as drawn,
+    /// cuts the part out of the samples it writes. A vector picture is drawn whole, larger by what is cut off, and clipped.
+    /// </summary>
+    private static void DrawImage(Canvas canvas, Document document, ImageData image, RectF rect, (double Left, double Top, double Right, double Bottom) crop = default)
     {
         try
         {
             // EMF, WMF and SVG stay vector, drawn by their own drawer onto whatever canvas this is.
             if (PictureDrawers.For(image.ContentType) is { } drawer)
             {
-                drawer.Draw(image.Bytes, canvas, rect);
+                DrawVector(canvas, drawer, image, rect, crop);
                 return;
             }
 
-            canvas.DrawImage(Images.GetOrCreateValue(document).GetOrAdd(image, i => EncodedImage.Load(i.Bytes, Imaging.Context)), rect);
+            EncodedImage encoded = Images.GetOrCreateValue(document).GetOrAdd(image, i => EncodedImage.Load(i.Bytes, Imaging.Context));
+            if (crop == default)
+            {
+                canvas.DrawImage(encoded, rect);
+            }
+            else if (Cropped(encoded, rect, crop) is (RectF source, RectF shown))
+            {
+                canvas.DrawImage(encoded, source, shown);
+            }
         }
         catch (Exception e) when (PictureDrawers.IsDrawFailure(e))
         {
             // A format Egami has no decoder for (or a damaged image): the box stays empty.
         }
+    }
+
+    /// <summary>A vector picture in its box: with a crop, drawn whole and larger by what is cut off, clipped to the box.</summary>
+    private static void DrawVector(Canvas canvas, IPictureDrawer drawer, ImageData image, RectF rect, (double Left, double Top, double Right, double Bottom) crop)
+    {
+        if (crop == default)
+        {
+            drawer.Draw(image.Bytes, canvas, rect);
+            return;
+        }
+
+        (double l, double t, double r, double b) = crop;
+        double shownWidth = 1 - l - r, shownHeight = 1 - t - b;
+        if (!(shownWidth > 1e-6 && shownHeight > 1e-6) || !double.IsFinite(shownWidth + shownHeight))
+        {
+            return;
+        }
+
+        double width = rect.Width / shownWidth, height = rect.Height / shownHeight;
+        RectF whole = new((float)(rect.X - (l * width)), (float)(rect.Y - (t * height)), (float)width, (float)height);
+        int saved = canvas.Save();
+        try
+        {
+            canvas.ClipRect(rect);
+            drawer.Draw(image.Bytes, canvas, whole);
+        }
+        finally
+        {
+            canvas.RestoreToCount(saved);
+        }
+    }
+
+    /// <summary>
+    /// The part of an image a crop keeps and where it goes in the box: a positive crop cuts that fraction of the image off a
+    /// side, a negative one leaves that much of the box empty. Null when nothing is left to show.
+    /// </summary>
+    internal static (RectF Source, RectF Destination)? Cropped(EncodedImage image, RectF box, (double Left, double Top, double Right, double Bottom) crop)
+    {
+        double spanX = 1 - crop.Left - crop.Right, spanY = 1 - crop.Top - crop.Bottom;
+        if (spanX <= 0 || spanY <= 0)
+        {
+            return null;
+        }
+
+        double u0 = Math.Max(0, crop.Left), u1 = Math.Min(1, 1 - crop.Right), v0 = Math.Max(0, crop.Top), v1 = Math.Min(1, 1 - crop.Bottom);
+        if (u1 <= u0 || v1 <= v0)
+        {
+            return null;
+        }
+
+        RectF source = RectF.FromEdges((float)(u0 * image.Width), (float)(v0 * image.Height), (float)(u1 * image.Width), (float)(v1 * image.Height));
+        RectF destination = RectF.FromEdges(
+            (float)(box.Left + ((u0 - crop.Left) / spanX * box.Width)),
+            (float)(box.Top + ((v0 - crop.Top) / spanY * box.Height)),
+            (float)(box.Left + ((u1 - crop.Left) / spanX * box.Width)),
+            (float)(box.Top + ((v1 - crop.Top) / spanY * box.Height)));
+        return (source, destination);
     }
 
     private static void DrawBorders(Canvas canvas, LayoutRect bounds, Border? top, Border? left, Border? bottom, Border? right, Theme? theme = null)

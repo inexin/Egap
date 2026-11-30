@@ -155,15 +155,23 @@ internal static class ImageRecompressor
     /// <summary>The size an image is downsampled to: unchanged unless above the threshold times the target resolution.</summary>
     internal static (int Width, int Height) TargetSize(SurveyedImage surveyed, ImageSettings settings)
     {
-        int width = surveyed.Image.Width, height = surveyed.Image.Height;
-        if (settings.TargetResolution is not double target || surveyed.EffectiveResolution is not double effective
+        return TargetSize(surveyed.Image.Width, surveyed.Image.Height, surveyed.ResolutionX, surveyed.ResolutionY, surveyed.EffectiveResolution, settings);
+    }
+
+    /// <summary>
+    /// The size an image of <paramref name="width"/> by <paramref name="height"/> samples, drawn largest at the resolutions
+    /// given, is downsampled to: unchanged unless the effective resolution is above the threshold times the target.
+    /// </summary>
+    internal static (int Width, int Height) TargetSize(int width, int height, double resolutionX, double resolutionY, double? effectiveResolution, ImageSettings settings)
+    {
+        if (settings.TargetResolution is not double target || effectiveResolution is not double effective
             || !double.IsFinite(effective) || effective <= target * settings.Threshold)
         {
             return (width, height);
         }
 
-        int w = Math.Clamp((int)Math.Round(width * target / surveyed.ResolutionX), 1, width);
-        int h = Math.Clamp((int)Math.Round(height * target / surveyed.ResolutionY), 1, height);
+        int w = Math.Clamp((int)Math.Round(width * target / resolutionX), 1, width);
+        int h = Math.Clamp((int)Math.Round(height * target / resolutionY), 1, height);
         return (w, h);
     }
 

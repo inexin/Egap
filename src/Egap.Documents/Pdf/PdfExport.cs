@@ -20,7 +20,7 @@ public static class PdfExport
     public static void SaveAsPdf(this Document document, string path, PdfExportOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(path);
-        using PdfDocument pdf = document.ToPdf(options);
+        using PdfDocument pdf = ToPdf(document, options, measure: false);
         pdf.Save(path, options?.Save);
     }
 
@@ -28,16 +28,23 @@ public static class PdfExport
     public static void SaveAsPdf(this Document document, Stream output, PdfExportOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(output);
-        using PdfDocument pdf = document.ToPdf(options);
+        using PdfDocument pdf = ToPdf(document, options, measure: false);
         pdf.Save(output, options?.Save);
     }
 
     /// <summary>Lays the document out and makes a new PDF of it, open for more changes before it is saved.</summary>
     public static PdfDocument ToPdf(this Document document, PdfExportOptions? options = null)
     {
+        return ToPdf(document, options, measure: true);
+    }
+
+    /// <summary>The export; <paramref name="measure"/> false when the PDF is saved straight away, so its optimize report need not measure it.</summary>
+    private static PdfDocument ToPdf(Document document, PdfExportOptions? options, bool measure)
+    {
         ArgumentNullException.ThrowIfNull(document);
         LayoutOptions? layout = options?.Layout;
-        if (options is { RevisionView: not RevisionView.Final } && layout?.RevisionView != options.RevisionView)
+        if ((options is { RevisionView: not RevisionView.Final } && layout?.RevisionView != options.RevisionView)
+            || (options is { RevisionBalloons: not RevisionBalloons.Inline } && layout?.RevisionBalloons != options.RevisionBalloons))
         {
             layout ??= document.DefaultLayoutOptions;
             layout = new LayoutOptions
@@ -45,13 +52,14 @@ public static class PdfExport
                 Fonts = layout?.Fonts,
                 Strict = layout?.Strict ?? false,
                 OnWarning = layout?.OnWarning,
-                RevisionView = options.RevisionView,
+                RevisionView = options.RevisionView != RevisionView.Final ? options.RevisionView : layout?.RevisionView ?? default,
+                RevisionBalloons = options.RevisionBalloons != RevisionBalloons.Inline ? options.RevisionBalloons : layout?.RevisionBalloons ?? default,
                 Hyphenation = layout is null ? Egami.Fonts.Layout.HyphenationDictionaries.BuiltIn : layout.Hyphenation,
                 LineFill = layout?.LineFill ?? default,
             };
         }
 
-        return document.Layout(layout).ToPdf(options);
+        return new PdfExporter(document.Layout(layout), options ?? PdfExportOptions.Default, measure).Export();
     }
 
     /// <summary>Makes a new PDF of a layout already made, open for more changes before it is saved.</summary>

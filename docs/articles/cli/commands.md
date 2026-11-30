@@ -61,6 +61,30 @@ Convert between formats by the output's extension: HTML, Markdown, DOCX, DOC, RT
 | `--ignore-embedded-source` | From PDF: analyse the pages even when the PDF carries an embedded source document Egap can use. |
 | `--comments <none|annotations|margin>` | To PDF: the document's comments left out (none, the default), written as annotations a PDF viewer shows, or printed in a pane beside each page (margin). |
 | `--revisions <final|markup|original>` | Documents with tracked changes: write them accepted (final), with the changes marked (markup) or rejected (original). PDF, HTML and Markdown show markup coloured; DOCX, RTF and ODT keep the tracked changes. |
+| `--pages <range>`, `-p` | To PDF: the pages to write, counted as laid out, such as 1-3,z or 2-z:even (z is the last page, r2 the second to last, x leaves pages out); all by default. |
+| `--blank-pages <keep|omit>` | To PDF: keep (the default) or omit the blank pages a document gets so a section starts on an odd or even page. |
+| `--optimize <preset>` | To PDF: make the file smaller with an egap optimize preset, lossless, print (300 dpi), ebook (150 dpi) or screen (96 dpi); images are written once, at the size they are shown. |
+| `--image-dpi <ppi>`, `--image-resolution` | Downsample images above this many pixels per inch. |
+| `--jpeg-quality <quality>` | JPEG quality for recompressed images, 1 to 100. |
+| `--text <template>` | Text with {page}, {total-pages}, {label}, {date}, {time}, {title} and {file}, such as "Page {page} of {total-pages}". |
+| `--page-numbers` | "Page {page} of {total-pages}" at the bottom centre. |
+| `--watermark <text>` | Large faint text across the middle of each page, such as DRAFT. |
+| `--image <file>` | An image file (PNG, JPEG, SVG and the other formats Egami reads); give --width. |
+| `--barcode <format:data>` | A barcode, format:data such as qr:https://example.com or code128:A-123; give --width. |
+| `--bates <prefix>` | Bates numbers with this prefix, such as ACME-; numbering goes on across the files of a batch, one file at a time in input order. |
+| `--bates-digits <count>` | Digits in a Bates number; 6 by default. |
+| `--bates-start <number>` | The first Bates number; 1 by default. |
+| `--anchor <place>` | Where on the page: top-left, top-center, top-right, middle-left, center, middle-right, bottom-left, bottom-center or bottom-right. |
+| `--offset <x,y>` | Move from the anchor, x right and y up, such as 10mm,15mm. |
+| `--width <length>` | The image's or barcode's width, such as 40mm. |
+| `--height <length>` | The image's or barcode's height; by default from its shape. |
+| `--font-size <points>` | Text size in points. |
+| `--color <color>` | Text color, such as #c00 or #336699. |
+| `--opacity <0-1>` | From 0 (invisible) to 1 (solid). |
+| `--rotation <degrees>` | Degrees, counterclockwise. |
+| `--under` | Put the stamp under the page's content instead of over it. |
+| `--tile <gap>` | Repeat the stamp in a grid over each page, with these gaps between copies, such as 200 or 72pt,1in (across,up). |
+| `--layer <name>` | Put the stamp on a layer of this name, which viewers can hide. |
 | `--linearize` | Lay the file out for fast web view; writes the whole file. |
 | `--compress` | Pack objects into compressed object streams; writes the whole file. |
 | `--deterministic` | Derive the file ID from the content, so the same input always gives the same bytes. |
@@ -368,7 +392,7 @@ Make PDFs smaller: a preset (lossless, print, ebook, screen) and its settings, s
 | `--output <path>`, `-o` | Where to write: a file, a folder, a template with {name}, {ext}, {dir}, {index} and {format}, or - for standard output. |
 | `--in-place` | Write each output over its input. |
 | `--preset <preset>` | lossless (the default), print, ebook or screen. |
-| `--image-resolution <ppi>` | Downsample images above this many pixels per inch. |
+| `--image-resolution <ppi>`, `--image-dpi` | Downsample images above this many pixels per inch. |
 | `--downsample-threshold <factor>` | Downsample only images more than this many times the target resolution, such as 1.5. |
 | `--jpeg-quality <quality>` | JPEG quality for recompressed images, 1 to 100. |
 | `--lossy-images` | Allow lossy recompression of images (true or false). |
@@ -460,6 +484,7 @@ Stamp pages with text, page numbers, a watermark, an image, a barcode or Bates n
 | `--rotation <degrees>` | Degrees, counterclockwise. |
 | `--pages <range>`, `-p` | The pages to stamp, such as 1-3,z or 2-z:even (z is the last page, r2 the second to last, x leaves pages out); all by default. |
 | `--under` | Put the stamp under the page's content instead of over it. |
+| `--tile <gap>` | Repeat the stamp in a grid over each page, with these gaps between copies, such as 200 or 72pt,1in (across,up). |
 | `--layer <name>` | Put the stamp on a layer of this name, which viewers can hide. |
 | `--rewrite` | Write the whole file anew instead of appending the changes (breaks signatures). |
 | `--linearize` | Lay the file out for fast web view; writes the whole file. |
@@ -1247,7 +1272,7 @@ Make PDFs smaller: a preset (lossless, print, ebook, screen) and its settings, s
 | Argument or option | What it does |
 | --- | --- |
 | `--preset <preset>` | lossless (the default), print, ebook or screen. |
-| `--image-resolution <ppi>` | Downsample images above this many pixels per inch. |
+| `--image-resolution <ppi>`, `--image-dpi` | Downsample images above this many pixels per inch. |
 | `--downsample-threshold <factor>` | Downsample only images more than this many times the target resolution, such as 1.5. |
 | `--jpeg-quality <quality>` | JPEG quality for recompressed images, 1 to 100. |
 | `--lossy-images` | Allow lossy recompression of images (true or false). |
@@ -1307,6 +1332,7 @@ Stamp pages with text, page numbers, a watermark, an image, a barcode or Bates n
 | `--rotation <degrees>` | Degrees, counterclockwise. |
 | `--pages <range>`, `-p` | The pages to stamp, such as 1-3,z or 2-z:even (z is the last page, r2 the second to last, x leaves pages out); all by default. |
 | `--under` | Put the stamp under the page's content instead of over it. |
+| `--tile <gap>` | Repeat the stamp in a grid over each page, with these gaps between copies, such as 200 or 72pt,1in (across,up). |
 | `--layer <name>` | Put the stamp on a layer of this name, which viewers can hide. |
 
 ### redact
