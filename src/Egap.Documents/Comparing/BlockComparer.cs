@@ -1465,7 +1465,8 @@ internal sealed partial class BlockComparer
         switch (block)
         {
             case Paragraph paragraph:
-                return Mix(1, Tokens(paragraph).Key);
+                // Hashed as the tokens are cut: only paragraphs in a changed stretch keep their tokens.
+                return Mix(1, tokens.TryGetValue(paragraph, out ParagraphTokens? cut) ? cut.Key : ParagraphTokens.KeyOf(paragraph, table));
             case Table t:
                 return t.Rows.Aggregate(Mix(2, (ulong)t.Rows.Count), (k, row) => Mix(k, Key(row)));
             case ContentControl control:
