@@ -1075,7 +1075,7 @@ internal sealed partial class BlockComparer
     {
         if (a is Paragraph pa && b is Paragraph pb)
         {
-            MergeParagraph(Tokens(pa), Tokens(pb));
+            MergeEqual(pa, pb);
             return;
         }
 
@@ -1089,10 +1089,100 @@ internal sealed partial class BlockComparer
             {
                 for (int k = 0; k < paragraphsA.Count; k++)
                 {
-                    MergeParagraph(Tokens(paragraphsA[k]), Tokens(paragraphsB[k]));
+                    MergeEqual(paragraphsA[k], paragraphsB[k]);
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Two paragraphs whose text compares equal. When both are runs (and marks) whose texts are the same run for run, and the
+    /// base has no empty run, the result is the base paragraph as it is, with each run whose formatting differs marked: the
+    /// runs are walked side by side. Anything else (runs cut at other places, notes, text boxes, fields and other atoms, or
+    /// documents from different formats) goes through <see cref="MergeParagraph"/>.
+    /// </summary>
+    private void MergeEqual(Paragraph a, Paragraph b)
+    {
+        if (!formatting || table.AcrossFormats || !SameRuns(a, b))
+        {
+            MergeParagraph(Tokens(a), Tokens(b));
+            return;
+        }
+
+        placed?.TryAdd(b, a);
+        Paragraph node = baseIsRevised ? b : a;
+        bool touched = false;
+        int i = 0, j = 0;
+        while (NextRun(a.Inlines, ref i) is Run runA)
+        {
+            Run runB = NextRun(b.Inlines, ref j)!;
+            if (!SameFormatting(runA, runB))
+            {
+                MarkFormat([baseIsRevised ? runB : runA], runA, runB, node);
+                touched = true;
+            }
+        }
+
+        touched |= CompareParagraphFormat(a, b);
+        if (touched)
+        {
+            paragraphsTouched++;
+        }
+    }
+
+    /// <summary>
+    /// Whether two paragraphs hold only runs and marks, their runs with text are the same text one for one, and the base has
+    /// no empty run (the word diff would leave it out).
+    /// </summary>
+    private bool SameRuns(Paragraph a, Paragraph b)
+    {
+        NodeCollection<Inline> inlinesA = a.Inlines, inlinesB = b.Inlines;
+        if (!OnlyRuns(inlinesA, !baseIsRevised) || !OnlyRuns(inlinesB, baseIsRevised))
+        {
+            return false;
+        }
+
+        int i = 0, j = 0;
+        while (true)
+        {
+            Run? runA = NextRun(inlinesA, ref i), runB = NextRun(inlinesB, ref j);
+            if (runA is null || runB is null)
+            {
+                return runA is null && runB is null;
+            }
+
+            if (!string.Equals(runA.Text, runB.Text, StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+
+        static bool OnlyRuns(NodeCollection<Inline> inlines, bool isBase)
+        {
+            for (int k = 0; k < inlines.Count; k++)
+            {
+                if (inlines[k] is Run run ? isBase && run.Text.Length == 0 : !IsMarker(inlines[k]))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+    }
+
+    /// <summary>The next run with text from <paramref name="at"/> on, with <paramref name="at"/> moved past it; null at the end.</summary>
+    private static Run? NextRun(NodeCollection<Inline> inlines, ref int at)
+    {
+        while (at < inlines.Count)
+        {
+            if (inlines[at++] is Run { Text.Length: > 0 } run)
+            {
+                return run;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
