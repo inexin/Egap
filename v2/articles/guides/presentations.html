@@ -126,9 +126,10 @@ deck.Save(&quot;quarterly-4x3.pptx&quot;);
 </code></pre>
 <p><code>Load</code> reads OpenDocument presentations too: ODP decks, OTP templates and flat FODP files, encrypted or not, found by
 their content whatever the extension. Such a deck is a presentation like any other, with its master pages as masters and
-layouts and its pages as slides; it draws, exports and converts as a PPTX deck does, and saves as PPTX (<code>Save</code> to a path
-ending in .pptx, or with <code>PresentationSaveOptions.Format</code>). Writing ODP is not supported yet. The
-<a href="../formats/odp.html">OpenDocument Presentation</a> page lists what the reader maps.</p>
+layouts and its pages as slides; it draws, exports and converts as a PPTX deck does, and saves as PPTX or ODP (<code>Save</code> to
+a path ending in .pptx or .odp, or with <code>PresentationSaveOptions.Format</code>). Any deck saves as ODP, OTP or FODP, an ODP or
+OTP encrypted with a password. The <a href="../formats/odp.html">OpenDocument Presentation</a> page lists what the reader and the
+writer map.</p>
 <pre><code class="lang-csharp">using Egap.Presentations;
 
 Presentation impress = Presentation.Load(&quot;handout.odp&quot;);
