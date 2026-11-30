@@ -384,6 +384,17 @@ public sealed class ConvertTests : IDisposable
     }
 
     [Fact]
+    public void ConvertTilesAStamp()
+    {
+        string docx = OddSections();
+        Assert.Equal(ExitCodes.Success, _tool.Run("convert", docx, "-o", "tiled.pdf", "--watermark", "DRAFT", "--tile", "1in").Code);
+
+        using PdfDocument pdf = PdfDocument.Open(_tool.PathOf("tiled.pdf"));
+        Assert.True(pdf.Pages[0].GetContent().Count(o => o.Operator == "Do") > 4);
+        Assert.Equal(pdf.Pages.Count, pdf.RemoveStamps());
+    }
+
+    [Fact]
     public void WrongPageOptionsAreUsageErrors()
     {
         string docx = OddSections();

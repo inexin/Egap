@@ -76,6 +76,29 @@ public sealed class LayoutTests : IDisposable
     }
 
     [Fact]
+    public void TiledWatermarkEqualsTheLibraryCall()
+    {
+        MakePdf("a.pdf", 2);
+        Assert.Equal(ExitCodes.Success, _tool.Run("stamp", "a.pdf", "--watermark", "DRAFT", "--tile", "72pt,1in", "-o", "out.pdf", "--deterministic").Code);
+        using PdfDocument expected = PdfDocument.Open(_tool.PathOf("a.pdf"));
+        expected.Stamp(PdfStamp.Watermark("DRAFT") with { Tile = new PdfPoint(72, 72) });
+        using MemoryStream bytes = new();
+        expected.Save(bytes, PdfSaveOptions.Default with { Deterministic = true });
+        Assert.Equal(bytes.ToArray(), File.ReadAllBytes(_tool.PathOf("out.pdf")));
+    }
+
+    [Fact]
+    public void TileIsAStepOptionToo()
+    {
+        MakePdf("a.pdf", 1);
+        Assert.Equal(ExitCodes.Success, _tool.Run("run", "a.pdf", "stamp", "--text", "COPY", "--anchor", "center", "--tile", "100", "+", "save", "out.pdf").Code);
+        using PdfDocument output = PdfDocument.Open(_tool.PathOf("out.pdf"));
+        Assert.True(output.Pages[0].GetContent().Count(o => o.Operator == "Do") > 4);
+        Assert.Equal(ExitCodes.Usage, _tool.Run("stamp", "a.pdf", "--text", "COPY", "--tile", "-5", "-o", "x.pdf").Code);
+        Assert.Equal(ExitCodes.Usage, _tool.Run("stamp", "a.pdf", "--text", "COPY", "--tile", "wide", "-o", "x.pdf").Code);
+    }
+
+    [Fact]
     public void AWrongBarcodeIsAUsageError()
     {
         MakePdf("a.pdf", 1);
