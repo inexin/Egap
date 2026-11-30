@@ -176,6 +176,23 @@ public sealed class DocumentCompareTests : IDisposable
         Assert.Equal(ExitCodes.Usage, _tool.Run("convert", "redline.docx", "--revisions", "all", "-o", "out.pdf").Code);
     }
 
+    [Fact]
+    public void ConvertPrintsDeletionsInBalloons()
+    {
+        Md("v1.md", "Alpha bravo charlie.\n");
+        Md("v2.md", "Alpha delta charlie.\n");
+        Assert.Equal(ExitCodes.Failed, _tool.Run("compare", "v1.md", "v2.md", "--output", "redline.docx").Code);
+
+        Assert.Equal(ExitCodes.Success, _tool.Run("convert", "redline.docx", "--revisions", "markup", "--balloons", "revisions", "-o", "out.pdf").Code);
+        Assert.Contains("Deleted:", PdfText("out.pdf"), StringComparison.Ordinal);
+        Assert.Equal(ExitCodes.Success, _tool.Run("convert", "redline.docx", "--revisions", "simple", "-o", "simple.pdf").Code);
+        Assert.DoesNotContain("bravo", PdfText("simple.pdf"), StringComparison.Ordinal);
+
+        Assert.Equal(ExitCodes.Usage, _tool.Run("convert", "redline.docx", "--balloons", "revisions", "-o", "out.pdf").Code);
+        Assert.Equal(ExitCodes.Usage, _tool.Run("convert", "redline.docx", "--revisions", "markup", "--balloons", "revisions", "-o", "out.html").Code);
+        Assert.Equal(ExitCodes.Usage, _tool.Run("convert", "redline.docx", "--revisions", "markup", "--balloons", "all", "-o", "out.pdf").Code);
+    }
+
     private string PdfText(string name)
     {
         using PdfDocument pdf = PdfDocument.Open(_tool.PathOf(name));
