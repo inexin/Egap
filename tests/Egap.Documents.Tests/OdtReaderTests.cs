@@ -100,6 +100,17 @@ public sealed class OdtReaderTests
     }
 
     [Fact]
+    public void IdentifyFindsOdpOtpAndFlatPresentations()
+    {
+        Assert.Equal(DocumentFormatKind.Odp, Document.Identify(new MemoryStream(Package(new Parts("", MediaType: "application/vnd.oasis.opendocument.presentation")))));
+        Assert.Equal(DocumentFormatKind.Odp, Document.Identify(new MemoryStream(Package(new Parts("", MediaType: "application/vnd.oasis.opendocument.presentation-template")))));
+        string flat = $"<?xml version=\"1.0\"?>\n<office:document {Namespaces} office:mimetype=\"application/vnd.oasis.opendocument.presentation\"><office:body><office:presentation/></office:body></office:document>";
+        Assert.Equal(DocumentFormatKind.Odp, Document.Identify(new MemoryStream(Encoding.UTF8.GetBytes(flat))));
+        NotSupportedException missing = Assert.Throws<NotSupportedException>(() => Document.Load(new MemoryStream(Encoding.UTF8.GetBytes(flat))));
+        Assert.Contains("Reading ODP needs the Egap.Presentations package", missing.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void DocumentLoadReadsAnOdtFile()
     {
         string path = Path.Combine(Path.GetTempPath(), $"egap-odt-{Guid.NewGuid():N}.odt");

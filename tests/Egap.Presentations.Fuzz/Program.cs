@@ -10,14 +10,15 @@ using Egap.Presentations;
 
 using SharpFuzz;
 
-// Fuzz targets for Egap.Presentations: a PPTX package read, walked, edited, saved and read again, and an encrypted one opened
-// with a password. Each may refuse its input only with a DocumentException (a DocumentLimitException or a
-// DocumentPasswordException among them). Anything else is a finding.
+// Fuzz targets for Egap.Presentations: a PPTX package read, walked, edited, saved and read again, an encrypted one opened
+// with a password, and an OpenDocument presentation read, walked, edited and saved as PPTX. Each may refuse its input only with
+// a DocumentException (a DocumentLimitException or a DocumentPasswordException among them). Anything else is a finding.
 Dictionary<string, Action<Stream>> targets = new(StringComparer.Ordinal)
 {
     ["pptx"] = Pptx,
     ["pptxedit"] = PptxEdit,
     ["pptxcrypt"] = Encrypted,
+    ["odp"] = Odp,
 };
 
 if (args is ["mutate", string mutateTarget, string seconds, string seeds, string findings])
@@ -28,6 +29,7 @@ if (args is ["mutate", string mutateTarget, string seconds, string seeds, string
 if (args is ["seeds", string folder])
 {
     Seeds.Write(folder);
+    OdpSeeds.Write(folder, Seeds.Password);
     return 0;
 }
 
@@ -82,6 +84,31 @@ static void Pptx(Stream input)
         Presentation deck = Presentation.Load(new MemoryStream(bytes, writable: false), Options());
         Walk.Deck(deck);
         Walk.Deck(SaveAndLoad(deck, null));
+        AsDocument(deck, bytes);
+    }
+    catch (DocumentException)
+    {
+    }
+}
+
+// Any bytes read as an OpenDocument presentation (ODP, OTP or FODP, encrypted with the password "Egap pässword 1" or not):
+// walked, edited, saved as PPTX, read again and walked, and made a document.
+static void Odp(Stream input)
+{
+    try
+    {
+        byte[] bytes = Bytes(input);
+        Presentation deck = Presentation.Load(new MemoryStream(bytes, writable: false), new PresentationLoadOptions
+        {
+            Password = Seeds.Password,
+            Limits = Limits(),
+        });
+        Walk.Deck(deck);
+        Walk.Deck(SaveAndLoad(deck, PresentationFormat.Pptx));
+        Edits.Apply(deck);
+        Walk.Deck(SaveAndLoad(deck, PresentationFormat.Pptx));
+
+        // Last, since an encrypted file read without its password ends the run here.
         AsDocument(deck, bytes);
     }
     catch (DocumentException)

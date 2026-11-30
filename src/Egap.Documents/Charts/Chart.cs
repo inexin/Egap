@@ -144,6 +144,34 @@ public sealed class Chart
     /// <summary>Whether the file turned off the title a chart of one series would otherwise take from the series's name.</summary>
     internal bool AutoTitleDeleted => body.Bool("autoTitleDeleted") ?? false;
 
+    /// <summary>
+    /// The text the chart's title shows: its own; the series's name (or "Chart Title" for several series) when the file says only
+    /// that a title is wanted; or, with no title element and the flag not set, the name of a chart's one series (or a pie's
+    /// first), as PowerPoint and Word show it. Null when no title shows.
+    /// </summary>
+    internal string? ShownTitle()
+    {
+        List<ChartPlot> plots = [.. Plots];
+        int seriesCount = plots.Sum(p => p.Series.Count);
+        if (IsExtended)
+        {
+            return HasTitle ? Title.Text : null;
+        }
+
+        if (HasTitle)
+        {
+            return Title.Text is { Length: > 0 } text ? text : seriesCount == 1 && plots.First(p => p.Series.Count > 0).Series[0].Name is { Length: > 0 } name ? name : "Chart Title";
+        }
+
+        if (!AutoTitleDeleted && (seriesCount == 1 || (plots.Count == 1 && plots[0].Type == ChartType.Pie && seriesCount > 0)))
+        {
+            ChartSeries series = plots.First(p => p.Series.Count > 0).Series[0];
+            return series.Name is { Length: > 0 } name ? name : "Series" + (series.Index + 1).ToString(CultureInfo.InvariantCulture);
+        }
+
+        return null;
+    }
+
     /// <summary>Whether the chart's dates count from 1904.</summary>
     internal bool Date1904 => space.Bool("date1904") ?? false;
 

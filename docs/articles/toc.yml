@@ -74,6 +74,8 @@
       href: formats/markdown.md
     - name: MHTML
       href: formats/mhtml.md
+    - name: OpenDocument Presentation
+      href: formats/odp.md
     - name: OpenDocument Text
       href: formats/odt.md
     - name: Plain text

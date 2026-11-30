@@ -182,6 +182,7 @@ internal static class DocumentFormatRegistry
         DocumentFormatKind.Xlsx => "XLSX",
         DocumentFormatKind.Csv => "CSV",
         DocumentFormatKind.Pptx => "PPTX",
+        DocumentFormatKind.Odp => "ODP",
         _ => "this file",
     };
 
@@ -191,7 +192,7 @@ internal static class DocumentFormatRegistry
         DocumentFormatKind.Markdown => "needs the Egap.Documents.Markdown package: add it and call MarkdownFormat.Register() once at startup.",
         DocumentFormatKind.DoclingJson => "is not supported: Docling JSON holds page layouts, which DoclingJson.Write writes from PdfLayoutAnalyzer's.",
         DocumentFormatKind.Xlsx or DocumentFormatKind.Csv => "needs the Egap.Spreadsheets package: add it and call SpreadsheetFormat.Register() once at startup.",
-        DocumentFormatKind.Pptx => "needs the Egap.Presentations package: add it and call PresentationDocument.Register() once at startup.",
+        DocumentFormatKind.Pptx or DocumentFormatKind.Odp => "needs the Egap.Presentations package: add it and call PresentationDocument.Register() once at startup.",
         DocumentFormatKind.Doc => "is not supported: Egap reads binary Word files but writes Word's DOCX; save as .docx.",
         _ => "is not supported.",
     };
@@ -199,7 +200,7 @@ internal static class DocumentFormatRegistry
     private static string MissingWriter(DocumentFormatKind kind) => kind switch
     {
         DocumentFormatKind.Xlsx or DocumentFormatKind.Csv => "from a document is not supported: Workbook.FromTables in the Egap.Spreadsheets package puts its tables on sheets to save.",
-        DocumentFormatKind.Pptx => "from a document is not supported: build a deck with Egap.Presentations' Presentation instead.",
+        DocumentFormatKind.Pptx or DocumentFormatKind.Odp => "from a document is not supported: build a deck with Egap.Presentations' Presentation instead.",
         _ => Missing(kind),
     };
 }
