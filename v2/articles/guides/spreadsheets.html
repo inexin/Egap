@@ -510,6 +510,11 @@ header cells for the print titles, merged cells spanning, pictures as figures, a
 as artifacts. <code>Conformance</code> makes a PDF/A file (the a levels are tagged) and <code>UniversalAccessibility</code> a PDF/UA one. Fonts come through
 Egap.Documents' font chain; <code>SheetPrintOptions.Fonts</code> chooses it, and <code>layout.FontSubstitutions</code> lists the fonts used in
 place of ones a sheet asks for, such as Carlito for Calibri.</p>
+<p><code>SheetPdfOptions.Pages</code> writes only some printed pages (<code>PdfPageRange.Parse(&quot;2-z&quot;)</code>), counted in print order with the chart
+sheets' pages last; the PDF's page labels then give each page its place in the whole print. <code>SheetPdfOptions.Stamps</code> draws
+stamps, such as <code>PdfStamp.Watermark(&quot;DRAFT&quot;)</code>, on every page of the new PDF, as page furniture that keeps tagged and PDF/UA
+files valid. PDF/A-1 has no transparency, so a see-through stamp is drawn opaque in a lighter colour there, and
+<code>SheetPdfOptions.OnWarning</code> hears of it.</p>
 <h2 id="formulas">Formulas</h2>
 <p>Formulas follow Excel's grammar: A1 references with <code>$</code> (<code>$B$4</code>, <code>A:C</code>, <code>2:5</code>), sheet, 3D and external references
 (<code>'Q 1'!A1</code>, <code>Jan:Mar!B2</code>, <code>[1]Prices!A1</code>), structured references to tables (<code>Sales[Amount]</code>, <code>Sales[[#Headers],[Region]]</code>,

@@ -160,6 +160,10 @@ egap text talk.pptx --notes
 <h2 id="converting">Converting</h2>
 <p><code>convert</code> picks the direction from the output's extension. HTML reads its images and style sheets from its own folder
 only, unless <code>--allow-path</code> or <code>--allow-network</code> says otherwise.</p>
+<p>To PDF, <code>--pages</code> writes only the pages chosen, counted as laid out, and <code>--blank-pages omit</code> leaves out the blank pages a
+document gets so a section starts on an odd or even page; the pages keep their printed numbers as page labels. The stamp
+options of <code>egap stamp</code> (<code>--watermark</code>, <code>--text</code>, <code>--page-numbers</code>, <code>--image</code>, <code>--barcode</code>, <code>--bates</code> with their placement and
+look) stamp every page of the new PDF, counting its own pages. A workbook takes <code>--pages</code> and the stamp options too.</p>
 <pre><code class="lang-sh">egap convert page.html -o page.pdf --page-size Letter --margins 20mm --tagged
 egap convert &quot;docs/*.md&quot; -o out/{name}.pdf --toc pages --header &quot;|{title}|&quot;
 egap convert letter.docx -o letter.pdf --pdfa 2b
@@ -169,6 +173,10 @@ egap convert report.pdf -o report.md --mode flow
 egap convert draft.docx -o review.pdf --comments annotations   # comments as PDF annotations
 egap convert draft.docx -o printed.pdf --comments margin        # comments in balloons beside each page
 egap convert report.docx -o report.pdf --embed-source        # a hybrid PDF: converts back to the DOCX
+egap convert book.docx -o book.pdf --blank-pages omit         # without the blank pages before odd-page sections
+egap convert report.docx -o summary.pdf --pages 1-3,z        # some pages only, counted as laid out
+egap convert report.docx -o draft.pdf --watermark DRAFT      # a watermark, as egap stamp draws it
+egap convert sales.xlsx -o sales.pdf --text &quot;Page {page} of {total-pages}&quot; --anchor bottom-right
 egap convert notes.md -o notes.html
 egap convert letter.rtf -o letter.docx
 egap convert report.docx -o report.rtf

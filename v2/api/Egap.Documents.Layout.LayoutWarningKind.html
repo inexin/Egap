@@ -143,6 +143,11 @@ need its PostScript run. One warning for each such picture.</p>
   <dd><p>A SmartArt diagram whose file stores no drawing of it (Word 2007 wrote none), drawn as a stacked list of its text instead
 of in its layout.</p>
 </dd>
+    <dt id="Egap_Documents_Layout_LayoutWarningKind_StampDrawnOpaque"><code>StampDrawnOpaque = 5</code></dt>
+  
+  <dd><p>A stamp added at PDF export with an opacity below 1 drawn opaque, its colour blended toward white, because PDF/A-1 has
+no transparency. One warning for each such stamp; it names the document and the first page.</p>
+</dd>
   </dl>
 
 

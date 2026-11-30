@@ -7749,6 +7749,12 @@ references:
   commentId: F:Egap.Documents.ConversionWarningKind.ResourceNotLoaded
   fullName: Egap.Documents.ConversionWarningKind.ResourceNotLoaded
   nameWithType: ConversionWarningKind.ResourceNotLoaded
+- uid: Egap.Documents.ConversionWarningKind.StampDrawnOpaque
+  name: StampDrawnOpaque
+  href: api/Egap.Documents.ConversionWarningKind.html#Egap_Documents_ConversionWarningKind_StampDrawnOpaque
+  commentId: F:Egap.Documents.ConversionWarningKind.StampDrawnOpaque
+  fullName: Egap.Documents.ConversionWarningKind.StampDrawnOpaque
+  nameWithType: ConversionWarningKind.StampDrawnOpaque
 - uid: Egap.Documents.ConversionWarningKind.TableSimplified
   name: TableSimplified
   href: api/Egap.Documents.ConversionWarningKind.html#Egap_Documents_ConversionWarningKind_TableSimplified
@@ -17350,6 +17356,12 @@ references:
   commentId: F:Egap.Documents.Layout.LayoutWarningKind.SmartArtDrawnAsList
   fullName: Egap.Documents.Layout.LayoutWarningKind.SmartArtDrawnAsList
   nameWithType: LayoutWarningKind.SmartArtDrawnAsList
+- uid: Egap.Documents.Layout.LayoutWarningKind.StampDrawnOpaque
+  name: StampDrawnOpaque
+  href: api/Egap.Documents.Layout.LayoutWarningKind.html#Egap_Documents_Layout_LayoutWarningKind_StampDrawnOpaque
+  commentId: F:Egap.Documents.Layout.LayoutWarningKind.StampDrawnOpaque
+  fullName: Egap.Documents.Layout.LayoutWarningKind.StampDrawnOpaque
+  nameWithType: LayoutWarningKind.StampDrawnOpaque
 - uid: Egap.Documents.Layout.LineBox
   name: LineBox
   href: api/Egap.Documents.Layout.LineBox.html
@@ -17530,6 +17542,19 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.Layout.PageLayout.Index
   nameWithType: PageLayout.Index
+- uid: Egap.Documents.Layout.PageLayout.IsInserted
+  name: IsInserted
+  href: api/Egap.Documents.Layout.PageLayout.html#Egap_Documents_Layout_PageLayout_IsInserted
+  commentId: P:Egap.Documents.Layout.PageLayout.IsInserted
+  fullName: Egap.Documents.Layout.PageLayout.IsInserted
+  nameWithType: PageLayout.IsInserted
+- uid: Egap.Documents.Layout.PageLayout.IsInserted*
+  name: IsInserted
+  href: api/Egap.Documents.Layout.PageLayout.html#Egap_Documents_Layout_PageLayout_IsInserted_
+  commentId: Overload:Egap.Documents.Layout.PageLayout.IsInserted
+  isSpec: "True"
+  fullName: Egap.Documents.Layout.PageLayout.IsInserted
+  nameWithType: PageLayout.IsInserted
 - uid: Egap.Documents.Layout.PageLayout.Number
   name: Number
   href: api/Egap.Documents.Layout.PageLayout.html#Egap_Documents_Layout_PageLayout_Number
@@ -21611,6 +21636,24 @@ references:
   commentId: N:Egap.Documents.Pdf
   fullName: Egap.Documents.Pdf
   nameWithType: Egap.Documents.Pdf
+- uid: Egap.Documents.Pdf.BlankPageMode
+  name: BlankPageMode
+  href: api/Egap.Documents.Pdf.BlankPageMode.html
+  commentId: T:Egap.Documents.Pdf.BlankPageMode
+  fullName: Egap.Documents.Pdf.BlankPageMode
+  nameWithType: BlankPageMode
+- uid: Egap.Documents.Pdf.BlankPageMode.Keep
+  name: Keep
+  href: api/Egap.Documents.Pdf.BlankPageMode.html#Egap_Documents_Pdf_BlankPageMode_Keep
+  commentId: F:Egap.Documents.Pdf.BlankPageMode.Keep
+  fullName: Egap.Documents.Pdf.BlankPageMode.Keep
+  nameWithType: BlankPageMode.Keep
+- uid: Egap.Documents.Pdf.BlankPageMode.Omit
+  name: Omit
+  href: api/Egap.Documents.Pdf.BlankPageMode.html#Egap_Documents_Pdf_BlankPageMode_Omit
+  commentId: F:Egap.Documents.Pdf.BlankPageMode.Omit
+  fullName: Egap.Documents.Pdf.BlankPageMode.Omit
+  nameWithType: BlankPageMode.Omit
 - uid: Egap.Documents.Pdf.EmbeddedSourceMode
   name: EmbeddedSourceMode
   href: api/Egap.Documents.Pdf.EmbeddedSourceMode.html
@@ -23377,6 +23420,19 @@ references:
   commentId: T:Egap.Documents.Pdf.PdfExportOptions
   fullName: Egap.Documents.Pdf.PdfExportOptions
   nameWithType: PdfExportOptions
+- uid: Egap.Documents.Pdf.PdfExportOptions.BlankPages
+  name: BlankPages
+  href: api/Egap.Documents.Pdf.PdfExportOptions.html#Egap_Documents_Pdf_PdfExportOptions_BlankPages
+  commentId: P:Egap.Documents.Pdf.PdfExportOptions.BlankPages
+  fullName: Egap.Documents.Pdf.PdfExportOptions.BlankPages
+  nameWithType: PdfExportOptions.BlankPages
+- uid: Egap.Documents.Pdf.PdfExportOptions.BlankPages*
+  name: BlankPages
+  href: api/Egap.Documents.Pdf.PdfExportOptions.html#Egap_Documents_Pdf_PdfExportOptions_BlankPages_
+  commentId: Overload:Egap.Documents.Pdf.PdfExportOptions.BlankPages
+  isSpec: "True"
+  fullName: Egap.Documents.Pdf.PdfExportOptions.BlankPages
+  nameWithType: PdfExportOptions.BlankPages
 - uid: Egap.Documents.Pdf.PdfExportOptions.Comments
   name: Comments
   href: api/Egap.Documents.Pdf.PdfExportOptions.html#Egap_Documents_Pdf_PdfExportOptions_Comments
@@ -23520,6 +23576,19 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.Pdf.PdfExportOptions.Outline
   nameWithType: PdfExportOptions.Outline
+- uid: Egap.Documents.Pdf.PdfExportOptions.Pages
+  name: Pages
+  href: api/Egap.Documents.Pdf.PdfExportOptions.html#Egap_Documents_Pdf_PdfExportOptions_Pages
+  commentId: P:Egap.Documents.Pdf.PdfExportOptions.Pages
+  fullName: Egap.Documents.Pdf.PdfExportOptions.Pages
+  nameWithType: PdfExportOptions.Pages
+- uid: Egap.Documents.Pdf.PdfExportOptions.Pages*
+  name: Pages
+  href: api/Egap.Documents.Pdf.PdfExportOptions.html#Egap_Documents_Pdf_PdfExportOptions_Pages_
+  commentId: Overload:Egap.Documents.Pdf.PdfExportOptions.Pages
+  isSpec: "True"
+  fullName: Egap.Documents.Pdf.PdfExportOptions.Pages
+  nameWithType: PdfExportOptions.Pages
 - uid: Egap.Documents.Pdf.PdfExportOptions.RevisionBalloons
   name: RevisionBalloons
   href: api/Egap.Documents.Pdf.PdfExportOptions.html#Egap_Documents_Pdf_PdfExportOptions_RevisionBalloons
@@ -23559,6 +23628,19 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.Pdf.PdfExportOptions.Save
   nameWithType: PdfExportOptions.Save
+- uid: Egap.Documents.Pdf.PdfExportOptions.Stamps
+  name: Stamps
+  href: api/Egap.Documents.Pdf.PdfExportOptions.html#Egap_Documents_Pdf_PdfExportOptions_Stamps
+  commentId: P:Egap.Documents.Pdf.PdfExportOptions.Stamps
+  fullName: Egap.Documents.Pdf.PdfExportOptions.Stamps
+  nameWithType: PdfExportOptions.Stamps
+- uid: Egap.Documents.Pdf.PdfExportOptions.Stamps*
+  name: Stamps
+  href: api/Egap.Documents.Pdf.PdfExportOptions.html#Egap_Documents_Pdf_PdfExportOptions_Stamps_
+  commentId: Overload:Egap.Documents.Pdf.PdfExportOptions.Stamps
+  isSpec: "True"
+  fullName: Egap.Documents.Pdf.PdfExportOptions.Stamps
+  nameWithType: PdfExportOptions.Stamps
 - uid: Egap.Documents.Pdf.PdfExportOptions.Tagged
   name: Tagged
   href: api/Egap.Documents.Pdf.PdfExportOptions.html#Egap_Documents_Pdf_PdfExportOptions_Tagged
@@ -72401,6 +72483,32 @@ references:
   isSpec: "True"
   fullName: Egap.Spreadsheets.SheetPdfOptions.Language
   nameWithType: SheetPdfOptions.Language
+- uid: Egap.Spreadsheets.SheetPdfOptions.OnWarning
+  name: OnWarning
+  href: api/Egap.Spreadsheets.SheetPdfOptions.html#Egap_Spreadsheets_SheetPdfOptions_OnWarning
+  commentId: P:Egap.Spreadsheets.SheetPdfOptions.OnWarning
+  fullName: Egap.Spreadsheets.SheetPdfOptions.OnWarning
+  nameWithType: SheetPdfOptions.OnWarning
+- uid: Egap.Spreadsheets.SheetPdfOptions.OnWarning*
+  name: OnWarning
+  href: api/Egap.Spreadsheets.SheetPdfOptions.html#Egap_Spreadsheets_SheetPdfOptions_OnWarning_
+  commentId: Overload:Egap.Spreadsheets.SheetPdfOptions.OnWarning
+  isSpec: "True"
+  fullName: Egap.Spreadsheets.SheetPdfOptions.OnWarning
+  nameWithType: SheetPdfOptions.OnWarning
+- uid: Egap.Spreadsheets.SheetPdfOptions.Pages
+  name: Pages
+  href: api/Egap.Spreadsheets.SheetPdfOptions.html#Egap_Spreadsheets_SheetPdfOptions_Pages
+  commentId: P:Egap.Spreadsheets.SheetPdfOptions.Pages
+  fullName: Egap.Spreadsheets.SheetPdfOptions.Pages
+  nameWithType: SheetPdfOptions.Pages
+- uid: Egap.Spreadsheets.SheetPdfOptions.Pages*
+  name: Pages
+  href: api/Egap.Spreadsheets.SheetPdfOptions.html#Egap_Spreadsheets_SheetPdfOptions_Pages_
+  commentId: Overload:Egap.Spreadsheets.SheetPdfOptions.Pages
+  isSpec: "True"
+  fullName: Egap.Spreadsheets.SheetPdfOptions.Pages
+  nameWithType: SheetPdfOptions.Pages
 - uid: Egap.Spreadsheets.SheetPdfOptions.Print
   name: Print
   href: api/Egap.Spreadsheets.SheetPdfOptions.html#Egap_Spreadsheets_SheetPdfOptions_Print
@@ -72427,6 +72535,19 @@ references:
   isSpec: "True"
   fullName: Egap.Spreadsheets.SheetPdfOptions.Save
   nameWithType: SheetPdfOptions.Save
+- uid: Egap.Spreadsheets.SheetPdfOptions.Stamps
+  name: Stamps
+  href: api/Egap.Spreadsheets.SheetPdfOptions.html#Egap_Spreadsheets_SheetPdfOptions_Stamps
+  commentId: P:Egap.Spreadsheets.SheetPdfOptions.Stamps
+  fullName: Egap.Spreadsheets.SheetPdfOptions.Stamps
+  nameWithType: SheetPdfOptions.Stamps
+- uid: Egap.Spreadsheets.SheetPdfOptions.Stamps*
+  name: Stamps
+  href: api/Egap.Spreadsheets.SheetPdfOptions.html#Egap_Spreadsheets_SheetPdfOptions_Stamps_
+  commentId: Overload:Egap.Spreadsheets.SheetPdfOptions.Stamps
+  isSpec: "True"
+  fullName: Egap.Spreadsheets.SheetPdfOptions.Stamps
+  nameWithType: SheetPdfOptions.Stamps
 - uid: Egap.Spreadsheets.SheetPdfOptions.Tagged
   name: Tagged
   href: api/Egap.Spreadsheets.SheetPdfOptions.html#Egap_Spreadsheets_SheetPdfOptions_Tagged

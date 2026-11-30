@@ -3523,6 +3523,20 @@
     },
     {
       "type": "ManagedReference",
+      "source_relative_path": "api/Egap.Documents.Pdf.BlankPageMode.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Egap.Documents.Pdf.BlankPageMode.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "Egap.Documents.Pdf.BlankPageMode",
+      "Summary": "<p sourcefile=\"api/Egap.Documents.Pdf.BlankPageMode.yml\" sourcestartlinenumber=\"1\">Whether the blank pages a layout adds go into the PDF.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
       "source_relative_path": "api/Egap.Documents.Pdf.EmbeddedSourceMode.yml",
       "output": {
         ".html": {

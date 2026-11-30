@@ -89,7 +89,7 @@
 
 
   <h1 id="Egap_Documents_Pdf_PdfExportOptions" data-uid="Egap.Documents.Pdf.PdfExportOptions" class="text-break">
-Class PdfExportOptions  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfExportOptions.cs/#L20"><i class="bi bi-code-slash"></i></a>
+Class PdfExportOptions  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfExportOptions.cs/#L33"><i class="bi bi-code-slash"></i></a>
   </h1>
 
   <div class="facts text-secondary">
@@ -156,11 +156,45 @@ Class PdfExportOptions  <a class="header-action link-secondary" title="View sour
 </h2>
 
 
+  <a id="Egap_Documents_Pdf_PdfExportOptions_BlankPages_" data-uid="Egap.Documents.Pdf.PdfExportOptions.BlankPages*"></a>
+
+  <h3 id="Egap_Documents_Pdf_PdfExportOptions_BlankPages" data-uid="Egap.Documents.Pdf.PdfExportOptions.BlankPages">
+  BlankPages
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfExportOptions.cs/#L123"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Whether the blank pages the layout adds before a section that starts on an odd or even page are written;
+<a class="xref" href="Egap.Documents.Pdf.BlankPageMode.html#Egap_Documents_Pdf_BlankPageMode_Keep">Keep</a> by default. With <a class="xref" href="Egap.Documents.Pdf.BlankPageMode.html#Egap_Documents_Pdf_BlankPageMode_Omit">Omit</a> the other pages keep their numbers:
+page fields such as PAGE and NUMPAGES count the laid-out pages, and page labels make a viewer show those numbers.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public BlankPageMode BlankPages { get; init; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Documents.Pdf.BlankPageMode.html">BlankPageMode</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
   <a id="Egap_Documents_Pdf_PdfExportOptions_Comments_" data-uid="Egap.Documents.Pdf.PdfExportOptions.Comments*"></a>
 
   <h3 id="Egap_Documents_Pdf_PdfExportOptions_Comments" data-uid="Egap.Documents.Pdf.PdfExportOptions.Comments">
   Comments
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfExportOptions.cs/#L80"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfExportOptions.cs/#L93"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>How the document's comments go into the PDF: left out by default, or as annotations any PDF viewer shows, with
@@ -193,7 +227,7 @@ replies and resolved state; <a class="xref" href="Egap.Documents.Pdf.PdfToDocume
 
   <h3 id="Egap_Documents_Pdf_PdfExportOptions_Conformance" data-uid="Egap.Documents.Pdf.PdfExportOptions.Conformance">
   Conformance
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfExportOptions.cs/#L68"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfExportOptions.cs/#L81"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The PDF/A part and level the file is written to, with Phase 5's writer rules; none by default.</p>
@@ -225,7 +259,7 @@ replies and resolved state; <a class="xref" href="Egap.Documents.Pdf.PdfToDocume
 
   <h3 id="Egap_Documents_Pdf_PdfExportOptions_Default" data-uid="Egap.Documents.Pdf.PdfExportOptions.Default">
   Default
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfExportOptions.cs/#L23"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfExportOptions.cs/#L36"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The options with every default.</p>
@@ -257,7 +291,7 @@ replies and resolved state; <a class="xref" href="Egap.Documents.Pdf.PdfToDocume
 
   <h3 id="Egap_Documents_Pdf_PdfExportOptions_EmbedSource" data-uid="Egap.Documents.Pdf.PdfExportOptions.EmbedSource">
   EmbedSource
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfExportOptions.cs/#L91"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfExportOptions.cs/#L104"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Whether a DOCX of the document is embedded as the PDF's source (an associated file at the catalog's <code>/AF</code> with
@@ -292,7 +326,7 @@ analysing its pages. Off by default. PDF/A-1 and PDF/A-2 do not allow it: the ex
 
   <h3 id="Egap_Documents_Pdf_PdfExportOptions_FormFields" data-uid="Egap.Documents.Pdf.PdfExportOptions.FormFields">
   FormFields
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfExportOptions.cs/#L65"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfExportOptions.cs/#L78"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Whether form controls become PDF form fields at their laid-out place: HTML inputs, check boxes, radio buttons,
@@ -327,7 +361,7 @@ the page. Off by default.</p>
 
   <h3 id="Egap_Documents_Pdf_PdfExportOptions_IncludeResolvedComments" data-uid="Egap.Documents.Pdf.PdfExportOptions.IncludeResolvedComments">
   IncludeResolvedComments
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfExportOptions.cs/#L83"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfExportOptions.cs/#L96"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Whether resolved comments are written too (marked <code>Completed</code>); on by default.</p>
@@ -359,7 +393,7 @@ the page. Off by default.</p>
 
   <h3 id="Egap_Documents_Pdf_PdfExportOptions_Language" data-uid="Egap.Documents.Pdf.PdfExportOptions.Language">
   Language
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfExportOptions.cs/#L74"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfExportOptions.cs/#L87"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The document's language (a BCP 47 tag such as &quot;en-US&quot;); the default text language of its styles when <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
@@ -391,7 +425,7 @@ the page. Off by default.</p>
 
   <h3 id="Egap_Documents_Pdf_PdfExportOptions_Layout" data-uid="Egap.Documents.Pdf.PdfExportOptions.Layout">
   Layout
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfExportOptions.cs/#L26"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfExportOptions.cs/#L39"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>How the document is laid out (fonts); the defaults when <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
@@ -423,7 +457,7 @@ the page. Off by default.</p>
 
   <h3 id="Egap_Documents_Pdf_PdfExportOptions_Links" data-uid="Egap.Documents.Pdf.PdfExportOptions.Links">
   Links
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfExportOptions.cs/#L54"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfExportOptions.cs/#L67"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Whether hyperlinks (and HYPERLINK fields) become link annotations; on by default.</p>
@@ -455,7 +489,7 @@ the page. Off by default.</p>
 
   <h3 id="Egap_Documents_Pdf_PdfExportOptions_NamedDestinations" data-uid="Egap.Documents.Pdf.PdfExportOptions.NamedDestinations">
   NamedDestinations
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfExportOptions.cs/#L57"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfExportOptions.cs/#L70"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Whether bookmarks become named destinations, so links from outside can open the PDF at them; on by default.</p>
@@ -487,7 +521,7 @@ the page. Off by default.</p>
 
   <h3 id="Egap_Documents_Pdf_PdfExportOptions_Outline" data-uid="Egap.Documents.Pdf.PdfExportOptions.Outline">
   Outline
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfExportOptions.cs/#L51"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfExportOptions.cs/#L64"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>What the outline is built from; headings by default.</p>
@@ -515,11 +549,50 @@ the page. Off by default.</p>
 
 
 
+  <a id="Egap_Documents_Pdf_PdfExportOptions_Pages_" data-uid="Egap.Documents.Pdf.PdfExportOptions.Pages*"></a>
+
+  <h3 id="Egap_Documents_Pdf_PdfExportOptions_Pages" data-uid="Egap.Documents.Pdf.PdfExportOptions.Pages">
+  Pages
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfExportOptions.cs/#L116"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>The pages to write, such as <code>PdfPageRange.Parse(&quot;1-3,8,z&quot;)</code>; every page when <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> (the default).
+Pages are counted as laid out (the first page is 1), before <a class="xref" href="Egap.Documents.Pdf.PdfExportOptions.html#Egap_Documents_Pdf_PdfExportOptions_BlankPages">BlankPages</a> leaves any out, and are written in
+the order chosen, each once. Links, named destinations and outline entries that lead to a page not written are left
+out. When pages are left out, the PDF gets page labels, so a viewer shows each page's printed number.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public PdfPageRange? Pages { get; init; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Pdf.PdfPageRange.html">PdfPageRange</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+  <h4 class="section" id="Egap_Documents_Pdf_PdfExportOptions_Pages_remarks">Remarks</h4>
+  <div class="markdown level1 remarks"><p>The export throws an <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentoutofrangeexception">ArgumentOutOfRangeException</a> when the range names a page the document does not have,
+and an <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a> when it chooses no page.</p>
+</div>
+
+
+
+
   <a id="Egap_Documents_Pdf_PdfExportOptions_RevisionBalloons_" data-uid="Egap.Documents.Pdf.PdfExportOptions.RevisionBalloons*"></a>
 
   <h3 id="Egap_Documents_Pdf_PdfExportOptions_RevisionBalloons" data-uid="Egap.Documents.Pdf.PdfExportOptions.RevisionBalloons">
   RevisionBalloons
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfExportOptions.cs/#L41"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfExportOptions.cs/#L54"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Which tracked changes <a class="xref" href="Egap.Documents.RevisionView.html#Egap_Documents_RevisionView_Markup">Markup</a> shows in balloons instead of in the text, as Word's Balloons
@@ -553,7 +626,7 @@ choices do; none by default. A choice other than <a class="xref" href="Egap.Docu
 
   <h3 id="Egap_Documents_Pdf_PdfExportOptions_RevisionView" data-uid="Egap.Documents.Pdf.PdfExportOptions.RevisionView">
   RevisionView
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfExportOptions.cs/#L34"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfExportOptions.cs/#L47"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>How tracked changes show in the PDF: as if accepted (<a class="xref" href="Egap.Documents.RevisionView.html#Egap_Documents_RevisionView_Final">Final</a>, the default, unless
@@ -588,7 +661,7 @@ choices do; none by default. A choice other than <a class="xref" href="Egap.Docu
 
   <h3 id="Egap_Documents_Pdf_PdfExportOptions_Save" data-uid="Egap.Documents.Pdf.PdfExportOptions.Save">
   Save
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfExportOptions.cs/#L94"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfExportOptions.cs/#L140"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>How the PDF is saved by <a class="xref" href="Egap.Documents.Pdf.PdfExport.html#Egap_Documents_Pdf_PdfExport_SaveAsPdf_Egap_Documents_Document_System_String_Egap_Documents_Pdf_PdfExportOptions_">SaveAsPdf(Document, string, PdfExportOptions?)</a>.</p>
@@ -616,11 +689,52 @@ choices do; none by default. A choice other than <a class="xref" href="Egap.Docu
 
 
 
+  <a id="Egap_Documents_Pdf_PdfExportOptions_Stamps_" data-uid="Egap.Documents.Pdf.PdfExportOptions.Stamps*"></a>
+
+  <h3 id="Egap_Documents_Pdf_PdfExportOptions_Stamps" data-uid="Egap.Documents.Pdf.PdfExportOptions.Stamps">
+  Stamps
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfExportOptions.cs/#L137"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Stamps drawn on the new PDF after its pages (see <a class="xref" href="Egap.Pdf.PdfStamp.html">PdfStamp</a>): a watermark, page numbers, a Bates number,
+an image or another page, marked as page furniture, so tagged PDFs and PDF/UA stay valid. None by default.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public IReadOnlyList&lt;PdfStamp&gt;? Stamps { get; init; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="Egap.Pdf.PdfStamp.html">PdfStamp</a>&gt;</dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+  <h4 class="section" id="Egap_Documents_Pdf_PdfExportOptions_Stamps_remarks">Remarks</h4>
+  <div class="markdown level1 remarks"><p>Templates such as <code>{page}</code> and <code>{total-pages}</code> count the PDF's own pages, after <a class="xref" href="Egap.Documents.Pdf.PdfExportOptions.html#Egap_Documents_Pdf_PdfExportOptions_Pages">Pages</a> and
+<a class="xref" href="Egap.Documents.Pdf.PdfExportOptions.html#Egap_Documents_Pdf_PdfExportOptions_BlankPages">BlankPages</a>. Where the file must embed its fonts (PDF/A, PDF/UA), a text stamp without a
+<a class="xref" href="Egap.Pdf.PdfStamp.html#Egap_Pdf_PdfStamp_Font">Font</a> takes the document's default font. PDF/A-1 has no transparency: a stamp with an
+<a class="xref" href="Egap.Pdf.PdfStamp.html#Egap_Pdf_PdfStamp_Opacity">Opacity</a> below 1 is drawn opaque, its colour blended toward white by the opacity, and a
+<a class="xref" href="Egap.Documents.Layout.LayoutWarning.html">LayoutWarning</a> of kind <a class="xref" href="Egap.Documents.Layout.LayoutWarningKind.html#Egap_Documents_Layout_LayoutWarningKind_StampDrawnOpaque">StampDrawnOpaque</a> goes to the
+<a class="xref" href="Egap.Documents.Layout.LayoutOptions.html#Egap_Documents_Layout_LayoutOptions_OnWarning">OnWarning</a> of <a class="xref" href="Egap.Documents.Pdf.PdfExportOptions.html#Egap_Documents_Pdf_PdfExportOptions_Layout">Layout</a> (or of the document's default layout options).</p>
+</div>
+
+
+
+
   <a id="Egap_Documents_Pdf_PdfExportOptions_Tagged_" data-uid="Egap.Documents.Pdf.PdfExportOptions.Tagged*"></a>
 
   <h3 id="Egap_Documents_Pdf_PdfExportOptions_Tagged" data-uid="Egap.Documents.Pdf.PdfExportOptions.Tagged">
   Tagged
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfExportOptions.cs/#L48"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfExportOptions.cs/#L61"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Whether the PDF is tagged: a structure tree from the model (headings, paragraphs, lists, tables, figures with their
@@ -654,7 +768,7 @@ alternative text, notes, links), with headers, footers and borders as artifacts.
 
   <h3 id="Egap_Documents_Pdf_PdfExportOptions_UniversalAccessibility" data-uid="Egap.Documents.Pdf.PdfExportOptions.UniversalAccessibility">
   UniversalAccessibility
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfExportOptions.cs/#L71"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfExportOptions.cs/#L84"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Whether the file claims PDF/UA-1 (and is tagged); off by default.</p>
@@ -686,7 +800,7 @@ alternative text, notes, links), with headers, footers and borders as artifacts.
 </article>
 
         <div class="contribution d-print-none">
-          <a href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfExportOptions.cs/#L20" class="edit-link">Edit this page</a>
+          <a href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfExportOptions.cs/#L33" class="edit-link">Edit this page</a>
         </div>
 
 

@@ -133,6 +133,31 @@ the comment's first character to its balloon. Balloons that do not fit on
 their page go to a Comments list at the end of the document, each with its page number. Links and bookmarks follow the
 smaller page; form fields cannot be written with this mode. In tagged output each balloon is a <code>Note</code> beside the
 paragraph its comment is in. Tracked changes are not printed in the margin.</p>
+<h3 id="pages-blank-pages-and-stamps">Pages, blank pages and stamps</h3>
+<p><code>Pages</code> writes only some pages, chosen as <code>PdfPageRange</code> reads them (<code>&quot;1-3,z&quot;</code>, where <code>z</code> is the last page), counted as laid
+out. <code>BlankPages = BlankPageMode.Omit</code> leaves out the blank pages the layout adds so a section starts on an odd or even page,
+as Word does for odd and even page section breaks; a page the document itself leaves empty stays. The pages left keep their
+printed numbers: page fields such as PAGE and NUMPAGES count the laid-out pages, and the PDF gets page labels so a viewer
+shows the same numbers. Links, named destinations and outline entries that lead to a page left out are dropped. Each
+laid-out page tells whether the layout added it with <code>PageLayout.IsInserted</code>.</p>
+<p><code>Stamps</code> draws stamps on the new PDF after its pages, as <code>PdfDocument.Stamp</code> does: a watermark, page numbers, a Bates number,
+an image or another page. They are page furniture, so tagged PDFs and PDF/UA stay valid, and <code>{page}</code> and <code>{total-pages}</code>
+count the PDF's own pages. In PDF/A and PDF/UA a text stamp without a font takes the document's default font, so it is
+embedded. PDF/A-1 has no transparency: a stamp less than fully opaque is drawn opaque, its colour blended toward white by
+its opacity, and the layout warns <code>StampDrawnOpaque</code>.</p>
+<pre><code class="lang-csharp">using Egap.Documents;
+using Egap.Documents.Pdf;
+using Egap.Pdf;
+
+Document book = Document.Load(&quot;book.docx&quot;);
+book.SaveAsPdf(&quot;book-screen.pdf&quot;, new PdfExportOptions
+{
+    Pages = PdfPageRange.Parse(&quot;1-20&quot;),
+    BlankPages = BlankPageMode.Omit,
+    Stamps = [PdfStamp.Watermark(&quot;DRAFT&quot;), PdfStamp.Text(&quot;Sheet {page} of {total-pages}&quot;) with { Anchor = StampAnchor.TopRight }],
+});
+</code></pre>
+<p><code>SheetPdfOptions</code> takes <code>Pages</code> and <code>Stamps</code> the same way for workbooks, counting pages in print order.</p>
 <h3 id="tracked-changes">Tracked changes</h3>
 <p>A document's tracked changes print as if accepted unless <code>RevisionView</code> says otherwise; the layout then warns
 <code>ChangesAccepted</code> once. <code>RevisionView.Markup</code> prints a redline: inserted text underlined and deleted text struck through,
@@ -242,6 +267,38 @@ page stays a picture unless you load with <code>Document.LoadPdfAsync</code> and
 <a href="ocr.html#scans-in-document-conversion">OCR and searchable scans</a>).</p>
 <h2 id="recipes">Recipes</h2>
 <p>Short answers to common tasks in this area. Each one is complete: open, change, save.</p>
+<h3 id="export-some-pages">Export some pages</h3>
+<pre><code class="lang-csharp">using Egap.Documents;
+using Egap.Documents.Pdf;
+using Egap.Pdf;
+
+Document report = Document.Load(&quot;report.docx&quot;);
+report.SaveAsPdf(&quot;summary.pdf&quot;, new PdfExportOptions { Pages = PdfPageRange.Parse(&quot;1-3,z&quot;) });
+</code></pre>
+<p>Pages are counted as laid out, from 1; <code>z</code> is the last page. The PDF's page labels keep the printed numbers, so the last page
+still shows as, say, page 42.</p>
+<h3 id="leave-out-blank-pages">Leave out blank pages</h3>
+<pre><code class="lang-csharp">using Egap.Documents;
+using Egap.Documents.Pdf;
+
+Document book = Document.Load(&quot;book.docx&quot;);
+book.SaveAsPdf(&quot;book-screen.pdf&quot;, new PdfExportOptions { BlankPages = BlankPageMode.Omit });
+</code></pre>
+<p>Only the blank pages the layout adds before a section that starts on an odd or even page go; the others keep their numbers.</p>
+<h3 id="watermark-at-export">Watermark at export</h3>
+<pre><code class="lang-csharp">using Egap.Documents;
+using Egap.Documents.Pdf;
+using Egap.Pdf;
+
+Document contract = Document.Load(&quot;contract.docx&quot;);
+contract.SaveAsPdf(&quot;contract-draft.pdf&quot;, new PdfExportOptions
+{
+    Stamps = [PdfStamp.Watermark(&quot;DRAFT&quot;) with { Color = new Egami.Pixels.Rgba8(200, 0, 0, 255) }],
+    Tagged = true,
+});
+</code></pre>
+<p>The watermark is page furniture, so the tagged PDF stays valid and <code>RemoveStamps</code> takes it off again. In PDF/A-1 it is drawn
+opaque in a lighter colour instead.</p>
 <h3 id="turn-a-word-file-into-an-e-book">Turn a Word file into an e-book</h3>
 <pre><code class="lang-csharp">using Egap.Documents;
 

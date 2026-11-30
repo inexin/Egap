@@ -252,6 +252,77 @@ Class SheetPdfOptions  <a class="header-action link-secondary" title="View sourc
 
 
 
+  <a id="Egap_Spreadsheets_SheetPdfOptions_OnWarning_" data-uid="Egap.Spreadsheets.SheetPdfOptions.OnWarning*"></a>
+
+  <h3 id="Egap_Spreadsheets_SheetPdfOptions_OnWarning" data-uid="Egap.Spreadsheets.SheetPdfOptions.OnWarning">
+  OnWarning
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/SheetPrinting.cs/#L90"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Called for each thing the export writes differently from what was asked, such as a see-through stamp drawn opaque in
+PDF/A-1 (<a class="xref" href="Egap.Documents.ConversionWarningKind.html#Egap_Documents_ConversionWarningKind_StampDrawnOpaque">StampDrawnOpaque</a>); null to hear of none.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public Action&lt;ConversionWarning&gt;? OnWarning { get; init; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.action-1">Action</a>&lt;<a class="xref" href="Egap.Documents.ConversionWarning.html">ConversionWarning</a>&gt;</dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="Egap_Spreadsheets_SheetPdfOptions_Pages_" data-uid="Egap.Spreadsheets.SheetPdfOptions.Pages*"></a>
+
+  <h3 id="Egap_Spreadsheets_SheetPdfOptions_Pages" data-uid="Egap.Spreadsheets.SheetPdfOptions.Pages">
+  Pages
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/SheetPrinting.cs/#L72"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>The pages to write, such as <code>PdfPageRange.Parse(&quot;1-3,z&quot;)</code>; every page when <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> (the default).
+Pages are counted in print order, the chart sheets' pages after the others, and are written in the order chosen, each
+once. When pages are left out, the PDF gets page labels, so a viewer shows each page's place in the whole print.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public PdfPageRange? Pages { get; init; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Pdf.PdfPageRange.html">PdfPageRange</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+  <h4 class="section" id="Egap_Spreadsheets_SheetPdfOptions_Pages_remarks">Remarks</h4>
+  <div class="markdown level1 remarks"><p>The export throws an <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentoutofrangeexception">ArgumentOutOfRangeException</a> when the range names a page the print does not have,
+and an <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a> when it chooses no page.</p>
+</div>
+
+
+
+
   <a id="Egap_Spreadsheets_SheetPdfOptions_Print_" data-uid="Egap.Spreadsheets.SheetPdfOptions.Print*"></a>
 
   <h3 id="Egap_Spreadsheets_SheetPdfOptions_Print" data-uid="Egap.Spreadsheets.SheetPdfOptions.Print">
@@ -288,7 +359,7 @@ Class SheetPdfOptions  <a class="header-action link-secondary" title="View sourc
 
   <h3 id="Egap_Spreadsheets_SheetPdfOptions_Save" data-uid="Egap.Spreadsheets.SheetPdfOptions.Save">
   Save
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/SheetPrinting.cs/#L64"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/SheetPrinting.cs/#L93"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>How the PDF is saved: compression, encryption and the like; null for the defaults.</p>
@@ -312,6 +383,45 @@ Class SheetPdfOptions  <a class="header-action link-secondary" title="View sourc
 
 
 
+
+
+
+
+  <a id="Egap_Spreadsheets_SheetPdfOptions_Stamps_" data-uid="Egap.Spreadsheets.SheetPdfOptions.Stamps*"></a>
+
+  <h3 id="Egap_Spreadsheets_SheetPdfOptions_Stamps" data-uid="Egap.Spreadsheets.SheetPdfOptions.Stamps">
+  Stamps
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/SheetPrinting.cs/#L84"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Stamps drawn on the new PDF after its pages (see <a class="xref" href="Egap.Pdf.PdfStamp.html">PdfStamp</a>): a watermark, page numbers, a Bates number,
+an image or another page, marked as page furniture, so tagged PDFs and PDF/UA stay valid. None by default.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public IReadOnlyList&lt;PdfStamp&gt;? Stamps { get; init; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="Egap.Pdf.PdfStamp.html">PdfStamp</a>&gt;</dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+  <h4 class="section" id="Egap_Spreadsheets_SheetPdfOptions_Stamps_remarks">Remarks</h4>
+  <div class="markdown level1 remarks"><p>Templates such as <code>{page}</code> and <code>{total-pages}</code> count the PDF's own pages, after <a class="xref" href="Egap.Spreadsheets.SheetPdfOptions.html#Egap_Spreadsheets_SheetPdfOptions_Pages">Pages</a>. Where the
+file must embed its fonts (PDF/A, PDF/UA), a text stamp without a <a class="xref" href="Egap.Pdf.PdfStamp.html#Egap_Pdf_PdfStamp_Font">Font</a> takes the workbook's
+normal font. PDF/A-1 has no transparency: a stamp with an <a class="xref" href="Egap.Pdf.PdfStamp.html#Egap_Pdf_PdfStamp_Opacity">Opacity</a> below 1 is drawn opaque, its
+colour blended toward white by the opacity, and <a class="xref" href="Egap.Spreadsheets.SheetPdfOptions.html#Egap_Spreadsheets_SheetPdfOptions_OnWarning">OnWarning</a> hears of it.</p>
+</div>
 
 
 
