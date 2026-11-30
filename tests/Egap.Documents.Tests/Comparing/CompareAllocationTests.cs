@@ -5,8 +5,9 @@ namespace Egap.Documents.Tests.Comparing;
 
 /// <summary>
 /// The compare's allocation budgets, on the compare benchmarks' documents: a comparison allocates at most three times what
-/// copying its two inputs does.
+/// copying its two inputs does. They run alone, as the size of a result is read from the whole process's heap.
 /// </summary>
+[Collection(nameof(CompareAllocationTests))]
 public sealed class CompareAllocationTests
 {
     [Theory]
@@ -68,3 +69,7 @@ public sealed class CompareAllocationTests
         return (compare, inputs, kept);
     }
 }
+
+/// <summary>Runs <see cref="CompareAllocationTests"/> after the other tests, with none beside them.</summary>
+[CollectionDefinition(nameof(CompareAllocationTests), DisableParallelization = true)]
+public sealed class CompareAllocationRunsAlone;
