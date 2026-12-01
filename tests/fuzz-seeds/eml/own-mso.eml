@@ -1,0 +1,29 @@
+From: Alice Example <alice@example.com>
+To: Bob Builder <bob@example.org>
+Subject: Conditional comments
+Date: Thu, 19 Nov 2026 15:30:00 +0100
+Message-ID: <52513503@gate.egap.test>
+MIME-Version: 1.0
+Content-Type: multipart/alternative;
+ boundary="===============7860126519458088273=="
+
+--===============7860126519458088273==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+Shown everywhere.
+
+--===============7860126519458088273==
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+MIME-Version: 1.0
+
+<html><head><!--[if gte mso 9]><xml><o:OfficeDocumentSettings><o:PixelsPerInc=
+h>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml><![endif]--></head>
+<body><!--[if mso]><table><tr><td width=3D"600"><![endif]--><div style=3D"max=
+-width:600px">
+<p>Shown everywhere.</p><!--[if !mso]><!--><p>Shown outside Outlook.</p><!--<=
+![endif]--><!--[if mso]><p>Shown in Outlook only.</p><![endif]-->
+</div><!--[if mso]></td></tr></table><![endif]--></body></html>
+
+--===============7860126519458088273==--

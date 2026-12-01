@@ -1,8 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    Published with Native AOT to check Egap.Documents.Html's trim and AOT claim. Rooting the add-on makes the trim and AOT
-    analyzers check every code path in it and in AngleSharp; warnings are errors, so any warning fails the publish.
+    Published with Native AOT to check the trim and AOT claims of Egap.Documents.Html and Egap.Documents.Email. Rooting the
+    add-ons makes the trim and AOT analyzers check every code path in them, in AngleSharp and in MimeKitLite; warnings are
+    errors, so any warning fails the publish.
   -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -14,6 +15,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Egap.Documents.Html\Egap.Documents.Html.csproj" />
     <TrimmerRootAssembly Include="Egap.Documents.Html" />
+    <ProjectReference Include="..\..\src\Egap.Documents.Email\Egap.Documents.Email.csproj" />
+    <TrimmerRootAssembly Include="Egap.Documents.Email" />
   </ItemGroup>
 
 </Project>

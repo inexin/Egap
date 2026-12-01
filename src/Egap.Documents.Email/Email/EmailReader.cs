@@ -139,74 +139,74 @@ internal sealed partial class EmailReader
                 return default;
 
             case MultipartAlternative alternative:
-            {
-                // The last alternative of the richest kind (RFC 2046 5.1.4: the parts go from plainest to richest).
-                Body best = default;
-                MimePart? plain = null;
-                List<MimePart> bestRelated = [];
-                HashSet<MimeEntity> passed = [];
-                foreach (MimeEntity part in alternative)
                 {
-                    HashSet<MimeEntity> partShown = [];
-                    List<MimePart> partRelated = [];
-                    Body body = Choose(part, partShown, partRelated);
-                    if (body.Kind == BodyKind.None)
+                    // The last alternative of the richest kind (RFC 2046 5.1.4: the parts go from plainest to richest).
+                    Body best = default;
+                    MimePart? plain = null;
+                    List<MimePart> bestRelated = [];
+                    HashSet<MimeEntity> passed = [];
+                    foreach (MimeEntity part in alternative)
                     {
-                        // A calendar or other alternative no reader here shows: neither the body nor an attachment.
-                        AddTree(part, passed);
-                        continue;
-                    }
-
-                    AddTree(part, passed);
-                    if (body.Kind == BodyKind.Text)
-                    {
-                        plain = body.Part;
-                    }
-
-                    if (body.Kind >= best.Kind)
-                    {
-                        best = body;
-                        bestRelated = partRelated;
-                    }
-                }
-
-                shown.UnionWith(passed);
-                related.AddRange(bestRelated);
-                return best with { Plain = best.Kind == BodyKind.Text ? null : plain ?? best.Plain };
-            }
-
-            case MultipartRelated multipartRelated:
-            {
-                MimeEntity? root = multipartRelated.Root ?? (multipartRelated.Count > 0 ? multipartRelated[0] : null);
-                Body body = Choose(root, shown, related);
-                foreach (MimeEntity part in MimeInput.Leaves(multipartRelated))
-                {
-                    if (part is MimePart leaf && !shown.Contains(leaf))
-                    {
-                        related.Add(leaf);
-                    }
-                }
-
-                return body;
-            }
-
-            case Multipart multipart:
-            {
-                // multipart/mixed and the rest: the first part that is a body is the body; the others are attachments.
-                foreach (MimeEntity part in multipart)
-                {
-                    if (part is Multipart || IsBodyText(part))
-                    {
-                        Body body = Choose(part, shown, related);
-                        if (body.Kind != BodyKind.None)
+                        HashSet<MimeEntity> partShown = [];
+                        List<MimePart> partRelated = [];
+                        Body body = Choose(part, partShown, partRelated);
+                        if (body.Kind == BodyKind.None)
                         {
-                            return body;
+                            // A calendar or other alternative no reader here shows: neither the body nor an attachment.
+                            AddTree(part, passed);
+                            continue;
+                        }
+
+                        AddTree(part, passed);
+                        if (body.Kind == BodyKind.Text)
+                        {
+                            plain = body.Part;
+                        }
+
+                        if (body.Kind >= best.Kind)
+                        {
+                            best = body;
+                            bestRelated = partRelated;
                         }
                     }
+
+                    shown.UnionWith(passed);
+                    related.AddRange(bestRelated);
+                    return best with { Plain = best.Kind == BodyKind.Text ? null : plain ?? best.Plain };
                 }
 
-                return default;
-            }
+            case MultipartRelated multipartRelated:
+                {
+                    MimeEntity? root = multipartRelated.Root ?? (multipartRelated.Count > 0 ? multipartRelated[0] : null);
+                    Body body = Choose(root, shown, related);
+                    foreach (MimeEntity part in MimeInput.Leaves(multipartRelated))
+                    {
+                        if (part is MimePart leaf && !shown.Contains(leaf))
+                        {
+                            related.Add(leaf);
+                        }
+                    }
+
+                    return body;
+                }
+
+            case Multipart multipart:
+                {
+                    // multipart/mixed and the rest: the first part that is a body is the body; the others are attachments.
+                    foreach (MimeEntity part in multipart)
+                    {
+                        if (part is Multipart || IsBodyText(part))
+                        {
+                            Body body = Choose(part, shown, related);
+                            if (body.Kind != BodyKind.None)
+                            {
+                                return body;
+                            }
+                        }
+                    }
+
+                    return default;
+                }
 
             case MimePart part when IsBodyText(part):
                 shown.Add(part);

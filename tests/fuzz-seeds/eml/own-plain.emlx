@@ -1,0 +1,21 @@
+395
+From: Alice Example <alice@example.com>
+To: Bob Builder <bob@example.org>
+Subject: Our list
+Date: Wed, 11 Nov 2026 14:01:00 +0000
+Message-ID: <3379057774@gate.egap.test>
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+MIME-Version: 1.0
+
+Hello,
+
+Here are the three things we agreed on:
+
+1. Paint the fence.
+2. Fix the gate.
+3. Order more wood.
+
+Cheers
+<?xml version="1.0"?>
+<plist version="1.0"><dict/></plist>

@@ -24,6 +24,7 @@ internal static class Targets
         ["csslayout"] = CssLayout,
         ["mime"] = Mime,
         ["mhtml"] = Mhtml,
+        ["eml"] = Eml,
         ["opf"] = Opf,
         ["nav"] = Nav,
         ["epub"] = Epub,
@@ -714,6 +715,40 @@ internal static class Targets
         _ = document.GetText();
         string written = document.ToMhtml();
         _ = HtmlFormat.LoadMhtml(System.Text.Encoding.ASCII.GetBytes(written), out _).GetText();
+    }
+
+    /// <summary>
+    /// Any bytes read as an e-mail message (EML or EMLX): every field, attachment and attached message read, and the message laid
+    /// out as a document with its header block; may throw only <see cref="DocumentException"/>.
+    /// </summary>
+    private static void Eml(Stream input)
+    {
+        EmailMessage message;
+        try
+        {
+            message = EmailFormat.ReadMessage(ReadAll(input));
+        }
+        catch (DocumentException)
+        {
+            return;
+        }
+
+        Walk(message);
+        _ = EmailFormat.ToDocument(message, new EmailLoadOptions { AttachmentSizes = true }).GetText();
+
+        static void Walk(EmailMessage message)
+        {
+            _ = message.Headers.Count + message.From.Count + message.To.Count + message.Cc.Count + message.Bcc.Count;
+            _ = (message.Subject, message.Date, message.Importance, message.HtmlBody?.Length, message.TextBody?.Length);
+            foreach (EmailAttachment attachment in message.Attachments)
+            {
+                _ = (attachment.FileName, attachment.ContentType, attachment.Size, attachment.Data.Length);
+                if (attachment.Message is { } inner)
+                {
+                    Walk(inner);
+                }
+            }
+        }
     }
 
     /// <summary>Any bytes read as a book's package document, in a container that holds nothing else; may throw only <see cref="DocumentException"/>.</summary>

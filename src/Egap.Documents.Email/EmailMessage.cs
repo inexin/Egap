@@ -131,7 +131,9 @@ public sealed class EmailAttachment
 
     /// <summary>
     /// The file name the message gives (Content-Disposition's filename, else Content-Type's name), decoded; for an attached
-    /// message without one, its subject. Never null; "attachment" when the message names nothing.
+    /// message without one, its subject. Never null; "attachment" when the message names nothing. It is the sender's text: it may
+    /// hold folder names or characters a file system refuses, so take <see cref="Path.GetFileName(string)"/> of it, at least,
+    /// before saving under it.
     /// </summary>
     public string FileName { get; }
 

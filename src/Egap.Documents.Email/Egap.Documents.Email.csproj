@@ -6,6 +6,7 @@
     <VersionPrefix>$(EgapVersion)</VersionPrefix>
     <Description>E-mail for Egap.Documents: EML and Apple Mail EMLX messages read into a message model and into the document model, with a printed header block like Outlook's memo style, HTML, plain and format=flowed bodies, cid: pictures and an attachment list, and e-mail to PDF.</Description>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- Claimed because tests/Egap.Documents.Html.AotSmoke reads a message too and publishes with Native AOT without a warning. -->
     <IsTrimmable>true</IsTrimmable>
     <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>

@@ -1,0 +1,18 @@
+MIME-Version: 1.0
+Content-Transfer-Encoding: base64
+Content-Type: text/plain; charset="utf-8"; format="flowed"; delsp="yes"
+From: Alice Example <alice@example.com>
+To: Bob Builder <bob@example.org>
+Subject: Flowed text with DelSp
+Date: Wed, 11 Nov 2026 09:15:00 -0500
+Message-ID: <2787828896@gate.egap.test>
+
+VGhpcyBwYXJhZ3JhcGggaXMgbG9uZyBlbm91Z2ggdGhhdCB0aGUgc2VuZGVyJ3MgbWFpbCBwcm9n
+cmFtICANCndyYXBwZWQgaXQgaW50byBzZXZlcmFsIGxpbmVzLCBlYWNoIGVuZGluZyB3aXRoIGEg
+c3BhY2UsIHNvIGEgIA0KcmVhZGVyIHRoYXQga25vd3MgZm9ybWF0PWZsb3dlZCBqb2lucyB0aGVt
+IGJhY2sgaW50byBvbmUgcGFyYWdyYXBoICANCmFnYWluLiBUaGlzIHBhcmFncmFwaCBpcyBsb25n
+IGVub3VnaCB0aGF0IHRoZSBzZW5kZXIncyBtYWlsICANCnByb2dyYW0gd3JhcHBlZCBpdCBpbnRv
+IHNldmVyYWwgbGluZXMsIGVhY2ggZW5kaW5nIHdpdGggYSBzcGFjZSwgIA0Kc28gYSByZWFkZXIg
+dGhhdCBrbm93cyBmb3JtYXQ9Zmxvd2VkIGpvaW5zIHRoZW0gYmFjayBpbnRvIG9uZSAgDQpwYXJh
+Z3JhcGggYWdhaW4uDQoNCj4gQSBxdW90ZWQgbGluZSB0aGF0IHdhcyBhbHNvICANCj4gd3JhcHBl
+ZCBieSB0aGUgc2VuZGVyLg0KDQpTaG9ydCBsYXN0IGxpbmUuDQo=

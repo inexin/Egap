@@ -66,6 +66,8 @@
       href: formats/doc.md
     - name: DOCX
       href: formats/docx.md
+    - name: E-mail (EML)
+      href: formats/email.md
     - name: EPUB
       href: formats/epub.md
     - name: HTML

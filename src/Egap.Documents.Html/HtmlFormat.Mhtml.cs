@@ -40,9 +40,18 @@ public static partial class HtmlFormat
     /// <exception cref="DocumentException">The bytes are not a web archive, or hold no HTML page.</exception>
     public static Document LoadMhtml(ReadOnlySpan<byte> mhtml, out IReadOnlyList<ConversionWarning> warnings, HtmlLoadOptions? options = null)
     {
-        // The parsed message reads its parts from the bytes, which a span cannot hand it.
-        byte[] bytes = mhtml.ToArray();
-        return MhtmlReader.Read(bytes, 0, bytes.Length, options ?? new HtmlLoadOptions(), out warnings);
+        // The parsed message reads its parts from an array, which a span cannot hand it; the document keeps copies of what it
+        // decodes, so a pooled array serves for the length of the call.
+        byte[] bytes = System.Buffers.ArrayPool<byte>.Shared.Rent(mhtml.Length);
+        try
+        {
+            mhtml.CopyTo(bytes);
+            return MhtmlReader.Read(bytes, 0, mhtml.Length, options ?? new HtmlLoadOptions(), out warnings);
+        }
+        finally
+        {
+            System.Buffers.ArrayPool<byte>.Shared.Return(bytes);
+        }
     }
 
     /// <summary>
