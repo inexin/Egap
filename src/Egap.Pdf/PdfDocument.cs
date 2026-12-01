@@ -656,6 +656,9 @@ public sealed partial class PdfDocument : IDisposable
     /// <summary>The embedded files of the catalog's /Names /EmbeddedFiles tree, kept in step with /AF.</summary>
     public PdfAttachmentCollection Attachments => new(this);
 
+    /// <summary>The portfolio view of the attachments, the catalog's /Collection: whether and how viewers show them as the document.</summary>
+    public PdfPortfolio Portfolio => new(this);
+
     /// <summary>The document outline (bookmarks); created in the catalog by the first item added.</summary>
     public PdfOutline Outline => new(this);
 
