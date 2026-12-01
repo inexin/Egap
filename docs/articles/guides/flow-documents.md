@@ -494,6 +494,13 @@ lays it out; a gap narrower than a quarter of an inch (18 points) stays empty, a
 fit in. `Largest`, `Left` and `Right` keep the text on one side. Top and bottom moves the text below it, and behind and in
 front leave the text alone.
 
+A float anchored in a table cell is placed against the cell, as Word lays it out: column and margin anchors are the
+cell's text area, page anchors its outer edges, a paragraph anchor the paragraph in the cell, and an offset that would
+take it past the cell's right edge brings it back to end there. The cell's lines wrap around it as they do in the body,
+and the row grows to hold its bottom (not for one behind or in front of the text).
+With `FloatingPlacement.LayoutInCell` off, Word 2010 and earlier (`CompatibilityMode` below 15) place the float on the
+page as in the body; later versions ignore it.
+
 A table with a `TableFormat.Position` floats: it sits where its anchors and alignment or offsets put it (the text, the
 margins or the page), text after it wraps on both sides of it as Word wraps it (on the side with more room for a table
 read from HTML or made by a report), and when it does not fit it goes on at the top of
@@ -501,8 +508,10 @@ the next page's body with its header rows repeated. The text after a table that 
 ends, unless `WordCompatibility.AllowTextAfterFloatingTableBreak` is on; `DoNotBreakWrappedTables` keeps it on one page,
 and `AllowOverlap = false` moves it down until it clears the floating tables before it. A paragraph with a
 `ParagraphFormat.Frame` is an old-style Word frame: it and the paragraphs after it with the same frame are placed the same
-way and never split, and a frame with a `DropCap` is a large first letter that the next paragraph wraps beside. Floating
-tables and frames in table cells, headers, footers, notes and text boxes are laid out in the text. DOCX reads and writes
+way and never split, and a frame with a `DropCap` is a large first letter that the next paragraph wraps beside. A
+floating table in a table cell floats in the cell, placed against it as a floating picture there is and kept whole; one
+inside another floating table, and floating tables and frames in headers, footers, notes and text boxes (and frames in
+cells), are laid out in the text. DOCX reads and writes
 both (`w:tblpPr`, `w:tblOverlap`, `w:framePr`), HTML reads `float: left` and `float: right` on a table as a floating
 table and writes it back, and a report table floats with `Floating`.
 
@@ -561,8 +570,9 @@ catch (LayoutException e)
 ```
 
 A layout's `Warnings` list what it laid out differently from what the document asks for, each with the node and its
-page. A floating table or a framed paragraph floats only in a section's body; one in a table cell, header, footer, note
-or text box is laid out in the text there, with a `FloatLaidOutInline` warning. A SmartArt diagram draws from the drawing
+page. A floating table floats in a section's body and its table cells, a framed paragraph only in the body; one inside
+another floating table, or in a header, footer, note or text box (a frame in a cell too), is laid out in the text there,
+with a `FloatLaidOutInline` warning. A SmartArt diagram draws from the drawing
 Word stores beside it, shapes, text and all; a file that stores none (Word 2007 wrote none) draws the diagram's text as a
 stack of blocks in the theme's accent colours, with a `SmartArtDrawnAsList` warning. Saving as PDF keeps no layout, so give
 `LayoutOptions.OnWarning` to hear of them; `egap convert` prints them as warnings.

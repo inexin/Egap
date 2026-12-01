@@ -4,15 +4,16 @@ namespace Egap.Documents.Layout;
 /// Floating tables (Word's <c>w:tblpPr</c>): placed by their anchors like floating pictures, kept clear of text by square
 /// wrap on both sides as Word wraps them (on the side with more room for HTML and report tables), and, when they do not fit, split between rows with the rest continuing as a float at the
 /// top of the next page's body, header rows repeated, as Word lays them out in every compatibility mode. Word's
-/// <c>doNotBreakWrappedTables</c> keeps a floating table whole. Floating tables in cells, headers, footers, notes and text
-/// boxes are laid out in the text.
+/// <c>doNotBreakWrappedTables</c> keeps a floating table whole. A floating table in a cell floats in the cell, whole (see
+/// <see cref="PlaceCellTable"/>); those in headers, footers, notes and text boxes, and one inside a floating table, are
+/// laid out in the text.
 /// </summary>
 internal sealed partial class Paginator
 {
     /// <summary>The floating tables that go on at the top of the next page: the row (and where in it) to go on from and the x they were planned at.</summary>
     private readonly List<(Table Table, TablePosition Position, int Row, (int Block, int Line)[]? Resume, double PlanX)> carriedTables = [];
 
-    /// <summary>Whether <paramref name="table"/> floats: it has a position and sits in a section's body, outside every cell.</summary>
+    /// <summary>Whether <paramref name="table"/>, a block of the body, floats: it has a position.</summary>
     private bool Floats(Table table, out TablePosition position)
     {
         position = null!;
@@ -25,12 +26,15 @@ internal sealed partial class Paginator
         return true;
     }
 
-    /// <summary>Whether a table with a position may float where it sits: in a section's body, outside every cell.</summary>
+    /// <summary>
+    /// Whether a table with a position may float where it sits: in a section's body, or in a cell there that is not inside
+    /// a floating table.
+    /// </summary>
     private static bool MayFloat(Table table)
     {
         for (Node? node = table.Parent; node is not null; node = node.Parent)
         {
-            if (node is Cell)
+            if (node is Table { } outer && outer.GetEffectiveFormat().Position is not null)
             {
                 return false;
             }
@@ -65,8 +69,10 @@ internal sealed partial class Paginator
             // Only what the pages show: a header measured for a page it is not on is not laid out.
             if (layout.PageOf(block) is { } shown)
             {
-                string what = block is Table ? "A floating table" : "A framed paragraph";
-                warnings.Add(new LayoutWarning(LayoutWarningKind.FloatLaidOutInline, $"{what} in {PlaceOf(block)} is laid out in the text, not floating: only those in a section's body float.", block, shown.Index));
+                string message = block is Table table
+                    ? $"A floating table in {(InFloatingTable(table) ? "a floating table" : PlaceOf(block))} is laid out in the text, not floating: only those in a section's body and its table cells float."
+                    : $"A framed paragraph in {PlaceOf(block)} is laid out in the text, not floating: only those in a section's body float.";
+                warnings.Add(new LayoutWarning(LayoutWarningKind.FloatLaidOutInline, message, block, shown.Index));
             }
         }
 
@@ -104,6 +110,20 @@ internal sealed partial class Paginator
         }
 
         return [.. warnings.OrderBy(w => w.PageIndex)];
+    }
+
+    /// <summary>Whether a table sits inside a floating table.</summary>
+    private static bool InFloatingTable(Table table)
+    {
+        for (Node? node = table.Parent; node is not null; node = node.Parent)
+        {
+            if (node is Table { } outer && outer.GetEffectiveFormat().Position is not null)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Where a block that cannot float sits, in words: the nearest cell or story around it.</summary>

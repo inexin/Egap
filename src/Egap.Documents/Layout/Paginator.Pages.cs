@@ -465,8 +465,11 @@ internal sealed partial class Paginator
         }
     }
 
-    /// <summary>Lays blocks out in one column without page breaks, content controls' blocks in their place.</summary>
-    private (List<LayoutBox> Blocks, double Height) LayBlocks(IEnumerable<Block> story, double x, double top, double width)
+    /// <summary>
+    /// Lays blocks out in one column without page breaks, content controls' blocks in their place. In a cell
+    /// (<paramref name="cell"/>), floats are placed in the cell and the lines wrap around them.
+    /// </summary>
+    private (List<LayoutBox> Blocks, double Height) LayBlocks(IEnumerable<Block> story, double x, double top, double width, in CellScope cell = default)
     {
         List<LayoutBox> boxes = [];
         double at = top;
@@ -487,19 +490,29 @@ internal sealed partial class Paginator
                         double after = AutoSpaceAfter(paragraph, format) ?? format.SpaceAfter;
                         at += before - Math.Min(before, shared);
                         shared = larger ? after : 0;
-                        if (content.Floats.Count > 0 && page is not null)
+                        if (content.Floats.Count > 0 && (page is not null || cell.InCell))
                         {
-                            // A header's logo or a cell's floating picture is placed on the page like the body's.
-                            PlaceFloats(content, at);
+                            // A header's logo is placed on the page like the body's; a cell's float in the cell.
+                            PlaceFloats(content, at, cell);
                         }
 
-                        List<PlacedLine> lines = Lines(content, width);
+                        // Around a cell's floats each line has its own top, from the paragraph's.
+                        WrappedLines? wrapped = AreaOf(cell) is { Wrapping.Count: > 0 } area ? WrapInCell(content, x, at, width, area) : null;
+                        List<PlacedLine> lines = wrapped?.Lines ?? Lines(content, width);
+                        double[]? tops = wrapped?.Tops;
                         if (measuring > 0)
                         {
                             // Measuring needs only the height: the lines' heights, without boxes for them.
-                            foreach (PlacedLine line in lines)
+                            if (wrapped is not null)
                             {
-                                at += line.Height;
+                                at += wrapped.Bottom;
+                            }
+                            else
+                            {
+                                foreach (PlacedLine line in lines)
+                                {
+                                    at += line.Height;
+                                }
                             }
 
                             at += after;
@@ -508,14 +521,22 @@ internal sealed partial class Paginator
 
                         List<LineBox> lineBoxes = [];
                         double lineTop = at;
-                        foreach (PlacedLine line in lines)
+                        for (int l = 0; l < lines.Count; l++)
                         {
-                            lineBoxes.Add(new LineBox(paragraph, new LayoutRect(x + line.Indent, lineTop, line.Available, line.Height), lineTop + line.Ascent, line.Line, content));
-                            lineTop += line.Height;
+                            PlacedLine line = lines[l];
+                            double from = tops is null ? lineTop : at + tops[l];
+                            lineBoxes.Add(new LineBox(paragraph, new LayoutRect(x + line.Indent, from, line.Available, line.Height), from + line.Ascent, line.Line, content));
+                            lineTop = tops is null ? lineTop + line.Height : Math.Max(lineTop, from + line.Height);
                         }
 
                         boxes.Add(new ParagraphBox(paragraph, new LayoutRect(x, at, width, lineTop - at), lineBoxes, false, false, InlineObjectBoxes(content, lineBoxes)));
                         at = lineTop + after;
+                        break;
+                    }
+
+                case Table floating when cell.InCell && FloatsInCell(floating, out TablePosition position):
+                    {
+                        PlaceCellTable(floating, position, at, cell);
                         break;
                     }
 
