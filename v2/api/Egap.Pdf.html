@@ -799,6 +799,26 @@ footers on export): <code>{page}</code>, <code>{total-pages}</code> (also <code>
 </dd>
     </dl>
     <dl class="jumplist">
+      <dt><a class="xref" href="Egap.Pdf.PdfPortfolio.html">PdfPortfolio</a></dt>
+      <dd><p>A PDF portfolio (12.3.5): the catalog's <code>/Collection</code>, which asks viewers to show the embedded files as the document,
+with a schema of columns, a sort order, the file opened first and, in PDF 2.0, folders. The document's own pages are the
+cover that viewers without portfolio support show. The files themselves are <a class="xref" href="Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_Attachments">Attachments</a>; a
+file in a folder is stored under a name that starts with the folder's id in angle brackets, such as <code>&lt;3&gt;report.pdf</code>.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="Egap.Pdf.PdfPortfolioField.html">PdfPortfolioField</a></dt>
+      <dd><p>A column of a portfolio's schema (12.3.5, collection field dictionary): a thin view over its dictionary.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="Egap.Pdf.PdfPortfolioFolder.html">PdfPortfolioFolder</a></dt>
+      <dd><p>A folder of a portfolio (12.3.5.2, PDF 2.0 folder dictionary): a thin view over its dictionary. Folders form a tree
+through <code>/Child</code> (the first child) and <code>/Next</code> (the next sibling). Two views are equal when they wrap the
+same dictionary.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
       <dt><a class="xref" href="Egap.Pdf.PdfPreflight.html">PdfPreflight</a></dt>
       <dd><p>Preflight for print: lists what a document uses and checks it against a <a class="xref" href="Egap.Pdf.PdfPrintProfile.html">PdfPrintProfile</a>. The report shows
 every output intent, colour space (with its ICC profile and spot names), image resolution, font, transparency, overprint
@@ -1239,6 +1259,11 @@ rendering matrix (9.4.4) that maps the glyph from text space, scaled by the font
 </dd>
     </dl>
     <dl class="jumplist">
+      <dt><a class="xref" href="Egap.Pdf.PdfPortfolioSortKey.html">PdfPortfolioSortKey</a></dt>
+      <dd><p>A sort key of a portfolio: the field key sorted by, and the direction.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
       <dt><a class="xref" href="Egap.Pdf.PdfQuad.html">PdfQuad</a></dt>
       <dd><p>A quadrilateral on the page, such as the area of a matched run of text on one line, in default user space.</p>
 </dd>
@@ -1448,6 +1473,16 @@ numbers in the file.</p>
       <dt><a class="xref" href="Egap.Pdf.PdfPermissions.html">PdfPermissions</a></dt>
       <dd><p>What the owner of an encrypted file allows (ISO 32000-2, Table 22). The flags are advisory: anyone who can open the file
 can read everything in it, so honouring them is the caller's job (design Q5). The values are the bits of <code>/P</code>.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="Egap.Pdf.PdfPortfolioFieldType.html">PdfPortfolioFieldType</a></dt>
+      <dd><p>What a portfolio column holds (12.3.5, a collection field's <code>/Subtype</code>).</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="Egap.Pdf.PdfPortfolioView.html">PdfPortfolioView</a></dt>
+      <dd><p>How a viewer lays out a portfolio's files (12.3.5, <code>/View</code>).</p>
 </dd>
     </dl>
     <dl class="jumplist">

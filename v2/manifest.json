@@ -7667,6 +7667,90 @@
     },
     {
       "type": "ManagedReference",
+      "source_relative_path": "api/Egap.Pdf.PdfPortfolio.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Egap.Pdf.PdfPortfolio.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "Egap.Pdf.PdfPortfolio",
+      "Summary": "<p sourcefile=\"api/Egap.Pdf.PdfPortfolio.yml\" sourcestartlinenumber=\"1\">A PDF portfolio (12.3.5): the catalog's <code>/Collection</code>, which asks viewers to show the embedded files as the document,\nwith a schema of columns, a sort order, the file opened first and, in PDF 2.0, folders. The document's own pages are the\ncover that viewers without portfolio support show. The files themselves are <xref href=\"Egap.Pdf.PdfDocument.Attachments\" data-throw-if-not-resolved=\"false\"></xref>; a\nfile in a folder is stored under a name that starts with the folder's id in angle brackets, such as <code>&lt;3&gt;report.pdf</code>.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/Egap.Pdf.PdfPortfolioField.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Egap.Pdf.PdfPortfolioField.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "Egap.Pdf.PdfPortfolioField",
+      "Summary": "<p sourcefile=\"api/Egap.Pdf.PdfPortfolioField.yml\" sourcestartlinenumber=\"1\">A column of a portfolio's schema (12.3.5, collection field dictionary): a thin view over its dictionary.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/Egap.Pdf.PdfPortfolioFieldType.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Egap.Pdf.PdfPortfolioFieldType.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "Egap.Pdf.PdfPortfolioFieldType",
+      "Summary": "<p sourcefile=\"api/Egap.Pdf.PdfPortfolioFieldType.yml\" sourcestartlinenumber=\"1\">What a portfolio column holds (12.3.5, a collection field's <code>/Subtype</code>).</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/Egap.Pdf.PdfPortfolioFolder.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Egap.Pdf.PdfPortfolioFolder.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "Egap.Pdf.PdfPortfolioFolder",
+      "Summary": "<p sourcefile=\"api/Egap.Pdf.PdfPortfolioFolder.yml\" sourcestartlinenumber=\"1\">A folder of a portfolio (12.3.5.2, PDF 2.0 folder dictionary): a thin view over its dictionary. Folders form a tree\nthrough <code>/Child</code> (the first child) and <code>/Next</code> (the next sibling). Two views are equal when they wrap the\nsame dictionary.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/Egap.Pdf.PdfPortfolioSortKey.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Egap.Pdf.PdfPortfolioSortKey.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "Egap.Pdf.PdfPortfolioSortKey",
+      "Summary": "<p sourcefile=\"api/Egap.Pdf.PdfPortfolioSortKey.yml\" sourcestartlinenumber=\"1\">A sort key of a portfolio: the field key sorted by, and the direction.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/Egap.Pdf.PdfPortfolioView.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Egap.Pdf.PdfPortfolioView.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "Egap.Pdf.PdfPortfolioView",
+      "Summary": "<p sourcefile=\"api/Egap.Pdf.PdfPortfolioView.yml\" sourcestartlinenumber=\"1\">How a viewer lays out a portfolio's files (12.3.5, <code>/View</code>).</p>\n"
+    },
+    {
+      "type": "ManagedReference",
       "source_relative_path": "api/Egap.Pdf.PdfPreflight.yml",
       "output": {
         ".html": {

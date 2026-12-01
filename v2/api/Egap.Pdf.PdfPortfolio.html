@@ -1,0 +1,969 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8">
+      <title>Class PdfPortfolio | Egap </title>
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      <meta name="title" content="Class PdfPortfolio | Egap ">
+      
+      <meta name="description" content="A PDF portfolio (12.3.5): the catalog&#39;s /Collection, which asks viewers to show the embedded files as the document, with a schema of columns, a sort order, the file opened first and, in PDF 2.0, folders. The document&#39;s own pages are the cover that viewers without portfolio support show. The files themselves are ; a file in a folder is stored under a name that starts with the folder&#39;s id in angle brackets, such as &amp;lt;3&amp;gt;report.pdf.">
+      <link rel="icon" href="../images/favicon.ico">
+      <link rel="stylesheet" href="../public/docfx.min.css">
+      <link rel="stylesheet" href="../public/main.css">
+      <meta name="docfx:navrel" content="../toc.html">
+      <meta name="docfx:tocrel" content="toc.html">
+      
+      <meta name="docfx:rel" content="../">
+      
+      
+      <meta name="docfx:docurl" content="https://github.com/inexin/Egap/new/main/apiSpec/new?filename=Egap_Pdf_PdfPortfolio.md&amp;value=---%0Auid%3A%20Egap.Pdf.PdfPortfolio%0Asummary%3A%20&#39;*You%20can%20override%20summary%20for%20the%20API%20here%20using%20*MARKDOWN*%20syntax&#39;%0A---%0A%0A*Please%20type%20below%20more%20information%20about%20this%20API%3A*%0A%0A">
+      <meta name="loc:inThisArticle" content="In this article">
+      <meta name="loc:searchResultsCount" content="{count} results for &quot;{query}&quot;">
+      <meta name="loc:searchNoResults" content="No results for &quot;{query}&quot;">
+      <meta name="loc:tocFilter" content="Filter by title">
+      <meta name="loc:nextArticle" content="Next">
+      <meta name="loc:prevArticle" content="Previous">
+      <meta name="loc:themeLight" content="Light">
+      <meta name="loc:themeDark" content="Dark">
+      <meta name="loc:themeAuto" content="Auto">
+      <meta name="loc:changeTheme" content="Change theme">
+      <meta name="loc:copy" content="Copy">
+      <meta name="loc:downloadPdf" content="Download PDF">
+
+      <script type="module" src="./../public/docfx.min.js"></script>
+
+      <script>
+        const theme = localStorage.getItem('theme') || 'auto'
+        document.documentElement.setAttribute('data-bs-theme', theme === 'auto' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : theme)
+      </script>
+
+  </head>
+
+  <body class="tex2jax_ignore" data-layout="" data-yaml-mime="ManagedReference">
+    <header class="bg-body border-bottom">
+      <nav id="autocollapse" class="navbar navbar-expand-md" role="navigation">
+        <div class="container-xxl flex-nowrap">
+          <a class="navbar-brand" href="../index.html">
+            <img id="logo" class="svg" src="../images/logo.svg" alt="Egap">
+            Egap
+          </a>
+          <button class="btn btn-lg d-md-none border-0" type="button" data-bs-toggle="collapse" data-bs-target="#navpanel" aria-controls="navpanel" aria-expanded="false" aria-label="Toggle navigation">
+            <i class="bi bi-three-dots"></i>
+          </button>
+          <div class="collapse navbar-collapse" id="navpanel">
+            <div id="navbar">
+              <form class="search" role="search" id="search">
+                <i class="bi bi-search"></i>
+                <input class="form-control" id="search-query" type="search" disabled placeholder="Search" autocomplete="off" aria-label="Search">
+              </form>
+            </div>
+          </div>
+        </div>
+      </nav>
+    </header>
+
+    <main class="container-xxl">
+      <div class="toc-offcanvas">
+        <div class="offcanvas-md offcanvas-start" tabindex="-1" id="tocOffcanvas" aria-labelledby="tocOffcanvasLabel">
+          <div class="offcanvas-header">
+            <h5 class="offcanvas-title" id="tocOffcanvasLabel">Table of Contents</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="offcanvas" data-bs-target="#tocOffcanvas" aria-label="Close"></button>
+          </div>
+          <div class="offcanvas-body">
+            <nav class="toc" id="toc"></nav>
+          </div>
+        </div>
+      </div>
+
+      <div class="content">
+        <div class="actionbar">
+          <button class="btn btn-lg border-0 d-md-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#tocOffcanvas" aria-controls="tocOffcanvas" aria-expanded="false" aria-label="Show table of contents">
+            <i class="bi bi-list"></i>
+          </button>
+
+          <nav id="breadcrumb"></nav>
+        </div>
+
+        <article data-uid="Egap.Pdf.PdfPortfolio">
+
+
+
+  <h1 id="Egap_Pdf_PdfPortfolio" data-uid="Egap.Pdf.PdfPortfolio" class="text-break">
+Class PdfPortfolio  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Attachments/PdfPortfolio.cs/#L18"><i class="bi bi-code-slash"></i></a>
+  </h1>
+
+  <div class="facts text-secondary">
+    <dl><dt>Namespace</dt><dd><span class="xref">Egap</span>.<a class="xref" href="Egap.Pdf.html">Pdf</a></dd></dl>
+  <dl><dt>Assembly</dt><dd>Egap.Pdf.dll</dd></dl>
+  </div>
+
+  <div class="markdown summary"><p>A PDF portfolio (12.3.5): the catalog's <code>/Collection</code>, which asks viewers to show the embedded files as the document,
+with a schema of columns, a sort order, the file opened first and, in PDF 2.0, folders. The document's own pages are the
+cover that viewers without portfolio support show. The files themselves are <a class="xref" href="Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_Attachments">Attachments</a>; a
+file in a folder is stored under a name that starts with the folder's id in angle brackets, such as <code>&lt;3&gt;report.pdf</code>.</p>
+</div>
+  <div class="markdown conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public sealed class PdfPortfolio</code></pre>
+  </div>
+
+
+
+
+  <dl class="typelist inheritance">
+    <dt>Inheritance</dt>
+    <dd>
+      <div><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.object">object</a></div>
+      <div><span class="xref">PdfPortfolio</span></div>
+    </dd>
+  </dl>
+
+
+
+  <dl class="typelist inheritedMembers">
+    <dt>Inherited Members</dt>
+    <dd>
+    <div>
+      <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.object.equals#system-object-equals(system-object)">object.Equals(object)</a>
+    </div>
+    <div>
+      <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.object.equals#system-object-equals(system-object-system-object)">object.Equals(object, object)</a>
+    </div>
+    <div>
+      <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.object.gethashcode">object.GetHashCode()</a>
+    </div>
+    <div>
+      <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.object.gettype">object.GetType()</a>
+    </div>
+    <div>
+      <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.object.referenceequals">object.ReferenceEquals(object, object)</a>
+    </div>
+    <div>
+      <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.object.tostring">object.ToString()</a>
+    </div>
+  </dd></dl>
+
+
+
+
+  <h2 id="Egap_Pdf_PdfPortfolio_remarks">Remarks</h2>
+  <div class="markdown level0 remarks"><p>A custom navigator (<code>/Navigator</code>, such as a Flash layout), colours and a split are kept as they are, but not made.
+Member PDFs are not joined into one document.</p>
+</div>
+
+
+  <h2 class="section" id="properties">Properties
+</h2>
+
+
+  <a id="Egap_Pdf_PdfPortfolio_Dictionary_" data-uid="Egap.Pdf.PdfPortfolio.Dictionary*"></a>
+
+  <h3 id="Egap_Pdf_PdfPortfolio_Dictionary" data-uid="Egap.Pdf.PdfPortfolio.Dictionary">
+  Dictionary
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Attachments/PdfPortfolio.cs/#L28"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>The <code>/Collection</code> dictionary, or <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> when the document is not a portfolio.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public PdfDictionary? Dictionary { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Pdf.PdfDictionary.html">PdfDictionary</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="Egap_Pdf_PdfPortfolio_Fields_" data-uid="Egap.Pdf.PdfPortfolio.Fields*"></a>
+
+  <h3 id="Egap_Pdf_PdfPortfolio_Fields" data-uid="Egap.Pdf.PdfPortfolio.Fields">
+  Fields
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Attachments/PdfPortfolio.cs/#L55"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>The columns viewers show for the files (<code>/Schema</code>), ordered by <a class="xref" href="Egap.Pdf.PdfPortfolioField.html#Egap_Pdf_PdfPortfolioField_Order">Order</a> and then
+key; empty when there is no schema.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public IReadOnlyList&lt;PdfPortfolioField&gt; Fields { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="Egap.Pdf.PdfPortfolioField.html">PdfPortfolioField</a>&gt;</dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="Egap_Pdf_PdfPortfolio_InitialFile_" data-uid="Egap.Pdf.PdfPortfolio.InitialFile*"></a>
+
+  <h3 id="Egap_Pdf_PdfPortfolio_InitialFile" data-uid="Egap.Pdf.PdfPortfolio.InitialFile">
+  InitialFile
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Attachments/PdfPortfolio.cs/#L124"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>The name of the file viewers open first (<code>/D</code>), as <a class="xref" href="Egap.Pdf.PdfAttachment.html#Egap_Pdf_PdfAttachment_Name">Name</a> gives it; <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>
+for the cover. Setting <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> removes it.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public string? InitialFile { get; set; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.invalidoperationexception">InvalidOperationException</a></dt>
+    <dd><p>Set on a document that is not a portfolio.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>Set to a name the document has no attachment for.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="Egap_Pdf_PdfPortfolio_IsPortfolio_" data-uid="Egap.Pdf.PdfPortfolio.IsPortfolio*"></a>
+
+  <h3 id="Egap_Pdf_PdfPortfolio_IsPortfolio" data-uid="Egap.Pdf.PdfPortfolio.IsPortfolio">
+  IsPortfolio
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Attachments/PdfPortfolio.cs/#L31"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Whether the document is a portfolio: its catalog has a <code>/Collection</code>.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public bool IsPortfolio { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="Egap_Pdf_PdfPortfolio_RootFolder_" data-uid="Egap.Pdf.PdfPortfolio.RootFolder*"></a>
+
+  <h3 id="Egap_Pdf_PdfPortfolio_RootFolder" data-uid="Egap.Pdf.PdfPortfolio.RootFolder">
+  RootFolder
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Attachments/PdfPortfolio.cs/#L140"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>The root folder (<code>/Folders</code>, PDF 2.0), or <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> when the portfolio has no folders.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public PdfPortfolioFolder? RootFolder { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Pdf.PdfPortfolioFolder.html">PdfPortfolioFolder</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="Egap_Pdf_PdfPortfolio_Sort_" data-uid="Egap.Pdf.PdfPortfolio.Sort*"></a>
+
+  <h3 id="Egap_Pdf_PdfPortfolio_Sort" data-uid="Egap.Pdf.PdfPortfolio.Sort">
+  Sort
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Attachments/PdfPortfolio.cs/#L75"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>The sort order (<code>/Sort</code>): the field keys files are sorted by, first to last, each ascending or not; empty for
+the viewer's own order. Setting an empty list removes it.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public IReadOnlyList&lt;PdfPortfolioSortKey&gt; Sort { get; set; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="Egap.Pdf.PdfPortfolioSortKey.html">PdfPortfolioSortKey</a>&gt;</dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.invalidoperationexception">InvalidOperationException</a></dt>
+    <dd><p>Set on a document that is not a portfolio.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="Egap_Pdf_PdfPortfolio_View_" data-uid="Egap.Pdf.PdfPortfolio.View*"></a>
+
+  <h3 id="Egap_Pdf_PdfPortfolio_View" data-uid="Egap.Pdf.PdfPortfolio.View">
+  View
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Attachments/PdfPortfolio.cs/#L39"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>How viewers lay out the files (<code>/View</code>): <a class="xref" href="Egap.Pdf.PdfPortfolioView.html#Egap_Pdf_PdfPortfolioView_Details">Details</a> when missing. A custom view,
+drawn by a navigator, can be read but not set.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public PdfPortfolioView View { get; set; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Pdf.PdfPortfolioView.html">PdfPortfolioView</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.invalidoperationexception">InvalidOperationException</a></dt>
+    <dd><p>Set on a document that is not a portfolio.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>Set to <a class="xref" href="Egap.Pdf.PdfPortfolioView.html#Egap_Pdf_PdfPortfolioView_Custom">Custom</a>.</p>
+</dd>
+  </dl>
+
+
+
+  <h2 class="section" id="methods">Methods
+</h2>
+
+
+  <a id="Egap_Pdf_PdfPortfolio_AddField_" data-uid="Egap.Pdf.PdfPortfolio.AddField*"></a>
+
+  <h3 id="Egap_Pdf_PdfPortfolio_AddField_System_String_System_String_Egap_Pdf_PdfPortfolioFieldType_System_Nullable_System_Int32__System_Boolean_System_Boolean_" data-uid="Egap.Pdf.PdfPortfolio.AddField(System.String,System.String,Egap.Pdf.PdfPortfolioFieldType,System.Nullable{System.Int32},System.Boolean,System.Boolean)">
+  AddField(string, string, PdfPortfolioFieldType, int?, bool, bool)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Attachments/PdfPortfolio.cs/#L205"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Adds a column to the schema, replacing any of the same key. Fields of the file's own properties (name, description,
+size, dates) show them; text, date and number fields show the values set with <a class="xref" href="Egap.Pdf.PdfPortfolio.html#Egap_Pdf_PdfPortfolio_SetValue_Egap_Pdf_PdfAttachment_System_String_System_String_">SetValue(PdfAttachment, string, string?)</a>.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public PdfPortfolioField AddField(string key, string label, PdfPortfolioFieldType type, int? order = null, bool visible = true, bool editable = false)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>key</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The key the field is stored under, such as <code>author</code>; a PDF name.</p>
+</dd>
+    <dt><code>label</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The column heading.</p>
+</dd>
+    <dt><code>type</code> <a class="xref" href="Egap.Pdf.PdfPortfolioFieldType.html">PdfPortfolioFieldType</a></dt>
+    <dd><p>What the column holds.</p>
+</dd>
+    <dt><code>order</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a>?</dt>
+    <dd><p>Where the column goes, smallest first; <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> to leave it to the viewer.</p>
+</dd>
+    <dt><code>visible</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd><p>Whether the column is shown.</p>
+</dd>
+    <dt><code>editable</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd><p>Whether viewers may let users edit the values.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Pdf.PdfPortfolioField.html">PdfPortfolioField</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.invalidoperationexception">InvalidOperationException</a></dt>
+    <dd><p>The document is not a portfolio.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="Egap_Pdf_PdfPortfolio_AddFile_" data-uid="Egap.Pdf.PdfPortfolio.AddFile*"></a>
+
+  <h3 id="Egap_Pdf_PdfPortfolio_AddFile_System_String_System_ReadOnlySpan_System_Byte__Egap_Pdf_PdfPortfolioFolder_System_String_System_String_System_Nullable_System_DateTimeOffset__" data-uid="Egap.Pdf.PdfPortfolio.AddFile(System.String,System.ReadOnlySpan{System.Byte},Egap.Pdf.PdfPortfolioFolder,System.String,System.String,System.Nullable{System.DateTimeOffset})">
+  AddFile(string, ReadOnlySpan&lt;byte&gt;, PdfPortfolioFolder?, string?, string?, DateTimeOffset?)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Attachments/PdfPortfolio.cs/#L310"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Embeds a file in the portfolio, in a folder or at the top, replacing a file of that name in that folder. Its file
+name is <code class="paramref">name</code>; its attachment name carries the folder's id. Otherwise as
+<a class="xref" href="Egap.Pdf.PdfAttachmentCollection.html#Egap_Pdf_PdfAttachmentCollection_Add_System_String_System_ReadOnlySpan_System_Byte__System_String_System_String_System_Nullable_System_DateTimeOffset__">Add(string, ReadOnlySpan&lt;byte&gt;, string?, string?, DateTimeOffset?)</a>.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public PdfAttachment AddFile(string name, ReadOnlySpan&lt;byte&gt; bytes, PdfPortfolioFolder? folder = null, string? mimeType = null, string? description = null, DateTimeOffset? modified = null)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>name</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+    <dt><code>bytes</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.readonlyspan-1">ReadOnlySpan</a>&lt;<a class="xref" href="https://learn.microsoft.com/dotnet/api/system.byte">byte</a>&gt;</dt>
+    <dd></dd>
+    <dt><code>folder</code> <a class="xref" href="Egap.Pdf.PdfPortfolioFolder.html">PdfPortfolioFolder</a></dt>
+    <dd></dd>
+    <dt><code>mimeType</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+    <dt><code>description</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+    <dt><code>modified</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.datetimeoffset">DateTimeOffset</a>?</dt>
+    <dd></dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Pdf.PdfAttachment.html">PdfAttachment</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.invalidoperationexception">InvalidOperationException</a></dt>
+    <dd><p>The document is not a portfolio.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="Egap_Pdf_PdfPortfolio_AddFolder_" data-uid="Egap.Pdf.PdfPortfolio.AddFolder*"></a>
+
+  <h3 id="Egap_Pdf_PdfPortfolio_AddFolder_System_String_Egap_Pdf_PdfPortfolioFolder_" data-uid="Egap.Pdf.PdfPortfolio.AddFolder(System.String,Egap.Pdf.PdfPortfolioFolder)">
+  AddFolder(string, PdfPortfolioFolder?)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Attachments/PdfPortfolio.cs/#L245"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Adds a folder, under another or at the top, making the root folder (<code>/Folders</code>) when there is none. Folder names
+need not be unique; each folder gets a new id.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public PdfPortfolioFolder AddFolder(string name, PdfPortfolioFolder? parent = null)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>name</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+    <dt><code>parent</code> <a class="xref" href="Egap.Pdf.PdfPortfolioFolder.html">PdfPortfolioFolder</a></dt>
+    <dd></dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Pdf.PdfPortfolioFolder.html">PdfPortfolioFolder</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.invalidoperationexception">InvalidOperationException</a></dt>
+    <dd><p>The document is not a portfolio.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="Egap_Pdf_PdfPortfolio_AllFolders_" data-uid="Egap.Pdf.PdfPortfolio.AllFolders*"></a>
+
+  <h3 id="Egap_Pdf_PdfPortfolio_AllFolders" data-uid="Egap.Pdf.PdfPortfolio.AllFolders">
+  AllFolders()
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Attachments/PdfPortfolio.cs/#L282"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Every folder, the root first, parents before their children.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public IReadOnlyList&lt;PdfPortfolioFolder&gt; AllFolders()</code></pre>
+  </div>
+
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="Egap.Pdf.PdfPortfolioFolder.html">PdfPortfolioFolder</a>&gt;</dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="Egap_Pdf_PdfPortfolio_Create_" data-uid="Egap.Pdf.PdfPortfolio.Create*"></a>
+
+  <h3 id="Egap_Pdf_PdfPortfolio_Create_Egap_Pdf_PdfPortfolioView_" data-uid="Egap.Pdf.PdfPortfolio.Create(Egap.Pdf.PdfPortfolioView)">
+  Create(PdfPortfolioView)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Attachments/PdfPortfolio.cs/#L149"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Makes the document a portfolio, or sets the view of one it already is. The document opens on its file list in viewers
+without portfolio support (<code>/PageMode /UseAttachments</code>), and asks for PDF 1.7 at least.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public void Create(PdfPortfolioView view = PdfPortfolioView.Details)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>view</code> <a class="xref" href="Egap.Pdf.PdfPortfolioView.html">PdfPortfolioView</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>The view is <a class="xref" href="Egap.Pdf.PdfPortfolioView.html#Egap_Pdf_PdfPortfolioView_Custom">Custom</a>.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="Egap_Pdf_PdfPortfolio_FilesIn_" data-uid="Egap.Pdf.PdfPortfolio.FilesIn*"></a>
+
+  <h3 id="Egap_Pdf_PdfPortfolio_FilesIn_Egap_Pdf_PdfPortfolioFolder_" data-uid="Egap.Pdf.PdfPortfolio.FilesIn(Egap.Pdf.PdfPortfolioFolder)">
+  FilesIn(PdfPortfolioFolder)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Attachments/PdfPortfolio.cs/#L340"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>The files in a folder, in attachment order.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public IReadOnlyList&lt;PdfAttachment&gt; FilesIn(PdfPortfolioFolder folder)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>folder</code> <a class="xref" href="Egap.Pdf.PdfPortfolioFolder.html">PdfPortfolioFolder</a></dt>
+    <dd></dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="Egap.Pdf.PdfAttachment.html">PdfAttachment</a>&gt;</dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="Egap_Pdf_PdfPortfolio_FolderOf_" data-uid="Egap.Pdf.PdfPortfolio.FolderOf*"></a>
+
+  <h3 id="Egap_Pdf_PdfPortfolio_FolderOf_Egap_Pdf_PdfAttachment_" data-uid="Egap.Pdf.PdfPortfolio.FolderOf(Egap.Pdf.PdfAttachment)">
+  FolderOf(PdfAttachment)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Attachments/PdfPortfolio.cs/#L325"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>The folder a file is in: the folder whose id starts its attachment name, else the root folder; <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>
+when the portfolio has no folders, or the id names none.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public PdfPortfolioFolder? FolderOf(PdfAttachment attachment)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>attachment</code> <a class="xref" href="Egap.Pdf.PdfAttachment.html">PdfAttachment</a></dt>
+    <dd></dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Pdf.PdfPortfolioFolder.html">PdfPortfolioFolder</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="Egap_Pdf_PdfPortfolio_GetValue_" data-uid="Egap.Pdf.PdfPortfolio.GetValue*"></a>
+
+  <h3 id="Egap_Pdf_PdfPortfolio_GetValue_Egap_Pdf_PdfAttachment_System_String_" data-uid="Egap.Pdf.PdfPortfolio.GetValue(Egap.Pdf.PdfAttachment,System.String)">
+  GetValue(PdfAttachment, string)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Attachments/PdfPortfolio.cs/#L351"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>A file's value for a schema field: a <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a>, <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.datetimeoffset">DateTimeOffset</a> or <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.double">double</a> by the
+field's type. Fields of the file's own properties read them; the others read the file's item (<code>/CI</code>).
+<a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> when there is none.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public object? GetValue(PdfAttachment attachment, string key)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>attachment</code> <a class="xref" href="Egap.Pdf.PdfAttachment.html">PdfAttachment</a></dt>
+    <dd></dd>
+    <dt><code>key</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.object">object</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="Egap_Pdf_PdfPortfolio_Remove_" data-uid="Egap.Pdf.PdfPortfolio.Remove*"></a>
+
+  <h3 id="Egap_Pdf_PdfPortfolio_Remove" data-uid="Egap.Pdf.PdfPortfolio.Remove">
+  Remove()
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Attachments/PdfPortfolio.cs/#L167"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Turns the portfolio back into a plain PDF with attachments: the <code>/Collection</code> and every file's item values
+(<code>/CI</code>) are removed, and files in folders lose their folder prefix where no other file has that name.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public bool Remove()</code></pre>
+  </div>
+
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd><p>Whether the document was a portfolio.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="Egap_Pdf_PdfPortfolio_RemoveField_" data-uid="Egap.Pdf.PdfPortfolio.RemoveField*"></a>
+
+  <h3 id="Egap_Pdf_PdfPortfolio_RemoveField_System_String_" data-uid="Egap.Pdf.PdfPortfolio.RemoveField(System.String)">
+  RemoveField(string)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Attachments/PdfPortfolio.cs/#L234"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Removes a column from the schema; the files' values for it stay.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public bool RemoveField(string key)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>key</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd><p>Whether there was one.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="Egap_Pdf_PdfPortfolio_SetValue_" data-uid="Egap.Pdf.PdfPortfolio.SetValue*"></a>
+
+  <h3 id="Egap_Pdf_PdfPortfolio_SetValue_Egap_Pdf_PdfAttachment_System_String_System_DateTimeOffset_" data-uid="Egap.Pdf.PdfPortfolio.SetValue(Egap.Pdf.PdfAttachment,System.String,System.DateTimeOffset)">
+  SetValue(PdfAttachment, string, DateTimeOffset)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Attachments/PdfPortfolio.cs/#L396"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>A file's date value for a field, in its item (<code>/CI</code>).</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public void SetValue(PdfAttachment attachment, string key, DateTimeOffset value)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>attachment</code> <a class="xref" href="Egap.Pdf.PdfAttachment.html">PdfAttachment</a></dt>
+    <dd></dd>
+    <dt><code>key</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+    <dt><code>value</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.datetimeoffset">DateTimeOffset</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+
+  <a id="Egap_Pdf_PdfPortfolio_SetValue_" data-uid="Egap.Pdf.PdfPortfolio.SetValue*"></a>
+
+  <h3 id="Egap_Pdf_PdfPortfolio_SetValue_Egap_Pdf_PdfAttachment_System_String_System_Double_" data-uid="Egap.Pdf.PdfPortfolio.SetValue(Egap.Pdf.PdfAttachment,System.String,System.Double)">
+  SetValue(PdfAttachment, string, double)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Attachments/PdfPortfolio.cs/#L402"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>A file's number value for a field, in its item (<code>/CI</code>).</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public void SetValue(PdfAttachment attachment, string key, double value)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>attachment</code> <a class="xref" href="Egap.Pdf.PdfAttachment.html">PdfAttachment</a></dt>
+    <dd></dd>
+    <dt><code>key</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+    <dt><code>value</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.double">double</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+
+  <a id="Egap_Pdf_PdfPortfolio_SetValue_" data-uid="Egap.Pdf.PdfPortfolio.SetValue*"></a>
+
+  <h3 id="Egap_Pdf_PdfPortfolio_SetValue_Egap_Pdf_PdfAttachment_System_String_System_String_" data-uid="Egap.Pdf.PdfPortfolio.SetValue(Egap.Pdf.PdfAttachment,System.String,System.String)">
+  SetValue(PdfAttachment, string, string?)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Attachments/PdfPortfolio.cs/#L390"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>A file's text value for a field, in its item (<code>/CI</code>); <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> removes it.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public void SetValue(PdfAttachment attachment, string key, string? value)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>attachment</code> <a class="xref" href="Egap.Pdf.PdfAttachment.html">PdfAttachment</a></dt>
+    <dd></dd>
+    <dt><code>key</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+    <dt><code>value</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+
+
+</article>
+
+        <div class="contribution d-print-none">
+          <a href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Attachments/PdfPortfolio.cs/#L18" class="edit-link">Edit this page</a>
+        </div>
+
+
+      </div>
+
+      <div class="affix">
+        <nav id="affix"></nav>
+      </div>
+    </main>
+
+    <div class="container-xxl search-results" id="search-results"></div>
+
+    <footer class="border-top text-secondary">
+      <div class="container-xxl">
+        <div class="flex-fill">
+          <span>Made with <a href="https://dotnet.github.io/docfx">docfx</a></span>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

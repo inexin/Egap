@@ -2750,6 +2750,183 @@ share. Options every command takes: <code>--help</code>, <code>--verbose</code>,
 </tr>
 </tbody>
 </table>
+<h2 id="egap-portfolio">egap portfolio</h2>
+<p>Make, list and extract PDF portfolios: embedded files, in folders, that viewers show as the document.</p>
+<h2 id="egap-portfolio-create">egap portfolio create</h2>
+<p><code>egap portfolio create &lt;inputs&gt;... [options]</code></p>
+<p>Make a PDF portfolio: the input's pages become the cover and the files given are embedded, in folders if asked.</p>
+<table>
+<thead>
+<tr>
+<th>Argument or option</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>&lt;inputs&gt;</code></td>
+<td>PDF files, globs (*, ?, **) expanded the same way in every shell, folders with --recursive, or - for standard input.</td>
+</tr>
+<tr>
+<td><code>--recursive</code>, <code>-r</code></td>
+<td>Take every file egap reads in folders given as inputs, at any depth.</td>
+</tr>
+<tr>
+<td><code>--jobs &lt;count&gt;</code>, <code>-j</code></td>
+<td>How many files to work on at once; 0 (the default) for one per processor.</td>
+</tr>
+<tr>
+<td><code>--fail-fast</code></td>
+<td>Stop at the first file that fails.</td>
+</tr>
+<tr>
+<td><code>--output &lt;path&gt;</code>, <code>-o</code></td>
+<td>Where to write: a file, a folder, a template with {name}, {ext}, {dir}, {index} and {format}, or - for standard output.</td>
+</tr>
+<tr>
+<td><code>--in-place</code></td>
+<td>Write each output over its input.</td>
+</tr>
+<tr>
+<td><code>--file &lt;path&gt;</code></td>
+<td>A file to put in the portfolio, or folder/sub=path to put it in a folder; give it more than once.</td>
+</tr>
+<tr>
+<td><code>--view &lt;view&gt;</code></td>
+<td>How viewers lay out the files: details (the default), tile or hidden.</td>
+</tr>
+<tr>
+<td><code>--field &lt;key:label:type&gt;</code></td>
+<td>A column, key:label:type, type one of text, date, number, filename, description, size, modified, created, compressed-size; give it more than once. Name, description, modified and size by default.</td>
+</tr>
+<tr>
+<td><code>--sort &lt;key&gt;</code></td>
+<td>Sort by a column key, key or key:desc; give it more than once for ties.</td>
+</tr>
+<tr>
+<td><code>--initial &lt;name&gt;</code></td>
+<td>The file opened first, by its name; the cover by default.</td>
+</tr>
+<tr>
+<td><code>--rewrite</code></td>
+<td>Write the whole file anew instead of appending the changes (breaks signatures).</td>
+</tr>
+<tr>
+<td><code>--linearize</code></td>
+<td>Lay the file out for fast web view; writes the whole file.</td>
+</tr>
+<tr>
+<td><code>--compress</code></td>
+<td>Pack objects into compressed object streams; writes the whole file.</td>
+</tr>
+<tr>
+<td><code>--allow-invalidating-signatures</code></td>
+<td>Save even when the change breaks a digital signature in the file.</td>
+</tr>
+<tr>
+<td><code>--deterministic</code></td>
+<td>Derive the file ID from the content, so the same input always gives the same bytes.</td>
+</tr>
+<tr>
+<td><code>--password &lt;text&gt;</code></td>
+<td>The password that opens encrypted inputs. Prefer --password-env or --password-file: a value here lands in shell history.</td>
+</tr>
+<tr>
+<td><code>--password-env &lt;NAME&gt;</code></td>
+<td>Read the password that opens encrypted inputs from this environment variable.</td>
+</tr>
+<tr>
+<td><code>--password-file &lt;path&gt;</code></td>
+<td>Read the password that opens encrypted inputs from the first line of this file.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="egap-portfolio-list">egap portfolio list</h2>
+<p><code>egap portfolio list &lt;inputs&gt;... [options]</code></p>
+<p>List a portfolio: its view, columns, sort order and folders, and each file with its folder, size and values.</p>
+<table>
+<thead>
+<tr>
+<th>Argument or option</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>&lt;inputs&gt;</code></td>
+<td>PDF files, globs (*, ?, **) expanded the same way in every shell, folders with --recursive, or - for standard input.</td>
+</tr>
+<tr>
+<td><code>--recursive</code>, <code>-r</code></td>
+<td>Take every file egap reads in folders given as inputs, at any depth.</td>
+</tr>
+<tr>
+<td><code>--jobs &lt;count&gt;</code>, <code>-j</code></td>
+<td>How many files to work on at once; 0 (the default) for one per processor.</td>
+</tr>
+<tr>
+<td><code>--fail-fast</code></td>
+<td>Stop at the first file that fails.</td>
+</tr>
+<tr>
+<td><code>--password &lt;text&gt;</code></td>
+<td>The password that opens encrypted inputs. Prefer --password-env or --password-file: a value here lands in shell history.</td>
+</tr>
+<tr>
+<td><code>--password-env &lt;NAME&gt;</code></td>
+<td>Read the password that opens encrypted inputs from this environment variable.</td>
+</tr>
+<tr>
+<td><code>--password-file &lt;path&gt;</code></td>
+<td>Read the password that opens encrypted inputs from the first line of this file.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="egap-portfolio-extract">egap portfolio extract</h2>
+<p><code>egap portfolio extract &lt;inputs&gt;... [options]</code></p>
+<p>Write a portfolio's files out, byte for byte, in folders as the portfolio has them.</p>
+<table>
+<thead>
+<tr>
+<th>Argument or option</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>&lt;inputs&gt;</code></td>
+<td>PDF files, globs (*, ?, **) expanded the same way in every shell, folders with --recursive, or - for standard input.</td>
+</tr>
+<tr>
+<td><code>--recursive</code>, <code>-r</code></td>
+<td>Take every file egap reads in folders given as inputs, at any depth.</td>
+</tr>
+<tr>
+<td><code>--jobs &lt;count&gt;</code>, <code>-j</code></td>
+<td>How many files to work on at once; 0 (the default) for one per processor.</td>
+</tr>
+<tr>
+<td><code>--fail-fast</code></td>
+<td>Stop at the first file that fails.</td>
+</tr>
+<tr>
+<td><code>--output &lt;folder&gt;</code>, <code>-o</code></td>
+<td>The folder to write into, the portfolio's folders below it; with several inputs, a template such as out/{name}/.</td>
+</tr>
+<tr>
+<td><code>--password &lt;text&gt;</code></td>
+<td>The password that opens encrypted inputs. Prefer --password-env or --password-file: a value here lands in shell history.</td>
+</tr>
+<tr>
+<td><code>--password-env &lt;NAME&gt;</code></td>
+<td>Read the password that opens encrypted inputs from this environment variable.</td>
+</tr>
+<tr>
+<td><code>--password-file &lt;path&gt;</code></td>
+<td>Read the password that opens encrypted inputs from the first line of this file.</td>
+</tr>
+</tbody>
+</table>
 <h2 id="egap-sign">egap sign</h2>
 <p><code>egap sign &lt;inputs&gt;... [options]</code></p>
 <p>Sign PDFs: PAdES B-B to B-LTA from a PFX, a PEM certificate and key, or the certificate store; always an incremental update.</p>
@@ -4465,6 +4642,38 @@ without the dashes.</p>
 <tr>
 <td><code>--name &lt;name&gt;</code></td>
 <td>The attachment to remove; give it more than once.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="portfolio">portfolio</h3>
+<p>Make a PDF portfolio: the input's pages become the cover and the files given are embedded, in folders if asked.</p>
+<table>
+<thead>
+<tr>
+<th>Argument or option</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--file &lt;path&gt;</code></td>
+<td>A file to put in the portfolio, or folder/sub=path to put it in a folder; give it more than once.</td>
+</tr>
+<tr>
+<td><code>--view &lt;view&gt;</code></td>
+<td>How viewers lay out the files: details (the default), tile or hidden.</td>
+</tr>
+<tr>
+<td><code>--field &lt;key:label:type&gt;</code></td>
+<td>A column, key:label:type, type one of text, date, number, filename, description, size, modified, created, compressed-size; give it more than once. Name, description, modified and size by default.</td>
+</tr>
+<tr>
+<td><code>--sort &lt;key&gt;</code></td>
+<td>Sort by a column key, key or key:desc; give it more than once for ties.</td>
+</tr>
+<tr>
+<td><code>--initial &lt;name&gt;</code></td>
+<td>The file opened first, by its name; the cover by default.</td>
 </tr>
 </tbody>
 </table>
