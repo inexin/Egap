@@ -32,6 +32,53 @@ public sealed class FormAndAttachmentTests : IDisposable
         Assert.Equal(ExitCodes.Success, _tool.Run("form", "fill", "form.pdf", "--data", "listed.json", "-o", "again.pdf").Code);
     }
 
+    [Theory]
+    [InlineData("fdf")]
+    [InlineData("xfdf")]
+    [InlineData("xml")]
+    [InlineData("txt")]
+    public void ExportedValuesImportIntoABlankForm(string extension)
+    {
+        MakeForm("form.pdf");
+        Assert.Equal(ExitCodes.Success, _tool.Run("form", "fill", "form.pdf", "--set", "customer.name=Ada", "--set", "subscribe=true", "-o", "filled.pdf").Code);
+        Assert.Equal(ExitCodes.Success, _tool.Run("form", "export", "filled.pdf", "-o", $"values.{extension}").Code);
+        PdfFormData data = PdfFormData.Read(_tool.PathOf($"values.{extension}"));
+        Assert.Equal(extension == "txt" ? "Text" : extension, data.Format.ToString(), ignoreCase: true);
+
+        Assert.Equal(ExitCodes.Success, _tool.Run("form", "import", "form.pdf", "--data", $"values.{extension}", "-o", "imported.pdf").Code);
+        using PdfDocument imported = PdfDocument.Open(_tool.PathOf("imported.pdf"));
+        Assert.True(imported.Form.TryGetField("customer.name", out PdfField name));
+        Assert.Equal("Ada", ((PdfTextField)name).Value);
+        Assert.True(imported.Form.TryGetField("subscribe", out PdfField box));
+        Assert.True(((PdfCheckBoxField)box).IsChecked);
+    }
+
+    [Fact]
+    public void ExportWritesStandardOutputAndOnlyTheFieldsAsked()
+    {
+        MakeForm("form.pdf");
+        ToolRun run = _tool.Run("form", "export", "form.pdf", "--format", "xfdf", "--field", "customer");
+        Assert.Equal(ExitCodes.Success, run.Code);
+        string xfdf = Encoding.UTF8.GetString(run.Bytes);
+        Assert.Contains("<f href=\"form.pdf\" />", xfdf, StringComparison.Ordinal);
+        Assert.Contains("<field name=\"city\">", xfdf, StringComparison.Ordinal);
+        Assert.DoesNotContain("subscribe", xfdf, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ImportSkipsUnknownNamesWithAWarning()
+    {
+        MakeForm("form.pdf");
+        _tool.Write("values.txt", "customer.name\tnope\nAda\tx\nGrace\ty\n"u8.ToArray());
+        ToolRun run = _tool.Run("run", "form.pdf", "form-import", "--data", "values.txt", "--record", "2", "+", "save", "out.pdf");
+        Assert.Equal(ExitCodes.Success, run.Code);
+        Assert.Contains("'nope'", run.Error, StringComparison.Ordinal);
+        using PdfDocument output = PdfDocument.Open(_tool.PathOf("out.pdf"));
+        output.Form.TryGetField("customer.name", out PdfField field);
+        Assert.Equal("Grace", ((PdfTextField)field).Value);
+        Assert.Equal(ExitCodes.Usage, _tool.Run("form", "import", "form.pdf", "--data", "values.txt", "--record", "3", "-o", "x.pdf").Code);
+    }
+
     [Fact]
     public void AnUnknownFieldFailsTheFile()
     {

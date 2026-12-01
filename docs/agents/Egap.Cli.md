@@ -44,7 +44,7 @@ Egap has its own names. Use them, not names from other PDF, Word or Excel librar
   CSV, images); `calc` calculates a workbook; `merge-data` fills a mail-merge template.
 - Pages: `merge`, `split`, `pages` (rotate, delete, select, labels), `impose`, `stamp`.
 - Edit and protect: `metadata set`, `metadata strip`, `optimize`, `encrypt`, `decrypt`, `redact`, `sanitize`, `form fill`,
-  `form flatten`, `attach add`, `attach extract`, `invoice embed`.
+  `form import`, `form export` (FDF, XFDF, XML, text), `form flatten`, `attach add`, `attach extract`, `invoice embed`.
 - Sign and check: `sign`, `verify`, `compare`, `pdfa check`, `pdfa convert`, `pdfx check`, `pdfx convert`, `preflight`,
   `separations`, `color`.
 - Scans: `ocr` (through an OCR program you install, such as Tesseract), `ocr-layer`, `clean`.

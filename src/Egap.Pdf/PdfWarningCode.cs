@@ -177,4 +177,10 @@ public enum PdfWarningCode
     /// given; or the match is a marked-content span's replacement text (<c>/ActualText</c>), not glyphs.
     /// </summary>
     TextNotReplaced,
+
+    /// <summary>
+    /// Part of form data was not taken: FDF JavaScript, page templates or embedded FDF files, an encoding other than
+    /// PDFDocEncoding, fields nested too deep, or more values than are read.
+    /// </summary>
+    FormDataIgnored,
 }
