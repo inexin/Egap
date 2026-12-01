@@ -178,33 +178,50 @@ internal static class XmlFormData
             return;
         }
 
-        // Leaf elements of the same name in a row are one field's values, as a list box with several selected writes them.
-        PdfFormValue? last = null;
+        // Leaf elements of the same name in a row are one field's values, as a list box with several selected writes them;
+        // the run is gathered and added once it ends, each value counting towards the limit.
+        string? runName = null;
+        List<string> run = [];
         foreach (XElement element in parent.Elements())
         {
             string partial = element.Attribute(Transition + "original")?.Value ?? XmlConvert.DecodeName(element.Name.LocalName);
             string name = prefix.Length == 0 ? partial : $"{prefix}.{partial}";
+            if (!element.HasElements && runName == name)
+            {
+                run.Add(element.Value);
+                continue;
+            }
+
+            if (!AddRun(data, runName, run))
+            {
+                return;
+            }
+
+            runName = null;
+            run = [];
             if (element.HasElements)
             {
-                last = null;
                 ReadXmlFields(element, name, data, depth + 1);
                 continue;
             }
 
-            if (last is not null && last.Name == name)
-            {
-                last = new PdfFormValue(name, [.. last.Values, element.Value]);
-                data.ReplaceLast(last);
-                continue;
-            }
-
-            last = new PdfFormValue(name, element.Value);
-            if (!data.Add(last))
-            {
-                data.Warn(PdfWarningCode.FormDataIgnored, $"Only the first {PdfFormData.MaxFields} values were read.");
-                return;
-            }
+            runName = name;
+            run.Add(element.Value);
         }
+
+        AddRun(data, runName, run);
+    }
+
+    /// <summary>Adds a run of values for one name, unless there is none; false, with a warning, when there are too many values.</summary>
+    private static bool AddRun(PdfFormData data, string? name, List<string> values)
+    {
+        if (name is null || data.Add(new PdfFormValue(name, values)))
+        {
+            return true;
+        }
+
+        data.Warn(PdfWarningCode.FormDataIgnored, $"Only the first {PdfFormData.MaxFields} values were read.");
+        return false;
     }
 
     private static IEnumerable<XElement> XfdfFields(List<Tree> nodes)

@@ -369,6 +369,29 @@ public sealed class FormDataTests
         Assert.Equal(data.Fields.Select(f => f.Value), back.Fields.Select(f => f.Value));
     }
 
+    /// <summary>
+    /// A long run of same-named XML leaves is one field's values, gathered in one pass (rebuilding the value for each one
+    /// made reading quadratic), and each value counts towards the limit on values read.
+    /// </summary>
+    [Fact]
+    public void ManySameNamedXmlLeavesReadInOnePass()
+    {
+        const int count = 200_000;
+        StringBuilder xml = new("<?xml version=\"1.0\"?><fields>", (count * 8) + 64);
+        xml.Insert(xml.Length, "<a>x</a>", count).Append("<b>y</b><a>z</a></fields>");
+        PdfFormData data = PdfFormData.Read(Encoding.UTF8.GetBytes(xml.ToString()));
+        Assert.Equal(["a", "b", "a"], data.Fields.Select(f => f.Name));
+        Assert.Equal(count, data.Fields[0].Values.Count);
+        Assert.Equal("z", data.Fields[2].Value);
+        Assert.Empty(data.Warnings);
+
+        StringBuilder many = new("<?xml version=\"1.0\"?><fields>");
+        many.Insert(many.Length, "<a/>", PdfFormData.MaxFields + 1).Append("</fields>");
+        PdfFormData limited = PdfFormData.Read(Encoding.UTF8.GetBytes(many.ToString()));
+        Assert.Empty(limited.Fields);
+        Assert.Contains(limited.Warnings, w => w.Message.Contains("Only the first", StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData(PdfFormDataFormat.Fdf)]
     [InlineData(PdfFormDataFormat.Xfdf)]

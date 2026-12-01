@@ -199,21 +199,19 @@ public sealed class PdfFormData
         }
     }
 
-    /// <summary>Replaces the last value of the last record, for one that gained a value.</summary>
-    internal void ReplaceLast(PdfFormValue value)
-    {
-        records[^1][^1] = value;
-    }
-
-    /// <summary>Adds a value to the last record, unless the file already gave too many.</summary>
+    /// <summary>
+    /// Adds a value to the last record, unless the file already gave too many: each of its values counts, and a field
+    /// without one counts once.
+    /// </summary>
     internal bool Add(PdfFormValue value)
     {
-        if (read >= MaxFields)
+        int count = Math.Max(1, value.Values.Count);
+        if (count > MaxFields - read)
         {
             return false;
         }
 
-        read++;
+        read += count;
         records[^1].Add(value);
         return true;
     }
