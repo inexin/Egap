@@ -33,7 +33,7 @@ internal static class Steps
     [
         new PagesEdit(), new AppendEdit(), new MetadataEdit(), new StripMetadataEdit(), new EncryptEdit(), new DecryptEdit(),
         new OptimizeEdit(), new ImposeEdit(), new StampEdit(), new RedactEdit(), new SanitizeEdit(),
-        new FillEdit(), new FlattenEdit(), new ResetEdit(), new ImportEdit(), new AttachEdit(), new DetachEdit(), new InvoiceEdit(), new PdfaEdit(),
+        new FillEdit(), new FlattenEdit(), new ResetEdit(), new ImportEdit(), new CommentsImportEdit(), new AttachEdit(), new DetachEdit(), new InvoiceEdit(), new PdfaEdit(),
         new OcrEdit(), new OcrLayerEdit(), new CleanEdit(), new PdfxEdit(), new ColorEdit(),
     ];
 

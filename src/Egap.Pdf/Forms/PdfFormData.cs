@@ -4,7 +4,9 @@ namespace Egap.Pdf;
 /// Form field values outside a PDF: read from or written as FDF (ISO 32000-2, 12.7.8), XFDF (ISO 19444-1), Acrobat's XML
 /// form data or Acrobat's tab-delimited text. <see cref="Read(ReadOnlyMemory{byte})"/> needs no PDF, so a server can read a
 /// form a viewer submitted; <see cref="PdfForm.ImportData(PdfFormData, PdfFormImportOptions?)"/> fills a form from it and
-/// <see cref="PdfForm.ExportData(IEnumerable{PdfField}?)"/> takes the values out of one.
+/// <see cref="PdfForm.ExportData(IEnumerable{PdfField}?)"/> takes the values out of one. FDF and XFDF also carry comments
+/// (<see cref="Comments"/>), which <see cref="PdfDocument.ImportComments(PdfFormData)"/> adds to a PDF and
+/// <see cref="PdfDocument.ExportComments(IEnumerable{int}?)"/> takes out of one.
 /// </summary>
 /// <remarks>
 /// Names are fully qualified, such as <c>customer.name</c>: the nested fields of FDF (<c>/Kids</c>), XFDF (nested
@@ -18,6 +20,9 @@ public sealed class PdfFormData
 
     /// <summary>How deep nested fields are followed.</summary>
     internal const int MaxDepth = 64;
+
+    /// <summary>The most comments read from one file.</summary>
+    internal const int MaxComments = 100_000;
 
     private readonly List<List<PdfFormValue>> records = [[]];
     private readonly List<PdfWarning> warnings = [];
@@ -42,6 +47,12 @@ public sealed class PdfFormData
 
     /// <summary>Every record, the first being <see cref="Fields"/>. Only tab-delimited text holds more than one.</summary>
     public IReadOnlyList<IReadOnlyList<PdfFormValue>> Records => records;
+
+    /// <summary>
+    /// The comments: markup annotations with their pages, read from FDF's <c>/Annots</c> or XFDF's <c>&lt;annots&gt;</c> and
+    /// written to them; XML and tab-delimited text have no place for them.
+    /// </summary>
+    public IList<PdfFormComment> Comments { get; } = new List<PdfFormComment>();
 
     /// <summary>What was skipped or repaired while reading, such as FDF JavaScript, which is not run.</summary>
     public IReadOnlyList<PdfWarning> Warnings => warnings;
@@ -127,7 +138,7 @@ public sealed class PdfFormData
     }
 
     /// <summary>
-    /// Writes the values in a format: FDF and XFDF with <see cref="FileName"/> when set; tab-delimited text with every record,
+    /// Writes the values in a format: FDF and XFDF with <see cref="FileName"/> and <see cref="Comments"/>; tab-delimited text with every record,
     /// as UTF-8 with a byte order mark; the others with the first record.
     /// </summary>
     public void Write(Stream stream, PdfFormDataFormat format)

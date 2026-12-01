@@ -13,7 +13,7 @@ namespace Egap.Pdf.Forms;
 internal static class FdfFormat
 {
     /// <summary>FDF entries that are not values and are not taken: script, page templates and other FDF files.</summary>
-    private static readonly string[] Ignored = ["JavaScript", "Pages", "EmbeddedFDFs", "Annots"];
+    private static readonly string[] Ignored = ["JavaScript", "Pages", "EmbeddedFDFs"];
 
     public static void Read(ReadOnlyMemory<byte> bytes, PdfFormData data)
     {
@@ -29,8 +29,7 @@ internal static class FdfFormat
                     {
                         "JavaScript" => "The FDF's JavaScript was not run.",
                         "Pages" => "The FDF's page templates were not taken.",
-                        "EmbeddedFDFs" => "The FDF's embedded FDF files were not read.",
-                        _ => "The FDF's annotations were not read.",
+                        _ => "The FDF's embedded FDF files were not read.",
                     });
                 }
             }
@@ -43,6 +42,11 @@ internal static class FdfFormat
             if (fdf.Get<PdfArray>("Fields") is PdfArray fields)
             {
                 ReadFields(fields, "", data, 0, new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance));
+            }
+
+            if (fdf.Get<PdfArray>("Annots") is PdfArray annots)
+            {
+                ReadAnnots(annots, data);
             }
         }
     }
@@ -57,20 +61,174 @@ internal static class FdfFormat
 
         fdf["Fields"] = Fields(Tree.Build(data.Fields));
         PdfDictionary root = new() { ["FDF"] = fdf };
+        List<PdfDictionary> objects = [root];
+        if (data.Comments.Count > 0)
+        {
+            fdf["Annots"] = Annots(data.Comments, objects);
+        }
 
         // The cross-reference is optional in FDF, but with it a reader need not scan, where a value that looks like an
         // object or a trailer could mislead it.
+        System.Globalization.CultureInfo invariant = System.Globalization.CultureInfo.InvariantCulture;
         ByteWriter output = new(1024);
         output.Write("%FDF-1.2\n%"u8);
         output.Write([0xE2, 0xE3, 0xCF, 0xD3, (byte)'\n']);
-        int offset = output.Length;
-        output.Write("1 0 obj\n"u8);
-        ObjectWriter.Write(root, output);
-        output.Write("\nendobj\n"u8);
+        int[] offsets = new int[objects.Count];
+        for (int i = 0; i < objects.Count; i++)
+        {
+            offsets[i] = output.Length;
+            output.WriteAscii(string.Create(invariant, $"{i + 1} 0 obj\n"));
+            ObjectWriter.Write(objects[i], output, r => r.Resolver is null && r.ObjectNumber >= 1 && r.ObjectNumber <= objects.Count ? r : null);
+            output.Write("\nendobj\n"u8);
+        }
+
         int xref = output.Length;
-        output.WriteAscii(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"xref\n0 2\n0000000000 65535 f\r\n{offset:D10} 00000 n\r\n"));
-        output.WriteAscii(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"trailer\n<< /Size 2 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n"));
+        output.WriteAscii(string.Create(invariant, $"xref\n0 {objects.Count + 1}\n0000000000 65535 f\r\n"));
+        foreach (int offset in offsets)
+        {
+            output.WriteAscii(string.Create(invariant, $"{offset:D10} 00000 n\r\n"));
+        }
+
+        output.WriteAscii(string.Create(invariant, $"trailer\n<< /Size {objects.Count + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n"));
         stream.Write(output.WrittenSpan);
+    }
+
+    /// <summary>
+    /// The comments as annotation dictionaries with <c>/Page</c>, each an object of its own so that replies (<c>/IRT</c>)
+    /// and popups (<c>/Popup</c>, <c>/Parent</c>) can point at them; the objects are appended to <paramref name="objects"/>.
+    /// </summary>
+    private static PdfArray Annots(IList<PdfFormComment> comments, List<PdfDictionary> objects)
+    {
+        Dictionary<PdfFormComment, PdfReference> references = new(ReferenceEqualityComparer.Instance);
+        List<(PdfFormComment Comment, PdfDictionary Dictionary)> written = [];
+        PdfArray annots = [];
+        foreach (PdfFormComment comment in comments)
+        {
+            if (references.ContainsKey(comment) || CommentCopy.Copy(comment.Annotation.Dictionary) is not PdfMarkupAnnotation copy)
+            {
+                continue;
+            }
+
+            PdfDictionary dictionary = copy.Dictionary;
+            dictionary["Page"] = new PdfInteger(comment.PageIndex);
+            objects.Add(dictionary);
+            PdfReference reference = new(objects.Count, 0);
+            references[comment] = reference;
+            written.Add((comment, dictionary));
+            annots.Add(reference);
+        }
+
+        foreach ((PdfFormComment comment, PdfDictionary dictionary) in written)
+        {
+            if (comment.InReplyTo is PdfFormComment parent && references.TryGetValue(parent, out PdfReference? irt))
+            {
+                dictionary["IRT"] = irt;
+            }
+
+            if (comment.PopupRectangle is PdfRectangle rectangle)
+            {
+                PdfDictionary popup = new()
+                {
+                    ["Type"] = PdfName.Get("Annot"),
+                    ["Subtype"] = PdfName.Get("Popup"),
+                    ["Rect"] = rectangle.Normalize().ToArray(),
+                    ["Page"] = new PdfInteger(comment.PageIndex),
+                    ["Parent"] = references[comment],
+                };
+                if (comment.PopupOpen)
+                {
+                    popup["Open"] = PdfBoolean.True;
+                }
+
+                objects.Add(popup);
+                PdfReference popupReference = new(objects.Count, 0);
+                dictionary["Popup"] = popupReference;
+                annots.Add(popupReference);
+            }
+        }
+
+        return annots;
+    }
+
+    /// <summary>
+    /// Reads <c>/Annots</c>: markup annotations Egap carries become comments on the page their <c>/Page</c> names, popups
+    /// are folded into the annotation they belong to, and <c>/IRT</c> links them to the comment they reply to.
+    /// </summary>
+    private static void ReadAnnots(PdfArray annots, PdfFormData data)
+    {
+        Dictionary<PdfDictionary, PdfFormComment> comments = new(ReferenceEqualityComparer.Instance);
+        List<(PdfDictionary From, PdfFormComment To)> read = [];
+        List<PdfDictionary> popups = [];
+        int skipped = 0;
+        for (int i = 0; i < annots.Count; i++)
+        {
+            if (annots.Get(i) is not PdfDictionary annotation || comments.ContainsKey(annotation))
+            {
+                continue;
+            }
+
+            string subtype = annotation.GetName("Subtype")?.Value ?? "";
+            if (subtype == "Popup")
+            {
+                popups.Add(annotation);
+                continue;
+            }
+
+            if (!PdfFormComment.Subtypes.Contains(subtype) || annotation.GetInt("Page") is not long page || page < 0 || page > int.MaxValue
+                || PdfRectangle.FromArray(annotation.Get<PdfArray>("Rect")) is null || data.Comments.Count >= PdfFormData.MaxComments
+                || CommentCopy.Copy(annotation) is not PdfMarkupAnnotation copy)
+            {
+                skipped++;
+                continue;
+            }
+
+            PdfFormComment comment = new((int)page, copy);
+            comments[annotation] = comment;
+            read.Add((annotation, comment));
+            data.Comments.Add(comment);
+        }
+
+        foreach ((PdfDictionary from, PdfFormComment to) in read)
+        {
+            if (from.Get<PdfDictionary>("IRT") is PdfDictionary target)
+            {
+                if (comments.TryGetValue(target, out PdfFormComment? parent))
+                {
+                    to.InReplyTo = parent;
+                }
+                else
+                {
+                    to.InReplyToName = target.GetText("NM");
+                }
+            }
+
+            if (from.Get<PdfDictionary>("Popup") is PdfDictionary popup)
+            {
+                Popup(popup, to);
+            }
+        }
+
+        foreach (PdfDictionary popup in popups)
+        {
+            if (popup.Get<PdfDictionary>("Parent") is PdfDictionary parent && comments.TryGetValue(parent, out PdfFormComment? comment) && comment.PopupRectangle is null)
+            {
+                Popup(popup, comment);
+            }
+        }
+
+        if (skipped > 0)
+        {
+            data.Warn(PdfWarningCode.FormDataIgnored, $"{skipped} of the FDF's annotations were not read: file attachments, links and others that are not comments, and any without a page or a rectangle.");
+        }
+    }
+
+    private static void Popup(PdfDictionary popup, PdfFormComment comment)
+    {
+        if (PdfRectangle.FromArray(popup.Get<PdfArray>("Rect"))?.Normalize() is PdfRectangle rectangle && !rectangle.IsEmpty)
+        {
+            comment.PopupRectangle = rectangle;
+            comment.PopupOpen = popup.GetBool("Open") ?? false;
+        }
     }
 
     /// <summary>

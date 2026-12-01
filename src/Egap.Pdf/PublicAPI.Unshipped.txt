@@ -1,6 +1,22 @@
 #nullable enable
 Egap.Pdf.PdfCanvas.OptimizingAsDrawn.get -> Egap.Pdf.PdfOptimizeOptions?
+Egap.Pdf.PdfCommentImportResult
+Egap.Pdf.PdfCommentImportResult.<Clone>$() -> Egap.Pdf.PdfCommentImportResult!
+Egap.Pdf.PdfCommentImportResult.Added.get -> System.Collections.Generic.IReadOnlyList<Egap.Pdf.PdfMarkupAnnotation!>!
+Egap.Pdf.PdfCommentImportResult.Added.init -> void
+Egap.Pdf.PdfCommentImportResult.AlreadyPresent.get -> System.Collections.Generic.IReadOnlyList<Egap.Pdf.PdfFormComment!>!
+Egap.Pdf.PdfCommentImportResult.AlreadyPresent.init -> void
+Egap.Pdf.PdfCommentImportResult.Deconstruct(out System.Collections.Generic.IReadOnlyList<Egap.Pdf.PdfMarkupAnnotation!>! Added, out System.Collections.Generic.IReadOnlyList<Egap.Pdf.PdfFormComment!>! AlreadyPresent, out System.Collections.Generic.IReadOnlyList<Egap.Pdf.PdfFormComment!>! NotOnAPage) -> void
+Egap.Pdf.PdfCommentImportResult.Equals(Egap.Pdf.PdfCommentImportResult? other) -> bool
+Egap.Pdf.PdfCommentImportResult.NotOnAPage.get -> System.Collections.Generic.IReadOnlyList<Egap.Pdf.PdfFormComment!>!
+Egap.Pdf.PdfCommentImportResult.NotOnAPage.init -> void
+Egap.Pdf.PdfCommentImportResult.PdfCommentImportResult(System.Collections.Generic.IReadOnlyList<Egap.Pdf.PdfMarkupAnnotation!>! Added, System.Collections.Generic.IReadOnlyList<Egap.Pdf.PdfFormComment!>! AlreadyPresent, System.Collections.Generic.IReadOnlyList<Egap.Pdf.PdfFormComment!>! NotOnAPage) -> void
+Egap.Pdf.PdfDocument.ExportComments(System.Collections.Generic.IEnumerable<int>? pageIndexes = null) -> Egap.Pdf.PdfFormData!
+Egap.Pdf.PdfDocument.ExportComments(System.IO.Stream! stream, Egap.Pdf.PdfFormDataFormat format, System.Collections.Generic.IEnumerable<int>? pageIndexes = null, string? fileName = null) -> void
 Egap.Pdf.PdfDocument.FinishOptimize(bool measureSize = true, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Egap.Pdf.PdfOptimizeReport!
+Egap.Pdf.PdfDocument.ImportComments(Egap.Pdf.PdfFormData! data) -> Egap.Pdf.PdfCommentImportResult!
+Egap.Pdf.PdfDocument.ImportComments(System.IO.Stream! stream) -> Egap.Pdf.PdfCommentImportResult!
+Egap.Pdf.PdfDocument.ImportComments(System.ReadOnlyMemory<byte> bytes) -> Egap.Pdf.PdfCommentImportResult!
 Egap.Pdf.PdfDocument.LastOptimizeReport.get -> Egap.Pdf.PdfOptimizeReport?
 Egap.Pdf.PdfDocument.OptimizeAsDrawn(Egap.Pdf.PdfOptimizeOptions! options) -> void
 Egap.Pdf.PdfDocument.OptimizingAsDrawn.get -> Egap.Pdf.PdfOptimizeOptions?
@@ -9,8 +25,19 @@ Egap.Pdf.PdfForm.ExportData(System.IO.Stream! stream, Egap.Pdf.PdfFormDataFormat
 Egap.Pdf.PdfForm.ImportData(Egap.Pdf.PdfFormData! data, Egap.Pdf.PdfFormImportOptions? options = null) -> Egap.Pdf.PdfFormImportResult!
 Egap.Pdf.PdfForm.ImportData(System.IO.Stream! data, Egap.Pdf.PdfFormImportOptions? options = null) -> Egap.Pdf.PdfFormImportResult!
 Egap.Pdf.PdfForm.ImportData(System.ReadOnlyMemory<byte> data, Egap.Pdf.PdfFormImportOptions? options = null) -> Egap.Pdf.PdfFormImportResult!
+Egap.Pdf.PdfFormComment
+Egap.Pdf.PdfFormComment.Annotation.get -> Egap.Pdf.PdfMarkupAnnotation!
+Egap.Pdf.PdfFormComment.InReplyTo.get -> Egap.Pdf.PdfFormComment?
+Egap.Pdf.PdfFormComment.InReplyTo.set -> void
+Egap.Pdf.PdfFormComment.PageIndex.get -> int
+Egap.Pdf.PdfFormComment.PdfFormComment(int pageIndex, Egap.Pdf.PdfMarkupAnnotation! annotation) -> void
+Egap.Pdf.PdfFormComment.PopupOpen.get -> bool
+Egap.Pdf.PdfFormComment.PopupOpen.set -> void
+Egap.Pdf.PdfFormComment.PopupRectangle.get -> Egap.Pdf.PdfRectangle?
+Egap.Pdf.PdfFormComment.PopupRectangle.set -> void
 Egap.Pdf.PdfFormData
 Egap.Pdf.PdfFormData.AddRecord() -> System.Collections.Generic.IList<Egap.Pdf.PdfFormValue!>!
+Egap.Pdf.PdfFormData.Comments.get -> System.Collections.Generic.IList<Egap.Pdf.PdfFormComment!>!
 Egap.Pdf.PdfFormData.Fields.get -> System.Collections.Generic.IList<Egap.Pdf.PdfFormValue!>!
 Egap.Pdf.PdfFormData.FileName.get -> string?
 Egap.Pdf.PdfFormData.FileName.set -> void
@@ -57,6 +84,10 @@ Egap.Pdf.PdfFormValue.Values.get -> System.Collections.Generic.IReadOnlyList<str
 Egap.Pdf.PdfStamp.Tile.get -> Egap.Pdf.PdfPoint?
 Egap.Pdf.PdfStamp.Tile.init -> void
 Egap.Pdf.PdfWarningCode.FormDataIgnored = 44 -> Egap.Pdf.PdfWarningCode
+override Egap.Pdf.PdfCommentImportResult.Equals(object? obj) -> bool
+override Egap.Pdf.PdfCommentImportResult.GetHashCode() -> int
+override Egap.Pdf.PdfCommentImportResult.ToString() -> string!
+override Egap.Pdf.PdfFormComment.ToString() -> string!
 override Egap.Pdf.PdfFormImportOptions.Equals(object? obj) -> bool
 override Egap.Pdf.PdfFormImportOptions.GetHashCode() -> int
 override Egap.Pdf.PdfFormImportOptions.ToString() -> string!
@@ -64,6 +95,8 @@ override Egap.Pdf.PdfFormImportResult.Equals(object? obj) -> bool
 override Egap.Pdf.PdfFormImportResult.GetHashCode() -> int
 override Egap.Pdf.PdfFormImportResult.ToString() -> string!
 override Egap.Pdf.PdfFormValue.ToString() -> string!
+static Egap.Pdf.PdfCommentImportResult.operator !=(Egap.Pdf.PdfCommentImportResult? left, Egap.Pdf.PdfCommentImportResult? right) -> bool
+static Egap.Pdf.PdfCommentImportResult.operator ==(Egap.Pdf.PdfCommentImportResult? left, Egap.Pdf.PdfCommentImportResult? right) -> bool
 static Egap.Pdf.PdfFormData.DetectFormat(System.ReadOnlySpan<byte> bytes) -> Egap.Pdf.PdfFormDataFormat
 static Egap.Pdf.PdfFormData.Read(string! path) -> Egap.Pdf.PdfFormData!
 static Egap.Pdf.PdfFormData.Read(System.IO.Stream! stream) -> Egap.Pdf.PdfFormData!
