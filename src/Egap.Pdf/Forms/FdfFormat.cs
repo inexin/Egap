@@ -228,6 +228,9 @@ internal static class FdfFormat
 /// <summary>Fully qualified names as a tree of partial names, for the formats that nest fields.</summary>
 internal sealed class Tree(string name)
 {
+    /// <summary>The most levels written, well inside what readers and the PDF parser follow.</summary>
+    public const int MaxNesting = 32;
+
     public string Name { get; } = name;
 
     public PdfFormValue? Value { get; set; }
@@ -243,7 +246,9 @@ internal sealed class Tree(string name)
         {
             Tree node = root;
             string path = "";
-            foreach (string part in value.Name.Split('.'))
+            // Names nested deeper than the readers follow keep the rest in one partial name with its periods, which a reader
+            // joins back to the same full name.
+            foreach (string part in value.Name.Split('.', MaxNesting))
             {
                 path = path.Length == 0 ? part : $"{path}.{part}";
                 if (!byPath.TryGetValue(path, out Tree? next))

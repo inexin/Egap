@@ -369,6 +369,22 @@ public sealed class FormDataTests
         Assert.Equal(data.Fields.Select(f => f.Value), back.Fields.Select(f => f.Value));
     }
 
+    [Theory]
+    [InlineData(PdfFormDataFormat.Fdf)]
+    [InlineData(PdfFormDataFormat.Xfdf)]
+    [InlineData(PdfFormDataFormat.Xml)]
+    public void DeeplyNestedNamesReadBack(PdfFormDataFormat format)
+    {
+        // Past 32 levels the rest of the name is written as one partial name, which reads back to the same full name.
+        string name = string.Join('.', Enumerable.Range(0, 200).Select(i => $"n{i}"));
+        PdfFormData data = new();
+        data.Fields.Add(new PdfFormValue(name, "deep"));
+
+        PdfFormData back = PdfFormData.Read(data.ToBytes(format));
+
+        Assert.Equal(name, Assert.Single(back.Fields).Name);
+    }
+
     [Fact]
     public void TextThatStartsLikeFdfOrXmlStaysText()
     {
