@@ -2,7 +2,7 @@ namespace Egap.Documents.Layout;
 
 /// <summary>
 /// Floating tables (Word's <c>w:tblpPr</c>): placed by their anchors like floating pictures, kept clear of text by square
-/// wrap on the side with more room, and, when they do not fit, split between rows with the rest continuing as a float at the
+/// wrap on both sides as Word wraps them (on the side with more room for HTML and report tables), and, when they do not fit, split between rows with the rest continuing as a float at the
 /// top of the next page's body, header rows repeated, as Word lays them out in every compatibility mode. Word's
 /// <c>doNotBreakWrappedTables</c> keeps a floating table whole. Floating tables in cells, headers, footers, notes and text
 /// boxes are laid out in the text.
@@ -314,7 +314,7 @@ internal sealed partial class Paginator
             VerticalAlignment = p.VerticalAlignment,
             VerticalOffset = p.VerticalOffset,
             Wrap = WrapMode.Square,
-            WrapSide = WrapSide.Largest,
+            WrapSide = p.OneSided ? WrapSide.Largest : WrapSide.Both,
             DistanceLeft = p.DistanceLeft,
             DistanceRight = p.DistanceRight,
             DistanceTop = p.DistanceTop,

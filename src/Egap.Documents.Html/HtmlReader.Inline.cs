@@ -742,6 +742,7 @@ internal sealed partial class HtmlReader
                 DistanceRight = style.Length("margin-right", flow.Width) ?? 0,
                 DistanceTop = above,
                 DistanceBottom = style.Length("margin-bottom", flow.Width) ?? 0,
+                OneSided = true,
             };
         }
 

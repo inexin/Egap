@@ -2,7 +2,7 @@ namespace Egap.Documents;
 
 /// <summary>
 /// Where a floating table sits and how text keeps clear of it (Word's <c>w:tblpPr</c> and <c>w:tblOverlap</c>). A table with
-/// a position is laid out as a float that text wraps around on the side with more room, and continues on the next page when
+/// a position is laid out as a float that text wraps around on both sides, as Word does, and continues on the next page when
 /// it does not fit. Immutable; set a new one to move the table.
 /// </summary>
 public sealed record TablePosition
@@ -39,6 +39,12 @@ public sealed record TablePosition
 
     /// <summary>Other floating tables may overlap this one; when false, a later one moves down until it clears this.</summary>
     public bool AllowOverlap { get; init; } = true;
+
+    /// <summary>
+    /// Text wraps only on the side with more room, as a CSS float and a report's floating table lay it out, rather than on
+    /// both sides as Word does. Not saved in any format.
+    /// </summary>
+    internal bool OneSided { get; init; }
 }
 
 /// <summary>How text wraps around a paragraph frame (Word's <c>w:framePr w:wrap</c>).</summary>

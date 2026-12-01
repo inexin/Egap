@@ -404,13 +404,13 @@ public sealed class TableBuilder
     }
 
     /// <summary>
-    /// Floats the table where <paramref name="position"/> puts it, the text after it wrapping on the side with more room;
-    /// it continues on the next page when it does not fit.
+    /// Floats the table where <paramref name="position"/> puts it, the text after it wrapping on the side with more room
+    /// (not on both sides, as Word wraps a floating table it reads); it continues on the next page when it does not fit.
     /// </summary>
     public TableBuilder Floating(TablePosition position)
     {
         ArgumentNullException.ThrowIfNull(position);
-        table.Format.Position = position;
+        table.Format.Position = position with { OneSided = true };
         return this;
     }
 

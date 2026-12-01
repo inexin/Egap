@@ -487,8 +487,16 @@ foreach (LayoutWarning warning in pages.Warnings)
 }
 ```
 
+A floating picture, shape or text box (`FloatingPlacement`) with square, tight or through wrap keeps text on the sides
+its `WrapSide` says. With `WrapSide.Both`, the default and Word's "both sides", a line beside it fills the gap on its left
+and then the gap on its right at the same height, each gap a line of its own for breaking and justification, as Word
+lays it out; a gap narrower than a quarter of an inch (18 points) stays empty, and so does a gap the next word does not
+fit in. `Largest`, `Left` and `Right` keep the text on one side. Top and bottom moves the text below it, and behind and in
+front leave the text alone.
+
 A table with a `TableFormat.Position` floats: it sits where its anchors and alignment or offsets put it (the text, the
-margins or the page), text after it wraps on the side with more room, and when it does not fit it goes on at the top of
+margins or the page), text after it wraps on both sides of it as Word wraps it (on the side with more room for a table
+read from HTML or made by a report), and when it does not fit it goes on at the top of
 the next page's body with its header rows repeated. The text after a table that breaks follows it on the page where it
 ends, unless `WordCompatibility.AllowTextAfterFloatingTableBreak` is on; `DoNotBreakWrappedTables` keeps it on one page,
 and `AllowOverlap = false` moves it down until it clears the floating tables before it. A paragraph with a

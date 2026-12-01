@@ -26,8 +26,8 @@ internal sealed record PlacedFloat(FloatingPlacement Placement, LayoutRect Bound
 /// <summary>
 /// Floating pictures, shapes, text boxes and islands (Phase 6 Build Plan task 19): placed by their anchor (page, margin,
 /// column, paragraph, line or character, aligned or offset) and kept clear of text by their wrap mode: square, tight and
-/// through take the side with more room, top and bottom moves text below, behind and in front leave text alone. Tight and
-/// through wrap by the shape's bounding box, as Word does for most pictures.
+/// through have text on both sides or the side the wrap asks for, top and bottom moves text below, behind and in front
+/// leave text alone. Tight and through wrap by the shape's bounding box, as Word does for most pictures.
 /// </summary>
 internal sealed partial class Paginator
 {
@@ -159,11 +159,25 @@ internal sealed partial class Paginator
     }
 
     /// <summary>
-    /// Where a line of <paramref name="height"/> at <paramref name="top"/> can go between the floats: its left edge and width
-    /// within the column, or, when a top-and-bottom float or too narrow a gap is in the way, the y to move down to.
+    /// The narrowest gap beside a float that text wraps on both sides of goes into, as Word fills it: a quarter of an inch
+    /// in every compatibility mode (measured on Word's PDF export: 18 points filled, 17 left empty).
     /// </summary>
-    private static (double X, double Width, double? MoveTo) Available(List<PlacedFloat> floats, double top, double height, double left, double width, double minimum)
+    private const double MinimumSideGap = 18;
+
+    /// <summary>The cuts that floats with text on both sides make across the line being placed: their left and right edges and bottom.</summary>
+    private readonly List<(double Left, double Right, double Bottom)> sideCuts = [];
+
+    /// <summary>
+    /// Where a line of <paramref name="height"/> at <paramref name="top"/> can go between the floats: the gaps within the
+    /// column, left to right, written to <paramref name="gaps"/>; or, when a top-and-bottom float or too narrow a gap is in
+    /// the way, the y to move down to. A float that takes one side (<see cref="WrapSide.Left"/>, <see cref="WrapSide.Right"/>,
+    /// <see cref="WrapSide.Largest"/>) leaves one gap; one with text on both sides (<see cref="WrapSide.Both"/>) leaves a gap
+    /// on each side as Word does, a side narrower than <see cref="MinimumSideGap"/> left empty.
+    /// </summary>
+    private double? Available(List<PlacedFloat> floats, double top, double height, double left, double width, double minimum, List<(double X, double Width)> gaps)
     {
+        gaps.Clear();
+        sideCuts.Clear();
         double from = left;
         double to = left + width;
         double? moveTo = null;
@@ -181,7 +195,13 @@ internal sealed partial class Paginator
                 continue;
             }
 
-            // Square, tight and through: the text takes the larger side (or the side the wrap asks for).
+            if (f.Placement.WrapSide == WrapSide.Both)
+            {
+                sideCuts.Add((r.X, r.Right, r.Bottom));
+                continue;
+            }
+
+            // Square, tight and through on one side: the text takes the larger side (or the side the wrap asks for).
             double leftRoom = r.X - from;
             double rightRoom = to - r.Right;
             bool takeLeft = f.Placement.WrapSide switch
@@ -205,7 +225,41 @@ internal sealed partial class Paginator
             }
         }
 
-        return (from, Math.Max(0, to - from), moveTo);
+        if (moveTo is not null)
+        {
+            return moveTo;
+        }
+
+        if (sideCuts.Count == 0)
+        {
+            gaps.Add((from, Math.Max(0, to - from)));
+            return null;
+        }
+
+        // Floats with text on both sides cut the room left into gaps; each wide enough for Word to fill is one.
+        sideCuts.Sort(static (a, b) => a.Left.CompareTo(b.Left));
+        double least = Math.Min(to - from, MinimumSideGap);
+        double cursor = from;
+        double lowest = 0;
+        foreach ((double cutLeft, double cutRight, double bottom) in sideCuts)
+        {
+            lowest = Math.Max(lowest, bottom);
+            double end = Math.Min(cutLeft, to);
+            if (end - cursor >= least - 0.01)
+            {
+                gaps.Add((cursor, end - cursor));
+            }
+
+            cursor = Math.Max(cursor, cutRight);
+        }
+
+        if (to - cursor >= least - 0.01)
+        {
+            gaps.Add((cursor, to - cursor));
+        }
+
+        // No gap at all: the line goes on below these floats, as it does beside floats on one side.
+        return gaps.Count == 0 ? lowest : null;
     }
 
     /// <summary>
@@ -221,6 +275,7 @@ internal sealed partial class Paginator
         List<PlacedLine> part = [];
         double partTop = top;
         double guess = content.MaxFontSize * 1.2;
+        List<(double X, double Width)> gaps = [];
         while (!flow.IsComplete)
         {
             List<PlacedFloat> floats = WrappingFloats();
@@ -228,7 +283,7 @@ internal sealed partial class Paginator
             double indent = firstLine ? format.LeftIndent + format.FirstLineIndent : format.LeftIndent;
             double left = Column.X + indent;
             double width = Math.Max(1, Column.Width - indent - format.RightIndent);
-            (double x, double room, double? moveTo) = Available(floats, top, guess, left, width, Math.Min(width, 36));
+            double? moveTo = Available(floats, top, guess, left, width, Math.Min(width, 36), gaps);
             if (moveTo is double below && below > top)
             {
                 // The lines so far stay above the float; the paragraph goes on below it in a new part.
@@ -248,51 +303,87 @@ internal sealed partial class Paginator
                 continue;
             }
 
-            if (content.Text.Style.LineFill == LineFill.Optimal)
+            if (gaps.Count == 0)
             {
-                // Optimal filling plans the rest of the paragraph: the lines after this one beside the same floats, less a
-                // first-line indent. A width it did not expect plans again.
-                flow.FollowingWidth = (float)Math.Max(1, firstLine ? room + format.FirstLineIndent : room);
+                gaps.Add((left, width));
             }
 
-            int start = flow.Position;
-            TextLine? line = flow.NextLine((float)Math.Max(1, room));
-            if (line is null)
+            // One row: a line in each gap at the same top, in reading order (from the right in a right-to-left paragraph),
+            // as Word fills the gaps on both sides of a float; the next row goes below the tallest of them.
+            int rowStart = flow.Position;
+            int rowLines = 0;
+            double rowHeight = 0;
+            bool moved = false;
+            for (int g = 0; g < gaps.Count && !flow.IsComplete; g++)
             {
-                break;
-            }
-
-            (double height, double ascent) = LineHeight(line, format, content.GridStep);
-            guess = height;
-            if (top + height > ColumnBottom + 0.01 && (part.Count > 0 || !AtColumnTop))
-            {
-                flow.Rewind(start);
-                Flush();
-                NextColumn();
-                top = y;
-                partTop = top;
-                continued = true;
-                continue;
-            }
-
-            part.Add(new PlacedLine(line, x - Column.X, height, ascent, room));
-            top += height;
-            if (content.Breaks.Any(b => b.Index == line.End) && !flow.IsComplete)
-            {
-                BreakKind kind = content.Breaks.First(b => b.Index == line.End).Kind;
-                Flush();
-                if (kind == BreakKind.Column)
+                (double x, double room) = gaps[format.Bidi ? gaps.Count - 1 - g : g];
+                bool lastGap = g == gaps.Count - 1;
+                if (content.Text.Style.LineFill == LineFill.Optimal)
                 {
+                    // Optimal filling plans the rest of the paragraph: the lines after this one in the next gap, or beside
+                    // the same floats less a first-line indent. A width it did not expect plans again.
+                    int next = (g + 1) % gaps.Count;
+                    double following = gaps.Count > 1 ? gaps[format.Bidi ? gaps.Count - 1 - next : next].Width : firstLine ? room + format.FirstLineIndent : room;
+                    flow.FollowingWidth = (float)Math.Max(1, following);
+                }
+
+                int start = flow.Position;
+                TextLine? line = flow.NextLine((float)Math.Max(1, room));
+                if (line is null)
+                {
+                    break;
+                }
+
+                if (!lastGap && line.Width > room + 0.01)
+                {
+                    // Word leaves a gap empty when the next word does not fit in it, and goes on in the next gap.
+                    flow.Rewind(start);
+                    continue;
+                }
+
+                (double height, double ascent) = LineHeight(line, format, content.GridStep);
+                if (top + height > ColumnBottom + 0.01 && (part.Count > rowLines || !AtColumnTop))
+                {
+                    // The row goes to the next column whole.
+                    part.RemoveRange(part.Count - rowLines, rowLines);
+                    flow.Rewind(rowStart);
+                    Flush();
                     NextColumn();
-                }
-                else
-                {
-                    NewPage();
+                    top = y;
+                    partTop = top;
+                    continued = true;
+                    moved = true;
+                    break;
                 }
 
-                top = y;
-                partTop = top;
-                continued = true;
+                part.Add(new PlacedLine(line, x - Column.X, height, ascent, room, rowLines > 0));
+                rowLines++;
+                rowHeight = Math.Max(rowHeight, height);
+                guess = rowHeight;
+                if (content.Breaks.Any(b => b.Index == line.End) && !flow.IsComplete)
+                {
+                    BreakKind kind = content.Breaks.First(b => b.Index == line.End).Kind;
+                    Flush();
+                    if (kind == BreakKind.Column)
+                    {
+                        NextColumn();
+                    }
+                    else
+                    {
+                        NewPage();
+                    }
+
+                    top = y;
+                    partTop = top;
+                    continued = true;
+                    moved = true;
+                    break;
+                }
+            }
+
+            if (!moved)
+            {
+                top += rowHeight;
             }
         }
 
