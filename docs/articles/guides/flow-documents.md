@@ -509,9 +509,10 @@ ends, unless `WordCompatibility.AllowTextAfterFloatingTableBreak` is on; `DoNotB
 and `AllowOverlap = false` moves it down until it clears the floating tables before it. A paragraph with a
 `ParagraphFormat.Frame` is an old-style Word frame: it and the paragraphs after it with the same frame are placed the same
 way and never split, and a frame with a `DropCap` is a large first letter that the next paragraph wraps beside. A
-floating table in a table cell floats in the cell, placed against it as a floating picture there is and kept whole; one
-inside another floating table, and floating tables and frames in headers, footers, notes and text boxes (and frames in
-cells), are laid out in the text. DOCX reads and writes
+floating table in a table cell floats in the cell, placed against it as a floating picture there is and kept whole. One
+in a header or footer floats on the page, whole: the body's text wraps around it, and in compatibility mode 15 the
+header's or footer's text does too, while the header does not grow to hold it. One inside another floating table, one
+in a note or text box, and frames in headers, footers, notes, text boxes and cells, are laid out in the text. DOCX reads and writes
 both (`w:tblpPr`, `w:tblOverlap`, `w:framePr`), HTML reads `float: left` and `float: right` on a table as a floating
 table and writes it back, and a report table floats with `Floating`.
 
@@ -570,9 +571,9 @@ catch (LayoutException e)
 ```
 
 A layout's `Warnings` list what it laid out differently from what the document asks for, each with the node and its
-page. A floating table floats in a section's body and its table cells, a framed paragraph only in the body; one inside
-another floating table, or in a header, footer, note or text box (a frame in a cell too), is laid out in the text there,
-with a `FloatLaidOutInline` warning. A SmartArt diagram draws from the drawing
+page. A floating table floats in a section's body, headers and footers and their table cells, a framed paragraph only
+in the body; one inside another floating table, or in a note or text box (a frame in a header, footer or cell too), is
+laid out in the text there, with a `FloatLaidOutInline` warning. A SmartArt diagram draws from the drawing
 Word stores beside it, shapes, text and all; a file that stores none (Word 2007 wrote none) draws the diagram's text as a
 stack of blocks in the theme's accent colours, with a `SmartArtDrawnAsList` warning. Saving as PDF keeps no layout, so give
 `LayoutOptions.OnWarning` to hear of them; `egap convert` prints them as warnings.

@@ -255,6 +255,14 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   page and wrapped the body's text, and a floating table in a cell was laid out in the text with a `FloatLaidOutInline`
   warning, which now only one inside another floating table, header, footer, note or text box gets.
   `FloatingPlacement.LayoutInCell` off places the float on the page in compatibility mode 14 and below, as Word 2010 does.
+- Layout: floating tables in headers and footers, as Word lays them out. A header's or footer's floating table is placed
+  on the page, whole, by its anchors (column and text anchors are the header's text area, a text anchor's top the
+  paragraph after it), and the body's text wraps around it as around one of its own, on every page that shows the
+  header; in compatibility mode 15 the header's or footer's own text wraps around it too, and a footer whose text wraps
+  grows upwards. The header does not grow to hold it. Before, it was laid out in the header's text with a
+  `FloatLaidOutInline` warning, which now only a floating table inside another floating table, a note or a text box
+  gets. Text that flows around floats keeps widow and orphan control (a first row with lines on both sides of a float
+  counts as one line), and a paragraph that goes on onto a page with a header's floating table flows around it.
 - Layout: a line too wide for the last gap beside floats with text on both sides goes to the next row, as Word sets it,
   unless nothing is in its row yet.
 - `PdfExportOptions.Optimize` makes the PDF smaller with a `PdfOptimizeOptions` preset as it is written: each picture is

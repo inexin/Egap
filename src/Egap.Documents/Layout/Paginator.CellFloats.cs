@@ -15,12 +15,18 @@ internal sealed partial class Paginator
 {
     /// <summary>
     /// A cell being laid out: its edges, top and text area, and its level of nesting from 1, which finds the floats placed in
-    /// it (<see cref="AreaOf"/>); level 0 (the default) is outside every cell. A value passed by reference, so laying out a
-    /// cell without floats allocates and copies nothing.
+    /// it (<see cref="AreaOf"/>); level 0 (the default) is outside every cell, and level -1 (<see cref="Story"/>) a header or
+    /// footer, whose floating tables its text wraps around. A value passed by reference, so laying out a cell without floats
+    /// allocates and copies nothing.
     /// </summary>
     private readonly record struct CellScope(double OuterLeft, double OuterRight, double Top, double TextLeft, double TextWidth, int Level)
     {
+        /// <summary>A header or footer being laid out on a page: not a cell, but its text wraps around its floating tables.</summary>
+        public static CellScope Story => new(0, 0, 0, 0, 0, -1);
+
         public bool InCell => Level > 0;
+
+        public bool InStory => Level < 0;
     }
 
     /// <summary>The floats placed in a cell being laid out.</summary>
@@ -80,6 +86,9 @@ internal sealed partial class Paginator
 
         /// <summary>The gaps beside a cell's floats, for the line being laid out.</summary>
         public List<(double X, double Width)> Gaps { get; } = [];
+
+        /// <summary>The floating tables of the header or footer being laid out, which its text wraps around.</summary>
+        public CellArea? Story { get; set; }
     }
 
     /// <summary>Null until a float is placed in a cell, so layout without floats in cells keeps nothing more.</summary>
@@ -112,7 +121,14 @@ internal sealed partial class Paginator
     /// <summary>The floats placed so far in the cell being laid out, or null when it has none.</summary>
     private CellArea? AreaOf(in CellScope cell)
     {
-        return cellFloats?.Areas is { } areas && cell.InCell && cell.Level <= areas.Count && areas[cell.Level - 1] is { Active: true } area ? area : null;
+        if (cellFloats is not { } state)
+        {
+            return null;
+        }
+
+        return cell.InCell
+            ? cell.Level <= state.Areas.Count && state.Areas[cell.Level - 1] is { Active: true } area ? area : null
+            : cell.InStory && state.Story is { Active: true } story ? story : null;
     }
 
     /// <summary>The area for the floats of the cell being laid out, made when its first float is placed.</summary>

@@ -254,7 +254,7 @@ internal sealed partial class Paginator
         if (StoryFor(current, header: true, first, even) is { } header)
         {
             double from = setup.HeaderDistance ?? 36;
-            (List<LayoutBox> blocks, double height) = LayStory(header, geometry.BodyLeft, from, width);
+            (List<LayoutBox> blocks, double height, _) = LayHeaderFooter(header, geometry.BodyLeft, from, width);
             target.Header = new AreaBox(PageArea.Header, header, new LayoutRect(geometry.BodyLeft, from, width, height), blocks);
 
             // The body starts below the header when the header reaches past the top margin, unless the margin is exact (negative).
@@ -268,10 +268,21 @@ internal sealed partial class Paginator
         {
             double distance = setup.FooterDistance ?? 36;
             measuring++;
-            (List<LayoutBox> measure, double height) = LayStory(footer, geometry.BodyLeft, 0, width);
+            (List<LayoutBox> measure, double height, _) = LayHeaderFooter(footer, geometry.BodyLeft, 0, width);
             measuring--;
             double from = geometry.PageHeight - distance - height;
-            (List<LayoutBox> blocks, _) = LayStory(footer, geometry.BodyLeft, from, width);
+            int floats = target.Floats.Count;
+            (List<LayoutBox> blocks, double laid, bool wrapped) = LayHeaderFooter(footer, geometry.BodyLeft, from, width);
+            for (int pass = 0; pass < 3 && wrapped && Math.Abs(laid - height) > 0.01; pass++)
+            {
+                // Its text wraps around a floating table placed on the page differently where it stands than where it was
+                // measured: laid out again to end at the same place.
+                height = laid;
+                from = geometry.PageHeight - distance - height;
+                target.Floats.RemoveRange(floats, target.Floats.Count - floats);
+                (blocks, laid, wrapped) = LayHeaderFooter(footer, geometry.BodyLeft, from, width);
+            }
+
             target.Footer = new AreaBox(PageArea.Footer, footer, new LayoutRect(geometry.BodyLeft, from, width, height), blocks);
             _ = measure;
             if ((setup.MarginBottom ?? 72) >= 0)
@@ -432,6 +443,28 @@ internal sealed partial class Paginator
         return LayBlocks(story.Blocks, x, top, width);
     }
 
+    /// <summary>
+    /// Lays a header or footer out on the page being filled, its floating tables placed on the page (see
+    /// <see cref="PlaceStoryTable"/>); also whether its text wrapped around one.
+    /// </summary>
+    private (List<LayoutBox> Blocks, double Height, bool Wrapped) LayHeaderFooter(HeaderFooter story, double x, double top, double width)
+    {
+        if (cellFloats?.Story is { } before)
+        {
+            before.Active = false;
+        }
+
+        (List<LayoutBox> blocks, double height) = LayBlocks(story.Blocks, x, top, width, CellScope.Story);
+        bool wrapped = false;
+        if (cellFloats?.Story is { } after)
+        {
+            wrapped = after is { Active: true, Wrapping.Count: > 0 };
+            after.Active = false;
+        }
+
+        return (blocks, height, wrapped);
+    }
+
     /// <summary>The blocks with every content control's blocks in its place, as layout reads them.</summary>
     private static IEnumerable<Block> Flatten(IEnumerable<Block> blocks)
     {
@@ -537,6 +570,12 @@ internal sealed partial class Paginator
                 case Table floating when cell.InCell && FloatsInCell(floating, out TablePosition position):
                     {
                         PlaceCellTable(floating, position, at, cell);
+                        break;
+                    }
+
+                case Table floating when cell.InStory && page is not null && floating.GetEffectiveFormat().Position is { } position:
+                    {
+                        PlaceStoryTable(floating, position, x, at, width);
                         break;
                     }
 

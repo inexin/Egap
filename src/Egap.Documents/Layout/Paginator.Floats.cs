@@ -270,14 +270,27 @@ internal sealed partial class Paginator
 
     /// <summary>
     /// Lays a paragraph's lines one at a time around the floats on the page, each line at the width left beside them, going
-    /// on in the next column when the column is full.
+    /// on in the next column when the column is full, with widow and orphan control as in the text's own flow. A paragraph
+    /// begun in a column without floats goes on from <paramref name="from"/> in its text.
     /// </summary>
-    private void FlowAroundFloats(ParagraphContent content, double before, double after)
+    private void FlowAroundFloats(ParagraphContent content, double before, double after, int from = 0)
     {
         ResolvedParagraphFormat format = content.Format;
         LineFlow flow = content.Text.CreateFlow();
         double top = y + before;
-        bool continued = false;
+        bool continued = from > 0;
+        while (flow.Position < from && !flow.IsComplete)
+        {
+            // The lines already placed, broken again as they were at the column's width, to go on after them.
+            double indent = flow.Position == 0 ? format.LeftIndent + format.FirstLineIndent : format.LeftIndent;
+            if (flow.NextLine((float)Math.Max(1, Column.Width - indent - format.RightIndent)) is null)
+            {
+                break;
+            }
+        }
+
+        // Whether the paragraph starts in this column below other text, so that its first line alone there is an orphan.
+        bool mayOrphan = format.WidowControl && !AtColumnTop;
         List<PlacedLine> part = [];
         double partTop = top;
         double guess = content.MaxFontSize * 1.2;
@@ -354,11 +367,18 @@ internal sealed partial class Paginator
                     // The row goes to the next column whole.
                     part.RemoveRange(part.Count - rowLines, rowLines);
                     flow.Rewind(rowStart);
+                    if (format.WidowControl && !continued && part.Count > 0)
+                    {
+                        KeepWidowsAndOrphans();
+                    }
+
+                    mayOrphan = false;
+                    bool restarted = flow.Position == 0;
                     Flush();
                     NextColumn();
                     top = y;
                     partTop = top;
-                    continued = true;
+                    continued = !restarted;
                     moved = true;
                     break;
                 }
@@ -408,6 +428,33 @@ internal sealed partial class Paginator
             else
             {
                 NewPage();
+            }
+        }
+
+        // Before the paragraph goes on in the next column: its first row alone does not stay behind (an orphan), and its
+        // last line does not go on alone (a widow), which takes the line before it along when that one is alone in its row;
+        // only while none of the paragraph is placed above a float in this column.
+        void KeepWidowsAndOrphans()
+        {
+            if (mayOrphan && part[0].Line.Start == 0 && part.TrueForAll(l => l.Beside || l.Line.Start == 0))
+            {
+                // The first row alone, even one with a line on each side of a float (as Word keeps it), goes along.
+                flow.Rewind(0);
+                part.Clear();
+                return;
+            }
+
+            if (part.Count > 1 && !part[^1].Beside)
+            {
+                int at = flow.Position;
+                TextLine? rest = flow.NextLine((float)Math.Max(1, Column.Width - format.LeftIndent - format.RightIndent));
+                bool last = rest is not null && flow.IsComplete;
+                flow.Rewind(at);
+                if (last)
+                {
+                    flow.Rewind(part[^1].Line.Start);
+                    part.RemoveAt(part.Count - 1);
+                }
             }
         }
 
