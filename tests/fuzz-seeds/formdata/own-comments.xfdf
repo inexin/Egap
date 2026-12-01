@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xfdf xmlns="http://ns.adobe.com/xfdf/" xml:space="preserve">
+<annots>
+<text page="0" rect="100,500,120,520" name="c1" title="Ada" color="#FF0000" flags="print"><contents>Note</contents><popup page="0" rect="130,420,330,520" open="yes"/></text>
+<text page="0" rect="100,500,120,520" inreplyto="c1" replyType="group"><contents-richtext><body xmlns="http://www.w3.org/1999/xhtml"><p>Re</p></body></contents-richtext></text>
+<highlight page="1" rect="72,700,200,712" coords="72,712,200,712,72,700,200,700"/>
+<line page="0" rect="0,0,100,100" start="0,0" end="100,100" head="OpenArrow" width="2" style="dash" dashes="3,2"/>
+<ink page="0" rect="0,0,50,50"><inklist><gesture>1,1;20,30;40,5</gesture></inklist></ink>
+<freetext page="0" rect="0,0,200,50" justification="centered"><defaultappearance>/Helv 12 Tf 0 g</defaultappearance><contents>Typed</contents></freetext>
+<polygon page="0" rect="0,0,100,100" interior-color="#00FF00"><vertices>10,10;90,10;50,90</vertices></polygon>
+</annots>
+</xfdf>

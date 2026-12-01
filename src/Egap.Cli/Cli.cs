@@ -105,6 +105,7 @@ internal static class Cli
         ("redact", session => new RedactEdit().CreateCommand(session)),
         ("sanitize", session => new SanitizeEdit().CreateCommand(session)),
         ("form", FormCommands.Create),
+        ("comments", CommentCommands.Create),
         ("attach", AttachCommands.Attach),
         ("invoice", AttachCommands.Invoice),
         ("portfolio", PortfolioCommands.Create),

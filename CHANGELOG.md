@@ -187,6 +187,9 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   the extension of `-o`; `--field` limits it to some fields. `form import` and the `form-import` step fill a form from any
   of the four, skipping names the form does not have with a warning; `--skip-read-only` leaves read-only fields alone and
   `--record` picks a line of tab-delimited text.
+- `comments export` writes the comments of PDFs as XFDF or FDF, from `--format` or the extension of `-o`, for the pages
+  of `--pages`; `comments import` and the `comments-import` step add the comments of an FDF or XFDF file to their pages,
+  leaving out those already there by name and warning about those for pages the file does not have.
 
 - `convert` writes a deck (PPTX, ODP or PowerPoint 97-2003) as another deck by the output's extension: PPTX, ODP, OTP or
   FODP, and `--save-password` encrypts a PPTX, ODP or OTP output.
@@ -492,6 +495,13 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   (set unless `PdfFormImportOptions.SkipReadOnly`) and the values a field could not take. `PdfForm.ExportData` gives the
   values of all fields, or of those named, as `PdfFormData` or written to a stream, with the PDF's file name in FDF and
   XFDF.
+- Comments in form data: `PdfFormData.Comments` reads and writes FDF's `/Annots` (ISO 32000-2, 12.7.8.3) and XFDF's
+  `<annots>` (ISO 19444-1) as `PdfFormComment`s: a markup annotation (note, free text, line, square, circle, polygon,
+  polyline, text markup, caret, stamp, ink or redaction) with its page index, popup and the comment it replies to.
+  `PdfDocument.ExportComments` takes them out of pages, and `PdfDocument.ImportComments` adds them, drawing appearances
+  where Egap draws the subtype, keeping replies with their parents, and returning a `PdfCommentImportResult` with those
+  added, those already there by name and those for pages the document lacks. Appearance streams, file attachments and
+  other annotations are not carried; the last two leave a `FormDataIgnored` warning when read.
 
 - `PdfDocument.OptimizeAsDrawn` and `FinishOptimize`: optimize a new document as it is drawn. Images drawn on its pages in
   between are encoded once, at the size their largest placement needs, by `Optimize`'s rules; then the other passes run.

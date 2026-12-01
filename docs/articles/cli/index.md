@@ -208,6 +208,8 @@ egap sanitize upload.pdf --keep metadata -o safe.pdf
 egap form fill application.pdf --data answers.json --flatten -o filled.pdf
 egap form export filled.pdf -o answers.xfdf
 egap form import application.pdf --data answers.fdf --skip-read-only -o filled.pdf
+egap comments export reviewed.pdf -o comments.xfdf
+egap comments import clean.pdf --data comments.xfdf -o commented.pdf
 egap attach add report.pdf --file data.csv --relationship data -o report-with-data.pdf
 egap attach extract report.pdf -o attachments/
 egap portfolio create cover.pdf --file q1.pdf --file Reports/2026=q2.pdf --view details -o portfolio.pdf

@@ -80,8 +80,8 @@ internal static class XmlFormData
                 case "fields":
                     ReadXfdfFields(element, "", data, 0);
                     break;
-                case "annots" when element.HasElements:
-                    data.Warn(PdfWarningCode.FormDataIgnored, "The XFDF's annotations were not read.");
+                case "annots":
+                    XfdfComments.Read(element, data);
                     break;
             }
         }
@@ -101,6 +101,11 @@ internal static class XmlFormData
         }
 
         root.Add(new XElement(Xfdf + "fields", XfdfFields(Tree.Build(data.Fields))));
+        if (data.Comments.Count > 0)
+        {
+            root.Add(XfdfComments.Write(data.Comments, Xfdf));
+        }
+
         Save(root, stream);
     }
 
@@ -256,7 +261,7 @@ internal static class XmlFormData
     }
 
     /// <summary>Text with the characters XML 1.0 cannot hold left out.</summary>
-    private static string Clean(string text)
+    internal static string Clean(string text)
     {
         if (!text.Any(c => !XmlConvert.IsXmlChar(c) && !char.IsSurrogate(c)))
         {

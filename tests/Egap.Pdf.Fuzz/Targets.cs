@@ -2220,6 +2220,7 @@ internal static class Targets
         {
             PdfFormData back = PdfFormData.Read(data.ToBytes(format));
             Check(back.Format == format, $"{format} written is detected as {format}");
+            Check(back.Comments.Count == (format is PdfFormDataFormat.Fdf or PdfFormDataFormat.Xfdf ? data.Comments.Count : 0), $"{format} written keeps every comment");
             // A text string cannot hold ESC, which marks a language code in Unicode text (7.9.2.2), so such text is not compared.
             bool comparable = data.Fields.All(f => f.Name.Split('.').All(p => p.Length > 0) && !f.Name.Contains('\u001B', StringComparison.Ordinal) && !f.Values.Any(v => v.Contains('\u001B', StringComparison.Ordinal)));
             if (format == PdfFormDataFormat.Fdf && comparable && data.Fields.Select(f => f.Name).Distinct().Count() == data.Fields.Count)
@@ -2237,6 +2238,10 @@ internal static class Targets
         pdf.Form.AddListBox("c", 0, new PdfRectangle(10, 70, 100, 130), ["x", "y", "z"], multiSelect: true);
         PdfFormImportResult result = pdf.Form.ImportData(data);
         Check(result.Filled.Count + result.Unknown.Count + result.Rejected.Count == data.Fields.Count, "every value is filled, unknown or rejected");
+        PdfCommentImportResult comments = pdf.ImportComments(data);
+        Check(comments.Added.Count + comments.AlreadyPresent.Count + comments.NotOnAPage.Count == data.Comments.Count, "every comment is added, already there or not on a page");
+        using MemoryStream saved = new();
+        pdf.Save(saved);
     }
 
     private static void Xmp(Stream input)
