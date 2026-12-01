@@ -6,7 +6,7 @@
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
       <meta name="title" content="Class PdfFormData | Egap ">
       
-      <meta name="description" content="Form field values outside a PDF: read from or written as FDF (ISO 32000-2, 12.7.8), XFDF (ISO 19444-1), Acrobat&#39;s XML form data or Acrobat&#39;s tab-delimited text.  needs no PDF, so a server can read a form a viewer submitted;  fills a form from it and  takes the values out of one.">
+      <meta name="description" content="Form field values outside a PDF: read from or written as FDF (ISO 32000-2, 12.7.8), XFDF (ISO 19444-1), Acrobat&#39;s XML form data or Acrobat&#39;s tab-delimited text.  needs no PDF, so a server can read a form a viewer submitted;  fills a form from it and  takes the values out of one. FDF and XFDF also carry comments (), which  adds to a PDF and  takes out of one.">
       <link rel="icon" href="../images/favicon.ico">
       <link rel="stylesheet" href="../public/docfx.min.css">
       <link rel="stylesheet" href="../public/main.css">
@@ -89,7 +89,7 @@
 
 
   <h1 id="Egap_Pdf_PdfFormData" data-uid="Egap.Pdf.PdfFormData" class="text-break">
-Class PdfFormData  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfFormData.cs/#L14"><i class="bi bi-code-slash"></i></a>
+Class PdfFormData  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfFormData.cs/#L16"><i class="bi bi-code-slash"></i></a>
   </h1>
 
   <div class="facts text-secondary">
@@ -100,7 +100,9 @@ Class PdfFormData  <a class="header-action link-secondary" title="View source" h
   <div class="markdown summary"><p>Form field values outside a PDF: read from or written as FDF (ISO 32000-2, 12.7.8), XFDF (ISO 19444-1), Acrobat's XML
 form data or Acrobat's tab-delimited text. <a class="xref" href="Egap.Pdf.PdfFormData.html#Egap_Pdf_PdfFormData_Read_System_ReadOnlyMemory_System_Byte__">Read(ReadOnlyMemory&lt;byte&gt;)</a> needs no PDF, so a server can read a
 form a viewer submitted; <a class="xref" href="Egap.Pdf.PdfForm.html#Egap_Pdf_PdfForm_ImportData_Egap_Pdf_PdfFormData_Egap_Pdf_PdfFormImportOptions_">ImportData(PdfFormData, PdfFormImportOptions?)</a> fills a form from it and
-<a class="xref" href="Egap.Pdf.PdfForm.html#Egap_Pdf_PdfForm_ExportData_System_Collections_Generic_IEnumerable_Egap_Pdf_PdfField__">ExportData(IEnumerable&lt;PdfField&gt;?)</a> takes the values out of one.</p>
+<a class="xref" href="Egap.Pdf.PdfForm.html#Egap_Pdf_PdfForm_ExportData_System_Collections_Generic_IEnumerable_Egap_Pdf_PdfField__">ExportData(IEnumerable&lt;PdfField&gt;?)</a> takes the values out of one. FDF and XFDF also carry comments
+(<a class="xref" href="Egap.Pdf.PdfFormData.html#Egap_Pdf_PdfFormData_Comments">Comments</a>), which <a class="xref" href="Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_ImportComments_Egap_Pdf_PdfFormData_">ImportComments(PdfFormData)</a> adds to a PDF and
+<a class="xref" href="Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_ExportComments_System_Collections_Generic_IEnumerable_System_Int32__">ExportComments(IEnumerable&lt;int&gt;?)</a> takes out of one.</p>
 </div>
   <div class="markdown conceptual"></div>
 
@@ -162,7 +164,7 @@ text holds one record per line after the line of names; the other formats hold o
 
   <h3 id="Egap_Pdf_PdfFormData__ctor" data-uid="Egap.Pdf.PdfFormData.#ctor">
   PdfFormData()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfFormData.cs/#L27"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfFormData.cs/#L32"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>An empty set of values, with one record.</p>
@@ -189,11 +191,44 @@ text holds one record per line after the line of names; the other formats hold o
 </h2>
 
 
+  <a id="Egap_Pdf_PdfFormData_Comments_" data-uid="Egap.Pdf.PdfFormData.Comments*"></a>
+
+  <h3 id="Egap_Pdf_PdfFormData_Comments" data-uid="Egap.Pdf.PdfFormData.Comments">
+  Comments
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfFormData.cs/#L55"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>The comments: markup annotations with their pages, read from FDF's <code>/Annots</code> or XFDF's <code>&lt;annots&gt;</code> and
+written to them; XML and tab-delimited text have no place for them.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public IList&lt;PdfFormComment&gt; Comments { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ilist-1">IList</a>&lt;<a class="xref" href="Egap.Pdf.PdfFormComment.html">PdfFormComment</a>&gt;</dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
   <a id="Egap_Pdf_PdfFormData_Fields_" data-uid="Egap.Pdf.PdfFormData.Fields*"></a>
 
   <h3 id="Egap_Pdf_PdfFormData_Fields" data-uid="Egap.Pdf.PdfFormData.Fields">
   Fields
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfFormData.cs/#L41"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfFormData.cs/#L46"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The values of the first record: the field names and their values, in file order.</p>
@@ -225,7 +260,7 @@ text holds one record per line after the line of names; the other formats hold o
 
   <h3 id="Egap_Pdf_PdfFormData_FileName" data-uid="Egap.Pdf.PdfFormData.FileName">
   FileName
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfFormData.cs/#L38"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfFormData.cs/#L43"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The PDF the values belong to: FDF's <code>/F</code> and XFDF's <code>&lt;f href&gt;</code>; <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> when none is
@@ -258,7 +293,7 @@ named. XML and text have no place for it.</p>
 
   <h3 id="Egap_Pdf_PdfFormData_Format" data-uid="Egap.Pdf.PdfFormData.Format">
   Format
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfFormData.cs/#L32"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfFormData.cs/#L37"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The format the values were read from, or <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> for values built in code.</p>
@@ -290,7 +325,7 @@ named. XML and text have no place for it.</p>
 
   <h3 id="Egap_Pdf_PdfFormData_Records" data-uid="Egap.Pdf.PdfFormData.Records">
   Records
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfFormData.cs/#L44"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfFormData.cs/#L49"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Every record, the first being <a class="xref" href="Egap.Pdf.PdfFormData.html#Egap_Pdf_PdfFormData_Fields">Fields</a>. Only tab-delimited text holds more than one.</p>
@@ -322,7 +357,7 @@ named. XML and text have no place for it.</p>
 
   <h3 id="Egap_Pdf_PdfFormData_Warnings" data-uid="Egap.Pdf.PdfFormData.Warnings">
   Warnings
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfFormData.cs/#L47"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfFormData.cs/#L58"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>What was skipped or repaired while reading, such as FDF JavaScript, which is not run.</p>
@@ -358,7 +393,7 @@ named. XML and text have no place for it.</p>
 
   <h3 id="Egap_Pdf_PdfFormData_AddRecord" data-uid="Egap.Pdf.PdfFormData.AddRecord">
   AddRecord()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfFormData.cs/#L114"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfFormData.cs/#L125"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Adds an empty record after the others, for tab-delimited text of several records, and returns it.</p>
@@ -390,7 +425,7 @@ named. XML and text have no place for it.</p>
 
   <h3 id="Egap_Pdf_PdfFormData_DetectFormat_System_ReadOnlySpan_System_Byte__" data-uid="Egap.Pdf.PdfFormData.DetectFormat(System.ReadOnlySpan{System.Byte})">
   DetectFormat(ReadOnlySpan&lt;byte&gt;)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfFormData.cs/#L97"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfFormData.cs/#L108"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The format of form data, from its first bytes: FDF starts with <code>%FDF-</code>, XFDF and XML start with an XML
@@ -429,7 +464,7 @@ order mark and white space before them are skipped.</p>
 
   <h3 id="Egap_Pdf_PdfFormData_Read_System_IO_Stream_" data-uid="Egap.Pdf.PdfFormData.Read(System.IO.Stream)">
   Read(Stream)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfFormData.cs/#L59"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfFormData.cs/#L70"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Reads values from a stream, to its end, detecting the format from the bytes.</p>
@@ -472,7 +507,7 @@ order mark and white space before them are skipped.</p>
 
   <h3 id="Egap_Pdf_PdfFormData_Read_System_ReadOnlyMemory_System_Byte__" data-uid="Egap.Pdf.PdfFormData.Read(System.ReadOnlyMemory{System.Byte})">
   Read(ReadOnlyMemory&lt;byte&gt;)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfFormData.cs/#L69"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfFormData.cs/#L80"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Reads values from bytes, detecting the format from them (<a class="xref" href="Egap.Pdf.PdfFormData.html#Egap_Pdf_PdfFormData_DetectFormat_System_ReadOnlySpan_System_Byte__">DetectFormat(ReadOnlySpan&lt;byte&gt;)</a>).</p>
@@ -515,7 +550,7 @@ order mark and white space before them are skipped.</p>
 
   <h3 id="Egap_Pdf_PdfFormData_Read_System_String_" data-uid="Egap.Pdf.PdfFormData.Read(System.String)">
   Read(string)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfFormData.cs/#L51"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfFormData.cs/#L62"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Reads values from a file, detecting its format from its bytes.</p>
@@ -558,7 +593,7 @@ order mark and white space before them are skipped.</p>
 
   <h3 id="Egap_Pdf_PdfFormData_Save_System_String_Egap_Pdf_PdfFormDataFormat_" data-uid="Egap.Pdf.PdfFormData.Save(System.String,Egap.Pdf.PdfFormDataFormat)">
   Save(string, PdfFormDataFormat)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfFormData.cs/#L156"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfFormData.cs/#L167"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Writes the values to a file in a format; see <a class="xref" href="Egap.Pdf.PdfFormData.html#Egap_Pdf_PdfFormData_Write_System_IO_Stream_Egap_Pdf_PdfFormDataFormat_">Write(Stream, PdfFormDataFormat)</a>.</p>
@@ -592,7 +627,7 @@ order mark and white space before them are skipped.</p>
 
   <h3 id="Egap_Pdf_PdfFormData_ToBytes_Egap_Pdf_PdfFormDataFormat_" data-uid="Egap.Pdf.PdfFormData.ToBytes(Egap.Pdf.PdfFormDataFormat)">
   ToBytes(PdfFormDataFormat)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfFormData.cs/#L164"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfFormData.cs/#L175"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The values in a format as bytes; see <a class="xref" href="Egap.Pdf.PdfFormData.html#Egap_Pdf_PdfFormData_Write_System_IO_Stream_Egap_Pdf_PdfFormDataFormat_">Write(Stream, PdfFormDataFormat)</a>.</p>
@@ -629,7 +664,7 @@ order mark and white space before them are skipped.</p>
 
   <h3 id="Egap_Pdf_PdfFormData_TryGetValue_System_String_Egap_Pdf_PdfFormValue__" data-uid="Egap.Pdf.PdfFormData.TryGetValue(System.String,Egap.Pdf.PdfFormValue@)">
   TryGetValue(string, out PdfFormValue)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfFormData.cs/#L122"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfFormData.cs/#L133"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The first value with a fully qualified name in <a class="xref" href="Egap.Pdf.PdfFormData.html#Egap_Pdf_PdfFormData_Fields">Fields</a>; false when there is none.</p>
@@ -668,10 +703,10 @@ order mark and white space before them are skipped.</p>
 
   <h3 id="Egap_Pdf_PdfFormData_Write_System_IO_Stream_Egap_Pdf_PdfFormDataFormat_" data-uid="Egap.Pdf.PdfFormData.Write(System.IO.Stream,Egap.Pdf.PdfFormDataFormat)">
   Write(Stream, PdfFormDataFormat)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfFormData.cs/#L133"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfFormData.cs/#L144"><i class="bi bi-code-slash"></i></a>
   </h3>
 
-  <div class="markdown level1 summary"><p>Writes the values in a format: FDF and XFDF with <a class="xref" href="Egap.Pdf.PdfFormData.html#Egap_Pdf_PdfFormData_FileName">FileName</a> when set; tab-delimited text with every record,
+  <div class="markdown level1 summary"><p>Writes the values in a format: FDF and XFDF with <a class="xref" href="Egap.Pdf.PdfFormData.html#Egap_Pdf_PdfFormData_FileName">FileName</a> and <a class="xref" href="Egap.Pdf.PdfFormData.html#Egap_Pdf_PdfFormData_Comments">Comments</a>; tab-delimited text with every record,
 as UTF-8 with a byte order mark; the others with the first record.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
@@ -703,7 +738,7 @@ as UTF-8 with a byte order mark; the others with the first record.</p>
 </article>
 
         <div class="contribution d-print-none">
-          <a href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfFormData.cs/#L14" class="edit-link">Edit this page</a>
+          <a href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfFormData.cs/#L16" class="edit-link">Edit this page</a>
         </div>
 
 

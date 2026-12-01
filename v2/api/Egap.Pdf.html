@@ -276,6 +276,11 @@ profile's limit.</p>
 </dd>
     </dl>
     <dl class="jumplist">
+      <dt><a class="xref" href="Egap.Pdf.PdfCommentImportResult.html">PdfCommentImportResult</a></dt>
+      <dd><p>What <a class="xref" href="Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_ImportComments_Egap_Pdf_PdfFormData_">ImportComments(PdfFormData)</a> did with each comment.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
       <dt><a class="xref" href="Egap.Pdf.PdfCompare.html">PdfCompare</a></dt>
       <dd><p>Compares two PDF documents (Phase 7 design 7.4): a text pass that diffs the words of both documents in reading order and
 matches pages by the words they share, and a visual pass that renders each matching pair of pages and boxes the pixels
@@ -342,7 +347,7 @@ a page index (from 0) for a destination in another file (<a class="xref" href="E
     </dl>
     <dl class="jumplist">
       <dt><a class="xref" href="Egap.Pdf.PdfDocument.html">PdfDocument</a></dt>
-      <dd><p>Pages made from images, and pages written as image files.</p>
+      <dd><p>Comments in and out of FDF and XFDF (ISO 32000-2, 12.7.8.3; ISO 19444-1).</p>
 </dd>
     </dl>
     <dl class="jumplist">
@@ -407,11 +412,20 @@ dictionaries and trees deeper than 64 levels are skipped, as pdf.js and qpdf ski
 </dd>
     </dl>
     <dl class="jumplist">
+      <dt><a class="xref" href="Egap.Pdf.PdfFormComment.html">PdfFormComment</a></dt>
+      <dd><p>A comment in <a class="xref" href="Egap.Pdf.PdfFormData.html">PdfFormData</a>, as FDF's <code>/Annots</code> (ISO 32000-2, 12.7.8.3) and XFDF's
+<code>&lt;annots&gt;</code> (ISO 19444-1) carry them: a markup annotation not stored in any document, the index of the page it
+belongs on, its popup, and the comment it replies to.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
       <dt><a class="xref" href="Egap.Pdf.PdfFormData.html">PdfFormData</a></dt>
       <dd><p>Form field values outside a PDF: read from or written as FDF (ISO 32000-2, 12.7.8), XFDF (ISO 19444-1), Acrobat's XML
 form data or Acrobat's tab-delimited text. <a class="xref" href="Egap.Pdf.PdfFormData.html#Egap_Pdf_PdfFormData_Read_System_ReadOnlyMemory_System_Byte__">Read(ReadOnlyMemory&lt;byte&gt;)</a> needs no PDF, so a server can read a
 form a viewer submitted; <a class="xref" href="Egap.Pdf.PdfForm.html#Egap_Pdf_PdfForm_ImportData_Egap_Pdf_PdfFormData_Egap_Pdf_PdfFormImportOptions_">ImportData(PdfFormData, PdfFormImportOptions?)</a> fills a form from it and
-<a class="xref" href="Egap.Pdf.PdfForm.html#Egap_Pdf_PdfForm_ExportData_System_Collections_Generic_IEnumerable_Egap_Pdf_PdfField__">ExportData(IEnumerable&lt;PdfField&gt;?)</a> takes the values out of one.</p>
+<a class="xref" href="Egap.Pdf.PdfForm.html#Egap_Pdf_PdfForm_ExportData_System_Collections_Generic_IEnumerable_Egap_Pdf_PdfField__">ExportData(IEnumerable&lt;PdfField&gt;?)</a> takes the values out of one. FDF and XFDF also carry comments
+(<a class="xref" href="Egap.Pdf.PdfFormData.html#Egap_Pdf_PdfFormData_Comments">Comments</a>), which <a class="xref" href="Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_ImportComments_Egap_Pdf_PdfFormData_">ImportComments(PdfFormData)</a> adds to a PDF and
+<a class="xref" href="Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_ExportComments_System_Collections_Generic_IEnumerable_System_Int32__">ExportComments(IEnumerable&lt;int&gt;?)</a> takes out of one.</p>
 </dd>
     </dl>
     <dl class="jumplist">

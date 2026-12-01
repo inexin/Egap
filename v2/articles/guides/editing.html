@@ -141,6 +141,28 @@ pdf.Form.ImportData(rows, new PdfFormImportOptions { Record = 1, SkipReadOnly = 
 <p>Names are fully qualified (<code>customer.name</code>), however the format nests them. A list box takes several values; rich text
 is read as plain text. FDF JavaScript, page templates and embedded FDF files are not run or read: each leaves a
 <code>PdfWarning</code> in <code>PdfFormData.Warnings</code>.</p>
+<h3 id="comments-in-fdf-and-xfdf">Comments in FDF and XFDF</h3>
+<p>FDF and XFDF also carry comments: notes, free text, lines, squares, circles, polygons, polylines, highlights and other
+text markup, carets, stamps, ink and redactions, each with the index of its page, its popup and the comment it replies
+to. <code>ExportComments</code> takes them out of a PDF and <code>ImportComments</code> adds them to another, copying each annotation and
+drawing its appearance where Egap draws the subtype; appearance streams are not carried. A comment whose name (<code>/NM</code>) is
+on its page already is left out, so importing the same file twice adds it once.</p>
+<pre><code class="lang-csharp">using Egap.Pdf;
+
+using PdfDocument reviewed = PdfDocument.Open(&quot;reviewed.pdf&quot;);
+using (FileStream xfdf = File.Create(&quot;comments.xfdf&quot;))
+{
+    reviewed.ExportComments(xfdf, PdfFormDataFormat.Xfdf, fileName: &quot;reviewed.pdf&quot;);
+}
+
+using PdfDocument clean = PdfDocument.Open(&quot;clean.pdf&quot;);
+PdfCommentImportResult result = clean.ImportComments(PdfFormData.Read(&quot;comments.xfdf&quot;));
+Console.WriteLine($&quot;{result.Added.Count} added, {result.NotOnAPage.Count} for pages the file lacks&quot;);
+clean.Save(&quot;commented.pdf&quot;);
+</code></pre>
+<p><code>PdfFormData.Comments</code> holds them as <code>PdfFormComment</code>s, so code can add its own, such as
+<code>new PdfFormComment(0, new PdfHighlightAnnotation(quads))</code>, and write them with <code>Write</code>. File attachments, links and
+other annotations are left out, with a warning when a file has them.</p>
 <h2 id="damaged-and-encrypted-files">Damaged and encrypted files</h2>
 <p>Egap repairs what it can while reading: broken cross-reference tables, wrong lengths, bad page trees. Each repair adds a
 <code>PdfWarning</code>. With <code>PdfReadOptions.Strict</code> set, the first problem throws a <code>PdfException</code> instead. Encrypted files open with

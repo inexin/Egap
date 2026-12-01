@@ -6,7 +6,7 @@
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
       <meta name="title" content="Class PdfDocument | Egap ">
       
-      <meta name="description" content="Pages made from images, and pages written as image files.">
+      <meta name="description" content="Comments in and out of FDF and XFDF (ISO 32000-2, 12.7.8.3; ISO 19444-1).">
       <link rel="icon" href="../images/favicon.ico">
       <link rel="stylesheet" href="../public/docfx.min.css">
       <link rel="stylesheet" href="../public/main.css">
@@ -97,7 +97,7 @@ Class PdfDocument  <a class="header-action link-secondary" title="View source" h
   <dl><dt>Assembly</dt><dd>Egap.Pdf.dll</dd></dl>
   </div>
 
-  <div class="markdown summary"><p>Pages made from images, and pages written as image files.</p>
+  <div class="markdown summary"><p>Comments in and out of FDF and XFDF (ISO 32000-2, 12.7.8.3; ISO 19444-1).</p>
 </div>
   <div class="markdown conceptual"></div>
 
@@ -1317,6 +1317,94 @@ and corrected with Egami's Deskew, keeping its size and its kind of encoding.</p
 
 
 
+  <a id="Egap_Pdf_PdfDocument_ExportComments_" data-uid="Egap.Pdf.PdfDocument.ExportComments*"></a>
+
+  <h3 id="Egap_Pdf_PdfDocument_ExportComments_System_Collections_Generic_IEnumerable_System_Int32__" data-uid="Egap.Pdf.PdfDocument.ExportComments(System.Collections.Generic.IEnumerable{System.Int32})">
+  ExportComments(IEnumerable&lt;int&gt;?)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Annotations/PdfCommentExchange.cs/#L131"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>The comments on pages, as form data to write as FDF or XFDF: each markup annotation Egap carries as a comment
+(<a class="xref" href="Egap.Pdf.PdfFormComment.html">PdfFormComment</a>), copied without its appearance, with its popup's rectangle and the comment it replies
+to. Links, widgets, file attachments and other annotations are left out.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public PdfFormData ExportComments(IEnumerable&lt;int&gt;? pageIndexes = null)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>pageIndexes</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ienumerable-1">IEnumerable</a>&lt;<a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a>&gt;</dt>
+    <dd><p>The pages, from 0; every page when <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Pdf.PdfFormData.html">PdfFormData</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="Egap_Pdf_PdfDocument_ExportComments_" data-uid="Egap.Pdf.PdfDocument.ExportComments*"></a>
+
+  <h3 id="Egap_Pdf_PdfDocument_ExportComments_System_IO_Stream_Egap_Pdf_PdfFormDataFormat_System_Collections_Generic_IEnumerable_System_Int32__System_String_" data-uid="Egap.Pdf.PdfDocument.ExportComments(System.IO.Stream,Egap.Pdf.PdfFormDataFormat,System.Collections.Generic.IEnumerable{System.Int32},System.String)">
+  ExportComments(Stream, PdfFormDataFormat, IEnumerable&lt;int&gt;?, string?)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Annotations/PdfCommentExchange.cs/#L191"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Writes the comments on pages as FDF or XFDF; see <a class="xref" href="Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_ExportComments_System_Collections_Generic_IEnumerable_System_Int32__">ExportComments(IEnumerable&lt;int&gt;?)</a>.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public void ExportComments(Stream stream, PdfFormDataFormat format, IEnumerable&lt;int&gt;? pageIndexes = null, string? fileName = null)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>stream</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.io.stream">Stream</a></dt>
+    <dd><p>Where the data goes.</p>
+</dd>
+    <dt><code>format</code> <a class="xref" href="Egap.Pdf.PdfFormDataFormat.html">PdfFormDataFormat</a></dt>
+    <dd><p><a class="xref" href="Egap.Pdf.PdfFormDataFormat.html#Egap_Pdf_PdfFormDataFormat_Fdf">Fdf</a> or <a class="xref" href="Egap.Pdf.PdfFormDataFormat.html#Egap_Pdf_PdfFormDataFormat_Xfdf">Xfdf</a>, the formats with a place for comments.</p>
+</dd>
+    <dt><code>pageIndexes</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ienumerable-1">IEnumerable</a>&lt;<a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a>&gt;</dt>
+    <dd><p>The pages, from 0; every page when <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><code>fileName</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The PDF the comments belong to, written as FDF's <code>/F</code> or XFDF's <code>&lt;f href&gt;</code>.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>The format is XML or text, which have no place for comments.</p>
+</dd>
+  </dl>
+
+
+
   <a id="Egap_Pdf_PdfDocument_ExtractPages_" data-uid="Egap.Pdf.PdfDocument.ExtractPages*"></a>
 
   <h3 id="Egap_Pdf_PdfDocument_ExtractPages_Egap_Pdf_PdfPageRange_" data-uid="Egap.Pdf.PdfDocument.ExtractPages(Egap.Pdf.PdfPageRange)">
@@ -1697,6 +1785,132 @@ scans.Save("scans.pdf");</code></pre>
 </dd>
     <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
     <dd><p>There is no image, or a size in the options is not positive.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="Egap_Pdf_PdfDocument_ImportComments_" data-uid="Egap.Pdf.PdfDocument.ImportComments*"></a>
+
+  <h3 id="Egap_Pdf_PdfDocument_ImportComments_Egap_Pdf_PdfFormData_" data-uid="Egap.Pdf.PdfDocument.ImportComments(Egap.Pdf.PdfFormData)">
+  ImportComments(PdfFormData)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Annotations/PdfCommentExchange.cs/#L12"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Adds the comments of form data to their pages: each annotation is copied, gets its appearance drawn where Egap draws
+the subtype (<a class="xref" href="Egap.Pdf.PdfAnnotation.html#Egap_Pdf_PdfAnnotation_UpdateAppearance">UpdateAppearance()</a>), its popup, and its <code>/IRT</code> pointing at the annotation
+it replies to, which is added first. A comment whose name (<code>/NM</code>) is on its page already is left out, so
+importing a file twice adds its comments once.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public PdfCommentImportResult ImportComments(PdfFormData data)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>data</code> <a class="xref" href="Egap.Pdf.PdfFormData.html">PdfFormData</a></dt>
+    <dd></dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Pdf.PdfCommentImportResult.html">PdfCommentImportResult</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="Egap_Pdf_PdfDocument_ImportComments_" data-uid="Egap.Pdf.PdfDocument.ImportComments*"></a>
+
+  <h3 id="Egap_Pdf_PdfDocument_ImportComments_System_IO_Stream_" data-uid="Egap.Pdf.PdfDocument.ImportComments(System.IO.Stream)">
+  ImportComments(Stream)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Annotations/PdfCommentExchange.cs/#L120"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Adds the comments of FDF or XFDF read from a stream; see <a class="xref" href="Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_ImportComments_Egap_Pdf_PdfFormData_">ImportComments(PdfFormData)</a>.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public PdfCommentImportResult ImportComments(Stream stream)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>stream</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.io.stream">Stream</a></dt>
+    <dd></dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Pdf.PdfCommentImportResult.html">PdfCommentImportResult</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Pdf.PdfException.html">PdfException</a></dt>
+    <dd><p>The data is not form data, or is damaged past reading.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="Egap_Pdf_PdfDocument_ImportComments_" data-uid="Egap.Pdf.PdfDocument.ImportComments*"></a>
+
+  <h3 id="Egap_Pdf_PdfDocument_ImportComments_System_ReadOnlyMemory_System_Byte__" data-uid="Egap.Pdf.PdfDocument.ImportComments(System.ReadOnlyMemory{System.Byte})">
+  ImportComments(ReadOnlyMemory&lt;byte&gt;)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Annotations/PdfCommentExchange.cs/#L113"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Adds the comments of FDF or XFDF bytes; see <a class="xref" href="Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_ImportComments_Egap_Pdf_PdfFormData_">ImportComments(PdfFormData)</a>.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public PdfCommentImportResult ImportComments(ReadOnlyMemory&lt;byte&gt; bytes)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>bytes</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.readonlymemory-1">ReadOnlyMemory</a>&lt;<a class="xref" href="https://learn.microsoft.com/dotnet/api/system.byte">byte</a>&gt;</dt>
+    <dd></dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Pdf.PdfCommentImportResult.html">PdfCommentImportResult</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Pdf.PdfException.html">PdfException</a></dt>
+    <dd><p>The data is not form data, or is damaged past reading.</p>
 </dd>
   </dl>
 

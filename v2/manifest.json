@@ -6113,6 +6113,20 @@
     },
     {
       "type": "ManagedReference",
+      "source_relative_path": "api/Egap.Pdf.PdfCommentImportResult.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Egap.Pdf.PdfCommentImportResult.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "Egap.Pdf.PdfCommentImportResult",
+      "Summary": "<p sourcefile=\"api/Egap.Pdf.PdfCommentImportResult.yml\" sourcestartlinenumber=\"1\">What <xref href=\"Egap.Pdf.PdfDocument.ImportComments(Egap.Pdf.PdfFormData)\" data-throw-if-not-resolved=\"false\"></xref> did with each comment.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
       "source_relative_path": "api/Egap.Pdf.PdfCompare.yml",
       "output": {
         ".html": {
@@ -6291,7 +6305,7 @@
       "Uid": null,
       "IsMRef": true,
       "Title": "Egap.Pdf.PdfDocument",
-      "Summary": "<p sourcefile=\"api/Egap.Pdf.PdfDocument.yml\" sourcestartlinenumber=\"1\">Pages made from images, and pages written as image files.</p>\n"
+      "Summary": "<p sourcefile=\"api/Egap.Pdf.PdfDocument.yml\" sourcestartlinenumber=\"1\">Comments in and out of FDF and XFDF (ISO 32000-2, 12.7.8.3; ISO 19444-1).</p>\n"
     },
     {
       "type": "ManagedReference",
@@ -6519,6 +6533,20 @@
     },
     {
       "type": "ManagedReference",
+      "source_relative_path": "api/Egap.Pdf.PdfFormComment.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Egap.Pdf.PdfFormComment.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "Egap.Pdf.PdfFormComment",
+      "Summary": "<p sourcefile=\"api/Egap.Pdf.PdfFormComment.yml\" sourcestartlinenumber=\"1\">A comment in <xref href=\"Egap.Pdf.PdfFormData\" data-throw-if-not-resolved=\"false\"></xref>, as FDF's <code>/Annots</code> (ISO 32000-2, 12.7.8.3) and XFDF's\n<code>&lt;annots&gt;</code> (ISO 19444-1) carry them: a markup annotation not stored in any document, the index of the page it\nbelongs on, its popup, and the comment it replies to.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
       "source_relative_path": "api/Egap.Pdf.PdfFormData.yml",
       "output": {
         ".html": {
@@ -6529,7 +6557,7 @@
       "Uid": null,
       "IsMRef": true,
       "Title": "Egap.Pdf.PdfFormData",
-      "Summary": "<p sourcefile=\"api/Egap.Pdf.PdfFormData.yml\" sourcestartlinenumber=\"1\">Form field values outside a PDF: read from or written as FDF (ISO 32000-2, 12.7.8), XFDF (ISO 19444-1), Acrobat's XML\nform data or Acrobat's tab-delimited text. <xref href=\"Egap.Pdf.PdfFormData.Read(System.ReadOnlyMemory%7bSystem.Byte%7d)\" data-throw-if-not-resolved=\"false\"></xref> needs no PDF, so a server can read a\nform a viewer submitted; <xref href=\"Egap.Pdf.PdfForm.ImportData(Egap.Pdf.PdfFormData%2cEgap.Pdf.PdfFormImportOptions)\" data-throw-if-not-resolved=\"false\"></xref> fills a form from it and\n<xref href=\"Egap.Pdf.PdfForm.ExportData(System.Collections.Generic.IEnumerable%7bEgap.Pdf.PdfField%7d)\" data-throw-if-not-resolved=\"false\"></xref> takes the values out of one.</p>\n"
+      "Summary": "<p sourcefile=\"api/Egap.Pdf.PdfFormData.yml\" sourcestartlinenumber=\"1\">Form field values outside a PDF: read from or written as FDF (ISO 32000-2, 12.7.8), XFDF (ISO 19444-1), Acrobat's XML\nform data or Acrobat's tab-delimited text. <xref href=\"Egap.Pdf.PdfFormData.Read(System.ReadOnlyMemory%7bSystem.Byte%7d)\" data-throw-if-not-resolved=\"false\"></xref> needs no PDF, so a server can read a\nform a viewer submitted; <xref href=\"Egap.Pdf.PdfForm.ImportData(Egap.Pdf.PdfFormData%2cEgap.Pdf.PdfFormImportOptions)\" data-throw-if-not-resolved=\"false\"></xref> fills a form from it and\n<xref href=\"Egap.Pdf.PdfForm.ExportData(System.Collections.Generic.IEnumerable%7bEgap.Pdf.PdfField%7d)\" data-throw-if-not-resolved=\"false\"></xref> takes the values out of one. FDF and XFDF also carry comments\n(<xref href=\"Egap.Pdf.PdfFormData.Comments\" data-throw-if-not-resolved=\"false\"></xref>), which <xref href=\"Egap.Pdf.PdfDocument.ImportComments(Egap.Pdf.PdfFormData)\" data-throw-if-not-resolved=\"false\"></xref> adds to a PDF and\n<xref href=\"Egap.Pdf.PdfDocument.ExportComments(System.Collections.Generic.IEnumerable%7bSystem.Int32%7d)\" data-throw-if-not-resolved=\"false\"></xref> takes out of one.</p>\n"
     },
     {
       "type": "ManagedReference",

@@ -37953,6 +37953,70 @@ references:
   isSpec: "True"
   fullName: Egap.Pdf.PdfComboBoxField.Value
   nameWithType: PdfComboBoxField.Value
+- uid: Egap.Pdf.PdfCommentImportResult
+  name: PdfCommentImportResult
+  href: api/Egap.Pdf.PdfCommentImportResult.html
+  commentId: T:Egap.Pdf.PdfCommentImportResult
+  fullName: Egap.Pdf.PdfCommentImportResult
+  nameWithType: PdfCommentImportResult
+- uid: Egap.Pdf.PdfCommentImportResult.#ctor(System.Collections.Generic.IReadOnlyList{Egap.Pdf.PdfMarkupAnnotation},System.Collections.Generic.IReadOnlyList{Egap.Pdf.PdfFormComment},System.Collections.Generic.IReadOnlyList{Egap.Pdf.PdfFormComment})
+  name: PdfCommentImportResult(IReadOnlyList<PdfMarkupAnnotation>, IReadOnlyList<PdfFormComment>, IReadOnlyList<PdfFormComment>)
+  href: api/Egap.Pdf.PdfCommentImportResult.html#Egap_Pdf_PdfCommentImportResult__ctor_System_Collections_Generic_IReadOnlyList_Egap_Pdf_PdfMarkupAnnotation__System_Collections_Generic_IReadOnlyList_Egap_Pdf_PdfFormComment__System_Collections_Generic_IReadOnlyList_Egap_Pdf_PdfFormComment__
+  commentId: M:Egap.Pdf.PdfCommentImportResult.#ctor(System.Collections.Generic.IReadOnlyList{Egap.Pdf.PdfMarkupAnnotation},System.Collections.Generic.IReadOnlyList{Egap.Pdf.PdfFormComment},System.Collections.Generic.IReadOnlyList{Egap.Pdf.PdfFormComment})
+  name.vb: New(IReadOnlyList(Of PdfMarkupAnnotation), IReadOnlyList(Of PdfFormComment), IReadOnlyList(Of PdfFormComment))
+  fullName: Egap.Pdf.PdfCommentImportResult.PdfCommentImportResult(System.Collections.Generic.IReadOnlyList<Egap.Pdf.PdfMarkupAnnotation>, System.Collections.Generic.IReadOnlyList<Egap.Pdf.PdfFormComment>, System.Collections.Generic.IReadOnlyList<Egap.Pdf.PdfFormComment>)
+  fullName.vb: Egap.Pdf.PdfCommentImportResult.New(System.Collections.Generic.IReadOnlyList(Of Egap.Pdf.PdfMarkupAnnotation), System.Collections.Generic.IReadOnlyList(Of Egap.Pdf.PdfFormComment), System.Collections.Generic.IReadOnlyList(Of Egap.Pdf.PdfFormComment))
+  nameWithType: PdfCommentImportResult.PdfCommentImportResult(IReadOnlyList<PdfMarkupAnnotation>, IReadOnlyList<PdfFormComment>, IReadOnlyList<PdfFormComment>)
+  nameWithType.vb: PdfCommentImportResult.New(IReadOnlyList(Of PdfMarkupAnnotation), IReadOnlyList(Of PdfFormComment), IReadOnlyList(Of PdfFormComment))
+- uid: Egap.Pdf.PdfCommentImportResult.#ctor*
+  name: PdfCommentImportResult
+  href: api/Egap.Pdf.PdfCommentImportResult.html#Egap_Pdf_PdfCommentImportResult__ctor_
+  commentId: Overload:Egap.Pdf.PdfCommentImportResult.#ctor
+  isSpec: "True"
+  name.vb: New
+  fullName: Egap.Pdf.PdfCommentImportResult.PdfCommentImportResult
+  fullName.vb: Egap.Pdf.PdfCommentImportResult.New
+  nameWithType: PdfCommentImportResult.PdfCommentImportResult
+  nameWithType.vb: PdfCommentImportResult.New
+- uid: Egap.Pdf.PdfCommentImportResult.Added
+  name: Added
+  href: api/Egap.Pdf.PdfCommentImportResult.html#Egap_Pdf_PdfCommentImportResult_Added
+  commentId: P:Egap.Pdf.PdfCommentImportResult.Added
+  fullName: Egap.Pdf.PdfCommentImportResult.Added
+  nameWithType: PdfCommentImportResult.Added
+- uid: Egap.Pdf.PdfCommentImportResult.Added*
+  name: Added
+  href: api/Egap.Pdf.PdfCommentImportResult.html#Egap_Pdf_PdfCommentImportResult_Added_
+  commentId: Overload:Egap.Pdf.PdfCommentImportResult.Added
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfCommentImportResult.Added
+  nameWithType: PdfCommentImportResult.Added
+- uid: Egap.Pdf.PdfCommentImportResult.AlreadyPresent
+  name: AlreadyPresent
+  href: api/Egap.Pdf.PdfCommentImportResult.html#Egap_Pdf_PdfCommentImportResult_AlreadyPresent
+  commentId: P:Egap.Pdf.PdfCommentImportResult.AlreadyPresent
+  fullName: Egap.Pdf.PdfCommentImportResult.AlreadyPresent
+  nameWithType: PdfCommentImportResult.AlreadyPresent
+- uid: Egap.Pdf.PdfCommentImportResult.AlreadyPresent*
+  name: AlreadyPresent
+  href: api/Egap.Pdf.PdfCommentImportResult.html#Egap_Pdf_PdfCommentImportResult_AlreadyPresent_
+  commentId: Overload:Egap.Pdf.PdfCommentImportResult.AlreadyPresent
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfCommentImportResult.AlreadyPresent
+  nameWithType: PdfCommentImportResult.AlreadyPresent
+- uid: Egap.Pdf.PdfCommentImportResult.NotOnAPage
+  name: NotOnAPage
+  href: api/Egap.Pdf.PdfCommentImportResult.html#Egap_Pdf_PdfCommentImportResult_NotOnAPage
+  commentId: P:Egap.Pdf.PdfCommentImportResult.NotOnAPage
+  fullName: Egap.Pdf.PdfCommentImportResult.NotOnAPage
+  nameWithType: PdfCommentImportResult.NotOnAPage
+- uid: Egap.Pdf.PdfCommentImportResult.NotOnAPage*
+  name: NotOnAPage
+  href: api/Egap.Pdf.PdfCommentImportResult.html#Egap_Pdf_PdfCommentImportResult_NotOnAPage_
+  commentId: Overload:Egap.Pdf.PdfCommentImportResult.NotOnAPage
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfCommentImportResult.NotOnAPage
+  nameWithType: PdfCommentImportResult.NotOnAPage
 - uid: Egap.Pdf.PdfCompare
   name: PdfCompare
   href: api/Egap.Pdf.PdfCompare.html
@@ -40508,6 +40572,31 @@ references:
   isSpec: "True"
   fullName: Egap.Pdf.PdfDocument.Dispose
   nameWithType: PdfDocument.Dispose
+- uid: Egap.Pdf.PdfDocument.ExportComments(System.Collections.Generic.IEnumerable{System.Int32})
+  name: ExportComments(IEnumerable<int>?)
+  href: api/Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_ExportComments_System_Collections_Generic_IEnumerable_System_Int32__
+  commentId: M:Egap.Pdf.PdfDocument.ExportComments(System.Collections.Generic.IEnumerable{System.Int32})
+  name.vb: ExportComments(IEnumerable(Of Integer))
+  fullName: Egap.Pdf.PdfDocument.ExportComments(System.Collections.Generic.IEnumerable<int>?)
+  fullName.vb: Egap.Pdf.PdfDocument.ExportComments(System.Collections.Generic.IEnumerable(Of Integer))
+  nameWithType: PdfDocument.ExportComments(IEnumerable<int>?)
+  nameWithType.vb: PdfDocument.ExportComments(IEnumerable(Of Integer))
+- uid: Egap.Pdf.PdfDocument.ExportComments(System.IO.Stream,Egap.Pdf.PdfFormDataFormat,System.Collections.Generic.IEnumerable{System.Int32},System.String)
+  name: ExportComments(Stream, PdfFormDataFormat, IEnumerable<int>?, string?)
+  href: api/Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_ExportComments_System_IO_Stream_Egap_Pdf_PdfFormDataFormat_System_Collections_Generic_IEnumerable_System_Int32__System_String_
+  commentId: M:Egap.Pdf.PdfDocument.ExportComments(System.IO.Stream,Egap.Pdf.PdfFormDataFormat,System.Collections.Generic.IEnumerable{System.Int32},System.String)
+  name.vb: ExportComments(Stream, PdfFormDataFormat, IEnumerable(Of Integer), String)
+  fullName: Egap.Pdf.PdfDocument.ExportComments(System.IO.Stream, Egap.Pdf.PdfFormDataFormat, System.Collections.Generic.IEnumerable<int>?, string?)
+  fullName.vb: Egap.Pdf.PdfDocument.ExportComments(System.IO.Stream, Egap.Pdf.PdfFormDataFormat, System.Collections.Generic.IEnumerable(Of Integer), String)
+  nameWithType: PdfDocument.ExportComments(Stream, PdfFormDataFormat, IEnumerable<int>?, string?)
+  nameWithType.vb: PdfDocument.ExportComments(Stream, PdfFormDataFormat, IEnumerable(Of Integer), String)
+- uid: Egap.Pdf.PdfDocument.ExportComments*
+  name: ExportComments
+  href: api/Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_ExportComments_
+  commentId: Overload:Egap.Pdf.PdfDocument.ExportComments
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfDocument.ExportComments
+  nameWithType: PdfDocument.ExportComments
 - uid: Egap.Pdf.PdfDocument.ExtractPages(Egap.Pdf.PdfPageRange)
   name: ExtractPages(PdfPageRange)
   href: api/Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_ExtractPages_Egap_Pdf_PdfPageRange_
@@ -40625,6 +40714,34 @@ references:
   isSpec: "True"
   fullName: Egap.Pdf.PdfDocument.FromImages
   nameWithType: PdfDocument.FromImages
+- uid: Egap.Pdf.PdfDocument.ImportComments(Egap.Pdf.PdfFormData)
+  name: ImportComments(PdfFormData)
+  href: api/Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_ImportComments_Egap_Pdf_PdfFormData_
+  commentId: M:Egap.Pdf.PdfDocument.ImportComments(Egap.Pdf.PdfFormData)
+  fullName: Egap.Pdf.PdfDocument.ImportComments(Egap.Pdf.PdfFormData)
+  nameWithType: PdfDocument.ImportComments(PdfFormData)
+- uid: Egap.Pdf.PdfDocument.ImportComments(System.IO.Stream)
+  name: ImportComments(Stream)
+  href: api/Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_ImportComments_System_IO_Stream_
+  commentId: M:Egap.Pdf.PdfDocument.ImportComments(System.IO.Stream)
+  fullName: Egap.Pdf.PdfDocument.ImportComments(System.IO.Stream)
+  nameWithType: PdfDocument.ImportComments(Stream)
+- uid: Egap.Pdf.PdfDocument.ImportComments(System.ReadOnlyMemory{System.Byte})
+  name: ImportComments(ReadOnlyMemory<byte>)
+  href: api/Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_ImportComments_System_ReadOnlyMemory_System_Byte__
+  commentId: M:Egap.Pdf.PdfDocument.ImportComments(System.ReadOnlyMemory{System.Byte})
+  name.vb: ImportComments(ReadOnlyMemory(Of Byte))
+  fullName: Egap.Pdf.PdfDocument.ImportComments(System.ReadOnlyMemory<byte>)
+  fullName.vb: Egap.Pdf.PdfDocument.ImportComments(System.ReadOnlyMemory(Of Byte))
+  nameWithType: PdfDocument.ImportComments(ReadOnlyMemory<byte>)
+  nameWithType.vb: PdfDocument.ImportComments(ReadOnlyMemory(Of Byte))
+- uid: Egap.Pdf.PdfDocument.ImportComments*
+  name: ImportComments
+  href: api/Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_ImportComments_
+  commentId: Overload:Egap.Pdf.PdfDocument.ImportComments
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfDocument.ImportComments
+  nameWithType: PdfDocument.ImportComments
 - uid: Egap.Pdf.PdfDocument.IsChanged
   name: IsChanged
   href: api/Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_IsChanged
@@ -43248,6 +43365,109 @@ references:
   isSpec: "True"
   fullName: Egap.Pdf.PdfForm.Xfa
   nameWithType: PdfForm.Xfa
+- uid: Egap.Pdf.PdfFormComment
+  name: PdfFormComment
+  href: api/Egap.Pdf.PdfFormComment.html
+  commentId: T:Egap.Pdf.PdfFormComment
+  fullName: Egap.Pdf.PdfFormComment
+  nameWithType: PdfFormComment
+- uid: Egap.Pdf.PdfFormComment.#ctor(System.Int32,Egap.Pdf.PdfMarkupAnnotation)
+  name: PdfFormComment(int, PdfMarkupAnnotation)
+  href: api/Egap.Pdf.PdfFormComment.html#Egap_Pdf_PdfFormComment__ctor_System_Int32_Egap_Pdf_PdfMarkupAnnotation_
+  commentId: M:Egap.Pdf.PdfFormComment.#ctor(System.Int32,Egap.Pdf.PdfMarkupAnnotation)
+  name.vb: New(Integer, PdfMarkupAnnotation)
+  fullName: Egap.Pdf.PdfFormComment.PdfFormComment(int, Egap.Pdf.PdfMarkupAnnotation)
+  fullName.vb: Egap.Pdf.PdfFormComment.New(Integer, Egap.Pdf.PdfMarkupAnnotation)
+  nameWithType: PdfFormComment.PdfFormComment(int, PdfMarkupAnnotation)
+  nameWithType.vb: PdfFormComment.New(Integer, PdfMarkupAnnotation)
+- uid: Egap.Pdf.PdfFormComment.#ctor*
+  name: PdfFormComment
+  href: api/Egap.Pdf.PdfFormComment.html#Egap_Pdf_PdfFormComment__ctor_
+  commentId: Overload:Egap.Pdf.PdfFormComment.#ctor
+  isSpec: "True"
+  name.vb: New
+  fullName: Egap.Pdf.PdfFormComment.PdfFormComment
+  fullName.vb: Egap.Pdf.PdfFormComment.New
+  nameWithType: PdfFormComment.PdfFormComment
+  nameWithType.vb: PdfFormComment.New
+- uid: Egap.Pdf.PdfFormComment.Annotation
+  name: Annotation
+  href: api/Egap.Pdf.PdfFormComment.html#Egap_Pdf_PdfFormComment_Annotation
+  commentId: P:Egap.Pdf.PdfFormComment.Annotation
+  fullName: Egap.Pdf.PdfFormComment.Annotation
+  nameWithType: PdfFormComment.Annotation
+- uid: Egap.Pdf.PdfFormComment.Annotation*
+  name: Annotation
+  href: api/Egap.Pdf.PdfFormComment.html#Egap_Pdf_PdfFormComment_Annotation_
+  commentId: Overload:Egap.Pdf.PdfFormComment.Annotation
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfFormComment.Annotation
+  nameWithType: PdfFormComment.Annotation
+- uid: Egap.Pdf.PdfFormComment.InReplyTo
+  name: InReplyTo
+  href: api/Egap.Pdf.PdfFormComment.html#Egap_Pdf_PdfFormComment_InReplyTo
+  commentId: P:Egap.Pdf.PdfFormComment.InReplyTo
+  fullName: Egap.Pdf.PdfFormComment.InReplyTo
+  nameWithType: PdfFormComment.InReplyTo
+- uid: Egap.Pdf.PdfFormComment.InReplyTo*
+  name: InReplyTo
+  href: api/Egap.Pdf.PdfFormComment.html#Egap_Pdf_PdfFormComment_InReplyTo_
+  commentId: Overload:Egap.Pdf.PdfFormComment.InReplyTo
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfFormComment.InReplyTo
+  nameWithType: PdfFormComment.InReplyTo
+- uid: Egap.Pdf.PdfFormComment.PageIndex
+  name: PageIndex
+  href: api/Egap.Pdf.PdfFormComment.html#Egap_Pdf_PdfFormComment_PageIndex
+  commentId: P:Egap.Pdf.PdfFormComment.PageIndex
+  fullName: Egap.Pdf.PdfFormComment.PageIndex
+  nameWithType: PdfFormComment.PageIndex
+- uid: Egap.Pdf.PdfFormComment.PageIndex*
+  name: PageIndex
+  href: api/Egap.Pdf.PdfFormComment.html#Egap_Pdf_PdfFormComment_PageIndex_
+  commentId: Overload:Egap.Pdf.PdfFormComment.PageIndex
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfFormComment.PageIndex
+  nameWithType: PdfFormComment.PageIndex
+- uid: Egap.Pdf.PdfFormComment.PopupOpen
+  name: PopupOpen
+  href: api/Egap.Pdf.PdfFormComment.html#Egap_Pdf_PdfFormComment_PopupOpen
+  commentId: P:Egap.Pdf.PdfFormComment.PopupOpen
+  fullName: Egap.Pdf.PdfFormComment.PopupOpen
+  nameWithType: PdfFormComment.PopupOpen
+- uid: Egap.Pdf.PdfFormComment.PopupOpen*
+  name: PopupOpen
+  href: api/Egap.Pdf.PdfFormComment.html#Egap_Pdf_PdfFormComment_PopupOpen_
+  commentId: Overload:Egap.Pdf.PdfFormComment.PopupOpen
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfFormComment.PopupOpen
+  nameWithType: PdfFormComment.PopupOpen
+- uid: Egap.Pdf.PdfFormComment.PopupRectangle
+  name: PopupRectangle
+  href: api/Egap.Pdf.PdfFormComment.html#Egap_Pdf_PdfFormComment_PopupRectangle
+  commentId: P:Egap.Pdf.PdfFormComment.PopupRectangle
+  fullName: Egap.Pdf.PdfFormComment.PopupRectangle
+  nameWithType: PdfFormComment.PopupRectangle
+- uid: Egap.Pdf.PdfFormComment.PopupRectangle*
+  name: PopupRectangle
+  href: api/Egap.Pdf.PdfFormComment.html#Egap_Pdf_PdfFormComment_PopupRectangle_
+  commentId: Overload:Egap.Pdf.PdfFormComment.PopupRectangle
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfFormComment.PopupRectangle
+  nameWithType: PdfFormComment.PopupRectangle
+- uid: Egap.Pdf.PdfFormComment.ToString
+  name: ToString()
+  href: api/Egap.Pdf.PdfFormComment.html#Egap_Pdf_PdfFormComment_ToString
+  commentId: M:Egap.Pdf.PdfFormComment.ToString
+  fullName: Egap.Pdf.PdfFormComment.ToString()
+  nameWithType: PdfFormComment.ToString()
+- uid: Egap.Pdf.PdfFormComment.ToString*
+  name: ToString
+  href: api/Egap.Pdf.PdfFormComment.html#Egap_Pdf_PdfFormComment_ToString_
+  commentId: Overload:Egap.Pdf.PdfFormComment.ToString
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfFormComment.ToString
+  nameWithType: PdfFormComment.ToString
 - uid: Egap.Pdf.PdfFormData
   name: PdfFormData
   href: api/Egap.Pdf.PdfFormData.html
@@ -43286,6 +43506,19 @@ references:
   isSpec: "True"
   fullName: Egap.Pdf.PdfFormData.AddRecord
   nameWithType: PdfFormData.AddRecord
+- uid: Egap.Pdf.PdfFormData.Comments
+  name: Comments
+  href: api/Egap.Pdf.PdfFormData.html#Egap_Pdf_PdfFormData_Comments
+  commentId: P:Egap.Pdf.PdfFormData.Comments
+  fullName: Egap.Pdf.PdfFormData.Comments
+  nameWithType: PdfFormData.Comments
+- uid: Egap.Pdf.PdfFormData.Comments*
+  name: Comments
+  href: api/Egap.Pdf.PdfFormData.html#Egap_Pdf_PdfFormData_Comments_
+  commentId: Overload:Egap.Pdf.PdfFormData.Comments
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfFormData.Comments
+  nameWithType: PdfFormData.Comments
 - uid: Egap.Pdf.PdfFormData.DetectFormat(System.ReadOnlySpan{System.Byte})
   name: DetectFormat(ReadOnlySpan<byte>)
   href: api/Egap.Pdf.PdfFormData.html#Egap_Pdf_PdfFormData_DetectFormat_System_ReadOnlySpan_System_Byte__
