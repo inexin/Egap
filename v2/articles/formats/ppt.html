@@ -90,7 +90,8 @@
 <p>Egap.Presentations reads the binary decks PowerPoint 97 to 2003 write, and that later PowerPoint still saves as
 &quot;PowerPoint 97-2003 Presentation&quot;: PPT decks, PPS shows and POT templates. A deck read from PPT is a <code>Presentation</code> like
 one read from PPTX: it draws, exports to PDF and pictures, becomes a document, can be edited and is saved as PPTX or ODP.
-Egap does not write PPT.</p>
+Egap does not write PPT: saving to a <code>.ppt</code>, <code>.pps</code> or <code>.pot</code> path throws an <code>ArgumentException</code> that says to save as
+PPTX or ODP instead.</p>
 <h2 id="reading">Reading</h2>
 <p><code>Presentation.Load</code> knows a PPT file by its content: a compound file with a <code>PowerPoint Document</code> stream, whatever its
 extension. The deck is translated into PresentationML parts as it loads, so <code>Presentation.Format</code> is
@@ -117,13 +118,26 @@ transparent colour), lines and connectors with their dashes and arrow heads, gro
 title layout of their master.</li>
 <li>Hyperlinks to web addresses and to slides, hidden slides, transitions, notes pages and the summary information
 (title, subject, author, keywords, comments, dates).</li>
+<li>Tables PowerPoint 97-2003 stores as a group of cells and border lines (the group's <code>fIsTable</code> flag): each becomes a
+DrawingML table, its grid from the cells' edges, with merged cells, each cell's text, fill, margins and anchor, and the
+lines along its sides as its borders.</li>
+<li>Movies and sounds: a shape that plays one gets its <code>a:videoFile</code> or <code>a:audioFile</code>, a link to the movie's or linked
+sound's file, or an embedded sound as a part of the deck. Charts and other OLE objects, movies and sounds draw as the
+picture PowerPoint keeps of them.</li>
+<li>Animations as PowerPoint 2002 and later store them (the time node tree and build list in each slide's <code>___PPT10</code>
+tag): the main and interactive sequences, the effects with their preset class, id and direction, triggers and delays,
+and the behaviours (set, effect, animate, motion path, rotation, scale, colour, command and media), become the slide's
+<code>p:timing</code>, so <code>Slide.Timing</code> lists them and a saved PPTX plays them.</li>
+<li>Decks encrypted with a password (RC4 CryptoAPI, [MS-PPT] 2.3.7 and [MS-OFFCRYPTO]): give it with
+<code>PresentationLoadOptions.Password</code>. Without a password, or with a wrong one, <code>Load</code> throws <code>DocumentPasswordException</code>;
+<code>Document.IsEncrypted</code> tells such a file without reading it.</li>
 </ul>
 <p>PowerPoint 2007 and later keep part of a deck twice when they save PPT: the binary records an older PowerPoint reads, and
 beside them the PresentationML of what those records cannot hold (themes, layouts, SmartArt, tables, WordArt and the newer
 effects). Egap reads that copy where it is there, so such a deck keeps its theme fonts and effects, its layouts, its tables
 and its diagrams as PowerPoint shows them, and falls back to the binary records where it is not.</p>
-<p>Not read yet: decks encrypted with a password (<code>DocumentException</code>), embedded OLE objects and charts beyond the picture
-PowerPoint keeps of them, sounds, movies and animations.</p>
+<p>Not read yet: the data of embedded OLE objects and charts beyond the picture PowerPoint keeps of them, and the animations
+of PowerPoint 97 and 2000 (the shapes' AnimationInfo records), which later versions also keep as time nodes.</p>
 <p><code>Document.Identify</code> tells a PPT file by its <code>PowerPoint Document</code> stream as <code>DocumentFormatKind.Ppt</code>, and <code>Document.Load</code>
 reads one once <code>PresentationDocument.Register()</code> has run. The command line's <code>convert</code>, <code>render</code>, <code>info</code> and <code>text</code> read
 PPT decks too.</p>

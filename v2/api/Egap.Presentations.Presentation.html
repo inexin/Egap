@@ -1208,7 +1208,7 @@ the first run a match touches, and runs it empties go. Shapes whose text shrinks
 
   <h3 id="Egap_Presentations_Presentation_Save_System_IO_Stream_Egap_Presentations_PresentationSaveOptions_" data-uid="Egap.Presentations.Presentation.Save(System.IO.Stream,Egap.Presentations.PresentationSaveOptions)">
   Save(Stream, PresentationSaveOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Presentation.cs/#L411"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Presentation.cs/#L416"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Saves the presentation to a stream, which is left open, as <a class="xref" href="Egap.Presentations.PresentationSaveOptions.html#Egap_Presentations_PresentationSaveOptions_Format">Format</a> or else <a class="xref" href="Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_Format">Format</a>.</p>
@@ -1284,7 +1284,7 @@ encryption for a PowerPoint kind, as PowerPoint 2010 and later write it; ODF's A
   <h4 class="section">Exceptions</h4>
   <dl class="parameters">
     <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
-    <dd><p>The path is null or empty, the extension names no kind and the options name none, the password is longer than 255 characters, or a password is given for FODP, which cannot be encrypted.</p>
+    <dd><p>The path is null or empty, the extension names no kind Egap writes (a PowerPoint 97-2003 extension among them) and the options name none, the password is longer than 255 characters, or a password is given for FODP, which cannot be encrypted.</p>
 </dd>
   </dl>
 
@@ -1385,7 +1385,7 @@ the fonts' subsets embedded, links, and the slide titles as bookmarks.</p>
 
   <h3 id="Egap_Presentations_Presentation_SetModifyPassword_System_String_" data-uid="Egap.Presentations.Presentation.SetModifyPassword(System.String)">
   SetModifyPassword(string?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Presentation.cs/#L428"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Presentation.cs/#L433"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Sets the password to modify the file, which PowerPoint asks for before it lets anyone edit (it opens the file
@@ -1551,7 +1551,7 @@ text as a list by the diagram's levels; and notes follow, marked as notes. Dates
 
   <h3 id="Egap_Presentations_Presentation_VerifyModifyPassword_System_String_" data-uid="Egap.Presentations.Presentation.VerifyModifyPassword(System.String)">
   VerifyModifyPassword(string?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Presentation.cs/#L456"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Presentation.cs/#L461"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Whether <code class="paramref">password</code> is the password to modify the file; true when it has none. Both of the forms

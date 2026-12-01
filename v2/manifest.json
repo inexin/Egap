@@ -4849,7 +4849,7 @@
       "Uid": null,
       "IsMRef": true,
       "Title": "Egap.Documents.TablePosition",
-      "Summary": "<p sourcefile=\"api/Egap.Documents.TablePosition.yml\" sourcestartlinenumber=\"1\">Where a floating table sits and how text keeps clear of it (Word's <code>w:tblpPr</code> and <code>w:tblOverlap</code>). A table with\na position is laid out as a float that text wraps around on the side with more room, and continues on the next page when\nit does not fit. Immutable; set a new one to move the table.</p>\n"
+      "Summary": "<p sourcefile=\"api/Egap.Documents.TablePosition.yml\" sourcestartlinenumber=\"1\">Where a floating table sits and how text keeps clear of it (Word's <code>w:tblpPr</code> and <code>w:tblOverlap</code>). A table with\na position is laid out as a float that text wraps around on both sides, as Word does, and continues on the next page when\nit does not fit. Immutable; set a new one to move the table.</p>\n"
     },
     {
       "type": "ManagedReference",
