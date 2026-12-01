@@ -297,10 +297,24 @@ internal static class DocEncryption
     {
         /// <summary>Transforms the stream in place from <paramref name="start"/>; offsets count from the stream's start.</summary>
         void Apply(byte[] stream, int start);
+
+        /// <summary>
+        /// A fresh RC4 run keyed by a block number, for files that number their parts themselves (PowerPoint 97-2003 keys
+        /// each persist object by its id, [MS-PPT] 2.3.7); null where the encryption is not RC4.
+        /// </summary>
+        IBlockRun? Run(uint block);
+    }
+
+    /// <summary>An RC4 run: each call goes on where the last one stopped.</summary>
+    internal interface IBlockRun
+    {
+        void Apply(Span<byte> bytes);
     }
 
     private sealed class XorDecryptor(byte[] array) : IDecryptor
     {
+        public IBlockRun? Run(uint block) => null;
+
         public void Apply(byte[] stream, int start)
         {
             // [MS-OFFCRYPTO] 2.3.7.6: a byte that is 0, or that the array's byte would make 0, stays as it is. The same test
@@ -364,6 +378,15 @@ internal static class DocEncryption
                 rc4.Apply(stream.AsSpan(from, to - from));
             }
         }
+
+        public IBlockRun? Run(uint block) => new Rc4Run(BlockKey(block));
+    }
+
+    private sealed class Rc4Run(byte[] key) : IBlockRun
+    {
+        private Rc4 rc4 = new(key);
+
+        public void Apply(Span<byte> bytes) => rc4.Apply(bytes);
     }
 
     /// <summary>The RC4 stream cipher.</summary>

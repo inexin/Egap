@@ -20,8 +20,11 @@ namespace Egap.Cli.Commands;
 /// </summary>
 internal static class ConvertCommand
 {
+    /// <summary>The presentation formats convert writes from a deck: a PowerPoint 97-2003 deck becomes PPTX, ODP, OTP or FODP.</summary>
+    internal static readonly string[] DeckTargets = ["pptx", "odp", "otp", "fodp"];
+
     /// <summary>The formats convert writes, by extension.</summary>
-    internal static readonly string[] Targets = ["pdf", "docx", "odt", "ott", "fodt", "fott", "rtf", "html", "md", "txt", "xlsx", "csv", .. WorkbookConvert.Images, "svg"];
+    internal static readonly string[] Targets = ["pdf", "docx", "odt", "ott", "fodt", "fott", "rtf", "html", "md", "txt", "xlsx", "csv", .. WorkbookConvert.Images, "svg", .. DeckTargets];
 
     /// <summary>The most one remote resource may be (Q7).</summary>
     private const int MaxRemoteBytes = 50 << 20;
@@ -32,7 +35,7 @@ internal static class ConvertCommand
         OutputOptions output = new(inPlace: false);
         SaveOptions save = new();
         SecretOptions password = new("password", "password that opens encrypted PDF, DOCX, DOC and ODT inputs");
-        SecretOptions savePassword = new("save-password", "password that encrypts DOCX, ODT and OTT outputs");
+        SecretOptions savePassword = new("save-password", "password that encrypts DOCX, ODT, OTT, PPTX, ODP and OTP outputs");
         Option<string?> to = new("--to") { Description = $"The output format when -o does not say: {string.Join(", ", Targets)}.", HelpName = "format" };
         Option<string?> pageSize = new("--page-size") { Description = "To PDF: the page size, A3, A4, A5, Letter, Legal, Tabloid or WxH such as 210mmx297mm.", HelpName = "size" };
         Option<bool> landscape = new("--landscape") { Description = "To PDF: turn the page size to landscape." };
@@ -69,7 +72,7 @@ internal static class ConvertCommand
         Option<string?> blankPages = new("--blank-pages") { Description = "To PDF: keep (the default) or omit the blank pages a document gets so a section starts on an odd or even page.", HelpName = "keep|omit" };
         StampOptions stamp = new();
         Option<bool> ignoreSource = new("--ignore-embedded-source") { Description = "From PDF: analyse the pages even when the PDF carries an embedded source document Egap can use." };
-        Command command = new("convert", "Convert between formats by the output's extension: HTML, Markdown, DOCX, DOC, RTF, text and images to PDF; PDF to DOCX, RTF, HTML, Markdown or text; decks to PDF, images, SVG and the flow formats; and the flow formats to each other.");
+        Command command = new("convert", "Convert between formats by the output's extension: HTML, Markdown, DOCX, DOC, RTF, text and images to PDF; PDF to DOCX, RTF, HTML, Markdown or text; decks to PDF, images, SVG, the flow formats and other deck formats (PPTX, ODP, OTP, FODP); and the flow formats to each other.");
         inputs.AddTo(command);
         output.AddTo(command);
         command.Options.Add(to);
@@ -99,9 +102,9 @@ internal static class ConvertCommand
             string target = Target(result.GetValue(to), template);
             string? secret = password.Read(session, result);
             string? saveSecret = savePassword.Read(session, result);
-            if (saveSecret is not null && target is not ("docx" or "odt" or "ott"))
+            if (saveSecret is not null && target is not ("docx" or "odt" or "ott" or "pptx" or "odp" or "otp"))
             {
-                throw new UsageException("--save-password encrypts DOCX, ODT and OTT outputs; this writes " + target + ".");
+                throw new UsageException("--save-password encrypts DOCX, ODT, OTT, PPTX, ODP and OTP outputs; this writes " + target + ".");
             }
 
             PdfSaveOptions saveOptions = save.Build(result);
@@ -249,6 +252,11 @@ internal static class ConvertCommand
                     throw new UsageException($"{file.Display} is not a deck; convert writes SVG from decks.");
                 }
 
+                if (DeckTargets.Contains(target))
+                {
+                    throw new UsageException($"{file.Display} is not a deck; convert writes {target.ToUpperInvariant()} from decks.");
+                }
+
                 if (WorkbookConvert.Images.Contains(target))
                 {
                     if (!isWorkbook)
@@ -327,6 +335,25 @@ internal static class ConvertCommand
                 }
 
                 Presentation deck = PresentationFiles.Load(file, secret);
+                if (DeckTargets.Contains(target))
+                {
+                    // Deck to deck (a PowerPoint 97-2003 deck to PPTX, say): every slide, hidden ones too, and the notes.
+                    if (deckOptions)
+                    {
+                        session.Warn($"{file.Display}: --slides, --hidden, --print and --no-notes choose what is drawn; a deck written as {target.ToUpperInvariant()} keeps all its slides and notes.");
+                    }
+
+                    PresentationFormat format = target switch
+                    {
+                        "odp" => PresentationFormat.Odp,
+                        "otp" => PresentationFormat.Otp,
+                        "fodp" => PresentationFormat.Fodp,
+                        _ => PresentationFormat.Pptx,
+                    };
+                    SaveOptions.WriteFile(session, path, target, temporary => deck.Save(temporary, new PresentationSaveOptions { Format = format, Password = saveSecret }));
+                    return [path];
+                }
+
                 List<Slide> chosen = PresentationFiles.Choose(deck, slideRange, showHidden);
                 if (WorkbookConvert.Images.Contains(target) || target == "svg")
                 {

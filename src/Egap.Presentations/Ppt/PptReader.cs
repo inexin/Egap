@@ -30,6 +30,9 @@ internal sealed class PptReader
     private readonly List<string> fonts = [];
     private readonly Dictionary<object, string?> media = [];
     private readonly Dictionary<int, (string Target, string Location)> hyperlinks = [];
+    private readonly Dictionary<int, PptRecord> mediaObjects = [];
+    private readonly Dictionary<string, (byte[] Data, string Extension)> sounds = new(StringComparer.Ordinal);
+    private readonly Dictionary<int, string> soundParts = [];
     private readonly Dictionary<int, string> slidePartsById = [];
     private readonly List<string> slidePartsByNumber = [];
     private readonly List<MasterInfo> masters = [];
@@ -57,16 +60,12 @@ internal sealed class PptReader
     public static bool IsPpt(CompoundFile compound) => PptFile.IsPpt(compound);
 
     /// <summary>Reads a PowerPoint 97-2003 presentation into a PresentationML package; returns the package and its presentation part.</summary>
-    /// <exception cref="DocumentException">The file is not a PowerPoint 97-2003 presentation, is damaged, or is encrypted.</exception>
+    /// <exception cref="DocumentException">The file is not a PowerPoint 97-2003 presentation or is damaged.</exception>
+    /// <exception cref="DocumentPasswordException">The file is encrypted and <paramref name="password"/> is missing or wrong.</exception>
     /// <exception cref="DocumentLimitException">The file goes past one of the limits.</exception>
-    public static (PptReader Reader, XmlPart Main) Read(CompoundFile compound, DocumentLimits limits)
+    public static (PptReader Reader, XmlPart Main) Read(CompoundFile compound, DocumentLimits limits, string? password = null)
     {
-        PptFile file = PptFile.Read(compound, limits);
-        if (file.IsEncrypted)
-        {
-            throw new DocumentException("The PowerPoint 97-2003 presentation is encrypted (RC4 CryptoAPI): Egap does not read encrypted .ppt files yet.");
-        }
-
+        PptFile file = PptFile.Read(compound, limits, password);
         PptReader reader = new(file, limits);
         return (reader, reader.Build());
     }
@@ -332,6 +331,7 @@ internal sealed class PptReader
         ReadEnvironment(document.Child(PptTypes.Environment));
         ReadDrawingGroup(document.Child(PptTypes.DrawingGroup));
         ReadHyperlinks(document.Child(PptTypes.ExObjList));
+        ReadMedia(document);
 
         PackagePart main = Package.AddXmlPart("/ppt/presentation.xml", Ct + "presentation.main+xml", DefaultTemplate.Parse($"<p:presentation {DefaultTemplate.Namespaces} saveSubsetFonts=\"1\"/>"));
         Package.AddRelationship("/", OpcRelationshipTypes.OfficeDocument, main.Name);
@@ -517,6 +517,84 @@ internal sealed class PptReader
             string location = link.Child(PptTypes.CString, 3) is { IsEmpty: false } l ? l.Utf16() : "";
             hyperlinks.TryAdd((int)atom.U32(0), (target, location));
         }
+    }
+
+    /// <summary>
+    /// The movies and sounds of the ExObjList by their ExMediaAtom's id (an ExVideoContainer's in a movie), and the sounds of
+    /// the SoundCollectionContainer by their id.
+    /// </summary>
+    private void ReadMedia(PptRecord document)
+    {
+        foreach (PptRecord entry in document.Child(PptTypes.ExObjList).Children())
+        {
+            Count();
+            PptRecord atom = entry.Child(PptTypes.ExMediaAtom);
+            if (atom.IsEmpty)
+            {
+                atom = entry.Child(PptTypes.ExVideo).Child(PptTypes.ExMediaAtom);
+            }
+
+            if (!atom.IsEmpty)
+            {
+                mediaObjects.TryAdd((int)atom.U32(0), entry);
+            }
+        }
+
+        foreach (PptRecord sound in document.Child(PptTypes.SoundCollection).All(PptTypes.Sound))
+        {
+            Count();
+            PptRecord data = sound.Child(PptTypes.SoundData);
+            if (sound.Child(PptTypes.CString, 2) is { IsEmpty: false } id && !data.IsEmpty)
+            {
+                string extension = sound.Child(PptTypes.CString, 1) is { IsEmpty: false } ext ? ext.Utf16().ToLowerInvariant() : ".wav";
+                sounds.TryAdd(id.Utf16(), (data.Bytes.ToArray(), extension));
+            }
+        }
+    }
+
+    /// <summary>
+    /// The media element (<c>a:videoFile</c> or <c>a:audioFile</c>) a shape's ExObjRefAtom names: a movie's or a linked
+    /// sound's file, linked, or an embedded sound, as a part of the package; null for any other object.
+    /// </summary>
+    public XElement? MediaFile(PptPart part, int id)
+    {
+        if (!mediaObjects.TryGetValue(id, out PptRecord entry))
+        {
+            return null;
+        }
+
+        XNamespace a = PptxNames.A, r = PptxNames.R;
+        if (entry.Type == PptTypes.ExWavAudioEmbedded)
+        {
+            PptRecord atom = entry.Child(PptTypes.ExWavAudioEmbeddedAtom);
+            string soundId = ((int)atom.U32(0)).ToString(CultureInfo.InvariantCulture);
+            if (atom.IsEmpty || !sounds.TryGetValue(soundId, out (byte[] Data, string Extension) sound))
+            {
+                return null;
+            }
+
+            if (!soundParts.TryGetValue(atom.S32(0), out string? name))
+            {
+                string extension = sound.Extension is ".wav" or ".mid" or ".midi" or ".mp3" or ".aif" or ".aiff" ? sound.Extension : ".wav";
+                name = Package.UniqueName("/ppt/media/media", extension);
+                Package.AddPart(name, extension switch { ".mid" or ".midi" => "audio/midi", ".mp3" => "audio/mpeg", ".aif" or ".aiff" => "audio/x-aiff", _ => "audio/wav" }, sound.Data);
+                soundParts[atom.S32(0)] = name;
+            }
+
+            return new XElement(a + "audioFile", new XAttribute(r + "link", part.Relate(PptxNames.Office + "audio", name)));
+        }
+
+        // A movie (ExAviMovieContainer, ExMCIMovieContainer) or a linked sound: the path its CString holds.
+        PptRecord video = entry.Child(PptTypes.ExVideo);
+        PptRecord holder = video.IsEmpty ? entry : video;
+        if (holder.Child(PptTypes.CString) is not { IsEmpty: false } path || path.Utf16() is not { Length: > 0 } file)
+        {
+            return null;
+        }
+
+        string target = Path.IsPathFullyQualified(file) ? "file:///" + file.Replace('\\', '/') : file.Replace('\\', '/');
+        bool isVideo = !video.IsEmpty;
+        return new XElement(a + (isVideo ? "videoFile" : "audioFile"), new XAttribute(r + "link", part.Link(PptxNames.Office + (isVideo ? "video" : "audio"), target)));
     }
 
     /// <summary>A SlideListWithText's SlidePersistAtoms (instance 0 slides, 1 masters, 2 notes), each with the text bodies that follow it.</summary>
@@ -840,6 +918,11 @@ internal sealed class PptReader
             slide.Add(transition);
         }
 
+        if (new PptTiming(part).Timing(container) is { } timing)
+        {
+            slide.Add(timing);
+        }
+
         Package.AddXmlPart(partName, Ct + "slide+xml", new XDocument(slide));
         part.Relate(PptxNames.SlideLayoutRelationship, layout);
 
@@ -969,9 +1052,7 @@ internal sealed class PptReader
         XNamespace xsi = "http://www.w3.org/2001/XMLSchema-instance";
         XElement core = new(cp + "coreProperties", new XAttribute(XNamespace.Xmlns + "cp", cp.NamespaceName), new XAttribute(XNamespace.Xmlns + "dc", dc.NamespaceName),
             new XAttribute(XNamespace.Xmlns + "dcterms", dcterms.NamespaceName), new XAttribute(XNamespace.Xmlns + "xsi", xsi.NamespaceName));
-        Dictionary<int, object> summary = file.Compound.Find("\u0005SummaryInformation") is { Type: CompoundFileEntryType.Stream } entry && entry.Size <= 1 << 20
-            ? OlePropertySet.Read(file.Compound.ReadStream(entry))
-            : [];
+        Dictionary<int, object> summary = OlePropertySet.Read(file.Summary);
         void Text(XName name, int id)
         {
             if (summary.TryGetValue(id, out object? value) && value is string { Length: > 0 } text)

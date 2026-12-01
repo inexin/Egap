@@ -12,7 +12,7 @@ using SharpFuzz;
 
 // Fuzz targets for Egap.Presentations: a PPTX package read, walked, edited, saved and read again, an encrypted one opened
 // with a password, an OpenDocument presentation read, walked, edited and saved as PPTX, either saved as ODP, FODP and
-// encrypted ODP and read again, and a PowerPoint 97-2003 file read, walked, edited and saved as PPTX. Each may refuse its input only with
+// encrypted ODP and read again, and a PowerPoint 97-2003 file, plain or encrypted, read, walked, edited and saved as PPTX. Each may refuse its input only with
 // a DocumentException (a DocumentLimitException or a DocumentPasswordException among them). Anything else is a finding.
 Dictionary<string, Action<Stream>> targets = new(StringComparer.Ordinal)
 {
@@ -22,6 +22,7 @@ Dictionary<string, Action<Stream>> targets = new(StringComparer.Ordinal)
     ["odp"] = Odp,
     ["odpwrite"] = OdpWrite,
     ["ppt"] = Ppt,
+    ["pptcrypt"] = PptEncrypted,
 };
 
 if (args is ["mutate", string mutateTarget, string seconds, string seeds, string findings])
@@ -33,7 +34,7 @@ if (args is ["seeds", string folder])
 {
     Seeds.Write(folder);
     OdpSeeds.Write(folder, Seeds.Password);
-    PptSeeds.Write(folder);
+    PptSeeds.Write(folder, Seeds.Password);
     return 0;
 }
 
@@ -161,6 +162,23 @@ static void Ppt(Stream input)
         Edits.Apply(deck);
         Walk.Deck(SaveAndLoad(deck, PresentationFormat.Pptx));
         AsDocument(deck, bytes);
+    }
+    catch (DocumentException)
+    {
+    }
+}
+
+// Any bytes read as an encrypted PowerPoint 97-2003 file with the password "Egap pässword 1": the CryptSession10Container's
+// encryption header and password verifier, each persist object decrypted with the key of its id, the Pictures stream's
+// picture records field by field and the EncryptedSummary stream's descriptors, then the deck as the ppt target walks it.
+static void PptEncrypted(Stream input)
+{
+    try
+    {
+        byte[] bytes = Bytes(input);
+        Presentation deck = Presentation.Load(new MemoryStream(bytes, writable: false), new PresentationLoadOptions { Limits = Limits(), Password = Seeds.Password });
+        Walk.Deck(deck);
+        Walk.Deck(SaveAndLoad(deck, PresentationFormat.Pptx));
     }
     catch (DocumentException)
     {

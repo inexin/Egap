@@ -26,7 +26,7 @@ Show what PDFs are: version, pages and sizes, encryption, signatures, PDF/A clai
 
 `egap convert <inputs>... [options]`
 
-Convert between formats by the output's extension: HTML, Markdown, DOCX, DOC, RTF, text and images to PDF; PDF to DOCX, RTF, HTML, Markdown or text; decks to PDF, images, SVG and the flow formats; and the flow formats to each other.
+Convert between formats by the output's extension: HTML, Markdown, DOCX, DOC, RTF, text and images to PDF; PDF to DOCX, RTF, HTML, Markdown or text; decks to PDF, images, SVG, the flow formats and other deck formats (PPTX, ODP, OTP, FODP); and the flow formats to each other.
 
 | Argument or option | What it does |
 | --- | --- |
@@ -35,7 +35,7 @@ Convert between formats by the output's extension: HTML, Markdown, DOCX, DOC, RT
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
 | `--output <path>`, `-o` | Where to write: a file, a folder, a template with {name}, {ext}, {dir}, {index} and {format}, or - for standard output. |
-| `--to <format>` | The output format when -o does not say: pdf, docx, odt, ott, fodt, fott, rtf, html, md, txt, xlsx, csv, png, jpg, webp, tif, svg. |
+| `--to <format>` | The output format when -o does not say: pdf, docx, odt, ott, fodt, fott, rtf, html, md, txt, xlsx, csv, png, jpg, webp, tif, svg, pptx, odp, otp, fodp. |
 | `--dpi <dpi>` | A workbook or deck to images: dots per inch; 150 by default. |
 | `--slides <range>` | A deck: the slides to convert, by number, such as 1-3,z or 2-z:even (z is the last slide); all by default. |
 | `--hidden` | A deck: convert hidden slides too, which PowerPoint leaves out. |
@@ -92,9 +92,9 @@ Convert between formats by the output's extension: HTML, Markdown, DOCX, DOC, RT
 | `--password <text>` | The password that opens encrypted PDF, DOCX, DOC and ODT inputs. Prefer --password-env or --password-file: a value here lands in shell history. |
 | `--password-env <NAME>` | Read the password that opens encrypted PDF, DOCX, DOC and ODT inputs from this environment variable. |
 | `--password-file <path>` | Read the password that opens encrypted PDF, DOCX, DOC and ODT inputs from the first line of this file. |
-| `--save-password <text>` | The password that encrypts DOCX, ODT and OTT outputs. Prefer --save-password-env or --save-password-file: a value here lands in shell history. |
-| `--save-password-env <NAME>` | Read the password that encrypts DOCX, ODT and OTT outputs from this environment variable. |
-| `--save-password-file <path>` | Read the password that encrypts DOCX, ODT and OTT outputs from the first line of this file. |
+| `--save-password <text>` | The password that encrypts DOCX, ODT, OTT, PPTX, ODP and OTP outputs. Prefer --save-password-env or --save-password-file: a value here lands in shell history. |
+| `--save-password-env <NAME>` | Read the password that encrypts DOCX, ODT, OTT, PPTX, ODP and OTP outputs from this environment variable. |
+| `--save-password-file <path>` | Read the password that encrypts DOCX, ODT, OTT, PPTX, ODP and OTP outputs from the first line of this file. |
 
 ## egap calc
 

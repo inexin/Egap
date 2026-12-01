@@ -50,8 +50,11 @@ Egap has its own names. Use them, not names from other PDF, Word or Excel librar
 - PowerPoint 97-2003: `Presentation.Load("old.ppt")` (PPT, PPS, POT, found by the `PowerPoint Document` stream) gives a
   deck whose `Format` is `Pptx`; the reader (`Ppt/PptFile.cs` for user edits and the persist directory, `PptReader.cs`,
   `PptShapes.cs` for OfficeArt shapes, `PptText.cs`, `PptRoundTrip.cs` for the PresentationML copies newer PowerPoint
-  keeps beside the records) builds an in-memory PPTX package. It saves as PPTX or ODP; Egap does not write PPT. An
-  encrypted PPT throws `DocumentException`. Tests write small PPT files with `tests/Egap.Presentations.Tests/PptBuilder.cs`.
+  keeps beside the records) builds an in-memory PPTX package. It saves as PPTX or ODP; Egap does not write PPT (a `.ppt` path throws). Tables
+  (`PptTable.cs`), media links and animations (`PptTiming.cs`, time nodes to `p:timing`) are read; an RC4 CryptoAPI
+  encrypted PPT opens with `PresentationLoadOptions.Password` (`PptFile.cs`, `PptCrypt.cs`). Tests write small PPT files
+  with `tests/Egap.Presentations.Tests/PptBuilder.cs` (`Password`, `Table`, `Sound`, `Movie`, `Animations`), encrypted
+  ones with `PptEncryptor.cs`.
 - `presentation.SetModifyPassword`, `HasModifyPassword`, `VerifyModifyPassword`; `presentation.Properties` (`Title`,
   `Author`, `Company`, `SetCustom`); `presentation.SlideShow` (`Type`, `Loop`, `UseTimings`).
 - `slide.Transition` (`SlideTransition(type) { AdvanceAfterMilliseconds = ... }`, null removes),

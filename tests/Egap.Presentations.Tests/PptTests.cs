@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Globalization;
 using System.Xml.Linq;
 
 using Egami;
@@ -8,6 +9,7 @@ using Egap.Documents;
 using Egap.Documents.DrawingML;
 using Egap.Documents.Layout;
 using Egap.Documents.Office;
+using Egap.Presentations.Pptx;
 
 namespace Egap.Presentations.Tests;
 
@@ -15,6 +17,7 @@ namespace Egap.Presentations.Tests;
 public sealed class PptTests
 {
     private static readonly SlideRenderOptions Options = new() { Fonts = FontSettings.Portable, Date = new DateTime(2026, 11, 30, 9, 0, 0) };
+    private static readonly byte[] Png = Convert.FromBase64String(PptxBuilder.PngBase64);
 
     private static PptBuilder TwoSlides()
     {
@@ -66,7 +69,8 @@ public sealed class PptTests
 
         Assert.Equal(PresentationFormat.Pptx, again.Format);
         Assert.Equal(["Second slide", "Three"], Texts(again.Slides[1]));
-        Assert.Throws<ArgumentException>(() => deck.Save(Path.Combine(Path.GetTempPath(), "never.ppt")));
+        ArgumentException error = Assert.Throws<ArgumentException>(() => deck.Save(Path.Combine(Path.GetTempPath(), "never.ppt")));
+        Assert.Contains("save as .pptx or .odp", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -132,12 +136,180 @@ public sealed class PptTests
     }
 
     [Fact]
-    public void AnEncryptedPptIsRefused()
+    public void ATableGroupIsATable()
     {
+        PptBuilder builder = TwoSlides();
+        builder.Table = true;
+        Presentation deck = Presentation.Load(new MemoryStream(builder.Build()));
+
+        SlideTable table = Assert.Single(deck.Slides[0].Shapes.OfType<GraphicFrame>()).Table!;
+        Assert.Equal(2, table.Rows.Count);
+        Assert.Equal(2, table.Columns.Count);
+        Assert.Equal("Head", table.Cell(0, 0).Text);
+        Assert.Equal(2, table.Cell(0, 0).ColumnSpan);
+        Assert.True(table.Cell(0, 1).IsCoveredHorizontally);
+        Assert.Equal(["A", "B"], table.Rows[1].Cells.Select(c => c.Text));
+
+        // The line under the first row is the first row's bottom border and the second's top.
+        XElement tcPr = table.Cell(0, 0).Element.Element(PptxNames.A + "tcPr")!;
+        Assert.Null(tcPr.Element(PptxNames.A + "lnB")!.Element(PptxNames.A + "noFill"));
+        Assert.NotNull(tcPr.Element(PptxNames.A + "lnT")!.Element(PptxNames.A + "noFill"));
+        Assert.Null(table.Cell(1, 0).Element.Element(PptxNames.A + "tcPr")!.Element(PptxNames.A + "lnT")!.Element(PptxNames.A + "noFill"));
+
+        // A table is 3000 by 1000 master units, at 288 by 2000.
+        ShapeTransform frame = table.Frame.Transform!.Value;
+        Assert.Equal((457200, 3175000, 4762500, 1587500), (frame.X, frame.Y, frame.Width, frame.Height));
+    }
+
+    [Fact]
+    public void SoundsAndMoviesAreTheirPicturesMedia()
+    {
+        PptBuilder builder = TwoSlides();
+        builder.Picture = Png;
+        builder.Sound = [.. "RIFF"u8, 4, 0, 0, 0, .. "WAVE"u8];
+        Presentation deck = Presentation.Load(new MemoryStream(builder.Build()));
+
+        // The sound is a part of the deck the picture's audioFile links to; the picture still draws.
+        PictureShape picture = Assert.Single(deck.Slides[0].Shapes.OfType<PictureShape>());
+        Assert.Equal(Png, picture.GetImageData());
+        XElement audio = picture.Element.Descendants(PptxNames.A + "audioFile").Single();
+        using MemoryStream saved = new();
+        deck.Save(saved);
+        using System.IO.Compression.ZipArchive zip = new(new MemoryStream(saved.ToArray()));
+        Assert.NotNull(zip.GetEntry("ppt/media/media1.wav"));
+        Assert.NotNull(audio.Attribute(PptxNames.R + "link"));
+
+        builder.Sound = null;
+        builder.Movie = @"C:\Movies\clip.wmv";
+        picture = Assert.Single(Presentation.Load(new MemoryStream(builder.Build())).Slides[0].Shapes.OfType<PictureShape>());
+        Assert.NotNull(picture.Element.Descendants(PptxNames.A + "videoFile").SingleOrDefault());
+    }
+
+    [Fact]
+    public void TimeNodesAreTheSlidesAnimations()
+    {
+        PptBuilder builder = TwoSlides();
+        builder.Animations = true;
+        Presentation deck = Presentation.Load(new MemoryStream(builder.Build()));
+
+        Assert.Empty(deck.Slides[1].Timing.Effects);
+        AnimationEffect[] effects = [.. deck.Slides[0].Timing.Effects];
+        Assert.Equal(2, effects.Length);
+        Assert.Equal(new AnimationEffect(3, AnimationClass.Entrance, 10, 0, AnimationTrigger.OnClick, 0, 500, null), effects[0]);
+        Assert.Equal(new AnimationEffect(4, AnimationClass.Emphasis, 8, 0, AnimationTrigger.WithPrevious, 0, 2000, null), effects[1]);
+
+        // The tree as PowerPoint writes it in a .pptx: the main sequence's conditions, the text range, the behaviours.
+        XElement timing = deck.Slides[0].Xml.Root!.Element(PptxNames.P + "timing")!;
+        XNamespace p = PptxNames.P;
+        XElement seq = timing.Descendants(p + "seq").Single();
+        Assert.Equal(("1", "seek"), ((string?)seq.Attribute("concurrent"), (string?)seq.Attribute("nextAc")));
+        Assert.Equal("onNext", (string?)seq.Element(p + "nextCondLst")!.Element(p + "cond")!.Attribute("evt"));
+        Assert.NotNull(seq.Element(p + "prevCondLst")!.Descendants(p + "sldTgt").SingleOrDefault());
+        Assert.Equal("indefinite", (string?)seq.Descendants(p + "cond").First(c => c.Parent!.Name == p + "stCondLst").Attribute("delay"));
+        Assert.Equal("visible", (string?)timing.Descendants(p + "set").Single().Descendants(p + "strVal").Single().Attribute("val"));
+        Assert.Equal("style.visibility", timing.Descendants(p + "attrName").Single().Value);
+        XElement range = timing.Descendants(p + "charRg").First();
+        Assert.Equal(("0", "5"), ((string?)range.Attribute("st"), (string?)range.Attribute("end")));
+        Assert.Equal(("in", "fade"), ((string?)timing.Descendants(p + "animEffect").Single().Attribute("transition"), (string?)timing.Descendants(p + "animEffect").Single().Attribute("filter")));
+        Assert.Equal("21600000", (string?)timing.Descendants(p + "animRot").Single().Attribute("by"));
+        Assert.Equal("50000", (string?)timing.Descendants(p + "cTn").Single(n => (string?)n.Attribute("presetID") == "8").Attribute("decel"));
+        XElement build = timing.Element(p + "bldLst")!.Element(p + "bldP")!;
+        Assert.Equal(("3", "p", "1"), ((string?)build.Attribute("spid"), (string?)build.Attribute("build"), (string?)build.Attribute("bldLvl")));
+        Assert.Equal(Enumerable.Range(1, 9).Select(i => i.ToString(CultureInfo.InvariantCulture)), timing.Descendants(p + "cTn").Select(n => (string)n.Attribute("id")!));
+    }
+
+    [Fact]
+    public void APictureAndTheSummaryInformationAreRead()
+    {
+        PptBuilder builder = TwoSlides();
+        builder.Picture = Png;
+        builder.Title = "Plain deck";
+        Presentation deck = Presentation.Load(new MemoryStream(builder.Build()));
+
+        Assert.Equal(Png, Assert.Single(deck.Slides[0].Shapes.OfType<PictureShape>()).GetImageData());
+        Assert.Equal("Plain deck", deck.Properties.Title);
+    }
+
+    [Theory]
+    [InlineData(128, false)]
+    [InlineData(40, false)]
+    [InlineData(56, true)]
+    public void AnEncryptedPptLoadsWithItsPassword(int keyBits, bool clearProperties)
+    {
+        PptBuilder builder = TwoSlides();
+        builder.Password = "Locké 1";
+        builder.KeyBits = keyBits;
+        builder.ClearProperties = clearProperties;
+        builder.Picture = Png;
+        builder.Title = "Locked deck";
+        byte[] file = builder.Build();
+
+        Presentation deck = Presentation.Load(new MemoryStream(file), new PresentationLoadOptions { Password = "Locké 1" });
+        Assert.Equal(["First slide", "One\rTwo"], Texts(deck.Slides[0]));
+        Assert.Equal(["Second slide", "Three"], Texts(deck.Slides[1]));
+        Assert.Equal(Png, Assert.Single(deck.Slides[0].Shapes.OfType<PictureShape>()).GetImageData());
+        Assert.Equal("Locked deck", deck.Properties.Title);
+
+        // Saved, the deck is a plain PPTX.
+        using MemoryStream saved = new();
+        deck.Save(saved);
+        Assert.Equal(2, Presentation.Load(new MemoryStream(saved.ToArray())).Slides.Count);
+    }
+
+    [Fact]
+    public void AnEncryptedPptNeedsTheRightPassword()
+    {
+        PptBuilder builder = TwoSlides();
+        builder.Password = "secret";
+        byte[] file = builder.Build();
+
+        DocumentPasswordException missing = Assert.Throws<DocumentPasswordException>(() => Presentation.Load(new MemoryStream(file)));
+        Assert.False(missing.WrongPassword);
+        DocumentPasswordException wrong = Assert.Throws<DocumentPasswordException>(() => Presentation.Load(new MemoryStream(file), new PresentationLoadOptions { Password = "Secret" }));
+        Assert.True(wrong.WrongPassword);
+
+        Assert.Equal(DocumentFormatKind.Ppt, Document.Identify(new MemoryStream(file)));
+        Assert.True(Document.IsEncrypted(new MemoryStream(file)));
+        Assert.False(Document.IsEncrypted(new MemoryStream(TwoSlides().Build())));
+    }
+
+    [Fact]
+    public void AnEncryptedTokenWithoutAnEncryptionHeaderIsDamage()
+    {
+        // The Current User stream says the file is encrypted, but no user edit names a CryptSession10Container.
         PptBuilder builder = TwoSlides();
         builder.Encrypted = true;
         DocumentException error = Assert.Throws<DocumentException>(() => Presentation.Load(new MemoryStream(builder.Build())));
-        Assert.Contains("encrypted", error.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("CryptSession10Container", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DamagedEncryptedFilesThrowOnlyDocumentExceptions()
+    {
+        PptBuilder builder = TwoSlides();
+        builder.Password = "secret";
+        builder.Picture = Png;
+        builder.Title = "Locked deck";
+        byte[] good = builder.Build();
+        CompoundFile compound = CompoundFile.Read(new MemoryStream(good), new DocumentLimits());
+        string[] names = ["PowerPoint Document", "Pictures", "EncryptedSummary"];
+        byte[][] streams = [.. names.Select(name => compound.ReadStream(name)!)];
+        Random random = new(7);
+        for (int round = 0; round < 300; round++)
+        {
+            int which = round % streams.Length;
+            byte[] damaged = [.. streams[which]];
+            for (int n = 0; n < 1 + (round % 4); n++)
+            {
+                damaged[random.Next(damaged.Length)] ^= (byte)random.Next(1, 256);
+            }
+
+            List<(string, byte[])> entries = [.. names.Select((name, i) => (name, i == which ? damaged : streams[i])), ("Current User", compound.ReadStream("Current User")!)];
+            using MemoryStream file = new();
+            CompoundFileWriter.Write(file, entries);
+            Exception? error = Record.Exception(() => Presentation.Load(new MemoryStream(file.ToArray()), new PresentationLoadOptions { Password = "secret" }));
+            Assert.True(error is null or DocumentException, error?.ToString());
+        }
     }
 
     [Fact]
