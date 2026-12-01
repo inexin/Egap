@@ -863,6 +863,13 @@ internal sealed partial class Paginator
         bool continued = false;
         while (placed < lines.Count)
         {
+            if ((continued || AtColumnTop) && page!.Floats.Count > 0 && WrappingFloats().Count > 0)
+            {
+                // Gone on to a page with floats (a header's floating table): the rest of the paragraph flows around them.
+                FlowAroundFloats(content, placed == 0 ? before : 0, after, placed == 0 ? 0 : lines[placed].Line.Start);
+                return;
+            }
+
             double top = AtColumnTop && continued ? y : y + (continued ? 0 : before);
             int fit = FitLines(lines, placed, top, content);
 
