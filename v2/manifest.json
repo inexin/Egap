@@ -6519,6 +6519,76 @@
     },
     {
       "type": "ManagedReference",
+      "source_relative_path": "api/Egap.Pdf.PdfFormData.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Egap.Pdf.PdfFormData.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "Egap.Pdf.PdfFormData",
+      "Summary": "<p sourcefile=\"api/Egap.Pdf.PdfFormData.yml\" sourcestartlinenumber=\"1\">Form field values outside a PDF: read from or written as FDF (ISO 32000-2, 12.7.8), XFDF (ISO 19444-1), Acrobat's XML\nform data or Acrobat's tab-delimited text. <xref href=\"Egap.Pdf.PdfFormData.Read(System.ReadOnlyMemory%7bSystem.Byte%7d)\" data-throw-if-not-resolved=\"false\"></xref> needs no PDF, so a server can read a\nform a viewer submitted; <xref href=\"Egap.Pdf.PdfForm.ImportData(Egap.Pdf.PdfFormData%2cEgap.Pdf.PdfFormImportOptions)\" data-throw-if-not-resolved=\"false\"></xref> fills a form from it and\n<xref href=\"Egap.Pdf.PdfForm.ExportData(System.Collections.Generic.IEnumerable%7bEgap.Pdf.PdfField%7d)\" data-throw-if-not-resolved=\"false\"></xref> takes the values out of one.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/Egap.Pdf.PdfFormDataFormat.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Egap.Pdf.PdfFormDataFormat.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "Egap.Pdf.PdfFormDataFormat",
+      "Summary": "<p sourcefile=\"api/Egap.Pdf.PdfFormDataFormat.yml\" sourcestartlinenumber=\"1\">The formats <xref href=\"Egap.Pdf.PdfFormData\" data-throw-if-not-resolved=\"false\"></xref> reads and writes.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/Egap.Pdf.PdfFormImportOptions.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Egap.Pdf.PdfFormImportOptions.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "Egap.Pdf.PdfFormImportOptions",
+      "Summary": "<p sourcefile=\"api/Egap.Pdf.PdfFormImportOptions.yml\" sourcestartlinenumber=\"1\">How <xref href=\"Egap.Pdf.PdfForm.ImportData(Egap.Pdf.PdfFormData%2cEgap.Pdf.PdfFormImportOptions)\" data-throw-if-not-resolved=\"false\"></xref> fills a form.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/Egap.Pdf.PdfFormImportResult.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Egap.Pdf.PdfFormImportResult.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "Egap.Pdf.PdfFormImportResult",
+      "Summary": "<p sourcefile=\"api/Egap.Pdf.PdfFormImportResult.yml\" sourcestartlinenumber=\"1\">What <xref href=\"Egap.Pdf.PdfForm.ImportData(Egap.Pdf.PdfFormData%2cEgap.Pdf.PdfFormImportOptions)\" data-throw-if-not-resolved=\"false\"></xref> did, by fully qualified field name.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/Egap.Pdf.PdfFormValue.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Egap.Pdf.PdfFormValue.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "Egap.Pdf.PdfFormValue",
+      "Summary": "<p sourcefile=\"api/Egap.Pdf.PdfFormValue.yml\" sourcestartlinenumber=\"1\">A field's value in <xref href=\"Egap.Pdf.PdfFormData\" data-throw-if-not-resolved=\"false\"></xref>: its fully qualified name and one value, or several for a list box.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
       "source_relative_path": "api/Egap.Pdf.PdfFormXObject.yml",
       "output": {
         ".html": {

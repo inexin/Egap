@@ -1969,7 +1969,7 @@ share. Options every command takes: <code>--help</code>, <code>--verbose</code>,
 </tbody>
 </table>
 <h2 id="egap-form">egap form</h2>
-<p>List, fill, flatten and reset the form fields of PDFs.</p>
+<p>List, fill, flatten and reset the form fields of PDFs, and export or import their values as FDF, XFDF, XML or text.</p>
 <h2 id="egap-form-list">egap form list</h2>
 <p><code>egap form list &lt;inputs&gt;... [options]</code></p>
 <p>List the form fields: name, kind, value, choices, and whether each is read-only or required.</p>
@@ -2207,6 +2207,140 @@ share. Options every command takes: <code>--help</code>, <code>--verbose</code>,
 <tr>
 <td><code>--field &lt;name&gt;</code></td>
 <td>Reset only this field; give it more than once. All fields by default.</td>
+</tr>
+<tr>
+<td><code>--rewrite</code></td>
+<td>Write the whole file anew instead of appending the changes (breaks signatures).</td>
+</tr>
+<tr>
+<td><code>--linearize</code></td>
+<td>Lay the file out for fast web view; writes the whole file.</td>
+</tr>
+<tr>
+<td><code>--compress</code></td>
+<td>Pack objects into compressed object streams; writes the whole file.</td>
+</tr>
+<tr>
+<td><code>--allow-invalidating-signatures</code></td>
+<td>Save even when the change breaks a digital signature in the file.</td>
+</tr>
+<tr>
+<td><code>--deterministic</code></td>
+<td>Derive the file ID from the content, so the same input always gives the same bytes.</td>
+</tr>
+<tr>
+<td><code>--password &lt;text&gt;</code></td>
+<td>The password that opens encrypted inputs. Prefer --password-env or --password-file: a value here lands in shell history.</td>
+</tr>
+<tr>
+<td><code>--password-env &lt;NAME&gt;</code></td>
+<td>Read the password that opens encrypted inputs from this environment variable.</td>
+</tr>
+<tr>
+<td><code>--password-file &lt;path&gt;</code></td>
+<td>Read the password that opens encrypted inputs from the first line of this file.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="egap-form-export">egap form export</h2>
+<p><code>egap form export &lt;inputs&gt;... [options]</code></p>
+<p>Write the values of form fields as FDF, XFDF, XML or tab-delimited text: to standard output, or with -o to a file per input.</p>
+<table>
+<thead>
+<tr>
+<th>Argument or option</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>&lt;inputs&gt;</code></td>
+<td>PDF files, globs (*, ?, **) expanded the same way in every shell, folders with --recursive, or - for standard input.</td>
+</tr>
+<tr>
+<td><code>--recursive</code>, <code>-r</code></td>
+<td>Take every file egap reads in folders given as inputs, at any depth.</td>
+</tr>
+<tr>
+<td><code>--jobs &lt;count&gt;</code>, <code>-j</code></td>
+<td>How many files to work on at once; 0 (the default) for one per processor.</td>
+</tr>
+<tr>
+<td><code>--fail-fast</code></td>
+<td>Stop at the first file that fails.</td>
+</tr>
+<tr>
+<td><code>--output &lt;path&gt;</code>, <code>-o</code></td>
+<td>Where to write: a file, a folder, a template with {name}, {ext}, {dir}, {index} and {format}, or - for standard output.</td>
+</tr>
+<tr>
+<td><code>--format &lt;format&gt;</code>, <code>-f</code></td>
+<td>fdf, xfdf, xml or txt (tab-delimited); by default the extension of -o says, else fdf.</td>
+</tr>
+<tr>
+<td><code>--field &lt;name&gt;</code></td>
+<td>Export only this field and the fields below it; give it more than once. All fields by default.</td>
+</tr>
+<tr>
+<td><code>--password &lt;text&gt;</code></td>
+<td>The password that opens encrypted inputs. Prefer --password-env or --password-file: a value here lands in shell history.</td>
+</tr>
+<tr>
+<td><code>--password-env &lt;NAME&gt;</code></td>
+<td>Read the password that opens encrypted inputs from this environment variable.</td>
+</tr>
+<tr>
+<td><code>--password-file &lt;path&gt;</code></td>
+<td>Read the password that opens encrypted inputs from the first line of this file.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="egap-form-import">egap form import</h2>
+<p><code>egap form import &lt;inputs&gt;... [options]</code></p>
+<p>Fill form fields from FDF, XFDF, XML or tab-delimited text; names the form does not have are skipped.</p>
+<table>
+<thead>
+<tr>
+<th>Argument or option</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>&lt;inputs&gt;</code></td>
+<td>PDF files, globs (*, ?, **) expanded the same way in every shell, folders with --recursive, or - for standard input.</td>
+</tr>
+<tr>
+<td><code>--recursive</code>, <code>-r</code></td>
+<td>Take every file egap reads in folders given as inputs, at any depth.</td>
+</tr>
+<tr>
+<td><code>--jobs &lt;count&gt;</code>, <code>-j</code></td>
+<td>How many files to work on at once; 0 (the default) for one per processor.</td>
+</tr>
+<tr>
+<td><code>--fail-fast</code></td>
+<td>Stop at the first file that fails.</td>
+</tr>
+<tr>
+<td><code>--output &lt;path&gt;</code>, <code>-o</code></td>
+<td>Where to write: a file, a folder, a template with {name}, {ext}, {dir}, {index} and {format}, or - for standard output.</td>
+</tr>
+<tr>
+<td><code>--in-place</code></td>
+<td>Write each output over its input.</td>
+</tr>
+<tr>
+<td><code>--data &lt;file&gt;</code></td>
+<td>The FDF, XFDF, XML or tab-delimited text file of values.</td>
+</tr>
+<tr>
+<td><code>--skip-read-only</code></td>
+<td>Leave read-only fields as they are; by default they are set too.</td>
+</tr>
+<tr>
+<td><code>--record &lt;n&gt;</code></td>
+<td>Which line of values to take from tab-delimited text, from 1; the first by default.</td>
 </tr>
 <tr>
 <td><code>--rewrite</code></td>
@@ -4259,6 +4393,30 @@ without the dashes.</p>
 <tr>
 <td><code>--field &lt;name&gt;</code></td>
 <td>Reset only this field; give it more than once. All fields by default.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="form-import">form-import</h3>
+<p>Fill form fields from FDF, XFDF, XML or tab-delimited text; names the form does not have are skipped.</p>
+<table>
+<thead>
+<tr>
+<th>Argument or option</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--data &lt;file&gt;</code></td>
+<td>The FDF, XFDF, XML or tab-delimited text file of values.</td>
+</tr>
+<tr>
+<td><code>--skip-read-only</code></td>
+<td>Leave read-only fields as they are; by default they are set too.</td>
+</tr>
+<tr>
+<td><code>--record &lt;n&gt;</code></td>
+<td>Which line of values to take from tab-delimited text, from 1; the first by default.</td>
 </tr>
 </tbody>
 </table>

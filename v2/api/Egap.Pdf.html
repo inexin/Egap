@@ -407,6 +407,29 @@ dictionaries and trees deeper than 64 levels are skipped, as pdf.js and qpdf ski
 </dd>
     </dl>
     <dl class="jumplist">
+      <dt><a class="xref" href="Egap.Pdf.PdfFormData.html">PdfFormData</a></dt>
+      <dd><p>Form field values outside a PDF: read from or written as FDF (ISO 32000-2, 12.7.8), XFDF (ISO 19444-1), Acrobat's XML
+form data or Acrobat's tab-delimited text. <a class="xref" href="Egap.Pdf.PdfFormData.html#Egap_Pdf_PdfFormData_Read_System_ReadOnlyMemory_System_Byte__">Read(ReadOnlyMemory&lt;byte&gt;)</a> needs no PDF, so a server can read a
+form a viewer submitted; <a class="xref" href="Egap.Pdf.PdfForm.html#Egap_Pdf_PdfForm_ImportData_Egap_Pdf_PdfFormData_Egap_Pdf_PdfFormImportOptions_">ImportData(PdfFormData, PdfFormImportOptions?)</a> fills a form from it and
+<a class="xref" href="Egap.Pdf.PdfForm.html#Egap_Pdf_PdfForm_ExportData_System_Collections_Generic_IEnumerable_Egap_Pdf_PdfField__">ExportData(IEnumerable&lt;PdfField&gt;?)</a> takes the values out of one.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="Egap.Pdf.PdfFormImportOptions.html">PdfFormImportOptions</a></dt>
+      <dd><p>How <a class="xref" href="Egap.Pdf.PdfForm.html#Egap_Pdf_PdfForm_ImportData_Egap_Pdf_PdfFormData_Egap_Pdf_PdfFormImportOptions_">ImportData(PdfFormData, PdfFormImportOptions?)</a> fills a form.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="Egap.Pdf.PdfFormImportResult.html">PdfFormImportResult</a></dt>
+      <dd><p>What <a class="xref" href="Egap.Pdf.PdfForm.html#Egap_Pdf_PdfForm_ImportData_Egap_Pdf_PdfFormData_Egap_Pdf_PdfFormImportOptions_">ImportData(PdfFormData, PdfFormImportOptions?)</a> did, by fully qualified field name.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="Egap.Pdf.PdfFormValue.html">PdfFormValue</a></dt>
+      <dd><p>A field's value in <a class="xref" href="Egap.Pdf.PdfFormData.html">PdfFormData</a>: its fully qualified name and one value, or several for a list box.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
       <dt><a class="xref" href="Egap.Pdf.PdfFormXObject.html">PdfFormXObject</a></dt>
       <dd><p>A page drawn as a form XObject (Phase 7 design Q8): a whole page that another page can draw, scaled and placed, as
 imposition and page stamps do. Its space is the page as a viewer shows it: points from the bottom left of the crop box,
@@ -1374,6 +1397,11 @@ numbers in the file.</p>
     <dl class="jumplist">
       <dt><a class="xref" href="Egap.Pdf.PdfFontType.html">PdfFontType</a></dt>
       <dd><p>The kind of a PDF font, its <code>/Subtype</code> (9.5).</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="Egap.Pdf.PdfFormDataFormat.html">PdfFormDataFormat</a></dt>
+      <dd><p>The formats <a class="xref" href="Egap.Pdf.PdfFormData.html">PdfFormData</a> reads and writes.</p>
 </dd>
     </dl>
     <dl class="jumplist">

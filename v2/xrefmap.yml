@@ -43018,6 +43018,31 @@ references:
   isSpec: "True"
   fullName: Egap.Pdf.PdfForm.Exists
   nameWithType: PdfForm.Exists
+- uid: Egap.Pdf.PdfForm.ExportData(System.Collections.Generic.IEnumerable{Egap.Pdf.PdfField})
+  name: ExportData(IEnumerable<PdfField>?)
+  href: api/Egap.Pdf.PdfForm.html#Egap_Pdf_PdfForm_ExportData_System_Collections_Generic_IEnumerable_Egap_Pdf_PdfField__
+  commentId: M:Egap.Pdf.PdfForm.ExportData(System.Collections.Generic.IEnumerable{Egap.Pdf.PdfField})
+  name.vb: ExportData(IEnumerable(Of PdfField))
+  fullName: Egap.Pdf.PdfForm.ExportData(System.Collections.Generic.IEnumerable<Egap.Pdf.PdfField>?)
+  fullName.vb: Egap.Pdf.PdfForm.ExportData(System.Collections.Generic.IEnumerable(Of Egap.Pdf.PdfField))
+  nameWithType: PdfForm.ExportData(IEnumerable<PdfField>?)
+  nameWithType.vb: PdfForm.ExportData(IEnumerable(Of PdfField))
+- uid: Egap.Pdf.PdfForm.ExportData(System.IO.Stream,Egap.Pdf.PdfFormDataFormat,System.Collections.Generic.IEnumerable{Egap.Pdf.PdfField},System.String)
+  name: ExportData(Stream, PdfFormDataFormat, IEnumerable<PdfField>?, string?)
+  href: api/Egap.Pdf.PdfForm.html#Egap_Pdf_PdfForm_ExportData_System_IO_Stream_Egap_Pdf_PdfFormDataFormat_System_Collections_Generic_IEnumerable_Egap_Pdf_PdfField__System_String_
+  commentId: M:Egap.Pdf.PdfForm.ExportData(System.IO.Stream,Egap.Pdf.PdfFormDataFormat,System.Collections.Generic.IEnumerable{Egap.Pdf.PdfField},System.String)
+  name.vb: ExportData(Stream, PdfFormDataFormat, IEnumerable(Of PdfField), String)
+  fullName: Egap.Pdf.PdfForm.ExportData(System.IO.Stream, Egap.Pdf.PdfFormDataFormat, System.Collections.Generic.IEnumerable<Egap.Pdf.PdfField>?, string?)
+  fullName.vb: Egap.Pdf.PdfForm.ExportData(System.IO.Stream, Egap.Pdf.PdfFormDataFormat, System.Collections.Generic.IEnumerable(Of Egap.Pdf.PdfField), String)
+  nameWithType: PdfForm.ExportData(Stream, PdfFormDataFormat, IEnumerable<PdfField>?, string?)
+  nameWithType.vb: PdfForm.ExportData(Stream, PdfFormDataFormat, IEnumerable(Of PdfField), String)
+- uid: Egap.Pdf.PdfForm.ExportData*
+  name: ExportData
+  href: api/Egap.Pdf.PdfForm.html#Egap_Pdf_PdfForm_ExportData_
+  commentId: Overload:Egap.Pdf.PdfForm.ExportData
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfForm.ExportData
+  nameWithType: PdfForm.ExportData
 - uid: Egap.Pdf.PdfForm.Flatten(System.Collections.Generic.IEnumerable{Egap.Pdf.PdfField})
   name: Flatten(IEnumerable<PdfField>?)
   href: api/Egap.Pdf.PdfForm.html#Egap_Pdf_PdfForm_Flatten_System_Collections_Generic_IEnumerable_Egap_Pdf_PdfField__
@@ -43086,6 +43111,40 @@ references:
   isSpec: "True"
   fullName: Egap.Pdf.PdfForm.HasXfa
   nameWithType: PdfForm.HasXfa
+- uid: Egap.Pdf.PdfForm.ImportData(Egap.Pdf.PdfFormData,Egap.Pdf.PdfFormImportOptions)
+  name: ImportData(PdfFormData, PdfFormImportOptions?)
+  href: api/Egap.Pdf.PdfForm.html#Egap_Pdf_PdfForm_ImportData_Egap_Pdf_PdfFormData_Egap_Pdf_PdfFormImportOptions_
+  commentId: M:Egap.Pdf.PdfForm.ImportData(Egap.Pdf.PdfFormData,Egap.Pdf.PdfFormImportOptions)
+  name.vb: ImportData(PdfFormData, PdfFormImportOptions)
+  fullName: Egap.Pdf.PdfForm.ImportData(Egap.Pdf.PdfFormData, Egap.Pdf.PdfFormImportOptions?)
+  fullName.vb: Egap.Pdf.PdfForm.ImportData(Egap.Pdf.PdfFormData, Egap.Pdf.PdfFormImportOptions)
+  nameWithType: PdfForm.ImportData(PdfFormData, PdfFormImportOptions?)
+  nameWithType.vb: PdfForm.ImportData(PdfFormData, PdfFormImportOptions)
+- uid: Egap.Pdf.PdfForm.ImportData(System.IO.Stream,Egap.Pdf.PdfFormImportOptions)
+  name: ImportData(Stream, PdfFormImportOptions?)
+  href: api/Egap.Pdf.PdfForm.html#Egap_Pdf_PdfForm_ImportData_System_IO_Stream_Egap_Pdf_PdfFormImportOptions_
+  commentId: M:Egap.Pdf.PdfForm.ImportData(System.IO.Stream,Egap.Pdf.PdfFormImportOptions)
+  name.vb: ImportData(Stream, PdfFormImportOptions)
+  fullName: Egap.Pdf.PdfForm.ImportData(System.IO.Stream, Egap.Pdf.PdfFormImportOptions?)
+  fullName.vb: Egap.Pdf.PdfForm.ImportData(System.IO.Stream, Egap.Pdf.PdfFormImportOptions)
+  nameWithType: PdfForm.ImportData(Stream, PdfFormImportOptions?)
+  nameWithType.vb: PdfForm.ImportData(Stream, PdfFormImportOptions)
+- uid: Egap.Pdf.PdfForm.ImportData(System.ReadOnlyMemory{System.Byte},Egap.Pdf.PdfFormImportOptions)
+  name: ImportData(ReadOnlyMemory<byte>, PdfFormImportOptions?)
+  href: api/Egap.Pdf.PdfForm.html#Egap_Pdf_PdfForm_ImportData_System_ReadOnlyMemory_System_Byte__Egap_Pdf_PdfFormImportOptions_
+  commentId: M:Egap.Pdf.PdfForm.ImportData(System.ReadOnlyMemory{System.Byte},Egap.Pdf.PdfFormImportOptions)
+  name.vb: ImportData(ReadOnlyMemory(Of Byte), PdfFormImportOptions)
+  fullName: Egap.Pdf.PdfForm.ImportData(System.ReadOnlyMemory<byte>, Egap.Pdf.PdfFormImportOptions?)
+  fullName.vb: Egap.Pdf.PdfForm.ImportData(System.ReadOnlyMemory(Of Byte), Egap.Pdf.PdfFormImportOptions)
+  nameWithType: PdfForm.ImportData(ReadOnlyMemory<byte>, PdfFormImportOptions?)
+  nameWithType.vb: PdfForm.ImportData(ReadOnlyMemory(Of Byte), PdfFormImportOptions)
+- uid: Egap.Pdf.PdfForm.ImportData*
+  name: ImportData
+  href: api/Egap.Pdf.PdfForm.html#Egap_Pdf_PdfForm_ImportData_
+  commentId: Overload:Egap.Pdf.PdfForm.ImportData
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfForm.ImportData
+  nameWithType: PdfForm.ImportData
 - uid: Egap.Pdf.PdfForm.Item(System.Int32)
   name: this[int]
   href: api/Egap.Pdf.PdfForm.html#Egap_Pdf_PdfForm_Item_System_Int32_
@@ -43176,6 +43235,439 @@ references:
   isSpec: "True"
   fullName: Egap.Pdf.PdfForm.Xfa
   nameWithType: PdfForm.Xfa
+- uid: Egap.Pdf.PdfFormData
+  name: PdfFormData
+  href: api/Egap.Pdf.PdfFormData.html
+  commentId: T:Egap.Pdf.PdfFormData
+  fullName: Egap.Pdf.PdfFormData
+  nameWithType: PdfFormData
+- uid: Egap.Pdf.PdfFormData.#ctor
+  name: PdfFormData()
+  href: api/Egap.Pdf.PdfFormData.html#Egap_Pdf_PdfFormData__ctor
+  commentId: M:Egap.Pdf.PdfFormData.#ctor
+  name.vb: New()
+  fullName: Egap.Pdf.PdfFormData.PdfFormData()
+  fullName.vb: Egap.Pdf.PdfFormData.New()
+  nameWithType: PdfFormData.PdfFormData()
+  nameWithType.vb: PdfFormData.New()
+- uid: Egap.Pdf.PdfFormData.#ctor*
+  name: PdfFormData
+  href: api/Egap.Pdf.PdfFormData.html#Egap_Pdf_PdfFormData__ctor_
+  commentId: Overload:Egap.Pdf.PdfFormData.#ctor
+  isSpec: "True"
+  name.vb: New
+  fullName: Egap.Pdf.PdfFormData.PdfFormData
+  fullName.vb: Egap.Pdf.PdfFormData.New
+  nameWithType: PdfFormData.PdfFormData
+  nameWithType.vb: PdfFormData.New
+- uid: Egap.Pdf.PdfFormData.AddRecord
+  name: AddRecord()
+  href: api/Egap.Pdf.PdfFormData.html#Egap_Pdf_PdfFormData_AddRecord
+  commentId: M:Egap.Pdf.PdfFormData.AddRecord
+  fullName: Egap.Pdf.PdfFormData.AddRecord()
+  nameWithType: PdfFormData.AddRecord()
+- uid: Egap.Pdf.PdfFormData.AddRecord*
+  name: AddRecord
+  href: api/Egap.Pdf.PdfFormData.html#Egap_Pdf_PdfFormData_AddRecord_
+  commentId: Overload:Egap.Pdf.PdfFormData.AddRecord
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfFormData.AddRecord
+  nameWithType: PdfFormData.AddRecord
+- uid: Egap.Pdf.PdfFormData.DetectFormat(System.ReadOnlySpan{System.Byte})
+  name: DetectFormat(ReadOnlySpan<byte>)
+  href: api/Egap.Pdf.PdfFormData.html#Egap_Pdf_PdfFormData_DetectFormat_System_ReadOnlySpan_System_Byte__
+  commentId: M:Egap.Pdf.PdfFormData.DetectFormat(System.ReadOnlySpan{System.Byte})
+  name.vb: DetectFormat(ReadOnlySpan(Of Byte))
+  fullName: Egap.Pdf.PdfFormData.DetectFormat(System.ReadOnlySpan<byte>)
+  fullName.vb: Egap.Pdf.PdfFormData.DetectFormat(System.ReadOnlySpan(Of Byte))
+  nameWithType: PdfFormData.DetectFormat(ReadOnlySpan<byte>)
+  nameWithType.vb: PdfFormData.DetectFormat(ReadOnlySpan(Of Byte))
+- uid: Egap.Pdf.PdfFormData.DetectFormat*
+  name: DetectFormat
+  href: api/Egap.Pdf.PdfFormData.html#Egap_Pdf_PdfFormData_DetectFormat_
+  commentId: Overload:Egap.Pdf.PdfFormData.DetectFormat
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfFormData.DetectFormat
+  nameWithType: PdfFormData.DetectFormat
+- uid: Egap.Pdf.PdfFormData.Fields
+  name: Fields
+  href: api/Egap.Pdf.PdfFormData.html#Egap_Pdf_PdfFormData_Fields
+  commentId: P:Egap.Pdf.PdfFormData.Fields
+  fullName: Egap.Pdf.PdfFormData.Fields
+  nameWithType: PdfFormData.Fields
+- uid: Egap.Pdf.PdfFormData.Fields*
+  name: Fields
+  href: api/Egap.Pdf.PdfFormData.html#Egap_Pdf_PdfFormData_Fields_
+  commentId: Overload:Egap.Pdf.PdfFormData.Fields
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfFormData.Fields
+  nameWithType: PdfFormData.Fields
+- uid: Egap.Pdf.PdfFormData.FileName
+  name: FileName
+  href: api/Egap.Pdf.PdfFormData.html#Egap_Pdf_PdfFormData_FileName
+  commentId: P:Egap.Pdf.PdfFormData.FileName
+  fullName: Egap.Pdf.PdfFormData.FileName
+  nameWithType: PdfFormData.FileName
+- uid: Egap.Pdf.PdfFormData.FileName*
+  name: FileName
+  href: api/Egap.Pdf.PdfFormData.html#Egap_Pdf_PdfFormData_FileName_
+  commentId: Overload:Egap.Pdf.PdfFormData.FileName
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfFormData.FileName
+  nameWithType: PdfFormData.FileName
+- uid: Egap.Pdf.PdfFormData.Format
+  name: Format
+  href: api/Egap.Pdf.PdfFormData.html#Egap_Pdf_PdfFormData_Format
+  commentId: P:Egap.Pdf.PdfFormData.Format
+  fullName: Egap.Pdf.PdfFormData.Format
+  nameWithType: PdfFormData.Format
+- uid: Egap.Pdf.PdfFormData.Format*
+  name: Format
+  href: api/Egap.Pdf.PdfFormData.html#Egap_Pdf_PdfFormData_Format_
+  commentId: Overload:Egap.Pdf.PdfFormData.Format
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfFormData.Format
+  nameWithType: PdfFormData.Format
+- uid: Egap.Pdf.PdfFormData.Read(System.IO.Stream)
+  name: Read(Stream)
+  href: api/Egap.Pdf.PdfFormData.html#Egap_Pdf_PdfFormData_Read_System_IO_Stream_
+  commentId: M:Egap.Pdf.PdfFormData.Read(System.IO.Stream)
+  fullName: Egap.Pdf.PdfFormData.Read(System.IO.Stream)
+  nameWithType: PdfFormData.Read(Stream)
+- uid: Egap.Pdf.PdfFormData.Read(System.ReadOnlyMemory{System.Byte})
+  name: Read(ReadOnlyMemory<byte>)
+  href: api/Egap.Pdf.PdfFormData.html#Egap_Pdf_PdfFormData_Read_System_ReadOnlyMemory_System_Byte__
+  commentId: M:Egap.Pdf.PdfFormData.Read(System.ReadOnlyMemory{System.Byte})
+  name.vb: Read(ReadOnlyMemory(Of Byte))
+  fullName: Egap.Pdf.PdfFormData.Read(System.ReadOnlyMemory<byte>)
+  fullName.vb: Egap.Pdf.PdfFormData.Read(System.ReadOnlyMemory(Of Byte))
+  nameWithType: PdfFormData.Read(ReadOnlyMemory<byte>)
+  nameWithType.vb: PdfFormData.Read(ReadOnlyMemory(Of Byte))
+- uid: Egap.Pdf.PdfFormData.Read(System.String)
+  name: Read(string)
+  href: api/Egap.Pdf.PdfFormData.html#Egap_Pdf_PdfFormData_Read_System_String_
+  commentId: M:Egap.Pdf.PdfFormData.Read(System.String)
+  name.vb: Read(String)
+  fullName: Egap.Pdf.PdfFormData.Read(string)
+  fullName.vb: Egap.Pdf.PdfFormData.Read(String)
+  nameWithType: PdfFormData.Read(string)
+  nameWithType.vb: PdfFormData.Read(String)
+- uid: Egap.Pdf.PdfFormData.Read*
+  name: Read
+  href: api/Egap.Pdf.PdfFormData.html#Egap_Pdf_PdfFormData_Read_
+  commentId: Overload:Egap.Pdf.PdfFormData.Read
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfFormData.Read
+  nameWithType: PdfFormData.Read
+- uid: Egap.Pdf.PdfFormData.Records
+  name: Records
+  href: api/Egap.Pdf.PdfFormData.html#Egap_Pdf_PdfFormData_Records
+  commentId: P:Egap.Pdf.PdfFormData.Records
+  fullName: Egap.Pdf.PdfFormData.Records
+  nameWithType: PdfFormData.Records
+- uid: Egap.Pdf.PdfFormData.Records*
+  name: Records
+  href: api/Egap.Pdf.PdfFormData.html#Egap_Pdf_PdfFormData_Records_
+  commentId: Overload:Egap.Pdf.PdfFormData.Records
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfFormData.Records
+  nameWithType: PdfFormData.Records
+- uid: Egap.Pdf.PdfFormData.Save(System.String,Egap.Pdf.PdfFormDataFormat)
+  name: Save(string, PdfFormDataFormat)
+  href: api/Egap.Pdf.PdfFormData.html#Egap_Pdf_PdfFormData_Save_System_String_Egap_Pdf_PdfFormDataFormat_
+  commentId: M:Egap.Pdf.PdfFormData.Save(System.String,Egap.Pdf.PdfFormDataFormat)
+  name.vb: Save(String, PdfFormDataFormat)
+  fullName: Egap.Pdf.PdfFormData.Save(string, Egap.Pdf.PdfFormDataFormat)
+  fullName.vb: Egap.Pdf.PdfFormData.Save(String, Egap.Pdf.PdfFormDataFormat)
+  nameWithType: PdfFormData.Save(string, PdfFormDataFormat)
+  nameWithType.vb: PdfFormData.Save(String, PdfFormDataFormat)
+- uid: Egap.Pdf.PdfFormData.Save*
+  name: Save
+  href: api/Egap.Pdf.PdfFormData.html#Egap_Pdf_PdfFormData_Save_
+  commentId: Overload:Egap.Pdf.PdfFormData.Save
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfFormData.Save
+  nameWithType: PdfFormData.Save
+- uid: Egap.Pdf.PdfFormData.ToBytes(Egap.Pdf.PdfFormDataFormat)
+  name: ToBytes(PdfFormDataFormat)
+  href: api/Egap.Pdf.PdfFormData.html#Egap_Pdf_PdfFormData_ToBytes_Egap_Pdf_PdfFormDataFormat_
+  commentId: M:Egap.Pdf.PdfFormData.ToBytes(Egap.Pdf.PdfFormDataFormat)
+  fullName: Egap.Pdf.PdfFormData.ToBytes(Egap.Pdf.PdfFormDataFormat)
+  nameWithType: PdfFormData.ToBytes(PdfFormDataFormat)
+- uid: Egap.Pdf.PdfFormData.ToBytes*
+  name: ToBytes
+  href: api/Egap.Pdf.PdfFormData.html#Egap_Pdf_PdfFormData_ToBytes_
+  commentId: Overload:Egap.Pdf.PdfFormData.ToBytes
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfFormData.ToBytes
+  nameWithType: PdfFormData.ToBytes
+- uid: Egap.Pdf.PdfFormData.TryGetValue(System.String,Egap.Pdf.PdfFormValue@)
+  name: TryGetValue(string, out PdfFormValue)
+  href: api/Egap.Pdf.PdfFormData.html#Egap_Pdf_PdfFormData_TryGetValue_System_String_Egap_Pdf_PdfFormValue__
+  commentId: M:Egap.Pdf.PdfFormData.TryGetValue(System.String,Egap.Pdf.PdfFormValue@)
+  name.vb: TryGetValue(String, PdfFormValue)
+  fullName: Egap.Pdf.PdfFormData.TryGetValue(string, out Egap.Pdf.PdfFormValue)
+  fullName.vb: Egap.Pdf.PdfFormData.TryGetValue(String, Egap.Pdf.PdfFormValue)
+  nameWithType: PdfFormData.TryGetValue(string, out PdfFormValue)
+  nameWithType.vb: PdfFormData.TryGetValue(String, PdfFormValue)
+- uid: Egap.Pdf.PdfFormData.TryGetValue*
+  name: TryGetValue
+  href: api/Egap.Pdf.PdfFormData.html#Egap_Pdf_PdfFormData_TryGetValue_
+  commentId: Overload:Egap.Pdf.PdfFormData.TryGetValue
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfFormData.TryGetValue
+  nameWithType: PdfFormData.TryGetValue
+- uid: Egap.Pdf.PdfFormData.Warnings
+  name: Warnings
+  href: api/Egap.Pdf.PdfFormData.html#Egap_Pdf_PdfFormData_Warnings
+  commentId: P:Egap.Pdf.PdfFormData.Warnings
+  fullName: Egap.Pdf.PdfFormData.Warnings
+  nameWithType: PdfFormData.Warnings
+- uid: Egap.Pdf.PdfFormData.Warnings*
+  name: Warnings
+  href: api/Egap.Pdf.PdfFormData.html#Egap_Pdf_PdfFormData_Warnings_
+  commentId: Overload:Egap.Pdf.PdfFormData.Warnings
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfFormData.Warnings
+  nameWithType: PdfFormData.Warnings
+- uid: Egap.Pdf.PdfFormData.Write(System.IO.Stream,Egap.Pdf.PdfFormDataFormat)
+  name: Write(Stream, PdfFormDataFormat)
+  href: api/Egap.Pdf.PdfFormData.html#Egap_Pdf_PdfFormData_Write_System_IO_Stream_Egap_Pdf_PdfFormDataFormat_
+  commentId: M:Egap.Pdf.PdfFormData.Write(System.IO.Stream,Egap.Pdf.PdfFormDataFormat)
+  fullName: Egap.Pdf.PdfFormData.Write(System.IO.Stream, Egap.Pdf.PdfFormDataFormat)
+  nameWithType: PdfFormData.Write(Stream, PdfFormDataFormat)
+- uid: Egap.Pdf.PdfFormData.Write*
+  name: Write
+  href: api/Egap.Pdf.PdfFormData.html#Egap_Pdf_PdfFormData_Write_
+  commentId: Overload:Egap.Pdf.PdfFormData.Write
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfFormData.Write
+  nameWithType: PdfFormData.Write
+- uid: Egap.Pdf.PdfFormDataFormat
+  name: PdfFormDataFormat
+  href: api/Egap.Pdf.PdfFormDataFormat.html
+  commentId: T:Egap.Pdf.PdfFormDataFormat
+  fullName: Egap.Pdf.PdfFormDataFormat
+  nameWithType: PdfFormDataFormat
+- uid: Egap.Pdf.PdfFormDataFormat.Fdf
+  name: Fdf
+  href: api/Egap.Pdf.PdfFormDataFormat.html#Egap_Pdf_PdfFormDataFormat_Fdf
+  commentId: F:Egap.Pdf.PdfFormDataFormat.Fdf
+  fullName: Egap.Pdf.PdfFormDataFormat.Fdf
+  nameWithType: PdfFormDataFormat.Fdf
+- uid: Egap.Pdf.PdfFormDataFormat.Text
+  name: Text
+  href: api/Egap.Pdf.PdfFormDataFormat.html#Egap_Pdf_PdfFormDataFormat_Text
+  commentId: F:Egap.Pdf.PdfFormDataFormat.Text
+  fullName: Egap.Pdf.PdfFormDataFormat.Text
+  nameWithType: PdfFormDataFormat.Text
+- uid: Egap.Pdf.PdfFormDataFormat.Xfdf
+  name: Xfdf
+  href: api/Egap.Pdf.PdfFormDataFormat.html#Egap_Pdf_PdfFormDataFormat_Xfdf
+  commentId: F:Egap.Pdf.PdfFormDataFormat.Xfdf
+  fullName: Egap.Pdf.PdfFormDataFormat.Xfdf
+  nameWithType: PdfFormDataFormat.Xfdf
+- uid: Egap.Pdf.PdfFormDataFormat.Xml
+  name: Xml
+  href: api/Egap.Pdf.PdfFormDataFormat.html#Egap_Pdf_PdfFormDataFormat_Xml
+  commentId: F:Egap.Pdf.PdfFormDataFormat.Xml
+  fullName: Egap.Pdf.PdfFormDataFormat.Xml
+  nameWithType: PdfFormDataFormat.Xml
+- uid: Egap.Pdf.PdfFormImportOptions
+  name: PdfFormImportOptions
+  href: api/Egap.Pdf.PdfFormImportOptions.html
+  commentId: T:Egap.Pdf.PdfFormImportOptions
+  fullName: Egap.Pdf.PdfFormImportOptions
+  nameWithType: PdfFormImportOptions
+- uid: Egap.Pdf.PdfFormImportOptions.Record
+  name: Record
+  href: api/Egap.Pdf.PdfFormImportOptions.html#Egap_Pdf_PdfFormImportOptions_Record
+  commentId: P:Egap.Pdf.PdfFormImportOptions.Record
+  fullName: Egap.Pdf.PdfFormImportOptions.Record
+  nameWithType: PdfFormImportOptions.Record
+- uid: Egap.Pdf.PdfFormImportOptions.Record*
+  name: Record
+  href: api/Egap.Pdf.PdfFormImportOptions.html#Egap_Pdf_PdfFormImportOptions_Record_
+  commentId: Overload:Egap.Pdf.PdfFormImportOptions.Record
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfFormImportOptions.Record
+  nameWithType: PdfFormImportOptions.Record
+- uid: Egap.Pdf.PdfFormImportOptions.SkipReadOnly
+  name: SkipReadOnly
+  href: api/Egap.Pdf.PdfFormImportOptions.html#Egap_Pdf_PdfFormImportOptions_SkipReadOnly
+  commentId: P:Egap.Pdf.PdfFormImportOptions.SkipReadOnly
+  fullName: Egap.Pdf.PdfFormImportOptions.SkipReadOnly
+  nameWithType: PdfFormImportOptions.SkipReadOnly
+- uid: Egap.Pdf.PdfFormImportOptions.SkipReadOnly*
+  name: SkipReadOnly
+  href: api/Egap.Pdf.PdfFormImportOptions.html#Egap_Pdf_PdfFormImportOptions_SkipReadOnly_
+  commentId: Overload:Egap.Pdf.PdfFormImportOptions.SkipReadOnly
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfFormImportOptions.SkipReadOnly
+  nameWithType: PdfFormImportOptions.SkipReadOnly
+- uid: Egap.Pdf.PdfFormImportResult
+  name: PdfFormImportResult
+  href: api/Egap.Pdf.PdfFormImportResult.html
+  commentId: T:Egap.Pdf.PdfFormImportResult
+  fullName: Egap.Pdf.PdfFormImportResult
+  nameWithType: PdfFormImportResult
+- uid: Egap.Pdf.PdfFormImportResult.#ctor(System.Collections.Generic.IReadOnlyList{System.String},System.Collections.Generic.IReadOnlyList{System.String},System.Collections.Generic.IReadOnlyList{System.String},System.Collections.Generic.IReadOnlyList{System.String})
+  name: PdfFormImportResult(IReadOnlyList<string>, IReadOnlyList<string>, IReadOnlyList<string>, IReadOnlyList<string>)
+  href: api/Egap.Pdf.PdfFormImportResult.html#Egap_Pdf_PdfFormImportResult__ctor_System_Collections_Generic_IReadOnlyList_System_String__System_Collections_Generic_IReadOnlyList_System_String__System_Collections_Generic_IReadOnlyList_System_String__System_Collections_Generic_IReadOnlyList_System_String__
+  commentId: M:Egap.Pdf.PdfFormImportResult.#ctor(System.Collections.Generic.IReadOnlyList{System.String},System.Collections.Generic.IReadOnlyList{System.String},System.Collections.Generic.IReadOnlyList{System.String},System.Collections.Generic.IReadOnlyList{System.String})
+  name.vb: New(IReadOnlyList(Of String), IReadOnlyList(Of String), IReadOnlyList(Of String), IReadOnlyList(Of String))
+  fullName: Egap.Pdf.PdfFormImportResult.PdfFormImportResult(System.Collections.Generic.IReadOnlyList<string>, System.Collections.Generic.IReadOnlyList<string>, System.Collections.Generic.IReadOnlyList<string>, System.Collections.Generic.IReadOnlyList<string>)
+  fullName.vb: Egap.Pdf.PdfFormImportResult.New(System.Collections.Generic.IReadOnlyList(Of String), System.Collections.Generic.IReadOnlyList(Of String), System.Collections.Generic.IReadOnlyList(Of String), System.Collections.Generic.IReadOnlyList(Of String))
+  nameWithType: PdfFormImportResult.PdfFormImportResult(IReadOnlyList<string>, IReadOnlyList<string>, IReadOnlyList<string>, IReadOnlyList<string>)
+  nameWithType.vb: PdfFormImportResult.New(IReadOnlyList(Of String), IReadOnlyList(Of String), IReadOnlyList(Of String), IReadOnlyList(Of String))
+- uid: Egap.Pdf.PdfFormImportResult.#ctor*
+  name: PdfFormImportResult
+  href: api/Egap.Pdf.PdfFormImportResult.html#Egap_Pdf_PdfFormImportResult__ctor_
+  commentId: Overload:Egap.Pdf.PdfFormImportResult.#ctor
+  isSpec: "True"
+  name.vb: New
+  fullName: Egap.Pdf.PdfFormImportResult.PdfFormImportResult
+  fullName.vb: Egap.Pdf.PdfFormImportResult.New
+  nameWithType: PdfFormImportResult.PdfFormImportResult
+  nameWithType.vb: PdfFormImportResult.New
+- uid: Egap.Pdf.PdfFormImportResult.Filled
+  name: Filled
+  href: api/Egap.Pdf.PdfFormImportResult.html#Egap_Pdf_PdfFormImportResult_Filled
+  commentId: P:Egap.Pdf.PdfFormImportResult.Filled
+  fullName: Egap.Pdf.PdfFormImportResult.Filled
+  nameWithType: PdfFormImportResult.Filled
+- uid: Egap.Pdf.PdfFormImportResult.Filled*
+  name: Filled
+  href: api/Egap.Pdf.PdfFormImportResult.html#Egap_Pdf_PdfFormImportResult_Filled_
+  commentId: Overload:Egap.Pdf.PdfFormImportResult.Filled
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfFormImportResult.Filled
+  nameWithType: PdfFormImportResult.Filled
+- uid: Egap.Pdf.PdfFormImportResult.ReadOnly
+  name: ReadOnly
+  href: api/Egap.Pdf.PdfFormImportResult.html#Egap_Pdf_PdfFormImportResult_ReadOnly
+  commentId: P:Egap.Pdf.PdfFormImportResult.ReadOnly
+  fullName: Egap.Pdf.PdfFormImportResult.ReadOnly
+  nameWithType: PdfFormImportResult.ReadOnly
+- uid: Egap.Pdf.PdfFormImportResult.ReadOnly*
+  name: ReadOnly
+  href: api/Egap.Pdf.PdfFormImportResult.html#Egap_Pdf_PdfFormImportResult_ReadOnly_
+  commentId: Overload:Egap.Pdf.PdfFormImportResult.ReadOnly
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfFormImportResult.ReadOnly
+  nameWithType: PdfFormImportResult.ReadOnly
+- uid: Egap.Pdf.PdfFormImportResult.Rejected
+  name: Rejected
+  href: api/Egap.Pdf.PdfFormImportResult.html#Egap_Pdf_PdfFormImportResult_Rejected
+  commentId: P:Egap.Pdf.PdfFormImportResult.Rejected
+  fullName: Egap.Pdf.PdfFormImportResult.Rejected
+  nameWithType: PdfFormImportResult.Rejected
+- uid: Egap.Pdf.PdfFormImportResult.Rejected*
+  name: Rejected
+  href: api/Egap.Pdf.PdfFormImportResult.html#Egap_Pdf_PdfFormImportResult_Rejected_
+  commentId: Overload:Egap.Pdf.PdfFormImportResult.Rejected
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfFormImportResult.Rejected
+  nameWithType: PdfFormImportResult.Rejected
+- uid: Egap.Pdf.PdfFormImportResult.Unknown
+  name: Unknown
+  href: api/Egap.Pdf.PdfFormImportResult.html#Egap_Pdf_PdfFormImportResult_Unknown
+  commentId: P:Egap.Pdf.PdfFormImportResult.Unknown
+  fullName: Egap.Pdf.PdfFormImportResult.Unknown
+  nameWithType: PdfFormImportResult.Unknown
+- uid: Egap.Pdf.PdfFormImportResult.Unknown*
+  name: Unknown
+  href: api/Egap.Pdf.PdfFormImportResult.html#Egap_Pdf_PdfFormImportResult_Unknown_
+  commentId: Overload:Egap.Pdf.PdfFormImportResult.Unknown
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfFormImportResult.Unknown
+  nameWithType: PdfFormImportResult.Unknown
+- uid: Egap.Pdf.PdfFormValue
+  name: PdfFormValue
+  href: api/Egap.Pdf.PdfFormValue.html
+  commentId: T:Egap.Pdf.PdfFormValue
+  fullName: Egap.Pdf.PdfFormValue
+  nameWithType: PdfFormValue
+- uid: Egap.Pdf.PdfFormValue.#ctor(System.String,System.Collections.Generic.IEnumerable{System.String})
+  name: PdfFormValue(string, IEnumerable<string>)
+  href: api/Egap.Pdf.PdfFormValue.html#Egap_Pdf_PdfFormValue__ctor_System_String_System_Collections_Generic_IEnumerable_System_String__
+  commentId: M:Egap.Pdf.PdfFormValue.#ctor(System.String,System.Collections.Generic.IEnumerable{System.String})
+  name.vb: New(String, IEnumerable(Of String))
+  fullName: Egap.Pdf.PdfFormValue.PdfFormValue(string, System.Collections.Generic.IEnumerable<string>)
+  fullName.vb: Egap.Pdf.PdfFormValue.New(String, System.Collections.Generic.IEnumerable(Of String))
+  nameWithType: PdfFormValue.PdfFormValue(string, IEnumerable<string>)
+  nameWithType.vb: PdfFormValue.New(String, IEnumerable(Of String))
+- uid: Egap.Pdf.PdfFormValue.#ctor(System.String,System.String)
+  name: PdfFormValue(string, string?)
+  href: api/Egap.Pdf.PdfFormValue.html#Egap_Pdf_PdfFormValue__ctor_System_String_System_String_
+  commentId: M:Egap.Pdf.PdfFormValue.#ctor(System.String,System.String)
+  name.vb: New(String, String)
+  fullName: Egap.Pdf.PdfFormValue.PdfFormValue(string, string?)
+  fullName.vb: Egap.Pdf.PdfFormValue.New(String, String)
+  nameWithType: PdfFormValue.PdfFormValue(string, string?)
+  nameWithType.vb: PdfFormValue.New(String, String)
+- uid: Egap.Pdf.PdfFormValue.#ctor*
+  name: PdfFormValue
+  href: api/Egap.Pdf.PdfFormValue.html#Egap_Pdf_PdfFormValue__ctor_
+  commentId: Overload:Egap.Pdf.PdfFormValue.#ctor
+  isSpec: "True"
+  name.vb: New
+  fullName: Egap.Pdf.PdfFormValue.PdfFormValue
+  fullName.vb: Egap.Pdf.PdfFormValue.New
+  nameWithType: PdfFormValue.PdfFormValue
+  nameWithType.vb: PdfFormValue.New
+- uid: Egap.Pdf.PdfFormValue.Name
+  name: Name
+  href: api/Egap.Pdf.PdfFormValue.html#Egap_Pdf_PdfFormValue_Name
+  commentId: P:Egap.Pdf.PdfFormValue.Name
+  fullName: Egap.Pdf.PdfFormValue.Name
+  nameWithType: PdfFormValue.Name
+- uid: Egap.Pdf.PdfFormValue.Name*
+  name: Name
+  href: api/Egap.Pdf.PdfFormValue.html#Egap_Pdf_PdfFormValue_Name_
+  commentId: Overload:Egap.Pdf.PdfFormValue.Name
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfFormValue.Name
+  nameWithType: PdfFormValue.Name
+- uid: Egap.Pdf.PdfFormValue.ToString
+  name: ToString()
+  href: api/Egap.Pdf.PdfFormValue.html#Egap_Pdf_PdfFormValue_ToString
+  commentId: M:Egap.Pdf.PdfFormValue.ToString
+  fullName: Egap.Pdf.PdfFormValue.ToString()
+  nameWithType: PdfFormValue.ToString()
+- uid: Egap.Pdf.PdfFormValue.ToString*
+  name: ToString
+  href: api/Egap.Pdf.PdfFormValue.html#Egap_Pdf_PdfFormValue_ToString_
+  commentId: Overload:Egap.Pdf.PdfFormValue.ToString
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfFormValue.ToString
+  nameWithType: PdfFormValue.ToString
+- uid: Egap.Pdf.PdfFormValue.Value
+  name: Value
+  href: api/Egap.Pdf.PdfFormValue.html#Egap_Pdf_PdfFormValue_Value
+  commentId: P:Egap.Pdf.PdfFormValue.Value
+  fullName: Egap.Pdf.PdfFormValue.Value
+  nameWithType: PdfFormValue.Value
+- uid: Egap.Pdf.PdfFormValue.Value*
+  name: Value
+  href: api/Egap.Pdf.PdfFormValue.html#Egap_Pdf_PdfFormValue_Value_
+  commentId: Overload:Egap.Pdf.PdfFormValue.Value
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfFormValue.Value
+  nameWithType: PdfFormValue.Value
+- uid: Egap.Pdf.PdfFormValue.Values
+  name: Values
+  href: api/Egap.Pdf.PdfFormValue.html#Egap_Pdf_PdfFormValue_Values
+  commentId: P:Egap.Pdf.PdfFormValue.Values
+  fullName: Egap.Pdf.PdfFormValue.Values
+  nameWithType: PdfFormValue.Values
+- uid: Egap.Pdf.PdfFormValue.Values*
+  name: Values
+  href: api/Egap.Pdf.PdfFormValue.html#Egap_Pdf_PdfFormValue_Values_
+  commentId: Overload:Egap.Pdf.PdfFormValue.Values
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfFormValue.Values
+  nameWithType: PdfFormValue.Values
 - uid: Egap.Pdf.PdfFormXObject
   name: PdfFormXObject
   href: api/Egap.Pdf.PdfFormXObject.html
@@ -58219,6 +58711,12 @@ references:
   commentId: F:Egap.Pdf.PdfWarningCode.FontProgramUnreadable
   fullName: Egap.Pdf.PdfWarningCode.FontProgramUnreadable
   nameWithType: PdfWarningCode.FontProgramUnreadable
+- uid: Egap.Pdf.PdfWarningCode.FormDataIgnored
+  name: FormDataIgnored
+  href: api/Egap.Pdf.PdfWarningCode.html#Egap_Pdf_PdfWarningCode_FormDataIgnored
+  commentId: F:Egap.Pdf.PdfWarningCode.FormDataIgnored
+  fullName: Egap.Pdf.PdfWarningCode.FormDataIgnored
+  nameWithType: PdfWarningCode.FormDataIgnored
 - uid: Egap.Pdf.PdfWarningCode.InvalidReference
   name: InvalidReference
   href: api/Egap.Pdf.PdfWarningCode.html#Egap_Pdf_PdfWarningCode_InvalidReference

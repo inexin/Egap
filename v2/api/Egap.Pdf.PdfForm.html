@@ -916,6 +916,86 @@ rectangle is where the signature's appearance will go.</p>
 
 
 
+  <a id="Egap_Pdf_PdfForm_ExportData_" data-uid="Egap.Pdf.PdfForm.ExportData*"></a>
+
+  <h3 id="Egap_Pdf_PdfForm_ExportData_System_Collections_Generic_IEnumerable_Egap_Pdf_PdfField__" data-uid="Egap.Pdf.PdfForm.ExportData(System.Collections.Generic.IEnumerable{Egap.Pdf.PdfField})">
+  ExportData(IEnumerable&lt;PdfField&gt;?)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfFormDataExchange.cs/#L88"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>The values of terminal fields as form data: those given and the terminal fields below them, or every terminal field
+not marked <a class="xref" href="Egap.Pdf.PdfFieldFlags.html#Egap_Pdf_PdfFieldFlags_NoExport">NoExport</a>. Push buttons and signatures have no value and are left out. A check
+box or radio group gives its state, <code>Off</code> when none is on (its <code>/Opt</code> export value when it has one); a list
+box its selected values; a field without a value an empty one.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public PdfFormData ExportData(IEnumerable&lt;PdfField&gt;? fields = null)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>fields</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ienumerable-1">IEnumerable</a>&lt;<a class="xref" href="Egap.Pdf.PdfField.html">PdfField</a>&gt;</dt>
+    <dd></dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Pdf.PdfFormData.html">PdfFormData</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="Egap_Pdf_PdfForm_ExportData_" data-uid="Egap.Pdf.PdfForm.ExportData*"></a>
+
+  <h3 id="Egap_Pdf_PdfForm_ExportData_System_IO_Stream_Egap_Pdf_PdfFormDataFormat_System_Collections_Generic_IEnumerable_Egap_Pdf_PdfField__System_String_" data-uid="Egap.Pdf.PdfForm.ExportData(System.IO.Stream,Egap.Pdf.PdfFormDataFormat,System.Collections.Generic.IEnumerable{Egap.Pdf.PdfField},System.String)">
+  ExportData(Stream, PdfFormDataFormat, IEnumerable&lt;PdfField&gt;?, string?)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfFormDataExchange.cs/#L110"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Writes the values of terminal fields to a stream in a format; see <a class="xref" href="Egap.Pdf.PdfForm.html#Egap_Pdf_PdfForm_ExportData_System_Collections_Generic_IEnumerable_Egap_Pdf_PdfField__">ExportData(IEnumerable&lt;PdfField&gt;?)</a> for
+which fields and values. <code class="paramref">fileName</code>, the PDF the data belongs to, goes in FDF's <code>/F</code> and XFDF's
+<code>&lt;f href&gt;</code>.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public void ExportData(Stream stream, PdfFormDataFormat format, IEnumerable&lt;PdfField&gt;? fields = null, string? fileName = null)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>stream</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.io.stream">Stream</a></dt>
+    <dd></dd>
+    <dt><code>format</code> <a class="xref" href="Egap.Pdf.PdfFormDataFormat.html">PdfFormDataFormat</a></dt>
+    <dd></dd>
+    <dt><code>fields</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ienumerable-1">IEnumerable</a>&lt;<a class="xref" href="Egap.Pdf.PdfField.html">PdfField</a>&gt;</dt>
+    <dd></dd>
+    <dt><code>fileName</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+
   <a id="Egap_Pdf_PdfForm_Flatten_" data-uid="Egap.Pdf.PdfForm.Flatten*"></a>
 
   <h3 id="Egap_Pdf_PdfForm_Flatten_System_Collections_Generic_IEnumerable_Egap_Pdf_PdfField__" data-uid="Egap.Pdf.PdfForm.Flatten(System.Collections.Generic.IEnumerable{Egap.Pdf.PdfField})">
@@ -1051,6 +1131,145 @@ being drawn.</p>
 
 
 
+
+
+
+  <a id="Egap_Pdf_PdfForm_ImportData_" data-uid="Egap.Pdf.PdfForm.ImportData*"></a>
+
+  <h3 id="Egap_Pdf_PdfForm_ImportData_Egap_Pdf_PdfFormData_Egap_Pdf_PdfFormImportOptions_" data-uid="Egap.Pdf.PdfForm.ImportData(Egap.Pdf.PdfFormData,Egap.Pdf.PdfFormImportOptions)">
+  ImportData(PdfFormData, PdfFormImportOptions?)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfFormDataExchange.cs/#L19"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Fills fields from form data through the typed setters, so each widget is redrawn and XFA data follows. Names are
+matched to fully qualified field names; names the form does not have are skipped and listed in
+<a class="xref" href="Egap.Pdf.PdfFormImportResult.html#Egap_Pdf_PdfFormImportResult_Unknown">Unknown</a>. Read-only fields are set too, unless
+<a class="xref" href="Egap.Pdf.PdfFormImportOptions.html#Egap_Pdf_PdfFormImportOptions_SkipReadOnly">SkipReadOnly</a> says not to, and listed in <a class="xref" href="Egap.Pdf.PdfFormImportResult.html#Egap_Pdf_PdfFormImportResult_ReadOnly">ReadOnly</a>.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public PdfFormImportResult ImportData(PdfFormData data, PdfFormImportOptions? options = null)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>data</code> <a class="xref" href="Egap.Pdf.PdfFormData.html">PdfFormData</a></dt>
+    <dd></dd>
+    <dt><code>options</code> <a class="xref" href="Egap.Pdf.PdfFormImportOptions.html">PdfFormImportOptions</a></dt>
+    <dd></dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Pdf.PdfFormImportResult.html">PdfFormImportResult</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+  <h4 class="section" id="Egap_Pdf_PdfForm_ImportData_Egap_Pdf_PdfFormData_Egap_Pdf_PdfFormImportOptions__remarks">Remarks</h4>
+  <div class="markdown level1 remarks"><p>An empty value clears a field: no text, a check box off, no radio button or option selected. A check box or radio
+group takes one of its on states, or an export value from its <code>/Opt</code>; a list box that allows several takes several
+values, or one value with a line per option as tab-delimited text holds them. A value a field cannot take, such as an
+option a combo box does not have or text over its maximum length, is left out and listed in
+<a class="xref" href="Egap.Pdf.PdfFormImportResult.html#Egap_Pdf_PdfFormImportResult_Rejected">Rejected</a>.</p>
+</div>
+
+
+
+
+  <a id="Egap_Pdf_PdfForm_ImportData_" data-uid="Egap.Pdf.PdfForm.ImportData*"></a>
+
+  <h3 id="Egap_Pdf_PdfForm_ImportData_System_IO_Stream_Egap_Pdf_PdfFormImportOptions_" data-uid="Egap.Pdf.PdfForm.ImportData(System.IO.Stream,Egap.Pdf.PdfFormImportOptions)">
+  ImportData(Stream, PdfFormImportOptions?)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfFormDataExchange.cs/#L77"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Reads form data from a stream, in any format <a class="xref" href="Egap.Pdf.PdfFormData.html">PdfFormData</a> reads, and fills fields from it.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public PdfFormImportResult ImportData(Stream data, PdfFormImportOptions? options = null)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>data</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.io.stream">Stream</a></dt>
+    <dd></dd>
+    <dt><code>options</code> <a class="xref" href="Egap.Pdf.PdfFormImportOptions.html">PdfFormImportOptions</a></dt>
+    <dd></dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Pdf.PdfFormImportResult.html">PdfFormImportResult</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Pdf.PdfException.html">PdfException</a></dt>
+    <dd><p>The data cannot be read.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="Egap_Pdf_PdfForm_ImportData_" data-uid="Egap.Pdf.PdfForm.ImportData*"></a>
+
+  <h3 id="Egap_Pdf_PdfForm_ImportData_System_ReadOnlyMemory_System_Byte__Egap_Pdf_PdfFormImportOptions_" data-uid="Egap.Pdf.PdfForm.ImportData(System.ReadOnlyMemory{System.Byte},Egap.Pdf.PdfFormImportOptions)">
+  ImportData(ReadOnlyMemory&lt;byte&gt;, PdfFormImportOptions?)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfFormDataExchange.cs/#L70"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Reads form data from bytes, in any format <a class="xref" href="Egap.Pdf.PdfFormData.html">PdfFormData</a> reads, and fills fields from it.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public PdfFormImportResult ImportData(ReadOnlyMemory&lt;byte&gt; data, PdfFormImportOptions? options = null)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>data</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.readonlymemory-1">ReadOnlyMemory</a>&lt;<a class="xref" href="https://learn.microsoft.com/dotnet/api/system.byte">byte</a>&gt;</dt>
+    <dd></dd>
+    <dt><code>options</code> <a class="xref" href="Egap.Pdf.PdfFormImportOptions.html">PdfFormImportOptions</a></dt>
+    <dd></dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Pdf.PdfFormImportResult.html">PdfFormImportResult</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Pdf.PdfException.html">PdfException</a></dt>
+    <dd><p>The data cannot be read.</p>
+</dd>
+  </dl>
 
 
 

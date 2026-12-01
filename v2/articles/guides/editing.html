@@ -119,6 +119,28 @@ pdf.Form.AddComboBox(&quot;country&quot;, 0, new PdfRectangle(72, 580, 220, 596)
 pdf.Form.AddSignatureField(&quot;approval&quot;, 0, new PdfRectangle(72, 480, 272, 540));
 pdf.Save(&quot;form.pdf&quot;);
 </code></pre>
+<h2 id="form-data">Form data</h2>
+<p><code>PdfFormData</code> holds field values outside a PDF, in four formats: FDF, XFDF, Acrobat's XML form data and its
+tab-delimited text. <code>PdfFormData.Read</code> finds the format from the bytes and needs no PDF, so a server can read what a
+viewer's submit button sent. <code>ImportData</code> fills a form through the field setters, so every widget is redrawn, and returns
+which names it filled, which the form does not have (skipped, not errors) and which fields are read-only. Read-only
+fields are set unless <code>SkipReadOnly</code> is given. <code>ExportData</code> writes every field's value, or only those you name.</p>
+<pre><code class="lang-csharp">using Egap.Pdf;
+
+using PdfDocument pdf = PdfDocument.Open(&quot;application.pdf&quot;);
+PdfFormImportResult result = pdf.Form.ImportData(PdfFormData.Read(&quot;answers.xfdf&quot;));
+foreach (string name in result.Unknown) Console.WriteLine($&quot;No field {name}&quot;);
+pdf.Save(&quot;filled.pdf&quot;);
+
+using FileStream fdf = File.Create(&quot;answers.fdf&quot;);
+pdf.Form.ExportData(fdf, PdfFormDataFormat.Fdf, fileName: &quot;application.pdf&quot;);
+
+PdfFormData rows = PdfFormData.Read(&quot;people.txt&quot;);      // one record per line after the names
+pdf.Form.ImportData(rows, new PdfFormImportOptions { Record = 1, SkipReadOnly = true });
+</code></pre>
+<p>Names are fully qualified (<code>customer.name</code>), however the format nests them. A list box takes several values; rich text
+is read as plain text. FDF JavaScript, page templates and embedded FDF files are not run or read: each leaves a
+<code>PdfWarning</code> in <code>PdfFormData.Warnings</code>.</p>
 <h2 id="damaged-and-encrypted-files">Damaged and encrypted files</h2>
 <p>Egap repairs what it can while reading: broken cross-reference tables, wrong lengths, bad page trees. Each repair adds a
 <code>PdfWarning</code>. With <code>PdfReadOptions.Strict</code> set, the first problem throws a <code>PdfException</code> instead. Encrypted files open with
