@@ -96,6 +96,17 @@ public sealed class PdfCheckBoxField : PdfField
         set => SetChecked(value, updateData: true);
     }
 
+    /// <summary>Every on state of the box's widgets, or <see cref="OnState"/> when they name none.</summary>
+    internal IReadOnlyList<string> States => Widgets.SelectMany(OnStates).Distinct().ToList() is { Count: > 0 } states ? states : [OnState];
+
+    /// <summary>Sets the box to one of its on states, or off, and the widgets' states with it; the XFA data follows.</summary>
+    internal void SetState(string? state)
+    {
+        Dictionary["V"] = PdfName.Get(state ?? "Off");
+        UpdateAppearances();
+        Document.Form.Xfa?.Update(this);
+    }
+
     /// <summary>Checks or clears the box and sets the widgets' states; the XFA data follows when asked.</summary>
     internal void SetChecked(bool value, bool updateData)
     {
