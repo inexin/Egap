@@ -40,7 +40,7 @@ public sealed class CommentCommandTests : IDisposable
         MakeCommented("reviewed.pdf");
         MakeBlank("clean.pdf", 2);
         Assert.Equal(ExitCodes.Success, _tool.Run("comments", "export", "reviewed.pdf", "-o", $"notes.{extension}").Code);
-        ToolRun import = _tool.Run("comments", "import", "clean.pdf", "--data", $"notes.{extension}", "-o", "merged.pdf");
+        ToolRun import = _tool.Run("comments", "import", "clean.pdf", "--data", $"notes.{extension}", "-o", "merged.pdf", "--verbose");
         Assert.Equal(ExitCodes.Success, import.Code);
         Assert.Contains("added 2 comments", import.Error, StringComparison.Ordinal);
 
@@ -50,7 +50,7 @@ public sealed class CommentCommandTests : IDisposable
             Assert.Equal("Second", merged.Pages[1].Annotations.Single().Contents);
         }
 
-        ToolRun again = _tool.Run("comments", "import", "merged.pdf", "--data", $"notes.{extension}", "-o", "twice.pdf");
+        ToolRun again = _tool.Run("comments", "import", "merged.pdf", "--data", $"notes.{extension}", "-o", "twice.pdf", "--verbose");
         Assert.Contains("added 1 comment, 1 already there", again.Error, StringComparison.Ordinal);
     }
 

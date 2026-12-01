@@ -17,15 +17,20 @@ internal static class CommentCopy
     /// <summary>A standalone copy of an annotation dictionary, typed by its subtype; <see langword="null"/> when it is too big.</summary>
     public static PdfMarkupAnnotation? Copy(PdfDictionary annotation)
     {
+        // The dropped entries are left out before copying, as /P and /Parent lead into the whole page tree.
         int budget = MaxObjects;
-        if (Detach(annotation, 0, ref budget) is not PdfDictionary copy)
+        PdfDictionary copy = [];
+        foreach (KeyValuePair<PdfName, PdfObject> entry in annotation)
         {
-            return null;
+            if (Array.IndexOf(Dropped, entry.Key.Value) < 0 && Detach(entry.Value, 1, ref budget) is PdfObject item)
+            {
+                copy[entry.Key] = item;
+            }
         }
 
-        foreach (string key in Dropped)
+        if (budget < 0)
         {
-            copy.Remove(key);
+            return null;
         }
 
         copy["Type"] = PdfName.Get("Annot");

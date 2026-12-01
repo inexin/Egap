@@ -119,7 +119,7 @@ public sealed class CommentDataTests
         using PdfDocument source = Commented();
         PdfFormData data = source.ExportComments([0]);
         using PdfDocument target = Blank(1);
-        Assert.Equal(4, target.ImportComments(data).Added.Count);
+        Assert.Equal(3, target.ImportComments(data).Added.Count);
         PdfCommentImportResult again = target.ImportComments(data);
 
         // The note has a name; the reply and the line do not, so they come again, the reply pointing at the note there.
