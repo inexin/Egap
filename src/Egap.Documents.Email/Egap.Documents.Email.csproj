@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Egap.Documents</RootNamespace>
+    <PackageId>Egap.Documents.Email</PackageId>
+    <VersionPrefix>$(EgapVersion)</VersionPrefix>
+    <Description>E-mail for Egap.Documents: EML and Apple Mail EMLX messages read into a message model and into the document model, with a printed header block like Outlook's memo style, HTML, plain and format=flowed bodies, cid: pictures and an attachment list, and e-mail to PDF.</Description>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IsTrimmable>true</IsTrimmable>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+
+  <!-- Build-time analyzer only; ships nothing. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!--
+    A format add-on: it builds on Egap.Documents and registers its format there; the core never references it. HTML bodies go
+    through Egap.Documents.Html, which also holds the MIME reading MHTML and e-mail share.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="../Egap.Documents/Egap.Documents.csproj" />
+    <ProjectReference Include="../Egap.Documents.Html/Egap.Documents.Html.csproj" />
+  </ItemGroup>
+
+  <!-- MimeKitLite (MIT, approved in docs/references.md) parses messages, addresses and dates, and unwraps format=flowed. -->
+  <ItemGroup>
+    <PackageReference Include="MimeKitLite" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="../../THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Egap.Documents.Email.Tests" />
+    <InternalsVisibleTo Include="Egap.Documents.Fuzz" />
+    <InternalsVisibleTo Include="Compare" />
+    <InternalsVisibleTo Include="Compare.Tests" />
+    <InternalsVisibleTo Include="Compare.Benchmarks" />
+  </ItemGroup>
+
+</Project>

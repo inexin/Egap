@@ -86,7 +86,7 @@ public static partial class HtmlFormat
             (html, folder) => Parse(html, InFolder(folder))));
         DocumentFormatRegistry.Register(new(
             DocumentFormatKind.Mhtml,
-            (byte[] bytes, out IReadOnlyList<ConversionWarning> warnings) => LoadMhtml(bytes, out warnings),
+            (byte[] bytes, out IReadOnlyList<ConversionWarning> warnings) => MhtmlReader.Read(bytes, 0, bytes.Length, new HtmlLoadOptions(), out warnings),
             (document, path) => SaveMhtml(document, path)));
         DocumentFormatRegistry.Register(new(
             DocumentFormatKind.Epub,

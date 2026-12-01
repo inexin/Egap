@@ -8,6 +8,7 @@
   <Folder Name="/src/">
     <Project Path="src/Egap.Cli/Egap.Cli.csproj" />
     <Project Path="src/Egap.Documents/Egap.Documents.csproj" />
+    <Project Path="src/Egap.Documents.Email/Egap.Documents.Email.csproj" />
     <Project Path="src/Egap.Documents.Html/Egap.Documents.Html.csproj" />
     <Project Path="src/Egap.Documents.Markdown/Egap.Documents.Markdown.csproj" />
     <Project Path="src/Egap.Pdf/Egap.Pdf.csproj" />
@@ -18,6 +19,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/Egap.Cli.Fuzz/Egap.Cli.Fuzz.csproj" />
     <Project Path="tests/Egap.Cli.Tests/Egap.Cli.Tests.csproj" />
+    <Project Path="tests/Egap.Documents.Email.Tests/Egap.Documents.Email.Tests.csproj" />
     <Project Path="tests/Egap.Documents.Fuzz/Egap.Documents.Fuzz.csproj" />
     <Project Path="tests/Egap.Documents.Html.AotSmoke/Egap.Documents.Html.AotSmoke.csproj" />
     <Project Path="tests/Egap.Documents.Html.Tests/Egap.Documents.Html.Tests.csproj" />

@@ -30,6 +30,11 @@
     <PackageReference Include="Egami.Css" />
   </ItemGroup>
 
+  <!-- MimeKitLite (MIT, approved in docs/references.md) parses MHTML's MIME structure and codes its bodies. -->
+  <ItemGroup>
+    <PackageReference Include="MimeKitLite" />
+  </ItemGroup>
+
   <!-- HTML's default style sheet. -->
   <ItemGroup>
     <EmbeddedResource Include="html.css" LogicalName="Egap.Documents.Html.html.css" />
@@ -39,6 +44,8 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Egap.Documents.Html.Tests" />
     <InternalsVisibleTo Include="Egap.Documents.Fuzz" />
+    <InternalsVisibleTo Include="Egap.Documents.Email" />
+    <InternalsVisibleTo Include="Egap.Documents.Email.Tests" />
     <InternalsVisibleTo Include="Compare" />
     <InternalsVisibleTo Include="Compare.Tests" />
     <InternalsVisibleTo Include="Compare.Benchmarks" />

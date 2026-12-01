@@ -184,12 +184,15 @@ internal static class DocumentFormatRegistry
         DocumentFormatKind.Pptx => "PPTX",
         DocumentFormatKind.Odp => "ODP",
         DocumentFormatKind.Ppt => "PPT",
+        DocumentFormatKind.Eml => "e-mail (EML)",
+        DocumentFormatKind.Msg => "Outlook message (MSG)",
         _ => "this file",
     };
 
     private static string Missing(DocumentFormatKind kind) => kind switch
     {
         DocumentFormatKind.Html or DocumentFormatKind.Epub or DocumentFormatKind.Mhtml => "needs the Egap.Documents.Html package: add it and call HtmlFormat.Register() once at startup.",
+        DocumentFormatKind.Eml => "needs the Egap.Documents.Email package: add it and call EmailFormat.Register() once at startup.",
         DocumentFormatKind.Markdown => "needs the Egap.Documents.Markdown package: add it and call MarkdownFormat.Register() once at startup.",
         DocumentFormatKind.DoclingJson => "is not supported: Docling JSON holds page layouts, which DoclingJson.Write writes from PdfLayoutAnalyzer's.",
         DocumentFormatKind.Xlsx or DocumentFormatKind.Csv => "needs the Egap.Spreadsheets package: add it and call SpreadsheetFormat.Register() once at startup.",
@@ -202,6 +205,7 @@ internal static class DocumentFormatRegistry
     {
         DocumentFormatKind.Xlsx or DocumentFormatKind.Csv => "from a document is not supported: Workbook.FromTables in the Egap.Spreadsheets package puts its tables on sheets to save.",
         DocumentFormatKind.Pptx or DocumentFormatKind.Odp => "from a document is not supported: build a deck with Egap.Presentations' Presentation instead.",
+        DocumentFormatKind.Eml => "is not supported: Egap reads e-mail messages but does not write them.",
         DocumentFormatKind.Ppt => "is not supported: Egap reads PowerPoint 97-2003 decks but writes PPTX; save as .pptx.",
         _ => Missing(kind),
     };

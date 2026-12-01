@@ -34,6 +34,7 @@
     <ProjectReference Include="../Egap.Pdf/Egap.Pdf.csproj" />
     <ProjectReference Include="../Egap.Documents/Egap.Documents.csproj" />
     <ProjectReference Include="../Egap.Documents.Html/Egap.Documents.Html.csproj" />
+    <ProjectReference Include="../Egap.Documents.Email/Egap.Documents.Email.csproj" />
     <ProjectReference Include="../Egap.Documents.Markdown/Egap.Documents.Markdown.csproj" />
     <ProjectReference Include="../Egap.Spreadsheets/Egap.Spreadsheets.csproj" />
     <ProjectReference Include="../Egap.Presentations/Egap.Presentations.csproj" />

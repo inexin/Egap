@@ -182,3 +182,5 @@ Egap.Documents.DocumentFormatKind.Odp = 16 -> Egap.Documents.DocumentFormatKind
 Egap.Documents.DocumentFormatKind.Ppt = 17 -> Egap.Documents.DocumentFormatKind
 Egap.Documents.Pdf.PdfExportOptions.Optimize.get -> Egap.Pdf.PdfOptimizeOptions?
 Egap.Documents.Pdf.PdfExportOptions.Optimize.init -> void
+Egap.Documents.DocumentFormatKind.Eml = 18 -> Egap.Documents.DocumentFormatKind
+Egap.Documents.DocumentFormatKind.Msg = 19 -> Egap.Documents.DocumentFormatKind

@@ -89,7 +89,7 @@ jobs:
           # Anything else would ship as a dependency.
           allowed='Microsoft.CodeAnalysis.PublicApiAnalyzers Egami Egami.Fonts Egami.Fonts.Substitutes Egami.Drawing Egami.Metafiles Egami.Css Egami.Svg Egami.Barcodes
             System.Security.Cryptography.Pkcs'
-          addon_allowed='AngleSharp Markdig'
+          addon_allowed='AngleSharp Markdig MimeKitLite'
           cli_allowed='System.CommandLine ModelContextProtocol.Core Microsoft.Extensions.AI.Abstractions
             Microsoft.Extensions.DependencyInjection.Abstractions Microsoft.Extensions.Logging.Abstractions Egami.Cli.Host'
           status=0
