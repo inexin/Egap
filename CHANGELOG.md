@@ -186,6 +186,14 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 - `convert`, `text` and `info` read e-mail messages (`.eml`, `.emlx`): a message converts to PDF or any document format
   with a header block like Outlook's printed memo, `text` writes the header rows and the body, and `info` shows the
   sender, recipients, date, subject, body kind and attachments. The MCP tools read them too.
+- `form export` writes the values of form fields as FDF, XFDF, XML or tab-delimited text, the format from `--format` or
+  the extension of `-o`; `--field` limits it to some fields. `form import` and the `form-import` step fill a form from any
+  of the four, skipping names the form does not have with a warning; `--skip-read-only` leaves read-only fields alone and
+  `--record` picks a line of tab-delimited text.
+- `comments export` writes the comments of PDFs as XFDF or FDF, from `--format` or the extension of `-o`, for the pages
+  of `--pages`; `comments import` and the `comments-import` step add the comments of an FDF or XFDF file to their pages,
+  leaving out those already there by name and warning about those for pages the file does not have.
+
 - `convert` writes a deck (PPTX, ODP or PowerPoint 97-2003) as another deck by the output's extension: PPTX, ODP, OTP or
   FODP, and `--save-password` encrypts a PPTX, ODP or OTP output.
 
@@ -214,6 +222,9 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 - `convert --balloons inline|formatting|revisions` prints tracked changes in balloons beside the page, with
   `--revisions markup`, as Word's Print Markup does; `--revisions simple` prints the final text with change bars. The MCP
   `convert` tool takes both.
+- `portfolio create` and the `portfolio` step make a PDF portfolio of the input as cover and the files given, in folders
+  with `--file folder/sub=path`, with `--view`, `--field` columns, `--sort` and `--initial`; `portfolio list` shows a
+  portfolio's view, columns, folders and files, and `portfolio extract` writes its files out in their folders.
 
 ## Egap.Documents 2.4.0 (unreleased)
 
@@ -506,6 +517,23 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Pdf 2.4.0 (unreleased)
 
+- Form data: `PdfFormData` reads and writes field values as FDF (ISO 32000-2, 12.7.8), XFDF (ISO 19444-1), Acrobat's XML
+  form data and its tab-delimited text, the format found from the bytes when reading, without a PDF. Nested names become
+  fully qualified ones, list boxes keep several values and rich text is read as plain text; tab-delimited text keeps
+  every record. FDF JavaScript, page templates and embedded FDF files are skipped with a `FormDataIgnored` warning.
+- `PdfForm.ImportData` fills fields from form data, bytes or a stream through the typed setters, redrawing the widgets,
+  and returns a `PdfFormImportResult`: the names filled, those the form does not have (skipped), the read-only fields
+  (set unless `PdfFormImportOptions.SkipReadOnly`) and the values a field could not take. `PdfForm.ExportData` gives the
+  values of all fields, or of those named, as `PdfFormData` or written to a stream, with the PDF's file name in FDF and
+  XFDF.
+- Comments in form data: `PdfFormData.Comments` reads and writes FDF's `/Annots` (ISO 32000-2, 12.7.8.3) and XFDF's
+  `<annots>` (ISO 19444-1) as `PdfFormComment`s: a markup annotation (note, free text, line, square, circle, polygon,
+  polyline, text markup, caret, stamp, ink or redaction) with its page index, popup and the comment it replies to.
+  `PdfDocument.ExportComments` takes them out of pages, and `PdfDocument.ImportComments` adds them, drawing appearances
+  where Egap draws the subtype, keeping replies with their parents, and returning a `PdfCommentImportResult` with those
+  added, those already there by name and those for pages the document lacks. Appearance streams, file attachments and
+  other annotations are not carried; the last two leave a `FormDataIgnored` warning when read.
+
 - `PdfDocument.OptimizeAsDrawn` and `FinishOptimize`: optimize a new document as it is drawn. Images drawn on its pages in
   between are encoded once, at the size their largest placement needs, by `Optimize`'s rules; then the other passes run.
   `PdfDocument.OptimizingAsDrawn` and `PdfCanvas.OptimizingAsDrawn` tell a drawer it is on, and a save finishes it.
@@ -525,6 +553,12 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 - The package carries `AGENTS.md`, a guide for AI coding assistants with the package's own names, entry points,
   samples and common mistakes. The docs site publishes the same guides under `agents/`, and `llms.txt`, a list of every
   page for AI assistants.
+- Portfolios: `PdfDocument.Portfolio` reads and writes the catalog's `/Collection` (ISO 32000-2, 12.3.5). `Create` makes
+  one, with the document's pages as the cover and the file list opened in viewers without portfolio support; `View`
+  (details, tile, hidden; a custom view is read only), schema `Fields` with `AddField` (text, date, number, file name,
+  description, size and dates; order, visible, editable), `Sort`, `InitialFile`, PDF 2.0 folders (`AddFolder`,
+  `AddFile` into a folder, `FolderOf`, `FilesIn`), each file's values (`GetValue`, `SetValue`), and `Remove` to turn it
+  back into plain attachments. A custom navigator is kept as it is.
 
 ## Egap.Preview 2.4.0 (unreleased)
 

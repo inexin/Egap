@@ -12,7 +12,7 @@ internal static class Targets
     /// <summary>Counts kept by the streams target, which replay prints, to see what a corpus run did.</summary>
     public static Dictionary<string, int> Counts { get; } = [];
 
-    public static IEnumerable<string> Names => ["lexer", "parser", "filters", "streams", "xref", "document", "rewrite", "incremental", "trees", "pages", "pageedits", "navigation", "outlines", "xmp", "metadata", "attachments", "layers", "annotations", "forms", "flatten", "merge", "content", "walker", "fonts", "images", "functions", "shadings", "render", "signatures", "cms", "revocation"];
+    public static IEnumerable<string> Names => ["lexer", "parser", "filters", "streams", "xref", "document", "rewrite", "incremental", "trees", "pages", "pageedits", "navigation", "outlines", "xmp", "metadata", "attachments", "layers", "annotations", "forms", "formdata", "flatten", "merge", "content", "walker", "fonts", "images", "functions", "shadings", "render", "signatures", "cms", "revocation"];
 
     public static Action<Stream> Get(string name)
     {
@@ -37,6 +37,7 @@ internal static class Targets
             "layers" => Layers,
             "annotations" => Annotations,
             "forms" => Forms,
+            "formdata" => FormData,
             "flatten" => Flatten,
             "merge" => Merge,
             "content" => Content,
@@ -2197,6 +2198,52 @@ internal static class Targets
     /// property read, then set, and written back; the written packet must parse again with the values set and every element
     /// of an unknown namespace outside the properties set still there.
     /// </summary>
+    /// <summary>
+    /// Form data: any bytes read as FDF, XFDF, XML or text, which may fail only with a <see cref="PdfException"/>; what reads
+    /// is written in every format and read back, FDF giving the same names and values, and filled into a small form.
+    /// </summary>
+    private static void FormData(Stream input)
+    {
+        byte[] bytes = ReadAll(input);
+        PdfFormData data;
+        try
+        {
+            data = PdfFormData.Read(bytes);
+        }
+        catch (PdfException)
+        {
+            return;
+        }
+
+        Check(data.Records.Count >= 1, "form data has a first record");
+        foreach (PdfFormDataFormat format in Enum.GetValues<PdfFormDataFormat>())
+        {
+            PdfFormData back = PdfFormData.Read(data.ToBytes(format));
+            Check(back.Format == format, $"{format} written is detected as {format}");
+            Check(back.Comments.Count == (format is PdfFormDataFormat.Fdf or PdfFormDataFormat.Xfdf ? data.Comments.Count : 0), $"{format} written keeps every comment");
+            // A text string cannot hold ESC, which marks a language code in Unicode text (7.9.2.2), so such text is not compared.
+            bool comparable = data.Fields.All(f => f.Name.Split('.').All(p => p.Length > 0) && !f.Name.Contains('\u001B', StringComparison.Ordinal) && !f.Values.Any(v => v.Contains('\u001B', StringComparison.Ordinal)));
+            if (format == PdfFormDataFormat.Fdf && comparable && data.Fields.Select(f => f.Name).Distinct().Count() == data.Fields.Count)
+            {
+                Dictionary<string, string> written = data.Fields.ToDictionary(f => f.Name, f => string.Join("\u0001", f.Values));
+                Dictionary<string, string> read = back.Fields.ToDictionary(f => f.Name, f => string.Join("\u0001", f.Values));
+                Check(written.Count == read.Count && written.All(w => read.TryGetValue(w.Key, out string? v) && v == w.Value), "FDF written reads back with the same names and values");
+            }
+        }
+
+        using PdfDocument pdf = PdfDocument.Create();
+        pdf.Pages.AddBlank();
+        pdf.Form.AddTextField("a", 0, new PdfRectangle(10, 10, 100, 30));
+        pdf.Form.AddCheckBox("b", 0, new PdfRectangle(10, 40, 30, 60));
+        pdf.Form.AddListBox("c", 0, new PdfRectangle(10, 70, 100, 130), ["x", "y", "z"], multiSelect: true);
+        PdfFormImportResult result = pdf.Form.ImportData(data);
+        Check(result.Filled.Count + result.Unknown.Count + result.Rejected.Count == data.Fields.Count, "every value is filled, unknown or rejected");
+        PdfCommentImportResult comments = pdf.ImportComments(data);
+        Check(comments.Added.Count + comments.AlreadyPresent.Count + comments.NotOnAPage.Count == data.Comments.Count, "every comment is added, already there or not on a page");
+        using MemoryStream saved = new();
+        pdf.Save(saved);
+    }
+
     private static void Xmp(Stream input)
     {
         byte[] bytes = ReadAll(input);

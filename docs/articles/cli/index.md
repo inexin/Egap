@@ -54,6 +54,7 @@ egap render slides.pdf -o slide.jpg --fit 1920x1080 --pages 1
 egap metadata show report.pdf --xmp --outline
 egap form list application.pdf --json
 egap attach list invoice.pdf
+egap portfolio list portfolio.pdf
 ```
 
 ## Workbooks
@@ -205,8 +206,14 @@ egap redact statement.pdf --regex "\d{4} \d{4} \d{4} \d{4}" -o redacted.pdf
 egap redact form.pdf --rect 1:20mm,250mm,80mm,10mm -o redacted.pdf
 egap sanitize upload.pdf --keep metadata -o safe.pdf
 egap form fill application.pdf --data answers.json --flatten -o filled.pdf
+egap form export filled.pdf -o answers.xfdf
+egap form import application.pdf --data answers.fdf --skip-read-only -o filled.pdf
+egap comments export reviewed.pdf -o comments.xfdf
+egap comments import clean.pdf --data comments.xfdf -o commented.pdf
 egap attach add report.pdf --file data.csv --relationship data -o report-with-data.pdf
 egap attach extract report.pdf -o attachments/
+egap portfolio create cover.pdf --file q1.pdf --file Reports/2026=q2.pdf --view details -o portfolio.pdf
+egap portfolio extract portfolio.pdf -o files/
 egap invoice embed invoice.pdf --xml factur-x.xml -o e-invoice.pdf
 ```
 

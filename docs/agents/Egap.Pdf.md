@@ -49,7 +49,7 @@ Egap has its own names. Use them, not names from other PDF, Word or Excel librar
 - `page.Render(new PdfRenderOptions { Dpi = 150 })` gives a `Raster<Rgba8>`; `page.RenderTo(canvas)` draws on any Egami
   canvas; `pdf.RenderPagesToFiles("page-{page:00}.png", options)` writes them all.
 - `new PdfCanvas(page)`: Egami.Drawing's canvas, written as PDF content over the page.
-- `pdf.Form` (`TryGetField`, `AddTextField`, `AddCheckBox`, `Flatten`), `pdf.Metadata`, `pdf.Outline`, `pdf.Attachments`,
+- `pdf.Form` (`TryGetField`, `AddTextField`, `AddCheckBox`, `Flatten`, `ImportData`, `ExportData` with `PdfFormData`), `pdf.ExportComments` / `pdf.ImportComments` (FDF, XFDF), `pdf.Metadata`, `pdf.Outline`, `pdf.Attachments`, `pdf.Portfolio`,
   `page.Annotations`.
 - `pdf.RedactText`, `MarkRedactions`, `ApplyRedactions`, `ReplaceText` and `Sanitize`: real removal of content.
 - `PdfAConverter.Convert(pdf, PdfAConformance.PdfA2u)`, `PdfInvoice.Embed` (Factur-X, ZUGFeRD), `PdfPreflight.Run`.

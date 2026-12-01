@@ -259,6 +259,12 @@ public class PdfField : IEquatable<PdfField>
         return null;
     }
 
+    /// <summary>A widget's first appearance state other than <c>Off</c>, or null when it has none.</summary>
+    internal static string? WidgetOnState(PdfAnnotation widget)
+    {
+        return OnStates(widget).FirstOrDefault();
+    }
+
     /// <summary>
     /// A widget's appearance states other than <c>Off</c>: the names in its <c>/AP /N</c> (or <c>/D</c>) sub-dictionary,
     /// which a check box or radio button is set to when on.

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xfdf xmlns="http://ns.adobe.com/xfdf/" xml:space="preserve">
+<f href="a.pdf"/>
+<fields>
+<field name="a"><value>Ada</value></field>
+<field name="b"><value>Yes</value></field>
+<field name="c"><value>x</value><value>y</value></field>
+<field name="p"><field name="q"><value-richtext><body><p>r</p></body></value-richtext></field></field>
+</fields>
+</xfdf>

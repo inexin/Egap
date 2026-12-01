@@ -1,0 +1,16 @@
+%FDF-1.2
+1 0 obj
+<< /FDF << /Annots [2 0 R 3 0 R 4 0 R] >> >>
+endobj
+2 0 obj
+<< /Type /Annot /Subtype /Square /Page 0 /Rect [10 10 110 60] /C [0 0 1] /NM (sq) /Contents (Box) /Popup 3 0 R >>
+endobj
+3 0 obj
+<< /Type /Annot /Subtype /Popup /Page 0 /Rect [120 10 320 110] /Parent 2 0 R >>
+endobj
+4 0 obj
+<< /Type /Annot /Subtype /Text /Page 0 /Rect [10 70 30 90] /IRT 2 0 R /Contents (Reply) >>
+endobj
+trailer
+<< /Root 1 0 R >>
+%%EOF

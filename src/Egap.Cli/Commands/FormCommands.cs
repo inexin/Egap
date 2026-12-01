@@ -6,7 +6,10 @@ using Egap.Pdf;
 
 namespace Egap.Cli.Commands;
 
-/// <summary><c>egap form list</c>, <c>fill</c>, <c>flatten</c> and <c>reset</c>: the AcroForm fields of PDFs.</summary>
+/// <summary>
+/// <c>egap form list</c>, <c>fill</c>, <c>flatten</c>, <c>reset</c>, <c>export</c> and <c>import</c>: the AcroForm fields of
+/// PDFs and their values as FDF, XFDF, XML or tab-delimited text.
+/// </summary>
 internal static class FormCommands
 {
     /// <summary>The version of the <c>form list --json</c> schema, docs/schemas/egap-form-1.json.</summary>
@@ -14,11 +17,72 @@ internal static class FormCommands
 
     public static Command Create(EgapSession session)
     {
-        Command command = new("form", "List, fill, flatten and reset the form fields of PDFs.");
+        Command command = new("form", "List, fill, flatten and reset the form fields of PDFs, and export or import their values as FDF, XFDF, XML or text.");
         command.Subcommands.Add(List(session));
         command.Subcommands.Add(new FillEdit().CreateCommand(session, "fill"));
         command.Subcommands.Add(new FlattenEdit().CreateCommand(session, "flatten"));
         command.Subcommands.Add(new ResetEdit().CreateCommand(session, "reset"));
+        command.Subcommands.Add(Export(session));
+        command.Subcommands.Add(new ImportEdit().CreateCommand(session, "import"));
+        return command;
+    }
+
+    /// <summary>A form data format by its name or file extension: fdf, xfdf, xml, or txt (text).</summary>
+    internal static PdfFormDataFormat Format(string text, string what)
+    {
+        return text.ToLowerInvariant() switch
+        {
+            "fdf" => PdfFormDataFormat.Fdf,
+            "xfdf" => PdfFormDataFormat.Xfdf,
+            "xml" => PdfFormDataFormat.Xml,
+            "txt" or "text" or "tab" => PdfFormDataFormat.Text,
+            _ => throw new UsageException($"{what} '{text}' is not fdf, xfdf, xml or txt."),
+        };
+    }
+
+    private static Command Export(EgapSession session)
+    {
+        InputOptions inputs = new();
+        OutputOptions output = new(inPlace: false);
+        SecretOptions password = new("password", "password that opens encrypted inputs");
+        Option<string?> format = new("--format", "-f") { Description = "fdf, xfdf, xml or txt (tab-delimited); by default the extension of -o says, else fdf.", HelpName = "format" };
+        Option<string[]> fields = new("--field") { Description = "Export only this field and the fields below it; give it more than once. All fields by default.", HelpName = "name", AllowMultipleArgumentsPerToken = false };
+        Command command = new("export", "Write the values of form fields as FDF, XFDF, XML or tab-delimited text: to standard output, or with -o to a file per input.");
+        inputs.AddTo(command);
+        output.AddTo(command);
+        command.Options.Add(format);
+        command.Options.Add(fields);
+        password.AddTo(command);
+        command.SetAction(result =>
+        {
+            BatchOptions batch = inputs.Batch(session, result);
+            List<InputFile> files = inputs.Expand(session, result);
+            OutputTemplate? template = output.Template(session, result, files, required: false);
+            if (template is null && files.Count > 1)
+            {
+                throw new UsageException("Several inputs need -o with a folder or a template such as out/{name}.fdf.");
+            }
+
+            PdfFormDataFormat chosen = result.GetValue(format) is { } name ? Format(name, "--format")
+                : template is not null && OutputOptions.ExtensionOf(template) is { } extension ? Format(extension, "The extension")
+                : PdfFormDataFormat.Fdf;
+            string[] names = result.GetValue(fields) ?? [];
+            string? secret = password.Read(session, result);
+            return Batch.Run(session, files, batch, file =>
+            {
+                using PdfDocument document = PdfInput.Open(session, file, secret);
+                if (!document.Form.Exists)
+                {
+                    throw new InvalidOperationException($"{file.Display} has no form.");
+                }
+
+                IEnumerable<PdfField>? only = names.Length == 0 ? null : FlattenEdit.Fields(document, names);
+                string path = template is null ? "-" : OutputOptions.PathFor(session, template, file, chosen == PdfFormDataFormat.Text ? "txt" : chosen.ToString().ToLowerInvariant());
+                string? pdfName = file.Path is { } source ? Path.GetFileName(source) : null;
+                Output.Write(session, path, stream => document.Form.ExportData(stream, chosen, only, pdfName));
+                return path == "-" ? [] : [path];
+            });
+        });
         return command;
     }
 
@@ -299,6 +363,76 @@ internal sealed class FillEdit : Edit
         }
 
         return JsonDocument.Parse(buffer.ToArray()).RootElement.Clone();
+    }
+}
+
+/// <summary>
+/// <c>egap form import</c> and the <c>form-import</c> step: values from FDF, XFDF, XML or tab-delimited text, the format read
+/// from the file; names the form does not have are skipped with a warning.
+/// </summary>
+internal sealed class ImportEdit : Edit
+{
+    private readonly Option<string> _data = new("--data") { Description = "The FDF, XFDF, XML or tab-delimited text file of values.", HelpName = "file", Required = true };
+    private readonly Option<bool> _skipReadOnly = new("--skip-read-only") { Description = "Leave read-only fields as they are; by default they are set too." };
+    private readonly Option<int> _record = new("--record") { Description = "Which line of values to take from tab-delimited text, from 1; the first by default.", HelpName = "n", DefaultValueFactory = _ => 1 };
+
+    /// <inheritdoc/>
+    public override string Name => "form-import";
+
+    /// <inheritdoc/>
+    public override string Description => "Fill form fields from FDF, XFDF, XML or tab-delimited text; names the form does not have are skipped.";
+
+    /// <inheritdoc/>
+    public override void AddTo(Command command)
+    {
+        command.Options.Add(_data);
+        command.Options.Add(_skipReadOnly);
+        command.Options.Add(_record);
+    }
+
+    /// <inheritdoc/>
+    public override EditAction Bind(EgapSession session, ParseResult result)
+    {
+        string source = result.GetValue(_data)!;
+        PdfFormData data;
+        try
+        {
+            data = PdfFormData.Read(session.ResolvePath(source));
+        }
+        catch (PdfException error)
+        {
+            throw new UsageException($"{source}: {error.Message}");
+        }
+
+        int record = result.GetValue(_record);
+        if (record < 1 || record > data.Records.Count)
+        {
+            throw new UsageException($"--record {record}: {source} has {data.Records.Count} record{(data.Records.Count == 1 ? string.Empty : "s")}.");
+        }
+
+        foreach (PdfWarning warning in data.Warnings)
+        {
+            session.Warn($"{source}: {warning.Message}");
+        }
+
+        PdfFormImportOptions options = new() { SkipReadOnly = result.GetValue(_skipReadOnly), Record = record - 1 };
+        return (document, context) =>
+        {
+            PdfFormImportResult imported = document.Form.ImportData(data, options);
+            if (imported.Unknown.Count > 0)
+            {
+                session.Warn($"{context.File.Display}: the form has no field {string.Join(", ", imported.Unknown.Select(n => $"'{n}'"))}; skipped");
+            }
+
+            if (imported.Rejected.Count > 0)
+            {
+                session.Warn($"{context.File.Display}: {string.Join(", ", imported.Rejected.Select(n => $"'{n}'"))} could not take the value given; left as before");
+            }
+
+            string skipped = options.SkipReadOnly && imported.ReadOnly.Count > 0 ? $", {imported.ReadOnly.Count} read-only skipped" : string.Empty;
+            session.Info($"{context.File.Display}: filled {imported.Filled.Count} fields{skipped}");
+            return document;
+        };
     }
 }
 

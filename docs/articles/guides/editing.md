@@ -39,6 +39,60 @@ pdf.Form.AddSignatureField("approval", 0, new PdfRectangle(72, 480, 272, 540));
 pdf.Save("form.pdf");
 ```
 
+## Form data
+
+`PdfFormData` holds field values outside a PDF, in four formats: FDF, XFDF, Acrobat's XML form data and its
+tab-delimited text. `PdfFormData.Read` finds the format from the bytes and needs no PDF, so a server can read what a
+viewer's submit button sent. `ImportData` fills a form through the field setters, so every widget is redrawn, and returns
+which names it filled, which the form does not have (skipped, not errors) and which fields are read-only. Read-only
+fields are set unless `SkipReadOnly` is given. `ExportData` writes every field's value, or only those you name.
+
+```csharp
+using Egap.Pdf;
+
+using PdfDocument pdf = PdfDocument.Open("application.pdf");
+PdfFormImportResult result = pdf.Form.ImportData(PdfFormData.Read("answers.xfdf"));
+foreach (string name in result.Unknown) Console.WriteLine($"No field {name}");
+pdf.Save("filled.pdf");
+
+using FileStream fdf = File.Create("answers.fdf");
+pdf.Form.ExportData(fdf, PdfFormDataFormat.Fdf, fileName: "application.pdf");
+
+PdfFormData rows = PdfFormData.Read("people.txt");      // one record per line after the names
+pdf.Form.ImportData(rows, new PdfFormImportOptions { Record = 1, SkipReadOnly = true });
+```
+
+Names are fully qualified (`customer.name`), however the format nests them. A list box takes several values; rich text
+is read as plain text. FDF JavaScript, page templates and embedded FDF files are not run or read: each leaves a
+`PdfWarning` in `PdfFormData.Warnings`.
+
+### Comments in FDF and XFDF
+
+FDF and XFDF also carry comments: notes, free text, lines, squares, circles, polygons, polylines, highlights and other
+text markup, carets, stamps, ink and redactions, each with the index of its page, its popup and the comment it replies
+to. `ExportComments` takes them out of a PDF and `ImportComments` adds them to another, copying each annotation and
+drawing its appearance where Egap draws the subtype; appearance streams are not carried. A comment whose name (`/NM`) is
+on its page already is left out, so importing the same file twice adds it once.
+
+```csharp
+using Egap.Pdf;
+
+using PdfDocument reviewed = PdfDocument.Open("reviewed.pdf");
+using (FileStream xfdf = File.Create("comments.xfdf"))
+{
+    reviewed.ExportComments(xfdf, PdfFormDataFormat.Xfdf, fileName: "reviewed.pdf");
+}
+
+using PdfDocument clean = PdfDocument.Open("clean.pdf");
+PdfCommentImportResult result = clean.ImportComments(PdfFormData.Read("comments.xfdf"));
+Console.WriteLine($"{result.Added.Count} added, {result.NotOnAPage.Count} for pages the file lacks");
+clean.Save("commented.pdf");
+```
+
+`PdfFormData.Comments` holds them as `PdfFormComment`s, so code can add its own, such as
+`new PdfFormComment(0, new PdfHighlightAnnotation(quads))`, and write them with `Write`. File attachments, links and
+other annotations are left out, with a warning when a file has them.
+
 ## Damaged and encrypted files
 
 Egap repairs what it can while reading: broken cross-reference tables, wrong lengths, bad page trees. Each repair adds a
@@ -73,4 +127,27 @@ using PdfDocument report = PdfDocument.Open("report.pdf");
 using PdfDocument merged = PdfDocument.Merge(cover, report);
 using PdfDocument chosen = merged.ExtractPages(PdfPageRange.Parse("1-3,5,z"));
 chosen.Save("merged.pdf");
+```
+
+### Make a portfolio of files
+
+A portfolio shows its embedded files as the document, in a list with columns, as tiles, or opening one file first; the
+PDF's own pages are the cover that viewers without portfolio support show, and they open on the file list. Files can go
+in folders. `Remove` turns a portfolio back into a PDF with plain attachments. Member PDFs are not joined into one.
+
+```csharp
+using Egap.Pdf;
+
+using PdfDocument pdf = PdfDocument.Open("cover.pdf");
+PdfPortfolio portfolio = pdf.Portfolio;
+portfolio.Create(PdfPortfolioView.Details);
+portfolio.AddField("name", "Name", PdfPortfolioFieldType.FileName, order: 0);
+portfolio.AddField("client", "Client", PdfPortfolioFieldType.Text, order: 1);
+portfolio.Sort = [new PdfPortfolioSortKey("name")];
+
+PdfPortfolioFolder reports = portfolio.AddFolder("Reports");
+PdfAttachment q1 = portfolio.AddFile("q1.pdf", File.ReadAllBytes("q1.pdf"), reports, "application/pdf");
+portfolio.SetValue(q1, "client", "Acme");
+portfolio.InitialFile = q1.Name;
+pdf.Save("portfolio.pdf");
 ```
