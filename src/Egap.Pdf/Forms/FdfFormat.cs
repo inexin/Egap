@@ -1,0 +1,324 @@
+using System.Text;
+
+using Egap.Pdf.IO;
+using Egap.Pdf.Objects;
+using Egap.Pdf.Parsing;
+
+namespace Egap.Pdf.Forms;
+
+/// <summary>
+/// FDF (ISO 32000-2, 12.7.8): PDF syntax whose trailer's <c>/Root</c> holds an <c>/FDF</c> dictionary with the fields.
+/// Read with the PDF lexer and parser; the cross-reference, optional in FDF, is rebuilt by scanning when it is missing.
+/// </summary>
+internal static class FdfFormat
+{
+    /// <summary>FDF entries that are not values and are not taken: script, page templates and other FDF files.</summary>
+    private static readonly string[] Ignored = ["JavaScript", "Pages", "EmbeddedFDFs", "Annots"];
+
+    public static void Read(ReadOnlyMemory<byte> bytes, PdfFormData data)
+    {
+        PdfDictionary fdf = Open(bytes, data, out PdfSource source);
+        using (source)
+        {
+            data.FileName = FileName(fdf.Get("F"));
+            foreach (string key in Ignored)
+            {
+                if (fdf.Get(key) is PdfObject value and not PdfNull)
+                {
+                    data.Warn(PdfWarningCode.FormDataIgnored, key switch
+                    {
+                        "JavaScript" => "The FDF's JavaScript was not run.",
+                        "Pages" => "The FDF's page templates were not taken.",
+                        "EmbeddedFDFs" => "The FDF's embedded FDF files were not read.",
+                        _ => "The FDF's annotations were not read.",
+                    });
+                }
+            }
+
+            if (fdf.GetName("Encoding") is PdfName encoding && encoding.Value != "PDFDocEncoding")
+            {
+                data.Warn(PdfWarningCode.FormDataIgnored, $"The FDF names the encoding {encoding.Value}; its strings were read as PDFDocEncoding or Unicode.");
+            }
+
+            if (fdf.Get<PdfArray>("Fields") is PdfArray fields)
+            {
+                ReadFields(fields, "", data, 0, new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance));
+            }
+        }
+    }
+
+    public static void Write(PdfFormData data, Stream stream)
+    {
+        PdfDictionary fdf = [];
+        if (data.FileName is string file)
+        {
+            fdf["F"] = PdfString.FromText(file);
+        }
+
+        fdf["Fields"] = Fields(Tree.Build(data.Fields));
+        PdfDictionary root = new() { ["FDF"] = fdf };
+
+        // The cross-reference is optional in FDF, but with it a reader need not scan, where a value that looks like an
+        // object or a trailer could mislead it.
+        ByteWriter output = new(1024);
+        output.Write("%FDF-1.2\n%"u8);
+        output.Write([0xE2, 0xE3, 0xCF, 0xD3, (byte)'\n']);
+        int offset = output.Length;
+        output.Write("1 0 obj\n"u8);
+        ObjectWriter.Write(root, output);
+        output.Write("\nendobj\n"u8);
+        int xref = output.Length;
+        output.WriteAscii(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"xref\n0 2\n0000000000 65535 f\r\n{offset:D10} 00000 n\r\n"));
+        output.WriteAscii(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"trailer\n<< /Size 2 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n"));
+        stream.Write(output.WrittenSpan);
+    }
+
+    /// <summary>
+    /// The <c>/FDF</c> dictionary of a file, read through its cross-reference or one rebuilt by scanning. The source stays
+    /// open while values load from it.
+    /// </summary>
+    private static PdfDictionary Open(ReadOnlyMemory<byte> bytes, PdfFormData data, out PdfSource source)
+    {
+        source = PdfSource.FromMemory(bytes);
+        try
+        {
+            WarningLog log = new(strict: false);
+            PdfDictionary? fdf = null;
+            try
+            {
+                fdf = FdfDictionary(source, log, rebuild: false);
+            }
+            catch (PdfException e) when (e is not PdfLimitException)
+            {
+            }
+
+            if (fdf is null)
+            {
+                // FDF files often have no cross-reference at all; scanning finds the objects and the trailer.
+                log = new WarningLog(strict: false);
+                fdf = FdfDictionary(source, log, rebuild: true) ?? throw new PdfException("The FDF file has no /FDF dictionary in its trailer's /Root.");
+            }
+
+            // Rebuilding is how FDF without a cross-reference is read, so it is not reported.
+            data.AddWarnings(log.ToArray().Where(w => w.Code != PdfWarningCode.XrefRebuilt));
+            return fdf;
+        }
+        catch
+        {
+            source.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>The <c>/FDF</c> dictionary through the file's cross-reference, or one rebuilt by scanning; null when there is none.</summary>
+    private static PdfDictionary? FdfDictionary(PdfSource source, WarningLog log, bool rebuild)
+    {
+        PdfReadOptions options = PdfReadOptions.Default;
+        ForwardingResolver references = new();
+        XrefTable xref = rebuild ? XrefRebuilder.Rebuild(source, options, log, references) : new XrefReader(source, options, log, references).Read();
+        PdfObjectTable objects = new(new ObjectLoader(source, xref, options, log), log);
+        ((IObjectResolver)objects).Saw(references.HighestSeen);
+        references.Target = objects;
+        return xref.Trailer.Get<PdfDictionary>("Root")?.Get<PdfDictionary>("FDF");
+    }
+
+    private static void ReadFields(PdfArray fields, string prefix, PdfFormData data, int depth, HashSet<PdfDictionary> seen)
+    {
+        if (depth >= PdfFormData.MaxDepth)
+        {
+            data.Warn(PdfWarningCode.FormDataIgnored, $"FDF fields nested deeper than {PdfFormData.MaxDepth} levels were not read.");
+            return;
+        }
+
+        for (int i = 0; i < fields.Count; i++)
+        {
+            if (fields.Get(i) is not PdfDictionary field || !seen.Add(field))
+            {
+                continue;
+            }
+
+            string partial = field.GetText("T") ?? "";
+            string name = prefix.Length == 0 ? partial : partial.Length == 0 ? prefix : $"{prefix}.{partial}";
+            if (Value(field, out bool isName) is { } values && name.Length > 0)
+            {
+                if (!data.Add(new PdfFormValue(name, values) { IsName = isName }))
+                {
+                    data.Warn(PdfWarningCode.FormDataIgnored, $"Only the first {PdfFormData.MaxFields} values were read.");
+                    return;
+                }
+            }
+
+            if (field.Get<PdfArray>("Kids") is PdfArray kids)
+            {
+                ReadFields(kids, name, data, depth + 1, seen);
+            }
+        }
+    }
+
+    /// <summary>A field's values: <c>/V</c> as a string, name, text stream or array of them, else <c>/RV</c> as plain text.</summary>
+    private static List<string>? Value(PdfDictionary field, out bool isName)
+    {
+        isName = false;
+        switch (field.Get("V"))
+        {
+            case PdfString text:
+                return [text.ToText()];
+            case PdfName name:
+                isName = true;
+                return [name.Value];
+            case PdfStream stream:
+                return [PdfString.FromBytes(stream.GetDecodedBytes()).ToText()];
+            case PdfArray array:
+                List<string> values = [];
+                for (int i = 0; i < array.Count; i++)
+                {
+                    switch (array.Get(i))
+                    {
+                        case PdfString item:
+                            values.Add(item.ToText());
+                            break;
+                        case PdfName item:
+                            values.Add(item.Value);
+                            break;
+                    }
+                }
+
+                return values;
+        }
+
+        return PdfTextField.Text(field.Get("RV")) is string rich ? [RichText.ToPlain(rich)] : null;
+    }
+
+    /// <summary>A file specification's name: a string, or a dictionary's <c>/UF</c> or <c>/F</c>.</summary>
+    private static string? FileName(PdfObject? specification)
+    {
+        return specification switch
+        {
+            PdfString text => text.ToText(),
+            PdfDictionary dictionary => dictionary.GetText("UF") ?? dictionary.GetText("F"),
+            _ => null,
+        };
+    }
+
+    private static PdfArray Fields(List<Tree> nodes)
+    {
+        PdfArray fields = [];
+        foreach (Tree node in nodes)
+        {
+            PdfDictionary field = new() { ["T"] = PdfString.FromText(node.Name) };
+            if (node.Value is PdfFormValue value)
+            {
+                field["V"] = value.Values.Count == 1 ? One(value.Values[0], value.IsName) : new PdfArray(value.Values.Select(v => One(v, value.IsName)));
+            }
+
+            if (node.Kids.Count > 0)
+            {
+                field["Kids"] = Fields(node.Kids);
+            }
+
+            fields.Add(field);
+        }
+
+        return fields;
+
+        static PdfObject One(string text, bool isName) => isName ? PdfName.Get(text) : PdfString.FromText(text);
+    }
+}
+
+/// <summary>Fully qualified names as a tree of partial names, for the formats that nest fields.</summary>
+internal sealed class Tree(string name)
+{
+    /// <summary>The most levels written, well inside what readers and the PDF parser follow.</summary>
+    public const int MaxNesting = 32;
+
+    public string Name { get; } = name;
+
+    public PdfFormValue? Value { get; set; }
+
+    public List<Tree> Kids { get; } = [];
+
+    /// <summary>The values' names split at periods into nested nodes, in first-seen order; a later value of a name wins.</summary>
+    public static List<Tree> Build(IEnumerable<PdfFormValue> values)
+    {
+        Tree root = new("");
+        Dictionary<string, Tree> byPath = [];
+        foreach (PdfFormValue value in values)
+        {
+            Tree node = root;
+            string path = "";
+            // Names nested deeper than the readers follow keep the rest in one partial name with its periods, which a reader
+            // joins back to the same full name.
+            foreach (string part in value.Name.Split('.', MaxNesting))
+            {
+                path = path.Length == 0 ? part : $"{path}.{part}";
+                if (!byPath.TryGetValue(path, out Tree? next))
+                {
+                    next = new Tree(part);
+                    byPath[path] = next;
+                    node.Kids.Add(next);
+                }
+
+                node = next;
+            }
+
+            node.Value = value;
+        }
+
+        return root.Kids;
+    }
+}
+
+/// <summary>Rich text (XHTML, 12.7.4.3.4) as plain text: the text of its elements, a line per paragraph.</summary>
+internal static class RichText
+{
+    public static string ToPlain(string xhtml)
+    {
+        try
+        {
+            System.Xml.XmlReaderSettings settings = new() { DtdProcessing = System.Xml.DtdProcessing.Ignore, XmlResolver = null, ConformanceLevel = System.Xml.ConformanceLevel.Fragment };
+            using System.Xml.XmlReader reader = System.Xml.XmlReader.Create(new StringReader(xhtml), settings);
+            List<System.Xml.Linq.XNode> nodes = [];
+            reader.MoveToContent();
+            while (!reader.EOF)
+            {
+                if (reader.NodeType is System.Xml.XmlNodeType.Element or System.Xml.XmlNodeType.Text or System.Xml.XmlNodeType.CDATA)
+                {
+                    nodes.Add(System.Xml.Linq.XNode.ReadFrom(reader));
+                }
+                else
+                {
+                    reader.Read();
+                }
+            }
+
+            return ToPlain(nodes);
+        }
+        catch (System.Xml.XmlException)
+        {
+            return xhtml;
+        }
+    }
+
+    /// <summary>The text of nodes, with a line break between paragraphs and at each <c>br</c>.</summary>
+    public static string ToPlain(IEnumerable<System.Xml.Linq.XNode> nodes)
+    {
+        StringBuilder text = new();
+        bool any = false;
+        foreach (System.Xml.Linq.XNode node in nodes.SelectMany(n => n is System.Xml.Linq.XElement e ? e.DescendantNodesAndSelf() : [n]))
+        {
+            switch (node)
+            {
+                case System.Xml.Linq.XElement { Name.LocalName: "p" or "div" } when any:
+                case System.Xml.Linq.XElement { Name.LocalName: "br" }:
+                    text.Append('\n');
+                    break;
+                case System.Xml.Linq.XText run:
+                    text.Append(run.Value);
+                    any = true;
+                    break;
+            }
+        }
+
+        return text.ToString();
+    }
+}

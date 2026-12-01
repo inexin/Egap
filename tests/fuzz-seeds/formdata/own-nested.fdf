@@ -1,0 +1,7 @@
+%FDF-1.2
+1 0 obj
+<< /FDF << /F (a.pdf) /Fields [ << /T (a) /V (Ada) >> << /T (p) /Kids [ << /T (q) /V /On >> ] >> << /T (c) /V [(x) (z)] >> ] /JavaScript << >> >> >>
+endobj
+trailer
+<< /Root 1 0 R >>
+%%EOF

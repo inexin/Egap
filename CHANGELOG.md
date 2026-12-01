@@ -183,6 +183,11 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Cli 2.4.0 (unreleased)
 
+- `form export` writes the values of form fields as FDF, XFDF, XML or tab-delimited text, the format from `--format` or
+  the extension of `-o`; `--field` limits it to some fields. `form import` and the `form-import` step fill a form from any
+  of the four, skipping names the form does not have with a warning; `--skip-read-only` leaves read-only fields alone and
+  `--record` picks a line of tab-delimited text.
+
 - `convert` writes a deck (PPTX, ODP or PowerPoint 97-2003) as another deck by the output's extension: PPTX, ODP, OTP or
   FODP, and `--save-password` encrypts a PPTX, ODP or OTP output.
 
@@ -477,6 +482,16 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   page for AI assistants.
 
 ## Egap.Pdf 2.4.0 (unreleased)
+
+- Form data: `PdfFormData` reads and writes field values as FDF (ISO 32000-2, 12.7.8), XFDF (ISO 19444-1), Acrobat's XML
+  form data and its tab-delimited text, the format found from the bytes when reading, without a PDF. Nested names become
+  fully qualified ones, list boxes keep several values and rich text is read as plain text; tab-delimited text keeps
+  every record. FDF JavaScript, page templates and embedded FDF files are skipped with a `FormDataIgnored` warning.
+- `PdfForm.ImportData` fills fields from form data, bytes or a stream through the typed setters, redrawing the widgets,
+  and returns a `PdfFormImportResult`: the names filled, those the form does not have (skipped), the read-only fields
+  (set unless `PdfFormImportOptions.SkipReadOnly`) and the values a field could not take. `PdfForm.ExportData` gives the
+  values of all fields, or of those named, as `PdfFormData` or written to a stream, with the PDF's file name in FDF and
+  XFDF.
 
 - `PdfDocument.OptimizeAsDrawn` and `FinishOptimize`: optimize a new document as it is drawn. Images drawn on its pages in
   between are encoded once, at the size their largest placement needs, by `Optimize`'s rules; then the other passes run.

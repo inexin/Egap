@@ -39,6 +39,33 @@ pdf.Form.AddSignatureField("approval", 0, new PdfRectangle(72, 480, 272, 540));
 pdf.Save("form.pdf");
 ```
 
+## Form data
+
+`PdfFormData` holds field values outside a PDF, in four formats: FDF, XFDF, Acrobat's XML form data and its
+tab-delimited text. `PdfFormData.Read` finds the format from the bytes and needs no PDF, so a server can read what a
+viewer's submit button sent. `ImportData` fills a form through the field setters, so every widget is redrawn, and returns
+which names it filled, which the form does not have (skipped, not errors) and which fields are read-only. Read-only
+fields are set unless `SkipReadOnly` is given. `ExportData` writes every field's value, or only those you name.
+
+```csharp
+using Egap.Pdf;
+
+using PdfDocument pdf = PdfDocument.Open("application.pdf");
+PdfFormImportResult result = pdf.Form.ImportData(PdfFormData.Read("answers.xfdf"));
+foreach (string name in result.Unknown) Console.WriteLine($"No field {name}");
+pdf.Save("filled.pdf");
+
+using FileStream fdf = File.Create("answers.fdf");
+pdf.Form.ExportData(fdf, PdfFormDataFormat.Fdf, fileName: "application.pdf");
+
+PdfFormData rows = PdfFormData.Read("people.txt");      // one record per line after the names
+pdf.Form.ImportData(rows, new PdfFormImportOptions { Record = 1, SkipReadOnly = true });
+```
+
+Names are fully qualified (`customer.name`), however the format nests them. A list box takes several values; rich text
+is read as plain text. FDF JavaScript, page templates and embedded FDF files are not run or read: each leaves a
+`PdfWarning` in `PdfFormData.Warnings`.
+
 ## Damaged and encrypted files
 
 Egap repairs what it can while reading: broken cross-reference tables, wrong lengths, bad page trees. Each repair adds a

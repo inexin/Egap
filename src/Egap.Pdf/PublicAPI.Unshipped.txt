@@ -89,3 +89,69 @@ static Egap.Pdf.PdfPortfolioSortKey.operator !=(Egap.Pdf.PdfPortfolioSortKey lef
 static Egap.Pdf.PdfPortfolioSortKey.operator ==(Egap.Pdf.PdfPortfolioSortKey left, Egap.Pdf.PdfPortfolioSortKey right) -> bool
 ~override Egap.Pdf.PdfPortfolioSortKey.Equals(object obj) -> bool
 ~override Egap.Pdf.PdfPortfolioSortKey.ToString() -> string
+Egap.Pdf.PdfForm.ExportData(System.Collections.Generic.IEnumerable<Egap.Pdf.PdfField!>? fields = null) -> Egap.Pdf.PdfFormData!
+Egap.Pdf.PdfForm.ExportData(System.IO.Stream! stream, Egap.Pdf.PdfFormDataFormat format, System.Collections.Generic.IEnumerable<Egap.Pdf.PdfField!>? fields = null, string? fileName = null) -> void
+Egap.Pdf.PdfForm.ImportData(Egap.Pdf.PdfFormData! data, Egap.Pdf.PdfFormImportOptions? options = null) -> Egap.Pdf.PdfFormImportResult!
+Egap.Pdf.PdfForm.ImportData(System.IO.Stream! data, Egap.Pdf.PdfFormImportOptions? options = null) -> Egap.Pdf.PdfFormImportResult!
+Egap.Pdf.PdfForm.ImportData(System.ReadOnlyMemory<byte> data, Egap.Pdf.PdfFormImportOptions? options = null) -> Egap.Pdf.PdfFormImportResult!
+Egap.Pdf.PdfFormData
+Egap.Pdf.PdfFormData.AddRecord() -> System.Collections.Generic.IList<Egap.Pdf.PdfFormValue!>!
+Egap.Pdf.PdfFormData.Fields.get -> System.Collections.Generic.IList<Egap.Pdf.PdfFormValue!>!
+Egap.Pdf.PdfFormData.FileName.get -> string?
+Egap.Pdf.PdfFormData.FileName.set -> void
+Egap.Pdf.PdfFormData.Format.get -> Egap.Pdf.PdfFormDataFormat?
+Egap.Pdf.PdfFormData.PdfFormData() -> void
+Egap.Pdf.PdfFormData.Records.get -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<Egap.Pdf.PdfFormValue!>!>!
+Egap.Pdf.PdfFormData.Save(string! path, Egap.Pdf.PdfFormDataFormat format) -> void
+Egap.Pdf.PdfFormData.ToBytes(Egap.Pdf.PdfFormDataFormat format) -> byte[]!
+Egap.Pdf.PdfFormData.TryGetValue(string! name, out Egap.Pdf.PdfFormValue! value) -> bool
+Egap.Pdf.PdfFormData.Warnings.get -> System.Collections.Generic.IReadOnlyList<Egap.Pdf.PdfWarning!>!
+Egap.Pdf.PdfFormData.Write(System.IO.Stream! stream, Egap.Pdf.PdfFormDataFormat format) -> void
+Egap.Pdf.PdfFormDataFormat
+Egap.Pdf.PdfFormDataFormat.Fdf = 0 -> Egap.Pdf.PdfFormDataFormat
+Egap.Pdf.PdfFormDataFormat.Text = 3 -> Egap.Pdf.PdfFormDataFormat
+Egap.Pdf.PdfFormDataFormat.Xfdf = 1 -> Egap.Pdf.PdfFormDataFormat
+Egap.Pdf.PdfFormDataFormat.Xml = 2 -> Egap.Pdf.PdfFormDataFormat
+Egap.Pdf.PdfFormImportOptions
+Egap.Pdf.PdfFormImportOptions.<Clone>$() -> Egap.Pdf.PdfFormImportOptions!
+Egap.Pdf.PdfFormImportOptions.Equals(Egap.Pdf.PdfFormImportOptions? other) -> bool
+Egap.Pdf.PdfFormImportOptions.PdfFormImportOptions() -> void
+Egap.Pdf.PdfFormImportOptions.Record.get -> int
+Egap.Pdf.PdfFormImportOptions.Record.init -> void
+Egap.Pdf.PdfFormImportOptions.SkipReadOnly.get -> bool
+Egap.Pdf.PdfFormImportOptions.SkipReadOnly.init -> void
+Egap.Pdf.PdfFormImportResult
+Egap.Pdf.PdfFormImportResult.<Clone>$() -> Egap.Pdf.PdfFormImportResult!
+Egap.Pdf.PdfFormImportResult.Deconstruct(out System.Collections.Generic.IReadOnlyList<string!>! Filled, out System.Collections.Generic.IReadOnlyList<string!>! Unknown, out System.Collections.Generic.IReadOnlyList<string!>! ReadOnly, out System.Collections.Generic.IReadOnlyList<string!>! Rejected) -> void
+Egap.Pdf.PdfFormImportResult.Equals(Egap.Pdf.PdfFormImportResult? other) -> bool
+Egap.Pdf.PdfFormImportResult.Filled.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Egap.Pdf.PdfFormImportResult.Filled.init -> void
+Egap.Pdf.PdfFormImportResult.PdfFormImportResult(System.Collections.Generic.IReadOnlyList<string!>! Filled, System.Collections.Generic.IReadOnlyList<string!>! Unknown, System.Collections.Generic.IReadOnlyList<string!>! ReadOnly, System.Collections.Generic.IReadOnlyList<string!>! Rejected) -> void
+Egap.Pdf.PdfFormImportResult.ReadOnly.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Egap.Pdf.PdfFormImportResult.ReadOnly.init -> void
+Egap.Pdf.PdfFormImportResult.Rejected.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Egap.Pdf.PdfFormImportResult.Rejected.init -> void
+Egap.Pdf.PdfFormImportResult.Unknown.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Egap.Pdf.PdfFormImportResult.Unknown.init -> void
+Egap.Pdf.PdfFormValue
+Egap.Pdf.PdfFormValue.Name.get -> string!
+Egap.Pdf.PdfFormValue.PdfFormValue(string! name, string? value) -> void
+Egap.Pdf.PdfFormValue.PdfFormValue(string! name, System.Collections.Generic.IEnumerable<string!>! values) -> void
+Egap.Pdf.PdfFormValue.Value.get -> string?
+Egap.Pdf.PdfFormValue.Values.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Egap.Pdf.PdfWarningCode.FormDataIgnored = 44 -> Egap.Pdf.PdfWarningCode
+override Egap.Pdf.PdfFormImportOptions.Equals(object? obj) -> bool
+override Egap.Pdf.PdfFormImportOptions.GetHashCode() -> int
+override Egap.Pdf.PdfFormImportOptions.ToString() -> string!
+override Egap.Pdf.PdfFormImportResult.Equals(object? obj) -> bool
+override Egap.Pdf.PdfFormImportResult.GetHashCode() -> int
+override Egap.Pdf.PdfFormImportResult.ToString() -> string!
+override Egap.Pdf.PdfFormValue.ToString() -> string!
+static Egap.Pdf.PdfFormData.DetectFormat(System.ReadOnlySpan<byte> bytes) -> Egap.Pdf.PdfFormDataFormat
+static Egap.Pdf.PdfFormData.Read(string! path) -> Egap.Pdf.PdfFormData!
+static Egap.Pdf.PdfFormData.Read(System.IO.Stream! stream) -> Egap.Pdf.PdfFormData!
+static Egap.Pdf.PdfFormData.Read(System.ReadOnlyMemory<byte> bytes) -> Egap.Pdf.PdfFormData!
+static Egap.Pdf.PdfFormImportOptions.operator !=(Egap.Pdf.PdfFormImportOptions? left, Egap.Pdf.PdfFormImportOptions? right) -> bool
+static Egap.Pdf.PdfFormImportOptions.operator ==(Egap.Pdf.PdfFormImportOptions? left, Egap.Pdf.PdfFormImportOptions? right) -> bool
+static Egap.Pdf.PdfFormImportResult.operator !=(Egap.Pdf.PdfFormImportResult? left, Egap.Pdf.PdfFormImportResult? right) -> bool
+static Egap.Pdf.PdfFormImportResult.operator ==(Egap.Pdf.PdfFormImportResult? left, Egap.Pdf.PdfFormImportResult? right) -> bool
