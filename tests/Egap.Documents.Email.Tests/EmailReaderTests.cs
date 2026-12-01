@@ -76,7 +76,12 @@ public sealed class EmailReaderTests
             Culture = CultureInfo.GetCultureInfo("en-US"),
             TimeZone = TimeZoneInfo.CreateCustomTimeZone("plus2", TimeSpan.FromHours(2), "plus2", "plus2"),
         };
-        Assert.Contains("Sent:\tTuesday, November 10, 2026 4:00 PM", Text(Plain, options));
+        // 14:00 UTC is 16:00 at +2. The expected text comes from the culture's own patterns: ICU (Linux) puts a narrow
+        // no-break space before "PM" where Windows puts a space.
+        var local = new DateTime(2026, 11, 10, 16, 0, 0);
+        string sent = local.ToString("D", options.Culture) + " " + local.ToString("t", options.Culture);
+        Assert.Contains("Sent:\t" + sent, Text(Plain, options));
+        Assert.StartsWith("Tuesday, November 10, 2026 4:00", sent);
     }
 
     [Fact]
