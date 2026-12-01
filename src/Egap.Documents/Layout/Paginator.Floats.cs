@@ -31,9 +31,15 @@ internal sealed record PlacedFloat(FloatingPlacement Placement, LayoutRect Bound
 /// </summary>
 internal sealed partial class Paginator
 {
-    /// <summary>Places a paragraph's floats on the page being filled, anchored at the paragraph's top.</summary>
-    private void PlaceFloats(ParagraphContent content, double paragraphTop)
+    /// <summary>Places a paragraph's floats on the page being filled (or in its cell), anchored at the paragraph's top.</summary>
+    private void PlaceFloats(ParagraphContent content, double paragraphTop, in CellScope cell = default)
     {
+        if (cell.InCell)
+        {
+            PlaceCellFloats(content, paragraphTop, cell);
+            return;
+        }
+
         if (measuring > 0)
         {
             // Measuring a cell or footer lays its text out twice; its floats are placed when it is laid out for real.
@@ -130,9 +136,9 @@ internal sealed partial class Paginator
 
     /// <summary>
     /// A text box that fits its text: as tall as its text needs, never less than its height, and, with no width of its own, as
-    /// wide as its widest line, up to the width of the body.
+    /// wide as its widest line, up to the width of the body (or <paramref name="room"/>, a cell's).
     /// </summary>
-    private FloatingObject FitToText(FloatingObject floating)
+    private FloatingObject FitToText(FloatingObject floating, double? room = null)
     {
         if (floating.Node is not Shape { FitToText: true, TextBox: { } story } shape)
         {
@@ -143,8 +149,8 @@ internal sealed partial class Paginator
         double width = floating.Width;
         if (width <= 0)
         {
-            double room = page!.Geometry.BodyRight - page.Geometry.BodyLeft - Math.Max(0, floating.Placement.HorizontalOffset);
-            width = Math.Min(ContentWidths(story).Max + left + right, Math.Max(left + right + 1, room));
+            double space = (room ?? (page!.Geometry.BodyRight - page.Geometry.BodyLeft)) - Math.Max(0, floating.Placement.HorizontalOffset);
+            width = Math.Min(ContentWidths(story).Max + left + right, Math.Max(left + right + 1, space));
         }
 
         double height = Math.Max(floating.Height, MeasureBlocks(story.Blocks, Math.Max(1, width - left - right)) + top + bottom);
@@ -334,9 +340,10 @@ internal sealed partial class Paginator
                     break;
                 }
 
-                if (!lastGap && line.Width > room + 0.01)
+                if ((!lastGap || rowLines > 0) && line.Width > room + 0.01)
                 {
-                    // Word leaves a gap empty when the next word does not fit in it, and goes on in the next gap.
+                    // Word leaves a gap empty when the next word does not fit in it, and goes on in the next gap (the next row after the
+                    // last; only a row with nothing in it yet takes a line too wide for its last gap).
                     flow.Rewind(start);
                     continue;
                 }

@@ -211,8 +211,12 @@ internal sealed partial class Paginator
                 }
 
                 measuring++;
-                (_, double content) = LayStory(cell.Cell, 0, 0, Math.Max(1, cell.Width - cell.Margins.Left - cell.Margins.Right));
+                double cellWidth = Math.Max(1, cell.Width - cell.Margins.Left - cell.Margins.Right);
+                CellScope scope = EnterCell(cell, 0, 0, cellWidth);
+                double content = WithFloats(LayBlocks(cell.Cell.Blocks, 0, 0, cellWidth, scope).Height, 0, AreaOf(scope));
+                LeaveCell();
                 measuring--;
+
                 cell.ContentHeight = content + cell.Margins.Top + cell.Margins.Bottom;
                 if (cell.RowSpan == 1)
                 {
@@ -469,7 +473,17 @@ internal sealed partial class Paginator
     /// </summary>
     private (List<LayoutBox> Blocks, double Height, (int Block, int Line)? Stop) LayCell(CellPlan cell, double x, double top, double limit, (int Block, int Line) start)
     {
-        return LayBlocksFrom(cell.Cell.Blocks, x, top, Math.Max(1, cell.Width - cell.Margins.Left - cell.Margins.Right), limit, start, splitTables: true);
+        double width = Math.Max(1, cell.Width - cell.Margins.Left - cell.Margins.Right);
+        CellScope scope = EnterCell(cell, x, top, width);
+        (List<LayoutBox> blocks, double height, (int Block, int Line)? stop) = LayBlocksFrom(cell.Cell.Blocks, x, top, width, limit, start, splitTables: true, cell: scope);
+        CellArea? area = AreaOf(scope);
+        if (area is not null && measuring == 0)
+        {
+            AddFloatBoxes(blocks, area);
+        }
+
+        LeaveCell();
+        return (blocks, WithFloats(height, top, area), stop);
     }
 
     /// <summary>
@@ -477,9 +491,9 @@ internal sealed partial class Paginator
     /// of a paragraph or before a block that does not fit; the stop is where they go on, null when all fitted. Something is
     /// placed even when it does not fit, so a part never comes out empty, unless <paramref name="mayPlaceNothing"/> says the
     /// part may. With <paramref name="splitTables"/>, a table breaks between its rows, the stop's line being the row it goes
-    /// on from.
+    /// on from. In a cell (<paramref name="cell"/>), floats are placed in the cell and the lines wrap around them.
     /// </summary>
-    private (List<LayoutBox> Blocks, double Height, (int Block, int Line)? Stop) LayBlocksFrom(NodeCollection<Block> blocks, double x, double top, double width, double limit, (int Block, int Line) start, bool mayPlaceNothing = false, bool splitTables = false)
+    private (List<LayoutBox> Blocks, double Height, (int Block, int Line)? Stop) LayBlocksFrom(NodeCollection<Block> blocks, double x, double top, double width, double limit, (int Block, int Line) start, bool mayPlaceNothing = false, bool splitTables = false, in CellScope cell = default)
     {
         List<LayoutBox> boxes = [];
         double at = top;
@@ -501,7 +515,33 @@ internal sealed partial class Paginator
                         double before = firstLine > 0 ? 0 : b > start.Block ? spaceBefore - shared : spaceBefore;
                         if (firstLine == 0 && content.Floats.Count > 0)
                         {
-                            PlaceFloats(content, at + before);
+                            PlaceFloats(content, at + before, cell);
+                        }
+
+                        // Around the cell's floats each line has its own top; a part going on from a line starts with it, the
+                        // rest of the lines as they were wrapped in the part before.
+                        WrappedLines? wrapped = null;
+                        if (AreaOf(cell) is { Wrapping.Count: > 0 } area)
+                        {
+                            wrapped = WrapInCell(content, x, at + before, width, area);
+                        }
+                        else if (firstLine > 0 && cellFloats is not null && cellFloats.WrappedParts.TryGetValue(content, out WrappedLines? part))
+                        {
+                            wrapped = part;
+                        }
+
+                        if (wrapped is not null)
+                        {
+                            // Laid out apart, so the lines of a cell without floats go through the loop below as they always did.
+                            (double end, int? stopLine) = PlaceWrappedLines(paragraph, content, wrapped, boxes, x, at, at + before, width, top, limit, firstLine, mayPlaceNothing);
+                            if (stopLine is int stopped)
+                            {
+                                cellFloats!.WrappedParts[content] = wrapped;
+                                return (boxes, end - top, (b, stopped));
+                            }
+
+                            at = end + spaceAfter;
+                            break;
                         }
 
                         List<PlacedLine> lines = Lines(content, width);
@@ -517,6 +557,7 @@ internal sealed partial class Paginator
                                     boxes.Add(new ParagraphBox(paragraph, new LayoutRect(x, at, width, lineTop - at), lineBoxes, firstLine > 0, true, InlineObjectBoxes(content, lineBoxes)));
                                 }
 
+                                cellFloats?.WrappedParts.Remove(content);
                                 return (boxes, lineTop - top, (b, l));
                             }
 
@@ -527,6 +568,12 @@ internal sealed partial class Paginator
 
                         boxes.Add(new ParagraphBox(paragraph, new LayoutRect(x, at, width, lineTop - at), lineBoxes, firstLine > 0, false, InlineObjectBoxes(content, lineBoxes)));
                         at = lineTop + spaceAfter;
+                        break;
+                    }
+
+                case Table floating when cell.InCell && FloatsInCell(floating, out TablePosition position):
+                    {
+                        PlaceCellTable(floating, position, at, cell);
                         break;
                     }
 
@@ -605,13 +652,23 @@ internal sealed partial class Paginator
                             if (inner is Paragraph p)
                             {
                                 ParagraphContent content = ContentOf(p);
-                                List<PlacedLine> lines = Lines(content, width);
-                                List<LineBox> lineBoxes = [];
-                                double lineTop = at + content.Format.SpaceBefore;
-                                foreach (PlacedLine line in lines)
+                                double paragraphTop = at + content.Format.SpaceBefore;
+                                if (cell.InCell && content.Floats.Count > 0)
                                 {
-                                    lineBoxes.Add(new LineBox(p, new LayoutRect(x + line.Indent, lineTop, line.Available, line.Height), lineTop + line.Ascent, line.Line, content));
-                                    lineTop += line.Height;
+                                    // In a cell, its floats are placed in the cell and its lines wrap around them, as when it was measured.
+                                    PlaceFloats(content, paragraphTop, cell);
+                                }
+
+                                WrappedLines? wrapped = AreaOf(cell) is { Wrapping.Count: > 0 } area ? WrapInCell(content, x, paragraphTop, width, area) : null;
+                                List<PlacedLine> lines = wrapped?.Lines ?? Lines(content, width);
+                                List<LineBox> lineBoxes = [];
+                                double lineTop = paragraphTop;
+                                for (int l = 0; l < lines.Count; l++)
+                                {
+                                    PlacedLine line = lines[l];
+                                    double from = wrapped is null ? lineTop : paragraphTop + wrapped.Tops[l];
+                                    lineBoxes.Add(new LineBox(p, new LayoutRect(x + line.Indent, from, line.Available, line.Height), from + line.Ascent, line.Line, content));
+                                    lineTop = wrapped is null ? lineTop + line.Height : Math.Max(lineTop, from + line.Height);
                                 }
 
                                 boxes.Add(new ParagraphBox(p, new LayoutRect(x, at, width, lineTop - at), lineBoxes, false, false, InlineObjectBoxes(content, lineBoxes)));

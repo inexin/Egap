@@ -190,10 +190,11 @@ public class FloatingTableTests
     }
 
     [Fact]
-    public void AFloatingTableInACellIsLaidOutInTheText()
+    public void AFloatingTableInAFloatingTableIsLaidOutInTheText()
     {
         Document document = new();
         Table outer = Body(document).AddTable(1, 1);
+        outer.Format.Position = new TablePosition { VerticalAnchor = VerticalAnchor.Paragraph };
         Cell cell = outer.Rows[0].Cells[0];
         cell.Paragraphs.Single().AddRun("before");
         Table inner = new(document);
@@ -210,7 +211,7 @@ public class FloatingTableTests
         Assert.Equal(LayoutWarningKind.FloatLaidOutInline, warning.Kind);
         Assert.Same(inner, warning.Node);
         Assert.Equal(0, warning.PageIndex);
-        Assert.Contains("table cell", warning.Message, StringComparison.Ordinal);
+        Assert.Contains("in a floating table", warning.Message, StringComparison.Ordinal);
 
         // A second layout reuses the paragraphs it laid out before and still warns.
         Assert.Single(document.Layout(Isolated).Warnings);

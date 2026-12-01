@@ -247,6 +247,16 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   for breaking and justification. As in Word, a gap narrower than 18 points stays empty, and so does a gap the next word
   does not fit in. Before, the text took only the side with more room. `WrapSide.Largest`, `Left` and `Right` are
   unchanged, and floating tables read from HTML or made by a report's `Floating` still wrap on one side.
+- Layout: floats in table cells, as Word lays them out. A picture, shape, text box or floating table anchored in a cell
+  is placed against the cell (column, margin and text anchors are its text area, page anchors its outer edges, a
+  paragraph anchor the paragraph in the cell) and kept within its width; the cell's lines wrap around it, on both sides
+  as in the body; the row grows to hold the float's bottom unless it is behind or in front of the text. A floating table
+  in a cell is kept whole. Before, a float in a cell was placed against the
+  page and wrapped the body's text, and a floating table in a cell was laid out in the text with a `FloatLaidOutInline`
+  warning, which now only one inside another floating table, header, footer, note or text box gets.
+  `FloatingPlacement.LayoutInCell` off places the float on the page in compatibility mode 14 and below, as Word 2010 does.
+- Layout: a line too wide for the last gap beside floats with text on both sides goes to the next row, as Word sets it,
+  unless nothing is in its row yet.
 - `PdfExportOptions.Optimize` makes the PDF smaller with a `PdfOptimizeOptions` preset as it is written: each picture is
   encoded once, after the last page is drawn, at the size its largest placement needs, by `PdfDocument.Optimize`'s rules
   (downsampled above 1.5 times the target, photos as JPEG, the rest as Flate or CCITT G4, a JPEG at or under the target

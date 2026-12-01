@@ -4,8 +4,9 @@ namespace Egap.Documents.Layout;
 public enum LayoutWarningKind
 {
     /// <summary>
-    /// A floating table or a paragraph frame laid out in the text instead of floating: only those in a section's body float,
-    /// so one in a table cell, header, footer, note, text box or margin box takes its place in the text there.
+    /// A floating table or a paragraph frame laid out in the text instead of floating. Floating tables float in a section's
+    /// body and in its table cells; one inside another floating table, or in a header, footer, note, text box or margin
+    /// box, takes its place in the text there. Paragraph frames float only in a section's body.
     /// </summary>
     FloatLaidOutInline,
 
