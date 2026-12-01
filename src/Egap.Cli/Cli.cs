@@ -107,6 +107,7 @@ internal static class Cli
         ("form", FormCommands.Create),
         ("attach", AttachCommands.Attach),
         ("invoice", AttachCommands.Invoice),
+        ("portfolio", PortfolioCommands.Create),
         ("sign", SignCommand.Create),
         ("verify", CheckCommands.Verify),
         ("pdfa", CheckCommands.Pdfa),
