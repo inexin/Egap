@@ -914,6 +914,71 @@ Write the e-invoice XML a PDF carries, and say which standard and profile it fol
 | `--password-env <NAME>` | Read the password that opens an encrypted input from this environment variable. |
 | `--password-file <path>` | Read the password that opens an encrypted input from the first line of this file. |
 
+## egap portfolio
+
+Make, list and extract PDF portfolios: embedded files, in folders, that viewers show as the document.
+
+## egap portfolio create
+
+`egap portfolio create <inputs>... [options]`
+
+Make a PDF portfolio: the input's pages become the cover and the files given are embedded, in folders if asked.
+
+| Argument or option | What it does |
+| --- | --- |
+| `<inputs>` | PDF files, globs (\*, ?, \*\*) expanded the same way in every shell, folders with --recursive, or - for standard input. |
+| `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
+| `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
+| `--fail-fast` | Stop at the first file that fails. |
+| `--output <path>`, `-o` | Where to write: a file, a folder, a template with {name}, {ext}, {dir}, {index} and {format}, or - for standard output. |
+| `--in-place` | Write each output over its input. |
+| `--file <path>` | A file to put in the portfolio, or folder/sub=path to put it in a folder; give it more than once. |
+| `--view <view>` | How viewers lay out the files: details (the default), tile or hidden. |
+| `--field <key:label:type>` | A column, key:label:type, type one of text, date, number, filename, description, size, modified, created, compressed-size; give it more than once. Name, description, modified and size by default. |
+| `--sort <key>` | Sort by a column key, key or key:desc; give it more than once for ties. |
+| `--initial <name>` | The file opened first, by its name; the cover by default. |
+| `--rewrite` | Write the whole file anew instead of appending the changes (breaks signatures). |
+| `--linearize` | Lay the file out for fast web view; writes the whole file. |
+| `--compress` | Pack objects into compressed object streams; writes the whole file. |
+| `--allow-invalidating-signatures` | Save even when the change breaks a digital signature in the file. |
+| `--deterministic` | Derive the file ID from the content, so the same input always gives the same bytes. |
+| `--password <text>` | The password that opens encrypted inputs. Prefer --password-env or --password-file: a value here lands in shell history. |
+| `--password-env <NAME>` | Read the password that opens encrypted inputs from this environment variable. |
+| `--password-file <path>` | Read the password that opens encrypted inputs from the first line of this file. |
+
+## egap portfolio list
+
+`egap portfolio list <inputs>... [options]`
+
+List a portfolio: its view, columns, sort order and folders, and each file with its folder, size and values.
+
+| Argument or option | What it does |
+| --- | --- |
+| `<inputs>` | PDF files, globs (\*, ?, \*\*) expanded the same way in every shell, folders with --recursive, or - for standard input. |
+| `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
+| `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
+| `--fail-fast` | Stop at the first file that fails. |
+| `--password <text>` | The password that opens encrypted inputs. Prefer --password-env or --password-file: a value here lands in shell history. |
+| `--password-env <NAME>` | Read the password that opens encrypted inputs from this environment variable. |
+| `--password-file <path>` | Read the password that opens encrypted inputs from the first line of this file. |
+
+## egap portfolio extract
+
+`egap portfolio extract <inputs>... [options]`
+
+Write a portfolio's files out, byte for byte, in folders as the portfolio has them.
+
+| Argument or option | What it does |
+| --- | --- |
+| `<inputs>` | PDF files, globs (\*, ?, \*\*) expanded the same way in every shell, folders with --recursive, or - for standard input. |
+| `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
+| `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
+| `--fail-fast` | Stop at the first file that fails. |
+| `--output <folder>`, `-o` | The folder to write into, the portfolio's folders below it; with several inputs, a template such as out/{name}/. |
+| `--password <text>` | The password that opens encrypted inputs. Prefer --password-env or --password-file: a value here lands in shell history. |
+| `--password-env <NAME>` | Read the password that opens encrypted inputs from this environment variable. |
+| `--password-file <path>` | Read the password that opens encrypted inputs from the first line of this file. |
+
 ## egap sign
 
 `egap sign <inputs>... [options]`
@@ -1515,6 +1580,18 @@ Remove embedded files by name.
 | Argument or option | What it does |
 | --- | --- |
 | `--name <name>` | The attachment to remove; give it more than once. |
+
+### portfolio
+
+Make a PDF portfolio: the input's pages become the cover and the files given are embedded, in folders if asked.
+
+| Argument or option | What it does |
+| --- | --- |
+| `--file <path>` | A file to put in the portfolio, or folder/sub=path to put it in a folder; give it more than once. |
+| `--view <view>` | How viewers lay out the files: details (the default), tile or hidden. |
+| `--field <key:label:type>` | A column, key:label:type, type one of text, date, number, filename, description, size, modified, created, compressed-size; give it more than once. Name, description, modified and size by default. |
+| `--sort <key>` | Sort by a column key, key or key:desc; give it more than once for ties. |
+| `--initial <name>` | The file opened first, by its name; the cover by default. |
 
 ### invoice
 

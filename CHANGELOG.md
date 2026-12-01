@@ -219,6 +219,9 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 - `convert --balloons inline|formatting|revisions` prints tracked changes in balloons beside the page, with
   `--revisions markup`, as Word's Print Markup does; `--revisions simple` prints the final text with change bars. The MCP
   `convert` tool takes both.
+- `portfolio create` and the `portfolio` step make a PDF portfolio of the input as cover and the files given, in folders
+  with `--file folder/sub=path`, with `--view`, `--field` columns, `--sort` and `--initial`; `portfolio list` shows a
+  portfolio's view, columns, folders and files, and `portfolio extract` writes its files out in their folders.
 
 ## Egap.Documents 2.4.0 (unreleased)
 
@@ -519,6 +522,12 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 - The package carries `AGENTS.md`, a guide for AI coding assistants with the package's own names, entry points,
   samples and common mistakes. The docs site publishes the same guides under `agents/`, and `llms.txt`, a list of every
   page for AI assistants.
+- Portfolios: `PdfDocument.Portfolio` reads and writes the catalog's `/Collection` (ISO 32000-2, 12.3.5). `Create` makes
+  one, with the document's pages as the cover and the file list opened in viewers without portfolio support; `View`
+  (details, tile, hidden; a custom view is read only), schema `Fields` with `AddField` (text, date, number, file name,
+  description, size and dates; order, visible, editable), `Sort`, `InitialFile`, PDF 2.0 folders (`AddFolder`,
+  `AddFile` into a folder, `FolderOf`, `FilesIn`), each file's values (`GetValue`, `SetValue`), and `Remove` to turn it
+  back into plain attachments. A custom navigator is kept as it is.
 
 ## Egap.Preview 2.4.0 (unreleased)
 

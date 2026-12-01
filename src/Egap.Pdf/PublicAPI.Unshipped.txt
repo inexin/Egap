@@ -20,6 +20,91 @@ Egap.Pdf.PdfDocument.ImportComments(System.ReadOnlyMemory<byte> bytes) -> Egap.P
 Egap.Pdf.PdfDocument.LastOptimizeReport.get -> Egap.Pdf.PdfOptimizeReport?
 Egap.Pdf.PdfDocument.OptimizeAsDrawn(Egap.Pdf.PdfOptimizeOptions! options) -> void
 Egap.Pdf.PdfDocument.OptimizingAsDrawn.get -> Egap.Pdf.PdfOptimizeOptions?
+Egap.Pdf.PdfDocument.Portfolio.get -> Egap.Pdf.PdfPortfolio!
+Egap.Pdf.PdfPortfolio
+Egap.Pdf.PdfPortfolio.AddField(string! key, string! label, Egap.Pdf.PdfPortfolioFieldType type, int? order = null, bool visible = true, bool editable = false) -> Egap.Pdf.PdfPortfolioField!
+Egap.Pdf.PdfPortfolio.AddFile(string! name, System.ReadOnlySpan<byte> bytes, Egap.Pdf.PdfPortfolioFolder? folder = null, string? mimeType = null, string? description = null, System.DateTimeOffset? modified = null) -> Egap.Pdf.PdfAttachment!
+Egap.Pdf.PdfPortfolio.AddFolder(string! name, Egap.Pdf.PdfPortfolioFolder? parent = null) -> Egap.Pdf.PdfPortfolioFolder!
+Egap.Pdf.PdfPortfolio.AllFolders() -> System.Collections.Generic.IReadOnlyList<Egap.Pdf.PdfPortfolioFolder!>!
+Egap.Pdf.PdfPortfolio.Create(Egap.Pdf.PdfPortfolioView view = Egap.Pdf.PdfPortfolioView.Details) -> void
+Egap.Pdf.PdfPortfolio.Dictionary.get -> Egap.Pdf.PdfDictionary?
+Egap.Pdf.PdfPortfolio.Fields.get -> System.Collections.Generic.IReadOnlyList<Egap.Pdf.PdfPortfolioField!>!
+Egap.Pdf.PdfPortfolio.FilesIn(Egap.Pdf.PdfPortfolioFolder! folder) -> System.Collections.Generic.IReadOnlyList<Egap.Pdf.PdfAttachment!>!
+Egap.Pdf.PdfPortfolio.FolderOf(Egap.Pdf.PdfAttachment! attachment) -> Egap.Pdf.PdfPortfolioFolder?
+Egap.Pdf.PdfPortfolio.GetValue(Egap.Pdf.PdfAttachment! attachment, string! key) -> object?
+Egap.Pdf.PdfPortfolio.InitialFile.get -> string?
+Egap.Pdf.PdfPortfolio.InitialFile.set -> void
+Egap.Pdf.PdfPortfolio.IsPortfolio.get -> bool
+Egap.Pdf.PdfPortfolio.Remove() -> bool
+Egap.Pdf.PdfPortfolio.RemoveField(string! key) -> bool
+Egap.Pdf.PdfPortfolio.RootFolder.get -> Egap.Pdf.PdfPortfolioFolder?
+Egap.Pdf.PdfPortfolio.SetValue(Egap.Pdf.PdfAttachment! attachment, string! key, double value) -> void
+Egap.Pdf.PdfPortfolio.SetValue(Egap.Pdf.PdfAttachment! attachment, string! key, string? value) -> void
+Egap.Pdf.PdfPortfolio.SetValue(Egap.Pdf.PdfAttachment! attachment, string! key, System.DateTimeOffset value) -> void
+Egap.Pdf.PdfPortfolio.Sort.get -> System.Collections.Generic.IReadOnlyList<Egap.Pdf.PdfPortfolioSortKey>!
+Egap.Pdf.PdfPortfolio.Sort.set -> void
+Egap.Pdf.PdfPortfolio.View.get -> Egap.Pdf.PdfPortfolioView
+Egap.Pdf.PdfPortfolio.View.set -> void
+Egap.Pdf.PdfPortfolioField
+Egap.Pdf.PdfPortfolioField.Dictionary.get -> Egap.Pdf.PdfDictionary!
+Egap.Pdf.PdfPortfolioField.Editable.get -> bool
+Egap.Pdf.PdfPortfolioField.Editable.set -> void
+Egap.Pdf.PdfPortfolioField.Key.get -> string!
+Egap.Pdf.PdfPortfolioField.Label.get -> string!
+Egap.Pdf.PdfPortfolioField.Label.set -> void
+Egap.Pdf.PdfPortfolioField.Order.get -> int?
+Egap.Pdf.PdfPortfolioField.Order.set -> void
+Egap.Pdf.PdfPortfolioField.Type.get -> Egap.Pdf.PdfPortfolioFieldType
+Egap.Pdf.PdfPortfolioField.Visible.get -> bool
+Egap.Pdf.PdfPortfolioField.Visible.set -> void
+Egap.Pdf.PdfPortfolioFieldType
+Egap.Pdf.PdfPortfolioFieldType.CompressedSize = 8 -> Egap.Pdf.PdfPortfolioFieldType
+Egap.Pdf.PdfPortfolioFieldType.CreationDate = 6 -> Egap.Pdf.PdfPortfolioFieldType
+Egap.Pdf.PdfPortfolioFieldType.Date = 1 -> Egap.Pdf.PdfPortfolioFieldType
+Egap.Pdf.PdfPortfolioFieldType.Description = 4 -> Egap.Pdf.PdfPortfolioFieldType
+Egap.Pdf.PdfPortfolioFieldType.FileName = 3 -> Egap.Pdf.PdfPortfolioFieldType
+Egap.Pdf.PdfPortfolioFieldType.ModificationDate = 5 -> Egap.Pdf.PdfPortfolioFieldType
+Egap.Pdf.PdfPortfolioFieldType.Number = 2 -> Egap.Pdf.PdfPortfolioFieldType
+Egap.Pdf.PdfPortfolioFieldType.Size = 7 -> Egap.Pdf.PdfPortfolioFieldType
+Egap.Pdf.PdfPortfolioFieldType.Text = 0 -> Egap.Pdf.PdfPortfolioFieldType
+Egap.Pdf.PdfPortfolioFolder
+Egap.Pdf.PdfPortfolioFolder.Children.get -> System.Collections.Generic.IReadOnlyList<Egap.Pdf.PdfPortfolioFolder!>!
+Egap.Pdf.PdfPortfolioFolder.CreationDate.get -> System.DateTimeOffset?
+Egap.Pdf.PdfPortfolioFolder.Description.get -> string?
+Egap.Pdf.PdfPortfolioFolder.Description.set -> void
+Egap.Pdf.PdfPortfolioFolder.Dictionary.get -> Egap.Pdf.PdfDictionary!
+Egap.Pdf.PdfPortfolioFolder.Equals(Egap.Pdf.PdfPortfolioFolder? other) -> bool
+Egap.Pdf.PdfPortfolioFolder.Id.get -> int
+Egap.Pdf.PdfPortfolioFolder.ModificationDate.get -> System.DateTimeOffset?
+Egap.Pdf.PdfPortfolioFolder.Name.get -> string!
+Egap.Pdf.PdfPortfolioFolder.Name.set -> void
+Egap.Pdf.PdfPortfolioFolder.Parent.get -> Egap.Pdf.PdfPortfolioFolder?
+Egap.Pdf.PdfPortfolioFolder.Path.get -> string!
+Egap.Pdf.PdfPortfolioSortKey
+Egap.Pdf.PdfPortfolioSortKey.Ascending.get -> bool
+Egap.Pdf.PdfPortfolioSortKey.Ascending.init -> void
+Egap.Pdf.PdfPortfolioSortKey.Deconstruct(out string! Key, out bool Ascending) -> void
+Egap.Pdf.PdfPortfolioSortKey.Equals(Egap.Pdf.PdfPortfolioSortKey other) -> bool
+Egap.Pdf.PdfPortfolioSortKey.Key.get -> string!
+Egap.Pdf.PdfPortfolioSortKey.Key.init -> void
+Egap.Pdf.PdfPortfolioSortKey.PdfPortfolioSortKey() -> void
+Egap.Pdf.PdfPortfolioSortKey.PdfPortfolioSortKey(string! Key, bool Ascending = true) -> void
+Egap.Pdf.PdfPortfolioView
+Egap.Pdf.PdfPortfolioView.Custom = 3 -> Egap.Pdf.PdfPortfolioView
+Egap.Pdf.PdfPortfolioView.Details = 0 -> Egap.Pdf.PdfPortfolioView
+Egap.Pdf.PdfPortfolioView.Hidden = 2 -> Egap.Pdf.PdfPortfolioView
+Egap.Pdf.PdfPortfolioView.Tile = 1 -> Egap.Pdf.PdfPortfolioView
+Egap.Pdf.PdfStamp.Tile.get -> Egap.Pdf.PdfPoint?
+Egap.Pdf.PdfStamp.Tile.init -> void
+override Egap.Pdf.PdfPortfolioField.ToString() -> string!
+override Egap.Pdf.PdfPortfolioFolder.Equals(object? obj) -> bool
+override Egap.Pdf.PdfPortfolioFolder.GetHashCode() -> int
+override Egap.Pdf.PdfPortfolioFolder.ToString() -> string!
+override Egap.Pdf.PdfPortfolioSortKey.GetHashCode() -> int
+static Egap.Pdf.PdfPortfolioSortKey.operator !=(Egap.Pdf.PdfPortfolioSortKey left, Egap.Pdf.PdfPortfolioSortKey right) -> bool
+static Egap.Pdf.PdfPortfolioSortKey.operator ==(Egap.Pdf.PdfPortfolioSortKey left, Egap.Pdf.PdfPortfolioSortKey right) -> bool
+~override Egap.Pdf.PdfPortfolioSortKey.Equals(object obj) -> bool
+~override Egap.Pdf.PdfPortfolioSortKey.ToString() -> string
 Egap.Pdf.PdfForm.ExportData(System.Collections.Generic.IEnumerable<Egap.Pdf.PdfField!>? fields = null) -> Egap.Pdf.PdfFormData!
 Egap.Pdf.PdfForm.ExportData(System.IO.Stream! stream, Egap.Pdf.PdfFormDataFormat format, System.Collections.Generic.IEnumerable<Egap.Pdf.PdfField!>? fields = null, string? fileName = null) -> void
 Egap.Pdf.PdfForm.ImportData(Egap.Pdf.PdfFormData! data, Egap.Pdf.PdfFormImportOptions? options = null) -> Egap.Pdf.PdfFormImportResult!
@@ -81,8 +166,6 @@ Egap.Pdf.PdfFormValue.PdfFormValue(string! name, string? value) -> void
 Egap.Pdf.PdfFormValue.PdfFormValue(string! name, System.Collections.Generic.IEnumerable<string!>! values) -> void
 Egap.Pdf.PdfFormValue.Value.get -> string?
 Egap.Pdf.PdfFormValue.Values.get -> System.Collections.Generic.IReadOnlyList<string!>!
-Egap.Pdf.PdfStamp.Tile.get -> Egap.Pdf.PdfPoint?
-Egap.Pdf.PdfStamp.Tile.init -> void
 Egap.Pdf.PdfWarningCode.FormDataIgnored = 44 -> Egap.Pdf.PdfWarningCode
 override Egap.Pdf.PdfCommentImportResult.Equals(object? obj) -> bool
 override Egap.Pdf.PdfCommentImportResult.GetHashCode() -> int

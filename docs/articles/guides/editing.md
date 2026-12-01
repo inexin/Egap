@@ -128,3 +128,26 @@ using PdfDocument merged = PdfDocument.Merge(cover, report);
 using PdfDocument chosen = merged.ExtractPages(PdfPageRange.Parse("1-3,5,z"));
 chosen.Save("merged.pdf");
 ```
+
+### Make a portfolio of files
+
+A portfolio shows its embedded files as the document, in a list with columns, as tiles, or opening one file first; the
+PDF's own pages are the cover that viewers without portfolio support show, and they open on the file list. Files can go
+in folders. `Remove` turns a portfolio back into a PDF with plain attachments. Member PDFs are not joined into one.
+
+```csharp
+using Egap.Pdf;
+
+using PdfDocument pdf = PdfDocument.Open("cover.pdf");
+PdfPortfolio portfolio = pdf.Portfolio;
+portfolio.Create(PdfPortfolioView.Details);
+portfolio.AddField("name", "Name", PdfPortfolioFieldType.FileName, order: 0);
+portfolio.AddField("client", "Client", PdfPortfolioFieldType.Text, order: 1);
+portfolio.Sort = [new PdfPortfolioSortKey("name")];
+
+PdfPortfolioFolder reports = portfolio.AddFolder("Reports");
+PdfAttachment q1 = portfolio.AddFile("q1.pdf", File.ReadAllBytes("q1.pdf"), reports, "application/pdf");
+portfolio.SetValue(q1, "client", "Acme");
+portfolio.InitialFile = q1.Name;
+pdf.Save("portfolio.pdf");
+```

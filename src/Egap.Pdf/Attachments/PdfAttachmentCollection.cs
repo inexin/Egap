@@ -169,6 +169,19 @@ public sealed class PdfAttachmentCollection : IReadOnlyList<PdfAttachment>
         (Tree() ?? CreateTree()).Set(PdfString.FromText(name), fileSpecification);
     }
 
+    /// <summary>Moves an attachment to a new key in the name tree, as a portfolio file leaves its folder; false when there is none.</summary>
+    internal bool Rename(string name, string newName)
+    {
+        if (Tree() is not NameTree tree || Find(tree, name) is not (PdfString key, PdfObject value))
+        {
+            return false;
+        }
+
+        tree.Remove(key);
+        tree.Set(PdfString.FromText(newName), value);
+        return true;
+    }
+
     /// <summary>Removes an attachment from the name tree and the catalog's <c>/AF</c>. Its objects stay until nothing reaches them.</summary>
     /// <returns>Whether there was one.</returns>
     public bool Remove(string name)
