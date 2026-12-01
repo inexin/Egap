@@ -64,8 +64,9 @@ internal static class TextFormData
                 byName[value.Name] = value;
             }
 
-            // Several values, as a list box's, go in one cell a line each.
-            text.AppendJoin('\t', names.Select(n => Cell(byName.TryGetValue(n, out PdfFormValue? v) ? string.Join('\n', v.Values) : ""))).Append("\r\n");
+            // Several values, as a list box's, go in one cell a line each. An empty cell alone on its line is quoted, or the
+            // line would be blank and the record lost.
+            text.AppendJoin('\t', names.Select(n => Cell(byName.TryGetValue(n, out PdfFormValue? v) ? string.Join('\n', v.Values) : "", alone: names.Count == 1))).Append("\r\n");
         }
 
         stream.Write(Encoding.UTF8.GetPreamble());
@@ -74,11 +75,12 @@ internal static class TextFormData
 
     /// <summary>
     /// A cell, quoted when it holds a tab, a line break or a leading quote. The file's first cell is also quoted when it is
-    /// empty or starts like FDF or XML would, so the text is never taken for them.
+    /// empty or starts like FDF or XML would, so the text is never taken for them, and a cell alone on its line is quoted
+    /// when empty, so the line is not blank.
     /// </summary>
-    private static string Cell(string text, bool first = false)
+    private static string Cell(string text, bool first = false, bool alone = false)
     {
-        bool plain = text.AsSpan().IndexOfAny('\t', '\r', '\n') < 0 && !text.StartsWith('"')
+        bool plain = text.AsSpan().IndexOfAny('\t', '\r', '\n') < 0 && !text.StartsWith('"') && !(alone && text.Length == 0)
             && (!first || (text.Length > 0 && !char.IsWhiteSpace(text[0]) && text[0] is not ('<' or '%' or '﻿' or '\0')));
         return plain ? text : $"\"{text.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
     }

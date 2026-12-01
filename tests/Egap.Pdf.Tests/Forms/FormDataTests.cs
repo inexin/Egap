@@ -434,4 +434,20 @@ public sealed class FormDataTests
         Assert.Equal(["1", ""], back.Records[0].Select(v => v.Value));
         Assert.Equal(["", "2"], back.Records[1].Select(v => v.Value));
     }
+
+    /// <summary>With one column, an empty value would be a blank line, which reading leaves out; it is quoted instead.</summary>
+    [Fact]
+    public void TextWithOneColumnKeepsEmptyRecords()
+    {
+        PdfFormData data = new();
+        data.Fields.Add(new PdfFormValue("a", "1"));
+        data.AddRecord().Add(new PdfFormValue("a", ""));
+        data.AddRecord().Add(new PdfFormValue("a", (string?)null));
+        data.AddRecord().Add(new PdfFormValue("a", "4"));
+
+        PdfFormData back = PdfFormData.Read(data.ToBytes(PdfFormDataFormat.Text));
+
+        Assert.Equal(4, back.Records.Count);
+        Assert.Equal(["1", "", "", "4"], back.Records.Select(r => r.Single().Value));
+    }
 }
