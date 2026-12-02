@@ -117,6 +117,12 @@ Enum LayoutWarningKind  <a class="header-action link-secondary" title="View sour
   <h2 id="fields">Fields
 </h2>
   <dl class="parameters">
+    <dt id="Egap_Documents_Layout_LayoutWarningKind_AttachmentNotEmbedded"><code>AttachmentNotEmbedded = 6</code></dt>
+  
+  <dd><p>A file in <a class="xref" href="Egap.Documents.Document.html#Egap_Documents_Document_Attachments">Attachments</a> left out of a PDF export because its PDF/A part allows no such file:
+PDF/A-1 and PDF/A-4 embed no files, PDF/A-2 only PDF/A files. One warning for each such file; it names the document
+and the first page.</p>
+</dd>
     <dt id="Egap_Documents_Layout_LayoutWarningKind_ChangesAccepted"><code>ChangesAccepted = 2</code></dt>
   
   <dd><p>The document has tracked changes, laid out as if accepted (<a class="xref" href="Egap.Documents.RevisionView.html#Egap_Documents_RevisionView_Final">Final</a>); one warning names the

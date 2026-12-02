@@ -159,6 +159,53 @@ PdfConvert.FromFile("report.docx", "report.pdf");</code></pre>
 </h2>
 
 
+  <a id="Egap_Documents_Pdf_PdfConvert_FromDocument_" data-uid="Egap.Documents.Pdf.PdfConvert.FromDocument*"></a>
+
+  <h3 id="Egap_Documents_Pdf_PdfConvert_FromDocument_Egap_Documents_Document_Egap_Documents_Pdf_PdfConvertOptions_" data-uid="Egap.Documents.Pdf.PdfConvert.FromDocument(Egap.Documents.Document,Egap.Documents.Pdf.PdfConvertOptions)">
+  FromDocument(Document, PdfConvertOptions?)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfConvert.cs/#L178"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Makes a PDF of a document already read, as <a class="xref" href="Egap.Documents.Pdf.PdfConvert.html#Egap_Documents_Pdf_PdfConvert_FromFile_System_String_Egap_Documents_Pdf_PdfConvertOptions_">FromFile(string, PdfConvertOptions?)</a> does a file's: the page size,
+margins, table of contents, text header and footer, PDF/A and the rest of <code class="paramref">options</code> apply. For a document
+read with options of its own format, such as an e-mail message with its attachments drawn.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static PdfDocument FromDocument(Document document, PdfConvertOptions? options = null)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>document</code> <a class="xref" href="Egap.Documents.Document.html">Document</a></dt>
+    <dd></dd>
+    <dt><code>options</code> <a class="xref" href="Egap.Documents.Pdf.PdfConvertOptions.html">PdfConvertOptions</a></dt>
+    <dd></dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Pdf.PdfDocument.html">PdfDocument</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">document</code> is null.</p>
+</dd>
+  </dl>
+
+
+
   <a id="Egap_Documents_Pdf_PdfConvert_FromFile_" data-uid="Egap.Documents.Pdf.PdfConvert.FromFile*"></a>
 
   <h3 id="Egap_Documents_Pdf_PdfConvert_FromFile_System_String_Egap_Documents_Pdf_PdfConvertOptions_" data-uid="Egap.Documents.Pdf.PdfConvert.FromFile(System.String,Egap.Documents.Pdf.PdfConvertOptions)">

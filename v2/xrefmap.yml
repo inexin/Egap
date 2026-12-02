@@ -7665,6 +7665,12 @@ references:
   commentId: T:Egap.Documents.ConversionWarningKind
   fullName: Egap.Documents.ConversionWarningKind
   nameWithType: ConversionWarningKind
+- uid: Egap.Documents.ConversionWarningKind.AttachmentNotShown
+  name: AttachmentNotShown
+  href: api/Egap.Documents.ConversionWarningKind.html#Egap_Documents_ConversionWarningKind_AttachmentNotShown
+  commentId: F:Egap.Documents.ConversionWarningKind.AttachmentNotShown
+  fullName: Egap.Documents.ConversionWarningKind.AttachmentNotShown
+  nameWithType: ConversionWarningKind.AttachmentNotShown
 - uid: Egap.Documents.ConversionWarningKind.ChangesAccepted
   name: ChangesAccepted
   href: api/Egap.Documents.ConversionWarningKind.html#Egap_Documents_ConversionWarningKind_ChangesAccepted
@@ -7689,6 +7695,12 @@ references:
   commentId: F:Egap.Documents.ConversionWarningKind.DrawingDropped
   fullName: Egap.Documents.ConversionWarningKind.DrawingDropped
   nameWithType: ConversionWarningKind.DrawingDropped
+- uid: Egap.Documents.ConversionWarningKind.EncryptedContentDropped
+  name: EncryptedContentDropped
+  href: api/Egap.Documents.ConversionWarningKind.html#Egap_Documents_ConversionWarningKind_EncryptedContentDropped
+  commentId: F:Egap.Documents.ConversionWarningKind.EncryptedContentDropped
+  fullName: Egap.Documents.ConversionWarningKind.EncryptedContentDropped
+  nameWithType: ConversionWarningKind.EncryptedContentDropped
 - uid: Egap.Documents.ConversionWarningKind.FieldsFlattened
   name: FieldsFlattened
   href: api/Egap.Documents.ConversionWarningKind.html#Egap_Documents_ConversionWarningKind_FieldsFlattened
@@ -8120,6 +8132,19 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.Document.AddSection
   nameWithType: Document.AddSection
+- uid: Egap.Documents.Document.Attachments
+  name: Attachments
+  href: api/Egap.Documents.Document.html#Egap_Documents_Document_Attachments
+  commentId: P:Egap.Documents.Document.Attachments
+  fullName: Egap.Documents.Document.Attachments
+  nameWithType: Document.Attachments
+- uid: Egap.Documents.Document.Attachments*
+  name: Attachments
+  href: api/Egap.Documents.Document.html#Egap_Documents_Document_Attachments_
+  commentId: Overload:Egap.Documents.Document.Attachments
+  isSpec: "True"
+  fullName: Egap.Documents.Document.Attachments
+  nameWithType: Document.Attachments
 - uid: Egap.Documents.Document.Changed
   name: Changed
   href: api/Egap.Documents.Document.html#Egap_Documents_Document_Changed
@@ -8629,6 +8654,96 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.Document.Version
   nameWithType: Document.Version
+- uid: Egap.Documents.DocumentAttachment
+  name: DocumentAttachment
+  href: api/Egap.Documents.DocumentAttachment.html
+  commentId: T:Egap.Documents.DocumentAttachment
+  fullName: Egap.Documents.DocumentAttachment
+  nameWithType: DocumentAttachment
+- uid: Egap.Documents.DocumentAttachment.#ctor(System.String,System.ReadOnlyMemory{System.Byte})
+  name: DocumentAttachment(string, ReadOnlyMemory<byte>)
+  href: api/Egap.Documents.DocumentAttachment.html#Egap_Documents_DocumentAttachment__ctor_System_String_System_ReadOnlyMemory_System_Byte__
+  commentId: M:Egap.Documents.DocumentAttachment.#ctor(System.String,System.ReadOnlyMemory{System.Byte})
+  name.vb: New(String, ReadOnlyMemory(Of Byte))
+  fullName: Egap.Documents.DocumentAttachment.DocumentAttachment(string, System.ReadOnlyMemory<byte>)
+  fullName.vb: Egap.Documents.DocumentAttachment.New(String, System.ReadOnlyMemory(Of Byte))
+  nameWithType: DocumentAttachment.DocumentAttachment(string, ReadOnlyMemory<byte>)
+  nameWithType.vb: DocumentAttachment.New(String, ReadOnlyMemory(Of Byte))
+- uid: Egap.Documents.DocumentAttachment.#ctor*
+  name: DocumentAttachment
+  href: api/Egap.Documents.DocumentAttachment.html#Egap_Documents_DocumentAttachment__ctor_
+  commentId: Overload:Egap.Documents.DocumentAttachment.#ctor
+  isSpec: "True"
+  name.vb: New
+  fullName: Egap.Documents.DocumentAttachment.DocumentAttachment
+  fullName.vb: Egap.Documents.DocumentAttachment.New
+  nameWithType: DocumentAttachment.DocumentAttachment
+  nameWithType.vb: DocumentAttachment.New
+- uid: Egap.Documents.DocumentAttachment.ContentType
+  name: ContentType
+  href: api/Egap.Documents.DocumentAttachment.html#Egap_Documents_DocumentAttachment_ContentType
+  commentId: P:Egap.Documents.DocumentAttachment.ContentType
+  fullName: Egap.Documents.DocumentAttachment.ContentType
+  nameWithType: DocumentAttachment.ContentType
+- uid: Egap.Documents.DocumentAttachment.ContentType*
+  name: ContentType
+  href: api/Egap.Documents.DocumentAttachment.html#Egap_Documents_DocumentAttachment_ContentType_
+  commentId: Overload:Egap.Documents.DocumentAttachment.ContentType
+  isSpec: "True"
+  fullName: Egap.Documents.DocumentAttachment.ContentType
+  nameWithType: DocumentAttachment.ContentType
+- uid: Egap.Documents.DocumentAttachment.Data
+  name: Data
+  href: api/Egap.Documents.DocumentAttachment.html#Egap_Documents_DocumentAttachment_Data
+  commentId: P:Egap.Documents.DocumentAttachment.Data
+  fullName: Egap.Documents.DocumentAttachment.Data
+  nameWithType: DocumentAttachment.Data
+- uid: Egap.Documents.DocumentAttachment.Data*
+  name: Data
+  href: api/Egap.Documents.DocumentAttachment.html#Egap_Documents_DocumentAttachment_Data_
+  commentId: Overload:Egap.Documents.DocumentAttachment.Data
+  isSpec: "True"
+  fullName: Egap.Documents.DocumentAttachment.Data
+  nameWithType: DocumentAttachment.Data
+- uid: Egap.Documents.DocumentAttachment.Description
+  name: Description
+  href: api/Egap.Documents.DocumentAttachment.html#Egap_Documents_DocumentAttachment_Description
+  commentId: P:Egap.Documents.DocumentAttachment.Description
+  fullName: Egap.Documents.DocumentAttachment.Description
+  nameWithType: DocumentAttachment.Description
+- uid: Egap.Documents.DocumentAttachment.Description*
+  name: Description
+  href: api/Egap.Documents.DocumentAttachment.html#Egap_Documents_DocumentAttachment_Description_
+  commentId: Overload:Egap.Documents.DocumentAttachment.Description
+  isSpec: "True"
+  fullName: Egap.Documents.DocumentAttachment.Description
+  nameWithType: DocumentAttachment.Description
+- uid: Egap.Documents.DocumentAttachment.Modified
+  name: Modified
+  href: api/Egap.Documents.DocumentAttachment.html#Egap_Documents_DocumentAttachment_Modified
+  commentId: P:Egap.Documents.DocumentAttachment.Modified
+  fullName: Egap.Documents.DocumentAttachment.Modified
+  nameWithType: DocumentAttachment.Modified
+- uid: Egap.Documents.DocumentAttachment.Modified*
+  name: Modified
+  href: api/Egap.Documents.DocumentAttachment.html#Egap_Documents_DocumentAttachment_Modified_
+  commentId: Overload:Egap.Documents.DocumentAttachment.Modified
+  isSpec: "True"
+  fullName: Egap.Documents.DocumentAttachment.Modified
+  nameWithType: DocumentAttachment.Modified
+- uid: Egap.Documents.DocumentAttachment.Name
+  name: Name
+  href: api/Egap.Documents.DocumentAttachment.html#Egap_Documents_DocumentAttachment_Name
+  commentId: P:Egap.Documents.DocumentAttachment.Name
+  fullName: Egap.Documents.DocumentAttachment.Name
+  nameWithType: DocumentAttachment.Name
+- uid: Egap.Documents.DocumentAttachment.Name*
+  name: Name
+  href: api/Egap.Documents.DocumentAttachment.html#Egap_Documents_DocumentAttachment_Name_
+  commentId: Overload:Egap.Documents.DocumentAttachment.Name
+  isSpec: "True"
+  fullName: Egap.Documents.DocumentAttachment.Name
+  nameWithType: DocumentAttachment.Name
 - uid: Egap.Documents.DocumentBuilder
   name: DocumentBuilder
   href: api/Egap.Documents.DocumentBuilder.html
@@ -17350,6 +17465,12 @@ references:
   commentId: T:Egap.Documents.Layout.LayoutWarningKind
   fullName: Egap.Documents.Layout.LayoutWarningKind
   nameWithType: LayoutWarningKind
+- uid: Egap.Documents.Layout.LayoutWarningKind.AttachmentNotEmbedded
+  name: AttachmentNotEmbedded
+  href: api/Egap.Documents.Layout.LayoutWarningKind.html#Egap_Documents_Layout_LayoutWarningKind_AttachmentNotEmbedded
+  commentId: F:Egap.Documents.Layout.LayoutWarningKind.AttachmentNotEmbedded
+  fullName: Egap.Documents.Layout.LayoutWarningKind.AttachmentNotEmbedded
+  nameWithType: LayoutWarningKind.AttachmentNotEmbedded
 - uid: Egap.Documents.Layout.LayoutWarningKind.ChangesAccepted
   name: ChangesAccepted
   href: api/Egap.Documents.Layout.LayoutWarningKind.html#Egap_Documents_Layout_LayoutWarningKind_ChangesAccepted
@@ -23179,6 +23300,22 @@ references:
   commentId: T:Egap.Documents.Pdf.PdfConvert
   fullName: Egap.Documents.Pdf.PdfConvert
   nameWithType: PdfConvert
+- uid: Egap.Documents.Pdf.PdfConvert.FromDocument(Egap.Documents.Document,Egap.Documents.Pdf.PdfConvertOptions)
+  name: FromDocument(Document, PdfConvertOptions?)
+  href: api/Egap.Documents.Pdf.PdfConvert.html#Egap_Documents_Pdf_PdfConvert_FromDocument_Egap_Documents_Document_Egap_Documents_Pdf_PdfConvertOptions_
+  commentId: M:Egap.Documents.Pdf.PdfConvert.FromDocument(Egap.Documents.Document,Egap.Documents.Pdf.PdfConvertOptions)
+  name.vb: FromDocument(Document, PdfConvertOptions)
+  fullName: Egap.Documents.Pdf.PdfConvert.FromDocument(Egap.Documents.Document, Egap.Documents.Pdf.PdfConvertOptions?)
+  fullName.vb: Egap.Documents.Pdf.PdfConvert.FromDocument(Egap.Documents.Document, Egap.Documents.Pdf.PdfConvertOptions)
+  nameWithType: PdfConvert.FromDocument(Document, PdfConvertOptions?)
+  nameWithType.vb: PdfConvert.FromDocument(Document, PdfConvertOptions)
+- uid: Egap.Documents.Pdf.PdfConvert.FromDocument*
+  name: FromDocument
+  href: api/Egap.Documents.Pdf.PdfConvert.html#Egap_Documents_Pdf_PdfConvert_FromDocument_
+  commentId: Overload:Egap.Documents.Pdf.PdfConvert.FromDocument
+  isSpec: "True"
+  fullName: Egap.Documents.Pdf.PdfConvert.FromDocument
+  nameWithType: PdfConvert.FromDocument
 - uid: Egap.Documents.Pdf.PdfConvert.FromFile(System.String,Egap.Documents.Pdf.PdfConvertOptions)
   name: FromFile(string, PdfConvertOptions?)
   href: api/Egap.Documents.Pdf.PdfConvert.html#Egap_Documents_Pdf_PdfConvert_FromFile_System_String_Egap_Documents_Pdf_PdfConvertOptions_

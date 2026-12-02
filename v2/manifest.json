@@ -1447,6 +1447,20 @@
     },
     {
       "type": "ManagedReference",
+      "source_relative_path": "api/Egap.Documents.DocumentAttachment.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Egap.Documents.DocumentAttachment.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "Egap.Documents.DocumentAttachment",
+      "Summary": "<p sourcefile=\"api/Egap.Documents.DocumentAttachment.yml\" sourcestartlinenumber=\"1\">A file a document carries along (<xref href=\"Egap.Documents.Document.Attachments\" data-throw-if-not-resolved=\"false\"></xref>), which a PDF export embeds.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
       "source_relative_path": "api/Egap.Documents.DocumentBuilder.yml",
       "output": {
         ".html": {

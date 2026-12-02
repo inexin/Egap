@@ -117,6 +117,11 @@ Enum ConversionWarningKind  <a class="header-action link-secondary" title="View 
   <h2 id="fields">Fields
 </h2>
   <dl class="parameters">
+    <dt id="Egap_Documents_ConversionWarningKind_AttachmentNotShown"><code>AttachmentNotShown = 16</code></dt>
+  
+  <dd><p>An attachment a reader was asked to show in the document but could not, as it is in a format Egap does not read or is
+damaged, encrypted or past a limit; it stays an attachment.</p>
+</dd>
     <dt id="Egap_Documents_ConversionWarningKind_ChangesAccepted"><code>ChangesAccepted = 7</code></dt>
   
   <dd><p>Tracked changes, written as if accepted.</p>
@@ -132,6 +137,10 @@ Enum ConversionWarningKind  <a class="header-action link-secondary" title="View 
     <dt id="Egap_Documents_ConversionWarningKind_DrawingDropped"><code>DrawingDropped = 4</code></dt>
   
   <dd><p>Shapes, text boxes or kept islands the format cannot hold.</p>
+</dd>
+    <dt id="Egap_Documents_ConversionWarningKind_EncryptedContentDropped"><code>EncryptedContentDropped = 17</code></dt>
+  
+  <dd><p>Content encrypted for its recipients, such as an S/MIME encrypted e-mail message, which Egap does not decrypt.</p>
 </dd>
     <dt id="Egap_Documents_ConversionWarningKind_FieldsFlattened"><code>FieldsFlattened = 8</code></dt>
   
