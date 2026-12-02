@@ -23,6 +23,7 @@ Dictionary<string, Action<Stream>> targets = new(StringComparer.Ordinal)
     ["odpwrite"] = OdpWrite,
     ["ppt"] = Ppt,
     ["pptcrypt"] = PptEncrypted,
+    ["frompdf"] = FromPdf,
 };
 
 if (args is ["mutate", string mutateTarget, string seconds, string seeds, string findings])
@@ -255,6 +256,46 @@ static byte[] Bytes(Stream input)
 }
 
 /// <summary>Reads everything the model offers, so that each getter meets the fuzzed XML.</summary>
+// Any bytes read as a PDF: its first five pages made slides by Presentation.FromPdf (figures drawn at a low resolution),
+// the deck saved, loaded again and its first slide drawn; may throw only a PdfException opening it and a PdfLimitException
+// after.
+static void FromPdf(Stream input)
+{
+    Egap.Pdf.PdfDocument pdf;
+    try
+    {
+        pdf = Egap.Pdf.PdfDocument.Open(Bytes(input), new Egap.Pdf.PdfReadOptions { MaxDecodedStreamBytes = 16 << 20, MaxObjects = 100_000, MaxNestingDepth = 32 });
+    }
+    catch (Egap.Pdf.PdfException)
+    {
+        return;
+    }
+
+    using (pdf)
+    {
+        try
+        {
+            Presentation deck = Presentation.FromPdf(pdf, new PdfToPresentationOptions
+            {
+                Pages = pdf.Pages.Count > 5 ? Egap.Pdf.PdfPageRange.Parse("1-5") : null,
+                FigureResolution = 36,
+                OnWarning = _ => { },
+            });
+            using MemoryStream pptx = new();
+            deck.Save(pptx);
+            pptx.Position = 0;
+            Presentation again = Presentation.Load(pptx);
+            if (again.Slides.Count > 0)
+            {
+                using Egami.Raster<Egami.Pixels.Rgba8> drawn = again.Slides[0].Render(new SlideRenderOptions { Width = 64 });
+            }
+        }
+        catch (Egap.Pdf.PdfLimitException)
+        {
+        }
+    }
+}
+
 internal static class Walk
 {
     public static void Deck(Presentation deck)
