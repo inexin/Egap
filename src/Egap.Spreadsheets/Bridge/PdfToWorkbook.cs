@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -277,6 +278,8 @@ internal static partial class PdfToWorkbook
         private readonly Dictionary<PageScene, List<SceneRule>> uprights = new(ReferenceEqualityComparer.Instance);
         private readonly List<Piece> dashes = [];
         private readonly Dictionary<TableDraft, (List<double> Lefts, double Right)> columnsOf = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<CellDraft, List<List<List<PageWord>>>?> splits = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<PageScene, List<(PageLine Line, List<List<PageWord>> Pieces)>> loosePieces = new(ReferenceEqualityComparer.Instance);
         private List<double> edges = [];
 
         public void Build()
@@ -441,8 +444,19 @@ internal static partial class PdfToWorkbook
         /// <summary>The pieces of the lines outside tables: body, notes and text in figures; headers and footers go to the page setup.</summary>
         private IEnumerable<List<PageWord>> Loose(PageScene scene)
         {
-            List<SceneRule> ruled = Uprights(scene);
-            return LooseLines(scene).SelectMany(line => Pieces(line, ruled));
+            return LoosePieces(scene).SelectMany(l => l.Pieces);
+        }
+
+        /// <summary>The lines outside tables with their pieces, worked out once a page: column edges and rows both read them.</summary>
+        private List<(PageLine Line, List<List<PageWord>> Pieces)> LoosePieces(PageScene scene)
+        {
+            if (!loosePieces.TryGetValue(scene, out List<(PageLine, List<List<PageWord>>)>? found))
+            {
+                List<SceneRule> ruled = Uprights(scene);
+                loosePieces[scene] = found = [.. LooseLines(scene).Select(line => (line, Pieces(line, ruled)))];
+            }
+
+            return found;
         }
 
         /// <summary>A cell's lines grouped by level: lines side by side (the analysis may part a line at a wide gap) as one, left to right.</summary>
@@ -491,20 +505,56 @@ internal static partial class PdfToWorkbook
             }
 
             double middle = cell.Box.CenterY;
-            foreach (SceneRule rule in Uprights(scene))
+            List<SceneRule> ruled = Uprights(scene);
+            for (int i = FirstAt(ruled, cell.Box.Left - 1.5); i < ruled.Count && ruled[i].At <= cell.Box.Left + 1.5; i++)
             {
-                if (rule.At > cell.Box.Left + 1.5)
-                {
-                    break;
-                }
-
-                if (rule.At >= cell.Box.Left - 1.5 && rule.From <= middle && rule.To >= middle)
+                if (ruled[i].From <= middle && ruled[i].To >= middle)
                 {
                     return true;
                 }
             }
 
             return false;
+        }
+
+        /// <summary>The index of the first of <paramref name="rules"/> (sorted by where they stand) that stands at or after <paramref name="at"/>.</summary>
+        private static int FirstAt(List<SceneRule> rules, double at)
+        {
+            int lo = 0, hi = rules.Count;
+            while (lo < hi)
+            {
+                int mid = (lo + hi) / 2;
+                if (rules[mid].At < at)
+                {
+                    lo = mid + 1;
+                }
+                else
+                {
+                    hi = mid;
+                }
+            }
+
+            return lo;
+        }
+
+        /// <summary>
+        /// Whether any upright rule of <paramref name="ruled"/> stands where it could part the lines' words (<see cref="Ruled"/>):
+        /// past the left end of their first word and before the right end of their last.
+        /// </summary>
+        private static bool RuleWithin(List<PageLine> lines, List<SceneRule> ruled)
+        {
+            double left = double.PositiveInfinity, right = double.NegativeInfinity;
+            foreach (PageLine line in lines)
+            {
+                foreach (PageWord word in line.Words)
+                {
+                    left = Math.Min(left, word.Box.Right);
+                    right = Math.Max(right, word.Box.Left);
+                }
+            }
+
+            int first = FirstAt(ruled, left - 0.3);
+            return first < ruled.Count && ruled[first].At <= right + 0.3;
         }
 
         /// <summary>The page's upright rules, sorted by where they stand.</summary>
@@ -524,7 +574,22 @@ internal static partial class PdfToWorkbook
         /// </summary>
         private List<List<List<PageWord>>>? Split(CellDraft cell, PageScene scene)
         {
+            if (!splits.TryGetValue(cell, out List<List<List<PageWord>>>? parts))
+            {
+                splits[cell] = parts = SplitOf(cell, scene);
+            }
+
+            return parts;
+        }
+
+        private List<List<List<PageWord>>>? SplitOf(CellDraft cell, PageScene scene)
+        {
             List<SceneRule> ruled = Uprights(scene);
+            if (ruled.Count > 0 && cell.Lines.Count > 0 && !RuleWithin(cell.Lines, ruled))
+            {
+                // No upright rule stands between the text's left and right ends: nothing parts it.
+                return null;
+            }
 
             if (ruled.Count == 0 || cell.Lines.Count == 0)
             {
@@ -726,9 +791,9 @@ internal static partial class PdfToWorkbook
             }
 
             List<Piece> loose = [];
-            foreach (PageLine line in LooseLines(scene))
+            foreach ((PageLine line, List<List<PageWord>> linePieces) in LoosePieces(scene))
             {
-                foreach (List<PageWord> piece in Pieces(line, Uprights(scene)))
+                foreach (List<PageWord> piece in linePieces)
                 {
                     // Words set past the page's edge are clipped off it: a title centred across two printed pages.
                     List<PageWord> words = [.. piece.Where(w => OnPage(w, scene))];
@@ -783,18 +848,30 @@ internal static partial class PdfToWorkbook
             List<SceneRule> levelRules = [.. scene.Rules.Where(r => r.Horizontal && r.To - r.From >= 24).OrderBy(r => r.At)];
             for (int i = 0; i + 1 < levelRules.Count; i++)
             {
+                // The next rule below over most of the same width; one more than 36 points down leaves no empty row, so the
+                // search stops there (the rules are sorted by where they stand).
                 SceneRule upper = levelRules[i];
-                int next = levelRules.FindIndex(i + 1, r => r.At - upper.At > RuleTolerance * 2
-                    && Math.Min(r.To, upper.To) - Math.Max(r.From, upper.From) >= Math.Min(r.To - r.From, upper.To - upper.From) * 0.8);
+                int next = -1;
+                for (int j = i + 1; j < levelRules.Count && levelRules[j].At - upper.At <= 36; j++)
+                {
+                    SceneRule r = levelRules[j];
+                    if (r.At - upper.At > RuleTolerance * 2
+                        && Math.Min(r.To, upper.To) - Math.Max(r.From, upper.From) >= Math.Min(r.To - r.From, upper.To - upper.From) * 0.8)
+                    {
+                        next = j;
+                        break;
+                    }
+                }
+
                 if (next < 0)
                 {
                     continue;
                 }
 
+                // Rules between the two stand at sorted places between theirs.
                 SceneRule lower = levelRules[next];
-                if (lower.At - upper.At > 36
-                    || bands.Any(b => b.Top < lower.At - 1 && b.Bottom > upper.At + 1)
-                    || levelRules.Any(r => r.At > upper.At + RuleTolerance && r.At < lower.At - RuleTolerance && r.From < lower.To && r.To > lower.From))
+                if (bands.Any(b => b.Top < lower.At - 1 && b.Bottom > upper.At + 1)
+                    || levelRules.Skip(i + 1).Take(next - i - 1).Any(r => r.At > upper.At + RuleTolerance && r.At < lower.At - RuleTolerance && r.From < lower.To && r.To > lower.From))
                 {
                     continue;
                 }
@@ -1008,10 +1085,12 @@ internal static partial class PdfToWorkbook
         /// </summary>
         private static List<double> RowTops(TableDraft table)
         {
+            // The cells of each row, in the table's order.
+            ILookup<int, CellDraft> byRow = table.Cells.ToLookup(c => c.Row);
             List<double?> tops = [.. Enumerable.Range(0, table.Rows).Select(r =>
             {
-                List<CellDraft> cells = [.. table.Cells.Where(c => c.Row == r && !c.Box.IsEmpty)];
-                List<double> text = [.. table.Cells.Where(c => c.Row == r && c.RowSpan <= 1).SelectMany(c => c.Lines).Select(l => l.Box.Top)];
+                List<CellDraft> cells = [.. byRow[r].Where(c => !c.Box.IsEmpty)];
+                List<double> text = [.. byRow[r].Where(c => c.RowSpan <= 1).SelectMany(c => c.Lines).Select(l => l.Box.Top)];
                 if (text.Count == 0)
                 {
                     return cells.Count == 0 ? (double?)null : cells.Min(c => c.Box.Top);
@@ -1020,7 +1099,7 @@ internal static partial class PdfToWorkbook
                 // A cell's box from its rules starting above the text and below the row before's text, as in a row whose
                 // text sits at its bottom, is where the row starts.
                 double first = text.Min();
-                double before = table.Cells.Where(c => c.Row == r - 1).SelectMany(c => c.Lines).Select(l => l.Box.Bottom).DefaultIfEmpty(double.NegativeInfinity).Max();
+                double before = byRow[r - 1].SelectMany(c => c.Lines).Select(l => l.Box.Bottom).DefaultIfEmpty(double.NegativeInfinity).Max();
                 List<double> ruled = [.. cells.Where(c => c.RowSpan <= 1 && c.Box.Top < first - 2 && c.Box.Top >= before - 0.5 && first - c.Box.Top <= 72).Select(c => c.Box.Top)];
                 return ruled.Count > 0 ? ruled.Max() : first - 2;
             })];
@@ -1243,11 +1322,21 @@ internal static partial class PdfToWorkbook
                 return CellFont.Default;
             }
 
-            Dictionary<SceneTextStyle, int> counts = [];
+            // Glyphs with one font, render mode, size and colour object have one style: counted by those first, the style
+            // worked out once each, in the order the glyphs first show them.
+            Dictionary<GlyphKey, (PageGlyph First, int Count)> byKey = new(GlyphKey.Comparer);
             foreach (PageGlyph glyph in glyphs)
             {
-                SceneTextStyle style = SceneTextStyle.Of(glyph) with { Size = Math.Round(glyph.Size * 2) / 2 };
-                counts[style] = counts.GetValueOrDefault(style) + glyph.Text.Length;
+                GlyphKey key = new(glyph.Font, glyph.RenderMode, Math.Round(glyph.Size * 2) / 2, glyph.Color);
+                (PageGlyph first, int count) = byKey.TryGetValue(key, out var seen) ? seen : (glyph, 0);
+                byKey[key] = (first, count + glyph.Text.Length);
+            }
+
+            Dictionary<SceneTextStyle, int> counts = [];
+            foreach ((GlyphKey key, (PageGlyph first, int count)) in byKey)
+            {
+                SceneTextStyle style = SceneTextStyle.Of(first) with { Size = key.Size };
+                counts[style] = counts.GetValueOrDefault(style) + count;
             }
 
             SceneTextStyle most = counts.MaxBy(c => c.Value).Key;
@@ -1664,6 +1753,19 @@ internal static partial class PdfToWorkbook
                     warnings.Add(ConversionWarningKind.PictureDropped, "A picture in a format a workbook cannot hold is left out.");
                 }
             }
+        }
+    }
+
+    /// <summary>What a glyph's style is made from: its font, render mode, size to the half point and colour, objects by reference.</summary>
+    private readonly record struct GlyphKey(PdfFont? Font, int Mode, double Size, PdfColor Color)
+    {
+        public static IEqualityComparer<GlyphKey> Comparer { get; } = new KeyComparer();
+
+        private sealed class KeyComparer : IEqualityComparer<GlyphKey>
+        {
+            public bool Equals(GlyphKey x, GlyphKey y) => ReferenceEquals(x.Font, y.Font) && x.Mode == y.Mode && x.Size == y.Size && ReferenceEquals(x.Color, y.Color);
+
+            public int GetHashCode(GlyphKey key) => HashCode.Combine(RuntimeHelpers.GetHashCode(key.Font), key.Mode, key.Size, RuntimeHelpers.GetHashCode(key.Color));
         }
     }
 

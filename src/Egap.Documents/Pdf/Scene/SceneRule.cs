@@ -37,7 +37,8 @@ internal readonly record struct SceneRule(bool Horizontal, double At, double Fro
     /// </summary>
     public static List<SceneRule> Of(IReadOnlyList<SceneShape> shapes)
     {
-        List<SceneRule> rules = [];
+        // Most shapes give one rule, a rectangle four.
+        List<SceneRule> rules = new(shapes.Count + 16);
         foreach (SceneShape shape in shapes)
         {
             if (shape.Role is SceneShapeRole.TextDecoration or SceneShapeRole.Background or SceneShapeRole.CellFill)
