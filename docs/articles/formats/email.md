@@ -1,7 +1,8 @@
 # E-mail (EML)
 
 E-mail messages come from the add-on package Egap.Documents.Email: `.eml` files (RFC 5322 messages with MIME, as Outlook,
-Thunderbird and most mail programs save them) and Apple Mail's `.emlx`. A message is read into an `EmailMessage`, its
+Thunderbird and most mail programs save them), Apple Mail's `.emlx` and Outlook's `.msg` files (see
+[Outlook MSG files](#outlook-msg-files)). A message is read into an `EmailMessage`, its
 fields, bodies and attachments, and laid out as a document that prints like a message printed from classic Outlook, so it
 converts to PDF, DOCX or any other format Egap writes. Messages are read, not written.
 
@@ -10,8 +11,8 @@ dotnet add package Egap.Documents.Email
 ```
 
 The methods are on `EmailFormat`, in namespace `Egap.Documents`: `Load` and `ReadMessage`, `ToDocument` for a message
-already read, and `LoadEml` on `Document`. `EmailFormat.Register()` at startup lets `Document.Load` read `.eml` and
-`.emlx` files too; it registers HTML, MHTML and EPUB as `HtmlFormat.Register()` does, since message bodies are HTML.
+already read, and `LoadEml` and `LoadMsg` on `Document`. `EmailFormat.Register()` at startup lets `Document.Load` read
+`.eml`, `.emlx` and `.msg` files too; it registers HTML, MHTML and EPUB as `HtmlFormat.Register()` does, since message bodies are HTML.
 
 ```csharp
 using Egap.Documents;
@@ -95,12 +96,50 @@ Document printed = EmailFormat.Load("order-confirmation.eml", new EmailLoadOptio
 | `ResourceResolver` | none | Fetches what the HTML body links to outside the message, such as remote pictures; nothing is fetched without it |
 | `Limits` | `DocumentLimits` defaults | Bounds the message: its size (`MaxTotalSize`), the largest part (`MaxPartSize`), how many parts (`MaxEntries`) and how deep parts and attached messages nest (`MaxDepth`) |
 
-The egap command-line tool reads messages too: `egap convert message.eml message.pdf`, `egap text message.eml` and
-`egap info message.eml`. It writes the Sent date in the invariant culture, since it runs without culture data.
+The egap command-line tool reads messages too: `egap convert message.eml -o message.pdf`, `egap text message.msg` and
+`egap info message.msg`. It writes the Sent date in the invariant culture, since it runs without culture data.
 
 ## Telling a message apart
 
 `Document.Identify` reports `Eml` for a `.eml` or `.emlx` file, and for text that starts with header lines naming a
 sender (`From:`) and at least one of `To:`, `Cc:`, `Date:`, `Message-ID:`, `Received:` or `Return-Path:`, after an EMLX
 file's length line where there is one. A web archive saved by Chromium (`From: <Saved by Blink>`) stays `Mhtml`.
-`DocumentFormatKind.Msg` is reserved for Outlook's `.msg` files, which this package does not read yet.
+A compound file (the container Office's binary files use) with a `__properties_version1.0` stream at its root, or any
+file named `.msg`, is `Msg`.
+
+## Outlook MSG files
+
+Outlook saves a message, a calendar item or a meeting request as an MSG file ([MS-OXMSG]): its properties in a compound
+file. `ReadMessage`, `Load` and `Document.LoadMsg` read them into the same `EmailMessage` and the same document as an EML
+message, Unicode files and older ANSI ones alike (8-bit strings in the message's code page):
+
+```csharp
+using Egap.Documents;
+
+EmailMessage item = EmailFormat.ReadMessage("meeting.msg");      // the same model as for .eml
+Console.WriteLine(item.MessageClass);                            // IPM.Note, IPM.Appointment, IPM.Schedule.Meeting.Request ...
+if (item.Appointment is { } appointment)
+{
+    Console.WriteLine($"{appointment.Start:g} to {appointment.End:g} in {appointment.Location}");
+    Console.WriteLine($"{appointment.Frequency}, shown as {appointment.ShowTimeAs}, {appointment.MeetingStatus}");
+}
+
+Document printed = Document.LoadMsg("meeting.msg");              // header rows as Outlook prints a meeting
+```
+
+- Senders and recipients come from the sent-representing and sender properties and the recipient table, To, Cc and Bcc by
+  their recipient type. A message Outlook received keeps its transport headers, which give `Headers`, `ReplyTo` and the
+  sender's UTC offset on `Date`.
+- The body is the HTML one when the file has one. Else it is the compressed RTF body ([MS-OXRTFCP], its CRC checked and its
+  size bounded by `Limits.MaxPartSize`): HTML or plain text that Outlook wrapped in RTF ([MS-OXRTFEX]) is taken back out,
+  and RTF written as RTF goes through the [RTF](rtf.md) reader. Else it is the plain text body.
+- Attachments are files, attached messages (read as messages, with `Message` set and the data an MSG file of their own)
+  and OLE objects (their storage as a compound file). Pictures the HTML body shows by `cid:` are its pictures, not
+  attachments.
+- A calendar item (`IPM.Appointment`) or meeting message (`IPM.Schedule.Meeting.*`) has an `EmailAppointment`: start and
+  end, location, all-day, whether it is a meeting, its recurrence and Outlook's description of it, how the time shows and
+  the meeting's status ([MS-OXOCAL]). Its header block has the rows Outlook prints for one: Subject, Location, Start, End,
+  Show Time As (when not Busy), Recurrence and Recurrence Pattern, Meeting Status, Organizer and Importance.
+
+An item whose body is RTF of its own gets no Attachments row, as Outlook draws those attachments in the body instead;
+they are still on `EmailMessage.Attachments`.

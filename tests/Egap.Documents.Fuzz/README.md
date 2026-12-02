@@ -17,6 +17,8 @@ reports hangs.
 | `mime` | Any bytes read as a MIME message, every part's headers and text read; may throw only `DocumentException`. The quoted-printable codec decodes any bytes, and what it encodes decodes back | `tests/fuzz-seeds/mime/*` |
 | `mhtml` | Any bytes read as an MHTML archive; written as MHTML that must read again; may throw only `DocumentException` | `tests/fuzz-seeds/mhtml/*` |
 | `eml` | Any bytes read as an e-mail message (EML or EMLX): every field, attachment and attached message read, and laid out as a document with its header block; may throw only `DocumentException` | `tests/fuzz-seeds/eml/*` |
+| `msg` | Any bytes read as an Outlook MSG file: every property, recipient, attachment and embedded message read, appointment fields among them, and laid out as a document; may throw only `DocumentException` | `tests/fuzz-seeds/msg/*` |
+| `lzfu` | Any bytes read as compressed RTF ([MS-OXRTFCP]) and the result unwrapped as HTML and as text ([MS-OXRTFEX]); may throw only `DocumentException` | `tests/fuzz-seeds/lzfu/*` |
 | `opf` | Any bytes read as an EPUB package document in a book that holds nothing else; may throw only `DocumentException` | `tests/fuzz-seeds/opf/*` |
 | `nav` | Any bytes read as an EPUB 3 navigation document and as an EPUB 2 NCX; may throw only `DocumentException` | `tests/fuzz-seeds/nav/*` |
 | `epub` | Any bytes read as an EPUB book; written as EPUB that must read again; may throw only `DocumentException` | `tests/fuzz-seeds/epub/*` |

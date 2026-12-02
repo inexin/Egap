@@ -129,7 +129,7 @@ public sealed partial class Document
     /// Tells which format a file is in without loading it, from its first bytes and, for text, its extension: a ZIP package
     /// whose first entry is an EPUB <c>mimetype</c> is EPUB, one with a part under <c>xl/</c> or named .xlsx, .xlsm, .xltx or
     /// .xltm is an Excel workbook, another ZIP package is Word's, a compound file with a <c>WordDocument</c> stream is a
-    /// binary Word file (DOC), a compound file that holds an encrypted package is Word's, or an Excel workbook when its name
+    /// binary Word file (DOC), one with an Outlook properties stream is an MSG file, a compound file that holds an encrypted package is Word's, or an Excel workbook when its name
     /// says so, and another compound file is taken as Word's, an OpenDocument text package is ODT, a MIME
     /// message of <c>multipart/related</c> parts is MHTML, <c>%PDF-</c> is PDF, <c>{\rtf</c> is RTF, a JSON object naming the <c>DoclingDocument</c> schema is
     /// Docling JSON, text that starts with a tag is HTML, and other text is Markdown, or plain text when the extension says
@@ -211,7 +211,7 @@ public sealed partial class Document
     }
 
     /// <summary>
-    /// Which file a compound file is: a binary Word file (DOC), a PowerPoint 97-2003 deck (PPT), an encrypted package (an
+    /// Which file a compound file is: a binary Word file (DOC), a PowerPoint 97-2003 deck (PPT), an Outlook item (MSG), an encrypted package (an
     /// Excel workbook or PowerPoint deck when its name says so, else Word's), or else DOCX, whose reader names it.
     /// </summary>
     private static DocumentFormatKind CompoundKind(Stream source, string? extension, out bool binaryWord, out bool encrypted)
@@ -233,6 +233,12 @@ public sealed partial class Document
                 binaryWord = true;
                 encrypted = passwordProtected;
                 return DocumentFormatKind.Doc;
+            }
+
+            // An Outlook item ([MS-OXMSG] 2.4): its properties stream at the root.
+            if (file.Find("__properties_version1.0") is { Type: Office.CompoundFileEntryType.Stream })
+            {
+                return DocumentFormatKind.Msg;
             }
 
             if (file.Find("PowerPoint Document") is { Type: Office.CompoundFileEntryType.Stream })
@@ -293,7 +299,7 @@ public sealed partial class Document
             }
 
             // An encrypted workbook or deck, or a binary deck, goes to its package's reader, which takes the password.
-            if (compound is DocumentFormatKind.Xlsx or DocumentFormatKind.Pptx or DocumentFormatKind.Ppt)
+            if (compound is DocumentFormatKind.Xlsx or DocumentFormatKind.Pptx or DocumentFormatKind.Ppt or DocumentFormatKind.Msg)
             {
                 kind = compound;
                 if (options is not null && DocumentFormatRegistry.OptionsReaderFor(kind) is { } encrypted)
@@ -446,6 +452,7 @@ public sealed partial class Document
         ".EPUB" => DocumentFormatKind.Epub,
         ".MHT" or ".MHTML" => DocumentFormatKind.Mhtml,
         ".EML" or ".EMLX" => DocumentFormatKind.Eml,
+        ".MSG" => DocumentFormatKind.Msg,
         ".RTF" => DocumentFormatKind.Rtf,
         ".DOC" or ".DOT" => DocumentFormatKind.Doc,
         ".ODT" or ".OTT" or ".FODT" or ".FOTT" => DocumentFormatKind.Odt,

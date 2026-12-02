@@ -57,6 +57,18 @@ public sealed class EmailMessage
     /// <summary>The attachments, in the order the message holds them, attached messages among them.</summary>
     public IReadOnlyList<EmailAttachment> Attachments { get; internal set; } = [];
 
+    /// <summary>
+    /// The Outlook item's message class, such as IPM.Note, IPM.Appointment or IPM.Schedule.Meeting.Request, for a message read
+    /// from an MSG file; null for one read from EML.
+    /// </summary>
+    public string? MessageClass { get; internal set; }
+
+    /// <summary>The appointment or meeting an Outlook calendar item or meeting message describes, or null for a mail message.</summary>
+    public EmailAppointment? Appointment { get; internal set; }
+
+    /// <summary>An MSG file's body when it is RTF of its own (not HTML or text Outlook wrapped in RTF), as RTF.</summary>
+    internal byte[]? RtfBody { get; set; }
+
     /// <summary>The pictures and files the HTML body shows (by cid: URL or Content-Location), which are not attachments.</summary>
     internal IReadOnlyList<EmailAttachment> Resources { get; set; } = [];
 
@@ -117,6 +129,107 @@ public enum EmailImportance
 
     /// <summary>Marked high (Importance: high, X-Priority 1 or 2, or Priority: urgent).</summary>
     High,
+}
+
+/// <summary>
+/// The appointment an Outlook calendar item (IPM.Appointment) or meeting message (IPM.Schedule.Meeting.*) describes, from
+/// its calendar properties ([MS-OXOCAL]).
+/// </summary>
+public sealed class EmailAppointment
+{
+    internal EmailAppointment()
+    {
+    }
+
+    /// <summary>When it starts, in UTC, or null when the item gives no start.</summary>
+    public DateTimeOffset? Start { get; internal set; }
+
+    /// <summary>When it ends, in UTC, or null when the item gives no end.</summary>
+    public DateTimeOffset? End { get; internal set; }
+
+    /// <summary>Where it takes place, or null.</summary>
+    public string? Location { get; internal set; }
+
+    /// <summary>Whether it is an all-day event.</summary>
+    public bool IsAllDay { get; internal set; }
+
+    /// <summary>Whether it is a meeting, with attendees, rather than an appointment of one person's.</summary>
+    public bool IsMeeting { get; internal set; }
+
+    /// <summary>How it recurs as Outlook describes it, such as "every Tuesday from 10:00 to 11:00", or null when it does not.</summary>
+    public string? Recurrence { get; internal set; }
+
+    /// <summary>How often it recurs, or <see cref="EmailRecurrence.None"/> when it does not.</summary>
+    public EmailRecurrence Frequency { get; internal set; }
+
+    /// <summary>How the time shows in the calendar.</summary>
+    public EmailBusyStatus ShowTimeAs { get; internal set; } = EmailBusyStatus.Busy;
+
+    /// <summary>The meeting's status for the calendar's owner: organizer, accepted, declined and so on.</summary>
+    public EmailMeetingStatus MeetingStatus { get; internal set; }
+
+    /// <summary>Who organizes it, by display name, or null.</summary>
+    public string? Organizer { get; internal set; }
+}
+
+/// <summary>How often an appointment recurs (its recurrence pattern's frequency).</summary>
+public enum EmailRecurrence
+{
+    /// <summary>It does not recur, or the item does not say how.</summary>
+    None,
+
+    /// <summary>Daily.</summary>
+    Daily,
+
+    /// <summary>Weekly.</summary>
+    Weekly,
+
+    /// <summary>Monthly.</summary>
+    Monthly,
+
+    /// <summary>Yearly.</summary>
+    Yearly,
+}
+
+/// <summary>How an appointment's time shows in a calendar (PidLidBusyStatus).</summary>
+public enum EmailBusyStatus
+{
+    /// <summary>Free.</summary>
+    Free = 0,
+
+    /// <summary>Tentative.</summary>
+    Tentative = 1,
+
+    /// <summary>Busy.</summary>
+    Busy = 2,
+
+    /// <summary>Out of office.</summary>
+    OutOfOffice = 3,
+
+    /// <summary>Working elsewhere.</summary>
+    WorkingElsewhere = 4,
+}
+
+/// <summary>A meeting's status for the calendar's owner (PidLidResponseStatus).</summary>
+public enum EmailMeetingStatus
+{
+    /// <summary>None given.</summary>
+    None = 0,
+
+    /// <summary>The owner organizes the meeting.</summary>
+    Organizer = 1,
+
+    /// <summary>Tentatively accepted.</summary>
+    Tentative = 2,
+
+    /// <summary>Accepted.</summary>
+    Accepted = 3,
+
+    /// <summary>Declined.</summary>
+    Declined = 4,
+
+    /// <summary>Not yet responded to.</summary>
+    NotResponded = 5,
 }
 
 /// <summary>A file attached to an e-mail message, or an attached message.</summary>

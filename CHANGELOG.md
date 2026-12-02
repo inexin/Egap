@@ -183,7 +183,7 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Cli 2.4.0 (unreleased)
 
-- `convert`, `text` and `info` read e-mail messages (`.eml`, `.emlx`): a message converts to PDF or any document format
+- `convert`, `text` and `info` read e-mail messages (`.eml`, `.emlx`, `.msg`): a message converts to PDF or any document format
   with a header block like Outlook's printed memo, `text` writes the header rows and the body, and `info` shows the
   sender, recipients, date, subject, body kind and attachments. The MCP tools read them too.
 - `form export` writes the values of form fields as FDF, XFDF, XML or tab-delimited text, the format from `--format` or
@@ -230,7 +230,8 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 - `DocumentFormatKind.Eml`: `Document.Identify` tells an e-mail message (EML, or Apple Mail's EMLX) by its header lines or
   its extension, and `Document.Load` reads one once Egap.Documents.Email's `EmailFormat.Register()` has run.
-  `DocumentFormatKind.Msg` is reserved for Outlook's MSG files, which are not identified or read yet.
+- `DocumentFormatKind.Msg`: `Document.Identify` tells an Outlook item (MSG) by the `__properties_version1.0` stream at its
+  compound file's root, or by its extension, and `Document.Load` reads one once `EmailFormat.Register()` has run.
 - `DocumentFormatKind.Ppt`: `Document.Identify` tells a PowerPoint 97-2003 deck (PPT, PPS or POT) by its
   `PowerPoint Document` stream, or by its extension, and `Document.Load` reads one once Egap.Presentations'
   `PresentationDocument.Register()` has run (it says so otherwise). `Document.IsEncrypted` and `Identify` tell a PPT
@@ -488,7 +489,17 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 - `EmailLoadOptions.Attachments` (`List` by default, or `None`) and `AttachmentSizes` choose how attachments show; nothing
   outside the message is fetched except through `ResourceResolver`, and `Limits` bounds size, parts and nesting.
 - `EmailFormat.Register()` lets `Document.Load` read `.eml` and `.emlx` files.
-- A fuzz target (`eml`) and a benchmark (`EmailBenchmarks`).
+- Outlook's MSG files ([MS-OXMSG]), Unicode and ANSI: `ReadMessage`, `Load` and `Document.LoadMsg` read them into the same
+  `EmailMessage` and document. The body is the HTML one, else the compressed RTF one ([MS-OXRTFCP], CRC checked) with
+  wrapped HTML or text taken back out ([MS-OXRTFEX]) and RTF of its own read by the RTF reader, else the text one.
+  Recipients, attachments, attached messages, OLE objects and `cid:` pictures are read; `EmailMessage.MessageClass` names
+  the item's class.
+- Calendar items and meeting messages ([MS-OXOCAL]): `EmailMessage.Appointment` (`EmailAppointment`) has start, end,
+  location, all-day, recurrence (`EmailRecurrence`), show-as (`EmailBusyStatus`) and meeting status
+  (`EmailMeetingStatus`), and the header block has the rows Outlook prints for them. In a gate against classic Outlook on
+  64 MSG files (mail, ANSI, RTF and plain bodies, appointments and meetings), the header rows matched in all 64 and the body
+  text in 63.
+- Fuzz targets (`eml`, `msg`, `lzfu`) and benchmarks (`EmailBenchmarks`, `MsgBenchmarks`).
 
 ## Egap.Documents.Markdown 2.4.0 (unreleased)
 

@@ -14,7 +14,7 @@ without naming the format, how a file's format is found, warnings and limits.
 | --- | --- | --- | --- |
 | [DOC](doc.md) | Egap.Documents | Word 97 to 2003, Word 6 and Word 95 binary documents and templates, password-protected ones too | Not written: save as DOCX |
 | [DOCX](docx.md) | Egap.Documents | DOCX, DOTX, DOCM and DOTM, strict and transitional | The same four kinds; DOCX to DOCX keeps what the model does not name |
-| [E-mail (EML)](email.md) | Egap.Documents.Email | EML messages and Apple Mail's EMLX, with a header block like Outlook's printed memo, the HTML or text body and its pictures, and the attachments listed | Not written |
+| [E-mail (EML)](email.md) | Egap.Documents.Email | EML messages, Apple Mail's EMLX and Outlook's MSG files with their calendar items, with a header block like Outlook's printed memo, the HTML or text body and its pictures, and the attachments listed | Not written |
 | [EPUB](epub.md) | Egap.Documents.Html | EPUB 2 and 3 books, a section per chapter, the table of contents as the outline; books under DRM refused | EPUB 3.3 with a navigation document, a toc.ncx and accessibility metadata |
 | [HTML](html.md) | Egap.Documents.Html | HTML and XHTML, parsed as browsers parse it and styled through the CSS cascade | HTML (UTF-8), with the page setup as `@page` rules |
 | [Markdown](markdown.md) | Egap.Documents.Markdown | CommonMark with GitHub's extensions and YAML front matter | GitHub Flavored Markdown (UTF-8) |
@@ -42,7 +42,7 @@ using Egap.Documents;
 
 HtmlFormat.Register();                                            // once at startup: Load and Save now read and write HTML
 MarkdownFormat.Register();
-DocumentFormatKind kind = Document.Identify("upload.bin");        // Pdf, Docx, Doc, Xlsx, Encrypted, Rtf, Odt, Epub, Html, Mhtml, Eml, Markdown, Text, DoclingJson or Unknown
+DocumentFormatKind kind = Document.Identify("upload.bin");        // Pdf, Docx, Doc, Xlsx, Encrypted, Rtf, Odt, Epub, Html, Mhtml, Eml, Msg, Markdown, Text, DoclingJson or Unknown
 Document notes = TextFormat.Load("notes.txt");                    // one paragraph per line
 ```
 
@@ -54,7 +54,8 @@ Document notes = TextFormat.Load("notes.txt");                    // one paragra
 3. A ZIP package with a part under `xl/`, or whose extension is `.xlsx`, `.xlsm`, `.xltx` or `.xltm`, is `Xlsx`: an Excel
    workbook, which Egap.Documents does not load as a document.
 4. Another ZIP package is `Docx`. A compound file with a `WordDocument` stream is `Doc`, a binary Word file (see
-   [DOC](doc.md)). A password-protected Word file is still `Docx` or `Doc`, and
+   [DOC](doc.md)); one with a `__properties_version1.0` stream is `Msg`, an Outlook item (see
+   [E-mail](email.md#outlook-msg-files)). A password-protected Word file is still `Docx` or `Doc`, and
    `Document.IsEncrypted` tells that it needs a password; it loads with its password (see
    [DOCX passwords](docx.md#passwords) and [DOC passwords](doc.md#passwords)). Another compound file is `Docx`, and
    reading it fails with an error that says so.

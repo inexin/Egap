@@ -37,6 +37,12 @@ internal static class EmailDocument
 
     private static Document Body(EmailMessage message, EmailLoadOptions options, out IReadOnlyList<ConversionWarning> warnings)
     {
+        // An MSG file's RTF body of its own goes through Egap's RTF reader.
+        if (message.HtmlBody is null && message.RtfBody is { } rtf)
+        {
+            return RtfFormat.Read(rtf, out warnings, new RtfLoadOptions { Limits = options.Limits });
+        }
+
         string html = message.HtmlBody ?? (message.TextBody is { } text ? TextAsHtml(text) : "<html><body></body></html>");
         Uri baseUri = message.BaseUri ?? Inside;
         Dictionary<string, EmailAttachment> byId = new(StringComparer.OrdinalIgnoreCase);
@@ -130,6 +136,11 @@ internal static class EmailDocument
         Body body = document.Sections[0].Body;
         List<Paragraph> block = [];
         string title = Title(message);
+        if (message.Appointment is { } appointment && title.Length == 0)
+        {
+            title = appointment.Organizer ?? "";
+        }
+
         Paragraph heading = new(document);
         heading.Format.SpaceBefore = 0;
         heading.Format.SpaceAfter = 6;
@@ -180,6 +191,11 @@ internal static class EmailDocument
     /// <summary>The header block's rows, in Outlook's order; a row whose value is empty is left out, as Outlook does.</summary>
     internal static List<(string Label, string Value)> Rows(EmailMessage message, EmailLoadOptions options)
     {
+        if (message.Appointment is { } appointment)
+        {
+            return AppointmentRows(message, appointment, options);
+        }
+
         List<(string, string)> rows = [];
         if (message.From.Count > 0)
         {
@@ -214,12 +230,107 @@ internal static class EmailDocument
             rows.Add(("Importance", message.Importance == EmailImportance.High ? "High" : "Low"));
         }
 
-        if (options.Attachments.HasFlag(EmailAttachmentOptions.List) && message.Attachments.Count > 0)
+        if (options.Attachments.HasFlag(EmailAttachmentOptions.List) && message.Attachments.Count > 0 && message.RtfBody is null)
         {
             rows.Add(("Attachments", string.Join("; ", message.Attachments.Select(a => options.AttachmentSizes ? $"{a.FileName} ({Size(a.Size, options)})" : a.FileName))));
         }
 
         return rows;
+    }
+
+    /// <summary>
+    /// A calendar item's or meeting message's rows, as Outlook's memo style prints them: subject and location, the start and
+    /// end (with how the time shows when it is not busy), the recurrence, the meeting's status, the organizer; groups apart by
+    /// an empty row.
+    /// </summary>
+    private static List<(string Label, string Value)> AppointmentRows(EmailMessage message, EmailAppointment appointment, EmailLoadOptions options)
+    {
+        List<(string, string)> rows = [];
+        if (!string.IsNullOrEmpty(message.Subject))
+        {
+            rows.Add(("Subject", message.Subject));
+        }
+
+        if (!string.IsNullOrEmpty(appointment.Location))
+        {
+            rows.Add(("Location", appointment.Location));
+        }
+
+        rows.Add(("", ""));
+        if (appointment.Start is { } start)
+        {
+            rows.Add(("Start", When(start, options)));
+        }
+
+        if (appointment.End is { } end)
+        {
+            rows.Add(("End", When(end, options)));
+        }
+
+        if (appointment.ShowTimeAs != EmailBusyStatus.Busy)
+        {
+            rows.Add(("Show Time As", appointment.ShowTimeAs switch
+            {
+                EmailBusyStatus.Free => "Free",
+                EmailBusyStatus.Tentative => "Tentative",
+                EmailBusyStatus.OutOfOffice => "Out of Office",
+                _ => "Working Elsewhere",
+            }));
+        }
+
+        rows.Add(("", ""));
+        if (appointment.Recurrence is { } pattern)
+        {
+            rows.Add(("Recurrence", appointment.Frequency == EmailRecurrence.None ? "Recurring" : appointment.Frequency.ToString()));
+            rows.Add(("Recurrence Pattern", pattern));
+        }
+        else
+        {
+            rows.Add(("Recurrence", "(none)"));
+        }
+
+        if (appointment.IsMeeting)
+        {
+            rows.Add(("", ""));
+            rows.Add(("Meeting Status", appointment.MeetingStatus switch
+            {
+                EmailMeetingStatus.Organizer => "Meeting organizer",
+                EmailMeetingStatus.Tentative => "Tentatively accepted",
+                EmailMeetingStatus.Accepted => "Accepted",
+                EmailMeetingStatus.Declined => "Declined",
+                _ => "Not yet responded",
+            }));
+        }
+
+        if (appointment.Organizer is { Length: > 0 } organizer)
+        {
+            rows.Add(("", ""));
+            rows.Add(("Organizer", organizer));
+        }
+
+        if (message.Importance != EmailImportance.Normal)
+        {
+            rows.Add(("", ""));
+            rows.Add(("Importance", message.Importance == EmailImportance.High ? "High" : "Low"));
+        }
+
+        if (options.Attachments.HasFlag(EmailAttachmentOptions.List) && message.Attachments.Count > 0 && message.RtfBody is null)
+        {
+            rows.Add(("Attachments", string.Join("; ", message.Attachments.Select(a => options.AttachmentSizes ? $"{a.FileName} ({Size(a.Size, options)})" : a.FileName))));
+        }
+
+        return rows;
+    }
+
+    /// <summary>
+    /// A calendar time as Outlook prints one: the short day name, the short date and the short time, in the chosen time zone (an
+    /// all-day event's too, from midnight to midnight).
+    /// </summary>
+    internal static string When(DateTimeOffset date, EmailLoadOptions options)
+    {
+        CultureInfo culture = options.Culture ?? CultureInfo.CurrentCulture;
+        DateTime local = TimeZoneInfo.ConvertTime(date, options.TimeZone ?? TimeZoneInfo.Local).DateTime;
+        return local.ToString("ddd", culture) + " " + local.ToString("d", culture) + " " + local.ToString("t", culture);
     }
 
     /// <summary>The send date as a long date and a short time in the chosen culture and time zone.</summary>

@@ -8,15 +8,15 @@ using Egap.Documents;
 namespace Egap.Cli.Commands;
 
 /// <summary>
-/// What the commands that read e-mail share: telling an EML or EMLX message from other files, its text for <c>egap text</c>
+/// What the commands that read e-mail share: telling an EML, EMLX or MSG message from other files, its text for <c>egap text</c>
 /// and what <c>egap info</c> shows about it.
 /// </summary>
 internal static class EmailFiles
 {
-    /// <summary>Whether the file, by its contents and then its extension, is an e-mail message (EML or EMLX).</summary>
+    /// <summary>Whether the file, by its contents and then its extension, is an e-mail message (EML, EMLX or MSG).</summary>
     public static bool IsMessage(string path)
     {
-        return File.Exists(path) && Document.Identify(path) == DocumentFormatKind.Eml;
+        return File.Exists(path) && Document.Identify(path) is DocumentFormatKind.Eml or DocumentFormatKind.Msg;
     }
 
     /// <summary>The message's text as it prints: the header block's lines, then the body.</summary>
@@ -92,7 +92,8 @@ internal static class EmailFiles
     public static Report Read(InputFile file)
     {
         EmailMessage message = EmailFormat.ReadMessage(file.Path!);
-        string format = System.IO.Path.GetExtension(file.Path!).Equals(".emlx", StringComparison.OrdinalIgnoreCase) ? "emlx" : "eml";
+        string format = message.MessageClass is not null ? "msg"
+            : System.IO.Path.GetExtension(file.Path!).Equals(".emlx", StringComparison.OrdinalIgnoreCase) ? "emlx" : "eml";
         string body = message.HtmlBody is not null ? "html" : message.TextBody is not null ? "text" : "none";
         return new Report(
             file.Display,

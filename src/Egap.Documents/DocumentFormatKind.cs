@@ -85,8 +85,8 @@ public enum DocumentFormatKind
     Eml = 18,
 
     /// <summary>
-    /// Reserved for Outlook's MSG files. <see cref="Document.Identify(Stream, string?)"/> does not report it yet: a .msg file is
-    /// a compound file and is reported as <see cref="Docx"/>, whose reader names it.
+    /// An Outlook item saved as an MSG file: a compound file with a <c>__properties_version1.0</c> stream, holding a mail message,
+    /// a calendar item or a meeting message; reading it needs the Egap.Documents.Email package.
     /// </summary>
     Msg = 19,
 }

@@ -153,6 +153,7 @@ internal static class McpCommand
         ("html", [".html", ".htm", ".xhtml"], "Images and style sheets come from the page's own folder unless allow_path or allow_network says otherwise."),
         ("mhtml", [".mht", ".mhtml"], ""),
         ("eml", [".eml", ".emlx"], "An e-mail message: a header block like Outlook's printed memo, then the body; attachments are listed by name."),
+        ("msg", [".msg"], "An Outlook item (mail, calendar item or meeting message): a header block like Outlook's printed memo, then the body."),
         ("epub", [".epub"], ""),
         ("md", [".md", ".markdown"], ""),
         ("txt", [".txt"], ""),
