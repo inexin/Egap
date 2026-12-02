@@ -1,12 +1,12 @@
 # Egap
 
 > Egap is an MIT-licensed, fully managed family of document libraries for .NET 10, with no native code: PDF files, flow
-> documents in DOCX, DOC, RTF, ODT, HTML, EPUB and Markdown, Excel workbooks and PowerPoint presentations. It draws,
-> decodes images and reads fonts through Egami. The packages are Egap.Pdf (read, edit, render, sign, redact and save
-> PDF; PDF/A, optimize, stamps, compare), Egap.Documents (one document model, page layout, PDF export and PDF back to
-> documents), Egap.Documents.Html (HTML, MHTML and EPUB), Egap.Documents.Markdown (Markdown), Egap.Spreadsheets
-> (workbooks, formulas, Excel files), Egap.Presentations (PowerPoint files read, edited and saved), Egap.Cli (the `egap`
-> command and MCP server) and Egap.Preview (the `egap-preview` live preview tool).
+> documents in DOCX, DOC, RTF, ODT, HTML, EPUB, Markdown and e-mail (EML), Excel workbooks and PowerPoint presentations.
+> It draws, decodes images and reads fonts through Egami. The packages are Egap.Pdf (read, edit, render, sign, redact and
+> save PDF; PDF/A, optimize, stamps, compare), Egap.Documents (one document model, page layout, PDF export and PDF back to
+> documents), Egap.Documents.Html (HTML, MHTML and EPUB), Egap.Documents.Markdown (Markdown), Egap.Documents.Email
+> (e-mail messages), Egap.Spreadsheets (workbooks, formulas, Excel files), Egap.Presentations (PowerPoint files read,
+> edited and saved), Egap.Cli (the `egap` command and MCP server) and Egap.Preview (the `egap-preview` live preview tool).
 
 Egap's own names: `PdfDocument` (`PdfDocument.Open`, `Pages`, `Save`) is a PDF file, `Document` (`Document.Load`, `Save`,
 `DocumentBuilder`, `SaveAsPdf`) a flow document in any format, `Workbook` and `Worksheet` (`sheet["B2"]` is a `Cell`) a
@@ -62,6 +62,7 @@ workbook, and `PdfConvert` turns HTML, Markdown, DOCX and images into PDF in one
 - [Docling JSON](https://inexin.github.io/Egap/v2/articles/formats/docling-json.html): Docling JSON is the DoclingDocument format that Docling writes.
 - [DOC](https://inexin.github.io/Egap/v2/articles/formats/doc.html): Egap.Documents reads Word's binary documents and templates, the DOC and DOT files of Word 97 to 2003, and those of Word 6 and Word 95.
 - [DOCX](https://inexin.github.io/Egap/v2/articles/formats/docx.html): Egap.Documents reads and writes Word's files.
+- [E-mail (EML)](https://inexin.github.io/Egap/v2/articles/formats/email.html): E-mail messages come from the add-on package Egap.Documents.Email.
 - [EPUB](https://inexin.github.io/Egap/v2/articles/formats/epub.html): EPUB books come from the add-on package Egap.Documents.Html, the same one that reads and writes HTML.
 - [HTML](https://inexin.github.io/Egap/v2/articles/formats/html.html): HTML and XHTML come from the add-on package Egap.Documents.Html.
 - [Markdown](https://inexin.github.io/Egap/v2/articles/formats/markdown.html): Markdown comes from the add-on package Egap.Documents.Markdown.
@@ -78,6 +79,7 @@ workbook, and `PdfConvert` turns HTML, Markdown, DOCX and images into PDF in one
 - [Egap.Pdf agent guide](https://inexin.github.io/Egap/v2/agents/Egap.Pdf.md): the names, entry points, samples and common mistakes of Egap.Pdf, as packed in its NuGet package as AGENTS.md.
 - [Egap.Cli agent guide](https://inexin.github.io/Egap/v2/agents/Egap.Cli.md): the names, entry points, samples and common mistakes of Egap.Cli, as packed in its NuGet package as AGENTS.md.
 - [Egap.Documents agent guide](https://inexin.github.io/Egap/v2/agents/Egap.Documents.md): the names, entry points, samples and common mistakes of Egap.Documents, as packed in its NuGet package as AGENTS.md.
+- [Egap.Documents.Email agent guide](https://inexin.github.io/Egap/v2/agents/Egap.Documents.Email.md): the names, entry points, samples and common mistakes of Egap.Documents.Email, as packed in its NuGet package as AGENTS.md.
 - [Egap.Documents.Html agent guide](https://inexin.github.io/Egap/v2/agents/Egap.Documents.Html.md): the names, entry points, samples and common mistakes of Egap.Documents.Html, as packed in its NuGet package as AGENTS.md.
 - [Egap.Documents.Markdown agent guide](https://inexin.github.io/Egap/v2/agents/Egap.Documents.Markdown.md): the names, entry points, samples and common mistakes of Egap.Documents.Markdown, as packed in its NuGet package as AGENTS.md.
 - [Egap.Presentations agent guide](https://inexin.github.io/Egap/v2/agents/Egap.Presentations.md): the names, entry points, samples and common mistakes of Egap.Presentations, as packed in its NuGet package as AGENTS.md.

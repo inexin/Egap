@@ -23,6 +23,16 @@
     },
     {
       "type": "Resource",
+      "source_relative_path": "agents/Egap.Documents.Email.md",
+      "output": {
+        "resource": {
+          "relative_path": "agents/Egap.Documents.Email.md"
+        }
+      },
+      "version": ""
+    },
+    {
+      "type": "Resource",
       "source_relative_path": "agents/Egap.Documents.Html.md",
       "output": {
         "resource": {
@@ -11588,6 +11598,16 @@
       "output": {
         ".html": {
           "relative_path": "articles/formats/docx.html"
+        }
+      },
+      "version": ""
+    },
+    {
+      "type": "Conceptual",
+      "source_relative_path": "articles/formats/email.md",
+      "output": {
+        ".html": {
+          "relative_path": "articles/formats/email.html"
         }
       },
       "version": ""

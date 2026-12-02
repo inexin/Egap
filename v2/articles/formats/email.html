@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8">
+      <title>E-mail (EML) | Egap </title>
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      <meta name="title" content="E-mail (EML) | Egap ">
+      
+      
+      <link rel="icon" href="../../images/favicon.ico">
+      <link rel="stylesheet" href="../../public/docfx.min.css">
+      <link rel="stylesheet" href="../../public/main.css">
+      <meta name="docfx:navrel" content="../../toc.html">
+      <meta name="docfx:tocrel" content="../toc.html">
+      
+      <meta name="docfx:rel" content="../../">
+      
+      
+      <meta name="docfx:docurl" content="https://github.com/inexin/Egap/blob/main/docs/articles/formats/email.md/#L1">
+      <meta name="loc:inThisArticle" content="In this article">
+      <meta name="loc:searchResultsCount" content="{count} results for &quot;{query}&quot;">
+      <meta name="loc:searchNoResults" content="No results for &quot;{query}&quot;">
+      <meta name="loc:tocFilter" content="Filter by title">
+      <meta name="loc:nextArticle" content="Next">
+      <meta name="loc:prevArticle" content="Previous">
+      <meta name="loc:themeLight" content="Light">
+      <meta name="loc:themeDark" content="Dark">
+      <meta name="loc:themeAuto" content="Auto">
+      <meta name="loc:changeTheme" content="Change theme">
+      <meta name="loc:copy" content="Copy">
+      <meta name="loc:downloadPdf" content="Download PDF">
+
+      <script type="module" src="./../../public/docfx.min.js"></script>
+
+      <script>
+        const theme = localStorage.getItem('theme') || 'auto'
+        document.documentElement.setAttribute('data-bs-theme', theme === 'auto' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : theme)
+      </script>
+
+  </head>
+
+  <body class="tex2jax_ignore" data-layout="" data-yaml-mime="">
+    <header class="bg-body border-bottom">
+      <nav id="autocollapse" class="navbar navbar-expand-md" role="navigation">
+        <div class="container-xxl flex-nowrap">
+          <a class="navbar-brand" href="../../index.html">
+            <img id="logo" class="svg" src="../../images/logo.svg" alt="Egap">
+            Egap
+          </a>
+          <button class="btn btn-lg d-md-none border-0" type="button" data-bs-toggle="collapse" data-bs-target="#navpanel" aria-controls="navpanel" aria-expanded="false" aria-label="Toggle navigation">
+            <i class="bi bi-three-dots"></i>
+          </button>
+          <div class="collapse navbar-collapse" id="navpanel">
+            <div id="navbar">
+              <form class="search" role="search" id="search">
+                <i class="bi bi-search"></i>
+                <input class="form-control" id="search-query" type="search" disabled placeholder="Search" autocomplete="off" aria-label="Search">
+              </form>
+            </div>
+          </div>
+        </div>
+      </nav>
+    </header>
+
+    <main class="container-xxl">
+      <div class="toc-offcanvas">
+        <div class="offcanvas-md offcanvas-start" tabindex="-1" id="tocOffcanvas" aria-labelledby="tocOffcanvasLabel">
+          <div class="offcanvas-header">
+            <h5 class="offcanvas-title" id="tocOffcanvasLabel">Table of Contents</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="offcanvas" data-bs-target="#tocOffcanvas" aria-label="Close"></button>
+          </div>
+          <div class="offcanvas-body">
+            <nav class="toc" id="toc"></nav>
+          </div>
+        </div>
+      </div>
+
+      <div class="content">
+        <div class="actionbar">
+          <button class="btn btn-lg border-0 d-md-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#tocOffcanvas" aria-controls="tocOffcanvas" aria-expanded="false" aria-label="Show table of contents">
+            <i class="bi bi-list"></i>
+          </button>
+
+          <nav id="breadcrumb"></nav>
+        </div>
+
+        <article data-uid="">
+<h1 id="e-mail-eml">E-mail (EML)</h1>
+
+<p>E-mail messages come from the add-on package Egap.Documents.Email: <code>.eml</code> files (RFC 5322 messages with MIME, as Outlook,
+Thunderbird and most mail programs save them) and Apple Mail's <code>.emlx</code>. A message is read into an <code>EmailMessage</code>, its
+fields, bodies and attachments, and laid out as a document that prints like a message printed from classic Outlook, so it
+converts to PDF, DOCX or any other format Egap writes. Messages are read, not written.</p>
+<pre><code class="lang-sh">dotnet add package Egap.Documents.Email
+</code></pre>
+<p>The methods are on <code>EmailFormat</code>, in namespace <code>Egap.Documents</code>: <code>Load</code> and <code>ReadMessage</code>, <code>ToDocument</code> for a message
+already read, and <code>LoadEml</code> on <code>Document</code>. <code>EmailFormat.Register()</code> at startup lets <code>Document.Load</code> read <code>.eml</code> and
+<code>.emlx</code> files too; it registers HTML, MHTML and EPUB as <code>HtmlFormat.Register()</code> does, since message bodies are HTML.</p>
+<pre><code class="lang-csharp">using Egap.Documents;
+using Egap.Documents.Pdf;
+
+EmailFormat.Register();                                          // once at startup
+Document message = Document.Load(&quot;order-confirmation.eml&quot;);
+message.ToPdf().Save(&quot;order-confirmation.pdf&quot;);
+</code></pre>
+<h2 id="the-message">The message</h2>
+<p><code>EmailFormat.ReadMessage</code> gives the message itself, read only. Its addresses are <code>EmailAddress</code> records, a display name
+(or null) and an address, with encoded words (RFC 2047) decoded in any charset .NET or its code pages know:</p>
+<pre><code class="lang-csharp">using Egap.Documents;
+
+EmailMessage mail = EmailFormat.ReadMessage(&quot;order-confirmation.eml&quot;);
+Console.WriteLine($&quot;{mail.From[0]} wrote \&quot;{mail.Subject}\&quot; on {mail.Date:d}&quot;);
+foreach (EmailAddress to in mail.To)
+{
+    Console.WriteLine(to.Name ?? to.Address);
+}
+
+string? listId = mail.GetHeader(&quot;List-Id&quot;);                      // any header by name, decoded
+foreach (EmailAttachment attachment in mail.Attachments)
+{
+    Console.WriteLine($&quot;{attachment.FileName} ({attachment.ContentType}, {attachment.Size} bytes)&quot;);
+    if (attachment.Message is { } attached)                       // a message/rfc822 part, read the same way
+    {
+        Console.WriteLine($&quot;  a message: {attached.Subject}&quot;);
+    }
+}
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Member</th>
+<th>Holds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Headers</code>, <code>GetHeader</code></td>
+<td>Every header line in order, decoded; the first header of a name</td>
+</tr>
+<tr>
+<td><code>From</code>, <code>Sender</code>, <code>ReplyTo</code>, <code>To</code>, <code>Cc</code>, <code>Bcc</code></td>
+<td>The addresses, groups flattened to their members</td>
+</tr>
+<tr>
+<td><code>Date</code>, <code>Subject</code>, <code>MessageId</code></td>
+<td>As the message gives them; null when it has none</td>
+</tr>
+<tr>
+<td><code>Importance</code></td>
+<td><code>High</code> or <code>Low</code> from <code>Importance</code>, <code>X-Priority</code>, <code>X-MSMail-Priority</code> or <code>Priority</code>; else <code>Normal</code></td>
+</tr>
+<tr>
+<td><code>HtmlBody</code>, <code>TextBody</code></td>
+<td>The HTML body and the plain text one, either or both; format=flowed text (RFC 3676) joined into its paragraphs; text/enriched as HTML</td>
+</tr>
+<tr>
+<td><code>Attachments</code></td>
+<td>Every part that is not the body or a picture the HTML body shows: its file name (RFC 2231 names decoded), media type, size, <code>Content-ID</code>, decoded data, and for an attached message the message</td>
+</tr>
+</tbody>
+</table>
+<p>The body is the part a mail program shows. Of a <code>multipart/alternative</code>, that is the richest alternative it can show, the
+last of HTML, plain text and enriched text; a <code>multipart/related</code> part's root, with the pictures it links to by <code>cid:</code> URL
+or by <code>Content-Location</code>; and the first such body of a <code>multipart/mixed</code>, the other parts being attachments. A text part
+whose charset is missing is read as UTF-8 when it is valid UTF-8, then by an HTML body's own <code>&lt;meta charset&gt;</code>, and else as
+Windows-1252.</p>
+<h2 id="the-document">The document</h2>
+<p>The document starts with a header block in the shape of classic Outlook's memo print: the sender's name in large bold
+type over a thick rule, then a row each for From, Sent, To, Cc, Subject and Attachments, the label in bold. Recipients
+are shown by display name, or by address where there is none, and a group by its name (&quot;Team: Carol; Dave&quot;); a High or
+Low importance gets a row after the subject. The body follows. An HTML body goes through the <a href="html.html">HTML</a> reader as it
+is, except that the conditional comments Outlook alone reads (<code>&lt;!--[if mso]&gt;</code>) are left out, as other mail programs do;
+plain text is set one line per paragraph in Calibri 11 pt, right to left where a line starts in Hebrew or Arabic script.
+The document's title is the subject and its author the sender.</p>
+<pre><code class="lang-csharp">using System.Globalization;
+using Egap.Documents;
+
+Document printed = EmailFormat.Load(&quot;order-confirmation.eml&quot;, new EmailLoadOptions
+{
+    Culture = CultureInfo.GetCultureInfo(&quot;nb-NO&quot;),                  // Sent: tirsdag 1. desember 2026 11:15
+    TimeZone = TimeZoneInfo.FindSystemTimeZoneById(&quot;Europe/Oslo&quot;),
+    AttachmentSizes = true,                                          // report.pdf (24 KB)
+});
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Default</th>
+<th>Does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>IncludeHeader</code></td>
+<td>true</td>
+<td>Starts the document with the header block; false gives the body alone</td>
+</tr>
+<tr>
+<td><code>Culture</code></td>
+<td>the current culture</td>
+<td>Writes the Sent row as its long date and short time</td>
+</tr>
+<tr>
+<td><code>TimeZone</code></td>
+<td>the computer's</td>
+<td>Shows the Sent time in this zone</td>
+</tr>
+<tr>
+<td><code>Attachments</code></td>
+<td><code>List</code></td>
+<td><code>List</code> names the attachments in the header block, attached messages by subject; <code>None</code> leaves them out</td>
+</tr>
+<tr>
+<td><code>AttachmentSizes</code></td>
+<td>false</td>
+<td>Writes each listed attachment's size after its name</td>
+</tr>
+<tr>
+<td><code>ResourceResolver</code></td>
+<td>none</td>
+<td>Fetches what the HTML body links to outside the message, such as remote pictures; nothing is fetched without it</td>
+</tr>
+<tr>
+<td><code>Limits</code></td>
+<td><code>DocumentLimits</code> defaults</td>
+<td>Bounds the message: its size (<code>MaxTotalSize</code>), the largest part (<code>MaxPartSize</code>), how many parts (<code>MaxEntries</code>) and how deep parts and attached messages nest (<code>MaxDepth</code>)</td>
+</tr>
+</tbody>
+</table>
+<p>The egap command-line tool reads messages too: <code>egap convert message.eml message.pdf</code>, <code>egap text message.eml</code> and
+<code>egap info message.eml</code>. It writes the Sent date in the invariant culture, since it runs without culture data.</p>
+<h2 id="telling-a-message-apart">Telling a message apart</h2>
+<p><code>Document.Identify</code> reports <code>Eml</code> for a <code>.eml</code> or <code>.emlx</code> file, and for text that starts with header lines naming a
+sender (<code>From:</code>) and at least one of <code>To:</code>, <code>Cc:</code>, <code>Date:</code>, <code>Message-ID:</code>, <code>Received:</code> or <code>Return-Path:</code>, after an EMLX
+file's length line where there is one. A web archive saved by Chromium (<code>From: &lt;Saved by Blink&gt;</code>) stays <code>Mhtml</code>.
+<code>DocumentFormatKind.Msg</code> is reserved for Outlook's <code>.msg</code> files, which this package does not read yet.</p>
+
+</article>
+
+        <div class="contribution d-print-none">
+          <a href="https://github.com/inexin/Egap/blob/main/docs/articles/formats/email.md/#L1" class="edit-link">Edit this page</a>
+        </div>
+
+        <div class="next-article d-print-none border-top" id="nextArticle"></div>
+
+      </div>
+
+      <div class="affix">
+        <nav id="affix"></nav>
+      </div>
+    </main>
+
+    <div class="container-xxl search-results" id="search-results"></div>
+
+    <footer class="border-top text-secondary">
+      <div class="container-xxl">
+        <div class="flex-fill">
+          <span>Made with <a href="https://dotnet.github.io/docfx">docfx</a></span>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

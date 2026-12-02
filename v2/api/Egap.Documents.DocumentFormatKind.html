@@ -136,6 +136,11 @@ the Egap.Spreadsheets package and <code>SpreadsheetFormat.Register()</code>.</p>
   <dd><p>A Word file: DOCX, DOTX, DOCM or DOTM (a binary Word file is <a class="xref" href="Egap.Documents.DocumentFormatKind.html#Egap_Documents_DocumentFormatKind_Doc">Doc</a>), or another compound file Egap does
 not read, whose error names it. An encrypted Word file is this kind too; <a class="xref" href="Egap.Documents.Document.html#Egap_Documents_Document_IsEncrypted_System_IO_Stream_System_String_">IsEncrypted(Stream, string?)</a> tells.</p>
 </dd>
+    <dt id="Egap_Documents_DocumentFormatKind_Eml"><code>Eml = 18</code></dt>
+  
+  <dd><p>An e-mail message: an EML file (RFC 5322 with MIME) or Apple Mail's EMLX; reading it needs the Egap.Documents.Email
+package.</p>
+</dd>
     <dt id="Egap_Documents_DocumentFormatKind_Epub"><code>Epub = 7</code></dt>
   
   <dd><p>An EPUB book (EPUB 2 or 3); reading and writing it needs the Egap.Documents.Html package.</p>
@@ -151,6 +156,11 @@ not read, whose error names it. An encrypted Word file is this kind too; <a clas
     <dt id="Egap_Documents_DocumentFormatKind_Mhtml"><code>Mhtml = 8</code></dt>
   
   <dd><p>An MHTML web archive (.mht, .mhtml); reading and writing it needs the Egap.Documents.Html package.</p>
+</dd>
+    <dt id="Egap_Documents_DocumentFormatKind_Msg"><code>Msg = 19</code></dt>
+  
+  <dd><p>Reserved for Outlook's MSG files. <a class="xref" href="Egap.Documents.Document.html#Egap_Documents_Document_Identify_System_IO_Stream_System_String_">Identify(Stream, string?)</a> does not report it yet: a .msg file is
+a compound file and is reported as <a class="xref" href="Egap.Documents.DocumentFormatKind.html#Egap_Documents_DocumentFormatKind_Docx">Docx</a>, whose reader names it.</p>
 </dd>
     <dt id="Egap_Documents_DocumentFormatKind_Odp"><code>Odp = 16</code></dt>
   

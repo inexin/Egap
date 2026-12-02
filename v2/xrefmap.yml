@@ -9520,6 +9520,12 @@ references:
   commentId: F:Egap.Documents.DocumentFormatKind.Docx
   fullName: Egap.Documents.DocumentFormatKind.Docx
   nameWithType: DocumentFormatKind.Docx
+- uid: Egap.Documents.DocumentFormatKind.Eml
+  name: Eml
+  href: api/Egap.Documents.DocumentFormatKind.html#Egap_Documents_DocumentFormatKind_Eml
+  commentId: F:Egap.Documents.DocumentFormatKind.Eml
+  fullName: Egap.Documents.DocumentFormatKind.Eml
+  nameWithType: DocumentFormatKind.Eml
 - uid: Egap.Documents.DocumentFormatKind.Epub
   name: Epub
   href: api/Egap.Documents.DocumentFormatKind.html#Egap_Documents_DocumentFormatKind_Epub
@@ -9544,6 +9550,12 @@ references:
   commentId: F:Egap.Documents.DocumentFormatKind.Mhtml
   fullName: Egap.Documents.DocumentFormatKind.Mhtml
   nameWithType: DocumentFormatKind.Mhtml
+- uid: Egap.Documents.DocumentFormatKind.Msg
+  name: Msg
+  href: api/Egap.Documents.DocumentFormatKind.html#Egap_Documents_DocumentFormatKind_Msg
+  commentId: F:Egap.Documents.DocumentFormatKind.Msg
+  fullName: Egap.Documents.DocumentFormatKind.Msg
+  nameWithType: DocumentFormatKind.Msg
 - uid: Egap.Documents.DocumentFormatKind.Odp
   name: Odp
   href: api/Egap.Documents.DocumentFormatKind.html#Egap_Documents_DocumentFormatKind_Odp
