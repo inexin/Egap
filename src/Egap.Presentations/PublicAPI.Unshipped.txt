@@ -755,3 +755,5 @@ static Egap.Presentations.PdfToPresentationOptions.operator ==(Egap.Presentation
 static Egap.Presentations.Presentation.FromPdf(Egap.Pdf.PdfDocument! pdf, Egap.Presentations.PdfToPresentationOptions? options = null) -> Egap.Presentations.Presentation!
 static Egap.Presentations.Presentation.FromPdf(string! path, Egap.Presentations.PdfToPresentationOptions? options = null) -> Egap.Presentations.Presentation!
 static Egap.Presentations.Presentation.FromPdf(System.IO.Stream! stream, Egap.Presentations.PdfToPresentationOptions? options = null) -> Egap.Presentations.Presentation!
+Egap.Presentations.PdfToPresentationOptions.MaxFigureShapes.get -> int
+Egap.Presentations.PdfToPresentationOptions.MaxFigureShapes.init -> void
