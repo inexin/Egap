@@ -738,11 +738,12 @@ internal static partial class PdfToWorkbook
             (double Top, double Bottom) level = (double.NaN, double.NaN);
             foreach ((double top, double bottom, TableDraft? table, int tableRow, List<Piece> bandPieces) in bands)
             {
-                // Bands level with each other, each one's middle inside the other, are one row: the rows of tables side by
-                // side, as a spreadsheet printed with a box around each block of cells comes out.
+                // Bands level with each other, each one's middle inside the other or both starting together, are one row:
+                // the rows of tables side by side, as a spreadsheet printed with a box around each block of cells comes out,
+                // where one table's row may stand beside two of the other's.
                 double middle = (top + bottom) / 2, levelMiddle = (level.Top + level.Bottom) / 2;
-                bool joins = rows.Count > 0 && rows[^1].Page == page && middle >= level.Top && middle < level.Bottom
-                    && levelMiddle >= top && levelMiddle < bottom;
+                bool joins = rows.Count > 0 && rows[^1].Page == page && ((middle >= level.Top && middle < level.Bottom
+                    && levelMiddle >= top && levelMiddle < bottom) || (table is not null && Math.Abs(top - level.Top) <= 1.5));
                 if (!joins)
                 {
                     level = (top, bottom);
@@ -991,7 +992,7 @@ internal static partial class PdfToWorkbook
                         SceneAlignment.Left when number && piece.Cell is not null => CellHorizontalAlignment.Left,
                         _ => CellHorizontalAlignment.General,
                     },
-                    Vertical = piece.Cell is not null ? CellVerticalAlignment.Top : CellAlignment.Default.Vertical,
+                    Vertical = piece.Cell is CellDraft cell ? Vertical(cell) : CellAlignment.Default.Vertical,
                     WrapText = text.Contains('\n', StringComparison.Ordinal) || piece.Lines.Count > 1,
                     TextRotation = Rotation(piece.Lines),
                 },
@@ -1023,6 +1024,32 @@ internal static partial class PdfToWorkbook
                 cell.Value = CellValue.FromNumber(0);
                 cell.Style = cell.Style with { NumberFormat = $"#,##0;-#,##0;\"{dash}\"" };
             }
+        }
+
+        /// <summary>
+        /// Where a table cell's text sits in its box: in the middle when the space above and below it is about the same, at the
+        /// bottom when there is clearly less below, otherwise at the top.
+        /// </summary>
+        private static CellVerticalAlignment Vertical(CellDraft cell)
+        {
+            if (cell.Box.IsEmpty || cell.Lines.Count == 0)
+            {
+                return CellVerticalAlignment.Top;
+            }
+
+            PageBox text = PageBox.Around(cell.Lines.Select(l => l.Box));
+            double above = text.Top - cell.Box.Top, below = cell.Box.Bottom - text.Bottom;
+            if (above < 3 && below < 3)
+            {
+                return CellVerticalAlignment.Top;
+            }
+
+            if (Math.Abs(above - below) <= Math.Max(2, (above + below) * 0.2))
+            {
+                return CellVerticalAlignment.Center;
+            }
+
+            return below < above ? CellVerticalAlignment.Bottom : CellVerticalAlignment.Top;
         }
 
         /// <summary>The style most of the glyphs are set in, by characters, as a cell font.</summary>
@@ -1204,7 +1231,8 @@ internal static partial class PdfToWorkbook
 
         /// <summary>
         /// Filled boxes on the page (cell shading in tables, and boxes outside them that are not part of a figure) fill the
-        /// cells whose middles they cover, the last painted on top; white leaves a cell unfilled.
+        /// cells whose middles they cover, the last painted on top, artifacts too (Excel marks its cell shading so); white
+        /// leaves a cell unfilled.
         /// </summary>
         private void Fills()
         {
@@ -1216,6 +1244,7 @@ internal static partial class PdfToWorkbook
                 PageScene scene = scenes[page];
                 foreach (SceneShape shape in scene.Shapes)
                 {
+
                     if (!Filling(shape, scene))
                     {
                         continue;
@@ -1254,7 +1283,7 @@ internal static partial class PdfToWorkbook
 
         private static bool Filling(SceneShape shape, PageScene scene)
         {
-            return shape is { Filled: true, Fill: not null, IsArtifact: false, Kind: SceneShapeKind.Rectangle, Role: SceneShapeRole.CellFill or SceneShapeRole.None }
+            return shape is { Filled: true, Fill: not null, Kind: SceneShapeKind.Rectangle, Role: SceneShapeRole.CellFill or SceneShapeRole.None }
                 && shape.Bounds.Width > SceneRule.MaxBar && shape.Bounds.Height > SceneRule.MaxBar
                 && !scene.Figures.Any(f => f.Box.Contains(shape.Bounds.CenterX, shape.Bounds.CenterY));
         }
