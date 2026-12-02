@@ -184,5 +184,11 @@ public sealed class PresentationCommandTests : IDisposable
         Assert.Equal(ExitCodes.Success, _tool.Run("convert", "in.pdf", "-o", "second.pptx", "--pages", "2").Code);
         Assert.Single(Presentation.Load(_tool.PathOf("second.pptx")).Slides);
         Assert.Equal(ExitCodes.Usage, _tool.Run("convert", "in.html", "-o", "page.pptx", "--pages", "1").Code);
+
+        // The OpenDocument decks too.
+        Assert.Equal(ExitCodes.Success, _tool.Run("convert", "in.pdf", "-o", "out.odp").Code);
+        Presentation odp = Presentation.Load(_tool.PathOf("out.odp"));
+        Assert.Equal(2, odp.Slides.Count);
+        Assert.Contains(odp.Slides[0].Shapes.OfType<AutoShape>(), s => (s.TextBody?.Text ?? "").Contains("Quarterly report", StringComparison.Ordinal));
     }
 }

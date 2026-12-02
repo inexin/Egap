@@ -243,7 +243,7 @@ public sealed class PdfToPresentationTests
         pdf.Save(bytes);
         bytes.Position = 0;
 
-        Presentation deck = Presentation.FromPdf(bytes);
+        Presentation deck = Presentation.FromPdf(bytes, new PdfToPresentationOptions { Tables = false });
         Assert.True(bytes.CanRead);
         MemoryStream saved = new();
         deck.Save(saved);
@@ -252,7 +252,7 @@ public sealed class PdfToPresentationTests
 
         Slide slide = again.Slides[0];
         Assert.Contains(Boxes(slide), b => b.Contains("North", StringComparison.Ordinal));
-        // The table's rules are drawn as shapes of their own.
+        // Without tables, the table's rules are drawn as shapes of their own.
         Assert.Contains(slide.ShapeTree.Elements(P + "sp"), s => s.Element(P + "txBody") is null && s.Descendants(A + "solidFill").Any());
         using Raster<Rgba8> drawn = slide.Render(new SlideRenderOptions { Width = 306 });
         Assert.Equal(306, drawn.Width);

@@ -50,7 +50,14 @@ internal static partial class PdfToPresentation
 
             foreach (TableDraft table in scene.Tables)
             {
-                Cells(table, boxes);
+                if (options.Tables && Table(table) is XElement frame)
+                {
+                    boxes.Add(frame);
+                }
+                else
+                {
+                    Cells(table, boxes);
+                }
             }
 
             foreach (FigureDraft figure in scene.Figures)

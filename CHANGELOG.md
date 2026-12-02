@@ -187,8 +187,8 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   text, character spacing to the PDF's widths and tabs for wide gaps; list markers become bullets and numbering, turned
   text keeps its angle, and links become hyperlinks or jumps to slides. Stored images are pictures with their bytes kept
   (JPEG stays JPEG) and their soft masks, turned and cropped as drawn; paths are preset or freeform shapes; the page's
-  colour and a full-page image are the background; figures are pictures of the page without their text. Fonts are not
-  embedded yet, and tables and charts are not rebuilt as PowerPoint's own.
+  colour and a full-page image are the background; figures are pictures of the page without their text. Charts are not
+  rebuilt as PowerPoint's own.
 - Drawings in a deck from a PDF are editable shapes: a figure is a group of its paths, shadings and images when it has no
   more than `PdfToPresentationOptions.MaxFigureShapes` parts (1000 by default), and above that one picture in SVG with a
   PNG beside it. Outlines keep their dashes, caps and joins, fills and outlines their alpha and colours through the PDF's
@@ -196,11 +196,20 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   preset patterns are those presets, and shapes cut by a rectangular clip are cut. A drawing shapes cannot hold (blend
   modes, soft masks, other clips and patterns, nonzero fills PowerPoint would fill otherwise) is a PNG picture of its
   box, and a slide holds no more than 2,000 shapes: past that, its largest figures and then its drawings are pictures.
+- Tables in a deck from a PDF are PowerPoint tables (`PdfToPresentationOptions.Tables`, on by default) when the page draws
+  them with rules or cell shading: the grid set on the page's rules and fills, merged cells, each cell's lines as
+  paragraphs where they stood, the rules as borders and the shading as fills. Text that only lines up in a grid stays in
+  text boxes. Checked against PowerPoint's render of the P1 set: no slide looks worse than with text boxes.
+- `Presentation.FromPdfAsync` reads a PDF's scanned pages with OCR first (`PdfToPresentationOptions.OcrEngine` and `Ocr`):
+  their text is in text boxes over the scan, invisible, so it can be found and edited.
+- `PdfToPresentationOptions.EmbedFonts` embeds the TrueType and OpenType fonts of a PDF's text in the deck, as
+  PowerPoint's Embed fonts does (Embedded OpenType parts listed in `p:embeddedFontLst`); off by default.
 
 ## Egap.Cli 2.4.0 (unreleased)
 
 - `convert x.pdf -o x.pptx` makes a deck of a PDF's pages, a slide each, as `Presentation.FromPdf` makes it; `--pages`
-  chooses the pages. The MCP `convert` tool does the same.
+  chooses the pages. `-o x.odp` (and `.otp`, `.fodp`) writes the deck as OpenDocument. The MCP `convert` tool does the
+  same.
 - `convert` puts a PDF's pages on sheets when it writes XLSX, and now ODS too: a sheet per page with all its text and
   tables, as `Workbook.FromPdf` makes it. `--tables-only` writes only the tables, a sheet each, as before, and `--pages`
   chooses the pages read, each once. CSV from a PDF stays a file per table, now with `--pages` too. The MCP `convert` tool takes `tables_only` and `pages` the same way.

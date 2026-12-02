@@ -757,3 +757,14 @@ static Egap.Presentations.Presentation.FromPdf(string! path, Egap.Presentations.
 static Egap.Presentations.Presentation.FromPdf(System.IO.Stream! stream, Egap.Presentations.PdfToPresentationOptions? options = null) -> Egap.Presentations.Presentation!
 Egap.Presentations.PdfToPresentationOptions.MaxFigureShapes.get -> int
 Egap.Presentations.PdfToPresentationOptions.MaxFigureShapes.init -> void
+Egap.Presentations.PdfToPresentationOptions.Tables.get -> bool
+Egap.Presentations.PdfToPresentationOptions.Tables.init -> void
+Egap.Presentations.PdfToPresentationOptions.Ocr.get -> Egap.Pdf.Ocr.PdfOcrOptions!
+Egap.Presentations.PdfToPresentationOptions.Ocr.init -> void
+Egap.Presentations.PdfToPresentationOptions.OcrEngine.get -> Egami.Ocr.IOcrEngine?
+Egap.Presentations.PdfToPresentationOptions.OcrEngine.init -> void
+static Egap.Presentations.Presentation.FromPdfAsync(Egap.Pdf.PdfDocument! pdf, Egap.Presentations.PdfToPresentationOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Egap.Presentations.Presentation!>!
+static Egap.Presentations.Presentation.FromPdfAsync(string! path, Egap.Presentations.PdfToPresentationOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Egap.Presentations.Presentation!>!
+static Egap.Presentations.Presentation.FromPdfAsync(System.IO.Stream! stream, Egap.Presentations.PdfToPresentationOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Egap.Presentations.Presentation!>!
+Egap.Presentations.PdfToPresentationOptions.EmbedFonts.get -> bool
+Egap.Presentations.PdfToPresentationOptions.EmbedFonts.init -> void

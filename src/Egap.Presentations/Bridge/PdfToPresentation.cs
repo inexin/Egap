@@ -4,11 +4,13 @@ using System.Xml.Linq;
 using Egami;
 using Egami.Drawing;
 using Egami.Formats.Png;
+using Egami.Ocr;
 using Egami.Pixels;
 
 using Egap.Documents;
 using Egap.Documents.Pdf;
 using Egap.Pdf;
+using Egap.Pdf.Ocr;
 using Egap.Presentations.Pptx;
 
 namespace Egap.Presentations;
@@ -35,10 +37,44 @@ internal static partial class PdfToPresentation
         ArgumentNullException.ThrowIfNull(pdf);
         options ??= PdfToPresentationOptions.Default;
         // A page named twice is read once, where it first comes: a link to it goes to its one slide.
-        IReadOnlyList<int> indices = options.Pages is { } pages ? [.. pages.Resolve(pdf.Pages.Count).Distinct()] : [.. Enumerable.Range(0, pdf.Pages.Count)];
+        IReadOnlyList<int> indices = Indices(pdf, options);
         (List<PageDraft> drafts, _) = PdfLayoutAnalyzer.Drafts(pdf, indices, options.Layout with { TrackOperations = true }, cancellationToken);
-        Presentation deck = Presentation.Create();
+        return Build(pdf, drafts, options, new WarningCollector(), cancellationToken);
+    }
+
+    /// <summary>As <see cref="Convert"/>, with scanned pages read by the options' OCR engine first when one is set.</summary>
+    public static async Task<Presentation> ConvertAsync(PdfDocument pdf, PdfToPresentationOptions? options, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(pdf);
+        options ??= PdfToPresentationOptions.Default;
+        IReadOnlyList<int> indices = Indices(pdf, options);
+        PdfLayoutOptions layout = options.Layout with { TrackOperations = true };
+        (List<PageDraft> drafts, _) = PdfLayoutAnalyzer.Drafts(pdf, indices, layout, cancellationToken);
         WarningCollector warnings = new();
+        if (options.OcrEngine is IOcrEngine engine)
+        {
+            using ScanOcr? read = await ScanOcr.ReadAsync(pdf, drafts, indices, layout, engine, options.Ocr, cancellationToken).ConfigureAwait(false);
+            if (read is not null)
+            {
+                foreach (PdfOcrPageReport failed in read.Failed)
+                {
+                    warnings.Add(ConversionWarningKind.LayoutApproximated, $"OCR failed on page {failed.PageIndex + 1}: {failed.Message}");
+                }
+
+                return Build(read.Document, read.Drafts, options, warnings, cancellationToken);
+            }
+        }
+
+        return Build(pdf, drafts, options, warnings, cancellationToken);
+    }
+
+    /// <summary>The pages to read, each once, where it first comes: a link to a page named twice goes to its one slide.</summary>
+    private static IReadOnlyList<int> Indices(PdfDocument pdf, PdfToPresentationOptions options) =>
+        options.Pages is { } pages ? [.. pages.Resolve(pdf.Pages.Count).Distinct()] : [.. Enumerable.Range(0, pdf.Pages.Count)];
+
+    private static Presentation Build(PdfDocument pdf, List<PageDraft> drafts, PdfToPresentationOptions options, WarningCollector warnings, CancellationToken cancellationToken)
+    {
+        Presentation deck = Presentation.Create();
         if (drafts.Count > 0)
         {
             SlideMaster master = deck.SlideMasters[0];
@@ -80,6 +116,11 @@ internal static partial class PdfToPresentation
                 }
 
                 new SlideWriter(pdf, deck, list[i], drafts[i].Scene, slides, options, warnings, measurer, scale, left, top, cancellationToken).Write();
+            }
+
+            if (options.EmbedFonts)
+            {
+                EmbedFonts(deck, drafts, measurer);
             }
         }
 
