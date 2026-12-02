@@ -243,6 +243,35 @@ public sealed class PdfToWorkbookLookTests
     }
 
     [Fact]
+    public void EmptyRowsOfARuledGridStay()
+    {
+        using PdfDocument created = PdfDocument.Create();
+        PdfPage page = created.Pages.AddBlank(new PdfRectangle(0, 0, 595, 842));
+        Font font = new(SubstituteFonts.Find("Liberation Sans", new FontStyle(400, 5, FontSlant.Upright))!, 10);
+        using (PdfCanvas canvas = new(page))
+        {
+            canvas.DrawText("Remarks", new System.Numerics.Vector2(60, 90), font, Ink);
+            for (int i = 0; i < 4; i++)
+            {
+                canvas.DrawLine(new System.Numerics.Vector2(60, 100 + (15 * i)), new System.Numerics.Vector2(400, 100 + (15 * i)), new Stroke(0.5f), Ink);
+            }
+
+            foreach (float x in (float[])[60, 200, 400])
+            {
+                canvas.DrawLine(new System.Numerics.Vector2(x, 100), new System.Numerics.Vector2(x, 145), new Stroke(0.5f), Ink);
+            }
+        }
+
+        using PdfDocument pdf = Reopen(created);
+
+        Worksheet sheet = Workbook.FromPdf(pdf).Worksheets[0];
+
+        int below = Find(sheet, "Remarks").Address.Row;
+        List<int> ruled = [.. Enumerable.Range(below + 1, 6).Where(r => Enumerable.Range(0, 3).Any(c => sheet[r, c].Style.Borders.Top.Style != CellBorderStyle.None))];
+        Assert.True(ruled.Count >= 3, $"{ruled.Count} ruled rows below the text");
+    }
+
+    [Fact]
     public void ANarrowRuledGridKeepsItsColumnsApart()
     {
         Document document = new();
