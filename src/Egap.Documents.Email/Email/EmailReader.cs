@@ -239,7 +239,7 @@ internal sealed partial class EmailReader
     }
 
     /// <summary>Whether the HTML links to a part by cid: URL (RFC 2392) or by its Content-Location (RFC 2557).</summary>
-    private static bool Linked(string html, MimePart part) =>
+    internal static bool Linked(string html, MimePart part) =>
         (MimeInput.ContentId(part) is { } id && (html.Contains("cid:" + id, StringComparison.OrdinalIgnoreCase)
             || html.Contains("cid:" + Uri.EscapeDataString(id), StringComparison.OrdinalIgnoreCase)))
         || (MimeInput.ContentLocation(part) is { } location && html.Contains(location, StringComparison.OrdinalIgnoreCase));
@@ -400,7 +400,7 @@ internal sealed partial class EmailReader
         };
     }
 
-    private static List<EmailAddress> Addresses(InternetAddressList list)
+    internal static List<EmailAddress> Addresses(InternetAddressList list)
     {
         List<EmailAddress> addresses = [];
         foreach (MailboxAddress mailbox in list.Mailboxes)
@@ -415,7 +415,7 @@ internal sealed partial class EmailReader
     /// Recipients as Outlook's header block writes them: each by display name, or by address where there is none, joined by
     /// "; "; a group as its name, a colon and its members ("Team: carol@example.com; Dave Doe"), an empty one as "Team:".
     /// </summary>
-    private static string Shown(InternetAddressList list)
+    internal static string Shown(InternetAddressList list)
     {
         StringBuilder text = new();
         foreach (InternetAddress address in list)
@@ -447,7 +447,7 @@ internal sealed partial class EmailReader
         new(Clean(mailbox.Name ?? "") is { Length: > 0 } name ? name : null, mailbox.Address ?? "");
 
     /// <summary>A decoded header value with control characters a header cannot show (left over from bad encodings) taken out.</summary>
-    private static string Clean(string value)
+    internal static string Clean(string value)
     {
         if (!value.AsSpan().ContainsAnyInRange('\0', '\u001f'))
         {

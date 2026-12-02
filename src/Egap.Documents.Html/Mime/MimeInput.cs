@@ -183,6 +183,24 @@ internal static class MimeInput
         }
     }
 
+    /// <summary>The encoding of a Windows code page, such as 1252 or 932 (Outlook's MSG files name theirs by number), or null.</summary>
+    public static Encoding? CodePage(int codePage)
+    {
+        if (codePage is <= 0 or > 65535)
+        {
+            return null;
+        }
+
+        try
+        {
+            return Encoding.GetEncoding(codePage);
+        }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
     private static byte[] Decode(IMimeDecoder? decoder, byte[] bytes, int start, int length)
     {
         if (decoder is null)

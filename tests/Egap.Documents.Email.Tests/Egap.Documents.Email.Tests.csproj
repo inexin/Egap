@@ -16,6 +16,11 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
+  <!-- Compressed RTF bodies classic Outlook wrote for test messages of our own. -->
+  <ItemGroup>
+    <None Include="Data/*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\..\src\Egap.Documents.Email\Egap.Documents.Email.csproj" />
   </ItemGroup>

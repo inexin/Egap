@@ -8,6 +8,17 @@ Egap.Documents.EmailAddress.EmailAddress(string? Name, string! Address) -> void
 Egap.Documents.EmailAddress.Equals(Egap.Documents.EmailAddress? other) -> bool
 Egap.Documents.EmailAddress.Name.get -> string?
 Egap.Documents.EmailAddress.Name.init -> void
+Egap.Documents.EmailAppointment
+Egap.Documents.EmailAppointment.End.get -> System.DateTimeOffset?
+Egap.Documents.EmailAppointment.Frequency.get -> Egap.Documents.EmailRecurrence
+Egap.Documents.EmailAppointment.IsAllDay.get -> bool
+Egap.Documents.EmailAppointment.IsMeeting.get -> bool
+Egap.Documents.EmailAppointment.Location.get -> string?
+Egap.Documents.EmailAppointment.MeetingStatus.get -> Egap.Documents.EmailMeetingStatus
+Egap.Documents.EmailAppointment.Organizer.get -> string?
+Egap.Documents.EmailAppointment.Recurrence.get -> string?
+Egap.Documents.EmailAppointment.ShowTimeAs.get -> Egap.Documents.EmailBusyStatus
+Egap.Documents.EmailAppointment.Start.get -> System.DateTimeOffset?
 Egap.Documents.EmailAttachment
 Egap.Documents.EmailAttachment.ContentId.get -> string?
 Egap.Documents.EmailAttachment.ContentLocation.get -> string?
@@ -20,6 +31,12 @@ Egap.Documents.EmailAttachment.Size.get -> long
 Egap.Documents.EmailAttachmentOptions
 Egap.Documents.EmailAttachmentOptions.List = 1 -> Egap.Documents.EmailAttachmentOptions
 Egap.Documents.EmailAttachmentOptions.None = 0 -> Egap.Documents.EmailAttachmentOptions
+Egap.Documents.EmailBusyStatus
+Egap.Documents.EmailBusyStatus.Busy = 2 -> Egap.Documents.EmailBusyStatus
+Egap.Documents.EmailBusyStatus.Free = 0 -> Egap.Documents.EmailBusyStatus
+Egap.Documents.EmailBusyStatus.OutOfOffice = 3 -> Egap.Documents.EmailBusyStatus
+Egap.Documents.EmailBusyStatus.Tentative = 1 -> Egap.Documents.EmailBusyStatus
+Egap.Documents.EmailBusyStatus.WorkingElsewhere = 4 -> Egap.Documents.EmailBusyStatus
 Egap.Documents.EmailFormat
 Egap.Documents.EmailFormat.extension(Egap.Documents.Document!)
 Egap.Documents.EmailHeader
@@ -51,7 +68,15 @@ Egap.Documents.EmailLoadOptions.ResourceResolver.get -> System.Func<System.Uri!,
 Egap.Documents.EmailLoadOptions.ResourceResolver.init -> void
 Egap.Documents.EmailLoadOptions.TimeZone.get -> System.TimeZoneInfo?
 Egap.Documents.EmailLoadOptions.TimeZone.init -> void
+Egap.Documents.EmailMeetingStatus
+Egap.Documents.EmailMeetingStatus.Accepted = 3 -> Egap.Documents.EmailMeetingStatus
+Egap.Documents.EmailMeetingStatus.Declined = 4 -> Egap.Documents.EmailMeetingStatus
+Egap.Documents.EmailMeetingStatus.None = 0 -> Egap.Documents.EmailMeetingStatus
+Egap.Documents.EmailMeetingStatus.NotResponded = 5 -> Egap.Documents.EmailMeetingStatus
+Egap.Documents.EmailMeetingStatus.Organizer = 1 -> Egap.Documents.EmailMeetingStatus
+Egap.Documents.EmailMeetingStatus.Tentative = 2 -> Egap.Documents.EmailMeetingStatus
 Egap.Documents.EmailMessage
+Egap.Documents.EmailMessage.Appointment.get -> Egap.Documents.EmailAppointment?
 Egap.Documents.EmailMessage.Attachments.get -> System.Collections.Generic.IReadOnlyList<Egap.Documents.EmailAttachment!>!
 Egap.Documents.EmailMessage.Bcc.get -> System.Collections.Generic.IReadOnlyList<Egap.Documents.EmailAddress!>!
 Egap.Documents.EmailMessage.Cc.get -> System.Collections.Generic.IReadOnlyList<Egap.Documents.EmailAddress!>!
@@ -61,12 +86,19 @@ Egap.Documents.EmailMessage.GetHeader(string! name) -> string?
 Egap.Documents.EmailMessage.Headers.get -> System.Collections.Generic.IReadOnlyList<Egap.Documents.EmailHeader!>!
 Egap.Documents.EmailMessage.HtmlBody.get -> string?
 Egap.Documents.EmailMessage.Importance.get -> Egap.Documents.EmailImportance
+Egap.Documents.EmailMessage.MessageClass.get -> string?
 Egap.Documents.EmailMessage.MessageId.get -> string?
 Egap.Documents.EmailMessage.ReplyTo.get -> System.Collections.Generic.IReadOnlyList<Egap.Documents.EmailAddress!>!
 Egap.Documents.EmailMessage.Sender.get -> Egap.Documents.EmailAddress?
 Egap.Documents.EmailMessage.Subject.get -> string?
 Egap.Documents.EmailMessage.TextBody.get -> string?
 Egap.Documents.EmailMessage.To.get -> System.Collections.Generic.IReadOnlyList<Egap.Documents.EmailAddress!>!
+Egap.Documents.EmailRecurrence
+Egap.Documents.EmailRecurrence.Daily = 1 -> Egap.Documents.EmailRecurrence
+Egap.Documents.EmailRecurrence.Monthly = 3 -> Egap.Documents.EmailRecurrence
+Egap.Documents.EmailRecurrence.None = 0 -> Egap.Documents.EmailRecurrence
+Egap.Documents.EmailRecurrence.Weekly = 2 -> Egap.Documents.EmailRecurrence
+Egap.Documents.EmailRecurrence.Yearly = 4 -> Egap.Documents.EmailRecurrence
 override Egap.Documents.EmailAddress.Equals(object? obj) -> bool
 override Egap.Documents.EmailAddress.GetHashCode() -> int
 override Egap.Documents.EmailAddress.ToString() -> string!
@@ -78,6 +110,8 @@ static Egap.Documents.EmailAddress.operator ==(Egap.Documents.EmailAddress? left
 static Egap.Documents.EmailFormat.extension(Egap.Documents.Document!).LoadEml(string! path, Egap.Documents.EmailLoadOptions? options = null) -> Egap.Documents.Document!
 static Egap.Documents.EmailFormat.extension(Egap.Documents.Document!).LoadEml(string! path, out System.Collections.Generic.IReadOnlyList<Egap.Documents.ConversionWarning!>! warnings, Egap.Documents.EmailLoadOptions? options = null) -> Egap.Documents.Document!
 static Egap.Documents.EmailFormat.extension(Egap.Documents.Document!).LoadEml(System.IO.Stream! stream, Egap.Documents.EmailLoadOptions? options = null) -> Egap.Documents.Document!
+static Egap.Documents.EmailFormat.extension(Egap.Documents.Document!).LoadMsg(string! path, Egap.Documents.EmailLoadOptions? options = null) -> Egap.Documents.Document!
+static Egap.Documents.EmailFormat.extension(Egap.Documents.Document!).LoadMsg(System.IO.Stream! stream, Egap.Documents.EmailLoadOptions? options = null) -> Egap.Documents.Document!
 static Egap.Documents.EmailFormat.Load(string! path, Egap.Documents.EmailLoadOptions? options = null) -> Egap.Documents.Document!
 static Egap.Documents.EmailFormat.Load(string! path, out System.Collections.Generic.IReadOnlyList<Egap.Documents.ConversionWarning!>! warnings, Egap.Documents.EmailLoadOptions? options = null) -> Egap.Documents.Document!
 static Egap.Documents.EmailFormat.Load(System.IO.Stream! stream, Egap.Documents.EmailLoadOptions? options = null) -> Egap.Documents.Document!
@@ -86,6 +120,8 @@ static Egap.Documents.EmailFormat.Load(System.ReadOnlySpan<byte> message, out Sy
 static Egap.Documents.EmailFormat.LoadEml(string! path, Egap.Documents.EmailLoadOptions? options = null) -> Egap.Documents.Document!
 static Egap.Documents.EmailFormat.LoadEml(string! path, out System.Collections.Generic.IReadOnlyList<Egap.Documents.ConversionWarning!>! warnings, Egap.Documents.EmailLoadOptions? options = null) -> Egap.Documents.Document!
 static Egap.Documents.EmailFormat.LoadEml(System.IO.Stream! stream, Egap.Documents.EmailLoadOptions? options = null) -> Egap.Documents.Document!
+static Egap.Documents.EmailFormat.LoadMsg(string! path, Egap.Documents.EmailLoadOptions? options = null) -> Egap.Documents.Document!
+static Egap.Documents.EmailFormat.LoadMsg(System.IO.Stream! stream, Egap.Documents.EmailLoadOptions? options = null) -> Egap.Documents.Document!
 static Egap.Documents.EmailFormat.ReadMessage(string! path, Egap.Documents.EmailLoadOptions? options = null) -> Egap.Documents.EmailMessage!
 static Egap.Documents.EmailFormat.ReadMessage(System.IO.Stream! stream, Egap.Documents.EmailLoadOptions? options = null) -> Egap.Documents.EmailMessage!
 static Egap.Documents.EmailFormat.ReadMessage(System.ReadOnlySpan<byte> message, Egap.Documents.EmailLoadOptions? options = null) -> Egap.Documents.EmailMessage!

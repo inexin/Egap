@@ -25,6 +25,8 @@ internal static class Targets
         ["mime"] = Mime,
         ["mhtml"] = Mhtml,
         ["eml"] = Eml,
+        ["msg"] = Msg,
+        ["lzfu"] = Lzfu,
         ["opf"] = Opf,
         ["nav"] = Nav,
         ["epub"] = Epub,
@@ -733,20 +735,81 @@ internal static class Targets
             return;
         }
 
-        Walk(message);
+        WalkMessage(message);
         _ = EmailFormat.ToDocument(message, new EmailLoadOptions { AttachmentSizes = true }).GetText();
+    }
 
-        static void Walk(EmailMessage message)
+    /// <summary>
+    /// Any bytes read as an Outlook MSG file: every property, recipient, attachment and embedded message read, the calendar
+    /// fields of an appointment or meeting among them, and the message laid out as a document;
+    /// may throw only <see cref="DocumentException"/>.
+    /// </summary>
+    private static void Msg(Stream input)
+    {
+        byte[] bytes = ReadAll(input);
+        EmailMessage message;
+        try
         {
-            _ = message.Headers.Count + message.From.Count + message.To.Count + message.Cc.Count + message.Bcc.Count;
-            _ = (message.Subject, message.Date, message.Importance, message.HtmlBody?.Length, message.TextBody?.Length);
-            foreach (EmailAttachment attachment in message.Attachments)
+            message = Egap.Documents.Email.Msg.MsgReader.Read(bytes, 0, bytes.Length, new DocumentLimits());
+        }
+        catch (DocumentException)
+        {
+            return;
+        }
+
+        WalkMessage(message);
+        try
+        {
+            _ = EmailFormat.ToDocument(message, new EmailLoadOptions { AttachmentSizes = true }).GetText();
+        }
+        catch (DocumentException)
+        {
+            // An RTF body that the RTF reader refuses.
+        }
+    }
+
+    /// <summary>
+    /// Any bytes read as compressed RTF ([MS-OXRTFCP]), and what it holds unwrapped as HTML and as text ([MS-OXRTFEX]); may
+    /// throw only <see cref="DocumentException"/>.
+    /// </summary>
+    private static void Lzfu(Stream input)
+    {
+        byte[] rtf;
+        try
+        {
+            rtf = Egap.Documents.Email.Msg.CompressedRtf.Decompress(ReadAll(input), 16 * 1024 * 1024);
+        }
+        catch (DocumentException)
+        {
+            return;
+        }
+
+        try
+        {
+            _ = Egap.Documents.Email.Msg.RtfUnwrap.Kind(rtf);
+            _ = Egap.Documents.Email.Msg.RtfUnwrap.Unwrap(rtf, true, new DocumentLimits());
+            _ = Egap.Documents.Email.Msg.RtfUnwrap.Unwrap(rtf, false, new DocumentLimits());
+        }
+        catch (DocumentLimitException)
+        {
+        }
+    }
+
+    private static void WalkMessage(EmailMessage message)
+    {
+        _ = message.Headers.Count + message.From.Count + message.To.Count + message.Cc.Count + message.Bcc.Count;
+        _ = (message.Subject, message.Date, message.Importance, message.HtmlBody?.Length, message.TextBody?.Length, message.MessageClass);
+        if (message.Appointment is { } appointment)
+        {
+            _ = (appointment.Start, appointment.End, appointment.Location, appointment.Recurrence, appointment.Frequency, appointment.Organizer);
+        }
+
+        foreach (EmailAttachment attachment in message.Attachments)
+        {
+            _ = (attachment.FileName, attachment.ContentType, attachment.Size, attachment.Data.Length);
+            if (attachment.Message is { } inner)
             {
-                _ = (attachment.FileName, attachment.ContentType, attachment.Size, attachment.Data.Length);
-                if (attachment.Message is { } inner)
-                {
-                    Walk(inner);
-                }
+                WalkMessage(inner);
             }
         }
     }
