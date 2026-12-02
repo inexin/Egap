@@ -734,3 +734,24 @@ Egap.Presentations.Presentation.EmbeddedFontNames.get -> System.Collections.Gene
 Egap.Presentations.PresentationFormat.Odp = 6 -> Egap.Presentations.PresentationFormat
 Egap.Presentations.PresentationFormat.Otp = 7 -> Egap.Presentations.PresentationFormat
 Egap.Presentations.PresentationFormat.Fodp = 8 -> Egap.Presentations.PresentationFormat
+Egap.Presentations.PdfToPresentationOptions
+Egap.Presentations.PdfToPresentationOptions.<Clone>$() -> Egap.Presentations.PdfToPresentationOptions!
+Egap.Presentations.PdfToPresentationOptions.Equals(Egap.Presentations.PdfToPresentationOptions? other) -> bool
+Egap.Presentations.PdfToPresentationOptions.FigureResolution.get -> double
+Egap.Presentations.PdfToPresentationOptions.FigureResolution.init -> void
+Egap.Presentations.PdfToPresentationOptions.Layout.get -> Egap.Documents.Pdf.PdfLayoutOptions!
+Egap.Presentations.PdfToPresentationOptions.Layout.init -> void
+Egap.Presentations.PdfToPresentationOptions.OnWarning.get -> System.Action<Egap.Documents.ConversionWarning!>?
+Egap.Presentations.PdfToPresentationOptions.OnWarning.init -> void
+Egap.Presentations.PdfToPresentationOptions.Pages.get -> Egap.Pdf.PdfPageRange?
+Egap.Presentations.PdfToPresentationOptions.Pages.init -> void
+Egap.Presentations.PdfToPresentationOptions.PdfToPresentationOptions() -> void
+override Egap.Presentations.PdfToPresentationOptions.Equals(object? obj) -> bool
+override Egap.Presentations.PdfToPresentationOptions.GetHashCode() -> int
+override Egap.Presentations.PdfToPresentationOptions.ToString() -> string!
+static Egap.Presentations.PdfToPresentationOptions.Default.get -> Egap.Presentations.PdfToPresentationOptions!
+static Egap.Presentations.PdfToPresentationOptions.operator !=(Egap.Presentations.PdfToPresentationOptions? left, Egap.Presentations.PdfToPresentationOptions? right) -> bool
+static Egap.Presentations.PdfToPresentationOptions.operator ==(Egap.Presentations.PdfToPresentationOptions? left, Egap.Presentations.PdfToPresentationOptions? right) -> bool
+static Egap.Presentations.Presentation.FromPdf(Egap.Pdf.PdfDocument! pdf, Egap.Presentations.PdfToPresentationOptions? options = null) -> Egap.Presentations.Presentation!
+static Egap.Presentations.Presentation.FromPdf(string! path, Egap.Presentations.PdfToPresentationOptions? options = null) -> Egap.Presentations.Presentation!
+static Egap.Presentations.Presentation.FromPdf(System.IO.Stream! stream, Egap.Presentations.PdfToPresentationOptions? options = null) -> Egap.Presentations.Presentation!

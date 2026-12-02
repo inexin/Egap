@@ -1,0 +1,188 @@
+using System.Globalization;
+using System.Xml.Linq;
+
+using Egami;
+using Egami.Drawing;
+using Egami.Formats.Png;
+using Egami.Pixels;
+
+using Egap.Documents;
+using Egap.Documents.Pdf;
+using Egap.Pdf;
+using Egap.Presentations.Pptx;
+
+namespace Egap.Presentations;
+
+/// <summary>
+/// Lays a PDF's analysed pages out as slides (Presentation.FromPdf): a slide per page at the page's displayed size, the
+/// page's colour or full-page image as the slide's background, stored images as pictures and painted paths as shapes in the
+/// order the page paints them, figures as one picture each, and on top of everything a text box per block of text, its
+/// lines breaking where the PDF's do and spaced exactly as they are.
+/// </summary>
+internal static partial class PdfToPresentation
+{
+    /// <summary>EMUs in a point.</summary>
+    internal const double EmusPerPoint = 12700;
+
+    /// <summary>The shortest side PowerPoint takes, in EMUs: an inch.</summary>
+    private const long MinSide = 914_400;
+
+    /// <summary>The longest side PowerPoint takes, in EMUs: 56 inches.</summary>
+    private const long MaxSide = 51_206_400;
+
+    public static Presentation Convert(PdfDocument pdf, PdfToPresentationOptions? options, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(pdf);
+        options ??= PdfToPresentationOptions.Default;
+        // A page named twice is read once, where it first comes: a link to it goes to its one slide.
+        IReadOnlyList<int> indices = options.Pages is { } pages ? [.. pages.Resolve(pdf.Pages.Count).Distinct()] : [.. Enumerable.Range(0, pdf.Pages.Count)];
+        (List<PageDraft> drafts, _) = PdfLayoutAnalyzer.Drafts(pdf, indices, options.Layout with { TrackOperations = true }, cancellationToken);
+        Presentation deck = Presentation.Create();
+        WarningCollector warnings = new();
+        if (drafts.Count > 0)
+        {
+            SlideMaster master = deck.SlideMasters[0];
+            SlideLayout layout = master.GetLayout(SlideLayoutType.Blank) ?? master.Layouts[^1];
+            (double width, double height) = (drafts[0].Content.Width, drafts[0].Content.Height);
+            (long slideWidth, long slideHeight, bool fitted) = SizeOf(width, height);
+            if (fitted)
+            {
+                warnings.Add(ConversionWarningKind.LayoutApproximated, "Pages under 1 inch or over 56 inches on a side were scaled to a size a slide can be.");
+            }
+
+            deck.SlideSize = new SlideSize(slideWidth, slideHeight);
+
+            // Every slide first, so a link can go to any of them.
+            Dictionary<int, Slide> slides = [];
+            List<Slide> list = [];
+            foreach (PageDraft draft in drafts)
+            {
+                Slide slide = deck.Slides.Add(layout);
+                slides[draft.Content.Index] = slide;
+                list.Add(slide);
+            }
+
+            TextMeasurer measurer = new();
+            for (int i = 0; i < drafts.Count; i++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                PageContent content = drafts[i].Content;
+                double scale = Math.Min(slideWidth / (content.Width * EmusPerPoint), slideHeight / (content.Height * EmusPerPoint));
+                if (!double.IsFinite(scale) || scale <= 0)
+                {
+                    scale = 1;
+                }
+
+                double left = (slideWidth - (content.Width * EmusPerPoint * scale)) / 2, top = (slideHeight - (content.Height * EmusPerPoint * scale)) / 2;
+                if (i > 0 && (Math.Abs(content.Width - width) > 1 || Math.Abs(content.Height - height) > 1))
+                {
+                    warnings.Add(ConversionWarningKind.LayoutApproximated, "Pages of another size than the first were scaled to fit the slide and centred.");
+                }
+
+                new SlideWriter(pdf, deck, list[i], drafts[i].Scene, slides, options, warnings, measurer, scale, left, top, cancellationToken).Write();
+            }
+        }
+
+        if (options.OnWarning is { } report)
+        {
+            foreach (ConversionWarning warning in warnings.ToList())
+            {
+                report(warning);
+            }
+        }
+
+        return deck;
+    }
+
+    /// <summary>The slide size for a page of <paramref name="width"/> by <paramref name="height"/> points, and whether it had to be scaled to one PowerPoint takes.</summary>
+    internal static (long Width, long Height, bool Fitted) SizeOf(double width, double height)
+    {
+        if (!double.IsFinite(width) || !double.IsFinite(height) || width <= 0 || height <= 0)
+        {
+            return (12_192_000, 6_858_000, true);
+        }
+
+        double w = width * EmusPerPoint, h = height * EmusPerPoint, scale = 1;
+        if (Math.Max(w, h) > MaxSide)
+        {
+            scale = MaxSide / Math.Max(w, h);
+        }
+
+        if (Math.Min(w, h) * scale < MinSide)
+        {
+            scale = MinSide / Math.Min(w, h);
+        }
+
+        long sw = Math.Clamp((long)Math.Round(w * scale), MinSide, MaxSide), sh = Math.Clamp((long)Math.Round(h * scale), MinSide, MaxSide);
+        return (sw, sh, Math.Abs(scale - 1) > 1e-9);
+    }
+
+    /// <summary>A raster as PNG bytes.</summary>
+    internal static byte[] Png(Raster raster)
+    {
+        using MemoryStream png = new();
+        raster.Save(png, PngFormat.Info);
+        return png.ToArray();
+    }
+
+    /// <summary>A colour as DrawingML's <c>a:srgbClr</c>, with its alpha when it is not opaque.</summary>
+    internal static XElement Color(Rgba8 color)
+    {
+        XElement rgb = new(PptxNames.A + "srgbClr", new XAttribute("val", string.Create(CultureInfo.InvariantCulture, $"{color.R:X2}{color.G:X2}{color.B:X2}")));
+        if (color.A < 255)
+        {
+            rgb.Add(new XElement(PptxNames.A + "alpha", new XAttribute("val", PptxNames.Text((long)Math.Round(color.A / 255.0 * 100000)))));
+        }
+
+        return rgb;
+    }
+
+    internal static XElement SolidFill(Rgba8 color) => new(PptxNames.A + "solidFill", Color(color));
+
+    /// <summary>Whether a box is one a slide can place: finite, not empty and not absurdly large.</summary>
+    internal static bool Placeable(PageBox box)
+    {
+        return double.IsFinite(box.Left) && double.IsFinite(box.Top) && double.IsFinite(box.Right) && double.IsFinite(box.Bottom)
+            && box.Width > 0 && box.Height > 0 && box.Width < 20000 && box.Height < 20000;
+    }
+
+    /// <summary>Whether a placed image is drawn unturned and unflipped: its top edge level and above its bottom.</summary>
+    internal static bool Upright(PageImage image)
+    {
+        IReadOnlyList<PdfPoint> c = image.Corners;
+        return Math.Abs(c[0].Y - c[1].Y) < 0.5 && Math.Abs(c[0].X - c[3].X) < 0.5 && c[0].X < c[1].X && c[0].Y < c[3].Y;
+    }
+
+    /// <summary>
+    /// A stored image as a slide can hold it: a JPEG's own bytes (one DCT filter, RGB or gray, no mask), other images' pixels
+    /// as a PNG with their masks as alpha; null for one that will not decode or is a stencil mask.
+    /// </summary>
+    internal static byte[]? Stored(PdfImage? image)
+    {
+        if (image is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            if (image.IsStencilMask)
+            {
+                return null;
+            }
+
+            bool masked = image.Stream?.Dictionary.Get("SMask") is not null || image.Stream?.Dictionary.Get("Mask") is not null;
+            if (!masked && image.Filters.Count == 1 && image.Filters[0].Value == "DCTDecode" && image.ColorSpace is PdfName { Value: "DeviceRGB" or "DeviceGray" })
+            {
+                return image.GetRawBytes();
+            }
+
+            using Raster<Rgba8> raster = image.ToRaster<Rgba8>();
+            return Png(raster);
+        }
+        catch (Exception e) when (e is PdfException or NotSupportedException or InvalidDataException or EgamiException or ArgumentException)
+        {
+            return null;
+        }
+    }
+}
