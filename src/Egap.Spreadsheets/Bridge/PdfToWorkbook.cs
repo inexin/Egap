@@ -136,14 +136,21 @@ internal static partial class PdfToWorkbook
     }
 
     /// <summary>A line's words split where the gap between two is wider than its size: columns set without a table.</summary>
-    internal static List<List<PageWord>> Pieces(PageLine line)
+    internal static List<List<PageWord>> Pieces(PageLine line) => Pieces(line, []);
+
+    /// <summary>
+    /// A line's words split where the gap between two is wider than its size, or where an upright rule of
+    /// <paramref name="uprights"/> (sorted by where they stand) runs between them through the line: cells of a ruled grid.
+    /// </summary>
+    internal static List<List<PageWord>> Pieces(PageLine line, List<SceneRule> uprights)
     {
+
         List<List<PageWord>> pieces = [[]];
         double gap = Math.Max(line.Size * 1.2, 6);
         for (int i = 0; i < line.Words.Count; i++)
         {
             PageWord word = line.Words[i];
-            if (i > 0 && line.IsHorizontal && word.Box.Left - line.Words[i - 1].Box.Right > gap)
+            if (i > 0 && line.IsHorizontal && (word.Box.Left - line.Words[i - 1].Box.Right > gap || Ruled(line.Words[i - 1].Box, word.Box, uprights)))
             {
                 pieces.Add([]);
             }
@@ -152,6 +159,40 @@ internal static partial class PdfToWorkbook
         }
 
         return pieces;
+    }
+
+    /// <summary>Whether an upright rule stands between two words of a line, from above their middle to below it.</summary>
+    private static bool Ruled(PageBox before, PageBox after, List<SceneRule> uprights)
+    {
+        if (uprights.Count == 0 || after.Left <= before.Right)
+        {
+            return false;
+        }
+
+        double middle = (before.CenterY + after.CenterY) / 2;
+        int lo = 0, hi = uprights.Count;
+        while (lo < hi)
+        {
+            int mid = (lo + hi) / 2;
+            if (uprights[mid].At < before.Right - 0.3)
+            {
+                lo = mid + 1;
+            }
+            else
+            {
+                hi = mid;
+            }
+        }
+
+        for (int i = lo; i < uprights.Count && uprights[i].At <= after.Left + 0.3; i++)
+        {
+            if (uprights[i].From <= middle && uprights[i].To >= middle)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static string Join(List<PageWord> words)
@@ -220,6 +261,9 @@ internal static partial class PdfToWorkbook
         private readonly List<Picture> pictures = [];
         private readonly List<double> heights = [];
         private readonly List<double> widths = [];
+        private readonly HashSet<int> numberColumns = [];
+        private readonly Dictionary<PageScene, List<SceneRule>> uprights = new(ReferenceEqualityComparer.Instance);
+        private readonly List<Piece> dashes = [];
         private readonly Dictionary<TableDraft, (List<double> Lefts, double Right)> columnsOf = new(ReferenceEqualityComparer.Instance);
         private List<double> edges = [];
 
@@ -231,6 +275,8 @@ internal static partial class PdfToWorkbook
                 PlacePage(page, scenes[page]);
                 Warn(scenes[page]);
             }
+
+
 
             DropEmptyColumns();
             Write();
@@ -310,11 +356,24 @@ internal static partial class PdfToWorkbook
             List<(double X, bool Keep)> candidates = [];
             foreach (PageScene scene in scenes)
             {
-                foreach (TableDraft table in scene.Tables)
+                foreach (TableDraft table in Grids(scene))
                 {
                     (List<double> lefts, double right) = Columns(table);
                     columnsOf[table] = (lefts, right);
                     candidates.AddRange(lefts.Select(x => (x, true)));
+                    foreach (CellDraft cell in table.Cells)
+                    {
+                        // A ruled cell that starts away from its column's left: the grid has more columns than the table.
+                        if (RuledLeft(cell, scene) && Math.Abs(cell.Box.Left - lefts[Math.Min(cell.Column, lefts.Count - 1)]) > 1)
+                        {
+                            candidates.Add((cell.Box.Left, true));
+                        }
+
+                        if (Split(cell, scene) is { } parts)
+                        {
+                            candidates.AddRange(parts.Skip(1).Select(part => (Box([.. part.SelectMany(w => w)]).Left, false)));
+                        }
+                    }
                 }
 
                 List<(PageBox Box, bool Numeric)> loose = [.. Loose(scene).Select(p => (Box(p), Numeric(Join(p))))];
@@ -347,7 +406,9 @@ internal static partial class PdfToWorkbook
             for (int i = 0; i < candidates.Count;)
             {
                 int end = i + 1;
-                while (end < candidates.Count && candidates[end].X - candidates[i].X <= EdgeTolerance)
+                // A grid's column lefts stay apart however narrow its columns: a printed sheet shrunk to its page.
+                while (end < candidates.Count && candidates[end].X - candidates[i].X <= EdgeTolerance
+                    && !(candidates[end].Keep && candidates[end].X - candidates[i].X > 1 && candidates.Skip(i).Take(end - i).Any(c => c.Keep)))
                 {
                     end++;
                 }
@@ -365,14 +426,145 @@ internal static partial class PdfToWorkbook
         }
 
         /// <summary>The pieces of the lines outside tables: body, notes and text in figures; headers and footers go to the page setup.</summary>
-        private static IEnumerable<List<PageWord>> Loose(PageScene scene)
+        private IEnumerable<List<PageWord>> Loose(PageScene scene)
         {
-            return LooseLines(scene).SelectMany(Pieces);
+            List<SceneRule> ruled = Uprights(scene);
+            return LooseLines(scene).SelectMany(line => Pieces(line, ruled));
+        }
+
+        /// <summary>A cell's lines grouped by level: lines side by side (the analysis may part a line at a wide gap) as one, left to right.</summary>
+        private static List<List<PageWord>> Levels(List<PageLine> lines)
+        {
+            List<(PageBox Box, List<PageWord> Words)> levels = [];
+            foreach (PageLine line in lines.OrderBy(l => l.Box.Top))
+            {
+                int at = levels.FindIndex(l => line.IsHorizontal && line.Box.CenterY >= l.Box.Top && line.Box.CenterY <= l.Box.Bottom);
+                if (at < 0)
+                {
+                    levels.Add((line.Box, [.. line.Words]));
+                }
+                else
+                {
+                    levels[at] = (levels[at].Box.Union(line.Box), [.. levels[at].Words, .. line.Words]);
+                }
+            }
+
+            return [.. levels.Select(l => l.Words.OrderBy(w => w.Box.Left).ToList())];
+        }
+
+        /// <summary>A level's words parted where an upright rule stands between two of them.</summary>
+        private static List<List<PageWord>> Parted(List<PageWord> words, List<SceneRule> uprights)
+        {
+            List<List<PageWord>> pieces = [[]];
+            for (int i = 0; i < words.Count; i++)
+            {
+                if (i > 0 && Ruled(words[i - 1].Box, words[i].Box, uprights))
+                {
+                    pieces.Add([]);
+                }
+
+                pieces[^1].Add(words[i]);
+            }
+
+            return pieces;
+        }
+
+        /// <summary>Whether an upright rule stands on a cell's left side, through its middle: the cell starts where a grid's column does.</summary>
+        private bool RuledLeft(CellDraft cell, PageScene scene)
+        {
+            if (cell.Box.IsEmpty)
+            {
+                return false;
+            }
+
+            double middle = cell.Box.CenterY;
+            foreach (SceneRule rule in Uprights(scene))
+            {
+                if (rule.At > cell.Box.Left + 1.5)
+                {
+                    break;
+                }
+
+                if (rule.At >= cell.Box.Left - 1.5 && rule.From <= middle && rule.To >= middle)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>The page's upright rules, sorted by where they stand.</summary>
+        private List<SceneRule> Uprights(PageScene scene)
+        {
+            if (!uprights.TryGetValue(scene, out List<SceneRule>? found))
+            {
+                uprights[scene] = found = [.. scene.Rules.Where(r => !r.Horizontal).OrderBy(r => r.At)];
+            }
+
+            return found;
+        }
+
+        /// <summary>
+        /// A table cell whose lines rules split into pieces (a grid's cells the table took for one): its parts, each the
+        /// pieces of its lines that start between the same two splits, line by line.
+        /// </summary>
+        private List<List<List<PageWord>>>? Split(CellDraft cell, PageScene scene)
+        {
+            List<SceneRule> ruled = Uprights(scene);
+
+            if (ruled.Count == 0 || cell.Lines.Count == 0)
+            {
+                return null;
+            }
+
+            List<List<List<PageWord>>> lines = [.. Levels(cell.Lines).Select(level => Parted(level, ruled))];
+
+            List<double> splits = [.. lines.SelectMany(l => l.Skip(1)).Select(piece => piece[0].Box.Left).Order()];
+            if (splits.Count == 0)
+            {
+                return null;
+            }
+
+            List<double> starts = [splits[0]];
+            foreach (double x in splits)
+            {
+                if (x - starts[^1] > 3)
+                {
+                    starts.Add(x);
+                }
+            }
+
+            List<List<List<PageWord>>> parts = [.. Enumerable.Range(0, starts.Count + 1).Select(_ => new List<List<PageWord>>())];
+            foreach (List<PageWord> piece in lines.SelectMany(l => l))
+            {
+                double left = piece[0].Box.Left;
+                parts[starts.Count(x => x <= left + 1.5)].Add(piece);
+            }
+
+            parts.RemoveAll(part => part.Count == 0);
+            return parts.Count > 1 ? parts : null;
         }
 
         private static IEnumerable<PageLine> LooseLines(PageScene scene)
         {
-            return scene.Blocks.Where(b => !Furniture(b)).SelectMany(b => b.Lines).Concat(scene.Figures.SelectMany(f => f.Lines));
+            return scene.Blocks.Where(b => !Furniture(b)).SelectMany(b => b.Lines).Concat(scene.Figures.SelectMany(f => f.Lines))
+                .Concat(scene.Tables.Where(Box).SelectMany(t => t.Cells).SelectMany(c => c.Lines));
+        }
+
+        /// <summary>The page's tables of more than one cell; a box around text is no table on a sheet, its lines are text.</summary>
+        private static IEnumerable<TableDraft> Grids(PageScene scene)
+        {
+            return scene.Tables.Where(t => !Box(t));
+        }
+
+        /// <summary>
+        /// Whether a table is one cell: a box drawn around text, such as a spreadsheet printed with an outline around a column
+        /// of labels, whose lines belong in the rows level with them.
+        /// </summary>
+        private static bool Box(TableDraft table)
+        {
+            return table.Rows == 1 && table.Columns == 1;
         }
 
         private static bool Furniture(BlockDraft block)
@@ -415,11 +607,14 @@ internal static partial class PdfToWorkbook
             return (filled, right);
         }
 
-        /// <summary>The sheet column a left edge falls in: the last column starting at or before it.</summary>
+        /// <summary>
+        /// The sheet column a left edge falls in: the last column starting at or before it, or a little after it (less than
+        /// halfway to the column before).
+        /// </summary>
         private int ColumnAt(double x)
         {
             int found = 0;
-            for (int i = 0; i < edges.Count && edges[i] <= x + EdgeTolerance; i++)
+            for (int i = 0; i < edges.Count && edges[i] <= x + (i == 0 ? EdgeTolerance : Math.Min(EdgeTolerance, Math.Max(0.5, (edges[i] - edges[i - 1]) / 2))); i++)
             {
                 found = i;
             }
@@ -433,7 +628,7 @@ internal static partial class PdfToWorkbook
             // Bands: each table row, and each group of pieces of text on one baseline.
             List<(double Top, double Bottom, TableDraft? Table, int TableRow, List<Piece> Pieces)> bands = [];
             HashSet<CellDraft> skipped = new(ReferenceEqualityComparer.Instance);
-            foreach (TableDraft table in scene.Tables)
+            foreach (TableDraft table in Grids(scene))
             {
                 int skip = 0;
                 if (page > 0 && table.Continues && table.RepeatsHeader)
@@ -476,7 +671,7 @@ internal static partial class PdfToWorkbook
             List<Piece> loose = [];
             foreach (PageLine line in LooseLines(scene))
             {
-                foreach (List<PageWord> words in Pieces(line))
+                foreach (List<PageWord> words in Pieces(line, Uprights(scene)))
                 {
                     loose.Add(new Piece
                     {
@@ -522,10 +717,21 @@ internal static partial class PdfToWorkbook
 
             bands.Sort((a, b) => a.Top != b.Top ? a.Top.CompareTo(b.Top) : a.TableRow.CompareTo(b.TableRow));
             Dictionary<(TableDraft, int), int> rowOf = [];
+            (double Top, double Bottom) level = (double.NaN, double.NaN);
             foreach ((double top, double bottom, TableDraft? table, int tableRow, List<Piece> bandPieces) in bands)
             {
-                int row = rows.Count;
-                rows.Add(new RowBand(page, top, bottom));
+                // Bands level with each other, each one's middle inside the other, are one row: the rows of tables side by
+                // side, as a spreadsheet printed with a box around each block of cells comes out.
+                double middle = (top + bottom) / 2, levelMiddle = (level.Top + level.Bottom) / 2;
+                bool joins = rows.Count > 0 && rows[^1].Page == page && middle >= level.Top && middle < level.Bottom
+                    && levelMiddle >= top && levelMiddle < bottom;
+                if (!joins)
+                {
+                    level = (top, bottom);
+                    rows.Add(new RowBand(page, top, bottom));
+                }
+
+                int row = rows.Count - 1;
                 if (table is not null)
                 {
                     rowOf[(table, tableRow)] = row;
@@ -540,7 +746,7 @@ internal static partial class PdfToWorkbook
                 }
             }
 
-            foreach (TableDraft table in scene.Tables)
+            foreach (TableDraft table in Grids(scene))
             {
                 (List<double> lefts, double right) = columnsOf[table];
                 foreach (CellDraft cell in table.Cells.Where(c => !skipped.Contains(c)))
@@ -552,10 +758,36 @@ internal static partial class PdfToWorkbook
 
                     int lastTableRow = Math.Min(cell.Row + Math.Max(cell.RowSpan, 1), table.Rows) - 1;
                     int last = rowOf.TryGetValue((table, lastTableRow), out int end) ? end : first;
-                    int column = ColumnAt(lefts[Math.Min(cell.Column, lefts.Count - 1)]);
+                    int column = ColumnAt(RuledLeft(cell, scene) ? cell.Box.Left : lefts[Math.Min(cell.Column, lefts.Count - 1)]);
                     int after = cell.Column + Math.Max(cell.ColumnSpan, 1);
                     int lastColumn = after < lefts.Count ? ColumnAt(lefts[after]) - 1 : LastColumnBefore(right);
                     PageBox box = cell.Box.IsEmpty ? PageBox.Around(cell.Lines.Select(l => l.Box)) : cell.Box;
+                    if (Split(cell, scene) is { } parts)
+                    {
+                        // Rules part the cell's line: each part a cell of its own, where it starts.
+                        foreach (List<List<PageWord>> part in parts)
+                        {
+                            List<PageWord> words = [.. part.SelectMany(w => w)];
+                            PageBox around = Box(words);
+                            int at = ColumnAt(around.Left);
+                            pieces.Add(new Piece
+                            {
+                                Scene = scene,
+                                Lines = cell.Lines,
+                                Box = around,
+                                Text = string.Join("\n", part.Select(Join)),
+                                Glyphs = [.. words.SelectMany(w => w.Glyphs)],
+                                Alignment = SceneAlignment.Left,
+                                Row = first,
+                                LastRow = first,
+                                Column = at,
+                                LastColumn = at,
+                            });
+                        }
+
+                        continue;
+                    }
+
                     pieces.Add(new Piece
                     {
                         Scene = scene,
@@ -625,13 +857,18 @@ internal static partial class PdfToWorkbook
             return found;
         }
 
-        /// <summary>The top of each row of a table: the highest top of the cells starting in it, or between its neighbours.</summary>
+        /// <summary>
+        /// The top of each row of a table: just above the highest line of text in the cells of one row starting in it, else the
+        /// highest top of its cells, else between its neighbours. Text goes first: the boxes of a grid read from its rules can
+        /// stand a row off where the rules are drawn as boxes around blocks of cells.
+        /// </summary>
         private static List<double> RowTops(TableDraft table)
         {
             List<double?> tops = [.. Enumerable.Range(0, table.Rows).Select(r =>
             {
                 List<CellDraft> cells = [.. table.Cells.Where(c => c.Row == r && !c.Box.IsEmpty)];
-                return cells.Count == 0 ? (double?)null : cells.Min(c => c.Box.Top);
+                List<double> text = [.. table.Cells.Where(c => c.Row == r && c.RowSpan <= 1).SelectMany(c => c.Lines).Select(l => l.Box.Top)];
+                return text.Count > 0 ? text.Min() - 2 : cells.Count == 0 ? (double?)null : cells.Min(c => c.Box.Top);
             })];
 
             double top = table.Box.IsEmpty ? 0 : table.Box.Top, bottom = table.Box.IsEmpty ? 0 : table.Box.Bottom;
@@ -682,6 +919,8 @@ internal static partial class PdfToWorkbook
                 Links(piece, linked);
             }
 
+            Dashes();
+
             Heights();
             Widths(placed.Values);
             Fills();
@@ -712,6 +951,15 @@ internal static partial class PdfToWorkbook
             }
 
             bool number = value.Kind == CellValueKind.Number;
+            if (number)
+            {
+                numberColumns.Add(piece.Column);
+            }
+            else if (values is not null && text is "-" or "\u2013" or "\u2014")
+            {
+                dashes.Add(piece);
+            }
+
             CellStyle style = CellStyle.Default with
             {
                 Font = Font(piece.Glyphs),
@@ -741,6 +989,21 @@ internal static partial class PdfToWorkbook
             if (range.First != range.Last && !sheet.MergedCells.Any(merged => merged.Intersects(range)))
             {
                 sheet.MergedCells.Add(range);
+            }
+        }
+
+        /// <summary>
+        /// A lone dash among numbers is a zero, as an accounting format prints one: in a column that holds numbers, the cell
+        /// becomes 0 with a format that shows it as the dash it was.
+        /// </summary>
+        private void Dashes()
+        {
+            foreach (Piece piece in dashes.Where(p => numberColumns.Contains(p.Column)))
+            {
+                Cell cell = sheet[piece.Row, piece.Column];
+                string dash = cell.Value.Text;
+                cell.Value = CellValue.FromNumber(0);
+                cell.Style = cell.Style with { NumberFormat = $"#,##0;-#,##0;\"{dash}\"" };
             }
         }
 

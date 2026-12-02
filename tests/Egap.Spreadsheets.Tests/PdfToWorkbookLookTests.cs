@@ -215,6 +215,36 @@ public sealed class PdfToWorkbookLookTests
     }
 
     [Fact]
+    public void ANarrowRuledGridKeepsItsColumnsApart()
+    {
+        Document document = new();
+        Table table = document.AddSection().Body.AddTable(0, 0);
+        table.Format.Layout = TableLayoutKind.Fixed;
+        table.Grid = [30, 4.5, 4.5, 4.5, 20];
+        (table.Format.CellMarginLeft, table.Format.CellMarginRight) = (0.5, 0.5);
+        Border thin = new(BorderStyle.Single, 0.25);
+        (table.Format.BorderTop, table.Format.BorderBottom, table.Format.BorderLeft, table.Format.BorderRight) = (thin, thin, thin, thin);
+        (table.Format.BorderInsideHorizontal, table.Format.BorderInsideVertical) = (thin, thin);
+        for (int r = 0; r < 3; r++)
+        {
+            Row row = table.AddRow();
+            foreach (string text in (string[])[$"Part {r}", "S", "1", "A", $"Q{r}"])
+            {
+                row.AddCell().Paragraphs.Single().AddRun(text).Format.Size = 3;
+            }
+        }
+
+        using PdfDocument pdf = PdfToWorkbookTests.Pdf(document);
+
+        Worksheet sheet = Workbook.FromPdf(pdf).Worksheets[0];
+
+        Cell s = Find(sheet, "S");
+        Assert.Equal(1.0, sheet[s.Address.Row, s.Address.Column + 1].Value.Number);
+        Assert.Equal("A", sheet[s.Address.Row, s.Address.Column + 2].Text);
+        Assert.Equal("Q0", sheet[s.Address.Row, s.Address.Column + 3].Text);
+    }
+
+    [Fact]
     public void HeaderFooterAndLinkAddressesLeaveOutControlCharacters()
     {
         Workbook book = Workbook.Create();

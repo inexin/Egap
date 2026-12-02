@@ -564,6 +564,11 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 - A sheet from `Workbook.FromPdf` prints as its page stood: on the page's paper and in its orientation, with margins to
   where its text starts and its header and footer stood, and a sheet of one page scaled down only when it would not fit
   on one printed page.
+- `Workbook.FromPdf` reads more of a printed sheet as values: thousands grouped with no-break spaces, dates with month
+  names (in the document's culture or English) and with a time, numbers with leading zeros (shown with them), and a dash
+  among numbers as zero shown as the dash; decimals keep the places they were written with. Tables boxed side by side
+  share their rows, a single box around text is text, and a ruled grid keeps its narrow columns apart when the page was
+  shrunk to fit.
 - `PageSetup.Header` and `Footer` and a hyperlink's web address leave out the control characters
   XML cannot hold, so a workbook given one saves and opens again instead of failing to save.
 - PDF export: `SheetPdfOptions.Pages` writes only the printed pages a `PdfPageRange` chooses, with page labels giving
