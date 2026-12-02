@@ -159,8 +159,8 @@ package.</p>
 </dd>
     <dt id="Egap_Documents_DocumentFormatKind_Msg"><code>Msg = 19</code></dt>
   
-  <dd><p>Reserved for Outlook's MSG files. <a class="xref" href="Egap.Documents.Document.html#Egap_Documents_Document_Identify_System_IO_Stream_System_String_">Identify(Stream, string?)</a> does not report it yet: a .msg file is
-a compound file and is reported as <a class="xref" href="Egap.Documents.DocumentFormatKind.html#Egap_Documents_DocumentFormatKind_Docx">Docx</a>, whose reader names it.</p>
+  <dd><p>An Outlook item saved as an MSG file: a compound file with a <code>__properties_version1.0</code> stream, holding a mail message,
+a calendar item or a meeting message; reading it needs the Egap.Documents.Email package.</p>
 </dd>
     <dt id="Egap_Documents_DocumentFormatKind_Odp"><code>Odp = 16</code></dt>
   

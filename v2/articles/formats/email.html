@@ -88,14 +88,15 @@
 <h1 id="e-mail-eml">E-mail (EML)</h1>
 
 <p>E-mail messages come from the add-on package Egap.Documents.Email: <code>.eml</code> files (RFC 5322 messages with MIME, as Outlook,
-Thunderbird and most mail programs save them) and Apple Mail's <code>.emlx</code>. A message is read into an <code>EmailMessage</code>, its
+Thunderbird and most mail programs save them), Apple Mail's <code>.emlx</code> and Outlook's <code>.msg</code> files (see
+<a href="#outlook-msg-files">Outlook MSG files</a>). A message is read into an <code>EmailMessage</code>, its
 fields, bodies and attachments, and laid out as a document that prints like a message printed from classic Outlook, so it
 converts to PDF, DOCX or any other format Egap writes. Messages are read, not written.</p>
 <pre><code class="lang-sh">dotnet add package Egap.Documents.Email
 </code></pre>
 <p>The methods are on <code>EmailFormat</code>, in namespace <code>Egap.Documents</code>: <code>Load</code> and <code>ReadMessage</code>, <code>ToDocument</code> for a message
-already read, and <code>LoadEml</code> on <code>Document</code>. <code>EmailFormat.Register()</code> at startup lets <code>Document.Load</code> read <code>.eml</code> and
-<code>.emlx</code> files too; it registers HTML, MHTML and EPUB as <code>HtmlFormat.Register()</code> does, since message bodies are HTML.</p>
+already read, and <code>LoadEml</code> and <code>LoadMsg</code> on <code>Document</code>. <code>EmailFormat.Register()</code> at startup lets <code>Document.Load</code> read
+<code>.eml</code>, <code>.emlx</code> and <code>.msg</code> files too; it registers HTML, MHTML and EPUB as <code>HtmlFormat.Register()</code> does, since message bodies are HTML.</p>
 <pre><code class="lang-csharp">using Egap.Documents;
 using Egap.Documents.Pdf;
 
@@ -228,13 +229,47 @@ Document printed = EmailFormat.Load(&quot;order-confirmation.eml&quot;, new Emai
 </tr>
 </tbody>
 </table>
-<p>The egap command-line tool reads messages too: <code>egap convert message.eml message.pdf</code>, <code>egap text message.eml</code> and
-<code>egap info message.eml</code>. It writes the Sent date in the invariant culture, since it runs without culture data.</p>
+<p>The egap command-line tool reads messages too: <code>egap convert message.eml -o message.pdf</code>, <code>egap text message.msg</code> and
+<code>egap info message.msg</code>. It writes the Sent date in the invariant culture, since it runs without culture data.</p>
 <h2 id="telling-a-message-apart">Telling a message apart</h2>
 <p><code>Document.Identify</code> reports <code>Eml</code> for a <code>.eml</code> or <code>.emlx</code> file, and for text that starts with header lines naming a
 sender (<code>From:</code>) and at least one of <code>To:</code>, <code>Cc:</code>, <code>Date:</code>, <code>Message-ID:</code>, <code>Received:</code> or <code>Return-Path:</code>, after an EMLX
 file's length line where there is one. A web archive saved by Chromium (<code>From: &lt;Saved by Blink&gt;</code>) stays <code>Mhtml</code>.
-<code>DocumentFormatKind.Msg</code> is reserved for Outlook's <code>.msg</code> files, which this package does not read yet.</p>
+A compound file (the container Office's binary files use) with a <code>__properties_version1.0</code> stream at its root, or any
+file named <code>.msg</code>, is <code>Msg</code>.</p>
+<h2 id="outlook-msg-files">Outlook MSG files</h2>
+<p>Outlook saves a message, a calendar item or a meeting request as an MSG file ([MS-OXMSG]): its properties in a compound
+file. <code>ReadMessage</code>, <code>Load</code> and <code>Document.LoadMsg</code> read them into the same <code>EmailMessage</code> and the same document as an EML
+message, Unicode files and older ANSI ones alike (8-bit strings in the message's code page):</p>
+<pre><code class="lang-csharp">using Egap.Documents;
+
+EmailMessage item = EmailFormat.ReadMessage(&quot;meeting.msg&quot;);      // the same model as for .eml
+Console.WriteLine(item.MessageClass);                            // IPM.Note, IPM.Appointment, IPM.Schedule.Meeting.Request ...
+if (item.Appointment is { } appointment)
+{
+    Console.WriteLine($&quot;{appointment.Start:g} to {appointment.End:g} in {appointment.Location}&quot;);
+    Console.WriteLine($&quot;{appointment.Frequency}, shown as {appointment.ShowTimeAs}, {appointment.MeetingStatus}&quot;);
+}
+
+Document printed = Document.LoadMsg(&quot;meeting.msg&quot;);              // header rows as Outlook prints a meeting
+</code></pre>
+<ul>
+<li>Senders and recipients come from the sent-representing and sender properties and the recipient table, To, Cc and Bcc by
+their recipient type. A message Outlook received keeps its transport headers, which give <code>Headers</code>, <code>ReplyTo</code> and the
+sender's UTC offset on <code>Date</code>.</li>
+<li>The body is the HTML one when the file has one. Else it is the compressed RTF body ([MS-OXRTFCP], its CRC checked and its
+size bounded by <code>Limits.MaxPartSize</code>): HTML or plain text that Outlook wrapped in RTF ([MS-OXRTFEX]) is taken back out,
+and RTF written as RTF goes through the <a href="rtf.html">RTF</a> reader. Else it is the plain text body.</li>
+<li>Attachments are files, attached messages (read as messages, with <code>Message</code> set and the data an MSG file of their own)
+and OLE objects (their storage as a compound file). Pictures the HTML body shows by <code>cid:</code> are its pictures, not
+attachments.</li>
+<li>A calendar item (<code>IPM.Appointment</code>) or meeting message (<code>IPM.Schedule.Meeting.*</code>) has an <code>EmailAppointment</code>: start and
+end, location, all-day, whether it is a meeting, its recurrence and Outlook's description of it, how the time shows and
+the meeting's status ([MS-OXOCAL]). Its header block has the rows Outlook prints for one: Subject, Location, Start, End,
+Show Time As (when not Busy), Recurrence and Recurrence Pattern, Meeting Status, Organizer and Importance.</li>
+</ul>
+<p>An item whose body is RTF of its own gets no Attachments row, as Outlook draws those attachments in the body instead;
+they are still on <code>EmailMessage.Attachments</code>.</p>
 
 </article>
 
