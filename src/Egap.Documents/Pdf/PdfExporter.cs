@@ -48,6 +48,7 @@ internal sealed class PdfExporter(DocumentLayout layout, PdfExportOptions option
                 PdfPage pdfPage = pdf.Pages.AddBlank(new PdfRectangle(0, 0, page.Width, page.Height));
                 pages.Add(pdfPage);
                 pageOf[page] = pdfPage;
+                PdfTargets.Add(pdfPage, pdf);
                 using PdfCanvas canvas = new(pdfPage);
                 if (margin is not null)
                 {
@@ -71,6 +72,8 @@ internal sealed class PdfExporter(DocumentLayout layout, PdfExportOptions option
             {
                 HybridPdf.Embed(pdf, document, options.Conformance);
             }
+
+            EmbedAttachments();
 
             Dictionary<string, PdfDestination> bookmarks = Bookmarks();
             if (options.NamedDestinations)
@@ -460,5 +463,45 @@ internal sealed class PdfExporter(DocumentLayout layout, PdfExportOptions option
         }
 
         return title.ToString();
+    }
+
+    /// <summary>
+    /// Embeds the document's <see cref="Document.Attachments"/>: as associated files of the document (relationship Data) in
+    /// PDF/A-3 and PDF/A-4f, as plain embedded files without PDF/A; a part that allows no such file leaves each out with a
+    /// warning.
+    /// </summary>
+    private void EmbedAttachments()
+    {
+        HashSet<string> names = new(pdf.Attachments.Select(a => a.Name), StringComparer.Ordinal);
+        foreach (DocumentAttachment attachment in document.Attachments)
+        {
+            bool allowed = options.Conformance switch
+            {
+                PdfAConformance.None or PdfAConformance.PdfA3b or PdfAConformance.PdfA3u or PdfAConformance.PdfA4f => true,
+                _ => false,
+            };
+            if (!allowed)
+            {
+                (options.Layout?.OnWarning ?? document.DefaultLayoutOptions?.OnWarning)?.Invoke(new LayoutWarning(LayoutWarningKind.AttachmentNotEmbedded,
+                    $"The attachment \"{attachment.Name}\" is not embedded: {options.Conformance} allows no such file; PDF/A-3 or PDF/A-4f does.", document, 0));
+                continue;
+            }
+
+            // Names are keys in the embedded files tree: a second file of the same name gets a number.
+            string name = attachment.Name.Length > 0 ? attachment.Name : "attachment";
+            for (int n = 2; !names.Add(name); n++)
+            {
+                name = Path.GetFileNameWithoutExtension(attachment.Name) + $" ({n})" + Path.GetExtension(attachment.Name);
+            }
+
+            if (options.Conformance == PdfAConformance.None)
+            {
+                pdf.Attachments.Add(name, attachment.Data.Span, attachment.ContentType, attachment.Description, attachment.Modified);
+            }
+            else
+            {
+                pdf.Attachments.Add(name, attachment.Data.Span, PdfAttachmentRelationship.Data, attachment.ContentType ?? "application/octet-stream", attachment.Description, attachment.Modified);
+            }
+        }
     }
 }

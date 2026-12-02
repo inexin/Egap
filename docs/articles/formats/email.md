@@ -91,13 +91,82 @@ Document printed = EmailFormat.Load("order-confirmation.eml", new EmailLoadOptio
 | `IncludeHeader` | true | Starts the document with the header block; false gives the body alone |
 | `Culture` | the current culture | Writes the Sent row as its long date and short time |
 | `TimeZone` | the computer's | Shows the Sent time in this zone |
-| `Attachments` | `List` | `List` names the attachments in the header block, attached messages by subject; `None` leaves them out |
+| `Attachments` | `List` | Flags: `List` names the attachments in the header block, attached messages by subject; `Draw` adds them as pages after the body; `Embed` puts the files into the document, for a PDF to carry; `None` leaves them out (see [Attachments](#attachments)) |
 | `AttachmentSizes` | false | Writes each listed attachment's size after its name |
 | `ResourceResolver` | none | Fetches what the HTML body links to outside the message, such as remote pictures; nothing is fetched without it |
 | `Limits` | `DocumentLimits` defaults | Bounds the message: its size (`MaxTotalSize`), the largest part (`MaxPartSize`), how many parts (`MaxEntries`) and how deep parts and attached messages nest (`MaxDepth`) |
 
+Pages have half-inch margins, as Outlook's memo style prints them.
+
 The egap command-line tool reads messages too: `egap convert message.eml -o message.pdf`, `egap text message.msg` and
-`egap info message.msg`. It writes the Sent date in the invariant culture, since it runs without culture data.
+`egap info message.msg`; `egap convert message.msg -o message.pdf --attachments draw,embed` draws and embeds the
+attachments (the value is a comma-separated list of `list`, `draw` and `embed`). The tool runs without culture data, so it
+writes the Sent date as Outlook does in US English ("Tuesday, December 1, 2026 11:15 AM"), and so does the library when
+`Culture` is the invariant culture.
+
+## Attachments
+
+With `EmailAttachmentOptions.Draw`, each attachment that Egap reads follows the body on pages of its own, under a heading
+with its name, as a printed message with its attachments looks:
+
+```csharp
+using Egap.Documents;
+using Egap.Documents.Pdf;
+using Egap.Pdf;
+
+Document printed = EmailFormat.Load("papers.msg", out IReadOnlyList<ConversionWarning> warnings, new EmailLoadOptions
+{
+    Attachments = EmailAttachmentOptions.List | EmailAttachmentOptions.Draw | EmailAttachmentOptions.Embed,
+});
+printed.ToPdf(new PdfExportOptions { Conformance = PdfAConformance.PdfA3b }).Save("papers.pdf");
+foreach (ConversionWarning warning in warnings)
+{
+    Console.WriteLine(warning.Message);                          // data.zip: not shown, Egap does not read it
+}
+```
+
+| Attachment | Drawn as |
+| --- | --- |
+| PDF | Its pages, each the size of the page it fits on; in a PDF as the pages themselves (their text stays text), elsewhere as pictures |
+| Picture (any format Egami reads) | The picture, scaled down to fit the page |
+| Word, ODF text, RTF, HTML, Markdown, plain text | The document's own content |
+| CSV or tab-separated text | A table |
+| Attached message (EML or MSG) | The message, header block and all, with its own attachments in turn |
+
+An attachment Egap does not read, or one that fails to read, stays in the Attachments row and gets a
+`ConversionWarningKind.AttachmentNotShown` warning. Attached messages are drawn at most eight deep, a PDF attachment's
+pages at most 2,000, and every attachment counts toward `Limits`.
+
+`EmailAttachmentOptions.Embed` puts each attachment on `Document.Attachments`, which PDF export embeds as file
+attachments, attached messages as `.eml` or `.msg` files. A plain PDF, PDF/A-3 and PDF/A-4f may embed files; under other
+PDF/A and PDF/X conformance levels they are left out with a `LayoutWarningKind.AttachmentNotEmbedded` warning. The other
+writers leave `Document.Attachments` alone. `PdfConvert.FromDocument` writes a loaded document as `PdfConvert.ToPdf`
+writes a file.
+
+## Outlook's winmail.dat
+
+Outlook may send a message in rich text as TNEF ([MS-OXTNEF]): a `winmail.dat` attachment (`application/ms-tnef`) that
+holds the message as Outlook wrote it. Egap opens it through MimeKit's TNEF reader: its RTF or HTML body, when the message
+has no richer one, becomes the body, and its attachments take the file's place. A `winmail.dat` that is cut short or is
+not TNEF stays an attachment.
+
+## Signed and encrypted messages (S/MIME)
+
+A signed message (RFC 8551) is shown as its content. Both forms are read: `multipart/signed`, with the signature beside the
+content, and opaque `application/pkcs7-mime` signed data, unwrapped with Egap.Pdf's CMS reader; Outlook's MSG files of
+class `IPM.Note.SMIME.*` are read the same way. `EmailMessage.Signatures` names the signers from their certificates, with
+the signing time; the signatures are not checked. An encrypted part is left out with a
+`ConversionWarningKind.EncryptedContentDropped` warning and `EmailMessage.IsEncrypted` set, since Egap does not decrypt.
+
+```csharp
+using Egap.Documents;
+
+EmailMessage signed = EmailFormat.ReadMessage("signed.eml");
+foreach (EmailSignature signature in signed.Signatures)
+{
+    Console.WriteLine($"Signed by {signature.Name} <{signature.Address}> at {signature.SigningTime:g}");
+}
+```
 
 ## Telling a message apart
 
@@ -141,5 +210,7 @@ Document printed = Document.LoadMsg("meeting.msg");              // header rows 
   the meeting's status ([MS-OXOCAL]). Its header block has the rows Outlook prints for one: Subject, Location, Start, End,
   Show Time As (when not Busy), Recurrence and Recurrence Pattern, Meeting Status, Organizer and Importance.
 
-An item whose body is RTF of its own gets no Attachments row, as Outlook draws those attachments in the body instead;
-they are still on `EmailMessage.Attachments`.
+An item whose body is RTF of its own gets no Attachments row, as Outlook draws those attachments in the body instead:
+each as an icon with its name under it, where the body's attachment placeholder (`\objattph`) stands and the rest at the
+end of the last paragraph. The icon is the one the file carries for the attachment, a Windows metafile, else Egap's own.
+The attachments are still on `EmailMessage.Attachments`.

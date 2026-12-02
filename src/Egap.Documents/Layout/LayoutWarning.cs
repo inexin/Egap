@@ -40,6 +40,13 @@ public enum LayoutWarningKind
     /// no transparency. One warning for each such stamp; it names the document and the first page.
     /// </summary>
     StampDrawnOpaque,
+
+    /// <summary>
+    /// A file in <see cref="Document.Attachments"/> left out of a PDF export because its PDF/A part allows no such file:
+    /// PDF/A-1 and PDF/A-4 embed no files, PDF/A-2 only PDF/A files. One warning for each such file; it names the document
+    /// and the first page.
+    /// </summary>
+    AttachmentNotEmbedded,
 }
 
 /// <summary>Something a layout laid out differently from what the document asks for, with the node and page it is on.</summary>

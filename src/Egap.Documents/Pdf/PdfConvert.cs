@@ -169,6 +169,18 @@ public static partial class PdfConvert
         return FromImages(paths.Select(p => (ReadOnlyMemory<byte>)File.ReadAllBytes(p)), options);
     }
 
+    /// <summary>
+    /// Makes a PDF of a document already read, as <see cref="FromFile(string, PdfConvertOptions?)"/> does a file's: the page size,
+    /// margins, table of contents, text header and footer, PDF/A and the rest of <paramref name="options"/> apply. For a document
+    /// read with options of its own format, such as an e-mail message with its attachments drawn.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="document"/> is null.</exception>
+    public static PdfDocument FromDocument(Document document, PdfConvertOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        return ToPdf(document, options ?? PdfConvertOptions.Default, new Bands(document.FileName, null, null));
+    }
+
     /// <summary>Lays a document out on the options' page size and margins and exports it.</summary>
     internal static PdfDocument ToPdf(Document document, PdfConvertOptions options, Bands bands = default)
     {

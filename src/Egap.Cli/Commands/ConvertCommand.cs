@@ -72,12 +72,13 @@ internal static class ConvertCommand
         Option<bool> tablesOnly = new("--tables-only") { Description = "From PDF to XLSX or ODS: only the tables, a sheet each, instead of a sheet per page with all its text; CSV always has a file per table." };
         Option<string?> blankPages = new("--blank-pages") { Description = "To PDF: keep (the default) or omit the blank pages a document gets so a section starts on an odd or even page.", HelpName = "keep|omit" };
         StampOptions stamp = new();
+        Option<string?> attachments = new("--attachments") { Description = "An e-mail message: besides listing its attachments in the header, embed them in the PDF (embed; PDF/A-3, 4f or plain PDF only), draw them as pages after the body (draw), or both (embed,draw).", HelpName = "list|embed|draw" };
         Option<bool> ignoreSource = new("--ignore-embedded-source") { Description = "From PDF: analyse the pages even when the PDF carries an embedded source document Egap can use." };
         Command command = new("convert", "Convert between formats by the output's extension: HTML, Markdown, DOCX, DOC, RTF, text and images to PDF; PDF to DOCX, RTF, HTML, Markdown or text; decks to PDF, images, SVG, the flow formats and other deck formats (PPTX, ODP, OTP, FODP); and the flow formats to each other.");
         inputs.AddTo(command);
         output.AddTo(command);
         command.Options.Add(to);
-        foreach (Option option in (Option[])[dpi, slides, hidden, print, handoutSlides, noNotes, pageSize, landscape, margins, header, footer, headerHtml, footerHtml, toc, pdfa, tagged, set, baseDir, allowPath, allowNetwork, mode, embedSource, ignoreSource, comments, revisions, balloons, pages.Pages, blankPages, tablesOnly])
+        foreach (Option option in (Option[])[dpi, slides, hidden, print, handoutSlides, noNotes, pageSize, landscape, margins, header, footer, headerHtml, footerHtml, toc, pdfa, tagged, set, baseDir, allowPath, allowNetwork, mode, attachments, embedSource, ignoreSource, comments, revisions, balloons, pages.Pages, blankPages, tablesOnly])
         {
             command.Options.Add(option);
         }
@@ -109,6 +110,7 @@ internal static class ConvertCommand
             }
 
             PdfSaveOptions saveOptions = save.Build(result);
+            EmailAttachmentOptions? mail = EmailAttachments(result.GetValue(attachments));
             Dictionary<string, string> settings = Settings(result.GetValue(set), target);
             PdfConvertOptions options = new()
             {
@@ -319,7 +321,9 @@ internal static class ConvertCommand
                     }
 
                     PdfConvertOptions told = WithLayoutWarnings(session, options, file.Display);
-                    using PdfDocument pdf = allowed.Length > 0 || network ? FromHtml(session, file.Path, told, allowed, network) : PdfConvert.FromFile(file.Path, told);
+                    using PdfDocument pdf = mail is { } drawn && EmailFiles.IsMessage(file.Path)
+                        ? PdfConvert.FromDocument(LoadMessage(session, file, drawn), told)
+                        : allowed.Length > 0 || network ? FromHtml(session, file.Path, told, allowed, network) : PdfConvert.FromFile(file.Path, told);
                     if (pdf.LastOptimizeReport is { } report)
                     {
                         session.Info($"{file.Display}: {report.BytesAfter.ToString(CultureInfo.InvariantCulture)} bytes, {report.Images.Count} images made smaller, {report.Savings.ImageBytes.ToString(CultureInfo.InvariantCulture)} image bytes saved");
@@ -329,7 +333,9 @@ internal static class ConvertCommand
                     return [path];
                 }
 
-                Document document = isPdf ? FromPdf(session, file, secret, fromPdf, embedded) : Document.Load(file.Path, out IReadOnlyList<ConversionWarning> warnings, new DocumentLoadOptions { Password = secret });
+                Document document = isPdf ? FromPdf(session, file, secret, fromPdf, embedded)
+                    : mail is { } shown && EmailFiles.IsMessage(file.Path) ? LoadMessage(session, file, shown)
+                    : Document.Load(file.Path, out IReadOnlyList<ConversionWarning> warnings, new DocumentLoadOptions { Password = secret });
                 SaveOptions.WriteFile(session, path, target, temporary =>
                 {
                     foreach (ConversionWarning warning in Write(document, temporary, path, target, settings, saveSecret, view))
@@ -479,6 +485,41 @@ internal static class ConvertCommand
     /// HTML with resources from more folders or the network (Q7): read with a resolver that keeps to them, then laid out with
     /// the page size, margins, PDF/A and tagging asked for.
     /// </summary>
+    /// <summary>--attachments: list, embed, draw or both, comma-separated; null when not given.</summary>
+    private static EmailAttachmentOptions? EmailAttachments(string? value)
+    {
+        if (value is null)
+        {
+            return null;
+        }
+
+        EmailAttachmentOptions options = EmailAttachmentOptions.List;
+        foreach (string part in value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        {
+            options |= part.ToLowerInvariant() switch
+            {
+                "list" => EmailAttachmentOptions.List,
+                "embed" => EmailAttachmentOptions.Embed,
+                "draw" => EmailAttachmentOptions.Draw,
+                _ => throw new UsageException($"--attachments takes list, embed, draw or embed,draw, not {part}."),
+            };
+        }
+
+        return options;
+    }
+
+    /// <summary>An e-mail message read with its attachments embedded or drawn as --attachments asks, warning what it leaves out.</summary>
+    private static Document LoadMessage(EgapSession session, InputFile file, EmailAttachmentOptions attachments)
+    {
+        Document document = EmailFormat.Load(file.Path!, out IReadOnlyList<ConversionWarning> warnings, new EmailLoadOptions { Attachments = attachments });
+        foreach (ConversionWarning warning in warnings)
+        {
+            session.Warn($"{file.Display}: {warning.Message}");
+        }
+
+        return document;
+    }
+
     private static PdfDocument FromHtml(EgapSession session, string path, PdfConvertOptions options, string[] allowed, bool network)
     {
         string extension = Path.GetExtension(path).ToLowerInvariant();

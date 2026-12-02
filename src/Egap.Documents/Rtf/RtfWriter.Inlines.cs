@@ -724,6 +724,7 @@ internal sealed partial class RtfWriter
     /// <summary>The bytes RTF stores for a picture, the blip word that says their format, and the size in pixels of a raster image.</summary>
     private (ReadOnlyMemory<byte> Bytes, string Word, (long, long)? Pixels)? Blip(ImageData image, double width, double height)
     {
+        image = Layout.PictureDrawers.Portable(image);
         ReadOnlyMemory<byte> bytes = image.Bytes;
         if (bytes.Length == 0)
         {

@@ -181,6 +181,49 @@ public sealed class MsgReaderTests
     }
 
     [Fact]
+    public void RtfBodyShowsAttachmentsAsIcons()
+    {
+        string rtf = @"{\rtf1\ansi\deff0{\fonttbl{\f0 Arial;}}\f0 See the attachments.\par}";
+        byte[] msg = Mail().Set(0x1009, TestMsg.CompressRtf(Encoding.ASCII.GetBytes(rtf)))
+            .Attach("photo-1.png", "image/png", [1, 2, 3]).Attach("notes.txt", "text/plain", "x"u8.ToArray())
+            .Attach("hidden.png", "image/png", [1], more: a => a.Set(0x7FFE, true))
+            .Build();
+        Document document = EmailFormat.Load(msg, out _, Norwegian);
+        Paragraph last = document.Sections[^1].Body.Blocks.OfType<Paragraph>().Last();
+        Assert.Equal("See the attachments.", Assert.IsType<Run>(last.Inlines[0]).Text);
+        Assert.Equal(2, last.Inlines.OfType<Picture>().Count());
+        Assert.All(last.Inlines.OfType<Picture>(), p => Assert.Equal("image/svg+xml", p.Image.ContentType));
+        Assert.Contains("photo-1.png", Encoding.UTF8.GetString(last.Inlines.OfType<Picture>().First().Image.Bytes.Span), StringComparison.Ordinal);
+
+        // Outlook names the attachments in the text, not in the header.
+        Assert.DoesNotContain("Attachments", Text(msg), StringComparison.Ordinal);
+        Assert.Empty(EmailFormat.Load(msg, out _, new EmailLoadOptions { Attachments = EmailAttachmentOptions.None }).Descendants<Picture>());
+    }
+
+    [Fact]
+    public void RtfPlaceholdersTakeTheIconsInRenderingOrder()
+    {
+        string rtf = @"{\rtf1\ansi\deff0{\fonttbl{\f0 Arial;}}\f0 First {\*\objattph  } then {\*\objattph  } done.\par Last {\*\objattph }\par}";
+        byte[] msg = Mail().Set(0x1009, TestMsg.CompressRtf(Encoding.ASCII.GetBytes(rtf)))
+            .Attach("b.txt", "text/plain", "b"u8.ToArray(), more: a => a.Set(0x370B, 20))
+            .Attach("a.txt", "text/plain", "a"u8.ToArray(), more: a => a.Set(0x370B, 6))
+            .Build();
+        Document document = EmailFormat.Load(msg, out _, Norwegian);
+        List<Paragraph> paragraphs = [.. document.Sections[^1].Body.Blocks.OfType<Paragraph>()];
+        Paragraph first = paragraphs[^2];
+        Assert.Equal(["First ", "a.txt", " then ", "b.txt", " done."], first.Inlines.Select(i => i switch
+        {
+            Run run => run.Text,
+            Picture picture => Encoding.UTF8.GetString(picture.Image.Bytes.Span) is { } svg && svg.Contains("a.txt", StringComparison.Ordinal) ? "a.txt" : "b.txt",
+            _ => "?",
+        }));
+
+        // The third placeholder has no attachment left and goes.
+        Assert.Equal("Last ", string.Concat(paragraphs[^1].Inlines.OfType<Run>().Select(r => r.Text)));
+        Assert.Empty(paragraphs[^1].Inlines.OfType<Picture>());
+    }
+
+    [Fact]
     public void DamagedRtfFallsBackToTheTextBody()
     {
         byte[] compressed = TestMsg.CompressRtf("{\\rtf1\\fromtext hello}"u8.ToArray());

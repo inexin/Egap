@@ -2,10 +2,12 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Text.Unicode;
 
+using Egap.Documents.Email.Msg;
 using Egap.Documents.Html;
 
 using MimeKit;
 using MimeKit.Text;
+using MimeKit.Tnef;
 
 namespace Egap.Documents.Email;
 
@@ -60,9 +62,12 @@ internal sealed partial class EmailReader
             BccText = Shown(message.Bcc),
         };
 
+        List<EmailSignature> signatures = [];
+        MimeEntity? root = Unsigned(message.Body, signatures, email);
+        email.Signatures = signatures;
         HashSet<MimeEntity> shown = [];
         List<MimePart> related = [];
-        Body body = Choose(message.Body, shown, related);
+        Body body = Choose(root, shown, related);
         if (body.Part is { } part)
         {
             string text = Text(part);
@@ -70,7 +75,7 @@ internal sealed partial class EmailReader
             {
                 case BodyKind.Html:
                     email.HtmlBody = text;
-                    email.BaseUri = BaseUri(message.Body, part);
+                    email.BaseUri = BaseUri(root, part);
                     break;
                 case BodyKind.Text:
                     email.TextBody = PlainText(text, part);
@@ -100,17 +105,142 @@ internal sealed partial class EmailReader
         }
 
         List<EmailAttachment> attachments = [];
-        foreach (MimeEntity leaf in MimeInput.Leaves(message.Body))
+        foreach (MimeEntity leaf in MimeInput.Leaves(root))
         {
-            if (!shown.Contains(leaf))
+            if (shown.Contains(leaf))
             {
-                attachments.Add(Attachment(leaf));
+                continue;
             }
+
+            // Outlook's winmail.dat carries the message as Outlook wrote it: its body, when richer, and its attachments stand
+            // in for the file, as Outlook shows them.
+            if (leaf is TnefPart tnef && Tnef(tnef) is { } inner)
+            {
+                if (inner.HtmlBody is not null || inner.RtfBody is not null || (email.HtmlBody is null && email.TextBody is null))
+                {
+                    email.HtmlBody = inner.HtmlBody;
+                    email.RtfBody = inner.RtfBody;
+                    email.TextBody = inner.TextBody ?? email.TextBody;
+                    email.BaseUri = inner.BaseUri;
+                    email.HtmlFromEnriched = inner.HtmlFromEnriched;
+                    resources.AddRange(inner.Resources);
+                }
+
+                attachments.AddRange(inner.Attachments);
+                continue;
+            }
+
+            attachments.Add(Attachment(leaf));
         }
 
         email.Resources = resources;
         email.Attachments = attachments;
         return email;
+    }
+
+    /// <summary>How deep winmail.dat files are opened inside each other's attachments.</summary>
+    private const int MaxTnefDepth = 4;
+
+    private int tnefDepth;
+
+    /// <summary>
+    /// A winmail.dat file ([MS-OXTNEF]) read as a message of its own, through MimeKit's TNEF reader: its RTF body, which the
+    /// reader decompresses, goes through Egap's RTF reader or unwraps to the HTML or text it wraps, as an MSG file's does. Null
+    /// when it cannot be read or is nested too deep; it then stays an attachment.
+    /// </summary>
+    private EmailMessage? Tnef(TnefPart part)
+    {
+        if (tnefDepth >= MaxTnefDepth)
+        {
+            return null;
+        }
+
+        TnefConversionResult result;
+        byte[]? rtf = null;
+        bool hadHtml;
+        try
+        {
+            // The reader makes the best of a damaged file; one that ends early or is not TNEF stays a file.
+            byte[] bytes = MimeInput.Body(part, limits);
+            TnefOptions options = new()
+            {
+                MaxPropertyValueLength = (int)Math.Min(limits.MaxPartSize, int.MaxValue),
+                MaxTotalDataBytes = Math.Min(limits.MaxTotalSize, int.MaxValue),
+                MaxNestingDepth = MaxTnefDepth,
+            };
+            FatalTnef logger = new();
+            using TnefReader reader = new(new MemoryStream(bytes, writable: false), options, leaveOpen: false) { ComplianceLogger = logger };
+            using TnefMessage tnef = TnefMessage.Load(reader);
+            if (logger.Fatal)
+            {
+                return null;
+            }
+
+            // The RTF body goes through Egap's RTF reader, not into the text and HTML the converter makes of it.
+            hadHtml = tnef.HtmlBody is not null;
+            if (tnef.RtfBody is { } body)
+            {
+                using Stream decoded = body.OpenDecodedRead();
+                using MemoryStream copy = new();
+                decoded.CopyTo(copy);
+                rtf = copy.ToArray();
+                Count(rtf.Length);
+            }
+
+            result = tnef.ConvertToMime(new TnefConversionOptions { GenerateCalendar = false });
+        }
+        catch (Exception e) when (e is TnefException or FormatException or ArgumentException or InvalidOperationException
+            or NotSupportedException or IOException or OverflowException or IndexOutOfRangeException)
+        {
+            return null;
+        }
+
+        using (result)
+        {
+            tnefDepth++;
+            EmailMessage inner;
+            try
+            {
+                inner = Message(result.Message);
+            }
+            finally
+            {
+                tnefDepth--;
+            }
+
+            if (rtf is not null && !hadHtml)
+            {
+                inner.HtmlBody = null;
+                switch (RtfUnwrap.Kind(rtf))
+                {
+                    case RtfBodyKind.Html:
+                        inner.HtmlBody = RtfUnwrap.Unwrap(rtf, html: true, limits);
+                        break;
+                    case RtfBodyKind.Text:
+                        inner.TextBody = RtfUnwrap.Unwrap(rtf, html: false, limits);
+                        break;
+                    default:
+                        inner.RtfBody = rtf;
+                        break;
+                }
+            }
+
+            return inner;
+        }
+    }
+
+    /// <summary>Notes the TNEF problems after which a file is not read as a message: one that ends early or is not TNEF.</summary>
+    private sealed class FatalTnef : ITnefComplianceLogger
+    {
+        public bool Fatal { get; private set; }
+
+        public void Log(in TnefComplianceIssue issue)
+        {
+            if (issue.Violation is TnefComplianceViolation.TruncatedStream or TnefComplianceViolation.InvalidSignature)
+            {
+                Fatal = true;
+            }
+        }
     }
 
     private static string PlainText(string text, MimePart part) =>

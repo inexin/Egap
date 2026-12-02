@@ -57,6 +57,7 @@ Convert between formats by the output's extension: HTML, Markdown, DOCX, DOC, RT
 | `--allow-path <folder>` | HTML: a further folder resources may come from; give it once per folder. |
 | `--allow-network` | HTML: fetch http and https resources (10 s and 50 MB each at most). |
 | `--mode <flow|exact>` | From PDF: flow (reflowing text, the default) or exact (every line where it stands). |
+| `--attachments <list|embed|draw>` | An e-mail message: besides listing its attachments in the header, embed them in the PDF (embed; PDF/A-3, 4f or plain PDF only), draw them as pages after the body (draw), or both (embed,draw). |
 | `--embed-source` | To PDF: embed a DOCX of the document as the PDF's source (a hybrid PDF that converts back to the document); not with PDF/A-1 or 2. |
 | `--ignore-embedded-source` | From PDF: analyse the pages even when the PDF carries an embedded source document Egap can use. |
 | `--comments <none|annotations|margin>` | To PDF: the document's comments left out (none, the default), written as annotations a PDF viewer shows, or printed in a pane beside each page (margin). |

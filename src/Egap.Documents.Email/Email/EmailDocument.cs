@@ -22,9 +22,13 @@ internal static class EmailDocument
 
     private const string HeaderFont = "Calibri";
 
-    public static Document Build(EmailMessage message, EmailLoadOptions options, out IReadOnlyList<ConversionWarning> warnings)
+    public static Document Build(EmailMessage message, EmailLoadOptions options, out IReadOnlyList<ConversionWarning> warnings) =>
+        Build(message, options, 0, out warnings);
+
+    /// <summary>The document of a message drawn <paramref name="depth"/> attached messages deep (0 for the message itself).</summary>
+    public static Document Build(EmailMessage message, EmailLoadOptions options, int depth, out IReadOnlyList<ConversionWarning> warnings)
     {
-        Document document = Body(message, options, out warnings);
+        Document document = Body(message, options, out IReadOnlyList<ConversionWarning> bodyWarnings);
         document.Properties.Title = message.Subject;
         document.Properties.Author = message.From is [var from, ..] ? from.Name ?? from.Address : null;
         if (options.IncludeHeader)
@@ -32,6 +36,59 @@ internal static class EmailDocument
             Header(document, message, options);
         }
 
+        // Outlook prints a message with half-inch margins (its memo style's page setup), whatever the body's format says: an
+        // RTF body's own margins or an HTML page's.
+        foreach (Section section in document.Sections)
+        {
+            section.PageSetup.MarginTop = section.PageSetup.MarginBottom = PrintMargin;
+            section.PageSetup.MarginLeft = section.PageSetup.MarginRight = PrintMargin;
+        }
+
+        if (!options.Attachments.HasFlag(EmailAttachmentOptions.Draw) && !options.Attachments.HasFlag(EmailAttachmentOptions.Embed) && !message.IsEncrypted)
+        {
+            warnings = bodyWarnings;
+            return document;
+        }
+
+        WarningCollector collected = new();
+        foreach (ConversionWarning warning in bodyWarnings)
+        {
+            for (int i = 0; i < warning.Count; i++)
+            {
+                collected.Add(warning.Kind, warning.Message);
+            }
+        }
+
+        if (message.IsEncrypted)
+        {
+            collected.Add(ConversionWarningKind.EncryptedContentDropped, "The message is encrypted with S/MIME, which Egap does not decrypt; what is encrypted is left out.");
+        }
+
+        if (options.Attachments.HasFlag(EmailAttachmentOptions.Draw))
+        {
+            AttachmentPages.Draw(document, message, options, depth, collected);
+        }
+
+        // The message's own attachments are embedded; an attached message's travel inside its file.
+        if (options.Attachments.HasFlag(EmailAttachmentOptions.Embed) && depth == 0)
+        {
+            foreach (EmailAttachment attachment in message.Attachments)
+            {
+                string name = Path.GetFileName(attachment.FileName.Replace('\\', '/')) is { Length: > 0 } file ? file : "attachment";
+                if (attachment.Message is not null && Path.GetExtension(name).Length == 0)
+                {
+                    // An attached message is named by its subject; its file says what it is.
+                    name += attachment.ContentType == "application/vnd.ms-outlook" ? ".msg" : ".eml";
+                }
+
+                document.Attachments.Add(new DocumentAttachment(name, attachment.Data)
+                {
+                    ContentType = attachment.ContentType,
+                });
+            }
+        }
+
+        warnings = collected.ToList();
         return document;
     }
 
@@ -40,7 +97,18 @@ internal static class EmailDocument
         // An MSG file's RTF body of its own goes through Egap's RTF reader.
         if (message.HtmlBody is null && message.RtfBody is { } rtf)
         {
-            return RtfFormat.Read(rtf, out warnings, new RtfLoadOptions { Limits = options.Limits });
+            Document body = RtfFormat.Read(RtfAttachmentIcons.MarkPlaceholders(rtf), out warnings, new RtfLoadOptions { Limits = options.Limits });
+            if (options.Attachments.HasFlag(EmailAttachmentOptions.List))
+            {
+                // Outlook shows a rich-text message's attachments in its text, in the order they stand there.
+                RtfAttachmentIcons.Place(body, [.. message.Attachments.Where(a => !a.Hidden).OrderBy(a => a.RenderingPosition < 0 ? int.MaxValue : a.RenderingPosition)]);
+            }
+            else
+            {
+                RtfAttachmentIcons.Place(body, []);
+            }
+
+            return body;
         }
 
         string html = message.HtmlBody ?? (message.TextBody is { } text ? TextAsHtml(text) : "<html><body></body></html>");
@@ -322,6 +390,9 @@ internal static class EmailDocument
         return rows;
     }
 
+    /// <summary>The margins Outlook's memo style prints with, in points.</summary>
+    private const double PrintMargin = 36;
+
     /// <summary>
     /// A calendar time as Outlook prints one: the short day name, the short date and the short time, in the chosen time zone (an
     /// all-day event's too, from midnight to midnight).
@@ -330,15 +401,30 @@ internal static class EmailDocument
     {
         CultureInfo culture = options.Culture ?? CultureInfo.CurrentCulture;
         DateTime local = TimeZoneInfo.ConvertTime(date, options.TimeZone ?? TimeZoneInfo.Local).DateTime;
+        if (culture.Equals(CultureInfo.InvariantCulture))
+        {
+            return local.ToString(UsWhen, culture);
+        }
+
         return local.ToString("ddd", culture) + " " + local.ToString("d", culture) + " " + local.ToString("t", culture);
     }
 
-    /// <summary>The send date as a long date and a short time in the chosen culture and time zone.</summary>
+    // The invariant culture's dates are ISO-like ("Tuesday, 01 December 2026 11:15"), which no Outlook prints; with it, dates
+    // are written as Outlook in US English writes them, whose day and month names the invariant culture shares. That is what
+    // a program without culture data, such as the egap tool, gets.
+    private const string UsSent = "dddd, MMMM d, yyyy h:mm tt", UsWhen = "ddd M/d/yyyy h:mm tt";
+
+    /// <summary>
+    /// The send date as a long date and a short time in the chosen culture and time zone; as US English writes them for the
+    /// invariant culture.
+    /// </summary>
     internal static string Sent(DateTimeOffset date, EmailLoadOptions options)
     {
         CultureInfo culture = options.Culture ?? CultureInfo.CurrentCulture;
         DateTime local = TimeZoneInfo.ConvertTime(date, options.TimeZone ?? TimeZoneInfo.Local).DateTime;
-        return local.ToString("D", culture) + " " + local.ToString("t", culture);
+        return culture.Equals(CultureInfo.InvariantCulture)
+            ? local.ToString(UsSent, culture)
+            : local.ToString("D", culture) + " " + local.ToString("t", culture);
     }
 
     private static string Size(long bytes, EmailLoadOptions options)
