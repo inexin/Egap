@@ -2,10 +2,12 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Text.Unicode;
 
+using Egap.Documents.Email.Msg;
 using Egap.Documents.Html;
 
 using MimeKit;
 using MimeKit.Text;
+using MimeKit.Tnef;
 
 namespace Egap.Documents.Email;
 
@@ -102,15 +104,152 @@ internal sealed partial class EmailReader
         List<EmailAttachment> attachments = [];
         foreach (MimeEntity leaf in MimeInput.Leaves(message.Body))
         {
-            if (!shown.Contains(leaf))
+            if (shown.Contains(leaf))
             {
-                attachments.Add(Attachment(leaf));
+                continue;
             }
+
+            // Outlook's winmail.dat carries the message as Outlook wrote it: its body, when richer, and its attachments stand
+            // in for the file, as Outlook shows them.
+            if (leaf is TnefPart tnef && Tnef(tnef) is { } inner)
+            {
+                if (inner.HtmlBody is not null || inner.RtfBody is not null || (email.HtmlBody is null && email.TextBody is null))
+                {
+                    email.HtmlBody = inner.HtmlBody;
+                    email.RtfBody = inner.RtfBody;
+                    email.TextBody = inner.TextBody ?? email.TextBody;
+                    email.BaseUri = inner.BaseUri;
+                    email.HtmlFromEnriched = inner.HtmlFromEnriched;
+                    resources.AddRange(inner.Resources);
+                }
+
+                attachments.AddRange(inner.Attachments);
+                continue;
+            }
+
+            attachments.Add(Attachment(leaf));
         }
 
         email.Resources = resources;
         email.Attachments = attachments;
         return email;
+    }
+
+    /// <summary>How deep winmail.dat files are opened inside each other's attachments.</summary>
+    private const int MaxTnefDepth = 4;
+
+    private int tnefDepth;
+
+    /// <summary>
+    /// A winmail.dat file ([MS-OXTNEF]) read as a message of its own, through MimeKit's TNEF reader: its RTF body, which the
+    /// reader decompresses, goes through Egap's RTF reader or unwraps to the HTML or text it wraps, as an MSG file's does. Null
+    /// when it cannot be read or is nested too deep; it then stays an attachment.
+    /// </summary>
+    private EmailMessage? Tnef(TnefPart part)
+    {
+        if (tnefDepth >= MaxTnefDepth)
+        {
+            return null;
+        }
+
+        MimeMessage converted;
+        try
+        {
+            // The reader that converts makes the best of a damaged file; one that ends early or is not TNEF stays a file.
+            byte[] bytes = MimeInput.Body(part, limits);
+            using (TnefReader reader = new(new MemoryStream(bytes, writable: false), 0, TnefComplianceMode.Loose))
+            {
+                while (reader.ReadNextAttribute())
+                {
+                }
+
+                if ((reader.ComplianceStatus & (TnefComplianceStatus.StreamTruncated | TnefComplianceStatus.InvalidTnefSignature)) != 0)
+                {
+                    return null;
+                }
+            }
+
+            converted = part.ConvertToMessage();
+        }
+        catch (Exception e) when (e is TnefException or FormatException or ArgumentException or InvalidOperationException
+            or NotSupportedException or IOException or OverflowException or IndexOutOfRangeException)
+        {
+            return null;
+        }
+
+        using (converted)
+        {
+            byte[]? rtf = null;
+            if (FirstRtf(converted.Body) is { Part: { } rtfPart, Parent: var parent })
+            {
+                rtf = MimeInput.Body(rtfPart, limits);
+                Count(rtf.Length);
+                if (parent is null)
+                {
+                    converted.Body = new Multipart("mixed");
+                }
+                else
+                {
+                    parent.Remove(rtfPart);
+                }
+            }
+
+            tnefDepth++;
+            EmailMessage inner;
+            try
+            {
+                inner = Message(converted);
+            }
+            finally
+            {
+                tnefDepth--;
+            }
+
+            if (rtf is not null && inner.HtmlBody is null)
+            {
+                switch (RtfUnwrap.Kind(rtf))
+                {
+                    case RtfBodyKind.Html:
+                        inner.HtmlBody = RtfUnwrap.Unwrap(rtf, html: true, limits);
+                        break;
+                    case RtfBodyKind.Text:
+                        inner.TextBody = RtfUnwrap.Unwrap(rtf, html: false, limits);
+                        break;
+                    default:
+                        inner.RtfBody = rtf;
+                        break;
+                }
+            }
+
+            return inner;
+        }
+    }
+
+    /// <summary>The first text/rtf part and the multipart holding it.</summary>
+    private static (MimePart? Part, Multipart? Parent) FirstRtf(MimeEntity? entity)
+    {
+        if (entity is MimePart part && MimeInput.MediaType(part) is "text/rtf" or "application/rtf")
+        {
+            return (part, null);
+        }
+
+        if (entity is Multipart multipart)
+        {
+            foreach (MimeEntity child in multipart)
+            {
+                if (child is MimePart leaf && MimeInput.MediaType(leaf) is "text/rtf" or "application/rtf")
+                {
+                    return (leaf, multipart);
+                }
+
+                if (child is Multipart && FirstRtf(child) is { Part: not null } found)
+                {
+                    return found;
+                }
+            }
+        }
+
+        return default;
     }
 
     private static string PlainText(string text, MimePart part) =>
