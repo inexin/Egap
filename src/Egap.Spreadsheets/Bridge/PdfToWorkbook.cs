@@ -549,7 +549,24 @@ internal static partial class PdfToWorkbook
         private static IEnumerable<PageLine> LooseLines(PageScene scene)
         {
             return scene.Blocks.Where(b => !Furniture(b)).SelectMany(b => b.Lines).Concat(scene.Figures.SelectMany(f => f.Lines))
-                .Concat(scene.Tables.Where(Box).SelectMany(t => t.Cells).SelectMany(c => c.Lines));
+                .Concat(scene.Tables.Where(Box).SelectMany(t => t.Cells).SelectMany(c => c.Lines)).Concat(Unplaced(scene));
+        }
+
+        /// <summary>
+        /// The lines the layout placed in no block, table or figure, such as the invisible text OCR laid over a scan cut into
+        /// strips, or text over a picture behind the whole page: the picture shows them, the sheet holds them as text.
+        /// </summary>
+        private static IEnumerable<PageLine> Unplaced(PageScene scene)
+        {
+            HashSet<PageGlyph> placed = new(ReferenceEqualityComparer.Instance);
+            IEnumerable<PageLine> lines = scene.Blocks.SelectMany(b => b.Lines).Concat(scene.Figures.SelectMany(f => f.Lines))
+                .Concat(scene.Tables.SelectMany(t => t.Cells).SelectMany(c => c.Lines));
+            foreach (PageLine line in lines)
+            {
+                placed.UnionWith(line.Words.SelectMany(w => w.Glyphs));
+            }
+
+            return scene.Content.Lines.Where(line => line.Words.Count > 0 && line.Words.All(w => w.Glyphs.All(g => !placed.Contains(g))));
         }
 
         /// <summary>The page's tables of more than one cell; a box around text is no table on a sheet, its lines are text.</summary>
@@ -625,6 +642,7 @@ internal static partial class PdfToWorkbook
         /// <summary>A page's tables and lines of text as rows and cells, below the rows of the pages before it.</summary>
         private void PlacePage(int page, PageScene scene)
         {
+
             // Bands: each table row, and each group of pieces of text on one baseline.
             List<(double Top, double Bottom, TableDraft? Table, int TableRow, List<Piece> Pieces)> bands = [];
             HashSet<CellDraft> skipped = new(ReferenceEqualityComparer.Instance);

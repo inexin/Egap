@@ -1,5 +1,7 @@
 using Egami;
 using Egami.Drawing;
+using Egami.Fonts;
+using Egami.Fonts.Substitutes;
 using Egami.Ocr;
 using Egami.Pixels;
 
@@ -14,6 +16,8 @@ namespace Egap.Spreadsheets.Tests;
 /// <summary>How a PDF's pages look on sheets (PDF to Excel stage X2): borders, fills, pictures, scans and OCR.</summary>
 public sealed class PdfToWorkbookLookTests
 {
+    private static readonly SolidPaint Ink = new(new RgbaF32(0, 0, 0, 1));
+
     /// <summary>Reads two lines at fixed places of whatever image it gets.</summary>
     private sealed class FakeEngine : IOcrEngine
     {
@@ -212,6 +216,30 @@ public sealed class PdfToWorkbookLookTests
         Assert.True(setup.FitToPage);
         Assert.InRange(setup.LeftMargin * 72, 85, 90);
         Assert.InRange(setup.TopMargin * 72, 55, 64);
+    }
+
+    [Fact]
+    public void TextTheLayoutLeavesOutGoesIntoCells()
+    {
+        using PdfDocument created = PdfDocument.Create();
+        PdfPage page = created.Pages.AddBlank(new PdfRectangle(0, 0, 595, 842));
+        Font font = new(SubstituteFonts.Find("Liberation Sans", new FontStyle(400, 5, FontSlant.Upright))!, 10);
+        using (PdfCanvas canvas = new(page))
+        using (Raster<Rgba8> strip = Raster.Create<Rgba8>(60, 27, new Rgba8(240, 240, 230, 255)))
+        {
+            canvas.DrawText("Body text at the top of the page.", new System.Numerics.Vector2(60, 80), font, Ink);
+            canvas.DrawImage(strip, new RectF(0, 300, 595, 280));
+            canvas.BeginArtifact();
+            canvas.DrawText("Recognised words over the picture.", new System.Numerics.Vector2(60, 420), font, Ink);
+            canvas.EndTag();
+        }
+
+        using PdfDocument pdf = Reopen(created);
+
+        Worksheet sheet = Workbook.FromPdf(pdf).Worksheets[0];
+
+        Assert.Contains(Cells(sheet), c => c.Text == "Body text at the top of the page.");
+        Assert.Contains(Cells(sheet), c => c.Text == "Recognised words over the picture.");
     }
 
     [Fact]

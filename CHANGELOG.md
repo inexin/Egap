@@ -568,7 +568,8 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   names (in the document's culture or English) and with a time, numbers with leading zeros (shown with them), and a dash
   among numbers as zero shown as the dash; decimals keep the places they were written with. Tables boxed side by side
   share their rows, a single box around text is text, and a ruled grid keeps its narrow columns apart when the page was
-  shrunk to fit.
+  shrunk to fit. Text the layout leaves out of the page's content, such as OCR text over a scan cut into strips or text
+  marked as an artifact over a picture, goes into cells as well.
 - `PageSetup.Header` and `Footer` and a hyperlink's web address leave out the control characters
   XML cannot hold, so a workbook given one saves and opens again instead of failing to save.
 - PDF export: `SheetPdfOptions.Pages` writes only the printed pages a `PdfPageRange` chooses, with page labels giving
