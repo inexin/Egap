@@ -6,8 +6,8 @@ namespace Egap.Documents.Pdf;
 /// One analysed page as the converters from PDF see it: everything in displayed page points (origin at the top left of the
 /// page as a viewer shows it, its <c>/Rotate</c> applied, y down). It holds the layout analysis's blocks, tables and figures,
 /// and, made when first read, the text as styled runs, the painted paths as classified shapes, the link annotations, and
-/// whether the page is a scan. PDF to Word reads its shapes, links and scan from here; PDF to Excel and PowerPoint build
-/// on the rest.
+/// whether the page is a scan. PDF to Word reads its scan, and its bars and links through the same tests, from here; PDF to
+/// Excel and PowerPoint build on the rest.
 /// </summary>
 internal sealed class PageScene
 {
@@ -70,7 +70,7 @@ internal sealed class PageScene
     public IReadOnlyList<SceneShape> Shapes => shapes ??= SceneShapes.Classify(this);
 
     /// <summary>The link annotations that go somewhere: a URI or a page of the document.</summary>
-    public IReadOnlyList<SceneLink> Links => links ??= [.. Content.Annotations.Where(a => a.Subtype == "Link" && (a.Uri is not null || a.TargetPage is not null))
+    public IReadOnlyList<SceneLink> Links => links ??= [.. Content.Annotations.Where(SceneLink.GoesSomewhere)
         .Select(a => new SceneLink(a.Box, a.Uri, a.TargetPage, a.TargetTop, a))];
 
     /// <summary>The filled shape behind the whole page (a page colour), or null.</summary>
@@ -124,4 +124,11 @@ internal sealed class PageScene
 }
 
 /// <summary>A link annotation that goes somewhere: its box on the displayed page, and its URI or target page and that page's displayed top.</summary>
-internal sealed record SceneLink(PageBox Box, string? Uri, int? TargetPage, double? TargetTop, PageAnnotation Annotation);
+internal sealed record SceneLink(PageBox Box, string? Uri, int? TargetPage, double? TargetTop, PageAnnotation Annotation)
+{
+    /// <summary>Whether an annotation is a link that goes somewhere: a URI or a page of the document.</summary>
+    public static bool GoesSomewhere(PageAnnotation annotation)
+    {
+        return annotation.Subtype == "Link" && (annotation.Uri is not null || annotation.TargetPage is not null);
+    }
+}

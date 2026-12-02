@@ -68,7 +68,13 @@ internal sealed record SceneShape(PagePath Path, SceneShapeKind Kind, SceneShape
     /// A painted bar no more than 2.5 points high and at least 2 wide: what could be an underline, a strikethrough or a
     /// horizontal rule.
     /// </summary>
-    public bool IsHorizontalBar => Bounds.Height <= 2.5 && Bounds.Width >= 2 && (Filled || Stroked);
+    public bool IsHorizontalBar => IsBar(Path);
+
+    /// <summary>Whether a path is a <see cref="IsHorizontalBar"/>, without classifying it.</summary>
+    public static bool IsBar(PagePath path)
+    {
+        return path.Bounds.Height <= 2.5 && path.Bounds.Width >= 2 && (path.Filled || path.Stroked);
+    }
 
     public override string ToString()
     {
