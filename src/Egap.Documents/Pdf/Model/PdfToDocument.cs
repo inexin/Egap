@@ -56,7 +56,7 @@ public static partial class PdfToDocument
 
         IEnumerable<int> all = Enumerable.Range(0, document.Pages.Count);
         (List<PageDraft> drafts, List<Roles.NoteLink> notes) = PdfLayoutAnalyzer.Drafts(document, all, options.Layout, cancellationToken);
-        List<int> scans = [.. drafts.Where(d => ModelBuilder.Scan(d) is not null).Select(d => d.Content.Index)];
+        List<int> scans = [.. drafts.Where(d => PageScene.ScanOf(d.Content) is not null).Select(d => d.Content.Index)];
         if (options.OcrEngine is not IOcrEngine engine || scans.Count == 0)
         {
             return ModelBuilder.Build(document, drafts, notes, options, cancellationToken);

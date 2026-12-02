@@ -101,20 +101,20 @@ internal sealed class RunWriter(Document document, Func<PageGlyph, BlockDraft?> 
     /// <summary>A drawn line under or through text: its left and right ends and its y on the displayed page.</summary>
     private readonly record struct Decoration(double Left, double Right, double Y);
 
-    /// <summary>The page whose drawn lines are underlines and strikes from now on.</summary>
-    public void SetPage(PageContent content)
+    /// <summary>The page whose drawn bars are underlines and strikes, and whose links are hyperlinks, from now on.</summary>
+    public void SetPage(PageScene scene)
     {
         decorations = [];
-        foreach (PagePath path in content.Paths)
+        foreach (SceneShape shape in scene.Shapes)
         {
-            PageBox b = path.Bounds;
-            if (b.Height <= 2.5 && b.Width >= 2 && (path.Filled || path.Stroked))
+            if (shape.IsHorizontalBar)
             {
+                PageBox b = shape.Bounds;
                 decorations.Add(new Decoration(b.Left, b.Right, (b.Top + b.Bottom) / 2));
             }
         }
 
-        links = [.. content.Annotations.Where(a => a.Subtype == "Link" && (a.Uri is not null || a.TargetPage is not null))];
+        links = [.. scene.Links.Select(l => l.Annotation)];
     }
 
     private PageAnnotation? LinkAt(PageGlyph glyph)
@@ -150,8 +150,8 @@ internal sealed class RunWriter(Document document, Func<PageGlyph, BlockDraft?> 
     public static GlyphStyle Plain(PageGlyph glyph, PageLine line)
     {
         double size = Raised(glyph, line) != VerticalTextPosition.Baseline ? line.Size : glyph.Size;
-        return new GlyphStyle(FontNames.Map(FontTraits.Family(glyph.Font)), Math.Round(size * 2) / 2, FontTraits.IsBold(glyph), FontTraits.IsItalic(glyph.Font),
-            ModelColors.Rgb(glyph.Color), VerticalTextPosition.Baseline, false, false);
+        SceneTextStyle style = SceneTextStyle.Of(glyph);
+        return new GlyphStyle(style.Family, Math.Round(size * 2) / 2, style.Bold, style.Italic, style.ModelColor, VerticalTextPosition.Baseline, false, false);
     }
 
     /// <summary>

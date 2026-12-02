@@ -21,18 +21,6 @@ internal sealed partial class ModelBuilder
     private readonly List<(int Page, PageBox Box, Paragraph Paragraph)> written = [];
     private readonly List<(Hyperlink Link, int Page, double? Top)> internalLinks = [];
 
-    /// <summary>The image a page is a scan of, when it has no text of its own and one image covers most of it.</summary>
-    internal static PageImage? Scan(PageDraft page)
-    {
-        if (page.Content.Glyphs.Any(g => !g.IsArtifact && !g.IsSpace))
-        {
-            return null;
-        }
-
-        double area = page.Content.Width * page.Content.Height;
-        return page.Content.Images.Where(i => i.Bounds.Intersect(page.Content.Bounds).Area >= area * 0.6).MaxBy(i => i.Bounds.Area);
-    }
-
     /// <summary>
     /// A scanned page (design Q9) kept as a picture across the text area with a warning, since Egap does no OCR of its own;
     /// <see cref="PdfToDocument.ConvertAsync"/> with an OCR engine gives such pages their text before they get here.

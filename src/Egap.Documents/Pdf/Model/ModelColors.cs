@@ -10,6 +10,12 @@ internal static class ModelColors
     /// <summary>The colour in 8-bit sRGB, near enough for text; null for black, which the model leaves as the automatic colour.</summary>
     public static Rgba8? Rgb(PdfColor color)
     {
+        return Automatic(Exact(color));
+    }
+
+    /// <summary>The colour in 8-bit sRGB, near enough for text and fills; black for a pattern or a space it cannot convert.</summary>
+    public static Rgba8 Exact(PdfColor color)
+    {
         IReadOnlyList<double> c = color.Components;
         (double r, double g, double b) = color.Pattern is not null ? (0, 0, 0) : (color.Family, c.Count) switch
         {
@@ -19,7 +25,12 @@ internal static class ModelColors
             _ => (0, 0, 0),
         };
 
-        Rgba8 rgb = new(Byte(r), Byte(g), Byte(b), 255);
+        return new(Byte(r), Byte(g), Byte(b), 255);
+    }
+
+    /// <summary>A text colour as the model takes it: null for black and near black, which it leaves as the automatic colour.</summary>
+    public static Rgba8? Automatic(Rgba8 rgb)
+    {
         return rgb.R < 8 && rgb.G < 8 && rgb.B < 8 ? null : rgb;
     }
 

@@ -19,6 +19,7 @@ internal sealed partial class ModelBuilder
     private readonly HashSet<BlockDraft> linked = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<PageGlyph> markerRest = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<BlockDraft, PageDraft> pageOf = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<PageDraft, PageScene> scenes = new(ReferenceEqualityComparer.Instance);
     private readonly RunWriter writer;
     private readonly ListBuilder lists;
     private StyleSheet styles = null!;
@@ -46,6 +47,7 @@ internal sealed partial class ModelBuilder
 
         foreach (PageDraft page in pages)
         {
+            scenes[page] = PageScene.Of(page);
             foreach (BlockDraft block in page.Blocks)
             {
                 pageOf[block] = page;
@@ -107,7 +109,7 @@ internal sealed partial class ModelBuilder
                 if (!ReferenceEquals(placed.Page, page))
                 {
                     page = placed.Page;
-                    writer.SetPage(page.Content);
+                    writer.SetPage(Scene(page));
                 }
 
                 switch (placed.Item)
@@ -166,7 +168,7 @@ internal sealed partial class ModelBuilder
     /// <summary>A page's body in order: blocks, tables and figures by reading order, then the notes no marker in the text points to.</summary>
     private IReadOnlyList<object> Items(PageDraft page)
     {
-        if (Scan(page) is PageImage scan)
+        if (Scene(page).Scan is PageImage scan)
         {
             return [new ScannedPage(scan)];
         }
@@ -175,6 +177,12 @@ internal sealed partial class ModelBuilder
             .OrderBy(Order)];
         body.AddRange(page.Blocks.Where(b => b.Role == LayoutRole.Footnote && !linked.Contains(b)).OrderBy(b => b.Box.Top));
         return body;
+    }
+
+    /// <summary>The scene of an analysed page: its shapes, links and scan.</summary>
+    private PageScene Scene(PageDraft page)
+    {
+        return scenes[page];
     }
 
     private IEnumerable<BlockDraft> Furniture()
