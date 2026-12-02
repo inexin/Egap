@@ -23,6 +23,7 @@ Dictionary<string, Action<Stream>> targets = new(StringComparer.Ordinal)
     ["headerfooter"] = HeaderFooter,
     ["document"] = AsDocument,
     ["tables"] = FromTables,
+    ["frompdf"] = FromPdf,
     ["links"] = Links,
     ["sheetcharts"] = SheetCharts,
     ["encrypted"] = Encrypted,
@@ -125,6 +126,47 @@ static void FromTables(Stream input)
     }
 
     Workbook.FromTables(book.ToDocument());
+}
+
+// Any bytes read as a PDF: its first five pages put on sheets in each layout, with types detected and not, and the book
+// saved as XLSX and ODS and the XLSX loaded again; may throw only a PdfException opening it and a PdfLimitException after.
+static void FromPdf(Stream input)
+{
+    Egap.Pdf.PdfDocument pdf;
+    try
+    {
+        pdf = Egap.Pdf.PdfDocument.Open(Bytes(input), new Egap.Pdf.PdfReadOptions { MaxDecodedStreamBytes = 16 << 20, MaxObjects = 100_000, MaxNestingDepth = 32 });
+    }
+    catch (Egap.Pdf.PdfException)
+    {
+        return;
+    }
+
+    using (pdf)
+    {
+        try
+        {
+            Egap.Pdf.PdfPageRange first = Egap.Pdf.PdfPageRange.Parse("1-5");
+            foreach (PdfSheetLayout layout in (PdfSheetLayout[])[PdfSheetLayout.SheetPerPage, PdfSheetLayout.OneSheet, PdfSheetLayout.SheetPerTable])
+            {
+                Workbook book = Workbook.FromPdf(pdf, new PdfToWorkbookOptions
+                {
+                    Layout = layout,
+                    Pages = pdf.Pages.Count > 5 ? first : null,
+                    DetectTypes = layout != PdfSheetLayout.OneSheet,
+                    OnWarning = _ => { },
+                });
+                using MemoryStream xlsx = new();
+                book.Save(xlsx);
+                book.Save(Stream.Null, new WorkbookSaveOptions { Format = WorkbookFormat.Ods });
+                xlsx.Position = 0;
+                _ = Workbook.Load(xlsx).Worksheets.Count;
+            }
+        }
+        catch (Egap.Pdf.PdfLimitException)
+        {
+        }
+    }
 }
 
 // An XLSX package whose formulas read a linked book's kept values; only loading it may refuse it, with a DocumentException.

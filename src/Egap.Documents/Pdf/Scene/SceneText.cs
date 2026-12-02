@@ -38,6 +38,9 @@ internal sealed record SceneTextRun(string Text, PageBox Box, double Baseline, S
     /// <summary>Whether the run's glyphs are marked as artifacts (page furniture).</summary>
     public bool IsArtifact => Glyphs[0].IsArtifact;
 
+    /// <summary>The direction of writing on the displayed page as a unit vector: (1, 0) for ordinary text, (0, -1) for text read upwards.</summary>
+    public (double Dx, double Dy) Direction => Line.Direction;
+
     /// <summary>Splits each line into runs where the style changes, in line order.</summary>
     public static List<SceneTextRun> Runs(IReadOnlyList<PageLine> lines)
     {

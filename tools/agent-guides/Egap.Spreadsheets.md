@@ -27,7 +27,9 @@ Namespace: `Egap.Spreadsheets`, with `Egap.Documents.Charts` for charts and `Ega
 - `CellStyle.Default with { Font = CellFont.Default with { Bold = true } }`, `CellFill.Solid`, `CellColor.FromRgb`:
   immutable styles changed with `with`.
 - `SheetWriter.Create(path)` and `SheetReader.Open(path)`: rows streamed through XLSX and CSV in constant memory.
-- `SpreadsheetFormat.Register()` lets `Document.Load` read XLSX and CSV as documents; `Workbook.FromTables(document | pdf)`
+- `SpreadsheetFormat.Register()` lets `Document.Load` read XLSX and CSV as documents; `Workbook.FromPdf(pdf)` puts a
+  PDF's pages on sheets with all their text (`PdfToWorkbookOptions.Layout` for one sheet or a sheet per table);
+  `Workbook.FromTables(document | pdf)`
   puts a document's tables on sheets.
 
 ## Samples

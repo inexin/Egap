@@ -66,10 +66,13 @@ egap calc budget.xlsx -o calculated.xlsx
 egap convert budget.xlsx -o budget.pdf
 egap convert budget.xlsx -o pages/{name}-{page}.png --dpi 150
 egap convert budget.xlsx -o budget.csv     # one CSV per visible sheet
+egap convert statement.pdf -o statement.xlsx   # a sheet per page; .ods works too
+egap convert statement.pdf -o tables.xlsx --tables-only
 ```
 
 `calc` calculates every formula and saves the results, and warns of circular references and of cells that show errors.
-`convert` prints a workbook with its own page setup. `egap mcp` has a read-only `cells` tool that reads a range as JSON.
+`convert` prints a workbook with its own page setup, and puts a PDF's pages on sheets, one per page with all their text and
+tables, or with `--tables-only` only the tables, a sheet each; `--pages` chooses the pages read. `egap mcp` has a read-only `cells` tool that reads a range as JSON.
 
 ## Decks
 

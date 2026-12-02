@@ -42,4 +42,45 @@ public sealed partial class Workbook
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="pages"/> is null.</exception>
     public static Workbook FromTables(IEnumerable<PdfPageLayout> pages, TableImportOptions? options = null) => TableImporter.FromLayouts(pages, options);
+
+    /// <summary>
+    /// A workbook of a PDF's pages, as laid out by <see cref="PdfToWorkbookOptions.Layout"/>: by default one sheet per page,
+    /// named <c>Page 1</c>, <c>Page 2</c> and so on, with all of the page's text. Columns start where the page's table columns
+    /// and lines of text start, each table row and each line of text is a row, and rows and columns are as high and wide as
+    /// on the page. A table cell is one sheet cell, its span merged, with its fill; a line with wide gaps between its words is
+    /// split there into cells. Each cell has the font, size, bold, italic and colour most of its text has, and its alignment
+    /// in the table cell. Numbers, amounts, percentages and dates become values with formats that show them as written (see
+    /// <see cref="PdfToWorkbookOptions.DetectTypes"/>), running headers and footers become the sheet's, with page numbers as
+    /// the page field, and links become hyperlinks. Pictures and drawings are left out, with a warning.
+    /// </summary>
+    /// <param name="pdf">The PDF.</param>
+    /// <param name="options">How to lay the pages out and read values; <see cref="PdfToWorkbookOptions.Default"/> when null.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="pdf"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><see cref="PdfToWorkbookOptions.Pages"/> names a page the PDF does not have.</exception>
+    public static Workbook FromPdf(Egap.Pdf.PdfDocument pdf, PdfToWorkbookOptions? options = null) => PdfToWorkbook.Convert(pdf, options);
+
+    /// <summary>A workbook of the PDF file's pages, as <see cref="FromPdf(Egap.Pdf.PdfDocument, PdfToWorkbookOptions?)"/> makes it.</summary>
+    /// <param name="path">The PDF file.</param>
+    /// <param name="options">How to lay the pages out and read values; <see cref="PdfToWorkbookOptions.Default"/> when null.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is null.</exception>
+    public static Workbook FromPdf(string path, PdfToWorkbookOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        using Egap.Pdf.PdfDocument pdf = Egap.Pdf.PdfDocument.Open(path);
+        return PdfToWorkbook.Convert(pdf, options);
+    }
+
+    /// <summary>
+    /// A workbook of the pages of the PDF in <paramref name="stream"/>, which is left open, as
+    /// <see cref="FromPdf(Egap.Pdf.PdfDocument, PdfToWorkbookOptions?)"/> makes it.
+    /// </summary>
+    /// <param name="stream">The PDF.</param>
+    /// <param name="options">How to lay the pages out and read values; <see cref="PdfToWorkbookOptions.Default"/> when null.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
+    public static Workbook FromPdf(Stream stream, PdfToWorkbookOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        using Egap.Pdf.PdfDocument pdf = Egap.Pdf.PdfDocument.Open(stream, leaveOpen: true);
+        return PdfToWorkbook.Convert(pdf, options);
+    }
 }

@@ -145,6 +145,9 @@ internal sealed class PageDraft(PageContent content)
     /// <summary>Glyphs marked as artifacts.</summary>
     public List<PageGlyph> Artifacts { get; } = [];
 
+    /// <summary>The page as the converters from PDF see it, made when first asked for.</summary>
+    public PageScene Scene => field ??= PageScene.Of(this);
+
     /// <summary>Whether roles and order came from the structure tree (design Q2).</summary>
     public bool FromTags { get; set; }
 

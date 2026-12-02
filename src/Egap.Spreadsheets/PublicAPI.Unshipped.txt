@@ -9,3 +9,36 @@ Egap.Spreadsheets.SheetPdfOptions.Pages.get -> Egap.Pdf.PdfPageRange?
 Egap.Spreadsheets.SheetPdfOptions.Pages.init -> void
 Egap.Spreadsheets.SheetPdfOptions.Stamps.get -> System.Collections.Generic.IReadOnlyList<Egap.Pdf.PdfStamp!>?
 Egap.Spreadsheets.SheetPdfOptions.Stamps.init -> void
+Egap.Spreadsheets.PdfSheetLayout
+Egap.Spreadsheets.PdfSheetLayout.OneSheet = 1 -> Egap.Spreadsheets.PdfSheetLayout
+Egap.Spreadsheets.PdfSheetLayout.SheetPerPage = 0 -> Egap.Spreadsheets.PdfSheetLayout
+Egap.Spreadsheets.PdfSheetLayout.SheetPerTable = 2 -> Egap.Spreadsheets.PdfSheetLayout
+Egap.Spreadsheets.PdfToWorkbookOptions
+Egap.Spreadsheets.PdfToWorkbookOptions.<Clone>$() -> Egap.Spreadsheets.PdfToWorkbookOptions!
+Egap.Spreadsheets.PdfToWorkbookOptions.Analysis.get -> Egap.Documents.Pdf.PdfLayoutOptions!
+Egap.Spreadsheets.PdfToWorkbookOptions.Analysis.init -> void
+Egap.Spreadsheets.PdfToWorkbookOptions.Culture.get -> System.Globalization.CultureInfo?
+Egap.Spreadsheets.PdfToWorkbookOptions.Culture.init -> void
+Egap.Spreadsheets.PdfToWorkbookOptions.DecimalSeparator.get -> string?
+Egap.Spreadsheets.PdfToWorkbookOptions.DecimalSeparator.init -> void
+Egap.Spreadsheets.PdfToWorkbookOptions.DetectTypes.get -> bool
+Egap.Spreadsheets.PdfToWorkbookOptions.DetectTypes.init -> void
+Egap.Spreadsheets.PdfToWorkbookOptions.Equals(Egap.Spreadsheets.PdfToWorkbookOptions? other) -> bool
+Egap.Spreadsheets.PdfToWorkbookOptions.Layout.get -> Egap.Spreadsheets.PdfSheetLayout
+Egap.Spreadsheets.PdfToWorkbookOptions.Layout.init -> void
+Egap.Spreadsheets.PdfToWorkbookOptions.OnWarning.get -> System.Action<Egap.Documents.ConversionWarning!>?
+Egap.Spreadsheets.PdfToWorkbookOptions.OnWarning.init -> void
+Egap.Spreadsheets.PdfToWorkbookOptions.Pages.get -> Egap.Pdf.PdfPageRange?
+Egap.Spreadsheets.PdfToWorkbookOptions.Pages.init -> void
+Egap.Spreadsheets.PdfToWorkbookOptions.PdfToWorkbookOptions() -> void
+Egap.Spreadsheets.PdfToWorkbookOptions.ThousandsSeparator.get -> string?
+Egap.Spreadsheets.PdfToWorkbookOptions.ThousandsSeparator.init -> void
+override Egap.Spreadsheets.PdfToWorkbookOptions.Equals(object? obj) -> bool
+override Egap.Spreadsheets.PdfToWorkbookOptions.GetHashCode() -> int
+override Egap.Spreadsheets.PdfToWorkbookOptions.ToString() -> string!
+static Egap.Spreadsheets.PdfToWorkbookOptions.Default.get -> Egap.Spreadsheets.PdfToWorkbookOptions!
+static Egap.Spreadsheets.PdfToWorkbookOptions.operator !=(Egap.Spreadsheets.PdfToWorkbookOptions? left, Egap.Spreadsheets.PdfToWorkbookOptions? right) -> bool
+static Egap.Spreadsheets.PdfToWorkbookOptions.operator ==(Egap.Spreadsheets.PdfToWorkbookOptions? left, Egap.Spreadsheets.PdfToWorkbookOptions? right) -> bool
+static Egap.Spreadsheets.Workbook.FromPdf(Egap.Pdf.PdfDocument! pdf, Egap.Spreadsheets.PdfToWorkbookOptions? options = null) -> Egap.Spreadsheets.Workbook!
+static Egap.Spreadsheets.Workbook.FromPdf(System.IO.Stream! stream, Egap.Spreadsheets.PdfToWorkbookOptions? options = null) -> Egap.Spreadsheets.Workbook!
+static Egap.Spreadsheets.Workbook.FromPdf(string! path, Egap.Spreadsheets.PdfToWorkbookOptions? options = null) -> Egap.Spreadsheets.Workbook!

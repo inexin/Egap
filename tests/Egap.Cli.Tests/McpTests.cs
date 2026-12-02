@@ -60,6 +60,7 @@ public sealed class McpTests : IAsyncDisposable
         JsonElement convert = tools.First(t => t.Name == "convert").ProtocolTool.InputSchema.GetProperty("properties");
         Assert.True(convert.TryGetProperty("revisions", out _));
         Assert.True(convert.TryGetProperty("balloons", out _));
+        Assert.True(convert.TryGetProperty("tables_only", out _));
 
         McpClient signing = await Connect("--allow-sign");
         string[] all = [.. (await signing.ListToolsAsync(cancellationToken: Token)).Select(t => t.Name)];

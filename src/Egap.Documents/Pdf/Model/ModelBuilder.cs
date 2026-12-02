@@ -19,7 +19,6 @@ internal sealed partial class ModelBuilder
     private readonly HashSet<BlockDraft> linked = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<PageGlyph> markerRest = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<BlockDraft, PageDraft> pageOf = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<PageDraft, PageScene> scenes = new(ReferenceEqualityComparer.Instance);
     private readonly RunWriter writer;
     private readonly ListBuilder lists;
     private StyleSheet styles = null!;
@@ -47,7 +46,6 @@ internal sealed partial class ModelBuilder
 
         foreach (PageDraft page in pages)
         {
-            scenes[page] = PageScene.Of(page);
             foreach (BlockDraft block in page.Blocks)
             {
                 pageOf[block] = page;
@@ -180,9 +178,9 @@ internal sealed partial class ModelBuilder
     }
 
     /// <summary>The scene of an analysed page: its shapes, links and scan.</summary>
-    private PageScene Scene(PageDraft page)
+    private static PageScene Scene(PageDraft page)
     {
-        return scenes[page];
+        return page.Scene;
     }
 
     private IEnumerable<BlockDraft> Furniture()

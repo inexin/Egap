@@ -105,16 +105,17 @@ internal sealed class RunWriter(Document document, Func<PageGlyph, BlockDraft?> 
     public void SetPage(PageScene scene)
     {
         decorations = [];
-        foreach (SceneShape shape in scene.Shapes)
+        // The bars and links straight from what was read, so Word output does not pay for classifying every path.
+        foreach (PagePath path in scene.Content.Paths)
         {
-            if (shape.IsHorizontalBar)
+            if (SceneShape.IsBar(path))
             {
-                PageBox b = shape.Bounds;
+                PageBox b = path.Bounds;
                 decorations.Add(new Decoration(b.Left, b.Right, (b.Top + b.Bottom) / 2));
             }
         }
 
-        links = [.. scene.Links.Select(l => l.Annotation)];
+        links = [.. scene.Content.Annotations.Where(SceneLink.GoesSomewhere)];
     }
 
     private PageAnnotation? LinkAt(PageGlyph glyph)

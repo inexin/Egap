@@ -8,7 +8,7 @@ using Egap.Spreadsheets;
 
 namespace Egap.Cli.Commands;
 
-/// <summary>The directions of <c>egap convert</c> that use a workbook's own printing, its CSV per sheet, or tables put on sheets.</summary>
+/// <summary>The directions of <c>egap convert</c> that use a workbook's own printing, its CSV per sheet, or PDF pages and tables put on sheets.</summary>
 internal static class WorkbookConvert
 {
     /// <summary>The image formats a workbook's printed pages are written as.</summary>
@@ -45,9 +45,10 @@ internal static class WorkbookConvert
     }
 
     /// <summary>Each visible sheet as CSV; with more than one, each file has the sheet's name after the output's.</summary>
-    public static List<string> ToCsv(EgapSession session, InputFile file, string path, string? password)
+    public static List<string> ToCsv(EgapSession session, InputFile file, string path, string? password, PdfPageRange? pages)
     {
-        Workbook book = Sheets(session, file, password);
+        // A PDF's tables, a CSV file each, as before whole pages went on sheets.
+        Workbook book = Sheets(session, file, password, new FromPdfChoice(true, pages));
         List<Worksheet> sheets = [.. book.Worksheets.Where(s => s.Visibility == SheetVisibility.Visible)];
         if (sheets.Count == 0)
         {
@@ -70,14 +71,20 @@ internal static class WorkbookConvert
         return written;
     }
 
-    /// <summary>A workbook, or the tables of a document or PDF on sheets, saved as XLSX.</summary>
-    public static void ToXlsx(EgapSession session, InputFile file, string path, string? password)
+    /// <summary>How a PDF goes on sheets: only its tables, and which pages.</summary>
+    public readonly record struct FromPdfChoice(bool TablesOnly, PdfPageRange? Pages);
+
+    /// <summary>
+    /// A workbook, a PDF's pages (or only its tables) or a document's tables on sheets, saved as XLSX or ODS by
+    /// <paramref name="extension"/>.
+    /// </summary>
+    public static void ToSheets(EgapSession session, InputFile file, string path, string extension, string? password, FromPdfChoice choice)
     {
-        Workbook book = Sheets(session, file, password);
-        SaveOptions.WriteFile(session, path, "xlsx", temporary => book.Save(temporary));
+        Workbook book = Sheets(session, file, password, choice);
+        SaveOptions.WriteFile(session, path, extension, temporary => book.Save(temporary));
     }
 
-    private static Workbook Sheets(EgapSession session, InputFile file, string? password)
+    private static Workbook Sheets(EgapSession session, InputFile file, string? password, FromPdfChoice choice = default)
     {
         if (file.Path is null)
         {
@@ -92,7 +99,12 @@ internal static class WorkbookConvert
         if (Document.Identify(file.Path) == DocumentFormatKind.Pdf)
         {
             using PdfDocument pdf = PdfInput.Open(session, file, password);
-            return Workbook.FromTables(pdf);
+            return Workbook.FromPdf(pdf, new PdfToWorkbookOptions
+            {
+                Layout = choice.TablesOnly ? PdfSheetLayout.SheetPerTable : PdfSheetLayout.SheetPerPage,
+                Pages = choice.Pages,
+                OnWarning = warning => session.Warn($"{file.Display}: {warning.Message}"),
+            });
         }
 
         return Workbook.FromTables(Document.Load(file.Path));

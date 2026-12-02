@@ -6,8 +6,8 @@ namespace Egap.Documents.Pdf;
 /// One analysed page as the converters from PDF see it: everything in displayed page points (origin at the top left of the
 /// page as a viewer shows it, its <c>/Rotate</c> applied, y down). It holds the layout analysis's blocks, tables and figures,
 /// and, made when first read, the text as styled runs, the painted paths as classified shapes, the link annotations, and
-/// whether the page is a scan. PDF to Word reads its shapes, links and scan from here; PDF to Excel and PowerPoint build
-/// on the rest.
+/// whether the page is a scan. PDF to Word reads its scan, and its bars and links through the same tests, from here; PDF to
+/// Excel and PowerPoint build on the rest.
 /// </summary>
 internal sealed class PageScene
 {
@@ -70,7 +70,7 @@ internal sealed class PageScene
     public IReadOnlyList<SceneShape> Shapes => shapes ??= SceneShapes.Classify(this);
 
     /// <summary>The link annotations that go somewhere: a URI or a page of the document.</summary>
-    public IReadOnlyList<SceneLink> Links => links ??= [.. Content.Annotations.Where(a => a.Subtype == "Link" && (a.Uri is not null || a.TargetPage is not null))
+    public IReadOnlyList<SceneLink> Links => links ??= [.. Content.Annotations.Where(SceneLink.GoesSomewhere)
         .Select(a => new SceneLink(a.Box, a.Uri, a.TargetPage, a.TargetTop, a))];
 
     /// <summary>The filled shape behind the whole page (a page colour), or null.</summary>
@@ -105,6 +105,35 @@ internal sealed class PageScene
         return Shapes.LastOrDefault(s => s.Role == SceneShapeRole.CellFill && s.Bounds.Contains(box.CenterX, box.CenterY));
     }
 
+    /// <summary>
+    /// How lines sit across a box such as a table cell: <see cref="SceneAlignment.Center"/> when most are as far from both
+    /// sides (and not touching them), <see cref="SceneAlignment.Right"/> when most end at its right side and start well in,
+    /// <see cref="SceneAlignment.Left"/> otherwise (a full justified line counts as left).
+    /// </summary>
+    public static SceneAlignment AlignmentIn(IReadOnlyList<PageLine> lines, PageBox box)
+    {
+        int left = 0, center = 0, right = 0;
+        double tolerance = Math.Max(2, box.Width * 0.04);
+        foreach (PageLine line in lines)
+        {
+            double before = line.Box.Left - box.Left, after = box.Right - line.Box.Right;
+            if (before > tolerance && after > tolerance && Math.Abs(before - after) <= tolerance)
+            {
+                center++;
+            }
+            else if (after <= tolerance && before > after + tolerance)
+            {
+                right++;
+            }
+            else
+            {
+                left++;
+            }
+        }
+
+        return center > left && center >= right ? SceneAlignment.Center : right > left && right > center ? SceneAlignment.Right : SceneAlignment.Left;
+    }
+
     /// <summary>The image a page is a scan of: no text but artifacts and spaces, and one image over 60 % of the page or more.</summary>
     internal static PageImage? ScanOf(PageContent content)
     {
@@ -123,5 +152,25 @@ internal sealed class PageScene
     }
 }
 
+/// <summary>Where lines of text sit across the box that holds them.</summary>
+internal enum SceneAlignment
+{
+    /// <summary>At the left side, or across the whole box.</summary>
+    Left = 0,
+
+    /// <summary>In the middle.</summary>
+    Center = 1,
+
+    /// <summary>At the right side.</summary>
+    Right = 2,
+}
+
 /// <summary>A link annotation that goes somewhere: its box on the displayed page, and its URI or target page and that page's displayed top.</summary>
-internal sealed record SceneLink(PageBox Box, string? Uri, int? TargetPage, double? TargetTop, PageAnnotation Annotation);
+internal sealed record SceneLink(PageBox Box, string? Uri, int? TargetPage, double? TargetTop, PageAnnotation Annotation)
+{
+    /// <summary>Whether an annotation is a link that goes somewhere: a URI or a page of the document.</summary>
+    public static bool GoesSomewhere(PageAnnotation annotation)
+    {
+        return annotation.Subtype == "Link" && (annotation.Uri is not null || annotation.TargetPage is not null);
+    }
+}
