@@ -881,7 +881,7 @@ internal static class PageDrawing
     {
         if (crop == default)
         {
-            drawer.Draw(image.Bytes, canvas, rect);
+            drawer.Draw(image.Bytes, image.ContentType, canvas, rect);
             return;
         }
 
@@ -898,7 +898,7 @@ internal static class PageDrawing
         try
         {
             canvas.ClipRect(rect);
-            drawer.Draw(image.Bytes, canvas, whole);
+            drawer.Draw(image.Bytes, image.ContentType, canvas, whole);
         }
         finally
         {

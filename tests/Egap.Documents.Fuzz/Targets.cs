@@ -27,6 +27,8 @@ internal static class Targets
         ["eml"] = Eml,
         ["msg"] = Msg,
         ["lzfu"] = Lzfu,
+        ["tnef"] = Tnef,
+        ["smime"] = Smime,
         ["opf"] = Opf,
         ["nav"] = Nav,
         ["epub"] = Epub,
@@ -792,6 +794,97 @@ internal static class Targets
         }
         catch (DocumentLimitException)
         {
+        }
+    }
+
+    /// <summary>
+    /// Any bytes read as a TNEF stream (winmail.dat, [MS-OXTNEF]) attached to a message: its body and attachments read in place
+    /// of the file, and the message laid out as a document; may throw only <see cref="DocumentException"/>.
+    /// </summary>
+    private static void Tnef(Stream input)
+    {
+        string mime = $"""
+            From: a@example.com
+            Subject: t
+            MIME-Version: 1.0
+            Content-Type: multipart/mixed; boundary=XX
+
+            --XX
+            Content-Type: text/plain
+
+            Plain.
+            --XX
+            Content-Type: application/ms-tnef; name=winmail.dat
+            Content-Transfer-Encoding: base64
+
+            {Convert.ToBase64String(ReadAll(input), Base64FormattingOptions.InsertLineBreaks)}
+            --XX--
+
+            """;
+        ReadMail(mime);
+    }
+
+    /// <summary>
+    /// Any bytes read as S/MIME (RFC 8551): as an opaque application/pkcs7-mime part, unwrapped when it is signed-data, and as the
+    /// signature of a multipart/signed message, its signers named; each message laid out as a document; may throw only
+    /// <see cref="DocumentException"/>.
+    /// </summary>
+    private static void Smime(Stream input)
+    {
+        string cms = Convert.ToBase64String(ReadAll(input), Base64FormattingOptions.InsertLineBreaks);
+        ReadMail($"""
+            From: a@example.com
+            Subject: t
+            MIME-Version: 1.0
+            Content-Type: application/pkcs7-mime; smime-type=signed-data; name=smime.p7m
+            Content-Transfer-Encoding: base64
+
+            {cms}
+
+            """);
+        ReadMail($"""
+            From: a@example.com
+            Subject: t
+            MIME-Version: 1.0
+            Content-Type: multipart/signed; protocol="application/pkcs7-signature"; micalg=sha-256; boundary=XX
+
+            --XX
+            Content-Type: text/plain
+
+            Signed.
+            --XX
+            Content-Type: application/pkcs7-signature; name=smime.p7s
+            Content-Transfer-Encoding: base64
+
+            {cms}
+            --XX--
+
+            """);
+    }
+
+    /// <summary>The message <paramref name="text"/>, its lines ended as mail ends them, read and laid out.</summary>
+    private static void ReadMail(string text)
+    {
+        byte[] mime = System.Text.Encoding.ASCII.GetBytes(text.ReplaceLineEndings("\r\n"));
+        EmailMessage message;
+        try
+        {
+            message = EmailFormat.ReadMessage(mime);
+        }
+        catch (DocumentException)
+        {
+            return;
+        }
+
+        WalkMessage(message);
+        _ = (message.Signatures.Count, message.IsEncrypted);
+        try
+        {
+            _ = EmailFormat.ToDocument(message, new EmailLoadOptions { AttachmentSizes = true }).GetText();
+        }
+        catch (DocumentException)
+        {
+            // An RTF body that the RTF reader refuses.
         }
     }
 

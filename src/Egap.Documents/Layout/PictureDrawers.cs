@@ -13,6 +13,9 @@ internal interface IPictureDrawer
 
     /// <summary>Draws <paramref name="bytes"/> into <paramref name="rect"/>; throws when the picture is damaged.</summary>
     void Draw(ReadOnlyMemory<byte> bytes, Canvas canvas, RectF rect);
+
+    /// <summary>Draws a picture whose media type carries parameters the drawer reads, such as a PDF's page.</summary>
+    void Draw(ReadOnlyMemory<byte> bytes, string contentType, Canvas canvas, RectF rect) => Draw(bytes, canvas, rect);
 }
 
 /// <summary>
@@ -21,7 +24,48 @@ internal interface IPictureDrawer
 /// </summary>
 internal static class PictureDrawers
 {
-    private static readonly IPictureDrawer[] Drawers = [new MetafileDrawer(), new SvgDrawer(), new EpsDrawer()];
+    private static readonly IPictureDrawer[] Drawers = [new MetafileDrawer(), new SvgDrawer(), new EpsDrawer(), new PdfPageDrawer()];
+
+    /// <summary>
+    /// Whether <paramref name="contentType"/> names a PDF file, drawn as the picture by one of its pages: the first, or the one
+    /// a <c>page</c> parameter numbers from 1 (<c>application/pdf; page=3</c>).
+    /// </summary>
+    public static bool IsPdf(string contentType) =>
+        contentType.AsSpan().Trim().StartsWith("application/pdf", StringComparison.OrdinalIgnoreCase)
+        && (contentType.Trim().Length == "application/pdf".Length || contentType.Trim()["application/pdf".Length] is ';' or ' ');
+
+    /// <summary>The 0-based page a PDF picture's media type names, 0 when it names none.</summary>
+    public static int PdfPage(string contentType)
+    {
+        int at = contentType.IndexOf("page=", StringComparison.OrdinalIgnoreCase);
+        return at >= 0 && int.TryParse(contentType.AsSpan(at + 5).Trim().TrimEnd(';'), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int page) && page >= 1
+            ? page - 1 : 0;
+    }
+
+    // Each PDF picture's PNG, made once however many times a file format writes it.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ImageData, ImageData> PortableImages = [];
+
+    /// <summary>
+    /// The picture as a file format other than PDF can hold it: a PDF picture's page drawn as a PNG at 150 dots per inch,
+    /// any other picture as it is. For DOCX, ODT, RTF, HTML and the other formats Egap writes, whose readers show no PDF pictures.
+    /// </summary>
+    public static ImageData Portable(ImageData image)
+    {
+        if (!IsPdf(image.ContentType) || image.Bytes.Length == 0)
+        {
+            return image;
+        }
+
+        try
+        {
+            return PortableImages.GetValue(image, PdfPageDrawer.Png);
+        }
+        catch (Exception e) when (IsDrawFailure(e))
+        {
+            // A PDF that cannot be read stays as it is, which the format's reader shows as a broken picture.
+            return image;
+        }
+    }
 
     /// <summary>Whether <paramref name="contentType"/> names Encapsulated PostScript, by any of the types files give it.</summary>
     public static bool IsEps(string contentType) =>
@@ -177,4 +221,109 @@ internal static class PictureDrawers
             return SvgDocument.Load(stream);
         }
     }
+
+    /// <summary>
+    /// A PDF picture: the file's first page, as a viewer shows it. A PDF export places the page itself, as a form XObject with
+    /// its text and vectors; any other canvas gets the page rendered at 2 pixels a point.
+    /// </summary>
+    private sealed class PdfPageDrawer : IPictureDrawer
+    {
+        // Each file is opened once, however many pages and sizes draw it; it stays open while a PDF made from it is unsaved.
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<byte[], Egap.Pdf.PdfDocument> Sources = [];
+
+        // The form each target document holds for each file, written once however often it is drawn.
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Egap.Pdf.PdfDocument, Dictionary<(Egap.Pdf.PdfDocument, int), Egap.Pdf.PdfFormXObject>> Forms = [];
+
+        public bool CanDraw(string contentType) => IsPdf(contentType);
+
+        public void Draw(ReadOnlyMemory<byte> bytes, Canvas canvas, RectF rect) => Draw(bytes, "application/pdf", canvas, rect);
+
+        public void Draw(ReadOnlyMemory<byte> bytes, string contentType, Canvas canvas, RectF rect)
+        {
+            int index = PdfPage(contentType);
+            if (rect.Width <= 0 || rect.Height <= 0)
+            {
+                return;
+            }
+
+            Egap.Pdf.PdfDocument source = Open(bytes);
+            lock (source)
+            {
+                if (index >= source.Pages.Count)
+                {
+                    throw new InvalidDataException($"The PDF picture has no page {index + 1}.");
+                }
+
+                if (canvas is Egap.Pdf.PdfCanvas pdfCanvas && PdfTargets.Of(pdfCanvas) is { } target)
+                {
+                    Dictionary<(Egap.Pdf.PdfDocument, int), Egap.Pdf.PdfFormXObject> forms = Forms.GetValue(target, _ => []);
+                    if (!forms.TryGetValue((source, index), out Egap.Pdf.PdfFormXObject? form))
+                    {
+                        form = source.Pages[index].ToFormXObject(target);
+                        forms[(source, index)] = form;
+                    }
+
+                    pdfCanvas.DrawForm(form, rect);
+                    return;
+                }
+
+                int width = (int)Math.Clamp(Math.Ceiling(rect.Width * 2), 1, 8192), height = (int)Math.Clamp(Math.Ceiling(rect.Height * 2), 1, 8192);
+                using Raster<Egami.Pixels.Rgba8> page = source.Pages[index].Render(new Egap.Pdf.PdfRenderOptions { FitWidth = width, FitHeight = height });
+                canvas.DrawImage(page, rect);
+            }
+        }
+
+        /// <summary>The picture's page as a PNG at 150 dots per inch, at most 8192 pixels a side.</summary>
+        public static ImageData Png(ImageData image)
+        {
+            Egap.Pdf.PdfDocument source = Open(image.Bytes);
+            int index = PdfPage(image.ContentType);
+            lock (source)
+            {
+                if (index >= source.Pages.Count)
+                {
+                    throw new InvalidDataException($"The PDF picture has no page {index + 1}.");
+                }
+
+                Egap.Pdf.PdfPage pdfPage = source.Pages[index];
+                double side = Math.Max(Math.Abs(pdfPage.CropBox.Width), Math.Abs(pdfPage.CropBox.Height)) * 150 / 72;
+                using Raster<Egami.Pixels.Rgba8> page = pdfPage.Render(side is > 8192 or not > 0
+                    ? new Egap.Pdf.PdfRenderOptions { FitWidth = 8192, FitHeight = 8192 }
+                    : new Egap.Pdf.PdfRenderOptions { Dpi = 150 });
+                using MemoryStream png = new();
+                page.Save(png, Egami.Formats.Png.PngFormat.Info);
+                return new ImageData(png.ToArray(), "image/png");
+            }
+        }
+
+        private static Egap.Pdf.PdfDocument Open(ReadOnlyMemory<byte> bytes)
+        {
+            try
+            {
+                if (System.Runtime.InteropServices.MemoryMarshal.TryGetArray(bytes, out ArraySegment<byte> segment) && segment.Offset == 0
+                    && segment.Count == segment.Array!.Length)
+                {
+                    return Sources.GetValue(segment.Array, array => Egap.Pdf.PdfDocument.Open(array));
+                }
+
+                return Egap.Pdf.PdfDocument.Open(bytes.ToArray());
+            }
+            catch (Egap.Pdf.PdfException e)
+            {
+                throw new InvalidDataException("The PDF picture cannot be read: " + e.Message, e);
+            }
+        }
+    }
+}
+
+/// <summary>The PDF a PDF export's page canvases draw into, for drawers that place objects of their own in it.</summary>
+internal static class PdfTargets
+{
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Egap.Pdf.PdfPage, Egap.Pdf.PdfDocument> Targets = [];
+
+    /// <summary>Notes that <paramref name="page"/> belongs to <paramref name="document"/>.</summary>
+    public static void Add(Egap.Pdf.PdfPage page, Egap.Pdf.PdfDocument document) => Targets.AddOrUpdate(page, document);
+
+    /// <summary>The document <paramref name="canvas"/>'s page belongs to, when an export noted it.</summary>
+    public static Egap.Pdf.PdfDocument? Of(Egap.Pdf.PdfCanvas canvas) => Targets.TryGetValue(canvas.Page, out Egap.Pdf.PdfDocument? document) ? document : null;
 }

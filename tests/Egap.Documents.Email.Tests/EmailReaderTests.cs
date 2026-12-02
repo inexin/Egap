@@ -32,6 +32,14 @@ public sealed class EmailReaderTests
         """;
 
     [Fact]
+    public void InvariantCultureWritesDatesAsUsEnglish()
+    {
+        // As the egap tool, which runs without culture data, gets them: Outlook's US English, not the invariant ISO-like form.
+        string text = Text(Plain, new EmailLoadOptions { Culture = CultureInfo.InvariantCulture, TimeZone = TimeZoneInfo.Utc });
+        Assert.Contains("Sent:	Tuesday, November 10, 2026 2:00 PM", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Fields()
     {
         EmailMessage message = Read(Plain);

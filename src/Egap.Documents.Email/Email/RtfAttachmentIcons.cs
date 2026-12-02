@@ -1,0 +1,243 @@
+using System.Globalization;
+using System.Security;
+using System.Text;
+
+namespace Egap.Documents.Email;
+
+/// <summary>
+/// An RTF body's attachments shown in the text, as Outlook shows a message written in rich text: each attachment an icon with
+/// its name under it, where the body's attachment placeholder (<c>\objattph</c>, [MS-OXRTFEX] 2.1.3.1.2) stands, the rest at
+/// the end of the last paragraph. Such a message's header has no Attachments row. The icon is the one the message carries for
+/// the attachment (<c>PidTagAttachRendering</c>, a Windows metafile) when Egami reads it, else Egap's own file icon.
+/// </summary>
+internal static class RtfAttachmentIcons
+{
+    /// <summary>The character a placeholder becomes while the RTF is read, from the Private Use Area.</summary>
+    private const char Marker = '';
+
+    /// <summary>The size Outlook prints an attachment icon at, in points (96 by 81 pixels).</summary>
+    private const double IconWidth = 72, IconHeight = 60.75;
+
+    /// <summary>The RTF with each placeholder group turned into a marker character the reader keeps as text.</summary>
+    public static byte[] MarkPlaceholders(byte[] rtf)
+    {
+        ReadOnlySpan<byte> word = @"\objattph"u8;
+        int at = rtf.AsSpan().IndexOf(word);
+        if (at < 0)
+        {
+            return rtf;
+        }
+
+        List<byte> marked = new(rtf.Length);
+        int copied = 0;
+        while (at >= 0)
+        {
+            // The placeholder is a group of its own, {\*\objattph ...}; a bare control word stands for itself.
+            (int start, int end) = Group(rtf, at);
+            if (start < copied)
+            {
+                start = at;
+                end = at + word.Length;
+            }
+
+            marked.AddRange(rtf.AsSpan(copied, start - copied));
+            marked.AddRange(@"{\uc1\u-7936?}"u8);
+            copied = end;
+            int next = rtf.AsSpan(copied).IndexOf(word);
+            at = next < 0 ? -1 : copied + next;
+        }
+
+        marked.AddRange(rtf.AsSpan(copied));
+        return [.. marked];
+    }
+
+    /// <summary>The group around position <paramref name="at"/>, from its brace to just after its closing one.</summary>
+    private static (int Start, int End) Group(byte[] rtf, int at)
+    {
+        int depth = 0, start = -1;
+        for (int i = at - 1; i >= 0; i--)
+        {
+            if (rtf[i] == '}' && !Escaped(rtf, i))
+            {
+                depth++;
+            }
+            else if (rtf[i] == '{' && !Escaped(rtf, i))
+            {
+                if (depth == 0)
+                {
+                    start = i;
+                    break;
+                }
+
+                depth--;
+            }
+        }
+
+        if (start < 0)
+        {
+            return (-1, -1);
+        }
+
+        depth = 0;
+        for (int i = start; i < rtf.Length; i++)
+        {
+            if (rtf[i] == '{' && !Escaped(rtf, i))
+            {
+                depth++;
+            }
+            else if (rtf[i] == '}' && !Escaped(rtf, i) && --depth == 0)
+            {
+                return (start, i + 1);
+            }
+        }
+
+        return (-1, -1);
+    }
+
+    private static bool Escaped(byte[] rtf, int i)
+    {
+        int slashes = 0;
+        while (i - 1 - slashes >= 0 && rtf[i - 1 - slashes] == '\\')
+        {
+            slashes++;
+        }
+
+        return slashes % 2 == 1;
+    }
+
+    /// <summary>
+    /// Puts the attachments' icons into the document read from the body: one at each marker, in the order the attachments
+    /// come, then the rest at the end of the last paragraph. Markers past the attachments are taken out.
+    /// </summary>
+    public static void Place(Document document, IReadOnlyList<EmailAttachment> attachments)
+    {
+        int next = 0;
+        foreach (Run run in document.Sections.SelectMany(s => s.Body.Descendants<Run>()).ToList())
+        {
+            if (run.Parent is Paragraph paragraph)
+            {
+                PlaceIn(paragraph, run, attachments, ref next, document);
+                continue;
+            }
+
+            // A run outside a paragraph's own inlines, in a link or field, gets the names as text.
+            StringBuilder text = new();
+            foreach (char c in run.Text)
+            {
+                if (c != Marker)
+                {
+                    text.Append(c);
+                }
+                else if (next < attachments.Count)
+                {
+                    text.Append(attachments[next++].FileName);
+                }
+            }
+
+            run.Text = text.ToString();
+        }
+
+        if (next >= attachments.Count)
+        {
+            return;
+        }
+
+        Paragraph? last = document.Sections.Count > 0 ? document.Sections[^1].Body.Blocks.OfType<Paragraph>().LastOrDefault() : null;
+        if (last is null)
+        {
+            last = (document.Sections.Count > 0 ? document.Sections[^1] : document.AddSection()).Body.AddParagraph();
+        }
+
+        for (; next < attachments.Count; next++)
+        {
+            last.Inlines.Add(Icon(document, attachments[next]));
+        }
+    }
+
+    /// <summary>The run's markers, each the next attachment's icon, the run split around them.</summary>
+    private static void PlaceIn(Paragraph paragraph, Run run, IReadOnlyList<EmailAttachment> attachments, ref int next, Document document)
+    {
+        while (run.Text.IndexOf(Marker, StringComparison.Ordinal) is int at and >= 0)
+        {
+            EmailAttachment? attachment = next < attachments.Count ? attachments[next++] : null;
+            string after = run.Text[(at + 1)..];
+            run.Text = run.Text[..at];
+            int index = paragraph.Inlines.IndexOf(run);
+            if (attachment is not null)
+            {
+                paragraph.Inlines.Insert(++index, Icon(document, attachment));
+            }
+
+            if (run.Text.Length == 0)
+            {
+                // The marker was the run's text, as a placeholder group gives it a run of its own.
+                paragraph.Inlines.Remove(run);
+                index--;
+            }
+
+            if (after.Length == 0)
+            {
+                return;
+            }
+
+            Run rest = run.Clone();
+            rest.Text = after;
+            paragraph.Inlines.Insert(index + 1, rest);
+            run = rest;
+        }
+    }
+
+    /// <summary>The attachment's icon: the one the message carries when Egami reads it, else Egap's own.</summary>
+    private static Picture Icon(Document document, EmailAttachment attachment)
+    {
+        if (attachment.Rendering is { Length: > 0 } rendering && Readable(rendering))
+        {
+            return new Picture(document, new ImageData(rendering, "image/x-wmf"), IconWidth, IconHeight);
+        }
+
+        (string svg, double width) = OwnIcon(attachment.FileName);
+        return new Picture(document, new ImageData(Encoding.UTF8.GetBytes(svg), "image/svg+xml"), width, IconHeight);
+    }
+
+    private static bool Readable(byte[] metafile)
+    {
+        try
+        {
+            Egami.Metafiles.Metafile.Load(metafile);
+            return true;
+        }
+        catch (Exception e) when (e is Egami.EgamiException or InvalidDataException or NotSupportedException or ArgumentException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Egap's file icon, drawn for this: a page with a folded corner over the file's name, the extension on a band across the
+    /// page. Wider than Outlook's 72 points only for a long name, which is cut with an ellipsis past 32 characters.
+    /// </summary>
+    private static (string Svg, double Width) OwnIcon(string name)
+    {
+        string label = name.Length > 32 ? name[..31] + "…" : name;
+        double width = Math.Max(IconWidth, Math.Min(180, label.Length * 5.2 + 8));
+        string extension = Path.GetExtension(name).TrimStart('.').ToUpperInvariant();
+        extension = extension.Length > 4 ? extension[..4] : extension;
+        double middle = width / 2;
+        string x = (middle - 12).ToString("0.##", CultureInfo.InvariantCulture);
+        StringBuilder svg = new();
+        svg.Append(CultureInfo.InvariantCulture, $"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{width:0.##}pt\" height=\"{IconHeight:0.##}pt\" viewBox=\"0 0 {width:0.##} {IconHeight:0.##}\">");
+        svg.Append(CultureInfo.InvariantCulture, $"<g transform=\"translate({x} 4)\">");
+        svg.Append("<path d=\"M0.5 0.5H16.5L23.5 7.5V31.5H0.5Z\" fill=\"#ffffff\" stroke=\"#8a8a8a\"/>");
+        svg.Append("<path d=\"M16.5 0.5V7.5H23.5\" fill=\"#e6e6e6\" stroke=\"#8a8a8a\"/>");
+        if (extension.Length > 0)
+        {
+            svg.Append("<rect x=\"-2\" y=\"16\" width=\"22\" height=\"9\" fill=\"#2f6fb5\"/>");
+            svg.Append(CultureInfo.InvariantCulture, $"<text x=\"9\" y=\"23\" font-family=\"Segoe UI, Arial, sans-serif\" font-size=\"6.5\" font-weight=\"bold\" fill=\"#ffffff\" text-anchor=\"middle\">{SecurityElement.Escape(extension)}</text>");
+        }
+
+        svg.Append("</g>");
+        svg.Append(CultureInfo.InvariantCulture, $"<text x=\"{middle:0.##}\" y=\"50\" font-family=\"Segoe UI, Arial, sans-serif\" font-size=\"9\" fill=\"#000000\" text-anchor=\"middle\">{SecurityElement.Escape(label)}</text>");
+        svg.Append("</svg>");
+        return (svg.ToString(), width);
+    }
+}

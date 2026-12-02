@@ -130,3 +130,23 @@ static Egap.Documents.EmailFormat.ToDocument(Egap.Documents.EmailMessage! messag
 static Egap.Documents.EmailFormat.ToDocument(Egap.Documents.EmailMessage! message, out System.Collections.Generic.IReadOnlyList<Egap.Documents.ConversionWarning!>! warnings, Egap.Documents.EmailLoadOptions? options = null) -> Egap.Documents.Document!
 static Egap.Documents.EmailHeader.operator !=(Egap.Documents.EmailHeader? left, Egap.Documents.EmailHeader? right) -> bool
 static Egap.Documents.EmailHeader.operator ==(Egap.Documents.EmailHeader? left, Egap.Documents.EmailHeader? right) -> bool
+Egap.Documents.EmailAttachmentOptions.Draw = 4 -> Egap.Documents.EmailAttachmentOptions
+Egap.Documents.EmailAttachmentOptions.Embed = 2 -> Egap.Documents.EmailAttachmentOptions
+Egap.Documents.EmailMessage.IsEncrypted.get -> bool
+Egap.Documents.EmailMessage.Signatures.get -> System.Collections.Generic.IReadOnlyList<Egap.Documents.EmailSignature!>!
+Egap.Documents.EmailSignature
+Egap.Documents.EmailSignature.Address.get -> string?
+Egap.Documents.EmailSignature.Address.init -> void
+Egap.Documents.EmailSignature.EmailSignature(string? Name, string? Address, System.DateTimeOffset? SigningTime) -> void
+Egap.Documents.EmailSignature.Name.get -> string?
+Egap.Documents.EmailSignature.Name.init -> void
+Egap.Documents.EmailSignature.SigningTime.get -> System.DateTimeOffset?
+Egap.Documents.EmailSignature.SigningTime.init -> void
+Egap.Documents.EmailSignature.<Clone>$() -> Egap.Documents.EmailSignature!
+Egap.Documents.EmailSignature.Deconstruct(out string? Name, out string? Address, out System.DateTimeOffset? SigningTime) -> void
+Egap.Documents.EmailSignature.Equals(Egap.Documents.EmailSignature? other) -> bool
+override Egap.Documents.EmailSignature.Equals(object? obj) -> bool
+override Egap.Documents.EmailSignature.GetHashCode() -> int
+override Egap.Documents.EmailSignature.ToString() -> string!
+static Egap.Documents.EmailSignature.operator !=(Egap.Documents.EmailSignature? left, Egap.Documents.EmailSignature? right) -> bool
+static Egap.Documents.EmailSignature.operator ==(Egap.Documents.EmailSignature? left, Egap.Documents.EmailSignature? right) -> bool

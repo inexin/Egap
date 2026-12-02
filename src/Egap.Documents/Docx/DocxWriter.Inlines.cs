@@ -966,6 +966,7 @@ internal sealed partial class DocxWriter
     /// <summary>The relationship id, from the part being written, of a media part holding <paramref name="image"/>.</summary>
     private string MediaRelationship(ImageData image)
     {
+        image = Layout.PictureDrawers.Portable(image);
         if (!media.TryGetValue(image, out string? partName))
         {
             string extension = image.ContentType switch

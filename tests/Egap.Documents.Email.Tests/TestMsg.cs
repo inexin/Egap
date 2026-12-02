@@ -64,10 +64,11 @@ internal sealed class TestMsg
         return this;
     }
 
-    public TestMsg Attach(string name, string type, byte[] data, string? contentId = null)
+    public TestMsg Attach(string name, string type, byte[] data, string? contentId = null, Action<TestMsg>? more = null)
     {
         TestMsg attachment = new() { Ansi = Ansi };
         attachment.Set(0x3705, 1).Set(0x3707, name).Set(0x370E, type).Set(0x3701, data);
+        more?.Invoke(attachment);
         if (contentId is not null)
         {
             attachment.Set(0x3712, contentId);

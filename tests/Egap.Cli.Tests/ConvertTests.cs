@@ -455,6 +455,42 @@ public sealed class ConvertTests : IDisposable
         Assert.Equal(ExitCodes.Usage, _tool.Run("convert", docx, "-o", "out.md", "--pages", "1").Code);
     }
 
+    private void WriteMessage()
+    {
+        const string Eml = "From: Ada <ada@example.com>\r\nTo: Bob <bob@example.com>\r\nSubject: Notes\r\nMIME-Version: 1.0\r\n"
+            + "Content-Type: multipart/mixed; boundary=XX\r\n\r\n--XX\r\nContent-Type: text/plain\r\n\r\nSee the notes.\r\n"
+            + "--XX\r\nContent-Type: text/plain; name=notes.txt\r\nContent-Disposition: attachment; filename=notes.txt\r\n\r\nThe attached notes.\r\n"
+            + "--XX\r\nContent-Type: application/zip; name=data.zip\r\nContent-Disposition: attachment; filename=data.zip\r\nContent-Transfer-Encoding: base64\r\n\r\nUEsFBgAAAAAAAAAAAAAAAAAAAAAAAA==\r\n--XX--\r\n";
+        _tool.Write("message.eml", Encoding.ASCII.GetBytes(Eml));
+    }
+
+    [Fact]
+    public void MessageAttachmentsEmbeddedAndDrawn()
+    {
+        WriteMessage();
+        ToolRun run = _tool.Run("convert", "message.eml", "-o", "out.pdf", "--attachments", "embed,draw");
+        Assert.Equal(ExitCodes.Success, run.Code);
+        Assert.Contains("data.zip", run.Error, StringComparison.Ordinal);
+
+        using PdfDocument pdf = PdfDocument.Open(_tool.PathOf("out.pdf"));
+        Assert.Equal(2, pdf.Pages.Count);
+        Assert.Contains("The attached notes.", pdf.Pages[1].ExtractText(), StringComparison.Ordinal);
+        Assert.Equal(["data.zip", "notes.txt"], pdf.Attachments.Select(a => a.Name).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void MessageAttachmentsListedByDefault()
+    {
+        WriteMessage();
+        Assert.Equal(ExitCodes.Success, _tool.Run("convert", "message.eml", "-o", "out.pdf").Code);
+        using PdfDocument pdf = PdfDocument.Open(_tool.PathOf("out.pdf"));
+        Assert.Single(pdf.Pages);
+        Assert.Empty(pdf.Attachments);
+
+        Assert.Equal(ExitCodes.Success, _tool.Run("convert", "message.eml", "-o", "out.docx", "--attachments", "draw").Code);
+        Assert.Equal(ExitCodes.Usage, _tool.Run("convert", "message.eml", "-o", "out.pdf", "--attachments", "print").Code);
+    }
+
     private void WriteInputs()
     {
         _tool.Write("report.html", Encoding.UTF8.GetBytes(Html));

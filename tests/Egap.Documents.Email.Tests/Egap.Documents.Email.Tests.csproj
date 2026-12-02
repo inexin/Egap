@@ -16,7 +16,8 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
-  <!-- Compressed RTF bodies classic Outlook wrote for test messages of our own. -->
+  <!-- Compressed RTF bodies classic Outlook wrote for test messages of our own, and S/MIME messages OpenSSL signed and
+       encrypted with a throwaway self-signed certificate made for these tests (its key was not kept). -->
   <ItemGroup>
     <None Include="Data/*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
