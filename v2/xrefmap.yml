@@ -72531,6 +72531,153 @@ references:
   isSpec: "True"
   fullName: Egap.Spreadsheets.PageSetup.TopMargin
   nameWithType: PageSetup.TopMargin
+- uid: Egap.Spreadsheets.PdfSheetLayout
+  name: PdfSheetLayout
+  href: api/Egap.Spreadsheets.PdfSheetLayout.html
+  commentId: T:Egap.Spreadsheets.PdfSheetLayout
+  fullName: Egap.Spreadsheets.PdfSheetLayout
+  nameWithType: PdfSheetLayout
+- uid: Egap.Spreadsheets.PdfSheetLayout.OneSheet
+  name: OneSheet
+  href: api/Egap.Spreadsheets.PdfSheetLayout.html#Egap_Spreadsheets_PdfSheetLayout_OneSheet
+  commentId: F:Egap.Spreadsheets.PdfSheetLayout.OneSheet
+  fullName: Egap.Spreadsheets.PdfSheetLayout.OneSheet
+  nameWithType: PdfSheetLayout.OneSheet
+- uid: Egap.Spreadsheets.PdfSheetLayout.SheetPerPage
+  name: SheetPerPage
+  href: api/Egap.Spreadsheets.PdfSheetLayout.html#Egap_Spreadsheets_PdfSheetLayout_SheetPerPage
+  commentId: F:Egap.Spreadsheets.PdfSheetLayout.SheetPerPage
+  fullName: Egap.Spreadsheets.PdfSheetLayout.SheetPerPage
+  nameWithType: PdfSheetLayout.SheetPerPage
+- uid: Egap.Spreadsheets.PdfSheetLayout.SheetPerTable
+  name: SheetPerTable
+  href: api/Egap.Spreadsheets.PdfSheetLayout.html#Egap_Spreadsheets_PdfSheetLayout_SheetPerTable
+  commentId: F:Egap.Spreadsheets.PdfSheetLayout.SheetPerTable
+  fullName: Egap.Spreadsheets.PdfSheetLayout.SheetPerTable
+  nameWithType: PdfSheetLayout.SheetPerTable
+- uid: Egap.Spreadsheets.PdfToWorkbookOptions
+  name: PdfToWorkbookOptions
+  href: api/Egap.Spreadsheets.PdfToWorkbookOptions.html
+  commentId: T:Egap.Spreadsheets.PdfToWorkbookOptions
+  fullName: Egap.Spreadsheets.PdfToWorkbookOptions
+  nameWithType: PdfToWorkbookOptions
+- uid: Egap.Spreadsheets.PdfToWorkbookOptions.Analysis
+  name: Analysis
+  href: api/Egap.Spreadsheets.PdfToWorkbookOptions.html#Egap_Spreadsheets_PdfToWorkbookOptions_Analysis
+  commentId: P:Egap.Spreadsheets.PdfToWorkbookOptions.Analysis
+  fullName: Egap.Spreadsheets.PdfToWorkbookOptions.Analysis
+  nameWithType: PdfToWorkbookOptions.Analysis
+- uid: Egap.Spreadsheets.PdfToWorkbookOptions.Analysis*
+  name: Analysis
+  href: api/Egap.Spreadsheets.PdfToWorkbookOptions.html#Egap_Spreadsheets_PdfToWorkbookOptions_Analysis_
+  commentId: Overload:Egap.Spreadsheets.PdfToWorkbookOptions.Analysis
+  isSpec: "True"
+  fullName: Egap.Spreadsheets.PdfToWorkbookOptions.Analysis
+  nameWithType: PdfToWorkbookOptions.Analysis
+- uid: Egap.Spreadsheets.PdfToWorkbookOptions.Culture
+  name: Culture
+  href: api/Egap.Spreadsheets.PdfToWorkbookOptions.html#Egap_Spreadsheets_PdfToWorkbookOptions_Culture
+  commentId: P:Egap.Spreadsheets.PdfToWorkbookOptions.Culture
+  fullName: Egap.Spreadsheets.PdfToWorkbookOptions.Culture
+  nameWithType: PdfToWorkbookOptions.Culture
+- uid: Egap.Spreadsheets.PdfToWorkbookOptions.Culture*
+  name: Culture
+  href: api/Egap.Spreadsheets.PdfToWorkbookOptions.html#Egap_Spreadsheets_PdfToWorkbookOptions_Culture_
+  commentId: Overload:Egap.Spreadsheets.PdfToWorkbookOptions.Culture
+  isSpec: "True"
+  fullName: Egap.Spreadsheets.PdfToWorkbookOptions.Culture
+  nameWithType: PdfToWorkbookOptions.Culture
+- uid: Egap.Spreadsheets.PdfToWorkbookOptions.DecimalSeparator
+  name: DecimalSeparator
+  href: api/Egap.Spreadsheets.PdfToWorkbookOptions.html#Egap_Spreadsheets_PdfToWorkbookOptions_DecimalSeparator
+  commentId: P:Egap.Spreadsheets.PdfToWorkbookOptions.DecimalSeparator
+  fullName: Egap.Spreadsheets.PdfToWorkbookOptions.DecimalSeparator
+  nameWithType: PdfToWorkbookOptions.DecimalSeparator
+- uid: Egap.Spreadsheets.PdfToWorkbookOptions.DecimalSeparator*
+  name: DecimalSeparator
+  href: api/Egap.Spreadsheets.PdfToWorkbookOptions.html#Egap_Spreadsheets_PdfToWorkbookOptions_DecimalSeparator_
+  commentId: Overload:Egap.Spreadsheets.PdfToWorkbookOptions.DecimalSeparator
+  isSpec: "True"
+  fullName: Egap.Spreadsheets.PdfToWorkbookOptions.DecimalSeparator
+  nameWithType: PdfToWorkbookOptions.DecimalSeparator
+- uid: Egap.Spreadsheets.PdfToWorkbookOptions.Default
+  name: Default
+  href: api/Egap.Spreadsheets.PdfToWorkbookOptions.html#Egap_Spreadsheets_PdfToWorkbookOptions_Default
+  commentId: P:Egap.Spreadsheets.PdfToWorkbookOptions.Default
+  fullName: Egap.Spreadsheets.PdfToWorkbookOptions.Default
+  nameWithType: PdfToWorkbookOptions.Default
+- uid: Egap.Spreadsheets.PdfToWorkbookOptions.Default*
+  name: Default
+  href: api/Egap.Spreadsheets.PdfToWorkbookOptions.html#Egap_Spreadsheets_PdfToWorkbookOptions_Default_
+  commentId: Overload:Egap.Spreadsheets.PdfToWorkbookOptions.Default
+  isSpec: "True"
+  fullName: Egap.Spreadsheets.PdfToWorkbookOptions.Default
+  nameWithType: PdfToWorkbookOptions.Default
+- uid: Egap.Spreadsheets.PdfToWorkbookOptions.DetectTypes
+  name: DetectTypes
+  href: api/Egap.Spreadsheets.PdfToWorkbookOptions.html#Egap_Spreadsheets_PdfToWorkbookOptions_DetectTypes
+  commentId: P:Egap.Spreadsheets.PdfToWorkbookOptions.DetectTypes
+  fullName: Egap.Spreadsheets.PdfToWorkbookOptions.DetectTypes
+  nameWithType: PdfToWorkbookOptions.DetectTypes
+- uid: Egap.Spreadsheets.PdfToWorkbookOptions.DetectTypes*
+  name: DetectTypes
+  href: api/Egap.Spreadsheets.PdfToWorkbookOptions.html#Egap_Spreadsheets_PdfToWorkbookOptions_DetectTypes_
+  commentId: Overload:Egap.Spreadsheets.PdfToWorkbookOptions.DetectTypes
+  isSpec: "True"
+  fullName: Egap.Spreadsheets.PdfToWorkbookOptions.DetectTypes
+  nameWithType: PdfToWorkbookOptions.DetectTypes
+- uid: Egap.Spreadsheets.PdfToWorkbookOptions.Layout
+  name: Layout
+  href: api/Egap.Spreadsheets.PdfToWorkbookOptions.html#Egap_Spreadsheets_PdfToWorkbookOptions_Layout
+  commentId: P:Egap.Spreadsheets.PdfToWorkbookOptions.Layout
+  fullName: Egap.Spreadsheets.PdfToWorkbookOptions.Layout
+  nameWithType: PdfToWorkbookOptions.Layout
+- uid: Egap.Spreadsheets.PdfToWorkbookOptions.Layout*
+  name: Layout
+  href: api/Egap.Spreadsheets.PdfToWorkbookOptions.html#Egap_Spreadsheets_PdfToWorkbookOptions_Layout_
+  commentId: Overload:Egap.Spreadsheets.PdfToWorkbookOptions.Layout
+  isSpec: "True"
+  fullName: Egap.Spreadsheets.PdfToWorkbookOptions.Layout
+  nameWithType: PdfToWorkbookOptions.Layout
+- uid: Egap.Spreadsheets.PdfToWorkbookOptions.OnWarning
+  name: OnWarning
+  href: api/Egap.Spreadsheets.PdfToWorkbookOptions.html#Egap_Spreadsheets_PdfToWorkbookOptions_OnWarning
+  commentId: P:Egap.Spreadsheets.PdfToWorkbookOptions.OnWarning
+  fullName: Egap.Spreadsheets.PdfToWorkbookOptions.OnWarning
+  nameWithType: PdfToWorkbookOptions.OnWarning
+- uid: Egap.Spreadsheets.PdfToWorkbookOptions.OnWarning*
+  name: OnWarning
+  href: api/Egap.Spreadsheets.PdfToWorkbookOptions.html#Egap_Spreadsheets_PdfToWorkbookOptions_OnWarning_
+  commentId: Overload:Egap.Spreadsheets.PdfToWorkbookOptions.OnWarning
+  isSpec: "True"
+  fullName: Egap.Spreadsheets.PdfToWorkbookOptions.OnWarning
+  nameWithType: PdfToWorkbookOptions.OnWarning
+- uid: Egap.Spreadsheets.PdfToWorkbookOptions.Pages
+  name: Pages
+  href: api/Egap.Spreadsheets.PdfToWorkbookOptions.html#Egap_Spreadsheets_PdfToWorkbookOptions_Pages
+  commentId: P:Egap.Spreadsheets.PdfToWorkbookOptions.Pages
+  fullName: Egap.Spreadsheets.PdfToWorkbookOptions.Pages
+  nameWithType: PdfToWorkbookOptions.Pages
+- uid: Egap.Spreadsheets.PdfToWorkbookOptions.Pages*
+  name: Pages
+  href: api/Egap.Spreadsheets.PdfToWorkbookOptions.html#Egap_Spreadsheets_PdfToWorkbookOptions_Pages_
+  commentId: Overload:Egap.Spreadsheets.PdfToWorkbookOptions.Pages
+  isSpec: "True"
+  fullName: Egap.Spreadsheets.PdfToWorkbookOptions.Pages
+  nameWithType: PdfToWorkbookOptions.Pages
+- uid: Egap.Spreadsheets.PdfToWorkbookOptions.ThousandsSeparator
+  name: ThousandsSeparator
+  href: api/Egap.Spreadsheets.PdfToWorkbookOptions.html#Egap_Spreadsheets_PdfToWorkbookOptions_ThousandsSeparator
+  commentId: P:Egap.Spreadsheets.PdfToWorkbookOptions.ThousandsSeparator
+  fullName: Egap.Spreadsheets.PdfToWorkbookOptions.ThousandsSeparator
+  nameWithType: PdfToWorkbookOptions.ThousandsSeparator
+- uid: Egap.Spreadsheets.PdfToWorkbookOptions.ThousandsSeparator*
+  name: ThousandsSeparator
+  href: api/Egap.Spreadsheets.PdfToWorkbookOptions.html#Egap_Spreadsheets_PdfToWorkbookOptions_ThousandsSeparator_
+  commentId: Overload:Egap.Spreadsheets.PdfToWorkbookOptions.ThousandsSeparator
+  isSpec: "True"
+  fullName: Egap.Spreadsheets.PdfToWorkbookOptions.ThousandsSeparator
+  nameWithType: PdfToWorkbookOptions.ThousandsSeparator
 - uid: Egap.Spreadsheets.PivotFunction
   name: PivotFunction
   href: api/Egap.Spreadsheets.PivotFunction.html
@@ -76228,6 +76375,40 @@ references:
   isSpec: "True"
   fullName: Egap.Spreadsheets.Workbook.Format
   nameWithType: Workbook.Format
+- uid: Egap.Spreadsheets.Workbook.FromPdf(Egap.Pdf.PdfDocument,Egap.Spreadsheets.PdfToWorkbookOptions)
+  name: FromPdf(PdfDocument, PdfToWorkbookOptions?)
+  href: api/Egap.Spreadsheets.Workbook.html#Egap_Spreadsheets_Workbook_FromPdf_Egap_Pdf_PdfDocument_Egap_Spreadsheets_PdfToWorkbookOptions_
+  commentId: M:Egap.Spreadsheets.Workbook.FromPdf(Egap.Pdf.PdfDocument,Egap.Spreadsheets.PdfToWorkbookOptions)
+  name.vb: FromPdf(PdfDocument, PdfToWorkbookOptions)
+  fullName: Egap.Spreadsheets.Workbook.FromPdf(Egap.Pdf.PdfDocument, Egap.Spreadsheets.PdfToWorkbookOptions?)
+  fullName.vb: Egap.Spreadsheets.Workbook.FromPdf(Egap.Pdf.PdfDocument, Egap.Spreadsheets.PdfToWorkbookOptions)
+  nameWithType: Workbook.FromPdf(PdfDocument, PdfToWorkbookOptions?)
+  nameWithType.vb: Workbook.FromPdf(PdfDocument, PdfToWorkbookOptions)
+- uid: Egap.Spreadsheets.Workbook.FromPdf(System.IO.Stream,Egap.Spreadsheets.PdfToWorkbookOptions)
+  name: FromPdf(Stream, PdfToWorkbookOptions?)
+  href: api/Egap.Spreadsheets.Workbook.html#Egap_Spreadsheets_Workbook_FromPdf_System_IO_Stream_Egap_Spreadsheets_PdfToWorkbookOptions_
+  commentId: M:Egap.Spreadsheets.Workbook.FromPdf(System.IO.Stream,Egap.Spreadsheets.PdfToWorkbookOptions)
+  name.vb: FromPdf(Stream, PdfToWorkbookOptions)
+  fullName: Egap.Spreadsheets.Workbook.FromPdf(System.IO.Stream, Egap.Spreadsheets.PdfToWorkbookOptions?)
+  fullName.vb: Egap.Spreadsheets.Workbook.FromPdf(System.IO.Stream, Egap.Spreadsheets.PdfToWorkbookOptions)
+  nameWithType: Workbook.FromPdf(Stream, PdfToWorkbookOptions?)
+  nameWithType.vb: Workbook.FromPdf(Stream, PdfToWorkbookOptions)
+- uid: Egap.Spreadsheets.Workbook.FromPdf(System.String,Egap.Spreadsheets.PdfToWorkbookOptions)
+  name: FromPdf(string, PdfToWorkbookOptions?)
+  href: api/Egap.Spreadsheets.Workbook.html#Egap_Spreadsheets_Workbook_FromPdf_System_String_Egap_Spreadsheets_PdfToWorkbookOptions_
+  commentId: M:Egap.Spreadsheets.Workbook.FromPdf(System.String,Egap.Spreadsheets.PdfToWorkbookOptions)
+  name.vb: FromPdf(String, PdfToWorkbookOptions)
+  fullName: Egap.Spreadsheets.Workbook.FromPdf(string, Egap.Spreadsheets.PdfToWorkbookOptions?)
+  fullName.vb: Egap.Spreadsheets.Workbook.FromPdf(String, Egap.Spreadsheets.PdfToWorkbookOptions)
+  nameWithType: Workbook.FromPdf(string, PdfToWorkbookOptions?)
+  nameWithType.vb: Workbook.FromPdf(String, PdfToWorkbookOptions)
+- uid: Egap.Spreadsheets.Workbook.FromPdf*
+  name: FromPdf
+  href: api/Egap.Spreadsheets.Workbook.html#Egap_Spreadsheets_Workbook_FromPdf_
+  commentId: Overload:Egap.Spreadsheets.Workbook.FromPdf
+  isSpec: "True"
+  fullName: Egap.Spreadsheets.Workbook.FromPdf
+  nameWithType: Workbook.FromPdf
 - uid: Egap.Spreadsheets.Workbook.FromTables(Egap.Documents.Document,Egap.Spreadsheets.TableImportOptions)
   name: FromTables(Document, TableImportOptions?)
   href: api/Egap.Spreadsheets.Workbook.html#Egap_Spreadsheets_Workbook_FromTables_Egap_Documents_Document_Egap_Spreadsheets_TableImportOptions_

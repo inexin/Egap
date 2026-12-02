@@ -63,6 +63,7 @@ egap info report.pdf --json
 egap convert notes.md -o notes.pdf --page-size A4 --footer "Page {page} of {total-pages}"
 egap convert report.pdf -o report.docx
 egap convert budget.xlsx -o budget.pdf
+egap convert statement.pdf -o statement.xlsx
 egap convert talk.pptx -o talk.docx --no-notes
 egap merge cover.pdf body.pdf#2-z appendix.pdf -o book.pdf
 egap redact statement.pdf --regex "\d{4} \d{4} \d{4} \d{4}" -o redacted.pdf

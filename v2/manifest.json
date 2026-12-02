@@ -10897,6 +10897,34 @@
     },
     {
       "type": "ManagedReference",
+      "source_relative_path": "api/Egap.Spreadsheets.PdfSheetLayout.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Egap.Spreadsheets.PdfSheetLayout.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "Egap.Spreadsheets.PdfSheetLayout",
+      "Summary": "<p sourcefile=\"api/Egap.Spreadsheets.PdfSheetLayout.yml\" sourcestartlinenumber=\"1\">How <xref href=\"Egap.Spreadsheets.Workbook.FromPdf(Egap.Pdf.PdfDocument%2cEgap.Spreadsheets.PdfToWorkbookOptions)\" data-throw-if-not-resolved=\"false\"></xref> lays a PDF's pages out on sheets.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/Egap.Spreadsheets.PdfToWorkbookOptions.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Egap.Spreadsheets.PdfToWorkbookOptions.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "Egap.Spreadsheets.PdfToWorkbookOptions",
+      "Summary": "<p sourcefile=\"api/Egap.Spreadsheets.PdfToWorkbookOptions.yml\" sourcestartlinenumber=\"1\">How <xref href=\"Egap.Spreadsheets.Workbook.FromPdf(Egap.Pdf.PdfDocument%2cEgap.Spreadsheets.PdfToWorkbookOptions)\" data-throw-if-not-resolved=\"false\"></xref> reads a PDF into a workbook.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
       "source_relative_path": "api/Egap.Spreadsheets.PivotFunction.yml",
       "output": {
         ".html": {

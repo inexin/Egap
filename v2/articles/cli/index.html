@@ -144,9 +144,12 @@ egap calc budget.xlsx -o calculated.xlsx
 egap convert budget.xlsx -o budget.pdf
 egap convert budget.xlsx -o pages/{name}-{page}.png --dpi 150
 egap convert budget.xlsx -o budget.csv     # one CSV per visible sheet
+egap convert statement.pdf -o statement.xlsx   # a sheet per page; .ods works too
+egap convert statement.pdf -o tables.xlsx --tables-only
 </code></pre>
 <p><code>calc</code> calculates every formula and saves the results, and warns of circular references and of cells that show errors.
-<code>convert</code> prints a workbook with its own page setup. <code>egap mcp</code> has a read-only <code>cells</code> tool that reads a range as JSON.</p>
+<code>convert</code> prints a workbook with its own page setup, and puts a PDF's pages on sheets, one per page with all their text and
+tables, or with <code>--tables-only</code> only the tables, a sheet each; <code>--pages</code> chooses the pages read. <code>egap mcp</code> has a read-only <code>cells</code> tool that reads a range as JSON.</p>
 <h2 id="decks">Decks</h2>
 <p><code>convert</code>, <code>render</code>, <code>info</code> and <code>text</code> read PowerPoint decks (PPTX, PPTM, PPSX, PPSM, POTX and POTM, and PowerPoint
 97-2003's PPT, PPS and POT) and OpenDocument presentations (ODP, OTP and FODP). A deck converts to PDF, to a picture or SVG file per slide, and through its document

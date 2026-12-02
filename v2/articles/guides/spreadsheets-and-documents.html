@@ -123,6 +123,37 @@ using PdfDocument pdf = PdfDocument.Open(&quot;report.pdf&quot;);
 Workbook fromPdf = Workbook.FromTables(pdf, new TableImportOptions { DetectTypes = false });
 fromPdf.Save(&quot;pdf-tables.xlsx&quot;);
 </code></pre>
+<h2 id="pdf-pages-as-spreadsheets">PDF pages as spreadsheets</h2>
+<p><code>Workbook.FromPdf</code> puts all of a PDF's text on sheets, not only its tables: one sheet per page by default, named <code>Page 1</code>,
+<code>Page 2</code> and so on. Columns start where the page's tables have columns and where its lines of text start, and each line of
+text outside a table is a row of its own, in the cell where it starts. Each table cell is one sheet cell, with spanned
+cells merged. Rows and columns are as high and wide as on the page, and cells keep the font, size, bold, italic, colour and
+alignment of their text; a running header and footer become the sheet's printed header and footer, with the page number
+as <code>&amp;P</code>.</p>
+<p>Text becomes numbers, percentages, dates, times and amounts of money, such as <code>$1,234.50</code>, <code>(1,234.50)</code> and <code>1.234,50 kr</code>,
+each with a number format that shows it as written. With no <code>Culture</code>, the decimal and thousands separators and the order
+of day and month are guessed from the document's own numbers and dates; <code>DecimalSeparator</code> and <code>ThousandsSeparator</code>
+override either. <code>Layout</code> puts every page on one sheet instead, with a table that runs on across pages joined without its
+repeated header, or each table on a sheet of its own as <code>FromTables</code> does. Pictures and drawings are left out, and a
+scanned page without text is reported, through <code>OnWarning</code>.</p>
+<pre><code class="lang-csharp">using System.Globalization;
+
+using Egap.Pdf;
+using Egap.Spreadsheets;
+
+using PdfDocument pdf = PdfDocument.Open(&quot;statement.pdf&quot;);
+Workbook pages = Workbook.FromPdf(pdf);
+pages.Save(&quot;statement.xlsx&quot;);
+
+Workbook stacked = Workbook.FromPdf(pdf, new PdfToWorkbookOptions
+{
+    Layout = PdfSheetLayout.OneSheet,
+    Culture = CultureInfo.GetCultureInfo(&quot;de-DE&quot;),
+    Pages = PdfPageRange.Parse(&quot;2-z&quot;),
+    OnWarning = warning =&gt; Console.WriteLine(warning.Message),
+});
+stacked.Save(&quot;statement-rows.ods&quot;);
+</code></pre>
 
 </article>
 
