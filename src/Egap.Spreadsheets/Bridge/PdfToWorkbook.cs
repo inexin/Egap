@@ -632,7 +632,7 @@ internal static partial class PdfToWorkbook
                 {
                     try
                     {
-                        sheet.Hyperlinks.Add(new RangeAddress(piece.Row, piece.Column, piece.Row, piece.Column), uri);
+                        sheet.Hyperlinks.Add(new RangeAddress(piece.Row, piece.Column, piece.Row, piece.Column), XmlText(uri));
                     }
                     catch (ArgumentException)
                     {
@@ -698,7 +698,7 @@ internal static partial class PdfToWorkbook
             StringBuilder left = new(), center = new(), right = new();
             foreach (BlockDraft block in blocks.OrderBy(b => b.Box.Top).ThenBy(b => b.Box.Left))
             {
-                string text = block.Text.Replace("&", "&&", StringComparison.Ordinal);
+                string text = XmlText(block.Text).Replace("&", "&&", StringComparison.Ordinal);
                 if (block.Role == LayoutRole.PageNumber || PageNumber().IsMatch(text))
                 {
                     string number = (scene.Index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -710,7 +710,8 @@ internal static partial class PdfToWorkbook
             }
 
             string code = (left.Length > 0 ? "&L" + left : "") + (center.Length > 0 ? "&C" + center : "") + (right.Length > 0 ? "&R" + right : "");
-            return code.Length == 0 ? null : code.Length <= 255 ? code : code[..255];
+            int end = code.Length <= 255 ? code.Length : char.IsHighSurrogate(code[254]) ? 254 : 255;
+            return code.Length == 0 ? null : code[..end];
         }
 
         /// <summary>What the sheet leaves out of a page: pictures, drawings, a scan.</summary>
@@ -733,6 +734,36 @@ internal static partial class PdfToWorkbook
                 warnings.Add(ConversionWarningKind.DrawingDropped, "Lines and shapes drawn on the pages, other than table rules and cell fills, are left out.");
             }
         }
+    }
+
+    /// <summary><paramref name="text"/> without the control characters and lone surrogates an XML part cannot hold.</summary>
+    private static string XmlText(string text)
+    {
+        int bad = 0;
+        while (bad < text.Length && (System.Xml.XmlConvert.IsXmlChar(text[bad]) || (char.IsHighSurrogate(text[bad]) && bad + 1 < text.Length && char.IsLowSurrogate(text[bad + 1]) && ++bad > 0)))
+        {
+            bad++;
+        }
+
+        if (bad == text.Length)
+        {
+            return text;
+        }
+
+        StringBuilder kept = new(text.Length);
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+            {
+                kept.Append(text, i++, 2);
+            }
+            else if (System.Xml.XmlConvert.IsXmlChar(text[i]))
+            {
+                kept.Append(text[i]);
+            }
+        }
+
+        return kept.ToString();
     }
 
     [GeneratedRegex(@"^\s*(page|side|seite|página|pagina|sida)?\s*\d+\s*((of|av|von|de|af)\s*\d+)?\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

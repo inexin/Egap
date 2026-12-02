@@ -24,7 +24,7 @@ internal static class ConvertCommand
     internal static readonly string[] DeckTargets = ["pptx", "odp", "otp", "fodp"];
 
     /// <summary>The formats convert writes, by extension.</summary>
-    internal static readonly string[] Targets = ["pdf", "docx", "odt", "ott", "fodt", "fott", "rtf", "html", "md", "txt", "xlsx", "csv", .. WorkbookConvert.Images, "svg", .. DeckTargets];
+    internal static readonly string[] Targets = ["pdf", "docx", "odt", "ott", "fodt", "fott", "rtf", "html", "md", "txt", "xlsx", "ods", "csv", .. WorkbookConvert.Images, "svg", .. DeckTargets];
 
     /// <summary>The most one remote resource may be (Q7).</summary>
     private const int MaxRemoteBytes = 50 << 20;
@@ -68,7 +68,8 @@ internal static class ConvertCommand
         Option<int> handoutSlides = new("--handout-slides") { Description = "A deck's handouts: slides to a page, 1, 2, 3, 4, 6 (the default) or 9.", HelpName = "count", DefaultValueFactory = _ => 6 };
         Option<bool> noNotes = new("--no-notes") { Description = "A deck to DOCX, HTML, Markdown, text and the like: leave the speaker notes out." };
         OptimizeOptions optimize = OptimizeOptions.ForConvert();
-        PageOption pages = new("To PDF: the pages to write, counted as laid out");
+        PageOption pages = new("To PDF: the pages to write, counted as laid out; from PDF to XLSX or ODS: the pages to read");
+        Option<bool> tablesOnly = new("--tables-only") { Description = "From PDF or a document to XLSX or ODS: only the tables, a sheet each, instead of a sheet per page with all its text." };
         Option<string?> blankPages = new("--blank-pages") { Description = "To PDF: keep (the default) or omit the blank pages a document gets so a section starts on an odd or even page.", HelpName = "keep|omit" };
         StampOptions stamp = new();
         Option<bool> ignoreSource = new("--ignore-embedded-source") { Description = "From PDF: analyse the pages even when the PDF carries an embedded source document Egap can use." };
@@ -76,7 +77,7 @@ internal static class ConvertCommand
         inputs.AddTo(command);
         output.AddTo(command);
         command.Options.Add(to);
-        foreach (Option option in (Option[])[dpi, slides, hidden, print, handoutSlides, noNotes, pageSize, landscape, margins, header, footer, headerHtml, footerHtml, toc, pdfa, tagged, set, baseDir, allowPath, allowNetwork, mode, embedSource, ignoreSource, comments, revisions, balloons, pages.Pages, blankPages])
+        foreach (Option option in (Option[])[dpi, slides, hidden, print, handoutSlides, noNotes, pageSize, landscape, margins, header, footer, headerHtml, footerHtml, toc, pdfa, tagged, set, baseDir, allowPath, allowNetwork, mode, embedSource, ignoreSource, comments, revisions, balloons, pages.Pages, blankPages, tablesOnly])
         {
             command.Options.Add(option);
         }
@@ -195,13 +196,20 @@ internal static class ConvertCommand
                 string other => throw new UsageException($"--blank-pages '{other}' is not keep or omit."),
             };
             PdfStamp? stamped = stamp.Build(session, result);
+            bool sheetTarget = target is "xlsx" or "ods";
             bool pageOptions = pageRange is not null || blank != BlankPageMode.Keep || stamped is not null;
-            if (pageOptions && target != "pdf")
+            bool tables = result.GetValue(tablesOnly);
+            if (tables && !sheetTarget)
             {
-                throw new UsageException("--pages, --blank-pages and the stamp options apply when converting to PDF.");
+                throw new UsageException("--tables-only applies when converting to XLSX or ODS.");
             }
 
-            if (pageOptions)
+            if (pageOptions && !(target == "pdf" || (sheetTarget && blank == BlankPageMode.Keep && stamped is null)))
+            {
+                throw new UsageException("--pages, --blank-pages and the stamp options apply when converting to PDF; --pages also when converting a PDF to XLSX or ODS.");
+            }
+
+            if (pageOptions && target == "pdf")
             {
                 options = options with { Export = (options.Export ?? PdfExportOptions.Default) with { Pages = pageRange, BlankPages = blank, Stamps = stamped is null ? null : [stamped] } };
             }
@@ -272,9 +280,14 @@ internal static class ConvertCommand
                     return WorkbookConvert.ToCsv(session, file, path, secret);
                 }
 
-                if (target == "xlsx")
+                if (sheetTarget)
                 {
-                    WorkbookConvert.ToXlsx(session, file, path, secret);
+                    if (pageRange is not null && !isPdf)
+                    {
+                        throw new UsageException($"{file.Display} is not a PDF; --pages chooses the pages of a PDF converted to {target.ToUpperInvariant()}.");
+                    }
+
+                    WorkbookConvert.ToSheets(session, file, path, target, secret, new WorkbookConvert.FromPdfChoice(tables, pageRange));
                     return [path];
                 }
 
@@ -329,7 +342,7 @@ internal static class ConvertCommand
             // A deck draws its slides, notes pages or handouts for PDF and images, and becomes a document for the rest.
             List<string> FromDeck(InputFile file, string path, string target)
             {
-                if (target is "xlsx" or "csv")
+                if (target is "xlsx" or "ods" or "csv")
                 {
                     throw new UsageException($"{file.Display} is a deck; convert puts a document's tables on sheets, so convert the deck to DOCX first.");
                 }
@@ -698,6 +711,7 @@ internal static class ConvertCommand
         ["md"] = ["images", "images-folder", "figure-dpi", "svg-figures", "min-image-size", "background-images", "html-figures", "front-matter"],
         ["txt"] = ["headers-footers", "notes", "newline"],
         ["xlsx"] = [],
+        ["ods"] = [],
         ["csv"] = [],
         ["png"] = [],
         ["jpg"] = [],

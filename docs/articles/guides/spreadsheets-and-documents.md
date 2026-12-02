@@ -43,3 +43,39 @@ using PdfDocument pdf = PdfDocument.Open("report.pdf");
 Workbook fromPdf = Workbook.FromTables(pdf, new TableImportOptions { DetectTypes = false });
 fromPdf.Save("pdf-tables.xlsx");
 ```
+
+## PDF pages as spreadsheets
+
+`Workbook.FromPdf` puts all of a PDF's text on sheets, not only its tables: one sheet per page by default, named `Page 1`,
+`Page 2` and so on. Columns start where the page's tables have columns and where its lines of text start, and each line of
+text outside a table is a row of its own, in the cell where it starts. Each table cell is one sheet cell, with spanned
+cells merged. Rows and columns are as high and wide as on the page, and cells keep the font, size, bold, italic, colour and
+alignment of their text; a running header and footer become the sheet's printed header and footer, with the page number
+as `&P`.
+
+Text becomes numbers, percentages, dates, times and amounts of money, such as `$1,234.50`, `(1,234.50)` and `1.234,50 kr`,
+each with a number format that shows it as written. With no `Culture`, the decimal and thousands separators and the order
+of day and month are guessed from the document's own numbers and dates; `DecimalSeparator` and `ThousandsSeparator`
+override either. `Layout` puts every page on one sheet instead, with a table that runs on across pages joined without its
+repeated header, or each table on a sheet of its own as `FromTables` does. Pictures and drawings are left out, and a
+scanned page without text is reported, through `OnWarning`.
+
+```csharp
+using System.Globalization;
+
+using Egap.Pdf;
+using Egap.Spreadsheets;
+
+using PdfDocument pdf = PdfDocument.Open("statement.pdf");
+Workbook pages = Workbook.FromPdf(pdf);
+pages.Save("statement.xlsx");
+
+Workbook stacked = Workbook.FromPdf(pdf, new PdfToWorkbookOptions
+{
+    Layout = PdfSheetLayout.OneSheet,
+    Culture = CultureInfo.GetCultureInfo("de-DE"),
+    Pages = PdfPageRange.Parse("2-z"),
+    OnWarning = warning => Console.WriteLine(warning.Message),
+});
+stacked.Save("statement-rows.ods");
+```

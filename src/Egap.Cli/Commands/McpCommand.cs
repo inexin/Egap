@@ -145,7 +145,7 @@ internal static class McpCommand
     /// <summary>The formats convert reads, by kind and extension.</summary>
     private static readonly (string Format, string[] Extensions, string Note)[] Reads =
     [
-        ("pdf", [".pdf"], "Read through layout analysis when written as another document format."),
+        ("pdf", [".pdf"], "Read through layout analysis when written as another document format or as XLSX or ODS."),
         ("docx", [".docx", ".dotx", ".docm", ".dotm"], ""),
         ("doc", [".doc", ".dot"], "Word 97 to 2003, Word 6 and Word 95; read only."),
         ("rtf", [".rtf"], ""),
@@ -158,8 +158,8 @@ internal static class McpCommand
         ("md", [".md", ".markdown"], ""),
         ("txt", [".txt"], ""),
         ("docling-json", [".json"], "A DoclingDocument JSON file."),
-        ("xlsx", [".xlsx", ".xlsm", ".xltx", ".xltm"], "A workbook: written as PDF, XLSX, CSV or images."),
-        ("csv", [".csv", ".tsv", ".tab"], "A workbook: written as PDF, XLSX, CSV or images."),
+        ("xlsx", [".xlsx", ".xlsm", ".xltx", ".xltm"], "A workbook: written as PDF, XLSX, ODS, CSV or images."),
+        ("csv", [".csv", ".tsv", ".tab"], "A workbook: written as PDF, XLSX, ODS, CSV or images."),
     ];
 
     /// <summary>The egap://formats document: what convert reads and writes, the writes from the command's own lists.</summary>
@@ -198,7 +198,8 @@ internal static class McpCommand
                 json.WriteString("from", target switch
                 {
                     "pdf" => "documents and workbooks",
-                    "xlsx" or "csv" => "workbooks",
+                    "xlsx" or "ods" => "workbooks, PDFs (a sheet per page; tables_only for only the tables) and the tables of documents",
+                    "csv" => "workbooks, a file per sheet",
                     _ when WorkbookConvert.Images.Contains(target) => "workbooks, a picture per page (render writes pictures of PDF pages)",
                     _ => "documents and PDFs",
                 });

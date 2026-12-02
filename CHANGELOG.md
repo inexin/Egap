@@ -183,6 +183,9 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Cli 2.4.0 (unreleased)
 
+- `convert` puts a PDF's pages on sheets when it writes XLSX, and now ODS too: a sheet per page with all its text and
+  tables, as `Workbook.FromPdf` makes it. `--tables-only` writes only the tables, a sheet each, as before, and `--pages`
+  chooses the pages read. The MCP `convert` tool takes `tables_only` and `pages` the same way.
 - `convert`, `text` and `info` read e-mail messages (`.eml`, `.emlx`, `.msg`): a message converts to PDF or any document format
   with a header block like Outlook's printed memo, `text` writes the header rows and the body, and `info` shows the
   sender, recipients, date, subject, body kind and attachments. The MCP tools read them too.
@@ -515,6 +518,16 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Spreadsheets 2.4.0 (unreleased)
 
+- `Workbook.FromPdf` puts a PDF's pages on sheets with all their text, not only their tables: a sheet per page named
+  `Page 1`, `Page 2` and so on, every page on one sheet with a table carried over pages joined, or a sheet per table as
+  `FromTables` makes them (`PdfToWorkbookOptions.Layout`). Columns come from the tables' columns and from where lines of
+  text start, rows from the lines, and their widths and heights from the page; spanned table cells are merged. Cells keep
+  the font, size, bold, italic, colour and alignment of their text, links carry over, and a running header and footer
+  become the sheet's header and footer. Numbers, percentages, dates, times and amounts of money, with negatives in
+  brackets or with a minus after them, become values with a number format that shows them as written; the separators and
+  the order of day and month are guessed from the document unless `Culture`, `DecimalSeparator` or `ThousandsSeparator`
+  say. `Pages` chooses the pages and `OnWarning` hears of the pictures, drawings and scanned pages left out. It reads a
+  `PdfDocument`, a path or a stream.
 - PDF export: `SheetPdfOptions.Pages` writes only the printed pages a `PdfPageRange` chooses, with page labels giving
   each its place in the whole print, and `SheetPdfOptions.Stamps` draws `PdfStamp`s on the new PDF, as the document
   export does. The defaults write the same file as before. `SheetPdfOptions.OnWarning` hears of what the export writes

@@ -192,4 +192,67 @@ public sealed class WorkbookCommandTests : IDisposable
         Assert.Equal(ExitCodes.Success, run.Code);
         Assert.Equal("x", Workbook.Load(_tool.PathOf("out.xlsx")).Worksheets[0]["A1"].Value.Text);
     }
+
+    /// <summary>A two-page PDF made by convert itself: a heading and a table on the first page, a line on the second.</summary>
+    private void TwoPagePdf()
+    {
+        _tool.Write("in.html", """
+            <h1>Quarterly report</h1>
+            <table border="1"><tr><th>Item</th><th>Amount</th></tr><tr><td>Paper</td><td>1,234.50</td></tr></table>
+            <p style="page-break-before: always">Second page</p>
+            """u8.ToArray());
+        Assert.Equal(ExitCodes.Success, _tool.Run("convert", "in.html", "-o", "in.pdf").Code);
+    }
+
+    [Fact]
+    public void ConvertPutsAPdfsPagesOnSheets()
+    {
+        TwoPagePdf();
+        Assert.Equal(ExitCodes.Success, _tool.Run("convert", "in.pdf", "-o", "out.xlsx").Code);
+        Workbook book = Workbook.Load(_tool.PathOf("out.xlsx"));
+
+        Assert.Equal(["Page 1", "Page 2"], book.Worksheets.Select(s => s.Name));
+        Assert.Contains(Texts(book.Worksheets[0]), t => t == "Quarterly report");
+        Assert.Contains(Texts(book.Worksheets[1]), t => t == "Second page");
+    }
+
+    [Fact]
+    public void ConvertReadsTheChosenPagesOfAPdfToOds()
+    {
+        TwoPagePdf();
+        Assert.Equal(ExitCodes.Success, _tool.Run("convert", "in.pdf", "-o", "out.ods", "--pages", "2").Code);
+        Workbook book = Workbook.Load(_tool.PathOf("out.ods"));
+
+        Assert.Equal("Page 2", Assert.Single(book.Worksheets).Name);
+    }
+
+    [Fact]
+    public void ConvertTablesOnlyPutsAPdfsTablesOnSheets()
+    {
+        TwoPagePdf();
+        Assert.Equal(ExitCodes.Success, _tool.Run("convert", "in.pdf", "-o", "out.xlsx", "--tables-only").Code);
+        Worksheet sheet = Assert.Single(Workbook.Load(_tool.PathOf("out.xlsx")).Worksheets);
+
+        Assert.DoesNotContain(Texts(sheet), t => t == "Quarterly report");
+        Assert.Contains(Texts(sheet), t => t == "Paper");
+        Assert.Equal(ExitCodes.Usage, _tool.Run("convert", "in.pdf", "-o", "out.docx", "--tables-only").Code);
+        Assert.Equal(ExitCodes.Usage, _tool.Run("convert", "in.html", "-o", "out2.xlsx", "--pages", "1").Code);
+    }
+
+    private static List<string> Texts(Worksheet sheet)
+    {
+        List<string> texts = [];
+        if (sheet.UsedRange?.Address is RangeAddress used)
+        {
+            for (int row = used.First.Row; row <= used.Last.Row; row++)
+            {
+                for (int column = used.First.Column; column <= used.Last.Column; column++)
+                {
+                    texts.Add(sheet[row, column].Text);
+                }
+            }
+        }
+
+        return texts;
+    }
 }
