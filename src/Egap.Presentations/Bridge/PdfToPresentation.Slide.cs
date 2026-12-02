@@ -130,11 +130,7 @@ internal static partial class PdfToPresentation
             {
                 if (!scene.Figures.Any(f => f.Box.Contains(shading.Bounds.CenterX, shading.Bounds.CenterY)))
                 {
-                    painted.Add((Content.Operations.TryGetValue(shading, out int op) ? op : -1, () =>
-                    {
-                        warnings.Add(ConversionWarningKind.LayoutApproximated, "Shadings were kept as pictures.");
-                        return Region(shading.Bounds, "Shading");
-                    }));
+                    painted.Add((Content.Operations.TryGetValue(shading, out int op) ? op : -1, () => Shading(shading)));
                 }
             }
 
@@ -285,6 +281,13 @@ internal static partial class PdfToPresentation
         }
 
         /// <summary>A figure: a lone image as that image, anything else (drawings, several images) as the page drawn over its box.</summary>
+        /// <summary>A shading painted outside figures, kept as a picture of its region.</summary>
+        private XElement? Shading(PageShading shading)
+        {
+            warnings.Add(ConversionWarningKind.LayoutApproximated, "Shadings were kept as pictures.");
+            return Region(shading.Bounds, "Shading");
+        }
+
         private XElement? Figure(FigureDraft figure)
         {
             if (figure.Images.Count == 1 && figure.Paths.Count == 0)
