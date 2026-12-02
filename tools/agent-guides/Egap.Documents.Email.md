@@ -3,7 +3,7 @@
 Egap.Documents.Email is the e-mail add-on for Egap.Documents: EML messages (RFC 5322 with MIME), Apple Mail's EMLX and
 Outlook's MSG files (calendar items and meeting requests among them) read into a read-only `EmailMessage` (fields, HTML and text bodies, attachments, attached messages) and laid out as a document
 with a header block like classic Outlook's memo print, so a message converts to PDF, DOCX or any format Egap writes.
-Messages are read, not written. EML parsing is MimeKitLite's; MSG files are read from their compound file by the package's own reader, compressed RTF
+Messages are read, not written. EML parsing is MimeKit.Core's; MSG files are read from their compound file by the package's own reader, compressed RTF
 bodies decompressed and unwrapped. HTML bodies go through Egap.Documents.Html, RTF bodies through the RTF reader.
 
 Namespaces: `Egap.Documents` (`EmailFormat`, `EmailMessage`, `EmailLoadOptions` and the rest), and `Egap.Documents.Pdf` for

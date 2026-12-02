@@ -25,12 +25,12 @@ DOCUMENTS = {"markdown", "package", "docx", "html", "layout", "pagemedia", "mail
 PRESENTATIONS = {"pptx", "pptxedit", "pptxcrypt", "odp", "odpwrite", "ppt", "pptcrypt"}
 
 # Libraries SharpFuzz instruments for a target, when not just the harness's own library.
-# The parsers the add-ons build on (Markdig, AngleSharp, MimeKitLite) are instrumented too, so AFL sees their branches.
+# The parsers the add-ons build on (Markdig, AngleSharp, MimeKit.Core) are instrumented too, so AFL sees their branches.
 LIBRARIES = {"pdflayout": ["Egap.Pdf", "Egap.Documents"], "markdown": ["Egap.Documents", "Egap.Documents.Markdown", "Markdig"],
              "html": ["Egap.Documents", "Egap.Documents.Html", "AngleSharp"], "layout": ["Egap.Documents", "Egap.Documents.Html"],
              "pagemedia": ["Egap.Documents", "Egap.Documents.Html"], "csslayout": ["Egap.Documents", "Egap.Documents.Html"],
-             "mime": ["Egap.Documents.Html", "MimeKitLite"], "mhtml": ["Egap.Documents", "Egap.Documents.Html", "MimeKitLite"],
-             "eml": ["Egap.Documents", "Egap.Documents.Html", "Egap.Documents.Email", "MimeKitLite"], "msg": ["Egap.Documents", "Egap.Documents.Html", "Egap.Documents.Email", "MimeKitLite"], "lzfu": ["Egap.Documents.Email"], "tnef": ["Egap.Documents", "Egap.Documents.Email", "MimeKitLite"], "smime": ["Egap.Documents", "Egap.Documents.Email", "Egap.Pdf", "MimeKitLite"], "opf": ["Egap.Documents.Html"],
+             "mime": ["Egap.Documents.Html", "MimeKit.Core"], "mhtml": ["Egap.Documents", "Egap.Documents.Html", "MimeKit.Core"],
+             "eml": ["Egap.Documents", "Egap.Documents.Html", "Egap.Documents.Email", "MimeKit.Core"], "msg": ["Egap.Documents", "Egap.Documents.Html", "Egap.Documents.Email", "MimeKit.Core"], "lzfu": ["Egap.Documents.Email"], "tnef": ["Egap.Documents", "Egap.Documents.Email", "MimeKit.Core"], "smime": ["Egap.Documents", "Egap.Documents.Email", "Egap.Pdf", "MimeKit.Core"], "opf": ["Egap.Documents.Html"],
              "nav": ["Egap.Documents.Html"], "epub": ["Egap.Documents", "Egap.Documents.Html"], "math": ["Egap.Documents", "Egap.Documents.Html"],
              "pptx": ["Egap.Documents", "Egap.Presentations"], "pptxedit": ["Egap.Documents", "Egap.Presentations"],
              "pptxcrypt": ["Egap.Documents", "Egap.Presentations"], "odp": ["Egap.Documents", "Egap.Presentations"], "odpwrite": ["Egap.Documents", "Egap.Presentations"], "ppt": ["Egap.Documents", "Egap.Presentations"], "pptcrypt": ["Egap.Documents", "Egap.Presentations"]}

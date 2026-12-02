@@ -191,7 +191,7 @@ internal sealed partial class EmailReader
         try
         {
             MemoryStream stream = new(bytes, writable: false);
-            return new MimeParser(options, stream, MimeFormat.Entity, persistent: true).ParseEntity();
+            return new MimeParser(options, stream, MimeFormat.Entity, MimeContentStorage.Source).ParseEntity();
         }
         catch (FormatException)
         {
