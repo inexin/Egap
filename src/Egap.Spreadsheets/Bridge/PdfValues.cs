@@ -131,7 +131,7 @@ internal sealed partial class PdfValues
         }
 
         if (MonthDayYear().Match(text) is { Success: true } mdy && Month(mdy.Groups[1].Value) is (int m, bool whole)
-            && Day(int.Parse(mdy.Groups[3].Value, CultureInfo.InvariantCulture), m, mdy.Groups[2].Value) is DateTime day)
+            && Year(mdy.Groups[3].Value) is int y4 && Day(y4, m, mdy.Groups[2].Value) is DateTime day)
         {
             return Serial(day, (whole ? "mmmm" : "mmm") + " " + (mdy.Groups[2].Value.Length == 2 ? "dd" : "d") + ", yyyy");
         }
@@ -403,24 +403,24 @@ internal sealed partial class PdfValues
         }
     }
 
-    [GeneratedRegex(@"^(\d{1,2})(-|/| |\. ?)(\p{L}{3,}\.?)(-|/| |, )(\d{2}|\d{4})$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^([0-9]{1,2})(-|/| |\. ?)(\p{L}{3,}\.?)(-|/| |, )([0-9]{2}|[0-9]{4})$", RegexOptions.CultureInvariant)]
     private static partial Regex DayMonthYear();
 
-    [GeneratedRegex(@"^(\p{L}{3,}\.?) (\d{1,2}), (\d{4})$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(\p{L}{3,}\.?) ([0-9]{1,2}), ([0-9]{4})$", RegexOptions.CultureInvariant)]
     private static partial Regex MonthDayYear();
 
-    [GeneratedRegex(@"^(\p{L}{3,}\.?)(-| |/)(\d{2}|\d{4})$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(\p{L}{3,}\.?)(-| |/)([0-9]{2}|[0-9]{4})$", RegexOptions.CultureInvariant)]
     private static partial Regex MonthYear();
 
-    [GeneratedRegex(@"^\d{1,2}:\d{2}(:\d{2})?$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^[0-9]{1,2}:[0-9]{2}(:[0-9]{2})?$", RegexOptions.CultureInvariant)]
     private static partial Regex TimeOfDay();
 
-    [GeneratedRegex(@"^(\d{1,2})([./-])(\d{1,2})\2\d{4}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^([0-9]{1,2})([./-])([0-9]{1,2})\2[0-9]{4}$", RegexOptions.CultureInvariant)]
     private static partial Regex DateLike();
 
-    [GeneratedRegex(@"^\d{1,3}(?:([,. '])\d{3})(?:\1\d{3})*([.,]\d+)?$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^[0-9]{1,3}(?:([,. '])[0-9]{3})(?:\1[0-9]{3})*([.,][0-9]+)?$", RegexOptions.CultureInvariant)]
     private static partial Regex GroupedLike();
 
-    [GeneratedRegex(@"^\d+([.,])(?:\d{1,2}|\d{4,})$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^[0-9]+([.,])(?:[0-9]{1,2}|[0-9]{4,})$", RegexOptions.CultureInvariant)]
     private static partial Regex DecimalLike();
 }

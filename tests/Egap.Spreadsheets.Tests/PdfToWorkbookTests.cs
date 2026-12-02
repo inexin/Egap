@@ -321,6 +321,25 @@ public sealed class PdfToWorkbookTests
         Assert.Null(values.Read("Page 12"));
     }
 
+    [Theory]
+    [InlineData("March 5, 0000")]
+    [InlineData("March 5, 1899")]
+    [InlineData("5-Mar-0000")]
+    [InlineData("March \u0665, \u0662\u0660\u0660\u0668")]
+    [InlineData("\u0665-Mar-\u0660\u0668")]
+    [InlineData("Mar-\u0660\u0668")]
+    [InlineData("\u0661\u0660:\u0660\u0666")]
+    [InlineData("\u0661\u0662.\u0660\u0663.\u0662\u0660\u0660\u0668")]
+    [InlineData("\u0661,\u0662\u0663\u0664.\u0665\u0666")]
+    public void DatesOutOfRangeAndOtherDigitsStayText(string text)
+    {
+        PdfValues values = PdfValues.For([text], CultureInfo.GetCultureInfo("en-US"), null, null, Workbook.CreateEmpty());
+        PdfValues guessed = PdfValues.For([text, text], null, null, null, Workbook.CreateEmpty());
+
+        Assert.Null(values.Read(text));
+        Assert.Null(guessed.Read(text));
+    }
+
     [Fact]
     public void DateTimesLeadingZerosAndDashesAmongNumbersAreValues()
     {
