@@ -131,7 +131,7 @@ internal sealed partial class ModelBuilder
                 section = next;
             }
 
-            writer.SetPage(page.Content);
+            writer.SetPage(Scene(page));
             Paragraph anchor = new(document) { Style = styles.Normal.Style };
             anchor.Format.SpaceBefore = 0;
             anchor.Format.SpaceAfter = 0;
@@ -194,7 +194,7 @@ internal sealed partial class ModelBuilder
                 anchor.Inlines.Insert(0, picture);
             }
 
-            if (Scan(page) is PageImage scan)
+            if (Scene(page).Scan is PageImage scan)
             {
                 PdfPage pdfPage = pdf.Pages[page.Content.Index];
                 PageBox box = scan.Bounds.Intersect(page.Content.Bounds);
