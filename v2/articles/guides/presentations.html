@@ -639,9 +639,19 @@ each slide, in the order the page paints them:</p>
 <li>each stored image is a picture with its bytes kept (a JPEG stays a JPEG; other images become PNG with their soft masks
 as transparency), turned, flipped and cropped to the page as it is drawn;</li>
 <li>painted paths are shapes: rectangles, rounded rectangles, ellipses and lines as preset shapes, anything else as a
-freeform, with their fill and outline colours and widths; a pattern or shading fill becomes a picture of the page there;</li>
-<li>a figure the layout analysis finds (a drawing of many paths, or several images) is one picture of the page over its
-box, drawn without its text at <code>FigureResolution</code> (200 dpi by default);</li>
+freeform, with their fill and outline: colours through the PDF's colour spaces (spot colours and ICC ones too) and
+their alpha, outline widths, dashes, caps and joins;</li>
+<li>axial shadings, and radial ones centred in their shape, are gradient fills, whether painted with <code>sh</code> through a clip or
+as a shading pattern; a tiling pattern that is one of PowerPoint's own preset patterns (a two-colour tile as PowerPoint
+writes its pattern fills to PDF) is that preset in its colours;</li>
+<li>a figure the layout analysis finds (a chart or drawing of many paths, shadings and images) is a group of those shapes,
+each still editable, in the order the page paints them, when it has no more than <code>MaxFigureShapes</code> parts (1000 by
+default). A larger figure is one picture of the page over its box, without its text: SVG, which scales cleanly, with a
+PNG beside it at <code>FigureResolution</code> (200 dpi by default) for viewers without SVG. A drawing shapes cannot hold (a
+blend mode or soft mask, a clip of another shape that cuts it, a pattern of another kind, a nonzero fill PowerPoint
+would fill otherwise) is a PNG picture of its box. A slide holds no more than 2,000 shapes, counting those in groups,
+so PowerPoint stays quick: past that its largest figures are pictures, and if the shapes outside figures are still too
+many, the page's drawings are one picture under the text;</li>
 </ul>
 <p>and over all of them the text, in text boxes that do not wrap: one per block of text (and per table cell, figure label and
 stray line), its lines broken where the PDF breaks them and set at the PDF's own spacing, left, centred or right as they
@@ -659,13 +669,16 @@ Presentation deck = Presentation.FromPdf(pdf, new PdfToPresentationOptions
 {
     Pages = PdfPageRange.Parse(&quot;1-5&quot;),
     FigureResolution = 150,
+    MaxFigureShapes = 500,
     OnWarning = warning =&gt; Console.WriteLine($&quot;{warning.Message} ({warning.Count})&quot;),
 });
 deck.Save(&quot;report.pptx&quot;);
 </code></pre>
 <p><code>Layout</code> takes the <code>PdfLayoutOptions</code> the analysis runs with (tags, tables and thresholds), as PDF to Word and Excel do.
-Warnings say what the slides hold differently: pages scaled to the slide, drawings and pattern fills kept as pictures,
-images PowerPoint cannot show.</p>
+Warnings say what the slides hold differently: pages scaled to the slide, drawings, shadings and pattern fills kept as
+pictures, images PowerPoint cannot show. A rectangle cut by a rectangular clip is the cut rectangle, and an image cut by
+one is cropped; PowerPoint fills a shape's subpaths by the even-odd rule, so a path the PDF fills by the nonzero rule
+with a subpath inside another turning the same way stays a picture.</p>
 <h2 id="the-egap-command">The egap command</h2>
 <p>The <code>egap</code> command line tool reads decks too, ODP among them. <code>convert</code> writes a deck as PDF (<code>--print notes</code> or <code>--print handouts</code> with
 <code>--handout-slides</code> for notes pages and handouts), as a picture or SVG file per slide, and as DOCX, HTML, Markdown, text and
@@ -748,8 +761,8 @@ and is not hyphenated.</li>
 <li>Vertical and warped text is not fitted, and a shape that resizes to its text can come out a point or two shorter than
 PowerPoint makes it. Charts of the newer types (<code>cx:</code>, such as waterfall and treemap) can be read
 and changed but not added, and their workbooks are not updated.</li>
-<li>A deck from a PDF keeps fonts by name only (they are not embedded), draws figures and tables' rules as pictures and
-shapes rather than charts and PowerPoint tables, and does not read the text of scanned pages (OCR) or write ODP.</li>
+<li>A deck from a PDF keeps fonts by name only (they are not embedded), draws charts and tables' rules as shapes and
+pictures rather than charts and PowerPoint tables, and does not read the text of scanned pages (OCR) or write ODP.</li>
 <li>PDF export draws animations in their final state and leaves out media and comments; links inside a slide's picture on
 a notes page or handout are not made link annotations.</li>
 </ul>

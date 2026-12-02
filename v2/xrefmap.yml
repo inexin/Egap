@@ -61422,6 +61422,19 @@ references:
   isSpec: "True"
   fullName: Egap.Presentations.PdfToPresentationOptions.Layout
   nameWithType: PdfToPresentationOptions.Layout
+- uid: Egap.Presentations.PdfToPresentationOptions.MaxFigureShapes
+  name: MaxFigureShapes
+  href: api/Egap.Presentations.PdfToPresentationOptions.html#Egap_Presentations_PdfToPresentationOptions_MaxFigureShapes
+  commentId: P:Egap.Presentations.PdfToPresentationOptions.MaxFigureShapes
+  fullName: Egap.Presentations.PdfToPresentationOptions.MaxFigureShapes
+  nameWithType: PdfToPresentationOptions.MaxFigureShapes
+- uid: Egap.Presentations.PdfToPresentationOptions.MaxFigureShapes*
+  name: MaxFigureShapes
+  href: api/Egap.Presentations.PdfToPresentationOptions.html#Egap_Presentations_PdfToPresentationOptions_MaxFigureShapes_
+  commentId: Overload:Egap.Presentations.PdfToPresentationOptions.MaxFigureShapes
+  isSpec: "True"
+  fullName: Egap.Presentations.PdfToPresentationOptions.MaxFigureShapes
+  nameWithType: PdfToPresentationOptions.MaxFigureShapes
 - uid: Egap.Presentations.PdfToPresentationOptions.OnWarning
   name: OnWarning
   href: api/Egap.Presentations.PdfToPresentationOptions.html#Egap_Presentations_PdfToPresentationOptions_OnWarning
