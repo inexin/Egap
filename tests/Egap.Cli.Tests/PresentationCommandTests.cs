@@ -165,4 +165,24 @@ public sealed class PresentationCommandTests : IDisposable
         Assert.Equal(ExitCodes.Usage, _tool.Run("convert", "note.md", "-o", "note.svg").Code);
         Assert.Equal(ExitCodes.Usage, _tool.Run("text", Deck(), "--json").Code);
     }
+
+    [Fact]
+    public void ConvertMakesADeckOfAPdfsPages()
+    {
+        _tool.Write("in.html", """
+            <h1>Quarterly report</h1>
+            <p>Sales rose in every region.</p>
+            <p style="page-break-before: always">Second page</p>
+            """u8.ToArray());
+        Assert.Equal(ExitCodes.Success, _tool.Run("convert", "in.html", "-o", "in.pdf").Code);
+
+        Assert.Equal(ExitCodes.Success, _tool.Run("convert", "in.pdf", "-o", "out.pptx").Code);
+        Presentation deck = Presentation.Load(_tool.PathOf("out.pptx"));
+        Assert.Equal(2, deck.Slides.Count);
+        Assert.Contains("Quarterly report", deck.Slides[0].Shapes.OfType<AutoShape>().Select(s => s.TextBody?.Text ?? ""));
+
+        Assert.Equal(ExitCodes.Success, _tool.Run("convert", "in.pdf", "-o", "second.pptx", "--pages", "2").Code);
+        Assert.Single(Presentation.Load(_tool.PathOf("second.pptx")).Slides);
+        Assert.Equal(ExitCodes.Usage, _tool.Run("convert", "in.html", "-o", "page.pptx", "--pages", "1").Code);
+    }
 }

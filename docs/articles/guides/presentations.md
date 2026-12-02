@@ -640,6 +640,47 @@ Document talk = Document.Load("talk.pptx");
 talk.Save("talk.md");     // with Egap.Documents.Markdown registered
 ```
 
+## Decks from PDFs
+
+`Presentation.FromPdf` makes a deck of a PDF's pages, a slide each, from a `PdfDocument`, a path or a stream. The slides
+take the first page's size as it is shown (its rotation applied); a page of another size is scaled to fit and centred. On
+each slide, in the order the page paints them:
+
+- the page's colour, and an image painted first over the whole page (such as a scan), are the slide's background;
+- each stored image is a picture with its bytes kept (a JPEG stays a JPEG; other images become PNG with their soft masks
+  as transparency), turned, flipped and cropped to the page as it is drawn;
+- painted paths are shapes: rectangles, rounded rectangles, ellipses and lines as preset shapes, anything else as a
+  freeform, with their fill and outline colours and widths; a pattern or shading fill becomes a picture of the page there;
+- a figure the layout analysis finds (a drawing of many paths, or several images) is one picture of the page over its
+  box, drawn without its text at `FigureResolution` (200 dpi by default);
+
+and over all of them the text, in text boxes that do not wrap: one per block of text (and per table cell, figure label and
+stray line), its lines broken where the PDF breaks them and set at the PDF's own spacing, left, centred or right as they
+stand. Runs keep the font (its name mapped to one an editor knows, as PDF to Word maps it), size, bold, italic, colour,
+underline and strikethrough drawn as lines under or through the text, superscript and subscript, and a character spacing
+that makes each line as wide as in the PDF; a gap far wider than a space is a tab. List markers become bullets and
+numbering, turned text keeps its angle, and invisible text (an OCR layer) stays invisible. Link annotations become
+hyperlinks on their text: a web link, or a jump to the slide of the page a link goes to.
+
+```csharp
+using Egap.Documents;
+using Egap.Pdf;
+using Egap.Presentations;
+
+using PdfDocument pdf = PdfDocument.Open("report.pdf");
+Presentation deck = Presentation.FromPdf(pdf, new PdfToPresentationOptions
+{
+    Pages = PdfPageRange.Parse("1-5"),
+    FigureResolution = 150,
+    OnWarning = warning => Console.WriteLine($"{warning.Message} ({warning.Count})"),
+});
+deck.Save("report.pptx");
+```
+
+`Layout` takes the `PdfLayoutOptions` the analysis runs with (tags, tables and thresholds), as PDF to Word and Excel do.
+Warnings say what the slides hold differently: pages scaled to the slide, drawings and pattern fills kept as pictures,
+images PowerPoint cannot show.
+
 ## The egap command
 
 The `egap` command line tool reads decks too, ODP among them. `convert` writes a deck as PDF (`--print notes` or `--print handouts` with
@@ -647,7 +688,8 @@ The `egap` command line tool reads decks too, ODP among them. `convert` writes a
 the other document formats through `ToDocument` (`--no-notes` leaves the notes out). `--slides` picks slides by number in
 the range syntax egap uses everywhere, and `--hidden` takes hidden slides too. `render` writes slides as pictures, `info`
 lists the slides, size, masters and layouts, hidden slides and fonts, and `text` writes each slide's text, a form feed
-between slides, with `--notes` for the notes.
+between slides, with `--notes` for the notes. `convert` also makes a deck of a PDF (`Presentation.FromPdf`), with
+`--pages` for the pages to take.
 
 ```powershell
 egap info quarterly.pptx
@@ -656,6 +698,7 @@ egap convert quarterly.pptx -o quarterly.docx --no-notes
 egap convert quarterly.pptx -o slides/ --to svg --slides 2-4
 egap render quarterly.pptx -o pictures/{name}-{page}.png --dpi 150 --hidden
 egap text quarterly.pptx --notes --pages 1-3
+egap convert report.pdf -o report.pptx --pages 1-5
 ```
 
 ## Recipes
@@ -738,5 +781,7 @@ deck.Save("salaries-locked.pptx", new PresentationSaveOptions { Password = "Long
 - Vertical and warped text is not fitted, and a shape that resizes to its text can come out a point or two shorter than
   PowerPoint makes it. Charts of the newer types (`cx:`, such as waterfall and treemap) can be read
   and changed but not added, and their workbooks are not updated.
+- A deck from a PDF keeps fonts by name only (they are not embedded), draws figures and tables' rules as pictures and
+  shapes rather than charts and PowerPoint tables, and does not read the text of scanned pages (OCR) or write ODP.
 - PDF export draws animations in their final state and leaves out media and comments; links inside a slide's picture on
   a notes page or handout are not made link annotations.

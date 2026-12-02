@@ -200,6 +200,8 @@ internal static class McpCommand
                     "pdf" => "documents and workbooks",
                     "xlsx" or "ods" => "workbooks, PDFs (a sheet per page; tables_only for only the tables) and the tables of documents",
                     "csv" => "workbooks, a file per sheet",
+                    "pptx" => "decks, and PDFs (a slide per page: text boxes, pictures and shapes where the page has them)",
+                    "odp" or "otp" or "fodp" or "svg" => "decks",
                     _ when WorkbookConvert.Images.Contains(target) => "workbooks, a picture per page (render writes pictures of PDF pages)",
                     _ => "documents and PDFs",
                 });

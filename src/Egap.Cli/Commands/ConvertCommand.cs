@@ -207,9 +207,9 @@ internal static class ConvertCommand
                 throw new UsageException("--tables-only applies when converting to XLSX, ODS or CSV.");
             }
 
-            if (pageOptions && !(target == "pdf" || (fromPdfToSheets && blank == BlankPageMode.Keep && stamped is null)))
+            if (pageOptions && !(target == "pdf" || ((fromPdfToSheets || target == "pptx") && blank == BlankPageMode.Keep && stamped is null)))
             {
-                throw new UsageException("--pages, --blank-pages and the stamp options apply when converting to PDF; --pages also when converting a PDF to XLSX, ODS or CSV.");
+                throw new UsageException("--pages, --blank-pages and the stamp options apply when converting to PDF; --pages also when converting a PDF to XLSX, ODS, CSV or PPTX.");
             }
 
             if (pageOptions && target == "pdf")
@@ -248,6 +248,11 @@ internal static class ConvertCommand
                 string path = OutputOptions.PathFor(session, template, file, target);
                 bool isPdf = Document.Identify(file.Path) == DocumentFormatKind.Pdf;
                 bool isWorkbook = WorkbookFiles.IsWorkbook(file.Path);
+                if (pageRange is not null && target == "pptx" && !isPdf)
+                {
+                    throw new UsageException($"{file.Display} is not a PDF; --pages chooses the pages of a PDF converted to PPTX.");
+                }
+
                 if (PresentationFiles.IsDeck(file.Path))
                 {
                     return FromDeck(file, path, target);
@@ -263,9 +268,22 @@ internal static class ConvertCommand
                     throw new UsageException($"{file.Display} is not a deck; convert writes SVG from decks.");
                 }
 
+                if (isPdf && target == "pptx")
+                {
+                    // A slide per page: text boxes, pictures and shapes where the page has them.
+                    using PdfDocument pdf = PdfInput.Open(session, file, secret);
+                    Presentation fromPdf = Presentation.FromPdf(pdf, new PdfToPresentationOptions
+                    {
+                        Pages = pageRange,
+                        OnWarning = warning => session.Warn($"{file.Display}: {warning.Message}"),
+                    });
+                    SaveOptions.WriteFile(session, path, target, temporary => fromPdf.Save(temporary, new PresentationSaveOptions { Format = PresentationFormat.Pptx, Password = saveSecret }));
+                    return [path];
+                }
+
                 if (DeckTargets.Contains(target))
                 {
-                    throw new UsageException($"{file.Display} is not a deck; convert writes {target.ToUpperInvariant()} from decks.");
+                    throw new UsageException($"{file.Display} is not a deck; convert writes {target.ToUpperInvariant()} from decks and PPTX from PDFs.");
                 }
 
                 if (WorkbookConvert.Images.Contains(target))

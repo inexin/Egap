@@ -180,9 +180,20 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   render of the same PPT, mean 1.1 % (97.2 % from the binary records alone), and the words of 232 match PowerPoint's PDF
   text. Loading a PPT takes 1.5 times as long as loading the same deck as PPTX (2.4 to 2.7 ms for six and seven slides,
   `PptBenchmarks`). Fuzz targets `ppt` and `pptcrypt`.
+- `Presentation.FromPdf` makes a deck of a PDF's pages (`PdfToPresentationOptions`: pages, layout analysis, figure
+  resolution and warnings): a slide per page at the first page's size, its rotation applied, other sizes scaled to fit.
+  Text is in text boxes, one per block, table cell and stray line, with its lines broken and spaced as in the PDF, its runs'
+  fonts (names mapped as PDF to Word maps them), sizes, bold, italic, colours, underline, strikethrough, raised and lowered
+  text, character spacing to the PDF's widths and tabs for wide gaps; list markers become bullets and numbering, turned
+  text keeps its angle, and links become hyperlinks or jumps to slides. Stored images are pictures with their bytes kept
+  (JPEG stays JPEG) and their soft masks, turned and cropped as drawn; paths are preset or freeform shapes; the page's
+  colour and a full-page image are the background; figures are pictures of the page without their text. Fonts are not
+  embedded yet, and tables and charts are not rebuilt as PowerPoint's own.
 
 ## Egap.Cli 2.4.0 (unreleased)
 
+- `convert x.pdf -o x.pptx` makes a deck of a PDF's pages, a slide each, as `Presentation.FromPdf` makes it; `--pages`
+  chooses the pages. The MCP `convert` tool does the same.
 - `convert` puts a PDF's pages on sheets when it writes XLSX, and now ODS too: a sheet per page with all its text and
   tables, as `Workbook.FromPdf` makes it. `--tables-only` writes only the tables, a sheet each, as before, and `--pages`
   chooses the pages read, each once. CSV from a PDF stays a file per table, now with `--pages` too. The MCP `convert` tool takes `tables_only` and `pages` the same way.
