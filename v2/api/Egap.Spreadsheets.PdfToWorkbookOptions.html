@@ -89,7 +89,7 @@
 
 
   <h1 id="Egap_Spreadsheets_PdfToWorkbookOptions" data-uid="Egap.Spreadsheets.PdfToWorkbookOptions" class="text-break">
-Class PdfToWorkbookOptions  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Bridge/PdfToWorkbookOptions.cs/#L29"><i class="bi bi-code-slash"></i></a>
+Class PdfToWorkbookOptions  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Bridge/PdfToWorkbookOptions.cs/#L32"><i class="bi bi-code-slash"></i></a>
   </h1>
 
   <div class="facts text-secondary">
@@ -160,7 +160,7 @@ Class PdfToWorkbookOptions  <a class="header-action link-secondary" title="View 
 
   <h3 id="Egap_Spreadsheets_PdfToWorkbookOptions_Analysis" data-uid="Egap.Spreadsheets.PdfToWorkbookOptions.Analysis">
   Analysis
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Bridge/PdfToWorkbookOptions.cs/#L71"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Bridge/PdfToWorkbookOptions.cs/#L74"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>How the pages are analysed: tags, tables, replaceable stages and thresholds.</p>
@@ -192,7 +192,7 @@ Class PdfToWorkbookOptions  <a class="header-action link-secondary" title="View 
 
   <h3 id="Egap_Spreadsheets_PdfToWorkbookOptions_Culture" data-uid="Egap.Spreadsheets.PdfToWorkbookOptions.Culture">
   Culture
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Bridge/PdfToWorkbookOptions.cs/#L49"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Bridge/PdfToWorkbookOptions.cs/#L52"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The culture numbers and dates are read in, such as <code>de-DE</code> for <code>1.234,5</code> and <code>31.12.2024</code>; null (the
@@ -226,7 +226,7 @@ and dates, the invariant culture's when nothing tells.</p>
 
   <h3 id="Egap_Spreadsheets_PdfToWorkbookOptions_DecimalSeparator" data-uid="Egap.Spreadsheets.PdfToWorkbookOptions.DecimalSeparator">
   DecimalSeparator
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Bridge/PdfToWorkbookOptions.cs/#L53"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Bridge/PdfToWorkbookOptions.cs/#L56"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The decimal separator numbers are read with, overriding the culture's or the guessed one; null for those.</p>
@@ -264,7 +264,7 @@ and dates, the invariant culture's when nothing tells.</p>
 
   <h3 id="Egap_Spreadsheets_PdfToWorkbookOptions_Default" data-uid="Egap.Spreadsheets.PdfToWorkbookOptions.Default">
   Default
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Bridge/PdfToWorkbookOptions.cs/#L32"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Bridge/PdfToWorkbookOptions.cs/#L35"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The defaults: a sheet per page, types detected, separators guessed from the document.</p>
@@ -296,7 +296,7 @@ and dates, the invariant culture's when nothing tells.</p>
 
   <h3 id="Egap_Spreadsheets_PdfToWorkbookOptions_DetectTypes" data-uid="Egap.Spreadsheets.PdfToWorkbookOptions.DetectTypes">
   DetectTypes
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Bridge/PdfToWorkbookOptions.cs/#L42"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Bridge/PdfToWorkbookOptions.cs/#L45"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Whether text becomes numbers, percentages, amounts of money, dates, times, TRUE and FALSE, with a number format that
@@ -326,11 +326,50 @@ minus after them, <code>1,234.50-</code>, are read as numbers too. Default true.
 
 
 
+  <a id="Egap_Spreadsheets_PdfToWorkbookOptions_FigureResolution_" data-uid="Egap.Spreadsheets.PdfToWorkbookOptions.FigureResolution*"></a>
+
+  <h3 id="Egap_Spreadsheets_PdfToWorkbookOptions_FigureResolution" data-uid="Egap.Spreadsheets.PdfToWorkbookOptions.FigureResolution">
+  FigureResolution
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Bridge/PdfToWorkbookOptions.cs/#L85"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>The resolution, in pixels per inch, at which figures drawn from the page (rather than kept as stored images) and
+scanned pages that are not a stored image become pictures. 150 by default.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public double FigureResolution { get; init; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.double">double</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentoutofrangeexception">ArgumentOutOfRangeException</a></dt>
+    <dd><p>The value is not between 10 and 1200.</p>
+</dd>
+  </dl>
+
+
+
   <a id="Egap_Spreadsheets_PdfToWorkbookOptions_Layout_" data-uid="Egap.Spreadsheets.PdfToWorkbookOptions.Layout*"></a>
 
   <h3 id="Egap_Spreadsheets_PdfToWorkbookOptions_Layout" data-uid="Egap.Spreadsheets.PdfToWorkbookOptions.Layout">
   Layout
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Bridge/PdfToWorkbookOptions.cs/#L35"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Bridge/PdfToWorkbookOptions.cs/#L38"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>How the pages are laid out on sheets: <a class="xref" href="Egap.Spreadsheets.PdfSheetLayout.html#Egap_Spreadsheets_PdfSheetLayout_SheetPerPage">SheetPerPage</a> by default.</p>
@@ -358,11 +397,78 @@ minus after them, <code>1,234.50-</code>, are read as numbers too. Default true.
 
 
 
+  <a id="Egap_Spreadsheets_PdfToWorkbookOptions_Ocr_" data-uid="Egap.Spreadsheets.PdfToWorkbookOptions.Ocr*"></a>
+
+  <h3 id="Egap_Spreadsheets_PdfToWorkbookOptions_Ocr" data-uid="Egap.Spreadsheets.PdfToWorkbookOptions.Ocr">
+  Ocr
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Bridge/PdfToWorkbookOptions.cs/#L102"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>How scanned pages are read by <a class="xref" href="Egap.Spreadsheets.PdfToWorkbookOptions.html#Egap_Spreadsheets_PdfToWorkbookOptions_OcrEngine">OcrEngine</a>: languages, resolution, confidence, parallel pages. Its mode,
+pages and PDF/A level are set by the conversion.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public PdfOcrOptions Ocr { get; init; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Pdf.Ocr.PdfOcrOptions.html">PdfOcrOptions</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="Egap_Spreadsheets_PdfToWorkbookOptions_OcrEngine_" data-uid="Egap.Spreadsheets.PdfToWorkbookOptions.OcrEngine*"></a>
+
+  <h3 id="Egap_Spreadsheets_PdfToWorkbookOptions_OcrEngine" data-uid="Egap.Spreadsheets.PdfToWorkbookOptions.OcrEngine">
+  OcrEngine
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Bridge/PdfToWorkbookOptions.cs/#L96"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>The OCR engine <a class="xref" href="Egap.Spreadsheets.Workbook.html#Egap_Spreadsheets_Workbook_FromPdfAsync_Egap_Pdf_PdfDocument_Egap_Spreadsheets_PdfToWorkbookOptions_System_Threading_CancellationToken_">FromPdfAsync(PdfDocument, PdfToWorkbookOptions?, CancellationToken)</a> runs scanned
+pages through, so their text goes into cells; null (the default) puts a scanned page on its sheet as a picture with a
+warning. <a class="xref" href="Egap.Spreadsheets.Workbook.html#Egap_Spreadsheets_Workbook_FromPdf_Egap_Pdf_PdfDocument_Egap_Spreadsheets_PdfToWorkbookOptions_">FromPdf(PdfDocument, PdfToWorkbookOptions?)</a> never runs it.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public IOcrEngine? OcrEngine { get; init; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><span class="xref">IOcrEngine</span></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
   <a id="Egap_Spreadsheets_PdfToWorkbookOptions_OnWarning_" data-uid="Egap.Spreadsheets.PdfToWorkbookOptions.OnWarning*"></a>
 
   <h3 id="Egap_Spreadsheets_PdfToWorkbookOptions_OnWarning" data-uid="Egap.Spreadsheets.PdfToWorkbookOptions.OnWarning">
   OnWarning
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Bridge/PdfToWorkbookOptions.cs/#L81"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Bridge/PdfToWorkbookOptions.cs/#L112"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Called with what the workbook could not hold, once per kind and message with a count, such as the pictures and
@@ -395,7 +501,7 @@ drawings left out and scanned pages that had no text; null to ignore.</p>
 
   <h3 id="Egap_Spreadsheets_PdfToWorkbookOptions_Pages" data-uid="Egap.Spreadsheets.PdfToWorkbookOptions.Pages">
   Pages
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Bridge/PdfToWorkbookOptions.cs/#L68"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Bridge/PdfToWorkbookOptions.cs/#L71"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The pages to read; null (the default) for all of them.</p>
@@ -427,7 +533,7 @@ drawings left out and scanned pages that had no text; null to ignore.</p>
 
   <h3 id="Egap_Spreadsheets_PdfToWorkbookOptions_ThousandsSeparator" data-uid="Egap.Spreadsheets.PdfToWorkbookOptions.ThousandsSeparator">
   ThousandsSeparator
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Bridge/PdfToWorkbookOptions.cs/#L61"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Bridge/PdfToWorkbookOptions.cs/#L64"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The thousands separator numbers are read with, overriding the culture's or the guessed one; null for those.</p>
@@ -465,7 +571,7 @@ drawings left out and scanned pages that had no text; null to ignore.</p>
 </article>
 
         <div class="contribution d-print-none">
-          <a href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Bridge/PdfToWorkbookOptions.cs/#L29" class="edit-link">Edit this page</a>
+          <a href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Bridge/PdfToWorkbookOptions.cs/#L32" class="edit-link">Edit this page</a>
         </div>
 
 

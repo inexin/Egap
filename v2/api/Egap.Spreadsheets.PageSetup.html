@@ -428,7 +428,7 @@ titles are kept as Excel keeps them, as the sheet's defined names <code>_xlnm.Pr
   <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/PageSetup.cs/#L200"><i class="bi bi-code-slash"></i></a>
   </h3>
 
-  <div class="markdown level1 summary"><p>The footer on each page in Excel's header code, or null for none.</p>
+  <div class="markdown level1 summary"><p>The footer on each page in Excel's header code, or null for none; control characters a workbook file cannot hold are left out.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -493,7 +493,7 @@ titles are kept as Excel keeps them, as the sheet's defined names <code>_xlnm.Pr
   </h3>
 
   <div class="markdown level1 summary"><p>The header on each page in Excel's header code, such as <code>&amp;L&amp;D&amp;CReport&amp;RPage &amp;P of &amp;N</code>, or
-null for none.</p>
+null for none. Control characters a workbook file cannot hold are left out.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 

@@ -817,6 +817,155 @@ and the slides in a grid, each numbered under it.</p>
 
 
 
+  <a id="Egap_Presentations_Presentation_FromPdf_" data-uid="Egap.Presentations.Presentation.FromPdf*"></a>
+
+  <h3 id="Egap_Presentations_Presentation_FromPdf_Egap_Pdf_PdfDocument_Egap_Presentations_PdfToPresentationOptions_" data-uid="Egap.Presentations.Presentation.FromPdf(Egap.Pdf.PdfDocument,Egap.Presentations.PdfToPresentationOptions)">
+  FromPdf(PdfDocument, PdfToPresentationOptions?)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Bridge/Presentation.Bridge.cs/#L38"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>A deck of the PDF's pages, a slide each at the page's size as it is shown (its rotation applied); pages of another size
+than the first are scaled to fit and centred. Each block of text the layout analysis finds is a text box where it
+stood, its lines breaking where the PDF's do, with its runs' fonts (mapped to names an editor knows), sizes, bold,
+italic, underline, colour and character spacing, its list markers as bullets or numbers, and turned text at its angle.
+Stored images become pictures with their bytes kept (a JPEG stays a JPEG), turned and cropped as drawn and with their
+soft masks; a fill or an image over the whole page becomes the slide's background; link annotations become
+hyperlinks on their text. Drawings are lines, rectangles, ellipses and freeforms, and figures pictures drawn from the
+page, their text in text boxes over them. Fonts are named, not embedded.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static Presentation FromPdf(PdfDocument pdf, PdfToPresentationOptions? options = null)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>pdf</code> <a class="xref" href="Egap.Pdf.PdfDocument.html">PdfDocument</a></dt>
+    <dd><p>The PDF; it is read, not changed.</p>
+</dd>
+    <dt><code>options</code> <a class="xref" href="Egap.Presentations.PdfToPresentationOptions.html">PdfToPresentationOptions</a></dt>
+    <dd><p>Which pages, how they are analysed, the resolution of drawn pictures and warnings; <a class="xref" href="Egap.Presentations.PdfToPresentationOptions.html#Egap_Presentations_PdfToPresentationOptions_Default">Default</a> when null.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Presentations.Presentation.html">Presentation</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">pdf</code> is null.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="Egap_Presentations_Presentation_FromPdf_" data-uid="Egap.Presentations.Presentation.FromPdf*"></a>
+
+  <h3 id="Egap_Presentations_Presentation_FromPdf_System_IO_Stream_Egap_Presentations_PdfToPresentationOptions_" data-uid="Egap.Presentations.Presentation.FromPdf(System.IO.Stream,Egap.Presentations.PdfToPresentationOptions)">
+  FromPdf(Stream, PdfToPresentationOptions?)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Bridge/Presentation.Bridge.cs/#L58"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>A deck of the pages of the PDF in <code class="paramref">stream</code>, which is left open, as
+<a class="xref" href="Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_FromPdf_Egap_Pdf_PdfDocument_Egap_Presentations_PdfToPresentationOptions_">FromPdf(PdfDocument, PdfToPresentationOptions?)</a> makes it.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static Presentation FromPdf(Stream stream, PdfToPresentationOptions? options = null)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>stream</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.io.stream">Stream</a></dt>
+    <dd><p>The PDF.</p>
+</dd>
+    <dt><code>options</code> <a class="xref" href="Egap.Presentations.PdfToPresentationOptions.html">PdfToPresentationOptions</a></dt>
+    <dd><p>Which pages, how they are analysed, the resolution of drawn pictures and warnings; <a class="xref" href="Egap.Presentations.PdfToPresentationOptions.html#Egap_Presentations_PdfToPresentationOptions_Default">Default</a> when null.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Presentations.Presentation.html">Presentation</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">stream</code> is null.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="Egap_Presentations_Presentation_FromPdf_" data-uid="Egap.Presentations.Presentation.FromPdf*"></a>
+
+  <h3 id="Egap_Presentations_Presentation_FromPdf_System_String_Egap_Presentations_PdfToPresentationOptions_" data-uid="Egap.Presentations.Presentation.FromPdf(System.String,Egap.Presentations.PdfToPresentationOptions)">
+  FromPdf(string, PdfToPresentationOptions?)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Bridge/Presentation.Bridge.cs/#L44"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>A deck of the PDF file's pages, as <a class="xref" href="Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_FromPdf_Egap_Pdf_PdfDocument_Egap_Presentations_PdfToPresentationOptions_">FromPdf(PdfDocument, PdfToPresentationOptions?)</a> makes it.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static Presentation FromPdf(string path, PdfToPresentationOptions? options = null)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>path</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The PDF file.</p>
+</dd>
+    <dt><code>options</code> <a class="xref" href="Egap.Presentations.PdfToPresentationOptions.html">PdfToPresentationOptions</a></dt>
+    <dd><p>Which pages, how they are analysed, the resolution of drawn pictures and warnings; <a class="xref" href="Egap.Presentations.PdfToPresentationOptions.html#Egap_Presentations_PdfToPresentationOptions_Default">Default</a> when null.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Presentations.Presentation.html">Presentation</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">path</code> is null.</p>
+</dd>
+  </dl>
+
+
+
   <a id="Egap_Presentations_Presentation_GetFontNames_" data-uid="Egap.Presentations.Presentation.GetFontNames*"></a>
 
   <h3 id="Egap_Presentations_Presentation_GetFontNames" data-uid="Egap.Presentations.Presentation.GetFontNames">

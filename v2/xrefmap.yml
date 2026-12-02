@@ -61377,6 +61377,77 @@ references:
   isSpec: "True"
   fullName: Egap.Presentations.NotesSlide.Slide
   nameWithType: NotesSlide.Slide
+- uid: Egap.Presentations.PdfToPresentationOptions
+  name: PdfToPresentationOptions
+  href: api/Egap.Presentations.PdfToPresentationOptions.html
+  commentId: T:Egap.Presentations.PdfToPresentationOptions
+  fullName: Egap.Presentations.PdfToPresentationOptions
+  nameWithType: PdfToPresentationOptions
+- uid: Egap.Presentations.PdfToPresentationOptions.Default
+  name: Default
+  href: api/Egap.Presentations.PdfToPresentationOptions.html#Egap_Presentations_PdfToPresentationOptions_Default
+  commentId: P:Egap.Presentations.PdfToPresentationOptions.Default
+  fullName: Egap.Presentations.PdfToPresentationOptions.Default
+  nameWithType: PdfToPresentationOptions.Default
+- uid: Egap.Presentations.PdfToPresentationOptions.Default*
+  name: Default
+  href: api/Egap.Presentations.PdfToPresentationOptions.html#Egap_Presentations_PdfToPresentationOptions_Default_
+  commentId: Overload:Egap.Presentations.PdfToPresentationOptions.Default
+  isSpec: "True"
+  fullName: Egap.Presentations.PdfToPresentationOptions.Default
+  nameWithType: PdfToPresentationOptions.Default
+- uid: Egap.Presentations.PdfToPresentationOptions.FigureResolution
+  name: FigureResolution
+  href: api/Egap.Presentations.PdfToPresentationOptions.html#Egap_Presentations_PdfToPresentationOptions_FigureResolution
+  commentId: P:Egap.Presentations.PdfToPresentationOptions.FigureResolution
+  fullName: Egap.Presentations.PdfToPresentationOptions.FigureResolution
+  nameWithType: PdfToPresentationOptions.FigureResolution
+- uid: Egap.Presentations.PdfToPresentationOptions.FigureResolution*
+  name: FigureResolution
+  href: api/Egap.Presentations.PdfToPresentationOptions.html#Egap_Presentations_PdfToPresentationOptions_FigureResolution_
+  commentId: Overload:Egap.Presentations.PdfToPresentationOptions.FigureResolution
+  isSpec: "True"
+  fullName: Egap.Presentations.PdfToPresentationOptions.FigureResolution
+  nameWithType: PdfToPresentationOptions.FigureResolution
+- uid: Egap.Presentations.PdfToPresentationOptions.Layout
+  name: Layout
+  href: api/Egap.Presentations.PdfToPresentationOptions.html#Egap_Presentations_PdfToPresentationOptions_Layout
+  commentId: P:Egap.Presentations.PdfToPresentationOptions.Layout
+  fullName: Egap.Presentations.PdfToPresentationOptions.Layout
+  nameWithType: PdfToPresentationOptions.Layout
+- uid: Egap.Presentations.PdfToPresentationOptions.Layout*
+  name: Layout
+  href: api/Egap.Presentations.PdfToPresentationOptions.html#Egap_Presentations_PdfToPresentationOptions_Layout_
+  commentId: Overload:Egap.Presentations.PdfToPresentationOptions.Layout
+  isSpec: "True"
+  fullName: Egap.Presentations.PdfToPresentationOptions.Layout
+  nameWithType: PdfToPresentationOptions.Layout
+- uid: Egap.Presentations.PdfToPresentationOptions.OnWarning
+  name: OnWarning
+  href: api/Egap.Presentations.PdfToPresentationOptions.html#Egap_Presentations_PdfToPresentationOptions_OnWarning
+  commentId: P:Egap.Presentations.PdfToPresentationOptions.OnWarning
+  fullName: Egap.Presentations.PdfToPresentationOptions.OnWarning
+  nameWithType: PdfToPresentationOptions.OnWarning
+- uid: Egap.Presentations.PdfToPresentationOptions.OnWarning*
+  name: OnWarning
+  href: api/Egap.Presentations.PdfToPresentationOptions.html#Egap_Presentations_PdfToPresentationOptions_OnWarning_
+  commentId: Overload:Egap.Presentations.PdfToPresentationOptions.OnWarning
+  isSpec: "True"
+  fullName: Egap.Presentations.PdfToPresentationOptions.OnWarning
+  nameWithType: PdfToPresentationOptions.OnWarning
+- uid: Egap.Presentations.PdfToPresentationOptions.Pages
+  name: Pages
+  href: api/Egap.Presentations.PdfToPresentationOptions.html#Egap_Presentations_PdfToPresentationOptions_Pages
+  commentId: P:Egap.Presentations.PdfToPresentationOptions.Pages
+  fullName: Egap.Presentations.PdfToPresentationOptions.Pages
+  nameWithType: PdfToPresentationOptions.Pages
+- uid: Egap.Presentations.PdfToPresentationOptions.Pages*
+  name: Pages
+  href: api/Egap.Presentations.PdfToPresentationOptions.html#Egap_Presentations_PdfToPresentationOptions_Pages_
+  commentId: Overload:Egap.Presentations.PdfToPresentationOptions.Pages
+  isSpec: "True"
+  fullName: Egap.Presentations.PdfToPresentationOptions.Pages
+  nameWithType: PdfToPresentationOptions.Pages
 - uid: Egap.Presentations.PictureShape
   name: PictureShape
   href: api/Egap.Presentations.PictureShape.html
@@ -61649,6 +61720,40 @@ references:
   isSpec: "True"
   fullName: Egap.Presentations.Presentation.Format
   nameWithType: Presentation.Format
+- uid: Egap.Presentations.Presentation.FromPdf(Egap.Pdf.PdfDocument,Egap.Presentations.PdfToPresentationOptions)
+  name: FromPdf(PdfDocument, PdfToPresentationOptions?)
+  href: api/Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_FromPdf_Egap_Pdf_PdfDocument_Egap_Presentations_PdfToPresentationOptions_
+  commentId: M:Egap.Presentations.Presentation.FromPdf(Egap.Pdf.PdfDocument,Egap.Presentations.PdfToPresentationOptions)
+  name.vb: FromPdf(PdfDocument, PdfToPresentationOptions)
+  fullName: Egap.Presentations.Presentation.FromPdf(Egap.Pdf.PdfDocument, Egap.Presentations.PdfToPresentationOptions?)
+  fullName.vb: Egap.Presentations.Presentation.FromPdf(Egap.Pdf.PdfDocument, Egap.Presentations.PdfToPresentationOptions)
+  nameWithType: Presentation.FromPdf(PdfDocument, PdfToPresentationOptions?)
+  nameWithType.vb: Presentation.FromPdf(PdfDocument, PdfToPresentationOptions)
+- uid: Egap.Presentations.Presentation.FromPdf(System.IO.Stream,Egap.Presentations.PdfToPresentationOptions)
+  name: FromPdf(Stream, PdfToPresentationOptions?)
+  href: api/Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_FromPdf_System_IO_Stream_Egap_Presentations_PdfToPresentationOptions_
+  commentId: M:Egap.Presentations.Presentation.FromPdf(System.IO.Stream,Egap.Presentations.PdfToPresentationOptions)
+  name.vb: FromPdf(Stream, PdfToPresentationOptions)
+  fullName: Egap.Presentations.Presentation.FromPdf(System.IO.Stream, Egap.Presentations.PdfToPresentationOptions?)
+  fullName.vb: Egap.Presentations.Presentation.FromPdf(System.IO.Stream, Egap.Presentations.PdfToPresentationOptions)
+  nameWithType: Presentation.FromPdf(Stream, PdfToPresentationOptions?)
+  nameWithType.vb: Presentation.FromPdf(Stream, PdfToPresentationOptions)
+- uid: Egap.Presentations.Presentation.FromPdf(System.String,Egap.Presentations.PdfToPresentationOptions)
+  name: FromPdf(string, PdfToPresentationOptions?)
+  href: api/Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_FromPdf_System_String_Egap_Presentations_PdfToPresentationOptions_
+  commentId: M:Egap.Presentations.Presentation.FromPdf(System.String,Egap.Presentations.PdfToPresentationOptions)
+  name.vb: FromPdf(String, PdfToPresentationOptions)
+  fullName: Egap.Presentations.Presentation.FromPdf(string, Egap.Presentations.PdfToPresentationOptions?)
+  fullName.vb: Egap.Presentations.Presentation.FromPdf(String, Egap.Presentations.PdfToPresentationOptions)
+  nameWithType: Presentation.FromPdf(string, PdfToPresentationOptions?)
+  nameWithType.vb: Presentation.FromPdf(String, PdfToPresentationOptions)
+- uid: Egap.Presentations.Presentation.FromPdf*
+  name: FromPdf
+  href: api/Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_FromPdf_
+  commentId: Overload:Egap.Presentations.Presentation.FromPdf
+  isSpec: "True"
+  fullName: Egap.Presentations.Presentation.FromPdf
+  nameWithType: Presentation.FromPdf
 - uid: Egap.Presentations.Presentation.GetFontNames
   name: GetFontNames()
   href: api/Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_GetFontNames
@@ -72626,6 +72731,19 @@ references:
   isSpec: "True"
   fullName: Egap.Spreadsheets.PdfToWorkbookOptions.DetectTypes
   nameWithType: PdfToWorkbookOptions.DetectTypes
+- uid: Egap.Spreadsheets.PdfToWorkbookOptions.FigureResolution
+  name: FigureResolution
+  href: api/Egap.Spreadsheets.PdfToWorkbookOptions.html#Egap_Spreadsheets_PdfToWorkbookOptions_FigureResolution
+  commentId: P:Egap.Spreadsheets.PdfToWorkbookOptions.FigureResolution
+  fullName: Egap.Spreadsheets.PdfToWorkbookOptions.FigureResolution
+  nameWithType: PdfToWorkbookOptions.FigureResolution
+- uid: Egap.Spreadsheets.PdfToWorkbookOptions.FigureResolution*
+  name: FigureResolution
+  href: api/Egap.Spreadsheets.PdfToWorkbookOptions.html#Egap_Spreadsheets_PdfToWorkbookOptions_FigureResolution_
+  commentId: Overload:Egap.Spreadsheets.PdfToWorkbookOptions.FigureResolution
+  isSpec: "True"
+  fullName: Egap.Spreadsheets.PdfToWorkbookOptions.FigureResolution
+  nameWithType: PdfToWorkbookOptions.FigureResolution
 - uid: Egap.Spreadsheets.PdfToWorkbookOptions.Layout
   name: Layout
   href: api/Egap.Spreadsheets.PdfToWorkbookOptions.html#Egap_Spreadsheets_PdfToWorkbookOptions_Layout
@@ -72639,6 +72757,32 @@ references:
   isSpec: "True"
   fullName: Egap.Spreadsheets.PdfToWorkbookOptions.Layout
   nameWithType: PdfToWorkbookOptions.Layout
+- uid: Egap.Spreadsheets.PdfToWorkbookOptions.Ocr
+  name: Ocr
+  href: api/Egap.Spreadsheets.PdfToWorkbookOptions.html#Egap_Spreadsheets_PdfToWorkbookOptions_Ocr
+  commentId: P:Egap.Spreadsheets.PdfToWorkbookOptions.Ocr
+  fullName: Egap.Spreadsheets.PdfToWorkbookOptions.Ocr
+  nameWithType: PdfToWorkbookOptions.Ocr
+- uid: Egap.Spreadsheets.PdfToWorkbookOptions.Ocr*
+  name: Ocr
+  href: api/Egap.Spreadsheets.PdfToWorkbookOptions.html#Egap_Spreadsheets_PdfToWorkbookOptions_Ocr_
+  commentId: Overload:Egap.Spreadsheets.PdfToWorkbookOptions.Ocr
+  isSpec: "True"
+  fullName: Egap.Spreadsheets.PdfToWorkbookOptions.Ocr
+  nameWithType: PdfToWorkbookOptions.Ocr
+- uid: Egap.Spreadsheets.PdfToWorkbookOptions.OcrEngine
+  name: OcrEngine
+  href: api/Egap.Spreadsheets.PdfToWorkbookOptions.html#Egap_Spreadsheets_PdfToWorkbookOptions_OcrEngine
+  commentId: P:Egap.Spreadsheets.PdfToWorkbookOptions.OcrEngine
+  fullName: Egap.Spreadsheets.PdfToWorkbookOptions.OcrEngine
+  nameWithType: PdfToWorkbookOptions.OcrEngine
+- uid: Egap.Spreadsheets.PdfToWorkbookOptions.OcrEngine*
+  name: OcrEngine
+  href: api/Egap.Spreadsheets.PdfToWorkbookOptions.html#Egap_Spreadsheets_PdfToWorkbookOptions_OcrEngine_
+  commentId: Overload:Egap.Spreadsheets.PdfToWorkbookOptions.OcrEngine
+  isSpec: "True"
+  fullName: Egap.Spreadsheets.PdfToWorkbookOptions.OcrEngine
+  nameWithType: PdfToWorkbookOptions.OcrEngine
 - uid: Egap.Spreadsheets.PdfToWorkbookOptions.OnWarning
   name: OnWarning
   href: api/Egap.Spreadsheets.PdfToWorkbookOptions.html#Egap_Spreadsheets_PdfToWorkbookOptions_OnWarning
@@ -76409,6 +76553,40 @@ references:
   isSpec: "True"
   fullName: Egap.Spreadsheets.Workbook.FromPdf
   nameWithType: Workbook.FromPdf
+- uid: Egap.Spreadsheets.Workbook.FromPdfAsync(Egap.Pdf.PdfDocument,Egap.Spreadsheets.PdfToWorkbookOptions,System.Threading.CancellationToken)
+  name: FromPdfAsync(PdfDocument, PdfToWorkbookOptions?, CancellationToken)
+  href: api/Egap.Spreadsheets.Workbook.html#Egap_Spreadsheets_Workbook_FromPdfAsync_Egap_Pdf_PdfDocument_Egap_Spreadsheets_PdfToWorkbookOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Spreadsheets.Workbook.FromPdfAsync(Egap.Pdf.PdfDocument,Egap.Spreadsheets.PdfToWorkbookOptions,System.Threading.CancellationToken)
+  name.vb: FromPdfAsync(PdfDocument, PdfToWorkbookOptions, CancellationToken)
+  fullName: Egap.Spreadsheets.Workbook.FromPdfAsync(Egap.Pdf.PdfDocument, Egap.Spreadsheets.PdfToWorkbookOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Spreadsheets.Workbook.FromPdfAsync(Egap.Pdf.PdfDocument, Egap.Spreadsheets.PdfToWorkbookOptions, System.Threading.CancellationToken)
+  nameWithType: Workbook.FromPdfAsync(PdfDocument, PdfToWorkbookOptions?, CancellationToken)
+  nameWithType.vb: Workbook.FromPdfAsync(PdfDocument, PdfToWorkbookOptions, CancellationToken)
+- uid: Egap.Spreadsheets.Workbook.FromPdfAsync(System.IO.Stream,Egap.Spreadsheets.PdfToWorkbookOptions,System.Threading.CancellationToken)
+  name: FromPdfAsync(Stream, PdfToWorkbookOptions?, CancellationToken)
+  href: api/Egap.Spreadsheets.Workbook.html#Egap_Spreadsheets_Workbook_FromPdfAsync_System_IO_Stream_Egap_Spreadsheets_PdfToWorkbookOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Spreadsheets.Workbook.FromPdfAsync(System.IO.Stream,Egap.Spreadsheets.PdfToWorkbookOptions,System.Threading.CancellationToken)
+  name.vb: FromPdfAsync(Stream, PdfToWorkbookOptions, CancellationToken)
+  fullName: Egap.Spreadsheets.Workbook.FromPdfAsync(System.IO.Stream, Egap.Spreadsheets.PdfToWorkbookOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Spreadsheets.Workbook.FromPdfAsync(System.IO.Stream, Egap.Spreadsheets.PdfToWorkbookOptions, System.Threading.CancellationToken)
+  nameWithType: Workbook.FromPdfAsync(Stream, PdfToWorkbookOptions?, CancellationToken)
+  nameWithType.vb: Workbook.FromPdfAsync(Stream, PdfToWorkbookOptions, CancellationToken)
+- uid: Egap.Spreadsheets.Workbook.FromPdfAsync(System.String,Egap.Spreadsheets.PdfToWorkbookOptions,System.Threading.CancellationToken)
+  name: FromPdfAsync(string, PdfToWorkbookOptions?, CancellationToken)
+  href: api/Egap.Spreadsheets.Workbook.html#Egap_Spreadsheets_Workbook_FromPdfAsync_System_String_Egap_Spreadsheets_PdfToWorkbookOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Spreadsheets.Workbook.FromPdfAsync(System.String,Egap.Spreadsheets.PdfToWorkbookOptions,System.Threading.CancellationToken)
+  name.vb: FromPdfAsync(String, PdfToWorkbookOptions, CancellationToken)
+  fullName: Egap.Spreadsheets.Workbook.FromPdfAsync(string, Egap.Spreadsheets.PdfToWorkbookOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Spreadsheets.Workbook.FromPdfAsync(String, Egap.Spreadsheets.PdfToWorkbookOptions, System.Threading.CancellationToken)
+  nameWithType: Workbook.FromPdfAsync(string, PdfToWorkbookOptions?, CancellationToken)
+  nameWithType.vb: Workbook.FromPdfAsync(String, PdfToWorkbookOptions, CancellationToken)
+- uid: Egap.Spreadsheets.Workbook.FromPdfAsync*
+  name: FromPdfAsync
+  href: api/Egap.Spreadsheets.Workbook.html#Egap_Spreadsheets_Workbook_FromPdfAsync_
+  commentId: Overload:Egap.Spreadsheets.Workbook.FromPdfAsync
+  isSpec: "True"
+  fullName: Egap.Spreadsheets.Workbook.FromPdfAsync
+  nameWithType: Workbook.FromPdfAsync
 - uid: Egap.Spreadsheets.Workbook.FromTables(Egap.Documents.Document,Egap.Spreadsheets.TableImportOptions)
   name: FromTables(Document, TableImportOptions?)
   href: api/Egap.Spreadsheets.Workbook.html#Egap_Spreadsheets_Workbook_FromTables_Egap_Documents_Document_Egap_Spreadsheets_TableImportOptions_

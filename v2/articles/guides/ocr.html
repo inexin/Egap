@@ -193,7 +193,8 @@ width, so selection follows rotated and skewed words. In a tagged document each 
 <h2 id="scans-in-document-conversion">Scans in document conversion</h2>
 <p><code>Document.LoadPdfAsync</code> and <code>PdfToDocument.ConvertAsync</code> run scanned pages through <code>PdfToDocumentOptions.OcrEngine</code>, so
 their text becomes paragraphs rather than a picture. The PDF you pass is not changed. The sync <code>LoadPdf</code> keeps a scanned page
-as a picture with a warning.</p>
+as a picture with a warning. <code>Workbook.FromPdfAsync</code> does the same for sheets through <code>PdfToWorkbookOptions.OcrEngine</code>,
+putting a scan's words in cells.</p>
 <pre><code class="lang-csharp">using Egami.Ocr;
 using Egap.Documents;
 using Egap.Documents.Pdf;
