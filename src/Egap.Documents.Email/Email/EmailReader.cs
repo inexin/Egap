@@ -155,24 +155,39 @@ internal sealed partial class EmailReader
             return null;
         }
 
-        MimeMessage converted;
+        TnefConversionResult result;
+        byte[]? rtf = null;
+        bool hadHtml;
         try
         {
-            // The reader that converts makes the best of a damaged file; one that ends early or is not TNEF stays a file.
+            // The reader makes the best of a damaged file; one that ends early or is not TNEF stays a file.
             byte[] bytes = MimeInput.Body(part, limits);
-            using (TnefReader reader = new(new MemoryStream(bytes, writable: false), 0, TnefComplianceMode.Loose))
+            TnefOptions options = new()
             {
-                while (reader.ReadNextAttribute())
-                {
-                }
-
-                if ((reader.ComplianceStatus & (TnefComplianceStatus.StreamTruncated | TnefComplianceStatus.InvalidTnefSignature)) != 0)
-                {
-                    return null;
-                }
+                MaxPropertyValueLength = (int)Math.Min(limits.MaxPartSize, int.MaxValue),
+                MaxTotalDataBytes = Math.Min(limits.MaxTotalSize, int.MaxValue),
+                MaxNestingDepth = MaxTnefDepth,
+            };
+            FatalTnef logger = new();
+            using TnefReader reader = new(new MemoryStream(bytes, writable: false), options, leaveOpen: false) { ComplianceLogger = logger };
+            using TnefMessage tnef = TnefMessage.Load(reader);
+            if (logger.Fatal)
+            {
+                return null;
             }
 
-            converted = part.ConvertToMessage();
+            // The RTF body goes through Egap's RTF reader, not into the text and HTML the converter makes of it.
+            hadHtml = tnef.HtmlBody is not null;
+            if (tnef.RtfBody is { } body)
+            {
+                using Stream decoded = body.OpenDecodedRead();
+                using MemoryStream copy = new();
+                decoded.CopyTo(copy);
+                rtf = copy.ToArray();
+                Count(rtf.Length);
+            }
+
+            result = tnef.ConvertToMime(new TnefConversionOptions { GenerateCalendar = false });
         }
         catch (Exception e) when (e is TnefException or FormatException or ArgumentException or InvalidOperationException
             or NotSupportedException or IOException or OverflowException or IndexOutOfRangeException)
@@ -180,36 +195,22 @@ internal sealed partial class EmailReader
             return null;
         }
 
-        using (converted)
+        using (result)
         {
-            byte[]? rtf = null;
-            if (FirstRtf(converted.Body) is { Part: { } rtfPart, Parent: var parent })
-            {
-                rtf = MimeInput.Body(rtfPart, limits);
-                Count(rtf.Length);
-                if (parent is null)
-                {
-                    converted.Body = new Multipart("mixed");
-                }
-                else
-                {
-                    parent.Remove(rtfPart);
-                }
-            }
-
             tnefDepth++;
             EmailMessage inner;
             try
             {
-                inner = Message(converted);
+                inner = Message(result.Message);
             }
             finally
             {
                 tnefDepth--;
             }
 
-            if (rtf is not null && inner.HtmlBody is null)
+            if (rtf is not null && !hadHtml)
             {
+                inner.HtmlBody = null;
                 switch (RtfUnwrap.Kind(rtf))
                 {
                     case RtfBodyKind.Html:
@@ -228,31 +229,18 @@ internal sealed partial class EmailReader
         }
     }
 
-    /// <summary>The first text/rtf part and the multipart holding it.</summary>
-    private static (MimePart? Part, Multipart? Parent) FirstRtf(MimeEntity? entity)
+    /// <summary>Notes the TNEF problems after which a file is not read as a message: one that ends early or is not TNEF.</summary>
+    private sealed class FatalTnef : ITnefComplianceLogger
     {
-        if (entity is MimePart part && MimeInput.MediaType(part) is "text/rtf" or "application/rtf")
-        {
-            return (part, null);
-        }
+        public bool Fatal { get; private set; }
 
-        if (entity is Multipart multipart)
+        public void Log(in TnefComplianceIssue issue)
         {
-            foreach (MimeEntity child in multipart)
+            if (issue.Violation is TnefComplianceViolation.TruncatedStream or TnefComplianceViolation.InvalidSignature)
             {
-                if (child is MimePart leaf && MimeInput.MediaType(leaf) is "text/rtf" or "application/rtf")
-                {
-                    return (leaf, multipart);
-                }
-
-                if (child is Multipart && FirstRtf(child) is { Part: not null } found)
-                {
-                    return found;
-                }
+                Fatal = true;
             }
         }
-
-        return default;
     }
 
     private static string PlainText(string text, MimePart part) =>
