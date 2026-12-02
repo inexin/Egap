@@ -36,6 +36,14 @@ internal static class EmailDocument
             Header(document, message, options);
         }
 
+        // Outlook prints a message with half-inch margins (its memo style's page setup), whatever the body's format says: an
+        // RTF body's own margins or an HTML page's.
+        foreach (Section section in document.Sections)
+        {
+            section.PageSetup.MarginTop = section.PageSetup.MarginBottom = PrintMargin;
+            section.PageSetup.MarginLeft = section.PageSetup.MarginRight = PrintMargin;
+        }
+
         if (!options.Attachments.HasFlag(EmailAttachmentOptions.Draw) && !options.Attachments.HasFlag(EmailAttachmentOptions.Embed) && !message.IsEncrypted)
         {
             warnings = bodyWarnings;
@@ -382,6 +390,9 @@ internal static class EmailDocument
         return rows;
     }
 
+    /// <summary>The margins Outlook's memo style prints with, in points.</summary>
+    private const double PrintMargin = 36;
+
     /// <summary>
     /// A calendar time as Outlook prints one: the short day name, the short date and the short time, in the chosen time zone (an
     /// all-day event's too, from midnight to midnight).
@@ -390,15 +401,30 @@ internal static class EmailDocument
     {
         CultureInfo culture = options.Culture ?? CultureInfo.CurrentCulture;
         DateTime local = TimeZoneInfo.ConvertTime(date, options.TimeZone ?? TimeZoneInfo.Local).DateTime;
+        if (culture.Equals(CultureInfo.InvariantCulture))
+        {
+            return local.ToString(UsWhen, culture);
+        }
+
         return local.ToString("ddd", culture) + " " + local.ToString("d", culture) + " " + local.ToString("t", culture);
     }
 
-    /// <summary>The send date as a long date and a short time in the chosen culture and time zone.</summary>
+    // The invariant culture's dates are ISO-like ("Tuesday, 01 December 2026 11:15"), which no Outlook prints; with it, dates
+    // are written as Outlook in US English writes them, whose day and month names the invariant culture shares. That is what
+    // a program without culture data, such as the egap tool, gets.
+    private const string UsSent = "dddd, MMMM d, yyyy h:mm tt", UsWhen = "ddd M/d/yyyy h:mm tt";
+
+    /// <summary>
+    /// The send date as a long date and a short time in the chosen culture and time zone; as US English writes them for the
+    /// invariant culture.
+    /// </summary>
     internal static string Sent(DateTimeOffset date, EmailLoadOptions options)
     {
         CultureInfo culture = options.Culture ?? CultureInfo.CurrentCulture;
         DateTime local = TimeZoneInfo.ConvertTime(date, options.TimeZone ?? TimeZoneInfo.Local).DateTime;
-        return local.ToString("D", culture) + " " + local.ToString("t", culture);
+        return culture.Equals(CultureInfo.InvariantCulture)
+            ? local.ToString(UsSent, culture)
+            : local.ToString("D", culture) + " " + local.ToString("t", culture);
     }
 
     private static string Size(long bytes, EmailLoadOptions options)
