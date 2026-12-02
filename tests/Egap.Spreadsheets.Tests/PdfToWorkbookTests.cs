@@ -218,6 +218,7 @@ public sealed class PdfToWorkbookTests
 
         Worksheet first = book.Worksheets[0];
         Assert.Contains("Acme Ltd annual figures", first.PageSetup.Header, StringComparison.Ordinal);
+        Assert.Matches("""^&[LCR]&"[^"]+,Regular"&\d+Acme""", first.PageSetup.Header);
         Assert.Contains("&P", first.PageSetup.Footer, StringComparison.Ordinal);
         Assert.DoesNotContain(Cells(first), c => c.Text.Contains("Acme", StringComparison.Ordinal));
         Worksheet last = book.Worksheets[^1];

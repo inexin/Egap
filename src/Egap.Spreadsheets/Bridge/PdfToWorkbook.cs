@@ -24,8 +24,17 @@ internal static partial class PdfToWorkbook
     /// <summary>The widest a column is set, in characters of the default font.</summary>
     private const double MaxWidth = 255;
 
-    /// <summary>Points to Excel's column width unit: a 7-pixel digit at 96 dpi, Calibri 11's.</summary>
-    private const double PointsPerCharacter = 7 * 0.75;
+    /// <summary>
+    /// Points a character of column width prints as: Excel prints a column in its normal font's digit width at 600 dpi,
+    /// 47 dots for Calibri 11 (against 7 pixels on screen), so a sheet prints at the page's size.
+    /// </summary>
+    private const double PointsPerCharacter = 47 * 72.0 / 600;
+
+    /// <summary>
+    /// What a row's height is set larger by so it prints as high as it stood: Excel prints a pixel of row in 121/20 dots at
+    /// 600 dpi for Calibri 11, not 6.25, so a 15-point row prints 14.52 points.
+    /// </summary>
+    private const double RowScale = 600.0 / 96 / (121.0 / 20);
 
     public static Workbook Convert(PdfDocument pdf, PdfToWorkbookOptions? options, CancellationToken cancellationToken = default)
     {
@@ -228,6 +237,9 @@ internal static partial class PdfToWorkbook
 
         public CellDraft? Cell { get; init; }
 
+        /// <summary>The box a table cell's text sits in: the cell's, or the rules around it when the cell is only its text.</summary>
+        public PageBox Frame { get; init; }
+
         public SceneAlignment Alignment { get; set; }
 
         public bool RightAligned { get; set; }
@@ -275,6 +287,7 @@ internal static partial class PdfToWorkbook
                 PlacePage(page, scenes[page]);
                 Warn(scenes[page]);
             }
+
 
 
 
@@ -553,20 +566,46 @@ internal static partial class PdfToWorkbook
         }
 
         /// <summary>
-        /// The lines the layout placed in no block, table or figure, such as the invisible text OCR laid over a scan cut into
-        /// strips, or text over a picture behind the whole page: the picture shows them, the sheet holds them as text.
+        /// The words the layout placed in no block, table or figure, as lines: the invisible text OCR laid over a scan cut into
+        /// strips, text over a picture behind the whole page, or a note printed beside a table's rows.
         /// </summary>
+        /// <summary>Whether a word stands on the page, not past its left or right edge where the page clips it off.</summary>
+        private static bool OnPage(PageWord word, PageScene scene) => word.Box.CenterX >= scene.Bounds.Left && word.Box.CenterX <= scene.Bounds.Right;
+
         private static IEnumerable<PageLine> Unplaced(PageScene scene)
         {
             HashSet<PageGlyph> placed = new(ReferenceEqualityComparer.Instance);
-            IEnumerable<PageLine> lines = scene.Blocks.SelectMany(b => b.Lines).Concat(scene.Figures.SelectMany(f => f.Lines))
+            IEnumerable<PageLine> placedLines = scene.Blocks.SelectMany(b => b.Lines).Concat(scene.Figures.SelectMany(f => f.Lines))
                 .Concat(scene.Tables.SelectMany(t => t.Cells).SelectMany(c => c.Lines));
-            foreach (PageLine line in lines)
+            foreach (PageLine line in placedLines)
             {
                 placed.UnionWith(line.Words.SelectMany(w => w.Glyphs));
             }
 
-            return scene.Content.Lines.Where(line => line.Words.Count > 0 && line.Words.All(w => w.Glyphs.All(g => !placed.Contains(g))));
+            foreach (PageLine line in scene.Content.Lines)
+            {
+                // Runs of the line's words none of whose glyphs went anywhere, such as a note printed beside a table's rows.
+                List<PageWord> run = [];
+                foreach (PageWord word in line.Words)
+                {
+                    if (word.Glyphs.All(g => !placed.Contains(g)))
+                    {
+                        run.Add(word);
+                        continue;
+                    }
+
+                    if (run.Count > 0)
+                    {
+                        yield return new PageLine(run);
+                        run = [];
+                    }
+                }
+
+                if (run.Count > 0)
+                {
+                    yield return run.Count == line.Words.Count ? line : new PageLine(run);
+                }
+            }
         }
 
         /// <summary>The page's tables of more than one cell; a box around text is no table on a sheet, its lines are text.</summary>
@@ -689,8 +728,15 @@ internal static partial class PdfToWorkbook
             List<Piece> loose = [];
             foreach (PageLine line in LooseLines(scene))
             {
-                foreach (List<PageWord> words in Pieces(line, Uprights(scene)))
+                foreach (List<PageWord> piece in Pieces(line, Uprights(scene)))
                 {
+                    // Words set past the page's edge are clipped off it: a title centred across two printed pages.
+                    List<PageWord> words = [.. piece.Where(w => OnPage(w, scene))];
+                    if (words.Count == 0)
+                    {
+                        continue;
+                    }
+
                     loose.Add(new Piece
                     {
                         Scene = scene,
@@ -731,6 +777,29 @@ internal static partial class PdfToWorkbook
                 }
 
                 bands.Add((around.Top, around.Bottom, null, -1, [.. line]));
+            }
+
+            // Empty rows of a ruled grid: two level rules, one above the other, with nothing between them.
+            List<SceneRule> levelRules = [.. scene.Rules.Where(r => r.Horizontal && r.To - r.From >= 24).OrderBy(r => r.At)];
+            for (int i = 0; i + 1 < levelRules.Count; i++)
+            {
+                SceneRule upper = levelRules[i];
+                int next = levelRules.FindIndex(i + 1, r => r.At - upper.At > RuleTolerance * 2
+                    && Math.Min(r.To, upper.To) - Math.Max(r.From, upper.From) >= Math.Min(r.To - r.From, upper.To - upper.From) * 0.8);
+                if (next < 0)
+                {
+                    continue;
+                }
+
+                SceneRule lower = levelRules[next];
+                if (lower.At - upper.At > 36
+                    || bands.Any(b => b.Top < lower.At - 1 && b.Bottom > upper.At + 1)
+                    || levelRules.Any(r => r.At > upper.At + RuleTolerance && r.At < lower.At - RuleTolerance && r.From < lower.To && r.To > lower.From))
+                {
+                    continue;
+                }
+
+                bands.Add((upper.At, lower.At, null, -1, []));
             }
 
             bands.Sort((a, b) => a.Top != b.Top ? a.Top.CompareTo(b.Top) : a.TableRow.CompareTo(b.TableRow));
@@ -784,10 +853,47 @@ internal static partial class PdfToWorkbook
 
                     int lastTableRow = Math.Min(cell.Row + Math.Max(cell.RowSpan, 1), table.Rows) - 1;
                     int last = rowOf.TryGetValue((table, lastTableRow), out int end) ? end : first;
-                    int column = ColumnAt(RuledLeft(cell, scene) ? cell.Box.Left : lefts[Math.Min(cell.Column, lefts.Count - 1)]);
+                    double start = lefts[Math.Min(cell.Column, lefts.Count - 1)];
+                    if (!RuledLeft(cell, scene) && cell.Lines.Count > 0 && PageBox.Around(cell.Lines.Select(l => l.Box)).Left is double written
+                        && written < start - CellPadding * 2
+                        && table.Cells.Count(c => c.Row == cell.Row && c.Lines.Count > 0) == 1)
+                    {
+                        // Text alone in its row starting well left of its column, as a title over an unruled table: where it starts.
+                        start = written;
+                    }
+
+                    int column = ColumnAt(RuledLeft(cell, scene) ? cell.Box.Left : start);
                     int after = cell.Column + Math.Max(cell.ColumnSpan, 1);
                     int lastColumn = after < lefts.Count ? ColumnAt(lefts[after]) - 1 : LastColumnBefore(right);
                     PageBox box = cell.Box.IsEmpty ? PageBox.Around(cell.Lines.Select(l => l.Box)) : cell.Box;
+                    if (cell.Lines.Any(l => l.Words.Any(w => !OnPage(w, scene))))
+                    {
+                        // Words set past the page's edge are clipped off it, such as a title centred across two printed
+                        // pages: the cell keeps the words it shows, from where they start.
+                        List<PageLine> shown = [.. cell.Lines.Select(l => l.Words.Where(w => OnPage(w, scene)).ToList()).Where(w => w.Count > 0).Select(w => new PageLine(w))];
+                        if (shown.Count > 0)
+                        {
+                            PageBox around = PageBox.Around(shown.Select(l => l.Box));
+                            int at = ColumnAt(around.Left);
+                            pieces.Add(new Piece
+                            {
+                                Scene = scene,
+                                Lines = shown,
+                                Box = around,
+                                Text = Paragraphs.Text(shown),
+                                Glyphs = [.. shown.SelectMany(l => l.Words).SelectMany(w => w.Glyphs)],
+                                Alignment = SceneAlignment.Left,
+                                Row = first,
+                                LastRow = Math.Max(first, last),
+                                Column = at,
+                                LastColumn = at,
+                            });
+                        }
+
+                        continue;
+                    }
+
+                    PageBox frame = Frame(cell, scene);
                     if (Split(cell, scene) is { } parts)
                     {
                         // Rules part the cell's line: each part a cell of its own, where it starts.
@@ -822,7 +928,8 @@ internal static partial class PdfToWorkbook
                         Text = Paragraphs.Text(cell.Lines),
                         Glyphs = [.. cell.Lines.SelectMany(l => l.Words).SelectMany(w => w.Glyphs)],
                         Cell = cell,
-                        Alignment = cell.Lines.Count == 0 || cell.Box.IsEmpty ? SceneAlignment.Left : PageScene.AlignmentIn(cell.Lines, cell.Box),
+                        Frame = frame,
+                        Alignment = cell.Lines.Count == 0 || frame.IsEmpty ? SceneAlignment.Left : PageScene.AlignmentIn(cell.Lines, frame),
                         Row = first,
                         LastRow = Math.Max(first, last),
                         Column = column,
@@ -999,7 +1106,7 @@ internal static partial class PdfToWorkbook
                         SceneAlignment.Left when number && piece.Cell is not null => CellHorizontalAlignment.Left,
                         _ => CellHorizontalAlignment.General,
                     },
-                    Vertical = piece.Cell is CellDraft cell ? Vertical(cell) : CellAlignment.Default.Vertical,
+                    Vertical = piece.Cell is CellDraft cell ? Vertical(cell, piece.Frame) : CellAlignment.Default.Vertical,
                     WrapText = text.Contains('\n', StringComparison.Ordinal) || piece.Lines.Count > 1,
                     TextRotation = Rotation(piece.Lines),
                 },
@@ -1034,18 +1141,66 @@ internal static partial class PdfToWorkbook
         }
 
         /// <summary>
+        /// The box a table cell's text sits in. A table found from its text alone gives each cell only its text's box; where
+        /// rules are drawn round that text, as a grid printed with its rules, the nearest rule on each side bounds it instead.
+        /// </summary>
+        private static PageBox Frame(CellDraft cell, PageScene scene)
+        {
+            if (cell.Box.IsEmpty || cell.Lines.Count == 0)
+            {
+                return cell.Box;
+            }
+
+            PageBox text = PageBox.Around(cell.Lines.Select(l => l.Box));
+            if (Math.Abs(cell.Box.Left - text.Left) > 1 || Math.Abs(cell.Box.Top - text.Top) > 1
+                || Math.Abs(cell.Box.Right - text.Right) > 1 || Math.Abs(cell.Box.Bottom - text.Bottom) > 1)
+            {
+                return cell.Box;
+            }
+
+            double top = text.Top, bottom = text.Bottom, left = text.Left, right = text.Right;
+            foreach (SceneRule rule in scene.Rules)
+            {
+                if (rule.Horizontal && rule.From <= text.CenterX && rule.To >= text.CenterX)
+                {
+                    if (rule.At <= text.Top + 1 && text.Top - rule.At <= 60 && (top == text.Top || rule.At > top))
+                    {
+                        top = rule.At;
+                    }
+                    else if (rule.At >= text.Bottom - 1 && rule.At - text.Bottom <= 60 && (bottom == text.Bottom || rule.At < bottom))
+                    {
+                        bottom = rule.At;
+                    }
+                }
+                else if (!rule.Horizontal && rule.From <= text.CenterY && rule.To >= text.CenterY)
+                {
+                    if (rule.At <= text.Left + 1 && text.Left - rule.At <= 120 && (left == text.Left || rule.At > left))
+                    {
+                        left = rule.At;
+                    }
+                    else if (rule.At >= text.Right - 1 && rule.At - text.Right <= 120 && (right == text.Right || rule.At < right))
+                    {
+                        right = rule.At;
+                    }
+                }
+            }
+
+            return new PageBox(left, top, right, bottom);
+        }
+
+        /// <summary>
         /// Where a table cell's text sits in its box: in the middle when the space above and below it is about the same, at the
         /// bottom when there is clearly less below, otherwise at the top.
         /// </summary>
-        private static CellVerticalAlignment Vertical(CellDraft cell)
+        private static CellVerticalAlignment Vertical(CellDraft cell, PageBox frame)
         {
-            if (cell.Box.IsEmpty || cell.Lines.Count == 0)
+            if (frame.IsEmpty || cell.Lines.Count == 0)
             {
                 return CellVerticalAlignment.Top;
             }
 
             PageBox text = PageBox.Around(cell.Lines.Select(l => l.Box));
-            double above = text.Top - cell.Box.Top, below = cell.Box.Bottom - text.Bottom;
+            double above = text.Top - frame.Top, below = frame.Bottom - text.Bottom;
             if (above < 3 && below < 3)
             {
                 return CellVerticalAlignment.Top;
@@ -1135,8 +1290,8 @@ internal static partial class PdfToWorkbook
                 double height = i + 1 < rows.Count && rows[i + 1].Page == row.Page && rows[i + 1].Top > row.Top
                     ? rows[i + 1].Top - row.Top
                     : (row.Bottom - row.Top) * 1.2;
-                double set = Math.Round(Math.Clamp(height, 1, 409) * 4) / 4;
-                heights.Add(set);
+                double set = Math.Round(Math.Clamp(height * RowScale, 1, 409) * 4) / 4;
+                heights.Add(set / RowScale);
                 sheet.Rows[i].Height = set;
             }
         }
@@ -1194,7 +1349,19 @@ internal static partial class PdfToWorkbook
                 }
 
                 StringBuilder part = block.Box.CenterX < scene.Width / 3 ? left : block.Box.CenterX > scene.Width * 2 / 3 ? right : center;
-                part.Append(part.Length > 0 ? " " : "").Append(text);
+                if (part.Length == 0)
+                {
+                    // Set in the font it was printed in, so a small running header does not print at Excel's 11 points.
+                    CellFont font = Font([.. block.Lines.SelectMany(l => l.Words).SelectMany(w => w.Glyphs)]);
+                    string style = font.Bold ? (font.Italic ? "Bold Italic" : "Bold") : font.Italic ? "Italic" : "Regular";
+                    part.Append("&\"").Append(font.Name.Replace("\"", "", StringComparison.Ordinal)).Append(',').Append(style).Append('"')
+                        .Append('&').Append(Math.Clamp((int)Math.Round(font.Size), 1, 409).ToString(System.Globalization.CultureInfo.InvariantCulture))
+                        .Append(text.Length > 0 && char.IsAsciiDigit(text[0]) ? " " : "").Append(text);
+                }
+                else
+                {
+                    part.Append(' ').Append(text);
+                }
             }
 
             string code = (left.Length > 0 ? "&L" + left : "") + (center.Length > 0 ? "&C" + center : "") + (right.Length > 0 ? "&R" + right : "");
