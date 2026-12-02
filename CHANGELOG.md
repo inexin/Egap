@@ -574,8 +574,9 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 - A sheet from `Workbook.FromPdf` prints closer to its page: columns are as wide and rows as high on Excel's printout as
   on the page, the running header and footer keep their font and size, empty rows of a ruled grid stay, a note printed
   beside a table's rows is kept, a table found from its text alone takes each cell's alignment from the rules drawn
-  round it, a title over such a table starts where it was written, and words past the page's edge, clipped off it, are
-  left out.
+  round it and a heading over several of its columns spans the columns between its rules, a row starts at its rules
+  rather than at its text, a title over such a table starts where it was written, and words past the page's edge,
+  clipped off it, are left out.
 - `PageSetup.Header` and `Footer` and a hyperlink's web address leave out the control characters
   XML cannot hold, so a workbook given one saves and opens again instead of failing to save.
 - PDF export: `SheetPdfOptions.Pages` writes only the printed pages a `PdfPageRange` chooses, with page labels giving

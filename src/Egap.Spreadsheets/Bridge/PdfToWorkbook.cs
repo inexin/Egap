@@ -894,6 +894,17 @@ internal static partial class PdfToWorkbook
                     }
 
                     PageBox frame = Frame(cell, scene);
+                    if (!RuledLeft(cell, scene) && frame.Left < box.Left - 1 && frame.Right > box.Right + 1)
+                    {
+                        // A cell found from its text that stands outside the rules round it, as a heading over several
+                        // columns: the columns between its rules.
+                        int from = edges.FindIndex(x => x >= frame.Left - 1), to = edges.FindLastIndex(x => x < frame.Right - 1);
+                        if (from >= 0 && to > from && (column < from || column > to))
+                        {
+                            (column, lastColumn) = (from, to);
+                        }
+                    }
+
                     if (Split(cell, scene) is { } parts)
                     {
                         // Rules part the cell's line: each part a cell of its own, where it starts.
@@ -1001,7 +1012,17 @@ internal static partial class PdfToWorkbook
             {
                 List<CellDraft> cells = [.. table.Cells.Where(c => c.Row == r && !c.Box.IsEmpty)];
                 List<double> text = [.. table.Cells.Where(c => c.Row == r && c.RowSpan <= 1).SelectMany(c => c.Lines).Select(l => l.Box.Top)];
-                return text.Count > 0 ? text.Min() - 2 : cells.Count == 0 ? (double?)null : cells.Min(c => c.Box.Top);
+                if (text.Count == 0)
+                {
+                    return cells.Count == 0 ? (double?)null : cells.Min(c => c.Box.Top);
+                }
+
+                // A cell's box from its rules starting above the text and below the row before's text, as in a row whose
+                // text sits at its bottom, is where the row starts.
+                double first = text.Min();
+                double before = table.Cells.Where(c => c.Row == r - 1).SelectMany(c => c.Lines).Select(l => l.Box.Bottom).DefaultIfEmpty(double.NegativeInfinity).Max();
+                List<double> ruled = [.. cells.Where(c => c.RowSpan <= 1 && c.Box.Top < first - 2 && c.Box.Top >= before - 0.5 && first - c.Box.Top <= 72).Select(c => c.Box.Top)];
+                return ruled.Count > 0 ? ruled.Max() : first - 2;
             })];
 
             double top = table.Box.IsEmpty ? 0 : table.Box.Top, bottom = table.Box.IsEmpty ? 0 : table.Box.Bottom;
