@@ -13,6 +13,9 @@ internal sealed record RenderSettings
 
     public bool SystemFonts { get; init; } = true;
 
+    /// <summary>Whether text is drawn at all.</summary>
+    public bool Text { get; init; } = true;
+
     public bool OutputIntents { get; init; } = true;
 
     /// <summary>The profile DeviceCMYK goes through without a CMYK output intent; null for FOGRA39.</summary>
@@ -42,6 +45,7 @@ internal sealed record RenderSettings
             AntialiasImages = (options.Antialiasing & PdfAntialiasing.Images) != 0,
             Intent = options.Intent,
             SystemFonts = options.UseSystemFonts,
+            Text = options.DrawText,
             OutputIntents = options.UseOutputIntents,
             DefaultCmyk = options.DefaultCmykProfile,
             Strict = options.Strict,

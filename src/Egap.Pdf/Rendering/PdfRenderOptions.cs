@@ -170,6 +170,9 @@ public sealed record PdfRenderOptions
     /// </summary>
     public bool SimulateOverprint { get; init; }
 
+    /// <summary>Whether text is drawn; false leaves it out, for a picture of a page's drawings with its text set apart (PDF to PowerPoint).</summary>
+    internal bool DrawText { get; init; } = true;
+
     /// <summary>Options that fit the page inside <paramref name="width"/> by <paramref name="height"/> pixels, keeping its aspect, as for a thumbnail.</summary>
     public static PdfRenderOptions FitTo(int width, int height)
     {

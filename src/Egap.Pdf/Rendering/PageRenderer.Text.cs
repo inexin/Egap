@@ -56,7 +56,7 @@ internal sealed partial class PageRenderer
     /// </summary>
     protected override bool OnBeginType3Glyph(PdfGlyph glyph, PdfStream procedure)
     {
-        return State.TextRenderMode is not (3 or 7) && hidden == 0;
+        return State.TextRenderMode is not (3 or 7) && hidden == 0 && settings.Text;
     }
 
     /// <summary>Draws the glyphs gathered since the last flush, all shown by one operator in one state.</summary>
@@ -81,7 +81,7 @@ internal sealed partial class PageRenderer
     private void DrawText(PdfGraphicsState state, List<PdfGlyph> glyphs)
     {
         int mode = state.TextRenderMode;
-        if (state.Font is not PdfDictionary dictionary || mode == 3)
+        if (state.Font is not PdfDictionary dictionary || mode == 3 || !settings.Text)
         {
             return;
         }
