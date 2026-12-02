@@ -45,13 +45,16 @@ Egap has its own names. Use them, not names from other PDF, Word or Excel librar
   also registers HTML, MHTML and EPUB. Calling `EmailFormat` or `Document.LoadEml` directly needs no registration.
 - `EmailFormat.ReadMessage(path | stream | bytes)`: the message model. `From`, `Sender`, `ReplyTo`, `To`, `Cc` and `Bcc`
   are `EmailAddress(Name, Address)` records; `Date`, `Subject`, `MessageId`, `Importance`, `HtmlBody`, `TextBody`,
-  `Attachments` (`FileName`, `ContentType`, `Size`, `ContentId`, `Data`, and `Message` for an attached message) and
-  `GetHeader(name)`; for MSG files also `MessageClass` and, for calendar items, `Appointment` (`Start`, `End`, `Location`,
+  `Attachments` (`FileName`, `ContentType`, `Size`, `ContentId`, `Data`, and `Message` for an attached message),
+  `Signatures` and `IsEncrypted` (S/MIME) and `GetHeader(name)`; for MSG files also `MessageClass` and, for calendar items, `Appointment` (`Start`, `End`, `Location`,
   `IsAllDay`, `IsMeeting`, `Frequency`, `Recurrence`, `ShowTimeAs`, `MeetingStatus`, `Organizer`).
 - `EmailFormat.Load(path | stream | bytes, EmailLoadOptions)`, `Document.LoadEml(path)`, `Document.LoadMsg(path)` and
   `EmailFormat.ToDocument(message, options)`: the message as a document. `IncludeHeader`, `Culture` and `TimeZone` (the
-  Sent row), `Attachments` (`List` or `None`), `AttachmentSizes`, `ResourceResolver` and `Limits` are the options.
-- The egap tool: `egap convert message.eml -o out.pdf`, `egap text message.msg`, `egap info message.msg`.
+  Sent row), `Attachments` (flags `List`, `Draw`, `Embed`, or `None`), `AttachmentSizes`, `ResourceResolver` and `Limits` are the options.
+- The egap tool: `egap convert message.eml -o out.pdf [--attachments list,draw,embed]`, `egap text message.msg`,
+  `egap info message.msg`.
+- Outlook's `winmail.dat` (TNEF) is opened through MimeKit's TNEF reader and S/MIME signed messages are unwrapped; nothing is
+  decrypted and no signature is checked.
 
 ## Samples
 
@@ -103,6 +106,36 @@ Document printed = EmailFormat.Load("order-confirmation.eml", new EmailLoadOptio
 });
 ```
 
+Attachments drawn as pages and embedded in a PDF/A-3 file:
+
+```csharp
+using Egap.Documents;
+using Egap.Documents.Pdf;
+using Egap.Pdf;
+
+Document printed = EmailFormat.Load("papers.msg", out IReadOnlyList<ConversionWarning> warnings, new EmailLoadOptions
+{
+    Attachments = EmailAttachmentOptions.List | EmailAttachmentOptions.Draw | EmailAttachmentOptions.Embed,
+});
+printed.ToPdf(new PdfExportOptions { Conformance = PdfAConformance.PdfA3b }).Save("papers.pdf");
+foreach (ConversionWarning warning in warnings)
+{
+    Console.WriteLine(warning.Message);                          // data.zip: not shown, Egap does not read it
+}
+```
+
+The signers of an S/MIME message:
+
+```csharp
+using Egap.Documents;
+
+EmailMessage signed = EmailFormat.ReadMessage("signed.eml");
+foreach (EmailSignature signature in signed.Signatures)
+{
+    Console.WriteLine($"Signed by {signature.Name} <{signature.Address}> at {signature.SigningTime:g}");
+}
+```
+
 A meeting request's calendar fields from an MSG file:
 
 ```csharp
@@ -129,10 +162,13 @@ Document printed = Document.LoadMsg("meeting.msg");              // header rows 
   `EmailLoadOptions.ResourceResolver` returns the bytes; `cid:` pictures the message holds need no resolver.
 - Expecting the Sent row in the invariant culture. It is written in `EmailLoadOptions.Culture`, the current culture by
   default, and in the computer's time zone unless `TimeZone` is set; pass both for output that does not depend on the
-  machine. The egap tool always writes the invariant culture.
+  machine. With the invariant culture (as in the egap tool) it is written in US English, as Outlook writes it.
 - Taking `Date` on a calendar item for the meeting's time. It is when the item was sent; the meeting's times are
   `Appointment.Start` and `End`, in UTC.
 - Expecting an Attachments row for an MSG item whose body is RTF. Outlook draws those attachments in the body, so the
   header block leaves the row out; they are still on `EmailMessage.Attachments`.
-- Looking for attachments inside the document. Stage one lists their names in the header block only; their bytes are on
-  `EmailMessage.Attachments`.
+- Looking for attachments inside the document by default. `List` only names them in the header block; add `Draw` for
+  pages after the body and `Embed` for files in a PDF. Their bytes are always on `EmailMessage.Attachments`.
+- Expecting embedded attachments in a PDF/A-1 or PDF/A-2 file. Only a plain PDF, PDF/A-3 and PDF/A-4f may carry them; the
+  others drop them with a `LayoutWarningKind.AttachmentNotEmbedded` warning.
+- Taking `EmailMessage.Signatures` as verified. They name the signers from the certificates; nothing is checked.

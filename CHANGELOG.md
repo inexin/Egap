@@ -183,6 +183,8 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Cli 2.4.0 (unreleased)
 
+- `convert --attachments list,draw,embed` for e-mail messages: draws the attachments as pages after the body and embeds them
+  in a PDF. The Sent date is written in US English, as Outlook writes it.
 - `convert`, `text` and `info` read e-mail messages (`.eml`, `.emlx`, `.msg`): a message converts to PDF or any document format
   with a header block like Outlook's printed memo, `text` writes the header rows and the body, and `info` shows the
   sender, recipients, date, subject, body kind and attachments. The MCP tools read them too.
@@ -228,6 +230,13 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Documents 2.4.0 (unreleased)
 
+- `Document.Attachments` (`DocumentAttachment`: name, data, media type, date and description): files that PDF export
+  embeds as file attachments, where the conformance level allows them (plain PDF, PDF/A-3, PDF/A-4f), else a
+  `LayoutWarningKind.AttachmentNotEmbedded` warning.
+- A `Picture` may hold a PDF page (`application/pdf; page=N`): PDF export draws it as the page itself, vector content and
+  text kept; other canvases draw it as a raster, and the DOCX, ODT, RTF, HTML and Markdown writers write it as a PNG.
+- `PdfConvert.FromDocument` writes a loaded `Document` as `PdfConvert.ToPdf` writes a file.
+- `ConversionWarningKind.AttachmentNotShown` and `EncryptedContentDropped`.
 - `DocumentFormatKind.Eml`: `Document.Identify` tells an e-mail message (EML, or Apple Mail's EMLX) by its header lines or
   its extension, and `Document.Load` reads one once Egap.Documents.Email's `EmailFormat.Register()` has run.
 - `DocumentFormatKind.Msg`: `Document.Identify` tells an Outlook item (MSG) by the `__properties_version1.0` stream at its
@@ -501,7 +510,26 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   (`EmailMeetingStatus`), and the header block has the rows Outlook prints for them. In a gate against classic Outlook on
   64 MSG files (mail, ANSI, RTF and plain bodies, appointments and meetings), the header rows matched in all 64 and the body
   text in 63.
-- Fuzz targets (`eml`, `msg`, `lzfu`) and benchmarks (`EmailBenchmarks`, `MsgBenchmarks`).
+- Attachments in the document: the `EmailAttachmentOptions` flag `Draw` adds each attachment Egap reads as pages
+  after the body under a heading with its name (PDF pages, pictures, Word, ODF, RTF, HTML, Markdown and text documents,
+  CSV and tab-separated tables, attached EML and MSG messages with their own attachments), while `Embed` puts the files on
+  `Document.Attachments` for PDF export to embed. An attachment Egap does not read gets a
+  `ConversionWarningKind.AttachmentNotShown` warning; attached messages are drawn at most eight deep. `egap convert` has
+  `--attachments list,draw,embed`.
+- An MSG item with an RTF body shows its attachments as Outlook does: an icon with the name under it at each attachment
+  placeholder (`\objattph`), the rest at the end of the body; the icon is the metafile the item carries for it when there
+  is one.
+- Outlook's `winmail.dat` (TNEF, [MS-OXTNEF]) is read through MimeKit's TNEF reader: its RTF or HTML body and its
+  attachments take the file's place.
+- S/MIME (RFC 8551): a `multipart/signed` message and an opaque `application/pkcs7-mime` signed one (unwrapped with
+  Egap.Pdf's CMS reader) show their content, and so do MSG items of class `IPM.Note.SMIME.*`; `EmailMessage.Signatures`
+  (`EmailSignature`) names the signers, unchecked. Encrypted content is left out with a
+  `ConversionWarningKind.EncryptedContentDropped` warning and `EmailMessage.IsEncrypted`; nothing is decrypted. In a gate
+  against classic Outlook on two signed and two TNEF messages, header rows and body text matched in all four.
+- With the invariant culture, as in the egap tool, the Sent date is written in US English as Outlook writes it; pages have
+  half-inch margins, as Outlook's memo style.
+- Fuzz targets (`eml`, `msg`, `lzfu`, `tnef`, `smime`) and benchmarks (`EmailBenchmarks`, `MsgBenchmarks`,
+  `AttachmentBenchmarks`).
 
 ## Egap.Documents.Markdown 2.4.0 (unreleased)
 
