@@ -29,7 +29,8 @@ internal static partial class PdfToWorkbook
     {
         ArgumentNullException.ThrowIfNull(pdf);
         options ??= PdfToWorkbookOptions.Default;
-        IReadOnlyList<int> indices = options.Pages?.Resolve(pdf.Pages.Count) ?? [.. Enumerable.Range(0, pdf.Pages.Count)];
+        // A page named twice is read once, where it first comes: each sheet is one page and has its own name.
+        IReadOnlyList<int> indices = options.Pages is { } pages ? [.. pages.Resolve(pdf.Pages.Count).Distinct()] : [.. Enumerable.Range(0, pdf.Pages.Count)];
         (List<PageDraft> drafts, _) = PdfLayoutAnalyzer.Drafts(pdf, indices, options.Analysis, cancellationToken);
         Workbook book = Workbook.CreateEmpty();
         WarningCollector warnings = new();
@@ -405,7 +406,7 @@ internal static partial class PdfToWorkbook
                 {
                     piece.Row = piece.LastRow = row;
                     piece.Column = piece.LastColumn = piece.RightAligned ? ColumnAt(piece.Box.Left - 0.5) : ColumnAt(piece.Box.Left);
-                    piece.Alignment = piece.RightAligned && !Numeric(piece.Text) ? SceneAlignment.Right : SceneAlignment.Left;
+                    piece.Alignment = piece.RightAligned ? SceneAlignment.Right : SceneAlignment.Left;
                     pieces.Add(piece);
                 }
             }

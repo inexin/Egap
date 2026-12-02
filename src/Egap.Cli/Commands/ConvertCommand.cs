@@ -68,8 +68,8 @@ internal static class ConvertCommand
         Option<int> handoutSlides = new("--handout-slides") { Description = "A deck's handouts: slides to a page, 1, 2, 3, 4, 6 (the default) or 9.", HelpName = "count", DefaultValueFactory = _ => 6 };
         Option<bool> noNotes = new("--no-notes") { Description = "A deck to DOCX, HTML, Markdown, text and the like: leave the speaker notes out." };
         OptimizeOptions optimize = OptimizeOptions.ForConvert();
-        PageOption pages = new("To PDF: the pages to write, counted as laid out; from PDF to XLSX or ODS: the pages to read");
-        Option<bool> tablesOnly = new("--tables-only") { Description = "From PDF or a document to XLSX or ODS: only the tables, a sheet each, instead of a sheet per page with all its text." };
+        PageOption pages = new("To PDF: the pages to write, counted as laid out; from PDF to XLSX, ODS or CSV: the pages to read");
+        Option<bool> tablesOnly = new("--tables-only") { Description = "From PDF to XLSX or ODS: only the tables, a sheet each, instead of a sheet per page with all its text; CSV always has a file per table." };
         Option<string?> blankPages = new("--blank-pages") { Description = "To PDF: keep (the default) or omit the blank pages a document gets so a section starts on an odd or even page.", HelpName = "keep|omit" };
         StampOptions stamp = new();
         Option<bool> ignoreSource = new("--ignore-embedded-source") { Description = "From PDF: analyse the pages even when the PDF carries an embedded source document Egap can use." };
@@ -197,16 +197,17 @@ internal static class ConvertCommand
             };
             PdfStamp? stamped = stamp.Build(session, result);
             bool sheetTarget = target is "xlsx" or "ods";
+            bool fromPdfToSheets = sheetTarget || target == "csv";
             bool pageOptions = pageRange is not null || blank != BlankPageMode.Keep || stamped is not null;
             bool tables = result.GetValue(tablesOnly);
-            if (tables && !sheetTarget)
+            if (tables && !fromPdfToSheets)
             {
-                throw new UsageException("--tables-only applies when converting to XLSX or ODS.");
+                throw new UsageException("--tables-only applies when converting to XLSX, ODS or CSV.");
             }
 
-            if (pageOptions && !(target == "pdf" || (sheetTarget && blank == BlankPageMode.Keep && stamped is null)))
+            if (pageOptions && !(target == "pdf" || (fromPdfToSheets && blank == BlankPageMode.Keep && stamped is null)))
             {
-                throw new UsageException("--pages, --blank-pages and the stamp options apply when converting to PDF; --pages also when converting a PDF to XLSX or ODS.");
+                throw new UsageException("--pages, --blank-pages and the stamp options apply when converting to PDF; --pages also when converting a PDF to XLSX, ODS or CSV.");
             }
 
             if (pageOptions && target == "pdf")
@@ -275,18 +276,18 @@ internal static class ConvertCommand
                     return WorkbookConvert.ToImages(session, file, template, target, result.GetValue(dpi));
                 }
 
+                if (fromPdfToSheets && pageRange is not null && !isPdf)
+                {
+                    throw new UsageException($"{file.Display} is not a PDF; --pages chooses the pages of a PDF converted to {target.ToUpperInvariant()}.");
+                }
+
                 if (target == "csv")
                 {
-                    return WorkbookConvert.ToCsv(session, file, path, secret);
+                    return WorkbookConvert.ToCsv(session, file, path, secret, pageRange);
                 }
 
                 if (sheetTarget)
                 {
-                    if (pageRange is not null && !isPdf)
-                    {
-                        throw new UsageException($"{file.Display} is not a PDF; --pages chooses the pages of a PDF converted to {target.ToUpperInvariant()}.");
-                    }
-
                     WorkbookConvert.ToSheets(session, file, path, target, secret, new WorkbookConvert.FromPdfChoice(tables, pageRange));
                     return [path];
                 }

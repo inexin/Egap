@@ -239,6 +239,26 @@ public sealed class WorkbookCommandTests : IDisposable
         Assert.Equal(ExitCodes.Usage, _tool.Run("convert", "in.html", "-o", "out2.xlsx", "--pages", "1").Code);
     }
 
+    [Fact]
+    public void ConvertWritesAPdfsTablesAsCsvAFileEach()
+    {
+        _tool.Write("in.html", """
+            <p>Before</p>
+            <table border="1"><tr><th>Item</th><th>Amount</th></tr><tr><td>Paper</td><td>12</td></tr></table>
+            <p>Between</p>
+            <table border="1"><tr><th>Name</th><th>Role</th></tr><tr><td>Ada</td><td>Editor</td></tr></table>
+            """u8.ToArray());
+        Assert.Equal(ExitCodes.Success, _tool.Run("convert", "in.html", "-o", "in.pdf").Code);
+        Directory.CreateDirectory(_tool.PathOf("csv"));
+
+        Assert.Equal(ExitCodes.Success, _tool.Run("convert", "in.pdf", "-o", "csv/out.csv", "--pages", "1,1").Code);
+
+        string[] files = [.. Directory.GetFiles(_tool.PathOf("csv")).Select(Path.GetFileName).Order(StringComparer.Ordinal)!];
+        Assert.Equal(2, files.Length);
+        Assert.All(files, file => Assert.DoesNotContain("Before", File.ReadAllText(_tool.PathOf("csv/" + file)), StringComparison.Ordinal));
+        Assert.Equal(ExitCodes.Success, _tool.Run("convert", "in.pdf", "-o", "tables.csv", "--tables-only", "--pages", "1").Code);
+    }
+
     private static List<string> Texts(Worksheet sheet)
     {
         List<string> texts = [];

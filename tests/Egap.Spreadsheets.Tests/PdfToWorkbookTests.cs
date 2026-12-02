@@ -123,6 +123,53 @@ public sealed class PdfToWorkbookTests
         Assert.DoesNotContain(Cells(sheet), c => c.Text == "Line 0");
     }
 
+    [Theory]
+    [InlineData(PdfSheetLayout.SheetPerPage)]
+    [InlineData(PdfSheetLayout.OneSheet)]
+    [InlineData(PdfSheetLayout.SheetPerTable)]
+    public void APageNamedTwiceIsReadOnceWhereItFirstComes(PdfSheetLayout layout)
+    {
+        using PdfDocument pdf = Pdf(LongTable());
+
+        Workbook twice = Workbook.FromPdf(pdf, new PdfToWorkbookOptions { Layout = layout, Pages = PdfPageRange.Parse("1,1") });
+        Workbook order = Workbook.FromPdf(pdf, new PdfToWorkbookOptions { Layout = layout, Pages = PdfPageRange.Parse("2,1,2") });
+
+        if (layout == PdfSheetLayout.SheetPerPage)
+        {
+            Assert.Equal("Page 1", Assert.Single(twice.Worksheets).Name);
+            Assert.Equal(["Page 2", "Page 1"], order.Worksheets.Select(s => s.Name));
+        }
+        else
+        {
+            Assert.Single(twice.Worksheets);
+            Assert.Equal(1, Cells(twice.Worksheets[0]).Count(c => c.Text == "Line 0"));
+        }
+    }
+
+    [Fact]
+    public void RightAlignedFiguresKeptAsTextStayRightAligned()
+    {
+        Document document = new();
+        Body body = document.AddSection().Body;
+        foreach ((string name, string value) in new[] { ("Revenue", "12,500.00"), ("Costs", "3,200.50") })
+        {
+            Paragraph line = body.AddParagraph();
+            line.Format.TabStops = [new TabStop(300, TabAlignment.Right)];
+            line.AddRun(name);
+            line.AddTab();
+            line.AddRun(value);
+        }
+
+        using PdfDocument pdf = Pdf(document);
+
+        Worksheet sheet = Workbook.FromPdf(pdf, new PdfToWorkbookOptions { DetectTypes = false }).Worksheets[0];
+
+        Cell figure = Find(sheet, "12,500.00");
+        Assert.Equal(CellValueKind.Text, figure.Value.Kind);
+        Assert.Equal(CellHorizontalAlignment.Right, figure.Style.Alignment.Horizontal);
+        Assert.Equal(CellHorizontalAlignment.General, Find(sheet, "Revenue").Style.Alignment.Horizontal);
+    }
+
     [Fact]
     public void AmountsSetWithRightTabsGetAColumnOfTheirOwn()
     {

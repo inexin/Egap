@@ -45,9 +45,10 @@ internal static class WorkbookConvert
     }
 
     /// <summary>Each visible sheet as CSV; with more than one, each file has the sheet's name after the output's.</summary>
-    public static List<string> ToCsv(EgapSession session, InputFile file, string path, string? password)
+    public static List<string> ToCsv(EgapSession session, InputFile file, string path, string? password, PdfPageRange? pages)
     {
-        Workbook book = Sheets(session, file, password);
+        // A PDF's tables, a CSV file each, as before whole pages went on sheets.
+        Workbook book = Sheets(session, file, password, new FromPdfChoice(true, pages));
         List<Worksheet> sheets = [.. book.Worksheets.Where(s => s.Visibility == SheetVisibility.Visible)];
         if (sheets.Count == 0)
         {

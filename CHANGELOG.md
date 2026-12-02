@@ -185,7 +185,7 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 - `convert` puts a PDF's pages on sheets when it writes XLSX, and now ODS too: a sheet per page with all its text and
   tables, as `Workbook.FromPdf` makes it. `--tables-only` writes only the tables, a sheet each, as before, and `--pages`
-  chooses the pages read. The MCP `convert` tool takes `tables_only` and `pages` the same way.
+  chooses the pages read, each once. CSV from a PDF stays a file per table, now with `--pages` too. The MCP `convert` tool takes `tables_only` and `pages` the same way.
 - `convert`, `text` and `info` read e-mail messages (`.eml`, `.emlx`, `.msg`): a message converts to PDF or any document format
   with a header block like Outlook's printed memo, `text` writes the header rows and the body, and `info` shows the
   sender, recipients, date, subject, body kind and attachments. The MCP tools read them too.
