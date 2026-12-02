@@ -19,6 +19,8 @@ reports hangs.
 | `eml` | Any bytes read as an e-mail message (EML or EMLX): every field, attachment and attached message read, and laid out as a document with its header block; may throw only `DocumentException` | `tests/fuzz-seeds/eml/*` |
 | `msg` | Any bytes read as an Outlook MSG file: every property, recipient, attachment and embedded message read, appointment fields among them, and laid out as a document; may throw only `DocumentException` | `tests/fuzz-seeds/msg/*` |
 | `lzfu` | Any bytes read as compressed RTF ([MS-OXRTFCP]) and the result unwrapped as HTML and as text ([MS-OXRTFEX]); may throw only `DocumentException` | `tests/fuzz-seeds/lzfu/*` |
+| `tnef` | Any bytes read as a TNEF stream (winmail.dat, [MS-OXTNEF]) attached to a message, its body and attachments read in place of the file, and laid out as a document; may throw only `DocumentException` | `tests/fuzz-seeds/tnef/*` |
+| `smime` | Any bytes read as S/MIME (RFC 8551): an opaque pkcs7-mime part unwrapped when signed, and a multipart/signed signature's signers named; laid out as a document; may throw only `DocumentException` | `tests/fuzz-seeds/smime/*` |
 | `opf` | Any bytes read as an EPUB package document in a book that holds nothing else; may throw only `DocumentException` | `tests/fuzz-seeds/opf/*` |
 | `nav` | Any bytes read as an EPUB 3 navigation document and as an EPUB 2 NCX; may throw only `DocumentException` | `tests/fuzz-seeds/nav/*` |
 | `epub` | Any bytes read as an EPUB book; written as EPUB that must read again; may throw only `DocumentException` | `tests/fuzz-seeds/epub/*` |
