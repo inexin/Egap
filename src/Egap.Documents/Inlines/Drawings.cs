@@ -204,6 +204,12 @@ public sealed class Picture : Inline
         set => SetProperty(ref image, value ?? throw new ArgumentNullException(nameof(value)));
     }
 
+    /// <summary>Whether the picture shows a page of a PDF file: its <see cref="Image"/> is <c>application/pdf</c>, as <see cref="ImageData.FromPdf"/> makes.</summary>
+    public bool IsPdfPage => Layout.PictureDrawers.IsPdf(image.ContentType);
+
+    /// <summary>The page of the PDF file the picture shows, counted from 1; null when it is not a PDF page.</summary>
+    public int? PdfPageNumber => IsPdfPage ? Layout.PictureDrawers.PdfPage(image.ContentType) + 1 : null;
+
     /// <summary>The width shown, in points.</summary>
     public double Width
     {

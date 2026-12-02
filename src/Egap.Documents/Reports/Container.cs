@@ -342,7 +342,7 @@ public sealed partial class Container
     public Picture Image(ImageData image, Length? width = null, Length? height = null)
     {
         ArgumentNullException.ThrowIfNull(image);
-        (double w, double h) = ImageSize.Intrinsic(image.Bytes);
+        (double w, double h) = ImageSize.Intrinsic(image);
         if (w <= 0 || h <= 0)
         {
             (w, h) = (width?.Points ?? 72, height?.Points ?? 72);
@@ -361,6 +361,25 @@ public sealed partial class Container
         Picture picture = paragraph.AddPicture(image, shownWidth, shownHeight);
         Done();
         return picture;
+    }
+
+    /// <summary>
+    /// A picture of page <paramref name="pageNumber"/> of a PDF file (see <see cref="ImageData.FromPdf"/>): at the page's own
+    /// size held to the width there is, or at the size given (one side alone keeps its proportions), as
+    /// <see cref="Image"/> places an image. A PDF export places the page with its text and vectors.
+    /// </summary>
+    /// <param name="pdf">The PDF file's bytes; pass the same array for every page of one file, so its fonts are written once.</param>
+    /// <param name="pageNumber">The page, counted from 1.</param>
+    /// <param name="width">The width; null for the page's own or one in proportion to <paramref name="height"/>.</param>
+    /// <param name="height">The height; null for the page's own or one in proportion to <paramref name="width"/>.</param>
+    /// <param name="box">The page's box the picture shows; the crop box, as a viewer shows the page, by default.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The file has no page <paramref name="pageNumber"/>.</exception>
+    /// <exception cref="InvalidDataException">The file cannot be read as a PDF.</exception>
+    public Picture PdfPage(ReadOnlyMemory<byte> pdf, int pageNumber = 1, Length? width = null, Length? height = null, PdfPageBox box = PdfPageBox.CropBox)
+    {
+        ImageData image = ImageData.FromPdf(pdf, pageNumber, box);
+        ImageSize.PdfPage(pdf, pageNumber, box);
+        return Image(image, width, height);
     }
 
     /// <summary>A barcode or QR code, drawn as vectors, <paramref name="width"/> by <paramref name="height"/>.</summary>

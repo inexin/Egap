@@ -34,6 +34,27 @@ public sealed class FormXObjectTests
         Assert.InRange(MeanDifference(expected, actual), 0, 1.5);
     }
 
+    [Theory]
+    [InlineData(PdfPageBox.CropBox, 50, 100, 350, 300)]
+    [InlineData(PdfPageBox.MediaBox, 0, 0, 400, 400)]
+    [InlineData(PdfPageBox.TrimBox, 60, 110, 340, 290)]
+    [InlineData(PdfPageBox.BleedBox, 50, 100, 350, 300)]
+    public void AFormShowsTheBoxAskedFor(PdfPageBox box, double left, double bottom, double right, double top)
+    {
+        using PdfDocument source = PdfDocument.Create();
+        PdfPage page = Drawn(source, 90);
+        page.TrimBox = new PdfRectangle(60, 110, 340, 290);
+        using PdfDocument target = PdfDocument.Create();
+
+        PdfFormXObject form = page.ToFormXObject(target, box);
+
+        // A bleed box the page does not set is its crop box; the rotation turns what is shown.
+        PdfArray bounds = form.Stream.Dictionary.Get<PdfArray>("BBox")!;
+        Assert.Equal([left, bottom, right, top], Enumerable.Range(0, 4).Select(i => bounds.GetNumber(i)!.Value));
+        Assert.Equal((top - bottom, right - left), (form.Width, form.Height));
+        Assert.Throws<ArgumentOutOfRangeException>(() => page.ToFormXObject(target, (PdfPageBox)9));
+    }
+
     [Fact]
     public void FormsFromOneSourceShareItsResources()
     {

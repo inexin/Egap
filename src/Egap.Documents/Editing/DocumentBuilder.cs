@@ -7,6 +7,9 @@ namespace Egap.Documents;
 /// </summary>
 public sealed partial class DocumentBuilder
 {
+    // The PDF files InsertPdfPage read, by full path, for each document: one array per file, so the file is opened once.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Document, Dictionary<string, byte[]>> PdfFiles = [];
+
     private readonly Stack<TableState> tables = new();
     private readonly Stack<(ContentControl Group, Paragraph Paragraph, Inline? Before)> groups = new();
     private Paragraph paragraph;
@@ -165,6 +168,57 @@ public sealed partial class DocumentBuilder
     public Picture InsertImage(ImageData image, double width, double height)
     {
         return Put(new Picture(Document, image, width, height));
+    }
+
+    /// <summary>
+    /// Writes a picture of page <paramref name="pageNumber"/> of the PDF file at <paramref name="path"/> (see
+    /// <see cref="ImageData.FromPdf"/>): at the page's own size in points, or at the size given, one side alone keeping the
+    /// page's proportions. A PDF export places the page with its text and vectors. The file is read once for each document,
+    /// however many of its pages are written, so its fonts and images go into the PDF once.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// DocumentBuilder builder = new(document);
+    /// builder.InsertPdfPage("drawing.pdf", 2, width: 400);
+    /// </code>
+    /// </example>
+    /// <param name="path">The PDF file.</param>
+    /// <param name="pageNumber">The page, counted from 1.</param>
+    /// <param name="width">The width in points; null for the page's own or one in proportion to <paramref name="height"/>.</param>
+    /// <param name="height">The height in points; null for the page's own or one in proportion to <paramref name="width"/>.</param>
+    /// <param name="box">The page's box the picture shows; the crop box, as a viewer shows the page, by default.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The file has no page <paramref name="pageNumber"/>, or a size is negative.</exception>
+    /// <exception cref="InvalidDataException">The file cannot be read as a PDF.</exception>
+    public Picture InsertPdfPage(string path, int pageNumber = 1, double? width = null, double? height = null, Egap.Pdf.PdfPageBox box = Egap.Pdf.PdfPageBox.CropBox)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        Dictionary<string, byte[]> files = PdfFiles.GetValue(Document, _ => new Dictionary<string, byte[]>(StringComparer.Ordinal));
+        string full = Path.GetFullPath(path);
+        if (!files.TryGetValue(full, out byte[]? bytes))
+        {
+            files[full] = bytes = File.ReadAllBytes(full);
+        }
+
+        return InsertPdfPage(bytes, pageNumber, width, height, box);
+    }
+
+    /// <summary>
+    /// Writes a picture of page <paramref name="pageNumber"/> of a PDF file (see <see cref="ImageData.FromPdf"/>): at the
+    /// page's own size in points, or at the size given, one side alone keeping the page's proportions. A PDF export places
+    /// the page with its text and vectors.
+    /// </summary>
+    /// <param name="pdf">The PDF file's bytes; pass the same array for every page of one file, so its fonts are written once.</param>
+    /// <param name="pageNumber">The page, counted from 1.</param>
+    /// <param name="width">The width in points; null for the page's own or one in proportion to <paramref name="height"/>.</param>
+    /// <param name="height">The height in points; null for the page's own or one in proportion to <paramref name="width"/>.</param>
+    /// <param name="box">The page's box the picture shows; the crop box, as a viewer shows the page, by default.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The file has no page <paramref name="pageNumber"/>, or a size is negative.</exception>
+    /// <exception cref="InvalidDataException">The file cannot be read as a PDF.</exception>
+    public Picture InsertPdfPage(ReadOnlyMemory<byte> pdf, int pageNumber = 1, double? width = null, double? height = null, Egap.Pdf.PdfPageBox box = Egap.Pdf.PdfPageBox.CropBox)
+    {
+        ImageData image = ImageData.FromPdf(pdf, pageNumber, box);
+        (double w, double h) = ImageSize.Shown(ImageSize.PdfPage(pdf, pageNumber, box), width, height);
+        return InsertImage(image, w, h);
     }
 
     /// <summary>Writes a field with <paramref name="code"/> and the result to show until it is updated.</summary>

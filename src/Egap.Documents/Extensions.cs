@@ -171,11 +171,39 @@ public sealed record FormatRevision(string Author, DateTimeOffset? Date, FormatB
 /// <param name="ContentType">The media type.</param>
 public sealed record ImageData(ReadOnlyMemory<byte> Bytes, string ContentType)
 {
-    /// <summary>Image data from a file's bytes, the media type guessed from its first bytes (PNG, JPEG, GIF, BMP, TIFF, WebP, EMF, WMF, EPS, SVG).</summary>
+    /// <summary>Image data from a file's bytes, the media type guessed from its first bytes (PNG, JPEG, GIF, BMP, TIFF, WebP, EMF, WMF, EPS, SVG, PDF).</summary>
     public static ImageData FromBytes(byte[] bytes)
     {
         ArgumentNullException.ThrowIfNull(bytes);
         return new ImageData(bytes, GuessContentType(bytes));
+    }
+
+    /// <summary>
+    /// A page of a PDF file as a picture: <paramref name="pdf"/> with the media type <c>application/pdf; page=N</c> (and a
+    /// <c>box</c> parameter when <paramref name="box"/> is not the crop box). A PDF export places the page itself, with its
+    /// text and vectors; other canvases and formats draw it as an image. The file is not read here; a page it does not have
+    /// leaves the picture empty when drawn. Pass the same array for every page of one file, so it is read once and its
+    /// fonts are written once.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// byte[] pdf = File.ReadAllBytes("drawing.pdf");
+    /// ImageData second = ImageData.FromPdf(pdf, 2, PdfPageBox.TrimBox);
+    /// </code>
+    /// </example>
+    /// <param name="pdf">The PDF file's bytes.</param>
+    /// <param name="pageNumber">The page, counted from 1.</param>
+    /// <param name="box">The page's box the picture shows: the crop box, as a viewer shows the page, by default.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="pageNumber"/> is less than 1, or <paramref name="box"/> is not one of the five boxes.</exception>
+    public static ImageData FromPdf(ReadOnlyMemory<byte> pdf, int pageNumber = 1, Egap.Pdf.PdfPageBox box = Egap.Pdf.PdfPageBox.CropBox)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(pageNumber, 1);
+        if (!Enum.IsDefined(box))
+        {
+            throw new ArgumentOutOfRangeException(nameof(box), box, "Choose one of the page's five boxes.");
+        }
+
+        return new ImageData(pdf, Layout.PictureDrawers.PdfContentType(pageNumber - 1, box));
     }
 
     /// <summary>The media type of the image in <paramref name="bytes"/>, by its signature; application/octet-stream when unknown.</summary>
@@ -192,6 +220,7 @@ public sealed record ImageData(ReadOnlyMemory<byte> Bytes, string ContentType)
             [0x01, 0x00, 0x00, 0x00, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, 0x20, 0x45, 0x4D, 0x46, ..] => "image/x-emf",
             [0xD7, 0xCD, 0xC6, 0x9A, ..] or [0x01, 0x00, 0x09, 0x00, ..] or [0x02, 0x00, 0x09, 0x00, ..] => "image/x-wmf",
             [0xC5, 0xD0, 0xD3, 0xC6, ..] => "application/postscript",
+            [(byte)'%', (byte)'P', (byte)'D', (byte)'F', (byte)'-', ..] => "application/pdf",
             _ when LooksLikePostScript(bytes) => "application/postscript",
             _ when LooksLikeSvg(bytes) => "image/svg+xml",
             _ => "application/octet-stream",

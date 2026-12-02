@@ -256,6 +256,17 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   `LayoutWarningKind.AttachmentNotEmbedded` warning.
 - A `Picture` may hold a PDF page (`application/pdf; page=N`): PDF export draws it as the page itself, vector content and
   text kept; other canvases draw it as a raster, and the DOCX, ODT, RTF, HTML and Markdown writers write it as a PNG.
+- PDF pages as pictures: `ImageData.FromPdf(pdf, pageNumber, box)` makes one, showing the crop box or the trim, bleed, art
+  or media box (`application/pdf; box=trim; page=N`). `DocumentBuilder.InsertPdfPage` (a path or bytes),
+  `Paragraph.AddPdfPage` and the report `Container.PdfPage` place a page at its own size in points, after its rotation and
+  user unit, or at a given size, one side alone keeping its proportions. `Picture.IsPdfPage` and `Picture.PdfPageNumber`
+  read it back. `ImageData.FromBytes` tells a PDF file by its header, and `Container.Image` sizes a PDF picture by its
+  page instead of at 72 points.
+- PDF export places each page once as a form, however often it is drawn; pages of one file share the fonts and images they
+  copy. `PdfExportOptions.PdfPictures` (`PdfPictureMode.Raster`, at `PdfPictureDpi`) draws them as images instead. In a
+  PDF/A export a page goes in converted to the export's part; one Egap's PDF/A conversion cannot fix (transparency in
+  PDF/A-1, say) is drawn at 300 dots per inch with a new `LayoutWarningKind.PdfPictureRasterized` warning. In a tagged
+  PDF the page is one Figure with the picture's alternative text: its own marked content keeps no MCIDs or artifacts.
 - `PdfConvert.FromDocument` writes a loaded `Document` as `PdfConvert.ToPdf` writes a file.
 - `ConversionWarningKind.AttachmentNotShown` and `EncryptedContentDropped`.
 - `DocumentFormatKind.Eml`: `Document.Identify` tells an e-mail message (EML, or Apple Mail's EMLX) by its header lines or
@@ -611,6 +622,9 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   page for AI assistants.
 
 ## Egap.Pdf 2.4.0 (unreleased)
+
+- `PdfPage.ToFormXObject(target, box)` makes a form XObject that shows the page's trim, bleed, art or media box instead of
+  its crop box.
 
 - Form data: `PdfFormData` reads and writes field values as FDF (ISO 32000-2, 12.7.8), XFDF (ISO 19444-1), Acrobat's XML
   form data and its tab-delimited text, the format found from the bytes when reading, without a PDF. Nested names become

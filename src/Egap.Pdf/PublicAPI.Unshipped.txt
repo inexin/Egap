@@ -188,3 +188,4 @@ static Egap.Pdf.PdfFormImportOptions.operator !=(Egap.Pdf.PdfFormImportOptions? 
 static Egap.Pdf.PdfFormImportOptions.operator ==(Egap.Pdf.PdfFormImportOptions? left, Egap.Pdf.PdfFormImportOptions? right) -> bool
 static Egap.Pdf.PdfFormImportResult.operator !=(Egap.Pdf.PdfFormImportResult? left, Egap.Pdf.PdfFormImportResult? right) -> bool
 static Egap.Pdf.PdfFormImportResult.operator ==(Egap.Pdf.PdfFormImportResult? left, Egap.Pdf.PdfFormImportResult? right) -> bool
+Egap.Pdf.PdfPage.ToFormXObject(Egap.Pdf.PdfDocument! target, Egap.Pdf.PdfPageBox box) -> Egap.Pdf.PdfFormXObject!

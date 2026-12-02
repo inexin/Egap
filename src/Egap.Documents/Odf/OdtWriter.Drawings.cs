@@ -70,7 +70,7 @@ internal sealed partial class OdtWriter
         Place(graphic, floating);
         if (crop != default)
         {
-            (double w, double h) = ImageSize.Intrinsic(image.Bytes);
+            (double w, double h) = ImageSize.Intrinsic(Layout.PictureDrawers.Portable(image).Bytes);
             if (w > 0 && h > 0)
             {
                 // fo:clip cuts the picture's own size, top, right, bottom and left (ODF 1.3 Part 3, 20.179).

@@ -627,7 +627,16 @@ internal static class PageDrawing
         switch (box.Node)
         {
             case Picture picture when picture.Image.Bytes.Length > 0:
-                DrawImage(canvas, picture.Document, picture.Image, rect, picture.Crop);
+                PictureDrawers.Drawing = picture;
+                try
+                {
+                    DrawImage(canvas, picture.Document, picture.Image, rect, picture.Crop);
+                }
+                finally
+                {
+                    PictureDrawers.Drawing = null;
+                }
+
                 break;
             case Island { Kind: IslandKind.Math } island when OfficeMath.MathRendering.Box(island) is { } math:
                 math.Draw(canvas, new Vector2(rect.Left, rect.Top + math.Ascent), new SolidPaint(Black));
