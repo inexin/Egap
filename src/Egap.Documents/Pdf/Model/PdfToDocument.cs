@@ -56,36 +56,24 @@ public static partial class PdfToDocument
 
         IEnumerable<int> all = Enumerable.Range(0, document.Pages.Count);
         (List<PageDraft> drafts, List<Roles.NoteLink> notes) = PdfLayoutAnalyzer.Drafts(document, all, options.Layout, cancellationToken);
-        List<int> scans = [.. drafts.Where(d => PageScene.ScanOf(d.Content) is not null).Select(d => d.Content.Index)];
-        if (options.OcrEngine is not IOcrEngine engine || scans.Count == 0)
+        if (options.OcrEngine is not IOcrEngine engine)
         {
             return ModelBuilder.Build(document, drafts, notes, options, cancellationToken);
         }
 
-        // The text layer goes into a copy, which layout analysis then reads as any page with text.
-        using MemoryStream bytes = new();
-        document.Save(bytes, new PdfSaveOptions { AllowInvalidatingSignatures = true });
-        using PdfDocument copy = PdfDocument.Open(bytes.ToArray(), document.Options);
-        PdfPageRange scanned = PdfPageRange.Parse(string.Join(",", scans.Select(index => index + 1)));
-        PdfOcrOptions ocr = options.Ocr with { Mode = PdfOcrMode.Skip, Pages = scanned, PdfA = null, AllowInvalidatingSignatures = true };
-        PdfOcrReport report = await PdfOcr.MakeSearchableAsync(copy, engine, ocr, cancellationToken).ConfigureAwait(false);
-        HashSet<int> read = [.. report.Pages.Where(p => p.Words > 0).Select(p => p.PageIndex)];
-        foreach (PdfOcrPageReport failed in report.Pages.Where(p => p.Status == PdfOcrPageStatus.Failed))
+        using ScanOcr? read = await ScanOcr.ReadAsync(document, drafts, all, options.Layout, engine, options.Ocr, cancellationToken).ConfigureAwait(false);
+        if (read is null)
+        {
+            return ModelBuilder.Build(document, drafts, notes, options, cancellationToken);
+        }
+
+        foreach (PdfOcrPageReport failed in read.Failed)
         {
             options.OnWarning?.Invoke(new PdfToDocumentWarning(PdfToDocumentWarningKind.OcrFailed, failed.PageIndex,
                 $"OCR failed on page {failed.PageIndex + 1}: {failed.Message}"));
         }
 
-        (drafts, notes) = PdfLayoutAnalyzer.Drafts(copy, all, options.Layout, cancellationToken);
-        foreach (PageDraft draft in drafts.Where(d => read.Contains(d.Content.Index)))
-        {
-            // The scan itself is the page the text came from, not a figure on it.
-            double area = draft.Content.Width * draft.Content.Height;
-            draft.Figures.RemoveAll(f => f.Box.Intersect(draft.Content.Bounds).Area >= area * 0.6);
-        }
-
-        Document result = ModelBuilder.Build(copy, drafts, notes, options, cancellationToken);
-        return result;
+        return ModelBuilder.Build(read.Document, read.Drafts, read.Notes, options, cancellationToken);
     }
 
     /// <summary>A hybrid PDF's own document when <see cref="PdfToDocumentOptions.EmbeddedSource"/> lets it be used; null to analyse the pages.</summary>

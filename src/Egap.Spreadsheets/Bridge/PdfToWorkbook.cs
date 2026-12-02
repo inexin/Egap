@@ -1,11 +1,13 @@
 using System.Text;
 using System.Text.RegularExpressions;
 
+using Egami.Ocr;
 using Egami.Pixels;
 
 using Egap.Documents;
 using Egap.Documents.Pdf;
 using Egap.Pdf;
+using Egap.Pdf.Ocr;
 
 namespace Egap.Spreadsheets;
 
@@ -29,11 +31,45 @@ internal static partial class PdfToWorkbook
     {
         ArgumentNullException.ThrowIfNull(pdf);
         options ??= PdfToWorkbookOptions.Default;
-        // A page named twice is read once, where it first comes: each sheet is one page and has its own name.
-        IReadOnlyList<int> indices = options.Pages is { } pages ? [.. pages.Resolve(pdf.Pages.Count).Distinct()] : [.. Enumerable.Range(0, pdf.Pages.Count)];
+        IReadOnlyList<int> indices = Indices(pdf, options);
         (List<PageDraft> drafts, _) = PdfLayoutAnalyzer.Drafts(pdf, indices, options.Analysis, cancellationToken);
-        Workbook book = Workbook.CreateEmpty();
+        return Build(pdf, drafts, options, new WarningCollector(), cancellationToken);
+    }
+
+    /// <summary>As <see cref="Convert"/>, with scanned pages read by the options' OCR engine first when one is set.</summary>
+    public static async Task<Workbook> ConvertAsync(PdfDocument pdf, PdfToWorkbookOptions? options, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(pdf);
+        options ??= PdfToWorkbookOptions.Default;
+        IReadOnlyList<int> indices = Indices(pdf, options);
+        (List<PageDraft> drafts, _) = PdfLayoutAnalyzer.Drafts(pdf, indices, options.Analysis, cancellationToken);
         WarningCollector warnings = new();
+        if (options.OcrEngine is IOcrEngine engine)
+        {
+            using ScanOcr? read = await ScanOcr.ReadAsync(pdf, drafts, indices, options.Analysis, engine, options.Ocr, cancellationToken).ConfigureAwait(false);
+            if (read is not null)
+            {
+                foreach (PdfOcrPageReport failed in read.Failed)
+                {
+                    warnings.Add(ConversionWarningKind.LayoutApproximated, $"OCR failed on page {failed.PageIndex + 1}: {failed.Message}");
+                }
+
+                return Build(read.Document, read.Drafts, options, warnings, cancellationToken);
+            }
+        }
+
+        return Build(pdf, drafts, options, warnings, cancellationToken);
+    }
+
+    /// <summary>The pages to read, each once, where it first comes: each sheet is one page and has its own name.</summary>
+    private static IReadOnlyList<int> Indices(PdfDocument pdf, PdfToWorkbookOptions options)
+    {
+        return options.Pages is { } pages ? [.. pages.Resolve(pdf.Pages.Count).Distinct()] : [.. Enumerable.Range(0, pdf.Pages.Count)];
+    }
+
+    private static Workbook Build(PdfDocument pdf, List<PageDraft> drafts, PdfToWorkbookOptions options, WarningCollector warnings, CancellationToken cancellationToken)
+    {
+        Workbook book = Workbook.CreateEmpty();
         List<PageScene> scenes = [.. drafts.Select(d => d.Scene)];
         PdfValues? values = options.DetectTypes
             ? PdfValues.For(scenes.SelectMany(Texts), options.Culture, options.DecimalSeparator, options.ThousandsSeparator, book)
@@ -48,7 +84,7 @@ internal static partial class PdfToWorkbook
         {
             if (scenes.Count > 0)
             {
-                new SheetBuilder(book.Worksheets.Add("Document"), scenes, values, warnings).Build();
+                new SheetBuilder(book.Worksheets.Add("Document"), pdf, scenes, values, warnings, options.FigureResolution).Build();
             }
         }
         else
@@ -56,7 +92,7 @@ internal static partial class PdfToWorkbook
             foreach (PageScene scene in scenes)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                new SheetBuilder(book.Worksheets.Add($"Page {scene.Index + 1}"), [scene], values, warnings).Build();
+                new SheetBuilder(book.Worksheets.Add($"Page {scene.Index + 1}"), pdf, [scene], values, warnings, options.FigureResolution).Build();
             }
         }
 
@@ -167,11 +203,23 @@ internal static partial class PdfToWorkbook
     /// <summary>A row of the sheet: where it starts and ends on its page, in sheet order.</summary>
     private sealed record RowBand(int Page, double Top, double Bottom);
 
+    /// <summary>A picture to put over the cells: a figure, or the scan a page is (no figure).</summary>
+    private sealed record Picture(int Page, PageScene Scene, PageBox Box, FigureDraft? Figure);
+
     /// <summary>Builds one sheet from one page or, stacked, several.</summary>
-    private sealed class SheetBuilder(Worksheet sheet, List<PageScene> scenes, PdfValues? values, WarningCollector warnings)
+    private sealed class SheetBuilder(Worksheet sheet, PdfDocument pdf, List<PageScene> scenes, PdfValues? values, WarningCollector warnings, double dpi)
     {
+        /// <summary>How far, in points, a rule may stand above a row's top and still be its top border.</summary>
+        private const double RuleTolerance = 2;
+
+        /// <summary>How far in from a cell's left edge a spreadsheet draws left-aligned text, in points (two pixels).</summary>
+        private const double CellPadding = 1.5;
+
         private readonly List<Piece> pieces = [];
         private readonly List<RowBand> rows = [];
+        private readonly List<Picture> pictures = [];
+        private readonly List<double> heights = [];
+        private readonly List<double> widths = [];
         private readonly Dictionary<TableDraft, (List<double> Lefts, double Right)> columnsOf = new(ReferenceEqualityComparer.Instance);
         private List<double> edges = [];
 
@@ -184,8 +232,72 @@ internal static partial class PdfToWorkbook
                 Warn(scenes[page]);
             }
 
+            DropEmptyColumns();
             Write();
             HeaderFooter();
+            Paper();
+        }
+
+        /// <summary>
+        /// The sheet prints as its first page stood: on the page's paper and in its orientation, with margins to where its first
+        /// column and row start and its header and footer stood, and, for a sheet of one page, scaled down only when it would
+        /// not fit on one printed page.
+        /// </summary>
+        private void Paper()
+        {
+            PageScene first = scenes[0];
+            PageSetup setup = sheet.PageSetup;
+            double width = first.Width, height = first.Height;
+            setup.Orientation = width > height ? PrintOrientation.Landscape : PrintOrientation.Portrait;
+            setup.PaperSize = PaperOf(Math.Min(width, height), Math.Max(width, height));
+            if (edges.Count > 0 && widths.Count > 0)
+            {
+                setup.LeftMargin = Math.Max(0, edges[0] - CellPadding) / 72;
+                setup.RightMargin = Math.Clamp((width - Right(Math.Min(edges.Count, widths.Count) - 1)) / 72, 0, 0.25);
+            }
+
+            List<(int First, int Last)> ranges = PageRows();
+            if (ranges[0] is (int top, int bottom) && bottom >= top)
+            {
+                setup.TopMargin = Math.Max(0, rows[top].Top) / 72;
+                setup.BottomMargin = Math.Clamp((height - Bottom(bottom)) / 72, 0, 0.25);
+            }
+
+            List<BlockDraft> furniture = [.. first.Blocks.Where(Furniture)];
+            if (furniture.Where(b => b.Box.CenterY < height / 2).Select(b => b.Box.Top).DefaultIfEmpty(-1).Min() is >= 0 and double head)
+            {
+                setup.HeaderMargin = head / 72;
+            }
+
+            if (furniture.Where(b => b.Box.CenterY >= height / 2).Select(b => b.Box.Bottom).DefaultIfEmpty(-1).Max() is >= 0 and double foot)
+            {
+                setup.FooterMargin = Math.Max(0, height - foot) / 72;
+            }
+
+            if (scenes.Count == 1)
+            {
+                setup.FitToPage = true;
+                (setup.FitToWidth, setup.FitToHeight) = (1, 1);
+            }
+        }
+
+        /// <summary>SpreadsheetML's number for the paper of a page so wide and high (points, the short side first), or null for another size.</summary>
+        private static int? PaperOf(double narrow, double wide)
+        {
+            (double Narrow, double Wide, int Code)[] papers =
+            [
+                (612, 792, 1), (612, 1008, 5), (595.3, 841.9, 9), (841.9, 1190.6, 8), (419.5, 595.3, 11), (792, 1224, 3),
+                (522, 756, 7), (515.9, 728.5, 13),
+            ];
+            foreach ((double n, double w, int code) in papers)
+            {
+                if (Math.Abs(narrow - n) < 3 && Math.Abs(wide - w) < 3)
+                {
+                    return code;
+                }
+            }
+
+            return null;
         }
 
         /// <summary>
@@ -344,6 +456,23 @@ internal static partial class PdfToWorkbook
                 }
             }
 
+            // Figures and a scanned page go over the cells as pictures, from a row at their top.
+            foreach (FigureDraft figure in scene.Figures)
+            {
+                PageBox box = figure.Box.Intersect(scene.Bounds);
+                if (box.Width >= 1 && box.Height >= 1)
+                {
+                    pictures.Add(new Picture(page, scene, box, figure));
+                    bands.Add((box.Top, box.Bottom, null, -1, []));
+                }
+            }
+
+            if (scene.Scan is PageImage scan && scan.Bounds.Intersect(scene.Bounds) is { Width: >= 1, Height: >= 1 } scanned)
+            {
+                pictures.Add(new Picture(page, scene, scanned, null));
+                bands.Add((scanned.Top, scanned.Bottom, null, -1, []));
+            }
+
             List<Piece> loose = [];
             foreach (PageLine line in LooseLines(scene))
             {
@@ -445,6 +574,45 @@ internal static partial class PdfToWorkbook
             }
         }
 
+        /// <summary>
+        /// Leaves out the columns no cell starts in, such as an edge a line of text shared only with a piece that went into
+        /// a table row: their width goes to the column on their left.
+        /// </summary>
+        private void DropEmptyColumns()
+        {
+            bool[] used = new bool[edges.Count];
+            used[0] = true;
+            foreach (Piece piece in pieces)
+            {
+                used[piece.Column] = true;
+            }
+
+            if (Array.TrueForAll(used, u => u))
+            {
+                return;
+            }
+
+            int[] map = new int[edges.Count];
+            List<double> kept = [];
+            for (int i = 0; i < edges.Count; i++)
+            {
+                if (used[i])
+                {
+                    kept.Add(edges[i]);
+                }
+
+                map[i] = kept.Count - 1;
+            }
+
+            foreach (Piece piece in pieces)
+            {
+                piece.Column = map[piece.Column];
+                piece.LastColumn = Math.Max(piece.Column, map[Math.Clamp(piece.LastColumn, 0, map.Length - 1)]);
+            }
+
+            edges = kept;
+        }
+
         /// <summary>The last column that starts before <paramref name="right"/>.</summary>
         private int LastColumnBefore(double right)
         {
@@ -516,6 +684,9 @@ internal static partial class PdfToWorkbook
 
             Heights();
             Widths(placed.Values);
+            Fills();
+            Borders();
+            Pictures();
         }
 
         private void Cell(Piece piece)
@@ -558,9 +729,6 @@ internal static partial class PdfToWorkbook
                     WrapText = text.Contains('\n', StringComparison.Ordinal) || piece.Lines.Count > 1,
                     TextRotation = Rotation(piece.Lines),
                 },
-                Fill = piece.Cell is not null && piece.Scene.FillOf(piece.Cell)?.Fill is Rgba8 fill && !(fill.R == 255 && fill.G == 255 && fill.B == 255)
-                    ? CellFill.Solid(CellColor.FromRgb(fill.R, fill.G, fill.B))
-                    : CellFill.None,
             };
 
             if (style != CellStyle.Default)
@@ -633,7 +801,7 @@ internal static partial class PdfToWorkbook
                 {
                     try
                     {
-                        sheet.Hyperlinks.Add(new RangeAddress(piece.Row, piece.Column, piece.Row, piece.Column), XmlText(uri));
+                        sheet.Hyperlinks.Add(new RangeAddress(piece.Row, piece.Column, piece.Row, piece.Column), XmlChars.Clean(uri));
                     }
                     catch (ArgumentException)
                     {
@@ -652,7 +820,9 @@ internal static partial class PdfToWorkbook
                 double height = i + 1 < rows.Count && rows[i + 1].Page == row.Page && rows[i + 1].Top > row.Top
                     ? rows[i + 1].Top - row.Top
                     : (row.Bottom - row.Top) * 1.2;
-                sheet.Rows[i].Height = Math.Round(Math.Clamp(height, 1, 409) * 4) / 4;
+                double set = Math.Round(Math.Clamp(height, 1, 409) * 4) / 4;
+                heights.Add(set);
+                sheet.Rows[i].Height = set;
             }
         }
 
@@ -668,7 +838,9 @@ internal static partial class PdfToWorkbook
             for (int i = 0; i < edges.Count; i++)
             {
                 double points = i + 1 < edges.Count ? edges[i + 1] - edges[i] : reach.GetValueOrDefault(i, edges[i] + 48) - edges[i] + 4;
-                sheet.Columns[i].Width = Math.Round(Math.Clamp(points / PointsPerCharacter, 0.5, MaxWidth) * 100) / 100;
+                double width = Math.Round(Math.Clamp(points / PointsPerCharacter, 0.5, MaxWidth) * 100) / 100;
+                widths.Add(width * PointsPerCharacter);
+                sheet.Columns[i].Width = width;
             }
         }
 
@@ -699,7 +871,7 @@ internal static partial class PdfToWorkbook
             StringBuilder left = new(), center = new(), right = new();
             foreach (BlockDraft block in blocks.OrderBy(b => b.Box.Top).ThenBy(b => b.Box.Left))
             {
-                string text = XmlText(block.Text).Replace("&", "&&", StringComparison.Ordinal);
+                string text = XmlChars.Clean(block.Text).Replace("&", "&&", StringComparison.Ordinal);
                 if (block.Role == LayoutRole.PageNumber || PageNumber().IsMatch(text))
                 {
                     string number = (scene.Index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -715,56 +887,327 @@ internal static partial class PdfToWorkbook
             return code.Length == 0 ? null : code[..end];
         }
 
-        /// <summary>What the sheet leaves out of a page: pictures, drawings, a scan.</summary>
+        /// <summary>What the sheet cannot hold of a page: a scan's text, and shapes drawn outside figures that are no rule or fill.</summary>
         private void Warn(PageScene scene)
         {
             int page = scene.Index + 1;
             if (scene.Scan is not null)
             {
-                warnings.Add(ConversionWarningKind.PictureDropped, $"Page {page} is a scanned picture with no text; its sheet holds no text from it.");
+                warnings.Add(ConversionWarningKind.LayoutApproximated, $"Page {page} is a scanned picture with no text; its sheet shows it as a picture, without its text in cells.");
                 return;
             }
 
-            if (scene.Images.Count > 0)
+            if (scene.Shapes.Any(s => s.Role == SceneShapeRole.None && !s.IsArtifact && s.Kind is not (SceneShapeKind.Line or SceneShapeKind.Rectangle)
+                && !scene.Figures.Any(f => f.Box.Contains(s.Bounds.CenterX, s.Bounds.CenterY))))
             {
-                warnings.Add(ConversionWarningKind.PictureDropped, "Pictures on the pages are left out.");
+                warnings.Add(ConversionWarningKind.DrawingDropped, "Shapes drawn on the pages outside figures, other than lines and boxes, are left out.");
+            }
+        }
+
+        /// <summary>The rows of each page: the first and last, or an empty range for a page with none.</summary>
+        private List<(int First, int Last)> PageRows()
+        {
+            List<(int First, int Last)> ranges = [.. Enumerable.Repeat((0, -1), scenes.Count)];
+            for (int i = 0; i < rows.Count && i < heights.Count; i++)
+            {
+                (int first, int last) = ranges[rows[i].Page];
+                ranges[rows[i].Page] = (last < first ? i : first, i);
             }
 
-            if (scene.Shapes.Any(s => s.Role == SceneShapeRole.None && !s.IsArtifact))
+            return ranges;
+        }
+
+        private double Bottom(int row) => rows[row].Top + heights[row];
+
+        private double Right(int column) => edges[column] + widths[column];
+
+        /// <summary>
+        /// Filled boxes on the page (cell shading in tables, and boxes outside them that are not part of a figure) fill the
+        /// cells whose middles they cover, the last painted on top; white leaves a cell unfilled.
+        /// </summary>
+        private void Fills()
+        {
+            List<(int First, int Last)> ranges = PageRows();
+            Dictionary<(int Row, int Column), Rgba8> fills = [];
+            for (int page = 0; page < scenes.Count; page++)
             {
-                warnings.Add(ConversionWarningKind.DrawingDropped, "Lines and shapes drawn on the pages, other than table rules and cell fills, are left out.");
+                (int first, int last) = ranges[page];
+                PageScene scene = scenes[page];
+                foreach (SceneShape shape in scene.Shapes)
+                {
+                    if (!Filling(shape, scene))
+                    {
+                        continue;
+                    }
+
+                    PageBox box = shape.Bounds;
+                    for (int row = first; row <= last; row++)
+                    {
+                        double y = (rows[row].Top + Bottom(row)) / 2;
+                        if (y < box.Top || y > box.Bottom)
+                        {
+                            continue;
+                        }
+
+                        for (int column = 0; column < edges.Count; column++)
+                        {
+                            double x = (edges[column] + Right(column)) / 2;
+                            if (x >= box.Left && x <= box.Right)
+                            {
+                                fills[(row, column)] = shape.Fill!.Value;
+                            }
+                        }
+                    }
+                }
+            }
+
+            foreach (((int row, int column), Rgba8 fill) in fills)
+            {
+                if (row < CellAddress.MaxRows && column < CellAddress.MaxColumns && !(fill.R == 255 && fill.G == 255 && fill.B == 255))
+                {
+                    Cell cell = sheet[row, column];
+                    cell.Style = cell.Style with { Fill = CellFill.Solid(CellColor.FromRgb(fill.R, fill.G, fill.B)) };
+                }
+            }
+        }
+
+        private static bool Filling(SceneShape shape, PageScene scene)
+        {
+            return shape is { Filled: true, Fill: not null, IsArtifact: false, Kind: SceneShapeKind.Rectangle, Role: SceneShapeRole.CellFill or SceneShapeRole.None }
+                && shape.Bounds.Width > SceneRule.MaxBar && shape.Bounds.Height > SceneRule.MaxBar
+                && !scene.Figures.Any(f => f.Box.Contains(shape.Bounds.CenterX, shape.Bounds.CenterY));
+        }
+
+        /// <summary>
+        /// The page's rules as cell borders: a level rule on the top of the row starting at or below it (the bottom of the
+        /// page's last row when none does) over the columns it covers half of, an upright one on the left of the column
+        /// starting at or right of it over the rows it covers half of. Two thin rules close together are a double border.
+        /// </summary>
+        private void Borders()
+        {
+            List<(int First, int Last)> ranges = PageRows();
+            Dictionary<(int Row, int Column), CellEdges> found = [];
+            for (int page = 0; page < scenes.Count; page++)
+            {
+                (int first, int last) = ranges[page];
+                if (last < first || edges.Count == 0)
+                {
+                    continue;
+                }
+
+                foreach (SceneRule rule in scenes[page].Rules)
+                {
+                    if (rule.Horizontal)
+                    {
+                        Level(rule, first, last, found);
+                    }
+                    else
+                    {
+                        Upright(rule, first, last, found);
+                    }
+                }
+            }
+
+            foreach (((int row, int column), CellEdges sides) in found)
+            {
+                if (row < CellAddress.MaxRows && column < CellAddress.MaxColumns)
+                {
+                    Cell cell = sheet[row, column];
+                    cell.Style = cell.Style with
+                    {
+                        Borders = new CellBorders
+                        {
+                            Top = sides.Border(0),
+                            Right = sides.Border(1),
+                            Bottom = sides.Border(2),
+                            Left = sides.Border(3),
+                        },
+                    };
+                }
+            }
+        }
+
+        private void Level(SceneRule rule, int first, int last, Dictionary<(int Row, int Column), CellEdges> found)
+        {
+            int row = -1, side = 0;
+            for (int r = first; r <= last; r++)
+            {
+                if (rows[r].Top >= rule.At - RuleTolerance)
+                {
+                    row = r;
+                    break;
+                }
+            }
+
+            if (row < 0)
+            {
+                if (rule.At > Bottom(last) + 12)
+                {
+                    return;
+                }
+
+                (row, side) = (last, 2);
+            }
+            else if (row == first && rows[first].Top - rule.At > 24)
+            {
+                // Far above the page's first row: a rule of the page's header, not of a cell.
+                return;
+            }
+
+            for (int column = 0; column < edges.Count; column++)
+            {
+                double left = edges[column], right = Right(column);
+                double overlap = Math.Min(rule.To, right) - Math.Max(rule.From, left);
+                if (overlap > 0 && overlap >= ((right - left) / 2) - 0.5)
+                {
+                    Add(found, row, column, side, rule);
+                }
+            }
+        }
+
+        private void Upright(SceneRule rule, int first, int last, Dictionary<(int Row, int Column), CellEdges> found)
+        {
+            int column = edges.FindIndex(x => x >= rule.At - RuleTolerance), side = 3;
+            if (column < 0)
+            {
+                if (rule.At > Right(edges.Count - 1) + 12)
+                {
+                    return;
+                }
+
+                (column, side) = (edges.Count - 1, 1);
+            }
+
+            for (int row = first; row <= last; row++)
+            {
+                double top = rows[row].Top, bottom = Bottom(row);
+                double overlap = Math.Min(rule.To, bottom) - Math.Max(rule.From, top);
+                if (overlap > 0 && overlap >= ((bottom - top) / 2) - 0.5)
+                {
+                    Add(found, row, column, side, rule);
+                }
+            }
+        }
+
+        private static void Add(Dictionary<(int Row, int Column), CellEdges> found, int row, int column, int side, SceneRule rule)
+        {
+            if (!found.TryGetValue((row, column), out CellEdges? cell))
+            {
+                found[(row, column)] = cell = new CellEdges();
+            }
+
+            cell.Add(side, rule);
+        }
+
+        /// <summary>The figures and scans as pictures over the cells, each at its place and size on the page.</summary>
+        private void Pictures()
+        {
+            List<(int First, int Last)> ranges = PageRows();
+            int number = 0;
+            foreach (Picture picture in pictures)
+            {
+                (int first, int last) = ranges[picture.Page];
+                if (last < first || edges.Count == 0)
+                {
+                    continue;
+                }
+
+                ImageData image;
+                try
+                {
+                    PageDraft draft = picture.Scene.Draft;
+                    image = picture.Figure is FigureDraft figure ? ScenePictures.Of(pdf, figure, draft, dpi) : ScenePictures.Scan(pdf, draft, picture.Scene.Scan!, dpi);
+                }
+                catch (Exception e) when (e is PdfException or NotSupportedException or InvalidDataException or ArgumentException)
+                {
+                    warnings.Add(ConversionWarningKind.PictureDropped, "A picture that could not be drawn is left out.");
+                    continue;
+                }
+
+                PageBox box = picture.Box;
+                int row = first;
+                for (int r = first; r <= last && rows[r].Top <= box.Top + 0.5; r++)
+                {
+                    row = r;
+                }
+
+                int column = 0;
+                for (int c = 0; c < edges.Count && edges[c] <= box.Left + 0.5; c++)
+                {
+                    column = c;
+                }
+
+                if (row >= CellAddress.MaxRows || column >= CellAddress.MaxColumns)
+                {
+                    continue;
+                }
+
+                double dx = Math.Clamp(box.Left - edges[column], 0, widths[column]), dy = Math.Clamp(box.Top - rows[row].Top, 0, heights[row]);
+                int width = Math.Max(1, (int)Math.Round(box.Width * 96 / 72)), height = Math.Max(1, (int)Math.Round(box.Height * 96 / 72));
+                try
+                {
+                    SheetDrawing drawing = sheet.Drawings.AddPicture(new CellAddress(row, column), image.Bytes.ToArray(), width, height);
+                    drawing.From = new DrawingPosition(new CellAddress(row, column), (long)Math.Round(dx * 12700), (long)Math.Round(dy * 12700));
+                    drawing.Name = $"Picture {++number}";
+                    if (picture.Figure?.AltText is { Length: > 0 } alt)
+                    {
+                        drawing.Description = XmlChars.Clean(alt);
+                    }
+                }
+                catch (ArgumentException)
+                {
+                    warnings.Add(ConversionWarningKind.PictureDropped, "A picture in a format a workbook cannot hold is left out.");
+                }
             }
         }
     }
 
-    /// <summary><paramref name="text"/> without the control characters and lone surrogates an XML part cannot hold.</summary>
-    private static string XmlText(string text)
+    /// <summary>The rules found on a cell's four sides, top, right, bottom and left, and whether each is doubled.</summary>
+    private sealed class CellEdges
     {
-        int bad = 0;
-        while (bad < text.Length && (System.Xml.XmlConvert.IsXmlChar(text[bad]) || (char.IsHighSurrogate(text[bad]) && bad + 1 < text.Length && char.IsLowSurrogate(text[bad + 1]) && ++bad > 0)))
-        {
-            bad++;
-        }
+        private readonly SceneRule?[] rules = new SceneRule?[4];
+        private readonly bool[] doubled = new bool[4];
 
-        if (bad == text.Length)
+        public void Add(int side, SceneRule rule)
         {
-            return text;
-        }
-
-        StringBuilder kept = new(text.Length);
-        for (int i = 0; i < text.Length; i++)
-        {
-            if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+            if (rules[side] is not SceneRule there)
             {
-                kept.Append(text, i++, 2);
+                rules[side] = rule;
+                return;
             }
-            else if (System.Xml.XmlConvert.IsXmlChar(text[i]))
+
+            double apart = Math.Abs(there.At - rule.At);
+            if (apart is >= 0.8 and <= 4 && there.Width < 1.1 && rule.Width < 1.1)
             {
-                kept.Append(text[i]);
+                doubled[side] = true;
+            }
+            else if (rule.Width > there.Width)
+            {
+                rules[side] = rule;
             }
         }
 
-        return kept.ToString();
+        /// <summary>Excel's border for a side: thin, medium or thick by the width, dashed or dotted as drawn, in its colour.</summary>
+        public CellBorder Border(int side)
+        {
+            if (rules[side] is not SceneRule rule)
+            {
+                return CellBorder.None;
+            }
+
+            CellBorderStyle style = doubled[side] ? CellBorderStyle.Double : (rule.Width, rule.Dash) switch
+            {
+                ( < 1.1, SceneDash.Dashed) => CellBorderStyle.Dashed,
+                (_, SceneDash.Dotted) => CellBorderStyle.Dotted,
+                ( < 1.1, _) => CellBorderStyle.Thin,
+                (_, SceneDash.Dashed) => CellBorderStyle.MediumDashed,
+                ( < 2.1, _) => CellBorderStyle.Medium,
+                _ => CellBorderStyle.Thick,
+            };
+
+            Rgba8 c = rule.Color;
+            return new CellBorder(style, c.R == 0 && c.G == 0 && c.B == 0 ? default : CellColor.FromRgb(c.R, c.G, c.B));
+        }
     }
 
     [GeneratedRegex(@"^\s*(page|side|seite|página|pagina|sida)?\s*\d+\s*((of|av|von|de|af)\s*\d+)?\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

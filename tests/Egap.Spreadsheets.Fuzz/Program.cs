@@ -129,7 +129,8 @@ static void FromTables(Stream input)
 }
 
 // Any bytes read as a PDF: its first five pages put on sheets in each layout, with types detected and not, and the book
-// saved as XLSX and ODS and the XLSX loaded again; may throw only a PdfException opening it and a PdfLimitException after.
+// saved as XLSX and ODS and the XLSX loaded again, then once more through FromPdfAsync with an engine that reads a line on
+// every scan; may throw only a PdfException opening it and a PdfLimitException after.
 static void FromPdf(Stream input)
 {
     Egap.Pdf.PdfDocument pdf;
@@ -162,6 +163,14 @@ static void FromPdf(Stream input)
                 xlsx.Position = 0;
                 _ = Workbook.Load(xlsx).Worksheets.Count;
             }
+
+            Workbook read = Workbook.FromPdfAsync(pdf, new PdfToWorkbookOptions
+            {
+                Pages = pdf.Pages.Count > 5 ? first : null,
+                OcrEngine = new LineEngine(),
+                OnWarning = _ => { },
+            }).GetAwaiter().GetResult();
+            read.Save(Stream.Null);
         }
         catch (Egap.Pdf.PdfLimitException)
         {
@@ -1145,4 +1154,18 @@ static class FormulaBook
         book.Names.Add("Up", "Data!A1048576");
         return book;
     });
+}
+
+/// <summary>An OCR engine for the fuzz run: one line of two words near the top of any image.</summary>
+internal sealed class LineEngine : Egami.Ocr.IOcrEngine
+{
+    public Egami.Ocr.OcrEngineInfo Info { get; } = new("fuzz");
+
+    public Task<Egami.Ocr.OcrResult> RecognizeAsync(Egami.Ocr.OcrRequest request, CancellationToken cancellationToken = default)
+    {
+        float w = request.Image.Width, h = request.Image.Height;
+        return Task.FromResult(new Egami.Ocr.OcrResult([new Egami.Ocr.OcrLine([
+            new Egami.Ocr.OcrWord("Total", Egami.Ocr.OcrQuad.FromBounds(0.1f * w, 0.1f * h, 0.2f * w, 0.03f * h), 0.9),
+            new Egami.Ocr.OcrWord("1,250.00", Egami.Ocr.OcrQuad.FromBounds(0.5f * w, 0.1f * h, 0.2f * w, 0.03f * h), 0.9)])]));
+    }
 }

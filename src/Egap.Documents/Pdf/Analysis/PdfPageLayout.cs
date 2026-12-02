@@ -361,7 +361,7 @@ public sealed class LayoutFigure : LayoutElement
 
         if (Images is [LayoutImage { Image: PdfImage stored } only] && Labels.Count == 0 && only.Bounds.Width >= Bounds.Width - 1 && only.Bounds.Height >= Bounds.Height - 1
             && only.Corners is [var a, var b, _, var d] && Math.Abs(a.Y - b.Y) < 0.5 && Math.Abs(a.X - d.X) < 0.5 && a.X < b.X && a.Y < d.Y
-            && ModelBuilder.Stored(stored) is Egap.Documents.ImageData kept)
+            && ScenePictures.Stored(stored) is Egap.Documents.ImageData kept)
         {
             return (kept, stored.Width, stored.Height);
         }
@@ -373,7 +373,7 @@ public sealed class LayoutFigure : LayoutElement
             Region = new RectF((float)(Bounds.X * scale), (float)(Bounds.Y * scale), (float)(Bounds.Width * scale), (float)(Bounds.Height * scale)),
             Annotations = PdfAnnotationRendering.None,
         });
-        return (ModelBuilder.Png(raster), raster.Width, raster.Height);
+        return (ScenePictures.Png(raster), raster.Width, raster.Height);
     }
 }
 

@@ -554,8 +554,18 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   become the sheet's header and footer. Numbers, percentages, dates, times and amounts of money, with negatives in
   brackets or with a minus after them, become values with a number format that shows them as written; the separators and
   the order of day and month are guessed from the document unless `Culture`, `DecimalSeparator` or `ThousandsSeparator`
-  say. `Pages` chooses the pages and `OnWarning` hears of the pictures, drawings and scanned pages left out. It reads a
-  `PdfDocument`, a path or a stream.
+  say. `Pages` chooses the pages. It reads a `PdfDocument`, a path or a stream.
+- `Workbook.FromPdf` keeps the page's look: table rules and lines between cells become cell borders as wide, dashed or
+  dotted and coloured as drawn (two thin rules close together a double border), shaded boxes fill the cells they cover,
+  and pictures and drawn figures go over the cells at their place and size, a stored JPEG as it is and anything drawn at
+  `PdfToWorkbookOptions.FigureResolution`. A scanned page becomes a picture, reported through `OnWarning`;
+  `Workbook.FromPdfAsync` with `PdfToWorkbookOptions.OcrEngine` reads its words into cells instead. Columns that no cell
+  starts in are left out.
+- A sheet from `Workbook.FromPdf` prints as its page stood: on the page's paper and in its orientation, with margins to
+  where its text starts and its header and footer stood, and a sheet of one page scaled down only when it would not fit
+  on one printed page.
+- `PageSetup.Header` and `Footer` and a hyperlink's web address leave out the control characters
+  XML cannot hold, so a workbook given one saves and opens again instead of failing to save.
 - PDF export: `SheetPdfOptions.Pages` writes only the printed pages a `PdfPageRange` chooses, with page labels giving
   each its place in the whole print, and `SheetPdfOptions.Stamps` draws `PdfStamp`s on the new PDF, as the document
   export does. The defaults write the same file as before. `SheetPdfOptions.OnWarning` hears of what the export writes

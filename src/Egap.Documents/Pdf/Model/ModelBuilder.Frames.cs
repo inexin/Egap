@@ -200,7 +200,7 @@ internal sealed partial class ModelBuilder
                 PageBox box = scan.Bounds.Intersect(page.Content.Bounds);
                 options.OnWarning?.Invoke(new PdfToDocumentWarning(PdfToDocumentWarningKind.ScannedPage, page.Content.Index,
                     $"Page {page.Content.Index + 1} is a scanned picture with no text; it is kept as a picture."));
-                ImageData image = Stored(PdfLayoutAnalyzer.Match(scan, PdfLayoutAnalyzer.Placed(pdfPage), page.Content)) ?? Rendered(pdfPage, box);
+                ImageData image = ScenePictures.Stored(PdfLayoutAnalyzer.Match(scan, PdfLayoutAnalyzer.Placed(pdfPage), page.Content)) ?? Rendered(pdfPage, box);
                 anchor.Inlines.Insert(0, new Picture(document, image, Math.Round(box.Width, 2), Math.Round(box.Height, 2))
                 {
                     Floating = new FloatingPlacement

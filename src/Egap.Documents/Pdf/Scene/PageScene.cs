@@ -14,6 +14,7 @@ internal sealed class PageScene
     private IReadOnlyList<SceneTextRun>? text;
     private IReadOnlyList<SceneShape>? shapes;
     private IReadOnlyList<SceneLink>? links;
+    private IReadOnlyList<SceneRule>? rules;
     private (PageImage? Image, bool Done) scan;
 
     private PageScene(PageDraft draft)
@@ -68,6 +69,9 @@ internal sealed class PageScene
 
     /// <summary>The painted paths in painting order, each with its kind and role.</summary>
     public IReadOnlyList<SceneShape> Shapes => shapes ??= SceneShapes.Classify(this);
+
+    /// <summary>The level and upright lines drawn on the page: table rules and lines outside tables, as <see cref="SceneRule"/>s.</summary>
+    public IReadOnlyList<SceneRule> Rules => rules ??= SceneRule.Of(Shapes);
 
     /// <summary>The link annotations that go somewhere: a URI or a page of the document.</summary>
     public IReadOnlyList<SceneLink> Links => links ??= [.. Content.Annotations.Where(SceneLink.GoesSomewhere)

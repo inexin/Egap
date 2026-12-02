@@ -259,24 +259,6 @@ public sealed class PdfToWorkbookTests
         Assert.Contains(Cells(sheet), c => c.Text == "1,234.50");
     }
 
-    [Fact]
-    public void PicturesAreLeftOutWithAWarning()
-    {
-        Document document = new();
-        Body body = document.AddSection().Body;
-        body.AddParagraph("A picture follows.");
-        using Egami.Raster<Egami.Pixels.Rgba8> image = Egami.Raster.Create<Egami.Pixels.Rgba8>(40, 30, new Egami.Pixels.Rgba8(10, 120, 200, 255));
-        using MemoryStream png = new();
-        image.Save(png, "png");
-        body.AddParagraph().AddPicture(ImageData.FromBytes(png.ToArray()), 120, 90);
-        using PdfDocument pdf = Pdf(document);
-        List<ConversionWarning> warnings = [];
-
-        Workbook.FromPdf(pdf, new PdfToWorkbookOptions { OnWarning = warnings.Add });
-
-        Assert.Contains(warnings, w => w.Kind == ConversionWarningKind.PictureDropped);
-    }
-
     [Theory]
     [InlineData(new[] { "1.234,56", "12,5", "3.000.000" }, ",", ".")]
     [InlineData(new[] { "1,234.56", "12.5", "3,000,000" }, ".", ",")]
