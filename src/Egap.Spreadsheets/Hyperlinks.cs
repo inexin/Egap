@@ -20,8 +20,11 @@ public sealed class Hyperlink
     /// <summary>The cells the link is on.</summary>
     public RangeAddress Range { get; set; }
 
-    /// <summary>The web address, e-mail (<c>mailto:</c>) or file the link opens, or null for a link inside the workbook.</summary>
-    public string? Address { get; set; }
+    /// <summary>
+    /// The web address, e-mail (<c>mailto:</c>) or file the link opens, or null for a link inside the workbook; control
+    /// characters XML cannot hold are left out.
+    /// </summary>
+    public string? Address { get; set => field = XmlChars.CleanOrNull(value); }
 
     /// <summary>
     /// The place in the workbook the link goes to, such as <c>Sheet2!A1</c> or a defined name; with an

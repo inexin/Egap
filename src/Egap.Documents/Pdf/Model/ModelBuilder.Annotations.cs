@@ -33,7 +33,7 @@ internal sealed partial class ModelBuilder
             $"Page {index + 1} is a scanned picture with no text; it is kept as a picture."));
 
         PageBox box = scan.Image.Bounds.Intersect(placed.Page.Content.Bounds);
-        ImageData image = Stored(PdfLayoutAnalyzer.Match(scan.Image, PdfLayoutAnalyzer.Placed(pdfPage), placed.Page.Content)) ?? Rendered(pdfPage, box);
+        ImageData image = ScenePictures.Stored(PdfLayoutAnalyzer.Match(scan.Image, PdfLayoutAnalyzer.Placed(pdfPage), placed.Page.Content)) ?? Rendered(pdfPage, box);
         double scale = Math.Min(1, placed.Frame.Width / Math.Max(box.Width, 1));
         Paragraph paragraph = new(document) { Style = styles.Normal.Style };
         paragraph.Format.SpaceBefore = 0;
@@ -155,7 +155,7 @@ internal sealed partial class ModelBuilder
             Region = new Egami.Drawing.RectF((float)(box.Left * scale), (float)(box.Top * scale), (float)(box.Width * scale), (float)(box.Height * scale)),
             Annotations = PdfAnnotationRendering.None,
         });
-        return Png(raster);
+        return ScenePictures.Png(raster);
     }
 
     /// <summary>

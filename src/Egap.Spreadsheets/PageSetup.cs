@@ -192,12 +192,12 @@ public sealed class PageSetup
 
     /// <summary>
     /// The header on each page in Excel's header code, such as <c>&amp;L&amp;D&amp;CReport&amp;RPage &amp;P of &amp;N</c>, or
-    /// null for none.
+    /// null for none. Control characters a workbook file cannot hold are left out.
     /// </summary>
-    public string? Header { get; set; }
+    public string? Header { get; set => field = XmlChars.CleanOrNull(value); }
 
-    /// <summary>The footer on each page in Excel's header code, or null for none.</summary>
-    public string? Footer { get; set; }
+    /// <summary>The footer on each page in Excel's header code, or null for none; control characters a workbook file cannot hold are left out.</summary>
+    public string? Footer { get; set => field = XmlChars.CleanOrNull(value); }
 
     internal XElement? SourcePageSetup { get; set; }
 

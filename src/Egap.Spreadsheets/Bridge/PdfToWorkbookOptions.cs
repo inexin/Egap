@@ -1,8 +1,11 @@
 using System.Globalization;
 
+using Egami.Ocr;
+
 using Egap.Documents;
 using Egap.Documents.Pdf;
 using Egap.Pdf;
+using Egap.Pdf.Ocr;
 
 namespace Egap.Spreadsheets;
 
@@ -73,6 +76,34 @@ public sealed record PdfToWorkbookOptions
         get;
         init => field = value ?? throw new ArgumentNullException(nameof(value));
     } = PdfLayoutOptions.Default;
+
+    /// <summary>
+    /// The resolution, in pixels per inch, at which figures drawn from the page (rather than kept as stored images) and
+    /// scanned pages that are not a stored image become pictures. 150 by default.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not between 10 and 1200.</exception>
+    public double FigureResolution
+    {
+        get;
+        init => field = value is >= 10 and <= 1200 ? value : throw new ArgumentOutOfRangeException(nameof(value), value, "Figures are drawn at 10 to 1200 dpi.");
+    } = 150;
+
+    /// <summary>
+    /// The OCR engine <see cref="Workbook.FromPdfAsync(PdfDocument, PdfToWorkbookOptions?, CancellationToken)"/> runs scanned
+    /// pages through, so their text goes into cells; null (the default) puts a scanned page on its sheet as a picture with a
+    /// warning. <see cref="Workbook.FromPdf(PdfDocument, PdfToWorkbookOptions?)"/> never runs it.
+    /// </summary>
+    public IOcrEngine? OcrEngine { get; init; }
+
+    /// <summary>
+    /// How scanned pages are read by <see cref="OcrEngine"/>: languages, resolution, confidence, parallel pages. Its mode,
+    /// pages and PDF/A level are set by the conversion.
+    /// </summary>
+    public PdfOcrOptions Ocr
+    {
+        get;
+        init => field = value ?? throw new ArgumentNullException(nameof(value));
+    } = PdfOcrOptions.Default;
 
     /// <summary>
     /// Called with what the workbook could not hold, once per kind and message with a count, such as the pictures and

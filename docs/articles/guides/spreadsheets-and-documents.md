@@ -57,8 +57,16 @@ Text becomes numbers, percentages, dates, times and amounts of money, such as `$
 each with a number format that shows it as written. With no `Culture`, the decimal and thousands separators and the order
 of day and month are guessed from the document's own numbers and dates; `DecimalSeparator` and `ThousandsSeparator`
 override either. `Layout` puts every page on one sheet instead, with a table that runs on across pages joined without its
-repeated header, or each table on a sheet of its own as `FromTables` does. Pictures and drawings are left out, and a
-scanned page without text is reported, through `OnWarning`.
+repeated header, or each table on a sheet of its own as `FromTables` does.
+
+The page's look carries over too. Table rules and lines drawn between cells become cell borders on the sides they run
+along, thin, medium or thick by their width, dashed or dotted as drawn, in their colour, and two thin rules close together
+a double border. Shaded boxes fill the cells they cover, empty ones too. Pictures and drawn figures go over the cells at
+their place and size on the page: a lone image keeps its stored bytes when it is a JPEG and its pixels as a PNG, anything
+else is drawn from the page at `FigureResolution` dots per inch. A scanned page with no text becomes a picture, reported
+through `OnWarning`; `FromPdfAsync` with an `OcrEngine` reads its text into cells instead, as the
+[OCR guide](ocr.md) describes for documents. The PDF you pass is not changed. Each sheet prints on its page's paper, with
+margins to where its text starts, so a printed sheet looks like the page it came from.
 
 ```csharp
 using System.Globalization;
@@ -78,4 +86,13 @@ Workbook stacked = Workbook.FromPdf(pdf, new PdfToWorkbookOptions
     OnWarning = warning => Console.WriteLine(warning.Message),
 });
 stacked.Save("statement-rows.ods");
+```
+
+```csharp
+using Egami.Ocr;
+using Egap.Spreadsheets;
+
+CommandOcrEngine tesseract = new("tesseract {image} {output} --dpi {dpi} hocr", new CommandOcrOptions { Output = OcrOutputFormat.Hocr });
+Workbook scanned = await Workbook.FromPdfAsync("invoice-scan.pdf", new PdfToWorkbookOptions { OcrEngine = tesseract });
+scanned.Save("invoice.xlsx");
 ```

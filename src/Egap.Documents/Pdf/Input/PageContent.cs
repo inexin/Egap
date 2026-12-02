@@ -153,12 +153,15 @@ internal sealed class PageLine(IReadOnlyList<PageWord> words)
 
 /// <summary>
 /// A painted path on the displayed page: its segments with every point in page space, its bounds, whether it is stroked
-/// (with the line width in page points) and filled, its colours and the marked content it sits in.
+/// (with the line width in page points) and filled, its colours, its stroke's dash pattern and the marked content it sits in.
 /// </summary>
 internal sealed record PagePath(IReadOnlyList<PdfPathSegment> Segments, PageBox Bounds, bool Stroked, bool Filled, double LineWidth,
     PdfColor StrokeColor, PdfColor FillColor, int Mcid, string? Artifact)
 {
     public bool IsArtifact => Artifact is not null;
+
+    /// <summary>The stroke's dash and gap lengths in page points, as <c>d</c> sets them; empty for a solid stroke.</summary>
+    public IReadOnlyList<double> Dash { get; init; } = [];
 }
 
 /// <summary>

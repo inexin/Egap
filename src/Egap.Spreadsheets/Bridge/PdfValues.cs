@@ -77,6 +77,14 @@ internal sealed partial class PdfValues
             }
         }
 
+        // Text is read with its no-break spaces made plain (Spaces), so a culture grouping with one, as Norwegian and French
+        // do, groups with a plain space here.
+        if (chosen.NumberFormat.NumberGroupSeparator is "\u00A0" or "\u202F" or "\u2009")
+        {
+            chosen.NumberFormat.NumberGroupSeparator = " ";
+            chosen.NumberFormat.PercentGroupSeparator = " ";
+        }
+
         return new PdfValues(chosen, datePattern, book);
     }
 
@@ -91,10 +99,106 @@ internal sealed partial class PdfValues
 
         if (detector.Detect(text) is (CellValue plain, int style))
         {
-            return (plain, style == 0 ? null : book.Styles[style].NumberFormat);
+            return (plain, style != 0 ? book.Styles[style].NumberFormat : plain.Kind == CellValueKind.Number ? AsWritten(text) : null);
         }
 
-        return Amount(text);
+        return Amount(text) ?? Padded(text) ?? Named(text) ?? Stamped(text);
+    }
+
+    /// <summary>A whole number written with leading zeros, such as <c>007</c>, kept as written with a format of as many zeros.</summary>
+    private static (CellValue, string?)? Padded(string text)
+    {
+        if (text.Length is < 2 or > 6 || text[0] != '0' || text.AsSpan().ContainsAnyExceptInRange('0', '9'))
+        {
+            return null;
+        }
+
+        return (CellValue.FromNumber(int.Parse(text, CultureInfo.InvariantCulture)), new string('0', text.Length));
+    }
+
+    /// <summary>
+    /// A date with its month's name, as <c>05-mar-08</c>, <c>5. mars 2008</c>, <c>mar-08</c> or <c>March 5, 2008</c> are
+    /// written: the culture's names or English ones, full or cut short, with or without the dot after them.
+    /// </summary>
+    private (CellValue, string?)? Named(string text)
+    {
+        if (DayMonthYear().Match(text) is { Success: true } dmy && Month(dmy.Groups[3].Value) is (int month, bool full)
+            && Year(dmy.Groups[5].Value) is int year && Day(year, month, dmy.Groups[1].Value) is DateTime date)
+        {
+            string code = (dmy.Groups[1].Value.Length == 2 ? "dd" : "d") + Quote(dmy.Groups[2].Value) + (full ? "mmmm" : "mmm")
+                + Quote(dmy.Groups[4].Value) + (dmy.Groups[5].Value.Length == 4 ? "yyyy" : "yy");
+            return Serial(date, code);
+        }
+
+        if (MonthDayYear().Match(text) is { Success: true } mdy && Month(mdy.Groups[1].Value) is (int m, bool whole)
+            && Year(mdy.Groups[3].Value) is int y4 && Day(y4, m, mdy.Groups[2].Value) is DateTime day)
+        {
+            return Serial(day, (whole ? "mmmm" : "mmm") + " " + (mdy.Groups[2].Value.Length == 2 ? "dd" : "d") + ", yyyy");
+        }
+
+        if (MonthYear().Match(text) is { Success: true } my && Month(my.Groups[1].Value) is (int mm, bool all) && Year(my.Groups[3].Value) is int y)
+        {
+            return Serial(new DateTime(y, mm, 1), (all ? "mmmm" : "mmm") + Quote(my.Groups[2].Value) + (my.Groups[3].Value.Length == 4 ? "yyyy" : "yy"));
+        }
+
+        return null;
+
+        static string Quote(string gap) => gap is "" or "-" or "/" or " " or "." or ". " or ", " ? gap : "\"" + gap + "\"";
+    }
+
+    /// <summary>A date and a time, as <c>20.12.2001 10:06</c>: the date as this reader reads one, then hours and minutes (and seconds).</summary>
+    private (CellValue, string?)? Stamped(string text)
+    {
+        int space = text.LastIndexOf(' ');
+        if (space < 1 || !TimeOfDay().IsMatch(text.AsSpan(space + 1)) || Read(text[..space]) is not (CellValue date, string dateCode)
+            || !dateCode.Contains('y', StringComparison.OrdinalIgnoreCase) || date.Number != Math.Floor(date.Number)
+            || !TimeSpan.TryParseExact(text[(space + 1)..], [@"h\:mm", @"h\:mm\:ss"], CultureInfo.InvariantCulture, out TimeSpan time))
+        {
+            return null;
+        }
+
+        return (CellValue.FromNumber(date.Number + time.TotalDays), dateCode + " " + (time.Seconds > 0 || text.Count(c => c == ':') == 2 ? "hh:mm:ss" : "hh:mm"));
+    }
+
+    private static (CellValue, string?)? Serial(DateTime date, string code)
+    {
+        return DateSerial.From(date) is double serial ? (CellValue.FromNumber(serial), code) : null;
+    }
+
+    /// <summary>The month a name stands for, and whether it is the full name; the culture's names first, then English ones.</summary>
+    private (int Month, bool Full)? Month(string name)
+    {
+        string key = name.TrimEnd('.');
+        foreach (DateTimeFormatInfo names in (DateTimeFormatInfo[])[Culture.DateTimeFormat, CultureInfo.InvariantCulture.DateTimeFormat])
+        {
+            for (int i = 0; i < 12; i++)
+            {
+                if (string.Equals(names.MonthNames[i], key, StringComparison.OrdinalIgnoreCase) || string.Equals(names.MonthGenitiveNames[i], key, StringComparison.OrdinalIgnoreCase))
+                {
+                    return (i + 1, true);
+                }
+
+                if (key.Length >= 3 && string.Equals(names.AbbreviatedMonthNames[i].TrimEnd('.'), key, StringComparison.OrdinalIgnoreCase))
+                {
+                    return (i + 1, false);
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>A year of two or four digits, two read as Excel does: 00-29 in this century, 30-99 in the last.</summary>
+    private static int? Year(string digits)
+    {
+        int year = int.Parse(digits, CultureInfo.InvariantCulture);
+        return digits.Length == 4 ? (year is >= 1900 and <= 9999 ? year : null) : year < 30 ? 2000 + year : 1900 + year;
+    }
+
+    private static DateTime? Day(int year, int month, string digits)
+    {
+        int day = int.Parse(digits, CultureInfo.InvariantCulture);
+        return day >= 1 && day <= DateTime.DaysInMonth(year, month) ? new DateTime(year, month, day) : null;
     }
 
     /// <summary>An amount with a currency, brackets or a minus after it; null when the text is no such amount.</summary>
@@ -178,6 +282,33 @@ internal sealed partial class PdfValues
 
         string formatCode = brackets ? $"{shown};({shown})" : trailing ? $"{shown};{shown}-" : shown;
         return (CellValue.FromNumber(amount), formatCode);
+    }
+
+    /// <summary>
+    /// The format that shows a plain number with its digits after the decimal mark and its grouping as written, such as
+    /// <c>0.00</c> for <c>2,50</c> in a culture with a decimal comma; null for General, which shows it as written already.
+    /// </summary>
+    private string? AsWritten(string text)
+    {
+        if (text.Contains('E', StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        int point = text.IndexOf(format.NumberDecimalSeparator, StringComparison.Ordinal);
+        int decimals = 0;
+        for (int i = point + format.NumberDecimalSeparator.Length; point >= 0 && i < text.Length && char.IsAsciiDigit(text[i]); i++)
+        {
+            decimals++;
+        }
+
+        bool grouped = text.Contains(format.NumberGroupSeparator, StringComparison.Ordinal);
+        if (decimals == 0 && !grouped)
+        {
+            return null;
+        }
+
+        return (grouped ? "#,##0" : "0") + (decimals > 0 ? "." + new string('0', Math.Min(decimals, 30)) : "");
     }
 
     /// <summary>No-break and narrow no-break spaces, which PDFs use to group digits, as plain spaces.</summary>
@@ -272,12 +403,24 @@ internal sealed partial class PdfValues
         }
     }
 
-    [GeneratedRegex(@"^(\d{1,2})([./-])(\d{1,2})\2\d{4}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^([0-9]{1,2})(-|/| |\. ?)(\p{L}{3,}\.?)(-|/| |, )([0-9]{2}|[0-9]{4})$", RegexOptions.CultureInvariant)]
+    private static partial Regex DayMonthYear();
+
+    [GeneratedRegex(@"^(\p{L}{3,}\.?) ([0-9]{1,2}), ([0-9]{4})$", RegexOptions.CultureInvariant)]
+    private static partial Regex MonthDayYear();
+
+    [GeneratedRegex(@"^(\p{L}{3,}\.?)(-| |/)([0-9]{2}|[0-9]{4})$", RegexOptions.CultureInvariant)]
+    private static partial Regex MonthYear();
+
+    [GeneratedRegex(@"^[0-9]{1,2}:[0-9]{2}(:[0-9]{2})?$", RegexOptions.CultureInvariant)]
+    private static partial Regex TimeOfDay();
+
+    [GeneratedRegex(@"^([0-9]{1,2})([./-])([0-9]{1,2})\2[0-9]{4}$", RegexOptions.CultureInvariant)]
     private static partial Regex DateLike();
 
-    [GeneratedRegex(@"^\d{1,3}(?:([,. '])\d{3})(?:\1\d{3})*([.,]\d+)?$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^[0-9]{1,3}(?:([,. '])[0-9]{3})(?:\1[0-9]{3})*([.,][0-9]+)?$", RegexOptions.CultureInvariant)]
     private static partial Regex GroupedLike();
 
-    [GeneratedRegex(@"^\d+([.,])(?:\d{1,2}|\d{4,})$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^[0-9]+([.,])(?:[0-9]{1,2}|[0-9]{4,})$", RegexOptions.CultureInvariant)]
     private static partial Regex DecimalLike();
 }

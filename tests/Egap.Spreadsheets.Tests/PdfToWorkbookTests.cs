@@ -218,6 +218,7 @@ public sealed class PdfToWorkbookTests
 
         Worksheet first = book.Worksheets[0];
         Assert.Contains("Acme Ltd annual figures", first.PageSetup.Header, StringComparison.Ordinal);
+        Assert.Matches("""^&[LCR]&"[^"]+,Regular"&\d+Acme""", first.PageSetup.Header);
         Assert.Contains("&P", first.PageSetup.Footer, StringComparison.Ordinal);
         Assert.DoesNotContain(Cells(first), c => c.Text.Contains("Acme", StringComparison.Ordinal));
         Worksheet last = book.Worksheets[^1];
@@ -257,24 +258,6 @@ public sealed class PdfToWorkbookTests
 
         Assert.All(Cells(sheet), c => Assert.Equal(CellValueKind.Text, c.ValueKind));
         Assert.Contains(Cells(sheet), c => c.Text == "1,234.50");
-    }
-
-    [Fact]
-    public void PicturesAreLeftOutWithAWarning()
-    {
-        Document document = new();
-        Body body = document.AddSection().Body;
-        body.AddParagraph("A picture follows.");
-        using Egami.Raster<Egami.Pixels.Rgba8> image = Egami.Raster.Create<Egami.Pixels.Rgba8>(40, 30, new Egami.Pixels.Rgba8(10, 120, 200, 255));
-        using MemoryStream png = new();
-        image.Save(png, "png");
-        body.AddParagraph().AddPicture(ImageData.FromBytes(png.ToArray()), 120, 90);
-        using PdfDocument pdf = Pdf(document);
-        List<ConversionWarning> warnings = [];
-
-        Workbook.FromPdf(pdf, new PdfToWorkbookOptions { OnWarning = warnings.Add });
-
-        Assert.Contains(warnings, w => w.Kind == ConversionWarningKind.PictureDropped);
     }
 
     [Theory]
@@ -317,6 +300,88 @@ public sealed class PdfToWorkbookTests
         Assert.Equal(1234.56, german.Read("1.234,56")!.Value.Value.Number);
         Assert.Equal(1234.56, forced.Read("1.234,56")!.Value.Value.Number);
         Assert.Null(forced.Read("1,234.56"));
+    }
+
+    [Theory]
+    [InlineData("05-mar-08", "nb-NO", 2008, 3, 5, "dd-mmm-yy")]
+    [InlineData("5. mars 2008", "nb-NO", 2008, 3, 5, "d. mmmm yyyy")]
+    [InlineData("desember 6, 2001", "nb-NO", 2001, 12, 6, "mmmm d, yyyy")]
+    [InlineData("March 5, 2008", "en-US", 2008, 3, 5, "mmmm d, yyyy")]
+    [InlineData("1-Sep-01", "en-US", 2001, 9, 1, "d-mmm-yy")]
+    [InlineData("Mar-08", "en-US", 2008, 3, 1, "mmm-yy")]
+    public void DatesWithMonthNamesAreDates(string text, string culture, int year, int month, int day, string format)
+    {
+        PdfValues values = PdfValues.For([], CultureInfo.GetCultureInfo(culture), null, null, Workbook.CreateEmpty());
+
+        (CellValue value, string? code) = values.Read(text)!.Value;
+
+        Assert.Equal(new DateTime(year, month, day), DateTime.FromOADate(value.Number));
+        Assert.Equal(format, code);
+        Assert.Null(values.Read("Cal 03"));
+        Assert.Null(values.Read("Page 12"));
+    }
+
+    [Theory]
+    [InlineData("March 5, 0000")]
+    [InlineData("March 5, 1899")]
+    [InlineData("5-Mar-0000")]
+    [InlineData("March \u0665, \u0662\u0660\u0660\u0668")]
+    [InlineData("\u0665-Mar-\u0660\u0668")]
+    [InlineData("Mar-\u0660\u0668")]
+    [InlineData("\u0661\u0660:\u0660\u0666")]
+    [InlineData("\u0661\u0662.\u0660\u0663.\u0662\u0660\u0660\u0668")]
+    [InlineData("\u0661,\u0662\u0663\u0664.\u0665\u0666")]
+    public void DatesOutOfRangeAndOtherDigitsStayText(string text)
+    {
+        PdfValues values = PdfValues.For([text], CultureInfo.GetCultureInfo("en-US"), null, null, Workbook.CreateEmpty());
+        PdfValues guessed = PdfValues.For([text, text], null, null, null, Workbook.CreateEmpty());
+
+        Assert.Null(values.Read(text));
+        Assert.Null(guessed.Read(text));
+    }
+
+    [Fact]
+    public void DateTimesLeadingZerosAndDashesAmongNumbersAreValues()
+    {
+        PdfValues values = PdfValues.For([], CultureInfo.GetCultureInfo("nb-NO"), null, null, Workbook.CreateEmpty());
+
+        (CellValue stamp, string? code) = values.Read("20.12.2001 10:06")!.Value;
+        Assert.Equal(new DateTime(2001, 12, 20, 10, 6, 0), DateTime.FromOADate(stamp.Number));
+        Assert.EndsWith(" hh:mm", code);
+        Assert.Equal((1d, "00"), (values.Read("01")!.Value.Value.Number, values.Read("01")!.Value.Format));
+        Assert.Null(values.Read("0123456"));
+
+        Document document = new();
+        Table table = document.AddSection().Body.AddTable(0, 0);
+        foreach ((string name, string amount) in ((string, string)[])[("Rent", "1200"), ("Fees", "-"), ("Notes", "n/a")])
+        {
+            Row row = table.AddRow();
+            row.AddCell().Paragraphs.Single().AddRun(name);
+            row.AddCell().Paragraphs.Single().AddRun(amount);
+        }
+
+        using PdfDocument pdf = Pdf(document);
+        Worksheet sheet = Workbook.FromPdf(pdf).Worksheets[0];
+        Cell fees = Cells(sheet).Single(c => c.Text == "Fees");
+        Cell zero = sheet[fees.Row, fees.Column + 1];
+        Assert.Equal(CellValueKind.Number, zero.Value.Kind);
+        Assert.Equal(0, zero.Value.Number);
+        Assert.Equal("-", zero.Text);
+    }
+
+    [Theory]
+    [InlineData("nb-NO")]
+    [InlineData("fr-FR")]
+    public void ACultureGroupingWithNoBreakSpacesReadsThemAndPlainOnes(string name)
+    {
+        PdfValues values = PdfValues.For([], CultureInfo.GetCultureInfo(name), null, null, Workbook.CreateEmpty());
+
+        Assert.Equal(2987d, values.Read("2\u00A0987")!.Value.Value.Number);
+        Assert.Equal(22619.5, values.Read("22\u202F619,5")!.Value.Value.Number);
+        Assert.Equal(1034d, values.Read("1 034")!.Value.Value.Number);
+        Assert.Equal("0.00", values.Read("2,50")!.Value.Format);
+        Assert.Equal("#,##0.0", values.Read("1 034,0")!.Value.Format);
+        Assert.Null(values.Read("12")!.Value.Format);
     }
 
     [Fact]

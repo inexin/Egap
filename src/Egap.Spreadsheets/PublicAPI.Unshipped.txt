@@ -42,3 +42,12 @@ static Egap.Spreadsheets.PdfToWorkbookOptions.operator ==(Egap.Spreadsheets.PdfT
 static Egap.Spreadsheets.Workbook.FromPdf(Egap.Pdf.PdfDocument! pdf, Egap.Spreadsheets.PdfToWorkbookOptions? options = null) -> Egap.Spreadsheets.Workbook!
 static Egap.Spreadsheets.Workbook.FromPdf(System.IO.Stream! stream, Egap.Spreadsheets.PdfToWorkbookOptions? options = null) -> Egap.Spreadsheets.Workbook!
 static Egap.Spreadsheets.Workbook.FromPdf(string! path, Egap.Spreadsheets.PdfToWorkbookOptions? options = null) -> Egap.Spreadsheets.Workbook!
+Egap.Spreadsheets.PdfToWorkbookOptions.FigureResolution.get -> double
+Egap.Spreadsheets.PdfToWorkbookOptions.FigureResolution.init -> void
+Egap.Spreadsheets.PdfToWorkbookOptions.Ocr.get -> Egap.Pdf.Ocr.PdfOcrOptions!
+Egap.Spreadsheets.PdfToWorkbookOptions.Ocr.init -> void
+Egap.Spreadsheets.PdfToWorkbookOptions.OcrEngine.get -> Egami.Ocr.IOcrEngine?
+Egap.Spreadsheets.PdfToWorkbookOptions.OcrEngine.init -> void
+static Egap.Spreadsheets.Workbook.FromPdfAsync(Egap.Pdf.PdfDocument! pdf, Egap.Spreadsheets.PdfToWorkbookOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Egap.Spreadsheets.Workbook!>!
+static Egap.Spreadsheets.Workbook.FromPdfAsync(string! path, Egap.Spreadsheets.PdfToWorkbookOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Egap.Spreadsheets.Workbook!>!
+static Egap.Spreadsheets.Workbook.FromPdfAsync(System.IO.Stream! stream, Egap.Spreadsheets.PdfToWorkbookOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Egap.Spreadsheets.Workbook!>!

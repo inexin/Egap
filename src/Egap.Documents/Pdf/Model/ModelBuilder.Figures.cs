@@ -1,7 +1,3 @@
-using Egami;
-using Egami.Drawing;
-using Egami.Formats.Png;
-using Egami.Pixels;
 
 using Egap.Pdf;
 
@@ -85,64 +81,6 @@ internal sealed partial class ModelBuilder
     /// <summary>The figure's picture: a lone upright image's own bytes or pixels, else the page drawn over the figure's area.</summary>
     private ImageData Image(FigureDraft figure, PageDraft page)
     {
-        if (figure.Images.Count == 1 && figure.Paths.Count == 0 && figure.Lines.Count == 0 && Upright(figure.Images[0])
-            && figure.Images[0].Bounds.Width >= figure.Box.Width - 1 && figure.Images[0].Bounds.Height >= figure.Box.Height - 1
-            && Stored(PdfLayoutAnalyzer.Match(figure.Images[0], PdfLayoutAnalyzer.Placed(pdf.Pages[page.Content.Index]), page.Content)) is ImageData stored)
-        {
-            return stored;
-        }
-
-        PdfPage pdfPage = pdf.Pages[page.Content.Index];
-        double scale = options.FigureResolution / 72;
-        using Raster<Rgba8> raster = pdfPage.Render(new PdfRenderOptions
-        {
-            Dpi = options.FigureResolution,
-            Region = new RectF((float)(figure.Box.Left * scale), (float)(figure.Box.Top * scale), (float)(figure.Box.Width * scale), (float)(figure.Box.Height * scale)),
-            Annotations = PdfAnnotationRendering.None,
-        });
-        return Png(raster);
-    }
-
-    /// <summary>A stored image as it is: a JPEG's bytes, other images' pixels as a PNG; null for one that will not decode or carries a mask.</summary>
-    internal static ImageData? Stored(PdfImage? image)
-    {
-        if (image is null)
-        {
-            return null;
-        }
-
-        try
-        {
-            if (image.IsStencilMask || image.Stream?.Dictionary.Get("SMask") is not null || image.Stream?.Dictionary.Get("Mask") is not null)
-            {
-                return null;
-            }
-
-            if (image.Filters.Count == 1 && image.Filters[0].Value == "DCTDecode" && image.ColorSpace is PdfName { Value: "DeviceRGB" or "DeviceGray" })
-            {
-                return new ImageData(image.GetRawBytes(), "image/jpeg");
-            }
-
-            using Raster raster = image.ToRaster();
-            return Png(raster);
-        }
-        catch (Exception e) when (e is PdfException or NotSupportedException or InvalidDataException)
-        {
-            return null;
-        }
-    }
-
-    internal static ImageData Png(Raster raster)
-    {
-        using MemoryStream png = new();
-        raster.Save(png, PngFormat.Info);
-        return new ImageData(png.ToArray(), "image/png");
-    }
-
-    /// <summary>Whether an image is drawn unturned and unflipped: its top edge level and above its bottom.</summary>
-    private static bool Upright(PageImage image)
-    {
-        IReadOnlyList<PdfPoint> c = image.Corners;
-        return Math.Abs(c[0].Y - c[1].Y) < 0.5 && Math.Abs(c[0].X - c[3].X) < 0.5 && c[0].X < c[1].X && c[0].Y < c[3].Y;
+        return ScenePictures.Of(pdf, figure, page, options.FigureResolution);
     }
 }

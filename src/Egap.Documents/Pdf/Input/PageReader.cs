@@ -231,9 +231,23 @@ internal sealed class PageReader : PdfContentWalker
 
         double scale = Math.Sqrt(Math.Abs((m.A * m.D) - (m.B * m.C)));
         (int mcid, string? artifact) = Marked();
-        PagePath item = new(segments, box, stroked, filled, State.LineWidth * scale, State.StrokeColor, State.FillColor, mcid, artifact);
+        PagePath item = new(segments, box, stroked, filled, State.LineWidth * scale, State.StrokeColor, State.FillColor, mcid, artifact)
+        {
+            Dash = stroked && State.DashArray.Count > 0 ? Scaled(State.DashArray, scale) : [],
+        };
         operations?.Add(item, operation);
         paths.Add(item);
+    }
+
+    private static double[] Scaled(IReadOnlyList<double> lengths, double scale)
+    {
+        double[] scaled = new double[lengths.Count];
+        for (int i = 0; i < scaled.Length; i++)
+        {
+            scaled[i] = lengths[i] * scale;
+        }
+
+        return scaled;
     }
 
     protected override void OnImage(PdfStream? image, PdfInlineImage? inlineImage, PdfName? name)

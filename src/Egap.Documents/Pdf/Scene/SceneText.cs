@@ -1,6 +1,9 @@
+using System.Runtime.CompilerServices;
 using System.Text;
 
 using Egami.Pixels;
+
+using Egap.Pdf;
 
 namespace Egap.Documents.Pdf;
 
@@ -14,8 +17,16 @@ internal readonly record struct SceneTextStyle(string Family, double Size, bool 
     /// <summary>The style of <paramref name="glyph"/>.</summary>
     public static SceneTextStyle Of(PageGlyph glyph)
     {
-        return new SceneTextStyle(FontNames.Map(FontTraits.Family(glyph.Font)), glyph.Size, FontTraits.IsBold(glyph), FontTraits.IsItalic(glyph.Font),
+        return new SceneTextStyle(MappedFamily(glyph.Font), glyph.Size, FontTraits.IsBold(glyph), FontTraits.IsItalic(glyph.Font),
             ModelColors.Exact(glyph.Color), glyph.IsInvisible);
+    }
+
+    /// <summary>Each font's mapped family, worked out once: a style is asked for every glyph.</summary>
+    private static readonly ConditionalWeakTable<PdfFont, string> Families = [];
+
+    private static string MappedFamily(PdfFont? font)
+    {
+        return font is null ? FontNames.Map("") : Families.GetValue(font, f => FontNames.Map(FontTraits.Family(f)));
     }
 
     /// <summary>The colour as the document model takes text colour: null for black and near black, which stays automatic.</summary>

@@ -54,7 +54,8 @@ Words the page already has as text are not added twice in `Redo` and `Force`. An
 
 `Document.LoadPdfAsync` and `PdfToDocument.ConvertAsync` run scanned pages through `PdfToDocumentOptions.OcrEngine`, so
 their text becomes paragraphs rather than a picture. The PDF you pass is not changed. The sync `LoadPdf` keeps a scanned page
-as a picture with a warning.
+as a picture with a warning. `Workbook.FromPdfAsync` does the same for sheets through `PdfToWorkbookOptions.OcrEngine`,
+putting a scan's words in cells.
 
 ```csharp
 using Egami.Ocr;
