@@ -8,6 +8,16 @@ namespace Egap.Documents.Tests;
 /// </summary>
 public class ChangeNotificationTests
 {
+    // A blank one-page PDF, for the PDF page picture.
+    private static readonly Lazy<byte[]> OnePagePdf = new(() =>
+    {
+        using Egap.Pdf.PdfDocument pdf = Egap.Pdf.PdfDocument.Create();
+        pdf.Pages.AddBlank();
+        using MemoryStream stream = new();
+        pdf.Save(stream);
+        return stream.ToArray();
+    });
+
     /// <summary>
     /// Every public member that changes the tree, by "Type.Member" name, with an action that calls it once on a fresh document.
     /// <see cref="EveryPublicMutatorIsCovered"/> fails when a new mutator is added without an entry here.
@@ -45,6 +55,7 @@ public class ChangeNotificationTests
         ["Paragraph.AddHyperlink"] = f => f.Paragraph.AddHyperlink("a", "https://example.com"),
         ["Paragraph.AddFootnote"] = f => f.Paragraph.AddFootnote("n"),
         ["Paragraph.AddPicture"] = f => f.Paragraph.AddPicture(new ImageData(new byte[] { 1 }, "image/png"), 1, 1),
+        ["Paragraph.AddPdfPage"] = f => f.Paragraph.AddPdfPage(OnePagePdf.Value, 1, 10, 10),
         ["CompositeInline.AddRun"] = f => f.Paragraph.AddHyperlink("a", "b").AddRun("more"),
         ["ContentControl.AddParagraph"] = f => f.Body.Blocks.Add(new ContentControl(f.Doc)).AddParagraph("x"),
         ["ContentControl.Paging"] = f => f.Body.Blocks.Add(new ContentControl(f.Doc)).Paging = new GroupPaging { KeepTogether = true },

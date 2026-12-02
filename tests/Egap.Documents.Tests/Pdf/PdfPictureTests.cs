@@ -101,7 +101,6 @@ public sealed class PdfPictureTests
         Assert.Equal(1, PictureDrawers.PdfPage("application/pdf; box=trim; page=2"));
         Assert.Equal(PdfPageBox.TrimBox, PictureDrawers.PdfBox("application/pdf; box=trim; page=2"));
         Assert.Equal(PdfPageBox.CropBox, PictureDrawers.PdfBox("application/pdf"));
-        Assert.Equal("application/pdf", ImageData.GuessContentType(pdf));
     }
 
     [Fact]

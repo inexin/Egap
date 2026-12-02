@@ -260,8 +260,7 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   or media box (`application/pdf; box=trim; page=N`). `DocumentBuilder.InsertPdfPage` (a path or bytes),
   `Paragraph.AddPdfPage` and the report `Container.PdfPage` place a page at its own size in points, after its rotation and
   user unit, or at a given size, one side alone keeping its proportions. `Picture.IsPdfPage` and `Picture.PdfPageNumber`
-  read it back. `ImageData.FromBytes` tells a PDF file by its header, and `Container.Image` sizes a PDF picture by its
-  page instead of at 72 points.
+  read it back. `Container.Image` sizes a PDF picture by its page instead of at 72 points.
 - PDF export places each page once as a form, however often it is drawn; pages of one file share the fonts and images they
   copy. `PdfExportOptions.PdfPictures` (`PdfPictureMode.Raster`, at `PdfPictureDpi`) draws them as images instead. In a
   PDF/A export a page goes in converted to the export's part; one Egap's PDF/A conversion cannot fix (transparency in
