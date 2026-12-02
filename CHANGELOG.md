@@ -449,7 +449,7 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Documents.Html 2.4.0 (unreleased)
 
-- MHTML archives are read with MimeKitLite (MIT), which Egap.Documents.Email reads messages with too; the archives read as
+- MHTML archives are read with MimeKit.Core 5.0.0 (MIT), which Egap.Documents.Email reads messages with too; the archives read as
   before. Encoded words and charsets the code pages hold (KOI8-R, ISO-2022-JP, Big5 and the like) are decoded, and the
   package registers .NET's `CodePagesEncodingProvider` once for that.
 - EPUB fonts written with `EmbedFonts` are smaller, by 17 to 49 % on the fonts tried: the subset holds only the glyphs the
@@ -471,6 +471,8 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Documents.Email 2.4.0 (unreleased)
 
+- Messages are parsed with MimeKit.Core 5.0.0 (MIT), MimeKit's package without BouncyCastle, which replaced MimeKitLite
+  (stopped at 4.18.1) for this package and Egap.Documents.Html; messages read as before.
 - A new package for e-mail. `EmailFormat.ReadMessage` reads an EML message (RFC 5322 with MIME) or Apple Mail's EMLX into
   a read-only `EmailMessage`: every header decoded, `From`, `Sender`, `ReplyTo`, `To`, `Cc` and `Bcc` as `EmailAddress`
   records, `Date`, `Subject`, `MessageId` and `Importance`, the HTML and plain-text bodies, and the attachments with file

@@ -30,9 +30,9 @@
     <PackageReference Include="Egami.Css" />
   </ItemGroup>
 
-  <!-- MimeKitLite (MIT, approved in docs/references.md) parses MHTML's MIME structure and codes its bodies. -->
+  <!-- MimeKit.Core (MIT, approved in docs/references.md) parses MHTML's MIME structure and codes its bodies. -->
   <ItemGroup>
-    <PackageReference Include="MimeKitLite" />
+    <PackageReference Include="MimeKit.Core" />
   </ItemGroup>
 
   <!-- HTML's default style sheet. -->

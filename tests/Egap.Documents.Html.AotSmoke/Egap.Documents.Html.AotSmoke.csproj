@@ -2,7 +2,7 @@
 
   <!--
     Published with Native AOT to check the trim and AOT claims of Egap.Documents.Html and Egap.Documents.Email. Rooting the
-    add-ons makes the trim and AOT analyzers check every code path in them, in AngleSharp and in MimeKitLite; warnings are
+    add-ons makes the trim and AOT analyzers check every code path in them, in AngleSharp and in MimeKit.Core; warnings are
     errors, so any warning fails the publish.
   -->
   <PropertyGroup>

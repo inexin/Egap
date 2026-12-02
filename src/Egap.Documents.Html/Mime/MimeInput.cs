@@ -8,7 +8,7 @@ using MimeKit.IO;
 namespace Egap.Documents.Html;
 
 /// <summary>
-/// MIME messages (RFC 2045, RFC 2046) parsed by MimeKitLite within <see cref="DocumentLimits"/> (parts, nesting, part and
+/// MIME messages (RFC 2045, RFC 2046) parsed by MimeKit.Core within <see cref="DocumentLimits"/> (parts, nesting, part and
 /// total sizes), and their bodies decoded straight from the message's bytes. MHTML (RFC 2557) and Egap.Documents.Email read
 /// through it. It registers .NET's code-page encodings (<see cref="CodePagesEncodingProvider"/>) once, so that MimeKit
 /// decodes encoded words in legacy charsets (KOI8-R, ISO-2022-JP, Big5 and the like) rather than reading them as Latin-1.
@@ -61,7 +61,7 @@ internal static class MimeInput
         try
         {
             MemoryStream stream = new(bytes, offset, count, writable: false, publiclyVisible: true);
-            message = new MimeParser(options, stream, MimeFormat.Entity, persistent: true).ParseMessage();
+            message = new MimeParser(options, stream, MimeFormat.Entity, MimeContentStorage.Source).ParseMessage();
         }
         catch (FormatException e)
         {
@@ -133,7 +133,7 @@ internal static class MimeInput
         };
 
         byte[] decoded;
-        if (content.Stream is BoundStream { BaseStream: MemoryStream source } bound && source.TryGetBuffer(out ArraySegment<byte> buffer))
+        if (content.Stream is BoundedStream { BaseStream: MemoryStream source } bound && source.TryGetBuffer(out ArraySegment<byte> buffer))
         {
             int start = buffer.Offset + (int)bound.StartBoundary;
             int length = (int)((bound.EndBoundary < 0 ? source.Length : bound.EndBoundary) - bound.StartBoundary);
