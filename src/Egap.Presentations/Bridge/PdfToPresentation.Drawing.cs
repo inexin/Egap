@@ -450,7 +450,8 @@ internal static partial class PdfToPresentation
                 return null;
             }
 
-            PdfArray? domain = d.Get<PdfArray>("Domain"), extend = d.Get<PdfArray>("Extend");
+            PdfArray? domain = d.Get<PdfArray>("Domain") is { Count: >= 2 } inputs ? inputs : null;
+            PdfArray? extend = d.Get<PdfArray>("Extend") is { Count: >= 2 } ends ? ends : null;
             double t0 = domain?.GetNumber(0) ?? 0, t1 = domain?.GetNumber(1) ?? 1;
             bool extendStart = extend?.Get(0) is PdfBoolean { Value: true }, extendEnd = extend?.Get(1) is PdfBoolean { Value: true };
             double[] values = new double[Math.Max(function.Outputs, 1)];

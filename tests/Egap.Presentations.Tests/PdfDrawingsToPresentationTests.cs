@@ -289,4 +289,17 @@ public sealed class PdfDrawingsToPresentationTests
         Assert.Null(paths[0].Attribute("vector-effect"));
         Assert.Equal("2", (string?)paths[1].Attribute("stroke-width"));
     }
+
+    [Fact]
+    public void AShadingWithShortDomainOrExtendIsReadWithTheirDefaults()
+    {
+        PdfDictionary shading = Shading(2, [50, 0, 250, 0]);
+        shading["Domain"] = new PdfArray { new PdfInteger(0) };
+        shading["Extend"] = new PdfArray { PdfBoolean.True };
+        using PdfDocument pdf = Page("q 50 600 200 100 re W n /S1 sh Q", (_, r) => r["Shading"] = new PdfDictionary { ["S1"] = shading });
+
+        Slide slide = Presentation.FromPdf(pdf).Slides[0];
+
+        Assert.Single(slide.ShapeTree.Descendants(A + "gradFill"));
+    }
 }
