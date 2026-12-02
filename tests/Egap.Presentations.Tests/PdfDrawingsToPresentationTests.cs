@@ -275,4 +275,18 @@ public sealed class PdfDrawingsToPresentationTests
         Assert.NotEmpty(slide.ShapeTree.Descendants(P + "pic"));
         Assert.Contains(warnings, w => w.Message.Contains("shapes", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void HairlinesInTheSvgAreStrokesOfTheirOwnUnits()
+    {
+        byte[] svg = System.Text.Encoding.UTF8.GetBytes("<svg xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M0 0 L9 9\" transform=\"matrix(4 0 0 -4 0 100)\" "
+            + "stroke=\"#000000\" stroke-width=\"1\" vector-effect=\"non-scaling-stroke\"/><path d=\"M0 0 L9 9\" stroke-width=\"2\"/></svg>");
+
+        XDocument fixedSvg = XDocument.Parse(System.Text.Encoding.UTF8.GetString(PdfToPresentation.FixedStrokes(svg)));
+
+        XElement[] paths = [.. fixedSvg.Descendants().Where(e => e.Name.LocalName == "path")];
+        Assert.Equal("0.25", (string?)paths[0].Attribute("stroke-width"));
+        Assert.Null(paths[0].Attribute("vector-effect"));
+        Assert.Equal("2", (string?)paths[1].Attribute("stroke-width"));
+    }
 }

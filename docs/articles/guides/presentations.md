@@ -656,7 +656,7 @@ each slide, in the order the page paints them:
   as a shading pattern; a tiling pattern that is one of PowerPoint's own preset patterns (a two-colour tile as PowerPoint
   writes its pattern fills to PDF) is that preset in its colours;
 - a figure the layout analysis finds (a chart or drawing of many paths, shadings and images) is a group of those shapes,
-  each still editable, in the order the page paints them, when it has no more than `MaxFigureShapes` parts (200 by
+  each still editable, in the order the page paints them, when it has no more than `MaxFigureShapes` parts (1000 by
   default). A larger figure is one picture of the page over its box, without its text: SVG, which scales cleanly, with a
   PNG beside it at `FigureResolution` (200 dpi by default) for viewers without SVG. A drawing shapes cannot hold (a
   blend mode or soft mask, a clip of another shape that cuts it, a pattern of another kind, a nonzero fill PowerPoint

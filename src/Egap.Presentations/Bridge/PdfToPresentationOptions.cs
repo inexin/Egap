@@ -34,14 +34,15 @@ public sealed record PdfToPresentationOptions
 
     /// <summary>
     /// The most paths, shadings and images a figure may have to be drawn as editable shapes, grouped; a figure with more is one
-    /// picture (SVG, with a PNG for viewers without SVG). 200 by default; 0 makes every drawing a picture.
+    /// picture (SVG, with a PNG for viewers without SVG). 1000 by default; 0 makes every drawing a picture. A slide holds
+    /// no more than 2,000 shapes whatever the limit: past that its largest figures are pictures.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
     public int MaxFigureShapes
     {
         get;
         init => field = value >= 0 ? value : throw new ArgumentOutOfRangeException(nameof(value), value, "The limit cannot be negative.");
-    } = 200;
+    } = 1000;
 
     /// <summary>Counts of figure paths kept as shapes and drawn as pictures, for the gate; null to count nothing.</summary>
     internal DrawingStatistics? Statistics { get; init; }

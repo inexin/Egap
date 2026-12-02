@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Xml.Linq;
 
 using Egami;
@@ -35,6 +36,60 @@ internal static partial class PdfToPresentation
 
         /// <summary>A clip of another shape cuts it, which a shape cannot follow.</summary>
         Unknown,
+    }
+
+    /// <summary>
+    /// The SVG with its hairlines' non-scaling strokes (which PowerPoint scales all the same) made strokes of that width
+    /// in their own units: the width divided by the scale of the element's matrix.
+    /// </summary>
+    internal static byte[] FixedStrokes(byte[] svg)
+    {
+        XDocument document;
+        using (MemoryStream input = new(svg))
+        {
+            document = XDocument.Load(input, LoadOptions.PreserveWhitespace);
+        }
+
+        bool changed = false;
+        foreach (XElement element in document.Descendants())
+        {
+            if ((string?)element.Attribute("vector-effect") != "non-scaling-stroke"
+                || !double.TryParse((string?)element.Attribute("stroke-width") ?? "1", NumberStyles.Float, CultureInfo.InvariantCulture, out double width))
+            {
+                continue;
+            }
+
+            double scale = 1;
+            if ((string?)element.Attribute("transform") is string transform && transform.StartsWith("matrix(", StringComparison.Ordinal) && transform.EndsWith(')'))
+            {
+                string[] values = transform[7..^1].Split([' ', ','], StringSplitOptions.RemoveEmptyEntries);
+                if (values.Length == 6 && double.TryParse(values[0], NumberStyles.Float, CultureInfo.InvariantCulture, out double a)
+                    && double.TryParse(values[1], NumberStyles.Float, CultureInfo.InvariantCulture, out double b)
+                    && double.TryParse(values[2], NumberStyles.Float, CultureInfo.InvariantCulture, out double c)
+                    && double.TryParse(values[3], NumberStyles.Float, CultureInfo.InvariantCulture, out double d)
+                    && Math.Sqrt(Math.Abs((a * d) - (b * c))) is double s && s > 1e-9 && double.IsFinite(s))
+                {
+                    scale = s;
+                }
+            }
+
+            element.SetAttributeValue("vector-effect", null);
+            element.SetAttributeValue("stroke-width", (width / scale).ToString("0.#####", CultureInfo.InvariantCulture));
+            changed = true;
+        }
+
+        if (!changed)
+        {
+            return svg;
+        }
+
+        using MemoryStream output = new();
+        using (System.Xml.XmlWriter writer = System.Xml.XmlWriter.Create(output, new System.Xml.XmlWriterSettings { Encoding = new System.Text.UTF8Encoding(false) }))
+        {
+            document.Save(writer);
+        }
+
+        return output.ToArray();
     }
 
     private sealed partial class SlideWriter
@@ -874,18 +929,20 @@ internal static partial class PdfToPresentation
             try
             {
                 using MemoryStream stream = new();
-                using (SvgCanvas canvas = new(stream, (float)box.Width, (float)box.Height))
+                // At four units a point: a hairline (a width of 0, drawn a unit wide) is then a quarter point, not a whole one.
+                const float scale = 4;
+                using (SvgCanvas canvas = new(stream, (float)box.Width * scale, (float)box.Height * scale))
                 {
                     pdf.Pages[Content.Index].RenderTo(canvas, new PdfRenderOptions
                     {
-                        Dpi = 72,
-                        Region = new RectF((float)box.Left, (float)box.Top, (float)box.Width, (float)box.Height),
+                        Dpi = 72 * scale,
+                        Region = new RectF((float)box.Left * scale, (float)box.Top * scale, (float)box.Width * scale, (float)box.Height * scale),
                         Annotations = PdfAnnotationRendering.None,
                         DrawText = false,
                     }, cancellationToken);
                 }
 
-                svg = stream.ToArray();
+                svg = FixedStrokes(stream.ToArray());
             }
             catch (Exception e) when (e is PdfException or ArgumentException or InvalidDataException or NotSupportedException or EgamiException or InvalidOperationException)
             {
