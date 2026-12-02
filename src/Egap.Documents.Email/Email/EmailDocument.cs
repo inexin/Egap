@@ -84,7 +84,18 @@ internal static class EmailDocument
         // An MSG file's RTF body of its own goes through Egap's RTF reader.
         if (message.HtmlBody is null && message.RtfBody is { } rtf)
         {
-            return RtfFormat.Read(rtf, out warnings, new RtfLoadOptions { Limits = options.Limits });
+            Document body = RtfFormat.Read(RtfAttachmentIcons.MarkPlaceholders(rtf), out warnings, new RtfLoadOptions { Limits = options.Limits });
+            if (options.Attachments.HasFlag(EmailAttachmentOptions.List))
+            {
+                // Outlook shows a rich-text message's attachments in its text, in the order they stand there.
+                RtfAttachmentIcons.Place(body, [.. message.Attachments.Where(a => !a.Hidden).OrderBy(a => a.RenderingPosition < 0 ? int.MaxValue : a.RenderingPosition)]);
+            }
+            else
+            {
+                RtfAttachmentIcons.Place(body, []);
+            }
+
+            return body;
         }
 
         string html = message.HtmlBody ?? (message.TextBody is { } text ? TextAsHtml(text) : "<html><body></body></html>");

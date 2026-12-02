@@ -38,6 +38,12 @@ internal sealed partial class MsgReader
     private const ushort PidTagDisplayTo = 0x0E04;
     private const ushort PidTagBody = 0x1000;
     private const ushort PidTagRtfCompressed = 0x1009;
+    private const ushort PidTagAttachRendering = 0x3709;
+    private const ushort PidTagRenderingPosition = 0x370B;
+    private const ushort PidTagAttachmentHidden = 0x7FFE;
+
+    /// <summary>The largest attachment icon kept, in bytes; Outlook's are a few kilobytes.</summary>
+    private const int MaxRendering = 1 << 20;
     private const ushort PidTagHtml = 0x1013;
     private const ushort PidTagNativeBody = 0x1016;
     private const ushort PidTagInternetMessageId = 0x1035;
@@ -361,6 +367,9 @@ internal sealed partial class MsgReader
             string? location = attachment.String(PidTagAttachContentLocation)?.Trim() is { Length: > 0 } l ? l : null;
             string? fileName = attachment.String(PidTagAttachLongFilename) ?? attachment.String(PidTagAttachFilename);
             string? display = attachment.String(PidTagDisplayName);
+            byte[]? rendering = attachment.Binary(PidTagAttachRendering) is { Length: > 0 and <= MaxRendering } icon ? icon : null;
+            int position = attachment.Int(PidTagRenderingPosition) ?? -1;
+            bool hidden = attachment.Int(PidTagAttachmentHidden) is int flag && flag != 0;
             string type = attachment.String(PidTagAttachMimeTag)?.Trim().ToLowerInvariant() is { Length: > 0 } mime ? mime : "application/octet-stream";
             EmailAttachment result;
             switch (attachment.Int(PidTagAttachMethod) ?? 1)
@@ -370,19 +379,19 @@ internal sealed partial class MsgReader
                         EmailMessage inner = Message(embedded.Path, 24, depth + 1);
                         byte[] data = StorageFile(embedded, message: true);
                         string name = Name(display ?? inner.Subject, "message");
-                        result = new EmailAttachment(name, "application/vnd.ms-outlook", data) { Message = inner, ContentId = contentId, ContentLocation = location };
+                        result = new EmailAttachment(name, "application/vnd.ms-outlook", data) { Message = inner, ContentId = contentId, ContentLocation = location, Rendering = rendering, RenderingPosition = position, Hidden = hidden };
                         break;
                     }
 
                 case 6 when attachment.Object(PidTagAttachDataBinary) is { } ole:
-                    result = new EmailAttachment(Name(display ?? fileName, "object"), type, StorageFile(ole, message: false)) { ContentId = contentId, ContentLocation = location };
+                    result = new EmailAttachment(Name(display ?? fileName, "object"), type, StorageFile(ole, message: false)) { ContentId = contentId, ContentLocation = location, Rendering = rendering, RenderingPosition = position, Hidden = hidden };
                     break;
 
                 default:
                     {
                         byte[] data = attachment.Binary(PidTagAttachDataBinary) ?? [];
                         Count(data.Length);
-                        result = new EmailAttachment(Name(fileName ?? display, "attachment"), type, data) { ContentId = contentId, ContentLocation = location };
+                        result = new EmailAttachment(Name(fileName ?? display, "attachment"), type, data) { ContentId = contentId, ContentLocation = location, Rendering = rendering, RenderingPosition = position, Hidden = hidden };
                         break;
                     }
             }

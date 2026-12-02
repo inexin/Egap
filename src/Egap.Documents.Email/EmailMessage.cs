@@ -270,4 +270,13 @@ public sealed class EmailAttachment
 
     /// <summary>The attached message, read the same way, for a message/rfc822 attachment; null for a file.</summary>
     public EmailMessage? Message { get; internal init; }
+
+    /// <summary>An MSG attachment's icon as the sender's Outlook drew it (PidTagAttachRendering, a Windows metafile), or null.</summary>
+    internal byte[]? Rendering { get; init; }
+
+    /// <summary>Where an MSG attachment stands in the body's text (PidTagRenderingPosition); -1 when it is not placed.</summary>
+    internal int RenderingPosition { get; init; } = -1;
+
+    /// <summary>Whether an MSG attachment is hidden from the attachment well (PidTagAttachmentHidden).</summary>
+    internal bool Hidden { get; init; }
 }
