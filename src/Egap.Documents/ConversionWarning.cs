@@ -59,6 +59,9 @@ public enum ConversionWarningKind
     /// damaged, encrypted or past a limit; it stays an attachment.
     /// </summary>
     AttachmentNotShown,
+
+    /// <summary>Content encrypted for its recipients, such as an S/MIME encrypted e-mail message, which Egap does not decrypt.</summary>
+    EncryptedContentDropped,
 }
 
 /// <summary>One kind of thing a writer left out, with how many times it happened.</summary>

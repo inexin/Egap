@@ -208,3 +208,4 @@ static Egap.Documents.DocumentAttachment.operator !=(Egap.Documents.DocumentAtta
 static Egap.Documents.DocumentAttachment.operator ==(Egap.Documents.DocumentAttachment? left, Egap.Documents.DocumentAttachment? right) -> bool
 Egap.Documents.ConversionWarningKind.AttachmentNotShown = 16 -> Egap.Documents.ConversionWarningKind
 static Egap.Documents.Pdf.PdfConvert.FromDocument(Egap.Documents.Document! document, Egap.Documents.Pdf.PdfConvertOptions? options = null) -> Egap.Pdf.PdfDocument!
+Egap.Documents.ConversionWarningKind.EncryptedContentDropped = 17 -> Egap.Documents.ConversionWarningKind

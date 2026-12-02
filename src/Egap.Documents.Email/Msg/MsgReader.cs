@@ -185,8 +185,44 @@ internal sealed partial class MsgReader
 
         Body(properties, email);
         Attachments(properties, email, depth);
+        Smime(email);
         email.Appointment = Calendar(properties, email);
         return email;
+    }
+
+    /// <summary>
+    /// An S/MIME item ([MS-OXOSMIME]): IPM.Note.SMIME.MultipartSigned keeps the whole multipart/signed entity as its one
+    /// attachment, IPM.Note.SMIME the opaque signed or encrypted CMS file (smime.p7m). Either is read as an EML message's
+    /// body would be, and its body and attachments stand in for the item's.
+    /// </summary>
+    private void Smime(EmailMessage email)
+    {
+        if (email.MessageClass is not { } messageClass || !messageClass.StartsWith("IPM.Note.SMIME", StringComparison.OrdinalIgnoreCase)
+            || email.Attachments.Count != 1)
+        {
+            return;
+        }
+
+        EmailAttachment attachment = email.Attachments[0];
+        bool signed = messageClass.Equals("IPM.Note.SMIME.MultipartSigned", StringComparison.OrdinalIgnoreCase);
+        if (EmailReader.ReadSmime(attachment.Data.ToArray(), multipartSigned: signed, limits) is not { } inner)
+        {
+            return;
+        }
+
+        if (inner.HtmlBody is not null || inner.TextBody is not null || inner.RtfBody is not null)
+        {
+            email.HtmlBody = inner.HtmlBody;
+            email.TextBody = inner.TextBody;
+            email.RtfBody = inner.RtfBody;
+            email.BaseUri = inner.BaseUri;
+            email.HtmlFromEnriched = inner.HtmlFromEnriched;
+            email.Resources = inner.Resources;
+        }
+
+        email.Attachments = inner.Attachments;
+        email.Signatures = inner.Signatures;
+        email.IsEncrypted = inner.IsEncrypted;
     }
 
     private static EmailAddress? Person(MsgProperties properties, ushort name, ushort smtp, ushort address)

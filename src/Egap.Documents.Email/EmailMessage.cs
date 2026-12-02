@@ -58,6 +58,19 @@ public sealed class EmailMessage
     public IReadOnlyList<EmailAttachment> Attachments { get; internal set; } = [];
 
     /// <summary>
+    /// Who signed the message with S/MIME (RFC 8551), as the signatures name them: a multipart/signed message or an opaque
+    /// signed one, whose content is read as the message. Egap reads the signatures but does not check them: a name here says
+    /// nothing about whether the message was changed or who really sent it. Empty when the message is not signed.
+    /// </summary>
+    public IReadOnlyList<EmailSignature> Signatures { get; internal set; } = [];
+
+    /// <summary>
+    /// Whether the message, or a part of it, is encrypted with S/MIME (enveloped data). Egap does not decrypt: what is
+    /// encrypted is left out, and reading the message as a document warns of it.
+    /// </summary>
+    public bool IsEncrypted { get; internal set; }
+
+    /// <summary>
     /// The Outlook item's message class, such as IPM.Note, IPM.Appointment or IPM.Schedule.Meeting.Request, for a message read
     /// from an MSG file; null for one read from EML.
     /// </summary>
@@ -280,3 +293,9 @@ public sealed class EmailAttachment
     /// <summary>Whether an MSG attachment is hidden from the attachment well (PidTagAttachmentHidden).</summary>
     internal bool Hidden { get; init; }
 }
+
+/// <summary>An S/MIME signature on a message (<see cref="EmailMessage.Signatures"/>), read but not checked.</summary>
+/// <param name="Name">The signer's name from their certificate, or null when the signature carries no certificate for them.</param>
+/// <param name="Address">The signer's e-mail address from their certificate, or null.</param>
+/// <param name="SigningTime">When the signer's software says it signed, or null when it does not say.</param>
+public sealed record EmailSignature(string? Name, string? Address, DateTimeOffset? SigningTime);

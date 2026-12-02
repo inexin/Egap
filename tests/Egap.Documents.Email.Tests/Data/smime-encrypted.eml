@@ -1,0 +1,26 @@
+From: Ada Example <ada@example.com>
+To: Bob Builder <bob@example.com>
+Subject: Encrypted
+Date: Tue, 01 Dec 2026 11:15:00 +0000
+Message-ID: <s3@example.com>
+MIME-Version: 1.0
+Content-Disposition: attachment; filename="smime.p7m"
+Content-Type: application/pkcs7-mime; smime-type=enveloped-data; name="smime.p7m"
+Content-Transfer-Encoding: base64
+
+MIICwgYJKoZIhvcNAQcDoIICszCCAq8CAQAxggF2MIIBcgIBADBaMEIxIDAeBgNV
+BAMMF0FkYSBFeGFtcGxlIChFZ2FwIHRlc3QpMR4wHAYJKoZIhvcNAQkBFg9hZGFA
+ZXhhbXBsZS5jb20CFETCOt5LLkXCfCFxUA56yMSNc/LiMA0GCSqGSIb3DQEBAQUA
+BIIBACmdbU5SkHJvCz4ThGLWtWhEcGaVXZdMgXRWM9wgxqcDOY8wavxp/JWW9HNT
+SZurpA7LpPz3LFoA1BAuCPiNIzLtnK7E+zdoSBnQWU/mhT++p9d0hG7LgHOAzosg
+XMm+gbtd/IpESoSENhBpqkiEdhGtzuMIZhPBvf+VbB3zeH5bWOl51vZADH7rM4au
+ggYGfjkmbAfX2Qh9WPDROrgWJXziwHtn7tDDefbWojPYC1boRBKQeX7hKE2R+MhH
+GHVTW0CKPGBwzsZXi+vUUFLbW2AtwA7w+rqKr+ifoqij2+/R2V+p8s9HVyFAIh2l
+xbcf7pkoDSVEKKxYE+W/JwdA6z0wggEuBgkqhkiG9w0BBwEwHQYJYIZIAWUDBAEq
+BBCctJ4+/eonO5zK0LEm3Wp5gIIBAJu/IBAXhKqMsNohCdQQjWPVu3YyRb/S3cxx
+nj+yXgRDTLAVbyLuGs2IHSuSv4cdQcNpY4HB/4lcJ7XQtypHx2zDWcXGS8OQFRqA
+BRKMqsiL7D7PpWMq+lspAfZRmiUw8vhgbFLz5ogYAkbKUbUTj3jLVH49vICtM6F8
+cTP16uMgNUdxKePi1eK3ojU31TOVEgLwVjm7d1li2OVmddNGh0XbsV5rr8KhfEQh
+G8bCZwsa7wtc7Oh6sfFeNFJKBLz17fNz7BHOHyR7mWarlrun61AOSmnm1sVyuT2r
+5c1EOX00UzSfa31+VOHBRpdx6l9a/bMQt1wA+KENxw1jILw3JrE=
+

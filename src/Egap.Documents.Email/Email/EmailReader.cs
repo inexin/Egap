@@ -62,9 +62,12 @@ internal sealed partial class EmailReader
             BccText = Shown(message.Bcc),
         };
 
+        List<EmailSignature> signatures = [];
+        MimeEntity? root = Unsigned(message.Body, signatures, email);
+        email.Signatures = signatures;
         HashSet<MimeEntity> shown = [];
         List<MimePart> related = [];
-        Body body = Choose(message.Body, shown, related);
+        Body body = Choose(root, shown, related);
         if (body.Part is { } part)
         {
             string text = Text(part);
@@ -72,7 +75,7 @@ internal sealed partial class EmailReader
             {
                 case BodyKind.Html:
                     email.HtmlBody = text;
-                    email.BaseUri = BaseUri(message.Body, part);
+                    email.BaseUri = BaseUri(root, part);
                     break;
                 case BodyKind.Text:
                     email.TextBody = PlainText(text, part);
@@ -102,7 +105,7 @@ internal sealed partial class EmailReader
         }
 
         List<EmailAttachment> attachments = [];
-        foreach (MimeEntity leaf in MimeInput.Leaves(message.Body))
+        foreach (MimeEntity leaf in MimeInput.Leaves(root))
         {
             if (shown.Contains(leaf))
             {

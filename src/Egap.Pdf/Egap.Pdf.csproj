@@ -54,6 +54,8 @@
     <InternalsVisibleTo Include="Egap.Pdf.Tests" />
     <InternalsVisibleTo Include="Egap.Pdf.Benchmarks" />
     <InternalsVisibleTo Include="Egap.Pdf.Fuzz" />
+    <!-- E-mail reads S/MIME signatures with the CMS reader PDF signatures use. -->
+    <InternalsVisibleTo Include="Egap.Documents.Email" />
     <!-- The private comparison harness checks Phase 7's internal passes (image survey) on the corpus. -->
     <InternalsVisibleTo Include="Compare" />
     <InternalsVisibleTo Include="Compare.Tests" />

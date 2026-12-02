@@ -36,7 +36,7 @@ internal static class EmailDocument
             Header(document, message, options);
         }
 
-        if (!options.Attachments.HasFlag(EmailAttachmentOptions.Draw) && !options.Attachments.HasFlag(EmailAttachmentOptions.Embed))
+        if (!options.Attachments.HasFlag(EmailAttachmentOptions.Draw) && !options.Attachments.HasFlag(EmailAttachmentOptions.Embed) && !message.IsEncrypted)
         {
             warnings = bodyWarnings;
             return document;
@@ -49,6 +49,11 @@ internal static class EmailDocument
             {
                 collected.Add(warning.Kind, warning.Message);
             }
+        }
+
+        if (message.IsEncrypted)
+        {
+            collected.Add(ConversionWarningKind.EncryptedContentDropped, "The message is encrypted with S/MIME, which Egap does not decrypt; what is encrypted is left out.");
         }
 
         if (options.Attachments.HasFlag(EmailAttachmentOptions.Draw))
