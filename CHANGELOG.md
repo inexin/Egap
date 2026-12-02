@@ -189,6 +189,13 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   (JPEG stays JPEG) and their soft masks, turned and cropped as drawn; paths are preset or freeform shapes; the page's
   colour and a full-page image are the background; figures are pictures of the page without their text. Fonts are not
   embedded yet, and tables and charts are not rebuilt as PowerPoint's own.
+- Drawings in a deck from a PDF are editable shapes: a figure is a group of its paths, shadings and images when it has no
+  more than `PdfToPresentationOptions.MaxFigureShapes` parts (200 by default), and above that one picture in SVG with a
+  PNG beside it. Outlines keep their dashes, caps and joins, fills and outlines their alpha and colours through the PDF's
+  colour spaces; axial shadings and centred radial ones are gradient fills, tiling patterns that are PowerPoint's own
+  preset patterns are those presets, and shapes cut by a rectangular clip are cut. A drawing shapes cannot hold (blend
+  modes, soft masks, other clips and patterns, nonzero fills PowerPoint would fill otherwise) is a PNG picture of its
+  box, and a slide holds no more than 2,000 shapes: past that, its largest figures and then its drawings are pictures.
 
 ## Egap.Cli 2.4.0 (unreleased)
 

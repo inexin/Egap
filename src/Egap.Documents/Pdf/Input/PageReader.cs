@@ -24,7 +24,10 @@ internal sealed class PageReader : PdfContentWalker
     private readonly List<PageShading> shadings = [];
     private readonly Stack<List<PageGlyph>?> spans = new();
     private readonly Stack<string> actualTexts = new();
+    private readonly Stack<PdfMatrix> forms = new();
+    private readonly Dictionary<IReadOnlyList<PdfClipPath>, IReadOnlyList<PageClip>> clips = new(ReferenceEqualityComparer.Instance);
     private Dictionary<object, int>? operations;
+    private int painted;
     private int operation = -1;
     private int unmapped;
 
@@ -234,6 +237,7 @@ internal sealed class PageReader : PdfContentWalker
         PagePath item = new(segments, box, stroked, filled, State.LineWidth * scale, State.StrokeColor, State.FillColor, mcid, artifact)
         {
             Dash = stroked && State.DashArray.Count > 0 ? Scaled(State.DashArray, scale) : [],
+            Paint = operations is null ? null : Paint(scale, (paint & PdfPathPaint.EvenOddFill) != 0, filled, stroked),
         };
         operations?.Add(item, operation);
         paths.Add(item);
@@ -257,7 +261,10 @@ internal sealed class PageReader : PdfContentWalker
         // Image space has (0, 0) at the stored image's bottom left and (0, 1) at its top left.
         PdfPoint[] corners = [m.Transform(new PdfPoint(0, 1)), m.Transform(new PdfPoint(1, 1)), m.Transform(new PdfPoint(1, 0)), m.Transform(new PdfPoint(0, 0))];
         (int mcid, string? artifact) = Marked();
-        PageImage item = new(corners, PageBox.Around(corners), image, inlineImage, name?.Value, m, mcid, artifact);
+        PageImage item = new(corners, PageBox.Around(corners), image, inlineImage, name?.Value, m, mcid, artifact)
+        {
+            Paint = operations is null ? null : Paint(1, false, true, false),
+        };
         operations?.Add(item, operation);
         images.Add(item);
     }
@@ -274,7 +281,97 @@ internal sealed class PageReader : PdfContentWalker
         }
 
         (int mcid, string? artifact) = Marked();
-        shadings.Add(new(clip, mcid, artifact));
+        PageShading item = new(clip, mcid, artifact);
+        if (operations is not null)
+        {
+            item = item with { Shading = shading, Matrix = State.Matrix * toDisplayed, Paint = Paint(1, false, true, false) };
+            operations.Add(item, operation);
+        }
+
+        shadings.Add(item);
+    }
+
+    protected override bool OnBeginForm(PdfStream form, PdfName name)
+    {
+        // Patterns a form names take its space, the matrix it is drawn with, as theirs.
+        forms.Push(State.Matrix);
+        return base.OnBeginForm(form, name);
+    }
+
+    protected override void OnEndForm(PdfStream form, PdfName name)
+    {
+        forms.TryPop(out _);
+        base.OnEndForm(form, name);
+    }
+
+    /// <summary>The graphics state's paint beyond colours, for a path or shading drawn now; <paramref name="scale"/> takes lengths to page points.</summary>
+    private PagePaint Paint(double scale, bool evenOdd, bool filled, bool stroked)
+    {
+        PdfGraphicsState state = State;
+        if (!clips.TryGetValue(state.Clips, out IReadOnlyList<PageClip>? mapped))
+        {
+            List<PageClip> list = new(state.Clips.Count);
+            foreach (PdfClipPath clip in state.Clips)
+            {
+                PdfMatrix m = clip.Matrix * toDisplayed;
+                List<PdfPathSegment> segments = new(clip.Path.Segments.Count);
+                PageBox box = PageBox.Empty;
+                foreach (PdfPathSegment segment in clip.Path.Segments)
+                {
+                    PdfPathSegment s = segment with { Point = m.Transform(segment.Point), Control1 = m.Transform(segment.Control1), Control2 = m.Transform(segment.Control2) };
+                    segments.Add(s);
+                    if (segment.Verb != PdfPathVerb.Close)
+                    {
+                        box = box.Union(PageBox.Around(s.Point));
+                    }
+
+                    if (segment.Verb == PdfPathVerb.CurveTo)
+                    {
+                        box = box.Union(PageBox.Around(s.Control1, s.Control2));
+                    }
+                }
+
+                list.Add(new PageClip(segments, box, clip.EvenOdd));
+            }
+
+            mapped = list;
+            clips[state.Clips] = mapped;
+        }
+
+        PdfMatrix space = (forms.Count > 0 ? forms.Peek() : PdfMatrix.Identity) * toDisplayed;
+        PdfObject? fillPattern = filled && state.FillColor.Pattern is PdfName fill ? Pattern(fill) : null;
+        PdfObject? strokePattern = stroked && state.StrokeColor.Pattern is PdfName stroke ? Pattern(stroke) : null;
+        PdfMatrix patternMatrix = space;
+        if ((fillPattern ?? strokePattern) is PdfObject pattern && Dictionary(pattern)?.Get<PdfArray>("Matrix") is { Count: 6 } matrix
+            && matrix.GetNumber(0) is double a && matrix.GetNumber(1) is double b && matrix.GetNumber(2) is double c && matrix.GetNumber(3) is double d
+            && matrix.GetNumber(4) is double e && matrix.GetNumber(5) is double f)
+        {
+            patternMatrix = new PdfMatrix(a, b, c, d, e, f) * space;
+        }
+
+        bool blended = (state.BlendMode.Value != "Normal" && state.BlendMode.Value != "Compatible") || state.SoftMask is not null;
+        return new PagePaint(mapped, state.FillAlpha, state.StrokeAlpha, blended)
+        {
+            LineCap = state.LineCap,
+            LineJoin = state.LineJoin,
+            MiterLimit = state.MiterLimit,
+            Dash = state.DashArray.Count == 0 ? [] : Scaled(state.DashArray, scale),
+            DashPhase = state.DashPhase * scale,
+            EvenOdd = evenOdd,
+            FillPattern = fillPattern,
+            StrokePattern = strokePattern,
+            PatternMatrix = patternMatrix,
+            Sequence = painted++,
+        };
+
+        PdfObject? Pattern(PdfName name) => Resources?.Get<PdfDictionary>("Pattern")?.Get(name)?.Resolve() is PdfObject value and not PdfNull ? value : null;
+
+        static PdfDictionary? Dictionary(PdfObject value) => value switch
+        {
+            PdfStream stream => stream.Dictionary,
+            PdfDictionary dictionary => dictionary,
+            _ => null,
+        };
     }
 
     /// <summary>

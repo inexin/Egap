@@ -16,6 +16,9 @@ internal static partial class PdfToPresentation
     /// <summary>The most pixels a drawn picture (a figure, a shading, an image that will not decode) is made of.</summary>
     private const double MaxPicturePixels = 25_000_000;
 
+    /// <summary>The most shapes a slide holds, counting those in groups: more and PowerPoint grows slow to open and edit it.</summary>
+    internal const int MaxSlideShapes = 2000;
+
     /// <summary>
     /// Writes one page onto its slide: the background, then pictures and shapes in the order the page paints them, then the
     /// text boxes over them all. Shapes go straight into the slide's shape tree with ids and relationship ids of its own.
@@ -99,38 +102,72 @@ internal static partial class PdfToPresentation
             List<XElement> text = Text();
 
             List<(long Order, Func<XElement?> Make)> painted = [];
+            HashSet<PageShading> inFigures = new(ReferenceEqualityComparer.Instance);
+            List<(FigureDraft Figure, List<PageShading> Shadings, long Order, int Parts)> figures = [];
             foreach (FigureDraft figure in scene.Figures)
             {
-                if (figure.Images.Count == 1 && figure.Paths.Count == 0 && ReferenceEquals(figure.Images[0], backgroundImage))
+                List<PageShading> shadings = [.. Content.Shadings.Where(s => !inFigures.Contains(s) && figure.Box.Contains(s.Bounds.CenterX, s.Bounds.CenterY))];
+                inFigures.UnionWith(shadings);
+                if (figure.Images.Count == 1 && figure.Paths.Count == 0 && shadings.Count == 0 && ReferenceEquals(figure.Images[0], backgroundImage))
                 {
                     continue;
                 }
 
-                long order = figure.Images.Cast<object>().Concat(figure.Paths).Select(Op).DefaultIfEmpty(int.MaxValue - 1).Min();
-                painted.Add((order, () => Figure(figure)));
+                long order = figure.Images.Cast<object>().Concat(figure.Paths).Concat(shadings).Select(Op).DefaultIfEmpty(int.MaxValue - 1).Min();
+                figures.Add((figure, shadings, order, figure.Paths.Count + figure.Images.Count + shadings.Count));
             }
 
-            foreach (PageImage image in Content.Images)
+            List<PageImage> images = [.. Content.Images.Where(i => !done.Contains(i))];
+            List<SceneShape> shapes = [.. scene.Shapes.Where(s => !done.Contains(s.Path) && !usedDecorations.Contains(s))];
+            List<PageShading> loose = [.. Content.Shadings.Where(s => !inFigures.Contains(s))];
+
+            // At most MaxSlideShapes shapes a slide: the largest figures become pictures first; when the shapes outside
+            // figures alone are too many, the page's drawings are one picture under the rest.
+            int budget = MaxSlideShapes - text.Sum(Count) - images.Count;
+            HashSet<FigureDraft> pictured = new(ReferenceEqualityComparer.Instance);
+            int Planned(int parts) => parts <= options.MaxFigureShapes ? parts : 1;
+            bool collapse = shapes.Count + loose.Count > 1 && shapes.Count + loose.Count + figures.Count > budget;
+            int needed = (collapse ? 1 : shapes.Count + loose.Count) + figures.Sum(f => Planned(f.Parts));
+            foreach ((FigureDraft figure, _, _, int parts) in figures.OrderByDescending(f => f.Parts))
             {
-                if (!done.Contains(image))
+                if (needed <= budget || parts <= 1)
                 {
-                    painted.Add((Op(image), () => Image(image)));
+                    break;
+                }
+
+                if (Planned(parts) > 1)
+                {
+                    pictured.Add(figure);
+                    needed -= parts - 1;
                 }
             }
 
-            foreach (SceneShape shape in scene.Shapes)
+            foreach ((FigureDraft figure, List<PageShading> shadings, long order, _) in figures)
             {
-                if (!done.Contains(shape.Path) && !usedDecorations.Contains(shape))
+                bool picture = pictured.Contains(figure);
+                painted.Add((order, () => Figure(figure, shadings, picture)));
+            }
+
+            foreach (PageImage image in images)
+            {
+                painted.Add((Op(image), () => Image(image)));
+            }
+
+            if (collapse)
+            {
+                warnings.Add(ConversionWarningKind.LayoutApproximated, "Slides of more shapes than PowerPoint handles well had their drawings kept as one picture.");
+                painted.Add((-1, () => Region(Content.Bounds, "Drawing")));
+            }
+            else
+            {
+                foreach (SceneShape shape in shapes)
                 {
                     painted.Add((Op(shape.Path), () => Shape(shape)));
                 }
-            }
 
-            foreach (PageShading shading in Content.Shadings)
-            {
-                if (!scene.Figures.Any(f => f.Box.Contains(shading.Bounds.CenterX, shading.Bounds.CenterY)))
+                foreach (PageShading shading in loose)
                 {
-                    painted.Add((Content.Operations.TryGetValue(shading, out int op) ? op : -1, () => Shading(shading)));
+                    painted.Add((Op(shading), () => Shading(shading)));
                 }
             }
 
@@ -147,6 +184,10 @@ internal static partial class PdfToPresentation
             tree.Add(text);
             slide.Xml.MarkChanged();
         }
+
+        /// <summary>The shapes an element of the shape tree is: a group counts the shapes in it.</summary>
+        private static int Count(XElement element) =>
+            element.Name == P + "grpSp" ? element.Elements().Where(e => e.Name != P + "nvGrpSpPr" && e.Name != P + "grpSpPr").Sum(Count) : 1;
 
         private long Op(object item) => Content.Operations.TryGetValue(item, out int op) ? op : int.MaxValue;
 
@@ -280,31 +321,21 @@ internal static partial class PdfToPresentation
             return rid;
         }
 
-        /// <summary>A figure: a lone image as that image, anything else (drawings, several images) as the page drawn over its box.</summary>
-        /// <summary>A shading painted outside figures, kept as a picture of its region.</summary>
+        /// <summary>A shading painted outside figures: a shape with a gradient fill where one holds it, else a picture of its region.</summary>
         private XElement? Shading(PageShading shading)
         {
+            (bool ok, XElement? shape) = Shaded(shading);
+            if (ok)
+            {
+                return shape;
+            }
+
             warnings.Add(ConversionWarningKind.LayoutApproximated, "Shadings were kept as pictures.");
             return Region(shading.Bounds, "Shading");
         }
 
-        private XElement? Figure(FigureDraft figure)
-        {
-            if (figure.Images.Count == 1 && figure.Paths.Count == 0)
-            {
-                return Image(figure.Images[0], figure.AltText);
-            }
-
-            if (figure.Paths.Count > 0)
-            {
-                warnings.Add(ConversionWarningKind.LayoutApproximated, "Drawings were kept as pictures.");
-            }
-
-            return Region(figure.Box, "Figure", figure.AltText);
-        }
-
         /// <summary>A placed image: its stored bytes turned and flipped as drawn, cropped to the page when upright; else the page drawn over it.</summary>
-        private XElement? Image(PageImage image, string? description = null)
+        private XElement? Image(PageImage image, string? description = null, PageBox? clip = null)
         {
             if (!Placeable(image.Bounds))
             {
@@ -323,6 +354,11 @@ internal static partial class PdfToPresentation
             }
 
             PageBox box = image.Bounds, visible = box.Intersect(Content.Bounds);
+            if (clip is PageBox cut)
+            {
+                visible = visible.Intersect(cut);
+            }
+
             if (visible.IsEmpty || visible.Width < 0.01 || visible.Height < 0.01)
             {
                 return null;
@@ -407,8 +443,22 @@ internal static partial class PdfToPresentation
                 new XElement(P + "spPr", Transform(cx, cy, width, height, rotation, false, flip), Preset("rect")));
         }
 
-        /// <summary>A painted path as a shape: a preset for a rectangle, rounded rectangle, ellipse or line, a freeform otherwise.</summary>
+        /// <summary>
+        /// A painted path outside figures: as the drawing rules make it (dashes, caps, joins, alpha, gradients, clips) where
+        /// they can, else as a plain shape of its colours.
+        /// </summary>
         private XElement? Shape(SceneShape shape)
+        {
+            if (shape.Kind != SceneShapeKind.RoundedRectangle && Path(shape.Path) is (true, XElement drawn))
+            {
+                return drawn;
+            }
+
+            return Plain(shape);
+        }
+
+        /// <summary>A painted path as a shape: a preset for a rectangle, rounded rectangle, ellipse or line, a freeform otherwise.</summary>
+        private XElement? Plain(SceneShape shape)
         {
             PageBox b = shape.Bounds;
             if (!double.IsFinite(b.Left) || !double.IsFinite(b.Top) || !double.IsFinite(b.Right) || !double.IsFinite(b.Bottom) || b.Width > 20000 || b.Height > 20000
@@ -427,6 +477,13 @@ internal static partial class PdfToPresentation
             if (shape.Fill is null && shape.Stroke is null)
             {
                 return null;
+            }
+
+            if (shape.Filled && shape.Path.Paint is { EvenOdd: false } && Overlapping(shape.Path.Segments))
+            {
+                // PowerPoint fills subpaths by the even-odd rule, which would leave a hole where the nonzero rule fills.
+                warnings.Add(ConversionWarningKind.LayoutApproximated, "Shapes PowerPoint would fill otherwise were kept as pictures.");
+                return Region(shape.Bounds, "Picture");
             }
 
             double x0 = left + (b.Left * emus), y0 = top + (b.Top * emus), w = b.Width * emus, h = b.Height * emus;
@@ -460,7 +517,7 @@ internal static partial class PdfToPresentation
                     fill = null;
                     break;
                 default:
-                    geometry = Freeform(shape.Path, b, w, h, shape.Filled);
+                    geometry = Freeform(shape.Path.Segments, b, w, h, shape.Filled);
                     break;
             }
 
@@ -477,7 +534,7 @@ internal static partial class PdfToPresentation
         }
 
         /// <summary>A path's segments as DrawingML's <c>a:custGeom</c>, in EMUs from its box's top left.</summary>
-        private XElement Freeform(PagePath path, PageBox box, double width, double height, bool filled)
+        private XElement Freeform(IReadOnlyList<PdfPathSegment> segments, PageBox box, double width, double height, bool filled)
         {
             long w = Math.Max(1, (long)Math.Round(width)), h = Math.Max(1, (long)Math.Round(height));
             XElement drawn = new(A + "path", new XAttribute("w", PptxNames.Text(w)), new XAttribute("h", PptxNames.Text(h)));
@@ -487,7 +544,7 @@ internal static partial class PdfToPresentation
             }
 
             bool open = false;
-            foreach (PdfPathSegment segment in path.Segments)
+            foreach (PdfPathSegment segment in segments)
             {
                 switch (segment.Verb)
                 {

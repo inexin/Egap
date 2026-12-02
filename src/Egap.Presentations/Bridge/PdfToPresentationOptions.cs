@@ -33,8 +33,37 @@ public sealed record PdfToPresentationOptions
     } = 200;
 
     /// <summary>
+    /// The most paths, shadings and images a figure may have to be drawn as editable shapes, grouped; a figure with more is one
+    /// picture (SVG, with a PNG for viewers without SVG). 200 by default; 0 makes every drawing a picture.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
+    public int MaxFigureShapes
+    {
+        get;
+        init => field = value >= 0 ? value : throw new ArgumentOutOfRangeException(nameof(value), value, "The limit cannot be negative.");
+    } = 200;
+
+    /// <summary>Counts of figure paths kept as shapes and drawn as pictures, for the gate; null to count nothing.</summary>
+    internal DrawingStatistics? Statistics { get; init; }
+
+    /// <summary>
     /// Called with what the slides could not hold as it was, once per kind and message with a count, such as pages of another
     /// size scaled to the slide and drawings kept as pictures; null to ignore.
     /// </summary>
     public Action<ConversionWarning>? OnWarning { get; init; }
+}
+
+/// <summary>How many of the figures' paths, shadings and images a conversion kept as shapes and how many it drew as pictures.</summary>
+internal sealed class DrawingStatistics
+{
+    public int Kept { get; set; }
+
+    public int Pictured { get; set; }
+
+    public int Figures { get; set; }
+
+    public int PicturedFigures { get; set; }
+
+    /// <summary>Each figure's count of paths, shadings and images, and whether it was kept as shapes.</summary>
+    public List<(int Parts, bool Kept)> Sizes { get; } = [];
 }

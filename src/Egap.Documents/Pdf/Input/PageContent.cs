@@ -162,6 +162,42 @@ internal sealed record PagePath(IReadOnlyList<PdfPathSegment> Segments, PageBox 
 
     /// <summary>The stroke's dash and gap lengths in page points, as <c>d</c> sets them; empty for a solid stroke.</summary>
     public IReadOnlyList<double> Dash { get; init; } = [];
+
+    /// <summary>How the path is painted beyond its colours and width; read only when the reader tracks operations.</summary>
+    public PagePaint? Paint { get; init; }
+}
+
+/// <summary>A clipping path in the displayed page's space, with its bounds and whether it clips by the even-odd rule.</summary>
+internal sealed record PageClip(IReadOnlyList<PdfPathSegment> Segments, PageBox Bounds, bool EvenOdd);
+
+/// <summary>
+/// How a path or shading is painted beyond its colours, for converters that redraw it: the clipping paths it is painted
+/// through, its constant alphas and whether a blend mode or soft mask changes it, the stroke's caps, joins, miter limit and
+/// dashes (in page points), the fill rule, and the patterns that fill or stroke it with the matrix from their pattern space
+/// to the displayed page.
+/// </summary>
+internal sealed record PagePaint(IReadOnlyList<PageClip> Clips, double FillAlpha, double StrokeAlpha, bool Blended)
+{
+    public int LineCap { get; init; }
+
+    public int LineJoin { get; init; }
+
+    public double MiterLimit { get; init; } = 10;
+
+    public IReadOnlyList<double> Dash { get; init; } = [];
+
+    public double DashPhase { get; init; }
+
+    public bool EvenOdd { get; init; }
+
+    public PdfObject? FillPattern { get; init; }
+
+    public PdfObject? StrokePattern { get; init; }
+
+    public PdfMatrix PatternMatrix { get; init; } = PdfMatrix.Identity;
+
+    /// <summary>Where it comes in the page's paint order among paths, images and shadings, from 0.</summary>
+    public int Sequence { get; init; }
 }
 
 /// <summary>
@@ -172,10 +208,23 @@ internal sealed record PageImage(IReadOnlyList<PdfPoint> Corners, PageBox Bounds
     PdfMatrix Matrix, int Mcid, string? Artifact)
 {
     public bool IsArtifact => Artifact is not null;
+
+    /// <summary>The clips and alpha it is painted through; set only when the reader tracks operations.</summary>
+    public PagePaint? Paint { get; init; }
 }
 
 /// <summary>A shading painted with <c>sh</c> over the clip; its bounds are the clip's.</summary>
-internal sealed record PageShading(PageBox Bounds, int Mcid, string? Artifact);
+internal sealed record PageShading(PageBox Bounds, int Mcid, string? Artifact)
+{
+    /// <summary>The shading dictionary or stream; set only when the reader tracks operations.</summary>
+    public PdfObject? Shading { get; init; }
+
+    /// <summary>The matrix from the shading's space to the displayed page.</summary>
+    public PdfMatrix Matrix { get; init; } = PdfMatrix.Identity;
+
+    /// <summary>The clips and alpha it is painted through; set only when the reader tracks operations.</summary>
+    public PagePaint? Paint { get; init; }
+}
 
 /// <summary>
 /// A visible annotation on the page: its box, subtype and text (<c>/Contents</c>), author for markup annotations, and for
