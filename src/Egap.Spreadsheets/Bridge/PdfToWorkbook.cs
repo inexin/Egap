@@ -736,6 +736,7 @@ internal static partial class PdfToWorkbook
             bands.Sort((a, b) => a.Top != b.Top ? a.Top.CompareTo(b.Top) : a.TableRow.CompareTo(b.TableRow));
             Dictionary<(TableDraft, int), int> rowOf = [];
             (double Top, double Bottom) level = (double.NaN, double.NaN);
+            HashSet<TableDraft> levelTables = new(ReferenceEqualityComparer.Instance);
             foreach ((double top, double bottom, TableDraft? table, int tableRow, List<Piece> bandPieces) in bands)
             {
                 // Bands level with each other, each one's middle inside the other or both starting together, are one row:
@@ -743,11 +744,17 @@ internal static partial class PdfToWorkbook
                 // where one table's row may stand beside two of the other's.
                 double middle = (top + bottom) / 2, levelMiddle = (level.Top + level.Bottom) / 2;
                 bool joins = rows.Count > 0 && rows[^1].Page == page && ((middle >= level.Top && middle < level.Bottom
-                    && levelMiddle >= top && levelMiddle < bottom) || (table is not null && Math.Abs(top - level.Top) <= 1.5));
+                    && levelMiddle >= top && levelMiddle < bottom) || (table is not null && Math.Abs(top - level.Top) <= 1.5 && !levelTables.Contains(table)));
                 if (!joins)
                 {
                     level = (top, bottom);
+                    levelTables.Clear();
                     rows.Add(new RowBand(page, top, bottom));
+                }
+
+                if (table is not null)
+                {
+                    levelTables.Add(table);
                 }
 
                 int row = rows.Count - 1;
