@@ -261,11 +261,14 @@ internal sealed class TypeDetector
     private readonly Dictionary<string, int> styles = new(StringComparer.Ordinal);
     private readonly string[] shortDates;
 
-    public TypeDetector(CultureInfo culture, Workbook book)
+    /// <param name="culture">The culture numbers are read in.</param>
+    /// <param name="book">The workbook the number formats are added to.</param>
+    /// <param name="datePattern">The short date pattern, such as <c>d.M.yyyy</c>; null for the culture's own (M/d/yyyy for the invariant culture).</param>
+    public TypeDetector(CultureInfo culture, Workbook book, string? datePattern = null)
     {
         this.culture = culture;
         this.book = book;
-        string pattern = culture.Equals(CultureInfo.InvariantCulture) ? "M/d/yyyy" : culture.DateTimeFormat.ShortDatePattern;
+        string pattern = datePattern ?? (culture.Equals(CultureInfo.InvariantCulture) ? "M/d/yyyy" : culture.DateTimeFormat.ShortDatePattern);
         shortDates = [.. new[] { pattern, pattern.Replace("MM", "M", StringComparison.Ordinal).Replace("dd", "d", StringComparison.Ordinal) }.Distinct()];
     }
 

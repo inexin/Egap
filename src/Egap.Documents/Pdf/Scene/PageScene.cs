@@ -105,6 +105,35 @@ internal sealed class PageScene
         return Shapes.LastOrDefault(s => s.Role == SceneShapeRole.CellFill && s.Bounds.Contains(box.CenterX, box.CenterY));
     }
 
+    /// <summary>
+    /// How lines sit across a box such as a table cell: <see cref="SceneAlignment.Center"/> when most are as far from both
+    /// sides (and not touching them), <see cref="SceneAlignment.Right"/> when most end at its right side and start well in,
+    /// <see cref="SceneAlignment.Left"/> otherwise (a full justified line counts as left).
+    /// </summary>
+    public static SceneAlignment AlignmentIn(IReadOnlyList<PageLine> lines, PageBox box)
+    {
+        int left = 0, center = 0, right = 0;
+        double tolerance = Math.Max(2, box.Width * 0.04);
+        foreach (PageLine line in lines)
+        {
+            double before = line.Box.Left - box.Left, after = box.Right - line.Box.Right;
+            if (before > tolerance && after > tolerance && Math.Abs(before - after) <= tolerance)
+            {
+                center++;
+            }
+            else if (after <= tolerance && before > after + tolerance)
+            {
+                right++;
+            }
+            else
+            {
+                left++;
+            }
+        }
+
+        return center > left && center >= right ? SceneAlignment.Center : right > left && right > center ? SceneAlignment.Right : SceneAlignment.Left;
+    }
+
     /// <summary>The image a page is a scan of: no text but artifacts and spaces, and one image over 60 % of the page or more.</summary>
     internal static PageImage? ScanOf(PageContent content)
     {
@@ -121,6 +150,19 @@ internal sealed class PageScene
     {
         return $"Page {Index + 1}: {Blocks.Count} blocks, {Tables.Count} tables, {Figures.Count} figures, {Content.Paths.Count} paths";
     }
+}
+
+/// <summary>Where lines of text sit across the box that holds them.</summary>
+internal enum SceneAlignment
+{
+    /// <summary>At the left side, or across the whole box.</summary>
+    Left = 0,
+
+    /// <summary>In the middle.</summary>
+    Center = 1,
+
+    /// <summary>At the right side.</summary>
+    Right = 2,
 }
 
 /// <summary>A link annotation that goes somewhere: its box on the displayed page, and its URI or target page and that page's displayed top.</summary>
