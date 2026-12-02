@@ -184,6 +184,12 @@ internal static class AttachmentPages
         }
 
         DocumentLoadOptions load = new() { Limits = options.Limits };
+        if (extension is ".csv" or ".tsv" || attachment.ContentType is "text/csv" or "text/tab-separated-values")
+        {
+            // A table of values reads best as the text it is, as a mail reader's preview shows it.
+            return HtmlFormat.Parse(EmailDocument.TextAsHtml(Text(data)), out _, new HtmlLoadOptions { Limits = options.Limits });
+        }
+
         switch (kind)
         {
             case DocumentFormatKind.Docx or DocumentFormatKind.Doc or DocumentFormatKind.Rtf or DocumentFormatKind.Odt or DocumentFormatKind.Epub
