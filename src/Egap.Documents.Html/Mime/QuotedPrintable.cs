@@ -3,7 +3,7 @@ using System.Text;
 namespace Egap.Documents.Html;
 
 /// <summary>
-/// Quoted-printable (RFC 2045 6.7) as Egap writes MHTML pages. MimeKitLite decodes; its encoder wraps lines differently, and
+/// Quoted-printable (RFC 2045 6.7) as Egap writes MHTML pages. MimeKit.Core decodes; its encoder wraps lines differently, and
 /// Egap's MHTML output keeps its own shape.
 /// </summary>
 internal static class QuotedPrintable

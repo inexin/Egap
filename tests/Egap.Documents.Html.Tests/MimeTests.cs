@@ -5,7 +5,7 @@ using MimeKit;
 namespace Egap.Documents.Html.Tests;
 
 /// <summary>
-/// How MHTML and e-mail read MIME through MimeKitLite: headers, encoded words, boundaries, base64, quoted-printable and
+/// How MHTML and e-mail read MIME through MimeKit.Core: headers, encoded words, boundaries, base64, quoted-printable and
 /// limits, and the quoted-printable Egap writes.
 /// </summary>
 public class MimeTests
