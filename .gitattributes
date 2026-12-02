@@ -11,3 +11,6 @@ tests/fuzz-seeds/** binary
 
 # Word's own saves of the field fixtures: kept byte for byte.
 tests/files/fields/*.word.* binary
+
+# S/MIME test messages: kept byte for byte, as signed.
+tests/Egap.Documents.Email.Tests/Data/*.eml binary
