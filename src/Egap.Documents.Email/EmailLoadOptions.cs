@@ -47,4 +47,18 @@ public enum EmailAttachmentOptions
 
     /// <summary>The header block's Attachments line names each attachment, attached messages by their subject.</summary>
     List = 1,
+
+    /// <summary>
+    /// The attachments go into <see cref="Document.Attachments"/>, which a PDF export embeds as file attachments (associated
+    /// files in PDF/A-3 and PDF/A-4f; PDF/A-1, PDF/A-2 and PDF/A-4 leave them out with a warning).
+    /// </summary>
+    Embed = 2,
+
+    /// <summary>
+    /// The attachments Egap can show are drawn after the body, each from a new page under a heading with its name: PDF files
+    /// page by page, pictures, documents <see cref="Document.Load(Stream)"/> reads (Word, OpenDocument, RTF and the formats
+    /// registered add-ons read), plain text, and attached messages with their own header block. The others are named in a
+    /// warning.
+    /// </summary>
+    Draw = 4,
 }

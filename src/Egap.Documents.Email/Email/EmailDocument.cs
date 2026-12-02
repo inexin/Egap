@@ -22,9 +22,13 @@ internal static class EmailDocument
 
     private const string HeaderFont = "Calibri";
 
-    public static Document Build(EmailMessage message, EmailLoadOptions options, out IReadOnlyList<ConversionWarning> warnings)
+    public static Document Build(EmailMessage message, EmailLoadOptions options, out IReadOnlyList<ConversionWarning> warnings) =>
+        Build(message, options, 0, out warnings);
+
+    /// <summary>The document of a message drawn <paramref name="depth"/> attached messages deep (0 for the message itself).</summary>
+    public static Document Build(EmailMessage message, EmailLoadOptions options, int depth, out IReadOnlyList<ConversionWarning> warnings)
     {
-        Document document = Body(message, options, out warnings);
+        Document document = Body(message, options, out IReadOnlyList<ConversionWarning> bodyWarnings);
         document.Properties.Title = message.Subject;
         document.Properties.Author = message.From is [var from, ..] ? from.Name ?? from.Address : null;
         if (options.IncludeHeader)
@@ -32,6 +36,46 @@ internal static class EmailDocument
             Header(document, message, options);
         }
 
+        if (!options.Attachments.HasFlag(EmailAttachmentOptions.Draw) && !options.Attachments.HasFlag(EmailAttachmentOptions.Embed))
+        {
+            warnings = bodyWarnings;
+            return document;
+        }
+
+        WarningCollector collected = new();
+        foreach (ConversionWarning warning in bodyWarnings)
+        {
+            for (int i = 0; i < warning.Count; i++)
+            {
+                collected.Add(warning.Kind, warning.Message);
+            }
+        }
+
+        if (options.Attachments.HasFlag(EmailAttachmentOptions.Draw))
+        {
+            AttachmentPages.Draw(document, message, options, depth, collected);
+        }
+
+        // The message's own attachments are embedded; an attached message's travel inside its file.
+        if (options.Attachments.HasFlag(EmailAttachmentOptions.Embed) && depth == 0)
+        {
+            foreach (EmailAttachment attachment in message.Attachments)
+            {
+                string name = Path.GetFileName(attachment.FileName.Replace('\\', '/')) is { Length: > 0 } file ? file : "attachment";
+                if (attachment.Message is not null && Path.GetExtension(name).Length == 0)
+                {
+                    // An attached message is named by its subject; its file says what it is.
+                    name += attachment.ContentType == "application/vnd.ms-outlook" ? ".msg" : ".eml";
+                }
+
+                document.Attachments.Add(new DocumentAttachment(name, attachment.Data)
+                {
+                    ContentType = attachment.ContentType,
+                });
+            }
+        }
+
+        warnings = collected.ToList();
         return document;
     }
 

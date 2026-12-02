@@ -1007,7 +1007,8 @@ internal sealed partial class HtmlWriter
         string? url = options.ImageWriter?.Invoke(picture);
         if (url is null && options.EmbedImages && picture.Image.Bytes.Length > 0)
         {
-            url = $"data:{picture.Image.ContentType};base64,{Convert.ToBase64String(picture.Image.Bytes.Span)}";
+            ImageData image = Layout.PictureDrawers.Portable(picture.Image);
+            url = $"data:{image.ContentType};base64,{Convert.ToBase64String(image.Bytes.Span)}";
         }
 
         url ??= picture.SourceUrl;

@@ -70,6 +70,12 @@ public sealed partial class Document : Node
     /// <summary>Fonts the file carries for its text, read from a DOCX's font table and written back with it.</summary>
     public IList<EmbeddedFont> EmbeddedFonts { get; } = new List<EmbeddedFont>();
 
+    /// <summary>
+    /// Files the document carries along: a PDF export embeds them as file attachments (ISO 32000-2, 7.11.4), as associated
+    /// files in PDF/A-3 and PDF/A-4f; the other formats leave them out.
+    /// </summary>
+    public IList<DocumentAttachment> Attachments { get; } = new List<DocumentAttachment>();
+
     /// <summary>The tracked changes, to accept or reject (Phase 6 design Q8).</summary>
     public TrackedChangeCollection Revisions { get; }
 
@@ -233,6 +239,11 @@ public sealed partial class Document : Node
         foreach (EmbeddedFont font in EmbeddedFonts)
         {
             copy.EmbeddedFonts.Add(font);
+        }
+
+        foreach (DocumentAttachment attachment in Attachments)
+        {
+            copy.Attachments.Add(attachment);
         }
         if (deep)
         {

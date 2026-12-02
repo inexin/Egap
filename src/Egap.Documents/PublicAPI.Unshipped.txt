@@ -184,3 +184,27 @@ Egap.Documents.Pdf.PdfExportOptions.Optimize.get -> Egap.Pdf.PdfOptimizeOptions?
 Egap.Documents.Pdf.PdfExportOptions.Optimize.init -> void
 Egap.Documents.DocumentFormatKind.Eml = 18 -> Egap.Documents.DocumentFormatKind
 Egap.Documents.DocumentFormatKind.Msg = 19 -> Egap.Documents.DocumentFormatKind
+Egap.Documents.Document.Attachments.get -> System.Collections.Generic.IList<Egap.Documents.DocumentAttachment!>!
+Egap.Documents.DocumentAttachment
+Egap.Documents.DocumentAttachment.<Clone>$() -> Egap.Documents.DocumentAttachment!
+Egap.Documents.DocumentAttachment.ContentType.get -> string?
+Egap.Documents.DocumentAttachment.ContentType.init -> void
+Egap.Documents.DocumentAttachment.Data.get -> System.ReadOnlyMemory<byte>
+Egap.Documents.DocumentAttachment.Data.init -> void
+Egap.Documents.DocumentAttachment.Deconstruct(out string! Name, out System.ReadOnlyMemory<byte> Data) -> void
+Egap.Documents.DocumentAttachment.Description.get -> string?
+Egap.Documents.DocumentAttachment.Description.init -> void
+Egap.Documents.DocumentAttachment.DocumentAttachment(string! Name, System.ReadOnlyMemory<byte> Data) -> void
+Egap.Documents.DocumentAttachment.Equals(Egap.Documents.DocumentAttachment? other) -> bool
+Egap.Documents.DocumentAttachment.Modified.get -> System.DateTimeOffset?
+Egap.Documents.DocumentAttachment.Modified.init -> void
+Egap.Documents.DocumentAttachment.Name.get -> string!
+Egap.Documents.DocumentAttachment.Name.init -> void
+Egap.Documents.Layout.LayoutWarningKind.AttachmentNotEmbedded = 6 -> Egap.Documents.Layout.LayoutWarningKind
+override Egap.Documents.DocumentAttachment.Equals(object? obj) -> bool
+override Egap.Documents.DocumentAttachment.GetHashCode() -> int
+override Egap.Documents.DocumentAttachment.ToString() -> string!
+static Egap.Documents.DocumentAttachment.operator !=(Egap.Documents.DocumentAttachment? left, Egap.Documents.DocumentAttachment? right) -> bool
+static Egap.Documents.DocumentAttachment.operator ==(Egap.Documents.DocumentAttachment? left, Egap.Documents.DocumentAttachment? right) -> bool
+Egap.Documents.ConversionWarningKind.AttachmentNotShown = 16 -> Egap.Documents.ConversionWarningKind
+static Egap.Documents.Pdf.PdfConvert.FromDocument(Egap.Documents.Document! document, Egap.Documents.Pdf.PdfConvertOptions? options = null) -> Egap.Pdf.PdfDocument!

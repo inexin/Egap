@@ -123,6 +123,7 @@ internal sealed partial class OdtWriter
     /// <summary>A <c>draw:image</c> for a picture stored in the package under Pictures/, named by its content.</summary>
     private XElement Image(ImageData image)
     {
+        image = Layout.PictureDrawers.Portable(image);
         byte[] bytes = image.Bytes.ToArray();
         string path = "Pictures/" + Convert.ToHexStringLower(SHA256.HashData(bytes).AsSpan(0, 16)) + Extension(image.ContentType);
         files[path] = (bytes, image.ContentType);

@@ -53,6 +53,12 @@ public enum ConversionWarningKind
     /// white by its opacity, so it looks as it would see-through on a white page.
     /// </summary>
     StampDrawnOpaque,
+
+    /// <summary>
+    /// An attachment a reader was asked to show in the document but could not, as it is in a format Egap does not read or is
+    /// damaged, encrypted or past a limit; it stays an attachment.
+    /// </summary>
+    AttachmentNotShown,
 }
 
 /// <summary>One kind of thing a writer left out, with how many times it happened.</summary>

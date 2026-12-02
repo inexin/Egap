@@ -130,3 +130,5 @@ static Egap.Documents.EmailFormat.ToDocument(Egap.Documents.EmailMessage! messag
 static Egap.Documents.EmailFormat.ToDocument(Egap.Documents.EmailMessage! message, out System.Collections.Generic.IReadOnlyList<Egap.Documents.ConversionWarning!>! warnings, Egap.Documents.EmailLoadOptions? options = null) -> Egap.Documents.Document!
 static Egap.Documents.EmailHeader.operator !=(Egap.Documents.EmailHeader? left, Egap.Documents.EmailHeader? right) -> bool
 static Egap.Documents.EmailHeader.operator ==(Egap.Documents.EmailHeader? left, Egap.Documents.EmailHeader? right) -> bool
+Egap.Documents.EmailAttachmentOptions.Draw = 4 -> Egap.Documents.EmailAttachmentOptions
+Egap.Documents.EmailAttachmentOptions.Embed = 2 -> Egap.Documents.EmailAttachmentOptions
