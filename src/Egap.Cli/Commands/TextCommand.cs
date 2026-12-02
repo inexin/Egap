@@ -64,6 +64,15 @@ internal static class TextCommand
 
                     text = SlideText(PresentationFiles.Load(file, secret), range, result.GetValue(notes), result.GetValue(hidden));
                 }
+                else if (file.Path is { } mail && EmailFiles.IsMessage(mail))
+                {
+                    if (asJson)
+                    {
+                        throw new UsageException($"{file.Display} is an e-mail message; --json writes the lines and words of PDF pages.");
+                    }
+
+                    text = EmailFiles.Text(file);
+                }
                 else
                 {
                     using PdfDocument document = PdfInput.Open(session, file, secret);

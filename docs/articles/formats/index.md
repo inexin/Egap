@@ -3,7 +3,7 @@
 Egap.Documents reads each format below into one document model and writes the model back out, so any format it reads can
 be saved as any format it writes. DOCX, DOC (read only), RTF, OpenDocument Text, PDF, plain text and Docling JSON are
 built in. HTML, MHTML and EPUB come from the
-add-on package Egap.Documents.Html, and Markdown from Egap.Documents.Markdown.
+add-on package Egap.Documents.Html, Markdown from Egap.Documents.Markdown, and e-mail messages from Egap.Documents.Email.
 
 Each format has its own page with its options and what it keeps. This page covers what they share: loading and saving
 without naming the format, how a file's format is found, warnings and limits.
@@ -14,6 +14,7 @@ without naming the format, how a file's format is found, warnings and limits.
 | --- | --- | --- | --- |
 | [DOC](doc.md) | Egap.Documents | Word 97 to 2003, Word 6 and Word 95 binary documents and templates, password-protected ones too | Not written: save as DOCX |
 | [DOCX](docx.md) | Egap.Documents | DOCX, DOTX, DOCM and DOTM, strict and transitional | The same four kinds; DOCX to DOCX keeps what the model does not name |
+| [E-mail (EML)](email.md) | Egap.Documents.Email | EML messages and Apple Mail's EMLX, with a header block like Outlook's printed memo, the HTML or text body and its pictures, and the attachments listed | Not written |
 | [EPUB](epub.md) | Egap.Documents.Html | EPUB 2 and 3 books, a section per chapter, the table of contents as the outline; books under DRM refused | EPUB 3.3 with a navigation document, a toc.ncx and accessibility metadata |
 | [HTML](html.md) | Egap.Documents.Html | HTML and XHTML, parsed as browsers parse it and styled through the CSS cascade | HTML (UTF-8), with the page setup as `@page` rules |
 | [Markdown](markdown.md) | Egap.Documents.Markdown | CommonMark with GitHub's extensions and YAML front matter | GitHub Flavored Markdown (UTF-8) |
@@ -32,7 +33,7 @@ PDF in and out is covered in [PDF export and conversion](../guides/pdf-export-an
 
 `Document.Load` and `Document.Save` work out the format by themselves. `Load` looks at the file's first bytes and, for
 text, at its extension; `Save` goes by the extension. DOCX, DOC, RTF, ODT, PDF, plain text and Docling JSON need nothing more. HTML,
-MHTML, EPUB and Markdown join them once you register their add-on at startup; until then, loading such a file throws a
+MHTML, EPUB, Markdown and e-mail join them once you register their add-on at startup; until then, loading such a file throws a
 `NotSupportedException` that names the package and the call to make. `Document.Identify` tells which format a file is in
 without loading it and without any add-on, so a program can say what a file needs.
 
@@ -41,7 +42,7 @@ using Egap.Documents;
 
 HtmlFormat.Register();                                            // once at startup: Load and Save now read and write HTML
 MarkdownFormat.Register();
-DocumentFormatKind kind = Document.Identify("upload.bin");        // Pdf, Docx, Doc, Xlsx, Encrypted, Rtf, Odt, Epub, Html, Mhtml, Markdown, Text, DoclingJson or Unknown
+DocumentFormatKind kind = Document.Identify("upload.bin");        // Pdf, Docx, Doc, Xlsx, Encrypted, Rtf, Odt, Epub, Html, Mhtml, Eml, Markdown, Text, DoclingJson or Unknown
 Document notes = TextFormat.Load("notes.txt");                    // one paragraph per line
 ```
 
@@ -59,9 +60,11 @@ Document notes = TextFormat.Load("notes.txt");                    // one paragra
    reading it fails with an error that says so.
 5. `%PDF-` in the first 1024 bytes is `Pdf`.
 6. `{\rtf` at the start, after a byte order mark or white space, is `Rtf`.
-7. Text whose extension names HTML (`.html`, `.htm`, `.xhtml`), MHTML (`.mht`, `.mhtml`), Markdown (`.md`, `.markdown`,
-   `.mdown`, `.mkd`) or plain text (`.txt`, `.text`) is that format.
-8. Text that starts with MIME header lines naming `multipart/related` is `Mhtml`.
+7. Text whose extension names HTML (`.html`, `.htm`, `.xhtml`), MHTML (`.mht`, `.mhtml`), e-mail (`.eml`, `.emlx`),
+   Markdown (`.md`, `.markdown`, `.mdown`, `.mkd`) or plain text (`.txt`, `.text`) is that format.
+8. Text that starts with mail header lines, a sender and a recipient, date, message ID or route (after an EMLX length
+   line), is `Eml` (see [E-mail](email.md#telling-a-message-apart)); other text that starts with MIME header lines naming
+   `multipart/related` is `Mhtml`.
 9. A JSON object that names the `DoclingDocument` schema is `DoclingJson`.
 10. XML whose root is an OpenDocument Text `office:document` is `Odt`.
 11. Text that starts with a tag is `Html`, and other text is `Markdown`.
@@ -82,8 +85,8 @@ returns a list of what the format could not hold, so a program can log it or sho
 
 ## Limits
 
-DOCX, RTF, ODT, HTML, MHTML and EPUB files are read under `DocumentLimits`, so an untrusted file cannot exhaust memory. Pass your own
-in the format's load options (`DocxLoadOptions.Limits`, `RtfLoadOptions.Limits`, `OdtLoadOptions.Limits`, `HtmlLoadOptions.Limits`, `EpubLoadOptions.Limits`); a file past a limit throws a
+DOCX, RTF, ODT, HTML, MHTML, EPUB and e-mail files are read under `DocumentLimits`, so an untrusted file cannot exhaust memory. Pass your own
+in the format's load options (`DocxLoadOptions.Limits`, `RtfLoadOptions.Limits`, `OdtLoadOptions.Limits`, `HtmlLoadOptions.Limits`, `EpubLoadOptions.Limits`, `EmailLoadOptions.Limits`); a file past a limit throws a
 `DocumentLimitException`.
 
 | Limit | Default | Does |

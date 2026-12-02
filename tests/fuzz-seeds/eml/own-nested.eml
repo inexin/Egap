@@ -1,0 +1,31 @@
+Content-Type: multipart/mixed; boundary="===============5767745537010137949=="
+MIME-Version: 1.0
+From: Alice Example <alice@example.com>
+To: Carol Example <carol@example.com>
+Subject: Fw: The original question
+Date: Mon, 16 Nov 2026 10:00:00 +0100
+Message-ID: <2908339412@gate.egap.test>
+
+--===============5767745537010137949==
+Content-Type: text/plain; charset="utf-8"
+MIME-Version: 1.0
+Content-Transfer-Encoding: base64
+
+Rm9yd2FyZGluZyBCb2IncyBxdWVzdGlvbiwgYXR0YWNoZWQuCg==
+
+--===============5767745537010137949==
+Content-Type: message/rfc822
+MIME-Version: 1.0
+
+From: Bob Builder <bob@example.org>
+To: Alice Example <alice@example.com>
+Subject: The original question
+Date: Mon, 16 Nov 2026 09:00:00 +0100
+Message-ID: <624575698@gate.egap.test>
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+MIME-Version: 1.0
+
+Can you send me the plans?
+
+--===============5767745537010137949==--

@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 
+using MimeKit;
+
 namespace Egap.Documents.Html;
 
 /// <summary>
@@ -11,37 +13,58 @@ namespace Egap.Documents.Html;
 /// </summary>
 internal static class MhtmlReader
 {
-    public static Document Read(ReadOnlySpan<byte> bytes, HtmlLoadOptions options, out IReadOnlyList<ConversionWarning> warnings)
+    public static Document Read(byte[] bytes, int offset, int count, HtmlLoadOptions options, out IReadOnlyList<ConversionWarning> warnings)
     {
-        MimeEntity root = MimeReader.Read(bytes, options.Limits);
-        List<MimeEntity> leaves = [.. root.Leaves()];
+        DocumentLimits limits = options.Limits;
+        using MimeMessage message = MimeInput.Parse(bytes, offset, count, limits);
+        List<MimePart> leaves = [.. MimeInput.Leaves(message.Body).OfType<MimePart>()];
 
         // The page is the part the multipart's start parameter names (RFC 2387 3.2), else the first HTML part.
-        MimeEntity? page = null;
-        if (root.TypeParameter("start") is { Length: > 0 } start)
+        MimePart? page = null;
+        if (message.Body?.ContentType.Parameters["start"] is { Length: > 0 } start)
         {
             string id = start.Trim().TrimStart('<').TrimEnd('>');
-            page = leaves.Find(l => l.ContentId == id);
+            page = leaves.Find(l => MimeInput.ContentId(l) == id);
         }
 
-        page ??= leaves.Find(l => l.MediaType is "text/html" or "application/xhtml+xml")
+        page ??= leaves.Find(l => MimeInput.MediaType(l) is "text/html" or "application/xhtml+xml")
             ?? throw new DocumentException("The web archive has no HTML page.");
 
-        Uri? contentBase = Absolute(root.Header("Content-Base") ?? root.ContentLocation, null);
-        Uri? pageUri = Absolute(page.ContentLocation, contentBase) ?? contentBase;
-        Dictionary<string, MimeEntity> byLocation = new(StringComparer.Ordinal);
-        Dictionary<string, MimeEntity> byId = new(StringComparer.Ordinal);
-        foreach (MimeEntity leaf in leaves)
+        Uri? contentBase = Absolute(message.Headers[HeaderId.ContentBase] ?? (message.Body is { } body ? MimeInput.ContentLocation(body) : null), null);
+        Uri? pageUri = Absolute(MimeInput.ContentLocation(page), contentBase) ?? contentBase;
+        Dictionary<string, MimePart> byLocation = new(StringComparer.Ordinal);
+        Dictionary<string, MimePart> byId = new(StringComparer.Ordinal);
+        foreach (MimePart leaf in leaves)
         {
-            if (Absolute(leaf.ContentLocation, contentBase ?? pageUri) is { } location)
+            if (Absolute(MimeInput.ContentLocation(leaf), contentBase ?? pageUri) is { } location)
             {
                 byLocation.TryAdd(Key(location), leaf);
             }
 
-            if (leaf.ContentId is { } id)
+            if (MimeInput.ContentId(leaf) is { } id)
             {
                 byId.TryAdd(id, leaf);
             }
+        }
+
+        // Each part is decoded once, when the page first asks for it, and checked against the total size.
+        Dictionary<MimePart, byte[]> decoded = [];
+        long total = 0;
+        byte[] Body(MimePart part)
+        {
+            if (!decoded.TryGetValue(part, out byte[]? data))
+            {
+                data = MimeInput.Body(part, limits);
+                total += data.Length;
+                if (total > limits.MaxTotalSize)
+                {
+                    throw new DocumentLimitException($"The message's parts add up to more than the limit of {limits.MaxTotalSize} bytes.");
+                }
+
+                decoded[part] = data;
+            }
+
+            return data;
         }
 
         Func<Uri, byte[]?>? outside = options.ResourceResolver;
@@ -51,12 +74,12 @@ internal static class MhtmlReader
             if (uri.Scheme.Equals("cid", StringComparison.OrdinalIgnoreCase))
             {
                 string id = Uri.UnescapeDataString(uri.OriginalString[4..]).Trim().TrimStart('<').TrimEnd('>');
-                return byId.TryGetValue(id, out MimeEntity? part) || byLocation.TryGetValue(Key(uri), out part) ? part.Body : null;
+                return byId.TryGetValue(id, out MimePart? part) || byLocation.TryGetValue(Key(uri), out part) ? Body(part) : null;
             }
 
-            if (byLocation.TryGetValue(Key(uri), out MimeEntity? found))
+            if (byLocation.TryGetValue(Key(uri), out MimePart? found))
             {
-                return found.Body;
+                return Body(found);
             }
 
             // What the archive does not hold is the caller's to fetch, or nobody's (design Q11).
@@ -74,12 +97,12 @@ internal static class MhtmlReader
         };
 
         // A charset on the part decides how its text is read; without one the page's own meta charset does.
-        if (page.TypeParameter("charset") is { } charset && MimeEntity.Charset(charset) is not null)
+        if (page.ContentType.Charset is { } charset && MimeInput.Charset(charset) is { } encoding)
         {
-            return HtmlFormat.Parse(page.BodyText(), out warnings, inner);
+            return HtmlFormat.Parse(encoding.GetString(Body(page)), out warnings, inner);
         }
 
-        return HtmlFormat.Load(page.Body, out warnings, inner);
+        return HtmlFormat.Load(Body(page), out warnings, inner);
     }
 
     /// <summary>A URL as written in a part, made absolute against the base when relative, or null.</summary>

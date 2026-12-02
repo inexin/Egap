@@ -73,6 +73,7 @@ def main() -> int:
             f'    <ProjectReference Include="{ROOT / "src" / "Egap.Documents" / "Egap.Documents.csproj"}" />\n'
             f'    <ProjectReference Include="{ROOT / "src" / "Egap.Documents.Markdown" / "Egap.Documents.Markdown.csproj"}" />\n'
             f'    <ProjectReference Include="{ROOT / "src" / "Egap.Documents.Html" / "Egap.Documents.Html.csproj"}" />\n'
+            f'    <ProjectReference Include="{ROOT / "src" / "Egap.Documents.Email" / "Egap.Documents.Email.csproj"}" />\n'
             f'    <ProjectReference Include="{ROOT / "src" / "Egap.Spreadsheets" / "Egap.Spreadsheets.csproj"}" />\n'
             f'    <ProjectReference Include="{ROOT / "src" / "Egap.Presentations" / "Egap.Presentations.csproj"}" />\n'
             "  </ItemGroup>\n"

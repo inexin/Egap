@@ -42,6 +42,7 @@
     <InternalsVisibleTo Include="Egap.Preview.Tests" />
     <InternalsVisibleTo Include="Egap.Documents.Markdown" />
     <InternalsVisibleTo Include="Egap.Documents.Html" />
+    <InternalsVisibleTo Include="Egap.Documents.Email" />
     <InternalsVisibleTo Include="Egap.Spreadsheets" />
     <InternalsVisibleTo Include="Egap.Spreadsheets.Tests" />
     <InternalsVisibleTo Include="Egap.Spreadsheets.Benchmarks" />
@@ -50,6 +51,7 @@
     <InternalsVisibleTo Include="Egap.Presentations.Fuzz" />
     <InternalsVisibleTo Include="Egap.Documents.Html.Tests" />
     <InternalsVisibleTo Include="Egap.Documents.Markdown.Tests" />
+    <InternalsVisibleTo Include="Egap.Documents.Email.Tests" />
     <InternalsVisibleTo Include="Egap.Documents.Fuzz" />
     <InternalsVisibleTo Include="Egap.Documents.Benchmarks" />
     <InternalsVisibleTo Include="Egap.Pdf.Fuzz" />

@@ -57,6 +57,7 @@ per format, with its options:
 
 - [Docling JSON](../formats/docling-json.md)
 - [DOCX](../formats/docx.md)
+- [E-mail (EML)](../formats/email.md), in the Egap.Documents.Email package
 - [EPUB](../formats/epub.md), in the Egap.Documents.Html package
 - [HTML](../formats/html.md), in the Egap.Documents.Html package
 - [Markdown](../formats/markdown.md), in the Egap.Documents.Markdown package

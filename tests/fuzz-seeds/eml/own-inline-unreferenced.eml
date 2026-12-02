@@ -1,0 +1,26 @@
+Content-Type: multipart/mixed; boundary="===============6775673616376248382=="
+MIME-Version: 1.0
+From: Alice Example <alice@example.com>
+To: Bob Builder <bob@example.org>
+Subject: Picture without a link
+Date: Sun, 15 Nov 2026 12:00:00 +0100
+Message-ID: <4131135730@gate.egap.test>
+
+--===============6775673616376248382==
+Content-Type: text/html; charset="utf-8"
+MIME-Version: 1.0
+Content-Transfer-Encoding: base64
+
+PGh0bWw+PGJvZHk+PHA+VGhlIHBpY3R1cmUgaXMgYXR0YWNoZWQsIG5vdCBzaG93bi48L3A+PC9i
+b2R5PjwvaHRtbD4=
+
+--===============6775673616376248382==
+Content-Type: image/png
+MIME-Version: 1.0
+Content-Transfer-Encoding: base64
+Content-Disposition: inline; filename="sun.png"
+
+iVBORw0KGgoAAAANSUhEUgAAACgAAAAoCAIAAAADnC86AAAAOUlEQVR42u3YMREAIBADwchBDiJe
+LLJwQQp25vrtL7NSKWX47HeBwWAwGAwGg8FgMBgMBrfgj67PBU7VMBvptBusAAAAAElFTkSuQmCC
+
+--===============6775673616376248382==--

@@ -33,6 +33,7 @@ internal static class InfoCommand
             Report?[] found = new Report?[files.Count];
             WorkbookInfo.Report?[] workbooks = new WorkbookInfo.Report?[files.Count];
             PresentationInfo.Report?[] decks = new PresentationInfo.Report?[files.Count];
+            EmailFiles.Report?[] messages = new EmailFiles.Report?[files.Count];
             int code = Batch.Run(session, files, batch, file =>
             {
                 if (file.Path is { } path && WorkbookFiles.IsWorkbook(path))
@@ -44,6 +45,12 @@ internal static class InfoCommand
                 if (file.Path is { } deck && PresentationFiles.IsDeck(deck))
                 {
                     decks[file.Index] = PresentationInfo.Read(file, secret);
+                    return [];
+                }
+
+                if (file.Path is { } mail && EmailFiles.IsMessage(mail))
+                {
+                    messages[file.Index] = EmailFiles.Read(file);
                     return [];
                 }
 
@@ -73,6 +80,10 @@ internal static class InfoCommand
                         {
                             PresentationInfo.WriteJson(writer, deck);
                         }
+                        else if (messages[i] is { } message)
+                        {
+                            EmailFiles.WriteJson(writer, message);
+                        }
                     }
 
                     writer.WriteEndArray();
@@ -94,6 +105,10 @@ internal static class InfoCommand
                     else if (decks[i] is { } deck)
                     {
                         PresentationInfo.WriteText(session.Console.Text, deck);
+                    }
+                    else if (messages[i] is { } message)
+                    {
+                        EmailFiles.WriteText(session.Console.Text, message);
                     }
                 }
             }

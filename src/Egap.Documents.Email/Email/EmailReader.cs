@@ -1,0 +1,472 @@
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Text.Unicode;
+
+using Egap.Documents.Html;
+
+using MimeKit;
+using MimeKit.Text;
+
+namespace Egap.Documents.Email;
+
+/// <summary>
+/// A parsed MIME message (RFC 5322, RFC 2045 to 2049) turned into an <see cref="EmailMessage"/>: its header fields, people and
+/// date, the body a mail reader shows (HTML before plain text before enriched text, RFC 2046 5.1.4), the pictures that body
+/// links to (RFC 2387, RFC 2392, RFC 2557) and the rest as attachments.
+/// </summary>
+internal sealed partial class EmailReader
+{
+    private readonly DocumentLimits limits;
+    private long total;
+
+    private EmailReader(DocumentLimits limits)
+    {
+        this.limits = limits;
+    }
+
+    /// <summary>Reads a whole message file: EML as it is, or Apple Mail's EMLX, whose framing is taken off first.</summary>
+    /// <exception cref="DocumentException">The bytes are not a message.</exception>
+    /// <exception cref="DocumentLimitException">Past a limit.</exception>
+    public static EmailMessage Read(byte[] bytes, int offset, int count, DocumentLimits limits)
+    {
+        (offset, count) = Emlx.Message(bytes, offset, count);
+        using MimeMessage message = MimeInput.Parse(bytes, offset, count, limits);
+        if (!message.Headers.Contains(HeaderId.From) && !message.Headers.Contains(HeaderId.Date) && !message.Headers.Contains(HeaderId.Subject)
+            && !message.Headers.Contains(HeaderId.To) && !message.Headers.Contains(HeaderId.MimeVersion))
+        {
+            throw new DocumentException("The file is not an e-mail message: it has no From, To, Date, Subject or MIME-Version field.");
+        }
+
+        return new EmailReader(limits).Message(message);
+    }
+
+    private EmailMessage Message(MimeMessage message)
+    {
+        EmailMessage email = new()
+        {
+            Headers = [.. message.Headers.Select(h => new EmailHeader(h.Field, Clean(h.Value)))],
+            From = Addresses(message.From),
+            Sender = message.Sender is { } sender ? Address(sender) : null,
+            ReplyTo = Addresses(message.ReplyTo),
+            To = Addresses(message.To),
+            Cc = Addresses(message.Cc),
+            Bcc = Addresses(message.Bcc),
+            Date = message.Headers.Contains(HeaderId.Date) && message.Date != DateTimeOffset.MinValue ? message.Date : null,
+            Subject = message.Headers.Contains(HeaderId.Subject) ? Clean(message.Subject ?? "") : null,
+            Importance = Importance(message),
+            MessageId = message.MessageId is { Length: > 0 } id ? id : null,
+            ToText = Shown(message.To),
+            CcText = Shown(message.Cc),
+            BccText = Shown(message.Bcc),
+        };
+
+        HashSet<MimeEntity> shown = [];
+        List<MimePart> related = [];
+        Body body = Choose(message.Body, shown, related);
+        if (body.Part is { } part)
+        {
+            string text = Text(part);
+            switch (body.Kind)
+            {
+                case BodyKind.Html:
+                    email.HtmlBody = text;
+                    email.BaseUri = BaseUri(message.Body, part);
+                    break;
+                case BodyKind.Text:
+                    email.TextBody = PlainText(text, part);
+                    break;
+                case BodyKind.Enriched:
+                    email.HtmlBody = EnrichedText.ToHtml(text, MimeInput.MediaType(part) == "text/richtext");
+                    email.HtmlFromEnriched = true;
+                    break;
+            }
+
+            if (body.Plain is { } plain)
+            {
+                email.TextBody = PlainText(Text(plain), plain);
+            }
+        }
+
+        // What the HTML links to is shown, not attached; a related part it does not link to is an attachment, as mail readers
+        // list it.
+        List<EmailAttachment> resources = [];
+        foreach (MimePart resource in related)
+        {
+            if (email.HtmlBody is { } html && Linked(html, resource))
+            {
+                resources.Add(Attachment(resource));
+                shown.Add(resource);
+            }
+        }
+
+        List<EmailAttachment> attachments = [];
+        foreach (MimeEntity leaf in MimeInput.Leaves(message.Body))
+        {
+            if (!shown.Contains(leaf))
+            {
+                attachments.Add(Attachment(leaf));
+            }
+        }
+
+        email.Resources = resources;
+        email.Attachments = attachments;
+        return email;
+    }
+
+    private static string PlainText(string text, MimePart part) =>
+        part.ContentType.Format?.Equals("flowed", StringComparison.OrdinalIgnoreCase) == true ? Unflow(text, part) : text;
+
+    private enum BodyKind
+    {
+        None,
+        Enriched,
+        Text,
+        Html,
+    }
+
+    /// <summary>The part shown, its kind, and the plain-text alternative passed over for it, if any.</summary>
+    private readonly record struct Body(MimePart? Part, BodyKind Kind, MimePart? Plain = null);
+
+    /// <summary>
+    /// The part a mail reader shows for <paramref name="entity"/>; it and the alternatives passed over go into
+    /// <paramref name="shown"/>, and the parts of a multipart/related it is the root of into <paramref name="related"/>.
+    /// </summary>
+    private static Body Choose(MimeEntity? entity, HashSet<MimeEntity> shown, List<MimePart> related)
+    {
+        switch (entity)
+        {
+            case null:
+                return default;
+
+            case MultipartAlternative alternative:
+                {
+                    // The last alternative of the richest kind (RFC 2046 5.1.4: the parts go from plainest to richest).
+                    Body best = default;
+                    MimePart? plain = null;
+                    List<MimePart> bestRelated = [];
+                    HashSet<MimeEntity> passed = [];
+                    foreach (MimeEntity part in alternative)
+                    {
+                        HashSet<MimeEntity> partShown = [];
+                        List<MimePart> partRelated = [];
+                        Body body = Choose(part, partShown, partRelated);
+                        if (body.Kind == BodyKind.None)
+                        {
+                            // A calendar or other alternative no reader here shows: neither the body nor an attachment.
+                            AddTree(part, passed);
+                            continue;
+                        }
+
+                        AddTree(part, passed);
+                        if (body.Kind == BodyKind.Text)
+                        {
+                            plain = body.Part;
+                        }
+
+                        if (body.Kind >= best.Kind)
+                        {
+                            best = body;
+                            bestRelated = partRelated;
+                        }
+                    }
+
+                    shown.UnionWith(passed);
+                    related.AddRange(bestRelated);
+                    return best with { Plain = best.Kind == BodyKind.Text ? null : plain ?? best.Plain };
+                }
+
+            case MultipartRelated multipartRelated:
+                {
+                    MimeEntity? root = multipartRelated.Root ?? (multipartRelated.Count > 0 ? multipartRelated[0] : null);
+                    Body body = Choose(root, shown, related);
+                    foreach (MimeEntity part in MimeInput.Leaves(multipartRelated))
+                    {
+                        if (part is MimePart leaf && !shown.Contains(leaf))
+                        {
+                            related.Add(leaf);
+                        }
+                    }
+
+                    return body;
+                }
+
+            case Multipart multipart:
+                {
+                    // multipart/mixed and the rest: the first part that is a body is the body; the others are attachments.
+                    foreach (MimeEntity part in multipart)
+                    {
+                        if (part is Multipart || IsBodyText(part))
+                        {
+                            Body body = Choose(part, shown, related);
+                            if (body.Kind != BodyKind.None)
+                            {
+                                return body;
+                            }
+                        }
+                    }
+
+                    return default;
+                }
+
+            case MimePart part when IsBodyText(part):
+                shown.Add(part);
+                return new Body(part, MimeInput.MediaType(part) switch
+                {
+                    "text/html" or "application/xhtml+xml" => BodyKind.Html,
+                    "text/enriched" or "text/richtext" => BodyKind.Enriched,
+                    _ => BodyKind.Text,
+                });
+
+            default:
+                return default;
+        }
+    }
+
+    /// <summary>Whether a part is text a mail reader shows as the body rather than a file attached as text.</summary>
+    private static bool IsBodyText(MimeEntity entity) =>
+        entity is MimePart part
+        && MimeInput.MediaType(part) is "text/html" or "application/xhtml+xml" or "text/plain" or "text/enriched" or "text/richtext"
+        && part.ContentDisposition?.Disposition?.Equals(ContentDisposition.Attachment, StringComparison.OrdinalIgnoreCase) != true
+        && part.FileName is null;
+
+    private static void AddTree(MimeEntity entity, HashSet<MimeEntity> set)
+    {
+        set.Add(entity);
+        foreach (MimeEntity leaf in MimeInput.Leaves(entity))
+        {
+            set.Add(leaf);
+        }
+    }
+
+    /// <summary>Whether the HTML links to a part by cid: URL (RFC 2392) or by its Content-Location (RFC 2557).</summary>
+    private static bool Linked(string html, MimePart part) =>
+        (MimeInput.ContentId(part) is { } id && (html.Contains("cid:" + id, StringComparison.OrdinalIgnoreCase)
+            || html.Contains("cid:" + Uri.EscapeDataString(id), StringComparison.OrdinalIgnoreCase)))
+        || (MimeInput.ContentLocation(part) is { } location && html.Contains(location, StringComparison.OrdinalIgnoreCase));
+
+    private EmailAttachment Attachment(MimeEntity entity)
+    {
+        string type = MimeInput.MediaType(entity);
+        bool inline = entity.ContentDisposition?.Disposition?.Equals(ContentDisposition.Inline, StringComparison.OrdinalIgnoreCase) == true;
+        if (entity is MessagePart { Message: { } inner } messagePart)
+        {
+            byte[] raw = Raw(messagePart);
+            EmailMessage nested = Message(inner);
+            string name = entity.ContentDisposition?.FileName ?? entity.ContentType.Name ?? nested.Subject ?? "";
+            return new EmailAttachment(Clean(name) is { Length: > 0 } clean ? clean : "message", type, raw)
+            {
+                ContentId = MimeInput.ContentId(entity),
+                ContentLocation = MimeInput.ContentLocation(entity),
+                IsInline = inline,
+                Message = nested,
+            };
+        }
+
+        byte[] data = entity is MimePart part ? Decoded(part) : [];
+        string fileName = entity is MimePart named ? named.FileName ?? "" : "";
+        return new EmailAttachment(Clean(fileName) is { Length: > 0 } file ? file : "attachment", type, data)
+        {
+            ContentId = MimeInput.ContentId(entity),
+            ContentLocation = MimeInput.ContentLocation(entity),
+            IsInline = inline,
+        };
+    }
+
+    /// <summary>An attached message as its own bytes, as a mail reader saves it.</summary>
+    private byte[] Raw(MessagePart part)
+    {
+        using MemoryStream stream = new();
+        part.Message!.WriteTo(stream);
+        Count(stream.Length);
+        return stream.ToArray();
+    }
+
+    private byte[] Decoded(MimePart part)
+    {
+        byte[] data = MimeInput.Body(part, limits);
+        Count(data.Length);
+        return data;
+    }
+
+    private void Count(long length)
+    {
+        total += length;
+        if (total > limits.MaxTotalSize)
+        {
+            throw new DocumentLimitException($"The message's parts add up to more than the limit of {limits.MaxTotalSize} bytes.");
+        }
+    }
+
+    /// <summary>
+    /// A text part's text: in the charset it names; without one (or one nobody knows), UTF-8 when the bytes are valid UTF-8,
+    /// else an HTML page's own meta charset, else windows-1252, as mail readers guess.
+    /// </summary>
+    private string Text(MimePart part)
+    {
+        byte[] bytes = Decoded(part);
+        if (part.ContentType.Charset is { } charset && MimeInput.Charset(charset) is { } named)
+        {
+            return Bom(named.GetString(bytes));
+        }
+
+        if (Utf8.IsValid(bytes))
+        {
+            return Bom(Encoding.UTF8.GetString(bytes));
+        }
+
+        if (MimeInput.MediaType(part) == "text/html"
+            && MetaCharset().Match(Encoding.Latin1.GetString(bytes, 0, Math.Min(bytes.Length, 4096))) is { Success: true } meta
+            && MimeInput.Charset(meta.Groups[1].Value) is { } declared)
+        {
+            return declared.GetString(bytes);
+        }
+
+        return (MimeInput.Charset("windows-1252") ?? Encoding.Latin1).GetString(bytes);
+
+        static string Bom(string text) => text.StartsWith('﻿') ? text[1..] : text;
+    }
+
+    [GeneratedRegex("""charset\s*=\s*["']?([A-Za-z0-9_.:-]+)""", RegexOptions.IgnoreCase)]
+    private static partial Regex MetaCharset();
+
+    /// <summary>Format=flowed text (RFC 3676) with its soft line breaks taken out, DelSp=yes honoured.</summary>
+    private static string Unflow(string text, MimePart part)
+    {
+        FlowedToText converter = new()
+        {
+            DeleteSpace = part.ContentType.Parameters["delsp"]?.Equals("yes", StringComparison.OrdinalIgnoreCase) == true,
+        };
+
+        return converter.Convert(text);
+    }
+
+    private static Uri? BaseUri(MimeEntity? root, MimePart html)
+    {
+        foreach (MimeEntity? entity in new MimeEntity?[] { html, root })
+        {
+            if (entity?.Headers[HeaderId.ContentBase] is { Length: > 0 } contentBase && Uri.TryCreate(contentBase.Trim(), UriKind.Absolute, out Uri? uri))
+            {
+                return uri;
+            }
+
+            if (entity is not null && MimeInput.ContentLocation(entity) is { } location && Uri.TryCreate(location, UriKind.Absolute, out uri))
+            {
+                return uri;
+            }
+        }
+
+        return null;
+    }
+
+    private static EmailImportance Importance(MimeMessage message)
+    {
+        if (message.Headers[HeaderId.Importance]?.Trim() is { Length: > 0 } importance)
+        {
+            if (importance.StartsWith("high", StringComparison.OrdinalIgnoreCase))
+            {
+                return EmailImportance.High;
+            }
+
+            if (importance.StartsWith("low", StringComparison.OrdinalIgnoreCase))
+            {
+                return EmailImportance.Low;
+            }
+
+            return EmailImportance.Normal;
+        }
+
+        // X-Priority: 1 (highest) to 5 (lowest), as Outlook and most mailers write it.
+        if (message.Headers[HeaderId.XPriority]?.TrimStart() is [>= '1' and <= '5' and var digit, ..])
+        {
+            return digit switch
+            {
+                '1' or '2' => EmailImportance.High,
+                '4' or '5' => EmailImportance.Low,
+                _ => EmailImportance.Normal,
+            };
+        }
+
+        if (message.Headers["X-MSMail-Priority"]?.Trim() is { Length: > 0 } msmail)
+        {
+            return msmail.StartsWith("high", StringComparison.OrdinalIgnoreCase) ? EmailImportance.High
+                : msmail.StartsWith("low", StringComparison.OrdinalIgnoreCase) ? EmailImportance.Low : EmailImportance.Normal;
+        }
+
+        return message.Headers[HeaderId.Priority]?.Trim().ToLowerInvariant() switch
+        {
+            "urgent" => EmailImportance.High,
+            "non-urgent" => EmailImportance.Low,
+            _ => EmailImportance.Normal,
+        };
+    }
+
+    private static List<EmailAddress> Addresses(InternetAddressList list)
+    {
+        List<EmailAddress> addresses = [];
+        foreach (MailboxAddress mailbox in list.Mailboxes)
+        {
+            addresses.Add(Address(mailbox));
+        }
+
+        return addresses;
+    }
+
+    /// <summary>
+    /// Recipients as Outlook's header block writes them: each by display name, or by address where there is none, joined by
+    /// "; "; a group as its name, a colon and its members ("Team: carol@example.com; Dave Doe"), an empty one as "Team:".
+    /// </summary>
+    private static string Shown(InternetAddressList list)
+    {
+        StringBuilder text = new();
+        foreach (InternetAddress address in list)
+        {
+            if (text.Length > 0)
+            {
+                text.Append("; ");
+            }
+
+            if (address is GroupAddress group)
+            {
+                text.Append(Clean(group.Name ?? "")).Append(':');
+                if (group.Members.Count > 0)
+                {
+                    text.Append(' ').Append(Shown(group.Members));
+                }
+            }
+            else if (address is MailboxAddress mailbox)
+            {
+                EmailAddress shown = Address(mailbox);
+                text.Append(shown.Name ?? shown.Address);
+            }
+        }
+
+        return text.ToString();
+    }
+
+    private static EmailAddress Address(MailboxAddress mailbox) =>
+        new(Clean(mailbox.Name ?? "") is { Length: > 0 } name ? name : null, mailbox.Address ?? "");
+
+    /// <summary>A decoded header value with control characters a header cannot show (left over from bad encodings) taken out.</summary>
+    private static string Clean(string value)
+    {
+        if (!value.AsSpan().ContainsAnyInRange('\0', '\u001f'))
+        {
+            return value.Trim();
+        }
+
+        StringBuilder text = new(value.Length);
+        foreach (char c in value)
+        {
+            if (c is '\t' or '\r' or '\n')
+            {
+                text.Append(' ');
+            }
+            else if (!char.IsControl(c))
+            {
+                text.Append(c);
+            }
+        }
+
+        return text.ToString().Trim();
+    }
+}

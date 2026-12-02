@@ -183,6 +183,9 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Cli 2.4.0 (unreleased)
 
+- `convert`, `text` and `info` read e-mail messages (`.eml`, `.emlx`): a message converts to PDF or any document format
+  with a header block like Outlook's printed memo, `text` writes the header rows and the body, and `info` shows the
+  sender, recipients, date, subject, body kind and attachments. The MCP tools read them too.
 - `form export` writes the values of form fields as FDF, XFDF, XML or tab-delimited text, the format from `--format` or
   the extension of `-o`; `--field` limits it to some fields. `form import` and the `form-import` step fill a form from any
   of the four, skipping names the form does not have with a warning; `--skip-read-only` leaves read-only fields alone and
@@ -225,6 +228,9 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Documents 2.4.0 (unreleased)
 
+- `DocumentFormatKind.Eml`: `Document.Identify` tells an e-mail message (EML, or Apple Mail's EMLX) by its header lines or
+  its extension, and `Document.Load` reads one once Egap.Documents.Email's `EmailFormat.Register()` has run.
+  `DocumentFormatKind.Msg` is reserved for Outlook's MSG files, which are not identified or read yet.
 - `DocumentFormatKind.Ppt`: `Document.Identify` tells a PowerPoint 97-2003 deck (PPT, PPS or POT) by its
   `PowerPoint Document` stream, or by its extension, and `Document.Load` reads one once Egap.Presentations'
   `PresentationDocument.Register()` has run (it says so otherwise). `Document.IsEncrypted` and `Identify` tell a PPT
@@ -442,6 +448,9 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Documents.Html 2.4.0 (unreleased)
 
+- MHTML archives are read with MimeKitLite (MIT), which Egap.Documents.Email reads messages with too; the archives read as
+  before. Encoded words and charsets the code pages hold (KOI8-R, ISO-2022-JP, Big5 and the like) are decoded, and the
+  package registers .NET's `CodePagesEncodingProvider` once for that.
 - EPUB fonts written with `EmbedFonts` are smaller, by 17 to 49 % on the fonts tried: the subset holds only the glyphs the
   text's characters are drawn with, renumbered, where before it kept every glyph id up to the last one used. Ligatures,
   contextual forms, mark positions and kerning (GSUB, GPOS, GDEF and kern) are kept for those glyphs, so the text shapes as
@@ -458,6 +467,28 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 - The package carries `AGENTS.md`, a guide for AI coding assistants with the package's own names, entry points,
   samples and common mistakes. The docs site publishes the same guides under `agents/`, and `llms.txt`, a list of every
   page for AI assistants.
+
+## Egap.Documents.Email 2.4.0 (unreleased)
+
+- A new package for e-mail. `EmailFormat.ReadMessage` reads an EML message (RFC 5322 with MIME) or Apple Mail's EMLX into
+  a read-only `EmailMessage`: every header decoded, `From`, `Sender`, `ReplyTo`, `To`, `Cc` and `Bcc` as `EmailAddress`
+  records, `Date`, `Subject`, `MessageId` and `Importance`, the HTML and plain-text bodies, and the attachments with file
+  name, media type, size, content id and data, an attached message read as a message of its own. Encoded words (RFC 2047)
+  and RFC 2231 parameters are decoded in any charset .NET or its code pages know, Python's `eucgb2312_cn` and `big5_tw`
+  among them.
+- The body is the one a mail program shows: the richest alternative, HTML before plain text before enriched text; plain
+  text with format=flowed (RFC 3676, DelSp included) joined into its paragraphs; text/enriched and text/richtext as HTML.
+  Pictures a `multipart/related` HTML body links to by `cid:` URL or `Content-Location` are shown, not attached.
+- `EmailFormat.Load`, `Document.LoadEml` and `EmailFormat.ToDocument` lay a message out as a document with a header block
+  in the shape of classic Outlook's memo print: the sender's name over a thick rule, then From, Sent, To, Cc, Subject,
+  Importance and Attachments rows as Outlook writes them, the Sent date as a long date in `EmailLoadOptions.Culture` and
+  `TimeZone`. HTML bodies go through Egap.Documents.Html, without the conditional comments only Outlook reads. In a gate
+  against classic Outlook on 41 messages in 12 languages, the header rows matched Outlook's exactly in 40 and the body
+  text in 40.
+- `EmailLoadOptions.Attachments` (`List` by default, or `None`) and `AttachmentSizes` choose how attachments show; nothing
+  outside the message is fetched except through `ResourceResolver`, and `Limits` bounds size, parts and nesting.
+- `EmailFormat.Register()` lets `Document.Load` read `.eml` and `.emlx` files.
+- A fuzz target (`eml`) and a benchmark (`EmailBenchmarks`).
 
 ## Egap.Documents.Markdown 2.4.0 (unreleased)
 

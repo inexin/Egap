@@ -393,9 +393,17 @@ public sealed partial class Document
         }
 
         DocumentFormatKind named = KindOfExtension(extension);
-        if (named is DocumentFormatKind.Html or DocumentFormatKind.Markdown or DocumentFormatKind.Text or DocumentFormatKind.Mhtml or DocumentFormatKind.Csv)
+        if (named is DocumentFormatKind.Html or DocumentFormatKind.Markdown or DocumentFormatKind.Text or DocumentFormatKind.Mhtml or DocumentFormatKind.Csv
+            or DocumentFormatKind.Eml)
         {
             return named;
+        }
+
+        // A mail message names who wrote it and who or when; a web archive's From names its saver ("<Saved by Blink>"), if
+        // anything. Apple Mail's EMLX puts the message's length on a line before it.
+        if (IsMailMessage(head) || (SkipEmlxLength(head) is { } emlx && IsMailMessage(emlx)))
+        {
+            return DocumentFormatKind.Eml;
         }
 
         if (IsMultipartRelated(head))
@@ -437,6 +445,7 @@ public sealed partial class Document
         ".JSON" => DocumentFormatKind.DoclingJson,
         ".EPUB" => DocumentFormatKind.Epub,
         ".MHT" or ".MHTML" => DocumentFormatKind.Mhtml,
+        ".EML" or ".EMLX" => DocumentFormatKind.Eml,
         ".RTF" => DocumentFormatKind.Rtf,
         ".DOC" or ".DOT" => DocumentFormatKind.Doc,
         ".ODT" or ".OTT" or ".FODT" or ".FOTT" => DocumentFormatKind.Odt,
@@ -518,19 +527,79 @@ public sealed partial class Document
     }
 
     /// <summary>
-    /// Whether the bytes start with MIME headers (RFC 5322 header lines up to the first empty line) whose Content-Type is
-    /// multipart/related, as Chromium's and Word's web archives do.
+    /// Whether the bytes start with an e-mail message's header (RFC 5322): only header lines, a From field naming a person
+    /// rather than a web archive's saver, and a To, Cc, Date, Message-ID, Received or Return-Path field.
     /// </summary>
-    private static bool IsMultipartRelated(ReadOnlySpan<byte> bytes)
+    private static bool IsMailMessage(ReadOnlySpan<byte> bytes)
+    {
+        if (!OnlyHeaders(bytes, out ReadOnlySpan<byte> headers))
+        {
+            return false;
+        }
+
+        bool from = false, other = false;
+        foreach (Range range in headers.Split((byte)'\n'))
+        {
+            ReadOnlySpan<byte> line = headers[range].TrimEnd((byte)'\r');
+            if (line.IsEmpty || line[0] is (byte)' ' or (byte)'\t')
+            {
+                continue;
+            }
+
+            int colon = line.IndexOf((byte)':');
+            ReadOnlySpan<byte> name = line[..colon];
+            if (IndexOfIgnoreCase(name, "from"u8) == 0 && name.Length == 4)
+            {
+                from = IndexOfIgnoreCase(line[(colon + 1)..], "saved by"u8) < 0;
+            }
+            else if (name.Length is >= 2 and <= 11 && (Is(name, "to"u8) || Is(name, "cc"u8) || Is(name, "date"u8) || Is(name, "message-id"u8)
+                || Is(name, "received"u8) || Is(name, "return-path"u8)))
+            {
+                other = true;
+            }
+            else if (Is(name, "snapshot-content-location"u8))
+            {
+                return false;
+            }
+        }
+
+        return from && other;
+
+        static bool Is(ReadOnlySpan<byte> name, ReadOnlySpan<byte> lower) => name.Length == lower.Length && IndexOfIgnoreCase(name, lower) == 0;
+    }
+
+    /// <summary>The bytes after an EMLX file's first line, the message's length in digits; null when they do not start so.</summary>
+    private static ReadOnlySpan<byte> SkipEmlxLength(ReadOnlySpan<byte> bytes)
+    {
+        int i = 0;
+        while (i < bytes.Length && i < 16 && bytes[i] is (>= (byte)'0' and <= (byte)'9') or (byte)' ')
+        {
+            i++;
+        }
+
+        if (i == 0 || i >= bytes.Length || bytes[..i].Trim((byte)' ').IsEmpty)
+        {
+            return null;
+        }
+
+        if (bytes[i] == (byte)'\r')
+        {
+            i++;
+        }
+
+        return i < bytes.Length && bytes[i] == (byte)'\n' ? bytes[(i + 1)..] : null;
+    }
+
+    /// <summary>Whether the bytes start with header lines only (a name and a colon, or a folded continuation) up to a blank line.</summary>
+    private static bool OnlyHeaders(ReadOnlySpan<byte> bytes, out ReadOnlySpan<byte> headers)
     {
         int end = bytes.IndexOf("\r\n\r\n"u8) is >= 0 and var crlf ? crlf : bytes.IndexOf("\n\n"u8);
-        ReadOnlySpan<byte> headers = end >= 0 ? bytes[..end] : bytes;
+        headers = end >= 0 ? bytes[..end] : bytes;
         if (headers.IsEmpty || !char.IsAsciiLetter((char)headers[0]))
         {
             return false;
         }
 
-        // Every line is a header (a name and a colon) or a folded continuation.
         foreach (Range range in headers.Split((byte)'\n'))
         {
             ReadOnlySpan<byte> line = headers[range].TrimEnd((byte)'\r');
@@ -544,6 +613,20 @@ public sealed partial class Document
             {
                 return false;
             }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Whether the bytes start with MIME headers (RFC 5322 header lines up to the first empty line) whose Content-Type is
+    /// multipart/related, as Chromium's and Word's web archives do.
+    /// </summary>
+    private static bool IsMultipartRelated(ReadOnlySpan<byte> bytes)
+    {
+        if (!OnlyHeaders(bytes, out ReadOnlySpan<byte> headers))
+        {
+            return false;
         }
 
         int type = IndexOfIgnoreCase(headers, "content-type:"u8);

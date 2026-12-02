@@ -24,6 +24,7 @@ internal static class Targets
         ["csslayout"] = CssLayout,
         ["mime"] = Mime,
         ["mhtml"] = Mhtml,
+        ["eml"] = Eml,
         ["opf"] = Opf,
         ["nav"] = Nav,
         ["epub"] = Epub,
@@ -654,24 +655,28 @@ internal static class Targets
         byte[] data = ReadAll(input);
         try
         {
-            Egap.Documents.Html.MimeEntity root = Egap.Documents.Html.MimeReader.Read(data, new DocumentLimits());
-            foreach (Egap.Documents.Html.MimeEntity leaf in root.Leaves())
+            using MimeKit.MimeMessage message = Egap.Documents.Html.MimeInput.Parse(data, 0, data.Length, new DocumentLimits());
+            foreach (MimeKit.MimeEntity leaf in Egap.Documents.Html.MimeInput.Leaves(message.Body))
             {
-                _ = leaf.MediaType;
-                _ = leaf.ContentId;
-                _ = leaf.ContentLocation;
-                _ = leaf.BodyText();
+                _ = Egap.Documents.Html.MimeInput.MediaType(leaf);
+                _ = Egap.Documents.Html.MimeInput.ContentId(leaf);
+                _ = Egap.Documents.Html.MimeInput.ContentLocation(leaf);
+                if (leaf is MimeKit.MimePart part)
+                {
+                    _ = Egap.Documents.Html.MimeInput.BodyText(part, new DocumentLimits());
+                }
             }
         }
         catch (DocumentException)
         {
         }
 
-        // The quoted-printable codec takes any bytes, and what it writes decodes to them.
-        byte[] decoded = Egap.Documents.Html.QuotedPrintable.Decode(data);
-        string encoded = Egap.Documents.Html.QuotedPrintable.Encode(decoded);
-        byte[] again = Egap.Documents.Html.QuotedPrintable.Decode(System.Text.Encoding.ASCII.GetBytes(encoded));
-        if (!again.AsSpan().SequenceEqual(Lf(decoded)))
+        // What Egap's quoted-printable writer writes decodes to the bytes it was given.
+        string encoded = Egap.Documents.Html.QuotedPrintable.Encode(data);
+        byte[] qp = System.Text.Encoding.ASCII.GetBytes("Content-Transfer-Encoding: quoted-printable\r\n\r\n" + encoded);
+        using MimeKit.MimeMessage again = Egap.Documents.Html.MimeInput.Parse(qp, 0, qp.Length, new DocumentLimits());
+        byte[] decoded = Egap.Documents.Html.MimeInput.Body((MimeKit.MimePart)again.Body!, new DocumentLimits());
+        if (!decoded.AsSpan().SequenceEqual(Lf(data)))
         {
             throw new InvalidOperationException("Quoted-printable did not round trip.");
         }
@@ -710,6 +715,40 @@ internal static class Targets
         _ = document.GetText();
         string written = document.ToMhtml();
         _ = HtmlFormat.LoadMhtml(System.Text.Encoding.ASCII.GetBytes(written), out _).GetText();
+    }
+
+    /// <summary>
+    /// Any bytes read as an e-mail message (EML or EMLX): every field, attachment and attached message read, and the message laid
+    /// out as a document with its header block; may throw only <see cref="DocumentException"/>.
+    /// </summary>
+    private static void Eml(Stream input)
+    {
+        EmailMessage message;
+        try
+        {
+            message = EmailFormat.ReadMessage(ReadAll(input));
+        }
+        catch (DocumentException)
+        {
+            return;
+        }
+
+        Walk(message);
+        _ = EmailFormat.ToDocument(message, new EmailLoadOptions { AttachmentSizes = true }).GetText();
+
+        static void Walk(EmailMessage message)
+        {
+            _ = message.Headers.Count + message.From.Count + message.To.Count + message.Cc.Count + message.Bcc.Count;
+            _ = (message.Subject, message.Date, message.Importance, message.HtmlBody?.Length, message.TextBody?.Length);
+            foreach (EmailAttachment attachment in message.Attachments)
+            {
+                _ = (attachment.FileName, attachment.ContentType, attachment.Size, attachment.Data.Length);
+                if (attachment.Message is { } inner)
+                {
+                    Walk(inner);
+                }
+            }
+        }
     }
 
     /// <summary>Any bytes read as a book's package document, in a container that holds nothing else; may throw only <see cref="DocumentException"/>.</summary>

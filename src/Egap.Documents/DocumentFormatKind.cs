@@ -77,4 +77,16 @@ public enum DocumentFormatKind
     /// document needs the Egap.Presentations package and <c>PresentationDocument.Register()</c>; Egap reads it and does not write it.
     /// </summary>
     Ppt = 17,
+
+    /// <summary>
+    /// An e-mail message: an EML file (RFC 5322 with MIME) or Apple Mail's EMLX; reading it needs the Egap.Documents.Email
+    /// package.
+    /// </summary>
+    Eml = 18,
+
+    /// <summary>
+    /// Reserved for Outlook's MSG files. <see cref="Document.Identify(Stream, string?)"/> does not report it yet: a .msg file is
+    /// a compound file and is reported as <see cref="Docx"/>, whose reader names it.
+    /// </summary>
+    Msg = 19,
 }

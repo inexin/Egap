@@ -27,5 +27,19 @@ if (Document.Identify(new MemoryStream(book)) != DocumentFormatKind.Epub || !rea
     return 1;
 }
 
-Console.WriteLine($"HTML: {html.Length} characters written, {pdf.Pages.Count} PDF page; EPUB {book.Length} bytes; MHTML {mhtml.Length} characters.");
+// An e-mail message through the registry (Egap.Documents.Email reads with the same MIME parser as MHTML): the header block,
+// the HTML body and an encoded subject.
+EmailFormat.Register();
+byte[] eml = System.Text.Encoding.ASCII.GetBytes(
+    "From: Alice <alice@example.com>\r\nTo: bob@example.org\r\nSubject: =?utf-8?q?Sm=C3=B8ke?=\r\nDate: Tue, 01 Dec 2026 11:15:00 +0100\r\n"
+    + "MIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>Mail body</p>\r\n");
+Document mail = Document.Load(new MemoryStream(eml));
+if (Document.Identify(new MemoryStream(eml)) != DocumentFormatKind.Eml || !mail.GetText().Contains("Smøke", StringComparison.Ordinal)
+    || !mail.GetText().Contains("Mail body", StringComparison.Ordinal))
+{
+    Console.Error.WriteLine("E-mail smoke test failed.");
+    return 1;
+}
+
+Console.WriteLine($"HTML: {html.Length} characters written, {pdf.Pages.Count} PDF page; EPUB {book.Length} bytes; MHTML {mhtml.Length} characters; e-mail read.");
 return 0;

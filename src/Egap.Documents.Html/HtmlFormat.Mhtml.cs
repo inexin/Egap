@@ -20,7 +20,8 @@ public static partial class HtmlFormat
     public static Document LoadMhtml(string path, out IReadOnlyList<ConversionWarning> warnings, HtmlLoadOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(path);
-        Document document = LoadMhtml(File.ReadAllBytes(path), out warnings, options);
+        byte[] bytes = File.ReadAllBytes(path);
+        Document document = MhtmlReader.Read(bytes, 0, bytes.Length, options ?? new HtmlLoadOptions(), out warnings);
         document.FileName = path;
         return document;
     }
@@ -32,14 +33,25 @@ public static partial class HtmlFormat
         ArgumentNullException.ThrowIfNull(stream);
         using MemoryStream bytes = new();
         stream.CopyTo(bytes);
-        return LoadMhtml(bytes.ToArray(), out _, options);
+        return MhtmlReader.Read(bytes.GetBuffer(), 0, (int)bytes.Length, options ?? new HtmlLoadOptions(), out _);
     }
 
     /// <summary>Reads the bytes of an MHTML web archive, reporting what could only be approximated or was left out.</summary>
     /// <exception cref="DocumentException">The bytes are not a web archive, or hold no HTML page.</exception>
     public static Document LoadMhtml(ReadOnlySpan<byte> mhtml, out IReadOnlyList<ConversionWarning> warnings, HtmlLoadOptions? options = null)
     {
-        return MhtmlReader.Read(mhtml, options ?? new HtmlLoadOptions(), out warnings);
+        // The parsed message reads its parts from an array, which a span cannot hand it; the document keeps copies of what it
+        // decodes, so a pooled array serves for the length of the call.
+        byte[] bytes = System.Buffers.ArrayPool<byte>.Shared.Rent(mhtml.Length);
+        try
+        {
+            mhtml.CopyTo(bytes);
+            return MhtmlReader.Read(bytes, 0, mhtml.Length, options ?? new HtmlLoadOptions(), out warnings);
+        }
+        finally
+        {
+            System.Buffers.ArrayPool<byte>.Shared.Return(bytes);
+        }
     }
 
     /// <summary>

@@ -1,0 +1,17 @@
+Content-Type: text/enriched; charset="us-ascii"
+MIME-Version: 1.0
+Content-Transfer-Encoding: 7bit
+From: Alice Example <alice@example.com>
+To: Bob Builder <bob@example.org>
+Subject: Enriched text
+Date: Wed, 18 Nov 2026 11:00:00 +0100
+Message-ID: <302800922@gate.egap.test>
+
+<bold>Hello</bold> Bob,
+
+This is <italic>enriched</italic> text with a <underline>line</underline>
+that wraps.
+
+<center>Centred</center>
+
+Use <<angle brackets>> carefully.
