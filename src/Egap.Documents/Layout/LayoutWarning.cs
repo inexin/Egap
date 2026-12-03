@@ -47,6 +47,14 @@ public enum LayoutWarningKind
     /// and the first page.
     /// </summary>
     AttachmentNotEmbedded,
+
+    /// <summary>
+    /// A PDF page placed as a picture (see <see cref="ImageData.FromPdf"/>) drawn into a PDF/A export as an image at 300 dots
+    /// per inch, because its content cannot meet the export's PDF/A part even after Egap's PDF/A conversion: transparency in
+    /// PDF/A-1, say, or a font that cannot be embedded. One warning for each such page of each file; it names the picture and
+    /// the first page it is on.
+    /// </summary>
+    PdfPictureRasterized,
 }
 
 /// <summary>Something a layout laid out differently from what the document asks for, with the node and page it is on.</summary>

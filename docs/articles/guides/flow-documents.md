@@ -142,6 +142,13 @@ drawn as vectors, else the EPSI bitmap. An EPS file with none is left as an empt
 `LayoutWarningKind.PictureNotDrawn` warning. DOCX and ODT keep the EPS file as it is; RTF, which has no EPS, writes its
 preview as a PNG.
 
+A picture can also show a page of a PDF file (`ImageData.FromPdf`, or `InsertPdfPage`, `AddPdfPage` and a report's
+`PdfPage`, which size it for you). Its natural size is the page's size in points, after the page's rotation. PDF export
+places the page itself, so its text stays text and its drawings stay sharp; pages of one file share the fonts and images
+they copy. Rendering and the other formats show the page as an image. `PdfExportOptions.PdfPictures` draws the pages as
+images instead, and in a PDF/A export a page that cannot be made to meet the part is drawn as an image with a
+`LayoutWarningKind.PdfPictureRasterized` warning.
+
 ## Barcodes
 
 `InsertBarcode` writes a barcode as a picture of the size you give. Layout and PDF export draw it as vectors; DOCX keeps it
@@ -663,3 +670,30 @@ A text box can fit its text (`FitToText`), have its own insets (`TextInsets`), r
 shadow (`Shadow`). HTML's absolutely positioned and fixed boxes read as such text boxes, floating in front of the text.
 
 For PDF output, see [PDF export and conversion](pdf-export-and-conversion.md).
+
+## Recipes
+
+Short answers to common tasks in this area.
+
+### Place a page of a PDF file
+
+A drawing, a scanned form or a page of another report goes in as a picture. Give one side to keep the page's proportions;
+give neither for the page's own size. Read the file once and pass the same bytes for each page, so its fonts are written
+once.
+
+```csharp
+using Egap.Documents;
+using Egap.Documents.Pdf;
+using Egap.Pdf;
+
+byte[] drawing = File.ReadAllBytes("site-plan.pdf");
+
+Document document = new();
+Paragraph paragraph = document.AddSection().Body.AddParagraph();
+paragraph.AddPdfPage(drawing, pageNumber: 2, width: 400).Description = "Site plan, ground floor";
+
+// The finished page without its printer's marks.
+paragraph.AddPdfPage(drawing, pageNumber: 3, width: 400, box: PdfPageBox.TrimBox);
+
+document.SaveAsPdf("report.pdf", new PdfExportOptions { Tagged = true });
+```

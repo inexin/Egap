@@ -156,6 +156,25 @@ public sealed record PdfExportOptions
     /// </example>
     public PdfOptimizeOptions? Optimize { get; init; }
 
+    /// <summary>
+    /// How PDF pages placed as pictures (see <see cref="ImageData.FromPdf"/>) go into the PDF: as the pages themselves, with
+    /// their text and vectors (<see cref="PdfPictureMode.Vector"/>, the default), or as images at
+    /// <see cref="PdfPictureDpi"/> (<see cref="PdfPictureMode.Raster"/>), for output that must hold nothing copied from
+    /// another file. Pages placed as they are share the fonts and images they copy: twenty pages of one file add about that
+    /// file's size. In a PDF/A export a page goes in as converted to the PDF/A part; one the conversion cannot fix is drawn
+    /// at 300 dots per inch, with a <see cref="LayoutWarning"/> of kind <see cref="LayoutWarningKind.PdfPictureRasterized"/>.
+    /// In a tagged PDF each placed page is one Figure with the picture's alternative text.
+    /// </summary>
+    public PdfPictureMode PdfPictures { get; init; }
+
+    /// <summary>The resolution PDF pictures are drawn at with <see cref="PdfPictureMode.Raster"/>, in dots per inch; 300 by default.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not between 1 and 2400.</exception>
+    public double PdfPictureDpi
+    {
+        get;
+        init => field = value is >= 1 and <= 2400 ? value : throw new ArgumentOutOfRangeException(nameof(value), value, "The resolution must be between 1 and 2400 dots per inch.");
+    } = 300;
+
     /// <summary>How the PDF is saved by <see cref="PdfExport.SaveAsPdf(Egap.Documents.Document, string, PdfExportOptions?)"/>.</summary>
     public PdfSaveOptions? Save { get; init; }
 

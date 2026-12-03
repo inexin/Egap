@@ -8,7 +8,7 @@ namespace Egap.Pdf;
 public sealed partial class PdfCanvas
 {
     /// <summary>
-    /// Draws a form XObject, such as a page made with <see cref="PdfPage.ToFormXObject"/>, stretched to fill
+    /// Draws a form XObject, such as a page made with <see cref="PdfPage.ToFormXObject(PdfDocument)"/>, stretched to fill
     /// <paramref name="destination"/> in the canvas's space; the form is written once however often it is drawn.
     /// </summary>
     /// <param name="form">The form; it must belong to the canvas's document.</param>

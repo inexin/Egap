@@ -43,12 +43,14 @@ internal sealed class PdfExporter(DocumentLayout layout, PdfExportOptions option
             }
 
             IReadOnlyList<PageLayout> written = WrittenPages();
+            PdfTargets.Export export = new(pdf, document, options.Conformance, options.IsTagged, options.PdfPictures, options.PdfPictureDpi,
+                options.Layout?.OnWarning ?? document.DefaultLayoutOptions?.OnWarning);
             foreach (PageLayout page in written)
             {
                 PdfPage pdfPage = pdf.Pages.AddBlank(new PdfRectangle(0, 0, page.Width, page.Height));
                 pages.Add(pdfPage);
                 pageOf[page] = pdfPage;
-                PdfTargets.Add(pdfPage, pdf);
+                PdfTargets.Add(pdfPage, export, page.Index);
                 using PdfCanvas canvas = new(pdfPage);
                 if (margin is not null)
                 {

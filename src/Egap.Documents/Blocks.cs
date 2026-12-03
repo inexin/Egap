@@ -209,6 +209,25 @@ public sealed class Paragraph : Block
         return Inlines.AddTrusted(new Picture(Document, image, width, height));
     }
 
+    /// <summary>
+    /// Adds a picture of page <paramref name="pageNumber"/> of a PDF file at the end (see <see cref="ImageData.FromPdf"/>): at
+    /// the page's own size in points, or at the size given, one side alone keeping the page's proportions. A PDF export
+    /// places the page with its text and vectors.
+    /// </summary>
+    /// <param name="pdf">The PDF file's bytes; pass the same array for every page of one file, so its fonts are written once.</param>
+    /// <param name="pageNumber">The page, counted from 1.</param>
+    /// <param name="width">The width in points; null for the page's own or one in proportion to <paramref name="height"/>.</param>
+    /// <param name="height">The height in points; null for the page's own or one in proportion to <paramref name="width"/>.</param>
+    /// <param name="box">The page's box the picture shows; the crop box, as a viewer shows the page, by default.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The file has no page <paramref name="pageNumber"/>, or a size is negative.</exception>
+    /// <exception cref="InvalidDataException">The file cannot be read as a PDF.</exception>
+    public Picture AddPdfPage(ReadOnlyMemory<byte> pdf, int pageNumber = 1, double? width = null, double? height = null, Egap.Pdf.PdfPageBox box = Egap.Pdf.PdfPageBox.CropBox)
+    {
+        ImageData image = ImageData.FromPdf(pdf, pageNumber, box);
+        (double w, double h) = ImageSize.Shown(ImageSize.PdfPage(pdf, pageNumber, box), width, height);
+        return AddPicture(image, w, h);
+    }
+
     /// <summary>Adds a tab at the end.</summary>
     public Tab AddTab()
     {

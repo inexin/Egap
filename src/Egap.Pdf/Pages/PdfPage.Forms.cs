@@ -59,13 +59,38 @@ public sealed partial class PdfPage
     /// <exception cref="PdfException">The page's content is damaged and its document was opened in strict mode.</exception>
     public PdfFormXObject ToFormXObject(PdfDocument target)
     {
+        return ToFormXObject(target, PdfPageBox.CropBox);
+    }
+
+    /// <summary>
+    /// Makes the page a form XObject in <paramref name="target"/> as <see cref="ToFormXObject(PdfDocument)"/> does, showing
+    /// <paramref name="box"/> instead of the crop box: the trim box for the finished page, the bleed box with its bleed, the
+    /// media box for the whole sheet. A box the page does not set is its crop box.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// PdfFormXObject trimmed = source.Pages[0].ToFormXObject(target, PdfPageBox.TrimBox);
+    /// </code>
+    /// </example>
+    /// <param name="target">The document the form is made in; the page's own document works too.</param>
+    /// <param name="box">The box the form shows, as its bounding box.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="target"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="box"/> is not one of the five boxes.</exception>
+    /// <exception cref="PdfException">The page's content is damaged and its document was opened in strict mode.</exception>
+    public PdfFormXObject ToFormXObject(PdfDocument target, PdfPageBox box)
+    {
         ArgumentNullException.ThrowIfNull(target);
+        if (!Enum.IsDefined(box))
+        {
+            throw new ArgumentOutOfRangeException(nameof(box), box, "Choose one of the page's five boxes.");
+        }
+
         bool same = ReferenceEquals(target, Document);
         Writing.ObjectCopier? copier = same ? null : target.CopierFor(Document);
         PdfObject Bring(PdfObject value) => copier is null ? value is PdfDictionary d ? d.Clone() : value is PdfArray a ? a.Clone() : value : copier.Copy(value);
 
         List<PdfWarning> warnings = [];
-        PdfRectangle crop = CropBox.Normalize();
+        PdfRectangle crop = Rendering.RenderGeometry.BoxOf(this, box).Normalize();
         (PdfMatrix matrix, double width, double height) = Displayed(crop, Rotate, UserUnit);
 
         PdfContentWriter content = new();

@@ -178,6 +178,34 @@ public sealed record ImageData(ReadOnlyMemory<byte> Bytes, string ContentType)
         return new ImageData(bytes, GuessContentType(bytes));
     }
 
+    /// <summary>
+    /// A page of a PDF file as a picture: <paramref name="pdf"/> with the media type <c>application/pdf; page=N</c> (and a
+    /// <c>box</c> parameter when <paramref name="box"/> is not the crop box). A PDF export places the page itself, with its
+    /// text and vectors; other canvases and formats draw it as an image. The file is not read here; a page it does not have
+    /// leaves the picture empty when drawn. Pass the same array for every page of one file, so it is read once and its
+    /// fonts are written once.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// byte[] pdf = File.ReadAllBytes("drawing.pdf");
+    /// ImageData second = ImageData.FromPdf(pdf, 2, PdfPageBox.TrimBox);
+    /// </code>
+    /// </example>
+    /// <param name="pdf">The PDF file's bytes.</param>
+    /// <param name="pageNumber">The page, counted from 1.</param>
+    /// <param name="box">The page's box the picture shows: the crop box, as a viewer shows the page, by default.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="pageNumber"/> is less than 1, or <paramref name="box"/> is not one of the five boxes.</exception>
+    public static ImageData FromPdf(ReadOnlyMemory<byte> pdf, int pageNumber = 1, Egap.Pdf.PdfPageBox box = Egap.Pdf.PdfPageBox.CropBox)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(pageNumber, 1);
+        if (!Enum.IsDefined(box))
+        {
+            throw new ArgumentOutOfRangeException(nameof(box), box, "Choose one of the page's five boxes.");
+        }
+
+        return new ImageData(pdf, Layout.PictureDrawers.PdfContentType(pageNumber - 1, box));
+    }
+
     /// <summary>The media type of the image in <paramref name="bytes"/>, by its signature; application/octet-stream when unknown.</summary>
     public static string GuessContentType(ReadOnlySpan<byte> bytes)
     {

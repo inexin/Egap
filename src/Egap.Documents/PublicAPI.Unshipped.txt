@@ -209,3 +209,18 @@ static Egap.Documents.DocumentAttachment.operator ==(Egap.Documents.DocumentAtta
 Egap.Documents.ConversionWarningKind.AttachmentNotShown = 16 -> Egap.Documents.ConversionWarningKind
 static Egap.Documents.Pdf.PdfConvert.FromDocument(Egap.Documents.Document! document, Egap.Documents.Pdf.PdfConvertOptions? options = null) -> Egap.Pdf.PdfDocument!
 Egap.Documents.ConversionWarningKind.EncryptedContentDropped = 17 -> Egap.Documents.ConversionWarningKind
+Egap.Documents.DocumentBuilder.InsertPdfPage(string! path, int pageNumber = 1, double? width = null, double? height = null, Egap.Pdf.PdfPageBox box = Egap.Pdf.PdfPageBox.CropBox) -> Egap.Documents.Picture!
+Egap.Documents.DocumentBuilder.InsertPdfPage(System.ReadOnlyMemory<byte> pdf, int pageNumber = 1, double? width = null, double? height = null, Egap.Pdf.PdfPageBox box = Egap.Pdf.PdfPageBox.CropBox) -> Egap.Documents.Picture!
+Egap.Documents.Layout.LayoutWarningKind.PdfPictureRasterized = 7 -> Egap.Documents.Layout.LayoutWarningKind
+Egap.Documents.Paragraph.AddPdfPage(System.ReadOnlyMemory<byte> pdf, int pageNumber = 1, double? width = null, double? height = null, Egap.Pdf.PdfPageBox box = Egap.Pdf.PdfPageBox.CropBox) -> Egap.Documents.Picture!
+Egap.Documents.Pdf.PdfExportOptions.PdfPictureDpi.get -> double
+Egap.Documents.Pdf.PdfExportOptions.PdfPictureDpi.init -> void
+Egap.Documents.Pdf.PdfExportOptions.PdfPictures.get -> Egap.Documents.Pdf.PdfPictureMode
+Egap.Documents.Pdf.PdfExportOptions.PdfPictures.init -> void
+Egap.Documents.Pdf.PdfPictureMode
+Egap.Documents.Pdf.PdfPictureMode.Raster = 1 -> Egap.Documents.Pdf.PdfPictureMode
+Egap.Documents.Pdf.PdfPictureMode.Vector = 0 -> Egap.Documents.Pdf.PdfPictureMode
+Egap.Documents.Picture.IsPdfPage.get -> bool
+Egap.Documents.Picture.PdfPageNumber.get -> int?
+Egap.Documents.Reports.Container.PdfPage(System.ReadOnlyMemory<byte> pdf, int pageNumber = 1, Egap.Pdf.Length? width = null, Egap.Pdf.Length? height = null, Egap.Pdf.PdfPageBox box = Egap.Pdf.PdfPageBox.CropBox) -> Egap.Documents.Picture!
+static Egap.Documents.ImageData.FromPdf(System.ReadOnlyMemory<byte> pdf, int pageNumber = 1, Egap.Pdf.PdfPageBox box = Egap.Pdf.PdfPageBox.CropBox) -> Egap.Documents.ImageData!
