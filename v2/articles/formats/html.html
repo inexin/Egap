@@ -165,6 +165,11 @@ Document page = HtmlFormat.Load(&quot;invoice.html&quot;, new HtmlLoadOptions
 </table>
 <p><code>PdfConvert.FromFile</code> reads an HTML file's images and style sheets from the file's own folder, or from
 <code>PdfConvertOptions.BaseDirectory</code> when set, and never from the network.</p>
+<p>A PDF file the page shows becomes a PDF picture, which a PDF export draws as vectors: an <code>img</code> whose <code>src</code> is a PDF, an
+<code>object</code> whose <code>data</code> names a PDF or whose <code>type</code> is <code>application/pdf</code>, and an <code>embed</code> or <code>iframe</code> whose <code>src</code> is a PDF.
+A <code>#page=N</code> fragment picks the page; without one, it is page 1. The picture takes its size from the element's width and
+height, or else the page's own size. Other <code>object</code>, <code>embed</code> and <code>iframe</code> content is not fetched and is left out with a
+warning, as before. The writer writes a PDF picture as a PNG.</p>
 <h2 id="what-css-and-html-map-to">What CSS and HTML map to</h2>
 <p>Besides fonts, colours, spacing, borders, lists and tables, these read into the model:</p>
 <ul>

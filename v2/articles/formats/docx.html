@@ -318,6 +318,9 @@ one-cell table; the cells keep the items' backgrounds, borders and padding, not 
 <a href="../guides/flow-documents.html#flex-and-grid-layout">Flex and grid layout</a>.</li>
 <li>An SVG picture is saved with the PNG stand-in in <code>Picture.Fallback</code>, as Word stores SVG pictures, so older readers show
 it too. <a href="../guides/flow-documents.html#barcodes">Barcodes</a> get one at 300 pixels per inch.</li>
+<li>A PDF picture is saved as a PNG of the page (<code>Picture.Fallback</code> when set), which Word shows. The PDF file is kept beside
+it, in an extension of the picture that Word keeps when it saves the file again, and Egap reads it back as the PDF
+picture. A picture whose part is a PDF file, as other producers may write, reads as a PDF picture of its first page.</li>
 </ul>
 
 </article>

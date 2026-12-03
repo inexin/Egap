@@ -204,7 +204,8 @@ preview as a PNG.</p>
 <p>A picture can also show a page of a PDF file (<code>ImageData.FromPdf</code>, or <code>InsertPdfPage</code>, <code>AddPdfPage</code> and a report's
 <code>PdfPage</code>, which size it for you). Its natural size is the page's size in points, after the page's rotation. PDF export
 places the page itself, so its text stays text and its drawings stay sharp; pages of one file share the fonts and images
-they copy. Rendering and the other formats show the page as an image. <code>PdfExportOptions.PdfPictures</code> draws the pages as
+they copy. Rendering, RTF, HTML and Markdown show the page as an image; DOCX and ODT keep the PDF beside the image (see
+<a href="#keep-pdf-pages-in-other-formats">Keep PDF pages in other formats</a>). <code>PdfExportOptions.PdfPictures</code> draws the pages as
 images instead, and in a PDF/A export a page that cannot be made to meet the part is drawn as an image with a
 <code>LayoutWarningKind.PdfPictureRasterized</code> warning.</p>
 <h2 id="barcodes">Barcodes</h2>
@@ -751,6 +752,31 @@ paragraph.AddPdfPage(drawing, pageNumber: 3, width: 400, box: PdfPageBox.TrimBox
 
 document.SaveAsPdf(&quot;report.pdf&quot;, new PdfExportOptions { Tagged = true });
 </code></pre>
+<h3 id="keep-pdf-pages-in-other-formats">Keep PDF pages in other formats</h3>
+<p>A PDF picture keeps its PDF in DOCX and ODT files, so a document saved and read back still exports the page as vectors.</p>
+<ul>
+<li>DOCX shows a PNG of the page, which Word and other readers display, and keeps the PDF file beside it. Egap reads the
+PDF back; Word keeps it when it saves the file again.</li>
+<li>ODT stores the page as a one-page PDF with a PNG replacement in the same frame, as LibreOffice does. LibreOffice shows
+the page and exports it to PDF as vectors.</li>
+<li>HTML and Markdown write a PNG of the page.</li>
+</ul>
+<p>Reading works the other way too. HTML's <code>img</code>, <code>object</code>, <code>embed</code> and <code>iframe</code> elements that show a PDF file, and
+Markdown image links to a PDF file, become PDF pictures. A <code>#page=N</code> fragment picks the page; without one, it is page 1.
+Pictures in DOCX and ODT files that hold a PDF read as PDF pictures, with the PNG they show in <code>Picture.Fallback</code>.</p>
+<pre><code class="lang-csharp">using Egap.Documents;
+using Egap.Documents.Pdf;
+
+byte[] drawing = File.ReadAllBytes(&quot;site-plan.pdf&quot;);
+
+Document document = new();
+document.AddSection().Body.AddParagraph().AddPdfPage(drawing, pageNumber: 2, width: 400);
+document.SaveAsDocx(&quot;plan.docx&quot;);
+
+// Read back, the picture is still page 2 of the PDF, so the export draws it as vectors.
+Document read = Document.Load(&quot;plan.docx&quot;);
+read.SaveAsPdf(&quot;plan.pdf&quot;);
+</code></pre>
 <h3 id="put-a-letterhead-behind-the-text">Put a letterhead behind the text</h3>
 <p>A letterhead is a page of a PDF file, as big as the page, behind the text. It sits in the section's headers, so it is on
 every page, and what the headers hold stays in front of it. Give a second page for the pages after the first: the section
@@ -770,8 +796,9 @@ section.SetLetterhead(PdfLetterhead.From(paper, firstPage: 1, otherPages: 2));
 
 document.SaveAsPdf(&quot;letter.pdf&quot;);
 </code></pre>
-<p>A PDF export draws the letterhead with its text and vectors. DOCX and ODT keep it as a picture in the header. A report takes
-one too, with <code>PageDescriptor.Letterhead</code>, and <code>egap convert</code> with <code>--letterhead</code>.</p>
+<p>A PDF export draws the letterhead with its text and vectors. DOCX and ODT keep it as a PDF picture in the header, so it
+is still vectors when the file is read back. A report takes one too, with <code>PageDescriptor.Letterhead</code>, and <code>egap convert</code>
+with <code>--letterhead</code>.</p>
 <h3 id="append-a-fillable-form">Append a fillable form</h3>
 <p><code>DocumentBuilder.AppendPdf</code> adds the pages of a PDF file after the document. Each page gets a section of its own size and
 orientation, with no margins. A PDF export keeps the form fields fillable and the links working. A link to a page that is

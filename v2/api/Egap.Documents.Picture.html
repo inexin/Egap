@@ -325,11 +325,12 @@ Class Picture  <a class="header-action link-secondary" title="View source" href=
 
   <h3 id="Egap_Documents_Picture_Fallback" data-uid="Egap.Documents.Picture.Fallback">
   Fallback
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Inlines/Drawings.cs/#L269"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Inlines/Drawings.cs/#L270"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>A raster stand-in for <a class="xref" href="Egap.Documents.Picture.html#Egap_Documents_Picture_Image">Image</a> where it cannot be shown, or null: Word keeps a PNG beside an SVG picture for
-readers without SVG, and DOCX writes this one there.</p>
+readers without SVG, and DOCX writes this one there. A PDF picture read from DOCX or ODT gets the PNG the file shows in
+its place, and DOCX and ODT write this one beside the PDF.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -619,7 +620,7 @@ it. A linked picture may have empty <a class="xref" href="Egap.Documents.Picture
 
   <h3 id="Egap_Documents_Picture_Clone_System_Boolean_" data-uid="Egap.Documents.Picture.Clone(System.Boolean)">
   Clone(bool)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Inlines/Drawings.cs/#L276"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Inlines/Drawings.cs/#L277"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>A copy of this node in the same document, not yet in the tree. A deep copy includes everything the node holds; a shallow

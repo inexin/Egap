@@ -154,6 +154,9 @@ Document readme = MarkdownFormat.Load(&quot;README.md&quot;, new MarkdownLoadOpt
 <p>Images are not fetched unless you pass <code>MarkdownLoadOptions.ImageResolver</code>, which gives the bytes for a URL or null. An
 image left unfetched becomes a picture that links to its URL. <code>PdfConvert.FromFile</code> reads a Markdown file's images from the
 file's own folder, and never from the network.</p>
+<p>An image link to a PDF file becomes a PDF picture of the page's own size, which a PDF export draws as vectors. A
+<code>#page=N</code> fragment picks the page, as in <code>![Plan](plan.pdf#page=2)</code>; the resolver gets the link without it. Without a
+fragment, it is page 1. The writer writes a PDF picture as a PNG, or as the link it was read from.</p>
 <h2 id="writing">Writing</h2>
 <p>The model is written as GitHub Flavored Markdown in UTF-8 with LF line ends. Markdown holds less than the model, so each
 thing left out comes back as a warning. Front matter that was read is always written back.</p>
