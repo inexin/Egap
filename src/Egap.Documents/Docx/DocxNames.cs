@@ -12,6 +12,15 @@ internal static class Ns
     public static readonly XNamespace A = "http://schemas.openxmlformats.org/drawingml/2006/main";
     public static readonly XNamespace Pic = "http://schemas.openxmlformats.org/drawingml/2006/picture";
     public static readonly XNamespace Asvg = "http://schemas.microsoft.com/office/drawing/2016/SVG/main";
+
+    /// <summary>Egap's own extension to a picture's blip: the PDF file a PDF picture shows, kept beside its PNG.</summary>
+    public static readonly XNamespace EgapPdf = "urn:egap:drawing:pdf";
+
+    /// <summary>The <c>a:ext</c> URI of Egap's PDF extension; readers that do not know it skip it, as DrawingML lets them.</summary>
+    public const string EgapPdfExtension = "{5E0C7D2B-8A4F-4C1E-9B36-2F7A1D9E4C58}";
+
+    /// <summary>The relationship type from a part to the PDF file a PDF picture keeps.</summary>
+    public const string EgapPdfRelationship = "urn:egap:relationships:pdf";
     public static readonly XNamespace M = "http://schemas.openxmlformats.org/officeDocument/2006/math";
     public static readonly XNamespace V = "urn:schemas-microsoft-com:vml";
     public static readonly XNamespace O = "urn:schemas-microsoft-com:office:office";

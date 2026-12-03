@@ -216,3 +216,6 @@ A document read from another format saves as DOCX with what Word can hold. Some 
   [Flex and grid layout](../guides/flow-documents.md#flex-and-grid-layout).
 - An SVG picture is saved with the PNG stand-in in `Picture.Fallback`, as Word stores SVG pictures, so older readers show
   it too. [Barcodes](../guides/flow-documents.md#barcodes) get one at 300 pixels per inch.
+- A PDF picture is saved as a PNG of the page (`Picture.Fallback` when set), which Word shows. The PDF file is kept beside
+  it, in an extension of the picture that Word keeps when it saves the file again, and Egap reads it back as the PDF
+  picture. A picture whose part is a PDF file, as other producers may write, reads as a PDF picture of its first page.

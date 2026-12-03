@@ -264,7 +264,8 @@ public sealed class Picture : Inline
 
     /// <summary>
     /// A raster stand-in for <see cref="Image"/> where it cannot be shown, or null: Word keeps a PNG beside an SVG picture for
-    /// readers without SVG, and DOCX writes this one there.
+    /// readers without SVG, and DOCX writes this one there. A PDF picture read from DOCX or ODT gets the PNG the file shows in
+    /// its place, and DOCX and ODT write this one beside the PDF.
     /// </summary>
     public ImageData? Fallback
     {

@@ -50,7 +50,8 @@ The reader follows the OpenDocument 1.3 specification and what LibreOffice write
   of its own, so `RunFormat.CombineUpright` is not written.
 - Frames: pictures (stored in the package or, in a flat file, inline), text boxes, rectangles, ellipses and lines,
   inline or floating, placed and wrapped as the frame says. A frame holding only a table, as LibreOffice writes Word's
-  floating tables, is a floating table.
+  floating tables, is a floating table. A picture that is a PDF file, as LibreOffice stores PDF images, reads as a PDF
+  picture of its first page, with the frame's replacement image in `Picture.Fallback`.
 
 Charts, formulas and other embedded objects come in as islands that keep their markup and draw the picture the file
 holds for them; other drawing shapes and groups are islands too. A formula is read from its MathML, in the package or
@@ -96,7 +97,9 @@ specification and writes what the reader reads:
 - Fields as OpenDocument's own where there is one: page numbers and counts, dates and times, document information,
   references to bookmarks and notes, sequences and the table of contents. Other fields keep their last result, with a
   warning.
-- Pictures (stored in the package, inline in a flat file), text boxes, rectangles, ellipses and lines.
+- Pictures (stored in the package, inline in a flat file), text boxes, rectangles, ellipses and lines. A PDF picture is
+  stored as a one-page PDF file with a PNG replacement in the same frame (`Picture.Fallback` when set), as LibreOffice
+  stores PDF images, so LibreOffice shows it and exports it as vectors.
 
 A document read from ODT keeps what the reader did not know: unknown markup, charts and other embedded objects, and the
 settings part go back as they came, so an ODT to ODT round trip loses little. Set `KeepUnknownMarkup` to false to leave

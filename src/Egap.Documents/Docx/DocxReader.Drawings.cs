@@ -168,6 +168,13 @@ internal sealed partial class DocxReader
             fallback = image;
             image = svg;
         }
+        else if (blip?.Element(Ns.A + "extLst")?.Elements(Ns.A + "ext").Select(e => e.Element(Ns.EgapPdf + "pdfBlip")).FirstOrDefault(e => e is not null) is { } pdfBlip
+            && (string?)pdfBlip.Attribute(Ns.R + "embed") is { } pdfEmbed && PdfOf(pdfEmbed, (string?)pdfBlip.Attribute("type")) is { } pdf)
+        {
+            // A PDF picture Egap wrote: the PDF in Egap's extension, the blip its PNG.
+            fallback = image.Bytes.Length > 0 ? image : null;
+            image = pdf;
+        }
 
         return new Picture(document, image, width, height) { SourceUrl = link, Fallback = fallback };
     }
@@ -179,6 +186,12 @@ internal sealed partial class DocxReader
             return null;
         }
 
+        if (Layout.PictureDrawers.StartsAsPdf(part.Data) && Layout.PictureDrawers.PdfFromBytes(part.Data) is { } pdf)
+        {
+            // A blip that is a PDF file: a PDF picture of its first page.
+            return pdf;
+        }
+
         string type = part.ContentType;
         if (!type.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
         {
@@ -186,6 +199,30 @@ internal sealed partial class DocxReader
         }
 
         return new ImageData(part.Data, type);
+    }
+
+    /// <summary>
+    /// The PDF picture a relationship leads to, showing the page and box <paramref name="type"/> names when the file has that
+    /// page, else its first; null when the part is not a PDF.
+    /// </summary>
+    private ImageData? PdfOf(string relationshipId, string? type)
+    {
+        if (currentPart.GetRelationship(relationshipId) is not { External: false } relationship || package.GetPart(relationship.TargetName) is not { } part
+            || Layout.PictureDrawers.PdfFromBytes(part.Data) is not { } first)
+        {
+            return null;
+        }
+
+        if (type is not null && Layout.PictureDrawers.IsPdf(type))
+        {
+            ImageData named = new(part.Data, type);
+            if (Layout.PictureDrawers.PdfPageSize(named) is not null)
+            {
+                return named;
+            }
+        }
+
+        return first;
     }
 
     private void ReadTextBox(XElement content, Shape shape)

@@ -505,9 +505,13 @@ internal sealed partial class HtmlReader
                 flow.AtLineStart = true;
                 return;
             case "img":
-                Image(element, style, flow, frame);
+                Image(element, element.GetAttribute("src", null), element.GetAttribute("alt", null), style, flow, frame, pdfOnly: false);
                 return;
             case "input" or "select" or "textarea" when FormControl(element, style, flow, frame):
+                return;
+            case "iframe" or "embed" when Image(element, element.GetAttribute("src", null), element.GetAttribute("title", null), style, flow, frame, pdfOnly: true):
+                return;
+            case "object" when Image(element, element.GetAttribute("data", null), element.GetAttribute("title", null), style, flow, frame, pdfOnly: true):
                 return;
             case "input" or "select" or "button" or "textarea" or "iframe" or "object" or "embed" or "video" or "audio" or "canvas":
                 if (element.LocalName is "button")
