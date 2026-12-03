@@ -79,6 +79,22 @@ public sealed partial class PdfPage
     /// <exception cref="PdfException">The page's content is damaged and its document was opened in strict mode.</exception>
     public PdfFormXObject ToFormXObject(PdfDocument target, PdfPageBox box)
     {
+        return ToFormXObject(target, box, drawFormFields: true);
+    }
+
+    /// <summary>
+    /// Makes the page a form XObject in <paramref name="target"/> as <see cref="ToFormXObject(PdfDocument, PdfPageBox)"/> does,
+    /// with or without its form fields' appearances: leave them out when <see cref="PdfDocument.AddPlacedAnnotations"/> brings
+    /// the fields along as fillable fields, so they are not drawn twice.
+    /// </summary>
+    /// <param name="target">The document the form is made in; the page's own document works too.</param>
+    /// <param name="box">The box the form shows, as its bounding box.</param>
+    /// <param name="drawFormFields">Whether the fields' appearances are drawn into the form.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="target"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="box"/> is not one of the five boxes.</exception>
+    /// <exception cref="PdfException">The page's content is damaged and its document was opened in strict mode.</exception>
+    public PdfFormXObject ToFormXObject(PdfDocument target, PdfPageBox box, bool drawFormFields)
+    {
         ArgumentNullException.ThrowIfNull(target);
         if (!Enum.IsDefined(box))
         {
@@ -108,7 +124,7 @@ public sealed partial class PdfPage
                 continue;
             }
 
-            if (annotation.Subtype == "Popup")
+            if (annotation.Subtype == "Popup" || (!drawFormFields && annotation.Subtype == "Widget"))
             {
                 continue;
             }

@@ -62,6 +62,18 @@ public sealed record PdfConvertOptions
     /// </summary>
     public TableOfContentsMode TableOfContents { get; init; }
 
+    /// <summary>
+    /// Gets the letterhead put behind the text of every page (see <see cref="Section.SetLetterhead"/>): its first page on the
+    /// document's first page, its other pages on the rest; null (the default) for none.
+    /// </summary>
+    public PdfLetterhead? Letterhead { get; init; }
+
+    /// <summary>
+    /// Gets the PDF files whose pages follow the document, each page at its own size with its form fields and links (see
+    /// <see cref="DocumentBuilder.AppendPdf(string, PdfAppendOptions?)"/>); null (the default) for none.
+    /// </summary>
+    public IReadOnlyList<PdfAppendFile>? AppendPdfs { get; init; }
+
     /// <summary>Gets the PDF/A level to write; <see cref="PdfAConformance.None"/> (the default) for none.</summary>
     public PdfAConformance Conformance { get; init; }
 
@@ -207,6 +219,25 @@ public static partial class PdfConvert
                 section.PageSetup.MarginRight = margins.Right;
                 section.PageSetup.MarginBottom = margins.Bottom;
                 section.PageSetup.MarginLeft = margins.Left;
+            }
+        }
+
+        if (options.Letterhead is { } letterhead)
+        {
+            // The first page of the document gets the first page's letterhead; the sections after it, the others'.
+            PdfLetterhead later = new(letterhead.OtherPages ?? letterhead.FirstPage);
+            for (int i = 0; i < document.Sections.Count; i++)
+            {
+                document.Sections[i].SetLetterhead(i == 0 ? letterhead : later);
+            }
+        }
+
+        if (options.AppendPdfs is { Count: > 0 } appends)
+        {
+            DocumentBuilder builder = new(document);
+            foreach (PdfAppendFile append in appends)
+            {
+                builder.AppendPdf(append.Path, append.Options);
             }
         }
 

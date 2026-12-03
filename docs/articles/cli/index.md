@@ -99,6 +99,12 @@ document gets so a section starts on an odd or even page; the pages keep their p
 options of `egap stamp` (`--watermark`, `--text`, `--page-numbers`, `--image`, `--barcode`, `--bates` with their placement and
 look) stamp every page of the new PDF, counting its own pages. A workbook takes `--pages` and the stamp options too.
 
+`--letterhead` puts page 1 of a PDF file behind the text of every page, as vectors. Give two files separated by a comma
+for one letterhead on the first page and another on the rest. `--append-pdf` adds the pages of a PDF file after the
+document. Each page keeps its own size, its form fields stay fillable and its links keep working. Add `#` and pages, such
+as `form.pdf#1-2`, to choose pages. Give `--append-pdf` once per file. A field whose name the document already uses gets
+a new name, with a warning.
+
 ```sh
 egap convert page.html -o page.pdf --page-size Letter --margins 20mm --tagged
 egap convert "docs/*.md" -o out/{name}.pdf --toc pages --header "|{title}|"
@@ -115,6 +121,9 @@ egap convert survey.docx -o survey.pdf --optimize screen --image-dpi 120 --jpeg-
 egap convert book.docx -o book.pdf --blank-pages omit         # without the blank pages before odd-page sections
 egap convert report.docx -o summary.pdf --pages 1-3,z        # some pages only, counted as laid out
 egap convert report.docx -o draft.pdf --watermark DRAFT      # a watermark, as egap stamp draws it
+egap convert letter.docx -o letter.pdf --letterhead paper.pdf               # the company paper behind every page
+egap convert letter.docx -o letter.pdf --letterhead first.pdf,others.pdf    # one for page 1, another for the rest
+egap convert letter.docx -o pack.pdf --append-pdf application.pdf#1-2       # a fillable form after the letter
 egap convert sales.xlsx -o sales.pdf --text "Page {page} of {total-pages}" --anchor bottom-right
 egap convert notes.md -o notes.html
 egap convert letter.rtf -o letter.docx

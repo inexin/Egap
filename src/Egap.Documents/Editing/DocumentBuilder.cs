@@ -221,6 +221,95 @@ public sealed partial class DocumentBuilder
         return InsertImage(image, w, h);
     }
 
+    /// <summary>
+    /// Appends pages of the PDF file at <paramref name="path"/> to the end of the document, each in a section of its own at the
+    /// page's size and orientation, with no margins and empty headers and footers, the page filling it. A PDF export places
+    /// each page with its text and vectors, keeps its form fields fillable and its links working (see
+    /// <see cref="Pdf.PdfAppendOptions"/>). The builder moves to the end of the document.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// DocumentBuilder builder = new(document);
+    /// builder.AppendPdf("application-form.pdf");
+    /// document.Save("letter.pdf");
+    /// </code>
+    /// </example>
+    /// <param name="path">The PDF file.</param>
+    /// <param name="options">Which pages, and what a PDF export keeps; null for every page with its fields and links.</param>
+    /// <returns>The sections added, one for each page.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The range names a page the file does not have.</exception>
+    /// <exception cref="InvalidDataException">The file cannot be read as a PDF.</exception>
+    public IReadOnlyList<Section> AppendPdf(string path, Pdf.PdfAppendOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        Dictionary<string, byte[]> files = PdfFiles.GetValue(Document, _ => new Dictionary<string, byte[]>(StringComparer.Ordinal));
+        string full = Path.GetFullPath(path);
+        if (!files.TryGetValue(full, out byte[]? bytes))
+        {
+            files[full] = bytes = File.ReadAllBytes(full);
+        }
+
+        return AppendPdf(bytes, options);
+    }
+
+    /// <summary>
+    /// Appends pages of a PDF file to the end of the document, as <see cref="AppendPdf(string, Pdf.PdfAppendOptions?)"/> does.
+    /// When the document holds nothing yet (one section, its body only empty paragraphs, no headers or footers), that section
+    /// gives way to the first page's.
+    /// </summary>
+    /// <param name="pdf">The PDF file's bytes; pass the same array for every append of one file, so its fonts are written once.</param>
+    /// <param name="options">Which pages, and what a PDF export keeps; null for every page with its fields and links.</param>
+    /// <returns>The sections added, one for each page.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The range names a page the file does not have.</exception>
+    /// <exception cref="InvalidDataException">The file cannot be read as a PDF.</exception>
+    public IReadOnlyList<Section> AppendPdf(ReadOnlyMemory<byte> pdf, Pdf.PdfAppendOptions? options = null)
+    {
+        options ??= Pdf.PdfAppendOptions.Default;
+        int count = Layout.PictureDrawers.PdfPageCount(pdf);
+        IReadOnlyList<int> pages = (options.Pages ?? Egap.Pdf.PdfPageRange.All).Resolve(count);
+        Section? blank = Document.Sections.Count == 1 && Document.Sections[0] is { } only && only.HeadersFooters.Count == 0
+            && only.MarginBoxes.Count == 0 && only.Body.Blocks.All(b => b is Paragraph { Inlines.Count: 0 }) ? only : null;
+        List<Section> sections = [];
+        foreach (int index in pages)
+        {
+            (double width, double height) = Layout.PictureDrawers.PdfPageSize(pdf, index, Egap.Pdf.PdfPageBox.CropBox);
+            Section section = new(Document);
+            PageSetup setup = section.PageSetup;
+            setup.PageWidth = width;
+            setup.PageHeight = height;
+            setup.Orientation = width > height ? PageOrientation.Landscape : PageOrientation.Portrait;
+            setup.MarginTop = setup.MarginBottom = setup.MarginLeft = setup.MarginRight = 0;
+            setup.HeaderDistance = setup.FooterDistance = 0;
+            setup.SectionStart = SectionStart.NewPage;
+            setup.DifferentFirstPage = false;
+
+            // Empty headers and footers of every kind, so the page shows none of the sections before it.
+            foreach (HeaderFooterKind kind in new[] { HeaderFooterKind.HeaderPrimary, HeaderFooterKind.HeaderEven, HeaderFooterKind.FooterPrimary, HeaderFooterKind.FooterEven })
+            {
+                PdfLetterhead.Thin(section.HeadersFooters.GetOrAdd(kind).AddParagraph());
+            }
+
+            ImageData image = new(pdf, Layout.PictureDrawers.PdfContentType(index, Egap.Pdf.PdfPageBox.CropBox, options.KeepFormFields, options.KeepLinks));
+            Picture picture = PdfLetterhead.FullPage(Document, image, width, height);
+            if (options.Description is string description)
+            {
+                picture.Description = string.Format(System.Globalization.CultureInfo.InvariantCulture, description, index + 1);
+            }
+
+            PdfLetterhead.Thin(section.Body.AddParagraph()).Inlines.Add(picture);
+            Document.Sections.Add(section);
+            sections.Add(section);
+        }
+
+        if (blank is not null && sections.Count > 0)
+        {
+            blank.Remove();
+        }
+
+        MoveToDocumentEnd();
+        return sections;
+    }
+
     /// <summary>Writes a field with <paramref name="code"/> and the result to show until it is updated.</summary>
     public Field InsertField(string code, string result = "")
     {

@@ -189,3 +189,55 @@ static Egap.Pdf.PdfFormImportOptions.operator ==(Egap.Pdf.PdfFormImportOptions? 
 static Egap.Pdf.PdfFormImportResult.operator !=(Egap.Pdf.PdfFormImportResult? left, Egap.Pdf.PdfFormImportResult? right) -> bool
 static Egap.Pdf.PdfFormImportResult.operator ==(Egap.Pdf.PdfFormImportResult? left, Egap.Pdf.PdfFormImportResult? right) -> bool
 Egap.Pdf.PdfPage.ToFormXObject(Egap.Pdf.PdfDocument! target, Egap.Pdf.PdfPageBox box) -> Egap.Pdf.PdfFormXObject!
+Egap.Pdf.PdfPlacedAnnotationsResult.Widgets.get -> int
+Egap.Pdf.PdfPlacedAnnotationsResult.Widgets.init -> void
+Egap.Pdf.PdfPlacedAnnotationsResult.Links.get -> int
+Egap.Pdf.PdfPlacedAnnotationsResult.Links.init -> void
+Egap.Pdf.PdfPlacedAnnotationsResult.RenamedFields.get -> System.Collections.Generic.IReadOnlyList<Egap.Pdf.PdfFieldRename!>!
+Egap.Pdf.PdfPlacedAnnotationsResult.RenamedFields.init -> void
+Egap.Pdf.PdfPagePlacement.Source.get -> Egap.Pdf.PdfPage!
+Egap.Pdf.PdfPagePlacement.Source.init -> void
+Egap.Pdf.PdfPagePlacement.Matrix.get -> Egap.Pdf.PdfMatrix
+Egap.Pdf.PdfPagePlacement.Target.get -> Egap.Pdf.PdfPage!
+Egap.Pdf.PdfPagePlacement.Matrix.init -> void
+Egap.Pdf.PdfPagePlacement.Target.init -> void
+Egap.Pdf.PdfPlacedAnnotationsResult
+override Egap.Pdf.PdfPlacedAnnotationsResult.ToString() -> string!
+static Egap.Pdf.PdfPlacedAnnotationsResult.operator !=(Egap.Pdf.PdfPlacedAnnotationsResult? left, Egap.Pdf.PdfPlacedAnnotationsResult? right) -> bool
+static Egap.Pdf.PdfPlacedAnnotationsResult.operator ==(Egap.Pdf.PdfPlacedAnnotationsResult? left, Egap.Pdf.PdfPlacedAnnotationsResult? right) -> bool
+override Egap.Pdf.PdfPlacedAnnotationsResult.GetHashCode() -> int
+override Egap.Pdf.PdfPlacedAnnotationsResult.Equals(object? obj) -> bool
+Egap.Pdf.PdfPlacedAnnotationsResult.Equals(Egap.Pdf.PdfPlacedAnnotationsResult? other) -> bool
+Egap.Pdf.PdfPlacedAnnotationsResult.<Clone>$() -> Egap.Pdf.PdfPlacedAnnotationsResult!
+Egap.Pdf.PdfPlacedAnnotationsResult.Deconstruct(out int Widgets, out int Links, out System.Collections.Generic.IReadOnlyList<Egap.Pdf.PdfFieldRename!>! RenamedFields) -> void
+Egap.Pdf.PdfPagePlacement
+override Egap.Pdf.PdfPagePlacement.ToString() -> string!
+static Egap.Pdf.PdfPagePlacement.operator !=(Egap.Pdf.PdfPagePlacement? left, Egap.Pdf.PdfPagePlacement? right) -> bool
+static Egap.Pdf.PdfPagePlacement.operator ==(Egap.Pdf.PdfPagePlacement? left, Egap.Pdf.PdfPagePlacement? right) -> bool
+override Egap.Pdf.PdfPagePlacement.GetHashCode() -> int
+override Egap.Pdf.PdfPagePlacement.Equals(object? obj) -> bool
+Egap.Pdf.PdfPagePlacement.Equals(Egap.Pdf.PdfPagePlacement? other) -> bool
+Egap.Pdf.PdfPagePlacement.<Clone>$() -> Egap.Pdf.PdfPagePlacement!
+Egap.Pdf.PdfPagePlacement.Deconstruct(out Egap.Pdf.PdfPage! Source, out Egap.Pdf.PdfPage! Target, out Egap.Pdf.PdfMatrix Matrix) -> void
+Egap.Pdf.PdfFieldRename.NewName.get -> string!
+Egap.Pdf.PdfFieldRename.NewName.init -> void
+Egap.Pdf.PdfFieldRename
+override Egap.Pdf.PdfFieldRename.ToString() -> string!
+static Egap.Pdf.PdfFieldRename.operator !=(Egap.Pdf.PdfFieldRename? left, Egap.Pdf.PdfFieldRename? right) -> bool
+static Egap.Pdf.PdfFieldRename.operator ==(Egap.Pdf.PdfFieldRename? left, Egap.Pdf.PdfFieldRename? right) -> bool
+override Egap.Pdf.PdfFieldRename.GetHashCode() -> int
+override Egap.Pdf.PdfFieldRename.Equals(object? obj) -> bool
+Egap.Pdf.PdfFieldRename.Equals(Egap.Pdf.PdfFieldRename? other) -> bool
+Egap.Pdf.PdfFieldRename.<Clone>$() -> Egap.Pdf.PdfFieldRename!
+Egap.Pdf.PdfFieldRename.Deconstruct(out string! Name, out string! NewName) -> void
+Egap.Pdf.PdfFieldRename.Name.get -> string!
+Egap.Pdf.PdfFieldRename.Name.init -> void
+Egap.Pdf.PdfDocument.AddPlacedAnnotations(System.Collections.Generic.IEnumerable<Egap.Pdf.PdfPagePlacement!>! placements) -> Egap.Pdf.PdfPlacedAnnotationsResult!
+Egap.Pdf.PdfPagePlacement.PdfPagePlacement(Egap.Pdf.PdfPage! Source, Egap.Pdf.PdfPage! Target, Egap.Pdf.PdfMatrix Matrix) -> void
+Egap.Pdf.PdfPagePlacement.FormFields.get -> bool
+Egap.Pdf.PdfPagePlacement.FormFields.init -> void
+Egap.Pdf.PdfPagePlacement.Links.get -> bool
+Egap.Pdf.PdfPagePlacement.Links.init -> void
+Egap.Pdf.PdfFieldRename.PdfFieldRename(string! Name, string! NewName) -> void
+Egap.Pdf.PdfPlacedAnnotationsResult.PdfPlacedAnnotationsResult(int Widgets, int Links, System.Collections.Generic.IReadOnlyList<Egap.Pdf.PdfFieldRename!>! RenamedFields) -> void
+Egap.Pdf.PdfPage.ToFormXObject(Egap.Pdf.PdfDocument! target, Egap.Pdf.PdfPageBox box, bool drawFormFields) -> Egap.Pdf.PdfFormXObject!

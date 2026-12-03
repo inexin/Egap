@@ -136,6 +136,7 @@ public sealed class PageDescriptor
     private readonly ReportBuilder report;
     private readonly Section section;
     private TextStyle style;
+    private PdfLetterhead? letterhead;
 
     internal PageDescriptor(ReportBuilder report, Section section)
     {
@@ -193,6 +194,17 @@ public sealed class PageDescriptor
         return this;
     }
 
+    /// <summary>
+    /// Puts a letterhead behind the page's text (see <see cref="Section.SetLetterhead"/>), sized to the page when the report is
+    /// built, so the size may come before or after.
+    /// </summary>
+    public PageDescriptor Letterhead(PdfLetterhead letterhead)
+    {
+        ArgumentNullException.ThrowIfNull(letterhead);
+        this.letterhead = letterhead;
+        return this;
+    }
+
     /// <summary>The text style the page's content starts from.</summary>
     public PageDescriptor DefaultTextStyle(Func<TextStyle, TextStyle> change)
     {
@@ -228,6 +240,11 @@ public sealed class PageDescriptor
 
     internal void Finish()
     {
+        if (letterhead is not null)
+        {
+            section.SetLetterhead(letterhead);
+        }
+
         // Word wants a paragraph in every story; an empty content still makes a page.
         if (section.Body.Blocks.Count == 0)
         {
