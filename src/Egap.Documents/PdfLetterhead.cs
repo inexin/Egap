@@ -80,47 +80,97 @@ public sealed record PdfLetterhead(ImageData FirstPage, ImageData? OtherPages = 
         },
     };
 
-    /// <summary>Puts the letterhead in <paramref name="section"/>'s headers, behind what they hold.</summary>
+    /// <summary>
+    /// Puts the letterhead in <paramref name="section"/>'s headers, behind what they hold. A header the section shows from a
+    /// section before it becomes its own copy first, so its text stays; a letterhead already there is replaced.
+    /// </summary>
     internal void Apply(Section section)
     {
         double width = Layout.Geometry.WidthOf(section), height = Layout.Geometry.HeightOf(section);
         Document document = section.Document;
-        HeaderFooterCollection stories = section.HeadersFooters;
-        if (OtherPages is not null && section.PageSetup.DifferentFirstPage != true)
+        bool differentFirst = section.PageSetup.DifferentFirstPage == true;
+        if (OtherPages is not null && !differentFirst)
         {
             // The first page gets its own header and footer now: start them as copies of the others, so nothing else changes.
-            CopyInto(stories, HeaderFooterKind.HeaderPrimary, HeaderFooterKind.HeaderFirst);
-            CopyInto(stories, HeaderFooterKind.FooterPrimary, HeaderFooterKind.FooterFirst);
+            Own(section, HeaderFooterKind.HeaderFirst, HeaderFooterKind.HeaderPrimary);
+            if (Inherited(section, HeaderFooterKind.FooterPrimary) is not null)
+            {
+                Own(section, HeaderFooterKind.FooterFirst, HeaderFooterKind.FooterPrimary);
+            }
+
             section.PageSetup.DifferentFirstPage = true;
         }
 
         ImageData others = OtherPages ?? FirstPage;
-        if (OtherPages is not null || section.PageSetup.DifferentFirstPage == true)
+        if (section.PageSetup.DifferentFirstPage == true)
         {
-            Put(stories.GetOrAdd(HeaderFooterKind.HeaderFirst), FullPage(document, FirstPage, width, height));
+            Put(Own(section, HeaderFooterKind.HeaderFirst, differentFirst ? HeaderFooterKind.HeaderFirst : HeaderFooterKind.HeaderPrimary), FullPage(document, FirstPage, width, height));
         }
 
-        Put(stories.GetOrAdd(HeaderFooterKind.HeaderPrimary), FullPage(document, others, width, height));
-        if (document.Settings.EvenAndOddHeaders || stories[HeaderFooterKind.HeaderEven] is not null)
+        Put(Own(section, HeaderFooterKind.HeaderPrimary, HeaderFooterKind.HeaderPrimary), FullPage(document, others, width, height));
+        if (document.Settings.EvenAndOddHeaders || Inherited(section, HeaderFooterKind.HeaderEven) is not null)
         {
-            Put(stories.GetOrAdd(HeaderFooterKind.HeaderEven), FullPage(document, others, width, height));
+            Put(Own(section, HeaderFooterKind.HeaderEven, HeaderFooterKind.HeaderEven), FullPage(document, others, width, height));
         }
     }
 
-    private static void CopyInto(HeaderFooterCollection stories, HeaderFooterKind from, HeaderFooterKind to)
+    /// <summary>Whether a picture is a letterhead: as big as its page, at the page's top left, behind the text and locked there.</summary>
+    internal static bool IsLetterhead(Inline inline) => inline is Picture
     {
-        if (stories[to] is null && stories[from] is { } source)
+        Floating: { HorizontalAnchor: HorizontalAnchor.Page, VerticalAnchor: VerticalAnchor.Page, Wrap: WrapMode.BehindText, HorizontalOffset: 0, VerticalOffset: 0, Locked: true },
+    };
+
+    /// <summary>The story of <paramref name="kind"/> a section shows: its own, else the nearest section's before it.</summary>
+    private static HeaderFooter? Inherited(Section section, HeaderFooterKind kind)
+    {
+        if (section.HeadersFooters[kind] is { } own)
         {
-            HeaderFooter copy = stories.GetOrAdd(to);
-            foreach (Block block in source.Blocks)
+            return own;
+        }
+
+        int index = section.Parent is null ? -1 : section.Document.Sections.IndexOf(section);
+        for (int s = index - 1; s >= 0; s--)
+        {
+            if (section.Document.Sections[s].HeadersFooters[kind] is { } story)
             {
-                copy.Blocks.Add((Block)block.Clone());
+                return story;
             }
         }
+
+        return null;
+    }
+
+    /// <summary>The section's own story of <paramref name="kind"/>: made, when it has none, as a copy of what it shows for <paramref name="from"/>, without its letterhead.</summary>
+    private static HeaderFooter Own(Section section, HeaderFooterKind kind, HeaderFooterKind from)
+    {
+        if (section.HeadersFooters[kind] is { } own)
+        {
+            return own;
+        }
+
+        HeaderFooter? source = Inherited(section, from);
+        HeaderFooter copy = section.HeadersFooters.GetOrAdd(kind);
+        foreach (Block block in source?.Blocks.ToList() ?? [])
+        {
+            Block clone = (Block)block.Clone();
+            foreach (Inline letterhead in clone.Descendants().OfType<Inline>().Where(IsLetterhead).ToList())
+            {
+                letterhead.Remove();
+            }
+
+            copy.Blocks.Add(clone);
+        }
+
+        return copy;
     }
 
     private static void Put(HeaderFooter story, Picture picture)
     {
+        foreach (Inline old in story.Descendants().OfType<Inline>().Where(IsLetterhead).ToList())
+        {
+            old.Remove();
+        }
+
         Paragraph paragraph = story.Descendants().OfType<Paragraph>().FirstOrDefault() ?? Thin(story.AddParagraph());
         paragraph.Inlines.Insert(0, picture);
     }

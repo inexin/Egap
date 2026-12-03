@@ -257,3 +257,21 @@ Egap.Documents.Pdf.PdfAppendOptions.KeepLinks.get -> bool
 Egap.Documents.Pdf.PdfAppendOptions.KeepLinks.init -> void
 Egap.Documents.Pdf.PdfAppendOptions.Description.get -> string?
 Egap.Documents.Pdf.PdfAppendOptions.Description.init -> void
+Egap.Documents.Pdf.PdfAppendFile.Path.get -> string!
+Egap.Documents.Pdf.PdfAppendFile
+Egap.Documents.Pdf.PdfAppendFile.Path.init -> void
+override Egap.Documents.Pdf.PdfAppendFile.ToString() -> string!
+Egap.Documents.Pdf.PdfAppendFile.Options.get -> Egap.Documents.Pdf.PdfAppendOptions?
+static Egap.Documents.Pdf.PdfAppendFile.operator !=(Egap.Documents.Pdf.PdfAppendFile? left, Egap.Documents.Pdf.PdfAppendFile? right) -> bool
+Egap.Documents.Pdf.PdfAppendFile.Options.init -> void
+static Egap.Documents.Pdf.PdfAppendFile.operator ==(Egap.Documents.Pdf.PdfAppendFile? left, Egap.Documents.Pdf.PdfAppendFile? right) -> bool
+override Egap.Documents.Pdf.PdfAppendFile.GetHashCode() -> int
+override Egap.Documents.Pdf.PdfAppendFile.Equals(object? obj) -> bool
+Egap.Documents.Pdf.PdfAppendFile.Equals(Egap.Documents.Pdf.PdfAppendFile? other) -> bool
+Egap.Documents.Pdf.PdfAppendFile.<Clone>$() -> Egap.Documents.Pdf.PdfAppendFile!
+Egap.Documents.Pdf.PdfAppendFile.Deconstruct(out string! Path, out Egap.Documents.Pdf.PdfAppendOptions? Options) -> void
+Egap.Documents.Pdf.PdfAppendFile.PdfAppendFile(string! Path, Egap.Documents.Pdf.PdfAppendOptions? Options = null) -> void
+Egap.Documents.Pdf.PdfConvertOptions.Letterhead.get -> Egap.Documents.PdfLetterhead?
+Egap.Documents.Pdf.PdfConvertOptions.Letterhead.init -> void
+Egap.Documents.Pdf.PdfConvertOptions.AppendPdfs.get -> System.Collections.Generic.IReadOnlyList<Egap.Documents.Pdf.PdfAppendFile!>?
+Egap.Documents.Pdf.PdfConvertOptions.AppendPdfs.init -> void

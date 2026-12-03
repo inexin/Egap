@@ -74,11 +74,13 @@ internal static class ConvertCommand
         StampOptions stamp = new();
         Option<string?> attachments = new("--attachments") { Description = "An e-mail message: besides listing its attachments in the header, embed them in the PDF (embed; PDF/A-3, 4f or plain PDF only), draw them as pages after the body (draw), or both (embed,draw).", HelpName = "list|embed|draw" };
         Option<bool> ignoreSource = new("--ignore-embedded-source") { Description = "From PDF: analyse the pages even when the PDF carries an embedded source document Egap can use." };
+        Option<string?> letterhead = new("--letterhead") { Description = "To PDF: a letterhead behind the text of every page, page 1 of a PDF file; give two files separated by a comma for one on the first page and another on the rest.", HelpName = "first.pdf[,others.pdf]" };
+        Option<string[]> appendPdf = new("--append-pdf") { Description = "To PDF: append the pages of a PDF file after the document, each at its own size, its form fields fillable and its links working; file.pdf#1-3 chooses pages. Give it once per file.", HelpName = "file.pdf[#pages]", AllowMultipleArgumentsPerToken = false };
         Command command = new("convert", "Convert between formats by the output's extension: HTML, Markdown, DOCX, DOC, RTF, text and images to PDF; PDF to DOCX, RTF, HTML, Markdown or text; decks to PDF, images, SVG, the flow formats and other deck formats (PPTX, ODP, OTP, FODP); and the flow formats to each other.");
         inputs.AddTo(command);
         output.AddTo(command);
         command.Options.Add(to);
-        foreach (Option option in (Option[])[dpi, slides, hidden, print, handoutSlides, noNotes, pageSize, landscape, margins, header, footer, headerHtml, footerHtml, toc, pdfa, tagged, set, baseDir, allowPath, allowNetwork, mode, attachments, embedSource, ignoreSource, comments, revisions, balloons, pages.Pages, blankPages, tablesOnly])
+        foreach (Option option in (Option[])[dpi, slides, hidden, print, handoutSlides, noNotes, pageSize, landscape, margins, header, footer, headerHtml, footerHtml, toc, letterhead, appendPdf, pdfa, tagged, set, baseDir, allowPath, allowNetwork, mode, attachments, embedSource, ignoreSource, comments, revisions, balloons, pages.Pages, blankPages, tablesOnly])
         {
             command.Options.Add(option);
         }
@@ -126,6 +128,17 @@ internal static class ConvertCommand
                 Export = Export(settings, saveOptions) with { Optimize = optimize.Build(result, presetRequired: true) },
                 Password = secret,
             };
+            options = options with
+            {
+                Letterhead = Letterhead(session, result.GetValue(letterhead)),
+                AppendPdfs = Appends(session, result.GetValue(appendPdf) ?? []),
+            };
+            bool pdfExtras = options.Letterhead is not null || options.AppendPdfs is not null;
+            if (pdfExtras && target != "pdf")
+            {
+                throw new UsageException("--letterhead and --append-pdf apply when converting a document to PDF; this writes " + target + ".");
+            }
+
             if (options.Export?.Optimize is not null && target != "pdf")
             {
                 throw new UsageException("--optimize makes PDFs smaller; this writes " + target + ".");
@@ -313,6 +326,11 @@ internal static class ConvertCommand
                     return [path];
                 }
 
+                if (pdfExtras && (isWorkbook || PresentationFiles.IsDeck(file.Path)))
+                {
+                    throw new UsageException($"{file.Display}: --letterhead and --append-pdf apply to documents, not workbooks or decks.");
+                }
+
                 if (target == "pdf" && isWorkbook)
                 {
                     if (options.PageSize is not null || options.Margins is not null || options.Header is not null || options.Footer is not null || options.TableOfContents != TableOfContentsMode.None)
@@ -431,6 +449,62 @@ internal static class ConvertCommand
             }
         });
         return command;
+    }
+
+    /// <summary>The letterhead <c>--letterhead</c> names: page 1 of one file, or of two files separated by a comma; null for none.</summary>
+    private static PdfLetterhead? Letterhead(EgapSession session, string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        string[] files = [.. value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(f => Checked(session, f, "--letterhead"))];
+        return files.Length switch
+        {
+            1 => PdfLetterhead.FromFile(files[0]),
+            2 => PdfLetterhead.FromFiles(files[0], files[1]),
+            _ => throw new UsageException($"--letterhead '{value}' names {files.Length} files; give one, or two separated by a comma."),
+        };
+    }
+
+    /// <summary>The PDF files <c>--append-pdf</c> names, each with the pages after its <c>#</c>; null for none.</summary>
+    private static List<PdfAppendFile>? Appends(EgapSession session, string[] values)
+    {
+        if (values.Length == 0)
+        {
+            return null;
+        }
+
+        List<PdfAppendFile> appends = [];
+        foreach (string value in values)
+        {
+            string file = value;
+            PdfPageRange? range = null;
+            int hash = value.LastIndexOf('#');
+            if (hash > 0 && !File.Exists(session.ResolvePath(value)))
+            {
+                file = value[..hash];
+                range = PageOption.Parse(value[(hash + 1)..], $"--append-pdf '{value}':");
+            }
+
+            appends.Add(new PdfAppendFile(Checked(session, file, "--append-pdf"), new PdfAppendOptions { Pages = range }));
+        }
+
+        return appends;
+    }
+
+    /// <summary>The full path of a file an option names, checked against the folders the session may read.</summary>
+    private static string Checked(EgapSession session, string path, string option)
+    {
+        string full = Path.GetFullPath(session.ResolvePath(path));
+        session.Paths?.Check(full);
+        if (!File.Exists(full))
+        {
+            throw new UsageException($"{option}: {path} does not exist.");
+        }
+
+        return full;
     }
 
     /// <summary>The options with the layout's warnings (a float laid out in the text, say) written as warnings for <paramref name="input"/>.</summary>
@@ -563,31 +637,8 @@ internal static class ConvertCommand
             session.Warn($"{path}: {warning.Message}");
         }
 
-        foreach (Section section in document.Sections)
-        {
-            if (options.PageSize is { } size)
-            {
-                section.PageSetup.PageWidth = size.Width;
-                section.PageSetup.PageHeight = size.Height;
-                section.PageSetup.Orientation = size.Width > size.Height ? PageOrientation.Landscape : PageOrientation.Portrait;
-            }
-
-            if (options.Margins is { } margins)
-            {
-                section.PageSetup.MarginTop = margins.Top;
-                section.PageSetup.MarginRight = margins.Right;
-                section.PageSetup.MarginBottom = margins.Bottom;
-                section.PageSetup.MarginLeft = margins.Left;
-            }
-        }
-
-        PdfExportOptions export = (options.Export ?? PdfExportOptions.Default) with
-        {
-            Conformance = options.Conformance != PdfAConformance.None ? options.Conformance : (options.Export ?? PdfExportOptions.Default).Conformance,
-            Tagged = options.Tagged || (options.Export?.Tagged ?? false),
-            EmbedSource = options.EmbedSource || (options.Export?.EmbedSource ?? false),
-        };
-        return document.ToPdf(export);
+        // The page size, margins, letterhead, appended PDFs and export settings, as PdfConvert applies them to any document.
+        return PdfConvert.FromDocument(document, options);
     }
 
     private static byte[]? Resolve(EgapSession session, Uri uri, string[] folders, bool network)

@@ -491,6 +491,65 @@ public sealed class ConvertTests : IDisposable
         Assert.Equal(ExitCodes.Usage, _tool.Run("convert", "message.eml", "-o", "out.pdf", "--attachments", "print").Code);
     }
 
+    [Fact]
+    public void ALetterheadAndAppendedFormEqualTheLibraryCall()
+    {
+        WriteInputs();
+        WritePdfs();
+        ToolRun run = _tool.Run("convert", "report.md", "-o", "out.pdf", "--letterhead", "first.pdf,others.pdf", "--append-pdf", "form.pdf#2", "--append-pdf", "form.pdf", "--deterministic");
+        Assert.Equal(ExitCodes.Success, run.Code);
+
+        PdfConvertOptions options = new()
+        {
+            Letterhead = Egap.Documents.PdfLetterhead.FromFiles(_tool.PathOf("first.pdf"), _tool.PathOf("others.pdf")),
+            AppendPdfs = [new PdfAppendFile(_tool.PathOf("form.pdf"), new PdfAppendOptions { Pages = PdfPageRange.Parse("2") }), new PdfAppendFile(_tool.PathOf("form.pdf"))],
+        };
+        using PdfDocument expected = PdfConvert.FromFile(_tool.PathOf("report.md"), options);
+        using MemoryStream bytes = new();
+        expected.Save(bytes, PdfSaveOptions.Default with { Deterministic = true });
+        Assert.Equal(bytes.ToArray(), File.ReadAllBytes(_tool.PathOf("out.pdf")));
+
+        using PdfDocument written = PdfDocument.Open(File.ReadAllBytes(_tool.PathOf("out.pdf")));
+        Assert.Equal(4, written.Pages.Count);
+        Assert.Contains("LETTER", written.Pages[0].ExtractText(), StringComparison.Ordinal);
+        Assert.Equal(new PdfRectangle(0, 0, 300, 500), written.Pages[1].MediaBox);
+        Assert.Equal(["city", "name"], written.Form.Select(f => f.FullName));
+    }
+
+    [Theory]
+    [InlineData("--letterhead", "first.pdf", "-o", "out.docx")]
+    [InlineData("--letterhead", "first.pdf,others.pdf,first.pdf", "-o", "out.pdf")]
+    [InlineData("--letterhead", "missing.pdf", "-o", "out.pdf")]
+    [InlineData("--append-pdf", "form.pdf#x", "-o", "out.pdf")]
+    [InlineData("--append-pdf", "form.pdf", "-o", "out.html")]
+    public void LetterheadAndAppendOptionsAreChecked(string option, string value, string outputOption, string output)
+    {
+        WriteInputs();
+        WritePdfs();
+        Assert.Equal(ExitCodes.Usage, _tool.Run("convert", "report.md", option, value, outputOption, output).Code);
+    }
+
+    /// <summary>first.pdf and others.pdf say LETTER and OTHERS; form.pdf has a 400 × 300 page with field "name" and a 300 × 500 one with "city".</summary>
+    private void WritePdfs()
+    {
+        foreach ((string name, string word) in (ReadOnlySpan<(string, string)>)[("first.pdf", "LETTER"), ("others.pdf", "OTHERS")])
+        {
+            using PdfDocument paper = PdfDocument.Create();
+            PdfReference font = paper.Objects.Add(new PdfDictionary { ["Type"] = PdfName.Get("Font"), ["Subtype"] = PdfName.Get("Type1"), ["BaseFont"] = PdfName.Get("Helvetica") });
+            PdfPage page = paper.Pages.AddBlank(new PdfRectangle(0, 0, 595, 842));
+            page.Resources = new PdfDictionary { ["Font"] = new PdfDictionary { ["F1"] = font } };
+            page.SetContent(PdfContent.Parse(Encoding.ASCII.GetBytes($"BT /F1 20 Tf 20 800 Td ({word}) Tj ET")));
+            paper.Save(_tool.PathOf(name));
+        }
+
+        using PdfDocument form = PdfDocument.Create();
+        form.Pages.AddBlank(new PdfRectangle(0, 0, 400, 300));
+        form.Pages.AddBlank(new PdfRectangle(0, 0, 300, 500));
+        form.Form.AddTextField("name", 0, new PdfRectangle(50, 100, 250, 130));
+        form.Form.AddTextField("city", 1, new PdfRectangle(50, 400, 250, 430));
+        form.Save(_tool.PathOf("form.pdf"));
+    }
+
     private void WriteInputs()
     {
         _tool.Write("report.html", Encoding.UTF8.GetBytes(Html));

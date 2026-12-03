@@ -50,6 +50,8 @@ Convert between formats by the output's extension: HTML, Markdown, DOCX, DOC, RT
 | `--header-html <html>` | To PDF: an HTML header styled with the document's own CSS. |
 | `--footer-html <html>` | To PDF: an HTML footer, as --header-html. |
 | `--toc <pages|no-pages>` | To PDF: a table of contents at the start, with page numbers (pages) or without (no-pages). |
+| `--letterhead <first.pdf[,others.pdf]>` | To PDF: a letterhead behind the text of every page, page 1 of a PDF file; give two files separated by a comma for one on the first page and another on the rest. |
+| `--append-pdf <file.pdf[#pages]>` | To PDF: append the pages of a PDF file after the document, each at its own size, its form fields fillable and its links working; file.pdf#1-3 chooses pages. Give it once per file. |
 | `--pdfa <level>` | To PDF: write PDF/A, one of 1b, 2a, 2b, 2u, 3a, 3b, 3u, 4 and 4f. |
 | `--tagged` | To PDF: write a tagged PDF with a structure tree, for accessibility. |
 | `--set <key=value>` | A setting of the format written, as key=value; give it once per setting. PDF: language, links, named-destinations, outline (none, headings, bookmarks), form-fields, ua, resolved-comments, strict. ODT, OTT, FODT and FOTT: version (1.2, 1.3, 1.4), encryption (aes-cbc, aes-gcm), unknown-markup. RTF: unknown-groups. HTML: embed-images, page-setup. Markdown: images (files, data-uris, placeholders, omit), images-folder, figure-dpi, svg-figures, min-image-size, background-images, html-figures, front-matter. Text: headers-footers, notes, newline (lf, crlf). |

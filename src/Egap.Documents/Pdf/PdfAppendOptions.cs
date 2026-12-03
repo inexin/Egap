@@ -2,6 +2,11 @@ using Egap.Pdf;
 
 namespace Egap.Documents.Pdf;
 
+/// <summary>A PDF file to append after a converted document (<see cref="PdfConvertOptions.AppendPdfs"/>), with how.</summary>
+/// <param name="Path">The PDF file.</param>
+/// <param name="Options">Which pages, and what the PDF keeps; null for every page with its form fields and links.</param>
+public sealed record PdfAppendFile(string Path, PdfAppendOptions? Options = null);
+
 /// <summary>How <see cref="DocumentBuilder.AppendPdf(string, PdfAppendOptions?)"/> appends the pages of a PDF file.</summary>
 public sealed class PdfAppendOptions
 {

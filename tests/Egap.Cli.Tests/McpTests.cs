@@ -61,6 +61,8 @@ public sealed class McpTests : IAsyncDisposable
         Assert.True(convert.TryGetProperty("revisions", out _));
         Assert.True(convert.TryGetProperty("balloons", out _));
         Assert.True(convert.TryGetProperty("tables_only", out _));
+        Assert.True(convert.TryGetProperty("letterhead", out _));
+        Assert.True(convert.TryGetProperty("append_pdf", out _));
 
         McpClient signing = await Connect("--allow-sign");
         string[] all = [.. (await signing.ListToolsAsync(cancellationToken: Token)).Select(t => t.Name)];
