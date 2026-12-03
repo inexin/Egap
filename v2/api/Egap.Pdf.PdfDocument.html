@@ -1009,6 +1009,67 @@ used.</p>
 </h2>
 
 
+  <a id="Egap_Pdf_PdfDocument_AddPlacedAnnotations_" data-uid="Egap.Pdf.PdfDocument.AddPlacedAnnotations*"></a>
+
+  <h3 id="Egap_Pdf_PdfDocument_AddPlacedAnnotations_System_Collections_Generic_IEnumerable_Egap_Pdf_PdfPagePlacement__" data-uid="Egap.Pdf.PdfDocument.AddPlacedAnnotations(System.Collections.Generic.IEnumerable{Egap.Pdf.PdfPagePlacement})">
+  AddPlacedAnnotations(IEnumerable&lt;PdfPagePlacement&gt;)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/PdfPagePlacement.cs/#L58"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Adds the form fields and links of pages drawn on this document's pages, moved to where each page is drawn, so the
+fields stay fillable and the links keep working. Fields join this document's form as imported pages' do: a top-level
+field whose name is taken is renamed with a suffix (<code>Name_2</code>), each renaming in the result. A page's fields come
+along once, for the first placement that asks for them; links come along for every placement. A link to another page
+of the same document leads to where that page is placed first, and is left out when the page is not placed; links to
+web addresses and other files are kept as they are.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public PdfPlacedAnnotationsResult AddPlacedAnnotations(IEnumerable&lt;PdfPagePlacement&gt; placements)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>placements</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ienumerable-1">IEnumerable</a>&lt;<a class="xref" href="Egap.Pdf.PdfPagePlacement.html">PdfPagePlacement</a>&gt;</dt>
+    <dd><p>Where each page is drawn; pages must come from other open documents.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Pdf.PdfPlacedAnnotationsResult.html">PdfPlacedAnnotationsResult</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+  <h4 class="section" id="Egap_Pdf_PdfDocument_AddPlacedAnnotations_System_Collections_Generic_IEnumerable_Egap_Pdf_PdfPagePlacement___examples">Examples</h4>
+  <pre><code class="lang-csharp">PdfFormXObject form = source.Pages[0].ToFormXObject(target, PdfPageBox.CropBox, drawFormFields: false);
+using (PdfCanvas canvas = new(target.Pages[0]))
+{
+    canvas.DrawForm(form, new RectF(0, 0, (float)form.Width, (float)form.Height));
+}
+
+target.AddPlacedAnnotations([new PdfPagePlacement(source.Pages[0], target.Pages[0], PdfMatrix.Identity)]);</code></pre>
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">placements</code> is null or holds null.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>A placement's target page is not this document's, or its source page is.</p>
+</dd>
+  </dl>
+
+
+
   <a id="Egap_Pdf_PdfDocument_AddValidationDataAsync_" data-uid="Egap.Pdf.PdfDocument.AddValidationDataAsync*"></a>
 
   <h3 id="Egap_Pdf_PdfDocument_AddValidationDataAsync_Egap_Pdf_PdfRevocationSource_System_IO_Stream_Egap_Pdf_PdfTimestampClient_System_Threading_CancellationToken_" data-uid="Egap.Pdf.PdfDocument.AddValidationDataAsync(Egap.Pdf.PdfRevocationSource,System.IO.Stream,Egap.Pdf.PdfTimestampClient,System.Threading.CancellationToken)">

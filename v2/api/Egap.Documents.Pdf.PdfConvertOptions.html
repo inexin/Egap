@@ -156,6 +156,39 @@ Class PdfConvertOptions  <a class="header-action link-secondary" title="View sou
 </h2>
 
 
+  <a id="Egap_Documents_Pdf_PdfConvertOptions_AppendPdfs_" data-uid="Egap.Documents.Pdf.PdfConvertOptions.AppendPdfs*"></a>
+
+  <h3 id="Egap_Documents_Pdf_PdfConvertOptions_AppendPdfs" data-uid="Egap.Documents.Pdf.PdfConvertOptions.AppendPdfs">
+  AppendPdfs
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfConvert.cs/#L75"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the PDF files whose pages follow the document, each page at its own size with its form fields and links (see
+<a class="xref" href="Egap.Documents.DocumentBuilder.html#Egap_Documents_DocumentBuilder_AppendPdf_System_String_Egap_Documents_Pdf_PdfAppendOptions_">AppendPdf(string, PdfAppendOptions?)</a>); null (the default) for none.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public IReadOnlyList&lt;PdfAppendFile&gt;? AppendPdfs { get; init; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="Egap.Documents.Pdf.PdfAppendFile.html">PdfAppendFile</a>&gt;</dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
   <a id="Egap_Documents_Pdf_PdfConvertOptions_BaseDirectory_" data-uid="Egap.Documents.Pdf.PdfConvertOptions.BaseDirectory*"></a>
 
   <h3 id="Egap_Documents_Pdf_PdfConvertOptions_BaseDirectory" data-uid="Egap.Documents.Pdf.PdfConvertOptions.BaseDirectory">
@@ -194,7 +227,7 @@ are read, and nothing from the network.</p>
 
   <h3 id="Egap_Documents_Pdf_PdfConvertOptions_Conformance" data-uid="Egap.Documents.Pdf.PdfConvertOptions.Conformance">
   Conformance
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfConvert.cs/#L66"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfConvert.cs/#L78"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Gets the PDF/A level to write; <a class="xref" href="Egap.Pdf.PdfAConformance.html#Egap_Pdf_PdfAConformance_None">None</a> (the default) for none.</p>
@@ -258,7 +291,7 @@ are read, and nothing from the network.</p>
 
   <h3 id="Egap_Documents_Pdf_PdfConvertOptions_EmbedSource" data-uid="Egap.Documents.Pdf.PdfConvertOptions.EmbedSource">
   EmbedSource
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfConvert.cs/#L72"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfConvert.cs/#L84"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Gets whether a DOCX of the document is embedded as the PDF's source, as <a class="xref" href="Egap.Documents.Pdf.PdfExportOptions.html#Egap_Documents_Pdf_PdfExportOptions_EmbedSource">EmbedSource</a> says. Defaults to false.</p>
@@ -290,7 +323,7 @@ are read, and nothing from the network.</p>
 
   <h3 id="Egap_Documents_Pdf_PdfConvertOptions_Export" data-uid="Egap.Documents.Pdf.PdfConvertOptions.Export">
   Export
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfConvert.cs/#L78"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfConvert.cs/#L90"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Gets the rest of the export settings (outline, links, layout and save options); null for the defaults.
@@ -375,6 +408,39 @@ null (the default) to keep those.</p>
   <h4 class="section">Property Value</h4>
   <dl class="parameters">
     <dt><a class="xref" href="Egap.Documents.Pdf.PageBand.html">PageBand</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="Egap_Documents_Pdf_PdfConvertOptions_Letterhead_" data-uid="Egap.Documents.Pdf.PdfConvertOptions.Letterhead*"></a>
+
+  <h3 id="Egap_Documents_Pdf_PdfConvertOptions_Letterhead" data-uid="Egap.Documents.Pdf.PdfConvertOptions.Letterhead">
+  Letterhead
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfConvert.cs/#L69"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the letterhead put behind the text of every page (see <a class="xref" href="Egap.Documents.Section.html#Egap_Documents_Section_SetLetterhead_Egap_Documents_PdfLetterhead_">SetLetterhead(PdfLetterhead)</a>): its first page on the
+document's first page, its other pages on the rest; null (the default) for none.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public PdfLetterhead? Letterhead { get; init; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Documents.PdfLetterhead.html">PdfLetterhead</a></dt>
     <dd></dd>
   </dl>
 
@@ -519,7 +585,7 @@ Markdown <code>[TOC]</code> paragraph or the start; <a class="xref" href="Egap.D
 
   <h3 id="Egap_Documents_Pdf_PdfConvertOptions_Tagged" data-uid="Egap.Documents.Pdf.PdfConvertOptions.Tagged">
   Tagged
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfConvert.cs/#L69"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfConvert.cs/#L81"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Gets whether the PDF is tagged for accessibility. Defaults to false.</p>

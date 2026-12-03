@@ -140,6 +140,12 @@ box, takes its place in the text there. Paragraph frames float only in a section
 language its text is in, so that text is not hyphenated; one warning for each such language names the first paragraph
 in it.</p>
 </dd>
+    <dt id="Egap_Documents_Layout_LayoutWarningKind_PdfPictureFieldsRenamed"><code>PdfPictureFieldsRenamed = 8</code></dt>
+  
+  <dd><p>A form field of a PDF page placed with its fields (<a class="xref" href="Egap.Documents.DocumentBuilder.html#Egap_Documents_DocumentBuilder_AppendPdf_System_String_Egap_Documents_Pdf_PdfAppendOptions_">AppendPdf(string, PdfAppendOptions?)</a>)
+was renamed in the PDF, because the document already has a field of its name: one warning for each field, naming the
+picture of the first page placed with fields.</p>
+</dd>
     <dt id="Egap_Documents_Layout_LayoutWarningKind_PdfPictureRasterized"><code>PdfPictureRasterized = 7</code></dt>
   
   <dd><p>A PDF page placed as a picture (see <a class="xref" href="Egap.Documents.ImageData.html#Egap_Documents_ImageData_FromPdf_System_ReadOnlyMemory_System_Byte__System_Int32_Egap_Pdf_PdfPageBox_">FromPdf(ReadOnlyMemory&lt;byte&gt;, int, PdfPageBox)</a>) drawn into a PDF/A export as an image at 300 dots

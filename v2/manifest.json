@@ -3827,6 +3827,34 @@
     },
     {
       "type": "ManagedReference",
+      "source_relative_path": "api/Egap.Documents.Pdf.PdfAppendFile.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Egap.Documents.Pdf.PdfAppendFile.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "Egap.Documents.Pdf.PdfAppendFile",
+      "Summary": "<p sourcefile=\"api/Egap.Documents.Pdf.PdfAppendFile.yml\" sourcestartlinenumber=\"1\">A PDF file to append after a converted document (<xref href=\"Egap.Documents.Pdf.PdfConvertOptions.AppendPdfs\" data-throw-if-not-resolved=\"false\"></xref>), with how.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/Egap.Documents.Pdf.PdfAppendOptions.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Egap.Documents.Pdf.PdfAppendOptions.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "Egap.Documents.Pdf.PdfAppendOptions",
+      "Summary": "<p sourcefile=\"api/Egap.Documents.Pdf.PdfAppendOptions.yml\" sourcestartlinenumber=\"1\">How <xref href=\"Egap.Documents.DocumentBuilder.AppendPdf(System.String%2cEgap.Documents.Pdf.PdfAppendOptions)\" data-throw-if-not-resolved=\"false\"></xref> appends the pages of a PDF file.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
       "source_relative_path": "api/Egap.Documents.Pdf.PdfAutoTagFigure.yml",
       "output": {
         ".html": {
@@ -4146,6 +4174,20 @@
       "IsMRef": true,
       "Title": "Egap.Documents.Pdf",
       "Summary": null
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/Egap.Documents.PdfLetterhead.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Egap.Documents.PdfLetterhead.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "Egap.Documents.PdfLetterhead",
+      "Summary": "<p sourcefile=\"api/Egap.Documents.PdfLetterhead.yml\" sourcestartlinenumber=\"1\">A letterhead: a picture as big as the page, behind the text of every page of a section (see\n<xref href=\"Egap.Documents.Section.SetLetterhead(Egap.Documents.PdfLetterhead)\" data-throw-if-not-resolved=\"false\"></xref>). Usually a page of a PDF file, which a PDF export places with its text and vectors;\nany picture works.</p>\n"
     },
     {
       "type": "ManagedReference",
@@ -6459,6 +6501,20 @@
     },
     {
       "type": "ManagedReference",
+      "source_relative_path": "api/Egap.Pdf.PdfFieldRename.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Egap.Pdf.PdfFieldRename.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "Egap.Pdf.PdfFieldRename",
+      "Summary": "<p sourcefile=\"api/Egap.Pdf.PdfFieldRename.yml\" sourcestartlinenumber=\"1\">A form field renamed because the document had a field of its name.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
       "source_relative_path": "api/Egap.Pdf.PdfFileAttachmentAnnotation.yml",
       "output": {
         ".html": {
@@ -7523,6 +7579,20 @@
     },
     {
       "type": "ManagedReference",
+      "source_relative_path": "api/Egap.Pdf.PdfPagePlacement.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Egap.Pdf.PdfPagePlacement.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "Egap.Pdf.PdfPagePlacement",
+      "Summary": "<p sourcefile=\"api/Egap.Pdf.PdfPagePlacement.yml\" sourcestartlinenumber=\"1\">A page of another document drawn on a page of this one, such as by a form XObject from\n<xref href=\"Egap.Pdf.PdfPage.ToFormXObject(Egap.Pdf.PdfDocument%2cEgap.Pdf.PdfPageBox%2cSystem.Boolean)\" data-throw-if-not-resolved=\"false\"></xref>: what <xref href=\"Egap.Pdf.PdfDocument.AddPlacedAnnotations(System.Collections.Generic.IEnumerable%7bEgap.Pdf.PdfPagePlacement%7d)\" data-throw-if-not-resolved=\"false\"></xref> needs\nto bring the page's form fields and links along.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
       "source_relative_path": "api/Egap.Pdf.PdfPageRange.yml",
       "output": {
         ".html": {
@@ -7632,6 +7702,20 @@
       "IsMRef": true,
       "Title": "Egap.Pdf.PdfPermissions",
       "Summary": "<p sourcefile=\"api/Egap.Pdf.PdfPermissions.yml\" sourcestartlinenumber=\"1\">What the owner of an encrypted file allows (ISO 32000-2, Table 22). The flags are advisory: anyone who can open the file\ncan read everything in it, so honouring them is the caller's job (design Q5). The values are the bits of <code>/P</code>.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/Egap.Pdf.PdfPlacedAnnotationsResult.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Egap.Pdf.PdfPlacedAnnotationsResult.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "Egap.Pdf.PdfPlacedAnnotationsResult",
+      "Summary": "<p sourcefile=\"api/Egap.Pdf.PdfPlacedAnnotationsResult.yml\" sourcestartlinenumber=\"1\">What <xref href=\"Egap.Pdf.PdfDocument.AddPlacedAnnotations(System.Collections.Generic.IEnumerable%7bEgap.Pdf.PdfPagePlacement%7d)\" data-throw-if-not-resolved=\"false\"></xref> brought along.</p>\n"
     },
     {
       "type": "ManagedReference",

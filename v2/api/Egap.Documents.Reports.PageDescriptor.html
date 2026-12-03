@@ -154,7 +154,7 @@ Class PageDescriptor  <a class="header-action link-secondary" title="View source
 
   <h3 id="Egap_Documents_Reports_PageDescriptor_Content" data-uid="Egap.Documents.Reports.PageDescriptor.Content">
   Content()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Reports/Report.cs/#L222"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Reports/Report.cs/#L234"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The content, flowed onto as many pages as it takes.</p>
@@ -186,7 +186,7 @@ Class PageDescriptor  <a class="header-action link-secondary" title="View source
 
   <h3 id="Egap_Documents_Reports_PageDescriptor_DefaultTextStyle_System_Func_Egap_Documents_Reports_TextStyle_Egap_Documents_Reports_TextStyle__" data-uid="Egap.Documents.Reports.PageDescriptor.DefaultTextStyle(System.Func{Egap.Documents.Reports.TextStyle,Egap.Documents.Reports.TextStyle})">
   DefaultTextStyle(Func&lt;TextStyle, TextStyle&gt;)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Reports/Report.cs/#L197"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Reports/Report.cs/#L209"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The text style the page's content starts from.</p>
@@ -223,7 +223,7 @@ Class PageDescriptor  <a class="header-action link-secondary" title="View source
 
   <h3 id="Egap_Documents_Reports_PageDescriptor_Footer" data-uid="Egap.Documents.Reports.PageDescriptor.Footer">
   Footer()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Reports/Report.cs/#L215"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Reports/Report.cs/#L227"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The footer, at the foot of every page; the content stops above it.</p>
@@ -255,7 +255,7 @@ Class PageDescriptor  <a class="header-action link-secondary" title="View source
 
   <h3 id="Egap_Documents_Reports_PageDescriptor_Header" data-uid="Egap.Documents.Reports.PageDescriptor.Header">
   Header()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Reports/Report.cs/#L208"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Reports/Report.cs/#L220"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The header, at the top of every page; the content starts below it. What goes in it is added after what is there
@@ -288,7 +288,7 @@ already, so the size, margins and text style come first.</p>
 
   <h3 id="Egap_Documents_Reports_PageDescriptor_Landscape" data-uid="Egap.Documents.Reports.PageDescriptor.Landscape">
   Landscape()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Reports/Report.cs/#L165"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Reports/Report.cs/#L166"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Turns the page so it is wider than tall.</p>
@@ -316,11 +316,49 @@ already, so the size, margins and text style come first.</p>
 
 
 
+  <a id="Egap_Documents_Reports_PageDescriptor_Letterhead_" data-uid="Egap.Documents.Reports.PageDescriptor.Letterhead*"></a>
+
+  <h3 id="Egap_Documents_Reports_PageDescriptor_Letterhead_Egap_Documents_PdfLetterhead_" data-uid="Egap.Documents.Reports.PageDescriptor.Letterhead(Egap.Documents.PdfLetterhead)">
+  Letterhead(PdfLetterhead)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Reports/Report.cs/#L201"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Puts a letterhead behind the page's text (see <a class="xref" href="Egap.Documents.Section.html#Egap_Documents_Section_SetLetterhead_Egap_Documents_PdfLetterhead_">SetLetterhead(PdfLetterhead)</a>), sized to the page when the report is
+built, so the size may come before or after.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public PageDescriptor Letterhead(PdfLetterhead letterhead)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>letterhead</code> <a class="xref" href="Egap.Documents.PdfLetterhead.html">PdfLetterhead</a></dt>
+    <dd></dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Documents.Reports.PageDescriptor.html">PageDescriptor</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
   <a id="Egap_Documents_Reports_PageDescriptor_Margins_" data-uid="Egap.Documents.Reports.PageDescriptor.Margins*"></a>
 
   <h3 id="Egap_Documents_Reports_PageDescriptor_Margins_Egap_Pdf_Length_" data-uid="Egap.Documents.Reports.PageDescriptor.Margins(Egap.Pdf.Length)">
   Margins(Length)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Reports/Report.cs/#L172"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Reports/Report.cs/#L173"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The same margin on every side.</p>
@@ -357,7 +395,7 @@ already, so the size, margins and text style come first.</p>
 
   <h3 id="Egap_Documents_Reports_PageDescriptor_Margins_Egap_Pdf_Length_Egap_Pdf_Length_" data-uid="Egap.Documents.Reports.PageDescriptor.Margins(Egap.Pdf.Length,Egap.Pdf.Length)">
   Margins(Length, Length)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Reports/Report.cs/#L178"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Reports/Report.cs/#L179"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The margins top and bottom, and left and right.</p>
@@ -396,7 +434,7 @@ already, so the size, margins and text style come first.</p>
 
   <h3 id="Egap_Documents_Reports_PageDescriptor_Margins_Egap_Pdf_Length_Egap_Pdf_Length_Egap_Pdf_Length_Egap_Pdf_Length_" data-uid="Egap.Documents.Reports.PageDescriptor.Margins(Egap.Pdf.Length,Egap.Pdf.Length,Egap.Pdf.Length,Egap.Pdf.Length)">
   Margins(Length, Length, Length, Length)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Reports/Report.cs/#L184"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Reports/Report.cs/#L185"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The margins on each side; the header sits in the top one's place and the footer in the bottom one's.</p>
@@ -439,7 +477,7 @@ already, so the size, margins and text style come first.</p>
 
   <h3 id="Egap_Documents_Reports_PageDescriptor_Size_Egap_Pdf_Length_Egap_Pdf_Length_" data-uid="Egap.Documents.Reports.PageDescriptor.Size(Egap.Pdf.Length,Egap.Pdf.Length)">
   Size(Length, Length)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Reports/Report.cs/#L159"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Reports/Report.cs/#L160"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Sets the page size.</p>
@@ -478,7 +516,7 @@ already, so the size, margins and text style come first.</p>
 
   <h3 id="Egap_Documents_Reports_PageDescriptor_Size_Egap_Pdf_PdfPageSize_" data-uid="Egap.Documents.Reports.PageDescriptor.Size(Egap.Pdf.PdfPageSize)">
   Size(PdfPageSize)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Reports/Report.cs/#L150"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Reports/Report.cs/#L151"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Sets the page size.</p>

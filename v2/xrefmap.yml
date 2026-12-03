@@ -8769,6 +8769,31 @@ references:
   fullName.vb: Egap.Documents.DocumentBuilder.New
   nameWithType: DocumentBuilder.DocumentBuilder
   nameWithType.vb: DocumentBuilder.New
+- uid: Egap.Documents.DocumentBuilder.AppendPdf(System.ReadOnlyMemory{System.Byte},Egap.Documents.Pdf.PdfAppendOptions)
+  name: AppendPdf(ReadOnlyMemory<byte>, PdfAppendOptions?)
+  href: api/Egap.Documents.DocumentBuilder.html#Egap_Documents_DocumentBuilder_AppendPdf_System_ReadOnlyMemory_System_Byte__Egap_Documents_Pdf_PdfAppendOptions_
+  commentId: M:Egap.Documents.DocumentBuilder.AppendPdf(System.ReadOnlyMemory{System.Byte},Egap.Documents.Pdf.PdfAppendOptions)
+  name.vb: AppendPdf(ReadOnlyMemory(Of Byte), PdfAppendOptions)
+  fullName: Egap.Documents.DocumentBuilder.AppendPdf(System.ReadOnlyMemory<byte>, Egap.Documents.Pdf.PdfAppendOptions?)
+  fullName.vb: Egap.Documents.DocumentBuilder.AppendPdf(System.ReadOnlyMemory(Of Byte), Egap.Documents.Pdf.PdfAppendOptions)
+  nameWithType: DocumentBuilder.AppendPdf(ReadOnlyMemory<byte>, PdfAppendOptions?)
+  nameWithType.vb: DocumentBuilder.AppendPdf(ReadOnlyMemory(Of Byte), PdfAppendOptions)
+- uid: Egap.Documents.DocumentBuilder.AppendPdf(System.String,Egap.Documents.Pdf.PdfAppendOptions)
+  name: AppendPdf(string, PdfAppendOptions?)
+  href: api/Egap.Documents.DocumentBuilder.html#Egap_Documents_DocumentBuilder_AppendPdf_System_String_Egap_Documents_Pdf_PdfAppendOptions_
+  commentId: M:Egap.Documents.DocumentBuilder.AppendPdf(System.String,Egap.Documents.Pdf.PdfAppendOptions)
+  name.vb: AppendPdf(String, PdfAppendOptions)
+  fullName: Egap.Documents.DocumentBuilder.AppendPdf(string, Egap.Documents.Pdf.PdfAppendOptions?)
+  fullName.vb: Egap.Documents.DocumentBuilder.AppendPdf(String, Egap.Documents.Pdf.PdfAppendOptions)
+  nameWithType: DocumentBuilder.AppendPdf(string, PdfAppendOptions?)
+  nameWithType.vb: DocumentBuilder.AppendPdf(String, PdfAppendOptions)
+- uid: Egap.Documents.DocumentBuilder.AppendPdf*
+  name: AppendPdf
+  href: api/Egap.Documents.DocumentBuilder.html#Egap_Documents_DocumentBuilder_AppendPdf_
+  commentId: Overload:Egap.Documents.DocumentBuilder.AppendPdf
+  isSpec: "True"
+  fullName: Egap.Documents.DocumentBuilder.AppendPdf
+  nameWithType: DocumentBuilder.AppendPdf
 - uid: Egap.Documents.DocumentBuilder.ApplyParagraphFormat
   name: ApplyParagraphFormat()
   href: api/Egap.Documents.DocumentBuilder.html#Egap_Documents_DocumentBuilder_ApplyParagraphFormat
@@ -17530,6 +17555,12 @@ references:
   commentId: F:Egap.Documents.Layout.LayoutWarningKind.HyphenationDictionaryMissing
   fullName: Egap.Documents.Layout.LayoutWarningKind.HyphenationDictionaryMissing
   nameWithType: LayoutWarningKind.HyphenationDictionaryMissing
+- uid: Egap.Documents.Layout.LayoutWarningKind.PdfPictureFieldsRenamed
+  name: PdfPictureFieldsRenamed
+  href: api/Egap.Documents.Layout.LayoutWarningKind.html#Egap_Documents_Layout_LayoutWarningKind_PdfPictureFieldsRenamed
+  commentId: F:Egap.Documents.Layout.LayoutWarningKind.PdfPictureFieldsRenamed
+  fullName: Egap.Documents.Layout.LayoutWarningKind.PdfPictureFieldsRenamed
+  nameWithType: LayoutWarningKind.PdfPictureFieldsRenamed
 - uid: Egap.Documents.Layout.LayoutWarningKind.PdfPictureRasterized
   name: PdfPictureRasterized
   href: api/Egap.Documents.Layout.LayoutWarningKind.html#Egap_Documents_Layout_LayoutWarningKind_PdfPictureRasterized
@@ -23183,6 +23214,128 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.Pdf.PageMargins.Top
   nameWithType: PageMargins.Top
+- uid: Egap.Documents.Pdf.PdfAppendFile
+  name: PdfAppendFile
+  href: api/Egap.Documents.Pdf.PdfAppendFile.html
+  commentId: T:Egap.Documents.Pdf.PdfAppendFile
+  fullName: Egap.Documents.Pdf.PdfAppendFile
+  nameWithType: PdfAppendFile
+- uid: Egap.Documents.Pdf.PdfAppendFile.#ctor(System.String,Egap.Documents.Pdf.PdfAppendOptions)
+  name: PdfAppendFile(string, PdfAppendOptions?)
+  href: api/Egap.Documents.Pdf.PdfAppendFile.html#Egap_Documents_Pdf_PdfAppendFile__ctor_System_String_Egap_Documents_Pdf_PdfAppendOptions_
+  commentId: M:Egap.Documents.Pdf.PdfAppendFile.#ctor(System.String,Egap.Documents.Pdf.PdfAppendOptions)
+  name.vb: New(String, PdfAppendOptions)
+  fullName: Egap.Documents.Pdf.PdfAppendFile.PdfAppendFile(string, Egap.Documents.Pdf.PdfAppendOptions?)
+  fullName.vb: Egap.Documents.Pdf.PdfAppendFile.New(String, Egap.Documents.Pdf.PdfAppendOptions)
+  nameWithType: PdfAppendFile.PdfAppendFile(string, PdfAppendOptions?)
+  nameWithType.vb: PdfAppendFile.New(String, PdfAppendOptions)
+- uid: Egap.Documents.Pdf.PdfAppendFile.#ctor*
+  name: PdfAppendFile
+  href: api/Egap.Documents.Pdf.PdfAppendFile.html#Egap_Documents_Pdf_PdfAppendFile__ctor_
+  commentId: Overload:Egap.Documents.Pdf.PdfAppendFile.#ctor
+  isSpec: "True"
+  name.vb: New
+  fullName: Egap.Documents.Pdf.PdfAppendFile.PdfAppendFile
+  fullName.vb: Egap.Documents.Pdf.PdfAppendFile.New
+  nameWithType: PdfAppendFile.PdfAppendFile
+  nameWithType.vb: PdfAppendFile.New
+- uid: Egap.Documents.Pdf.PdfAppendFile.Options
+  name: Options
+  href: api/Egap.Documents.Pdf.PdfAppendFile.html#Egap_Documents_Pdf_PdfAppendFile_Options
+  commentId: P:Egap.Documents.Pdf.PdfAppendFile.Options
+  fullName: Egap.Documents.Pdf.PdfAppendFile.Options
+  nameWithType: PdfAppendFile.Options
+- uid: Egap.Documents.Pdf.PdfAppendFile.Options*
+  name: Options
+  href: api/Egap.Documents.Pdf.PdfAppendFile.html#Egap_Documents_Pdf_PdfAppendFile_Options_
+  commentId: Overload:Egap.Documents.Pdf.PdfAppendFile.Options
+  isSpec: "True"
+  fullName: Egap.Documents.Pdf.PdfAppendFile.Options
+  nameWithType: PdfAppendFile.Options
+- uid: Egap.Documents.Pdf.PdfAppendFile.Path
+  name: Path
+  href: api/Egap.Documents.Pdf.PdfAppendFile.html#Egap_Documents_Pdf_PdfAppendFile_Path
+  commentId: P:Egap.Documents.Pdf.PdfAppendFile.Path
+  fullName: Egap.Documents.Pdf.PdfAppendFile.Path
+  nameWithType: PdfAppendFile.Path
+- uid: Egap.Documents.Pdf.PdfAppendFile.Path*
+  name: Path
+  href: api/Egap.Documents.Pdf.PdfAppendFile.html#Egap_Documents_Pdf_PdfAppendFile_Path_
+  commentId: Overload:Egap.Documents.Pdf.PdfAppendFile.Path
+  isSpec: "True"
+  fullName: Egap.Documents.Pdf.PdfAppendFile.Path
+  nameWithType: PdfAppendFile.Path
+- uid: Egap.Documents.Pdf.PdfAppendOptions
+  name: PdfAppendOptions
+  href: api/Egap.Documents.Pdf.PdfAppendOptions.html
+  commentId: T:Egap.Documents.Pdf.PdfAppendOptions
+  fullName: Egap.Documents.Pdf.PdfAppendOptions
+  nameWithType: PdfAppendOptions
+- uid: Egap.Documents.Pdf.PdfAppendOptions.Default
+  name: Default
+  href: api/Egap.Documents.Pdf.PdfAppendOptions.html#Egap_Documents_Pdf_PdfAppendOptions_Default
+  commentId: P:Egap.Documents.Pdf.PdfAppendOptions.Default
+  fullName: Egap.Documents.Pdf.PdfAppendOptions.Default
+  nameWithType: PdfAppendOptions.Default
+- uid: Egap.Documents.Pdf.PdfAppendOptions.Default*
+  name: Default
+  href: api/Egap.Documents.Pdf.PdfAppendOptions.html#Egap_Documents_Pdf_PdfAppendOptions_Default_
+  commentId: Overload:Egap.Documents.Pdf.PdfAppendOptions.Default
+  isSpec: "True"
+  fullName: Egap.Documents.Pdf.PdfAppendOptions.Default
+  nameWithType: PdfAppendOptions.Default
+- uid: Egap.Documents.Pdf.PdfAppendOptions.Description
+  name: Description
+  href: api/Egap.Documents.Pdf.PdfAppendOptions.html#Egap_Documents_Pdf_PdfAppendOptions_Description
+  commentId: P:Egap.Documents.Pdf.PdfAppendOptions.Description
+  fullName: Egap.Documents.Pdf.PdfAppendOptions.Description
+  nameWithType: PdfAppendOptions.Description
+- uid: Egap.Documents.Pdf.PdfAppendOptions.Description*
+  name: Description
+  href: api/Egap.Documents.Pdf.PdfAppendOptions.html#Egap_Documents_Pdf_PdfAppendOptions_Description_
+  commentId: Overload:Egap.Documents.Pdf.PdfAppendOptions.Description
+  isSpec: "True"
+  fullName: Egap.Documents.Pdf.PdfAppendOptions.Description
+  nameWithType: PdfAppendOptions.Description
+- uid: Egap.Documents.Pdf.PdfAppendOptions.KeepFormFields
+  name: KeepFormFields
+  href: api/Egap.Documents.Pdf.PdfAppendOptions.html#Egap_Documents_Pdf_PdfAppendOptions_KeepFormFields
+  commentId: P:Egap.Documents.Pdf.PdfAppendOptions.KeepFormFields
+  fullName: Egap.Documents.Pdf.PdfAppendOptions.KeepFormFields
+  nameWithType: PdfAppendOptions.KeepFormFields
+- uid: Egap.Documents.Pdf.PdfAppendOptions.KeepFormFields*
+  name: KeepFormFields
+  href: api/Egap.Documents.Pdf.PdfAppendOptions.html#Egap_Documents_Pdf_PdfAppendOptions_KeepFormFields_
+  commentId: Overload:Egap.Documents.Pdf.PdfAppendOptions.KeepFormFields
+  isSpec: "True"
+  fullName: Egap.Documents.Pdf.PdfAppendOptions.KeepFormFields
+  nameWithType: PdfAppendOptions.KeepFormFields
+- uid: Egap.Documents.Pdf.PdfAppendOptions.KeepLinks
+  name: KeepLinks
+  href: api/Egap.Documents.Pdf.PdfAppendOptions.html#Egap_Documents_Pdf_PdfAppendOptions_KeepLinks
+  commentId: P:Egap.Documents.Pdf.PdfAppendOptions.KeepLinks
+  fullName: Egap.Documents.Pdf.PdfAppendOptions.KeepLinks
+  nameWithType: PdfAppendOptions.KeepLinks
+- uid: Egap.Documents.Pdf.PdfAppendOptions.KeepLinks*
+  name: KeepLinks
+  href: api/Egap.Documents.Pdf.PdfAppendOptions.html#Egap_Documents_Pdf_PdfAppendOptions_KeepLinks_
+  commentId: Overload:Egap.Documents.Pdf.PdfAppendOptions.KeepLinks
+  isSpec: "True"
+  fullName: Egap.Documents.Pdf.PdfAppendOptions.KeepLinks
+  nameWithType: PdfAppendOptions.KeepLinks
+- uid: Egap.Documents.Pdf.PdfAppendOptions.Pages
+  name: Pages
+  href: api/Egap.Documents.Pdf.PdfAppendOptions.html#Egap_Documents_Pdf_PdfAppendOptions_Pages
+  commentId: P:Egap.Documents.Pdf.PdfAppendOptions.Pages
+  fullName: Egap.Documents.Pdf.PdfAppendOptions.Pages
+  nameWithType: PdfAppendOptions.Pages
+- uid: Egap.Documents.Pdf.PdfAppendOptions.Pages*
+  name: Pages
+  href: api/Egap.Documents.Pdf.PdfAppendOptions.html#Egap_Documents_Pdf_PdfAppendOptions_Pages_
+  commentId: Overload:Egap.Documents.Pdf.PdfAppendOptions.Pages
+  isSpec: "True"
+  fullName: Egap.Documents.Pdf.PdfAppendOptions.Pages
+  nameWithType: PdfAppendOptions.Pages
 - uid: Egap.Documents.Pdf.PdfAutoTagFigure
   name: PdfAutoTagFigure
   href: api/Egap.Documents.Pdf.PdfAutoTagFigure.html
@@ -23426,6 +23579,19 @@ references:
   commentId: T:Egap.Documents.Pdf.PdfConvertOptions
   fullName: Egap.Documents.Pdf.PdfConvertOptions
   nameWithType: PdfConvertOptions
+- uid: Egap.Documents.Pdf.PdfConvertOptions.AppendPdfs
+  name: AppendPdfs
+  href: api/Egap.Documents.Pdf.PdfConvertOptions.html#Egap_Documents_Pdf_PdfConvertOptions_AppendPdfs
+  commentId: P:Egap.Documents.Pdf.PdfConvertOptions.AppendPdfs
+  fullName: Egap.Documents.Pdf.PdfConvertOptions.AppendPdfs
+  nameWithType: PdfConvertOptions.AppendPdfs
+- uid: Egap.Documents.Pdf.PdfConvertOptions.AppendPdfs*
+  name: AppendPdfs
+  href: api/Egap.Documents.Pdf.PdfConvertOptions.html#Egap_Documents_Pdf_PdfConvertOptions_AppendPdfs_
+  commentId: Overload:Egap.Documents.Pdf.PdfConvertOptions.AppendPdfs
+  isSpec: "True"
+  fullName: Egap.Documents.Pdf.PdfConvertOptions.AppendPdfs
+  nameWithType: PdfConvertOptions.AppendPdfs
 - uid: Egap.Documents.Pdf.PdfConvertOptions.BaseDirectory
   name: BaseDirectory
   href: api/Egap.Documents.Pdf.PdfConvertOptions.html#Egap_Documents_Pdf_PdfConvertOptions_BaseDirectory
@@ -23517,6 +23683,19 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.Pdf.PdfConvertOptions.Header
   nameWithType: PdfConvertOptions.Header
+- uid: Egap.Documents.Pdf.PdfConvertOptions.Letterhead
+  name: Letterhead
+  href: api/Egap.Documents.Pdf.PdfConvertOptions.html#Egap_Documents_Pdf_PdfConvertOptions_Letterhead
+  commentId: P:Egap.Documents.Pdf.PdfConvertOptions.Letterhead
+  fullName: Egap.Documents.Pdf.PdfConvertOptions.Letterhead
+  nameWithType: PdfConvertOptions.Letterhead
+- uid: Egap.Documents.Pdf.PdfConvertOptions.Letterhead*
+  name: Letterhead
+  href: api/Egap.Documents.Pdf.PdfConvertOptions.html#Egap_Documents_Pdf_PdfConvertOptions_Letterhead_
+  commentId: Overload:Egap.Documents.Pdf.PdfConvertOptions.Letterhead
+  isSpec: "True"
+  fullName: Egap.Documents.Pdf.PdfConvertOptions.Letterhead
+  nameWithType: PdfConvertOptions.Letterhead
 - uid: Egap.Documents.Pdf.PdfConvertOptions.Margins
   name: Margins
   href: api/Egap.Documents.Pdf.PdfConvertOptions.html#Egap_Documents_Pdf_PdfConvertOptions_Margins
@@ -24726,6 +24905,105 @@ references:
   commentId: F:Egap.Documents.Pdf.TableOfContentsMode.WithoutPageNumbers
   fullName: Egap.Documents.Pdf.TableOfContentsMode.WithoutPageNumbers
   nameWithType: TableOfContentsMode.WithoutPageNumbers
+- uid: Egap.Documents.PdfLetterhead
+  name: PdfLetterhead
+  href: api/Egap.Documents.PdfLetterhead.html
+  commentId: T:Egap.Documents.PdfLetterhead
+  fullName: Egap.Documents.PdfLetterhead
+  nameWithType: PdfLetterhead
+- uid: Egap.Documents.PdfLetterhead.#ctor(Egap.Documents.ImageData,Egap.Documents.ImageData)
+  name: PdfLetterhead(ImageData, ImageData?)
+  href: api/Egap.Documents.PdfLetterhead.html#Egap_Documents_PdfLetterhead__ctor_Egap_Documents_ImageData_Egap_Documents_ImageData_
+  commentId: M:Egap.Documents.PdfLetterhead.#ctor(Egap.Documents.ImageData,Egap.Documents.ImageData)
+  name.vb: New(ImageData, ImageData)
+  fullName: Egap.Documents.PdfLetterhead.PdfLetterhead(Egap.Documents.ImageData, Egap.Documents.ImageData?)
+  fullName.vb: Egap.Documents.PdfLetterhead.New(Egap.Documents.ImageData, Egap.Documents.ImageData)
+  nameWithType: PdfLetterhead.PdfLetterhead(ImageData, ImageData?)
+  nameWithType.vb: PdfLetterhead.New(ImageData, ImageData)
+- uid: Egap.Documents.PdfLetterhead.#ctor*
+  name: PdfLetterhead
+  href: api/Egap.Documents.PdfLetterhead.html#Egap_Documents_PdfLetterhead__ctor_
+  commentId: Overload:Egap.Documents.PdfLetterhead.#ctor
+  isSpec: "True"
+  name.vb: New
+  fullName: Egap.Documents.PdfLetterhead.PdfLetterhead
+  fullName.vb: Egap.Documents.PdfLetterhead.New
+  nameWithType: PdfLetterhead.PdfLetterhead
+  nameWithType.vb: PdfLetterhead.New
+- uid: Egap.Documents.PdfLetterhead.FirstPage
+  name: FirstPage
+  href: api/Egap.Documents.PdfLetterhead.html#Egap_Documents_PdfLetterhead_FirstPage
+  commentId: P:Egap.Documents.PdfLetterhead.FirstPage
+  fullName: Egap.Documents.PdfLetterhead.FirstPage
+  nameWithType: PdfLetterhead.FirstPage
+- uid: Egap.Documents.PdfLetterhead.FirstPage*
+  name: FirstPage
+  href: api/Egap.Documents.PdfLetterhead.html#Egap_Documents_PdfLetterhead_FirstPage_
+  commentId: Overload:Egap.Documents.PdfLetterhead.FirstPage
+  isSpec: "True"
+  fullName: Egap.Documents.PdfLetterhead.FirstPage
+  nameWithType: PdfLetterhead.FirstPage
+- uid: Egap.Documents.PdfLetterhead.From(System.ReadOnlyMemory{System.Byte},System.Int32,System.Nullable{System.Int32})
+  name: From(ReadOnlyMemory<byte>, int, int?)
+  href: api/Egap.Documents.PdfLetterhead.html#Egap_Documents_PdfLetterhead_From_System_ReadOnlyMemory_System_Byte__System_Int32_System_Nullable_System_Int32__
+  commentId: M:Egap.Documents.PdfLetterhead.From(System.ReadOnlyMemory{System.Byte},System.Int32,System.Nullable{System.Int32})
+  name.vb: From(ReadOnlyMemory(Of Byte), Integer, Integer?)
+  fullName: Egap.Documents.PdfLetterhead.From(System.ReadOnlyMemory<byte>, int, int?)
+  fullName.vb: Egap.Documents.PdfLetterhead.From(System.ReadOnlyMemory(Of Byte), Integer, Integer?)
+  nameWithType: PdfLetterhead.From(ReadOnlyMemory<byte>, int, int?)
+  nameWithType.vb: PdfLetterhead.From(ReadOnlyMemory(Of Byte), Integer, Integer?)
+- uid: Egap.Documents.PdfLetterhead.From*
+  name: From
+  href: api/Egap.Documents.PdfLetterhead.html#Egap_Documents_PdfLetterhead_From_
+  commentId: Overload:Egap.Documents.PdfLetterhead.From
+  isSpec: "True"
+  fullName: Egap.Documents.PdfLetterhead.From
+  nameWithType: PdfLetterhead.From
+- uid: Egap.Documents.PdfLetterhead.FromFile(System.String,System.Int32,System.Nullable{System.Int32})
+  name: FromFile(string, int, int?)
+  href: api/Egap.Documents.PdfLetterhead.html#Egap_Documents_PdfLetterhead_FromFile_System_String_System_Int32_System_Nullable_System_Int32__
+  commentId: M:Egap.Documents.PdfLetterhead.FromFile(System.String,System.Int32,System.Nullable{System.Int32})
+  name.vb: FromFile(String, Integer, Integer?)
+  fullName: Egap.Documents.PdfLetterhead.FromFile(string, int, int?)
+  fullName.vb: Egap.Documents.PdfLetterhead.FromFile(String, Integer, Integer?)
+  nameWithType: PdfLetterhead.FromFile(string, int, int?)
+  nameWithType.vb: PdfLetterhead.FromFile(String, Integer, Integer?)
+- uid: Egap.Documents.PdfLetterhead.FromFile*
+  name: FromFile
+  href: api/Egap.Documents.PdfLetterhead.html#Egap_Documents_PdfLetterhead_FromFile_
+  commentId: Overload:Egap.Documents.PdfLetterhead.FromFile
+  isSpec: "True"
+  fullName: Egap.Documents.PdfLetterhead.FromFile
+  nameWithType: PdfLetterhead.FromFile
+- uid: Egap.Documents.PdfLetterhead.FromFiles(System.String,System.String)
+  name: FromFiles(string, string)
+  href: api/Egap.Documents.PdfLetterhead.html#Egap_Documents_PdfLetterhead_FromFiles_System_String_System_String_
+  commentId: M:Egap.Documents.PdfLetterhead.FromFiles(System.String,System.String)
+  name.vb: FromFiles(String, String)
+  fullName: Egap.Documents.PdfLetterhead.FromFiles(string, string)
+  fullName.vb: Egap.Documents.PdfLetterhead.FromFiles(String, String)
+  nameWithType: PdfLetterhead.FromFiles(string, string)
+  nameWithType.vb: PdfLetterhead.FromFiles(String, String)
+- uid: Egap.Documents.PdfLetterhead.FromFiles*
+  name: FromFiles
+  href: api/Egap.Documents.PdfLetterhead.html#Egap_Documents_PdfLetterhead_FromFiles_
+  commentId: Overload:Egap.Documents.PdfLetterhead.FromFiles
+  isSpec: "True"
+  fullName: Egap.Documents.PdfLetterhead.FromFiles
+  nameWithType: PdfLetterhead.FromFiles
+- uid: Egap.Documents.PdfLetterhead.OtherPages
+  name: OtherPages
+  href: api/Egap.Documents.PdfLetterhead.html#Egap_Documents_PdfLetterhead_OtherPages
+  commentId: P:Egap.Documents.PdfLetterhead.OtherPages
+  fullName: Egap.Documents.PdfLetterhead.OtherPages
+  nameWithType: PdfLetterhead.OtherPages
+- uid: Egap.Documents.PdfLetterhead.OtherPages*
+  name: OtherPages
+  href: api/Egap.Documents.PdfLetterhead.html#Egap_Documents_PdfLetterhead_OtherPages_
+  commentId: Overload:Egap.Documents.PdfLetterhead.OtherPages
+  isSpec: "True"
+  fullName: Egap.Documents.PdfLetterhead.OtherPages
+  nameWithType: PdfLetterhead.OtherPages
 - uid: Egap.Documents.Picture
   name: Picture
   href: api/Egap.Documents.Picture.html
@@ -25754,6 +26032,19 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.Reports.PageDescriptor.Landscape
   nameWithType: PageDescriptor.Landscape
+- uid: Egap.Documents.Reports.PageDescriptor.Letterhead(Egap.Documents.PdfLetterhead)
+  name: Letterhead(PdfLetterhead)
+  href: api/Egap.Documents.Reports.PageDescriptor.html#Egap_Documents_Reports_PageDescriptor_Letterhead_Egap_Documents_PdfLetterhead_
+  commentId: M:Egap.Documents.Reports.PageDescriptor.Letterhead(Egap.Documents.PdfLetterhead)
+  fullName: Egap.Documents.Reports.PageDescriptor.Letterhead(Egap.Documents.PdfLetterhead)
+  nameWithType: PageDescriptor.Letterhead(PdfLetterhead)
+- uid: Egap.Documents.Reports.PageDescriptor.Letterhead*
+  name: Letterhead
+  href: api/Egap.Documents.Reports.PageDescriptor.html#Egap_Documents_Reports_PageDescriptor_Letterhead_
+  commentId: Overload:Egap.Documents.Reports.PageDescriptor.Letterhead
+  isSpec: "True"
+  fullName: Egap.Documents.Reports.PageDescriptor.Letterhead
+  nameWithType: PageDescriptor.Letterhead
 - uid: Egap.Documents.Reports.PageDescriptor.Margins(Egap.Pdf.Length)
   name: Margins(Length)
   href: api/Egap.Documents.Reports.PageDescriptor.html#Egap_Documents_Reports_PageDescriptor_Margins_Egap_Pdf_Length_
@@ -29537,6 +29828,19 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.Section.PageSetup
   nameWithType: Section.PageSetup
+- uid: Egap.Documents.Section.SetLetterhead(Egap.Documents.PdfLetterhead)
+  name: SetLetterhead(PdfLetterhead)
+  href: api/Egap.Documents.Section.html#Egap_Documents_Section_SetLetterhead_Egap_Documents_PdfLetterhead_
+  commentId: M:Egap.Documents.Section.SetLetterhead(Egap.Documents.PdfLetterhead)
+  fullName: Egap.Documents.Section.SetLetterhead(Egap.Documents.PdfLetterhead)
+  nameWithType: Section.SetLetterhead(PdfLetterhead)
+- uid: Egap.Documents.Section.SetLetterhead*
+  name: SetLetterhead
+  href: api/Egap.Documents.Section.html#Egap_Documents_Section_SetLetterhead_
+  commentId: Overload:Egap.Documents.Section.SetLetterhead
+  isSpec: "True"
+  fullName: Egap.Documents.Section.SetLetterhead
+  nameWithType: Section.SetLetterhead
 - uid: Egap.Documents.SectionStart
   name: SectionStart
   href: api/Egap.Documents.SectionStart.html
@@ -40738,6 +41042,22 @@ references:
   commentId: T:Egap.Pdf.PdfDocument
   fullName: Egap.Pdf.PdfDocument
   nameWithType: PdfDocument
+- uid: Egap.Pdf.PdfDocument.AddPlacedAnnotations(System.Collections.Generic.IEnumerable{Egap.Pdf.PdfPagePlacement})
+  name: AddPlacedAnnotations(IEnumerable<PdfPagePlacement>)
+  href: api/Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_AddPlacedAnnotations_System_Collections_Generic_IEnumerable_Egap_Pdf_PdfPagePlacement__
+  commentId: M:Egap.Pdf.PdfDocument.AddPlacedAnnotations(System.Collections.Generic.IEnumerable{Egap.Pdf.PdfPagePlacement})
+  name.vb: AddPlacedAnnotations(IEnumerable(Of PdfPagePlacement))
+  fullName: Egap.Pdf.PdfDocument.AddPlacedAnnotations(System.Collections.Generic.IEnumerable<Egap.Pdf.PdfPagePlacement>)
+  fullName.vb: Egap.Pdf.PdfDocument.AddPlacedAnnotations(System.Collections.Generic.IEnumerable(Of Egap.Pdf.PdfPagePlacement))
+  nameWithType: PdfDocument.AddPlacedAnnotations(IEnumerable<PdfPagePlacement>)
+  nameWithType.vb: PdfDocument.AddPlacedAnnotations(IEnumerable(Of PdfPagePlacement))
+- uid: Egap.Pdf.PdfDocument.AddPlacedAnnotations*
+  name: AddPlacedAnnotations
+  href: api/Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_AddPlacedAnnotations_
+  commentId: Overload:Egap.Pdf.PdfDocument.AddPlacedAnnotations
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfDocument.AddPlacedAnnotations
+  nameWithType: PdfDocument.AddPlacedAnnotations
 - uid: Egap.Pdf.PdfDocument.AddValidationDataAsync(Egap.Pdf.PdfRevocationSource,System.IO.Stream,Egap.Pdf.PdfTimestampClient,System.Threading.CancellationToken)
   name: AddValidationDataAsync(PdfRevocationSource, Stream, PdfTimestampClient?, CancellationToken)
   href: api/Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_AddValidationDataAsync_Egap_Pdf_PdfRevocationSource_System_IO_Stream_Egap_Pdf_PdfTimestampClient_System_Threading_CancellationToken_
@@ -42503,6 +42823,57 @@ references:
   isSpec: "True"
   fullName: Egap.Pdf.PdfFieldOptions.Tooltip
   nameWithType: PdfFieldOptions.Tooltip
+- uid: Egap.Pdf.PdfFieldRename
+  name: PdfFieldRename
+  href: api/Egap.Pdf.PdfFieldRename.html
+  commentId: T:Egap.Pdf.PdfFieldRename
+  fullName: Egap.Pdf.PdfFieldRename
+  nameWithType: PdfFieldRename
+- uid: Egap.Pdf.PdfFieldRename.#ctor(System.String,System.String)
+  name: PdfFieldRename(string, string)
+  href: api/Egap.Pdf.PdfFieldRename.html#Egap_Pdf_PdfFieldRename__ctor_System_String_System_String_
+  commentId: M:Egap.Pdf.PdfFieldRename.#ctor(System.String,System.String)
+  name.vb: New(String, String)
+  fullName: Egap.Pdf.PdfFieldRename.PdfFieldRename(string, string)
+  fullName.vb: Egap.Pdf.PdfFieldRename.New(String, String)
+  nameWithType: PdfFieldRename.PdfFieldRename(string, string)
+  nameWithType.vb: PdfFieldRename.New(String, String)
+- uid: Egap.Pdf.PdfFieldRename.#ctor*
+  name: PdfFieldRename
+  href: api/Egap.Pdf.PdfFieldRename.html#Egap_Pdf_PdfFieldRename__ctor_
+  commentId: Overload:Egap.Pdf.PdfFieldRename.#ctor
+  isSpec: "True"
+  name.vb: New
+  fullName: Egap.Pdf.PdfFieldRename.PdfFieldRename
+  fullName.vb: Egap.Pdf.PdfFieldRename.New
+  nameWithType: PdfFieldRename.PdfFieldRename
+  nameWithType.vb: PdfFieldRename.New
+- uid: Egap.Pdf.PdfFieldRename.Name
+  name: Name
+  href: api/Egap.Pdf.PdfFieldRename.html#Egap_Pdf_PdfFieldRename_Name
+  commentId: P:Egap.Pdf.PdfFieldRename.Name
+  fullName: Egap.Pdf.PdfFieldRename.Name
+  nameWithType: PdfFieldRename.Name
+- uid: Egap.Pdf.PdfFieldRename.Name*
+  name: Name
+  href: api/Egap.Pdf.PdfFieldRename.html#Egap_Pdf_PdfFieldRename_Name_
+  commentId: Overload:Egap.Pdf.PdfFieldRename.Name
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfFieldRename.Name
+  nameWithType: PdfFieldRename.Name
+- uid: Egap.Pdf.PdfFieldRename.NewName
+  name: NewName
+  href: api/Egap.Pdf.PdfFieldRename.html#Egap_Pdf_PdfFieldRename_NewName
+  commentId: P:Egap.Pdf.PdfFieldRename.NewName
+  fullName: Egap.Pdf.PdfFieldRename.NewName
+  nameWithType: PdfFieldRename.NewName
+- uid: Egap.Pdf.PdfFieldRename.NewName*
+  name: NewName
+  href: api/Egap.Pdf.PdfFieldRename.html#Egap_Pdf_PdfFieldRename_NewName_
+  commentId: Overload:Egap.Pdf.PdfFieldRename.NewName
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfFieldRename.NewName
+  nameWithType: PdfFieldRename.NewName
 - uid: Egap.Pdf.PdfFileAttachmentAnnotation
   name: PdfFileAttachmentAnnotation
   href: api/Egap.Pdf.PdfFileAttachmentAnnotation.html
@@ -49956,6 +50327,15 @@ references:
   commentId: M:Egap.Pdf.PdfPage.ToFormXObject(Egap.Pdf.PdfDocument,Egap.Pdf.PdfPageBox)
   fullName: Egap.Pdf.PdfPage.ToFormXObject(Egap.Pdf.PdfDocument, Egap.Pdf.PdfPageBox)
   nameWithType: PdfPage.ToFormXObject(PdfDocument, PdfPageBox)
+- uid: Egap.Pdf.PdfPage.ToFormXObject(Egap.Pdf.PdfDocument,Egap.Pdf.PdfPageBox,System.Boolean)
+  name: ToFormXObject(PdfDocument, PdfPageBox, bool)
+  href: api/Egap.Pdf.PdfPage.html#Egap_Pdf_PdfPage_ToFormXObject_Egap_Pdf_PdfDocument_Egap_Pdf_PdfPageBox_System_Boolean_
+  commentId: M:Egap.Pdf.PdfPage.ToFormXObject(Egap.Pdf.PdfDocument,Egap.Pdf.PdfPageBox,System.Boolean)
+  name.vb: ToFormXObject(PdfDocument, PdfPageBox, Boolean)
+  fullName: Egap.Pdf.PdfPage.ToFormXObject(Egap.Pdf.PdfDocument, Egap.Pdf.PdfPageBox, bool)
+  fullName.vb: Egap.Pdf.PdfPage.ToFormXObject(Egap.Pdf.PdfDocument, Egap.Pdf.PdfPageBox, Boolean)
+  nameWithType: PdfPage.ToFormXObject(PdfDocument, PdfPageBox, bool)
+  nameWithType.vb: PdfPage.ToFormXObject(PdfDocument, PdfPageBox, Boolean)
 - uid: Egap.Pdf.PdfPage.ToFormXObject*
   name: ToFormXObject
   href: api/Egap.Pdf.PdfPage.html#Egap_Pdf_PdfPage_ToFormXObject_
@@ -50493,6 +50873,96 @@ references:
   isSpec: "True"
   fullName: Egap.Pdf.PdfPageMatch.OldPage
   nameWithType: PdfPageMatch.OldPage
+- uid: Egap.Pdf.PdfPagePlacement
+  name: PdfPagePlacement
+  href: api/Egap.Pdf.PdfPagePlacement.html
+  commentId: T:Egap.Pdf.PdfPagePlacement
+  fullName: Egap.Pdf.PdfPagePlacement
+  nameWithType: PdfPagePlacement
+- uid: Egap.Pdf.PdfPagePlacement.#ctor(Egap.Pdf.PdfPage,Egap.Pdf.PdfPage,Egap.Pdf.PdfMatrix)
+  name: PdfPagePlacement(PdfPage, PdfPage, PdfMatrix)
+  href: api/Egap.Pdf.PdfPagePlacement.html#Egap_Pdf_PdfPagePlacement__ctor_Egap_Pdf_PdfPage_Egap_Pdf_PdfPage_Egap_Pdf_PdfMatrix_
+  commentId: M:Egap.Pdf.PdfPagePlacement.#ctor(Egap.Pdf.PdfPage,Egap.Pdf.PdfPage,Egap.Pdf.PdfMatrix)
+  name.vb: New(PdfPage, PdfPage, PdfMatrix)
+  fullName: Egap.Pdf.PdfPagePlacement.PdfPagePlacement(Egap.Pdf.PdfPage, Egap.Pdf.PdfPage, Egap.Pdf.PdfMatrix)
+  fullName.vb: Egap.Pdf.PdfPagePlacement.New(Egap.Pdf.PdfPage, Egap.Pdf.PdfPage, Egap.Pdf.PdfMatrix)
+  nameWithType: PdfPagePlacement.PdfPagePlacement(PdfPage, PdfPage, PdfMatrix)
+  nameWithType.vb: PdfPagePlacement.New(PdfPage, PdfPage, PdfMatrix)
+- uid: Egap.Pdf.PdfPagePlacement.#ctor*
+  name: PdfPagePlacement
+  href: api/Egap.Pdf.PdfPagePlacement.html#Egap_Pdf_PdfPagePlacement__ctor_
+  commentId: Overload:Egap.Pdf.PdfPagePlacement.#ctor
+  isSpec: "True"
+  name.vb: New
+  fullName: Egap.Pdf.PdfPagePlacement.PdfPagePlacement
+  fullName.vb: Egap.Pdf.PdfPagePlacement.New
+  nameWithType: PdfPagePlacement.PdfPagePlacement
+  nameWithType.vb: PdfPagePlacement.New
+- uid: Egap.Pdf.PdfPagePlacement.FormFields
+  name: FormFields
+  href: api/Egap.Pdf.PdfPagePlacement.html#Egap_Pdf_PdfPagePlacement_FormFields
+  commentId: P:Egap.Pdf.PdfPagePlacement.FormFields
+  fullName: Egap.Pdf.PdfPagePlacement.FormFields
+  nameWithType: PdfPagePlacement.FormFields
+- uid: Egap.Pdf.PdfPagePlacement.FormFields*
+  name: FormFields
+  href: api/Egap.Pdf.PdfPagePlacement.html#Egap_Pdf_PdfPagePlacement_FormFields_
+  commentId: Overload:Egap.Pdf.PdfPagePlacement.FormFields
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfPagePlacement.FormFields
+  nameWithType: PdfPagePlacement.FormFields
+- uid: Egap.Pdf.PdfPagePlacement.Links
+  name: Links
+  href: api/Egap.Pdf.PdfPagePlacement.html#Egap_Pdf_PdfPagePlacement_Links
+  commentId: P:Egap.Pdf.PdfPagePlacement.Links
+  fullName: Egap.Pdf.PdfPagePlacement.Links
+  nameWithType: PdfPagePlacement.Links
+- uid: Egap.Pdf.PdfPagePlacement.Links*
+  name: Links
+  href: api/Egap.Pdf.PdfPagePlacement.html#Egap_Pdf_PdfPagePlacement_Links_
+  commentId: Overload:Egap.Pdf.PdfPagePlacement.Links
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfPagePlacement.Links
+  nameWithType: PdfPagePlacement.Links
+- uid: Egap.Pdf.PdfPagePlacement.Matrix
+  name: Matrix
+  href: api/Egap.Pdf.PdfPagePlacement.html#Egap_Pdf_PdfPagePlacement_Matrix
+  commentId: P:Egap.Pdf.PdfPagePlacement.Matrix
+  fullName: Egap.Pdf.PdfPagePlacement.Matrix
+  nameWithType: PdfPagePlacement.Matrix
+- uid: Egap.Pdf.PdfPagePlacement.Matrix*
+  name: Matrix
+  href: api/Egap.Pdf.PdfPagePlacement.html#Egap_Pdf_PdfPagePlacement_Matrix_
+  commentId: Overload:Egap.Pdf.PdfPagePlacement.Matrix
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfPagePlacement.Matrix
+  nameWithType: PdfPagePlacement.Matrix
+- uid: Egap.Pdf.PdfPagePlacement.Source
+  name: Source
+  href: api/Egap.Pdf.PdfPagePlacement.html#Egap_Pdf_PdfPagePlacement_Source
+  commentId: P:Egap.Pdf.PdfPagePlacement.Source
+  fullName: Egap.Pdf.PdfPagePlacement.Source
+  nameWithType: PdfPagePlacement.Source
+- uid: Egap.Pdf.PdfPagePlacement.Source*
+  name: Source
+  href: api/Egap.Pdf.PdfPagePlacement.html#Egap_Pdf_PdfPagePlacement_Source_
+  commentId: Overload:Egap.Pdf.PdfPagePlacement.Source
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfPagePlacement.Source
+  nameWithType: PdfPagePlacement.Source
+- uid: Egap.Pdf.PdfPagePlacement.Target
+  name: Target
+  href: api/Egap.Pdf.PdfPagePlacement.html#Egap_Pdf_PdfPagePlacement_Target
+  commentId: P:Egap.Pdf.PdfPagePlacement.Target
+  fullName: Egap.Pdf.PdfPagePlacement.Target
+  nameWithType: PdfPagePlacement.Target
+- uid: Egap.Pdf.PdfPagePlacement.Target*
+  name: Target
+  href: api/Egap.Pdf.PdfPagePlacement.html#Egap_Pdf_PdfPagePlacement_Target_
+  commentId: Overload:Egap.Pdf.PdfPagePlacement.Target
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfPagePlacement.Target
+  nameWithType: PdfPagePlacement.Target
 - uid: Egap.Pdf.PdfPageRange
   name: PdfPageRange
   href: api/Egap.Pdf.PdfPageRange.html
@@ -51116,6 +51586,70 @@ references:
   commentId: F:Egap.Pdf.PdfPermissions.PrintHighQuality
   fullName: Egap.Pdf.PdfPermissions.PrintHighQuality
   nameWithType: PdfPermissions.PrintHighQuality
+- uid: Egap.Pdf.PdfPlacedAnnotationsResult
+  name: PdfPlacedAnnotationsResult
+  href: api/Egap.Pdf.PdfPlacedAnnotationsResult.html
+  commentId: T:Egap.Pdf.PdfPlacedAnnotationsResult
+  fullName: Egap.Pdf.PdfPlacedAnnotationsResult
+  nameWithType: PdfPlacedAnnotationsResult
+- uid: Egap.Pdf.PdfPlacedAnnotationsResult.#ctor(System.Int32,System.Int32,System.Collections.Generic.IReadOnlyList{Egap.Pdf.PdfFieldRename})
+  name: PdfPlacedAnnotationsResult(int, int, IReadOnlyList<PdfFieldRename>)
+  href: api/Egap.Pdf.PdfPlacedAnnotationsResult.html#Egap_Pdf_PdfPlacedAnnotationsResult__ctor_System_Int32_System_Int32_System_Collections_Generic_IReadOnlyList_Egap_Pdf_PdfFieldRename__
+  commentId: M:Egap.Pdf.PdfPlacedAnnotationsResult.#ctor(System.Int32,System.Int32,System.Collections.Generic.IReadOnlyList{Egap.Pdf.PdfFieldRename})
+  name.vb: New(Integer, Integer, IReadOnlyList(Of PdfFieldRename))
+  fullName: Egap.Pdf.PdfPlacedAnnotationsResult.PdfPlacedAnnotationsResult(int, int, System.Collections.Generic.IReadOnlyList<Egap.Pdf.PdfFieldRename>)
+  fullName.vb: Egap.Pdf.PdfPlacedAnnotationsResult.New(Integer, Integer, System.Collections.Generic.IReadOnlyList(Of Egap.Pdf.PdfFieldRename))
+  nameWithType: PdfPlacedAnnotationsResult.PdfPlacedAnnotationsResult(int, int, IReadOnlyList<PdfFieldRename>)
+  nameWithType.vb: PdfPlacedAnnotationsResult.New(Integer, Integer, IReadOnlyList(Of PdfFieldRename))
+- uid: Egap.Pdf.PdfPlacedAnnotationsResult.#ctor*
+  name: PdfPlacedAnnotationsResult
+  href: api/Egap.Pdf.PdfPlacedAnnotationsResult.html#Egap_Pdf_PdfPlacedAnnotationsResult__ctor_
+  commentId: Overload:Egap.Pdf.PdfPlacedAnnotationsResult.#ctor
+  isSpec: "True"
+  name.vb: New
+  fullName: Egap.Pdf.PdfPlacedAnnotationsResult.PdfPlacedAnnotationsResult
+  fullName.vb: Egap.Pdf.PdfPlacedAnnotationsResult.New
+  nameWithType: PdfPlacedAnnotationsResult.PdfPlacedAnnotationsResult
+  nameWithType.vb: PdfPlacedAnnotationsResult.New
+- uid: Egap.Pdf.PdfPlacedAnnotationsResult.Links
+  name: Links
+  href: api/Egap.Pdf.PdfPlacedAnnotationsResult.html#Egap_Pdf_PdfPlacedAnnotationsResult_Links
+  commentId: P:Egap.Pdf.PdfPlacedAnnotationsResult.Links
+  fullName: Egap.Pdf.PdfPlacedAnnotationsResult.Links
+  nameWithType: PdfPlacedAnnotationsResult.Links
+- uid: Egap.Pdf.PdfPlacedAnnotationsResult.Links*
+  name: Links
+  href: api/Egap.Pdf.PdfPlacedAnnotationsResult.html#Egap_Pdf_PdfPlacedAnnotationsResult_Links_
+  commentId: Overload:Egap.Pdf.PdfPlacedAnnotationsResult.Links
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfPlacedAnnotationsResult.Links
+  nameWithType: PdfPlacedAnnotationsResult.Links
+- uid: Egap.Pdf.PdfPlacedAnnotationsResult.RenamedFields
+  name: RenamedFields
+  href: api/Egap.Pdf.PdfPlacedAnnotationsResult.html#Egap_Pdf_PdfPlacedAnnotationsResult_RenamedFields
+  commentId: P:Egap.Pdf.PdfPlacedAnnotationsResult.RenamedFields
+  fullName: Egap.Pdf.PdfPlacedAnnotationsResult.RenamedFields
+  nameWithType: PdfPlacedAnnotationsResult.RenamedFields
+- uid: Egap.Pdf.PdfPlacedAnnotationsResult.RenamedFields*
+  name: RenamedFields
+  href: api/Egap.Pdf.PdfPlacedAnnotationsResult.html#Egap_Pdf_PdfPlacedAnnotationsResult_RenamedFields_
+  commentId: Overload:Egap.Pdf.PdfPlacedAnnotationsResult.RenamedFields
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfPlacedAnnotationsResult.RenamedFields
+  nameWithType: PdfPlacedAnnotationsResult.RenamedFields
+- uid: Egap.Pdf.PdfPlacedAnnotationsResult.Widgets
+  name: Widgets
+  href: api/Egap.Pdf.PdfPlacedAnnotationsResult.html#Egap_Pdf_PdfPlacedAnnotationsResult_Widgets
+  commentId: P:Egap.Pdf.PdfPlacedAnnotationsResult.Widgets
+  fullName: Egap.Pdf.PdfPlacedAnnotationsResult.Widgets
+  nameWithType: PdfPlacedAnnotationsResult.Widgets
+- uid: Egap.Pdf.PdfPlacedAnnotationsResult.Widgets*
+  name: Widgets
+  href: api/Egap.Pdf.PdfPlacedAnnotationsResult.html#Egap_Pdf_PdfPlacedAnnotationsResult_Widgets_
+  commentId: Overload:Egap.Pdf.PdfPlacedAnnotationsResult.Widgets
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfPlacedAnnotationsResult.Widgets
+  nameWithType: PdfPlacedAnnotationsResult.Widgets
 - uid: Egap.Pdf.PdfPlacedImage
   name: PdfPlacedImage
   href: api/Egap.Pdf.PdfPlacedImage.html
