@@ -284,6 +284,28 @@ public sealed class PdfAppendTests
         Assert.Equal(before, TopOfText(document), 1);
     }
 
+    [Fact]
+    public void ALaterSectionKeepsTheHeaderItShowsAndOneLetterhead()
+    {
+        Document document = Letter();
+        document.Sections[0].HeadersFooters.GetOrAdd(HeaderFooterKind.HeaderPrimary).AddParagraph("Running head");
+        document.AddSection().Body.AddParagraph("Annex");
+        PdfLetterhead letterhead = PdfLetterhead.From(Paper("ACME"));
+
+        document.Sections[0].SetLetterhead(letterhead);
+        document.Sections[1].SetLetterhead(letterhead);
+        document.Sections[1].SetLetterhead(letterhead);
+
+        HeaderFooter own = document.Sections[1].HeadersFooters[HeaderFooterKind.HeaderPrimary]!;
+        Assert.Single(own.Descendants<Picture>());
+        using PdfDocument pdf = PdfDocument.Open(Save(document));
+        Assert.All(pdf.Pages, page =>
+        {
+            Assert.Contains("Running head", page.ExtractText(), StringComparison.Ordinal);
+            Assert.Single(Forms(page));
+        });
+    }
+
     [Theory]
     [InlineData(DocumentFormatKind.Docx)]
     [InlineData(DocumentFormatKind.Odt)]

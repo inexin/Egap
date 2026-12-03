@@ -697,3 +697,58 @@ paragraph.AddPdfPage(drawing, pageNumber: 3, width: 400, box: PdfPageBox.TrimBox
 
 document.SaveAsPdf("report.pdf", new PdfExportOptions { Tagged = true });
 ```
+
+### Put a letterhead behind the text
+
+A letterhead is a page of a PDF file, as big as the page, behind the text. It sits in the section's headers, so it is on
+every page, and what the headers hold stays in front of it. Give a second page for the pages after the first: the section
+then gets a different first page. Set the page size first, since the letterhead takes the page's size.
+
+```csharp
+using Egap.Documents;
+
+byte[] paper = File.ReadAllBytes("company-paper.pdf");
+
+Document document = new();
+Section section = document.AddSection();
+section.PageSetup.PageWidth = 595.28;
+section.PageSetup.PageHeight = 841.89;
+section.Body.AddParagraph("Dear customer,");
+
+// Page 1 of the file on the first page, page 2 on the rest.
+section.SetLetterhead(PdfLetterhead.From(paper, firstPage: 1, otherPages: 2));
+
+document.SaveAsPdf("letter.pdf");
+```
+
+A PDF export draws the letterhead with its text and vectors. DOCX and ODT keep it as a picture in the header. A report takes
+one too, with `PageDescriptor.Letterhead`, and `egap convert` with `--letterhead`.
+
+### Append a fillable form
+
+`DocumentBuilder.AppendPdf` adds the pages of a PDF file after the document. Each page gets a section of its own size and
+orientation, with no margins. A PDF export keeps the form fields fillable and the links working. A link to a page that is
+not appended is left out.
+
+```csharp
+using Egap.Documents;
+using Egap.Documents.Pdf;
+using Egap.Pdf;
+
+Document document = new();
+document.AddSection().Body.AddParagraph("Please fill in the form on the next page.");
+
+DocumentBuilder builder = new(document);
+builder.AppendPdf("application.pdf", new PdfAppendOptions
+{
+    Pages = PdfPageRange.Parse("1-2"),
+    Description = "Application form, page {0}",
+});
+
+document.SaveAsPdf("pack.pdf");
+```
+
+A field whose name the document already uses gets a new name, such as `name_2`, with a
+`LayoutWarningKind.PdfPictureFieldsRenamed` warning. When the same page is appended twice, only the first copy keeps its
+fields; the others show them as drawn. `KeepFormFields = false` draws the fields as they look and keeps none of them, and
+`KeepLinks = false` leaves the links out. `egap convert` does the same with `--append-pdf form.pdf#1-2`.

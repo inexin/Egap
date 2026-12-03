@@ -207,6 +207,10 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Cli 2.4.0 (unreleased)
 
+- `convert --letterhead first.pdf[,others.pdf]` puts page 1 of a PDF file behind the text of every page, or one file's on
+  the first page and the other's on the rest. `convert --append-pdf form.pdf[#pages]` adds a PDF file's pages after the
+  document, each at its own size, with its form fields fillable and its links working; give it once per file. The MCP
+  `convert` tool takes `letterhead` and `append_pdf`.
 - `convert x.pdf -o x.pptx` makes a deck of a PDF's pages, a slide each, as `Presentation.FromPdf` makes it; `--pages`
   chooses the pages. `-o x.odp` (and `.otp`, `.fodp`) writes the deck as OpenDocument. The MCP `convert` tool does the
   same.
@@ -275,6 +279,19 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   PDF/A export a page goes in converted to the export's part; one Egap's PDF/A conversion cannot fix (transparency in
   PDF/A-1, say) is drawn at 300 dots per inch with a new `LayoutWarningKind.PdfPictureRasterized` warning. In a tagged
   PDF the page is one Figure with the picture's alternative text: its own marked content keeps no MCIDs or artifacts.
+- Letterheads: `Section.SetLetterhead(PdfLetterhead)` puts a picture as big as the page behind the text, in the section's
+  headers. `PdfLetterhead.From` and `FromFile` take pages of a PDF file, `FromFiles` two files, and the constructor any
+  `ImageData`. A second picture for the pages after the first gives the section a different first page, its first-page
+  header and footer copied from the others. Headers a section shows from an earlier section become its own copies, so
+  their text stays. Reports take one with `PageDescriptor.Letterhead`, and `PdfConvertOptions.Letterhead` puts one on a
+  converted document. DOCX and ODT keep it as a header picture.
+- Appended PDF forms: `DocumentBuilder.AppendPdf` (a path or bytes, with `PdfAppendOptions`: `Pages`, `KeepFormFields`,
+  `KeepLinks`, `Description`) adds each page of a PDF file as a section at the page's size and orientation, with no
+  margins and empty headers and footers. A PDF export keeps the form fields fillable, joined to the output's form, and
+  the links working, moved to where each page is placed; a link to a page not appended is left out. A field whose name
+  is taken is renamed, with a new `LayoutWarningKind.PdfPictureFieldsRenamed` warning. In tagged output the fields are
+  Form elements and the links Link elements. `PdfConvertOptions.AppendPdfs` (`PdfAppendFile`) appends files to a
+  converted document.
 - `PdfConvert.FromDocument` writes a loaded `Document` as `PdfConvert.ToPdf` writes a file.
 - `ConversionWarningKind.AttachmentNotShown` and `EncryptedContentDropped`.
 - `DocumentFormatKind.Eml`: `Document.Identify` tells an e-mail message (EML, or Apple Mail's EMLX) by its header lines or
@@ -632,7 +649,11 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 ## Egap.Pdf 2.4.0 (unreleased)
 
 - `PdfPage.ToFormXObject(target, box)` makes a form XObject that shows the page's trim, bleed, art or media box instead of
-  its crop box.
+  its crop box. `ToFormXObject(target, box, drawFormFields: false)` leaves the form fields' appearances out.
+- `PdfDocument.AddPlacedAnnotations` brings the form fields and links of pages drawn on this document's pages along, moved
+  by each `PdfPagePlacement`'s matrix. Fields join the document's form as imported pages' do; a top-level field whose name
+  is taken is renamed, each renaming in the `PdfPlacedAnnotationsResult`. A link to another page leads to where that page
+  is placed first.
 
 - Form data: `PdfFormData` reads and writes field values as FDF (ISO 32000-2, 12.7.8), XFDF (ISO 19444-1), Acrobat's XML
   form data and its tab-delimited text, the format found from the bytes when reading, without a PDF. Nested names become
