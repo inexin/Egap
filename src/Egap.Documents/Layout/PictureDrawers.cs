@@ -54,7 +54,26 @@ internal static class PictureDrawers
     /// The media type of a PDF picture showing page <paramref name="index"/> (0-based) by <paramref name="box"/>: the box
     /// first, written only when it is not the crop box, so a reader that looks for <c>page=</c> alone still finds the page.
     /// </summary>
-    public static string PdfContentType(int index, Egap.Pdf.PdfPageBox box)
+    public static string PdfContentType(int index, Egap.Pdf.PdfPageBox box) => PdfContentType(index, box, fields: false, links: false);
+
+    /// <summary>
+    /// The media type of a PDF picture as <see cref="PdfContentType(int, Egap.Pdf.PdfPageBox)"/> makes it, asking a PDF export
+    /// to bring the page's form fields (<c>fields=keep</c>) and links (<c>links=keep</c>) along; both go before <c>page=</c>.
+    /// </summary>
+    public static string PdfContentType(int index, Egap.Pdf.PdfPageBox box, bool fields, bool links)
+    {
+        string plain = PdfContentTypeOf(index, box);
+        string flags = (fields ? "fields=keep; " : "") + (links ? "links=keep; " : "");
+        return flags.Length == 0 ? plain : plain.Insert("application/pdf; ".Length, flags);
+    }
+
+    /// <summary>Whether a PDF picture's media type asks for the page's form fields to come along: <c>fields=keep</c>.</summary>
+    public static bool PdfFields(string contentType) => string.Equals(Parameter(contentType, "fields"), "keep", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Whether a PDF picture's media type asks for the page's links to come along: <c>links=keep</c>.</summary>
+    public static bool PdfLinks(string contentType) => string.Equals(Parameter(contentType, "links"), "keep", StringComparison.OrdinalIgnoreCase);
+
+    private static string PdfContentTypeOf(int index, Egap.Pdf.PdfPageBox box)
     {
         string page = (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
         string? name = box switch
@@ -104,6 +123,14 @@ internal static class PictureDrawers
 
     /// <summary>The number of pages of the PDF in <paramref name="bytes"/>; throws an <see cref="InvalidDataException"/> when it cannot be read.</summary>
     public static int PdfPageCount(ReadOnlyMemory<byte> bytes) => PdfPageDrawer.PageCount(bytes);
+
+    /// <summary>
+    /// Adds to a PDF export the form fields and links of the PDF pictures it placed that ask for them (<c>fields=keep</c>,
+    /// <c>links=keep</c>), moved to where each page is drawn: a warning for each field renamed, and each annotation handed to
+    /// <paramref name="tag"/> with the picture it came from, for tagged output.
+    /// </summary>
+    public static void AddPlacedAnnotations(PdfTargets.Export export, bool links, Action<Node, Egap.Pdf.PdfPage, Egap.Pdf.PdfAnnotation>? tag) =>
+        PdfPageDrawer.AddPlacedAnnotations(export, links, tag);
 
     /// <summary>The picture being drawn on this thread, which a drawer's warnings name; null outside a picture.</summary>
     [ThreadStatic]
@@ -328,7 +355,7 @@ internal static class PictureDrawers
 
                 if (canvas is Egap.Pdf.PdfCanvas pdfCanvas && PdfTargets.Of(pdfCanvas) is { } target)
                 {
-                    Place(source, index, box, pdfCanvas, target, rect);
+                    Place(source, index, box, PdfFields(contentType), PdfLinks(contentType), pdfCanvas, target, rect);
                     return;
                 }
 
@@ -342,7 +369,7 @@ internal static class PictureDrawers
         /// Places a page in a PDF export: as a form, from a copy converted to the export's PDF/A part when it has one, or as an
         /// image at the export's resolution when it asks for images or the page cannot meet the part (with a warning).
         /// </summary>
-        private static void Place(Egap.Pdf.PdfDocument source, int index, Egap.Pdf.PdfPageBox box, Egap.Pdf.PdfCanvas canvas, PdfTargets.Target target, RectF rect)
+        private static void Place(Egap.Pdf.PdfDocument source, int index, Egap.Pdf.PdfPageBox box, bool fields, bool links, Egap.Pdf.PdfCanvas canvas, PdfTargets.Target target, RectF rect)
         {
             Placed placed = Exports.GetValue(target.Export.Pdf, _ => new Placed());
             double dpi = target.Export.PdfPictureDpi;
@@ -353,22 +380,40 @@ internal static class PictureDrawers
                     : ConformantPage(source, index, target.Export.Conformance);
                 if (page is { } shown)
                 {
+                    Egap.Pdf.PdfPage pdfPage = shown.Document.Pages[shown.Index];
                     Egap.Pdf.PdfFormXObject? form;
+                    bool withFields = false;
                     lock (placed)
                     {
-                        if (!placed.Forms.TryGetValue((shown.Document, shown.Index, box), out form))
+                        // A page's fields come along once an export, at its first placement; later ones show them as drawn.
+                        withFields = fields && pdfPage.Annotations.Any(a => a.Subtype == "Widget") && placed.FieldPages.Add((shown.Document, shown.Index));
+                        if (!placed.Forms.TryGetValue((shown.Document, shown.Index, box, !withFields), out form))
                         {
-                            form = shown.Document.Pages[shown.Index].ToFormXObject(target.Export.Pdf, box);
+                            form = pdfPage.ToFormXObject(target.Export.Pdf, box, drawFormFields: !withFields);
                             if (target.Export.Tagged)
                             {
                                 Untag(form.Stream, []);
                             }
 
-                            placed.Forms[(shown.Document, shown.Index, box)] = form;
+                            placed.Forms[(shown.Document, shown.Index, box, !withFields)] = form;
                         }
                     }
 
                     canvas.DrawForm(form, rect);
+                    bool withLinks = links && pdfPage.Annotations.Any(a => a.Subtype == "Link");
+                    if (withFields || withLinks)
+                    {
+                        Egap.Pdf.PdfPagePlacement placement = new(pdfPage, canvas.Page, Placement(form, rect, canvas))
+                        {
+                            FormFields = withFields,
+                            Links = withLinks,
+                        };
+                        lock (placed)
+                        {
+                            placed.Placements.Add((placement, Drawing ?? target.Export.Document, target.PageIndex));
+                        }
+                    }
+
                     return;
                 }
 
@@ -400,6 +445,70 @@ internal static class PictureDrawers
             }
 
             canvas.DrawImage(image, rect);
+        }
+
+        /// <summary>
+        /// The matrix from the placed page's user space to the target page's: the form's own matrix, then the drawing's
+        /// flip and scale into <paramref name="rect"/>, the canvas's transformation and its page matrix.
+        /// </summary>
+        private static Egap.Pdf.PdfMatrix Placement(Egap.Pdf.PdfFormXObject form, RectF rect, Egap.Pdf.PdfCanvas canvas)
+        {
+            Egap.Pdf.PdfArray? m = form.Stream.Dictionary.Get<Egap.Pdf.PdfArray>("Matrix");
+            Egap.Pdf.PdfMatrix own = m is { Count: 6 }
+                ? new(m.GetNumber(0) ?? 1, m.GetNumber(1) ?? 0, m.GetNumber(2) ?? 0, m.GetNumber(3) ?? 1, m.GetNumber(4) ?? 0, m.GetNumber(5) ?? 0)
+                : Egap.Pdf.PdfMatrix.Identity;
+            double sx = rect.Width / form.Width, sy = rect.Height / form.Height;
+            Egap.Pdf.PdfMatrix drawn = new(sx, 0, 0, -sy, rect.X, rect.Y + rect.Height);
+            System.Numerics.Matrix3x2 c = canvas.Matrix;
+            Egap.Pdf.PdfMatrix local = new(c.M11, c.M12, c.M21, c.M22, c.M31, c.M32);
+            return own * drawn * local * canvas.PageMatrix;
+        }
+
+        /// <summary>
+        /// Adds the form fields and links of the pages an export placed (<see cref="PictureDrawers.AddPlacedAnnotations"/>).
+        /// </summary>
+        public static void AddPlacedAnnotations(PdfTargets.Export export, bool links, Action<Node, Egap.Pdf.PdfPage, Egap.Pdf.PdfAnnotation>? tag)
+        {
+            if (!Exports.TryGetValue(export.Pdf, out Placed? placed) || placed.Placements.Count == 0)
+            {
+                return;
+            }
+
+            List<(Egap.Pdf.PdfPagePlacement Placement, Node Node, int PageIndex)> all = [.. placed.Placements
+                .Select(p => links ? p : p with { Placement = p.Placement with { Links = false } })
+                .Where(p => p.Placement.FormFields || p.Placement.Links)];
+            if (all.Count == 0)
+            {
+                return;
+            }
+
+            Dictionary<Egap.Pdf.PdfPage, (int Count, Node Node)> before = new(ReferenceEqualityComparer.Instance);
+            foreach ((Egap.Pdf.PdfPagePlacement placement, Node node, _) in all)
+            {
+                before.TryAdd(placement.Target, (placement.Target.Annotations.Count, node));
+            }
+
+            Egap.Pdf.PdfPlacedAnnotationsResult result = export.Pdf.AddPlacedAnnotations(all.Select(p => p.Placement));
+            if (result.RenamedFields.Count > 0 && all.FirstOrDefault(p => p.Placement.FormFields) is { Placement: not null } first)
+            {
+                foreach (Egap.Pdf.PdfFieldRename rename in result.RenamedFields)
+                {
+                    export.OnWarning?.Invoke(new LayoutWarning(LayoutWarningKind.PdfPictureFieldsRenamed,
+                        $"The form field '{rename.Name}' of a PDF picture is renamed '{rename.NewName}': the document already has a field of that name.",
+                        first.Node, first.PageIndex));
+                }
+            }
+
+            if (tag is not null)
+            {
+                foreach ((Egap.Pdf.PdfPage page, (int count, Node node)) in before)
+                {
+                    foreach (Egap.Pdf.PdfAnnotation annotation in page.Annotations.Skip(count))
+                    {
+                        tag(node, page, annotation);
+                    }
+                }
+            }
         }
 
         /// <summary>
@@ -613,7 +722,11 @@ internal static class PictureDrawers
         /// <summary>What one export placed: forms by page and box, images by page, box and pixel size, and the pages it warned of.</summary>
         private sealed class Placed
         {
-            public Dictionary<(Egap.Pdf.PdfDocument, int, Egap.Pdf.PdfPageBox), Egap.Pdf.PdfFormXObject> Forms { get; } = [];
+            public Dictionary<(Egap.Pdf.PdfDocument, int, Egap.Pdf.PdfPageBox, bool), Egap.Pdf.PdfFormXObject> Forms { get; } = [];
+
+            public HashSet<(Egap.Pdf.PdfDocument, int)> FieldPages { get; } = [];
+
+            public List<(Egap.Pdf.PdfPagePlacement Placement, Node Node, int PageIndex)> Placements { get; } = [];
 
             public Dictionary<(Egap.Pdf.PdfDocument, int, Egap.Pdf.PdfPageBox, int, int), Raster<Egami.Pixels.Rgba8>> Images { get; } = [];
 

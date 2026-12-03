@@ -55,6 +55,13 @@ public enum LayoutWarningKind
     /// the first page it is on.
     /// </summary>
     PdfPictureRasterized,
+
+    /// <summary>
+    /// A form field of a PDF page placed with its fields (<see cref="DocumentBuilder.AppendPdf(string, Pdf.PdfAppendOptions?)"/>)
+    /// was renamed in the PDF, because the document already has a field of its name: one warning for each field, naming the
+    /// picture of the first page placed with fields.
+    /// </summary>
+    PdfPictureFieldsRenamed,
 }
 
 /// <summary>Something a layout laid out differently from what the document asks for, with the node and page it is on.</summary>

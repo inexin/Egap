@@ -224,3 +224,36 @@ Egap.Documents.Picture.IsPdfPage.get -> bool
 Egap.Documents.Picture.PdfPageNumber.get -> int?
 Egap.Documents.Reports.Container.PdfPage(System.ReadOnlyMemory<byte> pdf, int pageNumber = 1, Egap.Pdf.Length? width = null, Egap.Pdf.Length? height = null, Egap.Pdf.PdfPageBox box = Egap.Pdf.PdfPageBox.CropBox) -> Egap.Documents.Picture!
 static Egap.Documents.ImageData.FromPdf(System.ReadOnlyMemory<byte> pdf, int pageNumber = 1, Egap.Pdf.PdfPageBox box = Egap.Pdf.PdfPageBox.CropBox) -> Egap.Documents.ImageData!
+Egap.Documents.Layout.LayoutWarningKind.PdfPictureFieldsRenamed = 8 -> Egap.Documents.Layout.LayoutWarningKind
+Egap.Documents.PdfLetterhead.OtherPages.get -> Egap.Documents.ImageData?
+Egap.Documents.PdfLetterhead.OtherPages.init -> void
+Egap.Documents.PdfLetterhead
+override Egap.Documents.PdfLetterhead.ToString() -> string!
+static Egap.Documents.PdfLetterhead.operator !=(Egap.Documents.PdfLetterhead? left, Egap.Documents.PdfLetterhead? right) -> bool
+static Egap.Documents.PdfLetterhead.operator ==(Egap.Documents.PdfLetterhead? left, Egap.Documents.PdfLetterhead? right) -> bool
+override Egap.Documents.PdfLetterhead.GetHashCode() -> int
+override Egap.Documents.PdfLetterhead.Equals(object? obj) -> bool
+Egap.Documents.PdfLetterhead.Equals(Egap.Documents.PdfLetterhead? other) -> bool
+Egap.Documents.PdfLetterhead.<Clone>$() -> Egap.Documents.PdfLetterhead!
+Egap.Documents.PdfLetterhead.Deconstruct(out Egap.Documents.ImageData! FirstPage, out Egap.Documents.ImageData? OtherPages) -> void
+Egap.Documents.PdfLetterhead.FirstPage.get -> Egap.Documents.ImageData!
+Egap.Documents.PdfLetterhead.FirstPage.init -> void
+Egap.Documents.Pdf.PdfAppendOptions
+Egap.Documents.Pdf.PdfAppendOptions.PdfAppendOptions() -> void
+Egap.Documents.DocumentBuilder.AppendPdf(string! path, Egap.Documents.Pdf.PdfAppendOptions? options = null) -> System.Collections.Generic.IReadOnlyList<Egap.Documents.Section!>!
+Egap.Documents.DocumentBuilder.AppendPdf(System.ReadOnlyMemory<byte> pdf, Egap.Documents.Pdf.PdfAppendOptions? options = null) -> System.Collections.Generic.IReadOnlyList<Egap.Documents.Section!>!
+Egap.Documents.Section.SetLetterhead(Egap.Documents.PdfLetterhead! letterhead) -> void
+Egap.Documents.PdfLetterhead.PdfLetterhead(Egap.Documents.ImageData! FirstPage, Egap.Documents.ImageData? OtherPages = null) -> void
+static Egap.Documents.PdfLetterhead.From(System.ReadOnlyMemory<byte> pdf, int firstPage = 1, int? otherPages = null) -> Egap.Documents.PdfLetterhead!
+static Egap.Documents.PdfLetterhead.FromFile(string! path, int firstPage = 1, int? otherPages = null) -> Egap.Documents.PdfLetterhead!
+static Egap.Documents.PdfLetterhead.FromFiles(string! firstPage, string! otherPages) -> Egap.Documents.PdfLetterhead!
+Egap.Documents.Reports.PageDescriptor.Letterhead(Egap.Documents.PdfLetterhead! letterhead) -> Egap.Documents.Reports.PageDescriptor!
+static Egap.Documents.Pdf.PdfAppendOptions.Default.get -> Egap.Documents.Pdf.PdfAppendOptions!
+Egap.Documents.Pdf.PdfAppendOptions.Pages.get -> Egap.Pdf.PdfPageRange?
+Egap.Documents.Pdf.PdfAppendOptions.Pages.init -> void
+Egap.Documents.Pdf.PdfAppendOptions.KeepFormFields.get -> bool
+Egap.Documents.Pdf.PdfAppendOptions.KeepFormFields.init -> void
+Egap.Documents.Pdf.PdfAppendOptions.KeepLinks.get -> bool
+Egap.Documents.Pdf.PdfAppendOptions.KeepLinks.init -> void
+Egap.Documents.Pdf.PdfAppendOptions.Description.get -> string?
+Egap.Documents.Pdf.PdfAppendOptions.Description.init -> void

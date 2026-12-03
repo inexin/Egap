@@ -30,6 +30,25 @@ public sealed class Section : Node
     /// <summary>The section's margin boxes: content placed in the page margins, as CSS's @page margin boxes.</summary>
     public MarginBoxCollection MarginBoxes { get; }
 
+    /// <summary>
+    /// Puts a letterhead behind the text of the section's pages: a picture the size of the page in its headers, anchored to the
+    /// page's top left. With a picture for the pages after the first, the section gets a different first page; its first-page
+    /// header and footer start as copies of the others when it had none. What the headers hold stays, in front of the letterhead.
+    /// Set the page size first: the picture takes the size the page has now.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// document.Sections[0].SetLetterhead(PdfLetterhead.FromFile("letterhead.pdf"));
+    /// </code>
+    /// </example>
+    /// <param name="letterhead">The letterhead.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="letterhead"/> is null.</exception>
+    public void SetLetterhead(PdfLetterhead letterhead)
+    {
+        ArgumentNullException.ThrowIfNull(letterhead);
+        letterhead.Apply(this);
+    }
+
     internal override int ChildCount => 1 + HeadersFooters.Count + MarginBoxes.Count;
 
     /// <inheritdoc/>

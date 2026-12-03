@@ -53,6 +53,32 @@ internal sealed class PdfTagger
         page.Dictionary["Tabs"] = PdfName.Get("S");
     }
 
+    /// <summary>
+    /// A form field or link of a placed PDF page as a Form or Link element beside the picture's (PDF/UA 7.18.4, 7.18.5); the
+    /// field's alternate name, or else its name, as the Form element's alternative text.
+    /// </summary>
+    public void TagPlaced(Node picture, PdfPage page, PdfAnnotation annotation)
+    {
+        PdfStructureElement parent = picture.Ancestors().OfType<Paragraph>().FirstOrDefault() is { } paragraph ? ElementFor(paragraph) : root;
+        PdfStructureElement element;
+        switch (annotation)
+        {
+            case PdfWidgetAnnotation widget:
+                element = parent.Add(PdfStructureType.Form);
+                element.AlternateText = widget.Field?.AlternateName ?? widget.Field?.FullName;
+                break;
+            case PdfLinkAnnotation:
+                element = parent.Add(PdfStructureType.Link);
+                element.AlternateText = annotation.Contents;
+                break;
+            default:
+                return;
+        }
+
+        element.AddAnnotation(page, annotation);
+        page.Dictionary["Tabs"] = PdfName.Get("S");
+    }
+
     /// <summary>A comment's margin balloon as a Note element in the element of the paragraph its mark is in.</summary>
     public PdfStructureElement BalloonElement(Comment comment)
     {

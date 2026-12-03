@@ -56,6 +56,7 @@ public class ChangeNotificationTests
         ["Paragraph.AddFootnote"] = f => f.Paragraph.AddFootnote("n"),
         ["Paragraph.AddPicture"] = f => f.Paragraph.AddPicture(new ImageData(new byte[] { 1 }, "image/png"), 1, 1),
         ["Paragraph.AddPdfPage"] = f => f.Paragraph.AddPdfPage(OnePagePdf.Value, 1, 10, 10),
+        ["Section.SetLetterhead"] = f => f.Doc.Sections[0].SetLetterhead(new PdfLetterhead(ImageData.FromPdf(OnePagePdf.Value))),
         ["CompositeInline.AddRun"] = f => f.Paragraph.AddHyperlink("a", "b").AddRun("more"),
         ["ContentControl.AddParagraph"] = f => f.Body.Blocks.Add(new ContentControl(f.Doc)).AddParagraph("x"),
         ["ContentControl.Paging"] = f => f.Body.Blocks.Add(new ContentControl(f.Doc)).Paging = new GroupPaging { KeepTogether = true },
@@ -133,7 +134,7 @@ public class ChangeNotificationTests
         Assert.NotEmpty(changes);
         Assert.Equal(before + changes.Count, f.Doc.Version);
         Assert.Equal(f.Doc.Version, changes[^1].Version);
-        if (name is not ("Document.AddSection" or "HeaderFooterCollection.GetOrAdd" or "MarginBoxCollection.GetOrAdd" or "Footnote.AddParagraph" or "Comment.AddParagraph" or "Document.FileName" or "Document.DefaultLayoutOptions"))
+        if (name is not ("Document.AddSection" or "HeaderFooterCollection.GetOrAdd" or "Section.SetLetterhead" or "MarginBoxCollection.GetOrAdd" or "Footnote.AddParagraph" or "Comment.AddParagraph" or "Document.FileName" or "Document.DefaultLayoutOptions"))
         {
             Assert.Equal(f.Doc.Version, f.Body.Version);   // the others change another story or none
         }

@@ -69,6 +69,8 @@ internal sealed class PdfExporter(DocumentLayout layout, PdfExportOptions option
                 FormFieldExport.Add(layout, pdf, pageOf);
             }
 
+            PictureDrawers.AddPlacedAnnotations(export, options.Links, tagger is null ? null : tagger.TagPlaced);
+
             WriteMetadata(language);
             if (options.EmbedSource)
             {
