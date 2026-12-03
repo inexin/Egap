@@ -100,6 +100,12 @@ internal sealed partial class OdtReader
         }
 
         List<ImageData> pictures = [.. frame.Elements(DrawNs + "image").Select(Image).Where(i => i is not null).Select(i => i!)];
+        if (pictures.FindIndex(p => Layout.PictureDrawers.IsPdf(p.ContentType)) is > 0 and int pdf)
+        {
+            // The PDF is the picture, whatever order the frame lists it in; the rest are its replacements.
+            (pictures[0], pictures[pdf]) = (pictures[pdf], pictures[0]);
+        }
+
         if (pictures.Count > 0)
         {
             Picture picture = new(document, pictures[0], width, height)
@@ -110,7 +116,7 @@ internal sealed partial class OdtReader
             };
             if (pictures.Count > 1)
             {
-                // LibreOffice stores an SVG picture with a PNG beside it for readers that do not draw SVG.
+                // LibreOffice stores an SVG or PDF picture with a PNG beside it for readers that do not draw it.
                 picture.Fallback = pictures[1];
             }
 
@@ -240,6 +246,12 @@ internal sealed partial class OdtReader
         if (bytes is not { Length: > 0 })
         {
             return null;
+        }
+
+        if (Layout.PictureDrawers.StartsAsPdf(bytes) && Layout.PictureDrawers.PdfFromBytes(bytes) is { } pdf)
+        {
+            // A PDF picture, as LibreOffice stores an inserted PDF: drawn by its first page.
+            return pdf;
         }
 
         string type = ImageData.GuessContentType(bytes);

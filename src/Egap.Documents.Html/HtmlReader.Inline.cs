@@ -559,11 +559,27 @@ internal sealed partial class HtmlReader
 
     // ---- Pictures -----------------------------------------------------------------------------------------------------
 
-    private void Image(HtmlElement element, HtmlStyle style, Flow flow, Frame frame)
+    /// <summary>
+    /// Adds the picture <paramref name="source"/> names. With <paramref name="pdfOnly"/> (object, embed and iframe) it adds
+    /// only a PDF file, and returns false for anything else, which stays as those elements always were.
+    /// </summary>
+    private bool Image(HtmlElement element, string? source, string? alt, HtmlStyle style, Flow flow, Frame frame, bool pdfOnly)
     {
-        string? source = element.GetAttribute("src", null);
-        byte[]? bytes = source is null ? null : Fetch(options, source);
-        string? alt = element.GetAttribute("alt", null);
+        // A PDF opens at the page its #page=N fragment names, as in a browser's viewer.
+        (string? target, string? fragment) = source is null ? (null, null) : Layout.PictureDrawers.SplitFragment(source.Trim());
+        if (pdfOnly && (target is null || !NamesPdf(element, target)))
+        {
+            // Only a PDF is fetched for object, embed and iframe: any other page or plug-in stays out, as before.
+            return false;
+        }
+
+        byte[]? bytes = target is null ? null : Fetch(options, target);
+        ImageData? pdf = bytes is null ? null : Layout.PictureDrawers.PdfFromBytes(bytes, fragment);
+        if (pdfOnly && pdf is null)
+        {
+            return false;
+        }
+
         if (bytes is null)
         {
             if (source is not null)
@@ -577,13 +593,13 @@ internal sealed partial class HtmlReader
                 AddText(alt, style, flow, frame);
             }
 
-            return;
+            return true;
         }
 
-        string contentType = ContentTypeOf(bytes, source!);
+        ImageData image = pdf ?? new ImageData(bytes, ContentTypeOf(bytes, source!));
         double? width = style.Length("width", flow.Width);
         double? height = style.Length("height", flow.Width);
-        (double intrinsicWidth, double intrinsicHeight) = ImageSize.Intrinsic(bytes);
+        (double intrinsicWidth, double intrinsicHeight) = ImageSize.Intrinsic(image);
         if (width is null && height is null)
         {
             (width, height) = (intrinsicWidth, intrinsicHeight);
@@ -609,7 +625,7 @@ internal sealed partial class HtmlReader
             width = maxWidth;
         }
 
-        Picture picture = new(document, new ImageData(bytes, contentType), Math.Max(1, width ?? 1), Math.Max(1, height ?? 1))
+        Picture picture = new(document, image, Math.Max(1, width ?? 1), Math.Max(1, height ?? 1))
         {
             Description = alt,
             Title = element.GetAttribute("title", null),
@@ -632,6 +648,24 @@ internal sealed partial class HtmlReader
 
         Target(flow, frame, currentLink).Add(picture);
         flow.AtLineStart = false;
+        return true;
+    }
+
+    /// <summary>Whether an object, embed or iframe names a PDF: by its type attribute, a data URL's media type, or a path ending in .pdf.</summary>
+    private static bool NamesPdf(HtmlElement element, string target)
+    {
+        if (element.GetAttribute("type", null) is { } type && type.Split(';')[0].Trim().Equals("application/pdf", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (target.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+        {
+            return target.AsSpan(5).TrimStart().StartsWith("application/pdf", StringComparison.OrdinalIgnoreCase);
+        }
+
+        int end = target.IndexOfAny(['?', '#']);
+        return (end < 0 ? target : target[..end]).EndsWith(".pdf", StringComparison.OrdinalIgnoreCase);
     }
 
     private static string ContentTypeOf(byte[] bytes, string source)

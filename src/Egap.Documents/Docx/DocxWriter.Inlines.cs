@@ -660,7 +660,18 @@ internal sealed partial class DocxWriter
         long cy = (long)Math.Round(picture.Height * 12700);
         int id = nextDrawingId++;
         XElement blip = new(Ns.A + "blip");
-        if (picture.Image.Bytes.Length > 0 && picture.Image.ContentType == "image/svg+xml" && picture.Fallback is { Bytes.Length: > 0 } fallback)
+        if (picture.IsPdfPage && picture.Image.Bytes.Length > 0 && Layout.PictureDrawers.Portable(picture.Image) is { } png
+            && !Layout.PictureDrawers.IsPdf(png.ContentType))
+        {
+            // A PDF picture: Word shows the PNG blip; the PDF stays beside it in Egap's own extension, which Word skips.
+            blip.SetAttributeValue(Ns.R + "embed", MediaRelationship(picture.Fallback is { Bytes.Length: > 0 } stand ? stand : png));
+            blip.Add(new XElement(Ns.A + "extLst", new XElement(
+                Ns.A + "ext",
+                new XAttribute("uri", Ns.EgapPdfExtension),
+                new XElement(Ns.EgapPdf + "pdfBlip", new XAttribute(XNamespace.Xmlns + "egap", Ns.EgapPdf.NamespaceName),
+                    new XAttribute(Ns.R + "embed", PdfRelationship(picture.Image)), new XAttribute("type", picture.Image.ContentType)))));
+        }
+        else if (picture.Image.Bytes.Length > 0 && picture.Image.ContentType == "image/svg+xml" && picture.Fallback is { Bytes.Length: > 0 } fallback)
         {
             // Word's form of an SVG picture: the raster stand-in as the blip, the SVG in an extension beside it.
             blip.SetAttributeValue(Ns.R + "embed", MediaRelationship(fallback));
@@ -961,6 +972,23 @@ internal sealed partial class DocxWriter
 
             return polygon;
         }
+    }
+
+    /// <summary>The relationship id, from the part being written, of a media part holding a PDF picture's file, written once for all its pages.</summary>
+    private string PdfRelationship(ImageData image)
+    {
+        ImageData file = new(image.Bytes, "application/pdf");
+        if (!media.TryGetValue(file, out string? partName))
+        {
+            partName = UniquePartName("/word/media/document", ".pdf");
+            package.AddPart(partName, "application/pdf", image.Bytes.ToArray());
+            writtenParts.Add(partName);
+            media[file] = partName;
+        }
+
+        string id = package.NextRelationshipId(currentPart);
+        package.AddRelationship(currentPart, id, Ns.EgapPdfRelationship, RelationshipTarget(currentPart, partName));
+        return id;
     }
 
     /// <summary>The relationship id, from the part being written, of a media part holding <paramref name="image"/>.</summary>

@@ -309,7 +309,7 @@ public sealed class PdfAppendTests
     [Theory]
     [InlineData(DocumentFormatKind.Docx)]
     [InlineData(DocumentFormatKind.Odt)]
-    public void ALetterheadSurvivesAsAHeaderPicture(DocumentFormatKind format)
+    public void ALetterheadSurvivesAsAHeaderPdfPicture(DocumentFormatKind format)
     {
         Document document = Letter();
         document.Sections[0].SetLetterhead(PdfLetterhead.From(Paper("ACME")));
@@ -330,6 +330,12 @@ public sealed class PdfAppendTests
         Assert.Equal(612, picture.Width, 1);
         Assert.Equal(792, picture.Height, 1);
         Assert.Equal(WrapMode.BehindText, picture.Floating!.Wrap);
+
+        // The page stays a PDF, so a PDF export of the file read back still draws it as vectors with its text.
+        Assert.True(picture.IsPdfPage);
+        using PdfDocument pdf = PdfDocument.Open(Save(read));
+        Assert.Contains("ACME", pdf.Pages[0].ExtractText(), StringComparison.Ordinal);
+        Assert.Single(Forms(pdf.Pages[0]));
     }
 
     [Fact]

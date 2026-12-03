@@ -88,7 +88,7 @@ internal sealed partial class HtmlReader
         string? outerLink = currentLink;
         if (element.LocalName == "img")
         {
-            Image(element, style, inner, innerFrame);
+            Image(element, element.GetAttribute("src", null), element.GetAttribute("alt", null), style, inner, innerFrame, pdfOnly: false);
         }
         else
         {

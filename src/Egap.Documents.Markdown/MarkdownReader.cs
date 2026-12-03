@@ -408,6 +408,35 @@ internal sealed class MarkdownReader
         }
     }
 
+    /// <summary>
+    /// The picture an image link names, from <see cref="MarkdownLoadOptions.ImageResolver"/>. A PDF file becomes a PDF picture
+    /// of the page a <c>#page=N</c> fragment names, or of its first page; the resolver gets the link without that fragment.
+    /// </summary>
+    private ImageData Resolve(string destination)
+    {
+        ImageData empty = new(ReadOnlyMemory<byte>.Empty, "application/octet-stream");
+        if (options.ImageResolver is not { } resolver)
+        {
+            return empty;
+        }
+
+        (string target, string? fragment) = Layout.PictureDrawers.SplitFragment(destination);
+        int end = target.IndexOf('?', StringComparison.Ordinal);
+        bool pdfPath = (end < 0 ? target : target[..end]).EndsWith(".pdf", StringComparison.OrdinalIgnoreCase);
+        ImageData? data = resolver(pdfPath && fragment is not null ? target : destination);
+        if (data is null)
+        {
+            return empty;
+        }
+
+        if (Layout.PictureDrawers.StartsAsPdf(data.Bytes.Span) && (fragment is not null || !Layout.PictureDrawers.IsPdf(data.ContentType)))
+        {
+            return Layout.PictureDrawers.PdfFromBytes(data.Bytes, fragment) ?? data;
+        }
+
+        return data;
+    }
+
     private void AddInlines(Paragraph paragraph, ContainerInline? parent, RunFormat? format = null)
     {
         FlushRun();
@@ -470,9 +499,9 @@ internal sealed class MarkdownReader
                 case LinkInline { IsImage: true } image:
                     {
                         string destination = image.Url ?? "";
-                        ImageData data = options.ImageResolver?.Invoke(destination) ?? new ImageData(ReadOnlyMemory<byte>.Empty, "application/octet-stream");
-                        // A resolved image takes its own size, at 96 pixels an inch, as a browser shows it.
-                        (double width, double height) = data.Bytes.IsEmpty ? (0, 0) : ImageSize.Intrinsic(data.Bytes);
+                        ImageData data = Resolve(destination);
+                        // A resolved image takes its own size, at 96 pixels an inch, as a browser shows it; a PDF page its page size.
+                        (double width, double height) = data.Bytes.IsEmpty ? (0, 0) : ImageSize.Intrinsic(data);
                         Picture picture = new(document, data, width, height)
                         {
                             Description = PlainText(image),

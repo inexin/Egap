@@ -268,7 +268,7 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   embeds as file attachments, where the conformance level allows them (plain PDF, PDF/A-3, PDF/A-4f), else a
   `LayoutWarningKind.AttachmentNotEmbedded` warning.
 - A `Picture` may hold a PDF page (`application/pdf; page=N`): PDF export draws it as the page itself, vector content and
-  text kept; other canvases draw it as a raster, and the DOCX, ODT, RTF, HTML and Markdown writers write it as a PNG.
+  text kept; other canvases draw it as a raster, and the RTF, HTML and Markdown writers write it as a PNG.
 - PDF pages as pictures: `ImageData.FromPdf(pdf, pageNumber, box)` makes one, showing the crop box or the trim, bleed, art
   or media box (`application/pdf; box=trim; page=N`). `DocumentBuilder.InsertPdfPage` (a path or bytes),
   `Paragraph.AddPdfPage` and the report `Container.PdfPage` place a page at its own size in points, after its rotation and
@@ -284,7 +284,7 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   `ImageData`. A second picture for the pages after the first gives the section a different first page, its first-page
   header and footer copied from the others. Headers a section shows from an earlier section become its own copies, so
   their text stays. Reports take one with `PageDescriptor.Letterhead`, and `PdfConvertOptions.Letterhead` puts one on a
-  converted document. DOCX and ODT keep it as a header picture.
+  converted document. DOCX and ODT keep it as a header PDF picture.
 - Appended PDF forms: `DocumentBuilder.AppendPdf` (a path or bytes, with `PdfAppendOptions`: `Pages`, `KeepFormFields`,
   `KeepLinks`, `Description`) adds each page of a PDF file as a section at the page's size and orientation, with no
   margins and empty headers and footers. A PDF export keeps the form fields fillable, joined to the output's form, and
@@ -292,6 +292,13 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   is taken is renamed, with a new `LayoutWarningKind.PdfPictureFieldsRenamed` warning. In tagged output the fields are
   Form elements and the links Link elements. `PdfConvertOptions.AppendPdfs` (`PdfAppendFile`) appends files to a
   converted document.
+- DOCX and ODT keep PDF pictures, so a document saved and read back still exports the page as vectors. DOCX shows a PNG
+  of the page and keeps the PDF file beside it, in an extension of the picture's blip that Word keeps when it saves the
+  file. ODT stores the page as a one-page PDF with a PNG replacement in the same frame, as LibreOffice stores PDF images;
+  LibreOffice shows it and exports it as vectors. Both write `Picture.Fallback` as the PNG when it is set.
+- The DOCX and ODT readers read a picture that is a PDF file as a PDF picture, with the PNG the file shows in
+  `Picture.Fallback`: Egap's own DOCX extension keeps the page, a PDF part other producers point the picture at reads as
+  page 1, and so does a PDF image in an ODT frame, as LibreOffice stores it.
 - `PdfConvert.FromDocument` writes a loaded `Document` as `PdfConvert.ToPdf` writes a file.
 - `ConversionWarningKind.AttachmentNotShown` and `EncryptedContentDropped`.
 - `DocumentFormatKind.Eml`: `Document.Identify` tells an e-mail message (EML, or Apple Mail's EMLX) by its header lines or
@@ -515,6 +522,10 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Documents.Html 2.4.0 (unreleased)
 
+- PDF files a page shows read as PDF pictures, which a PDF export draws as vectors: `img` with a PDF `src`, `object`
+  whose `data` names a PDF or whose `type` is `application/pdf`, and `embed` and `iframe` with a PDF `src`. A `#page=N`
+  fragment picks the page. The picture takes the element's width and height, or else the page's own size. Other
+  `object`, `embed` and `iframe` content is still left out with a warning, and is not fetched.
 - MHTML archives are read with MimeKit.Core 5.0.0 (MIT), which Egap.Documents.Email reads messages with too; the archives read as
   before. Encoded words and charsets the code pages hold (KOI8-R, ISO-2022-JP, Big5 and the like) are decoded, and the
   package registers .NET's `CodePagesEncodingProvider` once for that.
@@ -590,6 +601,8 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Documents.Markdown 2.4.0 (unreleased)
 
+- Image links to PDF files read as PDF pictures of the page's own size, which a PDF export draws as vectors. A `#page=N`
+  fragment picks the page, and `ImageResolver` gets the link without it.
 - Documents read from Markdown lay justified lines out as their HTML rendering does: the line before a hard line break
   stays at the start.
 - Documents read from Markdown set `WordCompatibility.ShrinkJustifiedSpaces` off, as their HTML rendering only stretches

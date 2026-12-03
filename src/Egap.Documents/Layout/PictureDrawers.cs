@@ -161,6 +161,81 @@ internal static class PictureDrawers
         }
     }
 
+    /// <summary>Whether <paramref name="bytes"/> start as a PDF file does, with <c>%PDF-</c>.</summary>
+    public static bool StartsAsPdf(ReadOnlySpan<byte> bytes) => bytes.StartsWith("%PDF-"u8);
+
+    /// <summary>
+    /// A PDF picture of the file in <paramref name="bytes"/>: the page a <c>#page=N</c> fragment names (as PDF viewers
+    /// open one), else the first; null when the bytes are not a PDF or it cannot be read.
+    /// </summary>
+    public static ImageData? PdfFromBytes(ReadOnlyMemory<byte> bytes, string? fragment = null)
+    {
+        if (!StartsAsPdf(bytes.Span))
+        {
+            return null;
+        }
+
+        int count;
+        try
+        {
+            count = PdfPageCount(bytes);
+        }
+        catch (InvalidDataException)
+        {
+            return null;
+        }
+
+        int page = PageOfFragment(fragment) is int asked && asked <= count ? asked : 1;
+        return count == 0 ? null : new ImageData(bytes, PdfContentType(page - 1, Egap.Pdf.PdfPageBox.CropBox));
+    }
+
+    /// <summary>The page number a URL fragment such as <c>page=3</c> or <c>#page=3&amp;zoom=50</c> names, from 1; null for none.</summary>
+    public static int? PageOfFragment(string? fragment)
+    {
+        foreach (string part in (fragment ?? "").TrimStart('#').Split('&', ';'))
+        {
+            int equals = part.IndexOf('=');
+            if (equals > 0 && part.AsSpan(0, equals).Trim().Equals("page", StringComparison.OrdinalIgnoreCase)
+                && int.TryParse(part.AsSpan(equals + 1), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int page) && page >= 1)
+            {
+                return page;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Splits a link into what it points at and its fragment, without the <c>#</c>; a data URL keeps any <c>#</c> it holds.</summary>
+    public static (string Target, string? Fragment) SplitFragment(string link)
+    {
+        int hash = link.StartsWith("data:", StringComparison.OrdinalIgnoreCase) ? -1 : link.IndexOf('#', StringComparison.Ordinal);
+        return hash < 0 ? (link, null) : (link[..hash], link[(hash + 1)..]);
+    }
+
+    // Each PDF picture's one-page file, made once however many times a file format writes it.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ImageData, ImageData> SinglePages = [];
+
+    /// <summary>
+    /// A PDF picture as a file of its page alone, cropped to its box, for readers that show only a PDF's first page and its
+    /// crop box (ODT): the picture itself when it already shows the crop box of the first page.
+    /// </summary>
+    public static ImageData SinglePage(ImageData image)
+    {
+        if (!IsPdf(image.ContentType) || (PdfPage(image.ContentType) == 0 && PdfBox(image.ContentType) == Egap.Pdf.PdfPageBox.CropBox))
+        {
+            return image;
+        }
+
+        try
+        {
+            return SinglePages.GetValue(image, PdfPageDrawer.SinglePage);
+        }
+        catch (Exception e) when (IsDrawFailure(e))
+        {
+            return image;
+        }
+    }
+
     /// <summary>Whether <paramref name="contentType"/> names Encapsulated PostScript, by any of the types files give it.</summary>
     public static bool IsEps(string contentType) =>
         contentType.ToLowerInvariant() is "application/postscript" or "application/eps" or "application/x-eps" or "image/eps" or "image/x-eps";
@@ -675,6 +750,28 @@ internal static class PictureDrawers
             Egap.Pdf.PdfPageBox.ArtBox => page.ArtBox,
             _ => page.CropBox,
         };
+
+        /// <summary>The picture's page alone in a new PDF file, its crop box the picture's box.</summary>
+        public static ImageData SinglePage(ImageData image)
+        {
+            Egap.Pdf.PdfDocument source = Open(image.Bytes);
+            int index = PdfPage(image.ContentType);
+            Egap.Pdf.PdfPageBox box = PdfBox(image.ContentType);
+            lock (source)
+            {
+                if (index >= source.Pages.Count)
+                {
+                    throw new InvalidDataException($"The PDF picture has no page {index + 1}.");
+                }
+
+                using Egap.Pdf.PdfDocument single = Egap.Pdf.PdfDocument.Create();
+                Egap.Pdf.PdfPage page = single.Pages.Import(source, [index])[0];
+                page.CropBox = Shown(source.Pages[index], box);
+                using MemoryStream stream = new();
+                single.Save(stream);
+                return new ImageData(stream.ToArray(), PdfContentType(0, Egap.Pdf.PdfPageBox.CropBox, PdfFields(image.ContentType), PdfLinks(image.ContentType)));
+            }
+        }
 
         /// <summary>The picture's page as a PNG at 150 dots per inch, at most 8192 pixels a side.</summary>
         public static ImageData Png(ImageData image)

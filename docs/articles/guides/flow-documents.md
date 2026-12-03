@@ -145,7 +145,8 @@ preview as a PNG.
 A picture can also show a page of a PDF file (`ImageData.FromPdf`, or `InsertPdfPage`, `AddPdfPage` and a report's
 `PdfPage`, which size it for you). Its natural size is the page's size in points, after the page's rotation. PDF export
 places the page itself, so its text stays text and its drawings stay sharp; pages of one file share the fonts and images
-they copy. Rendering and the other formats show the page as an image. `PdfExportOptions.PdfPictures` draws the pages as
+they copy. Rendering, RTF, HTML and Markdown show the page as an image; DOCX and ODT keep the PDF beside the image (see
+[Keep PDF pages in other formats](#keep-pdf-pages-in-other-formats)). `PdfExportOptions.PdfPictures` draws the pages as
 images instead, and in a PDF/A export a page that cannot be made to meet the part is drawn as an image with a
 `LayoutWarningKind.PdfPictureRasterized` warning.
 
@@ -698,6 +699,35 @@ paragraph.AddPdfPage(drawing, pageNumber: 3, width: 400, box: PdfPageBox.TrimBox
 document.SaveAsPdf("report.pdf", new PdfExportOptions { Tagged = true });
 ```
 
+### Keep PDF pages in other formats
+
+A PDF picture keeps its PDF in DOCX and ODT files, so a document saved and read back still exports the page as vectors.
+
+- DOCX shows a PNG of the page, which Word and other readers display, and keeps the PDF file beside it. Egap reads the
+  PDF back; Word keeps it when it saves the file again.
+- ODT stores the page as a one-page PDF with a PNG replacement in the same frame, as LibreOffice does. LibreOffice shows
+  the page and exports it to PDF as vectors.
+- HTML and Markdown write a PNG of the page.
+
+Reading works the other way too. HTML's `img`, `object`, `embed` and `iframe` elements that show a PDF file, and
+Markdown image links to a PDF file, become PDF pictures. A `#page=N` fragment picks the page; without one, it is page 1.
+Pictures in DOCX and ODT files that hold a PDF read as PDF pictures, with the PNG they show in `Picture.Fallback`.
+
+```csharp
+using Egap.Documents;
+using Egap.Documents.Pdf;
+
+byte[] drawing = File.ReadAllBytes("site-plan.pdf");
+
+Document document = new();
+document.AddSection().Body.AddParagraph().AddPdfPage(drawing, pageNumber: 2, width: 400);
+document.SaveAsDocx("plan.docx");
+
+// Read back, the picture is still page 2 of the PDF, so the export draws it as vectors.
+Document read = Document.Load("plan.docx");
+read.SaveAsPdf("plan.pdf");
+```
+
 ### Put a letterhead behind the text
 
 A letterhead is a page of a PDF file, as big as the page, behind the text. It sits in the section's headers, so it is on
@@ -721,8 +751,9 @@ section.SetLetterhead(PdfLetterhead.From(paper, firstPage: 1, otherPages: 2));
 document.SaveAsPdf("letter.pdf");
 ```
 
-A PDF export draws the letterhead with its text and vectors. DOCX and ODT keep it as a picture in the header. A report takes
-one too, with `PageDescriptor.Letterhead`, and `egap convert` with `--letterhead`.
+A PDF export draws the letterhead with its text and vectors. DOCX and ODT keep it as a PDF picture in the header, so it
+is still vectors when the file is read back. A report takes one too, with `PageDescriptor.Letterhead`, and `egap convert`
+with `--letterhead`.
 
 ### Append a fillable form
 

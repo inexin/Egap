@@ -79,10 +79,19 @@ internal sealed partial class OdtWriter
         }
 
         XElement frame = Frame(Auto("graphic", null, null, graphic), "Image", width, height, floating);
-        frame.Add(Image(image));
-        if (fallback is not null)
+        if (Layout.PictureDrawers.IsPdf(image.ContentType) && Layout.PictureDrawers.Portable(image) is { } png && !Layout.PictureDrawers.IsPdf(png.ContentType))
         {
-            frame.Add(Image(fallback));
+            // A PDF picture as LibreOffice stores one: the PDF (its page alone when it is not the first), then a PNG replacement.
+            frame.Add(Stored(Layout.PictureDrawers.SinglePage(image)));
+            frame.Add(Image(fallback ?? png));
+        }
+        else
+        {
+            frame.Add(Image(image));
+            if (fallback is not null)
+            {
+                frame.Add(Image(fallback));
+            }
         }
 
         AddTitle(frame, title, description);
@@ -121,15 +130,18 @@ internal sealed partial class OdtWriter
     }
 
     /// <summary>A <c>draw:image</c> for a picture stored in the package under Pictures/, named by its content.</summary>
-    private XElement Image(ImageData image)
+    private XElement Image(ImageData image) => Stored(Layout.PictureDrawers.Portable(image));
+
+    /// <summary>A <c>draw:image</c> for <paramref name="image"/> as it is, stored under Pictures/ and named by its content.</summary>
+    private XElement Stored(ImageData image)
     {
-        image = Layout.PictureDrawers.Portable(image);
         byte[] bytes = image.Bytes.ToArray();
-        string path = "Pictures/" + Convert.ToHexStringLower(SHA256.HashData(bytes).AsSpan(0, 16)) + Extension(image.ContentType);
-        files[path] = (bytes, image.ContentType);
+        string contentType = Layout.PictureDrawers.IsPdf(image.ContentType) ? "application/pdf" : image.ContentType;
+        string path = "Pictures/" + Convert.ToHexStringLower(SHA256.HashData(bytes).AsSpan(0, 16)) + Extension(contentType);
+        files[path] = (bytes, contentType);
         XElement element = new(DrawNs + "image", new XAttribute(XLinkNs + "href", path), new XAttribute(XLinkNs + "type", "simple"),
             new XAttribute(XLinkNs + "show", "embed"), new XAttribute(XLinkNs + "actuate", "onLoad"));
-        element.Add(new XAttribute((Odf13 ? DrawNs : LoExtNs) + "mime-type", image.ContentType));
+        element.Add(new XAttribute((Odf13 ? DrawNs : LoExtNs) + "mime-type", contentType));
         return element;
     }
 
@@ -142,6 +154,7 @@ internal sealed partial class OdtWriter
         "image/bmp" => ".bmp",
         "image/tiff" => ".tif",
         "image/webp" => ".webp",
+        "application/pdf" => ".pdf",
         "image/x-emf" or "image/emf" => ".emf",
         "image/x-wmf" or "image/wmf" => ".wmf",
         _ when Layout.PictureDrawers.IsEps(contentType) => ".eps",

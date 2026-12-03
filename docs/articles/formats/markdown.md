@@ -51,6 +51,10 @@ Images are not fetched unless you pass `MarkdownLoadOptions.ImageResolver`, whic
 image left unfetched becomes a picture that links to its URL. `PdfConvert.FromFile` reads a Markdown file's images from the
 file's own folder, and never from the network.
 
+An image link to a PDF file becomes a PDF picture of the page's own size, which a PDF export draws as vectors. A
+`#page=N` fragment picks the page, as in `![Plan](plan.pdf#page=2)`; the resolver gets the link without it. Without a
+fragment, it is page 1. The writer writes a PDF picture as a PNG, or as the link it was read from.
+
 ## Writing
 
 The model is written as GitHub Flavored Markdown in UTF-8 with LF line ends. Markdown holds less than the model, so each
