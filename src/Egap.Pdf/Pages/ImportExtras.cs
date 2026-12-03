@@ -64,9 +64,18 @@ internal static class ImportExtras
     /// </summary>
     private static void Fields(PdfDocument target, ObjectCopier copier, IReadOnlyList<PdfPage> added, PdfImportOptions options)
     {
+        Fields(target, copier, added.SelectMany(p => p.Annotations).Where(a => a is PdfWidgetAnnotation), options, null);
+    }
+
+    /// <summary>
+    /// The form fields of copied widgets, joined to the target's form as <see cref="Fields(PdfDocument, ObjectCopier, IReadOnlyList{PdfPage}, PdfImportOptions)"/>
+    /// joins imported ones; each renaming is added to <paramref name="renames"/> when it is given.
+    /// </summary>
+    public static void Fields(PdfDocument target, ObjectCopier copier, IEnumerable<PdfAnnotation> widgets, PdfImportOptions options, List<PdfFieldRename>? renames)
+    {
         List<(PdfDictionary Root, PdfReference Reference)> roots = [];
         HashSet<PdfDictionary> seen = new(ReferenceEqualityComparer.Instance);
-        foreach (PdfAnnotation widget in added.SelectMany(p => p.Annotations).Where(a => a is PdfWidgetAnnotation))
+        foreach (PdfAnnotation widget in widgets)
         {
             PdfDictionary node = widget.Dictionary;
             PdfReference? reference = widget.Reference;
@@ -126,6 +135,7 @@ internal static class ImportExtras
                 string renamed = Enumerable.Range(2, int.MaxValue - 2).Select(n => $"{name}_{n}").First(n => !taken.Contains(n));
                 root["T"] = PdfString.FromText(renamed);
                 target.Log.Add(PdfWarningCode.FieldRenamed, $"Imported field {name} was renamed {renamed}, since the document has a field of that name.");
+                renames?.Add(new PdfFieldRename(name, renamed));
                 name = renamed;
             }
 
