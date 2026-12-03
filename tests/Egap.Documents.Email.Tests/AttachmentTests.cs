@@ -130,7 +130,7 @@ public sealed class AttachmentTests
     }
 
     [Fact]
-    public void DrawnPdfPagesArePngsInOtherFormats()
+    public void DrawnPdfPagesKeepTheirPdfInDocx()
     {
         Document document = Load(Message("One PDF", Part("application/pdf", "report.pdf", Pdf("Only page", 2))), Drawn, out _);
         using MemoryStream docx = new();
@@ -139,7 +139,8 @@ public sealed class AttachmentTests
         Document reread = Document.Load(docx);
         List<Picture> pictures = [.. reread.Sections.SelectMany(s => s.Body.Blocks).OfType<Paragraph>().SelectMany(p => p.Inlines).OfType<Picture>()];
         Assert.Equal(2, pictures.Count);
-        Assert.All(pictures, p => Assert.Equal("image/png", p.Image.ContentType));
+        Assert.Equal(["application/pdf", "application/pdf; page=2"], pictures.Select(p => p.Image.ContentType));
+        Assert.All(pictures, p => Assert.Equal("image/png", p.Fallback?.ContentType));
     }
 
     [Fact]
