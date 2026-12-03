@@ -89,7 +89,7 @@
 
 
   <h1 id="Egap_Presentations_PdfToPresentationOptions" data-uid="Egap.Presentations.PdfToPresentationOptions" class="text-break">
-Class PdfToPresentationOptions  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Bridge/PdfToPresentationOptions.cs/#L8"><i class="bi bi-code-slash"></i></a>
+Class PdfToPresentationOptions  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Bridge/PdfToPresentationOptions.cs/#L11"><i class="bi bi-code-slash"></i></a>
   </h1>
 
   <div class="facts text-secondary">
@@ -160,7 +160,7 @@ Class PdfToPresentationOptions  <a class="header-action link-secondary" title="V
 
   <h3 id="Egap_Presentations_PdfToPresentationOptions_Default" data-uid="Egap.Presentations.PdfToPresentationOptions.Default">
   Default
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Bridge/PdfToPresentationOptions.cs/#L11"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Bridge/PdfToPresentationOptions.cs/#L14"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The defaults: every page, Egap's layout analysis with its defaults, figures drawn at 200 dpi.</p>
@@ -188,11 +188,46 @@ Class PdfToPresentationOptions  <a class="header-action link-secondary" title="V
 
 
 
+  <a id="Egap_Presentations_PdfToPresentationOptions_EmbedFonts_" data-uid="Egap.Presentations.PdfToPresentationOptions.EmbedFonts*"></a>
+
+  <h3 id="Egap_Presentations_PdfToPresentationOptions_EmbedFonts" data-uid="Egap.Presentations.PdfToPresentationOptions.EmbedFonts">
+  EmbedFonts
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Bridge/PdfToPresentationOptions.cs/#L69"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Whether the TrueType and OpenType programs of the fonts the text is set in are embedded in the deck, as PowerPoint's
+Embed fonts does, so the slides show them where they are not installed (false by default: text names its fonts only).
+Most PDF fonts are subsets holding only the characters the PDF uses, so text typed later may fall back to another
+font; fonts a PDF carries as Type 1 or bare CFF are not embedded. Only PPTX keeps them.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public bool EmbedFonts { get; init; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
   <a id="Egap_Presentations_PdfToPresentationOptions_FigureResolution_" data-uid="Egap.Presentations.PdfToPresentationOptions.FigureResolution*"></a>
 
   <h3 id="Egap_Presentations_PdfToPresentationOptions_FigureResolution" data-uid="Egap.Presentations.PdfToPresentationOptions.FigureResolution">
   FigureResolution
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Bridge/PdfToPresentationOptions.cs/#L29"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Bridge/PdfToPresentationOptions.cs/#L32"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The resolution, in pixels per inch, at which drawings (figures of paths, and images that cannot be kept as they are
@@ -231,7 +266,7 @@ stored) become pictures. 200 by default.</p>
 
   <h3 id="Egap_Presentations_PdfToPresentationOptions_Layout" data-uid="Egap.Presentations.PdfToPresentationOptions.Layout">
   Layout
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Bridge/PdfToPresentationOptions.cs/#L18"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Bridge/PdfToPresentationOptions.cs/#L21"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>How the pages are analysed: tags, tables, replaceable stages and thresholds.</p>
@@ -269,7 +304,7 @@ stored) become pictures. 200 by default.</p>
 
   <h3 id="Egap_Presentations_PdfToPresentationOptions_MaxFigureShapes" data-uid="Egap.Presentations.PdfToPresentationOptions.MaxFigureShapes">
   MaxFigureShapes
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Bridge/PdfToPresentationOptions.cs/#L41"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Bridge/PdfToPresentationOptions.cs/#L77"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The most paths, shadings and images a figure may have to be drawn as editable shapes, grouped; a figure with more is one
@@ -305,11 +340,79 @@ no more than 2,000 shapes whatever the limit: past that its largest figures are 
 
 
 
+  <a id="Egap_Presentations_PdfToPresentationOptions_Ocr_" data-uid="Egap.Presentations.PdfToPresentationOptions.Ocr*"></a>
+
+  <h3 id="Egap_Presentations_PdfToPresentationOptions_Ocr" data-uid="Egap.Presentations.PdfToPresentationOptions.Ocr">
+  Ocr
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Bridge/PdfToPresentationOptions.cs/#L50"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>How scanned pages are read by <a class="xref" href="Egap.Presentations.PdfToPresentationOptions.html#Egap_Presentations_PdfToPresentationOptions_OcrEngine">OcrEngine</a>: languages, resolution, confidence, parallel pages. Its mode,
+pages and PDF/A level are set by the conversion.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public PdfOcrOptions Ocr { get; init; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Pdf.Ocr.PdfOcrOptions.html">PdfOcrOptions</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="Egap_Presentations_PdfToPresentationOptions_OcrEngine_" data-uid="Egap.Presentations.PdfToPresentationOptions.OcrEngine*"></a>
+
+  <h3 id="Egap_Presentations_PdfToPresentationOptions_OcrEngine" data-uid="Egap.Presentations.PdfToPresentationOptions.OcrEngine">
+  OcrEngine
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Bridge/PdfToPresentationOptions.cs/#L44"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>The OCR engine <a class="xref" href="Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_FromPdfAsync_Egap_Pdf_PdfDocument_Egap_Presentations_PdfToPresentationOptions_System_Threading_CancellationToken_">FromPdfAsync(PdfDocument, PdfToPresentationOptions?, CancellationToken)</a> runs
+scanned pages through, so their text is in text boxes over the scan, there to search, select and copy but not drawn
+(the scan still shows it); null (the default) leaves a scanned page its picture alone.
+<a class="xref" href="Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_FromPdf_Egap_Pdf_PdfDocument_Egap_Presentations_PdfToPresentationOptions_">FromPdf(PdfDocument, PdfToPresentationOptions?)</a> never runs it.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public IOcrEngine? OcrEngine { get; init; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><span class="xref">IOcrEngine</span></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
   <a id="Egap_Presentations_PdfToPresentationOptions_OnWarning_" data-uid="Egap.Presentations.PdfToPresentationOptions.OnWarning*"></a>
 
   <h3 id="Egap_Presentations_PdfToPresentationOptions_OnWarning" data-uid="Egap.Presentations.PdfToPresentationOptions.OnWarning">
   OnWarning
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Bridge/PdfToPresentationOptions.cs/#L54"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Bridge/PdfToPresentationOptions.cs/#L90"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Called with what the slides could not hold as it was, once per kind and message with a count, such as pages of another
@@ -342,7 +445,7 @@ size scaled to the slide and drawings kept as pictures; null to ignore.</p>
 
   <h3 id="Egap_Presentations_PdfToPresentationOptions_Pages" data-uid="Egap.Presentations.PdfToPresentationOptions.Pages">
   Pages
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Bridge/PdfToPresentationOptions.cs/#L14"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Bridge/PdfToPresentationOptions.cs/#L17"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The pages to make slides of, in the order given; null (the default) for all of them. A page named twice is one slide.</p>
@@ -370,11 +473,45 @@ size scaled to the slide and drawings kept as pictures; null to ignore.</p>
 
 
 
+  <a id="Egap_Presentations_PdfToPresentationOptions_Tables_" data-uid="Egap.Presentations.PdfToPresentationOptions.Tables*"></a>
+
+  <h3 id="Egap_Presentations_PdfToPresentationOptions_Tables" data-uid="Egap.Presentations.PdfToPresentationOptions.Tables">
+  Tables
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Bridge/PdfToPresentationOptions.cs/#L61"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Whether tables the layout analysis finds are PowerPoint tables, with their cells' text, merged cells, borders and
+fills (true by default); false puts each cell's text in a text box of its own over the table's rules, drawn as shapes.
+A table PowerPoint cannot hold (one inside a cell, or with turned text) is text boxes either way.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public bool Tables { get; init; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
 
 </article>
 
         <div class="contribution d-print-none">
-          <a href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Bridge/PdfToPresentationOptions.cs/#L8" class="edit-link">Edit this page</a>
+          <a href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Bridge/PdfToPresentationOptions.cs/#L11" class="edit-link">Edit this page</a>
         </div>
 
 

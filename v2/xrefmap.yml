@@ -61551,6 +61551,19 @@ references:
   isSpec: "True"
   fullName: Egap.Presentations.PdfToPresentationOptions.Default
   nameWithType: PdfToPresentationOptions.Default
+- uid: Egap.Presentations.PdfToPresentationOptions.EmbedFonts
+  name: EmbedFonts
+  href: api/Egap.Presentations.PdfToPresentationOptions.html#Egap_Presentations_PdfToPresentationOptions_EmbedFonts
+  commentId: P:Egap.Presentations.PdfToPresentationOptions.EmbedFonts
+  fullName: Egap.Presentations.PdfToPresentationOptions.EmbedFonts
+  nameWithType: PdfToPresentationOptions.EmbedFonts
+- uid: Egap.Presentations.PdfToPresentationOptions.EmbedFonts*
+  name: EmbedFonts
+  href: api/Egap.Presentations.PdfToPresentationOptions.html#Egap_Presentations_PdfToPresentationOptions_EmbedFonts_
+  commentId: Overload:Egap.Presentations.PdfToPresentationOptions.EmbedFonts
+  isSpec: "True"
+  fullName: Egap.Presentations.PdfToPresentationOptions.EmbedFonts
+  nameWithType: PdfToPresentationOptions.EmbedFonts
 - uid: Egap.Presentations.PdfToPresentationOptions.FigureResolution
   name: FigureResolution
   href: api/Egap.Presentations.PdfToPresentationOptions.html#Egap_Presentations_PdfToPresentationOptions_FigureResolution
@@ -61590,6 +61603,32 @@ references:
   isSpec: "True"
   fullName: Egap.Presentations.PdfToPresentationOptions.MaxFigureShapes
   nameWithType: PdfToPresentationOptions.MaxFigureShapes
+- uid: Egap.Presentations.PdfToPresentationOptions.Ocr
+  name: Ocr
+  href: api/Egap.Presentations.PdfToPresentationOptions.html#Egap_Presentations_PdfToPresentationOptions_Ocr
+  commentId: P:Egap.Presentations.PdfToPresentationOptions.Ocr
+  fullName: Egap.Presentations.PdfToPresentationOptions.Ocr
+  nameWithType: PdfToPresentationOptions.Ocr
+- uid: Egap.Presentations.PdfToPresentationOptions.Ocr*
+  name: Ocr
+  href: api/Egap.Presentations.PdfToPresentationOptions.html#Egap_Presentations_PdfToPresentationOptions_Ocr_
+  commentId: Overload:Egap.Presentations.PdfToPresentationOptions.Ocr
+  isSpec: "True"
+  fullName: Egap.Presentations.PdfToPresentationOptions.Ocr
+  nameWithType: PdfToPresentationOptions.Ocr
+- uid: Egap.Presentations.PdfToPresentationOptions.OcrEngine
+  name: OcrEngine
+  href: api/Egap.Presentations.PdfToPresentationOptions.html#Egap_Presentations_PdfToPresentationOptions_OcrEngine
+  commentId: P:Egap.Presentations.PdfToPresentationOptions.OcrEngine
+  fullName: Egap.Presentations.PdfToPresentationOptions.OcrEngine
+  nameWithType: PdfToPresentationOptions.OcrEngine
+- uid: Egap.Presentations.PdfToPresentationOptions.OcrEngine*
+  name: OcrEngine
+  href: api/Egap.Presentations.PdfToPresentationOptions.html#Egap_Presentations_PdfToPresentationOptions_OcrEngine_
+  commentId: Overload:Egap.Presentations.PdfToPresentationOptions.OcrEngine
+  isSpec: "True"
+  fullName: Egap.Presentations.PdfToPresentationOptions.OcrEngine
+  nameWithType: PdfToPresentationOptions.OcrEngine
 - uid: Egap.Presentations.PdfToPresentationOptions.OnWarning
   name: OnWarning
   href: api/Egap.Presentations.PdfToPresentationOptions.html#Egap_Presentations_PdfToPresentationOptions_OnWarning
@@ -61616,6 +61655,19 @@ references:
   isSpec: "True"
   fullName: Egap.Presentations.PdfToPresentationOptions.Pages
   nameWithType: PdfToPresentationOptions.Pages
+- uid: Egap.Presentations.PdfToPresentationOptions.Tables
+  name: Tables
+  href: api/Egap.Presentations.PdfToPresentationOptions.html#Egap_Presentations_PdfToPresentationOptions_Tables
+  commentId: P:Egap.Presentations.PdfToPresentationOptions.Tables
+  fullName: Egap.Presentations.PdfToPresentationOptions.Tables
+  nameWithType: PdfToPresentationOptions.Tables
+- uid: Egap.Presentations.PdfToPresentationOptions.Tables*
+  name: Tables
+  href: api/Egap.Presentations.PdfToPresentationOptions.html#Egap_Presentations_PdfToPresentationOptions_Tables_
+  commentId: Overload:Egap.Presentations.PdfToPresentationOptions.Tables
+  isSpec: "True"
+  fullName: Egap.Presentations.PdfToPresentationOptions.Tables
+  nameWithType: PdfToPresentationOptions.Tables
 - uid: Egap.Presentations.PictureShape
   name: PictureShape
   href: api/Egap.Presentations.PictureShape.html
@@ -61922,6 +61974,40 @@ references:
   isSpec: "True"
   fullName: Egap.Presentations.Presentation.FromPdf
   nameWithType: Presentation.FromPdf
+- uid: Egap.Presentations.Presentation.FromPdfAsync(Egap.Pdf.PdfDocument,Egap.Presentations.PdfToPresentationOptions,System.Threading.CancellationToken)
+  name: FromPdfAsync(PdfDocument, PdfToPresentationOptions?, CancellationToken)
+  href: api/Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_FromPdfAsync_Egap_Pdf_PdfDocument_Egap_Presentations_PdfToPresentationOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Presentations.Presentation.FromPdfAsync(Egap.Pdf.PdfDocument,Egap.Presentations.PdfToPresentationOptions,System.Threading.CancellationToken)
+  name.vb: FromPdfAsync(PdfDocument, PdfToPresentationOptions, CancellationToken)
+  fullName: Egap.Presentations.Presentation.FromPdfAsync(Egap.Pdf.PdfDocument, Egap.Presentations.PdfToPresentationOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Presentations.Presentation.FromPdfAsync(Egap.Pdf.PdfDocument, Egap.Presentations.PdfToPresentationOptions, System.Threading.CancellationToken)
+  nameWithType: Presentation.FromPdfAsync(PdfDocument, PdfToPresentationOptions?, CancellationToken)
+  nameWithType.vb: Presentation.FromPdfAsync(PdfDocument, PdfToPresentationOptions, CancellationToken)
+- uid: Egap.Presentations.Presentation.FromPdfAsync(System.IO.Stream,Egap.Presentations.PdfToPresentationOptions,System.Threading.CancellationToken)
+  name: FromPdfAsync(Stream, PdfToPresentationOptions?, CancellationToken)
+  href: api/Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_FromPdfAsync_System_IO_Stream_Egap_Presentations_PdfToPresentationOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Presentations.Presentation.FromPdfAsync(System.IO.Stream,Egap.Presentations.PdfToPresentationOptions,System.Threading.CancellationToken)
+  name.vb: FromPdfAsync(Stream, PdfToPresentationOptions, CancellationToken)
+  fullName: Egap.Presentations.Presentation.FromPdfAsync(System.IO.Stream, Egap.Presentations.PdfToPresentationOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Presentations.Presentation.FromPdfAsync(System.IO.Stream, Egap.Presentations.PdfToPresentationOptions, System.Threading.CancellationToken)
+  nameWithType: Presentation.FromPdfAsync(Stream, PdfToPresentationOptions?, CancellationToken)
+  nameWithType.vb: Presentation.FromPdfAsync(Stream, PdfToPresentationOptions, CancellationToken)
+- uid: Egap.Presentations.Presentation.FromPdfAsync(System.String,Egap.Presentations.PdfToPresentationOptions,System.Threading.CancellationToken)
+  name: FromPdfAsync(string, PdfToPresentationOptions?, CancellationToken)
+  href: api/Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_FromPdfAsync_System_String_Egap_Presentations_PdfToPresentationOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Presentations.Presentation.FromPdfAsync(System.String,Egap.Presentations.PdfToPresentationOptions,System.Threading.CancellationToken)
+  name.vb: FromPdfAsync(String, PdfToPresentationOptions, CancellationToken)
+  fullName: Egap.Presentations.Presentation.FromPdfAsync(string, Egap.Presentations.PdfToPresentationOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Presentations.Presentation.FromPdfAsync(String, Egap.Presentations.PdfToPresentationOptions, System.Threading.CancellationToken)
+  nameWithType: Presentation.FromPdfAsync(string, PdfToPresentationOptions?, CancellationToken)
+  nameWithType.vb: Presentation.FromPdfAsync(String, PdfToPresentationOptions, CancellationToken)
+- uid: Egap.Presentations.Presentation.FromPdfAsync*
+  name: FromPdfAsync
+  href: api/Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_FromPdfAsync_
+  commentId: Overload:Egap.Presentations.Presentation.FromPdfAsync
+  isSpec: "True"
+  fullName: Egap.Presentations.Presentation.FromPdfAsync
+  nameWithType: Presentation.FromPdfAsync
 - uid: Egap.Presentations.Presentation.GetFontNames
   name: GetFontNames()
   href: api/Egap.Presentations.Presentation.html#Egap_Presentations_Presentation_GetFontNames
