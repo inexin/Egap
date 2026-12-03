@@ -3981,6 +3981,20 @@
     },
     {
       "type": "ManagedReference",
+      "source_relative_path": "api/Egap.Documents.Pdf.PdfPictureMode.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Egap.Documents.Pdf.PdfPictureMode.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "Egap.Documents.Pdf.PdfPictureMode",
+      "Summary": "<p sourcefile=\"api/Egap.Documents.Pdf.PdfPictureMode.yml\" sourcestartlinenumber=\"1\">How a PDF export writes PDF pages placed as pictures (<xref href=\"Egap.Documents.Pdf.PdfExportOptions.PdfPictures\" data-throw-if-not-resolved=\"false\"></xref>).</p>\n"
+    },
+    {
+      "type": "ManagedReference",
       "source_relative_path": "api/Egap.Documents.Pdf.PdfToDocument.yml",
       "output": {
         ".html": {

@@ -9021,6 +9021,31 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.DocumentBuilder.InsertParagraph
   nameWithType: DocumentBuilder.InsertParagraph
+- uid: Egap.Documents.DocumentBuilder.InsertPdfPage(System.ReadOnlyMemory{System.Byte},System.Int32,System.Nullable{System.Double},System.Nullable{System.Double},Egap.Pdf.PdfPageBox)
+  name: InsertPdfPage(ReadOnlyMemory<byte>, int, double?, double?, PdfPageBox)
+  href: api/Egap.Documents.DocumentBuilder.html#Egap_Documents_DocumentBuilder_InsertPdfPage_System_ReadOnlyMemory_System_Byte__System_Int32_System_Nullable_System_Double__System_Nullable_System_Double__Egap_Pdf_PdfPageBox_
+  commentId: M:Egap.Documents.DocumentBuilder.InsertPdfPage(System.ReadOnlyMemory{System.Byte},System.Int32,System.Nullable{System.Double},System.Nullable{System.Double},Egap.Pdf.PdfPageBox)
+  name.vb: InsertPdfPage(ReadOnlyMemory(Of Byte), Integer, Double?, Double?, PdfPageBox)
+  fullName: Egap.Documents.DocumentBuilder.InsertPdfPage(System.ReadOnlyMemory<byte>, int, double?, double?, Egap.Pdf.PdfPageBox)
+  fullName.vb: Egap.Documents.DocumentBuilder.InsertPdfPage(System.ReadOnlyMemory(Of Byte), Integer, Double?, Double?, Egap.Pdf.PdfPageBox)
+  nameWithType: DocumentBuilder.InsertPdfPage(ReadOnlyMemory<byte>, int, double?, double?, PdfPageBox)
+  nameWithType.vb: DocumentBuilder.InsertPdfPage(ReadOnlyMemory(Of Byte), Integer, Double?, Double?, PdfPageBox)
+- uid: Egap.Documents.DocumentBuilder.InsertPdfPage(System.String,System.Int32,System.Nullable{System.Double},System.Nullable{System.Double},Egap.Pdf.PdfPageBox)
+  name: InsertPdfPage(string, int, double?, double?, PdfPageBox)
+  href: api/Egap.Documents.DocumentBuilder.html#Egap_Documents_DocumentBuilder_InsertPdfPage_System_String_System_Int32_System_Nullable_System_Double__System_Nullable_System_Double__Egap_Pdf_PdfPageBox_
+  commentId: M:Egap.Documents.DocumentBuilder.InsertPdfPage(System.String,System.Int32,System.Nullable{System.Double},System.Nullable{System.Double},Egap.Pdf.PdfPageBox)
+  name.vb: InsertPdfPage(String, Integer, Double?, Double?, PdfPageBox)
+  fullName: Egap.Documents.DocumentBuilder.InsertPdfPage(string, int, double?, double?, Egap.Pdf.PdfPageBox)
+  fullName.vb: Egap.Documents.DocumentBuilder.InsertPdfPage(String, Integer, Double?, Double?, Egap.Pdf.PdfPageBox)
+  nameWithType: DocumentBuilder.InsertPdfPage(string, int, double?, double?, PdfPageBox)
+  nameWithType.vb: DocumentBuilder.InsertPdfPage(String, Integer, Double?, Double?, PdfPageBox)
+- uid: Egap.Documents.DocumentBuilder.InsertPdfPage*
+  name: InsertPdfPage
+  href: api/Egap.Documents.DocumentBuilder.html#Egap_Documents_DocumentBuilder_InsertPdfPage_
+  commentId: Overload:Egap.Documents.DocumentBuilder.InsertPdfPage
+  isSpec: "True"
+  fullName: Egap.Documents.DocumentBuilder.InsertPdfPage
+  nameWithType: DocumentBuilder.InsertPdfPage
 - uid: Egap.Documents.DocumentBuilder.InsertSectionBreak(Egap.Documents.SectionStart)
   name: InsertSectionBreak(SectionStart)
   href: api/Egap.Documents.DocumentBuilder.html#Egap_Documents_DocumentBuilder_InsertSectionBreak_Egap_Documents_SectionStart_
@@ -15914,6 +15939,22 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.ImageData.FromBytes
   nameWithType: ImageData.FromBytes
+- uid: Egap.Documents.ImageData.FromPdf(System.ReadOnlyMemory{System.Byte},System.Int32,Egap.Pdf.PdfPageBox)
+  name: FromPdf(ReadOnlyMemory<byte>, int, PdfPageBox)
+  href: api/Egap.Documents.ImageData.html#Egap_Documents_ImageData_FromPdf_System_ReadOnlyMemory_System_Byte__System_Int32_Egap_Pdf_PdfPageBox_
+  commentId: M:Egap.Documents.ImageData.FromPdf(System.ReadOnlyMemory{System.Byte},System.Int32,Egap.Pdf.PdfPageBox)
+  name.vb: FromPdf(ReadOnlyMemory(Of Byte), Integer, PdfPageBox)
+  fullName: Egap.Documents.ImageData.FromPdf(System.ReadOnlyMemory<byte>, int, Egap.Pdf.PdfPageBox)
+  fullName.vb: Egap.Documents.ImageData.FromPdf(System.ReadOnlyMemory(Of Byte), Integer, Egap.Pdf.PdfPageBox)
+  nameWithType: ImageData.FromPdf(ReadOnlyMemory<byte>, int, PdfPageBox)
+  nameWithType.vb: ImageData.FromPdf(ReadOnlyMemory(Of Byte), Integer, PdfPageBox)
+- uid: Egap.Documents.ImageData.FromPdf*
+  name: FromPdf
+  href: api/Egap.Documents.ImageData.html#Egap_Documents_ImageData_FromPdf_
+  commentId: Overload:Egap.Documents.ImageData.FromPdf
+  isSpec: "True"
+  fullName: Egap.Documents.ImageData.FromPdf
+  nameWithType: ImageData.FromPdf
 - uid: Egap.Documents.ImageData.GuessContentType(System.ReadOnlySpan{System.Byte})
   name: GuessContentType(ReadOnlySpan<byte>)
   href: api/Egap.Documents.ImageData.html#Egap_Documents_ImageData_GuessContentType_System_ReadOnlySpan_System_Byte__
@@ -17489,6 +17530,12 @@ references:
   commentId: F:Egap.Documents.Layout.LayoutWarningKind.HyphenationDictionaryMissing
   fullName: Egap.Documents.Layout.LayoutWarningKind.HyphenationDictionaryMissing
   nameWithType: LayoutWarningKind.HyphenationDictionaryMissing
+- uid: Egap.Documents.Layout.LayoutWarningKind.PdfPictureRasterized
+  name: PdfPictureRasterized
+  href: api/Egap.Documents.Layout.LayoutWarningKind.html#Egap_Documents_Layout_LayoutWarningKind_PdfPictureRasterized
+  commentId: F:Egap.Documents.Layout.LayoutWarningKind.PdfPictureRasterized
+  fullName: Egap.Documents.Layout.LayoutWarningKind.PdfPictureRasterized
+  nameWithType: LayoutWarningKind.PdfPictureRasterized
 - uid: Egap.Documents.Layout.LayoutWarningKind.PictureNotDrawn
   name: PictureNotDrawn
   href: api/Egap.Documents.Layout.LayoutWarningKind.html#Egap_Documents_Layout_LayoutWarningKind_PictureNotDrawn
@@ -20913,6 +20960,22 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.Paragraph.AddHyperlink
   nameWithType: Paragraph.AddHyperlink
+- uid: Egap.Documents.Paragraph.AddPdfPage(System.ReadOnlyMemory{System.Byte},System.Int32,System.Nullable{System.Double},System.Nullable{System.Double},Egap.Pdf.PdfPageBox)
+  name: AddPdfPage(ReadOnlyMemory<byte>, int, double?, double?, PdfPageBox)
+  href: api/Egap.Documents.Paragraph.html#Egap_Documents_Paragraph_AddPdfPage_System_ReadOnlyMemory_System_Byte__System_Int32_System_Nullable_System_Double__System_Nullable_System_Double__Egap_Pdf_PdfPageBox_
+  commentId: M:Egap.Documents.Paragraph.AddPdfPage(System.ReadOnlyMemory{System.Byte},System.Int32,System.Nullable{System.Double},System.Nullable{System.Double},Egap.Pdf.PdfPageBox)
+  name.vb: AddPdfPage(ReadOnlyMemory(Of Byte), Integer, Double?, Double?, PdfPageBox)
+  fullName: Egap.Documents.Paragraph.AddPdfPage(System.ReadOnlyMemory<byte>, int, double?, double?, Egap.Pdf.PdfPageBox)
+  fullName.vb: Egap.Documents.Paragraph.AddPdfPage(System.ReadOnlyMemory(Of Byte), Integer, Double?, Double?, Egap.Pdf.PdfPageBox)
+  nameWithType: Paragraph.AddPdfPage(ReadOnlyMemory<byte>, int, double?, double?, PdfPageBox)
+  nameWithType.vb: Paragraph.AddPdfPage(ReadOnlyMemory(Of Byte), Integer, Double?, Double?, PdfPageBox)
+- uid: Egap.Documents.Paragraph.AddPdfPage*
+  name: AddPdfPage
+  href: api/Egap.Documents.Paragraph.html#Egap_Documents_Paragraph_AddPdfPage_
+  commentId: Overload:Egap.Documents.Paragraph.AddPdfPage
+  isSpec: "True"
+  fullName: Egap.Documents.Paragraph.AddPdfPage
+  nameWithType: Paragraph.AddPdfPage
 - uid: Egap.Documents.Paragraph.AddPicture(Egap.Documents.ImageData,System.Double,System.Double)
   name: AddPicture(ImageData, double, double)
   href: api/Egap.Documents.Paragraph.html#Egap_Documents_Paragraph_AddPicture_Egap_Documents_ImageData_System_Double_System_Double_
@@ -23763,6 +23826,32 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.Pdf.PdfExportOptions.Pages
   nameWithType: PdfExportOptions.Pages
+- uid: Egap.Documents.Pdf.PdfExportOptions.PdfPictureDpi
+  name: PdfPictureDpi
+  href: api/Egap.Documents.Pdf.PdfExportOptions.html#Egap_Documents_Pdf_PdfExportOptions_PdfPictureDpi
+  commentId: P:Egap.Documents.Pdf.PdfExportOptions.PdfPictureDpi
+  fullName: Egap.Documents.Pdf.PdfExportOptions.PdfPictureDpi
+  nameWithType: PdfExportOptions.PdfPictureDpi
+- uid: Egap.Documents.Pdf.PdfExportOptions.PdfPictureDpi*
+  name: PdfPictureDpi
+  href: api/Egap.Documents.Pdf.PdfExportOptions.html#Egap_Documents_Pdf_PdfExportOptions_PdfPictureDpi_
+  commentId: Overload:Egap.Documents.Pdf.PdfExportOptions.PdfPictureDpi
+  isSpec: "True"
+  fullName: Egap.Documents.Pdf.PdfExportOptions.PdfPictureDpi
+  nameWithType: PdfExportOptions.PdfPictureDpi
+- uid: Egap.Documents.Pdf.PdfExportOptions.PdfPictures
+  name: PdfPictures
+  href: api/Egap.Documents.Pdf.PdfExportOptions.html#Egap_Documents_Pdf_PdfExportOptions_PdfPictures
+  commentId: P:Egap.Documents.Pdf.PdfExportOptions.PdfPictures
+  fullName: Egap.Documents.Pdf.PdfExportOptions.PdfPictures
+  nameWithType: PdfExportOptions.PdfPictures
+- uid: Egap.Documents.Pdf.PdfExportOptions.PdfPictures*
+  name: PdfPictures
+  href: api/Egap.Documents.Pdf.PdfExportOptions.html#Egap_Documents_Pdf_PdfExportOptions_PdfPictures_
+  commentId: Overload:Egap.Documents.Pdf.PdfExportOptions.PdfPictures
+  isSpec: "True"
+  fullName: Egap.Documents.Pdf.PdfExportOptions.PdfPictures
+  nameWithType: PdfExportOptions.PdfPictures
 - uid: Egap.Documents.Pdf.PdfExportOptions.RevisionBalloons
   name: RevisionBalloons
   href: api/Egap.Documents.Pdf.PdfExportOptions.html#Egap_Documents_Pdf_PdfExportOptions_RevisionBalloons
@@ -24118,6 +24207,24 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.Pdf.PdfPageLayout.Width
   nameWithType: PdfPageLayout.Width
+- uid: Egap.Documents.Pdf.PdfPictureMode
+  name: PdfPictureMode
+  href: api/Egap.Documents.Pdf.PdfPictureMode.html
+  commentId: T:Egap.Documents.Pdf.PdfPictureMode
+  fullName: Egap.Documents.Pdf.PdfPictureMode
+  nameWithType: PdfPictureMode
+- uid: Egap.Documents.Pdf.PdfPictureMode.Raster
+  name: Raster
+  href: api/Egap.Documents.Pdf.PdfPictureMode.html#Egap_Documents_Pdf_PdfPictureMode_Raster
+  commentId: F:Egap.Documents.Pdf.PdfPictureMode.Raster
+  fullName: Egap.Documents.Pdf.PdfPictureMode.Raster
+  nameWithType: PdfPictureMode.Raster
+- uid: Egap.Documents.Pdf.PdfPictureMode.Vector
+  name: Vector
+  href: api/Egap.Documents.Pdf.PdfPictureMode.html#Egap_Documents_Pdf_PdfPictureMode_Vector
+  commentId: F:Egap.Documents.Pdf.PdfPictureMode.Vector
+  fullName: Egap.Documents.Pdf.PdfPictureMode.Vector
+  nameWithType: PdfPictureMode.Vector
 - uid: Egap.Documents.Pdf.PdfToDocument
   name: PdfToDocument
   href: api/Egap.Documents.Pdf.PdfToDocument.html
@@ -24738,6 +24845,32 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.Picture.Image
   nameWithType: Picture.Image
+- uid: Egap.Documents.Picture.IsPdfPage
+  name: IsPdfPage
+  href: api/Egap.Documents.Picture.html#Egap_Documents_Picture_IsPdfPage
+  commentId: P:Egap.Documents.Picture.IsPdfPage
+  fullName: Egap.Documents.Picture.IsPdfPage
+  nameWithType: Picture.IsPdfPage
+- uid: Egap.Documents.Picture.IsPdfPage*
+  name: IsPdfPage
+  href: api/Egap.Documents.Picture.html#Egap_Documents_Picture_IsPdfPage_
+  commentId: Overload:Egap.Documents.Picture.IsPdfPage
+  isSpec: "True"
+  fullName: Egap.Documents.Picture.IsPdfPage
+  nameWithType: Picture.IsPdfPage
+- uid: Egap.Documents.Picture.PdfPageNumber
+  name: PdfPageNumber
+  href: api/Egap.Documents.Picture.html#Egap_Documents_Picture_PdfPageNumber
+  commentId: P:Egap.Documents.Picture.PdfPageNumber
+  fullName: Egap.Documents.Picture.PdfPageNumber
+  nameWithType: Picture.PdfPageNumber
+- uid: Egap.Documents.Picture.PdfPageNumber*
+  name: PdfPageNumber
+  href: api/Egap.Documents.Picture.html#Egap_Documents_Picture_PdfPageNumber_
+  commentId: Overload:Egap.Documents.Picture.PdfPageNumber
+  isSpec: "True"
+  fullName: Egap.Documents.Picture.PdfPageNumber
+  nameWithType: Picture.PdfPageNumber
 - uid: Egap.Documents.Picture.SourceUrl
   name: SourceUrl
   href: api/Egap.Documents.Picture.html#Egap_Documents_Picture_SourceUrl
@@ -25282,6 +25415,22 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.Reports.Container.PageBreak
   nameWithType: Container.PageBreak
+- uid: Egap.Documents.Reports.Container.PdfPage(System.ReadOnlyMemory{System.Byte},System.Int32,System.Nullable{Egap.Pdf.Length},System.Nullable{Egap.Pdf.Length},Egap.Pdf.PdfPageBox)
+  name: PdfPage(ReadOnlyMemory<byte>, int, Length?, Length?, PdfPageBox)
+  href: api/Egap.Documents.Reports.Container.html#Egap_Documents_Reports_Container_PdfPage_System_ReadOnlyMemory_System_Byte__System_Int32_System_Nullable_Egap_Pdf_Length__System_Nullable_Egap_Pdf_Length__Egap_Pdf_PdfPageBox_
+  commentId: M:Egap.Documents.Reports.Container.PdfPage(System.ReadOnlyMemory{System.Byte},System.Int32,System.Nullable{Egap.Pdf.Length},System.Nullable{Egap.Pdf.Length},Egap.Pdf.PdfPageBox)
+  name.vb: PdfPage(ReadOnlyMemory(Of Byte), Integer, Length?, Length?, PdfPageBox)
+  fullName: Egap.Documents.Reports.Container.PdfPage(System.ReadOnlyMemory<byte>, int, Egap.Pdf.Length?, Egap.Pdf.Length?, Egap.Pdf.PdfPageBox)
+  fullName.vb: Egap.Documents.Reports.Container.PdfPage(System.ReadOnlyMemory(Of Byte), Integer, Egap.Pdf.Length?, Egap.Pdf.Length?, Egap.Pdf.PdfPageBox)
+  nameWithType: Container.PdfPage(ReadOnlyMemory<byte>, int, Length?, Length?, PdfPageBox)
+  nameWithType.vb: Container.PdfPage(ReadOnlyMemory(Of Byte), Integer, Length?, Length?, PdfPageBox)
+- uid: Egap.Documents.Reports.Container.PdfPage*
+  name: PdfPage
+  href: api/Egap.Documents.Reports.Container.html#Egap_Documents_Reports_Container_PdfPage_
+  commentId: Overload:Egap.Documents.Reports.Container.PdfPage
+  isSpec: "True"
+  fullName: Egap.Documents.Reports.Container.PdfPage
+  nameWithType: Container.PdfPage
 - uid: Egap.Documents.Reports.Container.Row(System.Action{Egap.Documents.Reports.RowBuilder})
   name: Row(Action<RowBuilder>)
   href: api/Egap.Documents.Reports.Container.html#Egap_Documents_Reports_Container_Row_System_Action_Egap_Documents_Reports_RowBuilder__
@@ -49801,6 +49950,12 @@ references:
   commentId: M:Egap.Pdf.PdfPage.ToFormXObject(Egap.Pdf.PdfDocument)
   fullName: Egap.Pdf.PdfPage.ToFormXObject(Egap.Pdf.PdfDocument)
   nameWithType: PdfPage.ToFormXObject(PdfDocument)
+- uid: Egap.Pdf.PdfPage.ToFormXObject(Egap.Pdf.PdfDocument,Egap.Pdf.PdfPageBox)
+  name: ToFormXObject(PdfDocument, PdfPageBox)
+  href: api/Egap.Pdf.PdfPage.html#Egap_Pdf_PdfPage_ToFormXObject_Egap_Pdf_PdfDocument_Egap_Pdf_PdfPageBox_
+  commentId: M:Egap.Pdf.PdfPage.ToFormXObject(Egap.Pdf.PdfDocument,Egap.Pdf.PdfPageBox)
+  fullName: Egap.Pdf.PdfPage.ToFormXObject(Egap.Pdf.PdfDocument, Egap.Pdf.PdfPageBox)
+  nameWithType: PdfPage.ToFormXObject(PdfDocument, PdfPageBox)
 - uid: Egap.Pdf.PdfPage.ToFormXObject*
   name: ToFormXObject
   href: api/Egap.Pdf.PdfPage.html#Egap_Pdf_PdfPage_ToFormXObject_

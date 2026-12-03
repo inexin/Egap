@@ -201,6 +201,12 @@ is the best the file has: Photoshop's full image (<code>%ImageData</code>), else
 drawn as vectors, else the EPSI bitmap. An EPS file with none is left as an empty box with a
 <code>LayoutWarningKind.PictureNotDrawn</code> warning. DOCX and ODT keep the EPS file as it is; RTF, which has no EPS, writes its
 preview as a PNG.</p>
+<p>A picture can also show a page of a PDF file (<code>ImageData.FromPdf</code>, or <code>InsertPdfPage</code>, <code>AddPdfPage</code> and a report's
+<code>PdfPage</code>, which size it for you). Its natural size is the page's size in points, after the page's rotation. PDF export
+places the page itself, so its text stays text and its drawings stay sharp; pages of one file share the fonts and images
+they copy. Rendering and the other formats show the page as an image. <code>PdfExportOptions.PdfPictures</code> draws the pages as
+images instead, and in a PDF/A export a page that cannot be made to meet the part is drawn as an image with a
+<code>LayoutWarningKind.PdfPictureRasterized</code> warning.</p>
 <h2 id="barcodes">Barcodes</h2>
 <p><code>InsertBarcode</code> writes a barcode as a picture of the size you give. Layout and PDF export draw it as vectors; DOCX keeps it
 as an SVG picture with a PNG stand-in at 300 pixels per inch, as Word stores SVG pictures, so older readers show it too. Any
@@ -724,6 +730,27 @@ one-cell table; Word keeps the content and the cells' backgrounds, borders and p
 <p>A text box can fit its text (<code>FitToText</code>), have its own insets (<code>TextInsets</code>), rounded corners (<code>CornerRadius</code>) and a
 shadow (<code>Shadow</code>). HTML's absolutely positioned and fixed boxes read as such text boxes, floating in front of the text.</p>
 <p>For PDF output, see <a href="pdf-export-and-conversion.html">PDF export and conversion</a>.</p>
+<h2 id="recipes">Recipes</h2>
+<p>Short answers to common tasks in this area.</p>
+<h3 id="place-a-page-of-a-pdf-file">Place a page of a PDF file</h3>
+<p>A drawing, a scanned form or a page of another report goes in as a picture. Give one side to keep the page's proportions;
+give neither for the page's own size. Read the file once and pass the same bytes for each page, so its fonts are written
+once.</p>
+<pre><code class="lang-csharp">using Egap.Documents;
+using Egap.Documents.Pdf;
+using Egap.Pdf;
+
+byte[] drawing = File.ReadAllBytes(&quot;site-plan.pdf&quot;);
+
+Document document = new();
+Paragraph paragraph = document.AddSection().Body.AddParagraph();
+paragraph.AddPdfPage(drawing, pageNumber: 2, width: 400).Description = &quot;Site plan, ground floor&quot;;
+
+// The finished page without its printer's marks.
+paragraph.AddPdfPage(drawing, pageNumber: 3, width: 400, box: PdfPageBox.TrimBox);
+
+document.SaveAsPdf(&quot;report.pdf&quot;, new PdfExportOptions { Tagged = true });
+</code></pre>
 
 </article>
 

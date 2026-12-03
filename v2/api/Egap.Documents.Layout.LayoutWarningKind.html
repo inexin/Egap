@@ -140,6 +140,13 @@ box, takes its place in the text there. Paragraph frames float only in a section
 language its text is in, so that text is not hyphenated; one warning for each such language names the first paragraph
 in it.</p>
 </dd>
+    <dt id="Egap_Documents_Layout_LayoutWarningKind_PdfPictureRasterized"><code>PdfPictureRasterized = 7</code></dt>
+  
+  <dd><p>A PDF page placed as a picture (see <a class="xref" href="Egap.Documents.ImageData.html#Egap_Documents_ImageData_FromPdf_System_ReadOnlyMemory_System_Byte__System_Int32_Egap_Pdf_PdfPageBox_">FromPdf(ReadOnlyMemory&lt;byte&gt;, int, PdfPageBox)</a>) drawn into a PDF/A export as an image at 300 dots
+per inch, because its content cannot meet the export's PDF/A part even after Egap's PDF/A conversion: transparency in
+PDF/A-1, say, or a font that cannot be embedded. One warning for each such page of each file; it names the picture and
+the first page it is on.</p>
+</dd>
     <dt id="Egap_Documents_Layout_LayoutWarningKind_PictureNotDrawn"><code>PictureNotDrawn = 4</code></dt>
   
   <dd><p>A picture layout cannot draw, left as an empty box: an Encapsulated PostScript (EPS) picture with no preview, which would

@@ -633,6 +633,82 @@ and an <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argum
 
 
 
+  <a id="Egap_Documents_Pdf_PdfExportOptions_PdfPictureDpi_" data-uid="Egap.Documents.Pdf.PdfExportOptions.PdfPictureDpi*"></a>
+
+  <h3 id="Egap_Documents_Pdf_PdfExportOptions_PdfPictureDpi" data-uid="Egap.Documents.Pdf.PdfExportOptions.PdfPictureDpi">
+  PdfPictureDpi
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfExportOptions.cs/#L172"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>The resolution PDF pictures are drawn at with <a class="xref" href="Egap.Documents.Pdf.PdfPictureMode.html#Egap_Documents_Pdf_PdfPictureMode_Raster">Raster</a>, in dots per inch; 300 by default.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public double PdfPictureDpi { get; init; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.double">double</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentoutofrangeexception">ArgumentOutOfRangeException</a></dt>
+    <dd><p>The value is not between 1 and 2400.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="Egap_Documents_Pdf_PdfExportOptions_PdfPictures_" data-uid="Egap.Documents.Pdf.PdfExportOptions.PdfPictures*"></a>
+
+  <h3 id="Egap_Documents_Pdf_PdfExportOptions_PdfPictures" data-uid="Egap.Documents.Pdf.PdfExportOptions.PdfPictures">
+  PdfPictures
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfExportOptions.cs/#L168"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>How PDF pages placed as pictures (see <a class="xref" href="Egap.Documents.ImageData.html#Egap_Documents_ImageData_FromPdf_System_ReadOnlyMemory_System_Byte__System_Int32_Egap_Pdf_PdfPageBox_">FromPdf(ReadOnlyMemory&lt;byte&gt;, int, PdfPageBox)</a>) go into the PDF: as the pages themselves, with
+their text and vectors (<a class="xref" href="Egap.Documents.Pdf.PdfPictureMode.html#Egap_Documents_Pdf_PdfPictureMode_Vector">Vector</a>, the default), or as images at
+<a class="xref" href="Egap.Documents.Pdf.PdfExportOptions.html#Egap_Documents_Pdf_PdfExportOptions_PdfPictureDpi">PdfPictureDpi</a> (<a class="xref" href="Egap.Documents.Pdf.PdfPictureMode.html#Egap_Documents_Pdf_PdfPictureMode_Raster">Raster</a>), for output that must hold nothing copied from
+another file. Pages placed as they are share the fonts and images they copy: twenty pages of one file add about that
+file's size. In a PDF/A export a page goes in as converted to the PDF/A part; one the conversion cannot fix is drawn
+at 300 dots per inch, with a <a class="xref" href="Egap.Documents.Layout.LayoutWarning.html">LayoutWarning</a> of kind <a class="xref" href="Egap.Documents.Layout.LayoutWarningKind.html#Egap_Documents_Layout_LayoutWarningKind_PdfPictureRasterized">PdfPictureRasterized</a>.
+In a tagged PDF each placed page is one Figure with the picture's alternative text.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public PdfPictureMode PdfPictures { get; init; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Documents.Pdf.PdfPictureMode.html">PdfPictureMode</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
   <a id="Egap_Documents_Pdf_PdfExportOptions_RevisionBalloons_" data-uid="Egap.Documents.Pdf.PdfExportOptions.RevisionBalloons*"></a>
 
   <h3 id="Egap_Documents_Pdf_PdfExportOptions_RevisionBalloons" data-uid="Egap.Documents.Pdf.PdfExportOptions.RevisionBalloons">
@@ -706,7 +782,7 @@ choices do; none by default. A choice other than <a class="xref" href="Egap.Docu
 
   <h3 id="Egap_Documents_Pdf_PdfExportOptions_Save" data-uid="Egap.Documents.Pdf.PdfExportOptions.Save">
   Save
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfExportOptions.cs/#L160"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfExportOptions.cs/#L179"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>How the PDF is saved by <a class="xref" href="Egap.Documents.Pdf.PdfExport.html#Egap_Documents_Pdf_PdfExport_SaveAsPdf_Egap_Documents_Document_System_String_Egap_Documents_Pdf_PdfExportOptions_">SaveAsPdf(Document, string, PdfExportOptions?)</a>.</p>

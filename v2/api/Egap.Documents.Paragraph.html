@@ -543,7 +543,7 @@ not changed since it was made. Layout reuses a paragraph whose version it has se
 
   <h3 id="Egap_Documents_Paragraph_AddBreak_Egap_Documents_BreakKind_" data-uid="Egap.Documents.Paragraph.AddBreak(Egap.Documents.BreakKind)">
   AddBreak(BreakKind)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Blocks.cs/#L219"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Blocks.cs/#L238"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Adds a break of <code class="paramref">kind</code> at the end.</p>
@@ -731,6 +731,67 @@ end. The result is what shows until the field is updated.</p>
 
 
 
+  <a id="Egap_Documents_Paragraph_AddPdfPage_" data-uid="Egap.Documents.Paragraph.AddPdfPage*"></a>
+
+  <h3 id="Egap_Documents_Paragraph_AddPdfPage_System_ReadOnlyMemory_System_Byte__System_Int32_System_Nullable_System_Double__System_Nullable_System_Double__Egap_Pdf_PdfPageBox_" data-uid="Egap.Documents.Paragraph.AddPdfPage(System.ReadOnlyMemory{System.Byte},System.Int32,System.Nullable{System.Double},System.Nullable{System.Double},Egap.Pdf.PdfPageBox)">
+  AddPdfPage(ReadOnlyMemory&lt;byte&gt;, int, double?, double?, PdfPageBox)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Blocks.cs/#L224"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Adds a picture of page <code class="paramref">pageNumber</code> of a PDF file at the end (see <a class="xref" href="Egap.Documents.ImageData.html#Egap_Documents_ImageData_FromPdf_System_ReadOnlyMemory_System_Byte__System_Int32_Egap_Pdf_PdfPageBox_">FromPdf(ReadOnlyMemory&lt;byte&gt;, int, PdfPageBox)</a>): at
+the page's own size in points, or at the size given, one side alone keeping the page's proportions. A PDF export
+places the page with its text and vectors.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public Picture AddPdfPage(ReadOnlyMemory&lt;byte&gt; pdf, int pageNumber = 1, double? width = null, double? height = null, PdfPageBox box = PdfPageBox.CropBox)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>pdf</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.readonlymemory-1">ReadOnlyMemory</a>&lt;<a class="xref" href="https://learn.microsoft.com/dotnet/api/system.byte">byte</a>&gt;</dt>
+    <dd><p>The PDF file's bytes; pass the same array for every page of one file, so its fonts are written once.</p>
+</dd>
+    <dt><code>pageNumber</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd><p>The page, counted from 1.</p>
+</dd>
+    <dt><code>width</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.double">double</a>?</dt>
+    <dd><p>The width in points; null for the page's own or one in proportion to <code class="paramref">height</code>.</p>
+</dd>
+    <dt><code>height</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.double">double</a>?</dt>
+    <dd><p>The height in points; null for the page's own or one in proportion to <code class="paramref">width</code>.</p>
+</dd>
+    <dt><code>box</code> <a class="xref" href="Egap.Pdf.PdfPageBox.html">PdfPageBox</a></dt>
+    <dd><p>The page's box the picture shows; the crop box, as a viewer shows the page, by default.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Documents.Picture.html">Picture</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentoutofrangeexception">ArgumentOutOfRangeException</a></dt>
+    <dd><p>The file has no page <code class="paramref">pageNumber</code>, or a size is negative.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.io.invaliddataexception">InvalidDataException</a></dt>
+    <dd><p>The file cannot be read as a PDF.</p>
+</dd>
+  </dl>
+
+
+
   <a id="Egap_Documents_Paragraph_AddPicture_" data-uid="Egap.Documents.Paragraph.AddPicture*"></a>
 
   <h3 id="Egap_Documents_Paragraph_AddPicture_Egap_Documents_ImageData_System_Double_System_Double_" data-uid="Egap.Documents.Paragraph.AddPicture(Egap.Documents.ImageData,System.Double,System.Double)">
@@ -852,7 +913,7 @@ end. The result is what shows until the field is updated.</p>
 
   <h3 id="Egap_Documents_Paragraph_AddTab" data-uid="Egap.Documents.Paragraph.AddTab">
   AddTab()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Blocks.cs/#L213"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Blocks.cs/#L232"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Adds a tab at the end.</p>
@@ -884,7 +945,7 @@ end. The result is what shows until the field is updated.</p>
 
   <h3 id="Egap_Documents_Paragraph_Clone_System_Boolean_" data-uid="Egap.Documents.Paragraph.Clone(System.Boolean)">
   Clone(bool)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Blocks.cs/#L225"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Blocks.cs/#L244"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>A copy of this node in the same document, not yet in the tree. A deep copy includes everything the node holds; a shallow

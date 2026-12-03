@@ -301,11 +301,69 @@ Class ImageData  <a class="header-action link-secondary" title="View source" hre
 
 
 
+  <a id="Egap_Documents_ImageData_FromPdf_" data-uid="Egap.Documents.ImageData.FromPdf*"></a>
+
+  <h3 id="Egap_Documents_ImageData_FromPdf_System_ReadOnlyMemory_System_Byte__System_Int32_Egap_Pdf_PdfPageBox_" data-uid="Egap.Documents.ImageData.FromPdf(System.ReadOnlyMemory{System.Byte},System.Int32,Egap.Pdf.PdfPageBox)">
+  FromPdf(ReadOnlyMemory&lt;byte&gt;, int, PdfPageBox)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Extensions.cs/#L198"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>A page of a PDF file as a picture: <code class="paramref">pdf</code> with the media type <code>application/pdf; page=N</code> (and a
+<code>box</code> parameter when <code class="paramref">box</code> is not the crop box). A PDF export places the page itself, with its
+text and vectors; other canvases and formats draw it as an image. The file is not read here; a page it does not have
+leaves the picture empty when drawn. Pass the same array for every page of one file, so it is read once and its
+fonts are written once.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static ImageData FromPdf(ReadOnlyMemory&lt;byte&gt; pdf, int pageNumber = 1, PdfPageBox box = PdfPageBox.CropBox)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>pdf</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.readonlymemory-1">ReadOnlyMemory</a>&lt;<a class="xref" href="https://learn.microsoft.com/dotnet/api/system.byte">byte</a>&gt;</dt>
+    <dd><p>The PDF file's bytes.</p>
+</dd>
+    <dt><code>pageNumber</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd><p>The page, counted from 1.</p>
+</dd>
+    <dt><code>box</code> <a class="xref" href="Egap.Pdf.PdfPageBox.html">PdfPageBox</a></dt>
+    <dd><p>The page's box the picture shows: the crop box, as a viewer shows the page, by default.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Documents.ImageData.html">ImageData</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+  <h4 class="section" id="Egap_Documents_ImageData_FromPdf_System_ReadOnlyMemory_System_Byte__System_Int32_Egap_Pdf_PdfPageBox__examples">Examples</h4>
+  <pre><code class="lang-csharp">byte[] pdf = File.ReadAllBytes("drawing.pdf");
+ImageData second = ImageData.FromPdf(pdf, 2, PdfPageBox.TrimBox);</code></pre>
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentoutofrangeexception">ArgumentOutOfRangeException</a></dt>
+    <dd><p><code class="paramref">pageNumber</code> is less than 1, or <code class="paramref">box</code> is not one of the five boxes.</p>
+</dd>
+  </dl>
+
+
+
   <a id="Egap_Documents_ImageData_GuessContentType_" data-uid="Egap.Documents.ImageData.GuessContentType*"></a>
 
   <h3 id="Egap_Documents_ImageData_GuessContentType_System_ReadOnlySpan_System_Byte__" data-uid="Egap.Documents.ImageData.GuessContentType(System.ReadOnlySpan{System.Byte})">
   GuessContentType(ReadOnlySpan&lt;byte&gt;)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Extensions.cs/#L182"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Extensions.cs/#L210"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The media type of the image in <code class="paramref">bytes</code>, by its signature; application/octet-stream when unknown.</p>
