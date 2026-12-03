@@ -672,7 +672,26 @@ that makes each line as wide as in the PDF; a gap far wider than a space is a ta
 numbering, turned text keeps its angle, and invisible text (an OCR layer) stays invisible. Link annotations become
 hyperlinks on their text: a web link, or a jump to the slide of the page a link goes to.
 
+A table the layout analysis finds is a PowerPoint table when the page draws it with rules or cell shading: a column and
+row for each of its grid's, set where the page's rules and fills lie, cells merged as they span, each cell's lines as
+paragraphs set in from the cell's sides as on the page, the rules along the cells' edges as their borders and the
+rectangles that cover whole cells as their fills (translucent fills laid over each other become the one colour they
+make). Its rules and fills are then not shapes of their own. Text that only lines up in a grid, such as boxes each drawn
+round with an outline, stays in text boxes, and so does a table inside a cell or with turned text. `Tables = false` makes
+every table text boxes over its drawn rules, as before.
+
+A scanned page (no text, one image over most of it) has no text to take. `Presentation.FromPdfAsync` reads such pages
+with an OCR engine first (`OcrEngine`, with `Ocr` for its options, as PDF to Word and Excel read scans): their text is in
+text boxes over the scan, invisible, so it can be found, copied and edited while the slide still shows the scan.
+`FromPdf` leaves scans as pictures.
+
+`EmbedFonts = true` embeds the TrueType and OpenType programs of the fonts the text is set in, as PowerPoint's Embed
+fonts does, so the slides show them where they are not installed. PDFs mostly hold subsets of their fonts, only the
+characters they use, so text typed later may fall back to another font; fonts a PDF carries as Type 1 or bare CFF are not
+embedded. The deck can be saved as ODP too (`PresentationFormat.Odp`), which keeps all but the embedded fonts.
+
 ```csharp
+using Egami.Ocr;
 using Egap.Documents;
 using Egap.Pdf;
 using Egap.Presentations;
@@ -686,6 +705,14 @@ Presentation deck = Presentation.FromPdf(pdf, new PdfToPresentationOptions
     OnWarning = warning => Console.WriteLine($"{warning.Message} ({warning.Count})"),
 });
 deck.Save("report.pptx");
+
+// Scanned pages read with OCR, and the fonts embedded.
+CommandOcrEngine engine = new("tesseract {image} {output} -l {langs} --dpi {dpi} hocr", new CommandOcrOptions { Output = OcrOutputFormat.Hocr });
+Presentation scanned = await Presentation.FromPdfAsync(pdf, new PdfToPresentationOptions
+{
+    OcrEngine = engine,
+    EmbedFonts = true,
+});
 ```
 
 `Layout` takes the `PdfLayoutOptions` the analysis runs with (tags, tables and thresholds), as PDF to Word and Excel do.
@@ -701,8 +728,8 @@ The `egap` command line tool reads decks too, ODP among them. `convert` writes a
 the other document formats through `ToDocument` (`--no-notes` leaves the notes out). `--slides` picks slides by number in
 the range syntax egap uses everywhere, and `--hidden` takes hidden slides too. `render` writes slides as pictures, `info`
 lists the slides, size, masters and layouts, hidden slides and fonts, and `text` writes each slide's text, a form feed
-between slides, with `--notes` for the notes. `convert` also makes a deck of a PDF (`Presentation.FromPdf`), with
-`--pages` for the pages to take.
+between slides, with `--notes` for the notes. `convert` also makes a deck of a PDF (`Presentation.FromPdf`), PPTX or ODP,
+with `--pages` for the pages to take.
 
 ```powershell
 egap info quarterly.pptx
@@ -712,6 +739,7 @@ egap convert quarterly.pptx -o slides/ --to svg --slides 2-4
 egap render quarterly.pptx -o pictures/{name}-{page}.png --dpi 150 --hidden
 egap text quarterly.pptx --notes --pages 1-3
 egap convert report.pdf -o report.pptx --pages 1-5
+egap convert report.pdf -o report.odp
 ```
 
 ## Recipes

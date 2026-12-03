@@ -268,7 +268,7 @@ internal static class ConvertCommand
                     throw new UsageException($"{file.Display} is not a deck; convert writes SVG from decks.");
                 }
 
-                if (isPdf && target == "pptx")
+                if (isPdf && DeckTargets.Contains(target))
                 {
                     // A slide per page: text boxes, pictures and shapes where the page has them.
                     using PdfDocument pdf = PdfInput.Open(session, file, secret);
@@ -277,13 +277,14 @@ internal static class ConvertCommand
                         Pages = pageRange,
                         OnWarning = warning => session.Warn($"{file.Display}: {warning.Message}"),
                     });
-                    SaveOptions.WriteFile(session, path, target, temporary => fromPdf.Save(temporary, new PresentationSaveOptions { Format = PresentationFormat.Pptx, Password = saveSecret }));
+                    PresentationFormat deckFormat = DeckFormat(target);
+                    SaveOptions.WriteFile(session, path, target, temporary => fromPdf.Save(temporary, new PresentationSaveOptions { Format = deckFormat, Password = saveSecret }));
                     return [path];
                 }
 
                 if (DeckTargets.Contains(target))
                 {
-                    throw new UsageException($"{file.Display} is not a deck; convert writes {target.ToUpperInvariant()} from decks and PPTX from PDFs.");
+                    throw new UsageException($"{file.Display} is not a deck; convert writes {target.ToUpperInvariant()} from decks and PDFs.");
                 }
 
                 if (WorkbookConvert.Images.Contains(target))
@@ -381,13 +382,7 @@ internal static class ConvertCommand
                         session.Warn($"{file.Display}: --slides, --hidden, --print and --no-notes choose what is drawn; a deck written as {target.ToUpperInvariant()} keeps all its slides and notes.");
                     }
 
-                    PresentationFormat format = target switch
-                    {
-                        "odp" => PresentationFormat.Odp,
-                        "otp" => PresentationFormat.Otp,
-                        "fodp" => PresentationFormat.Fodp,
-                        _ => PresentationFormat.Pptx,
-                    };
+                    PresentationFormat format = DeckFormat(target);
                     SaveOptions.WriteFile(session, path, target, temporary => deck.Save(temporary, new PresentationSaveOptions { Format = format, Password = saveSecret }));
                     return [path];
                 }
@@ -477,6 +472,15 @@ internal static class ConvertCommand
                 ? $"Give --to with the output format ({string.Join(", ", Targets)}) when -o does not end in one."
                 : $"'{format}' is not a format convert writes; it writes {string.Join(", ", Targets)}.");
     }
+
+    /// <summary>The deck format a target extension names: PPTX, or one of the OpenDocument ones.</summary>
+    private static PresentationFormat DeckFormat(string target) => target switch
+    {
+        "odp" => PresentationFormat.Odp,
+        "otp" => PresentationFormat.Otp,
+        "fodp" => PresentationFormat.Fodp,
+        _ => PresentationFormat.Pptx,
+    };
 
     /// <summary>A PDF read through layout analysis; an encrypted one is opened with its password and decrypted first.</summary>
     internal static Document FromPdf(EgapSession session, InputFile file, string? password, PdfToDocumentMode mode, EmbeddedSourceMode embedded)

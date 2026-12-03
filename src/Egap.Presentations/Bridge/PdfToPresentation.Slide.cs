@@ -118,7 +118,7 @@ internal static partial class PdfToPresentation
             }
 
             List<PageImage> images = [.. Content.Images.Where(i => !done.Contains(i))];
-            List<SceneShape> shapes = [.. scene.Shapes.Where(s => !done.Contains(s.Path) && !usedDecorations.Contains(s))];
+            List<SceneShape> shapes = [.. scene.Shapes.Where(s => !done.Contains(s.Path) && !usedDecorations.Contains(s) && !absorbed.Contains(s))];
             List<PageShading> loose = [.. Content.Shadings.Where(s => !inFigures.Contains(s))];
 
             // At most MaxSlideShapes shapes a slide: the largest figures become pictures first; when the shapes outside
