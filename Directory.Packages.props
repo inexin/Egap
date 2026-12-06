@@ -16,7 +16,7 @@
     <PackageVersion Include="Egami.Cli.Host" Version="1.6.0-preview.1" />
     <!-- The command line and the MCP server under egap (CLI design Q4, Q16), as in egami. -->
     <PackageVersion Include="System.CommandLine" Version="3.0.0" />
-    <PackageVersion Include="ModelContextProtocol.Core" Version="2.4.0" />
+    <PackageVersion Include="ModelContextProtocol.Core" Version="2.4.1" />
     <!--
       Phase 5 signatures (design Q2): CMS, CmsSigner and RFC 3161 from Microsoft's own package (MIT, dotnet/runtime), which
       .NET 10's base framework does not include (checked in task 1: the Microsoft.NETCore.App 10.0 reference pack has
@@ -34,7 +34,7 @@
     <PackageVersion Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" Version="5.6.0" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
     <PackageVersion Include="SharpFuzz" Version="2.3.0" />
-    <PackageVersion Include="xunit.v3.mtp-off" Version="4.0.3" />
-    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.1" />
+    <PackageVersion Include="xunit.v3.mtp-off" Version="4.0.4" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
   </ItemGroup>
 </Project>
