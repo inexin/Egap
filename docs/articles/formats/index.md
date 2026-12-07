@@ -97,3 +97,21 @@ in the format's load options (`DocxLoadOptions.Limits`, `RtfLoadOptions.Limits`,
 | `MaxTotalSize` | 2 GiB | The most uncompressed bytes in all parts together |
 | `MaxCompressionRatio` | 1,000 | The highest compression ratio a part over 1 MiB may have, against ZIP bombs |
 | `MaxDepth` | 256 | How deep elements, tables and other structures may nest; deeper HTML is kept as plain text |
+
+DOC files take the same limits in `DocumentLoadOptions.Limits` (see [DOC](doc.md#limits)). XML is read with DTDs
+prohibited and no resolver, so a file cannot reach other files or the network through its markup. Pictures are decoded
+under Egami's `SafetyLimits` (by default at most 268 million pixels a frame and 2 GiB in all); to tighten them, set
+Egami's default context once at startup, before any other call:
+
+```csharp
+using Egami;
+
+EgamiContext.SetDefault(new EgamiContext { Limits = new SafetyLimits { MaxPixels = 40_000_000 } });
+```
+
+Reading is lenient: a reader repairs what it can and reports it as a `ConversionWarning`. The DOCX, DOC, RTF and ODT
+readers throw only a `DocumentException` (a `DocumentLimitException` or `DocumentPasswordException` included) for a file
+they cannot read, and HTML and Markdown have no invalid input. Each reader is fuzzed against that rule. To
+reject a file that reads but would not print as it should, lay it out with `LayoutOptions.Strict`, which throws a
+`LayoutException` for text that runs out of its box, content past the page or a font with no stand-in (see
+[Page layout](../guides/flow-documents.md#page-layout)).

@@ -7,9 +7,9 @@ Egap.Documents reads and writes Word's files: documents (`.docx`), templates (`.
 
 A Word file reads into the model with Word's style model, lists numbered as Word numbers them, tables, fields, comments
 and tracked changes; the [flow documents guide](../guides/flow-documents.md) shows what you can do with them. What the model
-does not name travels along in each node's extension data. Macros are kept and never run. An old binary Word file (`.doc`)
-is recognized and refused with an error that says so; a file encrypted with a password opens with it (see
-[Passwords](#passwords)). `DocxLoadOptions.Limits` keeps untrusted files in bounds (see
+does not name travels along in each node's extension data. Macros are kept and never run. `DocxFormat.Load` refuses an
+old binary Word file (`.doc`) with an error that says so, and `Document.Load` reads it (see [DOC](doc.md)). A file
+encrypted with a password opens with its password (see [Passwords](#passwords)). `DocxLoadOptions.Limits` keeps untrusted files in bounds (see
 [Limits](index.md#limits)).
 
 ```csharp
