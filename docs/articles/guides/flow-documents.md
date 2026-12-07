@@ -41,6 +41,51 @@ Document scanned = Document.LoadPdf("scanned.pdf");               // as PdfToDoc
 their add-on package is registered. Each format has its own page under [Document formats](../formats/index.md), with its
 options and what it keeps.
 
+## Find and replace
+
+`Replace` and `Find` on a document cover every story in it: the body, tables (nested ones too), the headers and footers
+of each section, and the text in text boxes and shapes. Called on a node, such as a table or a paragraph, they cover what
+is under that node. Each paragraph is matched as one string, so a placeholder that Word split over several runs is still
+found, and the replacement takes the formatting of the first run the match touches. Matches never cross paragraphs.
+`FindOptions` sets `MatchCase`, `WholeWord` and whether text with a tracked deletion is skipped (`SkipDeletedText`, on by
+default).
+
+```csharp
+using System.Text.RegularExpressions;
+using Egap.Documents;
+
+Document certificate = Document.Load("certificate-template.docx");
+certificate.Replace("$Name", "Kari Nordmann");                    // body, tables, headers, footers and text boxes
+certificate.Replace(new Regex(@"\$Date\b"), _ => DateTime.Today.ToString("d MMMM yyyy"));
+foreach (TextMatch match in certificate.Find("$Course"))
+{
+    string around = match.Paragraph.GetText();                    // the whole paragraph the placeholder is in
+    match.Paragraph.Replace("$Course", "First aid");
+}
+```
+
+For templates built with Word's MERGEFIELD fields, use [Mail merge](#mail-merge) instead.
+
+## Threads
+
+A `Document` is not safe to use from more than one thread at a time, for reading or for changing it. Separate documents
+can be loaded, changed and saved as PDF on separate threads at once. To fill one template many times in parallel, keep
+the file's bytes and load a document from them in each job, or clone the template on one thread and hand each clone to
+its own job.
+
+```csharp
+using Egap.Documents;
+using Egap.Documents.Pdf;
+
+byte[] template = File.ReadAllBytes("certificate-template.docx");
+Parallel.ForEach(new[] { "Ola", "Kari" }, name =>
+{
+    Document certificate = Document.Load(new MemoryStream(template));
+    certificate.Replace("$Name", name);
+    certificate.SaveAsPdf($"certificate-{name}.pdf");
+});
+```
+
 ## Restricting editing
 
 A document can ask the program that opens it to keep it read only, or to allow only comments, tracked changes or form

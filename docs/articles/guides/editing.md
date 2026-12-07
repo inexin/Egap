@@ -97,7 +97,30 @@ other annotations are left out, with a warning when a file has them.
 
 Egap repairs what it can while reading: broken cross-reference tables, wrong lengths, bad page trees. Each repair adds a
 `PdfWarning`. With `PdfReadOptions.Strict` set, the first problem throws a `PdfException` instead. Encrypted files open with
-the user or owner password; RC4 and AES up to AES-256 are read and written.
+the user or owner password; RC4 and AES up to AES-256 are read, and new encryption is written as AES-256.
+
+## Passwords and permissions
+
+A PDF that is not encrypted allows everything: printing at full quality, copying text and graphics, extraction for
+accessibility, changes and form filling. To limit what readers may do, save with `PdfEncryption.Aes256`: the user
+password opens the file (empty to let anyone open it), the owner password lifts every limit, and `PdfPermissions` lists
+what someone without the owner password may do. Viewers enforce the permissions; they are not a lock on the content.
+`PdfDocument.Permissions` gives the permissions of a file that is open. PDF/A and linearized files cannot be encrypted.
+
+```csharp
+using Egap.Pdf;
+
+using PdfDocument pdf = PdfDocument.Open("lesson.pdf");
+pdf.Save("lesson-protected.pdf", new PdfSaveOptions
+{
+    Encryption = PdfEncryption.Aes256(userPassword: "", ownerPassword: "owner secret",
+        PdfPermissions.Print | PdfPermissions.PrintHighQuality | PdfPermissions.CopyContent | PdfPermissions.ExtractForAccessibility),
+});
+```
+
+A document saved as PDF takes the same options in `PdfExportOptions.Save` (see
+[PDF export and conversion](pdf-export-and-conversion.md#documents-to-pdf)). `PdfEncryption.None` saves a file without
+its encryption.
 
 ## Saving
 

@@ -12,7 +12,7 @@ page in [Document formats](../formats/index.md). If you are new, read [Getting s
 Reading, editing, rendering and saving PDF files.
 
 - [Editing PDF files](editing.md): pages, metadata, outlines, annotations and forms; damaged and encrypted files; saving.
-- [Fonts](fonts.md): the open fonts that stand in for missing ones, in Egap.Pdf and Egap.Documents alike.
+- [Fonts](fonts.md): the open fonts that stand in for missing ones, where a document's fonts come from, and how they go into a PDF.
 - [OCR and searchable scans](ocr.md): making scanned PDFs searchable through an OCR engine you plug in.
 - [PDF tools](pdf-tools.md): optimize, stamps and imposition, page ranges, compare and clean-up.
 - [Print production](print-production.md): preflight against a print profile, separations and ink coverage, colour conversion, PDF/X and overprint preview.

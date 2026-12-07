@@ -22,6 +22,25 @@ Document page = HtmlFormat.Load("invoice.html");
 page.SaveAsPdf("invoice.pdf");
 ```
 
+`Save` takes the `PdfSaveOptions` the file is written with, such as a password and
+[permissions](editing.md#passwords-and-permissions). Without them the PDF is not encrypted, so readers may print it at
+full quality and copy its text.
+
+```csharp
+using Egap.Documents;
+using Egap.Documents.Pdf;
+using Egap.Pdf;
+
+Document certificate = Document.Load("certificate.docx");
+certificate.SaveAsPdf("certificate.pdf", new PdfExportOptions
+{
+    Save = new PdfSaveOptions
+    {
+        Encryption = PdfEncryption.Aes256("", "owner secret", PdfPermissions.All & ~PdfPermissions.Modify),
+    },
+});
+```
+
 With `FormFields`, HTML form controls and Word content controls become PDF form fields where they were laid out, each
 named by its HTML name or Word tag and starting with its value.
 

@@ -60,6 +60,8 @@ fragment, it is page 1. The writer writes a PDF picture as a PNG, or as the link
 The model is written as GitHub Flavored Markdown in UTF-8 with LF line ends. Markdown holds less than the model, so each
 thing left out comes back as a warning. Front matter that was read is always written back.
 
+Shapes and text boxes, and the text in them, are left out with a `DrawingDropped` warning.
+
 Pictures with an address of their own are written as links to it. The others, such as images embedded in a DOCX, follow
 `Images`: by default each one goes to `ImageResolver`, or, when saving to a file, into a folder beside it.
 

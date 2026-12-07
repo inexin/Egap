@@ -75,6 +75,11 @@ Besides fonts, colours, spacing, borders, lists and tables, these read into the 
   (see [Page layout](../guides/flow-documents.md#page-layout)). The writer writes them all back.
 - `break-inside: avoid` on a box of several blocks makes a group that is kept on one page, and `-webkit-line-clamp`
   clamps a paragraph to a number of lines (see [Page layout](../guides/flow-documents.md#page-layout)).
+- `@page` rules set the page size (`size`, as a length pair, a name such as `A4` or `letter`, and `landscape` or
+  `portrait`) and the margins. `break-before` and `break-after` with `page`, `left`, `right`, `recto` or `verso` (and
+  `page-break-before` and `page-break-after` with `always`, `left` or `right`) start a new page; `avoid` on
+  `break-after` keeps a block with the next one, and `break-inside: avoid` keeps a block on one page.
+  `PdfConvertOptions.PageSize` and `Margins` override the page's own.
 - `@page` margin box rules such as `@top-left` and `@bottom-center`, with `counter(page)` and `counter(pages)`, become
   margin boxes. An element with `position: running(name)` leaves the body and shows in the boxes whose content is
   `element(name)`. Margin boxes are written back as the same rules.
