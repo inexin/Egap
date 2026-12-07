@@ -120,6 +120,42 @@ Document scanned = Document.LoadPdf(&quot;scanned.pdf&quot;);               // a
 <p><code>Document.Load</code> and <code>Save</code> know DOCX, PDF, plain text and Docling JSON by themselves; HTML and Markdown join them once
 their add-on package is registered. Each format has its own page under <a href="../formats/index.html">Document formats</a>, with its
 options and what it keeps.</p>
+<h2 id="find-and-replace">Find and replace</h2>
+<p><code>Replace</code> and <code>Find</code> on a document cover every story in it: the body, tables (nested ones too), the headers and footers
+of each section, and the text in text boxes and shapes. Called on a node, such as a table or a paragraph, they cover what
+is under that node. Each paragraph is matched as one string, so a placeholder that Word split over several runs is still
+found, and the replacement takes the formatting of the first run the match touches. Matches never cross paragraphs.
+<code>FindOptions</code> sets <code>MatchCase</code>, <code>WholeWord</code> and whether text with a tracked deletion is skipped (<code>SkipDeletedText</code>, on by
+default).</p>
+<pre><code class="lang-csharp">using System.Text.RegularExpressions;
+using Egap.Documents;
+
+Document certificate = Document.Load(&quot;certificate-template.docx&quot;);
+certificate.Replace(&quot;$Name&quot;, &quot;Kari Nordmann&quot;);                    // body, tables, headers, footers and text boxes
+certificate.Replace(new Regex(@&quot;\$Date\b&quot;), _ =&gt; DateTime.Today.ToString(&quot;d MMMM yyyy&quot;));
+foreach (TextMatch match in certificate.Find(&quot;$Course&quot;))
+{
+    string around = match.Paragraph.GetText();                    // the whole paragraph the placeholder is in
+    match.Paragraph.Replace(&quot;$Course&quot;, &quot;First aid&quot;);
+}
+</code></pre>
+<p>For templates built with Word's MERGEFIELD fields, use <a href="#mail-merge">Mail merge</a> instead.</p>
+<h2 id="threads">Threads</h2>
+<p>A <code>Document</code> is not safe to use from more than one thread at a time, for reading or for changing it. Separate documents
+can be loaded, changed and saved as PDF on separate threads at once. To fill one template many times in parallel, keep
+the file's bytes and load a document from them in each job, or clone the template on one thread and hand each clone to
+its own job.</p>
+<pre><code class="lang-csharp">using Egap.Documents;
+using Egap.Documents.Pdf;
+
+byte[] template = File.ReadAllBytes(&quot;certificate-template.docx&quot;);
+Parallel.ForEach(new[] { &quot;Ola&quot;, &quot;Kari&quot; }, name =&gt;
+{
+    Document certificate = Document.Load(new MemoryStream(template));
+    certificate.Replace(&quot;$Name&quot;, name);
+    certificate.SaveAsPdf($&quot;certificate-{name}.pdf&quot;);
+});
+</code></pre>
 <h2 id="restricting-editing">Restricting editing</h2>
 <p>A document can ask the program that opens it to keep it read only, or to allow only comments, tracked changes or form
 filling, with editable ranges as exceptions and a password that lifts it. Word enforces this; Egap reads and writes it.</p>

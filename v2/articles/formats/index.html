@@ -278,6 +278,20 @@ in the format's load options (<code>DocxLoadOptions.Limits</code>, <code>RtfLoad
 </tr>
 </tbody>
 </table>
+<p>DOC files take the same limits in <code>DocumentLoadOptions.Limits</code> (see <a href="doc.html#limits">DOC</a>). XML is read with DTDs
+prohibited and no resolver, so a file cannot reach other files or the network through its markup. Pictures are decoded
+under Egami's <code>SafetyLimits</code> (by default at most 268 million pixels a frame and 2 GiB in all); to tighten them, set
+Egami's default context once at startup, before any other call:</p>
+<pre><code class="lang-csharp">using Egami;
+
+EgamiContext.SetDefault(new EgamiContext { Limits = new SafetyLimits { MaxPixels = 40_000_000 } });
+</code></pre>
+<p>Reading is lenient: a reader repairs what it can and reports it as a <code>ConversionWarning</code>. The DOCX, DOC, RTF and ODT
+readers throw only a <code>DocumentException</code> (a <code>DocumentLimitException</code> or <code>DocumentPasswordException</code> included) for a file
+they cannot read, and HTML and Markdown have no invalid input. Each reader is fuzzed against that rule. To
+reject a file that reads but would not print as it should, lay it out with <code>LayoutOptions.Strict</code>, which throws a
+<code>LayoutException</code> for text that runs out of its box, content past the page or a font with no stand-in (see
+<a href="../guides/flow-documents.html#page-layout">Page layout</a>).</p>
 
 </article>
 

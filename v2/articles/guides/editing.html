@@ -166,7 +166,25 @@ other annotations are left out, with a warning when a file has them.</p>
 <h2 id="damaged-and-encrypted-files">Damaged and encrypted files</h2>
 <p>Egap repairs what it can while reading: broken cross-reference tables, wrong lengths, bad page trees. Each repair adds a
 <code>PdfWarning</code>. With <code>PdfReadOptions.Strict</code> set, the first problem throws a <code>PdfException</code> instead. Encrypted files open with
-the user or owner password; RC4 and AES up to AES-256 are read and written.</p>
+the user or owner password; RC4 and AES up to AES-256 are read, and new encryption is written as AES-256.</p>
+<h2 id="passwords-and-permissions">Passwords and permissions</h2>
+<p>A PDF that is not encrypted allows everything: printing at full quality, copying text and graphics, extraction for
+accessibility, changes and form filling. To limit what readers may do, save with <code>PdfEncryption.Aes256</code>: the user
+password opens the file (empty to let anyone open it), the owner password lifts every limit, and <code>PdfPermissions</code> lists
+what someone without the owner password may do. Viewers enforce the permissions; they are not a lock on the content.
+<code>PdfDocument.Permissions</code> gives the permissions of a file that is open. PDF/A and linearized files cannot be encrypted.</p>
+<pre><code class="lang-csharp">using Egap.Pdf;
+
+using PdfDocument pdf = PdfDocument.Open(&quot;lesson.pdf&quot;);
+pdf.Save(&quot;lesson-protected.pdf&quot;, new PdfSaveOptions
+{
+    Encryption = PdfEncryption.Aes256(userPassword: &quot;&quot;, ownerPassword: &quot;owner secret&quot;,
+        PdfPermissions.Print | PdfPermissions.PrintHighQuality | PdfPermissions.CopyContent | PdfPermissions.ExtractForAccessibility),
+});
+</code></pre>
+<p>A document saved as PDF takes the same options in <code>PdfExportOptions.Save</code> (see
+<a href="pdf-export-and-conversion.html#documents-to-pdf">PDF export and conversion</a>). <code>PdfEncryption.None</code> saves a file without
+its encryption.</p>
 <h2 id="saving">Saving</h2>
 <p>By default a save appends only the changes to the original bytes (an incremental update), so signatures stay valid. A full
 rewrite writes a fresh, compact file:</p>

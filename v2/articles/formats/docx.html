@@ -92,9 +92,9 @@
 <h2 id="reading">Reading</h2>
 <p>A Word file reads into the model with Word's style model, lists numbered as Word numbers them, tables, fields, comments
 and tracked changes; the <a href="../guides/flow-documents.html">flow documents guide</a> shows what you can do with them. What the model
-does not name travels along in each node's extension data. Macros are kept and never run. An old binary Word file (<code>.doc</code>)
-is recognized and refused with an error that says so; a file encrypted with a password opens with it (see
-<a href="#passwords">Passwords</a>). <code>DocxLoadOptions.Limits</code> keeps untrusted files in bounds (see
+does not name travels along in each node's extension data. Macros are kept and never run. <code>DocxFormat.Load</code> refuses an
+old binary Word file (<code>.doc</code>) with an error that says so, and <code>Document.Load</code> reads it (see <a href="doc.html">DOC</a>). A file
+encrypted with a password opens with its password (see <a href="#passwords">Passwords</a>). <code>DocxLoadOptions.Limits</code> keeps untrusted files in bounds (see
 <a href="index.html#limits">Limits</a>).</p>
 <pre><code class="lang-csharp">using Egap.Documents;
 

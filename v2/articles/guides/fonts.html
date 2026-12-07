@@ -127,6 +127,49 @@ Typeface? arial = SubstituteFonts.Find(&quot;Arial&quot;, FontStyle.Normal);   /
 FontCollection all = SubstituteFonts.Collection;                    // every bundled face
 </code></pre>
 <p>The fonts are under the SIL Open Font License 1.1, and their licences ship in the package.</p>
+<h2 id="where-a-documents-fonts-come-from">Where a document's fonts come from</h2>
+<p>When Egap.Documents lays out a document, for PDF or for pictures of its pages, it looks for each font the document names
+in this order, as <code>FontSettings</code> sets it:</p>
+<ol>
+<li>The fonts embedded in the document, such as a DOCX saved with Word's <em>Embed fonts in the file</em>.</li>
+<li>Your own collections in <code>FontSettings.Collections</code>: the way to ship fonts with your program, such as the custom fonts
+of a certificate template.</li>
+<li>The fonts installed on the machine, and on Windows the fonts Office downloads on demand (such as Aptos), unless
+<code>UseSystemFonts</code> is off.</li>
+<li>Another family from <code>Substitutions</code>, a table of names you give, looked up through the same chain.</li>
+<li>The metric-compatible substitutes above, unless <code>UseStandardSubstitutes</code> is off.</li>
+<li>The hint in a Word file's font table: the font's alternative name, or else Times New Roman, Arial or Courier New for a
+serif, sans-serif or monospaced font, each looked up as above.</li>
+<li>The last resort, <code>LastResortFamily</code> (Liberation Sans by default).</li>
+</ol>
+<p>Only the fonts in the table above keep the original's line breaks. Any other missing font, such as a decorative one,
+gets a font of the same kind at best and lays out differently, so ship it in a collection. <code>FontSettings.Portable</code> leaves the
+system's fonts out, so a server with no fonts installed lays a document out as a laptop does.</p>
+<p>Every font that was not used as the document asked is listed in <code>DocumentLayout.FontSubstitutions</code>, as a
+<code>FontSubstitution</code> that names the font asked for, the one used, and why: <code>Missing</code>, <code>Synthesized</code> (bold or italic made
+from the regular face) or <code>GlyphFallback</code> (some characters came from another font). A layout with
+<code>LayoutOptions.Strict</code> throws a <code>LayoutException</code> instead when a font has no stand-in but the last resort.</p>
+<pre><code class="lang-csharp">using Egami.Fonts;
+using Egap.Documents;
+using Egap.Documents.Layout;
+using Egap.Documents.Pdf;
+
+FontCollection ours = new();
+ours.AddDirectory(&quot;fonts&quot;);                                        // the fonts the templates use
+FontSettings fonts = new() { Collections = [ours], UseSystemFonts = false };
+
+Document certificate = Document.Load(&quot;certificate.docx&quot;);
+foreach (FontSubstitution s in certificate.Layout(new LayoutOptions { Fonts = fonts }).FontSubstitutions)
+{
+    Console.WriteLine($&quot;{s.Requested} -&gt; {s.Used} ({s.Reason})&quot;);
+}
+
+certificate.SaveAsPdf(&quot;certificate.pdf&quot;, new PdfExportOptions { Layout = new LayoutOptions { Fonts = fonts } });
+</code></pre>
+<h2 id="fonts-in-the-pdf">Fonts in the PDF</h2>
+<p>Every font a PDF export draws with is embedded as a subset of the glyphs it uses, with a map back to the text, so the
+text can be searched and copied. A font whose licence does not allow embedding (its OS/2 <code>fsType</code> bits) is drawn as
+outlines instead, with a warning.</p>
 
 </article>
 
