@@ -328,6 +328,16 @@ Document book = Document.Load(&quot;book.docx&quot;);
 book.SaveAsPdf(&quot;book-screen.pdf&quot;, new PdfExportOptions { BlankPages = BlankPageMode.Omit });
 </code></pre>
 <p>Only the blank pages the layout adds before a section that starts on an odd or even page go; the others keep their numbers.</p>
+<h3 id="white-pages-for-printing">White pages for printing</h3>
+<p>A document's page colour (<code>Document.PageColor</code>, Word's Design &gt; Page Color) is in its PDFs by default, on every page,
+marked as an artifact in a tagged PDF. Turn it off for white pages, as Word's own PDFs have unless its &quot;Print background
+colors and images&quot; option is on:</p>
+<pre><code class="lang-csharp">using Egap.Documents;
+using Egap.Documents.Pdf;
+
+Document flyer = Document.Load(&quot;flyer.docx&quot;);
+flyer.SaveAsPdf(&quot;flyer-print.pdf&quot;, new PdfExportOptions { DrawPageColor = false });
+</code></pre>
 <h3 id="watermark-at-export">Watermark at export</h3>
 <pre><code class="lang-csharp">using Egap.Documents;
 using Egap.Documents.Pdf;

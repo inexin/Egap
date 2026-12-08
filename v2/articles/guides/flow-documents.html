@@ -708,6 +708,15 @@ letter.SaveAsPdf(&quot;letter.pdf&quot;, new PdfExportOptions
     Layout = new LayoutOptions { OnWarning = warning =&gt; Console.WriteLine($&quot;{warning.Kind} on page {warning.PageIndex + 1}&quot;) },
 });
 </code></pre>
+<h3 id="page-colour">Page colour</h3>
+<p><code>Document.PageColor</code> is the colour of every page, as Word's Design &gt; Page Color sets it: a fixed colour or a theme colour
+with its tint or shade. Page images and PDF exports draw it under everything else on each page; null (the default) leaves
+the pages white. A Word file's fill effects (a gradient, texture, pattern or picture as the background) draw too, and are
+saved back as they were read until you set the colour. DOCX, ODT and RTF keep the colour, and an HTML export makes it the
+body's background colour.</p>
+<p><code>LayoutOptions.DrawPageColor</code> and <code>PdfExportOptions.DrawPageColor</code> set to <code>false</code> leave the pages white. Word itself puts
+the page colour in its PDFs and prints only when File &gt; Options &gt; Display &gt; &quot;Print background colors and images&quot; is on,
+which it is not by default; that option is Word's own and is not stored in the file.</p>
 <h2 id="flex-and-grid-layout">Flex and grid layout</h2>
 <p>A <code>FlexContainer</code> lays its items out in a row or a column, as CSS flexbox does: each item starts from its basis or its
 content's width, takes a share of the space left by its grow factor or gives some up by its shrink factor, and lines up
@@ -812,6 +821,21 @@ document.SaveAsDocx(&quot;plan.docx&quot;);
 // Read back, the picture is still page 2 of the PDF, so the export draws it as vectors.
 Document read = Document.Load(&quot;plan.docx&quot;);
 read.SaveAsPdf(&quot;plan.pdf&quot;);
+</code></pre>
+<h3 id="give-the-pages-a-colour">Give the pages a colour</h3>
+<pre><code class="lang-csharp">using Egap.Documents;
+using Egap.Documents.Layout;
+
+Document document = new();
+document.AddSection().Body.AddParagraph(&quot;On a light blue page.&quot;);
+
+// Accent 1, lighter 80 %, as Word's colour picker offers it.
+document.PageColor = DocumentColor.FromTheme(ThemeColor.Accent1, tint: 0.8);
+document.SaveAsPdf(&quot;blue.pdf&quot;);
+document.SaveAsDocx(&quot;blue.docx&quot;);
+
+// The same pages on white, for a printer.
+using var page = document.Layout(new LayoutOptions { DrawPageColor = false }).Pages[0].Render(96);
 </code></pre>
 <h3 id="put-a-letterhead-behind-the-text">Put a letterhead behind the text</h3>
 <p>A letterhead is a page of a PDF file, as big as the page, behind the text. It sits in the section's headers, so it is on

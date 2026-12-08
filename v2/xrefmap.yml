@@ -8489,6 +8489,19 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.Document.MailMergeAll
   nameWithType: Document.MailMergeAll
+- uid: Egap.Documents.Document.PageColor
+  name: PageColor
+  href: api/Egap.Documents.Document.html#Egap_Documents_Document_PageColor
+  commentId: P:Egap.Documents.Document.PageColor
+  fullName: Egap.Documents.Document.PageColor
+  nameWithType: Document.PageColor
+- uid: Egap.Documents.Document.PageColor*
+  name: PageColor
+  href: api/Egap.Documents.Document.html#Egap_Documents_Document_PageColor_
+  commentId: Overload:Egap.Documents.Document.PageColor
+  isSpec: "True"
+  fullName: Egap.Documents.Document.PageColor
+  nameWithType: Document.PageColor
 - uid: Egap.Documents.Document.Properties
   name: Properties
   href: api/Egap.Documents.Document.html#Egap_Documents_Document_Properties
@@ -17195,6 +17208,19 @@ references:
   commentId: T:Egap.Documents.Layout.LayoutOptions
   fullName: Egap.Documents.Layout.LayoutOptions
   nameWithType: LayoutOptions
+- uid: Egap.Documents.Layout.LayoutOptions.DrawPageColor
+  name: DrawPageColor
+  href: api/Egap.Documents.Layout.LayoutOptions.html#Egap_Documents_Layout_LayoutOptions_DrawPageColor
+  commentId: P:Egap.Documents.Layout.LayoutOptions.DrawPageColor
+  fullName: Egap.Documents.Layout.LayoutOptions.DrawPageColor
+  nameWithType: LayoutOptions.DrawPageColor
+- uid: Egap.Documents.Layout.LayoutOptions.DrawPageColor*
+  name: DrawPageColor
+  href: api/Egap.Documents.Layout.LayoutOptions.html#Egap_Documents_Layout_LayoutOptions_DrawPageColor_
+  commentId: Overload:Egap.Documents.Layout.LayoutOptions.DrawPageColor
+  isSpec: "True"
+  fullName: Egap.Documents.Layout.LayoutOptions.DrawPageColor
+  nameWithType: LayoutOptions.DrawPageColor
 - uid: Egap.Documents.Layout.LayoutOptions.Fonts
   name: Fonts
   href: api/Egap.Documents.Layout.LayoutOptions.html#Egap_Documents_Layout_LayoutOptions_Fonts
@@ -23912,6 +23938,19 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.Pdf.PdfExportOptions.Default
   nameWithType: PdfExportOptions.Default
+- uid: Egap.Documents.Pdf.PdfExportOptions.DrawPageColor
+  name: DrawPageColor
+  href: api/Egap.Documents.Pdf.PdfExportOptions.html#Egap_Documents_Pdf_PdfExportOptions_DrawPageColor
+  commentId: P:Egap.Documents.Pdf.PdfExportOptions.DrawPageColor
+  fullName: Egap.Documents.Pdf.PdfExportOptions.DrawPageColor
+  nameWithType: PdfExportOptions.DrawPageColor
+- uid: Egap.Documents.Pdf.PdfExportOptions.DrawPageColor*
+  name: DrawPageColor
+  href: api/Egap.Documents.Pdf.PdfExportOptions.html#Egap_Documents_Pdf_PdfExportOptions_DrawPageColor_
+  commentId: Overload:Egap.Documents.Pdf.PdfExportOptions.DrawPageColor
+  isSpec: "True"
+  fullName: Egap.Documents.Pdf.PdfExportOptions.DrawPageColor
+  nameWithType: PdfExportOptions.DrawPageColor
 - uid: Egap.Documents.Pdf.PdfExportOptions.EmbedSource
   name: EmbedSource
   href: api/Egap.Documents.Pdf.PdfExportOptions.html#Egap_Documents_Pdf_PdfExportOptions_EmbedSource

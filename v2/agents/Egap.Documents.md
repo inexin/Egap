@@ -180,6 +180,9 @@ static string? AskUser(string prompt) => null;                    // your progra
 - Tracked changes printed by surprise: PDF export prints them accepted unless `PdfExportOptions.RevisionView` says
   `Markup` or `Original`. For Word's Print Markup with balloons, add `RevisionBalloons = RevisionBalloons.Revisions` and
   `Comments = PdfCommentMode.Margin`.
+- Unexpected coloured pages: PDF exports and page images draw `Document.PageColor` (Word's page colour and fill effects)
+  on every page. Word's own PDFs leave it out unless its "Print background colors and images" option is on; set
+  `PdfExportOptions.DrawPageColor` or `LayoutOptions.DrawPageColor` to `false` for white pages.
 - Untrusted files: DOCX, RTF, ODT, HTML and EPUB are read under `DocumentLimits`; a file past them throws a
   `DocumentLimitException`. Keep the defaults or lower them.
 - Spreadsheets are a separate package: `Document.Identify` reports `Xlsx`, but loading a workbook as a document needs
