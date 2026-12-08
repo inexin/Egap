@@ -92,18 +92,29 @@ public sealed partial class Document : Node
     /// Lays the document out into pages (Phase 6 design Q11 and Q13): an immutable snapshot linked to this document's nodes;
     /// an edit needs a new layout. Paragraphs that did not change since the last layout are reused.
     /// </summary>
-    public Layout.DocumentLayout Layout(Layout.LayoutOptions? options = null)
+    public Layout.DocumentLayout Layout(Layout.LayoutOptions? options = null) => Layout(options, CancellationToken.None);
+
+    /// <summary>
+    /// Lays the document out into pages, as <see cref="Layout(Layout.LayoutOptions?)"/> does, checking
+    /// <paramref name="cancellationToken"/> before each paragraph.
+    /// </summary>
+    /// <param name="options">How to lay out; <see cref="DefaultLayoutOptions"/> when null.</param>
+    /// <param name="cancellationToken">Cancels the layout.</param>
+    /// <returns>The pages.</returns>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public Layout.DocumentLayout Layout(Layout.LayoutOptions? options, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         options ??= DefaultLayoutOptions;
         if (options?.RevisionView == RevisionView.Original && HasRevisions())
         {
             // The original is the document with every change rejected: a copy, so this document keeps its changes.
             Document original = Clone();
             original.Revisions.RejectAll();
-            return new Layout.Paginator(original, options).Run();
+            return new Layout.Paginator(original, options, cancellationToken).Run();
         }
 
-        return new Layout.Paginator(this, options).Run();
+        return new Layout.Paginator(this, options, cancellationToken).Run();
     }
 
     /// <summary>Whether the document has at least one tracked change, found without counting them all.</summary>

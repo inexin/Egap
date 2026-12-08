@@ -15,6 +15,11 @@ internal static class MhtmlReader
 {
     public static Document Read(byte[] bytes, int offset, int count, HtmlLoadOptions options, out IReadOnlyList<ConversionWarning> warnings)
     {
+        if (options.ResourceResolver is null && options.ResourceResolverAsync is not null)
+        {
+            throw new ArgumentException("A web archive is read synchronously, which does not call ResourceResolverAsync: set ResourceResolver.", nameof(options));
+        }
+
         DocumentLimits limits = options.Limits;
         using MimeMessage message = MimeInput.Parse(bytes, offset, count, limits);
         List<MimePart> leaves = [.. MimeInput.Leaves(message.Body).OfType<MimePart>()];

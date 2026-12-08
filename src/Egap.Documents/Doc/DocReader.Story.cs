@@ -76,6 +76,7 @@ internal sealed partial class DocReader
                     throw new DocumentLimitException($"The Word document has more than {reader.limits.MaxEntries} paragraphs in a part.");
                 }
 
+                reader.limits.Cancellation.ThrowIfCancellationRequested();
                 int mark = reader.ParagraphEnd(cp, end);
                 ReadParagraph(cp, mark);
                 cp = mark + 1;

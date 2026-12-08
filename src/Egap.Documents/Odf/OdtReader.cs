@@ -99,7 +99,7 @@ internal sealed partial class OdtReader
             reader = new OdtReader(OdfPackage.Read(bytes, options.Limits, options.Password, options.PasswordCallback), options);
             reader.ReadDocument();
         }
-        catch (Exception e) when (e is not (DocumentException or OutOfMemoryException))
+        catch (Exception e) when (e is not (DocumentException or OutOfMemoryException or OperationCanceledException))
         {
             // Malformed input must not escape as an arbitrary exception: callers catch DocumentException for a bad file.
             throw new DocumentException("The OpenDocument file is malformed: " + e.Message, e);
@@ -347,6 +347,7 @@ internal sealed partial class OdtReader
 
     private void ReadBlock(XElement element, BlockContext context, ListState? list)
     {
+        limits.Cancellation.ThrowIfCancellationRequested();
         XNamespace ns = element.Name.Namespace;
         string name = element.Name.LocalName;
         if (ns == TextNs)

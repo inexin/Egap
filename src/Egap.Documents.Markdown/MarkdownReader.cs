@@ -59,13 +59,17 @@ internal sealed class MarkdownReader
     /// <summary>Set after a task list's check box, so the space Markdig leaves before the item's text is not doubled.</summary>
     private bool afterTaskBox;
 
-    private MarkdownReader(Document document, MarkdownLoadOptions options)
+    /// <summary>Checked before each block.</summary>
+    private readonly CancellationToken cancellation;
+
+    private MarkdownReader(Document document, MarkdownLoadOptions options, CancellationToken cancellationToken)
     {
         this.document = document;
         this.options = options;
+        cancellation = cancellationToken;
     }
 
-    public static Document Build(MarkdownDocument syntax, MarkdownLoadOptions options)
+    public static Document Build(MarkdownDocument syntax, MarkdownLoadOptions options, CancellationToken cancellationToken = default)
     {
         Document document = new();
 
@@ -75,7 +79,7 @@ internal sealed class MarkdownReader
         document.Settings.WordCompatibility.DecoratesLikeWord = false;
         // Markdown renders as HTML, whose justified lines only stretch.
         document.Settings.WordCompatibility.ShrinkJustifiedSpaces = false;
-        MarkdownReader reader = new(document, options);
+        MarkdownReader reader = new(document, options, cancellationToken);
         if (syntax.Count > 0 && syntax[0] is YamlFrontMatterBlock front)
         {
             reader.ReadFrontMatter(front.Lines.ToString());
@@ -131,6 +135,7 @@ internal sealed class MarkdownReader
 
     private void AddBlock(Markdig.Syntax.Block node, Context context)
     {
+        cancellation.ThrowIfCancellationRequested();
         switch (node)
         {
             // Read once at the start, kept where the writer finds it; definitions and notes are reached from their references.

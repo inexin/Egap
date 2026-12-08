@@ -158,7 +158,13 @@ public static partial class MarkdownFormat
     /// </summary>
     public static void Register()
     {
-        DocumentFormatRegistry.Register(new(DocumentFormatKind.Markdown, Read, (document, path) => Save(document, path), (path, folder) => Load(path, InFolder(folder))));
+        DocumentFormatRegistry.Register(new(
+            DocumentFormatKind.Markdown, Read, (document, path) => Save(document, path), (path, folder) => Load(path, InFolder(folder)),
+            ReadWithOptions: (byte[] bytes, DocumentLoadOptions options, out IReadOnlyList<ConversionWarning> warnings) =>
+            {
+                using MemoryStream stream = new(bytes, writable: false);
+                return Load(stream, out warnings, null, options.Limits.Cancellation);
+            }));
 
         static Document Read(byte[] bytes, out IReadOnlyList<ConversionWarning> warnings)
         {
@@ -176,7 +182,31 @@ public static partial class MarkdownFormat
     /// <summary>Reads Markdown text, reporting what could not be read as written.</summary>
     public static Document Parse(string markdown, out IReadOnlyList<ConversionWarning> warnings, MarkdownLoadOptions? options = null)
     {
+        return Parse(markdown, out warnings, options, CancellationToken.None);
+    }
+
+    /// <summary>Reads Markdown text, checking <paramref name="cancellationToken"/> before each block.</summary>
+    /// <param name="markdown">The text.</param>
+    /// <param name="options">The extensions to read and the image resolver; the defaults when null.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The document.</returns>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public static Document Parse(string markdown, MarkdownLoadOptions? options, CancellationToken cancellationToken)
+    {
+        return Parse(markdown, out _, options, cancellationToken);
+    }
+
+    /// <summary>Reads Markdown text, reporting what could not be read as written and checking <paramref name="cancellationToken"/> before each block.</summary>
+    /// <param name="markdown">The text.</param>
+    /// <param name="warnings">What could not be read as written.</param>
+    /// <param name="options">The extensions to read and the image resolver; the defaults when null.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The document.</returns>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public static Document Parse(string markdown, out IReadOnlyList<ConversionWarning> warnings, MarkdownLoadOptions? options, CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(markdown);
+        cancellationToken.ThrowIfCancellationRequested();
         options ??= new MarkdownLoadOptions();
         if (MarkdownPipelines.TryParse(markdown, options.Extensions) is not { } syntax)
         {
@@ -188,7 +218,7 @@ public static partial class MarkdownFormat
 
         // Every CommonMark and GitHub construct maps onto the model, so reading has nothing more to report.
         warnings = [];
-        return MarkdownReader.Build(syntax, options);
+        return MarkdownReader.Build(syntax, options, cancellationToken);
     }
 
     /// <summary>Reads a Markdown file (UTF-8, or the encoding its byte order mark names).</summary>
@@ -200,8 +230,32 @@ public static partial class MarkdownFormat
     /// <summary>Reads a Markdown file (UTF-8, or the encoding its byte order mark names), reporting what could not be read as written.</summary>
     public static Document Load(string path, out IReadOnlyList<ConversionWarning> warnings, MarkdownLoadOptions? options = null)
     {
+        return Load(path, out warnings, options, CancellationToken.None);
+    }
+
+    /// <summary>Reads a Markdown file, checking <paramref name="cancellationToken"/> before each block.</summary>
+    /// <param name="path">The file.</param>
+    /// <param name="options">The extensions to read and the image resolver; the defaults when null.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The document.</returns>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public static Document Load(string path, MarkdownLoadOptions? options, CancellationToken cancellationToken)
+    {
+        return Load(path, out _, options, cancellationToken);
+    }
+
+    /// <summary>Reads a Markdown file, reporting what could not be read as written and checking <paramref name="cancellationToken"/> before each block.</summary>
+    /// <param name="path">The file.</param>
+    /// <param name="warnings">What could not be read as written.</param>
+    /// <param name="options">The extensions to read and the image resolver; the defaults when null.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The document.</returns>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public static Document Load(string path, out IReadOnlyList<ConversionWarning> warnings, MarkdownLoadOptions? options, CancellationToken cancellationToken)
+    {
         ArgumentException.ThrowIfNullOrEmpty(path);
-        Document document = Parse(File.ReadAllText(path, Encoding.UTF8), out warnings, options);
+        cancellationToken.ThrowIfCancellationRequested();
+        Document document = Parse(File.ReadAllText(path, Encoding.UTF8), out warnings, options, cancellationToken);
         document.FileName = path;
         return document;
     }
@@ -215,9 +269,36 @@ public static partial class MarkdownFormat
     /// <summary>Reads Markdown from a stream, leaving it open, reporting what could not be read as written.</summary>
     public static Document Load(Stream stream, out IReadOnlyList<ConversionWarning> warnings, MarkdownLoadOptions? options = null)
     {
+        return Load(stream, out warnings, options, CancellationToken.None);
+    }
+
+    /// <summary>Reads Markdown from a stream, leaving it open, checking <paramref name="cancellationToken"/> before each block.</summary>
+    /// <param name="stream">The text.</param>
+    /// <param name="options">The extensions to read and the image resolver; the defaults when null.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The document.</returns>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public static Document Load(Stream stream, MarkdownLoadOptions? options, CancellationToken cancellationToken)
+    {
+        return Load(stream, out _, options, cancellationToken);
+    }
+
+    /// <summary>
+    /// Reads Markdown from a stream, leaving it open, reporting what could not be read as written and checking
+    /// <paramref name="cancellationToken"/> before each block.
+    /// </summary>
+    /// <param name="stream">The text.</param>
+    /// <param name="warnings">What could not be read as written.</param>
+    /// <param name="options">The extensions to read and the image resolver; the defaults when null.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The document.</returns>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public static Document Load(Stream stream, out IReadOnlyList<ConversionWarning> warnings, MarkdownLoadOptions? options, CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(stream);
+        cancellationToken.ThrowIfCancellationRequested();
         using StreamReader reader = new(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, leaveOpen: true);
-        return Parse(reader.ReadToEnd(), out warnings, options);
+        return Parse(reader.ReadToEnd(), out warnings, options, cancellationToken);
     }
 
     /// <summary>Writes the document as a Markdown file (UTF-8, LF line ends).</summary>

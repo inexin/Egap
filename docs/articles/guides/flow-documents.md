@@ -721,6 +721,35 @@ For PDF output, see [PDF export and conversion](pdf-export-and-conversion.md).
 
 Short answers to common tasks in this area.
 
+### Cancel a slow load or layout
+
+Loading, layout and PDF export take a `CancellationToken`, so a server can give up on a file that takes too long. There
+is no timeout setting: a token from a `CancellationTokenSource` with a delay is one. A cancelled call throws
+`OperationCanceledException`. The token is checked before each block or paragraph is read, before each paragraph is laid
+out, and before each page and picture is drawn, so a call stops soon after it is cancelled.
+
+```csharp
+using Egap.Documents;
+using Egap.Documents.Layout;
+
+using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(30));
+try
+{
+    Document document = await Document.LoadAsync("upload.docx", cancellationToken: timeout.Token);
+    DocumentLayout layout = document.Layout(null, timeout.Token);
+    Console.WriteLine($"{layout.Pages.Count} pages");
+}
+catch (OperationCanceledException)
+{
+    Console.WriteLine("The file took longer than 30 seconds.");
+}
+```
+
+`Document.LoadAsync`, `DocxFormat.LoadAsync`, `HtmlFormat.LoadAsync`, `EpubFormat.LoadAsync` and `EmailFormat.LoadAsync`
+read the file asynchronously, then parse it on the calling thread with the token; nothing runs on another thread behind
+your back. The other format classes (`RtfFormat`, `OdtFormat`, `MarkdownFormat`) take a token in their `Load` overloads.
+A call without a token works as before.
+
 ### Place a page of a PDF file
 
 A drawing, a scanned form or a page of another report goes in as a picture. Give one side to keep the page's proportions;

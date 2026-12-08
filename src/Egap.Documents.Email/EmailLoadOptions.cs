@@ -26,9 +26,20 @@ public sealed class EmailLoadOptions
     /// <summary>
     /// Fetches what the HTML body links to outside the message (remote pictures, style sheets) by absolute URL, or returns
     /// null to leave it out. The reader fetches nothing by itself; pictures the message holds (cid: URLs and Content-Location)
-    /// need no resolver.
+    /// need no resolver. The synchronous methods call this one; the asynchronous ones call it only when
+    /// <see cref="ResourceResolverAsync"/> is not set.
     /// </summary>
     public Func<Uri, byte[]?>? ResourceResolver { get; init; }
+
+    /// <summary>
+    /// Fetches what the HTML body links to outside the message asynchronously, for
+    /// <see cref="EmailFormat.LoadAsync(string, EmailLoadOptions?, CancellationToken)"/>, which prefers it to
+    /// <see cref="ResourceResolver"/> when both are set. It gets an absolute URL and the load's cancellation token and returns
+    /// the bytes, or null to leave the resource out. Up to six fetches run at once, for up to three rounds while new addresses
+    /// turn up, as <see cref="HtmlLoadOptions.ResourceResolverAsync"/> does. The synchronous methods refuse options with only
+    /// this resolver set.
+    /// </summary>
+    public Func<Uri, CancellationToken, ValueTask<byte[]?>>? ResourceResolverAsync { get; init; }
 
     /// <summary>
     /// The limits kept on untrusted messages: the largest message (<see cref="DocumentLimits.MaxTotalSize"/>) and part
@@ -36,6 +47,19 @@ public sealed class EmailLoadOptions
     /// and attached messages nest (<see cref="DocumentLimits.MaxDepth"/>).
     /// </summary>
     public DocumentLimits Limits { get; init; } = new();
+
+    /// <summary>A copy with another synchronous resolver and the load's cancellation token in its limits.</summary>
+    internal EmailLoadOptions With(Func<Uri, byte[]?>? resolver, CancellationToken cancellationToken) => new()
+    {
+        IncludeHeader = IncludeHeader,
+        Culture = Culture,
+        TimeZone = TimeZone,
+        Attachments = Attachments,
+        AttachmentSizes = AttachmentSizes,
+        ResourceResolver = resolver,
+        ResourceResolverAsync = ResourceResolverAsync,
+        Limits = Limits.WithCancellation(cancellationToken),
+    };
 }
 
 /// <summary>What the document made from a message does with its attachments.</summary>

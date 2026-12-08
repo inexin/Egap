@@ -26,6 +26,10 @@ internal static class PageDrawing
 {
     private static readonly Rgba8 Black = new(0, 0, 0, 255);
 
+    /// <summary>The token an export drawing pages on this thread checks before each picture is decoded; none outside one.</summary>
+    [ThreadStatic]
+    internal static CancellationToken Cancellation;
+
     // Each document's images, decoded once: a PDF canvas writes one image object per EncodedImage instance, so a logo in a
     // running header is embedded once, not once per page. ImageData compares by its bytes' memory, so pictures that share
     // a file (a DOCX media part used twice) share the entry too.
@@ -860,6 +864,7 @@ internal static class PageDrawing
     /// </summary>
     private static void DrawImage(Canvas canvas, Document document, ImageData image, RectF rect, (double Left, double Top, double Right, double Bottom) crop = default)
     {
+        Cancellation.ThrowIfCancellationRequested();
         try
         {
             // EMF, WMF and SVG stay vector, drawn by their own drawer onto whatever canvas this is.

@@ -70,6 +70,30 @@ public static partial class HtmlFormat
             return PdfConvert.ToPdf(Parse(html, InFolder(options.BaseDirectory)), options, bands);
         }
 
+        /// <summary>
+        /// Lays out HTML and makes a PDF of it, as <see cref="FromHtml(string, PdfConvertOptions?)"/> does, checking
+        /// <paramref name="cancellationToken"/> before each block is read, each paragraph is laid out and each page and picture
+        /// is drawn. Images and style sheets come from <paramref name="loadOptions"/> when it is given, through its
+        /// <see cref="HtmlLoadOptions.ResourceResolverAsync"/> (fetched as <see cref="ParseAsync"/> fetches them), else from
+        /// <see cref="PdfConvertOptions.BaseDirectory"/> only. The page is read, laid out and drawn on the calling thread.
+        /// </summary>
+        /// <param name="html">The page.</param>
+        /// <param name="options">The page size, margins, bands and export settings; the defaults when null.</param>
+        /// <param name="loadOptions">How to read the page and where its resources come from; null to read them from <see cref="PdfConvertOptions.BaseDirectory"/>.</param>
+        /// <param name="cancellationToken">Cancels the conversion and the fetches.</param>
+        /// <returns>The PDF, open for more changes before it is saved.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="html"/> is null.</exception>
+        /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+        public static async Task<PdfDocument> FromHtmlAsync(string html, PdfConvertOptions? options = null, HtmlLoadOptions? loadOptions = null, CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(html);
+            cancellationToken.ThrowIfCancellationRequested();
+            options ??= PdfConvertOptions.Default;
+            Document document = await ParseAsync(html, loadOptions ?? InFolder(options.BaseDirectory), cancellationToken).ConfigureAwait(false);
+            PdfConvert.Bands bands = new(null, options.BaseDirectory, html, (band, folder) => Parse(band, InFolder(folder)));
+            return PdfConvert.ToPdf(document, options, bands, cancellationToken);
+        }
+
         /// <summary>Converts HTML to a PDF file.</summary>
         /// <exception cref="ArgumentNullException">An argument is null.</exception>
         public static void FromHtml(string html, string outputPath, PdfConvertOptions? options = null)

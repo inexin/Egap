@@ -64,7 +64,7 @@ internal sealed partial class RtfReader
         {
             reader.ReadDocument();
         }
-        catch (Exception e) when (e is not (DocumentException or OutOfMemoryException))
+        catch (Exception e) when (e is not (DocumentException or OutOfMemoryException or OperationCanceledException))
         {
             // Malformed input must not escape as an arbitrary exception: callers catch DocumentException for a bad file.
             throw new DocumentException("The RTF file is malformed: " + e.Message, e);
@@ -616,6 +616,7 @@ internal sealed partial class RtfReader
     /// <summary>Ends the paragraph being read with the current paragraph formatting, at table level <paramref name="level"/>.</summary>
     private void EndParagraph(int level, bool force = true)
     {
+        options.Limits.Cancellation.ThrowIfCancellationRequested();
         FlushText();
         if (story.Paragraph is null && !force)
         {

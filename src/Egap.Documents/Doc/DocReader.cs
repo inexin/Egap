@@ -106,7 +106,7 @@ internal sealed partial class DocReader
             warnings = reader.warnings.ToList();
             return reader.document;
         }
-        catch (Exception e) when (e is not (DocumentException or OutOfMemoryException))
+        catch (Exception e) when (e is not (DocumentException or OutOfMemoryException or OperationCanceledException))
         {
             // Malformed input must not escape as an arbitrary exception: callers catch DocumentException for a bad file.
             throw new DocumentException("The Word document is malformed: " + e.Message, e);
