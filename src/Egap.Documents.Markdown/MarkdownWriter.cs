@@ -21,6 +21,9 @@ internal sealed class MarkdownWriter
     private readonly List<Footnote> notes = [];
     private readonly StringBuilder output = new();
 
+    // Text boxes met in the paragraph being written, written after it.
+    private readonly List<TextBoxStory> textBoxes = [];
+
     // Markup view: the change whose mark is open, and the change marked around the inlines being written (a hyperlink's
     // text inside its mark), which they need not mark again.
     private Revision? openRevision;
@@ -243,6 +246,34 @@ internal sealed class MarkdownWriter
                     Collect([.. grid.Items.SelectMany(i => i.Blocks)], collected, state);
                     break;
             }
+
+            if (textBoxes.Count > 0)
+            {
+                CollectTextBoxes(collected, state);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The text boxes of the paragraph just collected, as blocks after it: each as plain blocks, or as a block quote when the
+    /// options say so. A text box inside one is written after its own paragraph, the same way.
+    /// </summary>
+    private void CollectTextBoxes(List<OutBlock> collected, FrameState state)
+    {
+        TextBoxStory[] boxes = [.. textBoxes];
+        textBoxes.Clear();
+        foreach (TextBoxStory box in boxes)
+        {
+            if (options.TextBoxes != MarkdownTextBoxes.Quote)
+            {
+                Collect([.. box.Blocks], collected, state);
+                continue;
+            }
+
+            List<OutBlock> inner = [];
+            Collect([.. box.Blocks], inner, state);
+            MarkdownFrame quote = new('Q', state.NextId++);
+            collected.AddRange(inner.Select(b => b with { Frames = [quote, .. b.Frames] }));
         }
     }
 
@@ -425,7 +456,9 @@ internal sealed class MarkdownWriter
 
                 if (blank)
                 {
-                    lines.Add(Prefix(frames, common, isFirstLine: false, markers).TrimEnd());
+                    // Only the containers both blocks share: a quote opened here starts after the blank line, so a quote
+                    // that follows another stays a quote of its own.
+                    lines.Add(Prefix(frames, common, isFirstLine: false, markers, count: common).TrimEnd());
                 }
             }
 
@@ -482,12 +515,12 @@ internal sealed class MarkdownWriter
 
     /// <summary>
     /// The prefix for a line: "> " per quote, and per list item its marker on the first line of a newly opened item, else
-    /// spaces as wide as the marker.
+    /// spaces as wide as the marker. With <paramref name="count"/>, only the first that many frames.
     /// </summary>
-    private static string Prefix(IReadOnlyList<MarkdownFrame> frames, int common, bool isFirstLine, Dictionary<int, string> markers)
+    private static string Prefix(IReadOnlyList<MarkdownFrame> frames, int common, bool isFirstLine, Dictionary<int, string> markers, int count = int.MaxValue)
     {
         StringBuilder prefix = new();
-        for (int i = 0; i < frames.Count; i++)
+        for (int i = 0; i < Math.Min(count, frames.Count); i++)
         {
             MarkdownFrame frame = frames[i];
             if (frame.Kind == 'Q')
@@ -633,18 +666,7 @@ internal sealed class MarkdownWriter
                 }
 
                 List<string> parts = [];
-                foreach (Block block in cell.Blocks)
-                {
-                    if (block is Paragraph p)
-                    {
-                        parts.Add(string.Join(" ", InlineLines(p, task: false, header: rows.Count == 0)));
-                    }
-                    else
-                    {
-                        warnings.Add(ConversionWarningKind.TableSimplified, "nested tables and blocks in cells, written as text");
-                        parts.Add(Escape(block.GetText().Replace(ControlChar.ParagraphBreak, ' ').Trim(), atLineStart: false));
-                    }
-                }
+                CellParts(cell.Blocks, parts, header: rows.Count == 0);
 
                 if (parts.Count > 1)
                 {
@@ -692,6 +714,32 @@ internal sealed class MarkdownWriter
         foreach (List<string> row in rows.Skip(1))
         {
             lines.Add("| " + string.Join(" | ", row) + " |");
+        }
+    }
+
+    /// <summary>A cell's blocks as parts of its one line; a paragraph's text boxes follow it as parts of their own.</summary>
+    private void CellParts(NodeCollection<Block> blocks, List<string> parts, bool header)
+    {
+        foreach (Block block in blocks)
+        {
+            if (block is Paragraph p)
+            {
+                parts.Add(string.Join(" ", InlineLines(p, task: false, header)));
+                if (textBoxes.Count > 0)
+                {
+                    TextBoxStory[] boxes = [.. textBoxes];
+                    textBoxes.Clear();
+                    foreach (TextBoxStory box in boxes)
+                    {
+                        CellParts(box.Blocks, parts, header);
+                    }
+                }
+            }
+            else
+            {
+                warnings.Add(ConversionWarningKind.TableSimplified, "nested tables and blocks in cells, written as text");
+                parts.Add(Escape(block.GetText().Replace(ControlChar.ParagraphBreak, ' ').Trim(), atLineStart: false));
+            }
         }
     }
 
@@ -933,8 +981,12 @@ internal sealed class MarkdownWriter
                 warnings.Add(ConversionWarningKind.DrawingDropped, "equations, charts and other kept objects" + (island.Text.Length > 0 ? ", written as their text" : ""));
                 WriteText(null, island.Text, text, state);
                 break;
+            case Shape { TextBox: { } box } when options.TextBoxes != MarkdownTextBoxes.Omit:
+                warnings.Add(ConversionWarningKind.LayoutApproximated, "text boxes, written after their paragraph");
+                textBoxes.Add(box);
+                break;
             case Shape:
-                warnings.Add(ConversionWarningKind.DrawingDropped, "shapes and text boxes");
+                warnings.Add(ConversionWarningKind.DrawingDropped, options.TextBoxes == MarkdownTextBoxes.Omit ? "shapes and text boxes" : "shapes");
                 break;
             case FieldStart:
                 state.FieldCodeDepth++;

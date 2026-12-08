@@ -60,7 +60,10 @@ fragment, it is page 1. The writer writes a PDF picture as a PNG, or as the link
 The model is written as GitHub Flavored Markdown in UTF-8 with LF line ends. Markdown holds less than the model, so each
 thing left out comes back as a warning. Front matter that was read is always written back.
 
-Shapes and text boxes, and the text in them, are left out with a `DrawingDropped` warning.
+The text in text boxes is written as plain blocks right after the paragraph that holds the text box, in the order the
+text boxes sit in it, with a `LayoutApproximated` warning. A text box inside a text box follows its own paragraph the
+same way, and a text box in a table cell goes into the cell. `TextBoxes` set to `Quote` writes each text box as a block
+quote instead, and `Omit` leaves text boxes out. Shapes without text are left out with a `DrawingDropped` warning.
 
 Pictures with an address of their own are written as links to it. The others, such as images embedded in a DOCX, follow
 `Images`: by default each one goes to `ImageResolver`, or, when saving to a file, into a folder beside it.
@@ -79,6 +82,7 @@ Pictures with an address of their own are written as links to it. The others, su
 | `CaptionsAsFigures` | `false` | Writes a picture with its caption as an HTML figure instead of an image and an italic paragraph |
 | `WriteFrontMatter` | `false` | Writes YAML front matter with the title and author when the document has them |
 | `RevisionView` | `Final` | How tracked changes are written: `Final` as if accepted (with a `ChangesAccepted` warning), `Markup` with inserted and deleted text marked, `Original` as if rejected |
+| `TextBoxes` | `Paragraphs` | How the text in text boxes is written: `Paragraphs` as blocks after their paragraph, `Quote` as a block quote there, `Omit` left out (with a `DrawingDropped` warning) |
 | `RevisionStyle` | `Html` | How `Markup` marks changes: `Html` writes `<ins>` and `<del>`, `CriticMarkup` writes `{++inserted++}` and `{--deleted--}` |
 
 In `Markup`, a paragraph deleted whole is written as one `<del>` (or `{--…--}`) around its text. Code blocks are written as
@@ -96,3 +100,19 @@ report.SaveAsMarkdown("report.md", new MarkdownSaveOptions { WriteFrontMatter = 
 `PdfConvert.FromMarkdown` turns Markdown into a PDF in one call. With `PdfConvertOptions.TableOfContents` set, a `[TOC]`
 paragraph marks where the table of contents goes.
 [PDF export and conversion](../guides/pdf-export-and-conversion.md) shows the options.
+
+## Recipes
+
+### Write text boxes as quotes
+
+Side notes and call-outs in a Word document are often text boxes. Written as block quotes, they stay apart from the text
+around them.
+
+```csharp
+using Egap.Documents;
+
+Document report = Document.Load("report.docx");
+report.SaveAsMarkdown("report.md", new MarkdownSaveOptions { TextBoxes = MarkdownTextBoxes.Quote });
+```
+
+To write Markdown without the text of text boxes, as before, use `MarkdownTextBoxes.Omit`.

@@ -5,3 +5,9 @@ static Egap.Documents.MarkdownFormat.Load(System.IO.Stream! stream, Egap.Documen
 static Egap.Documents.MarkdownFormat.Load(System.IO.Stream! stream, out System.Collections.Generic.IReadOnlyList<Egap.Documents.ConversionWarning!>! warnings, Egap.Documents.MarkdownLoadOptions? options, System.Threading.CancellationToken cancellationToken) -> Egap.Documents.Document!
 static Egap.Documents.MarkdownFormat.Parse(string! markdown, Egap.Documents.MarkdownLoadOptions? options, System.Threading.CancellationToken cancellationToken) -> Egap.Documents.Document!
 static Egap.Documents.MarkdownFormat.Parse(string! markdown, out System.Collections.Generic.IReadOnlyList<Egap.Documents.ConversionWarning!>! warnings, Egap.Documents.MarkdownLoadOptions? options, System.Threading.CancellationToken cancellationToken) -> Egap.Documents.Document!
+Egap.Documents.MarkdownSaveOptions.TextBoxes.get -> Egap.Documents.MarkdownTextBoxes
+Egap.Documents.MarkdownSaveOptions.TextBoxes.init -> void
+Egap.Documents.MarkdownTextBoxes
+Egap.Documents.MarkdownTextBoxes.Omit = 2 -> Egap.Documents.MarkdownTextBoxes
+Egap.Documents.MarkdownTextBoxes.Paragraphs = 0 -> Egap.Documents.MarkdownTextBoxes
+Egap.Documents.MarkdownTextBoxes.Quote = 1 -> Egap.Documents.MarkdownTextBoxes

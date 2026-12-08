@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Text;
 using System.Xml.Linq;
 
+using Egami.Pixels;
+
 using Egap.Documents.Word;
 
 namespace Egap.Documents.Docx;
@@ -104,6 +106,7 @@ internal sealed partial class DocxReader
         if (xml.Root?.Element(Ns.W + "background") is { } background)
         {
             data.Background = background;
+            ReadBackground(background);
         }
 
         bool afterBody = false;
@@ -122,6 +125,19 @@ internal sealed partial class DocxReader
         ReadBody(body);
         FinishComments();
         Stamp();
+    }
+
+    /// <summary>
+    /// The page colour (<c>w:background</c>, ECMA-376 Part 1, 17.2.1) and its VML fill effect, if any. The element itself is
+    /// kept as read and written back while the page colour is unchanged.
+    /// </summary>
+    private void ReadBackground(XElement background)
+    {
+        document.PageColor = DocxProperties.Color(background, "color", "themeColor", "themeTint", "themeShade");
+        Rgba8 resolved = document.PageColor?.Resolve(document.Theme, new Rgba8(255, 255, 255, 255)) ?? new Rgba8(255, 255, 255, 255);
+        document.PageFill = VmlFills.PageFill(background, resolved, ImageOf);
+        data.BackgroundColor = document.PageColor;
+        data.BackgroundFill = document.PageFill;
     }
 
     private void ReadBody(XElement? body)

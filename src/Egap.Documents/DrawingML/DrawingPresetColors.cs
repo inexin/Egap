@@ -235,6 +235,15 @@ internal static class DrawingPresetColors
         ["yellowGreen"] = 0x9ACD32,
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
+    private static FrozenDictionary<string, int>? anyCase;
+
+    /// <summary>The colour <paramref name="name"/> names in any case (VML's "darkblue" for DrawingML's "darkBlue"), or null.</summary>
+    public static Rgba8? FindAnyCase(string name)
+    {
+        anyCase ??= Colors.GroupBy(c => c.Key, StringComparer.OrdinalIgnoreCase).ToFrozenDictionary(g => g.Key, g => g.First().Value, StringComparer.OrdinalIgnoreCase);
+        return anyCase.TryGetValue(name, out int rgb) ? new Rgba8((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255) : null;
+    }
+
     /// <summary>The colour <paramref name="name"/> names, or null for a name DrawingML does not define.</summary>
     public static Rgba8? Find(string name) =>
         Colors.TryGetValue(name, out int rgb) ? new Rgba8((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255) : null;

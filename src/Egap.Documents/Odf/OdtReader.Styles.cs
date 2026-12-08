@@ -1221,6 +1221,8 @@ internal sealed partial class OdtReader
 
     private static XElement? Shown(XElement? element) => element is not null && element.Attr(StyleNs, "display") != "false" ? element : null;
 
+    private bool pageColorRead;
+
     private void ApplyPageLayout(PageSetup setup, XElement master)
     {
         if (master.Attr(StyleNs, "page-layout-name") is not { } layoutName || !pageLayouts.TryGetValue(layoutName, out XElement? layout))
@@ -1261,6 +1263,23 @@ internal sealed partial class OdtReader
             if (props.Element(StyleNs + "columns") is { } columns)
             {
                 ApplyColumns(columns, setup);
+            }
+
+            // The first page layout's background colour is the document's page colour (ODF 1.3 Part 3, 20.175); a solid
+            // drawing fill (20.135, 20.134) wins over it, as LibreOffice writes both.
+            if (!pageColorRead)
+            {
+                pageColorRead = true;
+                string? background = props.Attr(DrawNs, "fill") switch
+                {
+                    "solid" => props.Attr(DrawNs, "fill-color") ?? props.Attr(FoNs, "background-color"),
+                    "none" => null,
+                    _ => props.Attr(FoNs, "background-color"),
+                };
+                if (OdfUnits.Color(background) is { } color)
+                {
+                    document.PageColor = DocumentColor.FromRgb(color);
+                }
             }
         }
 

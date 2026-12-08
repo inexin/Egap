@@ -39,7 +39,7 @@ internal sealed class PdfExporter(DocumentLayout layout, PdfExportOptions option
                     throw new ArgumentException("Form fields cannot be written with comments in the margin or revision balloons: the fields would not follow the scaled page.", nameof(options));
                 }
 
-                margin = new MarginPane(layout, options.Layout, tagger, options.Comments == PdfCommentMode.Margin, options.IncludeResolvedComments);
+                margin = new MarginPane(layout, options.Layout, tagger, options.Comments == PdfCommentMode.Margin, options.IncludeResolvedComments) { DrawPageColor = options.DrawPageColor };
             }
 
             IReadOnlyList<PageLayout> written = WrittenPages();
@@ -151,7 +151,7 @@ internal sealed class PdfExporter(DocumentLayout layout, PdfExportOptions option
         }
         else
         {
-            page.Draw(canvas, tagger?.ObserverFor(canvas));
+            page.Draw(canvas, tagger?.ObserverFor(canvas), page.DrawPageColor && options.DrawPageColor);
         }
     }
 

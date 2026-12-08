@@ -195,6 +195,11 @@ internal sealed partial class OdtWriter
         }
 
         props.Add(new XAttribute(StyleNs + "writing-mode", setup.Bidi == true ? "rl-tb" : "lr-tb"));
+        if (document.PageColor is { } pageColor && Color(pageColor) is { } background)
+        {
+            props.Add(new XAttribute(FoNs + "background-color", background));
+        }
+
         if (Columns(setup) is { } columns)
         {
             props.Add(columns);

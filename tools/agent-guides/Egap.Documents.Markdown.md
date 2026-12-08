@@ -18,7 +18,8 @@ Namespaces: `Egap.Documents` (`MarkdownFormat` and its options keep the names th
   `ImageResolver` are the options. `Load` and `Parse` take a `CancellationToken`.
 - `doc.ToMarkdown()`, `doc.SaveAsMarkdown(path, MarkdownSaveOptions)` and `MarkdownFormat.Save`: a document as Markdown.
   `Images` (`MarkdownImageMode.Files`, `DataUris`, `Placeholders`, `Omit`), `ImagesFolder`, `ImageResolver`,
-  `ImageWriter`, `WriteFrontMatter`, `FigureResolution`, `VectorFiguresAsSvg` and `RevisionView` are the options.
+  `ImageWriter`, `WriteFrontMatter`, `FigureResolution`, `VectorFiguresAsSvg`, `RevisionView` and `TextBoxes`
+  (`MarkdownTextBoxes.Paragraphs` by default, `Quote`, `Omit`) are the options.
 - `PdfConvert.FromMarkdown(markdown, outputPath, PdfConvertOptions)`: Markdown text to PDF in one call; with a
   `TableOfContents` it fills a `[TOC]` paragraph.
 

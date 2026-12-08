@@ -144,6 +144,7 @@ public static class PdfExport
                 RevisionBalloons = options.RevisionBalloons != RevisionBalloons.Inline ? options.RevisionBalloons : layout?.RevisionBalloons ?? default,
                 Hyphenation = layout is null ? Egami.Fonts.Layout.HyphenationDictionaries.BuiltIn : layout.Hyphenation,
                 LineFill = layout?.LineFill ?? default,
+                DrawPageColor = layout?.DrawPageColor ?? true,
             };
         }
 

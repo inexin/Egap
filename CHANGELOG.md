@@ -273,6 +273,14 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   asynchronously and parse, lay out and draw on the calling thread with the token. `SaveAsPdfAsync` to a file deletes the
   file it started when it is cancelled.
 - `Document.Load` with `DocumentLoadOptions` hands their `Limits` to the HTML, MHTML, EPUB and Markdown readers too.
+- Page colour: `Document.PageColor` (Word's Design > Page Color), a fixed or theme colour with tint and shade, read and
+  written in DOCX (`w:background`, with `w:displayBackgroundShape`), ODT (the page layout's `fo:background-color`) and RTF
+  (the `ackground` shape). A DOCX background's VML fill effects (two-colour and multi-colour gradients, radial
+  gradients, textures, patterns and pictures) draw too and are saved back as read until the colour is set.
+- **Behaviour change:** page images (`PageLayout.Render`, `PageLayout.Draw`, `ShowPreview`) and PDF exports now draw the
+  page colour on every page, under everything else and as an artifact in tagged PDFs; until now they left the pages white.
+  Set `PdfExportOptions.DrawPageColor` or `LayoutOptions.DrawPageColor` to `false` for the white pages, as Word's PDFs
+  have unless its "Print background colors and images" option is on.
 - `Document.Attachments` (`DocumentAttachment`: name, data, media type, date and description): files that PDF export
   embeds as file attachments, where the conformance level allows them (plain PDF, PDF/A-3, PDF/A-4f), else a
   `LayoutWarningKind.AttachmentNotEmbedded` warning.
@@ -540,6 +548,7 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   block (and each EPUB chapter).
 - Style sheets' `@import` rules are followed through the resolver, against the importing sheet's address, up to eight
   levels deep; the imported rules come before the importing sheet's own, and an import for other media is skipped.
+- HTML exports write the document's page colour (`Document.PageColor`) as the body's background colour.
 - PDF files a page shows read as PDF pictures, which a PDF export draws as vectors: `img` with a PDF `src`, `object`
   whose `data` names a PDF or whose `type` is `application/pdf`, and `embed` and `iframe` with a PDF `src`. A `#page=N`
   fragment picks the page. The picture takes the element's width and height, or else the page's own size. Other
@@ -624,6 +633,12 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 ## Egap.Documents.Markdown 2.4.0 (unreleased)
 
 - `MarkdownFormat.Parse` and `Load` have overloads that take a `CancellationToken`, checked before each block.
+- Behaviour change: Markdown now includes the text in text boxes, by default as plain blocks right after the paragraph
+  that holds the text box, with a `LayoutApproximated` warning. `MarkdownSaveOptions.TextBoxes` chooses:
+  `MarkdownTextBoxes.Paragraphs` (the default), `Quote` (each text box as a block quote) or `Omit`, which restores the
+  old output (text boxes left out with a `DrawingDropped` warning). Text boxes inside text boxes follow the same rule;
+  text boxes in table cells go into the cell.
+- A block quote right after another block quote is written as a quote of its own instead of joining the one before.
 - Image links to PDF files read as PDF pictures of the page's own size, which a PDF export draws as vectors. A `#page=N`
   fragment picks the page, and `ImageResolver` gets the link without it.
 - Documents read from Markdown lay justified lines out as their HTML rendering does: the line before a hard line break

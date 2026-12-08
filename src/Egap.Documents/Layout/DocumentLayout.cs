@@ -54,6 +54,14 @@ public sealed class LayoutOptions
     /// <see cref="LineFill.Balanced"/> evens out the lines of paragraphs of up to 6 lines, such as headings.
     /// </summary>
     public LineFill LineFill { get; init; }
+
+    /// <summary>
+    /// Whether the pages are drawn on the document's <see cref="Document.PageColor"/> (and the fill effect a DOCX background
+    /// gives it) when <see cref="PageLayout.Draw(Egami.Drawing.Canvas)"/>, <see cref="PageLayout.Render"/> and a PDF export
+    /// draw them; on by default. False leaves the pages white, as Word prints them unless its "Print background colors and
+    /// images" option is on.
+    /// </summary>
+    public bool DrawPageColor { get; init; } = true;
 }
 
 /// <summary>
@@ -214,6 +222,9 @@ public sealed class PageLayout
     /// <summary>Which tracked changes the page shows in balloons, with an anchor mark where each is (<see cref="LayoutOptions.RevisionBalloons"/>).</summary>
     internal RevisionBalloons Balloons { get; set; }
 
+    /// <summary>Whether drawing the page draws the document's page colour under it (<see cref="LayoutOptions.DrawPageColor"/>).</summary>
+    internal bool DrawPageColor { get; set; } = true;
+
     /// <summary>
     /// The places on this page of the tracked changes shown in balloons, in reading order (body, then notes, headers and
     /// footers as the boxes come): where each balloon's connector starts.
@@ -270,10 +281,19 @@ public sealed class PageLayout
     public void Draw(Egami.Drawing.Canvas canvas, LayoutDrawObserver? observer)
     {
         ArgumentNullException.ThrowIfNull(canvas);
-        PageDrawing.Draw(this, canvas, observer);
+        PageDrawing.Draw(this, canvas, observer, DrawPageColor);
     }
 
-    /// <summary>The page drawn on white at <paramref name="dpi"/> dots per inch.</summary>
+    /// <summary>Draws the page, with the document's page colour under it only when <paramref name="pageColor"/>.</summary>
+    internal void Draw(Egami.Drawing.Canvas canvas, LayoutDrawObserver? observer, bool pageColor)
+    {
+        PageDrawing.Draw(this, canvas, observer, pageColor);
+    }
+
+    /// <summary>
+    /// The page drawn on white at <paramref name="dpi"/> dots per inch, on the document's page colour unless the layout was made
+    /// with <see cref="LayoutOptions.DrawPageColor"/> off.
+    /// </summary>
     public Egami.Raster<Egami.Pixels.Rgba8> Render(double dpi = 96)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(dpi);
