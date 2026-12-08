@@ -160,7 +160,10 @@ fragment, it is page 1. The writer writes a PDF picture as a PNG, or as the link
 <h2 id="writing">Writing</h2>
 <p>The model is written as GitHub Flavored Markdown in UTF-8 with LF line ends. Markdown holds less than the model, so each
 thing left out comes back as a warning. Front matter that was read is always written back.</p>
-<p>Shapes and text boxes, and the text in them, are left out with a <code>DrawingDropped</code> warning.</p>
+<p>The text in text boxes is written as plain blocks right after the paragraph that holds the text box, in the order the
+text boxes sit in it, with a <code>LayoutApproximated</code> warning. A text box inside a text box follows its own paragraph the
+same way, and a text box in a table cell goes into the cell. <code>TextBoxes</code> set to <code>Quote</code> writes each text box as a block
+quote instead, and <code>Omit</code> leaves text boxes out. Shapes without text are left out with a <code>DrawingDropped</code> warning.</p>
 <p>Pictures with an address of their own are written as links to it. The others, such as images embedded in a DOCX, follow
 <code>Images</code>: by default each one goes to <code>ImageResolver</code>, or, when saving to a file, into a folder beside it.</p>
 <table>
@@ -233,6 +236,11 @@ thing left out comes back as a warning. Front matter that was read is always wri
 <td>How tracked changes are written: <code>Final</code> as if accepted (with a <code>ChangesAccepted</code> warning), <code>Markup</code> with inserted and deleted text marked, <code>Original</code> as if rejected</td>
 </tr>
 <tr>
+<td><code>TextBoxes</code></td>
+<td><code>Paragraphs</code></td>
+<td>How the text in text boxes is written: <code>Paragraphs</code> as blocks after their paragraph, <code>Quote</code> as a block quote there, <code>Omit</code> left out (with a <code>DrawingDropped</code> warning)</td>
+</tr>
+<tr>
 <td><code>RevisionStyle</code></td>
 <td><code>Html</code></td>
 <td>How <code>Markup</code> marks changes: <code>Html</code> writes <code>&lt;ins&gt;</code> and <code>&lt;del&gt;</code>, <code>CriticMarkup</code> writes <code>{++inserted++}</code> and <code>{--deleted--}</code></td>
@@ -250,6 +258,16 @@ report.SaveAsMarkdown(&quot;report.md&quot;, new MarkdownSaveOptions { WriteFron
 <p><code>PdfConvert.FromMarkdown</code> turns Markdown into a PDF in one call. With <code>PdfConvertOptions.TableOfContents</code> set, a <code>[TOC]</code>
 paragraph marks where the table of contents goes.
 <a href="../guides/pdf-export-and-conversion.html">PDF export and conversion</a> shows the options.</p>
+<h2 id="recipes">Recipes</h2>
+<h3 id="write-text-boxes-as-quotes">Write text boxes as quotes</h3>
+<p>Side notes and call-outs in a Word document are often text boxes. Written as block quotes, they stay apart from the text
+around them.</p>
+<pre><code class="lang-csharp">using Egap.Documents;
+
+Document report = Document.Load(&quot;report.docx&quot;);
+report.SaveAsMarkdown(&quot;report.md&quot;, new MarkdownSaveOptions { TextBoxes = MarkdownTextBoxes.Quote });
+</code></pre>
+<p>To write Markdown without the text of text boxes, as before, use <code>MarkdownTextBoxes.Omit</code>.</p>
 
 </article>
 

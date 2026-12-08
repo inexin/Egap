@@ -3281,6 +3281,20 @@
     },
     {
       "type": "ManagedReference",
+      "source_relative_path": "api/Egap.Documents.MarkdownTextBoxes.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Egap.Documents.MarkdownTextBoxes.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "Egap.Documents.MarkdownTextBoxes",
+      "Summary": "<p sourcefile=\"api/Egap.Documents.MarkdownTextBoxes.yml\" sourcestartlinenumber=\"1\">How the Markdown writer writes the text in text boxes, which Markdown has no place for.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
       "source_relative_path": "api/Egap.Documents.MarkupVisibility.yml",
       "output": {
         ".html": {

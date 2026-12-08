@@ -19522,6 +19522,19 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.MarkdownSaveOptions.RevisionView
   nameWithType: MarkdownSaveOptions.RevisionView
+- uid: Egap.Documents.MarkdownSaveOptions.TextBoxes
+  name: TextBoxes
+  href: api/Egap.Documents.MarkdownSaveOptions.html#Egap_Documents_MarkdownSaveOptions_TextBoxes
+  commentId: P:Egap.Documents.MarkdownSaveOptions.TextBoxes
+  fullName: Egap.Documents.MarkdownSaveOptions.TextBoxes
+  nameWithType: MarkdownSaveOptions.TextBoxes
+- uid: Egap.Documents.MarkdownSaveOptions.TextBoxes*
+  name: TextBoxes
+  href: api/Egap.Documents.MarkdownSaveOptions.html#Egap_Documents_MarkdownSaveOptions_TextBoxes_
+  commentId: Overload:Egap.Documents.MarkdownSaveOptions.TextBoxes
+  isSpec: "True"
+  fullName: Egap.Documents.MarkdownSaveOptions.TextBoxes
+  nameWithType: MarkdownSaveOptions.TextBoxes
 - uid: Egap.Documents.MarkdownSaveOptions.VectorFiguresAsSvg
   name: VectorFiguresAsSvg
   href: api/Egap.Documents.MarkdownSaveOptions.html#Egap_Documents_MarkdownSaveOptions_VectorFiguresAsSvg
@@ -19548,6 +19561,30 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.MarkdownSaveOptions.WriteFrontMatter
   nameWithType: MarkdownSaveOptions.WriteFrontMatter
+- uid: Egap.Documents.MarkdownTextBoxes
+  name: MarkdownTextBoxes
+  href: api/Egap.Documents.MarkdownTextBoxes.html
+  commentId: T:Egap.Documents.MarkdownTextBoxes
+  fullName: Egap.Documents.MarkdownTextBoxes
+  nameWithType: MarkdownTextBoxes
+- uid: Egap.Documents.MarkdownTextBoxes.Omit
+  name: Omit
+  href: api/Egap.Documents.MarkdownTextBoxes.html#Egap_Documents_MarkdownTextBoxes_Omit
+  commentId: F:Egap.Documents.MarkdownTextBoxes.Omit
+  fullName: Egap.Documents.MarkdownTextBoxes.Omit
+  nameWithType: MarkdownTextBoxes.Omit
+- uid: Egap.Documents.MarkdownTextBoxes.Paragraphs
+  name: Paragraphs
+  href: api/Egap.Documents.MarkdownTextBoxes.html#Egap_Documents_MarkdownTextBoxes_Paragraphs
+  commentId: F:Egap.Documents.MarkdownTextBoxes.Paragraphs
+  fullName: Egap.Documents.MarkdownTextBoxes.Paragraphs
+  nameWithType: MarkdownTextBoxes.Paragraphs
+- uid: Egap.Documents.MarkdownTextBoxes.Quote
+  name: Quote
+  href: api/Egap.Documents.MarkdownTextBoxes.html#Egap_Documents_MarkdownTextBoxes_Quote
+  commentId: F:Egap.Documents.MarkdownTextBoxes.Quote
+  fullName: Egap.Documents.MarkdownTextBoxes.Quote
+  nameWithType: MarkdownTextBoxes.Quote
 - uid: Egap.Documents.MarkupVisibility
   name: MarkupVisibility
   href: api/Egap.Documents.MarkupVisibility.html
