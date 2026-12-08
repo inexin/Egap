@@ -11,6 +11,7 @@ public class MarkdownWriterTests
     [InlineData("- one\n- two\n  - nested\n- three")]
     [InlineData("1. first\n\n   more of first\n\n2. second")]
     [InlineData("> quoted\n>\n> > deeper\n\n- [ ] todo\n- [x] done")]
+    [InlineData("> one quote\n\n> another quote\n\n- item\n\n  > quote in the item\n\n  > another in the item")]
     [InlineData("```csharp\nvar x = 1;\n\nvar y = 2;\n```\n\n    indented")]
     [InlineData("| A | B |\n|:--|--:|\n| 1 | 2 |")]
     [InlineData("[Egap](https://github.com/inexin/Egap \"repo\") <https://example.com> ![alt](a.png)")]
