@@ -499,7 +499,7 @@ book.UpdateFields();
 <h2 id="mail-merge">Mail merge</h2>
 <p><code>FillMergeFields</code> fills a template's MERGEFIELD fields from one record. Each field becomes plain text in its own
 formatting, written with its number (<code>\#</code>), date (<code>\@</code>) and text (<code>\*</code>) formats and the text it puts before and after a
-value (<code></code>, <code></code>); IF fields that test the values are worked out. <code>MergeData</code> makes records from dictionaries, rows
+value (<code>\b</code>, <code>\f</code>); IF fields that test the values are worked out. <code>MergeData</code> makes records from dictionaries, rows
 with column names and objects, without reflection that trimming would break. Implement <code>IMergeData</code> to read records
 from anywhere else. Fields the record has no value for are removed, each with a warning.</p>
 <pre><code class="lang-csharp">using Egap.Documents;
