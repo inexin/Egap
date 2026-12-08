@@ -51,11 +51,92 @@ public sealed partial class Document
     /// <exception cref="NotSupportedException">The file's format needs a package that is not registered; the message names it.</exception>
     public static Document Load(string path, out IReadOnlyList<ConversionWarning> warnings, DocumentLoadOptions? options)
     {
+        return Load(path, out warnings, options, CancellationToken.None);
+    }
+
+    /// <summary>
+    /// Reads a file in any format Egap reads, checking <paramref name="cancellationToken"/> as it goes: before each block or
+    /// paragraph of a Word, RTF, OpenDocument, HTML, Markdown or e-mail file, and before each page of a PDF. See
+    /// <see cref="Load(string)"/>.
+    /// </summary>
+    /// <param name="path">The file.</param>
+    /// <param name="options">A password for an encrypted file and limits for untrusted ones; the defaults when null.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The document.</returns>
+    /// <exception cref="DocumentException">The file is not one Egap can read.</exception>
+    /// <exception cref="DocumentPasswordException">The file is encrypted and no password, or no right one, was given.</exception>
+    /// <exception cref="NotSupportedException">The file's format needs a package that is not registered; the message names it.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public static Document Load(string path, DocumentLoadOptions? options, CancellationToken cancellationToken)
+    {
+        return Load(path, out _, options, cancellationToken);
+    }
+
+    /// <summary>
+    /// Reads a file in any format Egap reads, reporting what could not be read as it was and checking
+    /// <paramref name="cancellationToken"/> as it goes. See <see cref="Load(string, DocumentLoadOptions?, CancellationToken)"/>.
+    /// </summary>
+    /// <param name="path">The file.</param>
+    /// <param name="warnings">What could not be read as it was.</param>
+    /// <param name="options">A password for an encrypted file and limits for untrusted ones; the defaults when null.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The document.</returns>
+    /// <exception cref="DocumentException">The file is not one Egap can read.</exception>
+    /// <exception cref="DocumentPasswordException">The file is encrypted and no password, or no right one, was given.</exception>
+    /// <exception cref="NotSupportedException">The file's format needs a package that is not registered; the message names it.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public static Document Load(string path, out IReadOnlyList<ConversionWarning> warnings, DocumentLoadOptions? options, CancellationToken cancellationToken)
+    {
         ArgumentException.ThrowIfNullOrEmpty(path);
+        cancellationToken.ThrowIfCancellationRequested();
         byte[] bytes = File.ReadAllBytes(path);
-        Document document = Load(bytes, Path.GetExtension(path), out warnings, options);
+        Document document = Load(bytes, Path.GetExtension(path), out warnings, WithCancellation(options, cancellationToken));
         document.FileName = path;
         return document;
+    }
+
+    /// <summary>
+    /// Reads a file in any format Egap reads, its bytes read asynchronously and then parsed on the calling thread, checking
+    /// <paramref name="cancellationToken"/> as it goes. See <see cref="Load(string, DocumentLoadOptions?, CancellationToken)"/>.
+    /// </summary>
+    /// <param name="path">The file.</param>
+    /// <param name="options">A password for an encrypted file and limits for untrusted ones; the defaults when null.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The document.</returns>
+    /// <exception cref="DocumentException">The file is not one Egap can read.</exception>
+    /// <exception cref="DocumentPasswordException">The file is encrypted and no password, or no right one, was given.</exception>
+    /// <exception cref="NotSupportedException">The file's format needs a package that is not registered; the message names it.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public static async Task<Document> LoadAsync(string path, DocumentLoadOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        cancellationToken.ThrowIfCancellationRequested();
+        byte[] bytes = await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
+        Document document = Load(bytes, Path.GetExtension(path), out _, WithCancellation(options, cancellationToken));
+        document.FileName = path;
+        return document;
+    }
+
+    /// <summary>
+    /// Reads a file in any format Egap reads from a stream, which is left open: the stream is read asynchronously and then
+    /// parsed on the calling thread, checking <paramref name="cancellationToken"/> as it goes. See
+    /// <see cref="Load(string, DocumentLoadOptions?, CancellationToken)"/>.
+    /// </summary>
+    /// <param name="stream">The file.</param>
+    /// <param name="options">A password for an encrypted file and limits for untrusted ones; the defaults when null.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The document.</returns>
+    /// <exception cref="DocumentException">The stream is not a file Egap can read.</exception>
+    /// <exception cref="DocumentPasswordException">The file is encrypted and no password, or no right one, was given.</exception>
+    /// <exception cref="NotSupportedException">The file's format needs a package that is not registered; the message names it.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public static async Task<Document> LoadAsync(Stream stream, DocumentLoadOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        cancellationToken.ThrowIfCancellationRequested();
+        using MemoryStream copy = new();
+        await stream.CopyToAsync(copy, cancellationToken).ConfigureAwait(false);
+        return Load(copy.ToArray(), null, out _, WithCancellation(options, cancellationToken));
     }
 
     /// <summary>Reads a file in any format Egap reads from a stream, which is left open. See <see cref="Load(string)"/>.</summary>
@@ -98,11 +179,59 @@ public sealed partial class Document
     /// <exception cref="NotSupportedException">The file's format needs a package that is not registered; the message names it.</exception>
     public static Document Load(Stream stream, out IReadOnlyList<ConversionWarning> warnings, DocumentLoadOptions? options)
     {
+        return Load(stream, out warnings, options, CancellationToken.None);
+    }
+
+    /// <summary>
+    /// Reads a file in any format Egap reads from a stream, which is left open, checking <paramref name="cancellationToken"/>
+    /// as it goes. See <see cref="Load(string, DocumentLoadOptions?, CancellationToken)"/>.
+    /// </summary>
+    /// <param name="stream">The file.</param>
+    /// <param name="options">A password for an encrypted file and limits for untrusted ones; the defaults when null.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The document.</returns>
+    /// <exception cref="DocumentException">The stream is not a file Egap can read.</exception>
+    /// <exception cref="DocumentPasswordException">The file is encrypted and no password, or no right one, was given.</exception>
+    /// <exception cref="NotSupportedException">The file's format needs a package that is not registered; the message names it.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public static Document Load(Stream stream, DocumentLoadOptions? options, CancellationToken cancellationToken)
+    {
+        return Load(stream, out _, options, cancellationToken);
+    }
+
+    /// <summary>
+    /// Reads a file in any format Egap reads from a stream, which is left open, reporting what could not be read as it was and
+    /// checking <paramref name="cancellationToken"/> as it goes. See <see cref="Load(string, DocumentLoadOptions?, CancellationToken)"/>.
+    /// </summary>
+    /// <param name="stream">The file.</param>
+    /// <param name="warnings">What could not be read as it was.</param>
+    /// <param name="options">A password for an encrypted file and limits for untrusted ones; the defaults when null.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The document.</returns>
+    /// <exception cref="DocumentException">The stream is not a file Egap can read.</exception>
+    /// <exception cref="DocumentPasswordException">The file is encrypted and no password, or no right one, was given.</exception>
+    /// <exception cref="NotSupportedException">The file's format needs a package that is not registered; the message names it.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public static Document Load(Stream stream, out IReadOnlyList<ConversionWarning> warnings, DocumentLoadOptions? options, CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(stream);
+        cancellationToken.ThrowIfCancellationRequested();
         using MemoryStream copy = new();
         stream.CopyTo(copy);
-        return Load(copy.ToArray(), null, out warnings, options);
+        return Load(copy.ToArray(), null, out warnings, WithCancellation(options, cancellationToken));
     }
+
+    /// <summary>
+    /// The options with <paramref name="cancellationToken"/> in their limits, which every reader is handed; the options as
+    /// they are when the token cannot be cancelled.
+    /// </summary>
+    private static DocumentLoadOptions? WithCancellation(DocumentLoadOptions? options, CancellationToken cancellationToken) =>
+        !cancellationToken.CanBeCanceled ? options : new DocumentLoadOptions
+        {
+            Password = options?.Password,
+            PasswordCallback = options?.PasswordCallback,
+            Limits = (options?.Limits ?? new DocumentLimits()).WithCancellation(cancellationToken),
+        };
 
     /// <summary>
     /// Saves the document in the format its file extension names: .docx, .dotx, .docm and .dotm as Word's, .pdf as PDF (as

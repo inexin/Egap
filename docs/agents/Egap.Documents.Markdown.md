@@ -43,7 +43,7 @@ Egap has its own names. Use them, not names from other PDF, Word or Excel librar
   `.md` and `.markdown`. Calling `MarkdownFormat` or the `Document` members directly needs no registration.
 - `Document.LoadMarkdown(path)`, `Document.ParseMarkdown(text)` and `MarkdownFormat.Load(path, MarkdownLoadOptions)`:
   Markdown to a document. `Extensions` (`MarkdownExtensions.GitHub` by default, `None` for plain CommonMark) and
-  `ImageResolver` are the options.
+  `ImageResolver` are the options. `Load` and `Parse` take a `CancellationToken`.
 - `doc.ToMarkdown()`, `doc.SaveAsMarkdown(path, MarkdownSaveOptions)` and `MarkdownFormat.Save`: a document as Markdown.
   `Images` (`MarkdownImageMode.Files`, `DataUris`, `Placeholders`, `Omit`), `ImagesFolder`, `ImageResolver`,
   `ImageWriter`, `WriteFrontMatter`, `FigureResolution`, `VectorFiguresAsSvg`, `RevisionView` and `TextBoxes`

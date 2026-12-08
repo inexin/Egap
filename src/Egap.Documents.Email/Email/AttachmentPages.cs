@@ -27,6 +27,7 @@ internal static class AttachmentPages
         int pdfPages = 0;
         foreach (EmailAttachment attachment in message.Attachments)
         {
+            options.Limits.Cancellation.ThrowIfCancellationRequested();
             string name = attachment.FileName;
             try
             {

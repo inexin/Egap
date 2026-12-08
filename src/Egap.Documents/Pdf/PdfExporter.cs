@@ -6,7 +6,7 @@ using Egap.Pdf;
 namespace Egap.Documents.Pdf;
 
 /// <summary>One export of a layout to a new PDF (Build Plan task 22).</summary>
-internal sealed class PdfExporter(DocumentLayout layout, PdfExportOptions options, bool measure = true)
+internal sealed class PdfExporter(DocumentLayout layout, PdfExportOptions options, bool measure = true, CancellationToken cancellationToken = default)
 {
     private readonly Document document = layout.Document;
     private readonly List<PdfPage> pages = [];
@@ -45,23 +45,22 @@ internal sealed class PdfExporter(DocumentLayout layout, PdfExportOptions option
             IReadOnlyList<PageLayout> written = WrittenPages();
             PdfTargets.Export export = new(pdf, document, options.Conformance, options.IsTagged, options.PdfPictures, options.PdfPictureDpi,
                 options.Layout?.OnWarning ?? document.DefaultLayoutOptions?.OnWarning);
-            foreach (PageLayout page in written)
+            CancellationToken outer = PageDrawing.Cancellation;
+            PageDrawing.Cancellation = cancellationToken;
+            try
             {
-                PdfPage pdfPage = pdf.Pages.AddBlank(new PdfRectangle(0, 0, page.Width, page.Height));
-                pages.Add(pdfPage);
-                pageOf[page] = pdfPage;
-                PdfTargets.Add(pdfPage, export, page.Index);
-                using PdfCanvas canvas = new(pdfPage);
-                if (margin is not null)
+                foreach (PageLayout page in written)
                 {
-                    margin.DrawPage(page, canvas, tagger?.ObserverFor(canvas));
-                }
-                else
-                {
-                    page.Draw(canvas, tagger?.ObserverFor(canvas), page.DrawPageColor && options.DrawPageColor);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    DrawPage(page, export);
                 }
             }
+            finally
+            {
+                PageDrawing.Cancellation = outer;
+            }
 
+            cancellationToken.ThrowIfCancellationRequested();
             margin?.AddOverflow(pdf);
 
             if (options.FormFields)
@@ -135,6 +134,24 @@ internal sealed class PdfExporter(DocumentLayout layout, PdfExportOptions option
         {
             pdf.Dispose();
             throw;
+        }
+    }
+
+    /// <summary>Draws one laid-out page on a new PDF page.</summary>
+    private void DrawPage(PageLayout page, PdfTargets.Export export)
+    {
+        PdfPage pdfPage = pdf.Pages.AddBlank(new PdfRectangle(0, 0, page.Width, page.Height));
+        pages.Add(pdfPage);
+        pageOf[page] = pdfPage;
+        PdfTargets.Add(pdfPage, export, page.Index);
+        using PdfCanvas canvas = new(pdfPage);
+        if (margin is not null)
+        {
+            margin.DrawPage(page, canvas, tagger?.ObserverFor(canvas));
+        }
+        else
+        {
+            page.Draw(canvas, tagger?.ObserverFor(canvas), page.DrawPageColor && options.DrawPageColor);
         }
     }
 

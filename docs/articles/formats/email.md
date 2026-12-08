@@ -94,9 +94,13 @@ Document printed = EmailFormat.Load("order-confirmation.eml", new EmailLoadOptio
 | `Attachments` | `List` | Flags: `List` names the attachments in the header block, attached messages by subject; `Draw` adds them as pages after the body; `Embed` puts the files into the document, for a PDF to carry; `None` leaves them out (see [Attachments](#attachments)) |
 | `AttachmentSizes` | false | Writes each listed attachment's size after its name |
 | `ResourceResolver` | none | Fetches what the HTML body links to outside the message, such as remote pictures; nothing is fetched without it |
+| `ResourceResolverAsync` | none | The same, asynchronously, for `EmailFormat.LoadAsync`, which prefers it; the fetches follow [HTML's rules](html.md#fetching-asynchronously), and `Load` refuses options with only this one set |
 | `Limits` | `DocumentLimits` defaults | Bounds the message: its size (`MaxTotalSize`), the largest part (`MaxPartSize`), how many parts (`MaxEntries`) and how deep parts and attached messages nest (`MaxDepth`) |
 
 Pages have half-inch margins, as Outlook's memo style prints them.
+
+`EmailFormat.Load` takes a `CancellationToken`, checked before each block of the body and each attachment drawn, and
+`EmailFormat.LoadAsync` reads the file asynchronously.
 
 The egap command-line tool reads messages too: `egap convert message.eml -o message.pdf`, `egap text message.msg` and
 `egap info message.msg`; `egap convert message.msg -o message.pdf --attachments draw,embed` draws and embeds the

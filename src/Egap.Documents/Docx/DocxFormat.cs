@@ -96,8 +96,139 @@ public static partial class DocxFormat
     /// <exception cref="DocumentPasswordException">The file is encrypted and no password, or no right one, was given.</exception>
     public static Document Load(Stream stream, out IReadOnlyList<ConversionWarning> warnings, DocxLoadOptions? options = null)
     {
+        return Load(stream, out warnings, options, CancellationToken.None);
+    }
+
+    /// <summary>
+    /// Reads the DOCX, DOTX or DOCM file at <paramref name="path"/>, checking <paramref name="cancellationToken"/> before each
+    /// block of the body, headers, footers and notes.
+    /// </summary>
+    /// <param name="path">The file.</param>
+    /// <param name="options">The password and limits; the defaults when null.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The document.</returns>
+    /// <exception cref="DocumentException">The file is not a Word document Egap can read.</exception>
+    /// <exception cref="DocumentLimitException">The file is past one of <see cref="DocxLoadOptions.Limits"/>.</exception>
+    /// <exception cref="DocumentPasswordException">The file is encrypted and no password, or no right one, was given.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public static Document Load(string path, DocxLoadOptions? options, CancellationToken cancellationToken)
+    {
+        return Load(path, out _, options, cancellationToken);
+    }
+
+    /// <summary>
+    /// Reads the DOCX, DOTX or DOCM file at <paramref name="path"/>, reporting what could not be read as it was and checking
+    /// <paramref name="cancellationToken"/> before each block.
+    /// </summary>
+    /// <param name="path">The file.</param>
+    /// <param name="warnings">What could not be read as it was.</param>
+    /// <param name="options">The password and limits; the defaults when null.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The document.</returns>
+    /// <exception cref="DocumentException">The file is not a Word document Egap can read.</exception>
+    /// <exception cref="DocumentLimitException">The file is past one of <see cref="DocxLoadOptions.Limits"/>.</exception>
+    /// <exception cref="DocumentPasswordException">The file is encrypted and no password, or no right one, was given.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public static Document Load(string path, out IReadOnlyList<ConversionWarning> warnings, DocxLoadOptions? options, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        cancellationToken.ThrowIfCancellationRequested();
+        using FileStream stream = File.OpenRead(path);
+        Document document = Load(stream, out warnings, options, cancellationToken);
+        document.FileName = path;
+        return document;
+    }
+
+    /// <summary>
+    /// Reads a DOCX, DOTX or DOCM file from <paramref name="stream"/>, which is left open, checking
+    /// <paramref name="cancellationToken"/> before each block.
+    /// </summary>
+    /// <param name="stream">The file.</param>
+    /// <param name="options">The password and limits; the defaults when null.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The document.</returns>
+    /// <exception cref="DocumentException">The file is not a Word document Egap can read.</exception>
+    /// <exception cref="DocumentLimitException">The file is past one of <see cref="DocxLoadOptions.Limits"/>.</exception>
+    /// <exception cref="DocumentPasswordException">The file is encrypted and no password, or no right one, was given.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public static Document Load(Stream stream, DocxLoadOptions? options, CancellationToken cancellationToken)
+    {
+        return Load(stream, out _, options, cancellationToken);
+    }
+
+    /// <summary>
+    /// Reads the DOCX, DOTX or DOCM file at <paramref name="path"/>: its bytes are read asynchronously, then parsed on the
+    /// calling thread, checking <paramref name="cancellationToken"/> before each block.
+    /// </summary>
+    /// <param name="path">The file.</param>
+    /// <param name="options">The password and limits; the defaults when null.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The document.</returns>
+    /// <exception cref="DocumentException">The file is not a Word document Egap can read.</exception>
+    /// <exception cref="DocumentLimitException">The file is past one of <see cref="DocxLoadOptions.Limits"/>.</exception>
+    /// <exception cref="DocumentPasswordException">The file is encrypted and no password, or no right one, was given.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public static async Task<Document> LoadAsync(string path, DocxLoadOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        cancellationToken.ThrowIfCancellationRequested();
+        byte[] bytes = await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
+        using MemoryStream stream = new(bytes, writable: false);
+        Document document = Load(stream, out _, options, cancellationToken);
+        document.FileName = path;
+        return document;
+    }
+
+    /// <summary>
+    /// Reads a DOCX, DOTX or DOCM file from <paramref name="stream"/>, which is left open: the stream is read asynchronously,
+    /// then parsed on the calling thread, checking <paramref name="cancellationToken"/> before each block.
+    /// </summary>
+    /// <param name="stream">The file.</param>
+    /// <param name="options">The password and limits; the defaults when null.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The document.</returns>
+    /// <exception cref="DocumentException">The stream is not a Word document Egap can read.</exception>
+    /// <exception cref="DocumentLimitException">The file is past one of <see cref="DocxLoadOptions.Limits"/>.</exception>
+    /// <exception cref="DocumentPasswordException">The file is encrypted and no password, or no right one, was given.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public static async Task<Document> LoadAsync(Stream stream, DocxLoadOptions? options = null, CancellationToken cancellationToken = default)
+    {
         ArgumentNullException.ThrowIfNull(stream);
+        cancellationToken.ThrowIfCancellationRequested();
+        using MemoryStream copy = new();
+        await stream.CopyToAsync(copy, cancellationToken).ConfigureAwait(false);
+        copy.Position = 0;
+        return Load(copy, out _, options, cancellationToken);
+    }
+
+    /// <summary>
+    /// Reads a DOCX, DOTX or DOCM file from <paramref name="stream"/>, which is left open, reporting what could not be read as
+    /// it was and checking <paramref name="cancellationToken"/> before each block.
+    /// </summary>
+    /// <param name="stream">The file.</param>
+    /// <param name="warnings">What could not be read as it was.</param>
+    /// <param name="options">The password and limits; the defaults when null.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The document.</returns>
+    /// <exception cref="DocumentException">The stream is not a Word document Egap can read.</exception>
+    /// <exception cref="DocumentLimitException">The file is past one of <see cref="DocxLoadOptions.Limits"/>.</exception>
+    /// <exception cref="DocumentPasswordException">The file is encrypted and no password, or no right one, was given.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public static Document Load(Stream stream, out IReadOnlyList<ConversionWarning> warnings, DocxLoadOptions? options, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        cancellationToken.ThrowIfCancellationRequested();
         options ??= new DocxLoadOptions();
+        if (cancellationToken.CanBeCanceled)
+        {
+            options = new DocxLoadOptions
+            {
+                Limits = options.Limits.WithCancellation(cancellationToken),
+                Password = options.Password,
+                PasswordCallback = options.PasswordCallback,
+            };
+        }
+
         Stream source = stream;
         if (!stream.CanSeek)
         {

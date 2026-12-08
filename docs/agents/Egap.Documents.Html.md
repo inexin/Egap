@@ -50,7 +50,10 @@ Egap has its own names. Use them, not names from other PDF, Word or Excel librar
 - `HtmlFormat.LoadMhtml(path)` and `doc.SaveAsMhtml(path)`: web archives.
 - `Document.LoadEpub(path)`, `EpubFormat.Load`, and `doc.SaveAsEpub(path, EpubSaveOptions)`: e-books.
 - `PdfStamp.Html(html, width)`: a piece of HTML laid out as a stamp on PDF pages.
-- `HtmlLoadOptions`: `BaseUri`, `ResourceResolver`, `Encoding`, `Media` (`"print"` or `"screen"`), `UserStyleSheets`,
+- `HtmlFormat.LoadAsync`, `HtmlFormat.ParseAsync`, `EpubFormat.LoadAsync` and `PdfConvert.FromHtmlAsync`: async loads that
+  call `ResourceResolverAsync` (a few fetches at once, at most 3 rounds) and take a `CancellationToken`; the sync `Load`
+  and `Parse` methods take one too.
+- `HtmlLoadOptions`: `BaseUri`, `ResourceResolver`, `ResourceResolverAsync`, `Encoding`, `Media` (`"print"` or `"screen"`), `UserStyleSheets`,
   `Kashida` and `Limits`.
 
 ## Samples
@@ -78,6 +81,21 @@ Document page = HtmlFormat.Load("invoice.html", new HtmlLoadOptions
     BaseUri = new Uri("https://example.com/"),
     ResourceResolver = uri => File.Exists(uri.LocalPath) ? File.ReadAllBytes(uri.LocalPath) : null,
 });
+```
+
+Fetch images and style sheets from the network, asynchronously:
+
+```csharp
+using Egap.Documents;
+
+using HttpClient http = new();
+using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(30));
+Document page = await HtmlFormat.LoadAsync("newsletter.html", new HtmlLoadOptions
+{
+    BaseUri = new Uri("https://example.com/news/"),
+    ResourceResolverAsync = async (uri, cancellationToken) =>
+        uri.Scheme == Uri.UriSchemeHttps ? await http.GetByteArrayAsync(uri, cancellationToken) : null,
+}, timeout.Token);
 ```
 
 E-books:
@@ -128,6 +146,9 @@ if (report.Succeeded)
 - Expecting images, fonts and style sheets from the web. Nothing outside the page is fetched unless `ResourceResolver`
   returns it; `data:` URLs always work. `PdfConvert.FromFile` reads from the file's own folder (or
   `PdfConvertOptions.BaseDirectory`), never from the network. Keep it that way for HTML from users.
+- Setting only `ResourceResolverAsync` and calling a synchronous `Load` or `Parse`: it throws an `ArgumentException`.
+  Call the `Async` method, or set `ResourceResolver` too. Web archives (MHTML) are read synchronously only.
+- Blocking on an HTTP call inside `ResourceResolver` (`.Result`): use `ResourceResolverAsync` with `LoadAsync` instead.
 - HTML given as text has no folder: relative images load only from `BaseDirectory` (or `BaseUri` with a resolver).
 - Expecting screen styles. Style sheets apply for print media by default; set `Media = "screen"` for the screen rules.
 - Expecting JavaScript output. Scripts never run, so content that scripts build is missing; render the page's final HTML

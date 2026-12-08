@@ -29,6 +29,8 @@ Egap.Documents.EmailAttachment.IsInline.get -> bool
 Egap.Documents.EmailAttachment.Message.get -> Egap.Documents.EmailMessage?
 Egap.Documents.EmailAttachment.Size.get -> long
 Egap.Documents.EmailAttachmentOptions
+Egap.Documents.EmailAttachmentOptions.Draw = 4 -> Egap.Documents.EmailAttachmentOptions
+Egap.Documents.EmailAttachmentOptions.Embed = 2 -> Egap.Documents.EmailAttachmentOptions
 Egap.Documents.EmailAttachmentOptions.List = 1 -> Egap.Documents.EmailAttachmentOptions
 Egap.Documents.EmailAttachmentOptions.None = 0 -> Egap.Documents.EmailAttachmentOptions
 Egap.Documents.EmailBusyStatus
@@ -66,6 +68,8 @@ Egap.Documents.EmailLoadOptions.Limits.get -> Egap.Documents.DocumentLimits!
 Egap.Documents.EmailLoadOptions.Limits.init -> void
 Egap.Documents.EmailLoadOptions.ResourceResolver.get -> System.Func<System.Uri!, byte[]?>?
 Egap.Documents.EmailLoadOptions.ResourceResolver.init -> void
+Egap.Documents.EmailLoadOptions.ResourceResolverAsync.get -> System.Func<System.Uri!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<byte[]?>>?
+Egap.Documents.EmailLoadOptions.ResourceResolverAsync.init -> void
 Egap.Documents.EmailLoadOptions.TimeZone.get -> System.TimeZoneInfo?
 Egap.Documents.EmailLoadOptions.TimeZone.init -> void
 Egap.Documents.EmailMeetingStatus
@@ -86,10 +90,12 @@ Egap.Documents.EmailMessage.GetHeader(string! name) -> string?
 Egap.Documents.EmailMessage.Headers.get -> System.Collections.Generic.IReadOnlyList<Egap.Documents.EmailHeader!>!
 Egap.Documents.EmailMessage.HtmlBody.get -> string?
 Egap.Documents.EmailMessage.Importance.get -> Egap.Documents.EmailImportance
+Egap.Documents.EmailMessage.IsEncrypted.get -> bool
 Egap.Documents.EmailMessage.MessageClass.get -> string?
 Egap.Documents.EmailMessage.MessageId.get -> string?
 Egap.Documents.EmailMessage.ReplyTo.get -> System.Collections.Generic.IReadOnlyList<Egap.Documents.EmailAddress!>!
 Egap.Documents.EmailMessage.Sender.get -> Egap.Documents.EmailAddress?
+Egap.Documents.EmailMessage.Signatures.get -> System.Collections.Generic.IReadOnlyList<Egap.Documents.EmailSignature!>!
 Egap.Documents.EmailMessage.Subject.get -> string?
 Egap.Documents.EmailMessage.TextBody.get -> string?
 Egap.Documents.EmailMessage.To.get -> System.Collections.Generic.IReadOnlyList<Egap.Documents.EmailAddress!>!
@@ -99,12 +105,26 @@ Egap.Documents.EmailRecurrence.Monthly = 3 -> Egap.Documents.EmailRecurrence
 Egap.Documents.EmailRecurrence.None = 0 -> Egap.Documents.EmailRecurrence
 Egap.Documents.EmailRecurrence.Weekly = 2 -> Egap.Documents.EmailRecurrence
 Egap.Documents.EmailRecurrence.Yearly = 4 -> Egap.Documents.EmailRecurrence
+Egap.Documents.EmailSignature
+Egap.Documents.EmailSignature.<Clone>$() -> Egap.Documents.EmailSignature!
+Egap.Documents.EmailSignature.Address.get -> string?
+Egap.Documents.EmailSignature.Address.init -> void
+Egap.Documents.EmailSignature.Deconstruct(out string? Name, out string? Address, out System.DateTimeOffset? SigningTime) -> void
+Egap.Documents.EmailSignature.EmailSignature(string? Name, string? Address, System.DateTimeOffset? SigningTime) -> void
+Egap.Documents.EmailSignature.Equals(Egap.Documents.EmailSignature? other) -> bool
+Egap.Documents.EmailSignature.Name.get -> string?
+Egap.Documents.EmailSignature.Name.init -> void
+Egap.Documents.EmailSignature.SigningTime.get -> System.DateTimeOffset?
+Egap.Documents.EmailSignature.SigningTime.init -> void
 override Egap.Documents.EmailAddress.Equals(object? obj) -> bool
 override Egap.Documents.EmailAddress.GetHashCode() -> int
 override Egap.Documents.EmailAddress.ToString() -> string!
 override Egap.Documents.EmailHeader.Equals(object? obj) -> bool
 override Egap.Documents.EmailHeader.GetHashCode() -> int
 override Egap.Documents.EmailHeader.ToString() -> string!
+override Egap.Documents.EmailSignature.Equals(object? obj) -> bool
+override Egap.Documents.EmailSignature.GetHashCode() -> int
+override Egap.Documents.EmailSignature.ToString() -> string!
 static Egap.Documents.EmailAddress.operator !=(Egap.Documents.EmailAddress? left, Egap.Documents.EmailAddress? right) -> bool
 static Egap.Documents.EmailAddress.operator ==(Egap.Documents.EmailAddress? left, Egap.Documents.EmailAddress? right) -> bool
 static Egap.Documents.EmailFormat.extension(Egap.Documents.Document!).LoadEml(string! path, Egap.Documents.EmailLoadOptions? options = null) -> Egap.Documents.Document!
@@ -113,10 +133,16 @@ static Egap.Documents.EmailFormat.extension(Egap.Documents.Document!).LoadEml(Sy
 static Egap.Documents.EmailFormat.extension(Egap.Documents.Document!).LoadMsg(string! path, Egap.Documents.EmailLoadOptions? options = null) -> Egap.Documents.Document!
 static Egap.Documents.EmailFormat.extension(Egap.Documents.Document!).LoadMsg(System.IO.Stream! stream, Egap.Documents.EmailLoadOptions? options = null) -> Egap.Documents.Document!
 static Egap.Documents.EmailFormat.Load(string! path, Egap.Documents.EmailLoadOptions? options = null) -> Egap.Documents.Document!
+static Egap.Documents.EmailFormat.Load(string! path, Egap.Documents.EmailLoadOptions? options, System.Threading.CancellationToken cancellationToken) -> Egap.Documents.Document!
 static Egap.Documents.EmailFormat.Load(string! path, out System.Collections.Generic.IReadOnlyList<Egap.Documents.ConversionWarning!>! warnings, Egap.Documents.EmailLoadOptions? options = null) -> Egap.Documents.Document!
+static Egap.Documents.EmailFormat.Load(string! path, out System.Collections.Generic.IReadOnlyList<Egap.Documents.ConversionWarning!>! warnings, Egap.Documents.EmailLoadOptions? options, System.Threading.CancellationToken cancellationToken) -> Egap.Documents.Document!
 static Egap.Documents.EmailFormat.Load(System.IO.Stream! stream, Egap.Documents.EmailLoadOptions? options = null) -> Egap.Documents.Document!
+static Egap.Documents.EmailFormat.Load(System.IO.Stream! stream, Egap.Documents.EmailLoadOptions? options, System.Threading.CancellationToken cancellationToken) -> Egap.Documents.Document!
 static Egap.Documents.EmailFormat.Load(System.IO.Stream! stream, out System.Collections.Generic.IReadOnlyList<Egap.Documents.ConversionWarning!>! warnings, Egap.Documents.EmailLoadOptions? options = null) -> Egap.Documents.Document!
+static Egap.Documents.EmailFormat.Load(System.IO.Stream! stream, out System.Collections.Generic.IReadOnlyList<Egap.Documents.ConversionWarning!>! warnings, Egap.Documents.EmailLoadOptions? options, System.Threading.CancellationToken cancellationToken) -> Egap.Documents.Document!
 static Egap.Documents.EmailFormat.Load(System.ReadOnlySpan<byte> message, out System.Collections.Generic.IReadOnlyList<Egap.Documents.ConversionWarning!>! warnings, Egap.Documents.EmailLoadOptions? options = null) -> Egap.Documents.Document!
+static Egap.Documents.EmailFormat.LoadAsync(string! path, Egap.Documents.EmailLoadOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Egap.Documents.Document!>!
+static Egap.Documents.EmailFormat.LoadAsync(System.IO.Stream! stream, Egap.Documents.EmailLoadOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Egap.Documents.Document!>!
 static Egap.Documents.EmailFormat.LoadEml(string! path, Egap.Documents.EmailLoadOptions? options = null) -> Egap.Documents.Document!
 static Egap.Documents.EmailFormat.LoadEml(string! path, out System.Collections.Generic.IReadOnlyList<Egap.Documents.ConversionWarning!>! warnings, Egap.Documents.EmailLoadOptions? options = null) -> Egap.Documents.Document!
 static Egap.Documents.EmailFormat.LoadEml(System.IO.Stream! stream, Egap.Documents.EmailLoadOptions? options = null) -> Egap.Documents.Document!
@@ -130,23 +156,5 @@ static Egap.Documents.EmailFormat.ToDocument(Egap.Documents.EmailMessage! messag
 static Egap.Documents.EmailFormat.ToDocument(Egap.Documents.EmailMessage! message, out System.Collections.Generic.IReadOnlyList<Egap.Documents.ConversionWarning!>! warnings, Egap.Documents.EmailLoadOptions? options = null) -> Egap.Documents.Document!
 static Egap.Documents.EmailHeader.operator !=(Egap.Documents.EmailHeader? left, Egap.Documents.EmailHeader? right) -> bool
 static Egap.Documents.EmailHeader.operator ==(Egap.Documents.EmailHeader? left, Egap.Documents.EmailHeader? right) -> bool
-Egap.Documents.EmailAttachmentOptions.Draw = 4 -> Egap.Documents.EmailAttachmentOptions
-Egap.Documents.EmailAttachmentOptions.Embed = 2 -> Egap.Documents.EmailAttachmentOptions
-Egap.Documents.EmailMessage.IsEncrypted.get -> bool
-Egap.Documents.EmailMessage.Signatures.get -> System.Collections.Generic.IReadOnlyList<Egap.Documents.EmailSignature!>!
-Egap.Documents.EmailSignature
-Egap.Documents.EmailSignature.Address.get -> string?
-Egap.Documents.EmailSignature.Address.init -> void
-Egap.Documents.EmailSignature.EmailSignature(string? Name, string? Address, System.DateTimeOffset? SigningTime) -> void
-Egap.Documents.EmailSignature.Name.get -> string?
-Egap.Documents.EmailSignature.Name.init -> void
-Egap.Documents.EmailSignature.SigningTime.get -> System.DateTimeOffset?
-Egap.Documents.EmailSignature.SigningTime.init -> void
-Egap.Documents.EmailSignature.<Clone>$() -> Egap.Documents.EmailSignature!
-Egap.Documents.EmailSignature.Deconstruct(out string? Name, out string? Address, out System.DateTimeOffset? SigningTime) -> void
-Egap.Documents.EmailSignature.Equals(Egap.Documents.EmailSignature? other) -> bool
-override Egap.Documents.EmailSignature.Equals(object? obj) -> bool
-override Egap.Documents.EmailSignature.GetHashCode() -> int
-override Egap.Documents.EmailSignature.ToString() -> string!
 static Egap.Documents.EmailSignature.operator !=(Egap.Documents.EmailSignature? left, Egap.Documents.EmailSignature? right) -> bool
 static Egap.Documents.EmailSignature.operator ==(Egap.Documents.EmailSignature? left, Egap.Documents.EmailSignature? right) -> bool

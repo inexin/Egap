@@ -52,6 +52,10 @@ Adobe font obfuscation undone. Fixed-layout books (comics, picture books) are re
 the size of the page's viewport and its positioned content placed as the HTML reader places it. Audio, video, media
 overlays and scripts are left out with a `MediaDropped` warning; scripts never run.
 
+What a chapter links to outside the book is fetched only through `EpubLoadOptions.ResourceResolver`, or, for
+`EpubFormat.LoadAsync`, through `ResourceResolverAsync` as [HTML](html.md#fetching-asynchronously) fetches it. `Load`
+takes a `CancellationToken`, checked before each chapter and each block in it.
+
 ```csharp
 using Egap.Documents;
 

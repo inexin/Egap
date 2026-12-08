@@ -29,6 +29,9 @@ Namespaces: `Egap.Documents` (the model and formats), `Egap.Documents.Pdf` (`Sav
 - `doc.Layout(LayoutOptions)` gives a `DocumentLayout`; each page `Render(dpi)`s to a raster or `Draw`s on a canvas.
 - `doc.FillMergeFields`, `MailMerge`, `MailMergeAll` with `MergeData.From(...)`; `DocumentCompare.Run(original, revised)`;
   `Report.Create(r => ...)`.
+- Cancellation: `Document.Load`, the format `Load` methods, `Layout`, `ToPdf` and `SaveAsPdf` take a `CancellationToken`;
+  `Document.LoadAsync`, `DocxFormat.LoadAsync` and `SaveAsPdfAsync` read and write streams async. Cancelling throws
+  `OperationCanceledException`.
 
 ## Samples
 
@@ -55,6 +58,10 @@ Mail merge:
 Compare two versions:
 
 {{snippet guides/comparing-documents.md#Comparing documents}}
+
+Cancel a slow load or layout:
+
+{{snippet guides/flow-documents.md#Cancel a slow load or layout}}
 
 Encrypted files:
 
@@ -87,6 +94,9 @@ Encrypted files:
   `PdfExportOptions.DrawPageColor` or `LayoutOptions.DrawPageColor` to `false` for white pages.
 - Untrusted files: DOCX, RTF, ODT, HTML and EPUB are read under `DocumentLimits`; a file past them throws a
   `DocumentLimitException`. Keep the defaults or lower them.
+- Wrapping a load or export in `Task.Run` to make it cancellable: pass a `CancellationToken` instead (there is no timeout
+  setting; use `new CancellationTokenSource(TimeSpan.FromSeconds(30))`). The `Async` methods do the CPU work on the
+  caller's thread too.
 - Spreadsheets are a separate package: `Document.Identify` reports `Xlsx`, but loading a workbook as a document needs
   Egap.Spreadsheets and `SpreadsheetFormat.Register()`.
 

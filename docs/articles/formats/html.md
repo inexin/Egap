@@ -44,6 +44,7 @@ Document page = HtmlFormat.Load("invoice.html", new HtmlLoadOptions
 | --- | --- | --- |
 | `BaseUri` | None | The address relative URLs (images, style sheets) are resolved against |
 | `ResourceResolver` | None | Fetches what the page links to by absolute URL, or returns null to leave it out; `data:` URLs need none |
+| `ResourceResolverAsync` | None | The same, asynchronously, for `LoadAsync` and `ParseAsync` (see [Fetching asynchronously](#fetching-asynchronously)) |
 | `Encoding` | UTF-8 when the bytes are valid UTF-8, else windows-1252 | The encoding of bytes when neither a byte order mark nor a meta charset names one |
 | `Media` | `"print"` | The media the style sheets apply for: `"print"` or `"screen"` |
 | `UserStyleSheets` | None | Style sheets applied as the user's, after the default one and before the page's own |
@@ -52,6 +53,42 @@ Document page = HtmlFormat.Load("invoice.html", new HtmlLoadOptions
 
 `PdfConvert.FromFile` reads an HTML file's images and style sheets from the file's own folder, or from
 `PdfConvertOptions.BaseDirectory` when set, and never from the network.
+
+Style sheets' `@import` rules are followed through the resolver, resolved against the importing sheet's own address,
+and the imported rules come before the importing sheet's own. An import whose media list does not match is skipped. A
+sheet imported twice is read once, and imports nest at most eight deep.
+
+### Fetching asynchronously
+
+`HtmlFormat.LoadAsync` and `HtmlFormat.ParseAsync` fetch through `ResourceResolverAsync`, which gets the absolute URL and
+the load's `CancellationToken`. The page is read once, what it asked for is fetched, up to six at once, and the page is
+read again with what came back. A round can turn up new addresses (a fetched style sheet's `@import`), so this repeats
+up to three rounds of fetching; what is still missing then is left out, as a resolver that returns null leaves it out. The
+page is parsed on the calling thread, checking the token before each block.
+
+These rules decide which resolver is called:
+
+- `Load` and `Parse` call `ResourceResolver`. With only `ResourceResolverAsync` set they throw `ArgumentException` that
+  names the asynchronous method to use instead.
+- `LoadAsync` and `ParseAsync` call `ResourceResolverAsync` when it is set, else `ResourceResolver`.
+- `LoadMhtml` reads only synchronously and needs `ResourceResolver` for what the archive does not hold.
+
+```csharp
+using Egap.Documents;
+
+using HttpClient http = new();
+using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(30));
+Document page = await HtmlFormat.LoadAsync("newsletter.html", new HtmlLoadOptions
+{
+    BaseUri = new Uri("https://example.com/news/"),
+    ResourceResolverAsync = async (uri, cancellationToken) =>
+        uri.Scheme == Uri.UriSchemeHttps ? await http.GetByteArrayAsync(uri, cancellationToken) : null,
+}, timeout.Token);
+```
+
+`PdfConvert.FromHtmlAsync` converts a page this way (see
+[Convert a web page with its images from the network](../guides/pdf-export-and-conversion.md#convert-a-web-page-with-its-images-from-the-network)).
+`EpubFormat` and `EmailFormat` take a `ResourceResolverAsync` with the same rules for what lies outside the book or message.
 
 A PDF file the page shows becomes a PDF picture, which a PDF export draws as vectors: an `img` whose `src` is a PDF, an
 `object` whose `data` names a PDF or whose `type` is `application/pdf`, and an `embed` or `iframe` whose `src` is a PDF.

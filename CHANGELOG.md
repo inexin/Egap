@@ -264,6 +264,15 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Documents 2.4.0 (unreleased)
 
+- Cancellation: `Document.Load`, `DocxFormat.Load`, `RtfFormat.Load`, `OdtFormat.Load`, `Document.Layout`, `ToPdf` and
+  `SaveAsPdf` have overloads that take a `CancellationToken`, which throw `OperationCanceledException` once it is
+  cancelled. The token is checked before each block or paragraph is read, before each paragraph is laid out and before
+  each page and picture is drawn; a PDF read by `Document.Load` stops between pages. The overloads without a token work as
+  before.
+- `Document.LoadAsync`, `DocxFormat.LoadAsync` and `SaveAsPdfAsync` (a path or a stream) read and write the file
+  asynchronously and parse, lay out and draw on the calling thread with the token. `SaveAsPdfAsync` to a file deletes the
+  file it started when it is cancelled.
+- `Document.Load` with `DocumentLoadOptions` hands their `Limits` to the HTML, MHTML, EPUB and Markdown readers too.
 - Page colour: `Document.PageColor` (Word's Design > Page Color), a fixed or theme colour with tint and shade, read and
   written in DOCX (`w:background`, with `w:displayBackgroundShape`), ODT (the page layout's `fo:background-color`) and RTF
   (the `ackground` shape). A DOCX background's VML fill effects (two-colour and multi-colour gradients, radial
@@ -530,6 +539,15 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Documents.Html 2.4.0 (unreleased)
 
+- `HtmlFormat.LoadAsync` and `ParseAsync`, `EpubFormat.LoadAsync` and `PdfConvert.FromHtmlAsync` fetch what a page links
+  to through the new `ResourceResolverAsync` on `HtmlLoadOptions` and `EpubLoadOptions`: the page is read, what it asked
+  for is fetched, up to six at once, and the page is read again, for up to three rounds while new addresses turn up. They
+  prefer it to `ResourceResolver` when both are set. The synchronous methods refuse options with only
+  `ResourceResolverAsync` set, with an `ArgumentException` that names the method to use.
+- `HtmlFormat.Load` and `Parse` and `EpubFormat.Load` have overloads that take a `CancellationToken`, checked before each
+  block (and each EPUB chapter).
+- Style sheets' `@import` rules are followed through the resolver, against the importing sheet's address, up to eight
+  levels deep; the imported rules come before the importing sheet's own, and an import for other media is skipped.
 - HTML exports write the document's page colour (`Document.PageColor`) as the body's background colour.
 - PDF files a page shows read as PDF pictures, which a PDF export draws as vectors: `img` with a PDF `src`, `object`
   whose `data` names a PDF or whose `type` is `application/pdf`, and `embed` and `iframe` with a PDF `src`. A `#page=N`
@@ -557,6 +575,10 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Documents.Email 2.4.0 (unreleased)
 
+- `EmailFormat.LoadAsync` (a path or a stream) and `EmailLoadOptions.ResourceResolverAsync` fetch what an HTML body links
+  to asynchronously, as `HtmlFormat.LoadAsync` does. `EmailFormat.Load` has overloads that take a `CancellationToken`,
+  checked before each block of the body and each attachment drawn. The synchronous methods refuse options with only
+  `ResourceResolverAsync` set.
 - Messages are parsed with MimeKit.Core 5.0.0 (MIT), MimeKit's package without BouncyCastle, which replaced MimeKitLite
   (stopped at 4.18.1) for this package and Egap.Documents.Html; messages read as before.
 - A new package for e-mail. `EmailFormat.ReadMessage` reads an EML message (RFC 5322 with MIME) or Apple Mail's EMLX into
@@ -610,6 +632,7 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Documents.Markdown 2.4.0 (unreleased)
 
+- `MarkdownFormat.Parse` and `Load` have overloads that take a `CancellationToken`, checked before each block.
 - Behaviour change: Markdown now includes the text in text boxes, by default as plain blocks right after the paragraph
   that holds the text box, with a `LayoutApproximated` warning. `MarkdownSaveOptions.TextBoxes` chooses:
   `MarkdownTextBoxes.Paragraphs` (the default), `Quote` (each text box as a block quote) or `Omit`, which restores the

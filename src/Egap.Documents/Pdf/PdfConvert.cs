@@ -194,8 +194,13 @@ public static partial class PdfConvert
     }
 
     /// <summary>Lays a document out on the options' page size and margins and exports it.</summary>
-    internal static PdfDocument ToPdf(Document document, PdfConvertOptions options, Bands bands = default)
+    internal static PdfDocument ToPdf(Document document, PdfConvertOptions options, Bands bands = default) =>
+        ToPdf(document, options, bands, CancellationToken.None);
+
+    /// <summary>Lays a document out on the options' page size and margins and exports it, checking <paramref name="cancellationToken"/>.</summary>
+    internal static PdfDocument ToPdf(Document document, PdfConvertOptions options, Bands bands, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         TableOfContentsPlacement.Apply(document, options.TableOfContents);
         if (options.Header is not null || options.Footer is not null)
         {
@@ -241,7 +246,7 @@ public static partial class PdfConvert
             }
         }
 
-        return document.ToPdf(options.ExportOptions());
+        return document.ToPdf(options.ExportOptions(), cancellationToken);
     }
 
     /// <summary>

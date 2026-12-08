@@ -56,6 +56,9 @@ internal sealed partial class Paginator
     private readonly Action<LayoutWarning>? onWarning;
     private readonly bool pageColor;
 
+    /// <summary>Checked before each paragraph is laid out.</summary>
+    private readonly CancellationToken cancellation;
+
     /// <summary>The floating tables and framed paragraphs met where they cannot float, in the order met, each once.</summary>
     private readonly List<Block> inlineFloats = [];
     private readonly HashSet<Block> inlineFloatsSeen = [];
@@ -63,9 +66,10 @@ internal sealed partial class Paginator
     /// <summary>The heights the columns of a section's page are held to, by section and page within it, to balance them.</summary>
     private readonly Dictionary<(Section Section, int Page), double> balance = [];
 
-    public Paginator(Document document, LayoutOptions? options)
+    public Paginator(Document document, LayoutOptions? options, CancellationToken cancellationToken = default)
     {
         this.document = document;
+        cancellation = cancellationToken;
         // A second layout with the same font settings reuses the fonts and every paragraph that did not change.
         // Another revision view keeps the fonts but needs paragraphs built again.
         view = options?.RevisionView is RevisionView.Markup or RevisionView.Simple ? options.RevisionView : RevisionView.Final;
@@ -567,6 +571,7 @@ internal sealed partial class Paginator
 
     private ParagraphContent BuildContent(Paragraph paragraph, Func<Field, string?>? pageField)
     {
+        cancellation.ThrowIfCancellationRequested();
         if (notePrefix is { } note && note.Story.Blocks.Count > 0 && note.Story.Blocks[0] == paragraph)
         {
             return bridge.Build(paragraph, pageField ?? pageFieldText, note);

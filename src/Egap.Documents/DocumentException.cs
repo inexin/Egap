@@ -64,4 +64,21 @@ public sealed class DocumentLimits
 
     /// <summary>How deep XML elements, tables and other structures may nest (default 256).</summary>
     public int MaxDepth { get; init; } = 256;
+
+    /// <summary>
+    /// The token a load that was given one checks as it reads: the limits travel to every reader, nested ones included, so the
+    /// token goes with them. None on limits a caller made.
+    /// </summary>
+    internal CancellationToken Cancellation { get; private init; }
+
+    /// <summary>These limits with <paramref name="cancellationToken"/> to check; these same limits when it cannot be cancelled.</summary>
+    internal DocumentLimits WithCancellation(CancellationToken cancellationToken) => !cancellationToken.CanBeCanceled ? this : new DocumentLimits
+    {
+        MaxEntries = MaxEntries,
+        MaxPartSize = MaxPartSize,
+        MaxTotalSize = MaxTotalSize,
+        MaxCompressionRatio = MaxCompressionRatio,
+        MaxDepth = MaxDepth,
+        Cancellation = cancellationToken,
+    };
 }

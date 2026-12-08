@@ -1,0 +1,5 @@
+# Egap's load, layout and export methods have overloads that take a CancellationToken. Most tests call the ones without
+# a token on purpose, so the default path stays covered; xUnit1051 would ask for TestContext's token on each call. It
+# stays a suggestion in the editor.
+[*.cs]
+dotnet_diagnostic.xUnit1051.severity = suggestion

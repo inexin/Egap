@@ -277,6 +277,62 @@ page stays a picture unless you load with `Document.LoadPdfAsync` and an OCR eng
 
 Short answers to common tasks in this area. Each one is complete: open, change, save.
 
+### Stop an export that takes too long
+
+`SaveAsPdf`, `ToPdf` and `SaveAsPdfAsync` take a `CancellationToken`. A token from a `CancellationTokenSource` with a
+delay gives the export a time limit. A cancelled export throws `OperationCanceledException` and writes nothing;
+`SaveAsPdfAsync` to a file deletes the file it started.
+
+```csharp
+using Egap.Documents;
+using Egap.Documents.Pdf;
+
+using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(30));
+Document report = await Document.LoadAsync("report.docx", cancellationToken: timeout.Token);
+
+// Laid out and drawn on this thread; the file is written asynchronously.
+await using FileStream output = File.Create("report.pdf");
+await report.SaveAsPdfAsync(output, new PdfExportOptions { Tagged = true }, timeout.Token);
+```
+
+The token is checked before each paragraph is laid out and before each page and picture is drawn. Saving the finished PDF
+is not interrupted.
+
+### Convert a web page with its images from the network
+
+`PdfConvert.FromHtmlAsync` fetches what the page links to through `HtmlLoadOptions.ResourceResolverAsync`. Egap never
+opens a connection itself: the resolver decides what to fetch, here with an `HttpClient`. It fetches up to six resources at
+once.
+
+```csharp
+using Egap.Documents;
+using Egap.Documents.Pdf;
+using Egap.Pdf;
+
+using HttpClient http = new();
+using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(30));
+HtmlLoadOptions load = new()
+{
+    BaseUri = new Uri("https://example.com/invoices/"),
+    ResourceResolverAsync = async (uri, cancellationToken) =>
+    {
+        // Only this site's own files; anything else is left out.
+        if (uri.Host != "example.com")
+        {
+            return null;
+        }
+
+        using HttpResponseMessage response = await http.GetAsync(uri, cancellationToken);
+        return response.IsSuccessStatusCode ? await response.Content.ReadAsByteArrayAsync(cancellationToken) : null;
+    },
+};
+
+string html = await File.ReadAllTextAsync("invoice.html", timeout.Token);
+using PdfDocument pdf = await PdfConvert.FromHtmlAsync(html, new PdfConvertOptions { PageSize = PdfPageSize.A4 }, load, timeout.Token);
+await using FileStream output = File.Create("invoice.pdf");
+await pdf.SaveAsync(output, cancellationToken: timeout.Token);
+```
+
 ### Export some pages
 
 ```csharp

@@ -593,6 +593,7 @@ internal sealed partial class HtmlReader
 
     private void Block(HtmlElement element, HtmlStyle style, string display, Flow flow, Frame parent)
     {
+        options.Limits.Cancellation.ThrowIfCancellationRequested();
         Close(flow);
         if (display != "list-item" && NeedsBox(style))
         {

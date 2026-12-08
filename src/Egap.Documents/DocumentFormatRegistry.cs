@@ -56,7 +56,7 @@ internal static class DocumentFormatRegistry
     {
         [DocumentFormatKind.Docx] = new(DocumentFormatKind.Docx, ReadDocx, (document, path) => DocxFormat.Save(document, path)),
         [DocumentFormatKind.Text] = new(DocumentFormatKind.Text, ReadText, (document, path) => TextFormat.Save(document, path)),
-        [DocumentFormatKind.Pdf] = new(DocumentFormatKind.Pdf, ReadPdf, SavePdf),
+        [DocumentFormatKind.Pdf] = new(DocumentFormatKind.Pdf, ReadPdf, SavePdf, ReadWithOptions: ReadPdf),
         [DocumentFormatKind.Rtf] = new(DocumentFormatKind.Rtf, ReadRtf, (document, path) => RtfFormat.Save(document, path)),
 
         [DocumentFormatKind.Odt] = new(DocumentFormatKind.Odt, ReadOdt, (document, path) => OdtFormat.Save(document, path)),
@@ -152,6 +152,14 @@ internal static class DocumentFormatRegistry
         warnings = [];
         using PdfDocument pdf = PdfDocument.Open(bytes);
         return PdfToDocument.Convert(pdf);
+    }
+
+    /// <summary>A PDF read into a document, stopping between pages when the options' limits carry a cancelled token.</summary>
+    private static Document ReadPdf(byte[] bytes, DocumentLoadOptions options, out IReadOnlyList<ConversionWarning> warnings)
+    {
+        warnings = [];
+        using PdfDocument pdf = PdfDocument.Open(bytes);
+        return PdfToDocument.Convert(pdf, cancellationToken: options.Limits.Cancellation);
     }
 
     private static IReadOnlyList<ConversionWarning> SavePdf(Document document, string path)

@@ -291,6 +291,7 @@ internal sealed partial class DocxReader
 
     private void ReadBlock(XElement element, NodeCollection<Block> blocks)
     {
+        limits.Cancellation.ThrowIfCancellationRequested();
         if (MarkupCompatibility.IsAlternateContent(element))
         {
             int before = blocks.Count;

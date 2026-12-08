@@ -71,6 +71,8 @@ internal sealed class EpubReader
 
         foreach (EpubSpineItem item in package.Spine)
         {
+            options.Limits.Cancellation.ThrowIfCancellationRequested();
+
             // The navigation document out of the reading order is the table of contents, read as the outline below.
             if (!(item.Item.Has("nav") && !item.Linear))
             {

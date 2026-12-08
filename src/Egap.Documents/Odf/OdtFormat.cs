@@ -136,6 +136,80 @@ public static class OdtFormat
         return Read(copy.ToArray(), out warnings, options);
     }
 
+    /// <summary>Reads an ODT, OTT or FODT file, checking <paramref name="cancellationToken"/> before each block.</summary>
+    /// <param name="path">The file.</param>
+    /// <param name="options">How to read; the defaults when null.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The document.</returns>
+    /// <exception cref="DocumentException">The file is not OpenDocument Text, or is malformed or password-protected.</exception>
+    /// <exception cref="DocumentLimitException">The file is past one of the limits.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public static Document Load(string path, OdtLoadOptions? options, CancellationToken cancellationToken)
+    {
+        return Load(path, out _, options, cancellationToken);
+    }
+
+    /// <summary>Reads an ODT, OTT or FODT file, reporting what could not be read as it was and checking <paramref name="cancellationToken"/> before each block.</summary>
+    /// <param name="path">The file.</param>
+    /// <param name="warnings">What could not be read as it was.</param>
+    /// <param name="options">How to read; the defaults when null.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The document.</returns>
+    /// <exception cref="DocumentException">The file is not OpenDocument Text, or is malformed or password-protected.</exception>
+    /// <exception cref="DocumentLimitException">The file is past one of the limits.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public static Document Load(string path, out IReadOnlyList<ConversionWarning> warnings, OdtLoadOptions? options, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        cancellationToken.ThrowIfCancellationRequested();
+        Document document = Read(File.ReadAllBytes(path), out warnings, WithCancellation(options, cancellationToken));
+        document.FileName = path;
+        return document;
+    }
+
+    /// <summary>Reads an ODT, OTT or FODT file from a stream, which is left open, checking <paramref name="cancellationToken"/> before each block.</summary>
+    /// <param name="stream">The file.</param>
+    /// <param name="options">How to read; the defaults when null.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The document.</returns>
+    /// <exception cref="DocumentException">The stream is not OpenDocument Text, or is malformed or password-protected.</exception>
+    /// <exception cref="DocumentLimitException">The file is past one of the limits.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public static Document Load(Stream stream, OdtLoadOptions? options, CancellationToken cancellationToken)
+    {
+        return Load(stream, out _, options, cancellationToken);
+    }
+
+    /// <summary>
+    /// Reads an ODT, OTT or FODT file from a stream, which is left open, reporting what could not be read as it was and checking
+    /// <paramref name="cancellationToken"/> before each block.
+    /// </summary>
+    /// <param name="stream">The file.</param>
+    /// <param name="warnings">What could not be read as it was.</param>
+    /// <param name="options">How to read; the defaults when null.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The document.</returns>
+    /// <exception cref="DocumentException">The stream is not OpenDocument Text, or is malformed or password-protected.</exception>
+    /// <exception cref="DocumentLimitException">The file is past one of the limits.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public static Document Load(Stream stream, out IReadOnlyList<ConversionWarning> warnings, OdtLoadOptions? options, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        cancellationToken.ThrowIfCancellationRequested();
+        using MemoryStream copy = new();
+        stream.CopyTo(copy);
+        return Read(copy.ToArray(), out warnings, WithCancellation(options, cancellationToken));
+    }
+
+    /// <summary>The options with <paramref name="cancellationToken"/> in their limits; the options as they are when it cannot be cancelled.</summary>
+    private static OdtLoadOptions? WithCancellation(OdtLoadOptions? options, CancellationToken cancellationToken) =>
+        !cancellationToken.CanBeCanceled ? options : new OdtLoadOptions
+        {
+            Limits = (options?.Limits ?? new DocumentLimits()).WithCancellation(cancellationToken),
+            Password = options?.Password,
+            PasswordCallback = options?.PasswordCallback,
+        };
+
     /// <summary>
     /// Writes <paramref name="document"/> to <paramref name="path"/> as OpenDocument Text: a document, or a template or flat
     /// file as <see cref="OdtSaveOptions.Kind"/> or the extension (.ott, .fodt, .fott) says.

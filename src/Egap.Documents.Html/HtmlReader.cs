@@ -19,6 +19,9 @@ internal sealed record HtmlExtension(string Tag, string? Id, string? ClassName, 
 /// </summary>
 internal sealed partial class HtmlReader
 {
+    /// <summary>How deep style sheets' @import rules are followed: a sheet the page links to may import one that imports another, and so on.</summary>
+    internal const int MaxImportDepth = 8;
+
     private static readonly Lazy<CssStyleSheet> UserAgentSheet = new(() =>
     {
         using Stream stream = typeof(HtmlReader).Assembly.GetManifestResourceStream("Egap.Documents.Html.html.css")
@@ -90,6 +93,7 @@ internal sealed partial class HtmlReader
     /// <summary>Reads the page as a new section of <paramref name="into"/> when given (an EPUB chapter), else as a new document.</summary>
     public static Document Read(HtmlDocument dom, HtmlLoadOptions options, Document? into, out IReadOnlyList<ConversionWarning> warnings)
     {
+        options.Limits.Cancellation.ThrowIfCancellationRequested();
         List<(CssStyleSheet Sheet, CssOrigin Origin)> sheets = [(UserAgentSheet.Value, CssOrigin.UserAgent)];
         if (dom.QuirksMode == HtmlQuirksMode.Quirks)
         {
@@ -103,25 +107,57 @@ internal sealed partial class HtmlReader
 
         HtmlReader? reader = null;
         List<string> notLoaded = [];
+        HashSet<Uri>? imported = null;
         foreach (HtmlElement element in dom.Descendants().OfType<HtmlElement>())
         {
             if (element.IsHtml("style") && MediaApplies(element.GetAttribute("media", null), options.Media))
             {
-                sheets.Add((CssStyleSheet.Parse(string.Concat(element.Children.OfType<HtmlText>().Select(t => t.Data))), CssOrigin.Author));
+                AddAuthorSheet(CssStyleSheet.Parse(string.Concat(element.Children.OfType<HtmlText>().Select(t => t.Data))), options.BaseUri, 0);
             }
             else if (element.IsHtml("link") && element.GetAttribute("rel", null) is { } rel
                 && rel.Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains("stylesheet", StringComparer.OrdinalIgnoreCase)
                 && MediaApplies(element.GetAttribute("media", null), options.Media) && element.GetAttribute("href", null) is { } href)
             {
-                if (Fetch(options, href) is { } bytes)
+                if (Fetch(options, href, options.BaseUri, out Uri? address) is { } bytes)
                 {
-                    sheets.Add((CssStyleSheet.Parse(Encoding.UTF8.GetString(bytes)), CssOrigin.Author));
+                    AddAuthorSheet(CssStyleSheet.Parse(Encoding.UTF8.GetString(bytes)), address, 0);
                 }
                 else
                 {
                     notLoaded.Add(href);
                 }
             }
+        }
+
+        // A sheet's @import rules bring their sheets in before its own rules (CSS Cascading 4, 3.1), resolved against the
+        // sheet's own address; each sheet once, at most MaxImportDepth deep.
+        void AddAuthorSheet(CssStyleSheet sheet, Uri? address, int depth)
+        {
+            foreach (CssRule rule in sheet.Rules)
+            {
+                if (rule is not CssImportRule import || (import.Media.Count > 0 && !import.Media.Matches(MediaContext(options.Media))))
+                {
+                    continue;
+                }
+
+                if (depth >= MaxImportDepth)
+                {
+                    notLoaded.Add(import.Url);
+                }
+                else if (Fetch(options, import.Url, address, out Uri? target) is { } bytes)
+                {
+                    if (target is null || (imported ??= []).Add(target))
+                    {
+                        AddAuthorSheet(CssStyleSheet.Parse(Encoding.UTF8.GetString(bytes)), target, depth + 1);
+                    }
+                }
+                else
+                {
+                    notLoaded.Add(import.Url);
+                }
+            }
+
+            sheets.Add((sheet, CssOrigin.Author));
         }
 
         CssCascade cascade = new(sheets, new CssCascadeOptions
@@ -149,7 +185,7 @@ internal sealed partial class HtmlReader
 
         try
         {
-            return CssMediaQueryList.Parse(media).Matches(new CssMediaContext { MediaType = target, Width = 816, Height = 1056 });
+            return CssMediaQueryList.Parse(media).Matches(MediaContext(target));
         }
         catch (FormatException)
         {
@@ -157,9 +193,19 @@ internal sealed partial class HtmlReader
         }
     }
 
+    /// <summary>The media a page is styled for: a US Letter page at 96 pixels to the inch.</summary>
+    private static CssMediaContext MediaContext(string media) => new() { MediaType = media, Width = 816, Height = 1056 };
+
     /// <summary>The bytes a URL names: a data: URL decoded, anything else through the caller's resolver only.</summary>
-    private static byte[]? Fetch(HtmlLoadOptions options, string url)
+    private static byte[]? Fetch(HtmlLoadOptions options, string url) => Fetch(options, url, options.BaseUri, out _);
+
+    /// <summary>
+    /// The bytes a URL names, resolved against <paramref name="baseUri"/>: a data: URL decoded, anything else through the
+    /// caller's resolver only. <paramref name="absolute"/> is the address asked for, null for a data: URL.
+    /// </summary>
+    private static byte[]? Fetch(HtmlLoadOptions options, string url, Uri? baseUri, out Uri? absolute)
     {
+        absolute = null;
         url = url.Trim();
         if (url.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
         {
@@ -171,7 +217,7 @@ internal sealed partial class HtmlReader
             return null;
         }
 
-        Uri? absolute = options.BaseUri is { } baseUri ? (Uri.TryCreate(baseUri, url, out Uri? combined) ? combined : null)
+        absolute = baseUri is not null ? (Uri.TryCreate(baseUri, url, out Uri? combined) ? combined : null)
             : Uri.TryCreate(url, UriKind.Absolute, out Uri? direct) ? direct : null;
         return absolute is null ? null : resolver(absolute);
     }

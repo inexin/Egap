@@ -10,7 +10,9 @@ and tracked changes; the [flow documents guide](../guides/flow-documents.md) sho
 does not name travels along in each node's extension data. Macros are kept and never run. `DocxFormat.Load` refuses an
 old binary Word file (`.doc`) with an error that says so, and `Document.Load` reads it (see [DOC](doc.md)). A file
 encrypted with a password opens with its password (see [Passwords](#passwords)). `DocxLoadOptions.Limits` keeps untrusted files in bounds (see
-[Limits](index.md#limits)).
+[Limits](index.md#limits)). `DocxFormat.Load` takes a `CancellationToken`, checked before each block, and
+`DocxFormat.LoadAsync` reads the file asynchronously (see
+[Cancel a slow load or layout](../guides/flow-documents.md#cancel-a-slow-load-or-layout)).
 
 ```csharp
 using Egap.Documents;

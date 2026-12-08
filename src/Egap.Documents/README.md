@@ -23,6 +23,8 @@ back into documents. Fully managed and MIT-licensed.
 - Charts read, edited, made and drawn on any Egami canvas with `Chart.Draw`: one model for Word documents and workbooks.
 - Reports in code with `Report.Create`: nested lambdas for pages, rows, columns, tables, text, styles and components.
 - PDF export with links, outline, tags and PDF/A; one-line conversions with `PdfConvert`.
+- Loading, layout and export take a `CancellationToken`; `Document.LoadAsync` and `SaveAsPdfAsync` read and write
+  asynchronously.
 - PDF to document: blocks, reading order, headings, lists, tables and figures; auto-tagging, Docling JSON and table CSV.
 - HTML and Markdown come as add-on packages:
   [Egap.Documents.Html](https://www.nuget.org/packages/Egap.Documents.Html) and
