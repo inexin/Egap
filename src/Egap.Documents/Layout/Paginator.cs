@@ -54,6 +54,7 @@ internal sealed partial class Paginator
     private readonly RevisionView view;
     private readonly RevisionBalloons balloons;
     private readonly Action<LayoutWarning>? onWarning;
+    private readonly bool pageColor;
 
     /// <summary>The floating tables and framed paragraphs met where they cannot float, in the order met, each once.</summary>
     private readonly List<Block> inlineFloats = [];
@@ -89,6 +90,7 @@ internal sealed partial class Paginator
         bridge = cache.Bridge;
         strict = options?.Strict ?? false;
         onWarning = options?.OnWarning;
+        pageColor = options?.DrawPageColor ?? true;
         this.cache = cache;
         pageFieldText = PageFieldText;
     }
@@ -141,6 +143,14 @@ internal sealed partial class Paginator
 
         Balance();
         List<PageLayout> built = [.. pages.Select((p, i) => p.Build(i, this))];
+        if (!pageColor)
+        {
+            foreach (PageLayout shown in built)
+            {
+                shown.DrawPageColor = false;
+            }
+        }
+
         if (view != RevisionView.Final)
         {
             foreach (PageLayout shown in built)

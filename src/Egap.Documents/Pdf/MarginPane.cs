@@ -49,6 +49,10 @@ internal sealed class MarginPane
     };
 
     private readonly DocumentLayout layout;
+
+    /// <summary>Whether pages are drawn on the document's page colour (<see cref="PdfExportOptions.DrawPageColor"/>).</summary>
+    public bool DrawPageColor { get; init; } = true;
+
     private readonly LayoutOptions? layoutOptions;
     private readonly PdfTagger? tagger;
     private readonly FormatDescriptionOptions describe;
@@ -128,10 +132,17 @@ internal sealed class MarginPane
     /// </summary>
     public void DrawPage(PageLayout page, PdfCanvas canvas, LayoutDrawObserver? observer)
     {
+        bool pageColor = DrawPageColor && page.DrawPageColor;
         if (!items.TryGetValue(page, out List<Item>? list))
         {
-            page.Draw(canvas, observer);
+            page.Draw(canvas, observer, pageColor);
             return;
+        }
+
+        // The page colour fills the whole sheet, pane included, under everything; the scaled page then draws without it.
+        if (pageColor)
+        {
+            PageDrawing.DrawPageColor(page.Section.Document, canvas, observer, new RectF(0, 0, (float)page.Width, (float)page.Height));
         }
 
         double s = ScaleOf(page);
@@ -147,7 +158,7 @@ internal sealed class MarginPane
             Decoration(canvas, () => Shade(canvas, thread));
         }
 
-        page.Draw(canvas, observer);
+        page.Draw(canvas, observer, pageColor: false);
 
         // Each item's balloons laid out at the balloon's text width, kept together.
         List<(Item Item, List<Box> Boxes, double Height)> groups = [];

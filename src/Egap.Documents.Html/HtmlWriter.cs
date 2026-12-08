@@ -130,6 +130,11 @@ internal sealed partial class HtmlWriter
             body.Add(("hyphens", "auto"));
         }
 
+        if (document.PageColor is { } pageColor && Color(pageColor) is { } background)
+        {
+            body.Add(("background-color", background));
+        }
+
         css.Append("body {").Append(Declarations(body)).Append(" }\n");
         if (authorsUsed is not null)
         {

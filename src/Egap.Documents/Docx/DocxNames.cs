@@ -240,6 +240,12 @@ internal sealed class DocxPackageData
     /// <summary>The document's background (w:background), kept as read.</summary>
     public XElement? Background { get; set; }
 
+    /// <summary>The page colour the background gave when read: the background is written back as read while it is unchanged.</summary>
+    public DocumentColor? BackgroundColor { get; set; }
+
+    /// <summary>The fill effect read from the background, kept to tell whether the page colour was set since.</summary>
+    public DrawingML.PageFill? BackgroundFill { get; set; }
+
     /// <summary>Other children of the main part's root after the body (a second body in a damaged file), kept as read.</summary>
     public List<XElement> RootExtras { get; } = [];
 

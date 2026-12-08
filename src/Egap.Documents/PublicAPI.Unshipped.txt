@@ -275,3 +275,9 @@ Egap.Documents.Pdf.PdfConvertOptions.Letterhead.get -> Egap.Documents.PdfLetterh
 Egap.Documents.Pdf.PdfConvertOptions.Letterhead.init -> void
 Egap.Documents.Pdf.PdfConvertOptions.AppendPdfs.get -> System.Collections.Generic.IReadOnlyList<Egap.Documents.Pdf.PdfAppendFile!>?
 Egap.Documents.Pdf.PdfConvertOptions.AppendPdfs.init -> void
+Egap.Documents.Document.PageColor.get -> Egap.Documents.DocumentColor?
+Egap.Documents.Document.PageColor.set -> void
+Egap.Documents.Layout.LayoutOptions.DrawPageColor.get -> bool
+Egap.Documents.Layout.LayoutOptions.DrawPageColor.init -> void
+Egap.Documents.Pdf.PdfExportOptions.DrawPageColor.get -> bool
+Egap.Documents.Pdf.PdfExportOptions.DrawPageColor.init -> void

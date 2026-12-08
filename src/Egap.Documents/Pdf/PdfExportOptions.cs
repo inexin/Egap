@@ -63,6 +63,14 @@ public sealed record PdfExportOptions
     /// <summary>What the outline is built from; headings by default.</summary>
     public OutlineFrom Outline { get; init; } = OutlineFrom.Headings;
 
+    /// <summary>
+    /// Whether the pages are drawn on the document's <see cref="Document.PageColor"/> (and the fill effect a DOCX background
+    /// gives it), under everything else and marked as an artifact in a tagged PDF; on by default. False writes white pages,
+    /// as Word does unless its "Print background colors and images" option is on. False in <see cref="Layout"/>'s
+    /// <see cref="LayoutOptions.DrawPageColor"/> leaves them white too.
+    /// </summary>
+    public bool DrawPageColor { get; init; } = true;
+
     /// <summary>Whether hyperlinks (and HYPERLINK fields) become link annotations; on by default.</summary>
     public bool Links { get; init; } = true;
 

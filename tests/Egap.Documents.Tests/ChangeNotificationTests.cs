@@ -73,6 +73,7 @@ public class ChangeNotificationTests
         ["Document.FillMergeFields"] = f => f.Paragraph.AddField("MERGEFIELD Name", "x").Start.Document.FillMergeFields(MergeData.From(new Dictionary<string, object?> { ["Name"] = "Kari" })),
         ["MarginBoxCollection.GetOrAdd"] = f => f.Doc.Sections[0].MarginBoxes.GetOrAdd(MarginBoxPosition.TopLeft),
         ["Document.FileName"] = f => f.Doc.FileName = "a.docx",
+        ["Document.PageColor"] = f => f.Doc.PageColor = DocumentColor.FromRgb(new Egami.Pixels.Rgba8(255, 255, 204, 255)),
     };
 
     /// <summary>One node of each kind with settable properties, in the fixture's tree, for <see cref="EveryNodePropertyRaisesChanged"/>.</summary>
@@ -134,7 +135,7 @@ public class ChangeNotificationTests
         Assert.NotEmpty(changes);
         Assert.Equal(before + changes.Count, f.Doc.Version);
         Assert.Equal(f.Doc.Version, changes[^1].Version);
-        if (name is not ("Document.AddSection" or "HeaderFooterCollection.GetOrAdd" or "Section.SetLetterhead" or "MarginBoxCollection.GetOrAdd" or "Footnote.AddParagraph" or "Comment.AddParagraph" or "Document.FileName" or "Document.DefaultLayoutOptions"))
+        if (name is not ("Document.AddSection" or "HeaderFooterCollection.GetOrAdd" or "Section.SetLetterhead" or "MarginBoxCollection.GetOrAdd" or "Footnote.AddParagraph" or "Comment.AddParagraph" or "Document.FileName" or "Document.DefaultLayoutOptions" or "Document.PageColor"))
         {
             Assert.Equal(f.Doc.Version, f.Body.Version);   // the others change another story or none
         }

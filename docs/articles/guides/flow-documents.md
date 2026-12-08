@@ -648,6 +648,18 @@ letter.SaveAsPdf("letter.pdf", new PdfExportOptions
 });
 ```
 
+### Page colour
+
+`Document.PageColor` is the colour of every page, as Word's Design > Page Color sets it: a fixed colour or a theme colour
+with its tint or shade. Page images and PDF exports draw it under everything else on each page; null (the default) leaves
+the pages white. A Word file's fill effects (a gradient, texture, pattern or picture as the background) draw too, and are
+saved back as they were read until you set the colour. DOCX, ODT and RTF keep the colour, and an HTML export makes it the
+body's background colour.
+
+`LayoutOptions.DrawPageColor` and `PdfExportOptions.DrawPageColor` set to `false` leave the pages white. Word itself puts
+the page colour in its PDFs and prints only when File > Options > Display > "Print background colors and images" is on,
+which it is not by default; that option is Word's own and is not stored in the file.
+
 ## Flex and grid layout
 
 A `FlexContainer` lays its items out in a row or a column, as CSS flexbox does: each item starts from its basis or its
@@ -771,6 +783,24 @@ document.SaveAsDocx("plan.docx");
 // Read back, the picture is still page 2 of the PDF, so the export draws it as vectors.
 Document read = Document.Load("plan.docx");
 read.SaveAsPdf("plan.pdf");
+```
+
+### Give the pages a colour
+
+```csharp
+using Egap.Documents;
+using Egap.Documents.Layout;
+
+Document document = new();
+document.AddSection().Body.AddParagraph("On a light blue page.");
+
+// Accent 1, lighter 80 %, as Word's colour picker offers it.
+document.PageColor = DocumentColor.FromTheme(ThemeColor.Accent1, tint: 0.8);
+document.SaveAsPdf("blue.pdf");
+document.SaveAsDocx("blue.docx");
+
+// The same pages on white, for a printer.
+using var page = document.Layout(new LayoutOptions { DrawPageColor = false }).Pages[0].Render(96);
 ```
 
 ### Put a letterhead behind the text

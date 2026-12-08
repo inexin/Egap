@@ -32,8 +32,15 @@ internal static class PageDrawing
     private static readonly ConditionalWeakTable<Document, ConcurrentDictionary<ImageData, EncodedImage>> Images = [];
     private static readonly ConditionalWeakTable<Document, FontProvider> Fonts = [];
 
-    public static void Draw(PageLayout page, Canvas canvas, LayoutDrawObserver? observer)
+    private static readonly Rgba8 White = new(255, 255, 255, 255);
+
+    public static void Draw(PageLayout page, Canvas canvas, LayoutDrawObserver? observer, bool pageColor)
     {
+        if (pageColor && page.Section.Document is { } document && (document.PageColor is not null || document.PageFill is not null))
+        {
+            DrawPageColor(document, canvas, observer, new RectF(0, 0, (float)page.Width, (float)page.Height));
+        }
+
         IEnumerable<ObjectBox> floats = page.Boxes.OfType<ObjectBox>();
         foreach (ObjectBox box in floats.Where(f => Wrap(f) == WrapMode.BehindText))
         {
@@ -67,6 +74,29 @@ internal static class PageDrawing
             canvas.DrawLine(new Vector2((float)notes.Bounds.X, (float)notes.Bounds.Y + 6), new Vector2((float)(notes.Bounds.X + (notes.Bounds.Width / 3)), (float)notes.Bounds.Y + 6), new Stroke(0.5f), Black);
             observer?.EndDecoration();
         }
+    }
+
+    /// <summary>
+    /// The document's page colour over <paramref name="area"/>, with the fill effect a DOCX background gives it on top, as one
+    /// decoration (an artifact in a tagged PDF) under everything else on the page.
+    /// </summary>
+    internal static void DrawPageColor(Document document, Canvas canvas, LayoutDrawObserver? observer, RectF area)
+    {
+        DocumentColor? color = document.PageColor;
+        PageFill? fill = document.PageFill;
+        if (color is null && fill is null)
+        {
+            return;
+        }
+
+        observer?.BeginDecoration();
+        if (color is { } solid)
+        {
+            canvas.FillRect(area, solid.Resolve(document.Theme, White));
+        }
+
+        fill?.Draw(canvas, area, document.Theme);
+        observer?.EndDecoration();
     }
 
     /// <summary>
