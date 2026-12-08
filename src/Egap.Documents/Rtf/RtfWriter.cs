@@ -63,6 +63,7 @@ internal sealed partial class RtfWriter
         WriteProtectionUsers();
         WriteInfo();
         WriteDocumentSettings();
+        WriteBackground();
         WriteKeptGroups();
 
         output = new StringBuilder(body.Length + tables.Length + 4096);

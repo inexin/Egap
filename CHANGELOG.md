@@ -264,6 +264,14 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Documents 2.4.0 (unreleased)
 
+- Page colour: `Document.PageColor` (Word's Design > Page Color), a fixed or theme colour with tint and shade, read and
+  written in DOCX (`w:background`, with `w:displayBackgroundShape`), ODT (the page layout's `fo:background-color`) and RTF
+  (the `ackground` shape). A DOCX background's VML fill effects (two-colour and multi-colour gradients, radial
+  gradients, textures, patterns and pictures) draw too and are saved back as read until the colour is set.
+- **Behaviour change:** page images (`PageLayout.Render`, `PageLayout.Draw`, `ShowPreview`) and PDF exports now draw the
+  page colour on every page, under everything else and as an artifact in tagged PDFs; until now they left the pages white.
+  Set `PdfExportOptions.DrawPageColor` or `LayoutOptions.DrawPageColor` to `false` for the white pages, as Word's PDFs
+  have unless its "Print background colors and images" option is on.
 - `Document.Attachments` (`DocumentAttachment`: name, data, media type, date and description): files that PDF export
   embeds as file attachments, where the conformance level allows them (plain PDF, PDF/A-3, PDF/A-4f), else a
   `LayoutWarningKind.AttachmentNotEmbedded` warning.
@@ -522,6 +530,7 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Documents.Html 2.4.0 (unreleased)
 
+- HTML exports write the document's page colour (`Document.PageColor`) as the body's background colour.
 - PDF files a page shows read as PDF pictures, which a PDF export draws as vectors: `img` with a PDF `src`, `object`
   whose `data` names a PDF or whose `type` is `application/pdf`, and `embed` and `iframe` with a PDF `src`. A `#page=N`
   fragment picks the page. The picture takes the element's width and height, or else the page's own size. Other

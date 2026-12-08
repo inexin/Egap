@@ -595,6 +595,38 @@ internal sealed partial class RtfWriter
         Close();
     }
 
+    /// <summary>
+    /// The page colour as the document's background shape (<c>\background</c>, a rectangle filled with it, behind the text),
+    /// with <c>\viewbksp1</c> so Word shows it. A fill effect the document was read with is left out.
+    /// </summary>
+    private void WriteBackground()
+    {
+        if (document.PageColor is not { } color)
+        {
+            return;
+        }
+
+        Word("viewbksp", 1);
+        Destination("background");
+        Open();
+        Word("shp");
+        Destination("shpinst");
+        foreach (string word in (ReadOnlySpan<string>)["shpleft0", "shptop0", "shpright0", "shpbottom0", "shpfhdr0", "shpbxmargin", "shpbymargin", "shpwr0", "shpwrk0", "shpfblwtxt1", "shpz0", "shplid1025"])
+        {
+            Word(word);
+        }
+
+        Property("shapeType", 1);
+        Property("fillColor", Bgr(color));
+        Property("fFilled", 1);
+        Property("fLine", 0);
+        Property("fBackground", 1);
+        Close();
+        Close();
+        Close();
+        output.AppendLine();
+    }
+
     private void WriteDocumentSettings()
     {
         DocumentSettings settings = document.Settings;

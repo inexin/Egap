@@ -80,6 +80,40 @@ public sealed partial class Document : Node
     public TrackedChangeCollection Revisions { get; }
 
     private Layout.LayoutOptions? defaultLayoutOptions;
+    private DocumentColor? pageColor;
+
+    /// <summary>
+    /// The colour of every page (Word's Design &gt; Page Color), drawn under everything else in PDF exports and page images,
+    /// or null for white pages. A theme colour follows the document's <see cref="Theme"/>, with its tint or shade. Setting it
+    /// replaces a fill effect (a gradient, texture, pattern or picture) the document was read with.
+    /// </summary>
+    /// <remarks>
+    /// DOCX keeps it as the document background, ODT as each page layout's background colour, RTF as the background shape
+    /// and HTML exports as the body's background colour. <see cref="Layout.LayoutOptions.DrawPageColor"/> and
+    /// <see cref="Pdf.PdfExportOptions.DrawPageColor"/> leave pages white when false.
+    /// </remarks>
+    public DocumentColor? PageColor
+    {
+        get => pageColor;
+        set
+        {
+            DocumentColor? color = value is { Kind: DocumentColorKind.Auto } ? null : value;
+            if (color == pageColor && PageFill is null)
+            {
+                return;
+            }
+
+            pageColor = color;
+            PageFill = null;
+            NotifyChanged(this, DocumentChangeKind.PropertyChanged, this, property: nameof(PageColor));
+        }
+    }
+
+    /// <summary>
+    /// The fill effect a file gave its pages beyond their colour (a DOCX background's gradient, texture, pattern or
+    /// picture), as a DrawingML fill; null for none. Readers set it after <see cref="PageColor"/>, which clears it.
+    /// </summary>
+    internal DrawingML.PageFill? PageFill { get; set; }
 
     /// <summary>The file the document was loaded from or last saved to, for FILENAME fields; null when not known.</summary>
     public string? FileName
@@ -227,6 +261,8 @@ public sealed partial class Document : Node
         }
 
         copy.MathSettings = MathSettings;
+        copy.pageColor = pageColor;
+        copy.PageFill = PageFill;
 
         // The copy counts on from this document's versions: format extensions carried over remember the versions their nodes
         // had when read, and an edit of the copy must never land on one of those numbers by chance.

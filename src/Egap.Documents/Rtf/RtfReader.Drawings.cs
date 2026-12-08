@@ -33,6 +33,9 @@ internal sealed partial class RtfReader
             case "shpgrp":
                 ReadShape(isGroup: true);
                 return true;
+            case "background":
+                ReadBackground();
+                return true;
             case "object":
                 ReadObject();
                 return true;
@@ -42,6 +45,60 @@ internal sealed partial class RtfReader
             default:
                 _ = ignorable;
                 return false;
+        }
+    }
+
+    /// <summary>
+    /// The document's background (<c>\background</c>): a shape whose fill colour (<c>fillColor</c>, blue, green and red from the
+    /// high byte down) is the page colour. Other fills are not kept.
+    /// </summary>
+    private void ReadBackground()
+    {
+        int groupDepth = depth;
+        Dictionary<string, string>? properties = null;
+        while (true)
+        {
+            RtfTokenKind kind = tokens.Next();
+            if (kind == RtfTokenKind.End)
+            {
+                break;
+            }
+
+            if (kind == RtfTokenKind.GroupStart)
+            {
+                Push(tokens.Position - 1);
+                RtfTokenKind first = tokens.Next();
+                if (first == RtfTokenKind.ControlSymbol && tokens.Symbol == '*')
+                {
+                    first = tokens.Next();
+                }
+
+                if (first == RtfTokenKind.ControlWord && tokens.Word == "shpinst")
+                {
+                    properties ??= ReadShapeProperties(null);
+                }
+                else if (first != RtfTokenKind.ControlWord || tokens.Word != "shp")
+                {
+                    SkipRest(first);
+                }
+
+                continue;
+            }
+
+            if (kind == RtfTokenKind.GroupEnd)
+            {
+                Pop();
+                if (depth < groupDepth)
+                {
+                    break;
+                }
+            }
+        }
+
+        if (properties is not null && properties.GetValueOrDefault("fFilled") != "0"
+            && long.TryParse(properties.GetValueOrDefault("fillColor"), NumberStyles.Integer, CultureInfo.InvariantCulture, out long bgr) && bgr is >= 0 and <= 0xFFFFFF)
+        {
+            document.PageColor = DocumentColor.FromRgb(new Egami.Pixels.Rgba8((byte)bgr, (byte)(bgr >> 8), (byte)(bgr >> 16), 255));
         }
     }
 

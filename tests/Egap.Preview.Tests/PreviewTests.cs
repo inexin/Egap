@@ -170,4 +170,29 @@ public sealed class PreviewTests
             document.Save(file);
         }
     }
+
+    [Fact]
+    public void PreviewPagesHaveThePageColour()
+    {
+        Document document = new();
+        document.AddSection().Body.AddParagraph("Text");
+        document.PageColor = DocumentColor.FromHex("FFF2CC");
+        LayoutOptions fonts = new() { Fonts = FontSettings.Portable };
+        Assert.Equal((0xFF, 0xF2, 0xCC), Corner(DocumentPreview.Package(document, fonts, 24, null)));
+        Assert.Equal((255, 255, 255), Corner(DocumentPreview.Package(document, new LayoutOptions { Fonts = FontSettings.Portable, DrawPageColor = false }, 24, null)));
+
+        static (byte, byte, byte) Corner(byte[] package)
+        {
+            using System.IO.Compression.ZipArchive zip = new(new MemoryStream(package));
+            using MemoryStream png = new();
+            using (Stream entry = zip.GetEntry("page-1.png")!.Open())
+            {
+                entry.CopyTo(png);
+            }
+
+            using Egami.Raster<Egami.Pixels.Rgba8> page = Egami.Raster.Load<Egami.Pixels.Rgba8>(new MemoryStream(png.ToArray()));
+            Egami.Pixels.Rgba8 pixel = page.GetPixel(2, 2);
+            return (pixel.R, pixel.G, pixel.B);
+        }
+    }
 }

@@ -98,6 +98,13 @@ internal sealed partial class DocxWriter
             changed = true;
         }
 
+        // Word writes this flag beside every page colour it saves.
+        if (document.PageColor is not null && root.Element(Ns.W + "displayBackgroundShape") is null)
+        {
+            SetFlag(root, "displayBackgroundShape", true);
+            changed = true;
+        }
+
         if (read is null ? settings.MirrorMargins : read.MirrorMargins != settings.MirrorMargins)
         {
             SetFlag(root, "mirrorMargins", settings.MirrorMargins);

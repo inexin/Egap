@@ -197,14 +197,38 @@ internal sealed partial class DocxWriter
         return data is not null && node.Extensions.Get<DocxExtension>(DocxExtension.Format) is { } extension && extension.Source == data ? extension : null;
     }
 
+    /// <summary>
+    /// The page colour as <c>w:background</c>: the element as read while the page colour is the one read with it (its VML fill
+    /// effect included), else a plain colour; null for none. A theme colour carries its colour as <c>w:color</c> too.
+    /// </summary>
+    private XElement? Background()
+    {
+        if (data?.Background is { } read && data.BackgroundColor == document.PageColor && ReferenceEquals(data.BackgroundFill, document.PageFill))
+        {
+            return new XElement(read);
+        }
+
+        if (document.PageColor is not { } color)
+        {
+            return null;
+        }
+
+        if (color is { Kind: DocumentColorKind.Theme, Rgb.A: 0 })
+        {
+            color = DocumentColor.FromTheme(color.Theme, color.Tint, color.Shade, color.Resolve(document.Theme, new Egami.Pixels.Rgba8(255, 255, 255, 255)));
+        }
+
+        return DocxPropertyWriter.Color(new XElement(Ns.W + "background"), color, "color", "themeColor", "themeTint", "themeShade");
+    }
+
     private void WriteMain()
     {
         XElement root = data?.MainRoot is { } original ? new XElement(original) : NewRoot("document");
         XElement body = new(Ns.W + "body");
         root.RemoveNodes();
-        if (data?.Background is { } background)
+        if (Background() is { } background)
         {
-            root.Add(new XElement(background));
+            root.Add(background);
         }
 
         root.Add(body);
