@@ -57,6 +57,9 @@ Egap has its own names. Use them, not names from other PDF, Word or Excel librar
 - `doc.Layout(LayoutOptions)` gives a `DocumentLayout`; each page `Render(dpi)`s to a raster or `Draw`s on a canvas.
 - `doc.FillMergeFields`, `MailMerge`, `MailMergeAll` with `MergeData.From(...)`; `DocumentCompare.Run(original, revised)`;
   `Report.Create(r => ...)`.
+- Cancellation: `Document.Load`, the format `Load` methods, `Layout`, `ToPdf` and `SaveAsPdf` take a `CancellationToken`;
+  `Document.LoadAsync`, `DocxFormat.LoadAsync` and `SaveAsPdfAsync` read and write streams async. Cancelling throws
+  `OperationCanceledException`.
 
 ## Samples
 
@@ -141,6 +144,25 @@ Console.WriteLine(comparison);                                       // "12 chan
 comparison.Document.Save("contract-redline.docx");                   // open it in Word to review the changes
 ```
 
+Cancel a slow load or layout:
+
+```csharp
+using Egap.Documents;
+using Egap.Documents.Layout;
+
+using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(30));
+try
+{
+    Document document = await Document.LoadAsync("upload.docx", cancellationToken: timeout.Token);
+    DocumentLayout layout = document.Layout(null, timeout.Token);
+    Console.WriteLine($"{layout.Pages.Count} pages");
+}
+catch (OperationCanceledException)
+{
+    Console.WriteLine("The file took longer than 30 seconds.");
+}
+```
+
 Encrypted files:
 
 ```csharp
@@ -182,6 +204,9 @@ static string? AskUser(string prompt) => null;                    // your progra
   `Comments = PdfCommentMode.Margin`.
 - Untrusted files: DOCX, RTF, ODT, HTML and EPUB are read under `DocumentLimits`; a file past them throws a
   `DocumentLimitException`. Keep the defaults or lower them.
+- Wrapping a load or export in `Task.Run` to make it cancellable: pass a `CancellationToken` instead (there is no timeout
+  setting; use `new CancellationTokenSource(TimeSpan.FromSeconds(30))`). The `Async` methods do the CPU work on the
+  caller's thread too.
 - Spreadsheets are a separate package: `Document.Identify` reports `Xlsx`, but loading a workbook as a document needs
   Egap.Spreadsheets and `SpreadsheetFormat.Register()`.
 
