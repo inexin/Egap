@@ -601,6 +601,12 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Documents.Markdown 2.4.0 (unreleased)
 
+- Behaviour change: Markdown now includes the text in text boxes, by default as plain blocks right after the paragraph
+  that holds the text box, with a `LayoutApproximated` warning. `MarkdownSaveOptions.TextBoxes` chooses:
+  `MarkdownTextBoxes.Paragraphs` (the default), `Quote` (each text box as a block quote) or `Omit`, which restores the
+  old output (text boxes left out with a `DrawingDropped` warning). Text boxes inside text boxes follow the same rule;
+  text boxes in table cells go into the cell.
+- A block quote right after another block quote is written as a quote of its own instead of joining the one before.
 - Image links to PDF files read as PDF pictures of the page's own size, which a PDF export draws as vectors. A `#page=N`
   fragment picks the page, and `ImageResolver` gets the link without it.
 - Documents read from Markdown lay justified lines out as their HTML rendering does: the line before a hard line break

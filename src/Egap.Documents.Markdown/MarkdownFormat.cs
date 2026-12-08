@@ -131,6 +131,28 @@ public sealed class MarkdownSaveOptions
 
     /// <summary>How <see cref="RevisionView.Markup"/> marks changes: as inline HTML (the default) or as CriticMarkup.</summary>
     public MarkdownRevisionStyle RevisionStyle { get; init; }
+
+    /// <summary>
+    /// How the text in text boxes is written: as paragraphs after the paragraph that holds the text box (the default), as a
+    /// block quote there, or left out. Text boxes in table cells are written into the cell.
+    /// </summary>
+    public MarkdownTextBoxes TextBoxes { get; init; }
+}
+
+/// <summary>How the Markdown writer writes the text in text boxes, which Markdown has no place for.</summary>
+public enum MarkdownTextBoxes
+{
+    /// <summary>
+    /// The text box's blocks as plain blocks right after the paragraph that holds the text box, in the order the text boxes
+    /// sit in it, with a <see cref="ConversionWarningKind.LayoutApproximated"/> warning.
+    /// </summary>
+    Paragraphs,
+
+    /// <summary>The same as <see cref="Paragraphs"/>, but each text box is a block quote.</summary>
+    Quote,
+
+    /// <summary>Text boxes are left out with their text, with a <see cref="ConversionWarningKind.DrawingDropped"/> warning.</summary>
+    Omit,
 }
 
 /// <summary>How the Markdown writer marks tracked changes in <see cref="RevisionView.Markup"/>.</summary>

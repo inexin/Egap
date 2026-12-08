@@ -1,1 +1,7 @@
 #nullable enable
+Egap.Documents.MarkdownSaveOptions.TextBoxes.get -> Egap.Documents.MarkdownTextBoxes
+Egap.Documents.MarkdownSaveOptions.TextBoxes.init -> void
+Egap.Documents.MarkdownTextBoxes
+Egap.Documents.MarkdownTextBoxes.Omit = 2 -> Egap.Documents.MarkdownTextBoxes
+Egap.Documents.MarkdownTextBoxes.Paragraphs = 0 -> Egap.Documents.MarkdownTextBoxes
+Egap.Documents.MarkdownTextBoxes.Quote = 1 -> Egap.Documents.MarkdownTextBoxes
