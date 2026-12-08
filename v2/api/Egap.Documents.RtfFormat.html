@@ -207,6 +207,63 @@ not know are kept as extension data.</p>
 
   <a id="Egap_Documents_RtfFormat_Load_" data-uid="Egap.Documents.RtfFormat.Load*"></a>
 
+  <h3 id="Egap_Documents_RtfFormat_Load_System_IO_Stream_Egap_Documents_RtfLoadOptions_System_Threading_CancellationToken_" data-uid="Egap.Documents.RtfFormat.Load(System.IO.Stream,Egap.Documents.RtfLoadOptions,System.Threading.CancellationToken)">
+  Load(Stream, RtfLoadOptions?, CancellationToken)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Rtf/RtfFormat.cs/#L113"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Reads an RTF file from a stream, which is left open, checking <code class="paramref">cancellationToken</code> before each paragraph.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static Document Load(Stream stream, RtfLoadOptions? options, CancellationToken cancellationToken)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>stream</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.io.stream">Stream</a></dt>
+    <dd><p>The file.</p>
+</dd>
+    <dt><code>options</code> <a class="xref" href="Egap.Documents.RtfLoadOptions.html">RtfLoadOptions</a></dt>
+    <dd><p>How to read; the defaults when null.</p>
+</dd>
+    <dt><code>cancellationToken</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.threading.cancellationtoken">CancellationToken</a></dt>
+    <dd><p>Cancels the read.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Documents.Document.html">Document</a></dt>
+    <dd><p>The document.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Documents.DocumentException.html">DocumentException</a></dt>
+    <dd><p>The stream is not RTF.</p>
+</dd>
+    <dt><a class="xref" href="Egap.Documents.DocumentLimitException.html">DocumentLimitException</a></dt>
+    <dd><p>The file is past one of <a class="xref" href="Egap.Documents.RtfLoadOptions.html#Egap_Documents_RtfLoadOptions_Limits">Limits</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.operationcanceledexception">OperationCanceledException</a></dt>
+    <dd><p><code class="paramref">cancellationToken</code> was cancelled.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="Egap_Documents_RtfFormat_Load_" data-uid="Egap.Documents.RtfFormat.Load*"></a>
+
   <h3 id="Egap_Documents_RtfFormat_Load_System_IO_Stream_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_RtfLoadOptions_" data-uid="Egap.Documents.RtfFormat.Load(System.IO.Stream,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.RtfLoadOptions)">
   Load(Stream, out IReadOnlyList&lt;ConversionWarning&gt;, RtfLoadOptions?)
   <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Rtf/RtfFormat.cs/#L66"><i class="bi bi-code-slash"></i></a>
@@ -250,6 +307,67 @@ not know are kept as extension data.</p>
 </dd>
     <dt><a class="xref" href="Egap.Documents.DocumentLimitException.html">DocumentLimitException</a></dt>
     <dd><p>The file is past one of <a class="xref" href="Egap.Documents.RtfLoadOptions.html#Egap_Documents_RtfLoadOptions_Limits">Limits</a>.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="Egap_Documents_RtfFormat_Load_" data-uid="Egap.Documents.RtfFormat.Load*"></a>
+
+  <h3 id="Egap_Documents_RtfFormat_Load_System_IO_Stream_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_RtfLoadOptions_System_Threading_CancellationToken_" data-uid="Egap.Documents.RtfFormat.Load(System.IO.Stream,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.RtfLoadOptions,System.Threading.CancellationToken)">
+  Load(Stream, out IReadOnlyList&lt;ConversionWarning&gt;, RtfLoadOptions?, CancellationToken)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Rtf/RtfFormat.cs/#L130"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Reads an RTF file from a stream, which is left open, reporting what could not be read as it was and checking
+<code class="paramref">cancellationToken</code> before each paragraph.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static Document Load(Stream stream, out IReadOnlyList&lt;ConversionWarning&gt; warnings, RtfLoadOptions? options, CancellationToken cancellationToken)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>stream</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.io.stream">Stream</a></dt>
+    <dd><p>The file.</p>
+</dd>
+    <dt><code>warnings</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="Egap.Documents.ConversionWarning.html">ConversionWarning</a>&gt;</dt>
+    <dd><p>What could not be read as it was.</p>
+</dd>
+    <dt><code>options</code> <a class="xref" href="Egap.Documents.RtfLoadOptions.html">RtfLoadOptions</a></dt>
+    <dd><p>How to read; the defaults when null.</p>
+</dd>
+    <dt><code>cancellationToken</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.threading.cancellationtoken">CancellationToken</a></dt>
+    <dd><p>Cancels the read.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Documents.Document.html">Document</a></dt>
+    <dd><p>The document.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Documents.DocumentException.html">DocumentException</a></dt>
+    <dd><p>The stream is not RTF.</p>
+</dd>
+    <dt><a class="xref" href="Egap.Documents.DocumentLimitException.html">DocumentLimitException</a></dt>
+    <dd><p>The file is past one of <a class="xref" href="Egap.Documents.RtfLoadOptions.html#Egap_Documents_RtfLoadOptions_Limits">Limits</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.operationcanceledexception">OperationCanceledException</a></dt>
+    <dd><p><code class="paramref">cancellationToken</code> was cancelled.</p>
 </dd>
   </dl>
 
@@ -305,6 +423,63 @@ not know are kept as extension data.</p>
 
   <a id="Egap_Documents_RtfFormat_Load_" data-uid="Egap.Documents.RtfFormat.Load*"></a>
 
+  <h3 id="Egap_Documents_RtfFormat_Load_System_String_Egap_Documents_RtfLoadOptions_System_Threading_CancellationToken_" data-uid="Egap.Documents.RtfFormat.Load(System.String,Egap.Documents.RtfLoadOptions,System.Threading.CancellationToken)">
+  Load(string, RtfLoadOptions?, CancellationToken)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Rtf/RtfFormat.cs/#L82"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Reads an RTF file, checking <code class="paramref">cancellationToken</code> before each paragraph.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static Document Load(string path, RtfLoadOptions? options, CancellationToken cancellationToken)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>path</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The file.</p>
+</dd>
+    <dt><code>options</code> <a class="xref" href="Egap.Documents.RtfLoadOptions.html">RtfLoadOptions</a></dt>
+    <dd><p>How to read; the defaults when null.</p>
+</dd>
+    <dt><code>cancellationToken</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.threading.cancellationtoken">CancellationToken</a></dt>
+    <dd><p>Cancels the read.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Documents.Document.html">Document</a></dt>
+    <dd><p>The document.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Documents.DocumentException.html">DocumentException</a></dt>
+    <dd><p>The file is not RTF.</p>
+</dd>
+    <dt><a class="xref" href="Egap.Documents.DocumentLimitException.html">DocumentLimitException</a></dt>
+    <dd><p>The file is past one of <a class="xref" href="Egap.Documents.RtfLoadOptions.html#Egap_Documents_RtfLoadOptions_Limits">Limits</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.operationcanceledexception">OperationCanceledException</a></dt>
+    <dd><p><code class="paramref">cancellationToken</code> was cancelled.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="Egap_Documents_RtfFormat_Load_" data-uid="Egap.Documents.RtfFormat.Load*"></a>
+
   <h3 id="Egap_Documents_RtfFormat_Load_System_String_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_RtfLoadOptions_" data-uid="Egap.Documents.RtfFormat.Load(System.String,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.RtfLoadOptions)">
   Load(string, out IReadOnlyList&lt;ConversionWarning&gt;, RtfLoadOptions?)
   <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Rtf/RtfFormat.cs/#L47"><i class="bi bi-code-slash"></i></a>
@@ -353,11 +528,71 @@ not know are kept as extension data.</p>
 
 
 
+  <a id="Egap_Documents_RtfFormat_Load_" data-uid="Egap.Documents.RtfFormat.Load*"></a>
+
+  <h3 id="Egap_Documents_RtfFormat_Load_System_String_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_RtfLoadOptions_System_Threading_CancellationToken_" data-uid="Egap.Documents.RtfFormat.Load(System.String,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.RtfLoadOptions,System.Threading.CancellationToken)">
+  Load(string, out IReadOnlyList&lt;ConversionWarning&gt;, RtfLoadOptions?, CancellationToken)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Rtf/RtfFormat.cs/#L96"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Reads an RTF file, reporting what could not be read as it was and checking <code class="paramref">cancellationToken</code> before each paragraph.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static Document Load(string path, out IReadOnlyList&lt;ConversionWarning&gt; warnings, RtfLoadOptions? options, CancellationToken cancellationToken)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>path</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The file.</p>
+</dd>
+    <dt><code>warnings</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="Egap.Documents.ConversionWarning.html">ConversionWarning</a>&gt;</dt>
+    <dd><p>What could not be read as it was.</p>
+</dd>
+    <dt><code>options</code> <a class="xref" href="Egap.Documents.RtfLoadOptions.html">RtfLoadOptions</a></dt>
+    <dd><p>How to read; the defaults when null.</p>
+</dd>
+    <dt><code>cancellationToken</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.threading.cancellationtoken">CancellationToken</a></dt>
+    <dd><p>Cancels the read.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Documents.Document.html">Document</a></dt>
+    <dd><p>The document.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Documents.DocumentException.html">DocumentException</a></dt>
+    <dd><p>The file is not RTF.</p>
+</dd>
+    <dt><a class="xref" href="Egap.Documents.DocumentLimitException.html">DocumentLimitException</a></dt>
+    <dd><p>The file is past one of <a class="xref" href="Egap.Documents.RtfLoadOptions.html#Egap_Documents_RtfLoadOptions_Limits">Limits</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.operationcanceledexception">OperationCanceledException</a></dt>
+    <dd><p><code class="paramref">cancellationToken</code> was cancelled.</p>
+</dd>
+  </dl>
+
+
+
   <a id="Egap_Documents_RtfFormat_Parse_" data-uid="Egap.Documents.RtfFormat.Parse*"></a>
 
   <h3 id="Egap_Documents_RtfFormat_Parse_System_String_Egap_Documents_RtfLoadOptions_" data-uid="Egap.Documents.RtfFormat.Parse(System.String,Egap.Documents.RtfLoadOptions)">
   Parse(string, RtfLoadOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Rtf/RtfFormat.cs/#L77"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Rtf/RtfFormat.cs/#L146"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Reads RTF text, such as a string from the clipboard or a database field.</p>
@@ -405,7 +640,7 @@ not know are kept as extension data.</p>
 
   <h3 id="Egap_Documents_RtfFormat_Parse_System_String_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_RtfLoadOptions_" data-uid="Egap.Documents.RtfFormat.Parse(System.String,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.RtfLoadOptions)">
   Parse(string, out IReadOnlyList&lt;ConversionWarning&gt;, RtfLoadOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Rtf/RtfFormat.cs/#L85"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Rtf/RtfFormat.cs/#L154"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Reads RTF text, reporting what could not be read as it was.</p>
@@ -455,7 +690,7 @@ not know are kept as extension data.</p>
 
   <h3 id="Egap_Documents_RtfFormat_Save_Egap_Documents_Document_System_IO_Stream_Egap_Documents_RtfSaveOptions_" data-uid="Egap.Documents.RtfFormat.Save(Egap.Documents.Document,System.IO.Stream,Egap.Documents.RtfSaveOptions)">
   Save(Document, Stream, RtfSaveOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Rtf/RtfFormat.cs/#L109"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Rtf/RtfFormat.cs/#L178"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Writes <code class="paramref">document</code> as RTF to <code class="paramref">stream</code>, which is left open.</p>
@@ -497,7 +732,7 @@ not know are kept as extension data.</p>
 
   <h3 id="Egap_Documents_RtfFormat_Save_Egap_Documents_Document_System_String_Egap_Documents_RtfSaveOptions_" data-uid="Egap.Documents.RtfFormat.Save(Egap.Documents.Document,System.String,Egap.Documents.RtfSaveOptions)">
   Save(Document, string, RtfSaveOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Rtf/RtfFormat.cs/#L99"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Rtf/RtfFormat.cs/#L168"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Writes <code class="paramref">document</code> as RTF to <code class="paramref">path</code>. Text outside ASCII is written as Unicode escapes,

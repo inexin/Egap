@@ -95,7 +95,9 @@ and tracked changes; the <a href="../guides/flow-documents.html">flow documents 
 does not name travels along in each node's extension data. Macros are kept and never run. <code>DocxFormat.Load</code> refuses an
 old binary Word file (<code>.doc</code>) with an error that says so, and <code>Document.Load</code> reads it (see <a href="doc.html">DOC</a>). A file
 encrypted with a password opens with its password (see <a href="#passwords">Passwords</a>). <code>DocxLoadOptions.Limits</code> keeps untrusted files in bounds (see
-<a href="index.html#limits">Limits</a>).</p>
+<a href="index.html#limits">Limits</a>). <code>DocxFormat.Load</code> takes a <code>CancellationToken</code>, checked before each block, and
+<code>DocxFormat.LoadAsync</code> reads the file asynchronously (see
+<a href="../guides/flow-documents.html#cancel-a-slow-load-or-layout">Cancel a slow load or layout</a>).</p>
 <pre><code class="lang-csharp">using Egap.Documents;
 
 Document report = Document.LoadDocx(&quot;report.docx&quot;, out IReadOnlyList&lt;ConversionWarning&gt; warnings);

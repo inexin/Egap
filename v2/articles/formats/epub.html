@@ -159,6 +159,9 @@ bookmarks and a table of contents field lists the same entries.</p>
 Adobe font obfuscation undone. Fixed-layout books (comics, picture books) are read with one section per page, the page
 the size of the page's viewport and its positioned content placed as the HTML reader places it. Audio, video, media
 overlays and scripts are left out with a <code>MediaDropped</code> warning; scripts never run.</p>
+<p>What a chapter links to outside the book is fetched only through <code>EpubLoadOptions.ResourceResolver</code>, or, for
+<code>EpubFormat.LoadAsync</code>, through <code>ResourceResolverAsync</code> as <a href="html.html#fetching-asynchronously">HTML</a> fetches it. <code>Load</code>
+takes a <code>CancellationToken</code>, checked before each chapter and each block in it.</p>
 <pre><code class="lang-csharp">using Egap.Documents;
 
 Document book = EpubFormat.Load(&quot;novel.epub&quot;, out IReadOnlyList&lt;ConversionWarning&gt; warnings, new EpubLoadOptions

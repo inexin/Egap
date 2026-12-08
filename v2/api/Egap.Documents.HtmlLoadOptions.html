@@ -186,7 +186,7 @@ Class HtmlLoadOptions  <a class="header-action link-secondary" title="View sourc
 
   <h3 id="Egap_Documents_HtmlLoadOptions_Encoding" data-uid="Egap.Documents.HtmlLoadOptions.Encoding">
   Encoding
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/HtmlFormat.cs/#L21"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/HtmlFormat.cs/#L33"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The encoding of HTML given as bytes when neither a byte order mark nor a meta charset names one; when null, UTF-8 if the
@@ -219,7 +219,7 @@ bytes are valid UTF-8, else windows-1252.</p>
 
   <h3 id="Egap_Documents_HtmlLoadOptions_Kashida" data-uid="Egap.Documents.HtmlLoadOptions.Kashida">
   Kashida
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/HtmlFormat.cs/#L33"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/HtmlFormat.cs/#L45"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>How far justified paragraphs (<code>text-align: justify</code>) stretch Arabic lines with tatweels when laid out by Egap. CSS
@@ -252,7 +252,7 @@ has no kashida value and browsers justify at spaces, so the default, <a class="x
 
   <h3 id="Egap_Documents_HtmlLoadOptions_Limits" data-uid="Egap.Documents.HtmlLoadOptions.Limits">
   Limits
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/HtmlFormat.cs/#L39"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/HtmlFormat.cs/#L51"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The limits kept on untrusted pages: the largest page (<a class="xref" href="Egap.Documents.DocumentLimits.html#Egap_Documents_DocumentLimits_MaxPartSize">MaxPartSize</a>) and how deep elements
@@ -285,7 +285,7 @@ are read as structure (<a class="xref" href="Egap.Documents.DocumentLimits.html#
 
   <h3 id="Egap_Documents_HtmlLoadOptions_Media" data-uid="Egap.Documents.HtmlLoadOptions.Media">
   Media
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/HtmlFormat.cs/#L24"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/HtmlFormat.cs/#L36"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The media the style sheets are applied for: &quot;print&quot; (the default) or &quot;screen&quot;.</p>
@@ -317,11 +317,13 @@ are read as structure (<a class="xref" href="Egap.Documents.DocumentLimits.html#
 
   <h3 id="Egap_Documents_HtmlLoadOptions_ResourceResolver" data-uid="Egap.Documents.HtmlLoadOptions.ResourceResolver">
   ResourceResolver
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/HtmlFormat.cs/#L15"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/HtmlFormat.cs/#L17"><i class="bi bi-code-slash"></i></a>
   </h3>
 
-  <div class="markdown level1 summary"><p>Fetches what the page links to (images, style sheets) by absolute URL, or returns null to leave it out. The reader
-fetches nothing by itself and never runs scripts (design Q16); data: URLs need no resolver.</p>
+  <div class="markdown level1 summary"><p>Fetches what the page links to (images, style sheets and the sheets their <code>@import</code> rules name) by absolute URL,
+or returns null to leave it out. The reader fetches nothing by itself and never runs scripts (design Q16); data: URLs
+need no resolver. The synchronous methods call this one; the asynchronous ones call it only when
+<a class="xref" href="Egap.Documents.HtmlLoadOptions.html#Egap_Documents_HtmlLoadOptions_ResourceResolverAsync">ResourceResolverAsync</a> is not set.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -346,11 +348,48 @@ fetches nothing by itself and never runs scripts (design Q16); data: URLs need n
 
 
 
+  <a id="Egap_Documents_HtmlLoadOptions_ResourceResolverAsync_" data-uid="Egap.Documents.HtmlLoadOptions.ResourceResolverAsync*"></a>
+
+  <h3 id="Egap_Documents_HtmlLoadOptions_ResourceResolverAsync" data-uid="Egap.Documents.HtmlLoadOptions.ResourceResolverAsync">
+  ResourceResolverAsync
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/HtmlFormat.cs/#L27"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Fetches what the page links to asynchronously, for <a class="xref" href="Egap.Documents.HtmlFormat.html#Egap_Documents_HtmlFormat_LoadAsync_System_String_Egap_Documents_HtmlLoadOptions_System_Threading_CancellationToken_">LoadAsync(string, HtmlLoadOptions?, CancellationToken)</a>
+and <a class="xref" href="Egap.Documents.HtmlFormat.html#Egap_Documents_HtmlFormat_ParseAsync_System_String_Egap_Documents_HtmlLoadOptions_System_Threading_CancellationToken_">ParseAsync(string, HtmlLoadOptions?, CancellationToken)</a>, which prefer it to
+<a class="xref" href="Egap.Documents.HtmlLoadOptions.html#Egap_Documents_HtmlLoadOptions_ResourceResolver">ResourceResolver</a> when both are set. It gets an absolute URL and the load's cancellation token and
+returns the bytes, or null to leave the resource out. Up to six fetches run at once. The page is read, what it links to
+is fetched, and the page is read again with it, for up to three rounds while new addresses turn up (a style sheet's
+<code>@import</code>, say). The synchronous methods refuse options with only this resolver set.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public Func&lt;Uri, CancellationToken, ValueTask&lt;byte[]?&gt;&gt;? ResourceResolverAsync { get; init; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.func-3">Func</a>&lt;<a class="xref" href="https://learn.microsoft.com/dotnet/api/system.uri">Uri</a>, <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.threading.cancellationtoken">CancellationToken</a>, <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.threading.tasks.valuetask-1">ValueTask</a>&lt;<a class="xref" href="https://learn.microsoft.com/dotnet/api/system.byte">byte</a>[]&gt;&gt;</dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
   <a id="Egap_Documents_HtmlLoadOptions_UserStyleSheets_" data-uid="Egap.Documents.HtmlLoadOptions.UserStyleSheets*"></a>
 
   <h3 id="Egap_Documents_HtmlLoadOptions_UserStyleSheets" data-uid="Egap.Documents.HtmlLoadOptions.UserStyleSheets">
   UserStyleSheets
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/HtmlFormat.cs/#L27"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/HtmlFormat.cs/#L39"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Style sheets applied as the user's, after the user agent's and before the page's own.</p>

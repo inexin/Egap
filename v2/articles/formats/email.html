@@ -223,6 +223,11 @@ Document printed = EmailFormat.Load(&quot;order-confirmation.eml&quot;, new Emai
 <td>Fetches what the HTML body links to outside the message, such as remote pictures; nothing is fetched without it</td>
 </tr>
 <tr>
+<td><code>ResourceResolverAsync</code></td>
+<td>none</td>
+<td>The same, asynchronously, for <code>EmailFormat.LoadAsync</code>, which prefers it; the fetches follow <a href="html.html#fetching-asynchronously">HTML's rules</a>, and <code>Load</code> refuses options with only this one set</td>
+</tr>
+<tr>
 <td><code>Limits</code></td>
 <td><code>DocumentLimits</code> defaults</td>
 <td>Bounds the message: its size (<code>MaxTotalSize</code>), the largest part (<code>MaxPartSize</code>), how many parts (<code>MaxEntries</code>) and how deep parts and attached messages nest (<code>MaxDepth</code>)</td>
@@ -230,6 +235,8 @@ Document printed = EmailFormat.Load(&quot;order-confirmation.eml&quot;, new Emai
 </tbody>
 </table>
 <p>Pages have half-inch margins, as Outlook's memo style prints them.</p>
+<p><code>EmailFormat.Load</code> takes a <code>CancellationToken</code>, checked before each block of the body and each attachment drawn, and
+<code>EmailFormat.LoadAsync</code> reads the file asynchronously.</p>
 <p>The egap command-line tool reads messages too: <code>egap convert message.eml -o message.pdf</code>, <code>egap text message.msg</code> and
 <code>egap info message.msg</code>; <code>egap convert message.msg -o message.pdf --attachments draw,embed</code> draws and embeds the
 attachments (the value is a comma-separated list of <code>list</code>, <code>draw</code> and <code>embed</code>). The tool runs without culture data, so it

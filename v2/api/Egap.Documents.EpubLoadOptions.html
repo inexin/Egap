@@ -154,7 +154,7 @@ Class EpubLoadOptions  <a class="header-action link-secondary" title="View sourc
 
   <h3 id="Egap_Documents_EpubLoadOptions_Limits" data-uid="Egap.Documents.EpubLoadOptions.Limits">
   Limits
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/EpubFormat.cs/#L24"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/EpubFormat.cs/#L35"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The limits kept on untrusted books: entries, the largest entry, all entries together, the compression ratio, and
@@ -187,7 +187,7 @@ how deep elements nest.</p>
 
   <h3 id="Egap_Documents_EpubLoadOptions_Media" data-uid="Egap.Documents.EpubLoadOptions.Media">
   Media
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/EpubFormat.cs/#L15"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/EpubFormat.cs/#L26"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The media the book's style sheets are applied for: &quot;screen&quot; (the default, as reading systems apply them) or &quot;print&quot;.</p>
@@ -219,11 +219,12 @@ how deep elements nest.</p>
 
   <h3 id="Egap_Documents_EpubLoadOptions_ResourceResolver" data-uid="Egap.Documents.EpubLoadOptions.ResourceResolver">
   ResourceResolver
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/EpubFormat.cs/#L12"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/EpubFormat.cs/#L13"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Fetches what a chapter links to outside the book (remote images, style sheets and fonts EPUB 3 allows) by absolute URL,
-or returns null to leave it out. Egap fetches nothing by itself and never runs a book's scripts.</p>
+or returns null to leave it out. Egap fetches nothing by itself and never runs a book's scripts. The synchronous
+methods call this one; the asynchronous ones call it only when <a class="xref" href="Egap.Documents.EpubLoadOptions.html#Egap_Documents_EpubLoadOptions_ResourceResolverAsync">ResourceResolverAsync</a> is not set.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -248,11 +249,48 @@ or returns null to leave it out. Egap fetches nothing by itself and never runs a
 
 
 
+  <a id="Egap_Documents_EpubLoadOptions_ResourceResolverAsync_" data-uid="Egap.Documents.EpubLoadOptions.ResourceResolverAsync*"></a>
+
+  <h3 id="Egap_Documents_EpubLoadOptions_ResourceResolverAsync" data-uid="Egap.Documents.EpubLoadOptions.ResourceResolverAsync">
+  ResourceResolverAsync
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/EpubFormat.cs/#L23"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Fetches what a chapter links to outside the book asynchronously, for
+<a class="xref" href="Egap.Documents.EpubFormat.html#Egap_Documents_EpubFormat_LoadAsync_System_String_Egap_Documents_EpubLoadOptions_System_Threading_CancellationToken_">LoadAsync(string, EpubLoadOptions?, CancellationToken)</a>, which prefers it to
+<a class="xref" href="Egap.Documents.EpubLoadOptions.html#Egap_Documents_EpubLoadOptions_ResourceResolver">ResourceResolver</a> when both are set. It gets an absolute URL and the load's cancellation token and returns
+the bytes, or null to leave the resource out. Up to six fetches run at once, for up to three rounds while new addresses
+turn up, as <a class="xref" href="Egap.Documents.HtmlLoadOptions.html#Egap_Documents_HtmlLoadOptions_ResourceResolverAsync">ResourceResolverAsync</a> does. The synchronous methods refuse options with only
+this resolver set.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public Func&lt;Uri, CancellationToken, ValueTask&lt;byte[]?&gt;&gt;? ResourceResolverAsync { get; init; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.func-3">Func</a>&lt;<a class="xref" href="https://learn.microsoft.com/dotnet/api/system.uri">Uri</a>, <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.threading.cancellationtoken">CancellationToken</a>, <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.threading.tasks.valuetask-1">ValueTask</a>&lt;<a class="xref" href="https://learn.microsoft.com/dotnet/api/system.byte">byte</a>[]&gt;&gt;</dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
   <a id="Egap_Documents_EpubLoadOptions_UserStyleSheets_" data-uid="Egap.Documents.EpubLoadOptions.UserStyleSheets*"></a>
 
   <h3 id="Egap_Documents_EpubLoadOptions_UserStyleSheets" data-uid="Egap.Documents.EpubLoadOptions.UserStyleSheets">
   UserStyleSheets
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/EpubFormat.cs/#L18"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/EpubFormat.cs/#L29"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Style sheets applied as the user's, after the user agent's and before the book's own.</p>

@@ -8361,6 +8361,15 @@ references:
   fullName.vb: Egap.Documents.Document.Layout(Egap.Documents.Layout.LayoutOptions)
   nameWithType: Document.Layout(LayoutOptions?)
   nameWithType.vb: Document.Layout(LayoutOptions)
+- uid: Egap.Documents.Document.Layout(Egap.Documents.Layout.LayoutOptions,System.Threading.CancellationToken)
+  name: Layout(LayoutOptions?, CancellationToken)
+  href: api/Egap.Documents.Document.html#Egap_Documents_Document_Layout_Egap_Documents_Layout_LayoutOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.Document.Layout(Egap.Documents.Layout.LayoutOptions,System.Threading.CancellationToken)
+  name.vb: Layout(LayoutOptions, CancellationToken)
+  fullName: Egap.Documents.Document.Layout(Egap.Documents.Layout.LayoutOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.Document.Layout(Egap.Documents.Layout.LayoutOptions, System.Threading.CancellationToken)
+  nameWithType: Document.Layout(LayoutOptions?, CancellationToken)
+  nameWithType.vb: Document.Layout(LayoutOptions, CancellationToken)
 - uid: Egap.Documents.Document.Layout*
   name: Layout
   href: api/Egap.Documents.Document.html#Egap_Documents_Document_Layout_
@@ -8396,6 +8405,15 @@ references:
   fullName.vb: Egap.Documents.Document.Load(System.IO.Stream, Egap.Documents.DocumentLoadOptions)
   nameWithType: Document.Load(Stream, DocumentLoadOptions?)
   nameWithType.vb: Document.Load(Stream, DocumentLoadOptions)
+- uid: Egap.Documents.Document.Load(System.IO.Stream,Egap.Documents.DocumentLoadOptions,System.Threading.CancellationToken)
+  name: Load(Stream, DocumentLoadOptions?, CancellationToken)
+  href: api/Egap.Documents.Document.html#Egap_Documents_Document_Load_System_IO_Stream_Egap_Documents_DocumentLoadOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.Document.Load(System.IO.Stream,Egap.Documents.DocumentLoadOptions,System.Threading.CancellationToken)
+  name.vb: Load(Stream, DocumentLoadOptions, CancellationToken)
+  fullName: Egap.Documents.Document.Load(System.IO.Stream, Egap.Documents.DocumentLoadOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.Document.Load(System.IO.Stream, Egap.Documents.DocumentLoadOptions, System.Threading.CancellationToken)
+  nameWithType: Document.Load(Stream, DocumentLoadOptions?, CancellationToken)
+  nameWithType.vb: Document.Load(Stream, DocumentLoadOptions, CancellationToken)
 - uid: Egap.Documents.Document.Load(System.IO.Stream,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@)
   name: Load(Stream, out IReadOnlyList<ConversionWarning>)
   href: api/Egap.Documents.Document.html#Egap_Documents_Document_Load_System_IO_Stream_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___
@@ -8414,6 +8432,15 @@ references:
   fullName.vb: Egap.Documents.Document.Load(System.IO.Stream, System.Collections.Generic.IReadOnlyList(Of Egap.Documents.ConversionWarning), Egap.Documents.DocumentLoadOptions)
   nameWithType: Document.Load(Stream, out IReadOnlyList<ConversionWarning>, DocumentLoadOptions?)
   nameWithType.vb: Document.Load(Stream, IReadOnlyList(Of ConversionWarning), DocumentLoadOptions)
+- uid: Egap.Documents.Document.Load(System.IO.Stream,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.DocumentLoadOptions,System.Threading.CancellationToken)
+  name: Load(Stream, out IReadOnlyList<ConversionWarning>, DocumentLoadOptions?, CancellationToken)
+  href: api/Egap.Documents.Document.html#Egap_Documents_Document_Load_System_IO_Stream_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_DocumentLoadOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.Document.Load(System.IO.Stream,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.DocumentLoadOptions,System.Threading.CancellationToken)
+  name.vb: Load(Stream, IReadOnlyList(Of ConversionWarning), DocumentLoadOptions, CancellationToken)
+  fullName: Egap.Documents.Document.Load(System.IO.Stream, out System.Collections.Generic.IReadOnlyList<Egap.Documents.ConversionWarning>, Egap.Documents.DocumentLoadOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.Document.Load(System.IO.Stream, System.Collections.Generic.IReadOnlyList(Of Egap.Documents.ConversionWarning), Egap.Documents.DocumentLoadOptions, System.Threading.CancellationToken)
+  nameWithType: Document.Load(Stream, out IReadOnlyList<ConversionWarning>, DocumentLoadOptions?, CancellationToken)
+  nameWithType.vb: Document.Load(Stream, IReadOnlyList(Of ConversionWarning), DocumentLoadOptions, CancellationToken)
 - uid: Egap.Documents.Document.Load(System.String)
   name: Load(string)
   href: api/Egap.Documents.Document.html#Egap_Documents_Document_Load_System_String_
@@ -8432,6 +8459,15 @@ references:
   fullName.vb: Egap.Documents.Document.Load(String, Egap.Documents.DocumentLoadOptions)
   nameWithType: Document.Load(string, DocumentLoadOptions?)
   nameWithType.vb: Document.Load(String, DocumentLoadOptions)
+- uid: Egap.Documents.Document.Load(System.String,Egap.Documents.DocumentLoadOptions,System.Threading.CancellationToken)
+  name: Load(string, DocumentLoadOptions?, CancellationToken)
+  href: api/Egap.Documents.Document.html#Egap_Documents_Document_Load_System_String_Egap_Documents_DocumentLoadOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.Document.Load(System.String,Egap.Documents.DocumentLoadOptions,System.Threading.CancellationToken)
+  name.vb: Load(String, DocumentLoadOptions, CancellationToken)
+  fullName: Egap.Documents.Document.Load(string, Egap.Documents.DocumentLoadOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.Document.Load(String, Egap.Documents.DocumentLoadOptions, System.Threading.CancellationToken)
+  nameWithType: Document.Load(string, DocumentLoadOptions?, CancellationToken)
+  nameWithType.vb: Document.Load(String, DocumentLoadOptions, CancellationToken)
 - uid: Egap.Documents.Document.Load(System.String,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@)
   name: Load(string, out IReadOnlyList<ConversionWarning>)
   href: api/Egap.Documents.Document.html#Egap_Documents_Document_Load_System_String_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___
@@ -8450,6 +8486,15 @@ references:
   fullName.vb: Egap.Documents.Document.Load(String, System.Collections.Generic.IReadOnlyList(Of Egap.Documents.ConversionWarning), Egap.Documents.DocumentLoadOptions)
   nameWithType: Document.Load(string, out IReadOnlyList<ConversionWarning>, DocumentLoadOptions?)
   nameWithType.vb: Document.Load(String, IReadOnlyList(Of ConversionWarning), DocumentLoadOptions)
+- uid: Egap.Documents.Document.Load(System.String,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.DocumentLoadOptions,System.Threading.CancellationToken)
+  name: Load(string, out IReadOnlyList<ConversionWarning>, DocumentLoadOptions?, CancellationToken)
+  href: api/Egap.Documents.Document.html#Egap_Documents_Document_Load_System_String_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_DocumentLoadOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.Document.Load(System.String,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.DocumentLoadOptions,System.Threading.CancellationToken)
+  name.vb: Load(String, IReadOnlyList(Of ConversionWarning), DocumentLoadOptions, CancellationToken)
+  fullName: Egap.Documents.Document.Load(string, out System.Collections.Generic.IReadOnlyList<Egap.Documents.ConversionWarning>, Egap.Documents.DocumentLoadOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.Document.Load(String, System.Collections.Generic.IReadOnlyList(Of Egap.Documents.ConversionWarning), Egap.Documents.DocumentLoadOptions, System.Threading.CancellationToken)
+  nameWithType: Document.Load(string, out IReadOnlyList<ConversionWarning>, DocumentLoadOptions?, CancellationToken)
+  nameWithType.vb: Document.Load(String, IReadOnlyList(Of ConversionWarning), DocumentLoadOptions, CancellationToken)
 - uid: Egap.Documents.Document.Load*
   name: Load
   href: api/Egap.Documents.Document.html#Egap_Documents_Document_Load_
@@ -8457,6 +8502,31 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.Document.Load
   nameWithType: Document.Load
+- uid: Egap.Documents.Document.LoadAsync(System.IO.Stream,Egap.Documents.DocumentLoadOptions,System.Threading.CancellationToken)
+  name: LoadAsync(Stream, DocumentLoadOptions?, CancellationToken)
+  href: api/Egap.Documents.Document.html#Egap_Documents_Document_LoadAsync_System_IO_Stream_Egap_Documents_DocumentLoadOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.Document.LoadAsync(System.IO.Stream,Egap.Documents.DocumentLoadOptions,System.Threading.CancellationToken)
+  name.vb: LoadAsync(Stream, DocumentLoadOptions, CancellationToken)
+  fullName: Egap.Documents.Document.LoadAsync(System.IO.Stream, Egap.Documents.DocumentLoadOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.Document.LoadAsync(System.IO.Stream, Egap.Documents.DocumentLoadOptions, System.Threading.CancellationToken)
+  nameWithType: Document.LoadAsync(Stream, DocumentLoadOptions?, CancellationToken)
+  nameWithType.vb: Document.LoadAsync(Stream, DocumentLoadOptions, CancellationToken)
+- uid: Egap.Documents.Document.LoadAsync(System.String,Egap.Documents.DocumentLoadOptions,System.Threading.CancellationToken)
+  name: LoadAsync(string, DocumentLoadOptions?, CancellationToken)
+  href: api/Egap.Documents.Document.html#Egap_Documents_Document_LoadAsync_System_String_Egap_Documents_DocumentLoadOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.Document.LoadAsync(System.String,Egap.Documents.DocumentLoadOptions,System.Threading.CancellationToken)
+  name.vb: LoadAsync(String, DocumentLoadOptions, CancellationToken)
+  fullName: Egap.Documents.Document.LoadAsync(string, Egap.Documents.DocumentLoadOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.Document.LoadAsync(String, Egap.Documents.DocumentLoadOptions, System.Threading.CancellationToken)
+  nameWithType: Document.LoadAsync(string, DocumentLoadOptions?, CancellationToken)
+  nameWithType.vb: Document.LoadAsync(String, DocumentLoadOptions, CancellationToken)
+- uid: Egap.Documents.Document.LoadAsync*
+  name: LoadAsync
+  href: api/Egap.Documents.Document.html#Egap_Documents_Document_LoadAsync_
+  commentId: Overload:Egap.Documents.Document.LoadAsync
+  isSpec: "True"
+  fullName: Egap.Documents.Document.LoadAsync
+  nameWithType: Document.LoadAsync
 - uid: Egap.Documents.Document.MailMerge(System.Collections.Generic.IEnumerable{Egap.Documents.IMergeData},Egap.Documents.MailMergeOptions)
   name: MailMerge(IEnumerable<IMergeData>, MailMergeOptions?)
   href: api/Egap.Documents.Document.html#Egap_Documents_Document_MailMerge_System_Collections_Generic_IEnumerable_Egap_Documents_IMergeData__Egap_Documents_MailMergeOptions_
@@ -11441,6 +11511,15 @@ references:
   fullName.vb: Egap.Documents.DocxFormat.Load(System.IO.Stream, Egap.Documents.DocxLoadOptions)
   nameWithType: DocxFormat.Load(Stream, DocxLoadOptions?)
   nameWithType.vb: DocxFormat.Load(Stream, DocxLoadOptions)
+- uid: Egap.Documents.DocxFormat.Load(System.IO.Stream,Egap.Documents.DocxLoadOptions,System.Threading.CancellationToken)
+  name: Load(Stream, DocxLoadOptions?, CancellationToken)
+  href: api/Egap.Documents.DocxFormat.html#Egap_Documents_DocxFormat_Load_System_IO_Stream_Egap_Documents_DocxLoadOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.DocxFormat.Load(System.IO.Stream,Egap.Documents.DocxLoadOptions,System.Threading.CancellationToken)
+  name.vb: Load(Stream, DocxLoadOptions, CancellationToken)
+  fullName: Egap.Documents.DocxFormat.Load(System.IO.Stream, Egap.Documents.DocxLoadOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.DocxFormat.Load(System.IO.Stream, Egap.Documents.DocxLoadOptions, System.Threading.CancellationToken)
+  nameWithType: DocxFormat.Load(Stream, DocxLoadOptions?, CancellationToken)
+  nameWithType.vb: DocxFormat.Load(Stream, DocxLoadOptions, CancellationToken)
 - uid: Egap.Documents.DocxFormat.Load(System.IO.Stream,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.DocxLoadOptions)
   name: Load(Stream, out IReadOnlyList<ConversionWarning>, DocxLoadOptions?)
   href: api/Egap.Documents.DocxFormat.html#Egap_Documents_DocxFormat_Load_System_IO_Stream_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_DocxLoadOptions_
@@ -11450,6 +11529,15 @@ references:
   fullName.vb: Egap.Documents.DocxFormat.Load(System.IO.Stream, System.Collections.Generic.IReadOnlyList(Of Egap.Documents.ConversionWarning), Egap.Documents.DocxLoadOptions)
   nameWithType: DocxFormat.Load(Stream, out IReadOnlyList<ConversionWarning>, DocxLoadOptions?)
   nameWithType.vb: DocxFormat.Load(Stream, IReadOnlyList(Of ConversionWarning), DocxLoadOptions)
+- uid: Egap.Documents.DocxFormat.Load(System.IO.Stream,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.DocxLoadOptions,System.Threading.CancellationToken)
+  name: Load(Stream, out IReadOnlyList<ConversionWarning>, DocxLoadOptions?, CancellationToken)
+  href: api/Egap.Documents.DocxFormat.html#Egap_Documents_DocxFormat_Load_System_IO_Stream_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_DocxLoadOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.DocxFormat.Load(System.IO.Stream,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.DocxLoadOptions,System.Threading.CancellationToken)
+  name.vb: Load(Stream, IReadOnlyList(Of ConversionWarning), DocxLoadOptions, CancellationToken)
+  fullName: Egap.Documents.DocxFormat.Load(System.IO.Stream, out System.Collections.Generic.IReadOnlyList<Egap.Documents.ConversionWarning>, Egap.Documents.DocxLoadOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.DocxFormat.Load(System.IO.Stream, System.Collections.Generic.IReadOnlyList(Of Egap.Documents.ConversionWarning), Egap.Documents.DocxLoadOptions, System.Threading.CancellationToken)
+  nameWithType: DocxFormat.Load(Stream, out IReadOnlyList<ConversionWarning>, DocxLoadOptions?, CancellationToken)
+  nameWithType.vb: DocxFormat.Load(Stream, IReadOnlyList(Of ConversionWarning), DocxLoadOptions, CancellationToken)
 - uid: Egap.Documents.DocxFormat.Load(System.String,Egap.Documents.DocxLoadOptions)
   name: Load(string, DocxLoadOptions?)
   href: api/Egap.Documents.DocxFormat.html#Egap_Documents_DocxFormat_Load_System_String_Egap_Documents_DocxLoadOptions_
@@ -11459,6 +11547,15 @@ references:
   fullName.vb: Egap.Documents.DocxFormat.Load(String, Egap.Documents.DocxLoadOptions)
   nameWithType: DocxFormat.Load(string, DocxLoadOptions?)
   nameWithType.vb: DocxFormat.Load(String, DocxLoadOptions)
+- uid: Egap.Documents.DocxFormat.Load(System.String,Egap.Documents.DocxLoadOptions,System.Threading.CancellationToken)
+  name: Load(string, DocxLoadOptions?, CancellationToken)
+  href: api/Egap.Documents.DocxFormat.html#Egap_Documents_DocxFormat_Load_System_String_Egap_Documents_DocxLoadOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.DocxFormat.Load(System.String,Egap.Documents.DocxLoadOptions,System.Threading.CancellationToken)
+  name.vb: Load(String, DocxLoadOptions, CancellationToken)
+  fullName: Egap.Documents.DocxFormat.Load(string, Egap.Documents.DocxLoadOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.DocxFormat.Load(String, Egap.Documents.DocxLoadOptions, System.Threading.CancellationToken)
+  nameWithType: DocxFormat.Load(string, DocxLoadOptions?, CancellationToken)
+  nameWithType.vb: DocxFormat.Load(String, DocxLoadOptions, CancellationToken)
 - uid: Egap.Documents.DocxFormat.Load(System.String,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.DocxLoadOptions)
   name: Load(string, out IReadOnlyList<ConversionWarning>, DocxLoadOptions?)
   href: api/Egap.Documents.DocxFormat.html#Egap_Documents_DocxFormat_Load_System_String_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_DocxLoadOptions_
@@ -11468,6 +11565,15 @@ references:
   fullName.vb: Egap.Documents.DocxFormat.Load(String, System.Collections.Generic.IReadOnlyList(Of Egap.Documents.ConversionWarning), Egap.Documents.DocxLoadOptions)
   nameWithType: DocxFormat.Load(string, out IReadOnlyList<ConversionWarning>, DocxLoadOptions?)
   nameWithType.vb: DocxFormat.Load(String, IReadOnlyList(Of ConversionWarning), DocxLoadOptions)
+- uid: Egap.Documents.DocxFormat.Load(System.String,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.DocxLoadOptions,System.Threading.CancellationToken)
+  name: Load(string, out IReadOnlyList<ConversionWarning>, DocxLoadOptions?, CancellationToken)
+  href: api/Egap.Documents.DocxFormat.html#Egap_Documents_DocxFormat_Load_System_String_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_DocxLoadOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.DocxFormat.Load(System.String,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.DocxLoadOptions,System.Threading.CancellationToken)
+  name.vb: Load(String, IReadOnlyList(Of ConversionWarning), DocxLoadOptions, CancellationToken)
+  fullName: Egap.Documents.DocxFormat.Load(string, out System.Collections.Generic.IReadOnlyList<Egap.Documents.ConversionWarning>, Egap.Documents.DocxLoadOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.DocxFormat.Load(String, System.Collections.Generic.IReadOnlyList(Of Egap.Documents.ConversionWarning), Egap.Documents.DocxLoadOptions, System.Threading.CancellationToken)
+  nameWithType: DocxFormat.Load(string, out IReadOnlyList<ConversionWarning>, DocxLoadOptions?, CancellationToken)
+  nameWithType.vb: DocxFormat.Load(String, IReadOnlyList(Of ConversionWarning), DocxLoadOptions, CancellationToken)
 - uid: Egap.Documents.DocxFormat.Load*
   name: Load
   href: api/Egap.Documents.DocxFormat.html#Egap_Documents_DocxFormat_Load_
@@ -11475,6 +11581,31 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.DocxFormat.Load
   nameWithType: DocxFormat.Load
+- uid: Egap.Documents.DocxFormat.LoadAsync(System.IO.Stream,Egap.Documents.DocxLoadOptions,System.Threading.CancellationToken)
+  name: LoadAsync(Stream, DocxLoadOptions?, CancellationToken)
+  href: api/Egap.Documents.DocxFormat.html#Egap_Documents_DocxFormat_LoadAsync_System_IO_Stream_Egap_Documents_DocxLoadOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.DocxFormat.LoadAsync(System.IO.Stream,Egap.Documents.DocxLoadOptions,System.Threading.CancellationToken)
+  name.vb: LoadAsync(Stream, DocxLoadOptions, CancellationToken)
+  fullName: Egap.Documents.DocxFormat.LoadAsync(System.IO.Stream, Egap.Documents.DocxLoadOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.DocxFormat.LoadAsync(System.IO.Stream, Egap.Documents.DocxLoadOptions, System.Threading.CancellationToken)
+  nameWithType: DocxFormat.LoadAsync(Stream, DocxLoadOptions?, CancellationToken)
+  nameWithType.vb: DocxFormat.LoadAsync(Stream, DocxLoadOptions, CancellationToken)
+- uid: Egap.Documents.DocxFormat.LoadAsync(System.String,Egap.Documents.DocxLoadOptions,System.Threading.CancellationToken)
+  name: LoadAsync(string, DocxLoadOptions?, CancellationToken)
+  href: api/Egap.Documents.DocxFormat.html#Egap_Documents_DocxFormat_LoadAsync_System_String_Egap_Documents_DocxLoadOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.DocxFormat.LoadAsync(System.String,Egap.Documents.DocxLoadOptions,System.Threading.CancellationToken)
+  name.vb: LoadAsync(String, DocxLoadOptions, CancellationToken)
+  fullName: Egap.Documents.DocxFormat.LoadAsync(string, Egap.Documents.DocxLoadOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.DocxFormat.LoadAsync(String, Egap.Documents.DocxLoadOptions, System.Threading.CancellationToken)
+  nameWithType: DocxFormat.LoadAsync(string, DocxLoadOptions?, CancellationToken)
+  nameWithType.vb: DocxFormat.LoadAsync(String, DocxLoadOptions, CancellationToken)
+- uid: Egap.Documents.DocxFormat.LoadAsync*
+  name: LoadAsync
+  href: api/Egap.Documents.DocxFormat.html#Egap_Documents_DocxFormat_LoadAsync_
+  commentId: Overload:Egap.Documents.DocxFormat.LoadAsync
+  isSpec: "True"
+  fullName: Egap.Documents.DocxFormat.LoadAsync
+  nameWithType: DocxFormat.LoadAsync
 - uid: Egap.Documents.DocxFormat.Save(Egap.Documents.Document,System.IO.Stream,Egap.Documents.DocxSaveOptions)
   name: Save(Document, Stream, DocxSaveOptions?)
   href: api/Egap.Documents.DocxFormat.html#Egap_Documents_DocxFormat_Save_Egap_Documents_Document_System_IO_Stream_Egap_Documents_DocxSaveOptions_
@@ -11976,6 +12107,15 @@ references:
   fullName.vb: Egap.Documents.EpubFormat.Load(System.IO.Stream, Egap.Documents.EpubLoadOptions)
   nameWithType: EpubFormat.Load(Stream, EpubLoadOptions?)
   nameWithType.vb: EpubFormat.Load(Stream, EpubLoadOptions)
+- uid: Egap.Documents.EpubFormat.Load(System.IO.Stream,Egap.Documents.EpubLoadOptions,System.Threading.CancellationToken)
+  name: Load(Stream, EpubLoadOptions?, CancellationToken)
+  href: api/Egap.Documents.EpubFormat.html#Egap_Documents_EpubFormat_Load_System_IO_Stream_Egap_Documents_EpubLoadOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.EpubFormat.Load(System.IO.Stream,Egap.Documents.EpubLoadOptions,System.Threading.CancellationToken)
+  name.vb: Load(Stream, EpubLoadOptions, CancellationToken)
+  fullName: Egap.Documents.EpubFormat.Load(System.IO.Stream, Egap.Documents.EpubLoadOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.EpubFormat.Load(System.IO.Stream, Egap.Documents.EpubLoadOptions, System.Threading.CancellationToken)
+  nameWithType: EpubFormat.Load(Stream, EpubLoadOptions?, CancellationToken)
+  nameWithType.vb: EpubFormat.Load(Stream, EpubLoadOptions, CancellationToken)
 - uid: Egap.Documents.EpubFormat.Load(System.IO.Stream,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.EpubLoadOptions)
   name: Load(Stream, out IReadOnlyList<ConversionWarning>, EpubLoadOptions?)
   href: api/Egap.Documents.EpubFormat.html#Egap_Documents_EpubFormat_Load_System_IO_Stream_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_EpubLoadOptions_
@@ -11985,6 +12125,15 @@ references:
   fullName.vb: Egap.Documents.EpubFormat.Load(System.IO.Stream, System.Collections.Generic.IReadOnlyList(Of Egap.Documents.ConversionWarning), Egap.Documents.EpubLoadOptions)
   nameWithType: EpubFormat.Load(Stream, out IReadOnlyList<ConversionWarning>, EpubLoadOptions?)
   nameWithType.vb: EpubFormat.Load(Stream, IReadOnlyList(Of ConversionWarning), EpubLoadOptions)
+- uid: Egap.Documents.EpubFormat.Load(System.IO.Stream,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.EpubLoadOptions,System.Threading.CancellationToken)
+  name: Load(Stream, out IReadOnlyList<ConversionWarning>, EpubLoadOptions?, CancellationToken)
+  href: api/Egap.Documents.EpubFormat.html#Egap_Documents_EpubFormat_Load_System_IO_Stream_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_EpubLoadOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.EpubFormat.Load(System.IO.Stream,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.EpubLoadOptions,System.Threading.CancellationToken)
+  name.vb: Load(Stream, IReadOnlyList(Of ConversionWarning), EpubLoadOptions, CancellationToken)
+  fullName: Egap.Documents.EpubFormat.Load(System.IO.Stream, out System.Collections.Generic.IReadOnlyList<Egap.Documents.ConversionWarning>, Egap.Documents.EpubLoadOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.EpubFormat.Load(System.IO.Stream, System.Collections.Generic.IReadOnlyList(Of Egap.Documents.ConversionWarning), Egap.Documents.EpubLoadOptions, System.Threading.CancellationToken)
+  nameWithType: EpubFormat.Load(Stream, out IReadOnlyList<ConversionWarning>, EpubLoadOptions?, CancellationToken)
+  nameWithType.vb: EpubFormat.Load(Stream, IReadOnlyList(Of ConversionWarning), EpubLoadOptions, CancellationToken)
 - uid: Egap.Documents.EpubFormat.Load(System.String,Egap.Documents.EpubLoadOptions)
   name: Load(string, EpubLoadOptions?)
   href: api/Egap.Documents.EpubFormat.html#Egap_Documents_EpubFormat_Load_System_String_Egap_Documents_EpubLoadOptions_
@@ -11994,6 +12143,15 @@ references:
   fullName.vb: Egap.Documents.EpubFormat.Load(String, Egap.Documents.EpubLoadOptions)
   nameWithType: EpubFormat.Load(string, EpubLoadOptions?)
   nameWithType.vb: EpubFormat.Load(String, EpubLoadOptions)
+- uid: Egap.Documents.EpubFormat.Load(System.String,Egap.Documents.EpubLoadOptions,System.Threading.CancellationToken)
+  name: Load(string, EpubLoadOptions?, CancellationToken)
+  href: api/Egap.Documents.EpubFormat.html#Egap_Documents_EpubFormat_Load_System_String_Egap_Documents_EpubLoadOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.EpubFormat.Load(System.String,Egap.Documents.EpubLoadOptions,System.Threading.CancellationToken)
+  name.vb: Load(String, EpubLoadOptions, CancellationToken)
+  fullName: Egap.Documents.EpubFormat.Load(string, Egap.Documents.EpubLoadOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.EpubFormat.Load(String, Egap.Documents.EpubLoadOptions, System.Threading.CancellationToken)
+  nameWithType: EpubFormat.Load(string, EpubLoadOptions?, CancellationToken)
+  nameWithType.vb: EpubFormat.Load(String, EpubLoadOptions, CancellationToken)
 - uid: Egap.Documents.EpubFormat.Load(System.String,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.EpubLoadOptions)
   name: Load(string, out IReadOnlyList<ConversionWarning>, EpubLoadOptions?)
   href: api/Egap.Documents.EpubFormat.html#Egap_Documents_EpubFormat_Load_System_String_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_EpubLoadOptions_
@@ -12003,6 +12161,15 @@ references:
   fullName.vb: Egap.Documents.EpubFormat.Load(String, System.Collections.Generic.IReadOnlyList(Of Egap.Documents.ConversionWarning), Egap.Documents.EpubLoadOptions)
   nameWithType: EpubFormat.Load(string, out IReadOnlyList<ConversionWarning>, EpubLoadOptions?)
   nameWithType.vb: EpubFormat.Load(String, IReadOnlyList(Of ConversionWarning), EpubLoadOptions)
+- uid: Egap.Documents.EpubFormat.Load(System.String,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.EpubLoadOptions,System.Threading.CancellationToken)
+  name: Load(string, out IReadOnlyList<ConversionWarning>, EpubLoadOptions?, CancellationToken)
+  href: api/Egap.Documents.EpubFormat.html#Egap_Documents_EpubFormat_Load_System_String_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_EpubLoadOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.EpubFormat.Load(System.String,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.EpubLoadOptions,System.Threading.CancellationToken)
+  name.vb: Load(String, IReadOnlyList(Of ConversionWarning), EpubLoadOptions, CancellationToken)
+  fullName: Egap.Documents.EpubFormat.Load(string, out System.Collections.Generic.IReadOnlyList<Egap.Documents.ConversionWarning>, Egap.Documents.EpubLoadOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.EpubFormat.Load(String, System.Collections.Generic.IReadOnlyList(Of Egap.Documents.ConversionWarning), Egap.Documents.EpubLoadOptions, System.Threading.CancellationToken)
+  nameWithType: EpubFormat.Load(string, out IReadOnlyList<ConversionWarning>, EpubLoadOptions?, CancellationToken)
+  nameWithType.vb: EpubFormat.Load(String, IReadOnlyList(Of ConversionWarning), EpubLoadOptions, CancellationToken)
 - uid: Egap.Documents.EpubFormat.Load*
   name: Load
   href: api/Egap.Documents.EpubFormat.html#Egap_Documents_EpubFormat_Load_
@@ -12010,6 +12177,31 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.EpubFormat.Load
   nameWithType: EpubFormat.Load
+- uid: Egap.Documents.EpubFormat.LoadAsync(System.IO.Stream,Egap.Documents.EpubLoadOptions,System.Threading.CancellationToken)
+  name: LoadAsync(Stream, EpubLoadOptions?, CancellationToken)
+  href: api/Egap.Documents.EpubFormat.html#Egap_Documents_EpubFormat_LoadAsync_System_IO_Stream_Egap_Documents_EpubLoadOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.EpubFormat.LoadAsync(System.IO.Stream,Egap.Documents.EpubLoadOptions,System.Threading.CancellationToken)
+  name.vb: LoadAsync(Stream, EpubLoadOptions, CancellationToken)
+  fullName: Egap.Documents.EpubFormat.LoadAsync(System.IO.Stream, Egap.Documents.EpubLoadOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.EpubFormat.LoadAsync(System.IO.Stream, Egap.Documents.EpubLoadOptions, System.Threading.CancellationToken)
+  nameWithType: EpubFormat.LoadAsync(Stream, EpubLoadOptions?, CancellationToken)
+  nameWithType.vb: EpubFormat.LoadAsync(Stream, EpubLoadOptions, CancellationToken)
+- uid: Egap.Documents.EpubFormat.LoadAsync(System.String,Egap.Documents.EpubLoadOptions,System.Threading.CancellationToken)
+  name: LoadAsync(string, EpubLoadOptions?, CancellationToken)
+  href: api/Egap.Documents.EpubFormat.html#Egap_Documents_EpubFormat_LoadAsync_System_String_Egap_Documents_EpubLoadOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.EpubFormat.LoadAsync(System.String,Egap.Documents.EpubLoadOptions,System.Threading.CancellationToken)
+  name.vb: LoadAsync(String, EpubLoadOptions, CancellationToken)
+  fullName: Egap.Documents.EpubFormat.LoadAsync(string, Egap.Documents.EpubLoadOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.EpubFormat.LoadAsync(String, Egap.Documents.EpubLoadOptions, System.Threading.CancellationToken)
+  nameWithType: EpubFormat.LoadAsync(string, EpubLoadOptions?, CancellationToken)
+  nameWithType.vb: EpubFormat.LoadAsync(String, EpubLoadOptions, CancellationToken)
+- uid: Egap.Documents.EpubFormat.LoadAsync*
+  name: LoadAsync
+  href: api/Egap.Documents.EpubFormat.html#Egap_Documents_EpubFormat_LoadAsync_
+  commentId: Overload:Egap.Documents.EpubFormat.LoadAsync
+  isSpec: "True"
+  fullName: Egap.Documents.EpubFormat.LoadAsync
+  nameWithType: EpubFormat.LoadAsync
 - uid: Egap.Documents.EpubFormat.Save(Egap.Documents.Document,System.IO.Stream,Egap.Documents.EpubSaveOptions)
   name: Save(Document, Stream, EpubSaveOptions?)
   href: api/Egap.Documents.EpubFormat.html#Egap_Documents_EpubFormat_Save_Egap_Documents_Document_System_IO_Stream_Egap_Documents_EpubSaveOptions_
@@ -12080,6 +12272,19 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.EpubLoadOptions.ResourceResolver
   nameWithType: EpubLoadOptions.ResourceResolver
+- uid: Egap.Documents.EpubLoadOptions.ResourceResolverAsync
+  name: ResourceResolverAsync
+  href: api/Egap.Documents.EpubLoadOptions.html#Egap_Documents_EpubLoadOptions_ResourceResolverAsync
+  commentId: P:Egap.Documents.EpubLoadOptions.ResourceResolverAsync
+  fullName: Egap.Documents.EpubLoadOptions.ResourceResolverAsync
+  nameWithType: EpubLoadOptions.ResourceResolverAsync
+- uid: Egap.Documents.EpubLoadOptions.ResourceResolverAsync*
+  name: ResourceResolverAsync
+  href: api/Egap.Documents.EpubLoadOptions.html#Egap_Documents_EpubLoadOptions_ResourceResolverAsync_
+  commentId: Overload:Egap.Documents.EpubLoadOptions.ResourceResolverAsync
+  isSpec: "True"
+  fullName: Egap.Documents.EpubLoadOptions.ResourceResolverAsync
+  nameWithType: EpubLoadOptions.ResourceResolverAsync
 - uid: Egap.Documents.EpubLoadOptions.UserStyleSheets
   name: UserStyleSheets
   href: api/Egap.Documents.EpubLoadOptions.html#Egap_Documents_EpubLoadOptions_UserStyleSheets
@@ -15450,6 +15655,15 @@ references:
   fullName.vb: Egap.Documents.HtmlFormat.Load(System.IO.Stream, Egap.Documents.HtmlLoadOptions)
   nameWithType: HtmlFormat.Load(Stream, HtmlLoadOptions?)
   nameWithType.vb: HtmlFormat.Load(Stream, HtmlLoadOptions)
+- uid: Egap.Documents.HtmlFormat.Load(System.IO.Stream,Egap.Documents.HtmlLoadOptions,System.Threading.CancellationToken)
+  name: Load(Stream, HtmlLoadOptions?, CancellationToken)
+  href: api/Egap.Documents.HtmlFormat.html#Egap_Documents_HtmlFormat_Load_System_IO_Stream_Egap_Documents_HtmlLoadOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.HtmlFormat.Load(System.IO.Stream,Egap.Documents.HtmlLoadOptions,System.Threading.CancellationToken)
+  name.vb: Load(Stream, HtmlLoadOptions, CancellationToken)
+  fullName: Egap.Documents.HtmlFormat.Load(System.IO.Stream, Egap.Documents.HtmlLoadOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.HtmlFormat.Load(System.IO.Stream, Egap.Documents.HtmlLoadOptions, System.Threading.CancellationToken)
+  nameWithType: HtmlFormat.Load(Stream, HtmlLoadOptions?, CancellationToken)
+  nameWithType.vb: HtmlFormat.Load(Stream, HtmlLoadOptions, CancellationToken)
 - uid: Egap.Documents.HtmlFormat.Load(System.IO.Stream,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.HtmlLoadOptions)
   name: Load(Stream, out IReadOnlyList<ConversionWarning>, HtmlLoadOptions?)
   href: api/Egap.Documents.HtmlFormat.html#Egap_Documents_HtmlFormat_Load_System_IO_Stream_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_HtmlLoadOptions_
@@ -15459,6 +15673,15 @@ references:
   fullName.vb: Egap.Documents.HtmlFormat.Load(System.IO.Stream, System.Collections.Generic.IReadOnlyList(Of Egap.Documents.ConversionWarning), Egap.Documents.HtmlLoadOptions)
   nameWithType: HtmlFormat.Load(Stream, out IReadOnlyList<ConversionWarning>, HtmlLoadOptions?)
   nameWithType.vb: HtmlFormat.Load(Stream, IReadOnlyList(Of ConversionWarning), HtmlLoadOptions)
+- uid: Egap.Documents.HtmlFormat.Load(System.IO.Stream,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.HtmlLoadOptions,System.Threading.CancellationToken)
+  name: Load(Stream, out IReadOnlyList<ConversionWarning>, HtmlLoadOptions?, CancellationToken)
+  href: api/Egap.Documents.HtmlFormat.html#Egap_Documents_HtmlFormat_Load_System_IO_Stream_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_HtmlLoadOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.HtmlFormat.Load(System.IO.Stream,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.HtmlLoadOptions,System.Threading.CancellationToken)
+  name.vb: Load(Stream, IReadOnlyList(Of ConversionWarning), HtmlLoadOptions, CancellationToken)
+  fullName: Egap.Documents.HtmlFormat.Load(System.IO.Stream, out System.Collections.Generic.IReadOnlyList<Egap.Documents.ConversionWarning>, Egap.Documents.HtmlLoadOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.HtmlFormat.Load(System.IO.Stream, System.Collections.Generic.IReadOnlyList(Of Egap.Documents.ConversionWarning), Egap.Documents.HtmlLoadOptions, System.Threading.CancellationToken)
+  nameWithType: HtmlFormat.Load(Stream, out IReadOnlyList<ConversionWarning>, HtmlLoadOptions?, CancellationToken)
+  nameWithType.vb: HtmlFormat.Load(Stream, IReadOnlyList(Of ConversionWarning), HtmlLoadOptions, CancellationToken)
 - uid: Egap.Documents.HtmlFormat.Load(System.ReadOnlySpan{System.Byte},System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.HtmlLoadOptions)
   name: Load(ReadOnlySpan<byte>, out IReadOnlyList<ConversionWarning>, HtmlLoadOptions?)
   href: api/Egap.Documents.HtmlFormat.html#Egap_Documents_HtmlFormat_Load_System_ReadOnlySpan_System_Byte__System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_HtmlLoadOptions_
@@ -15477,6 +15700,15 @@ references:
   fullName.vb: Egap.Documents.HtmlFormat.Load(String, Egap.Documents.HtmlLoadOptions)
   nameWithType: HtmlFormat.Load(string, HtmlLoadOptions?)
   nameWithType.vb: HtmlFormat.Load(String, HtmlLoadOptions)
+- uid: Egap.Documents.HtmlFormat.Load(System.String,Egap.Documents.HtmlLoadOptions,System.Threading.CancellationToken)
+  name: Load(string, HtmlLoadOptions?, CancellationToken)
+  href: api/Egap.Documents.HtmlFormat.html#Egap_Documents_HtmlFormat_Load_System_String_Egap_Documents_HtmlLoadOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.HtmlFormat.Load(System.String,Egap.Documents.HtmlLoadOptions,System.Threading.CancellationToken)
+  name.vb: Load(String, HtmlLoadOptions, CancellationToken)
+  fullName: Egap.Documents.HtmlFormat.Load(string, Egap.Documents.HtmlLoadOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.HtmlFormat.Load(String, Egap.Documents.HtmlLoadOptions, System.Threading.CancellationToken)
+  nameWithType: HtmlFormat.Load(string, HtmlLoadOptions?, CancellationToken)
+  nameWithType.vb: HtmlFormat.Load(String, HtmlLoadOptions, CancellationToken)
 - uid: Egap.Documents.HtmlFormat.Load(System.String,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.HtmlLoadOptions)
   name: Load(string, out IReadOnlyList<ConversionWarning>, HtmlLoadOptions?)
   href: api/Egap.Documents.HtmlFormat.html#Egap_Documents_HtmlFormat_Load_System_String_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_HtmlLoadOptions_
@@ -15486,6 +15718,15 @@ references:
   fullName.vb: Egap.Documents.HtmlFormat.Load(String, System.Collections.Generic.IReadOnlyList(Of Egap.Documents.ConversionWarning), Egap.Documents.HtmlLoadOptions)
   nameWithType: HtmlFormat.Load(string, out IReadOnlyList<ConversionWarning>, HtmlLoadOptions?)
   nameWithType.vb: HtmlFormat.Load(String, IReadOnlyList(Of ConversionWarning), HtmlLoadOptions)
+- uid: Egap.Documents.HtmlFormat.Load(System.String,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.HtmlLoadOptions,System.Threading.CancellationToken)
+  name: Load(string, out IReadOnlyList<ConversionWarning>, HtmlLoadOptions?, CancellationToken)
+  href: api/Egap.Documents.HtmlFormat.html#Egap_Documents_HtmlFormat_Load_System_String_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_HtmlLoadOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.HtmlFormat.Load(System.String,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.HtmlLoadOptions,System.Threading.CancellationToken)
+  name.vb: Load(String, IReadOnlyList(Of ConversionWarning), HtmlLoadOptions, CancellationToken)
+  fullName: Egap.Documents.HtmlFormat.Load(string, out System.Collections.Generic.IReadOnlyList<Egap.Documents.ConversionWarning>, Egap.Documents.HtmlLoadOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.HtmlFormat.Load(String, System.Collections.Generic.IReadOnlyList(Of Egap.Documents.ConversionWarning), Egap.Documents.HtmlLoadOptions, System.Threading.CancellationToken)
+  nameWithType: HtmlFormat.Load(string, out IReadOnlyList<ConversionWarning>, HtmlLoadOptions?, CancellationToken)
+  nameWithType.vb: HtmlFormat.Load(String, IReadOnlyList(Of ConversionWarning), HtmlLoadOptions, CancellationToken)
 - uid: Egap.Documents.HtmlFormat.Load*
   name: Load
   href: api/Egap.Documents.HtmlFormat.html#Egap_Documents_HtmlFormat_Load_
@@ -15493,6 +15734,31 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.HtmlFormat.Load
   nameWithType: HtmlFormat.Load
+- uid: Egap.Documents.HtmlFormat.LoadAsync(System.IO.Stream,Egap.Documents.HtmlLoadOptions,System.Threading.CancellationToken)
+  name: LoadAsync(Stream, HtmlLoadOptions?, CancellationToken)
+  href: api/Egap.Documents.HtmlFormat.html#Egap_Documents_HtmlFormat_LoadAsync_System_IO_Stream_Egap_Documents_HtmlLoadOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.HtmlFormat.LoadAsync(System.IO.Stream,Egap.Documents.HtmlLoadOptions,System.Threading.CancellationToken)
+  name.vb: LoadAsync(Stream, HtmlLoadOptions, CancellationToken)
+  fullName: Egap.Documents.HtmlFormat.LoadAsync(System.IO.Stream, Egap.Documents.HtmlLoadOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.HtmlFormat.LoadAsync(System.IO.Stream, Egap.Documents.HtmlLoadOptions, System.Threading.CancellationToken)
+  nameWithType: HtmlFormat.LoadAsync(Stream, HtmlLoadOptions?, CancellationToken)
+  nameWithType.vb: HtmlFormat.LoadAsync(Stream, HtmlLoadOptions, CancellationToken)
+- uid: Egap.Documents.HtmlFormat.LoadAsync(System.String,Egap.Documents.HtmlLoadOptions,System.Threading.CancellationToken)
+  name: LoadAsync(string, HtmlLoadOptions?, CancellationToken)
+  href: api/Egap.Documents.HtmlFormat.html#Egap_Documents_HtmlFormat_LoadAsync_System_String_Egap_Documents_HtmlLoadOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.HtmlFormat.LoadAsync(System.String,Egap.Documents.HtmlLoadOptions,System.Threading.CancellationToken)
+  name.vb: LoadAsync(String, HtmlLoadOptions, CancellationToken)
+  fullName: Egap.Documents.HtmlFormat.LoadAsync(string, Egap.Documents.HtmlLoadOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.HtmlFormat.LoadAsync(String, Egap.Documents.HtmlLoadOptions, System.Threading.CancellationToken)
+  nameWithType: HtmlFormat.LoadAsync(string, HtmlLoadOptions?, CancellationToken)
+  nameWithType.vb: HtmlFormat.LoadAsync(String, HtmlLoadOptions, CancellationToken)
+- uid: Egap.Documents.HtmlFormat.LoadAsync*
+  name: LoadAsync
+  href: api/Egap.Documents.HtmlFormat.html#Egap_Documents_HtmlFormat_LoadAsync_
+  commentId: Overload:Egap.Documents.HtmlFormat.LoadAsync
+  isSpec: "True"
+  fullName: Egap.Documents.HtmlFormat.LoadAsync
+  nameWithType: HtmlFormat.LoadAsync
 - uid: Egap.Documents.HtmlFormat.LoadMhtml(System.IO.Stream,Egap.Documents.HtmlLoadOptions)
   name: LoadMhtml(Stream, HtmlLoadOptions?)
   href: api/Egap.Documents.HtmlFormat.html#Egap_Documents_HtmlFormat_LoadMhtml_System_IO_Stream_Egap_Documents_HtmlLoadOptions_
@@ -15545,6 +15811,15 @@ references:
   fullName.vb: Egap.Documents.HtmlFormat.Parse(String, Egap.Documents.HtmlLoadOptions)
   nameWithType: HtmlFormat.Parse(string, HtmlLoadOptions?)
   nameWithType.vb: HtmlFormat.Parse(String, HtmlLoadOptions)
+- uid: Egap.Documents.HtmlFormat.Parse(System.String,Egap.Documents.HtmlLoadOptions,System.Threading.CancellationToken)
+  name: Parse(string, HtmlLoadOptions?, CancellationToken)
+  href: api/Egap.Documents.HtmlFormat.html#Egap_Documents_HtmlFormat_Parse_System_String_Egap_Documents_HtmlLoadOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.HtmlFormat.Parse(System.String,Egap.Documents.HtmlLoadOptions,System.Threading.CancellationToken)
+  name.vb: Parse(String, HtmlLoadOptions, CancellationToken)
+  fullName: Egap.Documents.HtmlFormat.Parse(string, Egap.Documents.HtmlLoadOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.HtmlFormat.Parse(String, Egap.Documents.HtmlLoadOptions, System.Threading.CancellationToken)
+  nameWithType: HtmlFormat.Parse(string, HtmlLoadOptions?, CancellationToken)
+  nameWithType.vb: HtmlFormat.Parse(String, HtmlLoadOptions, CancellationToken)
 - uid: Egap.Documents.HtmlFormat.Parse(System.String,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.HtmlLoadOptions)
   name: Parse(string, out IReadOnlyList<ConversionWarning>, HtmlLoadOptions?)
   href: api/Egap.Documents.HtmlFormat.html#Egap_Documents_HtmlFormat_Parse_System_String_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_HtmlLoadOptions_
@@ -15554,6 +15829,15 @@ references:
   fullName.vb: Egap.Documents.HtmlFormat.Parse(String, System.Collections.Generic.IReadOnlyList(Of Egap.Documents.ConversionWarning), Egap.Documents.HtmlLoadOptions)
   nameWithType: HtmlFormat.Parse(string, out IReadOnlyList<ConversionWarning>, HtmlLoadOptions?)
   nameWithType.vb: HtmlFormat.Parse(String, IReadOnlyList(Of ConversionWarning), HtmlLoadOptions)
+- uid: Egap.Documents.HtmlFormat.Parse(System.String,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.HtmlLoadOptions,System.Threading.CancellationToken)
+  name: Parse(string, out IReadOnlyList<ConversionWarning>, HtmlLoadOptions?, CancellationToken)
+  href: api/Egap.Documents.HtmlFormat.html#Egap_Documents_HtmlFormat_Parse_System_String_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_HtmlLoadOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.HtmlFormat.Parse(System.String,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.HtmlLoadOptions,System.Threading.CancellationToken)
+  name.vb: Parse(String, IReadOnlyList(Of ConversionWarning), HtmlLoadOptions, CancellationToken)
+  fullName: Egap.Documents.HtmlFormat.Parse(string, out System.Collections.Generic.IReadOnlyList<Egap.Documents.ConversionWarning>, Egap.Documents.HtmlLoadOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.HtmlFormat.Parse(String, System.Collections.Generic.IReadOnlyList(Of Egap.Documents.ConversionWarning), Egap.Documents.HtmlLoadOptions, System.Threading.CancellationToken)
+  nameWithType: HtmlFormat.Parse(string, out IReadOnlyList<ConversionWarning>, HtmlLoadOptions?, CancellationToken)
+  nameWithType.vb: HtmlFormat.Parse(String, IReadOnlyList(Of ConversionWarning), HtmlLoadOptions, CancellationToken)
 - uid: Egap.Documents.HtmlFormat.Parse*
   name: Parse
   href: api/Egap.Documents.HtmlFormat.html#Egap_Documents_HtmlFormat_Parse_
@@ -15561,6 +15845,22 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.HtmlFormat.Parse
   nameWithType: HtmlFormat.Parse
+- uid: Egap.Documents.HtmlFormat.ParseAsync(System.String,Egap.Documents.HtmlLoadOptions,System.Threading.CancellationToken)
+  name: ParseAsync(string, HtmlLoadOptions?, CancellationToken)
+  href: api/Egap.Documents.HtmlFormat.html#Egap_Documents_HtmlFormat_ParseAsync_System_String_Egap_Documents_HtmlLoadOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.HtmlFormat.ParseAsync(System.String,Egap.Documents.HtmlLoadOptions,System.Threading.CancellationToken)
+  name.vb: ParseAsync(String, HtmlLoadOptions, CancellationToken)
+  fullName: Egap.Documents.HtmlFormat.ParseAsync(string, Egap.Documents.HtmlLoadOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.HtmlFormat.ParseAsync(String, Egap.Documents.HtmlLoadOptions, System.Threading.CancellationToken)
+  nameWithType: HtmlFormat.ParseAsync(string, HtmlLoadOptions?, CancellationToken)
+  nameWithType.vb: HtmlFormat.ParseAsync(String, HtmlLoadOptions, CancellationToken)
+- uid: Egap.Documents.HtmlFormat.ParseAsync*
+  name: ParseAsync
+  href: api/Egap.Documents.HtmlFormat.html#Egap_Documents_HtmlFormat_ParseAsync_
+  commentId: Overload:Egap.Documents.HtmlFormat.ParseAsync
+  isSpec: "True"
+  fullName: Egap.Documents.HtmlFormat.ParseAsync
+  nameWithType: HtmlFormat.ParseAsync
 - uid: Egap.Documents.HtmlFormat.Register
   name: Register()
   href: api/Egap.Documents.HtmlFormat.html#Egap_Documents_HtmlFormat_Register
@@ -15708,6 +16008,19 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.HtmlLoadOptions.ResourceResolver
   nameWithType: HtmlLoadOptions.ResourceResolver
+- uid: Egap.Documents.HtmlLoadOptions.ResourceResolverAsync
+  name: ResourceResolverAsync
+  href: api/Egap.Documents.HtmlLoadOptions.html#Egap_Documents_HtmlLoadOptions_ResourceResolverAsync
+  commentId: P:Egap.Documents.HtmlLoadOptions.ResourceResolverAsync
+  fullName: Egap.Documents.HtmlLoadOptions.ResourceResolverAsync
+  nameWithType: HtmlLoadOptions.ResourceResolverAsync
+- uid: Egap.Documents.HtmlLoadOptions.ResourceResolverAsync*
+  name: ResourceResolverAsync
+  href: api/Egap.Documents.HtmlLoadOptions.html#Egap_Documents_HtmlLoadOptions_ResourceResolverAsync_
+  commentId: Overload:Egap.Documents.HtmlLoadOptions.ResourceResolverAsync
+  isSpec: "True"
+  fullName: Egap.Documents.HtmlLoadOptions.ResourceResolverAsync
+  nameWithType: HtmlLoadOptions.ResourceResolverAsync
 - uid: Egap.Documents.HtmlLoadOptions.UserStyleSheets
   name: UserStyleSheets
   href: api/Egap.Documents.HtmlLoadOptions.html#Egap_Documents_HtmlLoadOptions_UserStyleSheets
@@ -19145,6 +19458,15 @@ references:
   fullName.vb: Egap.Documents.MarkdownFormat.Load(System.IO.Stream, Egap.Documents.MarkdownLoadOptions)
   nameWithType: MarkdownFormat.Load(Stream, MarkdownLoadOptions?)
   nameWithType.vb: MarkdownFormat.Load(Stream, MarkdownLoadOptions)
+- uid: Egap.Documents.MarkdownFormat.Load(System.IO.Stream,Egap.Documents.MarkdownLoadOptions,System.Threading.CancellationToken)
+  name: Load(Stream, MarkdownLoadOptions?, CancellationToken)
+  href: api/Egap.Documents.MarkdownFormat.html#Egap_Documents_MarkdownFormat_Load_System_IO_Stream_Egap_Documents_MarkdownLoadOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.MarkdownFormat.Load(System.IO.Stream,Egap.Documents.MarkdownLoadOptions,System.Threading.CancellationToken)
+  name.vb: Load(Stream, MarkdownLoadOptions, CancellationToken)
+  fullName: Egap.Documents.MarkdownFormat.Load(System.IO.Stream, Egap.Documents.MarkdownLoadOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.MarkdownFormat.Load(System.IO.Stream, Egap.Documents.MarkdownLoadOptions, System.Threading.CancellationToken)
+  nameWithType: MarkdownFormat.Load(Stream, MarkdownLoadOptions?, CancellationToken)
+  nameWithType.vb: MarkdownFormat.Load(Stream, MarkdownLoadOptions, CancellationToken)
 - uid: Egap.Documents.MarkdownFormat.Load(System.IO.Stream,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.MarkdownLoadOptions)
   name: Load(Stream, out IReadOnlyList<ConversionWarning>, MarkdownLoadOptions?)
   href: api/Egap.Documents.MarkdownFormat.html#Egap_Documents_MarkdownFormat_Load_System_IO_Stream_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_MarkdownLoadOptions_
@@ -19154,6 +19476,15 @@ references:
   fullName.vb: Egap.Documents.MarkdownFormat.Load(System.IO.Stream, System.Collections.Generic.IReadOnlyList(Of Egap.Documents.ConversionWarning), Egap.Documents.MarkdownLoadOptions)
   nameWithType: MarkdownFormat.Load(Stream, out IReadOnlyList<ConversionWarning>, MarkdownLoadOptions?)
   nameWithType.vb: MarkdownFormat.Load(Stream, IReadOnlyList(Of ConversionWarning), MarkdownLoadOptions)
+- uid: Egap.Documents.MarkdownFormat.Load(System.IO.Stream,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.MarkdownLoadOptions,System.Threading.CancellationToken)
+  name: Load(Stream, out IReadOnlyList<ConversionWarning>, MarkdownLoadOptions?, CancellationToken)
+  href: api/Egap.Documents.MarkdownFormat.html#Egap_Documents_MarkdownFormat_Load_System_IO_Stream_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_MarkdownLoadOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.MarkdownFormat.Load(System.IO.Stream,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.MarkdownLoadOptions,System.Threading.CancellationToken)
+  name.vb: Load(Stream, IReadOnlyList(Of ConversionWarning), MarkdownLoadOptions, CancellationToken)
+  fullName: Egap.Documents.MarkdownFormat.Load(System.IO.Stream, out System.Collections.Generic.IReadOnlyList<Egap.Documents.ConversionWarning>, Egap.Documents.MarkdownLoadOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.MarkdownFormat.Load(System.IO.Stream, System.Collections.Generic.IReadOnlyList(Of Egap.Documents.ConversionWarning), Egap.Documents.MarkdownLoadOptions, System.Threading.CancellationToken)
+  nameWithType: MarkdownFormat.Load(Stream, out IReadOnlyList<ConversionWarning>, MarkdownLoadOptions?, CancellationToken)
+  nameWithType.vb: MarkdownFormat.Load(Stream, IReadOnlyList(Of ConversionWarning), MarkdownLoadOptions, CancellationToken)
 - uid: Egap.Documents.MarkdownFormat.Load(System.String,Egap.Documents.MarkdownLoadOptions)
   name: Load(string, MarkdownLoadOptions?)
   href: api/Egap.Documents.MarkdownFormat.html#Egap_Documents_MarkdownFormat_Load_System_String_Egap_Documents_MarkdownLoadOptions_
@@ -19163,6 +19494,15 @@ references:
   fullName.vb: Egap.Documents.MarkdownFormat.Load(String, Egap.Documents.MarkdownLoadOptions)
   nameWithType: MarkdownFormat.Load(string, MarkdownLoadOptions?)
   nameWithType.vb: MarkdownFormat.Load(String, MarkdownLoadOptions)
+- uid: Egap.Documents.MarkdownFormat.Load(System.String,Egap.Documents.MarkdownLoadOptions,System.Threading.CancellationToken)
+  name: Load(string, MarkdownLoadOptions?, CancellationToken)
+  href: api/Egap.Documents.MarkdownFormat.html#Egap_Documents_MarkdownFormat_Load_System_String_Egap_Documents_MarkdownLoadOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.MarkdownFormat.Load(System.String,Egap.Documents.MarkdownLoadOptions,System.Threading.CancellationToken)
+  name.vb: Load(String, MarkdownLoadOptions, CancellationToken)
+  fullName: Egap.Documents.MarkdownFormat.Load(string, Egap.Documents.MarkdownLoadOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.MarkdownFormat.Load(String, Egap.Documents.MarkdownLoadOptions, System.Threading.CancellationToken)
+  nameWithType: MarkdownFormat.Load(string, MarkdownLoadOptions?, CancellationToken)
+  nameWithType.vb: MarkdownFormat.Load(String, MarkdownLoadOptions, CancellationToken)
 - uid: Egap.Documents.MarkdownFormat.Load(System.String,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.MarkdownLoadOptions)
   name: Load(string, out IReadOnlyList<ConversionWarning>, MarkdownLoadOptions?)
   href: api/Egap.Documents.MarkdownFormat.html#Egap_Documents_MarkdownFormat_Load_System_String_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_MarkdownLoadOptions_
@@ -19172,6 +19512,15 @@ references:
   fullName.vb: Egap.Documents.MarkdownFormat.Load(String, System.Collections.Generic.IReadOnlyList(Of Egap.Documents.ConversionWarning), Egap.Documents.MarkdownLoadOptions)
   nameWithType: MarkdownFormat.Load(string, out IReadOnlyList<ConversionWarning>, MarkdownLoadOptions?)
   nameWithType.vb: MarkdownFormat.Load(String, IReadOnlyList(Of ConversionWarning), MarkdownLoadOptions)
+- uid: Egap.Documents.MarkdownFormat.Load(System.String,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.MarkdownLoadOptions,System.Threading.CancellationToken)
+  name: Load(string, out IReadOnlyList<ConversionWarning>, MarkdownLoadOptions?, CancellationToken)
+  href: api/Egap.Documents.MarkdownFormat.html#Egap_Documents_MarkdownFormat_Load_System_String_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_MarkdownLoadOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.MarkdownFormat.Load(System.String,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.MarkdownLoadOptions,System.Threading.CancellationToken)
+  name.vb: Load(String, IReadOnlyList(Of ConversionWarning), MarkdownLoadOptions, CancellationToken)
+  fullName: Egap.Documents.MarkdownFormat.Load(string, out System.Collections.Generic.IReadOnlyList<Egap.Documents.ConversionWarning>, Egap.Documents.MarkdownLoadOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.MarkdownFormat.Load(String, System.Collections.Generic.IReadOnlyList(Of Egap.Documents.ConversionWarning), Egap.Documents.MarkdownLoadOptions, System.Threading.CancellationToken)
+  nameWithType: MarkdownFormat.Load(string, out IReadOnlyList<ConversionWarning>, MarkdownLoadOptions?, CancellationToken)
+  nameWithType.vb: MarkdownFormat.Load(String, IReadOnlyList(Of ConversionWarning), MarkdownLoadOptions, CancellationToken)
 - uid: Egap.Documents.MarkdownFormat.Load*
   name: Load
   href: api/Egap.Documents.MarkdownFormat.html#Egap_Documents_MarkdownFormat_Load_
@@ -19188,6 +19537,15 @@ references:
   fullName.vb: Egap.Documents.MarkdownFormat.Parse(String, Egap.Documents.MarkdownLoadOptions)
   nameWithType: MarkdownFormat.Parse(string, MarkdownLoadOptions?)
   nameWithType.vb: MarkdownFormat.Parse(String, MarkdownLoadOptions)
+- uid: Egap.Documents.MarkdownFormat.Parse(System.String,Egap.Documents.MarkdownLoadOptions,System.Threading.CancellationToken)
+  name: Parse(string, MarkdownLoadOptions?, CancellationToken)
+  href: api/Egap.Documents.MarkdownFormat.html#Egap_Documents_MarkdownFormat_Parse_System_String_Egap_Documents_MarkdownLoadOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.MarkdownFormat.Parse(System.String,Egap.Documents.MarkdownLoadOptions,System.Threading.CancellationToken)
+  name.vb: Parse(String, MarkdownLoadOptions, CancellationToken)
+  fullName: Egap.Documents.MarkdownFormat.Parse(string, Egap.Documents.MarkdownLoadOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.MarkdownFormat.Parse(String, Egap.Documents.MarkdownLoadOptions, System.Threading.CancellationToken)
+  nameWithType: MarkdownFormat.Parse(string, MarkdownLoadOptions?, CancellationToken)
+  nameWithType.vb: MarkdownFormat.Parse(String, MarkdownLoadOptions, CancellationToken)
 - uid: Egap.Documents.MarkdownFormat.Parse(System.String,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.MarkdownLoadOptions)
   name: Parse(string, out IReadOnlyList<ConversionWarning>, MarkdownLoadOptions?)
   href: api/Egap.Documents.MarkdownFormat.html#Egap_Documents_MarkdownFormat_Parse_System_String_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_MarkdownLoadOptions_
@@ -19197,6 +19555,15 @@ references:
   fullName.vb: Egap.Documents.MarkdownFormat.Parse(String, System.Collections.Generic.IReadOnlyList(Of Egap.Documents.ConversionWarning), Egap.Documents.MarkdownLoadOptions)
   nameWithType: MarkdownFormat.Parse(string, out IReadOnlyList<ConversionWarning>, MarkdownLoadOptions?)
   nameWithType.vb: MarkdownFormat.Parse(String, IReadOnlyList(Of ConversionWarning), MarkdownLoadOptions)
+- uid: Egap.Documents.MarkdownFormat.Parse(System.String,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.MarkdownLoadOptions,System.Threading.CancellationToken)
+  name: Parse(string, out IReadOnlyList<ConversionWarning>, MarkdownLoadOptions?, CancellationToken)
+  href: api/Egap.Documents.MarkdownFormat.html#Egap_Documents_MarkdownFormat_Parse_System_String_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_MarkdownLoadOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.MarkdownFormat.Parse(System.String,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.MarkdownLoadOptions,System.Threading.CancellationToken)
+  name.vb: Parse(String, IReadOnlyList(Of ConversionWarning), MarkdownLoadOptions, CancellationToken)
+  fullName: Egap.Documents.MarkdownFormat.Parse(string, out System.Collections.Generic.IReadOnlyList<Egap.Documents.ConversionWarning>, Egap.Documents.MarkdownLoadOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.MarkdownFormat.Parse(String, System.Collections.Generic.IReadOnlyList(Of Egap.Documents.ConversionWarning), Egap.Documents.MarkdownLoadOptions, System.Threading.CancellationToken)
+  nameWithType: MarkdownFormat.Parse(string, out IReadOnlyList<ConversionWarning>, MarkdownLoadOptions?, CancellationToken)
+  nameWithType.vb: MarkdownFormat.Parse(String, IReadOnlyList(Of ConversionWarning), MarkdownLoadOptions, CancellationToken)
 - uid: Egap.Documents.MarkdownFormat.Parse*
   name: Parse
   href: api/Egap.Documents.MarkdownFormat.html#Egap_Documents_MarkdownFormat_Parse_
@@ -20395,6 +20762,15 @@ references:
   fullName.vb: Egap.Documents.OdtFormat.Load(System.IO.Stream, Egap.Documents.OdtLoadOptions)
   nameWithType: OdtFormat.Load(Stream, OdtLoadOptions?)
   nameWithType.vb: OdtFormat.Load(Stream, OdtLoadOptions)
+- uid: Egap.Documents.OdtFormat.Load(System.IO.Stream,Egap.Documents.OdtLoadOptions,System.Threading.CancellationToken)
+  name: Load(Stream, OdtLoadOptions?, CancellationToken)
+  href: api/Egap.Documents.OdtFormat.html#Egap_Documents_OdtFormat_Load_System_IO_Stream_Egap_Documents_OdtLoadOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.OdtFormat.Load(System.IO.Stream,Egap.Documents.OdtLoadOptions,System.Threading.CancellationToken)
+  name.vb: Load(Stream, OdtLoadOptions, CancellationToken)
+  fullName: Egap.Documents.OdtFormat.Load(System.IO.Stream, Egap.Documents.OdtLoadOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.OdtFormat.Load(System.IO.Stream, Egap.Documents.OdtLoadOptions, System.Threading.CancellationToken)
+  nameWithType: OdtFormat.Load(Stream, OdtLoadOptions?, CancellationToken)
+  nameWithType.vb: OdtFormat.Load(Stream, OdtLoadOptions, CancellationToken)
 - uid: Egap.Documents.OdtFormat.Load(System.IO.Stream,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.OdtLoadOptions)
   name: Load(Stream, out IReadOnlyList<ConversionWarning>, OdtLoadOptions?)
   href: api/Egap.Documents.OdtFormat.html#Egap_Documents_OdtFormat_Load_System_IO_Stream_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_OdtLoadOptions_
@@ -20404,6 +20780,15 @@ references:
   fullName.vb: Egap.Documents.OdtFormat.Load(System.IO.Stream, System.Collections.Generic.IReadOnlyList(Of Egap.Documents.ConversionWarning), Egap.Documents.OdtLoadOptions)
   nameWithType: OdtFormat.Load(Stream, out IReadOnlyList<ConversionWarning>, OdtLoadOptions?)
   nameWithType.vb: OdtFormat.Load(Stream, IReadOnlyList(Of ConversionWarning), OdtLoadOptions)
+- uid: Egap.Documents.OdtFormat.Load(System.IO.Stream,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.OdtLoadOptions,System.Threading.CancellationToken)
+  name: Load(Stream, out IReadOnlyList<ConversionWarning>, OdtLoadOptions?, CancellationToken)
+  href: api/Egap.Documents.OdtFormat.html#Egap_Documents_OdtFormat_Load_System_IO_Stream_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_OdtLoadOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.OdtFormat.Load(System.IO.Stream,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.OdtLoadOptions,System.Threading.CancellationToken)
+  name.vb: Load(Stream, IReadOnlyList(Of ConversionWarning), OdtLoadOptions, CancellationToken)
+  fullName: Egap.Documents.OdtFormat.Load(System.IO.Stream, out System.Collections.Generic.IReadOnlyList<Egap.Documents.ConversionWarning>, Egap.Documents.OdtLoadOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.OdtFormat.Load(System.IO.Stream, System.Collections.Generic.IReadOnlyList(Of Egap.Documents.ConversionWarning), Egap.Documents.OdtLoadOptions, System.Threading.CancellationToken)
+  nameWithType: OdtFormat.Load(Stream, out IReadOnlyList<ConversionWarning>, OdtLoadOptions?, CancellationToken)
+  nameWithType.vb: OdtFormat.Load(Stream, IReadOnlyList(Of ConversionWarning), OdtLoadOptions, CancellationToken)
 - uid: Egap.Documents.OdtFormat.Load(System.String,Egap.Documents.OdtLoadOptions)
   name: Load(string, OdtLoadOptions?)
   href: api/Egap.Documents.OdtFormat.html#Egap_Documents_OdtFormat_Load_System_String_Egap_Documents_OdtLoadOptions_
@@ -20413,6 +20798,15 @@ references:
   fullName.vb: Egap.Documents.OdtFormat.Load(String, Egap.Documents.OdtLoadOptions)
   nameWithType: OdtFormat.Load(string, OdtLoadOptions?)
   nameWithType.vb: OdtFormat.Load(String, OdtLoadOptions)
+- uid: Egap.Documents.OdtFormat.Load(System.String,Egap.Documents.OdtLoadOptions,System.Threading.CancellationToken)
+  name: Load(string, OdtLoadOptions?, CancellationToken)
+  href: api/Egap.Documents.OdtFormat.html#Egap_Documents_OdtFormat_Load_System_String_Egap_Documents_OdtLoadOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.OdtFormat.Load(System.String,Egap.Documents.OdtLoadOptions,System.Threading.CancellationToken)
+  name.vb: Load(String, OdtLoadOptions, CancellationToken)
+  fullName: Egap.Documents.OdtFormat.Load(string, Egap.Documents.OdtLoadOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.OdtFormat.Load(String, Egap.Documents.OdtLoadOptions, System.Threading.CancellationToken)
+  nameWithType: OdtFormat.Load(string, OdtLoadOptions?, CancellationToken)
+  nameWithType.vb: OdtFormat.Load(String, OdtLoadOptions, CancellationToken)
 - uid: Egap.Documents.OdtFormat.Load(System.String,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.OdtLoadOptions)
   name: Load(string, out IReadOnlyList<ConversionWarning>, OdtLoadOptions?)
   href: api/Egap.Documents.OdtFormat.html#Egap_Documents_OdtFormat_Load_System_String_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_OdtLoadOptions_
@@ -20422,6 +20816,15 @@ references:
   fullName.vb: Egap.Documents.OdtFormat.Load(String, System.Collections.Generic.IReadOnlyList(Of Egap.Documents.ConversionWarning), Egap.Documents.OdtLoadOptions)
   nameWithType: OdtFormat.Load(string, out IReadOnlyList<ConversionWarning>, OdtLoadOptions?)
   nameWithType.vb: OdtFormat.Load(String, IReadOnlyList(Of ConversionWarning), OdtLoadOptions)
+- uid: Egap.Documents.OdtFormat.Load(System.String,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.OdtLoadOptions,System.Threading.CancellationToken)
+  name: Load(string, out IReadOnlyList<ConversionWarning>, OdtLoadOptions?, CancellationToken)
+  href: api/Egap.Documents.OdtFormat.html#Egap_Documents_OdtFormat_Load_System_String_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_OdtLoadOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.OdtFormat.Load(System.String,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.OdtLoadOptions,System.Threading.CancellationToken)
+  name.vb: Load(String, IReadOnlyList(Of ConversionWarning), OdtLoadOptions, CancellationToken)
+  fullName: Egap.Documents.OdtFormat.Load(string, out System.Collections.Generic.IReadOnlyList<Egap.Documents.ConversionWarning>, Egap.Documents.OdtLoadOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.OdtFormat.Load(String, System.Collections.Generic.IReadOnlyList(Of Egap.Documents.ConversionWarning), Egap.Documents.OdtLoadOptions, System.Threading.CancellationToken)
+  nameWithType: OdtFormat.Load(string, out IReadOnlyList<ConversionWarning>, OdtLoadOptions?, CancellationToken)
+  nameWithType.vb: OdtFormat.Load(String, IReadOnlyList(Of ConversionWarning), OdtLoadOptions, CancellationToken)
 - uid: Egap.Documents.OdtFormat.Load*
   name: Load
   href: api/Egap.Documents.OdtFormat.html#Egap_Documents_OdtFormat_Load_
@@ -23839,6 +24242,15 @@ references:
   fullName.vb: Egap.Documents.Pdf.PdfExport.SaveAsPdf(Egap.Documents.Document, System.IO.Stream, Egap.Documents.Pdf.PdfExportOptions)
   nameWithType: PdfExport.SaveAsPdf(Document, Stream, PdfExportOptions?)
   nameWithType.vb: PdfExport.SaveAsPdf(Document, Stream, PdfExportOptions)
+- uid: Egap.Documents.Pdf.PdfExport.SaveAsPdf(Egap.Documents.Document,System.IO.Stream,Egap.Documents.Pdf.PdfExportOptions,System.Threading.CancellationToken)
+  name: SaveAsPdf(Document, Stream, PdfExportOptions?, CancellationToken)
+  href: api/Egap.Documents.Pdf.PdfExport.html#Egap_Documents_Pdf_PdfExport_SaveAsPdf_Egap_Documents_Document_System_IO_Stream_Egap_Documents_Pdf_PdfExportOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.Pdf.PdfExport.SaveAsPdf(Egap.Documents.Document,System.IO.Stream,Egap.Documents.Pdf.PdfExportOptions,System.Threading.CancellationToken)
+  name.vb: SaveAsPdf(Document, Stream, PdfExportOptions, CancellationToken)
+  fullName: Egap.Documents.Pdf.PdfExport.SaveAsPdf(Egap.Documents.Document, System.IO.Stream, Egap.Documents.Pdf.PdfExportOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.Pdf.PdfExport.SaveAsPdf(Egap.Documents.Document, System.IO.Stream, Egap.Documents.Pdf.PdfExportOptions, System.Threading.CancellationToken)
+  nameWithType: PdfExport.SaveAsPdf(Document, Stream, PdfExportOptions?, CancellationToken)
+  nameWithType.vb: PdfExport.SaveAsPdf(Document, Stream, PdfExportOptions, CancellationToken)
 - uid: Egap.Documents.Pdf.PdfExport.SaveAsPdf(Egap.Documents.Document,System.String,Egap.Documents.Pdf.PdfExportOptions)
   name: SaveAsPdf(Document, string, PdfExportOptions?)
   href: api/Egap.Documents.Pdf.PdfExport.html#Egap_Documents_Pdf_PdfExport_SaveAsPdf_Egap_Documents_Document_System_String_Egap_Documents_Pdf_PdfExportOptions_
@@ -23848,6 +24260,15 @@ references:
   fullName.vb: Egap.Documents.Pdf.PdfExport.SaveAsPdf(Egap.Documents.Document, String, Egap.Documents.Pdf.PdfExportOptions)
   nameWithType: PdfExport.SaveAsPdf(Document, string, PdfExportOptions?)
   nameWithType.vb: PdfExport.SaveAsPdf(Document, String, PdfExportOptions)
+- uid: Egap.Documents.Pdf.PdfExport.SaveAsPdf(Egap.Documents.Document,System.String,Egap.Documents.Pdf.PdfExportOptions,System.Threading.CancellationToken)
+  name: SaveAsPdf(Document, string, PdfExportOptions?, CancellationToken)
+  href: api/Egap.Documents.Pdf.PdfExport.html#Egap_Documents_Pdf_PdfExport_SaveAsPdf_Egap_Documents_Document_System_String_Egap_Documents_Pdf_PdfExportOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.Pdf.PdfExport.SaveAsPdf(Egap.Documents.Document,System.String,Egap.Documents.Pdf.PdfExportOptions,System.Threading.CancellationToken)
+  name.vb: SaveAsPdf(Document, String, PdfExportOptions, CancellationToken)
+  fullName: Egap.Documents.Pdf.PdfExport.SaveAsPdf(Egap.Documents.Document, string, Egap.Documents.Pdf.PdfExportOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.Pdf.PdfExport.SaveAsPdf(Egap.Documents.Document, String, Egap.Documents.Pdf.PdfExportOptions, System.Threading.CancellationToken)
+  nameWithType: PdfExport.SaveAsPdf(Document, string, PdfExportOptions?, CancellationToken)
+  nameWithType.vb: PdfExport.SaveAsPdf(Document, String, PdfExportOptions, CancellationToken)
 - uid: Egap.Documents.Pdf.PdfExport.SaveAsPdf*
   name: SaveAsPdf
   href: api/Egap.Documents.Pdf.PdfExport.html#Egap_Documents_Pdf_PdfExport_SaveAsPdf_
@@ -23855,6 +24276,31 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.Pdf.PdfExport.SaveAsPdf
   nameWithType: PdfExport.SaveAsPdf
+- uid: Egap.Documents.Pdf.PdfExport.SaveAsPdfAsync(Egap.Documents.Document,System.IO.Stream,Egap.Documents.Pdf.PdfExportOptions,System.Threading.CancellationToken)
+  name: SaveAsPdfAsync(Document, Stream, PdfExportOptions?, CancellationToken)
+  href: api/Egap.Documents.Pdf.PdfExport.html#Egap_Documents_Pdf_PdfExport_SaveAsPdfAsync_Egap_Documents_Document_System_IO_Stream_Egap_Documents_Pdf_PdfExportOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.Pdf.PdfExport.SaveAsPdfAsync(Egap.Documents.Document,System.IO.Stream,Egap.Documents.Pdf.PdfExportOptions,System.Threading.CancellationToken)
+  name.vb: SaveAsPdfAsync(Document, Stream, PdfExportOptions, CancellationToken)
+  fullName: Egap.Documents.Pdf.PdfExport.SaveAsPdfAsync(Egap.Documents.Document, System.IO.Stream, Egap.Documents.Pdf.PdfExportOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.Pdf.PdfExport.SaveAsPdfAsync(Egap.Documents.Document, System.IO.Stream, Egap.Documents.Pdf.PdfExportOptions, System.Threading.CancellationToken)
+  nameWithType: PdfExport.SaveAsPdfAsync(Document, Stream, PdfExportOptions?, CancellationToken)
+  nameWithType.vb: PdfExport.SaveAsPdfAsync(Document, Stream, PdfExportOptions, CancellationToken)
+- uid: Egap.Documents.Pdf.PdfExport.SaveAsPdfAsync(Egap.Documents.Document,System.String,Egap.Documents.Pdf.PdfExportOptions,System.Threading.CancellationToken)
+  name: SaveAsPdfAsync(Document, string, PdfExportOptions?, CancellationToken)
+  href: api/Egap.Documents.Pdf.PdfExport.html#Egap_Documents_Pdf_PdfExport_SaveAsPdfAsync_Egap_Documents_Document_System_String_Egap_Documents_Pdf_PdfExportOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.Pdf.PdfExport.SaveAsPdfAsync(Egap.Documents.Document,System.String,Egap.Documents.Pdf.PdfExportOptions,System.Threading.CancellationToken)
+  name.vb: SaveAsPdfAsync(Document, String, PdfExportOptions, CancellationToken)
+  fullName: Egap.Documents.Pdf.PdfExport.SaveAsPdfAsync(Egap.Documents.Document, string, Egap.Documents.Pdf.PdfExportOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.Pdf.PdfExport.SaveAsPdfAsync(Egap.Documents.Document, String, Egap.Documents.Pdf.PdfExportOptions, System.Threading.CancellationToken)
+  nameWithType: PdfExport.SaveAsPdfAsync(Document, string, PdfExportOptions?, CancellationToken)
+  nameWithType.vb: PdfExport.SaveAsPdfAsync(Document, String, PdfExportOptions, CancellationToken)
+- uid: Egap.Documents.Pdf.PdfExport.SaveAsPdfAsync*
+  name: SaveAsPdfAsync
+  href: api/Egap.Documents.Pdf.PdfExport.html#Egap_Documents_Pdf_PdfExport_SaveAsPdfAsync_
+  commentId: Overload:Egap.Documents.Pdf.PdfExport.SaveAsPdfAsync
+  isSpec: "True"
+  fullName: Egap.Documents.Pdf.PdfExport.SaveAsPdfAsync
+  nameWithType: PdfExport.SaveAsPdfAsync
 - uid: Egap.Documents.Pdf.PdfExport.ToPdf(Egap.Documents.Document,Egap.Documents.Pdf.PdfExportOptions)
   name: ToPdf(Document, PdfExportOptions?)
   href: api/Egap.Documents.Pdf.PdfExport.html#Egap_Documents_Pdf_PdfExport_ToPdf_Egap_Documents_Document_Egap_Documents_Pdf_PdfExportOptions_
@@ -23864,6 +24310,15 @@ references:
   fullName.vb: Egap.Documents.Pdf.PdfExport.ToPdf(Egap.Documents.Document, Egap.Documents.Pdf.PdfExportOptions)
   nameWithType: PdfExport.ToPdf(Document, PdfExportOptions?)
   nameWithType.vb: PdfExport.ToPdf(Document, PdfExportOptions)
+- uid: Egap.Documents.Pdf.PdfExport.ToPdf(Egap.Documents.Document,Egap.Documents.Pdf.PdfExportOptions,System.Threading.CancellationToken)
+  name: ToPdf(Document, PdfExportOptions?, CancellationToken)
+  href: api/Egap.Documents.Pdf.PdfExport.html#Egap_Documents_Pdf_PdfExport_ToPdf_Egap_Documents_Document_Egap_Documents_Pdf_PdfExportOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.Pdf.PdfExport.ToPdf(Egap.Documents.Document,Egap.Documents.Pdf.PdfExportOptions,System.Threading.CancellationToken)
+  name.vb: ToPdf(Document, PdfExportOptions, CancellationToken)
+  fullName: Egap.Documents.Pdf.PdfExport.ToPdf(Egap.Documents.Document, Egap.Documents.Pdf.PdfExportOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.Pdf.PdfExport.ToPdf(Egap.Documents.Document, Egap.Documents.Pdf.PdfExportOptions, System.Threading.CancellationToken)
+  nameWithType: PdfExport.ToPdf(Document, PdfExportOptions?, CancellationToken)
+  nameWithType.vb: PdfExport.ToPdf(Document, PdfExportOptions, CancellationToken)
 - uid: Egap.Documents.Pdf.PdfExport.ToPdf(Egap.Documents.Layout.DocumentLayout,Egap.Documents.Pdf.PdfExportOptions)
   name: ToPdf(DocumentLayout, PdfExportOptions?)
   href: api/Egap.Documents.Pdf.PdfExport.html#Egap_Documents_Pdf_PdfExport_ToPdf_Egap_Documents_Layout_DocumentLayout_Egap_Documents_Pdf_PdfExportOptions_
@@ -23873,6 +24328,15 @@ references:
   fullName.vb: Egap.Documents.Pdf.PdfExport.ToPdf(Egap.Documents.Layout.DocumentLayout, Egap.Documents.Pdf.PdfExportOptions)
   nameWithType: PdfExport.ToPdf(DocumentLayout, PdfExportOptions?)
   nameWithType.vb: PdfExport.ToPdf(DocumentLayout, PdfExportOptions)
+- uid: Egap.Documents.Pdf.PdfExport.ToPdf(Egap.Documents.Layout.DocumentLayout,Egap.Documents.Pdf.PdfExportOptions,System.Threading.CancellationToken)
+  name: ToPdf(DocumentLayout, PdfExportOptions?, CancellationToken)
+  href: api/Egap.Documents.Pdf.PdfExport.html#Egap_Documents_Pdf_PdfExport_ToPdf_Egap_Documents_Layout_DocumentLayout_Egap_Documents_Pdf_PdfExportOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.Pdf.PdfExport.ToPdf(Egap.Documents.Layout.DocumentLayout,Egap.Documents.Pdf.PdfExportOptions,System.Threading.CancellationToken)
+  name.vb: ToPdf(DocumentLayout, PdfExportOptions, CancellationToken)
+  fullName: Egap.Documents.Pdf.PdfExport.ToPdf(Egap.Documents.Layout.DocumentLayout, Egap.Documents.Pdf.PdfExportOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.Pdf.PdfExport.ToPdf(Egap.Documents.Layout.DocumentLayout, Egap.Documents.Pdf.PdfExportOptions, System.Threading.CancellationToken)
+  nameWithType: PdfExport.ToPdf(DocumentLayout, PdfExportOptions?, CancellationToken)
+  nameWithType.vb: PdfExport.ToPdf(DocumentLayout, PdfExportOptions, CancellationToken)
 - uid: Egap.Documents.Pdf.PdfExport.ToPdf*
   name: ToPdf
   href: api/Egap.Documents.Pdf.PdfExport.html#Egap_Documents_Pdf_PdfExport_ToPdf_
@@ -28735,6 +29199,15 @@ references:
   fullName.vb: Egap.Documents.RtfFormat.Load(System.IO.Stream, Egap.Documents.RtfLoadOptions)
   nameWithType: RtfFormat.Load(Stream, RtfLoadOptions?)
   nameWithType.vb: RtfFormat.Load(Stream, RtfLoadOptions)
+- uid: Egap.Documents.RtfFormat.Load(System.IO.Stream,Egap.Documents.RtfLoadOptions,System.Threading.CancellationToken)
+  name: Load(Stream, RtfLoadOptions?, CancellationToken)
+  href: api/Egap.Documents.RtfFormat.html#Egap_Documents_RtfFormat_Load_System_IO_Stream_Egap_Documents_RtfLoadOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.RtfFormat.Load(System.IO.Stream,Egap.Documents.RtfLoadOptions,System.Threading.CancellationToken)
+  name.vb: Load(Stream, RtfLoadOptions, CancellationToken)
+  fullName: Egap.Documents.RtfFormat.Load(System.IO.Stream, Egap.Documents.RtfLoadOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.RtfFormat.Load(System.IO.Stream, Egap.Documents.RtfLoadOptions, System.Threading.CancellationToken)
+  nameWithType: RtfFormat.Load(Stream, RtfLoadOptions?, CancellationToken)
+  nameWithType.vb: RtfFormat.Load(Stream, RtfLoadOptions, CancellationToken)
 - uid: Egap.Documents.RtfFormat.Load(System.IO.Stream,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.RtfLoadOptions)
   name: Load(Stream, out IReadOnlyList<ConversionWarning>, RtfLoadOptions?)
   href: api/Egap.Documents.RtfFormat.html#Egap_Documents_RtfFormat_Load_System_IO_Stream_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_RtfLoadOptions_
@@ -28744,6 +29217,15 @@ references:
   fullName.vb: Egap.Documents.RtfFormat.Load(System.IO.Stream, System.Collections.Generic.IReadOnlyList(Of Egap.Documents.ConversionWarning), Egap.Documents.RtfLoadOptions)
   nameWithType: RtfFormat.Load(Stream, out IReadOnlyList<ConversionWarning>, RtfLoadOptions?)
   nameWithType.vb: RtfFormat.Load(Stream, IReadOnlyList(Of ConversionWarning), RtfLoadOptions)
+- uid: Egap.Documents.RtfFormat.Load(System.IO.Stream,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.RtfLoadOptions,System.Threading.CancellationToken)
+  name: Load(Stream, out IReadOnlyList<ConversionWarning>, RtfLoadOptions?, CancellationToken)
+  href: api/Egap.Documents.RtfFormat.html#Egap_Documents_RtfFormat_Load_System_IO_Stream_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_RtfLoadOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.RtfFormat.Load(System.IO.Stream,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.RtfLoadOptions,System.Threading.CancellationToken)
+  name.vb: Load(Stream, IReadOnlyList(Of ConversionWarning), RtfLoadOptions, CancellationToken)
+  fullName: Egap.Documents.RtfFormat.Load(System.IO.Stream, out System.Collections.Generic.IReadOnlyList<Egap.Documents.ConversionWarning>, Egap.Documents.RtfLoadOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.RtfFormat.Load(System.IO.Stream, System.Collections.Generic.IReadOnlyList(Of Egap.Documents.ConversionWarning), Egap.Documents.RtfLoadOptions, System.Threading.CancellationToken)
+  nameWithType: RtfFormat.Load(Stream, out IReadOnlyList<ConversionWarning>, RtfLoadOptions?, CancellationToken)
+  nameWithType.vb: RtfFormat.Load(Stream, IReadOnlyList(Of ConversionWarning), RtfLoadOptions, CancellationToken)
 - uid: Egap.Documents.RtfFormat.Load(System.String,Egap.Documents.RtfLoadOptions)
   name: Load(string, RtfLoadOptions?)
   href: api/Egap.Documents.RtfFormat.html#Egap_Documents_RtfFormat_Load_System_String_Egap_Documents_RtfLoadOptions_
@@ -28753,6 +29235,15 @@ references:
   fullName.vb: Egap.Documents.RtfFormat.Load(String, Egap.Documents.RtfLoadOptions)
   nameWithType: RtfFormat.Load(string, RtfLoadOptions?)
   nameWithType.vb: RtfFormat.Load(String, RtfLoadOptions)
+- uid: Egap.Documents.RtfFormat.Load(System.String,Egap.Documents.RtfLoadOptions,System.Threading.CancellationToken)
+  name: Load(string, RtfLoadOptions?, CancellationToken)
+  href: api/Egap.Documents.RtfFormat.html#Egap_Documents_RtfFormat_Load_System_String_Egap_Documents_RtfLoadOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.RtfFormat.Load(System.String,Egap.Documents.RtfLoadOptions,System.Threading.CancellationToken)
+  name.vb: Load(String, RtfLoadOptions, CancellationToken)
+  fullName: Egap.Documents.RtfFormat.Load(string, Egap.Documents.RtfLoadOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.RtfFormat.Load(String, Egap.Documents.RtfLoadOptions, System.Threading.CancellationToken)
+  nameWithType: RtfFormat.Load(string, RtfLoadOptions?, CancellationToken)
+  nameWithType.vb: RtfFormat.Load(String, RtfLoadOptions, CancellationToken)
 - uid: Egap.Documents.RtfFormat.Load(System.String,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.RtfLoadOptions)
   name: Load(string, out IReadOnlyList<ConversionWarning>, RtfLoadOptions?)
   href: api/Egap.Documents.RtfFormat.html#Egap_Documents_RtfFormat_Load_System_String_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_RtfLoadOptions_
@@ -28762,6 +29253,15 @@ references:
   fullName.vb: Egap.Documents.RtfFormat.Load(String, System.Collections.Generic.IReadOnlyList(Of Egap.Documents.ConversionWarning), Egap.Documents.RtfLoadOptions)
   nameWithType: RtfFormat.Load(string, out IReadOnlyList<ConversionWarning>, RtfLoadOptions?)
   nameWithType.vb: RtfFormat.Load(String, IReadOnlyList(Of ConversionWarning), RtfLoadOptions)
+- uid: Egap.Documents.RtfFormat.Load(System.String,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.RtfLoadOptions,System.Threading.CancellationToken)
+  name: Load(string, out IReadOnlyList<ConversionWarning>, RtfLoadOptions?, CancellationToken)
+  href: api/Egap.Documents.RtfFormat.html#Egap_Documents_RtfFormat_Load_System_String_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_RtfLoadOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.RtfFormat.Load(System.String,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.RtfLoadOptions,System.Threading.CancellationToken)
+  name.vb: Load(String, IReadOnlyList(Of ConversionWarning), RtfLoadOptions, CancellationToken)
+  fullName: Egap.Documents.RtfFormat.Load(string, out System.Collections.Generic.IReadOnlyList<Egap.Documents.ConversionWarning>, Egap.Documents.RtfLoadOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.RtfFormat.Load(String, System.Collections.Generic.IReadOnlyList(Of Egap.Documents.ConversionWarning), Egap.Documents.RtfLoadOptions, System.Threading.CancellationToken)
+  nameWithType: RtfFormat.Load(string, out IReadOnlyList<ConversionWarning>, RtfLoadOptions?, CancellationToken)
+  nameWithType.vb: RtfFormat.Load(String, IReadOnlyList(Of ConversionWarning), RtfLoadOptions, CancellationToken)
 - uid: Egap.Documents.RtfFormat.Load*
   name: Load
   href: api/Egap.Documents.RtfFormat.html#Egap_Documents_RtfFormat_Load_

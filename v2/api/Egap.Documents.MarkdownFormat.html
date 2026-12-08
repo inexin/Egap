@@ -161,7 +161,7 @@ public static class MarkdownFormat</code></pre>
 
   <h3 id="Egap_Documents_MarkdownFormat_Load_System_IO_Stream_Egap_Documents_MarkdownLoadOptions_" data-uid="Egap.Documents.MarkdownFormat.Load(System.IO.Stream,Egap.Documents.MarkdownLoadOptions)">
   Load(Stream, MarkdownLoadOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Markdown/MarkdownFormat.cs/#L232"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Markdown/MarkdownFormat.cs/#L286"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Reads Markdown from a stream (UTF-8, or the encoding its byte order mark names), leaving the stream open.</p>
@@ -198,9 +198,60 @@ public static class MarkdownFormat</code></pre>
 
   <a id="Egap_Documents_MarkdownFormat_Load_" data-uid="Egap.Documents.MarkdownFormat.Load*"></a>
 
+  <h3 id="Egap_Documents_MarkdownFormat_Load_System_IO_Stream_Egap_Documents_MarkdownLoadOptions_System_Threading_CancellationToken_" data-uid="Egap.Documents.MarkdownFormat.Load(System.IO.Stream,Egap.Documents.MarkdownLoadOptions,System.Threading.CancellationToken)">
+  Load(Stream, MarkdownLoadOptions?, CancellationToken)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Markdown/MarkdownFormat.cs/#L303"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Reads Markdown from a stream, leaving it open, checking <code class="paramref">cancellationToken</code> before each block.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static Document Load(Stream stream, MarkdownLoadOptions? options, CancellationToken cancellationToken)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>stream</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.io.stream">Stream</a></dt>
+    <dd><p>The text.</p>
+</dd>
+    <dt><code>options</code> <a class="xref" href="Egap.Documents.MarkdownLoadOptions.html">MarkdownLoadOptions</a></dt>
+    <dd><p>The extensions to read and the image resolver; the defaults when null.</p>
+</dd>
+    <dt><code>cancellationToken</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.threading.cancellationtoken">CancellationToken</a></dt>
+    <dd><p>Cancels the read.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Documents.Document.html">Document</a></dt>
+    <dd><p>The document.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.operationcanceledexception">OperationCanceledException</a></dt>
+    <dd><p><code class="paramref">cancellationToken</code> was cancelled.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="Egap_Documents_MarkdownFormat_Load_" data-uid="Egap.Documents.MarkdownFormat.Load*"></a>
+
   <h3 id="Egap_Documents_MarkdownFormat_Load_System_IO_Stream_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_MarkdownLoadOptions_" data-uid="Egap.Documents.MarkdownFormat.Load(System.IO.Stream,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.MarkdownLoadOptions)">
   Load(Stream, out IReadOnlyList&lt;ConversionWarning&gt;, MarkdownLoadOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Markdown/MarkdownFormat.cs/#L238"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Markdown/MarkdownFormat.cs/#L292"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Reads Markdown from a stream, leaving it open, reporting what could not be read as written.</p>
@@ -239,9 +290,64 @@ public static class MarkdownFormat</code></pre>
 
   <a id="Egap_Documents_MarkdownFormat_Load_" data-uid="Egap.Documents.MarkdownFormat.Load*"></a>
 
+  <h3 id="Egap_Documents_MarkdownFormat_Load_System_IO_Stream_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_MarkdownLoadOptions_System_Threading_CancellationToken_" data-uid="Egap.Documents.MarkdownFormat.Load(System.IO.Stream,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.MarkdownLoadOptions,System.Threading.CancellationToken)">
+  Load(Stream, out IReadOnlyList&lt;ConversionWarning&gt;, MarkdownLoadOptions?, CancellationToken)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Markdown/MarkdownFormat.cs/#L318"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Reads Markdown from a stream, leaving it open, reporting what could not be read as written and checking
+<code class="paramref">cancellationToken</code> before each block.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static Document Load(Stream stream, out IReadOnlyList&lt;ConversionWarning&gt; warnings, MarkdownLoadOptions? options, CancellationToken cancellationToken)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>stream</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.io.stream">Stream</a></dt>
+    <dd><p>The text.</p>
+</dd>
+    <dt><code>warnings</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="Egap.Documents.ConversionWarning.html">ConversionWarning</a>&gt;</dt>
+    <dd><p>What could not be read as written.</p>
+</dd>
+    <dt><code>options</code> <a class="xref" href="Egap.Documents.MarkdownLoadOptions.html">MarkdownLoadOptions</a></dt>
+    <dd><p>The extensions to read and the image resolver; the defaults when null.</p>
+</dd>
+    <dt><code>cancellationToken</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.threading.cancellationtoken">CancellationToken</a></dt>
+    <dd><p>Cancels the read.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Documents.Document.html">Document</a></dt>
+    <dd><p>The document.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.operationcanceledexception">OperationCanceledException</a></dt>
+    <dd><p><code class="paramref">cancellationToken</code> was cancelled.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="Egap_Documents_MarkdownFormat_Load_" data-uid="Egap.Documents.MarkdownFormat.Load*"></a>
+
   <h3 id="Egap_Documents_MarkdownFormat_Load_System_String_Egap_Documents_MarkdownLoadOptions_" data-uid="Egap.Documents.MarkdownFormat.Load(System.String,Egap.Documents.MarkdownLoadOptions)">
   Load(string, MarkdownLoadOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Markdown/MarkdownFormat.cs/#L217"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Markdown/MarkdownFormat.cs/#L247"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Reads a Markdown file (UTF-8, or the encoding its byte order mark names).</p>
@@ -278,9 +384,60 @@ public static class MarkdownFormat</code></pre>
 
   <a id="Egap_Documents_MarkdownFormat_Load_" data-uid="Egap.Documents.MarkdownFormat.Load*"></a>
 
+  <h3 id="Egap_Documents_MarkdownFormat_Load_System_String_Egap_Documents_MarkdownLoadOptions_System_Threading_CancellationToken_" data-uid="Egap.Documents.MarkdownFormat.Load(System.String,Egap.Documents.MarkdownLoadOptions,System.Threading.CancellationToken)">
+  Load(string, MarkdownLoadOptions?, CancellationToken)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Markdown/MarkdownFormat.cs/#L264"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Reads a Markdown file, checking <code class="paramref">cancellationToken</code> before each block.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static Document Load(string path, MarkdownLoadOptions? options, CancellationToken cancellationToken)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>path</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The file.</p>
+</dd>
+    <dt><code>options</code> <a class="xref" href="Egap.Documents.MarkdownLoadOptions.html">MarkdownLoadOptions</a></dt>
+    <dd><p>The extensions to read and the image resolver; the defaults when null.</p>
+</dd>
+    <dt><code>cancellationToken</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.threading.cancellationtoken">CancellationToken</a></dt>
+    <dd><p>Cancels the read.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Documents.Document.html">Document</a></dt>
+    <dd><p>The document.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.operationcanceledexception">OperationCanceledException</a></dt>
+    <dd><p><code class="paramref">cancellationToken</code> was cancelled.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="Egap_Documents_MarkdownFormat_Load_" data-uid="Egap.Documents.MarkdownFormat.Load*"></a>
+
   <h3 id="Egap_Documents_MarkdownFormat_Load_System_String_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_MarkdownLoadOptions_" data-uid="Egap.Documents.MarkdownFormat.Load(System.String,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.MarkdownLoadOptions)">
   Load(string, out IReadOnlyList&lt;ConversionWarning&gt;, MarkdownLoadOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Markdown/MarkdownFormat.cs/#L223"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Markdown/MarkdownFormat.cs/#L253"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Reads a Markdown file (UTF-8, or the encoding its byte order mark names), reporting what could not be read as written.</p>
@@ -317,11 +474,65 @@ public static class MarkdownFormat</code></pre>
 
 
 
+  <a id="Egap_Documents_MarkdownFormat_Load_" data-uid="Egap.Documents.MarkdownFormat.Load*"></a>
+
+  <h3 id="Egap_Documents_MarkdownFormat_Load_System_String_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_MarkdownLoadOptions_System_Threading_CancellationToken_" data-uid="Egap.Documents.MarkdownFormat.Load(System.String,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.MarkdownLoadOptions,System.Threading.CancellationToken)">
+  Load(string, out IReadOnlyList&lt;ConversionWarning&gt;, MarkdownLoadOptions?, CancellationToken)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Markdown/MarkdownFormat.cs/#L276"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Reads a Markdown file, reporting what could not be read as written and checking <code class="paramref">cancellationToken</code> before each block.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static Document Load(string path, out IReadOnlyList&lt;ConversionWarning&gt; warnings, MarkdownLoadOptions? options, CancellationToken cancellationToken)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>path</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The file.</p>
+</dd>
+    <dt><code>warnings</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="Egap.Documents.ConversionWarning.html">ConversionWarning</a>&gt;</dt>
+    <dd><p>What could not be read as written.</p>
+</dd>
+    <dt><code>options</code> <a class="xref" href="Egap.Documents.MarkdownLoadOptions.html">MarkdownLoadOptions</a></dt>
+    <dd><p>The extensions to read and the image resolver; the defaults when null.</p>
+</dd>
+    <dt><code>cancellationToken</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.threading.cancellationtoken">CancellationToken</a></dt>
+    <dd><p>Cancels the read.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Documents.Document.html">Document</a></dt>
+    <dd><p>The document.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.operationcanceledexception">OperationCanceledException</a></dt>
+    <dd><p><code class="paramref">cancellationToken</code> was cancelled.</p>
+</dd>
+  </dl>
+
+
+
   <a id="Egap_Documents_MarkdownFormat_Parse_" data-uid="Egap.Documents.MarkdownFormat.Parse*"></a>
 
   <h3 id="Egap_Documents_MarkdownFormat_Parse_System_String_Egap_Documents_MarkdownLoadOptions_" data-uid="Egap.Documents.MarkdownFormat.Parse(System.String,Egap.Documents.MarkdownLoadOptions)">
   Parse(string, MarkdownLoadOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Markdown/MarkdownFormat.cs/#L193"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Markdown/MarkdownFormat.cs/#L199"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Reads Markdown text.</p>
@@ -358,9 +569,60 @@ public static class MarkdownFormat</code></pre>
 
   <a id="Egap_Documents_MarkdownFormat_Parse_" data-uid="Egap.Documents.MarkdownFormat.Parse*"></a>
 
+  <h3 id="Egap_Documents_MarkdownFormat_Parse_System_String_Egap_Documents_MarkdownLoadOptions_System_Threading_CancellationToken_" data-uid="Egap.Documents.MarkdownFormat.Parse(System.String,Egap.Documents.MarkdownLoadOptions,System.Threading.CancellationToken)">
+  Parse(string, MarkdownLoadOptions?, CancellationToken)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Markdown/MarkdownFormat.cs/#L216"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Reads Markdown text, checking <code class="paramref">cancellationToken</code> before each block.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static Document Parse(string markdown, MarkdownLoadOptions? options, CancellationToken cancellationToken)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>markdown</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The text.</p>
+</dd>
+    <dt><code>options</code> <a class="xref" href="Egap.Documents.MarkdownLoadOptions.html">MarkdownLoadOptions</a></dt>
+    <dd><p>The extensions to read and the image resolver; the defaults when null.</p>
+</dd>
+    <dt><code>cancellationToken</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.threading.cancellationtoken">CancellationToken</a></dt>
+    <dd><p>Cancels the read.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Documents.Document.html">Document</a></dt>
+    <dd><p>The document.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.operationcanceledexception">OperationCanceledException</a></dt>
+    <dd><p><code class="paramref">cancellationToken</code> was cancelled.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="Egap_Documents_MarkdownFormat_Parse_" data-uid="Egap.Documents.MarkdownFormat.Parse*"></a>
+
   <h3 id="Egap_Documents_MarkdownFormat_Parse_System_String_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_MarkdownLoadOptions_" data-uid="Egap.Documents.MarkdownFormat.Parse(System.String,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.MarkdownLoadOptions)">
   Parse(string, out IReadOnlyList&lt;ConversionWarning&gt;, MarkdownLoadOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Markdown/MarkdownFormat.cs/#L199"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Markdown/MarkdownFormat.cs/#L205"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Reads Markdown text, reporting what could not be read as written.</p>
@@ -397,6 +659,60 @@ public static class MarkdownFormat</code></pre>
 
 
 
+  <a id="Egap_Documents_MarkdownFormat_Parse_" data-uid="Egap.Documents.MarkdownFormat.Parse*"></a>
+
+  <h3 id="Egap_Documents_MarkdownFormat_Parse_System_String_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_MarkdownLoadOptions_System_Threading_CancellationToken_" data-uid="Egap.Documents.MarkdownFormat.Parse(System.String,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.MarkdownLoadOptions,System.Threading.CancellationToken)">
+  Parse(string, out IReadOnlyList&lt;ConversionWarning&gt;, MarkdownLoadOptions?, CancellationToken)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Markdown/MarkdownFormat.cs/#L228"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Reads Markdown text, reporting what could not be read as written and checking <code class="paramref">cancellationToken</code> before each block.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static Document Parse(string markdown, out IReadOnlyList&lt;ConversionWarning&gt; warnings, MarkdownLoadOptions? options, CancellationToken cancellationToken)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>markdown</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The text.</p>
+</dd>
+    <dt><code>warnings</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="Egap.Documents.ConversionWarning.html">ConversionWarning</a>&gt;</dt>
+    <dd><p>What could not be read as written.</p>
+</dd>
+    <dt><code>options</code> <a class="xref" href="Egap.Documents.MarkdownLoadOptions.html">MarkdownLoadOptions</a></dt>
+    <dd><p>The extensions to read and the image resolver; the defaults when null.</p>
+</dd>
+    <dt><code>cancellationToken</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.threading.cancellationtoken">CancellationToken</a></dt>
+    <dd><p>Cancels the read.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Documents.Document.html">Document</a></dt>
+    <dd><p>The document.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.operationcanceledexception">OperationCanceledException</a></dt>
+    <dd><p><code class="paramref">cancellationToken</code> was cancelled.</p>
+</dd>
+  </dl>
+
+
+
   <a id="Egap_Documents_MarkdownFormat_Register_" data-uid="Egap.Documents.MarkdownFormat.Register*"></a>
 
   <h3 id="Egap_Documents_MarkdownFormat_Register" data-uid="Egap.Documents.MarkdownFormat.Register">
@@ -430,7 +746,7 @@ again changes nothing.</p>
 
   <h3 id="Egap_Documents_MarkdownFormat_Save_Egap_Documents_Document_System_IO_Stream_Egap_Documents_MarkdownSaveOptions_" data-uid="Egap.Documents.MarkdownFormat.Save(Egap.Documents.Document,System.IO.Stream,Egap.Documents.MarkdownSaveOptions)">
   Save(Document, Stream, MarkdownSaveOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Markdown/MarkdownFormat.cs/#L258"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Markdown/MarkdownFormat.cs/#L339"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Writes the document as Markdown to a stream (UTF-8, LF line ends), leaving it open.</p>
@@ -472,7 +788,7 @@ again changes nothing.</p>
 
   <h3 id="Egap_Documents_MarkdownFormat_Save_Egap_Documents_Document_System_String_Egap_Documents_MarkdownSaveOptions_" data-uid="Egap.Documents.MarkdownFormat.Save(Egap.Documents.Document,System.String,Egap.Documents.MarkdownSaveOptions)">
   Save(Document, string, MarkdownSaveOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Markdown/MarkdownFormat.cs/#L247"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Markdown/MarkdownFormat.cs/#L328"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Writes the document as a Markdown file (UTF-8, LF line ends).</p>

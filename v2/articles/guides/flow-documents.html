@@ -778,6 +778,30 @@ shadow (<code>Shadow</code>). HTML's absolutely positioned and fixed boxes read 
 <p>For PDF output, see <a href="pdf-export-and-conversion.html">PDF export and conversion</a>.</p>
 <h2 id="recipes">Recipes</h2>
 <p>Short answers to common tasks in this area.</p>
+<h3 id="cancel-a-slow-load-or-layout">Cancel a slow load or layout</h3>
+<p>Loading, layout and PDF export take a <code>CancellationToken</code>, so a server can give up on a file that takes too long. There
+is no timeout setting: a token from a <code>CancellationTokenSource</code> with a delay is one. A cancelled call throws
+<code>OperationCanceledException</code>. The token is checked before each block or paragraph is read, before each paragraph is laid
+out, and before each page and picture is drawn, so a call stops soon after it is cancelled.</p>
+<pre><code class="lang-csharp">using Egap.Documents;
+using Egap.Documents.Layout;
+
+using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(30));
+try
+{
+    Document document = await Document.LoadAsync(&quot;upload.docx&quot;, cancellationToken: timeout.Token);
+    DocumentLayout layout = document.Layout(null, timeout.Token);
+    Console.WriteLine($&quot;{layout.Pages.Count} pages&quot;);
+}
+catch (OperationCanceledException)
+{
+    Console.WriteLine(&quot;The file took longer than 30 seconds.&quot;);
+}
+</code></pre>
+<p><code>Document.LoadAsync</code>, <code>DocxFormat.LoadAsync</code>, <code>HtmlFormat.LoadAsync</code>, <code>EpubFormat.LoadAsync</code> and <code>EmailFormat.LoadAsync</code>
+read the file asynchronously, then parse it on the calling thread with the token; nothing runs on another thread behind
+your back. The other format classes (<code>RtfFormat</code>, <code>OdtFormat</code>, <code>MarkdownFormat</code>) take a token in their <code>Load</code> overloads.
+A call without a token works as before.</p>
 <h3 id="place-a-page-of-a-pdf-file">Place a page of a PDF file</h3>
 <p>A drawing, a scanned form or a page of another report goes in as a picture. Give one side to keep the page's proportions;
 give neither for the page's own size. Read the file once and pass the same bytes for each page, so its fonts are written

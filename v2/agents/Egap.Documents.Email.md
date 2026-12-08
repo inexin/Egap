@@ -50,7 +50,8 @@ Egap has its own names. Use them, not names from other PDF, Word or Excel librar
   `IsAllDay`, `IsMeeting`, `Frequency`, `Recurrence`, `ShowTimeAs`, `MeetingStatus`, `Organizer`).
 - `EmailFormat.Load(path | stream | bytes, EmailLoadOptions)`, `Document.LoadEml(path)`, `Document.LoadMsg(path)` and
   `EmailFormat.ToDocument(message, options)`: the message as a document. `IncludeHeader`, `Culture` and `TimeZone` (the
-  Sent row), `Attachments` (flags `List`, `Draw`, `Embed`, or `None`), `AttachmentSizes`, `ResourceResolver` and `Limits` are the options.
+  Sent row), `Attachments` (flags `List`, `Draw`, `Embed`, or `None`), `AttachmentSizes`, `ResourceResolver`, `ResourceResolverAsync` and `Limits` are the options. `EmailFormat.LoadAsync` calls
+  the async resolver; every `Load` takes a `CancellationToken`.
 - The egap tool: `egap convert message.eml -o out.pdf [--attachments list,draw,embed]`, `egap text message.msg`,
   `egap info message.msg`.
 - Outlook's `winmail.dat` (TNEF) is opened through MimeKit's TNEF reader and S/MIME signed messages are unwrapped; nothing is

@@ -160,7 +160,7 @@ public static class HtmlFormat</code></pre>
 
   <h3 id="Egap_Documents_HtmlFormat_Load_System_IO_Stream_Egap_Documents_HtmlLoadOptions_" data-uid="Egap.Documents.HtmlFormat.Load(System.IO.Stream,Egap.Documents.HtmlLoadOptions)">
   Load(Stream, HtmlLoadOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/HtmlFormat.cs/#L137"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/HtmlFormat.cs/#L267"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Reads HTML from a stream; its encoding is sniffed unless the options name one.</p>
@@ -192,6 +192,66 @@ public static class HtmlFormat</code></pre>
 
 
 
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>The options set only <a class="xref" href="Egap.Documents.HtmlLoadOptions.html#Egap_Documents_HtmlLoadOptions_ResourceResolverAsync">ResourceResolverAsync</a>: use <a class="xref" href="Egap.Documents.HtmlFormat.html#Egap_Documents_HtmlFormat_LoadAsync_System_IO_Stream_Egap_Documents_HtmlLoadOptions_System_Threading_CancellationToken_">LoadAsync(Stream, HtmlLoadOptions?, CancellationToken)</a>.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="Egap_Documents_HtmlFormat_Load_" data-uid="Egap.Documents.HtmlFormat.Load*"></a>
+
+  <h3 id="Egap_Documents_HtmlFormat_Load_System_IO_Stream_Egap_Documents_HtmlLoadOptions_System_Threading_CancellationToken_" data-uid="Egap.Documents.HtmlFormat.Load(System.IO.Stream,Egap.Documents.HtmlLoadOptions,System.Threading.CancellationToken)">
+  Load(Stream, HtmlLoadOptions?, CancellationToken)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/HtmlFormat.cs/#L286"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Reads HTML from a stream, checking <code class="paramref">cancellationToken</code> before each block.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static Document Load(Stream stream, HtmlLoadOptions? options, CancellationToken cancellationToken)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>stream</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.io.stream">Stream</a></dt>
+    <dd><p>The page.</p>
+</dd>
+    <dt><code>options</code> <a class="xref" href="Egap.Documents.HtmlLoadOptions.html">HtmlLoadOptions</a></dt>
+    <dd><p>How to read; the defaults when null.</p>
+</dd>
+    <dt><code>cancellationToken</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.threading.cancellationtoken">CancellationToken</a></dt>
+    <dd><p>Cancels the read.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Documents.Document.html">Document</a></dt>
+    <dd><p>The document.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>The options set only <a class="xref" href="Egap.Documents.HtmlLoadOptions.html#Egap_Documents_HtmlLoadOptions_ResourceResolverAsync">ResourceResolverAsync</a>: use <a class="xref" href="Egap.Documents.HtmlFormat.html#Egap_Documents_HtmlFormat_LoadAsync_System_IO_Stream_Egap_Documents_HtmlLoadOptions_System_Threading_CancellationToken_">LoadAsync(Stream, HtmlLoadOptions?, CancellationToken)</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.operationcanceledexception">OperationCanceledException</a></dt>
+    <dd><p><code class="paramref">cancellationToken</code> was cancelled.</p>
+</dd>
+  </dl>
 
 
 
@@ -199,7 +259,7 @@ public static class HtmlFormat</code></pre>
 
   <h3 id="Egap_Documents_HtmlFormat_Load_System_IO_Stream_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_HtmlLoadOptions_" data-uid="Egap.Documents.HtmlFormat.Load(System.IO.Stream,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.HtmlLoadOptions)">
   Load(Stream, out IReadOnlyList&lt;ConversionWarning&gt;, HtmlLoadOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/HtmlFormat.cs/#L143"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/HtmlFormat.cs/#L274"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Reads HTML from a stream, reporting what could only be approximated or was left out.</p>
@@ -233,6 +293,70 @@ public static class HtmlFormat</code></pre>
 
 
 
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>The options set only <a class="xref" href="Egap.Documents.HtmlLoadOptions.html#Egap_Documents_HtmlLoadOptions_ResourceResolverAsync">ResourceResolverAsync</a>: use <a class="xref" href="Egap.Documents.HtmlFormat.html#Egap_Documents_HtmlFormat_LoadAsync_System_IO_Stream_Egap_Documents_HtmlLoadOptions_System_Threading_CancellationToken_">LoadAsync(Stream, HtmlLoadOptions?, CancellationToken)</a>.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="Egap_Documents_HtmlFormat_Load_" data-uid="Egap.Documents.HtmlFormat.Load*"></a>
+
+  <h3 id="Egap_Documents_HtmlFormat_Load_System_IO_Stream_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_HtmlLoadOptions_System_Threading_CancellationToken_" data-uid="Egap.Documents.HtmlFormat.Load(System.IO.Stream,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.HtmlLoadOptions,System.Threading.CancellationToken)">
+  Load(Stream, out IReadOnlyList&lt;ConversionWarning&gt;, HtmlLoadOptions?, CancellationToken)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/HtmlFormat.cs/#L302"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Reads HTML from a stream, reporting what could only be approximated or was left out and checking
+<code class="paramref">cancellationToken</code> before each block.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static Document Load(Stream stream, out IReadOnlyList&lt;ConversionWarning&gt; warnings, HtmlLoadOptions? options, CancellationToken cancellationToken)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>stream</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.io.stream">Stream</a></dt>
+    <dd><p>The page.</p>
+</dd>
+    <dt><code>warnings</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="Egap.Documents.ConversionWarning.html">ConversionWarning</a>&gt;</dt>
+    <dd><p>What could only be approximated or was left out.</p>
+</dd>
+    <dt><code>options</code> <a class="xref" href="Egap.Documents.HtmlLoadOptions.html">HtmlLoadOptions</a></dt>
+    <dd><p>How to read; the defaults when null.</p>
+</dd>
+    <dt><code>cancellationToken</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.threading.cancellationtoken">CancellationToken</a></dt>
+    <dd><p>Cancels the read.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Documents.Document.html">Document</a></dt>
+    <dd><p>The document.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>The options set only <a class="xref" href="Egap.Documents.HtmlLoadOptions.html#Egap_Documents_HtmlLoadOptions_ResourceResolverAsync">ResourceResolverAsync</a>: use <a class="xref" href="Egap.Documents.HtmlFormat.html#Egap_Documents_HtmlFormat_LoadAsync_System_IO_Stream_Egap_Documents_HtmlLoadOptions_System_Threading_CancellationToken_">LoadAsync(Stream, HtmlLoadOptions?, CancellationToken)</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.operationcanceledexception">OperationCanceledException</a></dt>
+    <dd><p><code class="paramref">cancellationToken</code> was cancelled.</p>
+</dd>
+  </dl>
 
 
 
@@ -240,7 +364,7 @@ public static class HtmlFormat</code></pre>
 
   <h3 id="Egap_Documents_HtmlFormat_Load_System_ReadOnlySpan_System_Byte__System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_HtmlLoadOptions_" data-uid="Egap.Documents.HtmlFormat.Load(System.ReadOnlySpan{System.Byte},System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.HtmlLoadOptions)">
   Load(ReadOnlySpan&lt;byte&gt;, out IReadOnlyList&lt;ConversionWarning&gt;, HtmlLoadOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/HtmlFormat.cs/#L169"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/HtmlFormat.cs/#L350"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Reads HTML bytes, reporting what could only be approximated or was left out.</p>
@@ -274,6 +398,12 @@ public static class HtmlFormat</code></pre>
 
 
 
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>The options set only <a class="xref" href="Egap.Documents.HtmlLoadOptions.html#Egap_Documents_HtmlLoadOptions_ResourceResolverAsync">ResourceResolverAsync</a>: use <a class="xref" href="Egap.Documents.HtmlFormat.html#Egap_Documents_HtmlFormat_LoadAsync_System_IO_Stream_Egap_Documents_HtmlLoadOptions_System_Threading_CancellationToken_">LoadAsync(Stream, HtmlLoadOptions?, CancellationToken)</a>.</p>
+</dd>
+  </dl>
 
 
 
@@ -281,7 +411,7 @@ public static class HtmlFormat</code></pre>
 
   <h3 id="Egap_Documents_HtmlFormat_Load_System_String_Egap_Documents_HtmlLoadOptions_" data-uid="Egap.Documents.HtmlFormat.Load(System.String,Egap.Documents.HtmlLoadOptions)">
   Load(string, HtmlLoadOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/HtmlFormat.cs/#L122"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/HtmlFormat.cs/#L200"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Reads an HTML file; its encoding is sniffed unless the options name one.</p>
@@ -313,6 +443,66 @@ public static class HtmlFormat</code></pre>
 
 
 
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>The options set only <a class="xref" href="Egap.Documents.HtmlLoadOptions.html#Egap_Documents_HtmlLoadOptions_ResourceResolverAsync">ResourceResolverAsync</a>: use <a class="xref" href="Egap.Documents.HtmlFormat.html#Egap_Documents_HtmlFormat_LoadAsync_System_String_Egap_Documents_HtmlLoadOptions_System_Threading_CancellationToken_">LoadAsync(string, HtmlLoadOptions?, CancellationToken)</a>.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="Egap_Documents_HtmlFormat_Load_" data-uid="Egap.Documents.HtmlFormat.Load*"></a>
+
+  <h3 id="Egap_Documents_HtmlFormat_Load_System_String_Egap_Documents_HtmlLoadOptions_System_Threading_CancellationToken_" data-uid="Egap.Documents.HtmlFormat.Load(System.String,Egap.Documents.HtmlLoadOptions,System.Threading.CancellationToken)">
+  Load(string, HtmlLoadOptions?, CancellationToken)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/HtmlFormat.cs/#L219"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Reads an HTML file, checking <code class="paramref">cancellationToken</code> before each block.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static Document Load(string path, HtmlLoadOptions? options, CancellationToken cancellationToken)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>path</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The file.</p>
+</dd>
+    <dt><code>options</code> <a class="xref" href="Egap.Documents.HtmlLoadOptions.html">HtmlLoadOptions</a></dt>
+    <dd><p>How to read; the defaults when null.</p>
+</dd>
+    <dt><code>cancellationToken</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.threading.cancellationtoken">CancellationToken</a></dt>
+    <dd><p>Cancels the read.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Documents.Document.html">Document</a></dt>
+    <dd><p>The document.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>The options set only <a class="xref" href="Egap.Documents.HtmlLoadOptions.html#Egap_Documents_HtmlLoadOptions_ResourceResolverAsync">ResourceResolverAsync</a>: use <a class="xref" href="Egap.Documents.HtmlFormat.html#Egap_Documents_HtmlFormat_LoadAsync_System_String_Egap_Documents_HtmlLoadOptions_System_Threading_CancellationToken_">LoadAsync(string, HtmlLoadOptions?, CancellationToken)</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.operationcanceledexception">OperationCanceledException</a></dt>
+    <dd><p><code class="paramref">cancellationToken</code> was cancelled.</p>
+</dd>
+  </dl>
 
 
 
@@ -320,7 +510,7 @@ public static class HtmlFormat</code></pre>
 
   <h3 id="Egap_Documents_HtmlFormat_Load_System_String_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_HtmlLoadOptions_" data-uid="Egap.Documents.HtmlFormat.Load(System.String,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.HtmlLoadOptions)">
   Load(string, out IReadOnlyList&lt;ConversionWarning&gt;, HtmlLoadOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/HtmlFormat.cs/#L128"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/HtmlFormat.cs/#L207"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Reads an HTML file, reporting what could only be approximated or was left out.</p>
@@ -354,6 +544,176 @@ public static class HtmlFormat</code></pre>
 
 
 
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>The options set only <a class="xref" href="Egap.Documents.HtmlLoadOptions.html#Egap_Documents_HtmlLoadOptions_ResourceResolverAsync">ResourceResolverAsync</a>: use <a class="xref" href="Egap.Documents.HtmlFormat.html#Egap_Documents_HtmlFormat_LoadAsync_System_String_Egap_Documents_HtmlLoadOptions_System_Threading_CancellationToken_">LoadAsync(string, HtmlLoadOptions?, CancellationToken)</a>.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="Egap_Documents_HtmlFormat_Load_" data-uid="Egap.Documents.HtmlFormat.Load*"></a>
+
+  <h3 id="Egap_Documents_HtmlFormat_Load_System_String_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_HtmlLoadOptions_System_Threading_CancellationToken_" data-uid="Egap.Documents.HtmlFormat.Load(System.String,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.HtmlLoadOptions,System.Threading.CancellationToken)">
+  Load(string, out IReadOnlyList&lt;ConversionWarning&gt;, HtmlLoadOptions?, CancellationToken)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/HtmlFormat.cs/#L235"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Reads an HTML file, reporting what could only be approximated or was left out and checking
+<code class="paramref">cancellationToken</code> before each block.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static Document Load(string path, out IReadOnlyList&lt;ConversionWarning&gt; warnings, HtmlLoadOptions? options, CancellationToken cancellationToken)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>path</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The file.</p>
+</dd>
+    <dt><code>warnings</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="Egap.Documents.ConversionWarning.html">ConversionWarning</a>&gt;</dt>
+    <dd><p>What could only be approximated or was left out.</p>
+</dd>
+    <dt><code>options</code> <a class="xref" href="Egap.Documents.HtmlLoadOptions.html">HtmlLoadOptions</a></dt>
+    <dd><p>How to read; the defaults when null.</p>
+</dd>
+    <dt><code>cancellationToken</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.threading.cancellationtoken">CancellationToken</a></dt>
+    <dd><p>Cancels the read.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Documents.Document.html">Document</a></dt>
+    <dd><p>The document.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>The options set only <a class="xref" href="Egap.Documents.HtmlLoadOptions.html#Egap_Documents_HtmlLoadOptions_ResourceResolverAsync">ResourceResolverAsync</a>: use <a class="xref" href="Egap.Documents.HtmlFormat.html#Egap_Documents_HtmlFormat_LoadAsync_System_String_Egap_Documents_HtmlLoadOptions_System_Threading_CancellationToken_">LoadAsync(string, HtmlLoadOptions?, CancellationToken)</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.operationcanceledexception">OperationCanceledException</a></dt>
+    <dd><p><code class="paramref">cancellationToken</code> was cancelled.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="Egap_Documents_HtmlFormat_LoadAsync_" data-uid="Egap.Documents.HtmlFormat.LoadAsync*"></a>
+
+  <h3 id="Egap_Documents_HtmlFormat_LoadAsync_System_IO_Stream_Egap_Documents_HtmlLoadOptions_System_Threading_CancellationToken_" data-uid="Egap.Documents.HtmlFormat.LoadAsync(System.IO.Stream,Egap.Documents.HtmlLoadOptions,System.Threading.CancellationToken)">
+  LoadAsync(Stream, HtmlLoadOptions?, CancellationToken)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/HtmlFormat.cs/#L321"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Reads HTML from a stream, read asynchronously, fetching what it links to through
+<a class="xref" href="Egap.Documents.HtmlLoadOptions.html#Egap_Documents_HtmlLoadOptions_ResourceResolverAsync">ResourceResolverAsync</a> (or <a class="xref" href="Egap.Documents.HtmlLoadOptions.html#Egap_Documents_HtmlLoadOptions_ResourceResolver">ResourceResolver</a> when only that is
+set). The page is parsed on the calling thread, checking <code class="paramref">cancellationToken</code> before each block.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static Task&lt;Document&gt; LoadAsync(Stream stream, HtmlLoadOptions? options = null, CancellationToken cancellationToken = default)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>stream</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.io.stream">Stream</a></dt>
+    <dd><p>The page.</p>
+</dd>
+    <dt><code>options</code> <a class="xref" href="Egap.Documents.HtmlLoadOptions.html">HtmlLoadOptions</a></dt>
+    <dd><p>How to read and where its resources come from; the defaults when null.</p>
+</dd>
+    <dt><code>cancellationToken</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.threading.cancellationtoken">CancellationToken</a></dt>
+    <dd><p>Cancels the read and the fetches.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.threading.tasks.task-1">Task</a>&lt;<a class="xref" href="Egap.Documents.Document.html">Document</a>&gt;</dt>
+    <dd><p>The document.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.operationcanceledexception">OperationCanceledException</a></dt>
+    <dd><p><code class="paramref">cancellationToken</code> was cancelled.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="Egap_Documents_HtmlFormat_LoadAsync_" data-uid="Egap.Documents.HtmlFormat.LoadAsync*"></a>
+
+  <h3 id="Egap_Documents_HtmlFormat_LoadAsync_System_String_Egap_Documents_HtmlLoadOptions_System_Threading_CancellationToken_" data-uid="Egap.Documents.HtmlFormat.LoadAsync(System.String,Egap.Documents.HtmlLoadOptions,System.Threading.CancellationToken)">
+  LoadAsync(string, HtmlLoadOptions?, CancellationToken)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/HtmlFormat.cs/#L254"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Reads an HTML file, its bytes read asynchronously and what it links to fetched through
+<a class="xref" href="Egap.Documents.HtmlLoadOptions.html#Egap_Documents_HtmlLoadOptions_ResourceResolverAsync">ResourceResolverAsync</a> (or <a class="xref" href="Egap.Documents.HtmlLoadOptions.html#Egap_Documents_HtmlLoadOptions_ResourceResolver">ResourceResolver</a> when only that is
+set). The page is parsed on the calling thread, checking <code class="paramref">cancellationToken</code> before each block.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static Task&lt;Document&gt; LoadAsync(string path, HtmlLoadOptions? options = null, CancellationToken cancellationToken = default)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>path</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The file.</p>
+</dd>
+    <dt><code>options</code> <a class="xref" href="Egap.Documents.HtmlLoadOptions.html">HtmlLoadOptions</a></dt>
+    <dd><p>How to read and where its resources come from; the defaults when null.</p>
+</dd>
+    <dt><code>cancellationToken</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.threading.cancellationtoken">CancellationToken</a></dt>
+    <dd><p>Cancels the read and the fetches.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.threading.tasks.task-1">Task</a>&lt;<a class="xref" href="Egap.Documents.Document.html">Document</a>&gt;</dt>
+    <dd><p>The document.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.operationcanceledexception">OperationCanceledException</a></dt>
+    <dd><p><code class="paramref">cancellationToken</code> was cancelled.</p>
+</dd>
+  </dl>
 
 
 
@@ -547,7 +907,7 @@ through <a class="xref" href="Egap.Documents.HtmlLoadOptions.html#Egap_Documents
 
   <h3 id="Egap_Documents_HtmlFormat_Parse_System_String_Egap_Documents_HtmlLoadOptions_" data-uid="Egap.Documents.HtmlFormat.Parse(System.String,Egap.Documents.HtmlLoadOptions)">
   Parse(string, HtmlLoadOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/HtmlFormat.cs/#L102"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/HtmlFormat.cs/#L137"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Reads HTML from a string.</p>
@@ -579,6 +939,66 @@ through <a class="xref" href="Egap.Documents.HtmlLoadOptions.html#Egap_Documents
 
 
 
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>The options set only <a class="xref" href="Egap.Documents.HtmlLoadOptions.html#Egap_Documents_HtmlLoadOptions_ResourceResolverAsync">ResourceResolverAsync</a>: use <a class="xref" href="Egap.Documents.HtmlFormat.html#Egap_Documents_HtmlFormat_ParseAsync_System_String_Egap_Documents_HtmlLoadOptions_System_Threading_CancellationToken_">ParseAsync(string, HtmlLoadOptions?, CancellationToken)</a>.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="Egap_Documents_HtmlFormat_Parse_" data-uid="Egap.Documents.HtmlFormat.Parse*"></a>
+
+  <h3 id="Egap_Documents_HtmlFormat_Parse_System_String_Egap_Documents_HtmlLoadOptions_System_Threading_CancellationToken_" data-uid="Egap.Documents.HtmlFormat.Parse(System.String,Egap.Documents.HtmlLoadOptions,System.Threading.CancellationToken)">
+  Parse(string, HtmlLoadOptions?, CancellationToken)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/HtmlFormat.cs/#L156"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Reads HTML from a string, checking <code class="paramref">cancellationToken</code> before each block.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static Document Parse(string html, HtmlLoadOptions? options, CancellationToken cancellationToken)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>html</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The page.</p>
+</dd>
+    <dt><code>options</code> <a class="xref" href="Egap.Documents.HtmlLoadOptions.html">HtmlLoadOptions</a></dt>
+    <dd><p>How to read; the defaults when null.</p>
+</dd>
+    <dt><code>cancellationToken</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.threading.cancellationtoken">CancellationToken</a></dt>
+    <dd><p>Cancels the read.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Documents.Document.html">Document</a></dt>
+    <dd><p>The document.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>The options set only <a class="xref" href="Egap.Documents.HtmlLoadOptions.html#Egap_Documents_HtmlLoadOptions_ResourceResolverAsync">ResourceResolverAsync</a>: use <a class="xref" href="Egap.Documents.HtmlFormat.html#Egap_Documents_HtmlFormat_ParseAsync_System_String_Egap_Documents_HtmlLoadOptions_System_Threading_CancellationToken_">ParseAsync(string, HtmlLoadOptions?, CancellationToken)</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.operationcanceledexception">OperationCanceledException</a></dt>
+    <dd><p><code class="paramref">cancellationToken</code> was cancelled.</p>
+</dd>
+  </dl>
 
 
 
@@ -586,7 +1006,7 @@ through <a class="xref" href="Egap.Documents.HtmlLoadOptions.html#Egap_Documents
 
   <h3 id="Egap_Documents_HtmlFormat_Parse_System_String_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_HtmlLoadOptions_" data-uid="Egap.Documents.HtmlFormat.Parse(System.String,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.HtmlLoadOptions)">
   Parse(string, out IReadOnlyList&lt;ConversionWarning&gt;, HtmlLoadOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/HtmlFormat.cs/#L108"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/HtmlFormat.cs/#L144"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Reads HTML from a string, reporting what could only be approximated or was left out.</p>
@@ -620,6 +1040,123 @@ through <a class="xref" href="Egap.Documents.HtmlLoadOptions.html#Egap_Documents
 
 
 
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>The options set only <a class="xref" href="Egap.Documents.HtmlLoadOptions.html#Egap_Documents_HtmlLoadOptions_ResourceResolverAsync">ResourceResolverAsync</a>: use <a class="xref" href="Egap.Documents.HtmlFormat.html#Egap_Documents_HtmlFormat_ParseAsync_System_String_Egap_Documents_HtmlLoadOptions_System_Threading_CancellationToken_">ParseAsync(string, HtmlLoadOptions?, CancellationToken)</a>.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="Egap_Documents_HtmlFormat_Parse_" data-uid="Egap.Documents.HtmlFormat.Parse*"></a>
+
+  <h3 id="Egap_Documents_HtmlFormat_Parse_System_String_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_HtmlLoadOptions_System_Threading_CancellationToken_" data-uid="Egap.Documents.HtmlFormat.Parse(System.String,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.HtmlLoadOptions,System.Threading.CancellationToken)">
+  Parse(string, out IReadOnlyList&lt;ConversionWarning&gt;, HtmlLoadOptions?, CancellationToken)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/HtmlFormat.cs/#L172"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Reads HTML from a string, reporting what could only be approximated or was left out and checking
+<code class="paramref">cancellationToken</code> before each block.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static Document Parse(string html, out IReadOnlyList&lt;ConversionWarning&gt; warnings, HtmlLoadOptions? options, CancellationToken cancellationToken)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>html</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The page.</p>
+</dd>
+    <dt><code>warnings</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="Egap.Documents.ConversionWarning.html">ConversionWarning</a>&gt;</dt>
+    <dd><p>What could only be approximated or was left out.</p>
+</dd>
+    <dt><code>options</code> <a class="xref" href="Egap.Documents.HtmlLoadOptions.html">HtmlLoadOptions</a></dt>
+    <dd><p>How to read; the defaults when null.</p>
+</dd>
+    <dt><code>cancellationToken</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.threading.cancellationtoken">CancellationToken</a></dt>
+    <dd><p>Cancels the read.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Documents.Document.html">Document</a></dt>
+    <dd><p>The document.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>The options set only <a class="xref" href="Egap.Documents.HtmlLoadOptions.html#Egap_Documents_HtmlLoadOptions_ResourceResolverAsync">ResourceResolverAsync</a>: use <a class="xref" href="Egap.Documents.HtmlFormat.html#Egap_Documents_HtmlFormat_ParseAsync_System_String_Egap_Documents_HtmlLoadOptions_System_Threading_CancellationToken_">ParseAsync(string, HtmlLoadOptions?, CancellationToken)</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.operationcanceledexception">OperationCanceledException</a></dt>
+    <dd><p><code class="paramref">cancellationToken</code> was cancelled.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="Egap_Documents_HtmlFormat_ParseAsync_" data-uid="Egap.Documents.HtmlFormat.ParseAsync*"></a>
+
+  <h3 id="Egap_Documents_HtmlFormat_ParseAsync_System_String_Egap_Documents_HtmlLoadOptions_System_Threading_CancellationToken_" data-uid="Egap.Documents.HtmlFormat.ParseAsync(System.String,Egap.Documents.HtmlLoadOptions,System.Threading.CancellationToken)">
+  ParseAsync(string, HtmlLoadOptions?, CancellationToken)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/HtmlFormat.cs/#L190"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Reads HTML from a string, fetching what it links to through <a class="xref" href="Egap.Documents.HtmlLoadOptions.html#Egap_Documents_HtmlLoadOptions_ResourceResolverAsync">ResourceResolverAsync</a> (or
+<a class="xref" href="Egap.Documents.HtmlLoadOptions.html#Egap_Documents_HtmlLoadOptions_ResourceResolver">ResourceResolver</a> when only that is set). The page is parsed on the calling thread,
+checking <code class="paramref">cancellationToken</code> before each block.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static Task&lt;Document&gt; ParseAsync(string html, HtmlLoadOptions? options = null, CancellationToken cancellationToken = default)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>html</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The page.</p>
+</dd>
+    <dt><code>options</code> <a class="xref" href="Egap.Documents.HtmlLoadOptions.html">HtmlLoadOptions</a></dt>
+    <dd><p>How to read and where its resources come from; the defaults when null.</p>
+</dd>
+    <dt><code>cancellationToken</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.threading.cancellationtoken">CancellationToken</a></dt>
+    <dd><p>Cancels the read and the fetches.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.threading.tasks.task-1">Task</a>&lt;<a class="xref" href="Egap.Documents.Document.html">Document</a>&gt;</dt>
+    <dd><p>The document.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.operationcanceledexception">OperationCanceledException</a></dt>
+    <dd><p><code class="paramref">cancellationToken</code> was cancelled.</p>
+</dd>
+  </dl>
 
 
 
@@ -627,7 +1164,7 @@ through <a class="xref" href="Egap.Documents.HtmlLoadOptions.html#Egap_Documents
 
   <h3 id="Egap_Documents_HtmlFormat_Register" data-uid="Egap.Documents.HtmlFormat.Register">
   Register()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/HtmlFormat.cs/#L79"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/HtmlFormat.cs/#L104"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Lets <a class="xref" href="Egap.Documents.Document.html#Egap_Documents_Document_Load_System_String_">Load(string)</a> read and <a class="xref" href="Egap.Documents.Document.html#Egap_Documents_Document_Save_System_String_">Save(string)</a> write HTML, MHTML and EPUB, and
@@ -656,7 +1193,7 @@ through <a class="xref" href="Egap.Documents.HtmlLoadOptions.html#Egap_Documents
 
   <h3 id="Egap_Documents_HtmlFormat_Save_Egap_Documents_Document_System_IO_Stream_Egap_Documents_HtmlSaveOptions_" data-uid="Egap.Documents.HtmlFormat.Save(Egap.Documents.Document,System.IO.Stream,Egap.Documents.HtmlSaveOptions)">
   Save(Document, Stream, HtmlSaveOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/HtmlFormat.cs/#L160"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/HtmlFormat.cs/#L340"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Writes the document as HTML (UTF-8) to a stream, returning what HTML could not hold.</p>
@@ -697,7 +1234,7 @@ through <a class="xref" href="Egap.Documents.HtmlLoadOptions.html#Egap_Documents
 
   <h3 id="Egap_Documents_HtmlFormat_Save_Egap_Documents_Document_System_String_Egap_Documents_HtmlSaveOptions_" data-uid="Egap.Documents.HtmlFormat.Save(Egap.Documents.Document,System.String,Egap.Documents.HtmlSaveOptions)">
   Save(Document, string, HtmlSaveOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/HtmlFormat.cs/#L152"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/HtmlFormat.cs/#L332"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Saves the document as an HTML file (UTF-8), returning what HTML could not hold.</p>
