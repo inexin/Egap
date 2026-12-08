@@ -275,7 +275,7 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 - `Document.Load` with `DocumentLoadOptions` hands their `Limits` to the HTML, MHTML, EPUB and Markdown readers too.
 - Page colour: `Document.PageColor` (Word's Design > Page Color), a fixed or theme colour with tint and shade, read and
   written in DOCX (`w:background`, with `w:displayBackgroundShape`), ODT (the page layout's `fo:background-color`) and RTF
-  (the `ackground` shape). A DOCX background's VML fill effects (two-colour and multi-colour gradients, radial
+  (the `\background` shape). A DOCX background's VML fill effects (two-colour and multi-colour gradients, radial
   gradients, textures, patterns and pictures) draw too and are saved back as read until the colour is set.
 - **Behaviour change:** page images (`PageLayout.Render`, `PageLayout.Draw`, `ShowPreview`) and PDF exports now draw the
   page colour on every page, under everything else and as an artifact in tagged PDFs; until now they left the pages white.
@@ -1838,8 +1838,8 @@ was removed or changed in a way that breaks code: 2.1.0 is 1.5.0 plus what is be
 - HTML `<nav data-toc>` is read as a table of contents field.
 
 ### Mail merge
-- `Document.FillMergeFields` fills MERGEFIELD fields from an `IMergeData` record with their `\#`, `\@`, `\*`, `` and
-  `` switches, then works out IF fields; fields without a value are removed with a `MergeFieldsRemoved` warning.
+- `Document.FillMergeFields` fills MERGEFIELD fields from an `IMergeData` record with their `\#`, `\@`, `\*`, `\b` and
+  `\f` switches, then works out IF fields; fields without a value are removed with a `MergeFieldsRemoved` warning.
   `MailMergeOptions` sets the culture and can remove paragraphs left empty.
 - `MergeData` makes records from dictionaries, rows with column names and objects (trimming-safe), with dotted names for
   nested records.
