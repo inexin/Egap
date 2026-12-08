@@ -402,7 +402,7 @@ book.UpdateFields();
 
 `FillMergeFields` fills a template's MERGEFIELD fields from one record. Each field becomes plain text in its own
 formatting, written with its number (`\#`), date (`\@`) and text (`\*`) formats and the text it puts before and after a
-value (``, ``); IF fields that test the values are worked out. `MergeData` makes records from dictionaries, rows
+value (`\b`, `\f`); IF fields that test the values are worked out. `MergeData` makes records from dictionaries, rows
 with column names and objects, without reflection that trimming would break. Implement `IMergeData` to read records
 from anywhere else. Fields the record has no value for are removed, each with a warning.
 
