@@ -141,6 +141,12 @@ internal sealed partial class DocxWriter
             changed = true;
         }
 
+        if (read is null ? settings.PunctuationCompression != PunctuationCompression.None : read.PunctuationCompression != settings.PunctuationCompression)
+        {
+            Set(root, DocxHyphenation.Compression(settings.PunctuationCompression));
+            changed = true;
+        }
+
         if (read is null ? settings.StrictFirstAndLastCharacters : read.StrictFirstAndLastCharacters != settings.StrictFirstAndLastCharacters)
         {
             SetFlag(root, "strictFirstAndLastChars", settings.StrictFirstAndLastCharacters);

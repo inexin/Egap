@@ -43,7 +43,9 @@ opening punctuation off its end, by the settings' custom lists (`w:noLineBreaksB
 of justified lines, `TopLinePunctuation` (`w:topLinePunct`) trims opening punctuation at a line's start, and
 `AutoSpaceEastAsianText` and `AutoSpaceEastAsianDigits` (`w:autoSpaceDE`, `w:autoSpaceDN`) put a quarter em between East
 Asian characters and Latin letters or digits. All but `TopLinePunctuation` are on unless a paragraph turns them off, as in
-Word. Word's punctuation compression (`w:characterSpacingControl`) and the character grid are kept, not laid out.
+Word. `DocumentSettings.PunctuationCompression` (`w:characterSpacingControl`) lets the ideographic and fullwidth commas and
+full stops of a justified line give up to half their width so one more character fits, as Word 2013 and later compress them;
+files in older compatibility modes lay out uncompressed, and the kana part of `PunctuationAndJapaneseKana` is not laid out.
 
 Equations (Office Math, `m:oMath` and `m:oMathPara`) are islands that keep their markup, and they lay out and draw as
 Word sets them, with the OpenType MATH table of Cambria Math or, where it is missing, the bundled STIX Two Math:
@@ -139,8 +141,12 @@ centres text in its rows. The step is the pitch times the line spacing for multi
 pitch and 1.5 lines one and a half, and the pitch for at-least spacing; exact spacing does not snap. Lines in table cells
 snap only under `WordCompatibility.AdjustLineHeightInTable` (Word's `adjustLineHeightInTable`). Lines in footnotes, endnotes
 and text boxes snap to the grid of the section they are anchored in, as Word snaps them; lines in headers and footers keep
-their own height. Characters are not set on the grid: `GridCharacterSpace` is kept, not laid
-out.
+their own height.
+
+Characters follow the grid in the same paragraphs. A grid of lines and characters (`LinesAndCharacters`) adds
+`GridCharacterSpace` (in 4096ths of a point) after every character, Latin text included. A grid that snaps characters
+(`SnapToCharacters`) divides the text width into whole cells of the default font size plus that space, as Word does, and
+gives each East Asian character, and each run of other text, whole cells with the text centred in them.
 
 ```csharp
 using Egap.Documents;

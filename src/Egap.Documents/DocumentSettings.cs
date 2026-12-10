@@ -27,6 +27,7 @@ public sealed class DocumentSettings
     private string? noLineBreaksAfter;
     private string? noLineBreaksLanguage;
     private bool strictFirstAndLastCharacters;
+    private PunctuationCompression punctuationCompression;
 
     internal DocumentSettings(Document document)
     {
@@ -166,6 +167,17 @@ public sealed class DocumentSettings
         set => Set(ref strictFirstAndLastCharacters, value);
     }
 
+    /// <summary>
+    /// How East Asian punctuation compresses: with <see cref="PunctuationCompression.Punctuation"/>, fullwidth brackets, stops,
+    /// commas and middle dots give up to half their width so a justified line with Chinese, Japanese or Korean text fits more,
+    /// as Word compresses them (<c>w:characterSpacingControl</c>). None by default.
+    /// </summary>
+    public PunctuationCompression PunctuationCompression
+    {
+        get => punctuationCompression;
+        set => Set(ref punctuationCompression, Enum.IsDefined(value) ? value : throw new ArgumentOutOfRangeException(nameof(value)));
+    }
+
     /// <summary>The most lines in a row that may end in an automatic hyphen; 0 (the default) sets no limit.</summary>
     public int ConsecutiveHyphenLimit
     {
@@ -220,6 +232,7 @@ public sealed class DocumentSettings
         noLineBreaksAfter = source.noLineBreaksAfter;
         noLineBreaksLanguage = source.noLineBreaksLanguage;
         strictFirstAndLastCharacters = source.strictFirstAndLastCharacters;
+        punctuationCompression = source.punctuationCompression;
         WordCompatibility.CopyFrom(source.WordCompatibility);
     }
 

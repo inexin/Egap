@@ -287,6 +287,10 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   `NoLineBreaksAfter`, `NoLineBreaksLanguage` and `StrictFirstAndLastCharacters`, read from and written to DOCX and laid out
   in paragraphs with Chinese, Japanese or Korean text: kinsoku on or off and custom kinsoku lists, punctuation hanging past
   justified lines, opening punctuation trimmed at a line's start and a quarter em between East Asian and Latin text.
+- `DocumentSettings.PunctuationCompression` (`PunctuationCompression`) reads and writes Word's `w:characterSpacingControl`
+  and, in files from Word 2013 and later, compresses commas and full stops to fit justified East Asian lines.
+- The character grid lays out: a section's `LinesAndCharacters` grid spaces every character by `GridCharacterSpace`, and a
+  `SnapToCharacters` grid sets East Asian characters and runs of other text in whole cells, as Word does.
 - `PdfConvert` keeps a GeoTIFF's map coordinates in the PDF, as `PdfDocument.FromImages` does;
   `PdfConvertOptions.KeepGeoReference = false` leaves them out.
 - A GeoTIFF picture in a document (from DOCX, ODT, HTML, Markdown or built in code) keeps its map coordinates in the PDF

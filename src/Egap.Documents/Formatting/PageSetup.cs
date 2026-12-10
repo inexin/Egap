@@ -211,7 +211,7 @@ public sealed partial class PageSetup : FormatBase
         set => SetLength(24, value);
     }
 
-    /// <summary>The document grid's character pitch as Word stores it (docGrid charSpace): the change from the default font size's width, in 4096ths of a point; kept, not laid out.</summary>
+    /// <summary>The document grid's character pitch as Word stores it (docGrid charSpace): the change from the default font size's width, in 4096ths of a point; see <see cref="DocumentGridType"/> for how characters follow it.</summary>
     public int? GridCharacterSpace
     {
         get => Get<int>(25);

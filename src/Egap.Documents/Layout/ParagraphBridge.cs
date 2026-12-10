@@ -180,6 +180,8 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
     public ParagraphContent Build(Paragraph paragraph, Func<Field, string?>? pageField = null, Footnote? noteMark = null)
     {
         ResolvedParagraphFormat format = paragraph.GetEffectiveFormat();
+        (float? characterStep, gridSpacing) = CharacterGrid(paragraph, format);
+        gridParagraph = paragraph;
         RichTextBuilder text = new();
         List<InlineSpan> spans = [];
         List<(int, BreakKind)> breaks = [];
@@ -337,6 +339,11 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
         RichText rich = text.ToRichText();
         // Text outside every span (a placeholder's character) takes the default style, which must name fonts.
         EgamiParagraphStyle paragraphStyle = ParagraphStyleOf(format, Mark(), labelLength > 0, BreakLanguage(paragraph, rich.Text));
+        if (characterStep is not null)
+        {
+            paragraphStyle = paragraphStyle with { CharacterStep = characterStep };
+        }
+
         IReadOnlyList<string>? unhyphenated = paragraphStyle.Hyphens == Hyphens.Auto ? MissingDictionaries(rich, labelLength) : null;
         return new ParagraphContent
         {
@@ -770,6 +777,60 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
         return AuthorColors[index % AuthorColors.Length];
     }
 
+    /// <summary>The paragraph <see cref="gridSpacing"/> is for.</summary>
+    private Paragraph? gridParagraph;
+
+    /// <summary>The letter spacing a character grid adds to every character of <see cref="gridParagraph"/>, in points.</summary>
+    private float gridSpacing;
+
+    /// <summary>The letter spacing <paramref name="paragraph"/>'s character grid adds to every character (see
+    /// <see cref="CharacterGrid"/>).</summary>
+    private float GridSpacing(Paragraph? paragraph)
+    {
+        if (paragraph is null)
+        {
+            return 0;
+        }
+
+        if (!ReferenceEquals(paragraph, gridParagraph))
+        {
+            gridSpacing = CharacterGrid(paragraph, paragraph.GetEffectiveFormat()).Spacing;
+            gridParagraph = paragraph;
+        }
+
+        return gridSpacing;
+    }
+
+    /// <summary>
+    /// How Word's character grid sets a paragraph's characters, for a paragraph that snaps to its section's document grid
+    /// (<see cref="Paginator.GridSectionOf"/>): a grid of lines and characters adds its character space
+    /// (<see cref="PageSetup.GridCharacterSpace"/>, in 4096ths of a point) after every character, and a grid that snaps
+    /// characters gives each East Asian character, and each run of other text, whole cells: the default font size plus the
+    /// character space, stretched so a whole number of cells fills the text width.
+    /// </summary>
+    private (float? Step, float Spacing) CharacterGrid(Paragraph paragraph, ResolvedParagraphFormat format)
+    {
+        if (!format.SnapToGrid || Paginator.GridSectionOf(paragraph) is not { } section)
+        {
+            return (null, 0);
+        }
+
+        double space = (section.PageSetup.GridCharacterSpace ?? 0) / 4096.0;
+        switch (section.PageSetup.DocumentGrid)
+        {
+            case DocumentGridType.LinesAndCharacters:
+                return (null, (float)space);
+            case DocumentGridType.SnapToCharacters:
+                double pitch = (document.Styles.DefaultRunFormat.Size ?? 10) + space;
+                Geometry geometry = Geometry.Of(section, 1);
+                double width = geometry.Columns.Count > 0 ? geometry.Columns[0].Width : geometry.BodyRight - geometry.BodyLeft;
+                // A hair under the exact cell, so a line of whole cells still fits after the widths are summed in floats.
+                return pitch > 0 && width > 0 ? ((float)(width / Math.Max(1, Math.Floor((width / pitch) + 1e-6)) * (1 - 1e-5)), 0) : (null, 0);
+            default:
+                return (null, 0);
+        }
+    }
+
     /// <summary>The text style of a run (or, without one, of the paragraph's mark).</summary>
     public TextStyle Style(Paragraph? paragraph, ResolvedRunFormat? format)
     {
@@ -839,7 +900,7 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
                 Style = decorationStyle,
                 Color = format.UnderlineColor.Kind == DocumentColorKind.Auto ? null : format.UnderlineColor.Resolve(theme, format.TextColor),
             },
-            LetterSpacing = format.Spacing == 0 ? null : (float)format.Spacing,
+            LetterSpacing = format.Spacing + GridSpacing(paragraph) is var spacing && spacing != 0 ? (float)spacing : null,
             WordSpacing = format.WordSpacing == 0 ? null : (float)format.WordSpacing,
             BaselineShift = shift == 0 ? null : shift,
             Emphasis = format.Emphasis == EmphasisMark.None ? null : Emphasis(format.Emphasis),
@@ -1258,8 +1319,16 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
             Autospace = breakLanguage is null ? TextAutospace.None
                 : (format.AutoSpaceEastAsianText ? TextAutospace.IdeographAlpha : TextAutospace.None) | (format.AutoSpaceEastAsianDigits ? TextAutospace.IdeographNumeric : TextAutospace.None),
             AutospaceSize = 0.25f,
+            // Word 2013 and later compress ideographic and fullwidth commas and full stops by up to half to fit a justified line
+            // (characterSpacingControl); brackets keep their width. Files in older modes lay out as if uncompressed.
+            PunctuationShrink = breakLanguage is not null && document.Settings.PunctuationCompression != PunctuationCompression.None
+                && document.Settings.CompatibilityMode >= 15 ? 0.5f : 0,
+            PunctuationShrinkCharacters = WordCompressedCharacters,
         };
     }
+
+    /// <summary>The punctuation Word compresses on justified lines: ideographic and fullwidth commas and full stops.</summary>
+    private const string WordCompressedCharacters = "\u3001\u3002\uFF0C\uFF0E";
 
     /// <summary>The punctuation Word lets hang past a justified line's end: ideographic and fullwidth commas and full stops and
     /// the closing corner brackets.</summary>

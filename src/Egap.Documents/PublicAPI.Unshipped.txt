@@ -374,3 +374,9 @@ Egap.Documents.ResolvedParagraphFormat.AutoSpaceEastAsianText.get -> bool
 Egap.Documents.ResolvedParagraphFormat.Kinsoku.get -> bool
 Egap.Documents.ResolvedParagraphFormat.OverflowPunctuation.get -> bool
 Egap.Documents.ResolvedParagraphFormat.TopLinePunctuation.get -> bool
+Egap.Documents.DocumentSettings.PunctuationCompression.get -> Egap.Documents.PunctuationCompression
+Egap.Documents.DocumentSettings.PunctuationCompression.set -> void
+Egap.Documents.PunctuationCompression
+Egap.Documents.PunctuationCompression.None = 0 -> Egap.Documents.PunctuationCompression
+Egap.Documents.PunctuationCompression.Punctuation = 1 -> Egap.Documents.PunctuationCompression
+Egap.Documents.PunctuationCompression.PunctuationAndJapaneseKana = 2 -> Egap.Documents.PunctuationCompression

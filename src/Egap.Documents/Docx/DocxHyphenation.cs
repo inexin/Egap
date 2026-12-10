@@ -34,6 +34,23 @@ internal static class DocxHyphenation
         settings.NoLineBreaksAfter = after?.Val();
         settings.NoLineBreaksLanguage = before?.W("lang") ?? after?.W("lang");
         settings.StrictFirstAndLastCharacters = root.Element(Ns.W + "strictFirstAndLastChars") is { } strict && DocxUnits.OnOff(strict);
+        settings.PunctuationCompression = root.Element(Ns.W + "characterSpacingControl").Val() switch
+        {
+            "compressPunctuation" => PunctuationCompression.Punctuation,
+            "compressPunctuationAndJapaneseKana" => PunctuationCompression.PunctuationAndJapaneseKana,
+            _ => PunctuationCompression.None,
+        };
+    }
+
+    /// <summary>The <c>w:characterSpacingControl</c> element for a compression (17.15.1.18).</summary>
+    public static XElement Compression(PunctuationCompression compression)
+    {
+        return DocxPropertyWriter.Val("characterSpacingControl", compression switch
+        {
+            PunctuationCompression.Punctuation => "compressPunctuation",
+            PunctuationCompression.PunctuationAndJapaneseKana => "compressPunctuationAndJapaneseKana",
+            _ => "doNotCompress",
+        });
     }
 
     /// <summary>A <c>w:noLineBreaksBefore</c> or <c>w:noLineBreaksAfter</c> element, or null for none.</summary>
