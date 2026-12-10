@@ -1126,6 +1126,13 @@ internal sealed partial class FoReader
 
         string text = buffer.ToString();
         buffer.Clear();
+
+        // Text that may not wrap (wrap-option="no-wrap", keep-together.within-line) keeps its spaces from breaking the line.
+        if (style.Keyword("wrap-option") == "no-wrap" || style.Get("keep-together.within-line") is [var within, ..] && !within.IsName("auto"))
+        {
+            text = text.Replace(' ', '\u00A0');
+        }
+
         text = transform switch
         {
             "lowercase" => text.ToLower(Culture(style)),

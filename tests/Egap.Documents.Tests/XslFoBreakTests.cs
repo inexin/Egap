@@ -107,4 +107,14 @@ public sealed class XslFoBreakTests
         string first = layout.Pages[0].Boxes.SelectMany(b => b.Descendants()).OfType<LineBox>().First(l => l.Text.Contains("From", StringComparison.Ordinal)).Text;
         Assert.StartsWith($"From 1 to {last}.", first.Trim(), StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("""keep-together.within-line="always" """)]
+    [InlineData("""wrap-option="no-wrap" """)]
+    public void TextKeptWithinALineDoesNotBreak(string attributes)
+    {
+        Document document = XslFoFormat.Parse(Page($"""<fo:block>Some words before <fo:inline {attributes}>New York City Hall</fo:inline> and after it, then more words.</fo:block>"""));
+        List<string> lines = [.. document.Layout().Pages[0].Boxes.SelectMany(b => b.Descendants()).OfType<LineBox>().Select(l => l.Text)];
+        Assert.Contains(lines, l => l.Contains("New\u00A0York\u00A0City\u00A0Hall", StringComparison.Ordinal));
+    }
 }
