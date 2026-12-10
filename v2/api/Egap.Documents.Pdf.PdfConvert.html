@@ -6,7 +6,7 @@
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
       <meta name="title" content="Class PdfConvert | Egap ">
       
-      <meta name="description" content="One-line conversions to PDF: HTML, Markdown, DOCX and images in, a PDF file or an open  out. Each reads the input with Egap.Documents, lays it out and exports it as  does.">
+      <meta name="description" content="One-line conversions to PDF: HTML, Markdown, DOCX, images and DjVu books in, a PDF file or an open  out. Each reads the input with Egap.Documents, lays it out and exports it as  does.">
       <link rel="icon" href="../images/favicon.ico">
       <link rel="stylesheet" href="../public/docfx.min.css">
       <link rel="stylesheet" href="../public/main.css">
@@ -97,7 +97,7 @@ Class PdfConvert  <a class="header-action link-secondary" title="View source" hr
   <dl><dt>Assembly</dt><dd>Egap.Documents.dll</dd></dl>
   </div>
 
-  <div class="markdown summary"><p>One-line conversions to PDF: HTML, Markdown, DOCX and images in, a PDF file or an open <a class="xref" href="Egap.Pdf.PdfDocument.html">PdfDocument</a> out.
+  <div class="markdown summary"><p>One-line conversions to PDF: HTML, Markdown, DOCX, images and DjVu books in, a PDF file or an open <a class="xref" href="Egap.Pdf.PdfDocument.html">PdfDocument</a> out.
 Each reads the input with Egap.Documents, lays it out and exports it as <a class="xref" href="Egap.Documents.Pdf.PdfExport.html">PdfExport</a> does.</p>
 </div>
   <div class="markdown conceptual"></div>
@@ -163,7 +163,7 @@ PdfConvert.FromFile("report.docx", "report.pdf");</code></pre>
 
   <h3 id="Egap_Documents_Pdf_PdfConvert_FromDocument_Egap_Documents_Document_Egap_Documents_Pdf_PdfConvertOptions_" data-uid="Egap.Documents.Pdf.PdfConvert.FromDocument(Egap.Documents.Document,Egap.Documents.Pdf.PdfConvertOptions)">
   FromDocument(Document, PdfConvertOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfConvert.cs/#L196"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfConvert.cs/#L205"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Makes a PDF of a document already read, as <a class="xref" href="Egap.Documents.Pdf.PdfConvert.html#Egap_Documents_Pdf_PdfConvert_FromFile_System_String_Egap_Documents_Pdf_PdfConvertOptions_">FromFile(string, PdfConvertOptions?)</a> does a file's: the page size,
@@ -210,12 +210,13 @@ read with options of its own format, such as an e-mail message with its attachme
 
   <h3 id="Egap_Documents_Pdf_PdfConvert_FromFile_System_String_Egap_Documents_Pdf_PdfConvertOptions_" data-uid="Egap.Documents.Pdf.PdfConvert.FromFile(System.String,Egap.Documents.Pdf.PdfConvertOptions)">
   FromFile(string, PdfConvertOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfConvert.cs/#L132"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfConvert.cs/#L133"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Makes a PDF of a file: DOCX (and DOTX, DOCM), HTML, Markdown and any other format <a class="xref" href="Egap.Documents.Document.html#Egap_Documents_Document_Load_System_String_">Load(string)</a>
 reads are laid out; an image file (JPEG, PNG, TIFF, WebP, GIF and the other formats Egami reads) becomes one page per
-frame. HTML and Markdown read their images from the file's own folder. HTML needs the Egap.Documents.Html package and
+frame; a DjVu book becomes its pages as <a class="xref" href="Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_FromDjVu_System_String_Egap_Pdf_PdfDjVuOptions_System_Threading_CancellationToken_">FromDjVu(string, PdfDjVuOptions?, CancellationToken)</a>
+makes them, at their own sizes. HTML and Markdown read their images from the file's own folder. HTML needs the Egap.Documents.Html package and
 <code>HtmlFormat.Register()</code>, Markdown the Egap.Documents.Markdown package and <code>MarkdownFormat.Register()</code>.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
@@ -264,7 +265,7 @@ frame. HTML and Markdown read their images from the file's own folder. HTML need
 
   <h3 id="Egap_Documents_Pdf_PdfConvert_FromFile_System_String_System_String_Egap_Documents_Pdf_PdfConvertOptions_" data-uid="Egap.Documents.Pdf.PdfConvert.FromFile(System.String,System.String,Egap.Documents.Pdf.PdfConvertOptions)">
   FromFile(string, string, PdfConvertOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfConvert.cs/#L172"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfConvert.cs/#L181"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Converts a file to a PDF file, as <a class="xref" href="Egap.Documents.Pdf.PdfConvert.html#Egap_Documents_Pdf_PdfConvert_FromFile_System_String_Egap_Documents_Pdf_PdfConvertOptions_">FromFile(string, PdfConvertOptions?)</a> reads it.</p>
@@ -309,7 +310,7 @@ frame. HTML and Markdown read their images from the file's own folder. HTML need
 
   <h3 id="Egap_Documents_Pdf_PdfConvert_FromImages_System_Collections_Generic_IEnumerable_System_String__Egap_Documents_Pdf_PdfConvertOptions_" data-uid="Egap.Documents.Pdf.PdfConvert.FromImages(System.Collections.Generic.IEnumerable{System.String},Egap.Documents.Pdf.PdfConvertOptions)">
   FromImages(IEnumerable&lt;string&gt;, PdfConvertOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfConvert.cs/#L184"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfConvert.cs/#L193"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>A page for each image file, as <a class="xref" href="Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_FromImages_System_Collections_Generic_IEnumerable_System_String__Egap_Pdf_PdfImagePageOptions_">FromImages(IEnumerable&lt;string&gt;, PdfImagePageOptions?)</a>

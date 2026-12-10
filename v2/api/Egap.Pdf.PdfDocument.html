@@ -1748,6 +1748,181 @@ with <a class="xref" href="Egap.Pdf.PdfForm.html#Egap_Pdf_PdfForm_Flatten_System
 
 
 
+  <a id="Egap_Pdf_PdfDocument_FromDjVu_" data-uid="Egap.Pdf.PdfDocument.FromDjVu*"></a>
+
+  <h3 id="Egap_Pdf_PdfDocument_FromDjVu_System_IO_Stream_Egap_Pdf_PdfDjVuOptions_System_Threading_CancellationToken_" data-uid="Egap.Pdf.PdfDocument.FromDjVu(System.IO.Stream,Egap.Pdf.PdfDjVuOptions,System.Threading.CancellationToken)">
+  FromDjVu(Stream, PdfDjVuOptions?, CancellationToken)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/DjVuPages.cs/#L109"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>A new document with the pages of a DjVu book read from a stream, as
+<a class="xref" href="Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_FromDjVu_System_String_Egap_Pdf_PdfDjVuOptions_System_Threading_CancellationToken_">FromDjVu(string, PdfDjVuOptions?, CancellationToken)</a> makes it. An indirect book needs its index's path.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static PdfDocument FromDjVu(Stream stream, PdfDjVuOptions? options = null, CancellationToken cancellationToken = default)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>stream</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.io.stream">Stream</a></dt>
+    <dd><p>The DjVu document. It is read to its end and left open.</p>
+</dd>
+    <dt><code>options</code> <a class="xref" href="Egap.Pdf.PdfDjVuOptions.html">PdfDjVuOptions</a></dt>
+    <dd><p>How to convert; <a class="xref" href="Egap.Pdf.PdfDjVuOptions.html#Egap_Pdf_PdfDjVuOptions_Default">Default</a> when null.</p>
+</dd>
+    <dt><code>cancellationToken</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.threading.cancellationtoken">CancellationToken</a></dt>
+    <dd><p>Stops the work between pages.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Pdf.PdfDocument.html">PdfDocument</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">stream</code> is null.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>The options choose no page.</p>
+</dd>
+    <dt><span class="xref">EgamiException</span></dt>
+    <dd><p>The data is not a DjVu document, a page is damaged, or it passes Egami's safety limits.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="Egap_Pdf_PdfDocument_FromDjVu_" data-uid="Egap.Pdf.PdfDocument.FromDjVu*"></a>
+
+  <h3 id="Egap_Pdf_PdfDocument_FromDjVu_System_ReadOnlyMemory_System_Byte__Egap_Pdf_PdfDjVuOptions_System_Threading_CancellationToken_" data-uid="Egap.Pdf.PdfDocument.FromDjVu(System.ReadOnlyMemory{System.Byte},Egap.Pdf.PdfDjVuOptions,System.Threading.CancellationToken)">
+  FromDjVu(ReadOnlyMemory&lt;byte&gt;, PdfDjVuOptions?, CancellationToken)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/DjVuPages.cs/#L126"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>A new document with the pages of a DjVu book held in memory, as
+<a class="xref" href="Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_FromDjVu_System_String_Egap_Pdf_PdfDjVuOptions_System_Threading_CancellationToken_">FromDjVu(string, PdfDjVuOptions?, CancellationToken)</a> makes it. An indirect book needs its index's path.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static PdfDocument FromDjVu(ReadOnlyMemory&lt;byte&gt; data, PdfDjVuOptions? options = null, CancellationToken cancellationToken = default)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>data</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.readonlymemory-1">ReadOnlyMemory</a>&lt;<a class="xref" href="https://learn.microsoft.com/dotnet/api/system.byte">byte</a>&gt;</dt>
+    <dd><p>The DjVu document's bytes.</p>
+</dd>
+    <dt><code>options</code> <a class="xref" href="Egap.Pdf.PdfDjVuOptions.html">PdfDjVuOptions</a></dt>
+    <dd><p>How to convert; <a class="xref" href="Egap.Pdf.PdfDjVuOptions.html#Egap_Pdf_PdfDjVuOptions_Default">Default</a> when null.</p>
+</dd>
+    <dt><code>cancellationToken</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.threading.cancellationtoken">CancellationToken</a></dt>
+    <dd><p>Stops the work between pages.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Pdf.PdfDocument.html">PdfDocument</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>The options choose no page.</p>
+</dd>
+    <dt><span class="xref">EgamiException</span></dt>
+    <dd><p>The data is not a DjVu document, a page is damaged, or it passes Egami's safety limits.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="Egap_Pdf_PdfDocument_FromDjVu_" data-uid="Egap.Pdf.PdfDocument.FromDjVu*"></a>
+
+  <h3 id="Egap_Pdf_PdfDocument_FromDjVu_System_String_Egap_Pdf_PdfDjVuOptions_System_Threading_CancellationToken_" data-uid="Egap.Pdf.PdfDocument.FromDjVu(System.String,Egap.Pdf.PdfDjVuOptions,System.Threading.CancellationToken)">
+  FromDjVu(string, PdfDjVuOptions?, CancellationToken)
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/DjVuPages.cs/#L91"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>A new document with the pages of a DjVu book (DjVu v3: single-page files, bundled books, and indirect books whose pages
+are files beside the index). Each page keeps its size and resolution and stays in layers as DjVu stores it: the
+background (paper, photos) as a JPEG at the resolution it is stored at, left out when it is plain white; the text
+mask as a CCITT Group 4 stencil painted in its colour, one stencil per colour when the foreground has a few; and a
+foreground of many colours as a small JPEG drawn through the mask. A bilevel page is a black stencil alone, a photo
+page one JPEG. The book's hidden text becomes invisible text over each page, so the PDF is searchable without OCR,
+its title, author and other metadata go into the document information and XMP, and a page's rotation becomes the
+page's <code>/Rotate</code>.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static PdfDocument FromDjVu(string path, PdfDjVuOptions? options = null, CancellationToken cancellationToken = default)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>path</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The DjVu file; for an indirect book, the index file.</p>
+</dd>
+    <dt><code>options</code> <a class="xref" href="Egap.Pdf.PdfDjVuOptions.html">PdfDjVuOptions</a></dt>
+    <dd><p>How to convert; <a class="xref" href="Egap.Pdf.PdfDjVuOptions.html#Egap_Pdf_PdfDjVuOptions_Default">Default</a> when null.</p>
+</dd>
+    <dt><code>cancellationToken</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.threading.cancellationtoken">CancellationToken</a></dt>
+    <dd><p>Stops the work between pages.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="Egap.Pdf.PdfDocument.html">PdfDocument</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+  <h4 class="section" id="Egap_Pdf_PdfDocument_FromDjVu_System_String_Egap_Pdf_PdfDjVuOptions_System_Threading_CancellationToken__examples">Examples</h4>
+  <pre><code class="lang-csharp">using PdfDocument book = PdfDocument.FromDjVu("book.djvu");
+book.Save("book.pdf");</code></pre>
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p><code class="paramref">path</code> is empty, or the options choose no page.</p>
+</dd>
+    <dt><span class="xref">EgamiException</span></dt>
+    <dd><p>The file is not a DjVu document, a page is damaged, or it passes Egami's safety limits.</p>
+</dd>
+  </dl>
+
+
+
   <a id="Egap_Pdf_PdfDocument_FromImages_" data-uid="Egap.Pdf.PdfDocument.FromImages*"></a>
 
   <h3 id="Egap_Pdf_PdfDocument_FromImages_System_Collections_Generic_IEnumerable_System_ReadOnlyMemory_System_Byte___Egap_Pdf_PdfImagePageOptions_" data-uid="Egap.Pdf.PdfDocument.FromImages(System.Collections.Generic.IEnumerable{System.ReadOnlyMemory{System.Byte}},Egap.Pdf.PdfImagePageOptions)">

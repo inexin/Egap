@@ -3935,7 +3935,7 @@
       "Uid": null,
       "IsMRef": true,
       "Title": "Egap.Documents.Pdf.PdfConvert",
-      "Summary": "<p sourcefile=\"api/Egap.Documents.Pdf.PdfConvert.yml\" sourcestartlinenumber=\"1\">One-line conversions to PDF: HTML, Markdown, DOCX and images in, a PDF file or an open <xref href=\"Egap.Pdf.PdfDocument\" data-throw-if-not-resolved=\"false\"></xref> out.\nEach reads the input with Egap.Documents, lays it out and exports it as <xref href=\"Egap.Documents.Pdf.PdfExport\" data-throw-if-not-resolved=\"false\"></xref> does.</p>\n"
+      "Summary": "<p sourcefile=\"api/Egap.Documents.Pdf.PdfConvert.yml\" sourcestartlinenumber=\"1\">One-line conversions to PDF: HTML, Markdown, DOCX, images and DjVu books in, a PDF file or an open <xref href=\"Egap.Pdf.PdfDocument\" data-throw-if-not-resolved=\"false\"></xref> out.\nEach reads the input with Egap.Documents, lays it out and exports it as <xref href=\"Egap.Documents.Pdf.PdfExport\" data-throw-if-not-resolved=\"false\"></xref> does.</p>\n"
     },
     {
       "type": "ManagedReference",
@@ -6386,6 +6386,34 @@
       "IsMRef": true,
       "Title": "Egap.Pdf.PdfDictionary",
       "Summary": "<p sourcefile=\"api/Egap.Pdf.PdfDictionary.yml\" sourcestartlinenumber=\"1\">A PDF dictionary: names mapped to objects, kept in the order they were added so a rewrite keeps the file's order.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/Egap.Pdf.PdfDjVuMaskCoding.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Egap.Pdf.PdfDjVuMaskCoding.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "Egap.Pdf.PdfDjVuMaskCoding",
+      "Summary": "<p sourcefile=\"api/Egap.Pdf.PdfDjVuMaskCoding.yml\" sourcestartlinenumber=\"1\">How a DjVu page's text mask is coded in the PDF, in <xref href=\"Egap.Pdf.PdfDjVuOptions.MaskCoding\" data-throw-if-not-resolved=\"false\"></xref>.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/Egap.Pdf.PdfDjVuOptions.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Egap.Pdf.PdfDjVuOptions.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "Egap.Pdf.PdfDjVuOptions",
+      "Summary": "<p sourcefile=\"api/Egap.Pdf.PdfDjVuOptions.yml\" sourcestartlinenumber=\"1\">How a DjVu book becomes a PDF in <xref href=\"Egap.Pdf.PdfDocument.FromDjVu(System.String%2cEgap.Pdf.PdfDjVuOptions%2cSystem.Threading.CancellationToken)\" data-throw-if-not-resolved=\"false\"></xref>.</p>\n"
     },
     {
       "type": "ManagedReference",

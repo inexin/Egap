@@ -41625,6 +41625,95 @@ references:
   isSpec: "True"
   fullName: Egap.Pdf.PdfDictionary.Set
   nameWithType: PdfDictionary.Set
+- uid: Egap.Pdf.PdfDjVuMaskCoding
+  name: PdfDjVuMaskCoding
+  href: api/Egap.Pdf.PdfDjVuMaskCoding.html
+  commentId: T:Egap.Pdf.PdfDjVuMaskCoding
+  fullName: Egap.Pdf.PdfDjVuMaskCoding
+  nameWithType: PdfDjVuMaskCoding
+- uid: Egap.Pdf.PdfDjVuMaskCoding.Auto
+  name: Auto
+  href: api/Egap.Pdf.PdfDjVuMaskCoding.html#Egap_Pdf_PdfDjVuMaskCoding_Auto
+  commentId: F:Egap.Pdf.PdfDjVuMaskCoding.Auto
+  fullName: Egap.Pdf.PdfDjVuMaskCoding.Auto
+  nameWithType: PdfDjVuMaskCoding.Auto
+- uid: Egap.Pdf.PdfDjVuMaskCoding.Ccitt
+  name: Ccitt
+  href: api/Egap.Pdf.PdfDjVuMaskCoding.html#Egap_Pdf_PdfDjVuMaskCoding_Ccitt
+  commentId: F:Egap.Pdf.PdfDjVuMaskCoding.Ccitt
+  fullName: Egap.Pdf.PdfDjVuMaskCoding.Ccitt
+  nameWithType: PdfDjVuMaskCoding.Ccitt
+- uid: Egap.Pdf.PdfDjVuOptions
+  name: PdfDjVuOptions
+  href: api/Egap.Pdf.PdfDjVuOptions.html
+  commentId: T:Egap.Pdf.PdfDjVuOptions
+  fullName: Egap.Pdf.PdfDjVuOptions
+  nameWithType: PdfDjVuOptions
+- uid: Egap.Pdf.PdfDjVuOptions.BackgroundQuality
+  name: BackgroundQuality
+  href: api/Egap.Pdf.PdfDjVuOptions.html#Egap_Pdf_PdfDjVuOptions_BackgroundQuality
+  commentId: P:Egap.Pdf.PdfDjVuOptions.BackgroundQuality
+  fullName: Egap.Pdf.PdfDjVuOptions.BackgroundQuality
+  nameWithType: PdfDjVuOptions.BackgroundQuality
+- uid: Egap.Pdf.PdfDjVuOptions.BackgroundQuality*
+  name: BackgroundQuality
+  href: api/Egap.Pdf.PdfDjVuOptions.html#Egap_Pdf_PdfDjVuOptions_BackgroundQuality_
+  commentId: Overload:Egap.Pdf.PdfDjVuOptions.BackgroundQuality
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfDjVuOptions.BackgroundQuality
+  nameWithType: PdfDjVuOptions.BackgroundQuality
+- uid: Egap.Pdf.PdfDjVuOptions.Default
+  name: Default
+  href: api/Egap.Pdf.PdfDjVuOptions.html#Egap_Pdf_PdfDjVuOptions_Default
+  commentId: P:Egap.Pdf.PdfDjVuOptions.Default
+  fullName: Egap.Pdf.PdfDjVuOptions.Default
+  nameWithType: PdfDjVuOptions.Default
+- uid: Egap.Pdf.PdfDjVuOptions.Default*
+  name: Default
+  href: api/Egap.Pdf.PdfDjVuOptions.html#Egap_Pdf_PdfDjVuOptions_Default_
+  commentId: Overload:Egap.Pdf.PdfDjVuOptions.Default
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfDjVuOptions.Default
+  nameWithType: PdfDjVuOptions.Default
+- uid: Egap.Pdf.PdfDjVuOptions.MaskCoding
+  name: MaskCoding
+  href: api/Egap.Pdf.PdfDjVuOptions.html#Egap_Pdf_PdfDjVuOptions_MaskCoding
+  commentId: P:Egap.Pdf.PdfDjVuOptions.MaskCoding
+  fullName: Egap.Pdf.PdfDjVuOptions.MaskCoding
+  nameWithType: PdfDjVuOptions.MaskCoding
+- uid: Egap.Pdf.PdfDjVuOptions.MaskCoding*
+  name: MaskCoding
+  href: api/Egap.Pdf.PdfDjVuOptions.html#Egap_Pdf_PdfDjVuOptions_MaskCoding_
+  commentId: Overload:Egap.Pdf.PdfDjVuOptions.MaskCoding
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfDjVuOptions.MaskCoding
+  nameWithType: PdfDjVuOptions.MaskCoding
+- uid: Egap.Pdf.PdfDjVuOptions.Pages
+  name: Pages
+  href: api/Egap.Pdf.PdfDjVuOptions.html#Egap_Pdf_PdfDjVuOptions_Pages
+  commentId: P:Egap.Pdf.PdfDjVuOptions.Pages
+  fullName: Egap.Pdf.PdfDjVuOptions.Pages
+  nameWithType: PdfDjVuOptions.Pages
+- uid: Egap.Pdf.PdfDjVuOptions.Pages*
+  name: Pages
+  href: api/Egap.Pdf.PdfDjVuOptions.html#Egap_Pdf_PdfDjVuOptions_Pages_
+  commentId: Overload:Egap.Pdf.PdfDjVuOptions.Pages
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfDjVuOptions.Pages
+  nameWithType: PdfDjVuOptions.Pages
+- uid: Egap.Pdf.PdfDjVuOptions.Text
+  name: Text
+  href: api/Egap.Pdf.PdfDjVuOptions.html#Egap_Pdf_PdfDjVuOptions_Text
+  commentId: P:Egap.Pdf.PdfDjVuOptions.Text
+  fullName: Egap.Pdf.PdfDjVuOptions.Text
+  nameWithType: PdfDjVuOptions.Text
+- uid: Egap.Pdf.PdfDjVuOptions.Text*
+  name: Text
+  href: api/Egap.Pdf.PdfDjVuOptions.html#Egap_Pdf_PdfDjVuOptions_Text_
+  commentId: Overload:Egap.Pdf.PdfDjVuOptions.Text
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfDjVuOptions.Text
+  nameWithType: PdfDjVuOptions.Text
 - uid: Egap.Pdf.PdfDocument
   name: PdfDocument
   href: api/Egap.Pdf.PdfDocument.html
@@ -41896,6 +41985,40 @@ references:
   isSpec: "True"
   fullName: Egap.Pdf.PdfDocument.Form
   nameWithType: PdfDocument.Form
+- uid: Egap.Pdf.PdfDocument.FromDjVu(System.IO.Stream,Egap.Pdf.PdfDjVuOptions,System.Threading.CancellationToken)
+  name: FromDjVu(Stream, PdfDjVuOptions?, CancellationToken)
+  href: api/Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_FromDjVu_System_IO_Stream_Egap_Pdf_PdfDjVuOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Pdf.PdfDocument.FromDjVu(System.IO.Stream,Egap.Pdf.PdfDjVuOptions,System.Threading.CancellationToken)
+  name.vb: FromDjVu(Stream, PdfDjVuOptions, CancellationToken)
+  fullName: Egap.Pdf.PdfDocument.FromDjVu(System.IO.Stream, Egap.Pdf.PdfDjVuOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Pdf.PdfDocument.FromDjVu(System.IO.Stream, Egap.Pdf.PdfDjVuOptions, System.Threading.CancellationToken)
+  nameWithType: PdfDocument.FromDjVu(Stream, PdfDjVuOptions?, CancellationToken)
+  nameWithType.vb: PdfDocument.FromDjVu(Stream, PdfDjVuOptions, CancellationToken)
+- uid: Egap.Pdf.PdfDocument.FromDjVu(System.ReadOnlyMemory{System.Byte},Egap.Pdf.PdfDjVuOptions,System.Threading.CancellationToken)
+  name: FromDjVu(ReadOnlyMemory<byte>, PdfDjVuOptions?, CancellationToken)
+  href: api/Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_FromDjVu_System_ReadOnlyMemory_System_Byte__Egap_Pdf_PdfDjVuOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Pdf.PdfDocument.FromDjVu(System.ReadOnlyMemory{System.Byte},Egap.Pdf.PdfDjVuOptions,System.Threading.CancellationToken)
+  name.vb: FromDjVu(ReadOnlyMemory(Of Byte), PdfDjVuOptions, CancellationToken)
+  fullName: Egap.Pdf.PdfDocument.FromDjVu(System.ReadOnlyMemory<byte>, Egap.Pdf.PdfDjVuOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Pdf.PdfDocument.FromDjVu(System.ReadOnlyMemory(Of Byte), Egap.Pdf.PdfDjVuOptions, System.Threading.CancellationToken)
+  nameWithType: PdfDocument.FromDjVu(ReadOnlyMemory<byte>, PdfDjVuOptions?, CancellationToken)
+  nameWithType.vb: PdfDocument.FromDjVu(ReadOnlyMemory(Of Byte), PdfDjVuOptions, CancellationToken)
+- uid: Egap.Pdf.PdfDocument.FromDjVu(System.String,Egap.Pdf.PdfDjVuOptions,System.Threading.CancellationToken)
+  name: FromDjVu(string, PdfDjVuOptions?, CancellationToken)
+  href: api/Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_FromDjVu_System_String_Egap_Pdf_PdfDjVuOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Pdf.PdfDocument.FromDjVu(System.String,Egap.Pdf.PdfDjVuOptions,System.Threading.CancellationToken)
+  name.vb: FromDjVu(String, PdfDjVuOptions, CancellationToken)
+  fullName: Egap.Pdf.PdfDocument.FromDjVu(string, Egap.Pdf.PdfDjVuOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Pdf.PdfDocument.FromDjVu(String, Egap.Pdf.PdfDjVuOptions, System.Threading.CancellationToken)
+  nameWithType: PdfDocument.FromDjVu(string, PdfDjVuOptions?, CancellationToken)
+  nameWithType.vb: PdfDocument.FromDjVu(String, PdfDjVuOptions, CancellationToken)
+- uid: Egap.Pdf.PdfDocument.FromDjVu*
+  name: FromDjVu
+  href: api/Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_FromDjVu_
+  commentId: Overload:Egap.Pdf.PdfDocument.FromDjVu
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfDocument.FromDjVu
+  nameWithType: PdfDocument.FromDjVu
 - uid: Egap.Pdf.PdfDocument.FromImages(System.Collections.Generic.IEnumerable{System.ReadOnlyMemory{System.Byte}},Egap.Pdf.PdfImagePageOptions)
   name: FromImages(IEnumerable<ReadOnlyMemory<byte>>, PdfImagePageOptions?)
   href: api/Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_FromImages_System_Collections_Generic_IEnumerable_System_ReadOnlyMemory_System_Byte___Egap_Pdf_PdfImagePageOptions_
