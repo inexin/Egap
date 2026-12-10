@@ -97,6 +97,12 @@ internal sealed class ParagraphContent
     /// <summary>The ruby of each of the text's ruby annotations, in their order, or null for none.</summary>
     public IReadOnlyList<Ruby>? Rubies { get; init; }
 
+    /// <summary>
+    /// The paragraph's tab stops as the text layout has them (from the first line's start), each with the leader that fills
+    /// the space before it, in order; null when no stop has a leader.
+    /// </summary>
+    internal (float Position, TabLeader Leader)[]? TabLeaders { get; init; }
+
     /// <summary>The lines last broken for this content, at the width and grid step they were broken for; layout keeps them here.</summary>
     internal (double Width, double Step, object Lines)? Broken { get; set; }
 
@@ -351,6 +357,7 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
                 && paragraph.Inlines.OfType<Run>().All(r => r.Revision is { Removes: true } || r.Text.Length == 0),
             MissingDictionaries = unhyphenated,
             Rubies = rubies,
+            TabLeaders = LeadersOf(format, paragraphStyle),
         };
 
         // A DISPLAYBARCODE field's picture, when the field is not inside another field's code and names a symbol.
@@ -1089,6 +1096,34 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
             MinBefore = format.HyphenationMinBefore is int before ? Math.Min(before, 255) : options.MinBefore,
             MinAfter = format.HyphenationMinAfter is int after ? Math.Min(after, 255) : options.MinAfter,
         };
+    }
+
+    /// <summary>The leaders of the stops the text layout tabs to, or null when the paragraph's stops have none.</summary>
+    private static (float Position, TabLeader Leader)[]? LeadersOf(ResolvedParagraphFormat format, EgamiParagraphStyle style)
+    {
+        if (style.TabStops is not { } stops || !format.TabStops.Any(s => s.Leader != TabLeader.None && s.Alignment is not (TabAlignment.Clear or TabAlignment.Bar)))
+        {
+            return null;
+        }
+
+        double lineStart = format.LeftIndent + format.FirstLineIndent;
+        var leaders = new (float Position, TabLeader Leader)[stops.Count];
+        for (int i = 0; i < stops.Count; i++)
+        {
+            float position = stops[i].Position;
+            TabLeader leader = TabLeader.None;
+            foreach (TabStop stop in format.TabStops)
+            {
+                if (stop.Alignment is not (TabAlignment.Clear or TabAlignment.Bar) && Math.Abs(stop.Position - lineStart - position) < 0.01)
+                {
+                    leader = stop.Leader;
+                }
+            }
+
+            leaders[i] = (position, leader);
+        }
+
+        return leaders;
     }
 
     private EgamiParagraphStyle ParagraphStyleOf(ResolvedParagraphFormat format, TextStyle? defaultStyle, bool labelled = false)
