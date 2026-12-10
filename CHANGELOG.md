@@ -63,6 +63,9 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   and gradient and pattern outlines. Pictures (`p:pic`) take their outline, effects and bevel as shapes do, and their
   colour changes: grayscale, black and white, duotone, colour change and replace, brightness and contrast, HSL, tint and
   the alpha changes. A picture with an artistic effect is drawn as PowerPoint stored it, with the effect applied.
+- Pattern fills in PowerPoint 97-2003 decks (PPT) start at the shape's corner and turn with the shape, as PowerPoint draws
+  them, except the six line hatches (horizontal, vertical, cross and the diagonals), which stay on the slide's grid. The
+  diagonal hatches have PowerPoint's soft edge in every format, and in PDF a pattern's bits stay sharp.
 - Drawing slides, frames and text: tables with their cell fills, borders, margins and text, merged cells, and table styles,
   the deck's own and 70 of PowerPoint's 74 built-in ones (whole table, header and total rows, first and last columns, banded
   rows and columns); charts with Egap.Documents' chart renderer; SmartArt from the drawing PowerPoint stores with it;
@@ -421,6 +424,8 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   outer shadows, glows, soft edges, reflections, inner shadows, preset shadows, blur and top bevels are drawn. Colour
   changes follow PowerPoint: `inv` inverts in linear light, `gray` takes Rec. 709's weights, `satMod` past 100 % reaches
   the pure hue, and `hslClr`, `scrgbClr` and every preset and system colour name are read.
+- Pattern fills on DrawingML shapes in Word documents start at the page's corner, as Word draws them, instead of the
+  shape's, and the diagonal hatches have Word's soft edge.
 - Document variables: `Document.Variables` (a `DocumentVariableCollection`, names compared without regard to case, as
   Word does) and DOCVARIABLE fields (`FieldKind.DocVariable`), which show a variable's value or Word's
   `Error! No document variable supplied.` (`Error! Document Variable not defined.` without a name). DOCX `w:docVars` and RTF `\docvar` groups are read and written (an untouched
@@ -699,6 +704,8 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Pdf 2.4.0 (unreleased)
 
+- `PdfCanvas` writes a small image paint drawn with nearest sampling (a pattern tile of up to 16 pixels) four times
+  larger and marked not to interpolate, so viewers show its pixels sharp instead of smoothing them.
 - `PdfPageWriter` writes a PDF a page at a time through Egami's `PageWriter`: one PDF page per page begun, of its size, drawn
   through `PdfCanvas` in units of 1/resolution inch, so shapes stay vectors and text stays selectable text in embedded
   subsets. It writes to a stream or a file when it closes (an aborted writer writes nothing), or adds the pages to an open

@@ -99,6 +99,68 @@ public sealed class ShapePainterTests
     }
 
     [Fact]
+    public void PatternFillStartsAtThePageCornerWhenAPageIsGiven()
+    {
+        // The shape starts one pixel in: on the page's grid that pixel is a white square of the checkerboard.
+        using Raster<Rgba8> raster = DrawPattern("pct50", shapeLaid: false);
+
+        Assert.Equal(White, At(raster, 1, 10));
+        Assert.Equal(new Rgba8(0, 0, 0, 255), At(raster, 2, 10));
+    }
+
+    [Fact]
+    public void BinaryPowerPointPatternStartsAtTheShapeCorner()
+    {
+        // A .ppt fill record lays its pattern from the shape's box, so the shape's first pixel is ink.
+        using Raster<Rgba8> raster = DrawPattern("pct50", shapeLaid: true);
+
+        Assert.Equal(new Rgba8(0, 0, 0, 255), At(raster, 1, 10));
+        Assert.Equal(White, At(raster, 2, 10));
+    }
+
+    [Fact]
+    public void BinaryPowerPointHatchStaysOnThePage()
+    {
+        // The hatches PowerPoint draws with GDI keep the page's grid, even from a .ppt fill record: vert is a line every
+        // eight pixels from the page's corner.
+        using Raster<Rgba8> raster = DrawPattern("vert", shapeLaid: true);
+
+        Assert.Equal(new Rgba8(0, 0, 0, 255), At(raster, 8, 10));
+        Assert.Equal(White, At(raster, 9, 10));
+    }
+
+    [Fact]
+    public void DiagonalHatchesAreSmoothed()
+    {
+        // Office draws dnDiag with a soft edge: a set bit has 234 of 255 ink and the bit beside it in its row 64.
+        using Raster<Rgba8> raster = DrawPattern("dnDiag", shapeLaid: false);
+
+        HashSet<byte> greys = [];
+        for (int x = 1; x < 40; x++)
+        {
+            greys.Add(At(raster, x, 10).R);
+        }
+
+        Assert.Equal([21, 191, 255], greys.Order().Select(g => (int)g));
+    }
+
+    private static Raster<Rgba8> DrawPattern(string name, bool shapeLaid)
+    {
+        Raster<Rgba8> raster = Raster.Create(60, 30, White);
+        using RasterCanvas<Rgba8> canvas = new(raster);
+        canvas.Scale(4f / 3, 4f / 3);
+        XElement properties = XElement.Parse($"""<a:spPr {Ns}><a:pattFill prst="{name}"><a:fgClr><a:srgbClr val="000000"/></a:fgClr><a:bgClr><a:srgbClr val="FFFFFF"/></a:bgClr></a:pattFill><a:ln><a:noFill/></a:ln></a:spPr>""");
+        if (shapeLaid)
+        {
+            DrawingPatterns.FromShape(properties.Elements().First());
+        }
+
+        ShapePaintContext context = new(new Document().Theme) { Page = canvas.Matrix };
+        ShapePainter.Draw(canvas, new RectF(0.75f, 0, 36, 18), properties, null, context);
+        return raster;
+    }
+
+    [Fact]
     public void OuterShadowFallsByDistanceAndDirection()
     {
         using Raster<Rgba8> raster = Draw(

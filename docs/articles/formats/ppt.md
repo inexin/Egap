@@ -31,7 +31,9 @@ The reader follows the [MS-PPT] and [MS-ODRAW] specifications:
 - Shapes drawn with OfficeArt records: the preset shapes by their type, freeforms from their vertices and segments,
   text boxes, pictures (from the Pictures stream, EMF and WMF too, with crops, colour modes, brightness, contrast and a
   transparent colour), lines and connectors with their dashes and arrow heads, groups, rotations and flips. Fills
-  (solid, the preset patterns, gradients, textures and pictures), outlines and shadows.
+  (solid, the preset patterns, gradients, textures and pictures), outlines and shadows. A pattern starts at its shape's
+  corner and turns with the shape, as PowerPoint draws a deck of this format; the six line hatches stay on the slide's
+  grid.
 - Placeholders by their type, with the master's and layout's positions and styles they follow; title masters become a
   title layout of their master.
 - Hyperlinks to web addresses and to slides, hidden slides, transitions, notes pages and the summary information

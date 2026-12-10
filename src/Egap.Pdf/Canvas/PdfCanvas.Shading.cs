@@ -1,9 +1,13 @@
 using System.Buffers.Binary;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 using Egami;
 using Egami.Drawing;
+using Egami.Operations;
 using Egami.Pixels;
+
+using Egap.Pdf.Images;
 
 using DrawingPath = Egami.Drawing.Path;
 
@@ -31,6 +35,15 @@ public sealed partial class PdfCanvas
 
     /// <summary>The widest arc one patch of a sweep gradient covers, in degrees.</summary>
     private const double MaxSweepArc = 15;
+
+    /// <summary>The widest or tallest tile <see cref="TileXObject"/> writes enlarged, in pixels.</summary>
+    private const int SmallTile = 16;
+
+    /// <summary>How many times larger <see cref="TileXObject"/> writes a small tile.</summary>
+    private const int TileEnlargement = 4;
+
+    /// <summary>The enlarged copy of each small tile, kept while the tile is.</summary>
+    private static readonly ConditionalWeakTable<Raster, Raster<Rgba8>> EnlargedTiles = [];
 
     /// <summary>Whether the drawing call in progress opened its own <c>q</c> that <see cref="Finish"/> must close.</summary>
     private bool restoreAfterDraw;
@@ -478,7 +491,7 @@ public sealed partial class PdfCanvas
         Raster image = paint.Image;
         float w = image.Width, h = image.Height;
         RectF area = Map(DeviceClipBounds, toPaint);
-        PdfReference xObject = ImageXObject(image);
+        PdfReference xObject = TileXObject(paint);
         bool mirrorX = paint.TileX == TileMode.Mirror, mirrorY = paint.TileY == TileMode.Mirror;
         float stepX = mirrorX ? 2 * w : w, stepY = mirrorY ? 2 * h : h;
 
@@ -534,6 +547,43 @@ public sealed partial class PdfCanvas
         });
         pattern.SetDecodedBytes(tile.ToArray());
         return Page.Document.Objects.Add(pattern);
+    }
+
+    /// <summary>
+    /// The image a tiling pattern repeats. A small tile drawn with nearest sampling, such as a preset pattern's 8 by 8 bits, is
+    /// written <see cref="TileEnlargement"/> times larger, each pixel a block, and marked not to be smoothed (<c>/Interpolate
+    /// false</c>), as Office writes its pattern fills: a viewer that smooths an enlarged image anyway then softens only the
+    /// blocks' edges instead of smearing every pixel into its neighbours.
+    /// </summary>
+    private PdfReference TileXObject(ImagePaint paint)
+    {
+        Raster image = paint.Image;
+        if (paint.Sampling.Filter != ResampleFilter.Nearest || Math.Max(image.Width, image.Height) > SmallTile)
+        {
+            return ImageXObject(image);
+        }
+
+        Raster<Rgba8> enlarged = EnlargedTiles.GetValue(image, static tile =>
+        {
+            using Raster<Rgba8> source = tile.As<Rgba8>();
+            Raster<Rgba8> blocks = Raster.Create(tile.Width * TileEnlargement, tile.Height * TileEnlargement, default(Rgba8));
+            for (int y = 0; y < blocks.Height; y++)
+            {
+                Span<Rgba8> from = source.Row(y / TileEnlargement), to = blocks.Row(y);
+                for (int x = 0; x < to.Length; x++)
+                {
+                    to[x] = from[x / TileEnlargement];
+                }
+            }
+
+            return blocks;
+        });
+        return Page.Document.WrittenResources.ForInstance(enlarged, () =>
+        {
+            PdfStream stream = ImageEncoder.Encode(Page.Document, enlarged);
+            stream.Dictionary["Interpolate"] = PdfBoolean.False;
+            return Page.Document.Objects.Add(stream);
+        });
     }
 
     /// <summary>
