@@ -25,6 +25,23 @@ public sealed class Paragraph : Block
     /// header or footer (or a table's header or footer row) shows on the pages the layout finds it on, and the number of the
     /// table it is in for that table's own MARKER fields (0 for none); null for none.
     /// </summary>
+    /// <summary>Whether the paragraph's top and bottom borders are drawn at breaks inside it too (see <see cref="Document.RetainedBorders"/>).</summary>
+    internal (bool Top, bool Bottom, bool Space) RetainedBorders
+    {
+        get => Document.RetainedBorders?.GetValueOrDefault(this) ?? default;
+        set
+        {
+            if (value != default)
+            {
+                (Document.RetainedBorders ??= [])[this] = value;
+            }
+            else
+            {
+                Document.RetainedBorders?.Remove(this);
+            }
+        }
+    }
+
     internal List<(string Class, string Text, int Table)>? PageMarkers
     {
         get => Document.PageMarkers?.GetValueOrDefault(this);
@@ -294,6 +311,8 @@ public sealed class Paragraph : Block
         {
             copy.PageMarkers = [.. markers];
         }
+
+        copy.RetainedBorders = RetainedBorders;
 
         copy.Format.CopyRaw(Format);
         copy.MarkFormat.CopyRaw(MarkFormat);

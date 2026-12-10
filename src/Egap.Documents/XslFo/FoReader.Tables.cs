@@ -190,11 +190,6 @@ internal sealed partial class FoReader
             RowGroup(footer, context, RowKind.Footer, depth);
         }
 
-        if (style.Keyword("table-omit-header-at-break") == "true" || style.Keyword("table-omit-footer-at-break") == "true")
-        {
-            Warn(ConversionWarningKind.LayoutApproximated, "Headers and footers omitted at table breaks, repeated");
-        }
-
         if (table.Rows.Count == 0)
         {
             if (span)
@@ -412,11 +407,13 @@ internal sealed partial class FoReader
     {
         Row row = new(document);
         RowFormat format = row.Format;
-        if (kind == RowKind.Header)
+        // Header and footer rows repeat at each break, unless the table omits them there: then they stand once, at the table's
+        // start and end, as plain rows.
+        if (kind == RowKind.Header && context.Style.Keyword("table-omit-header-at-break") != "true")
         {
             format.IsHeader = true;
         }
-        else if (kind == RowKind.Footer)
+        else if (kind == RowKind.Footer && context.Style.Keyword("table-omit-footer-at-break") != "true")
         {
             format.IsFooter = true;
         }

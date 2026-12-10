@@ -330,6 +330,23 @@ internal sealed partial class FoReader
                 frame.Paragraphs[^1].Format.BorderBottom = bottom with { Space = paddingAfter };
             }
 
+            // conditionality="retain" closes the box at a break inside a paragraph; the default, discard, leaves it open.
+            (bool, bool, bool) kept = (top is not null && Retains(style, "before"), bottom is not null && Retains(style, "after"), false);
+            if (kept != default)
+            {
+                foreach (Paragraph paragraph in frame.Paragraphs)
+                {
+                    paragraph.RetainedBorders = kept;
+                }
+            }
+
+            // Space before is dropped at the top of a page unless kept there.
+            if (style.Keyword("space-before.conditionality") == "retain")
+            {
+                Paragraph first = frame.Paragraphs[0];
+                first.RetainedBorders = first.RetainedBorders with { Space = true };
+            }
+
             Border? left = style.RightToLeft ? end : start;
             Border? right = style.RightToLeft ? start : end;
             foreach (Paragraph paragraph in frame.Paragraphs)
@@ -566,6 +583,10 @@ internal sealed partial class FoReader
             flow.PendingFloats.Add(box);
         }
     }
+
+    /// <summary>Whether a block keeps its border or padding on one edge at breaks (conditionality="retain").</summary>
+    private static bool Retains(FoStyle style, string edge)
+        => style.Keyword($"border-{edge}-width.conditionality") == "retain" || style.Keyword($"padding-{edge}.conditionality") == "retain";
 
     /// <summary>Moves the blocks from <paramref name="first"/> on into a group kept on one page.</summary>
     private void Group(NodeCollection<Block> blocks, int first)

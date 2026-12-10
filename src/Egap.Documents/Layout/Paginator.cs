@@ -941,6 +941,10 @@ internal sealed partial class Paginator
         {
             before -= shared;
         }
+        else if (document.DiscardsSpaceAtBreaks && !paragraph.RetainedBorders.Space)
+        {
+            before = 0;
+        }
 
         // A top or bottom border sits its space away from the text and takes its width: the paragraph is that much taller,
         // unless the neighbour has the same borders and Word draws the two as one box.
@@ -969,6 +973,11 @@ internal sealed partial class Paginator
         List<PlacedLine> lines = Lines(content, Column.Width);
         int placed = 0;
         bool continued = false;
+
+        // Borders kept at breaks inside the paragraph take their room there too.
+        (bool retainTop, bool retainBottom, _) = document.RetainedBorders is null ? default : paragraph.RetainedBorders;
+        double keptAbove = retainTop && format.BorderTop is { IsVisible: true } keptTop ? keptTop.Space + keptTop.Width : 0;
+        double keptBelow = retainBottom && format.BorderBottom is { IsVisible: true } keptBottom ? keptBottom.Space + keptBottom.Width : 0;
         while (placed < lines.Count)
         {
             if ((continued || AtColumnTop) && page!.Floats.Count > 0 && WrappingFloats().Count > 0)
@@ -978,8 +987,12 @@ internal sealed partial class Paginator
                 return;
             }
 
-            double top = AtColumnTop && continued ? y : y + (continued ? 0 : before);
+            double top = AtColumnTop && continued ? y + keptAbove : y + (continued ? keptAbove : before);
             int fit = FitLines(lines, placed, top, content);
+            if (keptBelow > 0 && placed + fit < lines.Count)
+            {
+                fit = FitLines(lines, placed, top + keptBelow, content);
+            }
 
             // Keep with next and keep together move the paragraph to the next column when it would otherwise split there.
             bool whole = placed == 0 && fit == lines.Count;
@@ -1243,7 +1256,7 @@ internal sealed partial class Paginator
         {
             // A line with footnote references fits only with its notes at the foot of the page.
             notes += NotesRoom(content, lines[i].Line.Start, lines[i].Line.End);
-            double separator = notes > 0 && page!.Notes.Count == 0 ? SeparatorHeight : 0;
+            double separator = notes > 0 && page!.Notes.Count == 0 ? SeparatorHeightOf(page.Section, page.Geometry.BodyRight - page.Geometry.BodyLeft) : 0;
             if (at + lines[i].Height > bottom - notes - separator + 0.01)
             {
                 break;

@@ -88,6 +88,19 @@ public sealed partial class Document : Node
     /// </summary>
     internal Dictionary<Paragraph, List<(string Class, string Text, int Table)>>? PageMarkers { get; set; }
 
+    /// <summary>
+    /// The paragraphs whose top or bottom border (with its space) is drawn at a page or column break inside them too, and
+    /// whose space before stays at the top of a page, as XSL-FO's conditionality="retain" asks; Word leaves a split
+    /// paragraph's box open there. Null for none.
+    /// </summary>
+    internal Dictionary<Paragraph, (bool Top, bool Bottom, bool Space)>? RetainedBorders { get; set; }
+
+    /// <summary>
+    /// Whether a paragraph's space before is left out at the top of a page or column, as XSL-FO's default
+    /// space-before.conditionality="discard" asks, except where <see cref="RetainedBorders"/> keeps it; Word keeps it.
+    /// </summary>
+    internal bool DiscardsSpaceAtBreaks { get; set; }
+
     /// <summary>The tracked changes, to accept or reject (Phase 6 design Q8).</summary>
     public TrackedChangeCollection Revisions { get; }
 
@@ -285,6 +298,7 @@ public sealed partial class Document : Node
 
         copy.MathSettings = MathSettings;
         copy.Outline = Outline;
+        copy.DiscardsSpaceAtBreaks = DiscardsSpaceAtBreaks;
         copy.pageColor = pageColor;
         copy.PageFill = PageFill;
 

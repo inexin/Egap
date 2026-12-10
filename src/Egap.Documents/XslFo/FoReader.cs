@@ -31,7 +31,7 @@ internal sealed partial class FoReader
     {
         this.options = options;
         pixel = options.SourceResolution > 0 && double.IsFinite(options.SourceResolution) ? 72 / options.SourceResolution : 1;
-        document = new Document();
+        document = new Document { DiscardsSpaceAtBreaks = true };
 
         // Formatters stretch the spaces of a justified line and nothing else, lay a line ending in a forced break out as a
         // last line, and draw decorations as the text's own.
