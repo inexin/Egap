@@ -470,6 +470,7 @@ internal sealed partial class FoReader
 
         // Markers are found before the flow is read, so the static content can show the first of each class.
         markers = new(StringComparer.Ordinal);
+        markersRetrieved = 0;
         sectionGeometry = page;
         currentSection = section;
         FoElement? flow = sequence.FirstFo("flow");

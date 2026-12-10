@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Globalization;
 using System.Text;
 
 using Egap.Documents.Layout;
@@ -606,5 +608,51 @@ public sealed class XslFoReaderTests
         Document document = XslFoFormat.Parse(fo, out IReadOnlyList<ConversionWarning> warnings);
         Assert.Empty(warnings);
         Assert.Single(document.Layout().Pages);
+    }
+    [Fact]
+    public void LeadingMinusSignsDoNotRecurse()
+    {
+        Assert.Equal(-1, FoExpression.Evaluate("---1pt", new Context(), "width")[0].Resolve(0));
+        Assert.Equal(1, FoExpression.Evaluate("----1pt", new Context(), "width")[0].Resolve(0));
+
+        string signs = new('-', 1_000_000);
+        Document document = Read($"""<fo:block font-size="{signs}1pt">Text</fo:block>""");
+        Assert.Equal("Text", Paragraphs(document)[0].GetText());
+    }
+
+    [Fact]
+    public void SelfRetrievingMarkersStop()
+    {
+        // A marker that retrieves its own class twice, and a chain of classes that each retrieve the next twice: both would
+        // expand without end or exponentially.
+        StringBuilder chain = new();
+        for (int i = 0; i < 60; i++)
+        {
+            chain.Append(CultureInfo.InvariantCulture, $"""<fo:marker marker-class-name="c{i}">x<fo:retrieve-marker retrieve-class-name="c{i + 1}"/><fo:retrieve-marker retrieve-class-name="c{i + 1}"/></fo:marker>""");
+        }
+
+        string fo = $"""
+            <fo:root xmlns:fo="http://www.w3.org/1999/XSL/Format">
+              {Masters}
+              <fo:page-sequence master-reference="page">
+                <fo:static-content flow-name="xsl-region-before"><fo:block><fo:retrieve-marker retrieve-class-name="m"/><fo:retrieve-marker retrieve-class-name="c0"/></fo:block></fo:static-content>
+                <fo:flow flow-name="xsl-region-body">
+                  <fo:block><fo:marker marker-class-name="m">m<fo:retrieve-marker retrieve-class-name="m"/><fo:retrieve-marker retrieve-class-name="m"/></fo:marker>{chain}Body</fo:block>
+                </fo:flow>
+              </fo:page-sequence>
+            </fo:root>
+            """;
+        Stopwatch watch = Stopwatch.StartNew();
+        Document document = XslFoFormat.Parse(fo, out IReadOnlyList<ConversionWarning> warnings);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(30));
+        Assert.Contains(warnings, w => w.Message.Contains("retrieve themselves", StringComparison.Ordinal));
+        Assert.StartsWith("m", document.Sections[0].HeadersFooters[HeaderFooterKind.HeaderPrimary]!.GetText(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void LeadersInTinyFontsStaySmall()
+    {
+        Document document = Read("""<fo:block font-size="0.00000001pt">a<fo:leader leader-pattern="dots" leader-length="100mm"/>b</fo:block>""");
+        Assert.True(Paragraphs(document)[0].GetText().Length < 5000);
     }
 }

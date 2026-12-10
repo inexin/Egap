@@ -159,12 +159,13 @@ internal sealed partial class FoReader
             return;
         }
 
-        double size = style.FontSize;
+        // A tiny font would ask for billions of characters: the count is capped.
+        double size = Math.Max(style.FontSize, 0.1);
         string text = leader switch
         {
-            TabLeader.Dot => new string('.', Math.Max(1, (int)(length / (size * 0.28)))),
-            TabLeader.Underscore or TabLeader.Heavy or TabLeader.Hyphen => new string('_', Math.Max(1, (int)(length / (size * 0.5)))),
-            _ => new string(' ', Math.Max(1, (int)(length / (size * 0.28)))),
+            TabLeader.Dot => new string('.', LeaderCount(length / (size * 0.28))),
+            TabLeader.Underscore or TabLeader.Heavy or TabLeader.Hyphen => new string('_', LeaderCount(length / (size * 0.5))),
+            _ => new string(' ', LeaderCount(length / (size * 0.28))),
         };
         Run run = new(document, text);
         run.Format.CopyRaw(RunFormatOf(style));
@@ -174,6 +175,11 @@ internal sealed partial class FoReader
         flow.AtLineStart = false;
         Warn(ConversionWarningKind.LayoutApproximated, "Leaders of a set length, written as characters");
     }
+
+    /// <summary>How many characters draw a leader: at least one, at most <see cref="MaxLeaderCharacters"/>.</summary>
+    private static int LeaderCount(double count) => double.IsNaN(count) ? 1 : (int)Math.Clamp(count, 1, MaxLeaderCharacters);
+
+    private const int MaxLeaderCharacters = 4096;
 
     // ---- Graphics ---------------------------------------------------------------------------------------------------
 
@@ -754,8 +760,34 @@ internal sealed partial class FoReader
 
         Warn(ConversionWarningKind.LayoutApproximated, "Retrieved markers, showing the first marker of their class in the page sequence on every page");
 
+        // A marker that retrieves its own class (directly or through others) would expand without end, and markers that
+        // retrieve others several times each would expand exponentially: a class is not retrieved inside itself, and a page
+        // sequence retrieves a bounded number of markers.
+        if (retrieving.Contains(name) || ++markersRetrieved > MaxRetrievedMarkers)
+        {
+            Warn(ConversionWarningKind.FormattingDropped, "Markers that retrieve themselves, or too many retrieved markers, left out");
+            return;
+        }
+
         // The marker's content takes the properties where it is retrieved (XSL 1.1, 6.13.6), its own text and objects as they are.
         FoStyle style = StyleOf(element, parentStyle, flow.Width);
-        Content(marker, style, flow, frame, state, depth);
+        retrieving.Add(name);
+        try
+        {
+            Content(marker, style, flow, frame, state, depth);
+        }
+        finally
+        {
+            retrieving.Remove(name);
+        }
     }
+
+    /// <summary>The most markers one page sequence retrieves.</summary>
+    private const int MaxRetrievedMarkers = 1024;
+
+    /// <summary>The marker classes being retrieved now, one inside another.</summary>
+    private readonly HashSet<string> retrieving = new(StringComparer.Ordinal);
+
+    /// <summary>How many markers the page sequence being read has retrieved.</summary>
+    private int markersRetrieved;
 }

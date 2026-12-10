@@ -233,13 +233,16 @@ internal sealed class FoExpression
 
     private FoValue? Unary()
     {
-        if (pos < text.Length && text[pos] == '-' && pos + 1 < text.Length && !IsSpace(text[pos + 1]))
+        // Leading signs are counted, not recursed into, so a value of a million minus signs cannot exhaust the stack.
+        int signs = 0;
+        while (pos < text.Length && text[pos] == '-' && pos + 1 < text.Length && !IsSpace(text[pos + 1]))
         {
             pos++;
-            return Unary() is { } value ? Negate(value) : null;
+            signs++;
         }
 
-        return Primary();
+        FoValue? value = Primary();
+        return value is { } primary && signs % 2 == 1 ? Negate(primary) : value;
     }
 
     private FoValue? Primary()
