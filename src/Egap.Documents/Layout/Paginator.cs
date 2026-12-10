@@ -918,6 +918,27 @@ internal sealed partial class Paginator
         }
     }
 
+    /// <summary>
+    /// Where a paragraph that clears floats starts: below the bottom of each float that wraps text, overlaps the column
+    /// below the current position and sits on a side it clears (1 the left, 2 the right, 3 both).
+    /// </summary>
+    private double ClearedTop(int sides)
+    {
+        double top = y;
+        double middle = Column.X + (Column.Width / 2);
+        foreach (PlacedFloat placed in page!.Floats)
+        {
+            LayoutRect area = placed.Exclusion;
+            bool left = area.X + (area.Width / 2) < middle;
+            if (placed.Wraps && area.Bottom > top && area.X < Column.X + Column.Width && area.X + area.Width > Column.X && (sides & (left ? 1 : 2)) != 0)
+            {
+                top = area.Bottom;
+            }
+        }
+
+        return top;
+    }
+
     private void FlowParagraph(Paragraph paragraph, Paragraph? next, Paragraph? previous)
     {
         ParagraphContent content = ContentOf(paragraph);
@@ -941,6 +962,11 @@ internal sealed partial class Paginator
         if (format.PageBreakBefore && !AtPageTop())
         {
             NewPage();
+        }
+
+        if (document.Clears is not null && document.Clears.GetValueOrDefault(paragraph) is > 0 and var clear && page is not null && measuring == 0)
+        {
+            y = Math.Max(y, ClearedTop(clear));
         }
 
         (double before, double after, double shared) = Spacing(paragraph, format, previous, next);

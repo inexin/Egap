@@ -331,6 +331,11 @@ public sealed class Paragraph : Block
 
         copy.RetainedBorders = RetainedBorders;
         copy.LeaderContent = LeaderContent;
+        if (Document.Clears?.GetValueOrDefault(this) is > 0 and var clear)
+        {
+            (copy.Document.Clears ??= [])[copy] = clear;
+        }
+
         if (Document.ChangeBars?.GetValueOrDefault(this) is { } bars)
         {
             (copy.Document.ChangeBars ??= [])[copy] = [.. bars];

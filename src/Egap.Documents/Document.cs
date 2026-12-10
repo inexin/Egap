@@ -110,6 +110,12 @@ public sealed partial class Document : Node
     /// <summary>The paragraphs XSL-FO's change bars mark, with the bars beside them; null for none.</summary>
     internal Dictionary<Paragraph, List<Layout.ChangeBar>>? ChangeBars { get; set; }
 
+    /// <summary>
+    /// The paragraphs that start below the floats beside them (XSL-FO's clear), with the sides they clear: 1 the left,
+    /// 2 the right, 3 both; null for none.
+    /// </summary>
+    internal Dictionary<Paragraph, int>? Clears { get; set; }
+
     /// <summary>The tracked changes, to accept or reject (Phase 6 design Q8).</summary>
     public TrackedChangeCollection Revisions { get; }
 

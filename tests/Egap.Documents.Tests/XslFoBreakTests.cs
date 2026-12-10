@@ -117,4 +117,22 @@ public sealed class XslFoBreakTests
         List<string> lines = [.. document.Layout().Pages[0].Boxes.SelectMany(b => b.Descendants()).OfType<LineBox>().Select(l => l.Text)];
         Assert.Contains(lines, l => l.Contains("New\u00A0York\u00A0City\u00A0Hall", StringComparison.Ordinal));
     }
+
+    [Theory]
+    [InlineData("start", true)]
+    [InlineData("both", true)]
+    [InlineData("end", false)]
+    [InlineData("none", false)]
+    public void ClearStartsABlockBelowTheFloatsOnItsSide(string clear, bool below)
+    {
+        Document document = XslFoFormat.Parse(Page($"""
+            <fo:block><fo:float float="start"><fo:block-container width="80pt"><fo:block>Float text that runs over several lines of the float.</fo:block></fo:block-container></fo:float>First</fo:block>
+            <fo:block clear="{clear}">Cleared</fo:block>
+            """));
+        PageLayout page = document.Layout().Pages[0];
+        LineBox[] lines = [.. page.Boxes.SelectMany(b => b.Descendants()).OfType<LineBox>()];
+        LineBox floatLine = lines.Last(l => l.Text.Contains("float", StringComparison.Ordinal));
+        LineBox cleared = lines.First(l => l.Text.Contains("Cleared", StringComparison.Ordinal));
+        Assert.Equal(below, cleared.Bounds.Y >= floatLine.Bounds.Bottom - 0.01);
+    }
 }

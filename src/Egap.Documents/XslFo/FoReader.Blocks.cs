@@ -368,6 +368,21 @@ internal sealed partial class FoReader
                 }
             }
 
+            // clear starts the block below the floats on the sides it names.
+            int clear = style.Keyword("clear") switch
+            {
+                "left" => 1,
+                "right" => 2,
+                "start" or "inside" => style.RightToLeft ? 2 : 1,
+                "end" or "outside" => style.RightToLeft ? 1 : 2,
+                "both" => 3,
+                _ => 0,
+            };
+            if (clear != 0)
+            {
+                (document.Clears ??= [])[frame.Paragraphs[0]] = clear;
+            }
+
             // Space before is dropped at the top of a page unless kept there.
             if (style.Keyword("space-before.conditionality") == "retain")
             {
