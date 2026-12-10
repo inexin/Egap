@@ -24473,6 +24473,19 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.Pdf.PdfExportOptions.IncludeResolvedComments
   nameWithType: PdfExportOptions.IncludeResolvedComments
+- uid: Egap.Documents.Pdf.PdfExportOptions.KeepGeoReference
+  name: KeepGeoReference
+  href: api/Egap.Documents.Pdf.PdfExportOptions.html#Egap_Documents_Pdf_PdfExportOptions_KeepGeoReference
+  commentId: P:Egap.Documents.Pdf.PdfExportOptions.KeepGeoReference
+  fullName: Egap.Documents.Pdf.PdfExportOptions.KeepGeoReference
+  nameWithType: PdfExportOptions.KeepGeoReference
+- uid: Egap.Documents.Pdf.PdfExportOptions.KeepGeoReference*
+  name: KeepGeoReference
+  href: api/Egap.Documents.Pdf.PdfExportOptions.html#Egap_Documents_Pdf_PdfExportOptions_KeepGeoReference_
+  commentId: Overload:Egap.Documents.Pdf.PdfExportOptions.KeepGeoReference
+  isSpec: "True"
+  fullName: Egap.Documents.Pdf.PdfExportOptions.KeepGeoReference
+  nameWithType: PdfExportOptions.KeepGeoReference
 - uid: Egap.Documents.Pdf.PdfExportOptions.Language
   name: Language
   href: api/Egap.Documents.Pdf.PdfExportOptions.html#Egap_Documents_Pdf_PdfExportOptions_Language
@@ -45816,6 +45829,15 @@ references:
   fullName.vb: Egap.Pdf.PdfGeoViewportCollection.Add(Egami.Drawing.RectF, Egami.Metadata.GeoReference, Integer, Integer, String, System.Func(Of Egami.Metadata.GeoPoint, Egami.Metadata.GeoLatLong))
   nameWithType: PdfGeoViewportCollection.Add(RectF, GeoReference, int, int, string?, Func<GeoPoint, GeoLatLong>?)
   nameWithType.vb: PdfGeoViewportCollection.Add(RectF, GeoReference, Integer, Integer, String, Func(Of GeoPoint, GeoLatLong))
+- uid: Egap.Pdf.PdfGeoViewportCollection.Add(Egap.Pdf.PdfMatrix,Egami.Metadata.GeoReference,System.Int32,System.Int32,System.String,System.Func{Egami.Metadata.GeoPoint,Egami.Metadata.GeoLatLong})
+  name: Add(PdfMatrix, GeoReference, int, int, string?, Func<GeoPoint, GeoLatLong>?)
+  href: api/Egap.Pdf.PdfGeoViewportCollection.html#Egap_Pdf_PdfGeoViewportCollection_Add_Egap_Pdf_PdfMatrix_Egami_Metadata_GeoReference_System_Int32_System_Int32_System_String_System_Func_Egami_Metadata_GeoPoint_Egami_Metadata_GeoLatLong__
+  commentId: M:Egap.Pdf.PdfGeoViewportCollection.Add(Egap.Pdf.PdfMatrix,Egami.Metadata.GeoReference,System.Int32,System.Int32,System.String,System.Func{Egami.Metadata.GeoPoint,Egami.Metadata.GeoLatLong})
+  name.vb: Add(PdfMatrix, GeoReference, Integer, Integer, String, Func(Of GeoPoint, GeoLatLong))
+  fullName: Egap.Pdf.PdfGeoViewportCollection.Add(Egap.Pdf.PdfMatrix, Egami.Metadata.GeoReference, int, int, string?, System.Func<Egami.Metadata.GeoPoint, Egami.Metadata.GeoLatLong>?)
+  fullName.vb: Egap.Pdf.PdfGeoViewportCollection.Add(Egap.Pdf.PdfMatrix, Egami.Metadata.GeoReference, Integer, Integer, String, System.Func(Of Egami.Metadata.GeoPoint, Egami.Metadata.GeoLatLong))
+  nameWithType: PdfGeoViewportCollection.Add(PdfMatrix, GeoReference, int, int, string?, Func<GeoPoint, GeoLatLong>?)
+  nameWithType.vb: PdfGeoViewportCollection.Add(PdfMatrix, GeoReference, Integer, Integer, String, Func(Of GeoPoint, GeoLatLong))
 - uid: Egap.Pdf.PdfGeoViewportCollection.Add*
   name: Add
   href: api/Egap.Pdf.PdfGeoViewportCollection.html#Egap_Pdf_PdfGeoViewportCollection_Add_
