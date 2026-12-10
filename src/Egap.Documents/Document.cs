@@ -82,6 +82,12 @@ public sealed partial class Document : Node
     /// </summary>
     internal IReadOnlyList<XslFo.OutlineEntry>? Outline { get; set; }
 
+    /// <summary>
+    /// The paragraphs that start XSL-FO markers, with their markers (see <see cref="Paragraph.PageMarkers"/>): kept here,
+    /// not on each paragraph, as few documents have any; null for none.
+    /// </summary>
+    internal Dictionary<Paragraph, List<(string Class, string Text, int Table)>>? PageMarkers { get; set; }
+
     /// <summary>The tracked changes, to accept or reject (Phase 6 design Q8).</summary>
     public TrackedChangeCollection Revisions { get; }
 

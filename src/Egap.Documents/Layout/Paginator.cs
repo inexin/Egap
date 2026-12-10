@@ -128,7 +128,7 @@ internal sealed partial class Paginator
             if (markerCodes is not null)
             {
                 Dictionary<(int Page, string Code), string> found = FindMarkerTexts(markerCodes);
-                if (found.Count != markerTexts.Count || found.Any(f => !markerTexts.TryGetValue(f.Key, out string? before) || before != f.Value))
+                if (markerTexts is null || found.Count != markerTexts.Count || found.Any(f => !markerTexts.TryGetValue(f.Key, out string? before) || before != f.Value))
                 {
                     markerTexts = found;
                     changed = true;
@@ -272,6 +272,7 @@ internal sealed partial class Paginator
         // Table, flex and grid plans stay from one pass to the next (for the page count, PAGEREF, balanced columns): the
         // blocks and widths they are made from do not change between passes.
         openBoxes.Clear();
+        lastOrBlankStories = HasLastOrBlankStories(document);
         insetLeft = 0;
         insetRight = 0;
         pages.Clear();
@@ -335,7 +336,30 @@ internal sealed partial class Paginator
         }
 
         page!.Last = true;
-        RelayHeaderFooter(page);
+        if (lastOrBlankStories)
+        {
+            RelayHeaderFooter(page);
+        }
+    }
+
+    /// <summary>Whether a section has a last page's or blank pages' header or footer, which pages may need laid again.</summary>
+    private bool lastOrBlankStories;
+
+    private static bool HasLastOrBlankStories(Document document)
+    {
+        foreach (Section section in document.Sections)
+        {
+            HeaderFooterCollection stories = section.HeadersFooters;
+            for (int i = 0; i < stories.Count; i++)
+            {
+                if (!stories[i].InWord)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private void StartSection(Section next, bool first)
@@ -373,7 +397,11 @@ internal sealed partial class Paginator
                 {
                     // A blank page keeps the section on the side it asks for.
                     page!.Inserted = true;
-                    RelayHeaderFooter(page);
+                    if (lastOrBlankStories)
+                    {
+                        RelayHeaderFooter(page);
+                    }
+
                     NewPage();
                 }
 

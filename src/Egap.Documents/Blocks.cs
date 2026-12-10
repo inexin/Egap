@@ -25,7 +25,21 @@ public sealed class Paragraph : Block
     /// header or footer (or a table's header or footer row) shows on the pages the layout finds it on, and the number of the
     /// table it is in for that table's own MARKER fields (0 for none); null for none.
     /// </summary>
-    internal List<(string Class, string Text, int Table)>? PageMarkers { get; set; }
+    internal List<(string Class, string Text, int Table)>? PageMarkers
+    {
+        get => Document.PageMarkers?.GetValueOrDefault(this);
+        set
+        {
+            if (value is not null)
+            {
+                (Document.PageMarkers ??= [])[this] = value;
+            }
+            else
+            {
+                Document.PageMarkers?.Remove(this);
+            }
+        }
+    }
 
     /// <summary>An empty paragraph of <paramref name="document"/>, not yet in the tree.</summary>
     public Paragraph(Document document)
@@ -275,7 +289,12 @@ public sealed class Paragraph : Block
 
     private protected override Node CloneShallow(CloneContext context)
     {
-        Paragraph copy = new(context.Target) { style = context.Map(style), markRevision = markRevision, formatRevision = formatRevision?.CopyFor(context), PageMarkers = PageMarkers is null ? null : [.. PageMarkers] };
+        Paragraph copy = new(context.Target) { style = context.Map(style), markRevision = markRevision, formatRevision = formatRevision?.CopyFor(context) };
+        if (PageMarkers is { } markers)
+        {
+            copy.PageMarkers = [.. markers];
+        }
+
         copy.Format.CopyRaw(Format);
         copy.MarkFormat.CopyRaw(MarkFormat);
         context.FixLists(copy.Format);

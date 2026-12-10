@@ -12,7 +12,7 @@ internal sealed partial class Paginator
     private const int MaxMarkerTexts = 1 << 20;
 
     /// <summary>Each page's MARKER field texts, by page index and field code; empty until a pass has found them.</summary>
-    private Dictionary<(int Page, string Code), string> markerTexts = [];
+    private Dictionary<(int Page, string Code), string>? markerTexts;
 
     /// <summary>Whether a field is a MARKER field: Word has none, and the XSL-FO reader makes them for fo:retrieve-marker.</summary>
     internal static bool IsMarker(Field field)
@@ -23,7 +23,7 @@ internal sealed partial class Paginator
     /// <summary>A MARKER field's text on the page being filled: null before the first pass has found the pages' markers.</summary>
     private string? MarkerText(Field field)
     {
-        return markerTexts.Count == 0 ? null : markerTexts.GetValueOrDefault((pages.Count - 1, field.Code.Trim()), "");
+        return markerTexts is null ? null : markerTexts.GetValueOrDefault((pages.Count - 1, field.Code.Trim()), "");
     }
 
     /// <summary>The MARKER fields' texts on every page of the last pass.</summary>
