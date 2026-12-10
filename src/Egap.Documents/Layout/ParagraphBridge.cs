@@ -425,7 +425,7 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
                         {
                             (FieldStart start, _, _) = fields.Pop();
                             fields.Push((start, false, text.Length));
-                            if (replacing == 0 && pageField is not null && start.GetField() is { Kind: FieldKind.Page or FieldKind.NumPages or FieldKind.SectionPages or FieldKind.PageRef } field
+                            if (replacing == 0 && pageField is not null && start.GetField() is { } field && (field.Kind is FieldKind.Page or FieldKind.NumPages or FieldKind.SectionPages or FieldKind.PageRef || Paginator.IsMarker(field))
                                 && pageField(field) is { } value)
                             {
                                 // The layout's own number stands in for the stored result, in the result's first run's style.
@@ -456,7 +456,7 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
                                 // A barcode field without a separator, as Word writes them, has no result to stand in for.
                                 AddObject(barcode, null, barcode.Width, barcode.Height);
                             }
-                            else if (!code && start.GetField() is { Kind: FieldKind.Page or FieldKind.NumPages or FieldKind.SectionPages or FieldKind.PageRef } field)
+                            else if (!code && start.GetField() is { } field && (field.Kind is FieldKind.Page or FieldKind.NumPages or FieldKind.SectionPages or FieldKind.PageRef || Paginator.IsMarker(field)))
                             {
                                 pageFields.Add((field, resultStart, text.Length - resultStart));
                             }

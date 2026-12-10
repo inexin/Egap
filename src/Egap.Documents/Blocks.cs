@@ -20,6 +20,13 @@ public sealed class Paragraph : Block
     /// <summary>The content layout last made for the paragraph, kept with it so the next layout finds it without a lookup.</summary>
     internal object? LayoutContent { get; set; }
 
+    /// <summary>
+    /// The page markers that start with this paragraph (XSL-FO's fo:marker): each a class, the text a MARKER field in a
+    /// header or footer (or a table's header or footer row) shows on the pages the layout finds it on, and the number of the
+    /// table it is in for that table's own MARKER fields (0 for none); null for none.
+    /// </summary>
+    internal List<(string Class, string Text, int Table)>? PageMarkers { get; set; }
+
     /// <summary>An empty paragraph of <paramref name="document"/>, not yet in the tree.</summary>
     public Paragraph(Document document)
         : base(document)
@@ -268,7 +275,7 @@ public sealed class Paragraph : Block
 
     private protected override Node CloneShallow(CloneContext context)
     {
-        Paragraph copy = new(context.Target) { style = context.Map(style), markRevision = markRevision, formatRevision = formatRevision?.CopyFor(context) };
+        Paragraph copy = new(context.Target) { style = context.Map(style), markRevision = markRevision, formatRevision = formatRevision?.CopyFor(context), PageMarkers = PageMarkers is null ? null : [.. PageMarkers] };
         copy.Format.CopyRaw(Format);
         copy.MarkFormat.CopyRaw(MarkFormat);
         context.FixLists(copy.Format);

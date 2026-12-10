@@ -69,6 +69,9 @@ internal sealed partial class FoReader
         /// <summary>Floats waiting for a paragraph to anchor them.</summary>
         public List<Inline> PendingFloats { get; } = [];
 
+        /// <summary>Page markers (class and text) waiting for the next paragraph, which starts the block they belong to.</summary>
+        public List<(string Class, string Text, int Table)>? PendingMarkers { get; set; }
+
         /// <summary>Whether a collapsible space is dropped here: at a line's start or after a space.</summary>
         public bool AtLineStart { get; set; } = true;
 
@@ -157,13 +160,16 @@ internal sealed partial class FoReader
             case "list-block":
                 ListBlock(element, parentStyle, flow, frame, state, depth);
                 return;
-            case "marker" or "title":
+            case "marker":
+                Marker(element, flow);
+                return;
+            case "title":
                 return;
             case "retrieve-marker":
                 RetrieveMarker(element, parentStyle, flow, frame, state, depth);
                 return;
             case "retrieve-table-marker":
-                Warn(ConversionWarningKind.LayoutApproximated, "Table markers (fo:retrieve-table-marker), left out");
+                RetrieveMarker(element, parentStyle, flow, frame, state, depth, table: true);
                 return;
             case "change-bar-begin" or "change-bar-end":
                 Warn(ConversionWarningKind.FormattingDropped, "Change bars");
@@ -675,6 +681,7 @@ internal sealed partial class FoReader
         }
 
         Section section = document.AddSection();
+        section.MarkerScope = previous.MarkerScope;
         section.PageSetup.CopyRaw(previous.PageSetup);
         section.PageSetup.SectionStart = SectionStart.Continuous;
         section.PageSetup.PageNumberStart = null;
@@ -774,6 +781,12 @@ internal sealed partial class FoReader
 
         Paragraph paragraph = new(document);
         flow.Container.Blocks.Add(paragraph);
+        if (flow.PendingMarkers is { } pendingMarkers)
+        {
+            paragraph.PageMarkers = pendingMarkers;
+            flow.PendingMarkers = null;
+        }
+
         flow.Current = paragraph;
         flow.Target = paragraph.Inlines;
         flow.TargetLink = null;

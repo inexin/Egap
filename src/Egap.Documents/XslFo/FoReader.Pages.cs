@@ -409,6 +409,7 @@ internal sealed partial class FoReader
         }
 
         Section section = document.AddSection();
+        section.MarkerScope = ++pageSequences;
         PageSetup setup = section.PageSetup;
         ApplyGeometry(setup, laterColumns is null ? page : masters.First);
         FoStyle style = StyleOf(sequence, parentStyle, page.ColumnWidth);
@@ -568,6 +569,9 @@ internal sealed partial class FoReader
 
         currentSection = null;
     }
+
+    /// <summary>The page sequences read so far: each one's sections are the scope of its retrieve-markers.</summary>
+    private int pageSequences;
 
     /// <summary>The section the flow is going into now: span="all" blocks start sections of their own.</summary>
     private Section? currentSection;

@@ -18,6 +18,12 @@ public sealed class Section : Node
         PageSetup = Own(new PageSetup());
     }
 
+    /// <summary>
+    /// The scope MARKER fields retrieve page markers in when they look back past the page (XSL-FO's page sequence): the
+    /// sections with the same number, 0 for the document.
+    /// </summary>
+    internal int MarkerScope { get; set; }
+
     /// <summary>The section's paper, margins, columns and page numbering; unset values are Word's (US Letter, 1 inch margins).</summary>
     public PageSetup PageSetup { get; }
 
@@ -84,7 +90,7 @@ public sealed class Section : Node
 
     private protected override Node CloneShallow(CloneContext context)
     {
-        Section copy = new(context.Target);
+        Section copy = new(context.Target) { MarkerScope = MarkerScope };
         copy.PageSetup.CopyRaw(PageSetup);
         return copy;
     }

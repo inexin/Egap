@@ -105,16 +105,36 @@ internal sealed partial class Paginator
         // they are known, until they settle (the numbers can move text, a table of contents most of all).
         Flow();
         bool usesCounts = false, usesRefs = false;
+        List<string>? markerCodes = null;
         foreach (Field field in document.GetFields())
         {
             FieldKind kind = field.Kind;
             usesCounts |= kind is FieldKind.NumPages or FieldKind.SectionPages;
             usesRefs |= kind == FieldKind.PageRef;
+            if (IsMarker(field))
+            {
+                markerCodes ??= [];
+                string code = field.Code.Trim();
+                if (!markerCodes.Contains(code) && markerCodes.Count < 256)
+                {
+                    markerCodes.Add(code);
+                }
+            }
         }
 
-        for (int pass = 0; pass < 3 && (usesCounts || usesRefs); pass++)
+        for (int pass = 0; pass < 3 && (usesCounts || usesRefs || markerCodes is not null); pass++)
         {
             bool changed = false;
+            if (markerCodes is not null)
+            {
+                Dictionary<(int Page, string Code), string> found = FindMarkerTexts(markerCodes);
+                if (found.Count != markerTexts.Count || found.Any(f => !markerTexts.TryGetValue(f.Key, out string? before) || before != f.Value))
+                {
+                    markerTexts = found;
+                    changed = true;
+                }
+            }
+
             if (usesCounts)
             {
                 Dictionary<Section, int> counts = pages.GroupBy(p => p.Section).ToDictionary(g => g.Key, g => g.Count());
@@ -632,6 +652,11 @@ internal sealed partial class Paginator
     /// <summary>A page field's text on the page being filled.</summary>
     private string? PageFieldText(Field field)
     {
+        if (IsMarker(field))
+        {
+            return MarkerText(field);
+        }
+
         if (field.Kind == FieldKind.PageRef)
         {
             // Before the pages are known, the stored result shows; a missing bookmark shows Word's error.
