@@ -407,6 +407,11 @@ internal sealed partial class Paginator
                     => Down(Along(MarginBoxPosition.LeftTop - position, Sizes(MarginBoxPosition.LeftTop, MarginBoxPosition.LeftMiddle, MarginBoxPosition.LeftBottom, false), top, down), 0, left),
                 _ => Down(Along(position - MarginBoxPosition.RightTop, Sizes(MarginBoxPosition.RightTop, MarginBoxPosition.RightMiddle, MarginBoxPosition.RightBottom, false), top, down), g.BodyRight, right),
             };
+            if (box.Region is { } region)
+            {
+                (x, y, w, h) = (region.X, region.Y, region.Width, region.Height);
+            }
+
             if (w <= 0 || h <= 0)
             {
                 continue;
@@ -415,7 +420,12 @@ internal sealed partial class Paginator
             measuring++;
             double height = LayStory(box, x, 0, w).Height;
             measuring--;
-            double offset = position switch
+            double offset = box.Region is { } placed ? placed.Align switch
+            {
+                "after" => h - height,
+                "center" => (h - height) / 2,
+                _ => 0,
+            } : position switch
             {
                 MarginBoxPosition.LeftTop or MarginBoxPosition.RightTop => 0,
                 MarginBoxPosition.LeftBottom or MarginBoxPosition.RightBottom => h - height,
