@@ -34,6 +34,17 @@ The settings part's automatic hyphenation (`w:autoHyphenation`, `w:consecutiveHy
 paragraph's `w:wordWrap` off, which lets Latin words break anywhere in East Asian text, is `ParagraphFormat.WordBreak`
 `BreakAll`, and lines with Chinese, Japanese or Korean text break by the rules of the run's East Asian language.
 
+Word's East Asian typography reads and writes too, and lays out in paragraphs with Chinese, Japanese or Korean text. A
+paragraph's `w:kinsoku` is `ParagraphFormat.Kinsoku`: on, closing punctuation and small kana keep off a line's start and
+opening punctuation off its end, by the settings' custom lists (`w:noLineBreaksBefore` and `w:noLineBreaksAfter`, as
+`DocumentSettings.NoLineBreaksBefore`, `NoLineBreaksAfter` and `NoLineBreaksLanguage`) or the strict rules
+(`w:strictFirstAndLastChars`, `StrictFirstAndLastCharacters`); off, any character may start or end a line.
+`OverflowPunctuation` (`w:overflowPunct`) lets ideographic commas, full stops and closing corner brackets hang past the end
+of justified lines, `TopLinePunctuation` (`w:topLinePunct`) trims opening punctuation at a line's start, and
+`AutoSpaceEastAsianText` and `AutoSpaceEastAsianDigits` (`w:autoSpaceDE`, `w:autoSpaceDN`) put a quarter em between East
+Asian characters and Latin letters or digits. All but `TopLinePunctuation` are on unless a paragraph turns them off, as in
+Word. Word's punctuation compression (`w:characterSpacingControl`) and the character grid are kept, not laid out.
+
 Equations (Office Math, `m:oMath` and `m:oMathPara`) are islands that keep their markup, and they lay out and draw as
 Word sets them, with the OpenType MATH table of Cambria Math or, where it is missing, the bundled STIX Two Math:
 fractions, scripts, radicals, n-ary operators, delimiters, accents, matrices, equation arrays and the other Office Math

@@ -1246,14 +1246,67 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
             Ruby = WordRuby,
             MaxLines = format.MaxLines > 0 ? format.MaxLines : null,
             Ellipsis = format.MaxLines > 0 ? "\u2026" : null,
-            LineBreaking = format.WordBreak switch
-            {
-                WordBreak.BreakAll => new LineBreakOptions(EgamiWordBreak.BreakAll, OverflowWrap.Normal, LineBreakStrictness.Auto, breakLanguage),
-                WordBreak.KeepAll => new LineBreakOptions(EgamiWordBreak.KeepAll, OverflowWrap.Normal, LineBreakStrictness.Auto, breakLanguage),
-                WordBreak.Anywhere => new LineBreakOptions(EgamiWordBreak.Normal, OverflowWrap.Anywhere, LineBreakStrictness.Auto, breakLanguage),
-                _ => breakLanguage is null ? default : new LineBreakOptions(Language: breakLanguage),
-            },
+            LineBreaking = LineBreakingOf(format, document.Settings, breakLanguage),
+
+            // Word's East Asian typography, in paragraphs with Chinese, Japanese or Korean text: punctuation hangs past justified
+            // lines (overflowPunct), opening punctuation is trimmed at a line's start (topLinePunct) and a quarter em goes
+            // between East Asian characters and Latin letters or digits (autoSpaceDE, autoSpaceDN).
+            HangingPunctuation = breakLanguage is not null && format.OverflowPunctuation && format.Alignment is ParagraphAlignment.Justify or ParagraphAlignment.Distribute
+                ? HangingPunctuation.AllowEnd : HangingPunctuation.None,
+            HangingCharacters = WordHangingCharacters,
+            SpacingTrim = breakLanguage is not null && format.TopLinePunctuation ? TextSpacingTrim.TrimStart : TextSpacingTrim.SpaceAll,
+            Autospace = breakLanguage is null ? TextAutospace.None
+                : (format.AutoSpaceEastAsianText ? TextAutospace.IdeographAlpha : TextAutospace.None) | (format.AutoSpaceEastAsianDigits ? TextAutospace.IdeographNumeric : TextAutospace.None),
+            AutospaceSize = 0.25f,
         };
+    }
+
+    /// <summary>The punctuation Word lets hang past a justified line's end: ideographic and fullwidth commas and full stops and
+    /// the closing corner brackets.</summary>
+    private const string WordHangingCharacters = "\u3001\u3002\uFF0C\uFF0E\u300D\u300F";
+
+    /// <summary>
+    /// How a paragraph's lines break: <see cref="ResolvedParagraphFormat.WordBreak"/>, and in East Asian text
+    /// (<paramref name="breakLanguage"/> set) Word's kinsoku: off, the document's custom lists for the language, or the strict
+    /// rules.
+    /// </summary>
+    private static LineBreakOptions LineBreakingOf(ResolvedParagraphFormat format, DocumentSettings settings, string? breakLanguage)
+    {
+        LineBreakOptions options = format.WordBreak switch
+        {
+            WordBreak.BreakAll => new LineBreakOptions(EgamiWordBreak.BreakAll, OverflowWrap.Normal, LineBreakStrictness.Auto, breakLanguage),
+            WordBreak.KeepAll => new LineBreakOptions(EgamiWordBreak.KeepAll, OverflowWrap.Normal, LineBreakStrictness.Auto, breakLanguage),
+            WordBreak.Anywhere => new LineBreakOptions(EgamiWordBreak.Normal, OverflowWrap.Anywhere, LineBreakStrictness.Auto, breakLanguage),
+            _ => breakLanguage is null ? default : new LineBreakOptions(Language: breakLanguage),
+        };
+        if (breakLanguage is null)
+        {
+            return options;
+        }
+
+        if (!format.Kinsoku)
+        {
+            return options with { NoBreakBefore = "", NoBreakAfter = "" };
+        }
+
+        if ((settings.NoLineBreaksBefore is not null || settings.NoLineBreaksAfter is not null) && SameLanguage(settings.NoLineBreaksLanguage, breakLanguage))
+        {
+            return options with { NoBreakBefore = settings.NoLineBreaksBefore, NoBreakAfter = settings.NoLineBreaksAfter };
+        }
+
+        return settings.StrictFirstAndLastCharacters ? options with { Strictness = LineBreakStrictness.Strict } : options;
+    }
+
+    /// <summary>Whether a kinsoku list's language (null for any) covers a paragraph's, by primary language subtag.</summary>
+    private static bool SameLanguage(string? list, string language)
+    {
+        if (list is null)
+        {
+            return true;
+        }
+
+        int a = list.IndexOf('-'), b = language.IndexOf('-');
+        return list.AsSpan(0, a < 0 ? list.Length : a).Equals(language.AsSpan(0, b < 0 ? language.Length : b), StringComparison.OrdinalIgnoreCase);
     }
 
     internal static Rgba8 HighlightRgb(HighlightColor color)

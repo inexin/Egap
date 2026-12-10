@@ -23,6 +23,10 @@ public sealed class DocumentSettings
     private int consecutiveHyphenLimit;
     private double hyphenationZone = 18;
     private bool hyphenateCapitals = true;
+    private string? noLineBreaksBefore;
+    private string? noLineBreaksAfter;
+    private string? noLineBreaksLanguage;
+    private bool strictFirstAndLastCharacters;
 
     internal DocumentSettings(Document document)
     {
@@ -126,6 +130,42 @@ public sealed class DocumentSettings
         set => Set(ref autoHyphenation, value);
     }
 
+    /// <summary>
+    /// The characters that may not start a line in East Asian text where kinsoku applies (<see cref="ParagraphFormat.Kinsoku"/>),
+    /// as Word's custom kinsoku list (<c>w:noLineBreaksBefore</c>) gives them; null for the language's own rules.
+    /// </summary>
+    public string? NoLineBreaksBefore
+    {
+        get => noLineBreaksBefore;
+        set => Set(ref noLineBreaksBefore, value);
+    }
+
+    /// <summary>The characters that may not end a line in East Asian text where kinsoku applies (<c>w:noLineBreaksAfter</c>);
+    /// null for the language's own rules.</summary>
+    public string? NoLineBreaksAfter
+    {
+        get => noLineBreaksAfter;
+        set => Set(ref noLineBreaksAfter, value);
+    }
+
+    /// <summary>The language <see cref="NoLineBreaksBefore"/> and <see cref="NoLineBreaksAfter"/> are for, such as
+    /// <c>ja-JP</c>; null for every East Asian language.</summary>
+    public string? NoLineBreaksLanguage
+    {
+        get => noLineBreaksLanguage;
+        set => Set(ref noLineBreaksLanguage, value);
+    }
+
+    /// <summary>
+    /// Whether East Asian lines follow the strict kinsoku rules, which also keep small kana and the prolonged sound mark from
+    /// starting a line (Word's <c>strictFirstAndLastChars</c>).
+    /// </summary>
+    public bool StrictFirstAndLastCharacters
+    {
+        get => strictFirstAndLastCharacters;
+        set => Set(ref strictFirstAndLastCharacters, value);
+    }
+
     /// <summary>The most lines in a row that may end in an automatic hyphen; 0 (the default) sets no limit.</summary>
     public int ConsecutiveHyphenLimit
     {
@@ -176,6 +216,10 @@ public sealed class DocumentSettings
         consecutiveHyphenLimit = source.consecutiveHyphenLimit;
         hyphenationZone = source.hyphenationZone;
         hyphenateCapitals = source.hyphenateCapitals;
+        noLineBreaksBefore = source.noLineBreaksBefore;
+        noLineBreaksAfter = source.noLineBreaksAfter;
+        noLineBreaksLanguage = source.noLineBreaksLanguage;
+        strictFirstAndLastCharacters = source.strictFirstAndLastCharacters;
         WordCompatibility.CopyFrom(source.WordCompatibility);
     }
 
