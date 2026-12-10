@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 
 using Egami.Pixels;
+
 using Egap.Documents.Layout;
 
 namespace Egap.Documents.XslFo;
