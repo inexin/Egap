@@ -107,6 +107,9 @@ public sealed partial class Document : Node
     /// </summary>
     internal Dictionary<Paragraph, string>? LeaderContents { get; set; }
 
+    /// <summary>The paragraphs XSL-FO's change bars mark, with the bars beside them; null for none.</summary>
+    internal Dictionary<Paragraph, List<Layout.ChangeBar>>? ChangeBars { get; set; }
+
     /// <summary>The tracked changes, to accept or reject (Phase 6 design Q8).</summary>
     public TrackedChangeCollection Revisions { get; }
 

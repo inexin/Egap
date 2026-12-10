@@ -331,6 +331,10 @@ public sealed class Paragraph : Block
 
         copy.RetainedBorders = RetainedBorders;
         copy.LeaderContent = LeaderContent;
+        if (Document.ChangeBars?.GetValueOrDefault(this) is { } bars)
+        {
+            (copy.Document.ChangeBars ??= [])[copy] = [.. bars];
+        }
 
         copy.Format.CopyRaw(Format);
         copy.MarkFormat.CopyRaw(MarkFormat);

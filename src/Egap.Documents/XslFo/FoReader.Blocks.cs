@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 
 using Egami.Pixels;
+using Egap.Documents.Layout;
 
 namespace Egap.Documents.XslFo;
 
@@ -194,8 +195,11 @@ internal sealed partial class FoReader
             case "retrieve-table-marker":
                 RetrieveMarker(element, parentStyle, flow, frame, state, depth, table: true);
                 return;
-            case "change-bar-begin" or "change-bar-end":
-                Warn(ConversionWarningKind.FormattingDropped, "Change bars");
+            case "change-bar-begin":
+                ChangeBarBegin(element, parentStyle, flow);
+                return;
+            case "change-bar-end":
+                activeBars.Remove(element.Attribute("change-bar-class")?.Trim() ?? "");
                 return;
             case "index-page-citation-list" or "index-range-begin" or "index-range-end" or "scaling-value-citation":
                 Warn(ConversionWarningKind.FieldsFlattened, $"Index citations ({element}), left out");
@@ -607,6 +611,42 @@ internal sealed partial class FoReader
         }
     }
 
+    /// <summary>The change bars begun and not yet ended, by class: each marks the paragraphs made until it ends.</summary>
+    private readonly Dictionary<string, ChangeBar> activeBars = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// fo:change-bar-begin (XSL 1.1, 6.13.1): a bar of its class beside the paragraph it starts in and each one after, until
+    /// the fo:change-bar-end of its class. A bar of style none (the initial value) is not drawn.
+    /// </summary>
+    private void ChangeBarBegin(FoElement element, FoStyle parentStyle, Flow flow)
+    {
+        FoStyle style = StyleOf(element, parentStyle, flow.Width);
+        string name = element.Attribute("change-bar-class")?.Trim() ?? "";
+        string barStyle = style.Keyword("change-bar-style") ?? "none";
+        if (barStyle is "none" or "hidden" || activeBars.Count >= 16)
+        {
+            return;
+        }
+
+        double width = style.Get("change-bar-width") switch
+        {
+            [{ Kind: FoValueKind.Name, Text: "thin" }, ..] => 0.5,
+            [{ Kind: FoValueKind.Name, Text: "thick" }, ..] => 2,
+            [{ IsNumeric: true } value, ..] => Math.Clamp(value.Resolve(0), 0.1, 72),
+            [{ Kind: FoValueKind.Name, Text: "medium" }, ..] => 1,
+            _ => 6,
+        };
+        ChangeBar bar = new(style.Color("change-bar-color") ?? style.Color("color") ?? new Rgba8(0, 0, 0, 255), width,
+            Math.Clamp(style.Length("change-bar-offset") ?? 6, -720, 720), style.Keyword("change-bar-placement") ?? "start",
+            barStyle is "dotted" or "dashed" or "double" ? barStyle : "solid");
+        activeBars[name] = bar;
+        if (flow.Current is { } current)
+        {
+            List<ChangeBar> bars = (document.ChangeBars ??= []).TryGetValue(current, out List<ChangeBar>? existing) ? existing : document.ChangeBars[current] = [];
+            bars.Add(bar);
+        }
+    }
+
     /// <summary>Whether a block keeps its border or padding on one edge at breaks (conditionality="retain").</summary>
     private static bool Retains(FoStyle style, string edge)
         => style.Keyword($"border-{edge}-width.conditionality") == "retain" || style.Keyword($"padding-{edge}.conditionality") == "retain";
@@ -826,6 +866,11 @@ internal sealed partial class FoReader
 
         Paragraph paragraph = new(document);
         flow.Container.Blocks.Add(paragraph);
+        if (activeBars.Count > 0)
+        {
+            (document.ChangeBars ??= [])[paragraph] = [.. activeBars.Values];
+        }
+
         if (flow.PendingMarkers is { } pendingMarkers)
         {
             paragraph.PageMarkers = pendingMarkers;

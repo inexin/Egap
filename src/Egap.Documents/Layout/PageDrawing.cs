@@ -61,6 +61,11 @@ internal static class PageDrawing
             DrawBox(box, canvas, observer);
         }
 
+        if (page.Section.Document.ChangeBars is not null)
+        {
+            DrawMarkedChangeBars(page, canvas, observer);
+        }
+
         if (page.ChangeBars)
         {
             DrawChangeBars(page, canvas, observer);
@@ -143,6 +148,67 @@ internal static class PageDrawing
     /// or with mirrored margins in the right one on odd pages. Word's bar is black, 0.72 points wide, 36 points out from the
     /// text (half the margin when that is narrower).
     /// </summary>
+    /// <summary>
+    /// XSL-FO's change bars: beside each marked paragraph's part in a column, from its top to its bottom, at the bar's
+    /// offset outside the column on the side its placement names.
+    /// </summary>
+    private static void DrawMarkedChangeBars(PageLayout page, Canvas canvas, LayoutDrawObserver? observer)
+    {
+        Dictionary<Paragraph, List<ChangeBar>> marked = page.Section.Document.ChangeBars!;
+        bool odd = page.Index % 2 == 0;
+        foreach (AreaBox area in page.Boxes.OfType<AreaBox>().Where(a => a.Area == PageArea.Body))
+        {
+            LayoutRect column = area.Bounds;
+            bool rtl = false;
+            ParagraphBox[] parts = [.. area.Descendants().OfType<ParagraphBox>()];
+            for (int i = 0; i < parts.Length; i++)
+            {
+                if (!marked.TryGetValue(parts[i].Paragraph, out List<ChangeBar>? bars))
+                {
+                    continue;
+                }
+
+                rtl = parts[i].Paragraph.GetEffectiveFormat().Bidi;
+                foreach (ChangeBar bar in bars)
+                {
+                    // Each paragraph's lines get their own bar, as FOP draws them.
+                    double top = parts[i].Bounds.Y, bottom = parts[i].Bounds.Bottom;
+
+                    bool left = bar.Placement switch
+                    {
+                        "left" => true,
+                        "right" => false,
+                        "end" => rtl,
+                        "inside" => !odd,
+                        "outside" or "alternate" => odd,
+                        _ => !rtl,
+                    };
+                    float x = (float)(left ? column.X - bar.Offset : column.X + column.Width + bar.Offset);
+                    Stroke stroke = new((float)Math.Max(0.1, bar.Width));
+                    if (bar.Style is "dotted" or "dashed")
+                    {
+                        float w = stroke.Width;
+                        stroke = stroke with { Dash = new DashPattern(bar.Style == "dotted" ? [w, w * 2] : [w * 4, w * 2], 0) };
+                    }
+
+                    observer?.BeginDecoration();
+                    if (bar.Style == "double")
+                    {
+                        float w = (float)(bar.Width / 3);
+                        canvas.DrawLine(new Vector2(x - w, (float)top), new Vector2(x - w, (float)bottom), new Stroke(w), bar.Color);
+                        canvas.DrawLine(new Vector2(x + w, (float)top), new Vector2(x + w, (float)bottom), new Stroke(w), bar.Color);
+                    }
+                    else
+                    {
+                        canvas.DrawLine(new Vector2(x, (float)top), new Vector2(x, (float)bottom), stroke, bar.Color);
+                    }
+
+                    observer?.EndDecoration();
+                }
+            }
+        }
+    }
+
     private static void DrawChangeBars(PageLayout page, Canvas canvas, LayoutDrawObserver? observer)
     {
         if (page.Boxes.OfType<AreaBox>().FirstOrDefault(a => a.Area == PageArea.Body) is not { } body)
