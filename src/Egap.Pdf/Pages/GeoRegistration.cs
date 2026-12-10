@@ -20,6 +20,9 @@ internal sealed record GeoRegistration((double X, double Y)[] Pixels, GeoLatLong
         + "TOWGS84[0,0,0,0,0,0,0],AUTHORITY[\"EPSG\",\"6258\"]],PRIMEM[\"Greenwich\",0,AUTHORITY[\"EPSG\",\"8901\"]],"
         + "UNIT[\"degree\",0.0174532925199433,AUTHORITY[\"EPSG\",\"9122\"]],AUTHORITY[\"EPSG\",\"4258\"]]";
 
+    /// <summary>GeoTIFF's code for a user-defined system, which names no EPSG entry.</summary>
+    private const int UserDefined = 32767;
+
     private const string Metre = "UNIT[\"metre\",1,AUTHORITY[\"EPSG\",\"9001\"]]";
 
     /// <summary>
@@ -31,7 +34,7 @@ internal sealed record GeoRegistration((double X, double Y)[] Pixels, GeoLatLong
         GeoCrs crs = geo.Crs;
         bool geographic = crs.ModelType == GeoModelType.Geographic;
         int? epsg = geographic ? crs.GeodeticCrs : crs.ProjectedCrs ?? (crs.ModelType == GeoModelType.Projected ? null : crs.GeodeticCrs);
-        if (epsg is not int code || code <= 0)
+        if (epsg is not int code || code is <= 0 or UserDefined)
         {
             problem = "its coordinate reference system has no EPSG code.";
             return null;

@@ -232,6 +232,16 @@ public sealed class GeoViewportTests
     }
 
     [Fact]
+    public void AUserDefinedSystemIsNotKept()
+    {
+        GeoReference custom = GeoReference.FromTransform(new GeoTransform(200000, 6600000, 10, -10), GeoCrs.FromEpsg(32767));
+        using PdfDocument pdf = PdfDocument.Create();
+
+        Assert.Null(pdf.Pages.AddBlank().GeoViewports.Add(new RectF(0, 0, 10, 10), custom, 10, 10, toLatLong: _ => new GeoLatLong(0, 0)));
+        Assert.Contains("no EPSG code", Assert.Single(pdf.Warnings).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ViewportsAreListedAndRemoved()
     {
         using PdfDocument pdf = PdfDocument.Create();
