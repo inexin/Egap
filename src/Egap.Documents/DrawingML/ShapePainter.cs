@@ -144,7 +144,7 @@ internal static partial class ShapePainter
             {
                 if (path.Fill != PathFill.None && fill is not null)
                 {
-                    FillPath(target, path.Path, path.Fill, fill, theme, fillPlaceholder, context, bevel, area);
+                    FillPath(target, path.Path, path.Fill, fill, theme, fillPlaceholder, context, bevel, area, ShapeFrame(size, xfrm));
                 }
             }
 
@@ -327,7 +327,7 @@ internal static partial class ShapePainter
         return RectF.FromEdges(corners.Min(c => c.X), corners.Min(c => c.Y), corners.Max(c => c.X), corners.Max(c => c.Y));
     }
 
-    private static void FillPath(Canvas canvas, Path path, PathFill mode, XElement fill, Theme theme, Rgba8? placeholder, ShapePaintContext context, Bevel? bevel, RectF? area = null)
+    private static void FillPath(Canvas canvas, Path path, PathFill mode, XElement fill, Theme theme, Rgba8? placeholder, ShapePaintContext context, Bevel? bevel, RectF? area = null, Matrix3x2? frame = null)
     {
         RectF bounds = area ?? path.Bounds;
         if (fill.Name == A + "blipFill")
@@ -357,7 +357,7 @@ internal static partial class ShapePainter
             return;
         }
 
-        Paint? paint = fill.Name == A + "pattFill" ? PatternPaint(canvas, fill, bounds, theme, placeholder, context) : PaintOf(fill, bounds, theme, placeholder);
+        Paint? paint = fill.Name == A + "pattFill" ? PatternPaint(canvas, fill, bounds, theme, placeholder, context, frame) : PaintOf(fill, bounds, theme, placeholder);
         if (paint is null)
         {
             return;
@@ -378,23 +378,54 @@ internal static partial class ShapePainter
         canvas.FillPath(path, paint);
     }
 
+    /// <summary>
+    /// The shape's box of <paramref name="size"/>, turned with the shape but not mirrored, in the coordinates the shape paints in
+    /// (which its flips mirror about the box's centre).
+    /// </summary>
+    private static Matrix3x2 ShapeFrame(Vector2 size, XElement? xfrm)
+    {
+        bool flipH = Flag(xfrm, "flipH"), flipV = Flag(xfrm, "flipV");
+        return Matrix3x2.CreateScale(flipH ? -1 : 1, flipV ? -1 : 1) * Matrix3x2.CreateTranslation(flipH ? size.X : 0, flipV ? size.Y : 0);
+    }
+
     /// <summary>Fills an area, such as a page's background, with a fill element as a shape's own fill draws.</summary>
     internal static void FillArea(Canvas canvas, Path area, XElement fill, Rgba8? placeholder, ShapePaintContext context) =>
         FillPath(canvas, area, PathFill.Normal, fill, context.Theme, placeholder, context, bevel: null);
 
     /// <summary>
     /// A preset pattern's paint, its bits laid from the page's corner when the caller gave the page (as Office lays them, upright
-    /// and still whatever the shape does) or else from the shape's.
+    /// and still whatever the shape does) or else from the shape's: for a pattern read from a .ppt's own records (see
+    /// <see cref="DrawingPatterns.FromShape"/>), or when there is no page. <paramref name="frame"/> maps the shape's
+    /// box, turned but not mirrored, to the canvas's coordinates: a .ppt's pattern starts at that box's corner and turns with it
+    /// but is not mirrored, as PowerPoint draws it.
     /// </summary>
-    private static Paint PatternPaint(Canvas canvas, XElement fill, RectF bounds, Theme theme, Rgba8? placeholder, ShapePaintContext context)
+    private static Paint PatternPaint(Canvas canvas, XElement fill, RectF bounds, Theme theme, Rgba8? placeholder, ShapePaintContext context, Matrix3x2? frame)
     {
         Rgba8 ink = DrawingColors.Resolve(fill.Element(A + "fgClr"), theme, placeholder) ?? Black;
         Rgba8 paper = DrawingColors.Resolve(fill.Element(A + "bgClr"), theme, placeholder) ?? White;
+        string? name = (string?)fill.Attribute("prst");
+        bool fromShape = DrawingPatterns.IsFromShape(fill) && !DrawingPatterns.IsHatch(name);
         Matrix3x2 bits = Matrix3x2.CreateScale(DrawingPatterns.BitSize);
-        Matrix3x2 place = context.Page is { } page && Matrix3x2.Invert(canvas.Matrix, out Matrix3x2 deviceToLocal)
-            ? bits * page * deviceToLocal
-            : bits * Matrix3x2.CreateTranslation(bounds.X, bounds.Y);
-        return DrawingPatterns.Paint((string?)fill.Attribute("prst"), ink, paper, place);
+        Matrix3x2 place;
+        if (!fromShape && context.Page is { } page && Matrix3x2.Invert(canvas.Matrix, out Matrix3x2 deviceToLocal))
+        {
+            place = bits * page * deviceToLocal;
+        }
+        else
+        {
+            // From the shape's corner, which PowerPoint puts on a whole pixel: the bits then fall on whole pixels too.
+            Matrix3x2 toLocal = fromShape && frame is { } shape ? shape : Matrix3x2.CreateTranslation(bounds.X, bounds.Y);
+            if (fromShape && Matrix3x2.Invert(canvas.Matrix, out Matrix3x2 inverse))
+            {
+                Vector2 device = Vector2.Transform(toLocal.Translation, canvas.Matrix);
+                Vector2 snapped = Vector2.Transform(new Vector2(MathF.Round(device.X), MathF.Round(device.Y)), inverse);
+                toLocal.Translation = snapped;
+            }
+
+            place = bits * toLocal;
+        }
+
+        return DrawingPatterns.Paint(name, ink, paper, place);
     }
 
     /// <summary>The paint for a fill element over <paramref name="bounds"/>; null for none or one this does not draw.</summary>

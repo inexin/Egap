@@ -27,7 +27,7 @@ internal static partial class ShapePainter
         // A line's gradient runs over the area the line covers, its pattern lies on the page as a fill's does.
         RectF bounds = path.Bounds;
         RectF covered = new(bounds.X - (width / 2), bounds.Y - (width / 2), bounds.Width + width, bounds.Height + width);
-        Paint? paint = fill.Name.LocalName == "pattFill" ? PatternPaint(canvas, fill, covered, theme, placeholder, context) : PaintOf(fill, covered, theme, placeholder);
+        Paint? paint = fill.Name.LocalName == "pattFill" ? PatternPaint(canvas, fill, covered, theme, placeholder, context, frame: null) : PaintOf(fill, covered, theme, placeholder);
         if (paint is null)
         {
             return;

@@ -30,6 +30,13 @@ internal static class PageDrawing
     [ThreadStatic]
     internal static CancellationToken Cancellation;
 
+    /// <summary>
+    /// The page's own coordinates to the canvas's device while a page is drawn on this thread, for pattern fills, which Word
+    /// lays from the page's corner; null outside a page.
+    /// </summary>
+    [ThreadStatic]
+    private static Matrix3x2? pageToDevice;
+
     // Each document's images, decoded once: a PDF canvas writes one image object per EncodedImage instance, so a logo in a
     // running header is embedded once, not once per page. ImageData compares by its bytes' memory, so pictures that share
     // a file (a DOCX media part used twice) share the entry too.
@@ -39,6 +46,20 @@ internal static class PageDrawing
     private static readonly Rgba8 White = new(255, 255, 255, 255);
 
     public static void Draw(PageLayout page, Canvas canvas, LayoutDrawObserver? observer, bool pageColor)
+    {
+        Matrix3x2? outer = pageToDevice;
+        pageToDevice = canvas.Matrix;
+        try
+        {
+            DrawPage(page, canvas, observer, pageColor);
+        }
+        finally
+        {
+            pageToDevice = outer;
+        }
+    }
+
+    private static void DrawPage(PageLayout page, Canvas canvas, LayoutDrawObserver? observer, bool pageColor)
     {
         if (pageColor && page.Section.Document is { } document && (document.PageColor is not null || document.PageFill is not null))
         {
@@ -839,27 +860,29 @@ internal static class PageDrawing
     /// </summary>
     internal static bool DrawDrawing(Inline node, Canvas canvas, RectF rect)
     {
+        static ShapePaintContext Context(Node owner, Action<Canvas, ImageData, RectF> drawImage) => DocxDrawings.Context(owner, drawImage) with { Page = pageToDevice };
+
         switch (node)
         {
             case Island { Kind: IslandKind.Chart, Chart: { } chart } island when island.Fallback is null || ChartRenderer.Draws(chart):
                 DrawChart(canvas, island, chart, rect);
                 return true;
             case Island { Kind: IslandKind.ShapeGroup } island when DocxDrawings.GroupMarkup(island) is { } group:
-                GroupPainter.Draw(canvas, rect, group, DocxDrawings.Context(island, (c, image, r) => DrawImage(c, island.Document, image, r)));
+                GroupPainter.Draw(canvas, rect, group, Context(island, (c, image, r) => DrawImage(c, island.Document, image, r)));
                 return true;
             case Island { Kind: IslandKind.SmartArt } island when DocxDrawings.DiagramTree(island) is { } tree:
                 GroupPainter.Draw(
                     canvas,
                     rect,
                     tree,
-                    DocxDrawings.Context(island, (c, image, r) => DrawImage(c, island.Document, image, r)),
+                    Context(island, (c, image, r) => DrawImage(c, island.Document, image, r)),
                     space: (0, 0, island.Width * DrawingNs.EmuPerPoint, island.Height * DrawingNs.EmuPerPoint));
                 return true;
             case Island island when DocxDrawings.DrawsAsList(island):
-                SmartArtList.Draw(canvas, rect, island.Text, DocxDrawings.Context(island, (_, _, _) => { }));
+                SmartArtList.Draw(canvas, rect, island.Text, Context(island, (_, _, _) => { }));
                 return true;
             case Shape shape when DocxDrawings.ShapeMarkup(shape) is { } wsp:
-                ShapePainter.Draw(canvas, rect, wsp.Element(Docx.Ns.Wps + "spPr"), wsp.Element(Docx.Ns.Wps + "style"), DocxDrawings.Context(shape, (c, image, r) => DrawImage(c, shape.Document, image, r)));
+                ShapePainter.Draw(canvas, rect, wsp.Element(Docx.Ns.Wps + "spPr"), wsp.Element(Docx.Ns.Wps + "style"), Context(shape, (c, image, r) => DrawImage(c, shape.Document, image, r)));
                 return true;
             default:
                 return false;
