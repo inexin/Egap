@@ -112,6 +112,14 @@ public sealed record PdfExportOptions
     public bool EmbedSource { get; init; }
 
     /// <summary>
+    /// Whether a picture that carries a georeference, such as a GeoTIFF, keeps its coordinates: the page gets a geospatial
+    /// viewport (ISO 32000-2, 12.10) over the picture as it is drawn, cropped, scaled, turned or mirrored, so map viewers show
+    /// latitude and longitude over it. On by default. A coordinate reference system Egap cannot register leaves the picture
+    /// without coordinates, with a <see cref="PdfWarningCode.GeoReferenceNotKept"/> warning in <see cref="PdfDocument.Warnings"/>.
+    /// </summary>
+    public bool KeepGeoReference { get; init; } = true;
+
+    /// <summary>
     /// The pages to write, such as <c>PdfPageRange.Parse("1-3,8,z")</c>; every page when <see langword="null"/> (the default).
     /// Pages are counted as laid out (the first page is 1), before <see cref="BlankPages"/> leaves any out, and are written in
     /// the order chosen, each once. Links, named destinations and outline entries that lead to a page not written are left

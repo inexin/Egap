@@ -29,6 +29,19 @@ public sealed class PdfConvertTests : IDisposable
     }
 
     [Fact]
+    public void AGeoTiffImageKeepsItsCoordinates()
+    {
+        File.WriteAllBytes(Path.Combine(folder, "map.tif"), GeoTiff(200, 100));
+        string html = Path.Combine(folder, "report.html");
+        File.WriteAllText(html, "<h1>Survey</h1><p><img src='map.tif' style='width:300px;height:150px' alt='Site'></p>");
+
+        using PdfDocument pdf = Reopen(PdfConvert.FromFile(html, Isolated));
+        PdfGeoViewport map = Assert.Single(pdf.Pages[0].GeoViewports);
+        Assert.Equal(32633, map.Epsg);
+        AssertMapCorners(map, 200, 100);
+    }
+
+    [Fact]
     public void HtmlBecomesAPdfOnTheChosenPage()
     {
         using PdfDocument pdf = Reopen(PdfConvert.FromHtml("<h1>Invoice</h1><p>Total: 120 EUR</p>", Isolated with
@@ -101,5 +114,30 @@ public sealed class PdfConvertTests : IDisposable
         using MemoryStream png = new();
         raster.Save(png, "png");
         return png.ToArray();
+    }
+
+    /// <summary>A GeoTIFF of a 10 m UTM 33N grid; Egap's PDF of a document showing it must register its corners.</summary>
+    private static readonly Egami.Metadata.GeoReference Utm33 = Egami.Metadata.GeoReference.FromTransform(new Egami.Metadata.GeoTransform(500000, 6650000, 10, -10), Egami.Metadata.GeoCrs.FromEpsg(32633));
+
+    private static byte[] GeoTiff(int width, int height)
+    {
+        using Raster<Rgb8> raster = Raster.Create<Rgb8>(width, height, new Rgb8(30, 90, 160));
+        raster.Metadata.GeoReference = Utm33.Copy();
+        using MemoryStream tiff = new();
+        raster.Save(tiff, "tif");
+        return tiff.ToArray();
+    }
+
+    /// <summary>An upright map's viewport: its corners' latitude and longitude within 1e-9 degrees of the GeoTIFF's corners.</summary>
+    private static void AssertMapCorners(PdfGeoViewport viewport, int width, int height)
+    {
+        PdfRectangle box = viewport.Bounds;
+        foreach ((double x, double y, double px, double py) in new[] { (box.Left, box.Top, 0.0, 0.0), (box.Right, box.Top, width, 0.0), (box.Right, box.Bottom, width, height), (box.Left, box.Bottom, 0.0, height) })
+        {
+            Egami.Metadata.GeoLatLong expected = Utm33.ToLatLong(Utm33.PixelToModel(px, py)!.Value)!.Value;
+            Egami.Metadata.GeoLatLong actual = viewport.PageToLatLong(x, y)!.Value;
+            Assert.Equal(expected.Latitude, actual.Latitude, 1e-9);
+            Assert.Equal(expected.Longitude, actual.Longitude, 1e-9);
+        }
     }
 }

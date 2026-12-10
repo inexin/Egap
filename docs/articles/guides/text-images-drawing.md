@@ -169,3 +169,29 @@ render.Save("oslo-150dpi.tif");                                          // rend
 A coordinate reference system Egap does not convert is fitted in latitude and longitude instead (`UsesProjection` is false),
 which is close for a city map and less so for a country; such a render carries no coordinates. A map stored on an image
 rather than on the page is read with `page.GetImageGeoViewports()`.
+
+A GeoTIFF picture in a report keeps its coordinates too: exporting a document from DOCX, ODT, HTML, Markdown or code to PDF
+registers each map picture over where it is drawn, cropped, scaled, turned or mirrored, and a page with two maps gets two
+viewports. `PdfExportOptions.KeepGeoReference = false` (or `PdfConvertOptions.KeepGeoReference = false`) leaves them out.
+
+```csharp
+using Egap.Documents;
+using Egap.Documents.Pdf;
+using Egap.Pdf;
+
+// A Word report with a GeoTIFF picture; Markdown and HTML (with their add-ons registered) work the same way.
+using (PdfDocument pdf = PdfConvert.FromFile("survey.docx"))
+{
+    pdf.Save("survey.pdf");
+}
+
+Document report = new();
+DocumentBuilder builder = new(report);
+builder.Writeln("Site plan");
+Egap.Documents.Picture map = builder.InsertImage(new ImageData(File.ReadAllBytes("oslo-utm32.tif"), "image/tiff"), 400, 300);
+map.Crop = (0.1, 0.1, 0.1, 0.1);                                          // the coordinates follow the crop
+report.SaveAsPdf("report.pdf", new PdfExportOptions { KeepGeoReference = true });
+```
+
+A map inside a drawing (a DrawingML shape or group) is registered through the drawing's turn and mirror. RTF has no TIFF
+pictures, so a document saved as RTF writes the map as a PNG without its coordinates.

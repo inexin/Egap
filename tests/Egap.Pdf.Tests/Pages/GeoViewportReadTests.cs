@@ -251,6 +251,44 @@ public sealed class GeoViewportReadTests
         AssertTransform(Utm33.Transform!.Value, render.Metadata.GeoReference!.Transform!.Value, 10);
     }
 
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(30, 1)]
+    [InlineData(90, -1)]
+    [InlineData(225, -1)]
+    public void AMapDrawnThroughATransformIsRegisteredWhereItIsDrawn(double degrees, double mirror)
+    {
+        using PdfDocument pdf = PdfDocument.Create();
+        PdfPage page = pdf.Pages.AddBlank(new PdfRectangle(0, 0, 600, 600));
+        double angle = degrees * Math.PI / 180;
+        PdfMatrix pixelToUser = new PdfMatrix(mirror, 0, 0, -1, 0, 0) * new PdfMatrix(Math.Cos(angle), Math.Sin(angle), -Math.Sin(angle), Math.Cos(angle), 300, 300);
+        Assert.NotNull(page.GeoViewports.Add(pixelToUser, Utm33, 200, 100, "Turned"));
+
+        using PdfDocument read = PdfDocument.Open(Save(pdf));
+        PdfGeoViewport viewport = Assert.Single(read.Pages[0].GeoViewports);
+        foreach ((double px, double py) in new[] { (0.0, 0.0), (200.0, 0.0), (200.0, 100.0), (0.0, 100.0), (120.0, 30.0) })
+        {
+            PdfPoint user = pixelToUser.Transform(new PdfPoint(px, py));
+            GeoLatLong expected = Utm33.ToLatLong(Utm33.PixelToModel(px, py)!.Value)!.Value;
+            GeoLatLong actual = viewport.PageToLatLong(user.X, user.Y)!.Value;
+            Assert.Equal(expected.Latitude, actual.Latitude, 1e-9);
+            Assert.Equal(expected.Longitude, actual.Longitude, 1e-9);
+        }
+
+        double[] bounds = [.. Enumerable.Range(0, 8).Select(i => viewport.Dictionary.Get<PdfDictionary>("Measure")!.Get<PdfArray>("Bounds")!.GetNumber(i)!.Value)];
+        Assert.Equal(degrees % 90 == 0, bounds.SequenceEqual([0.0, 0, 0, 1, 1, 1, 1, 0]));
+    }
+
+    [Fact]
+    public void AMapDrawnWithNoAreaIsNotRegistered()
+    {
+        using PdfDocument pdf = PdfDocument.Create();
+        PdfPage page = pdf.Pages.AddBlank();
+        Assert.Null(page.GeoViewports.Add(new PdfMatrix(1, 0, 0, 0, 10, 10), Utm33, 200, 100));
+        Assert.Empty(page.GeoViewports);
+        Assert.Contains(pdf.Warnings, w => w.Code == PdfWarningCode.GeoReferenceNotKept);
+    }
+
     [Fact]
     public void ViewportsSurviveMergeSplitAndImport()
     {
