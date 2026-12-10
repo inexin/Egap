@@ -87,6 +87,15 @@ printed numbers: page fields such as PAGE and NUMPAGES count the laid-out pages,
 shows the same numbers. Links, named destinations and outline entries that lead to a page left out are dropped. Each
 laid-out page tells whether the layout added it with `PageLayout.IsInserted`.
 
+A section's `PageSetup.ForcePageCount` adds a blank page at its end to make its page count, or its last page number, even
+or odd, as XSL-FO's `force-page-count` asks. Blank pages the layout adds show the `HeaderBlank` and `FooterBlank` headers
+and footers where a section has them, and a section's last page its `HeaderLast` and `FooterLast`; Word has none of these,
+so DOCX, RTF and the other Word formats leave them out.
+
+Tab leaders (`TabStop.Leader`) are drawn as Word draws them: the leader character in the tab's font, its cells on a grid
+from the page's left edge at the character's width rounded to 1/600 inch, each wholly between the tab's start and the
+text after it, so dots line up from line to line down a table of contents.
+
 `Stamps` draws stamps on the new PDF after its pages, as `PdfDocument.Stamp` does: a watermark, page numbers, a Bates number,
 an image or another page. They are page furniture, so tagged PDFs and PDF/UA stay valid, and `{page}` and `{total-pages}`
 count the PDF's own pages. In PDF/A and PDF/UA a text stamp without a font takes the document's default font, so it is

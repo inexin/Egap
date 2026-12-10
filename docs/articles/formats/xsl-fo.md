@@ -52,8 +52,11 @@ corresponding absolute and relative properties for left-to-right and right-to-le
 
 - Page masters: `fo:simple-page-master` with its page size and margins, `fo:region-body` with its margins and columns,
   and `fo:region-before` and `fo:region-after` as the header and footer. `fo:page-sequence-master` picks the masters for
-  the first, odd and even pages, and each `fo:page-sequence` becomes a section with its own page numbering
-  (`initial-page-number`, `format`, `force-page-count`).
+  the first, odd, even, last and blank pages, and each `fo:page-sequence` becomes a section with its own page numbering
+  (`initial-page-number`, `format`). The last page's master gives the sequence's last page its own header and footer
+  (`HeaderFooterKind.HeaderLast` and `FooterLast`), the layout finding which page that is; `force-page-count` becomes
+  `PageSetup.ForcePageCount`, the blank page it adds taking the blank pages' master (`HeaderBlank` and `FooterBlank`). A
+  master for a sequence's only page is used for its last page.
 - `fo:static-content` for the regions before and after as headers and footers, for the first, odd and even pages; for the
   regions at the start and end as margin boxes.
 - Blocks and inlines: `fo:block`, `fo:block-container`, `fo:inline`, `fo:wrapper`, `fo:character` and
@@ -67,15 +70,18 @@ corresponding absolute and relative properties for left-to-right and right-to-le
 - `fo:footnote`, whose citation becomes the note's mark; `fo:float` at the start or end of the column, which text wraps
   around.
 - `fo:leader`: one that fills the line, as tables of contents use, becomes a tab to the end of the line with dots or a
-  rule in front of it.
+  rule in front of it, which the layout draws as Word draws tab leaders.
 - `fo:external-graphic` (bitmaps, SVG and PDF) and `fo:instream-foreign-object` holding SVG, as pictures sized by
   `content-width`, `content-height`, `scaling` and their viewport; MathML, as an equation.
 - `fo:basic-link` to an id or an address, every `id` as a bookmark, `fo:page-number` and `fo:page-number-citation` as
   page fields that layout fills in, and `fo:bookmark-tree` as the PDF's outline.
-- `fo:marker` and `fo:retrieve-marker`: the first marker of each class in a page sequence, on every page.
+- `fo:marker`, `fo:retrieve-marker` and `fo:retrieve-table-marker`, as running headers and table headers use them: the
+  layout shows on each page the marker that `retrieve-position` and `retrieve-boundary` pick (first or last, starting or
+  ending on the page or carried over; within the page, the page sequence or the document, or the table's rows on the
+  page). A marker shows as plain text in the formatting of the first marker of its class.
 
 What the model or the layout cannot show as XSL-FO asks is laid out as near as they can and reported as a
-`ConversionWarning`: a master for the last or blank pages of a sequence, a page break to an odd or even page, rotated
-regions and containers, vertical writing, a marker that changes from page to page, an inline container, a leader of a set
+`ConversionWarning`: a page break to an odd or even page, rotated regions and containers, vertical writing, an inline
+container, a leader of a set
 length, background images and change bars among them. Elements and properties that are not XSL 1.1's are reported too,
 and left out.
