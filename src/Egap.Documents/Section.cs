@@ -18,6 +18,12 @@ public sealed class Section : Node
         PageSetup = Own(new PageSetup());
     }
 
+    /// <summary>
+    /// The scope MARKER fields retrieve page markers in when they look back past the page (XSL-FO's page sequence): the
+    /// sections with the same number, 0 for the document.
+    /// </summary>
+    internal int MarkerScope { get; set; }
+
     /// <summary>The section's paper, margins, columns and page numbering; unset values are Word's (US Letter, 1 inch margins).</summary>
     public PageSetup PageSetup { get; }
 
@@ -84,7 +90,7 @@ public sealed class Section : Node
 
     private protected override Node CloneShallow(CloneContext context)
     {
-        Section copy = new(context.Target);
+        Section copy = new(context.Target) { MarkerScope = MarkerScope };
         copy.PageSetup.CopyRaw(PageSetup);
         return copy;
     }
@@ -125,6 +131,24 @@ public enum HeaderFooterKind
 
     /// <summary>The footer on even pages, when the document has different odd and even footers.</summary>
     FooterEven,
+
+    /// <summary>
+    /// The header on the section's last page, over the others (XSL-FO's page-position="last"); unlike the others, a section
+    /// does not take the one of the section before it. Word has none: DOCX, DOC, RTF and ODT files leave it out.
+    /// </summary>
+    HeaderLast,
+
+    /// <summary>The footer on the section's last page, over the others. Word has none: DOCX, DOC, RTF and ODT files leave it out.</summary>
+    FooterLast,
+
+    /// <summary>
+    /// The header on blank pages the layout adds (for a section that starts on an odd or even page, or a forced page count),
+    /// over the others (XSL-FO's blank-or-not-blank="blank"). Word has none: DOCX, DOC, RTF and ODT files leave it out.
+    /// </summary>
+    HeaderBlank,
+
+    /// <summary>The footer on blank pages the layout adds, over the others. Word has none: DOCX, DOC, RTF and ODT files leave it out.</summary>
+    FooterBlank,
 }
 
 /// <summary>A section's headers and footers: at most one of each kind.</summary>

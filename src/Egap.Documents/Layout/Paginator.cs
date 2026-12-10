@@ -105,16 +105,36 @@ internal sealed partial class Paginator
         // they are known, until they settle (the numbers can move text, a table of contents most of all).
         Flow();
         bool usesCounts = false, usesRefs = false;
+        List<string>? markerCodes = null;
         foreach (Field field in document.GetFields())
         {
             FieldKind kind = field.Kind;
             usesCounts |= kind is FieldKind.NumPages or FieldKind.SectionPages;
             usesRefs |= kind == FieldKind.PageRef;
+            if (IsMarker(field))
+            {
+                markerCodes ??= [];
+                string code = field.Code.Trim();
+                if (!markerCodes.Contains(code) && markerCodes.Count < 256)
+                {
+                    markerCodes.Add(code);
+                }
+            }
         }
 
-        for (int pass = 0; pass < 3 && (usesCounts || usesRefs); pass++)
+        for (int pass = 0; pass < 3 && (usesCounts || usesRefs || markerCodes is not null); pass++)
         {
             bool changed = false;
+            if (markerCodes is not null)
+            {
+                Dictionary<(int Page, string Code), string> found = FindMarkerTexts(markerCodes);
+                if (markerTexts is null || found.Count != markerTexts.Count || found.Any(f => !markerTexts.TryGetValue(f.Key, out string? before) || before != f.Value))
+                {
+                    markerTexts = found;
+                    changed = true;
+                }
+            }
+
             if (usesCounts)
             {
                 Dictionary<Section, int> counts = pages.GroupBy(p => p.Section).ToDictionary(g => g.Key, g => g.Count());
@@ -252,6 +272,7 @@ internal sealed partial class Paginator
         // Table, flex and grid plans stay from one pass to the next (for the page count, PAGEREF, balanced columns): the
         // blocks and widths they are made from do not change between passes.
         openBoxes.Clear();
+        lastOrBlankStories = HasLastOrBlankStories(document);
         insetLeft = 0;
         insetRight = 0;
         pages.Clear();
@@ -266,6 +287,7 @@ internal sealed partial class Paginator
             SectionBreak breakAfter = s + 1 == document.Sections.Count ? SectionBreak.None
                 : document.Sections[s + 1].PageSetup.SectionStart == SectionStart.Continuous ? SectionBreak.Continuous : SectionBreak.NewPage;
             FlowBlocks(next.Body.Blocks, breakAfter);
+            FinishSection(next, breakAfter);
         }
 
         // A floating table that broke at the end of the text goes on on pages of its own.
@@ -285,11 +307,72 @@ internal sealed partial class Paginator
         }
     }
 
+    /// <summary>
+    /// Ends a section: a blank page when its page count must come out even or odd and does not, and its last page's own
+    /// header and footer, when the next section starts a page of its own.
+    /// </summary>
+    private void FinishSection(Section ended, SectionBreak breakAfter)
+    {
+        if (page is null || page.Section != ended || breakAfter == SectionBreak.Continuous)
+        {
+            return;
+        }
+
+        if (ended.PageSetup.ForcePageCount is { } force)
+        {
+            int count = pages.Count(p => p.Section == ended);
+            bool add = force switch
+            {
+                ForcedPageCount.Even => count % 2 == 1,
+                ForcedPageCount.Odd => count % 2 == 0,
+                ForcedPageCount.EndOnEven => pageNumber % 2 == 1,
+                _ => pageNumber % 2 == 0,
+            };
+            if (add)
+            {
+                NewPage();
+                page!.Inserted = true;
+            }
+        }
+
+        page!.Last = true;
+        if (lastOrBlankStories)
+        {
+            RelayHeaderFooter(page);
+        }
+    }
+
+    /// <summary>Whether a section has a last page's or blank pages' header or footer, which pages may need laid again.</summary>
+    private bool lastOrBlankStories;
+
+    private static bool HasLastOrBlankStories(Document document)
+    {
+        foreach (Section section in document.Sections)
+        {
+            HeaderFooterCollection stories = section.HeadersFooters;
+            for (int i = 0; i < stories.Count; i++)
+            {
+                if (!stories[i].InWord)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     private void StartSection(Section next, bool first)
     {
         Section? previous = section;
         section = next;
         SectionStart start = next.PageSetup.SectionStart ?? SectionStart.NewPage;
+        if (page is { Inserted: true } && start is SectionStart.Continuous or SectionStart.NewColumn)
+        {
+            // A blank page that ended the section before is left blank.
+            start = SectionStart.NewPage;
+        }
+
         if (first || page is null)
         {
             NewPage();
@@ -314,6 +397,11 @@ internal sealed partial class Paginator
                 {
                     // A blank page keeps the section on the side it asks for.
                     page!.Inserted = true;
+                    if (lastOrBlankStories)
+                    {
+                        RelayHeaderFooter(page);
+                    }
+
                     NewPage();
                 }
 
@@ -592,6 +680,11 @@ internal sealed partial class Paginator
     /// <summary>A page field's text on the page being filled.</summary>
     private string? PageFieldText(Field field)
     {
+        if (IsMarker(field))
+        {
+            return MarkerText(field);
+        }
+
         if (field.Kind == FieldKind.PageRef)
         {
             // Before the pages are known, the stored result shows; a missing bookmark shows Word's error.

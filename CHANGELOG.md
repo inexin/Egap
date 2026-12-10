@@ -287,6 +287,14 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   element (`DocumentFormatKind.XslFo`); `PdfConvert.FromFile` lays a `.fo` file out with its graphics from the file's
   folder. What the model cannot show as XSL-FO asks is reported as a `ConversionWarning`. See
   [XSL-FO](docs/articles/formats/xsl-fo.md).
+- The layout draws tab leaders (dots, hyphens, underscores, heavy and middle dots) as Word draws them, on a grid from the
+  page's edge, so DOCX tables of contents show their dots in PDF output.
+- Last-page and blank-page headers and footers (`HeaderFooterKind.HeaderLast`, `FooterLast`, `HeaderBlank`, `FooterBlank`)
+  and `PageSetup.ForcePageCount` (`ForcedPageCount`), which adds a blank page at a section's end to make its count even or
+  odd. XSL-FO's last, only and blank page masters and `force-page-count` map onto them; the Word formats leave them out.
+- XSL-FO markers are retrieved per page: `fo:retrieve-marker` with its `retrieve-position` and `retrieve-boundary`, and
+  `fo:retrieve-table-marker` in table headers and footers, show on each page the marker the layout finds there, as
+  running headers in dictionaries and subtotals in long tables use them.
 - `PdfConvert.FromFile` converts DjVu books (`.djvu`, `.djv`, or a file that starts like one) through
   `PdfDocument.FromDjVu`, so `egap convert book.djvu -o book.pdf` and the MCP server's convert tool take them too.
 - Cancellation: `Document.Load`, `DocxFormat.Load`, `RtfFormat.Load`, `OdtFormat.Load`, `Document.Layout`, `ToPdf` and

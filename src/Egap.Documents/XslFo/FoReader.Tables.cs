@@ -61,6 +61,23 @@ internal sealed partial class FoReader
     /// </summary>
     private void Table(FoElement element, FoStyle parentStyle, Flow flow, Frame? frame, InlineState state, int depth)
     {
+        int outer = currentTable;
+        currentTable = ++tablesRead;
+        try
+        {
+            TableContent(element, parentStyle, flow, frame, state, depth);
+        }
+        finally
+        {
+            currentTable = outer;
+        }
+    }
+
+    /// <summary>The tables read so far, and the one being read: its retrieve-table-markers look for markers in it alone.</summary>
+    private int tablesRead, currentTable;
+
+    private void TableContent(FoElement element, FoStyle parentStyle, Flow flow, Frame? frame, InlineState state, int depth)
+    {
         FoStyle style = StyleOf(element, parentStyle, flow.Width);
         Close(flow);
         bool span = SpanAll(style, flow);

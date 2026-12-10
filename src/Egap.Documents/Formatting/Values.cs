@@ -809,6 +809,22 @@ public enum SectionStart
     NewColumn,
 }
 
+/// <summary>What a section's pages must come to, with a blank page added at its end when they do not.</summary>
+public enum ForcedPageCount
+{
+    /// <summary>An even number of pages.</summary>
+    Even,
+
+    /// <summary>An odd number of pages.</summary>
+    Odd,
+
+    /// <summary>A last page with an even number.</summary>
+    EndOnEven,
+
+    /// <summary>A last page with an odd number.</summary>
+    EndOnOdd,
+}
+
 /// <summary>How page numbers are written.</summary>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Naming", "CA1720:Identifier contains type name", Justification = "Word's own names for these values.")]
 public enum NumberStyle

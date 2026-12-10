@@ -181,6 +181,7 @@ PAGE = [
     ("DocumentGrid", "DocumentGridType", "enum", "The section's document grid (Word's docGrid type): none, lines a GridLinePitch apart, or characters on the lines too.", ""),
     ("GridLinePitch", "double", "len", "The distance between the document grid's lines in points (Word's docGrid linePitch).", ""),
     ("GridCharacterSpace", "int", "int", "The document grid's character pitch as Word stores it (docGrid charSpace): the change from the default font size's width, in 4096ths of a point; kept, not laid out.", ""),
+    ("ForcePageCount", "ForcedPageCount", "enum", "A blank page the layout adds at the section's end to make its page count, or its last page number, even or odd (XSL-FO's force-page-count); null adds none.", ""),
 ]
 
 FORMATS = [

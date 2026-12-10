@@ -104,8 +104,11 @@ internal sealed class PageBuilder
 
     public bool FirstOfSection { get; }
 
-    /// <summary>Whether this is a blank page put in so the next section starts on an odd or even page.</summary>
+    /// <summary>Whether this is a blank page put in so the next section starts on an odd or even page, or so a section's page count comes out even or odd.</summary>
     public bool Inserted { get; set; }
+
+    /// <summary>Whether this is its section's last page, once the section's text has all been laid out.</summary>
+    public bool Last { get; set; }
 
     public Geometry Geometry { get; private set; }
 
@@ -217,9 +220,23 @@ internal sealed class PageBuilder
 /// <summary>Headers, footers and tables.</summary>
 internal sealed partial class Paginator
 {
-    /// <summary>The header or footer a page shows: the section's own or, when it has none of that kind, the one before it.</summary>
-    private HeaderFooter? StoryFor(Section current, bool header, bool first, bool even)
+    /// <summary>
+    /// The header or footer a page shows: the section's own or, when it has none of that kind, the one before it. A blank
+    /// page the layout added shows the blank pages' where a section has one (its own or one before it), and a section's last
+    /// page the last page's where the section has one of its own, over the others.
+    /// </summary>
+    private HeaderFooter? StoryFor(Section current, bool header, bool first, bool even, bool blank = false, bool last = false)
     {
+        if (blank && Inherited(current, header ? HeaderFooterKind.HeaderBlank : HeaderFooterKind.FooterBlank) is { } blankStory)
+        {
+            return blankStory;
+        }
+
+        if (last && current.HeadersFooters[header ? HeaderFooterKind.HeaderLast : HeaderFooterKind.FooterLast] is { } lastStory)
+        {
+            return lastStory;
+        }
+
         HeaderFooterKind kind = (header, first, even) switch
         {
             (true, true, _) => HeaderFooterKind.HeaderFirst,
@@ -229,6 +246,12 @@ internal sealed partial class Paginator
             (false, _, true) => HeaderFooterKind.FooterEven,
             _ => HeaderFooterKind.FooterPrimary,
         };
+        return Inherited(current, kind);
+    }
+
+    /// <summary>The section's header or footer of <paramref name="kind"/> or, when it has none, the nearest section's before it.</summary>
+    private HeaderFooter? Inherited(Section current, HeaderFooterKind kind)
+    {
         for (int s = document.Sections.IndexOf(current); s >= 0; s--)
         {
             if (document.Sections[s].HeadersFooters[kind] is { } story)
@@ -238,6 +261,48 @@ internal sealed partial class Paginator
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Lays out again the header and footer of a page found to be blank or its section's last after its text was laid out,
+    /// when that gives it another header or footer. The body keeps the room it was given: the new header or footer stands
+    /// where the old one did, its top (a header's) or its bottom (a footer's) at the same distance from the page's edge.
+    /// </summary>
+    private void RelayHeaderFooter(PageBuilder target)
+    {
+        Section current = target.Section;
+        PageSetup setup = current.PageSetup;
+        bool first = target.FirstOfSection && setup.DifferentFirstPage == true;
+        bool even = document.Settings.EvenAndOddHeaders && target.Number % 2 == 0;
+        Geometry geometry = target.Geometry;
+        double width = geometry.BodyRight - geometry.BodyLeft;
+        HeaderFooter? header = StoryFor(current, header: true, first, even, target.Inserted, target.Last);
+        if (!ReferenceEquals(header, target.Header?.Node))
+        {
+            target.Header = null;
+            if (header is not null)
+            {
+                double from = setup.HeaderDistance ?? 36;
+                (List<LayoutBox> blocks, double height, _) = LayHeaderFooter(header, geometry.BodyLeft, from, width);
+                target.Header = new AreaBox(PageArea.Header, header, new LayoutRect(geometry.BodyLeft, from, width, height), blocks);
+            }
+        }
+
+        HeaderFooter? footer = StoryFor(current, header: false, first, even, target.Inserted, target.Last);
+        if (!ReferenceEquals(footer, target.Footer?.Node))
+        {
+            target.Footer = null;
+            if (footer is not null)
+            {
+                double distance = setup.FooterDistance ?? 36;
+                measuring++;
+                (_, double height, _) = LayHeaderFooter(footer, geometry.BodyLeft, 0, width);
+                measuring--;
+                double from = geometry.PageHeight - distance - height;
+                (List<LayoutBox> blocks, _, _) = LayHeaderFooter(footer, geometry.BodyLeft, from, width);
+                target.Footer = new AreaBox(PageArea.Footer, footer, new LayoutRect(geometry.BodyLeft, from, width, height), blocks);
+            }
+        }
     }
 
     private void LayHeadersAndFooters(PageBuilder target)

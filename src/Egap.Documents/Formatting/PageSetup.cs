@@ -4,7 +4,7 @@ namespace Egap.Documents;
 /// <summary>A section's page setup: paper size, orientation, margins, columns, page numbering and where it starts. Every property is nullable: null means not set here.</summary>
 public sealed partial class PageSetup : FormatBase
 {
-    internal const int Count = 26;
+    internal const int Count = 27;
 
     internal const int PageWidthId = 0;
     internal const int PageHeightId = 1;
@@ -32,6 +32,7 @@ public sealed partial class PageSetup : FormatBase
     internal const int DocumentGridId = 23;
     internal const int GridLinePitchId = 24;
     internal const int GridCharacterSpaceId = 25;
+    internal const int ForcePageCountId = 26;
 
     internal override int PropertyCount => Count;
 
@@ -217,6 +218,13 @@ public sealed partial class PageSetup : FormatBase
         set => SetRaw(25, value);
     }
 
+    /// <summary>A blank page the layout adds at the section's end to make its page count, or its last page number, even or odd (XSL-FO's force-page-count); null adds none.</summary>
+    public ForcedPageCount? ForcePageCount
+    {
+        get => Get<ForcedPageCount>(26);
+        set => SetEnum(26, value);
+    }
+
     internal override string PropertyName(int id)
     {
         return id switch
@@ -247,6 +255,7 @@ public sealed partial class PageSetup : FormatBase
             23 => nameof(DocumentGrid),
             24 => nameof(GridLinePitch),
             25 => nameof(GridCharacterSpace),
+            26 => nameof(ForcePageCount),
             _ => throw new ArgumentOutOfRangeException(nameof(id)),
         };
     }

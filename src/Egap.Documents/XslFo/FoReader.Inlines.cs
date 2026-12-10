@@ -87,6 +87,19 @@ internal sealed partial class FoReader
     /// <summary>A field in the line: start, code, separator, result and end, its runs formatted as the text around.</summary>
     private void AddField(Flow flow, Frame frame, FoStyle style, InlineState state, string code, string result)
     {
+        RunFormat format = StartField(flow, frame, style, state, code);
+        NodeCollection<Inline> target = Target(flow, frame, state.Link);
+        Run resultRun = new(document, result);
+        resultRun.Format.CopyRaw(format);
+        target.Add(resultRun);
+        target.Add(new FieldEnd(document));
+        flow.LastRun = null;
+        flow.AtLineStart = false;
+    }
+
+    /// <summary>A field's start and code, ready for its result; returns the format its runs take.</summary>
+    private RunFormat StartField(Flow flow, Frame frame, FoStyle style, InlineState state, string code)
+    {
         NodeCollection<Inline> target = Target(flow, frame, state.Link);
         RunFormat format = new();
         format.CopyRaw(RunFormatOf(style));
@@ -96,12 +109,8 @@ internal sealed partial class FoReader
         codeRun.Format.CopyRaw(format);
         target.Add(codeRun);
         target.Add(new FieldSeparator(document));
-        Run resultRun = new(document, result);
-        resultRun.Format.CopyRaw(format);
-        target.Add(resultRun);
-        target.Add(new FieldEnd(document));
         flow.LastRun = null;
-        flow.AtLineStart = false;
+        return format;
     }
 
     // ---- Leaders ----------------------------------------------------------------------------------------------------
@@ -747,30 +756,177 @@ internal sealed partial class FoReader
     }
 
     /// <summary>
-    /// fo:retrieve-marker (XSL 1.1, 6.13.6): the content of the first marker of its class in the page sequence, the same on
-    /// every page.
+    /// fo:marker (XSL 1.1, 6.13.5) in the flow: its class and text wait for the paragraph that starts the block it belongs
+    /// to, which the layout finds on its pages. Its formatting is that of the retrieve-marker it shows in.
     /// </summary>
-    private void RetrieveMarker(FoElement element, FoStyle parentStyle, Flow flow, Frame? frame, InlineState state, int depth)
+    private void Marker(FoElement element, Flow flow)
     {
-        string name = element.Attribute("retrieve-class-name")?.Trim() ?? "";
-        if (!markers.TryGetValue(name, out FoElement? marker))
+        if (flow.Static || element.Attribute("marker-class-name")?.Trim() is not { Length: > 0 } name)
         {
             return;
         }
 
-        Warn(ConversionWarningKind.LayoutApproximated, "Retrieved markers, showing the first marker of their class in the page sequence on every page");
+        flow.PendingMarkers ??= [];
+        if (flow.PendingMarkers.Count < 64)
+        {
+            flow.PendingMarkers.Add((name, MarkerText(element), currentTable));
+        }
+    }
+
+    /// <summary>A marker's text, its white space collapsed, at most 4096 characters; retrieve-markers in it add nothing.</summary>
+    private string MarkerText(FoElement marker)
+    {
+        StringBuilder text = new();
+        Append(marker, 0);
+        StringBuilder collapsed = new();
+        foreach (char c in text.ToString())
+        {
+            if (char.IsWhiteSpace(c))
+            {
+                if (collapsed.Length > 0 && collapsed[^1] != ' ')
+                {
+                    collapsed.Append(' ');
+                }
+            }
+            else if (collapsed.Length < 4096)
+            {
+                collapsed.Append(c);
+            }
+        }
+
+        return collapsed.ToString().TrimEnd();
+
+        void Append(FoElement element, int depth)
+        {
+            if (depth > options.Limits.MaxDepth || text.Length > 8192)
+            {
+                return;
+            }
+
+            foreach (object child in element.Children)
+            {
+                if (child is string s)
+                {
+                    text.Append(s);
+                }
+                else if (child is FoElement inner && !inner.Is("retrieve-marker") && !inner.Is("marker"))
+                {
+                    if (inner.IsFo && inner.LocalName is "block" or "block-container")
+                    {
+                        text.Append(' ');
+                    }
+
+                    Append(inner, depth + 1);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// fo:retrieve-marker (XSL 1.1, 6.13.6): a MARKER field the layout fills on each page with the text of the marker its
+    /// retrieve-position and retrieve-boundary pick, in the formatting of the first marker of its class in the page sequence
+    /// (whose content stands as the field's stored result).
+    /// </summary>
+    private void RetrieveMarker(FoElement element, FoStyle parentStyle, Flow flow, Frame? frame, InlineState state, int depth, bool table = false)
+    {
+        string name = element.Attribute("retrieve-class-name")?.Trim().Replace("\"", "", StringComparison.Ordinal) ?? "";
+        if (name.Length == 0)
+        {
+            return;
+        }
+
+        string position = element.Attribute(table ? "retrieve-position-within-table" : "retrieve-position")?.Trim() switch
+        {
+            "first-including-carryover" => "first-including-carryover",
+            "last-starting-within-page" or "last-starting" => "last-starting-within-page",
+            "last-ending-within-page" or "last-ending" => "last-ending-within-page",
+            _ => "first-starting-within-page",
+        };
+
+        // A table marker looks in its table's rows on the page (its fragment there) or, for the boundary "table", in the
+        // rows before them too.
+        string boundary = table ? element.Attribute("retrieve-boundary-within-table")?.Trim() switch
+        {
+            "table" => "page-sequence",
+            _ => "page",
+        }
+        : element.Attribute("retrieve-boundary")?.Trim() switch
+        {
+            "page" => "page",
+            "document" => "document",
+            _ => "page-sequence",
+        };
+        if (table && currentTable == 0)
+        {
+            return;
+        }
+
+        string code = table ? $"MARKER \"{name}\" {position} {boundary} {currentTable}" : $"MARKER \"{name}\" {position} {boundary}";
 
         // A marker that retrieves its own class (directly or through others) would expand without end, and markers that
         // retrieve others several times each would expand exponentially: a class is not retrieved inside itself, and a page
         // sequence retrieves a bounded number of markers.
-        if (retrieving.Contains(name) || ++markersRetrieved > MaxRetrievedMarkers)
+        FoElement? marker = markers.GetValueOrDefault(name);
+        if (marker is not null && (retrieving.Contains(name) || ++markersRetrieved > MaxRetrievedMarkers))
         {
             Warn(ConversionWarningKind.FormattingDropped, "Markers that retrieve themselves, or too many retrieved markers, left out");
-            return;
+            marker = null;
         }
 
         // The marker's content takes the properties where it is retrieved (XSL 1.1, 6.13.6), its own text and objects as they are.
         FoStyle style = StyleOf(element, parentStyle, flow.Width);
+        Frame here = frame ?? new Frame(style, null);
+        if (retrieving.Count > 0)
+        {
+            // Inside a marker's stored result, which the layout replaces as a whole: its content alone.
+            if (marker is not null)
+            {
+                Expand(marker, style, flow, frame, state, depth);
+            }
+
+            return;
+        }
+
+        bool blocks = marker is not null && marker.Elements.Any(e => e.IsFo && e.LocalName is "block" or "block-container" or "table" or "table-and-caption" or "list-block");
+        if (blocks)
+        {
+            // Block content: its first paragraph holds the field; the text of the rest shows in it.
+            int before = flow.Container.Blocks.Count;
+            Expand(marker!, style, flow, frame, state, depth);
+            if (flow.Container.Blocks.Count > before && flow.Container.Blocks[before] is Paragraph paragraph)
+            {
+                RunFormat format = paragraph.Inlines.OfType<Run>().FirstOrDefault()?.Format is { } first ? first : RunFormatOf(style);
+                paragraph.Inlines.Insert(0, new FieldStart(document) { IsDirty = true });
+                Run codeRun = new(document, " " + code + " ");
+                codeRun.Format.CopyRaw(format);
+                paragraph.Inlines.Insert(1, codeRun);
+                paragraph.Inlines.Insert(2, new FieldSeparator(document));
+                paragraph.Inlines.Add(new FieldEnd(document));
+                while (flow.Container.Blocks.Count > before + 1)
+                {
+                    flow.Container.Blocks[^1].Remove();
+                }
+
+                flow.Current = null;
+                flow.Target = null;
+                return;
+            }
+        }
+        else if (marker is not null)
+        {
+            StartField(flow, here, style, state, code);
+            Expand(marker, style, flow, frame, state, depth);
+            Target(flow, here, state.Link).Add(new FieldEnd(document));
+            return;
+        }
+
+        AddField(flow, here, style, state, code, "");
+    }
+
+    /// <summary>A marker's content where it is retrieved, as its stored result.</summary>
+    private void Expand(FoElement marker, FoStyle style, Flow flow, Frame? frame, InlineState state, int depth)
+    {
+        string name = marker.Attribute("marker-class-name")?.Trim() ?? "";
         retrieving.Add(name);
         try
         {

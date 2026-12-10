@@ -414,7 +414,7 @@ internal sealed partial class DocxWriter
         MarginBoxCollection boxes = section.MarginBoxes;
         if (!boxes.Any(b => b.Blocks.Count > 0 || b.FirstPage))
         {
-            return [.. section.HeadersFooters];
+            return [.. section.HeadersFooters.Where(h => h.InWord)];
         }
 
         if (boxes.Any(b => b is { IsTop: false, IsBottom: false } || b.Position is MarginBoxPosition.TopLeftCorner or MarginBoxPosition.TopRightCorner

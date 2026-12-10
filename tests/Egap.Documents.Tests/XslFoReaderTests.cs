@@ -626,7 +626,9 @@ public sealed class XslFoReaderTests
         Document document = XslFoFormat.Parse(SelfRetrievingMarkers(), out IReadOnlyList<ConversionWarning> warnings);
         Assert.Contains(warnings, w => w.Message.Contains("retrieve themselves", StringComparison.Ordinal));
         string header = document.Sections[0].HeadersFooters[HeaderFooterKind.HeaderPrimary]!.GetText();
-        Assert.StartsWith("m", header, StringComparison.Ordinal);
+
+        // The retrieved marker stands as its MARKER field's stored result.
+        Assert.StartsWith("m", header[(header.IndexOf('\u0014', StringComparison.Ordinal) + 1)..], StringComparison.Ordinal);
         Assert.True(header.Length <= 2048);
     }
 
