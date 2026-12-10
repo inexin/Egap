@@ -781,6 +781,19 @@ page renderers, or turn it into page indices with <a class="xref" href="Egap.Pdf
 </dd>
     </dl>
     <dl class="jumplist">
+      <dt><a class="xref" href="Egap.Pdf.PdfPageWriter.html">PdfPageWriter</a></dt>
+      <dd><p>An Egami page writer that writes a PDF: each page a printing app, a report or any other <span class="xref">Egami.Drawing.PageWriter</span> client
+draws becomes a PDF page of the size it asks for, drawn through a <a class="xref" href="Egap.Pdf.PdfCanvas.html">PdfCanvas</a>, so shapes stay vectors and text
+stays text, in embedded font subsets, that can be selected, searched and extracted. Named as a printer with
+Egami.SystemDrawing's printer registry, it stands in for Windows' &quot;Microsoft Print to PDF&quot;.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="Egap.Pdf.PdfPageWriterOptions.html">PdfPageWriterOptions</a></dt>
+      <dd><p>How a <a class="xref" href="Egap.Pdf.PdfPageWriter.html">PdfPageWriter</a> writes its PDF.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
       <dt><a class="xref" href="Egap.Pdf.PdfPasswordException.html">PdfPasswordException</a></dt>
       <dd><p>The exception thrown when an encrypted file needs a password that was not given, or the password given is neither the
 user nor the owner password. Set <a class="xref" href="Egap.Pdf.PdfReadOptions.html#Egap_Pdf_PdfReadOptions_Password">Password</a> and open the file again.</p>

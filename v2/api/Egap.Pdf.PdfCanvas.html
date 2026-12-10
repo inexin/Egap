@@ -492,7 +492,7 @@ picture it shows, so a cropped-away part is cut out of the samples.</p>
 
   <h3 id="Egap_Pdf_PdfCanvas_PageMatrix" data-uid="Egap.Pdf.PdfCanvas.PageMatrix">
   PageMatrix
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Canvas/PdfCanvas.cs/#L128"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Canvas/PdfCanvas.cs/#L145"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The transformation from the canvas's device space to the page's default user space: the flip and turn that make the
@@ -525,7 +525,7 @@ canvas match the displayed page, or the identity for <a class="xref" href="Egap.
 
   <h3 id="Egap_Pdf_PdfCanvas_Warnings" data-uid="Egap.Pdf.PdfCanvas.Warnings">
   Warnings
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Canvas/PdfCanvas.cs/#L134"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Canvas/PdfCanvas.cs/#L151"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>What was drawn as an image because PDF cannot express it, and anything else worth knowing: each warning once, in the
@@ -636,7 +636,7 @@ canvas.EndTag();</code></pre>
 
   <h3 id="Egap_Pdf_PdfCanvas_Dispose_System_Boolean_" data-uid="Egap.Pdf.PdfCanvas.Dispose(System.Boolean)">
   Dispose(bool)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Canvas/PdfCanvas.cs/#L293"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Canvas/PdfCanvas.cs/#L310"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Releases the backend's resources; called once by <span class="xref">Egami.Drawing.Canvas.Dispose()</span> after every state is restored.</p>
@@ -775,7 +775,7 @@ canvas.EndTag();</code></pre>
 
   <h3 id="Egap_Pdf_PdfCanvas_OnClipPath_Egami_Drawing_Path_Egami_Drawing_ClipOp_System_Boolean_" data-uid="Egap.Pdf.PdfCanvas.OnClipPath(Egami.Drawing.Path,Egami.Drawing.ClipOp,System.Boolean)">
   OnClipPath(Path, ClipOp, bool)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Canvas/PdfCanvas.cs/#L188"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Canvas/PdfCanvas.cs/#L205"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Clips by a path's fill.</p>
@@ -814,7 +814,7 @@ canvas.EndTag();</code></pre>
 
   <h3 id="Egap_Pdf_PdfCanvas_OnClipRect_Egami_Drawing_RectF_Egami_Drawing_ClipOp_System_Boolean_" data-uid="Egap.Pdf.PdfCanvas.OnClipRect(Egami.Drawing.RectF,Egami.Drawing.ClipOp,System.Boolean)">
   OnClipRect(RectF, ClipOp, bool)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Canvas/PdfCanvas.cs/#L168"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Canvas/PdfCanvas.cs/#L185"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Clips by a rectangle. By default it goes to <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">OnClipPath(Path, ClipOp, bool)</a>.</p>
@@ -980,7 +980,7 @@ backend with text of its own, such as a PDF page writing text operators, overrid
 
   <h3 id="Egap_Pdf_PdfCanvas_OnDrawImage_Egami_Raster_Egami_Drawing_RectF_Egami_Drawing_RectF_Egami_Operations_SamplingOptions_Egami_Drawing_Paint_" data-uid="Egap.Pdf.PdfCanvas.OnDrawImage(Egami.Raster,Egami.Drawing.RectF,Egami.Drawing.RectF,Egami.Operations.SamplingOptions,Egami.Drawing.Paint)">
   OnDrawImage(Raster, RectF, RectF, SamplingOptions, Paint?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Canvas/PdfCanvas.cs/#L269"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Canvas/PdfCanvas.cs/#L286"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Draws part of an image into a local rectangle.</p>
@@ -1115,7 +1115,7 @@ triangles under the current transform and drawn with <a class="xref" href="https
 
   <h3 id="Egap_Pdf_PdfCanvas_OnDrawPath_Egami_Drawing_Path_Egami_Drawing_Stroke_Egami_Drawing_Paint_" data-uid="Egap.Pdf.PdfCanvas.OnDrawPath(Egami.Drawing.Path,Egami.Drawing.Stroke,Egami.Drawing.Paint)">
   OnDrawPath(Path, Stroke?, Paint)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Canvas/PdfCanvas.cs/#L239"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Canvas/PdfCanvas.cs/#L256"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Fills a path by its fill rule, or strokes it.</p>
@@ -1201,7 +1201,7 @@ draws its cached image) and restores.</p>
 
   <h3 id="Egap_Pdf_PdfCanvas_OnDrawRect_Egami_Drawing_RectF_Egami_Drawing_Stroke_Egami_Drawing_Paint_" data-uid="Egap.Pdf.PdfCanvas.OnDrawRect(Egami.Drawing.RectF,Egami.Drawing.Stroke,Egami.Drawing.Paint)">
   OnDrawRect(RectF, Stroke?, Paint)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Canvas/PdfCanvas.cs/#L215"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Canvas/PdfCanvas.cs/#L232"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Fills or strokes a rectangle. By default it goes to <span class="xref">Egami.Drawing.Canvas.OnDrawPath(Egami.Drawing.Path, Egami.Drawing.Stroke, Egami.Drawing.Paint)</span>.</p>
@@ -1267,7 +1267,7 @@ draws its cached image) and restores.</p>
 
   <h3 id="Egap_Pdf_PdfCanvas_OnRestore" data-uid="Egap.Pdf.PdfCanvas.OnRestore">
   OnRestore()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Canvas/PdfCanvas.cs/#L149"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Canvas/PdfCanvas.cs/#L166"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Called by <span class="xref">Egami.Drawing.Canvas.Restore()</span> after the state is popped; <span class="xref">Egami.Drawing.Canvas.Matrix</span> and <span class="xref">Egami.Drawing.Canvas.DeviceClipBounds</span> are already the restored ones.</p>
@@ -1323,7 +1323,7 @@ layer through that clip. By default it calls <span class="xref">Egami.Drawing.Ca
 
   <h3 id="Egap_Pdf_PdfCanvas_OnSave" data-uid="Egap.Pdf.PdfCanvas.OnSave">
   OnSave()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Canvas/PdfCanvas.cs/#L137"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Canvas/PdfCanvas.cs/#L154"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Called by <span class="xref">Egami.Drawing.Canvas.Save()</span> after the state is pushed.</p>
@@ -1388,7 +1388,7 @@ calls <span class="xref">Egami.Drawing.Canvas.OnSave()</span>, so a backend with
 
   <h3 id="Egap_Pdf_PdfCanvas_OnSetMatrix_System_Numerics_Matrix3x2_" data-uid="Egap.Pdf.PdfCanvas.OnSetMatrix(System.Numerics.Matrix3x2)">
   OnSetMatrix(Matrix3x2)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Canvas/PdfCanvas.cs/#L161"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Canvas/PdfCanvas.cs/#L178"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Called whenever the transform changes, with the new transform (also <span class="xref">Egami.Drawing.Canvas.Matrix</span>).</p>

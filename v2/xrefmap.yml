@@ -51787,6 +51787,204 @@ references:
   isSpec: "True"
   fullName: Egap.Pdf.PdfPageSize.Width
   nameWithType: PdfPageSize.Width
+- uid: Egap.Pdf.PdfPageWriter
+  name: PdfPageWriter
+  href: api/Egap.Pdf.PdfPageWriter.html
+  commentId: T:Egap.Pdf.PdfPageWriter
+  fullName: Egap.Pdf.PdfPageWriter
+  nameWithType: PdfPageWriter
+- uid: Egap.Pdf.PdfPageWriter.#ctor(Egap.Pdf.PdfDocument,Egap.Pdf.PdfPageWriterOptions)
+  name: PdfPageWriter(PdfDocument, PdfPageWriterOptions?)
+  href: api/Egap.Pdf.PdfPageWriter.html#Egap_Pdf_PdfPageWriter__ctor_Egap_Pdf_PdfDocument_Egap_Pdf_PdfPageWriterOptions_
+  commentId: M:Egap.Pdf.PdfPageWriter.#ctor(Egap.Pdf.PdfDocument,Egap.Pdf.PdfPageWriterOptions)
+  name.vb: New(PdfDocument, PdfPageWriterOptions)
+  fullName: Egap.Pdf.PdfPageWriter.PdfPageWriter(Egap.Pdf.PdfDocument, Egap.Pdf.PdfPageWriterOptions?)
+  fullName.vb: Egap.Pdf.PdfPageWriter.New(Egap.Pdf.PdfDocument, Egap.Pdf.PdfPageWriterOptions)
+  nameWithType: PdfPageWriter.PdfPageWriter(PdfDocument, PdfPageWriterOptions?)
+  nameWithType.vb: PdfPageWriter.New(PdfDocument, PdfPageWriterOptions)
+- uid: Egap.Pdf.PdfPageWriter.#ctor(System.IO.Stream,Egap.Pdf.PdfPageWriterOptions)
+  name: PdfPageWriter(Stream, PdfPageWriterOptions?)
+  href: api/Egap.Pdf.PdfPageWriter.html#Egap_Pdf_PdfPageWriter__ctor_System_IO_Stream_Egap_Pdf_PdfPageWriterOptions_
+  commentId: M:Egap.Pdf.PdfPageWriter.#ctor(System.IO.Stream,Egap.Pdf.PdfPageWriterOptions)
+  name.vb: New(Stream, PdfPageWriterOptions)
+  fullName: Egap.Pdf.PdfPageWriter.PdfPageWriter(System.IO.Stream, Egap.Pdf.PdfPageWriterOptions?)
+  fullName.vb: Egap.Pdf.PdfPageWriter.New(System.IO.Stream, Egap.Pdf.PdfPageWriterOptions)
+  nameWithType: PdfPageWriter.PdfPageWriter(Stream, PdfPageWriterOptions?)
+  nameWithType.vb: PdfPageWriter.New(Stream, PdfPageWriterOptions)
+- uid: Egap.Pdf.PdfPageWriter.#ctor(System.String,Egap.Pdf.PdfPageWriterOptions)
+  name: PdfPageWriter(string, PdfPageWriterOptions?)
+  href: api/Egap.Pdf.PdfPageWriter.html#Egap_Pdf_PdfPageWriter__ctor_System_String_Egap_Pdf_PdfPageWriterOptions_
+  commentId: M:Egap.Pdf.PdfPageWriter.#ctor(System.String,Egap.Pdf.PdfPageWriterOptions)
+  name.vb: New(String, PdfPageWriterOptions)
+  fullName: Egap.Pdf.PdfPageWriter.PdfPageWriter(string, Egap.Pdf.PdfPageWriterOptions?)
+  fullName.vb: Egap.Pdf.PdfPageWriter.New(String, Egap.Pdf.PdfPageWriterOptions)
+  nameWithType: PdfPageWriter.PdfPageWriter(string, PdfPageWriterOptions?)
+  nameWithType.vb: PdfPageWriter.New(String, PdfPageWriterOptions)
+- uid: Egap.Pdf.PdfPageWriter.#ctor*
+  name: PdfPageWriter
+  href: api/Egap.Pdf.PdfPageWriter.html#Egap_Pdf_PdfPageWriter__ctor_
+  commentId: Overload:Egap.Pdf.PdfPageWriter.#ctor
+  isSpec: "True"
+  name.vb: New
+  fullName: Egap.Pdf.PdfPageWriter.PdfPageWriter
+  fullName.vb: Egap.Pdf.PdfPageWriter.New
+  nameWithType: PdfPageWriter.PdfPageWriter
+  nameWithType.vb: PdfPageWriter.New
+- uid: Egap.Pdf.PdfPageWriter.Dispose(System.Boolean)
+  name: Dispose(bool)
+  href: api/Egap.Pdf.PdfPageWriter.html#Egap_Pdf_PdfPageWriter_Dispose_System_Boolean_
+  commentId: M:Egap.Pdf.PdfPageWriter.Dispose(System.Boolean)
+  name.vb: Dispose(Boolean)
+  fullName: Egap.Pdf.PdfPageWriter.Dispose(bool)
+  fullName.vb: Egap.Pdf.PdfPageWriter.Dispose(Boolean)
+  nameWithType: PdfPageWriter.Dispose(bool)
+  nameWithType.vb: PdfPageWriter.Dispose(Boolean)
+- uid: Egap.Pdf.PdfPageWriter.Dispose*
+  name: Dispose
+  href: api/Egap.Pdf.PdfPageWriter.html#Egap_Pdf_PdfPageWriter_Dispose_
+  commentId: Overload:Egap.Pdf.PdfPageWriter.Dispose
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfPageWriter.Dispose
+  nameWithType: PdfPageWriter.Dispose
+- uid: Egap.Pdf.PdfPageWriter.Document
+  name: Document
+  href: api/Egap.Pdf.PdfPageWriter.html#Egap_Pdf_PdfPageWriter_Document
+  commentId: P:Egap.Pdf.PdfPageWriter.Document
+  fullName: Egap.Pdf.PdfPageWriter.Document
+  nameWithType: PdfPageWriter.Document
+- uid: Egap.Pdf.PdfPageWriter.Document*
+  name: Document
+  href: api/Egap.Pdf.PdfPageWriter.html#Egap_Pdf_PdfPageWriter_Document_
+  commentId: Overload:Egap.Pdf.PdfPageWriter.Document
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfPageWriter.Document
+  nameWithType: PdfPageWriter.Document
+- uid: Egap.Pdf.PdfPageWriter.OnAbort
+  name: OnAbort()
+  href: api/Egap.Pdf.PdfPageWriter.html#Egap_Pdf_PdfPageWriter_OnAbort
+  commentId: M:Egap.Pdf.PdfPageWriter.OnAbort
+  fullName: Egap.Pdf.PdfPageWriter.OnAbort()
+  nameWithType: PdfPageWriter.OnAbort()
+- uid: Egap.Pdf.PdfPageWriter.OnAbort*
+  name: OnAbort
+  href: api/Egap.Pdf.PdfPageWriter.html#Egap_Pdf_PdfPageWriter_OnAbort_
+  commentId: Overload:Egap.Pdf.PdfPageWriter.OnAbort
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfPageWriter.OnAbort
+  nameWithType: PdfPageWriter.OnAbort
+- uid: Egap.Pdf.PdfPageWriter.OnBeginPage(System.Single,System.Single,System.Single)
+  name: OnBeginPage(float, float, float)
+  href: api/Egap.Pdf.PdfPageWriter.html#Egap_Pdf_PdfPageWriter_OnBeginPage_System_Single_System_Single_System_Single_
+  commentId: M:Egap.Pdf.PdfPageWriter.OnBeginPage(System.Single,System.Single,System.Single)
+  name.vb: OnBeginPage(Single, Single, Single)
+  fullName: Egap.Pdf.PdfPageWriter.OnBeginPage(float, float, float)
+  fullName.vb: Egap.Pdf.PdfPageWriter.OnBeginPage(Single, Single, Single)
+  nameWithType: PdfPageWriter.OnBeginPage(float, float, float)
+  nameWithType.vb: PdfPageWriter.OnBeginPage(Single, Single, Single)
+- uid: Egap.Pdf.PdfPageWriter.OnBeginPage*
+  name: OnBeginPage
+  href: api/Egap.Pdf.PdfPageWriter.html#Egap_Pdf_PdfPageWriter_OnBeginPage_
+  commentId: Overload:Egap.Pdf.PdfPageWriter.OnBeginPage
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfPageWriter.OnBeginPage
+  nameWithType: PdfPageWriter.OnBeginPage
+- uid: Egap.Pdf.PdfPageWriter.OnClose
+  name: OnClose()
+  href: api/Egap.Pdf.PdfPageWriter.html#Egap_Pdf_PdfPageWriter_OnClose
+  commentId: M:Egap.Pdf.PdfPageWriter.OnClose
+  fullName: Egap.Pdf.PdfPageWriter.OnClose()
+  nameWithType: PdfPageWriter.OnClose()
+- uid: Egap.Pdf.PdfPageWriter.OnClose*
+  name: OnClose
+  href: api/Egap.Pdf.PdfPageWriter.html#Egap_Pdf_PdfPageWriter_OnClose_
+  commentId: Overload:Egap.Pdf.PdfPageWriter.OnClose
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfPageWriter.OnClose
+  nameWithType: PdfPageWriter.OnClose
+- uid: Egap.Pdf.PdfPageWriter.OnEndPage(Egami.Drawing.Canvas)
+  name: OnEndPage(Canvas)
+  href: api/Egap.Pdf.PdfPageWriter.html#Egap_Pdf_PdfPageWriter_OnEndPage_Egami_Drawing_Canvas_
+  commentId: M:Egap.Pdf.PdfPageWriter.OnEndPage(Egami.Drawing.Canvas)
+  fullName: Egap.Pdf.PdfPageWriter.OnEndPage(Egami.Drawing.Canvas)
+  nameWithType: PdfPageWriter.OnEndPage(Canvas)
+- uid: Egap.Pdf.PdfPageWriter.OnEndPage*
+  name: OnEndPage
+  href: api/Egap.Pdf.PdfPageWriter.html#Egap_Pdf_PdfPageWriter_OnEndPage_
+  commentId: Overload:Egap.Pdf.PdfPageWriter.OnEndPage
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfPageWriter.OnEndPage
+  nameWithType: PdfPageWriter.OnEndPage
+- uid: Egap.Pdf.PdfPageWriter.Warnings
+  name: Warnings
+  href: api/Egap.Pdf.PdfPageWriter.html#Egap_Pdf_PdfPageWriter_Warnings
+  commentId: P:Egap.Pdf.PdfPageWriter.Warnings
+  fullName: Egap.Pdf.PdfPageWriter.Warnings
+  nameWithType: PdfPageWriter.Warnings
+- uid: Egap.Pdf.PdfPageWriter.Warnings*
+  name: Warnings
+  href: api/Egap.Pdf.PdfPageWriter.html#Egap_Pdf_PdfPageWriter_Warnings_
+  commentId: Overload:Egap.Pdf.PdfPageWriter.Warnings
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfPageWriter.Warnings
+  nameWithType: PdfPageWriter.Warnings
+- uid: Egap.Pdf.PdfPageWriterOptions
+  name: PdfPageWriterOptions
+  href: api/Egap.Pdf.PdfPageWriterOptions.html
+  commentId: T:Egap.Pdf.PdfPageWriterOptions
+  fullName: Egap.Pdf.PdfPageWriterOptions
+  nameWithType: PdfPageWriterOptions
+- uid: Egap.Pdf.PdfPageWriterOptions.Author
+  name: Author
+  href: api/Egap.Pdf.PdfPageWriterOptions.html#Egap_Pdf_PdfPageWriterOptions_Author
+  commentId: P:Egap.Pdf.PdfPageWriterOptions.Author
+  fullName: Egap.Pdf.PdfPageWriterOptions.Author
+  nameWithType: PdfPageWriterOptions.Author
+- uid: Egap.Pdf.PdfPageWriterOptions.Author*
+  name: Author
+  href: api/Egap.Pdf.PdfPageWriterOptions.html#Egap_Pdf_PdfPageWriterOptions_Author_
+  commentId: Overload:Egap.Pdf.PdfPageWriterOptions.Author
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfPageWriterOptions.Author
+  nameWithType: PdfPageWriterOptions.Author
+- uid: Egap.Pdf.PdfPageWriterOptions.CanvasOptions
+  name: CanvasOptions
+  href: api/Egap.Pdf.PdfPageWriterOptions.html#Egap_Pdf_PdfPageWriterOptions_CanvasOptions
+  commentId: P:Egap.Pdf.PdfPageWriterOptions.CanvasOptions
+  fullName: Egap.Pdf.PdfPageWriterOptions.CanvasOptions
+  nameWithType: PdfPageWriterOptions.CanvasOptions
+- uid: Egap.Pdf.PdfPageWriterOptions.CanvasOptions*
+  name: CanvasOptions
+  href: api/Egap.Pdf.PdfPageWriterOptions.html#Egap_Pdf_PdfPageWriterOptions_CanvasOptions_
+  commentId: Overload:Egap.Pdf.PdfPageWriterOptions.CanvasOptions
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfPageWriterOptions.CanvasOptions
+  nameWithType: PdfPageWriterOptions.CanvasOptions
+- uid: Egap.Pdf.PdfPageWriterOptions.SaveOptions
+  name: SaveOptions
+  href: api/Egap.Pdf.PdfPageWriterOptions.html#Egap_Pdf_PdfPageWriterOptions_SaveOptions
+  commentId: P:Egap.Pdf.PdfPageWriterOptions.SaveOptions
+  fullName: Egap.Pdf.PdfPageWriterOptions.SaveOptions
+  nameWithType: PdfPageWriterOptions.SaveOptions
+- uid: Egap.Pdf.PdfPageWriterOptions.SaveOptions*
+  name: SaveOptions
+  href: api/Egap.Pdf.PdfPageWriterOptions.html#Egap_Pdf_PdfPageWriterOptions_SaveOptions_
+  commentId: Overload:Egap.Pdf.PdfPageWriterOptions.SaveOptions
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfPageWriterOptions.SaveOptions
+  nameWithType: PdfPageWriterOptions.SaveOptions
+- uid: Egap.Pdf.PdfPageWriterOptions.Title
+  name: Title
+  href: api/Egap.Pdf.PdfPageWriterOptions.html#Egap_Pdf_PdfPageWriterOptions_Title
+  commentId: P:Egap.Pdf.PdfPageWriterOptions.Title
+  fullName: Egap.Pdf.PdfPageWriterOptions.Title
+  nameWithType: PdfPageWriterOptions.Title
+- uid: Egap.Pdf.PdfPageWriterOptions.Title*
+  name: Title
+  href: api/Egap.Pdf.PdfPageWriterOptions.html#Egap_Pdf_PdfPageWriterOptions_Title_
+  commentId: Overload:Egap.Pdf.PdfPageWriterOptions.Title
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfPageWriterOptions.Title
+  nameWithType: PdfPageWriterOptions.Title
 - uid: Egap.Pdf.PdfPasswordException
   name: PdfPasswordException
   href: api/Egap.Pdf.PdfPasswordException.html
