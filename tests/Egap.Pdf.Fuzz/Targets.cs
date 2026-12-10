@@ -7,12 +7,12 @@ using Egap.Pdf.Trees;
 namespace Egap.Pdf.Fuzz;
 
 /// <summary>The fuzz targets. Each reads one input; see Program.cs for what counts as a crash.</summary>
-internal static class Targets
+internal static partial class Targets
 {
     /// <summary>Counts kept by the streams target, which replay prints, to see what a corpus run did.</summary>
     public static Dictionary<string, int> Counts { get; } = [];
 
-    public static IEnumerable<string> Names => ["lexer", "parser", "filters", "streams", "xref", "document", "rewrite", "incremental", "trees", "pages", "pageedits", "navigation", "outlines", "xmp", "metadata", "attachments", "layers", "annotations", "forms", "formdata", "flatten", "merge", "content", "walker", "fonts", "images", "functions", "shadings", "render", "signatures", "cms", "revocation", "djvu"];
+    public static IEnumerable<string> Names => ["lexer", "parser", "filters", "streams", "xref", "document", "rewrite", "incremental", "trees", "pages", "pageedits", "navigation", "outlines", "xmp", "metadata", "attachments", "layers", "annotations", "forms", "formdata", "flatten", "merge", "content", "walker", "fonts", "images", "functions", "shadings", "render", "signatures", "cms", "revocation", "djvu", "geo"];
 
     public static Action<Stream> Get(string name)
     {
@@ -69,6 +69,7 @@ internal static class Targets
             "hocr" => Hocr,
             "alto" => Alto,
             "pdflayout" => Layout,
+            "geo" => Geo,
             _ => throw new ArgumentException($"Unknown fuzz target '{name}'.", nameof(name)),
         };
     }

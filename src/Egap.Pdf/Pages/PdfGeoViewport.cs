@@ -6,17 +6,31 @@ namespace Egap.Pdf;
 
 /// <summary>
 /// A geospatial viewport on a page (ISO 32000-2, 12.10): a rectangle whose GEO measure dictionary ties points in it to
-/// latitude and longitude, so a map viewer shows the coordinates under the cursor. It reads the page's <c>/VP</c> entry as
-/// it is stored.
+/// latitude and longitude, so a map viewer shows the coordinates under the cursor. It reads the page's <c>/VP</c> entry, or
+/// an image's own <c>/Measure</c> (see <see cref="PdfPage.GetImageGeoViewports"/>), as it is stored, and tolerates what map
+/// tools write: a coordinate reference system named by EPSG code or by WKT only, the default <c>/Bounds</c>, no
+/// <c>/LPTS</c>, and a display system (<c>/DCS</c>), which is ignored.
 /// </summary>
 public sealed class PdfGeoViewport
 {
-    internal PdfGeoViewport(PdfDictionary dictionary)
+    private static readonly IReadOnlyList<PdfPoint> UnitCorners = [new(0, 0), new(0, 1), new(1, 1), new(1, 0)];
+
+    private readonly PdfPage? page;
+    private readonly PdfMatrix? imageMatrix;
+    private GeoFit? fit;
+    private bool fitted;
+
+    internal PdfGeoViewport(PdfDictionary dictionary, PdfPage? page = null, PdfMatrix? imageMatrix = null)
     {
         Dictionary = dictionary;
+        this.page = page;
+        this.imageMatrix = imageMatrix;
     }
 
-    /// <summary>Gets the viewport dictionary, an entry of the page's <c>/VP</c> array.</summary>
+    /// <summary>
+    /// Gets the viewport dictionary, an entry of the page's <c>/VP</c> array; for an image's measure, a dictionary made for it
+    /// with the image's placed rectangle as <c>/BBox</c> and a copy of the image's own <c>/Measure</c>.
+    /// </summary>
     public PdfDictionary Dictionary { get; }
 
     /// <summary>Gets the viewport's rectangle in the page's default user space, its <c>/BBox</c>.</summary>
@@ -25,8 +39,11 @@ public sealed class PdfGeoViewport
     /// <summary>Gets the viewport's name, or null when it has none.</summary>
     public string? Name => Dictionary.GetText("Name");
 
-    /// <summary>Gets the EPSG code of the coordinate reference system the viewport is registered in, or null when it names none.</summary>
-    public int? Epsg => Crs?.GetInt("EPSG") is long code and > 0 and <= int.MaxValue ? (int)code : null;
+    /// <summary>
+    /// Gets the EPSG code of the coordinate reference system the viewport is registered in: the <c>/EPSG</c> entry, or the
+    /// top-level <c>AUTHORITY["EPSG", ...]</c> (or WKT2 <c>ID</c>) of its WKT; null when it names none.
+    /// </summary>
+    public int? Epsg => Crs?.GetInt("EPSG") is long code and > 0 and <= int.MaxValue ? (int)code : GeoWkt.Epsg(Wkt);
 
     /// <summary>Gets the well-known text (WKT) of the coordinate reference system, or null when the viewport has none.</summary>
     public string? Wkt => Crs?.GetText("WKT");
@@ -57,13 +74,125 @@ public sealed class PdfGeoViewport
 
     /// <summary>
     /// Gets the registration points within the viewport, the measure's <c>/LPTS</c>: (0, 0) is the lower-left corner of
-    /// <see cref="Bounds"/> and (1, 1) the upper right, in the same order as <see cref="GeoPoints"/>.
+    /// <see cref="Bounds"/> and (1, 1) the upper right, in the same order as <see cref="GeoPoints"/>. Without <c>/LPTS</c>
+    /// they are the points of <c>/Bounds</c>, whose default is the unit square's corners.
     /// </summary>
-    public IReadOnlyList<PdfPoint> UnitPoints => PdfPoint.FromArray(Measure?.Get<PdfArray>("LPTS"));
+    public IReadOnlyList<PdfPoint> UnitPoints
+    {
+        get
+        {
+            if (Measure is not { } measure)
+            {
+                return [];
+            }
+
+            IReadOnlyList<PdfPoint> points = PdfPoint.FromArray(measure.Get<PdfArray>("LPTS"));
+            if (points.Count == 0)
+            {
+                points = PdfPoint.FromArray(measure.Get<PdfArray>("Bounds"));
+            }
+
+            return points.Count == 0 ? UnitCorners : points;
+        }
+    }
+
+    /// <summary>
+    /// Gets whether positions convert through the coordinate reference system: its EPSG code is one Egami projects (see
+    /// <see cref="GeoReference.SupportsLatLong"/>). When false, <see cref="PageToLatLong"/> and <see cref="LatLongToPage"/>
+    /// fit the registration in latitude and longitude directly, which is close for a small map and less so for a large one,
+    /// and <see cref="ToGeoReference"/> gives null.
+    /// </summary>
+    public bool UsesProjection => Fit is { Projection: not null };
 
     private PdfDictionary? Measure => Dictionary.Get<PdfDictionary>("Measure") is { } measure && measure.GetName("Subtype")?.Value == "GEO" ? measure : null;
 
     private PdfDictionary? Crs => Measure?.Get<PdfDictionary>("GCS");
+
+    private GeoFit? Fit
+    {
+        get
+        {
+            if (!fitted)
+            {
+                fit = GeoFit.Build(UserPoints(), GeoPoints, Epsg);
+                fitted = true;
+            }
+
+            return fit;
+        }
+    }
+
+    /// <summary>
+    /// Returns the latitude and longitude of a point on the page, in default user space (points, y up, as <see cref="Bounds"/>):
+    /// the registration points are projected into the coordinate reference system and fitted to their positions by least
+    /// squares, so an affine map reads back exactly. A point outside the viewport is extrapolated.
+    /// </summary>
+    /// <param name="x">The horizontal position in user space.</param>
+    /// <param name="y">The vertical position in user space.</param>
+    /// <returns>The latitude and longitude in degrees, or null when the viewport has fewer than three usable registration points.</returns>
+    public GeoLatLong? PageToLatLong(double x, double y)
+    {
+        return Fit?.ToLatLong(x, y);
+    }
+
+    /// <summary>Returns the point on the page, in default user space, that shows a latitude and longitude: the inverse of <see cref="PageToLatLong"/>.</summary>
+    /// <param name="latitude">Degrees north, −90 to 90.</param>
+    /// <param name="longitude">Degrees east.</param>
+    /// <returns>The point, or null when the viewport has fewer than three usable registration points.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="latitude"/> is outside −90 to 90, or either value is not finite.</exception>
+    public PdfPoint? LatLongToPage(double latitude, double longitude)
+    {
+        if (!double.IsFinite(latitude) || !double.IsFinite(longitude) || Math.Abs(latitude) > 90)
+        {
+            throw new ArgumentOutOfRangeException(nameof(latitude), "Latitude must be −90 to 90 and both values finite.");
+        }
+
+        return Fit?.ToPage(latitude, longitude);
+    }
+
+    /// <summary>
+    /// Returns where a render of the page lies on the Earth, for saving it as a GeoTIFF: a transform from the render's pixels
+    /// to the coordinate reference system, and that system by its EPSG code. The render is the one
+    /// <see cref="PdfPage.Render(PdfRenderOptions?, CancellationToken)"/> makes with the same options: its box, resolution,
+    /// rotation (the page's <c>/Rotate</c> included) and region are taken into account.
+    /// </summary>
+    /// <param name="options">The render's options; <see cref="PdfRenderOptions.Default"/> when null.</param>
+    /// <returns>
+    /// The reference, or null when the viewport is not on a page, has fewer than three usable registration points, or its
+    /// coordinate reference system is not one Egami projects (see <see cref="UsesProjection"/>).
+    /// </returns>
+    public GeoReference? ToGeoReference(PdfRenderOptions? options = null)
+    {
+        if (page is null || Fit is not { Projection: { } projection } registration || Epsg is not int epsg)
+        {
+            return null;
+        }
+
+        PdfMatrix toDevice = Rendering.RenderGeometry.ExactPageToDevice(page, options ?? PdfRenderOptions.Default);
+        if (!toDevice.TryInvert(out PdfMatrix toUser))
+        {
+            return null;
+        }
+
+        PdfMatrix toModel = toUser * registration.UserToModel;
+        GeoTransform transform = new(toModel.E, toModel.F, toModel.A, toModel.D, toModel.C, toModel.B);
+        return GeoReference.FromTransform(transform, projection.Crs);
+    }
+
+    /// <summary>The registration points in user space: <see cref="UnitPoints"/> placed in the bounding box, or through the image's matrix.</summary>
+    private List<PdfPoint> UserPoints()
+    {
+        List<PdfPoint> points = [];
+        PdfRectangle box = Bounds;
+        foreach (PdfPoint unit in UnitPoints)
+        {
+            points.Add(imageMatrix is PdfMatrix matrix
+                ? matrix.Transform(unit)
+                : new PdfPoint(box.Left + (unit.X * box.Width), box.Bottom + (unit.Y * box.Height)));
+        }
+
+        return points;
+    }
 }
 
 /// <summary>
@@ -263,7 +392,7 @@ public sealed class PdfGeoViewportCollection : IReadOnlyList<PdfGeoViewport>
         }
 
         DeclareExtension(page.Document);
-        return new PdfGeoViewport(viewport);
+        return new PdfGeoViewport(viewport, page);
     }
 
     /// <summary>
@@ -313,7 +442,7 @@ public sealed class PdfGeoViewportCollection : IReadOnlyList<PdfGeoViewport>
             {
                 if (array.Get<PdfDictionary>(i) is { } viewport)
                 {
-                    list.Add((new PdfGeoViewport(viewport), i));
+                    list.Add((new PdfGeoViewport(viewport, page), i));
                 }
             }
         }

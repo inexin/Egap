@@ -49,7 +49,7 @@ public sealed partial class PdfPage
         if (options.SimulateOverprint)
         {
             using PdfSeparations plates = RenderSeparations(options with { SimulateOverprint = false }, cancellationToken: cancellationToken);
-            return plates.Inks.Proof<TPixel>();
+            return WithGeoReference(plates.Inks.Proof<TPixel>(), options);
         }
 
         Raster<TPixel> raster = Raster.Create<TPixel>(geometry.Width, geometry.Height);
@@ -58,14 +58,13 @@ public sealed partial class PdfPage
             using RasterCanvas<TPixel> canvas = new(raster);
             canvas.Clear(options.Background);
             Draw(canvas, geometry.PageToDevice, options, background: false, cancellationToken);
+            return WithGeoReference(raster, options);
         }
         catch
         {
             raster.Dispose();
             throw;
         }
-
-        return raster;
     }
 
     /// <summary>
