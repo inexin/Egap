@@ -137,6 +137,29 @@ internal sealed partial class FoReader
 
     private void Element(FoElement element, FoStyle parentStyle, Flow flow, Frame? frame, InlineState state, int depth)
     {
+        ElementContent(element, parentStyle, flow, frame, state, depth);
+        if (lastCited.Count > 0 && element.Attribute("id")?.Trim() is { Length: > 0 } id && lastCited.Contains(id))
+        {
+            MarkEnd(id, flow);
+        }
+    }
+
+    /// <summary>A hidden bookmark where a cited element ends, in the paragraph its content ended in, for its last page.</summary>
+    private void MarkEnd(string id, Flow flow)
+    {
+        string name = LastPagePrefix + id;
+        Paragraph? last = flow.Current ?? flow.Container.Descendants<Paragraph>().LastOrDefault();
+        if (last is null || !bookmarkNames.Add(name))
+        {
+            return;
+        }
+
+        last.Inlines.Add(new BookmarkStart(document, name));
+        last.Inlines.Add(new BookmarkEnd(document, name));
+    }
+
+    private void ElementContent(FoElement element, FoStyle parentStyle, Flow flow, Frame? frame, InlineState state, int depth)
+    {
         if (!element.IsFo)
         {
             UnknownElement(element);

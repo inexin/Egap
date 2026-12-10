@@ -91,4 +91,20 @@ public sealed class XslFoBreakTests
         LineBox line = document.Layout().Pages[1].Boxes.SelectMany(b => b.Descendants()).OfType<LineBox>().First();
         Assert.True(line.Bounds.Y > 72 + 39);
     }
+
+    [Fact]
+    public void CitationsOfTheLastPageCiteWhereTheElementEnds()
+    {
+        string paragraphs = string.Concat(Enumerable.Range(0, 20).Select(i => $"<fo:block>Para {i} {string.Concat(Enumerable.Repeat("Lorem ipsum dolor sit amet. ", 6))}</fo:block>"));
+        Document document = XslFoFormat.Parse(Page($"""
+            <fo:block>From <fo:page-number-citation ref-id="ch"/> to <fo:page-number-citation-last ref-id="ch"/>.</fo:block>
+            <fo:block id="ch">{paragraphs}</fo:block><fo:block>After</fo:block>
+            """), out IReadOnlyList<ConversionWarning> warnings);
+        Assert.DoesNotContain(warnings, w => w.Message.Contains("last page", StringComparison.Ordinal));
+        DocumentLayout layout = document.Layout();
+        int last = layout.Pages.Last(p => p.Boxes.SelectMany(b => b.Descendants()).OfType<LineBox>().Any(l => l.Text.Contains("Para 19", StringComparison.Ordinal))).Index + 1;
+        Assert.True(last > 2);
+        string first = layout.Pages[0].Boxes.SelectMany(b => b.Descendants()).OfType<LineBox>().First(l => l.Text.Contains("From", StringComparison.Ordinal)).Text;
+        Assert.StartsWith($"From 1 to {last}.", first.Trim(), StringComparison.Ordinal);
+    }
 }

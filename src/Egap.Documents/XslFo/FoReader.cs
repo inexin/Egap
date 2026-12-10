@@ -107,8 +107,34 @@ internal sealed partial class FoReader
         return new FoStyle(parent, element, referenceWidth, pixel, UnknownProperty);
     }
 
+    /// <summary>The ids that fo:page-number-citation-last cites: where their elements end gets a bookmark of its own.</summary>
+    private readonly HashSet<string> lastCited = new(StringComparer.Ordinal);
+
+    /// <summary>The prefix of the hidden bookmarks that mark where a cited element ends.</summary>
+    internal const string LastPagePrefix = "_FoLast_";
+
+    private void FindLastCited(FoElement root)
+    {
+        Stack<FoElement> pending = new();
+        pending.Push(root);
+        while (pending.Count > 0)
+        {
+            FoElement element = pending.Pop();
+            if (element.Is("page-number-citation-last") && element.Attribute("ref-id")?.Trim() is { Length: > 0 } id && lastCited.Count < 4096)
+            {
+                lastCited.Add(id);
+            }
+
+            foreach (FoElement child in element.Elements)
+            {
+                pending.Push(child);
+            }
+        }
+    }
+
     private void ReadRoot(FoElement root)
     {
+        FindLastCited(root);
         FoStyle rootStyle = StyleOf(root, null, 595.28);
         if (root.FirstFo("layout-master-set") is { } masters)
         {

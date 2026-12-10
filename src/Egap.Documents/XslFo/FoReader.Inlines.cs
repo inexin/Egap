@@ -63,17 +63,13 @@ internal sealed partial class FoReader
 
     /// <summary>
     /// fo:page-number-citation: a PAGEREF field to the bookmark of the id it cites, which layout fills with that page's
-    /// number once the pages are known. A citation of the last page an id is on cites its first page.
+    /// number once the pages are known. fo:page-number-citation-last cites the hidden bookmark where the element ends, whose
+    /// page the layout finds as the last its paragraph is on.
     /// </summary>
     private void PageCitation(FoElement element, FoStyle parentStyle, Flow flow, Frame frame, InlineState state)
     {
         FoStyle style = StyleOf(element, parentStyle, flow.Width);
         AddId(element, flow, true);
-        if (element.Is("page-number-citation-last"))
-        {
-            Warn(ConversionWarningKind.FieldsFlattened, "Citations of the last page an object is on, made citations of its first");
-        }
-
         string target = element.Attribute("ref-id")?.Trim() ?? "";
         if (target.Length == 0 || target.Any(char.IsWhiteSpace) || target.Contains('"', StringComparison.Ordinal))
         {
@@ -81,7 +77,7 @@ internal sealed partial class FoReader
             return;
         }
 
-        AddField(flow, frame, style, Decorate(style, state), $"PAGEREF {target}", "1");
+        AddField(flow, frame, style, Decorate(style, state), element.Is("page-number-citation-last") ? $"PAGEREF {LastPagePrefix}{target}" : $"PAGEREF {target}", "1");
     }
 
     /// <summary>A field in the line: start, code, separator, result and end, its runs formatted as the text around.</summary>

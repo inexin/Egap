@@ -258,9 +258,16 @@ internal sealed partial class Paginator
         foreach (Field field in document.GetFields().Where(f => f.Kind == FieldKind.PageRef))
         {
             if (FieldCode.Parse(field.Code).Arguments is [string name, ..] && !found.ContainsKey(name)
-                && document.GetBookmark(name)?.Start.Paragraph is { } paragraph && probe.PageOf(paragraph) is { } page)
+                && document.GetBookmark(name)?.Start.Paragraph is { } paragraph)
             {
-                found[name] = page.Number;
+                // XSL-FO's citations of an element's last page cite the hidden bookmark where it ends: the last page its
+                // paragraph is on.
+                PageLayout? page = name.StartsWith(XslFo.FoReader.LastPagePrefix, StringComparison.Ordinal) && probe.FindBoxes(paragraph) is { Count: > 0 } parts
+                    ? parts[^1].Page : probe.PageOf(paragraph);
+                if (page is not null)
+                {
+                    found[name] = page.Number;
+                }
             }
         }
 
