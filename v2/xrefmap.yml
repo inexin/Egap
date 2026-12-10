@@ -24149,6 +24149,19 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.Pdf.PdfConvertOptions.Header
   nameWithType: PdfConvertOptions.Header
+- uid: Egap.Documents.Pdf.PdfConvertOptions.KeepGeoReference
+  name: KeepGeoReference
+  href: api/Egap.Documents.Pdf.PdfConvertOptions.html#Egap_Documents_Pdf_PdfConvertOptions_KeepGeoReference
+  commentId: P:Egap.Documents.Pdf.PdfConvertOptions.KeepGeoReference
+  fullName: Egap.Documents.Pdf.PdfConvertOptions.KeepGeoReference
+  nameWithType: PdfConvertOptions.KeepGeoReference
+- uid: Egap.Documents.Pdf.PdfConvertOptions.KeepGeoReference*
+  name: KeepGeoReference
+  href: api/Egap.Documents.Pdf.PdfConvertOptions.html#Egap_Documents_Pdf_PdfConvertOptions_KeepGeoReference_
+  commentId: Overload:Egap.Documents.Pdf.PdfConvertOptions.KeepGeoReference
+  isSpec: "True"
+  fullName: Egap.Documents.Pdf.PdfConvertOptions.KeepGeoReference
+  nameWithType: PdfConvertOptions.KeepGeoReference
 - uid: Egap.Documents.Pdf.PdfConvertOptions.Letterhead
   name: Letterhead
   href: api/Egap.Documents.Pdf.PdfConvertOptions.html#Egap_Documents_Pdf_PdfConvertOptions_Letterhead
@@ -45320,6 +45333,238 @@ references:
   isSpec: "True"
   fullName: Egap.Pdf.PdfFreeTextAnnotation.DefaultStyle
   nameWithType: PdfFreeTextAnnotation.DefaultStyle
+- uid: Egap.Pdf.PdfGeoViewport
+  name: PdfGeoViewport
+  href: api/Egap.Pdf.PdfGeoViewport.html
+  commentId: T:Egap.Pdf.PdfGeoViewport
+  fullName: Egap.Pdf.PdfGeoViewport
+  nameWithType: PdfGeoViewport
+- uid: Egap.Pdf.PdfGeoViewport.Bounds
+  name: Bounds
+  href: api/Egap.Pdf.PdfGeoViewport.html#Egap_Pdf_PdfGeoViewport_Bounds
+  commentId: P:Egap.Pdf.PdfGeoViewport.Bounds
+  fullName: Egap.Pdf.PdfGeoViewport.Bounds
+  nameWithType: PdfGeoViewport.Bounds
+- uid: Egap.Pdf.PdfGeoViewport.Bounds*
+  name: Bounds
+  href: api/Egap.Pdf.PdfGeoViewport.html#Egap_Pdf_PdfGeoViewport_Bounds_
+  commentId: Overload:Egap.Pdf.PdfGeoViewport.Bounds
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfGeoViewport.Bounds
+  nameWithType: PdfGeoViewport.Bounds
+- uid: Egap.Pdf.PdfGeoViewport.Dictionary
+  name: Dictionary
+  href: api/Egap.Pdf.PdfGeoViewport.html#Egap_Pdf_PdfGeoViewport_Dictionary
+  commentId: P:Egap.Pdf.PdfGeoViewport.Dictionary
+  fullName: Egap.Pdf.PdfGeoViewport.Dictionary
+  nameWithType: PdfGeoViewport.Dictionary
+- uid: Egap.Pdf.PdfGeoViewport.Dictionary*
+  name: Dictionary
+  href: api/Egap.Pdf.PdfGeoViewport.html#Egap_Pdf_PdfGeoViewport_Dictionary_
+  commentId: Overload:Egap.Pdf.PdfGeoViewport.Dictionary
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfGeoViewport.Dictionary
+  nameWithType: PdfGeoViewport.Dictionary
+- uid: Egap.Pdf.PdfGeoViewport.Epsg
+  name: Epsg
+  href: api/Egap.Pdf.PdfGeoViewport.html#Egap_Pdf_PdfGeoViewport_Epsg
+  commentId: P:Egap.Pdf.PdfGeoViewport.Epsg
+  fullName: Egap.Pdf.PdfGeoViewport.Epsg
+  nameWithType: PdfGeoViewport.Epsg
+- uid: Egap.Pdf.PdfGeoViewport.Epsg*
+  name: Epsg
+  href: api/Egap.Pdf.PdfGeoViewport.html#Egap_Pdf_PdfGeoViewport_Epsg_
+  commentId: Overload:Egap.Pdf.PdfGeoViewport.Epsg
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfGeoViewport.Epsg
+  nameWithType: PdfGeoViewport.Epsg
+- uid: Egap.Pdf.PdfGeoViewport.GeoPoints
+  name: GeoPoints
+  href: api/Egap.Pdf.PdfGeoViewport.html#Egap_Pdf_PdfGeoViewport_GeoPoints
+  commentId: P:Egap.Pdf.PdfGeoViewport.GeoPoints
+  fullName: Egap.Pdf.PdfGeoViewport.GeoPoints
+  nameWithType: PdfGeoViewport.GeoPoints
+- uid: Egap.Pdf.PdfGeoViewport.GeoPoints*
+  name: GeoPoints
+  href: api/Egap.Pdf.PdfGeoViewport.html#Egap_Pdf_PdfGeoViewport_GeoPoints_
+  commentId: Overload:Egap.Pdf.PdfGeoViewport.GeoPoints
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfGeoViewport.GeoPoints
+  nameWithType: PdfGeoViewport.GeoPoints
+- uid: Egap.Pdf.PdfGeoViewport.IsProjected
+  name: IsProjected
+  href: api/Egap.Pdf.PdfGeoViewport.html#Egap_Pdf_PdfGeoViewport_IsProjected
+  commentId: P:Egap.Pdf.PdfGeoViewport.IsProjected
+  fullName: Egap.Pdf.PdfGeoViewport.IsProjected
+  nameWithType: PdfGeoViewport.IsProjected
+- uid: Egap.Pdf.PdfGeoViewport.IsProjected*
+  name: IsProjected
+  href: api/Egap.Pdf.PdfGeoViewport.html#Egap_Pdf_PdfGeoViewport_IsProjected_
+  commentId: Overload:Egap.Pdf.PdfGeoViewport.IsProjected
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfGeoViewport.IsProjected
+  nameWithType: PdfGeoViewport.IsProjected
+- uid: Egap.Pdf.PdfGeoViewport.Name
+  name: Name
+  href: api/Egap.Pdf.PdfGeoViewport.html#Egap_Pdf_PdfGeoViewport_Name
+  commentId: P:Egap.Pdf.PdfGeoViewport.Name
+  fullName: Egap.Pdf.PdfGeoViewport.Name
+  nameWithType: PdfGeoViewport.Name
+- uid: Egap.Pdf.PdfGeoViewport.Name*
+  name: Name
+  href: api/Egap.Pdf.PdfGeoViewport.html#Egap_Pdf_PdfGeoViewport_Name_
+  commentId: Overload:Egap.Pdf.PdfGeoViewport.Name
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfGeoViewport.Name
+  nameWithType: PdfGeoViewport.Name
+- uid: Egap.Pdf.PdfGeoViewport.UnitPoints
+  name: UnitPoints
+  href: api/Egap.Pdf.PdfGeoViewport.html#Egap_Pdf_PdfGeoViewport_UnitPoints
+  commentId: P:Egap.Pdf.PdfGeoViewport.UnitPoints
+  fullName: Egap.Pdf.PdfGeoViewport.UnitPoints
+  nameWithType: PdfGeoViewport.UnitPoints
+- uid: Egap.Pdf.PdfGeoViewport.UnitPoints*
+  name: UnitPoints
+  href: api/Egap.Pdf.PdfGeoViewport.html#Egap_Pdf_PdfGeoViewport_UnitPoints_
+  commentId: Overload:Egap.Pdf.PdfGeoViewport.UnitPoints
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfGeoViewport.UnitPoints
+  nameWithType: PdfGeoViewport.UnitPoints
+- uid: Egap.Pdf.PdfGeoViewport.Wkt
+  name: Wkt
+  href: api/Egap.Pdf.PdfGeoViewport.html#Egap_Pdf_PdfGeoViewport_Wkt
+  commentId: P:Egap.Pdf.PdfGeoViewport.Wkt
+  fullName: Egap.Pdf.PdfGeoViewport.Wkt
+  nameWithType: PdfGeoViewport.Wkt
+- uid: Egap.Pdf.PdfGeoViewport.Wkt*
+  name: Wkt
+  href: api/Egap.Pdf.PdfGeoViewport.html#Egap_Pdf_PdfGeoViewport_Wkt_
+  commentId: Overload:Egap.Pdf.PdfGeoViewport.Wkt
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfGeoViewport.Wkt
+  nameWithType: PdfGeoViewport.Wkt
+- uid: Egap.Pdf.PdfGeoViewportCollection
+  name: PdfGeoViewportCollection
+  href: api/Egap.Pdf.PdfGeoViewportCollection.html
+  commentId: T:Egap.Pdf.PdfGeoViewportCollection
+  fullName: Egap.Pdf.PdfGeoViewportCollection
+  nameWithType: PdfGeoViewportCollection
+- uid: Egap.Pdf.PdfGeoViewportCollection.Add(Egami.Drawing.RectF,Egami.Metadata.GeoReference,System.Int32,System.Int32,System.String,System.Func{Egami.Metadata.GeoPoint,Egami.Metadata.GeoLatLong})
+  name: Add(RectF, GeoReference, int, int, string?, Func<GeoPoint, GeoLatLong>?)
+  href: api/Egap.Pdf.PdfGeoViewportCollection.html#Egap_Pdf_PdfGeoViewportCollection_Add_Egami_Drawing_RectF_Egami_Metadata_GeoReference_System_Int32_System_Int32_System_String_System_Func_Egami_Metadata_GeoPoint_Egami_Metadata_GeoLatLong__
+  commentId: M:Egap.Pdf.PdfGeoViewportCollection.Add(Egami.Drawing.RectF,Egami.Metadata.GeoReference,System.Int32,System.Int32,System.String,System.Func{Egami.Metadata.GeoPoint,Egami.Metadata.GeoLatLong})
+  name.vb: Add(RectF, GeoReference, Integer, Integer, String, Func(Of GeoPoint, GeoLatLong))
+  fullName: Egap.Pdf.PdfGeoViewportCollection.Add(Egami.Drawing.RectF, Egami.Metadata.GeoReference, int, int, string?, System.Func<Egami.Metadata.GeoPoint, Egami.Metadata.GeoLatLong>?)
+  fullName.vb: Egap.Pdf.PdfGeoViewportCollection.Add(Egami.Drawing.RectF, Egami.Metadata.GeoReference, Integer, Integer, String, System.Func(Of Egami.Metadata.GeoPoint, Egami.Metadata.GeoLatLong))
+  nameWithType: PdfGeoViewportCollection.Add(RectF, GeoReference, int, int, string?, Func<GeoPoint, GeoLatLong>?)
+  nameWithType.vb: PdfGeoViewportCollection.Add(RectF, GeoReference, Integer, Integer, String, Func(Of GeoPoint, GeoLatLong))
+- uid: Egap.Pdf.PdfGeoViewportCollection.Add*
+  name: Add
+  href: api/Egap.Pdf.PdfGeoViewportCollection.html#Egap_Pdf_PdfGeoViewportCollection_Add_
+  commentId: Overload:Egap.Pdf.PdfGeoViewportCollection.Add
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfGeoViewportCollection.Add
+  nameWithType: PdfGeoViewportCollection.Add
+- uid: Egap.Pdf.PdfGeoViewportCollection.Clear
+  name: Clear()
+  href: api/Egap.Pdf.PdfGeoViewportCollection.html#Egap_Pdf_PdfGeoViewportCollection_Clear
+  commentId: M:Egap.Pdf.PdfGeoViewportCollection.Clear
+  fullName: Egap.Pdf.PdfGeoViewportCollection.Clear()
+  nameWithType: PdfGeoViewportCollection.Clear()
+- uid: Egap.Pdf.PdfGeoViewportCollection.Clear*
+  name: Clear
+  href: api/Egap.Pdf.PdfGeoViewportCollection.html#Egap_Pdf_PdfGeoViewportCollection_Clear_
+  commentId: Overload:Egap.Pdf.PdfGeoViewportCollection.Clear
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfGeoViewportCollection.Clear
+  nameWithType: PdfGeoViewportCollection.Clear
+- uid: Egap.Pdf.PdfGeoViewportCollection.Count
+  name: Count
+  href: api/Egap.Pdf.PdfGeoViewportCollection.html#Egap_Pdf_PdfGeoViewportCollection_Count
+  commentId: P:Egap.Pdf.PdfGeoViewportCollection.Count
+  fullName: Egap.Pdf.PdfGeoViewportCollection.Count
+  nameWithType: PdfGeoViewportCollection.Count
+- uid: Egap.Pdf.PdfGeoViewportCollection.Count*
+  name: Count
+  href: api/Egap.Pdf.PdfGeoViewportCollection.html#Egap_Pdf_PdfGeoViewportCollection_Count_
+  commentId: Overload:Egap.Pdf.PdfGeoViewportCollection.Count
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfGeoViewportCollection.Count
+  nameWithType: PdfGeoViewportCollection.Count
+- uid: Egap.Pdf.PdfGeoViewportCollection.GetEnumerator
+  name: GetEnumerator()
+  href: api/Egap.Pdf.PdfGeoViewportCollection.html#Egap_Pdf_PdfGeoViewportCollection_GetEnumerator
+  commentId: M:Egap.Pdf.PdfGeoViewportCollection.GetEnumerator
+  fullName: Egap.Pdf.PdfGeoViewportCollection.GetEnumerator()
+  nameWithType: PdfGeoViewportCollection.GetEnumerator()
+- uid: Egap.Pdf.PdfGeoViewportCollection.GetEnumerator*
+  name: GetEnumerator
+  href: api/Egap.Pdf.PdfGeoViewportCollection.html#Egap_Pdf_PdfGeoViewportCollection_GetEnumerator_
+  commentId: Overload:Egap.Pdf.PdfGeoViewportCollection.GetEnumerator
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfGeoViewportCollection.GetEnumerator
+  nameWithType: PdfGeoViewportCollection.GetEnumerator
+- uid: Egap.Pdf.PdfGeoViewportCollection.IndexOf(Egap.Pdf.PdfGeoViewport)
+  name: IndexOf(PdfGeoViewport)
+  href: api/Egap.Pdf.PdfGeoViewportCollection.html#Egap_Pdf_PdfGeoViewportCollection_IndexOf_Egap_Pdf_PdfGeoViewport_
+  commentId: M:Egap.Pdf.PdfGeoViewportCollection.IndexOf(Egap.Pdf.PdfGeoViewport)
+  fullName: Egap.Pdf.PdfGeoViewportCollection.IndexOf(Egap.Pdf.PdfGeoViewport)
+  nameWithType: PdfGeoViewportCollection.IndexOf(PdfGeoViewport)
+- uid: Egap.Pdf.PdfGeoViewportCollection.IndexOf*
+  name: IndexOf
+  href: api/Egap.Pdf.PdfGeoViewportCollection.html#Egap_Pdf_PdfGeoViewportCollection_IndexOf_
+  commentId: Overload:Egap.Pdf.PdfGeoViewportCollection.IndexOf
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfGeoViewportCollection.IndexOf
+  nameWithType: PdfGeoViewportCollection.IndexOf
+- uid: Egap.Pdf.PdfGeoViewportCollection.Item(System.Int32)
+  name: this[int]
+  href: api/Egap.Pdf.PdfGeoViewportCollection.html#Egap_Pdf_PdfGeoViewportCollection_Item_System_Int32_
+  commentId: P:Egap.Pdf.PdfGeoViewportCollection.Item(System.Int32)
+  name.vb: this[](Integer)
+  fullName: Egap.Pdf.PdfGeoViewportCollection.this[int]
+  fullName.vb: Egap.Pdf.PdfGeoViewportCollection.this[](Integer)
+  nameWithType: PdfGeoViewportCollection.this[int]
+  nameWithType.vb: PdfGeoViewportCollection.this[](Integer)
+- uid: Egap.Pdf.PdfGeoViewportCollection.Item*
+  name: this
+  href: api/Egap.Pdf.PdfGeoViewportCollection.html#Egap_Pdf_PdfGeoViewportCollection_Item_
+  commentId: Overload:Egap.Pdf.PdfGeoViewportCollection.Item
+  isSpec: "True"
+  name.vb: this[]
+  fullName: Egap.Pdf.PdfGeoViewportCollection.this
+  fullName.vb: Egap.Pdf.PdfGeoViewportCollection.this[]
+  nameWithType: PdfGeoViewportCollection.this
+  nameWithType.vb: PdfGeoViewportCollection.this[]
+- uid: Egap.Pdf.PdfGeoViewportCollection.Remove(Egap.Pdf.PdfGeoViewport)
+  name: Remove(PdfGeoViewport)
+  href: api/Egap.Pdf.PdfGeoViewportCollection.html#Egap_Pdf_PdfGeoViewportCollection_Remove_Egap_Pdf_PdfGeoViewport_
+  commentId: M:Egap.Pdf.PdfGeoViewportCollection.Remove(Egap.Pdf.PdfGeoViewport)
+  fullName: Egap.Pdf.PdfGeoViewportCollection.Remove(Egap.Pdf.PdfGeoViewport)
+  nameWithType: PdfGeoViewportCollection.Remove(PdfGeoViewport)
+- uid: Egap.Pdf.PdfGeoViewportCollection.Remove*
+  name: Remove
+  href: api/Egap.Pdf.PdfGeoViewportCollection.html#Egap_Pdf_PdfGeoViewportCollection_Remove_
+  commentId: Overload:Egap.Pdf.PdfGeoViewportCollection.Remove
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfGeoViewportCollection.Remove
+  nameWithType: PdfGeoViewportCollection.Remove
+- uid: Egap.Pdf.PdfGeoViewportCollection.RemoveAt(System.Int32)
+  name: RemoveAt(int)
+  href: api/Egap.Pdf.PdfGeoViewportCollection.html#Egap_Pdf_PdfGeoViewportCollection_RemoveAt_System_Int32_
+  commentId: M:Egap.Pdf.PdfGeoViewportCollection.RemoveAt(System.Int32)
+  name.vb: RemoveAt(Integer)
+  fullName: Egap.Pdf.PdfGeoViewportCollection.RemoveAt(int)
+  fullName.vb: Egap.Pdf.PdfGeoViewportCollection.RemoveAt(Integer)
+  nameWithType: PdfGeoViewportCollection.RemoveAt(int)
+  nameWithType.vb: PdfGeoViewportCollection.RemoveAt(Integer)
+- uid: Egap.Pdf.PdfGeoViewportCollection.RemoveAt*
+  name: RemoveAt
+  href: api/Egap.Pdf.PdfGeoViewportCollection.html#Egap_Pdf_PdfGeoViewportCollection_RemoveAt_
+  commentId: Overload:Egap.Pdf.PdfGeoViewportCollection.RemoveAt
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfGeoViewportCollection.RemoveAt
+  nameWithType: PdfGeoViewportCollection.RemoveAt
 - uid: Egap.Pdf.PdfGlyph
   name: PdfGlyph
   href: api/Egap.Pdf.PdfGlyph.html
@@ -46538,6 +46783,19 @@ references:
   isSpec: "True"
   fullName: Egap.Pdf.PdfImagePageOptions.Dpi
   nameWithType: PdfImagePageOptions.Dpi
+- uid: Egap.Pdf.PdfImagePageOptions.KeepGeoReference
+  name: KeepGeoReference
+  href: api/Egap.Pdf.PdfImagePageOptions.html#Egap_Pdf_PdfImagePageOptions_KeepGeoReference
+  commentId: P:Egap.Pdf.PdfImagePageOptions.KeepGeoReference
+  fullName: Egap.Pdf.PdfImagePageOptions.KeepGeoReference
+  nameWithType: PdfImagePageOptions.KeepGeoReference
+- uid: Egap.Pdf.PdfImagePageOptions.KeepGeoReference*
+  name: KeepGeoReference
+  href: api/Egap.Pdf.PdfImagePageOptions.html#Egap_Pdf_PdfImagePageOptions_KeepGeoReference_
+  commentId: Overload:Egap.Pdf.PdfImagePageOptions.KeepGeoReference
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfImagePageOptions.KeepGeoReference
+  nameWithType: PdfImagePageOptions.KeepGeoReference
 - uid: Egap.Pdf.PdfImagePageOptions.Margin
   name: Margin
   href: api/Egap.Pdf.PdfImagePageOptions.html#Egap_Pdf_PdfImagePageOptions_Margin
@@ -50714,6 +50972,19 @@ references:
   isSpec: "True"
   fullName: Egap.Pdf.PdfPage.Fonts
   nameWithType: PdfPage.Fonts
+- uid: Egap.Pdf.PdfPage.GeoViewports
+  name: GeoViewports
+  href: api/Egap.Pdf.PdfPage.html#Egap_Pdf_PdfPage_GeoViewports
+  commentId: P:Egap.Pdf.PdfPage.GeoViewports
+  fullName: Egap.Pdf.PdfPage.GeoViewports
+  nameWithType: PdfPage.GeoViewports
+- uid: Egap.Pdf.PdfPage.GeoViewports*
+  name: GeoViewports
+  href: api/Egap.Pdf.PdfPage.html#Egap_Pdf_PdfPage_GeoViewports_
+  commentId: Overload:Egap.Pdf.PdfPage.GeoViewports
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfPage.GeoViewports
+  nameWithType: PdfPage.GeoViewports
 - uid: Egap.Pdf.PdfPage.GetContent
   name: GetContent()
   href: api/Egap.Pdf.PdfPage.html#Egap_Pdf_PdfPage_GetContent
@@ -61276,6 +61547,12 @@ references:
   commentId: F:Egap.Pdf.PdfWarningCode.FormDataIgnored
   fullName: Egap.Pdf.PdfWarningCode.FormDataIgnored
   nameWithType: PdfWarningCode.FormDataIgnored
+- uid: Egap.Pdf.PdfWarningCode.GeoReferenceNotKept
+  name: GeoReferenceNotKept
+  href: api/Egap.Pdf.PdfWarningCode.html#Egap_Pdf_PdfWarningCode_GeoReferenceNotKept
+  commentId: F:Egap.Pdf.PdfWarningCode.GeoReferenceNotKept
+  fullName: Egap.Pdf.PdfWarningCode.GeoReferenceNotKept
+  nameWithType: PdfWarningCode.GeoReferenceNotKept
 - uid: Egap.Pdf.PdfWarningCode.InvalidReference
   name: InvalidReference
   href: api/Egap.Pdf.PdfWarningCode.html#Egap_Pdf_PdfWarningCode_InvalidReference
@@ -61420,6 +61697,12 @@ references:
   commentId: F:Egap.Pdf.PdfWarningCode.PageReferencesRemoved
   fullName: Egap.Pdf.PdfWarningCode.PageReferencesRemoved
   nameWithType: PdfWarningCode.PageReferencesRemoved
+- uid: Egap.Pdf.PdfWarningCode.PageSizeReduced
+  name: PageSizeReduced
+  href: api/Egap.Pdf.PdfWarningCode.html#Egap_Pdf_PdfWarningCode_PageSizeReduced
+  commentId: F:Egap.Pdf.PdfWarningCode.PageSizeReduced
+  fullName: Egap.Pdf.PdfWarningCode.PageSizeReduced
+  nameWithType: PdfWarningCode.PageSizeReduced
 - uid: Egap.Pdf.PdfWarningCode.RasterFallback
   name: RasterFallback
   href: api/Egap.Pdf.PdfWarningCode.html#Egap_Pdf_PdfWarningCode_RasterFallback

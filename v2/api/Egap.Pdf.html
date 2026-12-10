@@ -461,6 +461,19 @@ rotation applied, <a class="xref" href="Egap.Pdf.PdfFormXObject.html#Egap_Pdf_Pd
 </dd>
     </dl>
     <dl class="jumplist">
+      <dt><a class="xref" href="Egap.Pdf.PdfGeoViewport.html">PdfGeoViewport</a></dt>
+      <dd><p>A geospatial viewport on a page (ISO 32000-2, 12.10): a rectangle whose GEO measure dictionary ties points in it to
+latitude and longitude, so a map viewer shows the coordinates under the cursor. It reads the page's <code>/VP</code> entry as
+it is stored.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="Egap.Pdf.PdfGeoViewportCollection.html">PdfGeoViewportCollection</a></dt>
+      <dd><p>A page's geospatial viewports, its <code>/VP</code> array (ISO 32000-2, 12.10). Adding one registers a map drawn on the page,
+such as a GeoTIFF placed with <a class="xref" href="Egap.Pdf.PdfCanvas.html">PdfCanvas</a>, so map viewers show latitude and longitude over it.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
       <dt><a class="xref" href="Egap.Pdf.PdfGoToAction.html">PdfGoToAction</a></dt>
       <dd><p>A go-to action (12.6.4.2): goes to a destination in this document, given explicitly or by name.</p>
 </dd>

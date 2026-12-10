@@ -175,6 +175,36 @@ document.Print();                                                       // Docum
 <p>Text is laid out on the printer's grid as GDI+ lays it out. Windows' own PDF printer sizes each font to whole device pixels, so
 the same lines printed there run up to about half a percent shorter. Vertical text (<code>StringFormatFlags.DirectionVertical</code>)
 and text filled with a brush other than an opaque solid colour are drawn as outlines, so they cannot be selected.</p>
+<h3 id="keep-a-maps-coordinates">Keep a map's coordinates</h3>
+<p>A GeoTIFF turned into a PDF keeps its coordinates: each page gets a geospatial viewport, so Acrobat's geolocation tool, QGIS
+and GDAL show latitude and longitude under the cursor. For a map you place yourself, register it over the box you drew it in.</p>
+<pre><code class="lang-csharp">using Egami;
+using Egami.Drawing;
+using Egami.Metadata;
+using Egami.Pixels;
+using Egap.Pdf;
+
+using (PdfDocument map = PdfDocument.FromImages([&quot;oslo-utm32.tif&quot;]))   // KeepGeoReference = false leaves them out
+{
+    map.Save(&quot;oslo.pdf&quot;);
+}
+
+using PdfDocument report = PdfDocument.Create();
+PdfPage page = report.Pages.AddBlank(PdfPageSize.A4.ToRectangle());
+using Raster&lt;Rgba8&gt; raster = Raster.Load&lt;Rgba8&gt;(&quot;oslo-utm32.tif&quot;);
+RectF box = new(40, 120, 515, 600);                                    // points from the top left, as the canvas draws
+using (PdfCanvas canvas = new(page))
+{
+    canvas.DrawImage(raster, box);
+}
+
+page.GeoViewports.Add(box, raster.Metadata.GeoReference!, raster.Width, raster.Height, &quot;Oslo&quot;);
+report.Save(&quot;report.pdf&quot;);
+</code></pre>
+<p>Egap converts WGS 84, Web Mercator and the WGS 84 and ETRS89 UTM zones itself. For any other coordinate reference system with an
+EPSG code, pass a function that turns its coordinates into latitude and longitude as the last argument of <code>Add</code>; without one
+the map is placed without coordinates and <code>PdfDocument.Warnings</code> says why. A map page made from a very large image is kept
+within 200 inches, the largest page Acrobat opens.</p>
 
 </article>
 

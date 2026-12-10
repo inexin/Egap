@@ -148,6 +148,11 @@ work, but not its outlines.</p>
   <dd><p>Part of form data was not taken: FDF JavaScript, page templates or embedded FDF files, an encoding other than
 PDFDocEncoding, fields nested too deep, or more values than are read.</p>
 </dd>
+    <dt id="Egap_Pdf_PdfWarningCode_GeoReferenceNotKept"><code>GeoReferenceNotKept = 45</code></dt>
+  
+  <dd><p>A map's coordinates were not written to the PDF: its coordinate reference system has no EPSG code or is one Egap
+cannot turn into latitude and longitude without a converter, or it has no transform from pixels to the map.</p>
+</dd>
     <dt id="Egap_Pdf_PdfWarningCode_InvalidReference"><code>InvalidReference = 13</code></dt>
   
   <dd><p>A reference had an object number below 1 or a generation above 65,535; it was read as null.</p>
@@ -251,6 +256,11 @@ reference was read as null.</p>
   
   <dd><p>A removed page's outline destinations, links or named destinations were cleaned up (Phase 2 Q7); the message gives the
 counts.</p>
+</dd>
+    <dt id="Egap_Pdf_PdfWarningCode_PageSizeReduced"><code>PageSizeReduced = 46</code></dt>
+  
+  <dd><p>An image page made for a map would have been larger than 14,400 units (200 inches), the largest page Acrobat opens;
+the image was placed at a higher resolution so the page fits.</p>
 </dd>
     <dt id="Egap_Pdf_PdfWarningCode_RasterFallback"><code>RasterFallback = 39</code></dt>
   

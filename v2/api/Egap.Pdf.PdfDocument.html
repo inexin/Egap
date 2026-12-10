@@ -1752,7 +1752,7 @@ with <a class="xref" href="Egap.Pdf.PdfForm.html#Egap_Pdf_PdfForm_Flatten_System
 
   <h3 id="Egap_Pdf_PdfDocument_FromImages_System_Collections_Generic_IEnumerable_System_ReadOnlyMemory_System_Byte___Egap_Pdf_PdfImagePageOptions_" data-uid="Egap.Pdf.PdfDocument.FromImages(System.Collections.Generic.IEnumerable{System.ReadOnlyMemory{System.Byte}},Egap.Pdf.PdfImagePageOptions)">
   FromImages(IEnumerable&lt;ReadOnlyMemory&lt;byte&gt;&gt;, PdfImagePageOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/ImagePages.cs/#L63"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/ImagePages.cs/#L76"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>A new document with a page for each encoded image, as <a class="xref" href="Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_FromImages_System_Collections_Generic_IEnumerable_System_String__Egap_Pdf_PdfImagePageOptions_">FromImages(IEnumerable&lt;string&gt;, PdfImagePageOptions?)</a> makes.</p>
@@ -1800,12 +1800,14 @@ with <a class="xref" href="Egap.Pdf.PdfForm.html#Egap_Pdf_PdfForm_Flatten_System
 
   <h3 id="Egap_Pdf_PdfDocument_FromImages_System_Collections_Generic_IEnumerable_System_String__Egap_Pdf_PdfImagePageOptions_" data-uid="Egap.Pdf.PdfDocument.FromImages(System.Collections.Generic.IEnumerable{System.String},Egap.Pdf.PdfImagePageOptions)">
   FromImages(IEnumerable&lt;string&gt;, PdfImagePageOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/ImagePages.cs/#L54"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/ImagePages.cs/#L67"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>A new document with a page for each image file: JPEG files are embedded as they are stored, other formats Egami reads
 (PNG, TIFF, WebP, GIF and more) are decoded and embedded losslessly, and each frame of a multi-page TIFF or GIF gets its
-own page.</p>
+own page. A GeoTIFF page keeps its coordinates as a geospatial viewport unless
+<a class="xref" href="Egap.Pdf.PdfImagePageOptions.html#Egap_Pdf_PdfImagePageOptions_KeepGeoReference">KeepGeoReference</a> is false; a map Egap cannot register is placed without them and
+leaves a warning in <a class="xref" href="Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_Warnings">Warnings</a>.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -2633,7 +2635,7 @@ almost no pixel darker than white (see <a class="xref" href="Egap.Pdf.BlankPageO
 
   <h3 id="Egap_Pdf_PdfDocument_RenderPagesToFiles_System_String_Egap_Pdf_PdfRenderOptions_Egap_Pdf_PdfPageRange_System_Threading_CancellationToken_" data-uid="Egap.Pdf.PdfDocument.RenderPagesToFiles(System.String,Egap.Pdf.PdfRenderOptions,Egap.Pdf.PdfPageRange,System.Threading.CancellationToken)">
   RenderPagesToFiles(string, PdfRenderOptions?, PdfPageRange?, CancellationToken)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/ImagePages.cs/#L123"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/ImagePages.cs/#L137"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Renders pages to image files, one per page, in the format the file extension names (<code>.png</code>, <code>.jpg</code>,
