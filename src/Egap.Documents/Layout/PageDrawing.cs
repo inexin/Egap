@@ -428,15 +428,16 @@ internal static class PageDrawing
             }
         }
 
-        if (line.Content.TabLeaders is { } leaders)
-        {
-            DrawLeaders(line, leaders, canvas, origin);
-        }
-
         int? spacesStart = null;
         bool? skipsTrailingSpaces = null;
         foreach (LayoutRun run in text.Runs)
         {
+            // A tab's leader in its place among the runs, so text extraction reads it between the text around it.
+            if (run.Kind == LayoutRunKind.Tab && line.Content.TabLeaders is { } leaders)
+            {
+                DrawLeader(line, leaders, run, canvas, origin);
+            }
+
             if (run.Glyphs is not GlyphRun glyphs || glyphs.Count == 0)
             {
                 continue;
@@ -619,81 +620,78 @@ internal static class PageDrawing
     private const int MaxLeaderCharacters = 4096;
 
     /// <summary>
-    /// The leaders of a line's tabs, as Word draws them (checked against Word 16's PDF export): the leader's character in the
+    /// A tab's leader, as Word draws it (checked against Word 16's PDF export): the leader's character in the
     /// tab's font, repeated in cells of its advance rounded to whole 1/600 inches (as Word measures it), on a grid from the page's left edge, every
     /// cell that fits wholly between the text before the tab and the text after it, so leaders line up from line to line and
     /// paragraph to paragraph. A heavy leader draws underscores, as Word's PDF export does.
     /// </summary>
-    private static void DrawLeaders(LineBox line, (float Position, TabLeader Leader)[] leaders, Canvas canvas, Vector2 origin)
+    private static void DrawLeader(LineBox line, (float Position, TabLeader Leader)[] leaders, LayoutRun run, Canvas canvas, Vector2 origin)
     {
         TextLine text = line.Line;
         Egami.Fonts.Layout.Paragraph paragraph = line.Content.Text;
-        foreach (LayoutRun run in text.Runs)
+        if (run.Advance <= 0)
         {
-            if (run.Kind != LayoutRunKind.Tab || run.Advance <= 0)
-            {
-                continue;
-            }
-
-            // The stop the tab went to: the first past where it started, as the text layout chooses it.
-            float pen = run.X - text.Left;
-            TabLeader leader = TabLeader.None;
-            foreach ((float position, TabLeader stopLeader) in leaders)
-            {
-                if (position > pen + 0.01f)
-                {
-                    leader = stopLeader;
-                    break;
-                }
-            }
-
-            char c = leader switch
-            {
-                TabLeader.Dot => '.',
-                TabLeader.Hyphen => '-',
-                TabLeader.Underscore or TabLeader.Heavy => '_',
-                TabLeader.MiddleDot => '\u00B7',
-                _ => '\0',
-            };
-            if (c == '\0' || LeaderFont(text, run) is not { } font || font.Typeface.GetGlyph(c) is var glyph && glyph == 0)
-            {
-                continue;
-            }
-
-            double advance = font.GetAdvance(glyph);
-            if (!(advance > 0))
-            {
-                continue;
-            }
-
-            // Word measures the character at its font size rounded to whole 1/600 inches (11 pt is 11.04), then rounds its advance.
-            double size = font.Size;
-            double rounded = Math.Max(1, Math.Round(size * 600 / 72)) * 72 / 600;
-            double pitch = Math.Max(1, Math.Round(advance * (rounded / size) * 600 / 72)) * 72 / 600;
-            double from = origin.X + run.X;
-            double to = from + run.Advance;
-            double first = Math.Ceiling((from / pitch) - 1e-3);
-            double last = Math.Floor((to / pitch) + 1e-3);
-            int count = (int)Math.Clamp(last - first, 0, MaxLeaderCharacters);
-            if (count == 0)
-            {
-                continue;
-            }
-
-            TextStyle style = paragraph.GetStyle(run.StyleIndex);
-            float y = text.Baseline - (style.BaselineShift ?? 0);
-            ushort[] glyphs = new ushort[count];
-            Vector2[] positions = new Vector2[count];
-            int[] clusters = new int[count];
-            for (int i = 0; i < count; i++)
-            {
-                glyphs[i] = glyph;
-                positions[i] = new Vector2((float)(((first + i) * pitch) - origin.X), y);
-                clusters[i] = i;
-            }
-
-            canvas.DrawGlyphRun(GlyphRun.Create(font, glyphs, positions, new string(c, count), clusters), origin, style.Color ?? Black);
+            return;
         }
+
+        // The stop the tab went to: the first past where it started, as the text layout chooses it.
+        float pen = run.X - text.Left;
+        TabLeader leader = TabLeader.None;
+        foreach ((float position, TabLeader stopLeader) in leaders)
+        {
+            if (position > pen + 0.01f)
+            {
+                leader = stopLeader;
+                break;
+            }
+        }
+
+        char c = leader switch
+        {
+            TabLeader.Dot => '.',
+            TabLeader.Hyphen => '-',
+            TabLeader.Underscore or TabLeader.Heavy => '_',
+            TabLeader.MiddleDot => '\u00B7',
+            _ => '\0',
+        };
+        if (c == '\0' || LeaderFont(text, run) is not { } font || font.Typeface.GetGlyph(c) is var glyph && glyph == 0)
+        {
+            return;
+        }
+
+        double advance = font.GetAdvance(glyph);
+        if (!(advance > 0))
+        {
+            return;
+        }
+
+        // Word measures the character at its font size rounded to whole 1/600 inches (11 pt is 11.04), then rounds its advance.
+        double size = font.Size;
+        double rounded = Math.Max(1, Math.Round(size * 600 / 72)) * 72 / 600;
+        double pitch = Math.Max(1, Math.Round(advance * (rounded / size) * 600 / 72)) * 72 / 600;
+        double from = origin.X + run.X;
+        double to = from + run.Advance;
+        double first = Math.Ceiling((from / pitch) - 1e-3);
+        double last = Math.Floor((to / pitch) + 1e-3);
+        int count = (int)Math.Clamp(last - first, 0, MaxLeaderCharacters);
+        if (count == 0)
+        {
+            return;
+        }
+
+        TextStyle style = paragraph.GetStyle(run.StyleIndex);
+        float y = text.Baseline - (style.BaselineShift ?? 0);
+        ushort[] glyphs = new ushort[count];
+        Vector2[] positions = new Vector2[count];
+        int[] clusters = new int[count];
+        for (int i = 0; i < count; i++)
+        {
+            glyphs[i] = glyph;
+            positions[i] = new Vector2((float)(((first + i) * pitch) - origin.X), y);
+            clusters[i] = i;
+        }
+
+        canvas.DrawGlyphRun(GlyphRun.Create(font, glyphs, positions, new string(c, count), clusters), origin, style.Color ?? Black);
     }
 
     /// <summary>The font a tab's leader is drawn in: that of the line's glyphs in the tab's style, else of the nearest glyphs.</summary>
