@@ -79,7 +79,8 @@ public sealed record PdfConvertOptions
 
     /// <summary>
     /// Gets whether an image converted to PDF that carries a georeference, such as a GeoTIFF, keeps its coordinates as a
-    /// geospatial viewport, as <see cref="PdfImagePageOptions.KeepGeoReference"/> says. Defaults to true.
+    /// geospatial viewport, as <see cref="PdfImagePageOptions.KeepGeoReference"/> says, and so does such a picture in a
+    /// converted document (<see cref="PdfExportOptions.KeepGeoReference"/>). Defaults to true.
     /// </summary>
     public bool KeepGeoReference { get; init; } = true;
 
@@ -103,6 +104,7 @@ public sealed record PdfConvertOptions
             Conformance = Conformance != PdfAConformance.None ? Conformance : export.Conformance,
             Tagged = Tagged || export.Tagged,
             EmbedSource = EmbedSource || export.EmbedSource,
+            KeepGeoReference = KeepGeoReference && export.KeepGeoReference,
         };
     }
 }
