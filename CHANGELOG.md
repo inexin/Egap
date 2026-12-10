@@ -699,6 +699,12 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Pdf 2.4.0 (unreleased)
 
+- `PdfPageWriter` writes a PDF a page at a time through Egami's `PageWriter`: one PDF page per page begun, of its size, drawn
+  through `PdfCanvas` in units of 1/resolution inch, so shapes stay vectors and text stays selectable text in embedded
+  subsets. It writes to a stream or a file when it closes (an aborted writer writes nothing), or adds the pages to an open
+  `PdfDocument`. `PdfPageWriterOptions` sets the title, author, canvas and save options. Named as a printer with
+  Egami.SystemDrawing, it prints System.Drawing code to PDF; the text guide has the recipe.
+- Egami 1.6.0.
 - `PdfPage.ToFormXObject(target, box)` makes a form XObject that shows the page's trim, bleed, art or media box instead of
   its crop box. `ToFormXObject(target, box, drawFormFields: false)` leaves the form fields' appearances out.
 - `PdfDocument.AddPlacedAnnotations` brings the form fields and links of pages drawn on this document's pages along, moved

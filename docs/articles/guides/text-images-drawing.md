@@ -47,3 +47,62 @@ foreach (PdfTextMatch match in pdf.FindText("Confidential", new PdfFindOptions {
 
 IReadOnlyList<PdfTextMatch> ids = pdf.FindText(new Regex(@"\b\d{11}\b"), new PdfFindOptions { Pages = PdfPageRange.Parse("1-3") });
 ```
+
+## Write a PDF page by page
+
+`PdfPageWriter` is an Egami page writer: code that draws a document a page at a time on Egami canvases, such as a report
+or a print job, gets a PDF. Each page you begin becomes a PDF page of that size in points, a landscape page simply wider
+than tall. The canvas works in units of 1/resolution inch from the page's top left. Shapes stay vectors and text stays
+text, in embedded font subsets, so it can be selected, searched and extracted. The PDF is written when the writer closes;
+an aborted writer writes no file.
+
+```csharp
+using System.Numerics;
+using Egami.Drawing;
+using Egami.Fonts;
+using Egami.Pixels;
+using Egap.Pdf;
+
+Font font = new(Typeface.FromFile("NotoSans-Regular.ttf"), 12);
+SolidPaint black = new(new RgbaF32(0, 0, 0, 1));
+using (PdfPageWriter writer = new("report.pdf", new PdfPageWriterOptions { Title = "Report" }))
+{
+    Canvas page = writer.BeginPage(595, 842);                // A4 in points
+    page.DrawText("Page one", new Vector2(72, 72), font, black);
+    writer.EndPage();
+
+    page = writer.BeginPage(842, 595, resolution: 600);      // A4 landscape, drawn in 1/600 inch
+    page.DrawText("Page two", new Vector2(600, 600), new Font(font.Typeface, 100), black);
+    writer.EndPage();
+}                                                            // saved here
+```
+
+`new PdfPageWriter(stream)` writes to a stream, and `new PdfPageWriter(pdf)` adds the pages to a document you have open,
+which you save yourself; an abort takes them away again.
+
+## Recipes
+
+### Print to PDF from System.Drawing code
+
+[Egami.SystemDrawing](https://www.nuget.org/packages/Egami.SystemDrawing) runs System.Drawing code, printing included, on
+Egami. Name the page writer as Windows' PDF printer once at startup, and code that prints to "Microsoft Print to PDF", or
+to a file ending in .pdf, writes its PDF through Egap, on any operating system. The document's name becomes the PDF's title.
+
+```cs
+using Egami.SystemDrawing;
+using Egami.SystemDrawing.Printing;
+using Egap.Pdf;
+
+SystemDrawingOptions.Printers.AddPdf(job => new PdfPageWriter(
+    job.FileName ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), job.DocumentName + ".pdf"),
+    new PdfPageWriterOptions { Title = job.DocumentName }));
+
+using PrintDocument document = new() { DocumentName = "Invoice" };
+document.PrinterSettings.PrinterName = PrinterRegistry.PdfPrinterName;   // "Microsoft Print to PDF"
+document.PrintPage += (_, e) => e.Graphics!.DrawString("Hello", new Font("Arial", 12), Brushes.Black, 100, 100);
+document.Print();                                                       // Documents/Invoice.pdf
+```
+
+Text is laid out on the printer's grid as GDI+ lays it out. Windows' own PDF printer sizes each font to whole device pixels, so
+the same lines printed there run up to about half a percent shorter. Vertical text (`StringFormatFlags.DirectionVertical`)
+and text filled with a brush other than an opaque solid colour are drawn as outlines, so they cannot be selected.

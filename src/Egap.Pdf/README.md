@@ -5,7 +5,8 @@ and saves them incrementally or by full rewrite. Images, fonts and drawing come 
 which is managed too: no native binaries, no P/Invoke.
 
 - Pages, outlines, labels, metadata, attachments, layers, annotations and forms (XFA data included); merge and split.
-- Content streams, text extraction in reading order, image extraction and replacement, drawing through an Egami canvas.
+- Content streams, text extraction in reading order, image extraction and replacement, drawing through an Egami canvas,
+  and writing a PDF page by page through Egami's page writer (System.Drawing printing included).
 - Rendering to rasters or onto any Egami canvas.
 - Signatures (PAdES B-B to B-LTA) and verification, true redaction, PDF/A, tagged PDF, linearization, and searchable scans through any OCR engine you plug in.
 - Find, redact and replace text by phrase or regular expression; Factur-X and ZUGFeRD e-invoices.
