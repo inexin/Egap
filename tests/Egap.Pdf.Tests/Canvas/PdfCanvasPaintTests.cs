@@ -3,6 +3,7 @@ using System.Text;
 
 using Egami;
 using Egami.Drawing;
+using Egami.Operations;
 using Egami.Pixels;
 
 namespace Egap.Pdf.Tests.Canvas;
@@ -94,6 +95,23 @@ public sealed class PdfCanvasPaintTests
         PdfStream pattern = (PdfStream)page.Resources!.Get<PdfDictionary>("Pattern")!["EgP0"]!.Resolve();
         Assert.Equal((4.0, 8.0), (pattern.Dictionary.GetNumber("XStep"), pattern.Dictionary.GetNumber("YStep")));
         Assert.Equal(2, Encoding.ASCII.GetString(pattern.GetDecodedBytes()).Split("/Im0 Do").Length - 1);
+    }
+
+    [Fact]
+    public void WritesASmallSharpTileEnlargedAndNotInterpolated()
+    {
+        // A viewer smooths a small image when it scales it up; an 8 by 8 pattern tile drawn with nearest sampling goes out
+        // four times larger and marked not to interpolate, so its bits stay sharp.
+        using Raster<Rgba8> image = Raster.Create<Rgba8>(8, 8, new Rgba8(0, 0, 255, 255));
+        image.Row(0)[0] = new Rgba8(255, 0, 0, 255);
+        ImagePaint paint = new(image, TileMode.Repeat, TileMode.Repeat, new SamplingOptions { Filter = ResampleFilter.Nearest });
+        (PdfPage page, _) = Draw(c => c.FillRect(new RectF(0, 0, 100, 100), paint));
+
+        PdfStream pattern = (PdfStream)page.Resources!.Get<PdfDictionary>("Pattern")!["EgP0"]!.Resolve();
+        PdfStream tile = (PdfStream)pattern.Dictionary.Get<PdfDictionary>("Resources")!.Get<PdfDictionary>("XObject")!["Im0"]!.Resolve();
+        Assert.Equal((32, 32), (tile.Dictionary.GetInt("Width"), tile.Dictionary.GetInt("Height")));
+        Assert.Equal(PdfBoolean.False, tile.Dictionary["Interpolate"]);
+        Assert.Equal((8.0, 8.0), (pattern.Dictionary.GetNumber("XStep"), pattern.Dictionary.GetNumber("YStep")));
     }
 
     [Fact]

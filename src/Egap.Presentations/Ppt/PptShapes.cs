@@ -736,8 +736,8 @@ internal sealed class PptShapes(PptPart part, PptSheet sheet)
                     if (props.Raw(0x186) is uint patternPib && reader.Blip((int)patternPib) is { } bitmap && PatternBits(bitmap.Bytes, fore, behind) is { } bits
                         && Egap.Documents.DrawingML.DrawingPatterns.Find(bits) is { } preset)
                     {
-                        return new XElement(A + "pattFill", new XAttribute("prst", preset),
-                            new XElement(A + "fgClr", Srgb(fore, opacity)), new XElement(A + "bgClr", Srgb(behind, backOpacity)));
+                        return Egap.Documents.DrawingML.DrawingPatterns.FromShape(new XElement(A + "pattFill", new XAttribute("prst", preset),
+                            new XElement(A + "fgClr", Srgb(fore, opacity)), new XElement(A + "bgClr", Srgb(behind, backOpacity))));
                     }
 
                     return new XElement(A + "solidFill", Srgb(Mix(fore, behind), opacity));

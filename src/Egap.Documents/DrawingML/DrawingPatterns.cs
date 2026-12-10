@@ -1,6 +1,8 @@
 using System.Collections.Concurrent;
 using System.Collections.Frozen;
 using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Xml.Linq;
 
 using Egami;
 using Egami.Drawing;
@@ -11,8 +13,10 @@ namespace Egap.Documents.DrawingML;
 
 /// <summary>
 /// DrawingML's 54 preset patterns (ECMA-376 Part 1, 20.1.10.51): each an 8 by 8 bitmap of foreground and background, one bit to
-/// a 96th of an inch. The bitmaps were measured from PowerPoint's own drawing of each preset; PowerPoint lays them on the page,
-/// starting at the page's corner and staying upright whatever the shape does.
+/// a 96th of an inch. The bitmaps were measured from PowerPoint's own drawing of each preset; PowerPoint and Word lay them on the
+/// page, starting at the page's corner and staying upright whatever the shape does. Office draws the three one-bit diagonals
+/// (<c>dnDiag</c>, <c>upDiag</c> and <c>diagCross</c>) smoothed, in its pictures and its PDFs alike: each set bit 234/255 ink and
+/// the bits beside it in its row 64/255, which the tiles here keep.
 /// </summary>
 internal static class DrawingPatterns
 {
@@ -77,12 +81,45 @@ internal static class DrawingPatterns
         ["zigZag"] = [0b10000001, 0b01000010, 0b00100100, 0b00011000, 0b10000001, 0b01000010, 0b00100100, 0b00011000],
     }.ToFrozenDictionary();
 
+    /// <summary>The presets that are Windows' own hatches, which PowerPoint lays on the page even in a .ppt.</summary>
+    private static readonly FrozenSet<string> Hatches = FrozenSet.ToFrozenSet(["horz", "vert", "cross", "dnDiag", "upDiag", "diagCross"]);
+
+    /// <summary>The presets Office draws as smoothed lines.</summary>
+    private static readonly FrozenSet<string> Smoothed = FrozenSet.ToFrozenSet(["dnDiag", "upDiag", "diagCross"]);
+
+    /// <summary>How much ink a smoothed diagonal's set bit takes, and a bit beside it in its row, of 255.</summary>
+    private const int SmoothInk = 234, SmoothEdge = 64;
+
     private static readonly ConcurrentDictionary<(string Name, Rgba8 Ink, Rgba8 Paper), Raster<Rgba8>> Tiles = new();
+
+    /// <summary>The pattern fills read from a .ppt's own fill records (see <see cref="FromShape"/>).</summary>
+    private static readonly ConditionalWeakTable<XElement, object> ShapeLaid = [];
 
     private static readonly SamplingOptions Nearest = new() { Filter = ResampleFilter.Nearest };
 
     /// <summary>Whether <paramref name="name"/> is one of the presets.</summary>
     public static bool Knows(string? name) => name is not null && Bits.ContainsKey(name);
+
+    /// <summary>
+    /// Whether <paramref name="name"/> is one of Windows' six hatches (horizontal, vertical, cross and the three diagonals), which
+    /// PowerPoint lays from the page's corner even where it lays the other presets from the shape's.
+    /// </summary>
+    public static bool IsHatch(string? name) => name is not null && Hatches.Contains(name);
+
+    /// <summary>
+    /// Marks <paramref name="pattFill"/>, made from a PowerPoint 97-2003 file's own fill records, as laid from its shape: PowerPoint
+    /// tiles such a pattern from the shape's box corner, on a whole pixel, turning with the shape but not mirrored, except the
+    /// hatches (see <see cref="IsHatch"/>), which stay on the page. A shape the file also keeps as DrawingML is drawn from that,
+    /// on the page. The mark is not saved: the same fill read from a .pptx lies on the page.
+    /// </summary>
+    public static XElement FromShape(XElement pattFill)
+    {
+        ShapeLaid.AddOrUpdate(pattFill, ShapeLaid);
+        return pattFill;
+    }
+
+    /// <summary>Whether <paramref name="pattFill"/> was marked by <see cref="FromShape"/>.</summary>
+    public static bool IsFromShape(XElement pattFill) => ShapeLaid.TryGetValue(pattFill, out _);
 
     /// <summary>
     /// The preset whose bits are <paramref name="rows"/> (8 rows, the high bit leftmost, a set bit foreground), at any offset
@@ -133,6 +170,7 @@ internal static class DrawingPatterns
         Raster<Rgba8> tile = Tiles.GetOrAdd((key, ink, paper), static k =>
         {
             byte[] rows = Bits[k.Name];
+            bool smooth = Smoothed.Contains(k.Name);
             Raster<Rgba8> raster = Raster.Create(8, 8, k.Paper);
             for (int y = 0; y < 8; y++)
             {
@@ -141,7 +179,11 @@ internal static class DrawingPatterns
                 {
                     if ((rows[y] & (0x80 >> x)) != 0)
                     {
-                        row[x] = k.Ink;
+                        row[x] = smooth ? Mix(k.Paper, k.Ink, SmoothInk) : k.Ink;
+                    }
+                    else if (smooth && (rows[y] & ((0x80 >> ((x + 7) & 7)) | (0x80 >> ((x + 1) & 7)))) != 0)
+                    {
+                        row[x] = Mix(k.Paper, k.Ink, SmoothEdge);
                     }
                 }
             }
@@ -149,5 +191,12 @@ internal static class DrawingPatterns
             return raster;
         });
         return new ImagePaint(tile, TileMode.Repeat, TileMode.Repeat, Nearest) { LocalMatrix = patternToLocal };
+    }
+
+    /// <summary><paramref name="ink"/> over <paramref name="paper"/> at <paramref name="cover"/> of 255, each channel rounded.</summary>
+    private static Rgba8 Mix(Rgba8 paper, Rgba8 ink, int cover)
+    {
+        static byte Channel(byte under, byte over, int cover) => (byte)(((under * (255 - cover)) + (over * cover) + 127) / 255);
+        return new Rgba8(Channel(paper.R, ink.R, cover), Channel(paper.G, ink.G, cover), Channel(paper.B, ink.B, cover), Channel(paper.A, ink.A, cover));
     }
 }

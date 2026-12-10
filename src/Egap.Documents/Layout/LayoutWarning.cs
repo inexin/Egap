@@ -5,8 +5,9 @@ public enum LayoutWarningKind
 {
     /// <summary>
     /// A floating table or a paragraph frame laid out in the text instead of floating. Floating tables float in a section's
-    /// body and in its table cells; one inside another floating table, or in a header, footer, note, text box or margin
-    /// box, takes its place in the text there. Paragraph frames float only in a section's body.
+    /// body, headers and footers and their table cells; one inside another floating table, or in a margin box, flex item or
+    /// grid item, takes its place in the text there. One in a note or text box is laid out in the text too, as Word lays it
+    /// out, without this warning. Paragraph frames float only in a section's body.
     /// </summary>
     FloatLaidOutInline,
 

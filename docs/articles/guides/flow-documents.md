@@ -625,8 +625,9 @@ catch (LayoutException e)
 
 A layout's `Warnings` list what it laid out differently from what the document asks for, each with the node and its
 page. A floating table floats in a section's body, headers and footers and their table cells, a framed paragraph only
-in the body; one inside another floating table, or in a note or text box (a frame in a header, footer or cell too), is
-laid out in the text there, with a `FloatLaidOutInline` warning. A SmartArt diagram draws from the drawing
+in the body. A floating table in a note or text box is laid out in the text where it sits, as Word lays it out, with no
+warning. One inside another floating table, and a framed paragraph in a note, text box, header, footer or cell, is laid
+out in the text there with a `FloatLaidOutInline` warning. A SmartArt diagram draws from the drawing
 Word stores beside it, shapes, text and all; a file that stores none (Word 2007 wrote none) draws the diagram's text as a
 stack of blocks in the theme's accent colours, with a `SmartArtDrawnAsList` warning. Saving as PDF keeps no layout, so give
 `LayoutOptions.OnWarning` to hear of them; `egap convert` prints them as warnings.

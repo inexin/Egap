@@ -97,7 +97,7 @@ internal sealed partial class Paginator
     private TablePlan MakePlan(Table table, double x, double available)
     {
         TableFormat format = table.GetEffectiveFormat();
-        if (format.Position is not null && !MayFloat(table))
+        if (format.Position is not null && !MayFloat(table) && !InTextAsWord(table))
         {
             NoteInlineFloat(table);
         }
