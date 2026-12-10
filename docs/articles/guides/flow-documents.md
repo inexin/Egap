@@ -657,6 +657,12 @@ the pages white. A Word file's fill effects (a gradient, texture, pattern or pic
 saved back as they were read until you set the colour. DOCX, ODT and RTF keep the colour, and an HTML export makes it the
 body's background colour.
 
+Fill effects repeat as Word's PDFs draw them, from each page's top left corner and the same on any page size. A gradient
+is a wave that repeats every 122.88 by 92.16 point box (a slanted one every two boxes), a radial gradient is a tile of 123
+by 92.28 points, and a frame picture is a small tile of every third pixel, at 0.12 points a picture pixel. A pattern is
+drawn as Word shows it on screen, where Word's PDF often reduces it to a single colour. A multi-colour gradient is
+stretched over the page. Word draws a fill effect only when the background has a page colour of its own, and so does Egap.
+
 `LayoutOptions.DrawPageColor` and `PdfExportOptions.DrawPageColor` set to `false` leave the pages white. Word itself puts
 the page colour in its PDFs and prints only when File > Options > Display > "Print background colors and images" is on,
 which it is not by default; that option is Word's own and is not stored in the file.

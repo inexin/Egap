@@ -41,9 +41,9 @@ a new line. An equation's `Island.Text` is its linear form (UnicodeMath, such as
 search use.
 
 The page colour (`w:background`) reads into `Document.PageColor`, with its theme colour, tint and shade. Its fill effects
-(VML gradients, textures, patterns and pictures) draw over the page and are written back as they were read until the
-page colour is set; a page colour set in the model is written as a plain `w:background` with `w:displayBackgroundShape`
-in the settings. See [Page colour](../guides/flow-documents.md#page-colour).
+(VML gradients, textures, patterns and pictures) draw over the page, repeated as Word's PDFs repeat them, and are written
+back as they were read until the page colour is set; a page colour set in the model is written as a plain `w:background`
+with `w:displayBackgroundShape` in the settings. See [Page colour](../guides/flow-documents.md#page-colour).
 
 A document's comments and tracked changes print to PDF as Word prints markup: changes marked in the text or in balloons
 beside the page, comments in the same pane or as PDF annotations. See
