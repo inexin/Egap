@@ -145,6 +145,7 @@ public class MarkdownReaderTests
         Assert.Equal(["<b>", "</b>"], doc.Descendants<Island>().Select(i => i.Markup));
     }
 
+    [Trait("Category", "Timing")]
     [Theory]
     [InlineData(100_000, '>')]
     [InlineData(100_000, '*')]

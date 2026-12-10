@@ -19,6 +19,7 @@ public class HostileInputTests
         return document;
     }
 
+    [Trait("Category", "Timing")]
     [Fact]
     public void DeeplyNestedBlocksAreReadAsText()
     {
@@ -29,6 +30,7 @@ public class HostileInputTests
         Assert.Contains("deep text", document.GetText(), StringComparison.Ordinal);
     }
 
+    [Trait("Category", "Timing")]
     [Fact]
     public void DeeplyNestedTablesAreReadAsText()
     {
@@ -39,6 +41,7 @@ public class HostileInputTests
         Assert.Contains("cell text", document.GetText(), StringComparison.Ordinal);
     }
 
+    [Trait("Category", "Timing")]
     [Fact]
     public void ManyFormattingTagsStayLinear()
     {
@@ -51,6 +54,7 @@ public class HostileInputTests
         ReadAndLayOut(html.ToString(), TimeSpan.FromSeconds(60));
     }
 
+    [Trait("Category", "Timing")]
     [Fact]
     public void HugeAttributesAndEntities()
     {

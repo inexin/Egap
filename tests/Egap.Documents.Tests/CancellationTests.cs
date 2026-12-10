@@ -160,6 +160,7 @@ public sealed class CancellationTests : IDisposable
         Assert.Throws<OperationCanceledException>(() => Document.Load(path, new DocumentLoadOptions { PasswordCallback = options.PasswordCallback }, source.Token));
     }
 
+    [Trait("Category", "Timing")]
     [Fact]
     public void CancelledLayoutStopsPartWay()
     {
