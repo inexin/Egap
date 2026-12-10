@@ -295,6 +295,12 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 - Last-page and blank-page headers and footers (`HeaderFooterKind.HeaderLast`, `FooterLast`, `HeaderBlank`, `FooterBlank`)
   and `PageSetup.ForcePageCount` (`ForcedPageCount`), which adds a blank page at a section's end to make its count even or
   odd. XSL-FO's last, only and blank page masters and `force-page-count` map onto them; the Word formats leave them out.
+- XSL-FO: footnote separators from `xsl-footnote-separator` (none without one), `page-number-citation-last`,
+  `leader-pattern="use-content"`, change bars, keeps within a line and `wrap-option="no-wrap"`, `clear`, side regions at
+  their place with `display-align` and `precedence`, border, padding and space `conditionality` at page breaks,
+  `table-omit-header-at-break` and `table-omit-footer-at-break`, block containers turned by `reference-orientation` and
+  aligned by `display-align`, absolute containers placed by `right` and `bottom`, and page masters turned by
+  `reference-orientation` (shown turned back with the PDF page's `/Rotate`).
 - XSL-FO markers are retrieved per page: `fo:retrieve-marker` with its `retrieve-position` and `retrieve-boundary`, and
   `fo:retrieve-table-marker` in table headers and footers, show on each page the marker the layout finds there, as
   running headers in dictionaries and subtotals in long tables use them.
