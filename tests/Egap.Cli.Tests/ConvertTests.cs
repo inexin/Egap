@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 
 using Egami;
 using Egami.Metadata;
@@ -54,6 +55,42 @@ public sealed class ConvertTests : IDisposable
         Assert.Equal(32632, Assert.Single(kept.Pages[0].GeoViewports).Epsg);
         using PdfDocument plain = PdfDocument.Open(_tool.PathOf("plain.pdf"));
         Assert.Empty(plain.Pages[0].GeoViewports);
+    }
+
+    [Fact]
+    public void InfoListsAMapAndRenderWritesItAsAGeoTiff()
+    {
+        GeoReference geo = GeoReference.FromTransform(new GeoTransform(500000, 6650000, 10, -10), GeoCrs.FromEpsg(32632));
+        using (Raster<Rgb8> map = Raster.Create<Rgb8>(8, 8, new Rgb8(0, 128, 0)))
+        {
+            map.Metadata.GeoReference = geo;
+            map.Metadata.Resolution = new Resolution(72, 72, ResolutionUnit.PerInch);
+            map.Save(_tool.PathOf("map.tif"));
+        }
+
+        Assert.Equal(ExitCodes.Success, _tool.Run("convert", "map.tif", "-o", "map.pdf").Code);
+
+        ToolRun text = _tool.Run("info", "map.pdf");
+        Assert.Equal(ExitCodes.Success, text.Code);
+        Assert.Contains("1 map", text.Text, StringComparison.Ordinal);
+        Assert.Contains("map on page 1", text.Text, StringComparison.Ordinal);
+        Assert.Contains("EPSG:32632", text.Text, StringComparison.Ordinal);
+
+        ToolRun run = _tool.Run("info", "map.pdf", "--json");
+        Assert.Empty(Schema.Check("egap-info-1.json", run.Text));
+        using JsonDocument json = JsonDocument.Parse(run.Text);
+        JsonElement found = Assert.Single(json.RootElement.GetProperty("files")[0].GetProperty("maps").EnumerateArray());
+        Assert.Equal(32632, found.GetProperty("epsg").GetInt32());
+        JsonElement topLeft = found.GetProperty("corners")[0];
+        GeoLatLong expected = geo.ToLatLong(geo.PixelToModel(0, 0)!.Value)!.Value;
+        Assert.Equal(expected.Latitude, topLeft.GetProperty("latitude").GetDouble(), 1e-6);
+        Assert.Equal(expected.Longitude, topLeft.GetProperty("longitude").GetDouble(), 1e-6);
+
+        Assert.Equal(ExitCodes.Success, _tool.Run("render", "map.pdf", "-o", "back-{page}.tif", "--dpi", "72").Code);
+        using Raster<Rgba8> back = Raster.Load<Rgba8>(_tool.PathOf("back-1.tif"));
+        Assert.Equal(32632, back.Metadata.GeoReference!.Crs.ProjectedCrs);
+        Assert.Equal(500000, back.Metadata.GeoReference.Transform!.Value.OriginX, 0.1);
+        Assert.Equal(10, back.Metadata.GeoReference.Transform!.Value.PixelWidth, 1e-3);
     }
 
     [Fact]

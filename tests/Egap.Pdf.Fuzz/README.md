@@ -38,6 +38,7 @@ crash, and AFL++ also reports hangs.
 | `separations` | PDF bytes: the first 3 pages as ink plates at 9 dpi, their coverage, heat map and overprint preview, which must be the plates' size | `tests/fuzz-seeds/print/*`, `tests/fuzz-seeds/shadings/*`, `tests/fuzz-seeds/render/*` |
 | `convert` | PDF bytes: colours converted into FOGRA39 with one spot kept; the saved file must open with the same pages | `tests/fuzz-seeds/print/*`, `tests/fuzz-seeds/shadings/*`, `tests/fuzz-seeds/images/*` |
 | `pdfx` | PDF bytes: a PDF/X-1a check and a PDF/X-4 conversion with a 3 mm bleed; a converted file must check clean after a save | `tests/fuzz-seeds/print/*`, `tests/fuzz-seeds/pdfa/*` |
+| `geo` | PDF bytes: geospatial viewports and image GEO measures on the first 50 pages, every property read, positions converted both ways at corners and centre, a render's reference worked out at two resolutions; then each page's first viewport removed, which must leave one fewer | `tests/fuzz-seeds/geo/*`, `tests/fuzz-seeds/pages/*` |
 | `invoice` | PDF bytes: the Factur-X or ZUGFeRD invoice read back and every attachment's relationship read | `tests/fuzz-seeds/invoice/*`, `tests/fuzz-seeds/attachments/*` |
 
 Daytime runs are 10 minutes per target; long runs only when the maintainer asks.

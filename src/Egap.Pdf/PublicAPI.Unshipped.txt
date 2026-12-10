@@ -287,3 +287,10 @@ Egap.Pdf.PdfImagePageOptions.KeepGeoReference.init -> void
 Egap.Pdf.PdfPage.GeoViewports.get -> Egap.Pdf.PdfGeoViewportCollection!
 Egap.Pdf.PdfWarningCode.GeoReferenceNotKept = 45 -> Egap.Pdf.PdfWarningCode
 Egap.Pdf.PdfWarningCode.PageSizeReduced = 46 -> Egap.Pdf.PdfWarningCode
+Egap.Pdf.PdfGeoViewport.LatLongToPage(double latitude, double longitude) -> Egap.Pdf.PdfPoint?
+Egap.Pdf.PdfGeoViewport.PageToLatLong(double x, double y) -> Egami.Metadata.GeoLatLong?
+Egap.Pdf.PdfGeoViewport.ToGeoReference(Egap.Pdf.PdfRenderOptions? options = null) -> Egami.Metadata.GeoReference?
+Egap.Pdf.PdfGeoViewport.UsesProjection.get -> bool
+Egap.Pdf.PdfPage.GetImageGeoViewports() -> System.Collections.Generic.IReadOnlyList<Egap.Pdf.PdfGeoViewport!>!
+Egap.Pdf.PdfRenderOptions.KeepGeoReference.get -> bool
+Egap.Pdf.PdfRenderOptions.KeepGeoReference.init -> void

@@ -170,6 +170,13 @@ public sealed record PdfRenderOptions
     /// </summary>
     public bool SimulateOverprint { get; init; }
 
+    /// <summary>
+    /// Whether a render of a map page carries where it lies on the Earth: when the page has exactly one geospatial viewport
+    /// in a coordinate reference system Egami projects (see <see cref="PdfGeoViewport.ToGeoReference"/>), the raster's
+    /// <c>Metadata.GeoReference</c> is set, so saving it as TIFF writes a GeoTIFF. Defaults to true.
+    /// </summary>
+    public bool KeepGeoReference { get; init; } = true;
+
     /// <summary>Whether text is drawn; false leaves it out, for a picture of a page's drawings with its text set apart (PDF to PowerPoint).</summary>
     internal bool DrawText { get; init; } = true;
 

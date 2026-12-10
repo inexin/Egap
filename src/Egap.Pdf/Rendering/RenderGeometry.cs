@@ -62,6 +62,45 @@ internal readonly record struct RenderGeometry(int Width, int Height, Matrix3x2 
         return new RenderGeometry(pixelsWide, pixelsHigh, matrix, shownWidth, shownHeight);
     }
 
+    /// <summary>
+    /// The same map from user space to the render's pixels as <see cref="Of"/> gives, worked in double precision, for placing
+    /// a render on the Earth.
+    /// </summary>
+    public static PdfMatrix ExactPageToDevice(PdfPage page, PdfRenderOptions options)
+    {
+        PdfRectangle box = BoxOf(page, options.Box);
+        int rotation = (page.Rotate + options.Rotation) % 360;
+        double unit = page.UserUnit;
+        double width = box.Width * unit, height = box.Height * unit;
+        bool turned = rotation is 90 or 270;
+        double shownWidth = turned ? height : width, shownHeight = turned ? width : height;
+        double scale = options.Dpi / 72;
+        if (options.FitWidth is not null || options.FitHeight is not null)
+        {
+            scale = Math.Min(
+                options.FitWidth is int w ? w / shownWidth : double.PositiveInfinity,
+                options.FitHeight is int h ? h / shownHeight : double.PositiveInfinity);
+        }
+
+        double s = scale * unit;
+        PdfMatrix matrix = new(s, 0, 0, -s, -box.Left * s, box.Top * s);
+        double unturnedWidth = width * scale, unturnedHeight = height * scale;
+        matrix *= rotation switch
+        {
+            90 => new PdfMatrix(0, 1, -1, 0, unturnedHeight, 0),
+            180 => new PdfMatrix(-1, 0, 0, -1, unturnedWidth, unturnedHeight),
+            270 => new PdfMatrix(0, -1, 1, 0, 0, unturnedWidth),
+            _ => PdfMatrix.Identity,
+        };
+        if (options.Region is RectF region)
+        {
+            Egami.Rect pixels = region.RoundOut();
+            matrix *= PdfMatrix.Translation(-pixels.X, -pixels.Y);
+        }
+
+        return matrix;
+    }
+
     /// <summary>The box a render shows; each is already clipped to the media box by <see cref="PdfPage"/>.</summary>
     public static PdfRectangle BoxOf(PdfPage page, PdfPageBox box)
     {
