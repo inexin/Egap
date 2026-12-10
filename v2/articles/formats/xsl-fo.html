@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8">
+      <title>XSL-FO | Egap </title>
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      <meta name="title" content="XSL-FO | Egap ">
+      
+      
+      <link rel="icon" href="../../images/favicon.ico">
+      <link rel="stylesheet" href="../../public/docfx.min.css">
+      <link rel="stylesheet" href="../../public/main.css">
+      <meta name="docfx:navrel" content="../../toc.html">
+      <meta name="docfx:tocrel" content="../toc.html">
+      
+      <meta name="docfx:rel" content="../../">
+      
+      
+      <meta name="docfx:docurl" content="https://github.com/inexin/Egap/blob/main/docs/articles/formats/xsl-fo.md/#L1">
+      <meta name="loc:inThisArticle" content="In this article">
+      <meta name="loc:searchResultsCount" content="{count} results for &quot;{query}&quot;">
+      <meta name="loc:searchNoResults" content="No results for &quot;{query}&quot;">
+      <meta name="loc:tocFilter" content="Filter by title">
+      <meta name="loc:nextArticle" content="Next">
+      <meta name="loc:prevArticle" content="Previous">
+      <meta name="loc:themeLight" content="Light">
+      <meta name="loc:themeDark" content="Dark">
+      <meta name="loc:themeAuto" content="Auto">
+      <meta name="loc:changeTheme" content="Change theme">
+      <meta name="loc:copy" content="Copy">
+      <meta name="loc:downloadPdf" content="Download PDF">
+
+      <script type="module" src="./../../public/docfx.min.js"></script>
+
+      <script>
+        const theme = localStorage.getItem('theme') || 'auto'
+        document.documentElement.setAttribute('data-bs-theme', theme === 'auto' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : theme)
+      </script>
+
+  </head>
+
+  <body class="tex2jax_ignore" data-layout="" data-yaml-mime="">
+    <header class="bg-body border-bottom">
+      <nav id="autocollapse" class="navbar navbar-expand-md" role="navigation">
+        <div class="container-xxl flex-nowrap">
+          <a class="navbar-brand" href="../../index.html">
+            <img id="logo" class="svg" src="../../images/logo.svg" alt="Egap">
+            Egap
+          </a>
+          <button class="btn btn-lg d-md-none border-0" type="button" data-bs-toggle="collapse" data-bs-target="#navpanel" aria-controls="navpanel" aria-expanded="false" aria-label="Toggle navigation">
+            <i class="bi bi-three-dots"></i>
+          </button>
+          <div class="collapse navbar-collapse" id="navpanel">
+            <div id="navbar">
+              <form class="search" role="search" id="search">
+                <i class="bi bi-search"></i>
+                <input class="form-control" id="search-query" type="search" disabled placeholder="Search" autocomplete="off" aria-label="Search">
+              </form>
+            </div>
+          </div>
+        </div>
+      </nav>
+    </header>
+
+    <main class="container-xxl">
+      <div class="toc-offcanvas">
+        <div class="offcanvas-md offcanvas-start" tabindex="-1" id="tocOffcanvas" aria-labelledby="tocOffcanvasLabel">
+          <div class="offcanvas-header">
+            <h5 class="offcanvas-title" id="tocOffcanvasLabel">Table of Contents</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="offcanvas" data-bs-target="#tocOffcanvas" aria-label="Close"></button>
+          </div>
+          <div class="offcanvas-body">
+            <nav class="toc" id="toc"></nav>
+          </div>
+        </div>
+      </div>
+
+      <div class="content">
+        <div class="actionbar">
+          <button class="btn btn-lg border-0 d-md-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#tocOffcanvas" aria-controls="tocOffcanvas" aria-expanded="false" aria-label="Show table of contents">
+            <i class="bi bi-list"></i>
+          </button>
+
+          <nav id="breadcrumb"></nav>
+        </div>
+
+        <article data-uid="">
+<h1 id="xsl-fo">XSL-FO</h1>
+
+<p>Egap.Documents reads XSL-FO, the formatting objects of the W3C's Extensible Stylesheet Language (XSL) 1.1, that report
+and publishing pipelines produce from XML with an XSLT stylesheet. It reads a <code>.fo</code> file into the document model, and
+Egap's own layout engine lays it out, so an FO file becomes a PDF, a DOCX or any other format Egap writes. It needs no
+add-on package. XSL-FO is read, not written.</p>
+<h2 id="reading">Reading</h2>
+<p><code>XslFoFormat.Load</code> reads a file or a stream, and <code>XslFoFormat.Parse</code> reads XSL-FO held in a string. <code>Document.Load</code> and
+<code>Document.Identify</code> recognize XSL-FO by its root element, <code>root</code> in the namespace <code>http://www.w3.org/1999/XSL/Format</code>, so
+an FO file is found whatever its extension; <code>.fo</code>, <code>.xslfo</code> and <code>.fob</code> files are taken as XSL-FO too.
+<code>PdfConvert.FromFile</code> and <code>egap convert</code> lay an FO file out as they do any other document.</p>
+<pre><code class="lang-csharp">using Egap.Documents;
+using Egap.Documents.Pdf;
+
+Document report = XslFoFormat.Load(&quot;report.fo&quot;, out IReadOnlyList&lt;ConversionWarning&gt; warnings);
+Document same = Document.Load(&quot;report.fo&quot;);                       // found by its root element
+PdfConvert.FromFile(&quot;report.fo&quot;, &quot;report.pdf&quot;);
+report.SaveAsDocx(&quot;report.docx&quot;);
+</code></pre>
+<p>A file's graphics (<code>fo:external-graphic</code>) are read from the file's own folder and the folders below it, and from
+<code>data:</code> addresses; nothing outside that folder and nothing on the network is read. <code>XslFoLoadOptions</code> changes that: give
+<code>BaseUri</code> to resolve relative addresses against another place and <code>ResourceResolver</code> to fetch the bytes yourself.
+<code>SourceResolution</code> is the resolution, in pixels per inch, of <code>px</code> lengths and of bitmaps that do not give their own (72,
+as most FO processors take it, unless you set it); <code>Limits</code> bounds the input's size and nesting depth and carries a
+cancellation token.</p>
+<pre><code class="lang-csharp">using Egap.Documents;
+
+Document invoice = XslFoFormat.Parse(File.ReadAllText(&quot;invoice.fo&quot;), new XslFoLoadOptions
+{
+    BaseUri = new Uri(&quot;file:///c:/invoices/images/&quot;),
+    ResourceResolver = uri =&gt; uri.IsFile ? File.ReadAllBytes(uri.LocalPath) : null,
+    SourceResolution = 96,
+});
+</code></pre>
+<p>The reader refuses document type definitions and external entities, so an FO file cannot make it read other files.</p>
+<h2 id="what-is-read">What is read</h2>
+<p>The reader follows XSL 1.1. Its property engine handles inheritance, shorthands (<code>margin</code>, <code>padding</code>, <code>border</code>, <code>font</code>,
+<code>background</code> and the others), lengths in every unit, percentages of the right reference area, the expression language
+with its functions (<code>proportional-column-width</code>, <code>body-start</code>, <code>label-end</code>, <code>from-parent</code>, <code>inherited-property-value</code>,
+<code>from-nearest-specified-value</code>, <code>rgb</code>, <code>rgb-icc</code> and the others), named and hex colours, font-family lists and the
+corresponding absolute and relative properties for left-to-right and right-to-left writing. It reads:</p>
+<ul>
+<li>Page masters: <code>fo:simple-page-master</code> with its page size and margins, <code>fo:region-body</code> with its margins and columns,
+and <code>fo:region-before</code> and <code>fo:region-after</code> as the header and footer. <code>fo:page-sequence-master</code> picks the masters for
+the first, odd and even pages, and each <code>fo:page-sequence</code> becomes a section with its own page numbering
+(<code>initial-page-number</code>, <code>format</code>, <code>force-page-count</code>).</li>
+<li><code>fo:static-content</code> for the regions before and after as headers and footers, for the first, odd and even pages; for the
+regions at the start and end as margin boxes.</li>
+<li>Blocks and inlines: <code>fo:block</code>, <code>fo:block-container</code>, <code>fo:inline</code>, <code>fo:wrapper</code>, <code>fo:character</code> and
+<code>fo:bidi-override</code>, with fonts, colours, borders, padding, backgrounds, space before and after, start and end
+indents, text alignment, line height, white-space handling, text decoration and transformation, baseline shifts,
+hyphenation with its language, keeps, breaks, widows and orphans, and <code>span=&quot;all&quot;</code> in a flow of several columns.</li>
+<li><code>fo:list-block</code>, whose labels hang in front of their bodies.</li>
+<li><code>fo:table</code> with its columns (lengths, percentages and proportional widths), fixed and automatic layout, header and
+footer rows (the header repeated on each page), cells spanning rows and columns, cells that start and end rows
+themselves, and the collapsing and separate border models; <code>fo:table-and-caption</code>.</li>
+<li><code>fo:footnote</code>, whose citation becomes the note's mark; <code>fo:float</code> at the start or end of the column, which text wraps
+around.</li>
+<li><code>fo:leader</code>: one that fills the line, as tables of contents use, becomes a tab to the end of the line with dots or a
+rule in front of it.</li>
+<li><code>fo:external-graphic</code> (bitmaps, SVG and PDF) and <code>fo:instream-foreign-object</code> holding SVG, as pictures sized by
+<code>content-width</code>, <code>content-height</code>, <code>scaling</code> and their viewport; MathML, as an equation.</li>
+<li><code>fo:basic-link</code> to an id or an address, every <code>id</code> as a bookmark, <code>fo:page-number</code> and <code>fo:page-number-citation</code> as
+page fields that layout fills in, and <code>fo:bookmark-tree</code> as the PDF's outline.</li>
+<li><code>fo:marker</code> and <code>fo:retrieve-marker</code>: the first marker of each class in a page sequence, on every page.</li>
+</ul>
+<p>What the model or the layout cannot show as XSL-FO asks is laid out as near as they can and reported as a
+<code>ConversionWarning</code>: a master for the last or blank pages of a sequence, a page break to an odd or even page, rotated
+regions and containers, vertical writing, a marker that changes from page to page, an inline container, a leader of a set
+length, background images and change bars among them. Elements and properties that are not XSL 1.1's are reported too,
+and left out.</p>
+
+</article>
+
+        <div class="contribution d-print-none">
+          <a href="https://github.com/inexin/Egap/blob/main/docs/articles/formats/xsl-fo.md/#L1" class="edit-link">Edit this page</a>
+        </div>
+
+        <div class="next-article d-print-none border-top" id="nextArticle"></div>
+
+      </div>
+
+      <div class="affix">
+        <nav id="affix"></nav>
+      </div>
+    </main>
+
+    <div class="container-xxl search-results" id="search-results"></div>
+
+    <footer class="border-top text-secondary">
+      <div class="container-xxl">
+        <div class="flex-fill">
+          <span>Made with <a href="https://dotnet.github.io/docfx">docfx</a></span>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

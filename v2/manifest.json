@@ -5339,6 +5339,34 @@
     },
     {
       "type": "ManagedReference",
+      "source_relative_path": "api/Egap.Documents.XslFoFormat.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Egap.Documents.XslFoFormat.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "Egap.Documents.XslFoFormat",
+      "Summary": "<p sourcefile=\"api/Egap.Documents.XslFoFormat.yml\" sourcestartlinenumber=\"1\">XSL-FO, the formatting objects of XSL 1.1 that XSLT style sheets turn XML into for printing, read into the model and laid\nout by Egap's one layout engine: page masters become sections with their page size, margins, columns, headers and\nfooters, and blocks, inlines, lists, tables, footnotes, floats, leaders, graphics, links, bookmarks and page number\ncitations become paragraphs, runs, tables, notes, pictures, hyperlinks, an outline and PAGE and PAGEREF fields. What the\nmodel cannot hold is approximated or left out, with a warning for each kind. Egap reads XSL-FO and does not write it.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/Egap.Documents.XslFoLoadOptions.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Egap.Documents.XslFoLoadOptions.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "Egap.Documents.XslFoLoadOptions",
+      "Summary": "<p sourcefile=\"api/Egap.Documents.XslFoLoadOptions.yml\" sourcestartlinenumber=\"1\">How <xref href=\"Egap.Documents.XslFoFormat\" data-throw-if-not-resolved=\"false\"></xref> reads a file.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
       "source_relative_path": "api/Egap.Documents.yml",
       "output": {
         ".html": {
@@ -11960,6 +11988,16 @@
       "output": {
         ".html": {
           "relative_path": "articles/formats/text.html"
+        }
+      },
+      "version": ""
+    },
+    {
+      "type": "Conceptual",
+      "source_relative_path": "articles/formats/xsl-fo.md",
+      "output": {
+        ".html": {
+          "relative_path": "articles/formats/xsl-fo.html"
         }
       },
       "version": ""

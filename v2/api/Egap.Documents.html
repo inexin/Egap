@@ -924,6 +924,20 @@ settings). A flag's value is the one the file or code set, else the default for 
 compatibility options are read too, kept for round trips and listed in <a class="xref" href="Egap.Documents.WordCompatibility.html#Egap_Documents_WordCompatibility_OtherSettings">OtherSettings</a>.</p>
 </dd>
     </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="Egap.Documents.XslFoFormat.html">XslFoFormat</a></dt>
+      <dd><p>XSL-FO, the formatting objects of XSL 1.1 that XSLT style sheets turn XML into for printing, read into the model and laid
+out by Egap's one layout engine: page masters become sections with their page size, margins, columns, headers and
+footers, and blocks, inlines, lists, tables, footnotes, floats, leaders, graphics, links, bookmarks and page number
+citations become paragraphs, runs, tables, notes, pictures, hyperlinks, an outline and PAGE and PAGEREF fields. What the
+model cannot hold is approximated or left out, with a warning for each kind. Egap reads XSL-FO and does not write it.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="Egap.Documents.XslFoLoadOptions.html">XslFoLoadOptions</a></dt>
+      <dd><p>How <a class="xref" href="Egap.Documents.XslFoFormat.html">XslFoFormat</a> reads a file.</p>
+</dd>
+    </dl>
     <h3 id="structs">
 Structs
 </h3>

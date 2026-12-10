@@ -88,8 +88,8 @@
 <h1 id="document-formats">Document formats</h1>
 
 <p>Egap.Documents reads each format below into one document model and writes the model back out, so any format it reads can
-be saved as any format it writes. DOCX, DOC (read only), RTF, OpenDocument Text, PDF, plain text and Docling JSON are
-built in. HTML, MHTML and EPUB come from the
+be saved as any format it writes. DOCX, DOC (read only), RTF, OpenDocument Text, XSL-FO (read only), PDF, plain text and
+Docling JSON are built in. HTML, MHTML and EPUB come from the
 add-on package Egap.Documents.Html, Markdown from Egap.Documents.Markdown, and e-mail messages from Egap.Documents.Email.</p>
 <p>Each format has its own page with its options and what it keeps. This page covers what they share: loading and saving
 without naming the format, how a file's format is found, warnings and limits.</p>
@@ -171,6 +171,12 @@ without naming the format, how a file's format is found, warnings and limits.</p
 <td>RTF 1.9.1 as Word writes it, 7-bit with Unicode escapes</td>
 </tr>
 <tr>
+<td><a href="xsl-fo.html">XSL-FO</a></td>
+<td>Egap.Documents</td>
+<td>XSL 1.1 formatting objects, laid out by Egap's own engine: page masters, static content, lists, tables, footnotes, floats, leaders, graphics, links and bookmarks</td>
+<td>Not written: save as PDF or DOCX</td>
+</tr>
+<tr>
 <td><a href="text.html">Plain text</a></td>
 <td>Egap.Documents</td>
 <td>One paragraph per line</td>
@@ -193,7 +199,7 @@ without naming the format, how a file's format is found, warnings and limits.</p
 <p>PDF in and out is covered in <a href="../guides/pdf-export-and-conversion.html">PDF export and conversion</a>.</p>
 <h2 id="loading-and-saving">Loading and saving</h2>
 <p><code>Document.Load</code> and <code>Document.Save</code> work out the format by themselves. <code>Load</code> looks at the file's first bytes and, for
-text, at its extension; <code>Save</code> goes by the extension. DOCX, DOC, RTF, ODT, PDF, plain text and Docling JSON need nothing more. HTML,
+text, at its extension; <code>Save</code> goes by the extension. DOCX, DOC, RTF, ODT, XSL-FO, PDF, plain text and Docling JSON need nothing more. HTML,
 MHTML, EPUB, Markdown and e-mail join them once you register their add-on at startup; until then, loading such a file throws a
 <code>NotSupportedException</code> that names the package and the call to make. <code>Document.Identify</code> tells which format a file is in
 without loading it and without any add-on, so a program can say what a file needs.</p>

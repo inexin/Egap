@@ -9858,6 +9858,12 @@ references:
   commentId: F:Egap.Documents.DocumentFormatKind.Xlsx
   fullName: Egap.Documents.DocumentFormatKind.Xlsx
   nameWithType: DocumentFormatKind.Xlsx
+- uid: Egap.Documents.DocumentFormatKind.XslFo
+  name: XslFo
+  href: api/Egap.Documents.DocumentFormatKind.html#Egap_Documents_DocumentFormatKind_XslFo
+  commentId: F:Egap.Documents.DocumentFormatKind.XslFo
+  fullName: Egap.Documents.DocumentFormatKind.XslFo
+  nameWithType: DocumentFormatKind.XslFo
 - uid: Egap.Documents.DocumentGridType
   name: DocumentGridType
   href: api/Egap.Documents.DocumentGridType.html
@@ -34037,6 +34043,174 @@ references:
   commentId: F:Egap.Documents.WrapSide.Right
   fullName: Egap.Documents.WrapSide.Right
   nameWithType: WrapSide.Right
+- uid: Egap.Documents.XslFoFormat
+  name: XslFoFormat
+  href: api/Egap.Documents.XslFoFormat.html
+  commentId: T:Egap.Documents.XslFoFormat
+  fullName: Egap.Documents.XslFoFormat
+  nameWithType: XslFoFormat
+- uid: Egap.Documents.XslFoFormat.Load(System.IO.Stream,Egap.Documents.XslFoLoadOptions)
+  name: Load(Stream, XslFoLoadOptions?)
+  href: api/Egap.Documents.XslFoFormat.html#Egap_Documents_XslFoFormat_Load_System_IO_Stream_Egap_Documents_XslFoLoadOptions_
+  commentId: M:Egap.Documents.XslFoFormat.Load(System.IO.Stream,Egap.Documents.XslFoLoadOptions)
+  name.vb: Load(Stream, XslFoLoadOptions)
+  fullName: Egap.Documents.XslFoFormat.Load(System.IO.Stream, Egap.Documents.XslFoLoadOptions?)
+  fullName.vb: Egap.Documents.XslFoFormat.Load(System.IO.Stream, Egap.Documents.XslFoLoadOptions)
+  nameWithType: XslFoFormat.Load(Stream, XslFoLoadOptions?)
+  nameWithType.vb: XslFoFormat.Load(Stream, XslFoLoadOptions)
+- uid: Egap.Documents.XslFoFormat.Load(System.IO.Stream,Egap.Documents.XslFoLoadOptions,System.Threading.CancellationToken)
+  name: Load(Stream, XslFoLoadOptions?, CancellationToken)
+  href: api/Egap.Documents.XslFoFormat.html#Egap_Documents_XslFoFormat_Load_System_IO_Stream_Egap_Documents_XslFoLoadOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.XslFoFormat.Load(System.IO.Stream,Egap.Documents.XslFoLoadOptions,System.Threading.CancellationToken)
+  name.vb: Load(Stream, XslFoLoadOptions, CancellationToken)
+  fullName: Egap.Documents.XslFoFormat.Load(System.IO.Stream, Egap.Documents.XslFoLoadOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.XslFoFormat.Load(System.IO.Stream, Egap.Documents.XslFoLoadOptions, System.Threading.CancellationToken)
+  nameWithType: XslFoFormat.Load(Stream, XslFoLoadOptions?, CancellationToken)
+  nameWithType.vb: XslFoFormat.Load(Stream, XslFoLoadOptions, CancellationToken)
+- uid: Egap.Documents.XslFoFormat.Load(System.IO.Stream,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.XslFoLoadOptions)
+  name: Load(Stream, out IReadOnlyList<ConversionWarning>, XslFoLoadOptions?)
+  href: api/Egap.Documents.XslFoFormat.html#Egap_Documents_XslFoFormat_Load_System_IO_Stream_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_XslFoLoadOptions_
+  commentId: M:Egap.Documents.XslFoFormat.Load(System.IO.Stream,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.XslFoLoadOptions)
+  name.vb: Load(Stream, IReadOnlyList(Of ConversionWarning), XslFoLoadOptions)
+  fullName: Egap.Documents.XslFoFormat.Load(System.IO.Stream, out System.Collections.Generic.IReadOnlyList<Egap.Documents.ConversionWarning>, Egap.Documents.XslFoLoadOptions?)
+  fullName.vb: Egap.Documents.XslFoFormat.Load(System.IO.Stream, System.Collections.Generic.IReadOnlyList(Of Egap.Documents.ConversionWarning), Egap.Documents.XslFoLoadOptions)
+  nameWithType: XslFoFormat.Load(Stream, out IReadOnlyList<ConversionWarning>, XslFoLoadOptions?)
+  nameWithType.vb: XslFoFormat.Load(Stream, IReadOnlyList(Of ConversionWarning), XslFoLoadOptions)
+- uid: Egap.Documents.XslFoFormat.Load(System.IO.Stream,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.XslFoLoadOptions,System.Threading.CancellationToken)
+  name: Load(Stream, out IReadOnlyList<ConversionWarning>, XslFoLoadOptions?, CancellationToken)
+  href: api/Egap.Documents.XslFoFormat.html#Egap_Documents_XslFoFormat_Load_System_IO_Stream_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_XslFoLoadOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.XslFoFormat.Load(System.IO.Stream,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.XslFoLoadOptions,System.Threading.CancellationToken)
+  name.vb: Load(Stream, IReadOnlyList(Of ConversionWarning), XslFoLoadOptions, CancellationToken)
+  fullName: Egap.Documents.XslFoFormat.Load(System.IO.Stream, out System.Collections.Generic.IReadOnlyList<Egap.Documents.ConversionWarning>, Egap.Documents.XslFoLoadOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.XslFoFormat.Load(System.IO.Stream, System.Collections.Generic.IReadOnlyList(Of Egap.Documents.ConversionWarning), Egap.Documents.XslFoLoadOptions, System.Threading.CancellationToken)
+  nameWithType: XslFoFormat.Load(Stream, out IReadOnlyList<ConversionWarning>, XslFoLoadOptions?, CancellationToken)
+  nameWithType.vb: XslFoFormat.Load(Stream, IReadOnlyList(Of ConversionWarning), XslFoLoadOptions, CancellationToken)
+- uid: Egap.Documents.XslFoFormat.Load(System.String,Egap.Documents.XslFoLoadOptions)
+  name: Load(string, XslFoLoadOptions?)
+  href: api/Egap.Documents.XslFoFormat.html#Egap_Documents_XslFoFormat_Load_System_String_Egap_Documents_XslFoLoadOptions_
+  commentId: M:Egap.Documents.XslFoFormat.Load(System.String,Egap.Documents.XslFoLoadOptions)
+  name.vb: Load(String, XslFoLoadOptions)
+  fullName: Egap.Documents.XslFoFormat.Load(string, Egap.Documents.XslFoLoadOptions?)
+  fullName.vb: Egap.Documents.XslFoFormat.Load(String, Egap.Documents.XslFoLoadOptions)
+  nameWithType: XslFoFormat.Load(string, XslFoLoadOptions?)
+  nameWithType.vb: XslFoFormat.Load(String, XslFoLoadOptions)
+- uid: Egap.Documents.XslFoFormat.Load(System.String,Egap.Documents.XslFoLoadOptions,System.Threading.CancellationToken)
+  name: Load(string, XslFoLoadOptions?, CancellationToken)
+  href: api/Egap.Documents.XslFoFormat.html#Egap_Documents_XslFoFormat_Load_System_String_Egap_Documents_XslFoLoadOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.XslFoFormat.Load(System.String,Egap.Documents.XslFoLoadOptions,System.Threading.CancellationToken)
+  name.vb: Load(String, XslFoLoadOptions, CancellationToken)
+  fullName: Egap.Documents.XslFoFormat.Load(string, Egap.Documents.XslFoLoadOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.XslFoFormat.Load(String, Egap.Documents.XslFoLoadOptions, System.Threading.CancellationToken)
+  nameWithType: XslFoFormat.Load(string, XslFoLoadOptions?, CancellationToken)
+  nameWithType.vb: XslFoFormat.Load(String, XslFoLoadOptions, CancellationToken)
+- uid: Egap.Documents.XslFoFormat.Load(System.String,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.XslFoLoadOptions)
+  name: Load(string, out IReadOnlyList<ConversionWarning>, XslFoLoadOptions?)
+  href: api/Egap.Documents.XslFoFormat.html#Egap_Documents_XslFoFormat_Load_System_String_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_XslFoLoadOptions_
+  commentId: M:Egap.Documents.XslFoFormat.Load(System.String,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.XslFoLoadOptions)
+  name.vb: Load(String, IReadOnlyList(Of ConversionWarning), XslFoLoadOptions)
+  fullName: Egap.Documents.XslFoFormat.Load(string, out System.Collections.Generic.IReadOnlyList<Egap.Documents.ConversionWarning>, Egap.Documents.XslFoLoadOptions?)
+  fullName.vb: Egap.Documents.XslFoFormat.Load(String, System.Collections.Generic.IReadOnlyList(Of Egap.Documents.ConversionWarning), Egap.Documents.XslFoLoadOptions)
+  nameWithType: XslFoFormat.Load(string, out IReadOnlyList<ConversionWarning>, XslFoLoadOptions?)
+  nameWithType.vb: XslFoFormat.Load(String, IReadOnlyList(Of ConversionWarning), XslFoLoadOptions)
+- uid: Egap.Documents.XslFoFormat.Load(System.String,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.XslFoLoadOptions,System.Threading.CancellationToken)
+  name: Load(string, out IReadOnlyList<ConversionWarning>, XslFoLoadOptions?, CancellationToken)
+  href: api/Egap.Documents.XslFoFormat.html#Egap_Documents_XslFoFormat_Load_System_String_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_XslFoLoadOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Documents.XslFoFormat.Load(System.String,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.XslFoLoadOptions,System.Threading.CancellationToken)
+  name.vb: Load(String, IReadOnlyList(Of ConversionWarning), XslFoLoadOptions, CancellationToken)
+  fullName: Egap.Documents.XslFoFormat.Load(string, out System.Collections.Generic.IReadOnlyList<Egap.Documents.ConversionWarning>, Egap.Documents.XslFoLoadOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Documents.XslFoFormat.Load(String, System.Collections.Generic.IReadOnlyList(Of Egap.Documents.ConversionWarning), Egap.Documents.XslFoLoadOptions, System.Threading.CancellationToken)
+  nameWithType: XslFoFormat.Load(string, out IReadOnlyList<ConversionWarning>, XslFoLoadOptions?, CancellationToken)
+  nameWithType.vb: XslFoFormat.Load(String, IReadOnlyList(Of ConversionWarning), XslFoLoadOptions, CancellationToken)
+- uid: Egap.Documents.XslFoFormat.Load*
+  name: Load
+  href: api/Egap.Documents.XslFoFormat.html#Egap_Documents_XslFoFormat_Load_
+  commentId: Overload:Egap.Documents.XslFoFormat.Load
+  isSpec: "True"
+  fullName: Egap.Documents.XslFoFormat.Load
+  nameWithType: XslFoFormat.Load
+- uid: Egap.Documents.XslFoFormat.Parse(System.String,Egap.Documents.XslFoLoadOptions)
+  name: Parse(string, XslFoLoadOptions?)
+  href: api/Egap.Documents.XslFoFormat.html#Egap_Documents_XslFoFormat_Parse_System_String_Egap_Documents_XslFoLoadOptions_
+  commentId: M:Egap.Documents.XslFoFormat.Parse(System.String,Egap.Documents.XslFoLoadOptions)
+  name.vb: Parse(String, XslFoLoadOptions)
+  fullName: Egap.Documents.XslFoFormat.Parse(string, Egap.Documents.XslFoLoadOptions?)
+  fullName.vb: Egap.Documents.XslFoFormat.Parse(String, Egap.Documents.XslFoLoadOptions)
+  nameWithType: XslFoFormat.Parse(string, XslFoLoadOptions?)
+  nameWithType.vb: XslFoFormat.Parse(String, XslFoLoadOptions)
+- uid: Egap.Documents.XslFoFormat.Parse(System.String,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.XslFoLoadOptions)
+  name: Parse(string, out IReadOnlyList<ConversionWarning>, XslFoLoadOptions?)
+  href: api/Egap.Documents.XslFoFormat.html#Egap_Documents_XslFoFormat_Parse_System_String_System_Collections_Generic_IReadOnlyList_Egap_Documents_ConversionWarning___Egap_Documents_XslFoLoadOptions_
+  commentId: M:Egap.Documents.XslFoFormat.Parse(System.String,System.Collections.Generic.IReadOnlyList{Egap.Documents.ConversionWarning}@,Egap.Documents.XslFoLoadOptions)
+  name.vb: Parse(String, IReadOnlyList(Of ConversionWarning), XslFoLoadOptions)
+  fullName: Egap.Documents.XslFoFormat.Parse(string, out System.Collections.Generic.IReadOnlyList<Egap.Documents.ConversionWarning>, Egap.Documents.XslFoLoadOptions?)
+  fullName.vb: Egap.Documents.XslFoFormat.Parse(String, System.Collections.Generic.IReadOnlyList(Of Egap.Documents.ConversionWarning), Egap.Documents.XslFoLoadOptions)
+  nameWithType: XslFoFormat.Parse(string, out IReadOnlyList<ConversionWarning>, XslFoLoadOptions?)
+  nameWithType.vb: XslFoFormat.Parse(String, IReadOnlyList(Of ConversionWarning), XslFoLoadOptions)
+- uid: Egap.Documents.XslFoFormat.Parse*
+  name: Parse
+  href: api/Egap.Documents.XslFoFormat.html#Egap_Documents_XslFoFormat_Parse_
+  commentId: Overload:Egap.Documents.XslFoFormat.Parse
+  isSpec: "True"
+  fullName: Egap.Documents.XslFoFormat.Parse
+  nameWithType: XslFoFormat.Parse
+- uid: Egap.Documents.XslFoLoadOptions
+  name: XslFoLoadOptions
+  href: api/Egap.Documents.XslFoLoadOptions.html
+  commentId: T:Egap.Documents.XslFoLoadOptions
+  fullName: Egap.Documents.XslFoLoadOptions
+  nameWithType: XslFoLoadOptions
+- uid: Egap.Documents.XslFoLoadOptions.BaseUri
+  name: BaseUri
+  href: api/Egap.Documents.XslFoLoadOptions.html#Egap_Documents_XslFoLoadOptions_BaseUri
+  commentId: P:Egap.Documents.XslFoLoadOptions.BaseUri
+  fullName: Egap.Documents.XslFoLoadOptions.BaseUri
+  nameWithType: XslFoLoadOptions.BaseUri
+- uid: Egap.Documents.XslFoLoadOptions.BaseUri*
+  name: BaseUri
+  href: api/Egap.Documents.XslFoLoadOptions.html#Egap_Documents_XslFoLoadOptions_BaseUri_
+  commentId: Overload:Egap.Documents.XslFoLoadOptions.BaseUri
+  isSpec: "True"
+  fullName: Egap.Documents.XslFoLoadOptions.BaseUri
+  nameWithType: XslFoLoadOptions.BaseUri
+- uid: Egap.Documents.XslFoLoadOptions.Limits
+  name: Limits
+  href: api/Egap.Documents.XslFoLoadOptions.html#Egap_Documents_XslFoLoadOptions_Limits
+  commentId: P:Egap.Documents.XslFoLoadOptions.Limits
+  fullName: Egap.Documents.XslFoLoadOptions.Limits
+  nameWithType: XslFoLoadOptions.Limits
+- uid: Egap.Documents.XslFoLoadOptions.Limits*
+  name: Limits
+  href: api/Egap.Documents.XslFoLoadOptions.html#Egap_Documents_XslFoLoadOptions_Limits_
+  commentId: Overload:Egap.Documents.XslFoLoadOptions.Limits
+  isSpec: "True"
+  fullName: Egap.Documents.XslFoLoadOptions.Limits
+  nameWithType: XslFoLoadOptions.Limits
+- uid: Egap.Documents.XslFoLoadOptions.ResourceResolver
+  name: ResourceResolver
+  href: api/Egap.Documents.XslFoLoadOptions.html#Egap_Documents_XslFoLoadOptions_ResourceResolver
+  commentId: P:Egap.Documents.XslFoLoadOptions.ResourceResolver
+  fullName: Egap.Documents.XslFoLoadOptions.ResourceResolver
+  nameWithType: XslFoLoadOptions.ResourceResolver
+- uid: Egap.Documents.XslFoLoadOptions.ResourceResolver*
+  name: ResourceResolver
+  href: api/Egap.Documents.XslFoLoadOptions.html#Egap_Documents_XslFoLoadOptions_ResourceResolver_
+  commentId: Overload:Egap.Documents.XslFoLoadOptions.ResourceResolver
+  isSpec: "True"
+  fullName: Egap.Documents.XslFoLoadOptions.ResourceResolver
+  nameWithType: XslFoLoadOptions.ResourceResolver
+- uid: Egap.Documents.XslFoLoadOptions.SourceResolution
+  name: SourceResolution
+  href: api/Egap.Documents.XslFoLoadOptions.html#Egap_Documents_XslFoLoadOptions_SourceResolution
+  commentId: P:Egap.Documents.XslFoLoadOptions.SourceResolution
+  fullName: Egap.Documents.XslFoLoadOptions.SourceResolution
+  nameWithType: XslFoLoadOptions.SourceResolution
+- uid: Egap.Documents.XslFoLoadOptions.SourceResolution*
+  name: SourceResolution
+  href: api/Egap.Documents.XslFoLoadOptions.html#Egap_Documents_XslFoLoadOptions_SourceResolution_
+  commentId: Overload:Egap.Documents.XslFoLoadOptions.SourceResolution
+  isSpec: "True"
+  fullName: Egap.Documents.XslFoLoadOptions.SourceResolution
+  nameWithType: XslFoLoadOptions.SourceResolution
 - uid: Egap.Pdf
   name: Egap.Pdf
   href: api/Egap.Pdf.html
