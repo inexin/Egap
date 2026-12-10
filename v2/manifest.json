@@ -2175,6 +2175,20 @@
     },
     {
       "type": "ManagedReference",
+      "source_relative_path": "api/Egap.Documents.ForcedPageCount.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Egap.Documents.ForcedPageCount.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "Egap.Documents.ForcedPageCount",
+      "Summary": "<p sourcefile=\"api/Egap.Documents.ForcedPageCount.yml\" sourcestartlinenumber=\"1\">What a section's pages must come to, with a blank page added at its end when they do not.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
       "source_relative_path": "api/Egap.Documents.FormatBase.yml",
       "output": {
         ".html": {

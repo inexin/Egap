@@ -14137,6 +14137,36 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.Footnote.Story
   nameWithType: Footnote.Story
+- uid: Egap.Documents.ForcedPageCount
+  name: ForcedPageCount
+  href: api/Egap.Documents.ForcedPageCount.html
+  commentId: T:Egap.Documents.ForcedPageCount
+  fullName: Egap.Documents.ForcedPageCount
+  nameWithType: ForcedPageCount
+- uid: Egap.Documents.ForcedPageCount.EndOnEven
+  name: EndOnEven
+  href: api/Egap.Documents.ForcedPageCount.html#Egap_Documents_ForcedPageCount_EndOnEven
+  commentId: F:Egap.Documents.ForcedPageCount.EndOnEven
+  fullName: Egap.Documents.ForcedPageCount.EndOnEven
+  nameWithType: ForcedPageCount.EndOnEven
+- uid: Egap.Documents.ForcedPageCount.EndOnOdd
+  name: EndOnOdd
+  href: api/Egap.Documents.ForcedPageCount.html#Egap_Documents_ForcedPageCount_EndOnOdd
+  commentId: F:Egap.Documents.ForcedPageCount.EndOnOdd
+  fullName: Egap.Documents.ForcedPageCount.EndOnOdd
+  nameWithType: ForcedPageCount.EndOnOdd
+- uid: Egap.Documents.ForcedPageCount.Even
+  name: Even
+  href: api/Egap.Documents.ForcedPageCount.html#Egap_Documents_ForcedPageCount_Even
+  commentId: F:Egap.Documents.ForcedPageCount.Even
+  fullName: Egap.Documents.ForcedPageCount.Even
+  nameWithType: ForcedPageCount.Even
+- uid: Egap.Documents.ForcedPageCount.Odd
+  name: Odd
+  href: api/Egap.Documents.ForcedPageCount.html#Egap_Documents_ForcedPageCount_Odd
+  commentId: F:Egap.Documents.ForcedPageCount.Odd
+  fullName: Egap.Documents.ForcedPageCount.Odd
+  nameWithType: ForcedPageCount.Odd
 - uid: Egap.Documents.FormatBase
   name: FormatBase
   href: api/Egap.Documents.FormatBase.html
@@ -15448,6 +15478,12 @@ references:
   commentId: T:Egap.Documents.HeaderFooterKind
   fullName: Egap.Documents.HeaderFooterKind
   nameWithType: HeaderFooterKind
+- uid: Egap.Documents.HeaderFooterKind.FooterBlank
+  name: FooterBlank
+  href: api/Egap.Documents.HeaderFooterKind.html#Egap_Documents_HeaderFooterKind_FooterBlank
+  commentId: F:Egap.Documents.HeaderFooterKind.FooterBlank
+  fullName: Egap.Documents.HeaderFooterKind.FooterBlank
+  nameWithType: HeaderFooterKind.FooterBlank
 - uid: Egap.Documents.HeaderFooterKind.FooterEven
   name: FooterEven
   href: api/Egap.Documents.HeaderFooterKind.html#Egap_Documents_HeaderFooterKind_FooterEven
@@ -15460,12 +15496,24 @@ references:
   commentId: F:Egap.Documents.HeaderFooterKind.FooterFirst
   fullName: Egap.Documents.HeaderFooterKind.FooterFirst
   nameWithType: HeaderFooterKind.FooterFirst
+- uid: Egap.Documents.HeaderFooterKind.FooterLast
+  name: FooterLast
+  href: api/Egap.Documents.HeaderFooterKind.html#Egap_Documents_HeaderFooterKind_FooterLast
+  commentId: F:Egap.Documents.HeaderFooterKind.FooterLast
+  fullName: Egap.Documents.HeaderFooterKind.FooterLast
+  nameWithType: HeaderFooterKind.FooterLast
 - uid: Egap.Documents.HeaderFooterKind.FooterPrimary
   name: FooterPrimary
   href: api/Egap.Documents.HeaderFooterKind.html#Egap_Documents_HeaderFooterKind_FooterPrimary
   commentId: F:Egap.Documents.HeaderFooterKind.FooterPrimary
   fullName: Egap.Documents.HeaderFooterKind.FooterPrimary
   nameWithType: HeaderFooterKind.FooterPrimary
+- uid: Egap.Documents.HeaderFooterKind.HeaderBlank
+  name: HeaderBlank
+  href: api/Egap.Documents.HeaderFooterKind.html#Egap_Documents_HeaderFooterKind_HeaderBlank
+  commentId: F:Egap.Documents.HeaderFooterKind.HeaderBlank
+  fullName: Egap.Documents.HeaderFooterKind.HeaderBlank
+  nameWithType: HeaderFooterKind.HeaderBlank
 - uid: Egap.Documents.HeaderFooterKind.HeaderEven
   name: HeaderEven
   href: api/Egap.Documents.HeaderFooterKind.html#Egap_Documents_HeaderFooterKind_HeaderEven
@@ -15478,6 +15526,12 @@ references:
   commentId: F:Egap.Documents.HeaderFooterKind.HeaderFirst
   fullName: Egap.Documents.HeaderFooterKind.HeaderFirst
   nameWithType: HeaderFooterKind.HeaderFirst
+- uid: Egap.Documents.HeaderFooterKind.HeaderLast
+  name: HeaderLast
+  href: api/Egap.Documents.HeaderFooterKind.html#Egap_Documents_HeaderFooterKind_HeaderLast
+  commentId: F:Egap.Documents.HeaderFooterKind.HeaderLast
+  fullName: Egap.Documents.HeaderFooterKind.HeaderLast
+  nameWithType: HeaderFooterKind.HeaderLast
 - uid: Egap.Documents.HeaderFooterKind.HeaderPrimary
   name: HeaderPrimary
   href: api/Egap.Documents.HeaderFooterKind.html#Egap_Documents_HeaderFooterKind_HeaderPrimary
@@ -21163,6 +21217,19 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.PageSetup.FooterDistance
   nameWithType: PageSetup.FooterDistance
+- uid: Egap.Documents.PageSetup.ForcePageCount
+  name: ForcePageCount
+  href: api/Egap.Documents.PageSetup.html#Egap_Documents_PageSetup_ForcePageCount
+  commentId: P:Egap.Documents.PageSetup.ForcePageCount
+  fullName: Egap.Documents.PageSetup.ForcePageCount
+  nameWithType: PageSetup.ForcePageCount
+- uid: Egap.Documents.PageSetup.ForcePageCount*
+  name: ForcePageCount
+  href: api/Egap.Documents.PageSetup.html#Egap_Documents_PageSetup_ForcePageCount_
+  commentId: Overload:Egap.Documents.PageSetup.ForcePageCount
+  isSpec: "True"
+  fullName: Egap.Documents.PageSetup.ForcePageCount
+  nameWithType: PageSetup.ForcePageCount
 - uid: Egap.Documents.PageSetup.GridCharacterSpace
   name: GridCharacterSpace
   href: api/Egap.Documents.PageSetup.html#Egap_Documents_PageSetup_GridCharacterSpace
