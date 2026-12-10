@@ -152,6 +152,10 @@ public static partial class PdfConvert
             case ".DOCX" or ".DOTX" or ".DOCM" or ".DOTM":
                 document = DocxFormat.Load(path, new DocxLoadOptions { Password = options.Password });
                 break;
+            case ".FO" or ".XSLFO" or ".FOB":
+                // XSL-FO's graphics are read from the file's folder only.
+                document = XslFoFormat.Load(path, XslFoLoadOptions.InFolder(options.BaseDirectory ?? folder));
+                break;
             default:
                 byte[] bytes = File.ReadAllBytes(path);
                 if (IsImage(bytes))

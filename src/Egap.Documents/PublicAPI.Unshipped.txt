@@ -310,3 +310,25 @@ Egap.Documents.Pdf.PdfExportOptions.DrawPageColor.get -> bool
 Egap.Documents.Pdf.PdfExportOptions.DrawPageColor.init -> void
 Egap.Documents.Pdf.PdfConvertOptions.KeepGeoReference.get -> bool
 Egap.Documents.Pdf.PdfConvertOptions.KeepGeoReference.init -> void
+Egap.Documents.DocumentFormatKind.XslFo = 20 -> Egap.Documents.DocumentFormatKind
+Egap.Documents.XslFoFormat
+Egap.Documents.XslFoLoadOptions
+Egap.Documents.XslFoLoadOptions.BaseUri.get -> System.Uri?
+Egap.Documents.XslFoLoadOptions.BaseUri.init -> void
+Egap.Documents.XslFoLoadOptions.Limits.get -> Egap.Documents.DocumentLimits!
+Egap.Documents.XslFoLoadOptions.Limits.init -> void
+Egap.Documents.XslFoLoadOptions.ResourceResolver.get -> System.Func<System.Uri!, byte[]?>?
+Egap.Documents.XslFoLoadOptions.ResourceResolver.init -> void
+Egap.Documents.XslFoLoadOptions.SourceResolution.get -> double
+Egap.Documents.XslFoLoadOptions.SourceResolution.init -> void
+Egap.Documents.XslFoLoadOptions.XslFoLoadOptions() -> void
+static Egap.Documents.XslFoFormat.Load(string! path, Egap.Documents.XslFoLoadOptions? options = null) -> Egap.Documents.Document!
+static Egap.Documents.XslFoFormat.Load(string! path, Egap.Documents.XslFoLoadOptions? options, System.Threading.CancellationToken cancellationToken) -> Egap.Documents.Document!
+static Egap.Documents.XslFoFormat.Load(string! path, out System.Collections.Generic.IReadOnlyList<Egap.Documents.ConversionWarning!>! warnings, Egap.Documents.XslFoLoadOptions? options = null) -> Egap.Documents.Document!
+static Egap.Documents.XslFoFormat.Load(string! path, out System.Collections.Generic.IReadOnlyList<Egap.Documents.ConversionWarning!>! warnings, Egap.Documents.XslFoLoadOptions? options, System.Threading.CancellationToken cancellationToken) -> Egap.Documents.Document!
+static Egap.Documents.XslFoFormat.Load(System.IO.Stream! stream, Egap.Documents.XslFoLoadOptions? options = null) -> Egap.Documents.Document!
+static Egap.Documents.XslFoFormat.Load(System.IO.Stream! stream, Egap.Documents.XslFoLoadOptions? options, System.Threading.CancellationToken cancellationToken) -> Egap.Documents.Document!
+static Egap.Documents.XslFoFormat.Load(System.IO.Stream! stream, out System.Collections.Generic.IReadOnlyList<Egap.Documents.ConversionWarning!>! warnings, Egap.Documents.XslFoLoadOptions? options = null) -> Egap.Documents.Document!
+static Egap.Documents.XslFoFormat.Load(System.IO.Stream! stream, out System.Collections.Generic.IReadOnlyList<Egap.Documents.ConversionWarning!>! warnings, Egap.Documents.XslFoLoadOptions? options, System.Threading.CancellationToken cancellationToken) -> Egap.Documents.Document!
+static Egap.Documents.XslFoFormat.Parse(string! xslFo, Egap.Documents.XslFoLoadOptions? options = null) -> Egap.Documents.Document!
+static Egap.Documents.XslFoFormat.Parse(string! xslFo, out System.Collections.Generic.IReadOnlyList<Egap.Documents.ConversionWarning!>! warnings, Egap.Documents.XslFoLoadOptions? options = null) -> Egap.Documents.Document!

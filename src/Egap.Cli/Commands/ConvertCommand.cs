@@ -31,7 +31,7 @@ internal static class ConvertCommand
 
     public static Command Create(EgapSession session)
     {
-        InputOptions inputs = new("HTML, Markdown, DOCX, DOC, RTF, text, image, PDF, workbook or PowerPoint files, globs (*, ?, **), or folders with --recursive.");
+        InputOptions inputs = new("HTML, Markdown, DOCX, DOC, RTF, XSL-FO, text, image, PDF, workbook or PowerPoint files, globs (*, ?, **), or folders with --recursive.");
         OutputOptions output = new(inPlace: false);
         SaveOptions save = new();
         SecretOptions password = new("password", "password that opens encrypted PDF, DOCX, DOC and ODT inputs");
@@ -77,7 +77,7 @@ internal static class ConvertCommand
         Option<bool> ignoreSource = new("--ignore-embedded-source") { Description = "From PDF: analyse the pages even when the PDF carries an embedded source document Egap can use." };
         Option<string?> letterhead = new("--letterhead") { Description = "To PDF: a letterhead behind the text of every page, page 1 of a PDF file; give two files separated by a comma for one on the first page and another on the rest.", HelpName = "first.pdf[,others.pdf]" };
         Option<string[]> appendPdf = new("--append-pdf") { Description = "To PDF: append the pages of a PDF file after the document, each at its own size, its form fields fillable and its links working; file.pdf#1-3 chooses pages. Give it once per file.", HelpName = "file.pdf[#pages]", AllowMultipleArgumentsPerToken = false };
-        Command command = new("convert", "Convert between formats by the output's extension: HTML, Markdown, DOCX, DOC, RTF, text and images to PDF; PDF to DOCX, RTF, HTML, Markdown or text; decks to PDF, images, SVG, the flow formats and other deck formats (PPTX, ODP, OTP, FODP); and the flow formats to each other.");
+        Command command = new("convert", "Convert between formats by the output's extension: HTML, Markdown, DOCX, DOC, RTF, XSL-FO, text and images to PDF; PDF to DOCX, RTF, HTML, Markdown or text; decks to PDF, images, SVG, the flow formats and other deck formats (PPTX, ODP, OTP, FODP); and the flow formats to each other.");
         inputs.AddTo(command);
         output.AddTo(command);
         command.Options.Add(to);
@@ -356,7 +356,7 @@ internal static class ConvertCommand
                 {
                     if (isPdf)
                     {
-                        throw new UsageException($"{file.Display} is a PDF already; egap convert writes PDF from HTML, Markdown, DOCX, DOC, RTF, text and images.");
+                        throw new UsageException($"{file.Display} is a PDF already; egap convert writes PDF from HTML, Markdown, DOCX, DOC, RTF, XSL-FO, text and images.");
                     }
 
                     PdfConvertOptions told = WithLayoutWarnings(session, options, file.Display);

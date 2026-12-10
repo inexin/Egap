@@ -89,4 +89,10 @@ public enum DocumentFormatKind
     /// a calendar item or a meeting message; reading it needs the Egap.Documents.Email package.
     /// </summary>
     Msg = 19,
+
+    /// <summary>
+    /// An XSL-FO document (XSL 1.1 formatting objects, usually <c>.fo</c>): read into the document model and laid out by
+    /// Egap's own engine; there is no writer.
+    /// </summary>
+    XslFo = 20,
 }
