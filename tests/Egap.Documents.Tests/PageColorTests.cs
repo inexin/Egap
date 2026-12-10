@@ -171,40 +171,68 @@ public sealed class PageColorTests
     }
 
     [Fact]
-    public void DocxVmlGradientIsDrawnOverThePage()
+    public void DocxVmlGradientRepeatsAsWordsPdfDoes()
     {
-        // Focus 100 %: the second colour at the end of a vector pointing up the page, the first at the bottom.
+        // Word's PDF repeats an upright gradient every 92.18 points down the page, the second colour on the page's top edge at
+        // a focus of 0, the first in the middle of each period; a focus of 100 % swaps them.
         string background = "<w:background w:color=\"FFFF00\"><v:background id=\"_x0000_s1025\" fillcolor=\"yellow\">"
-            + "<v:fill color2=\"#0070c0\" focus=\"100%\" type=\"gradient\"/></v:background></w:background>";
-        Raster<Rgba8> page = LoadDocx(Docx(background)).Layout(Isolated).Pages[1].Render(36);
-        Near((0x00, 0x70, 0xC0), page.GetPixel(page.Width / 2, 1), 12);
-        Near((0xFF, 0xFF, 0x00), page.GetPixel(page.Width / 2, page.Height - 2), 12);
-        Rgba8 middle = page.GetPixel(page.Width / 2, page.Height / 2);
-        Assert.InRange(middle.R, 100, 160);
+            + "<v:fill color2=\"#0070c0\" type=\"gradient\"/></v:background></w:background>";
+        Raster<Rgba8> page = LoadDocx(Docx(background)).Layout(Isolated).Pages[1].Render(72);
+        Near((0x00, 0x70, 0xC0), page.GetPixel(300, 0), 12);
+        Near((0xFF, 0xFF, 0x00), page.GetPixel(300, 46), 12);
+        Near((0x00, 0x70, 0xC0), page.GetPixel(300, 92), 12);
+        Near((0xFF, 0xFF, 0x00), page.GetPixel(300, 46 + (92 * 7)), 12);
 
-        // Focus 0 (the default) runs the other way.
-        Raster<Rgba8> reversed = LoadDocx(Docx(background.Replace(" focus=\"100%\"", "", StringComparison.Ordinal))).Layout(Isolated).Pages[0].Render(36);
-        Near((0xFF, 0xFF, 0x00), reversed.GetPixel(reversed.Width / 2, 1), 12);
+        Raster<Rgba8> swapped = LoadDocx(Docx(background.Replace("type=", "focus=\"100%\" type=", StringComparison.Ordinal))).Layout(Isolated).Pages[0].Render(72);
+        Near((0xFF, 0xFF, 0x00), swapped.GetPixel(300, 0), 12);
+        Near((0x00, 0x70, 0xC0), swapped.GetPixel(300, 46), 12);
     }
 
     [Fact]
-    public void DocxVmlRadialGradientRunsFromItsFocus()
+    public void DocxVmlSlantedGradientRunsAcrossTwoBoxes()
     {
+        // At 45° the second colour is on the page's corner and the first a box's width along the stretched axis, 147.7 points.
+        string background = "<w:background w:color=\"FFFF00\"><v:background id=\"_x0000_s1025\" fillcolor=\"yellow\">"
+            + "<v:fill color2=\"#0070c0\" angle=\"45\" type=\"gradient\"/></v:background></w:background>";
+        Raster<Rgba8> page = LoadDocx(Docx(background)).Layout(Isolated).Pages[0].Render(72);
+        Near((0x00, 0x70, 0xC0), page.GetPixel(0, 0), 12);
+        Near((0xFF, 0xFF, 0x00), page.GetPixel(89, 118), 12);
+        Near((0x00, 0x70, 0xC0), page.GetPixel(177, 236), 12);
+
+        // A negative angle swaps the colours, and -45° also halves the period.
+        Raster<Rgba8> negative = LoadDocx(Docx(background.Replace("\"45\"", "\"-315\"", StringComparison.Ordinal))).Layout(Isolated).Pages[0].Render(72);
+        Near((0xFF, 0xFF, 0x00), negative.GetPixel(0, 0), 12);
+        Raster<Rgba8> halved = LoadDocx(Docx(background.Replace("\"45\"", "\"-135\"", StringComparison.Ordinal))).Layout(Isolated).Pages[0].Render(72);
+        Near((0x00, 0x70, 0xC0), halved.GetPixel(0, 0), 12);
+        Near((0xFF, 0xFF, 0x00), halved.GetPixel(44, 59), 12);
+        Near((0x00, 0x70, 0xC0), halved.GetPixel(89, 118), 12);
+    }
+
+    [Fact]
+    public void DocxVmlRadialGradientIsATileOfWordsSize()
+    {
+        // Word's PDF repeats a radial gradient in tiles of 123 by 92.28 points, the second colour in each tile's middle.
         string background = "<w:background w:color=\"FFFF00\"><v:background id=\"_x0000_s1025\" fillcolor=\"yellow\">"
             + "<v:fill color2=\"#0070c0\" focusposition=\".5,.5\" type=\"gradientRadial\"/></v:background></w:background>";
-        Raster<Rgba8> page = LoadDocx(Docx(background)).Layout(Isolated).Pages[0].Render(36);
-        Near((0x00, 0x70, 0xC0), page.GetPixel(page.Width / 2, page.Height / 2), 16);
+        Raster<Rgba8> page = LoadDocx(Docx(background)).Layout(Isolated).Pages[0].Render(72);
+        Near((0x00, 0x70, 0xC0), page.GetPixel(61, 46), 16);
+        Near((0x00, 0x70, 0xC0), page.GetPixel(61 + 123, 46 + 92), 16);
         Near((0xFF, 0xFF, 0x00), page.GetPixel(1, 1), 16);
+        Near((0xFF, 0xFF, 0x00), page.GetPixel(122, 46), 16);
     }
 
     [Fact]
-    public void DocxVmlPictureFillsStretchAndTile()
+    public void DocxVmlPictureFillsTileAsWordsPdfDoes()
     {
+        // A frame picture is a small tile, as in Word's PDF: every third pixel, at 0.12 points a picture pixel, so 64 pixels
+        // become 21 that repeat every 7.68 points.
         byte[] quarters = Png(64, 64, (x, y) => x < 32 && y < 32 ? new Rgba8(255, 0, 0, 255) : new Rgba8(0, 0, 255, 255));
         string frame = "<w:background w:color=\"FFFFFF\"><v:background id=\"_x0000_s1025\" fillcolor=\"white\"><v:fill r:id=\"rIdM\" type=\"frame\"/></v:background></w:background>";
-        Raster<Rgba8> stretched = LoadDocx(Docx(frame, quarters)).Layout(Isolated).Pages[0].Render(36);
-        Near((255, 0, 0), stretched.GetPixel(stretched.Width / 4, stretched.Height / 4), 8);
-        Near((0, 0, 255), stretched.GetPixel(stretched.Width * 3 / 4, stretched.Height * 3 / 4), 8);
+        Raster<Rgba8> framed = LoadDocx(Docx(frame, quarters)).Layout(Isolated).Pages[0].Render(288);
+        Near((255, 0, 0), framed.GetPixel(6, 6), 8);
+        Near((0, 0, 255), framed.GetPixel(24, 24), 8);
+        Near((255, 0, 0), framed.GetPixel(37, 37), 8);
+        Near((255, 0, 0), framed.GetPixel(6 + 1229, 6 + 1229), 8); // 40 tiles of 30.72 pixels on
 
         // A texture repeats at 96 pixels to the inch from the page's corner: 64 pixels are 48 points.
         string tile = frame.Replace("type=\"frame\"", "type=\"tile\"", StringComparison.Ordinal);
@@ -212,6 +240,18 @@ public sealed class PageColorTests
         Near((255, 0, 0), tiled.GetPixel(10, 10), 8);
         Near((0, 0, 255), tiled.GetPixel(34, 34), 8);
         Near((255, 0, 0), tiled.GetPixel(58, 58), 8);
+    }
+
+    [Fact]
+    public void DocxFillEffectWithoutAPageColourIsNotDrawn()
+    {
+        // Word draws a fill effect only under a page colour of the background's own.
+        string background = "<w:background><v:background id=\"_x0000_s1025\" fillcolor=\"yellow\">"
+            + "<v:fill color2=\"#0070c0\" type=\"gradient\"/></v:background></w:background>";
+        Document document = LoadDocx(Docx(background));
+        Raster<Rgba8> page = document.Layout(Isolated).Pages[0].Render(36);
+        Near((255, 255, 255), page.GetPixel(page.Width / 2, 1), 0);
+        Assert.Equal("gradient", (string?)Part(SaveDocx(document), "word/document.xml").Element(W + "background")!.Descendants().Single(e => e.Name.LocalName == "fill").Attribute("type"));
     }
 
     [Fact]

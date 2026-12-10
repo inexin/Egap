@@ -47,7 +47,8 @@ internal static class VmlFills
                 {
                     color = WithOpacity(color, (string?)fill.Attribute("opacity"));
                     color2 = WithOpacity(color2, (string?)fill.Attribute(O + "opacity2"));
-                    return new PageFill(Gradient(fill, (string?)fill.Attribute("type") == "gradientRadial", color, color2), new Dictionary<string, ImageData>());
+                    bool radial = (string?)fill.Attribute("type") == "gradientRadial";
+                    return new PageFill(Gradient(fill, radial, color, color2), new Dictionary<string, ImageData>(), Tiling(fill, radial, color, color2));
                 }
 
             case "tile" or "frame" or "pattern":
@@ -68,12 +69,37 @@ internal static class VmlFills
                     XElement placing = (string?)fill.Attribute("type") == "frame"
                         ? new XElement(A + "stretch", new XElement(A + "fillRect"))
                         : new XElement(A + "tile", new XAttribute("algn", "tl"));
-                    return new PageFill(new XElement(A + "blipFill", blip, placing), new Dictionary<string, ImageData>(StringComparer.Ordinal) { [id] = image });
+                    PageTiling? tiling = (string?)fill.Attribute("type") == "frame" ? new PageTiling.Frame(id) : null;
+                    return new PageFill(new XElement(A + "blipFill", blip, placing), new Dictionary<string, ImageData>(StringComparer.Ordinal) { [id] = image }, tiling);
                 }
 
             default:
                 return null;
         }
+    }
+
+    /// <summary>
+    /// How Word's PDF export tiles a two-colour gradient, or null for one with more colours (<c>colors</c>), which is drawn over
+    /// the page as before.
+    /// </summary>
+    private static PageTiling? Tiling(XElement fill, bool radial, Rgba8 color, Rgba8 color2)
+    {
+        if (!string.IsNullOrWhiteSpace((string?)fill.Attribute("colors")))
+        {
+            return null;
+        }
+
+        double focus = Math.Clamp(Fraction((string?)fill.Attribute("focus")) ?? 0, -1, 1);
+        if (!radial)
+        {
+            return new PageTiling.Linear(color, color2, DrawingNs.Double((string?)fill.Attribute("angle")) ?? 0, focus);
+        }
+
+        (double x, double y) = Pair((string?)fill.Attribute("focusposition"));
+        (double w, double h) = Pair((string?)fill.Attribute("focussize"));
+        x = Math.Clamp(x, 0, 1);
+        y = Math.Clamp(y, 0, 1);
+        return new PageTiling.Radial(color, color2, focus, x, y, Math.Clamp(w, 0, 1 - x), Math.Clamp(h, 0, 1 - y));
     }
 
     /// <summary>The gradient as <c>a:gradFill</c>: its stops placed by the focus, along its angle or out from its focus rectangle.</summary>

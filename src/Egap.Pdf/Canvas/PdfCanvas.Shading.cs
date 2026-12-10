@@ -538,7 +538,9 @@ public sealed partial class PdfCanvas
             ["Type"] = PdfName.Get("Pattern"),
             ["PatternType"] = new PdfInteger(1),
             ["PaintType"] = new PdfInteger(1),
-            ["TilingType"] = new PdfInteger(1),
+            // A sharp (nearest-sampled) tile keeps its exact size, as Office writes its pattern and picture tiles: constant
+            // spacing would let a viewer round a small tile to whole device pixels, so the tiles drift across the page.
+            ["TilingType"] = new PdfInteger(paint.Sampling.Filter == ResampleFilter.Nearest ? 2 : 1),
             ["BBox"] = new PdfArray { Real(offset.X), Real(offset.Y), Real(offset.X + (mirrorX ? 2 * w : w)), Real(offset.Y + (mirrorY ? 2 * h : h)) },
             ["XStep"] = Real(stepX),
             ["YStep"] = Real(stepY),

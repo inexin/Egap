@@ -14,10 +14,11 @@ internal sealed class PageFill
 {
     private readonly ConcurrentDictionary<string, BlipImage> blips = new(StringComparer.Ordinal);
 
-    public PageFill(XElement fill, IReadOnlyDictionary<string, ImageData> images)
+    public PageFill(XElement fill, IReadOnlyDictionary<string, ImageData> images, PageTiling? tiling = null)
     {
         Fill = fill;
         Images = images;
+        Tiling = tiling;
     }
 
     /// <summary>The fill element.</summary>
@@ -26,9 +27,21 @@ internal sealed class PageFill
     /// <summary>The pictures the fill names, by relationship id.</summary>
     public IReadOnlyDictionary<string, ImageData> Images { get; }
 
-    /// <summary>Fills <paramref name="area"/>, the page, as a shape's fill draws over its box.</summary>
+    /// <summary>
+    /// How Word's PDF export tiles the fill from the page's corner, or null where it draws it as <see cref="Fill"/> over the
+    /// page as Word shows it.
+    /// </summary>
+    public PageTiling? Tiling { get; }
+
+    /// <summary>Fills <paramref name="area"/>, the page: in Word's PDF tiles where it has them, else as a shape's fill draws over its box.</summary>
     public void Draw(Canvas canvas, RectF area, Theme theme)
     {
+        if (Tiling?.Paint(new System.Numerics.Vector2(area.X, area.Y), id => Images.TryGetValue(id, out ImageData? image) ? image.Bytes.ToArray() : null) is { } tiles)
+        {
+            canvas.FillRect(area, tiles);
+            return;
+        }
+
         ShapePaintContext context = new(theme, Blip: Blip);
         ShapePainter.FillArea(canvas, Egami.Drawing.Path.Rect(area), Fill, null, context);
     }

@@ -112,6 +112,13 @@ public sealed class PdfCanvasPaintTests
         Assert.Equal((32, 32), (tile.Dictionary.GetInt("Width"), tile.Dictionary.GetInt("Height")));
         Assert.Equal(PdfBoolean.False, tile.Dictionary["Interpolate"]);
         Assert.Equal((8.0, 8.0), (pattern.Dictionary.GetNumber("XStep"), pattern.Dictionary.GetNumber("YStep")));
+
+        // Its spacing is exact (tiling type 2), as Office writes small tiles, so a viewer does not round each tile to whole
+        // device pixels and let them drift; a smooth tile keeps constant spacing (type 1).
+        Assert.Equal(2, pattern.Dictionary.GetInt("TilingType"));
+        (PdfPage smooth, _) = Draw(c => c.FillRect(new RectF(0, 0, 100, 100), new ImagePaint(image, TileMode.Repeat, TileMode.Repeat)));
+        PdfStream smoothPattern = (PdfStream)smooth.Resources!.Get<PdfDictionary>("Pattern")!["EgP0"]!.Resolve();
+        Assert.Equal(1, smoothPattern.Dictionary.GetInt("TilingType"));
     }
 
     [Fact]

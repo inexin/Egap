@@ -317,6 +317,12 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   page colour on every page, under everything else and as an artifact in tagged PDFs; until now they left the pages white.
   Set `PdfExportOptions.DrawPageColor` or `LayoutOptions.DrawPageColor` to `false` for the white pages, as Word's PDFs
   have unless its "Print background colors and images" option is on.
+- A DOCX page's fill effect repeats as Word's PDF draws it, from the page's top left corner, the same on every page size: a
+  two-colour gradient is a wave across 122.88 by 92.16 point boxes (two boxes a period when slanted, with Word's blend and
+  its rules for negative angles and focus), a radial gradient a 123 by 92.28 point tile, and a frame picture a small tile
+  of every third pixel at 0.12 points a pixel; until now each was stretched over the whole page. A background with no
+  colour of its own draws no fill effect, as in Word. Patterns, textures, solid and multi-colour fills are drawn as before,
+  so a pattern still shows as Word shows it on screen, where Word's PDF often reduces it to one colour.
 - `Document.Attachments` (`DocumentAttachment`: name, data, media type, date and description): files that PDF export
   embeds as file attachments, where the conformance level allows them (plain PDF, PDF/A-3, PDF/A-4f), else a
   `LayoutWarningKind.AttachmentNotEmbedded` warning.
@@ -740,6 +746,9 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Pdf 2.4.0 (unreleased)
 
+- A small image tile drawn with nearest sampling (a pattern fill or a picture tile) is written with exact spacing
+  (`/TilingType 2`), as Office writes its tiles, so viewers no longer round each tile to whole device pixels and let the
+  tiles drift across the page.
 - Geospatial PDF: `PdfDocument.FromImages` keeps a GeoTIFF's coordinates. Each map page gets a geospatial viewport (ISO
   32000-2 section 12.10, a page `/VP` entry with a GEO measure dictionary) over its image, so Acrobat's geolocation tool,
   QGIS and GDAL show latitude and longitude under the cursor; `PdfImagePageOptions.KeepGeoReference = false` leaves it
