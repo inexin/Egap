@@ -623,6 +623,24 @@ public sealed class XslFoReaderTests
     [Fact]
     public void SelfRetrievingMarkersStop()
     {
+        Document document = XslFoFormat.Parse(SelfRetrievingMarkers(), out IReadOnlyList<ConversionWarning> warnings);
+        Assert.Contains(warnings, w => w.Message.Contains("retrieve themselves", StringComparison.Ordinal));
+        string header = document.Sections[0].HeadersFooters[HeaderFooterKind.HeaderPrimary]!.GetText();
+        Assert.StartsWith("m", header, StringComparison.Ordinal);
+        Assert.True(header.Length <= 2048);
+    }
+
+    [Fact]
+    [Trait("Category", "Timing")]
+    public void SelfRetrievingMarkersStopQuickly()
+    {
+        Stopwatch watch = Stopwatch.StartNew();
+        _ = XslFoFormat.Parse(SelfRetrievingMarkers());
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5));
+    }
+
+    private static string SelfRetrievingMarkers()
+    {
         // A marker that retrieves its own class twice, and a chain of classes that each retrieve the next twice: both would
         // expand without end or exponentially.
         StringBuilder chain = new();
@@ -642,11 +660,71 @@ public sealed class XslFoReaderTests
               </fo:page-sequence>
             </fo:root>
             """;
-        Stopwatch watch = Stopwatch.StartNew();
-        Document document = XslFoFormat.Parse(fo, out IReadOnlyList<ConversionWarning> warnings);
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(30));
-        Assert.Contains(warnings, w => w.Message.Contains("retrieve themselves", StringComparison.Ordinal));
-        Assert.StartsWith("m", document.Sections[0].HeadersFooters[HeaderFooterKind.HeaderPrimary]!.GetText(), StringComparison.Ordinal);
+        return fo;
+    }
+
+    /// <summary>Each cell's text by the grid column it starts in, row by row.</summary>
+    private static List<Dictionary<int, string>> Grid(Document document)
+    {
+        Table table = document.Sections[0].Body.Blocks.OfType<Table>().Single();
+        List<Dictionary<int, string>> rows = [];
+        foreach (Row row in table.Rows)
+        {
+            Dictionary<int, string> cells = [];
+            int column = 0;
+            foreach (Cell cell in row.Cells)
+            {
+                cells[column] = cell.Format.VerticalMerge == VerticalMerge.Continue ? "^" : cell.GetText().Trim();
+                column += Math.Max(1, cell.Format.GridSpan ?? 1);
+            }
+
+            rows.Add(cells);
+        }
+
+        return rows;
+    }
+
+    [Theory]
+    [InlineData(0, 2, 3)]
+    [InlineData(1, 0, 3)]
+    public void CellsSkipEveryColumnOfASpanFromAbove(int spanColumn, int p, int q)
+    {
+        // A 2x2 span at the given column of a four-column table: the next row's two cells go to the two columns it leaves.
+        string spanRow = spanColumn == 0
+            ? """<fo:table-cell number-columns-spanned="2" number-rows-spanned="2"><fo:block>S</fo:block></fo:table-cell><fo:table-cell><fo:block>X</fo:block></fo:table-cell><fo:table-cell><fo:block>Y</fo:block></fo:table-cell>"""
+            : """<fo:table-cell><fo:block>X</fo:block></fo:table-cell><fo:table-cell number-columns-spanned="2" number-rows-spanned="2"><fo:block>S</fo:block></fo:table-cell><fo:table-cell><fo:block>Y</fo:block></fo:table-cell>""";
+        Document document = Read($"""
+            <fo:table table-layout="fixed" width="160mm">
+              <fo:table-column column-width="40mm" number-columns-repeated="4"/>
+              <fo:table-body>
+                <fo:table-row>{spanRow}</fo:table-row>
+                <fo:table-row><fo:table-cell><fo:block>P</fo:block></fo:table-cell><fo:table-cell><fo:block>Q</fo:block></fo:table-cell></fo:table-row>
+              </fo:table-body>
+            </fo:table>
+            """);
+        List<Dictionary<int, string>> grid = Grid(document);
+        Assert.Equal("S", grid[0][spanColumn]);
+        Assert.Equal("^", grid[1][spanColumn]);
+        Assert.False(grid[1].ContainsKey(spanColumn + 1));
+        Assert.Equal("P", grid[1][p]);
+        Assert.Equal("Q", grid[1][q]);
+    }
+
+    [Fact]
+    public void ACellNumberedInsideASpanMovesPastIt()
+    {
+        Document document = Read("""
+            <fo:table table-layout="fixed" width="120mm">
+              <fo:table-column column-width="40mm" number-columns-repeated="3"/>
+              <fo:table-body>
+                <fo:table-row><fo:table-cell number-columns-spanned="2" number-rows-spanned="2"><fo:block>S</fo:block></fo:table-cell><fo:table-cell><fo:block>X</fo:block></fo:table-cell></fo:table-row>
+                <fo:table-row><fo:table-cell column-number="2"><fo:block>A</fo:block></fo:table-cell></fo:table-row>
+              </fo:table-body>
+            </fo:table>
+            """);
+        List<Dictionary<int, string>> grid = Grid(document);
+        Assert.Equal("^", grid[1][0]);
+        Assert.Equal("A", grid[1][2]);
     }
 
     [Fact]

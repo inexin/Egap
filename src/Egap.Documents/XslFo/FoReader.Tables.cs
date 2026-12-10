@@ -433,9 +433,10 @@ internal sealed partial class FoReader
                 column = (int)Math.Min(number, 1000) - 1;
             }
 
-            while (context.Spanning.ContainsKey(column))
+            // A cell goes to the first column no cell from a row above still covers, whichever column of its span that is.
+            while (CoveredUntil(context, column) is { } end)
             {
-                column++;
+                column = end;
             }
 
             int columns = (int)Math.Clamp(cellStyle.Number("number-columns-spanned") ?? 1, 1, 1000);
@@ -449,6 +450,19 @@ internal sealed partial class FoReader
 
             slots.Add(slot);
             column += columns;
+        }
+
+        static int? CoveredUntil(TableContext context, int column)
+        {
+            foreach ((int start, (CellSlot slot, int _)) in context.Spanning)
+            {
+                if (column >= start && column < start + slot.Columns)
+                {
+                    return start + slot.Columns;
+                }
+            }
+
+            return null;
         }
 
         // Cells spanning down from rows above take their place in this row as continuations.
