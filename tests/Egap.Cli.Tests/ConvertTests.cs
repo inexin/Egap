@@ -94,6 +94,18 @@ public sealed class ConvertTests : IDisposable
     }
 
     [Fact]
+    public void ADjVuBookBecomesALayeredPdf()
+    {
+        _tool.Write("book.djvu", File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "files", "djvu", "book.djvu")));
+
+        Assert.Equal(ExitCodes.Success, _tool.Run("convert", "book.djvu", "-o", "book.pdf").Code);
+
+        using PdfDocument pdf = PdfDocument.Open(_tool.PathOf("book.pdf"));
+        Assert.Equal(3, pdf.Pages.Count);
+        Assert.Contains("hidden", pdf.Pages[0].ExtractText(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ARemoteImageIsLeftOutWithoutAllowNetwork()
     {
         WriteInputs();

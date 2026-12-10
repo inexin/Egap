@@ -29,6 +29,22 @@ public sealed class PdfConvertTests : IDisposable
     }
 
     [Fact]
+    public void ADjVuBookConvertsByItsExtensionOrItsBytes()
+    {
+        string book = Path.Combine(AppContext.BaseDirectory, "files", "djvu", "book.djvu");
+        string unnamed = Path.Combine(folder, "book");
+        File.Copy(book, unnamed);
+
+        using PdfDocument byName = PdfConvert.FromFile(book);
+        using PdfDocument byBytes = PdfConvert.FromFile(unnamed);
+
+        Assert.Equal(3, byName.Pages.Count);
+        Assert.Equal(3, byBytes.Pages.Count);
+        Assert.Contains("hidden", byName.Pages[0].ExtractText(), StringComparison.Ordinal);
+        Assert.Equal(144, byName.Pages[0].MediaBox.Right, 3);                      // the page's own size, not a page size
+    }
+
+    [Fact]
     public void DocxAndImageFilesConvert()
     {
         Document word = new();

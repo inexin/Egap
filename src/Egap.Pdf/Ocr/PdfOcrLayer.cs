@@ -192,6 +192,72 @@ public static class PdfOcrLayer
         return count;
     }
 
+    /// <summary>
+    /// Writes upright lines of invisible words compactly, for pages whose text is level: each line one <c>Tf</c> and one
+    /// <c>Tm</c> at its box's bottom left, sized to the line's height, and each word a <c>Tz</c> that scales it to its
+    /// box's width and a <c>TJ</c> whose leading number moves the pen to the word's left edge. A space ends every word but
+    /// the line's last, so extractors keep the words apart. Returns how many words were written.
+    /// </summary>
+    /// <param name="text">The content stream text to append to; the caller wraps it in <c>BT 3 Tr</c> and <c>ET</c>.</param>
+    /// <param name="font">The glyphless font's resource name.</param>
+    /// <param name="lines">Each line's words: their text and their boxes (left, bottom, width, height) in user space.</param>
+    internal static int WriteLevelLines(StringBuilder text, string font, IEnumerable<IReadOnlyList<(string Text, double Left, double Bottom, double Width, double Height)>> lines)
+    {
+        int count = 0;
+        foreach (IReadOnlyList<(string Text, double Left, double Bottom, double Width, double Height)> line in lines)
+        {
+            if (line.Count == 0)
+            {
+                continue;
+            }
+
+            double bottom = line.Min(w => w.Bottom);
+            double size = Math.Round(line.Max(w => w.Bottom + w.Height) - bottom, 2);
+            double left = Math.Round(line[0].Left, 2);
+            bottom = Math.Round(bottom, 2);
+            if (!(size > 0) || !double.IsFinite(size + left + bottom))
+            {
+                continue;
+            }
+
+            text.Append(CultureInfo.InvariantCulture, $"/{font} {Number(size)} Tf 1 0 0 1 {Number(left)} {Number(bottom)} Tm\n");
+
+            // The pen as the viewer will place it, from the rounded numbers written, so rounding never builds up along the line.
+            double pen = left;
+            for (int i = 0; i < line.Count; i++)
+            {
+                (string word, double x, _, double width, _) = line[i];
+                string shown = i + 1 < line.Count ? word + " " : word;
+                double natural = word.Length * Advance / 1000.0 * size;
+                double scale = Math.Round(natural > 0 ? width / natural * 100 : 100, 2);
+                if (!(scale > 0))
+                {
+                    continue;
+                }
+
+                double th = scale / 100;
+                double move = Math.Round(-(x - pen) * 1000 / (size * th), 1);
+                text.Append(CultureInfo.InvariantCulture, $"{Number(scale)} Tz[");
+                if (move != 0)
+                {
+                    text.Append(Number(move)).Append(' ');
+                }
+
+                text.Append('<');
+                foreach (char c in shown)
+                {
+                    text.Append(((int)c).ToString("X4", CultureInfo.InvariantCulture));
+                }
+
+                text.Append(">]TJ\n");
+                pen += (-move / 1000 * size * th) + (shown.Length * Advance / 1000.0 * size * th);
+                count++;
+            }
+        }
+
+        return count;
+    }
+
     private static string Number(double value)
     {
         return Math.Round(value, 3).ToString("0.###", CultureInfo.InvariantCulture);

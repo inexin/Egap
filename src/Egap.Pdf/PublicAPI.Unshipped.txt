@@ -294,3 +294,27 @@ Egap.Pdf.PdfGeoViewport.UsesProjection.get -> bool
 Egap.Pdf.PdfPage.GetImageGeoViewports() -> System.Collections.Generic.IReadOnlyList<Egap.Pdf.PdfGeoViewport!>!
 Egap.Pdf.PdfRenderOptions.KeepGeoReference.get -> bool
 Egap.Pdf.PdfRenderOptions.KeepGeoReference.init -> void
+Egap.Pdf.PdfDjVuMaskCoding
+Egap.Pdf.PdfDjVuMaskCoding.Auto = 0 -> Egap.Pdf.PdfDjVuMaskCoding
+Egap.Pdf.PdfDjVuMaskCoding.Ccitt = 1 -> Egap.Pdf.PdfDjVuMaskCoding
+Egap.Pdf.PdfDjVuOptions
+Egap.Pdf.PdfDjVuOptions.<Clone>$() -> Egap.Pdf.PdfDjVuOptions!
+Egap.Pdf.PdfDjVuOptions.BackgroundQuality.get -> int
+Egap.Pdf.PdfDjVuOptions.BackgroundQuality.init -> void
+Egap.Pdf.PdfDjVuOptions.Equals(Egap.Pdf.PdfDjVuOptions? other) -> bool
+Egap.Pdf.PdfDjVuOptions.MaskCoding.get -> Egap.Pdf.PdfDjVuMaskCoding
+Egap.Pdf.PdfDjVuOptions.MaskCoding.init -> void
+Egap.Pdf.PdfDjVuOptions.Pages.get -> Egap.Pdf.PdfPageRange?
+Egap.Pdf.PdfDjVuOptions.Pages.init -> void
+Egap.Pdf.PdfDjVuOptions.PdfDjVuOptions() -> void
+Egap.Pdf.PdfDjVuOptions.Text.get -> bool
+Egap.Pdf.PdfDjVuOptions.Text.init -> void
+override Egap.Pdf.PdfDjVuOptions.Equals(object? obj) -> bool
+override Egap.Pdf.PdfDjVuOptions.GetHashCode() -> int
+override Egap.Pdf.PdfDjVuOptions.ToString() -> string!
+static Egap.Pdf.PdfDjVuOptions.Default.get -> Egap.Pdf.PdfDjVuOptions!
+static Egap.Pdf.PdfDjVuOptions.operator !=(Egap.Pdf.PdfDjVuOptions? left, Egap.Pdf.PdfDjVuOptions? right) -> bool
+static Egap.Pdf.PdfDjVuOptions.operator ==(Egap.Pdf.PdfDjVuOptions? left, Egap.Pdf.PdfDjVuOptions? right) -> bool
+static Egap.Pdf.PdfDocument.FromDjVu(string! path, Egap.Pdf.PdfDjVuOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Egap.Pdf.PdfDocument!
+static Egap.Pdf.PdfDocument.FromDjVu(System.IO.Stream! stream, Egap.Pdf.PdfDjVuOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Egap.Pdf.PdfDocument!
+static Egap.Pdf.PdfDocument.FromDjVu(System.ReadOnlyMemory<byte> data, Egap.Pdf.PdfDjVuOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Egap.Pdf.PdfDocument!

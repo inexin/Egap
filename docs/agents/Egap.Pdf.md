@@ -43,6 +43,8 @@ Egap has its own names. Use them, not names from other PDF, Word or Excel librar
   encrypted one, `Strict` throws a `PdfException` instead of repairing, and the `Max*` limits bound hostile files.
 - `PdfDocument.Create()` starts an empty document; `Pages.AddBlank`, `InsertBlank`, `Import`, `Move` and `RemoveAt` change
   pages. `PdfDocument.Merge(a, b)` and `ExtractPages(PdfPageRange.Parse("1-3,z"))` make new documents.
+- `PdfDocument.FromImages(paths)` makes a page per image; `PdfDocument.FromDjVu(path, PdfDjVuOptions)` a layered,
+  searchable PDF of a DjVu book.
 - `pdf.Save(path, PdfSaveOptions)`: incremental by default; `Mode = PdfSaveMode.Rewrite`, `Compression`, `Linearize`,
   `Deterministic` and `Encryption = PdfEncryption.Aes256(user, owner)` for a whole new file.
 - `page.ExtractText()`, `page.GetImages()`, `pdf.FindText(...)`: text in reading order, placed images, matches with boxes.
@@ -144,6 +146,15 @@ pdf.Stamp(PdfStamp.Text("Page {page} of {total-pages}") with
     PageRange = PdfPageRange.Parse("2-z"),              // no number on the cover
 });
 pdf.Save("report-numbered.pdf");
+```
+
+A DjVu book as a searchable PDF:
+
+```csharp
+using Egap.Pdf;
+
+using PdfDocument book = PdfDocument.FromDjVu("book.djvu", new PdfDjVuOptions { BackgroundQuality = 60 });
+book.Save("book.pdf");
 ```
 
 Sign with a PFX certificate:
