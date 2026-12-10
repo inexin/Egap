@@ -1,5 +1,9 @@
 using System.Text;
 
+using Egami;
+using Egami.Metadata;
+using Egami.Pixels;
+
 using Egap.Documents.Pdf;
 using Egap.Pdf;
 
@@ -32,6 +36,24 @@ public sealed class ConvertTests : IDisposable
         using MemoryStream bytes = new();
         expected.Save(bytes, PdfSaveOptions.Default with { Deterministic = true });
         Assert.Equal(bytes.ToArray(), File.ReadAllBytes(_tool.PathOf("out.pdf")));
+    }
+
+    [Fact]
+    public void AGeoTiffKeepsItsCoordinatesUnlessNoGeo()
+    {
+        using (Raster<Rgb8> map = Raster.Create<Rgb8>(8, 8, new Rgb8(0, 128, 0)))
+        {
+            map.Metadata.GeoReference = GeoReference.FromTransform(new GeoTransform(500000, 6650000, 10, -10), GeoCrs.FromEpsg(32632));
+            map.Save(_tool.PathOf("map.tif"));
+        }
+
+        Assert.Equal(ExitCodes.Success, _tool.Run("convert", "map.tif", "-o", "kept.pdf").Code);
+        Assert.Equal(ExitCodes.Success, _tool.Run("convert", "map.tif", "-o", "plain.pdf", "--no-geo").Code);
+
+        using PdfDocument kept = PdfDocument.Open(_tool.PathOf("kept.pdf"));
+        Assert.Equal(32632, Assert.Single(kept.Pages[0].GeoViewports).Epsg);
+        using PdfDocument plain = PdfDocument.Open(_tool.PathOf("plain.pdf"));
+        Assert.Empty(plain.Pages[0].GeoViewports);
     }
 
     [Fact]

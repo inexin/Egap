@@ -1,4 +1,5 @@
 using Egami;
+using Egami.Metadata;
 using Egami.Pixels;
 
 using Egap.Documents.Layout;
@@ -45,6 +46,22 @@ public sealed class PdfConvertTests : IDisposable
         Assert.Equal(PdfPageSize.A4.Width, fromImage.Pages[0].MediaBox.Right, 1);
         using PdfDocument fromImages = PdfConvert.FromImages([png, png]);
         Assert.Equal(2, fromImages.Pages.Count);
+    }
+
+    [Fact]
+    public void AGeoTiffKeepsItsCoordinatesUnlessTurnedOff()
+    {
+        string tif = Path.Combine(folder, "map.tif");
+        using (Raster<Rgb8> map = Raster.Create<Rgb8>(8, 8, new Rgb8(0, 128, 0)))
+        {
+            map.Metadata.GeoReference = GeoReference.FromTransform(new GeoTransform(500000, 6650000, 10, -10), GeoCrs.FromEpsg(32632));
+            map.Save(tif);
+        }
+
+        using PdfDocument kept = PdfConvert.FromFile(tif);
+        Assert.Equal(32632, Assert.Single(kept.Pages[0].GeoViewports).Epsg);
+        using PdfDocument dropped = PdfConvert.FromFile(tif, new PdfConvertOptions { KeepGeoReference = false });
+        Assert.Empty(dropped.Pages[0].GeoViewports);
     }
 
     [Fact]

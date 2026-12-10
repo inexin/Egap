@@ -264,3 +264,26 @@ override Egap.Pdf.PdfPageWriterOptions.GetHashCode() -> int
 override Egap.Pdf.PdfPageWriterOptions.ToString() -> string!
 static Egap.Pdf.PdfPageWriterOptions.operator !=(Egap.Pdf.PdfPageWriterOptions? left, Egap.Pdf.PdfPageWriterOptions? right) -> bool
 static Egap.Pdf.PdfPageWriterOptions.operator ==(Egap.Pdf.PdfPageWriterOptions? left, Egap.Pdf.PdfPageWriterOptions? right) -> bool
+Egap.Pdf.PdfGeoViewport
+Egap.Pdf.PdfGeoViewport.Bounds.get -> Egap.Pdf.PdfRectangle
+Egap.Pdf.PdfGeoViewport.Dictionary.get -> Egap.Pdf.PdfDictionary!
+Egap.Pdf.PdfGeoViewport.Epsg.get -> int?
+Egap.Pdf.PdfGeoViewport.GeoPoints.get -> System.Collections.Generic.IReadOnlyList<Egami.Metadata.GeoLatLong>!
+Egap.Pdf.PdfGeoViewport.IsProjected.get -> bool
+Egap.Pdf.PdfGeoViewport.Name.get -> string?
+Egap.Pdf.PdfGeoViewport.UnitPoints.get -> System.Collections.Generic.IReadOnlyList<Egap.Pdf.PdfPoint>!
+Egap.Pdf.PdfGeoViewport.Wkt.get -> string?
+Egap.Pdf.PdfGeoViewportCollection
+Egap.Pdf.PdfGeoViewportCollection.Add(Egami.Drawing.RectF box, Egami.Metadata.GeoReference! geo, int pixelWidth, int pixelHeight, string? name = null, System.Func<Egami.Metadata.GeoPoint, Egami.Metadata.GeoLatLong>? toLatLong = null) -> Egap.Pdf.PdfGeoViewport?
+Egap.Pdf.PdfGeoViewportCollection.Clear() -> void
+Egap.Pdf.PdfGeoViewportCollection.Count.get -> int
+Egap.Pdf.PdfGeoViewportCollection.GetEnumerator() -> System.Collections.Generic.IEnumerator<Egap.Pdf.PdfGeoViewport!>!
+Egap.Pdf.PdfGeoViewportCollection.IndexOf(Egap.Pdf.PdfGeoViewport! viewport) -> int
+Egap.Pdf.PdfGeoViewportCollection.Remove(Egap.Pdf.PdfGeoViewport! viewport) -> bool
+Egap.Pdf.PdfGeoViewportCollection.RemoveAt(int index) -> void
+Egap.Pdf.PdfGeoViewportCollection.this[int index].get -> Egap.Pdf.PdfGeoViewport!
+Egap.Pdf.PdfImagePageOptions.KeepGeoReference.get -> bool
+Egap.Pdf.PdfImagePageOptions.KeepGeoReference.init -> void
+Egap.Pdf.PdfPage.GeoViewports.get -> Egap.Pdf.PdfGeoViewportCollection!
+Egap.Pdf.PdfWarningCode.GeoReferenceNotKept = 45 -> Egap.Pdf.PdfWarningCode
+Egap.Pdf.PdfWarningCode.PageSizeReduced = 46 -> Egap.Pdf.PdfWarningCode

@@ -207,6 +207,8 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Cli 2.4.0 (unreleased)
 
+- `convert map.tif -o map.pdf` keeps a GeoTIFF's map coordinates, so map viewers show latitude and longitude; `--no-geo`
+  leaves them out. The MCP `convert` tool takes `no_geo`.
 - `convert --letterhead first.pdf[,others.pdf]` puts page 1 of a PDF file behind the text of every page, or one file's on
   the first page and the other's on the rest. `convert --append-pdf form.pdf[#pages]` adds a PDF file's pages after the
   document, each at its own size, with its form fields fillable and its links working; give it once per file. The MCP
@@ -264,6 +266,8 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Documents 2.4.0 (unreleased)
 
+- `PdfConvert` keeps a GeoTIFF's map coordinates in the PDF, as `PdfDocument.FromImages` does;
+  `PdfConvertOptions.KeepGeoReference = false` leaves them out.
 - Cancellation: `Document.Load`, `DocxFormat.Load`, `RtfFormat.Load`, `OdtFormat.Load`, `Document.Layout`, `ToPdf` and
   `SaveAsPdf` have overloads that take a `CancellationToken`, which throw `OperationCanceledException` once it is
   cancelled. The token is checked before each block or paragraph is read, before each paragraph is laid out and before
@@ -699,6 +703,15 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Pdf 2.4.0 (unreleased)
 
+- Geospatial PDF: `PdfDocument.FromImages` keeps a GeoTIFF's coordinates. Each map page gets a geospatial viewport (ISO
+  32000-2 section 12.10, a page `/VP` entry with a GEO measure dictionary) over its image, so Acrobat's geolocation tool,
+  QGIS and GDAL show latitude and longitude under the cursor; `PdfImagePageOptions.KeepGeoReference = false` leaves it
+  out. `PdfPage.GeoViewports` lists, adds and removes viewports, so a map drawn anywhere on a page can be registered too.
+  The viewport names the coordinate reference system by its EPSG code and, for WGS 84, Web Mercator and the WGS 84 and
+  ETRS89 UTM zones, its WKT; other systems take a converter to latitude and longitude, and without one the map is placed
+  without coordinates and a `GeoReferenceNotKept` warning says why. Below PDF 2.0 the catalog declares Adobe's extension
+  level 3, and PDF/A-2 and PDF/A-3 output stays valid. A map page larger than 200 inches, the most Acrobat opens, is made
+  smaller with a `PageSizeReduced` warning.
 - `PdfPageWriter` writes a PDF a page at a time through Egami's `PageWriter`: one PDF page per page begun, of its size, drawn
   through `PdfCanvas` in units of 1/resolution inch, so shapes stay vectors and text stays selectable text in embedded
   subsets. It writes to a stream or a file when it closes (an aborted writer writes nothing), or adds the pages to an open
