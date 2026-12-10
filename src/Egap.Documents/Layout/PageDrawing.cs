@@ -647,6 +647,12 @@ internal static class PageDrawing
             }
         }
 
+        if (leader == TabLeader.Dot && line.Content.Source.Document.LeaderContents is not null && line.Content.Source.LeaderContent is { Length: > 0 } content)
+        {
+            DrawContentLeader(line, run, content, canvas, origin);
+            return;
+        }
+
         char c = leader switch
         {
             TabLeader.Dot => '.',
@@ -693,6 +699,69 @@ internal static class PageDrawing
         }
 
         canvas.DrawGlyphRun(GlyphRun.Create(font, glyphs, positions, new string(c, count), clusters), origin, style.Color ?? Black);
+    }
+
+    /// <summary>
+    /// A leader that repeats text of its own (XSL-FO's leader-pattern="use-content"): the text, in the tab's font, on a grid
+    /// of its width from the page's left edge, each copy wholly between the tab's start and the text after it.
+    /// </summary>
+    private static void DrawContentLeader(LineBox line, LayoutRun run, string content, Canvas canvas, Vector2 origin)
+    {
+        TextLine text = line.Line;
+        if ((LeaderFont(text, run) ?? line.Content.LeaderFont) is not { } font)
+        {
+            return;
+        }
+
+        ushort[] cell = new ushort[content.Length];
+        float[] offsets = new float[content.Length];
+        double pitch = 0;
+        for (int i = 0; i < content.Length; i++)
+        {
+            ushort glyph = font.Typeface.GetGlyph(content[i]);
+            if (glyph == 0)
+            {
+                return;
+            }
+
+            cell[i] = glyph;
+            offsets[i] = (float)pitch;
+            pitch += font.GetAdvance(glyph);
+        }
+
+        if (!(pitch > 0.1))
+        {
+            return;
+        }
+
+        double from = origin.X + run.X;
+        double to = from + run.Advance;
+        double first = Math.Ceiling((from / pitch) - 1e-3);
+        double last = Math.Floor((to / pitch) + 1e-3);
+        int copies = (int)Math.Clamp(last - first, 0, MaxLeaderCharacters / content.Length);
+        if (copies == 0)
+        {
+            return;
+        }
+
+        TextStyle style = line.Content.Text.GetStyle(run.StyleIndex);
+        float y = text.Baseline - (style.BaselineShift ?? 0);
+        int count = copies * content.Length;
+        ushort[] glyphs = new ushort[count];
+        Vector2[] positions = new Vector2[count];
+        int[] clusters = new int[count];
+        for (int k = 0; k < copies; k++)
+        {
+            for (int i = 0; i < content.Length; i++)
+            {
+                int at = (k * content.Length) + i;
+                glyphs[at] = cell[i];
+                positions[at] = new Vector2((float)(((first + k) * pitch) + offsets[i] - origin.X), y);
+                clusters[at] = at;
+            }
+        }
+
+        canvas.DrawGlyphRun(GlyphRun.Create(font, glyphs, positions, string.Concat(Enumerable.Repeat(content, copies)), clusters), origin, style.Color ?? Black);
     }
 
     /// <summary>The font a tab's leader is drawn in: that of the line's glyphs in the tab's style, else of the nearest glyphs.</summary>

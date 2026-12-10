@@ -101,6 +101,12 @@ public sealed partial class Document : Node
     /// </summary>
     internal bool DiscardsSpaceAtBreaks { get; set; }
 
+    /// <summary>
+    /// The paragraphs whose dot leaders repeat text of their own instead (XSL-FO's leader-pattern="use-content"), with that
+    /// text; null for none.
+    /// </summary>
+    internal Dictionary<Paragraph, string>? LeaderContents { get; set; }
+
     /// <summary>The tracked changes, to accept or reject (Phase 6 design Q8).</summary>
     public TrackedChangeCollection Revisions { get; }
 

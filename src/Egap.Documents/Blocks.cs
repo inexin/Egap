@@ -42,6 +42,23 @@ public sealed class Paragraph : Block
         }
     }
 
+    /// <summary>The text this paragraph's dot leaders repeat instead of dots (see <see cref="Document.LeaderContents"/>), or null.</summary>
+    internal string? LeaderContent
+    {
+        get => Document.LeaderContents?.GetValueOrDefault(this);
+        set
+        {
+            if (value is not null)
+            {
+                (Document.LeaderContents ??= [])[this] = value;
+            }
+            else
+            {
+                Document.LeaderContents?.Remove(this);
+            }
+        }
+    }
+
     internal List<(string Class, string Text, int Table)>? PageMarkers
     {
         get => Document.PageMarkers?.GetValueOrDefault(this);
@@ -313,6 +330,7 @@ public sealed class Paragraph : Block
         }
 
         copy.RetainedBorders = RetainedBorders;
+        copy.LeaderContent = LeaderContent;
 
         copy.Format.CopyRaw(Format);
         copy.MarkFormat.CopyRaw(MarkFormat);
