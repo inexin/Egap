@@ -700,7 +700,7 @@ internal sealed partial class FoReader
                 }
             }
 
-            if (label[0] is Paragraph labelFirst && flow.PendingSpace == 0 && firstBlock < flow.Container.Blocks.Count
+            if (label[0] is Paragraph labelFirst && flow.PendingSpace == 0 && index < flow.Container.Blocks.Count
                 && flow.Container.Blocks[index] is Paragraph bodyFirst)
             {
                 labelFirst.Format.SpaceBefore = bodyFirst.Format.SpaceBefore;
