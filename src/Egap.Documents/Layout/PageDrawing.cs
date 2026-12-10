@@ -393,6 +393,18 @@ internal static class PageDrawing
             case ItemBox item:
                 DrawStyledBox(item, item.Style, item.Item.Document.Theme, item.IsContinuation, item.Continues, canvas, observer);
                 return;
+            case TurnedBox turned:
+                canvas.Save();
+                canvas.Translate(0, (float)turned.Down);
+                if (turned.Angle != 0)
+                {
+                    LayoutRect r = turned.Bounds;
+                    canvas.Rotate((float)turned.Angle, new Vector2((float)(r.X + (r.Width / 2)), (float)(r.Y + (r.Height / 2))));
+                }
+
+                DrawChildren(turned, canvas, observer);
+                canvas.Restore();
+                return;
             case ScaledBox scaled:
                 canvas.Save();
                 canvas.Translate((float)scaled.Bounds.X, (float)scaled.Bounds.Y);

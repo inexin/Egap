@@ -109,6 +109,18 @@ internal sealed partial class Paginator
         y += box.InsetBottom;
         if (!open.Continued && y - open.Top < box.MinHeight)
         {
+            // display-align moves the content down in a box taller than it.
+            double room = open.Top + box.MinHeight - y;
+            if (box.ContentAlignment is VerticalAlignment.Center or VerticalAlignment.Bottom && open.Contents.Count > open.Start)
+            {
+                double down = box.ContentAlignment == VerticalAlignment.Center ? room / 2 : room;
+                for (int i = open.Start; i < open.Contents.Count; i++)
+                {
+                    LayoutBox moved = Shift(open.Contents[i], down);
+                    open.Contents[i] = ReferenceEquals(moved, open.Contents[i]) ? new TurnedBox(moved.Bounds, 0, down, [moved]) : moved;
+                }
+            }
+
             y = open.Top + box.MinHeight;
         }
 

@@ -460,12 +460,90 @@ internal sealed partial class FoReader
             return;
         }
 
-        if (style.Keyword("reference-orientation") is { } rotation && rotation != "0")
+        if (Orientation(style) != 0)
         {
-            Warn(ConversionWarningKind.LayoutApproximated, "Rotated block containers (reference-orientation), laid out unrotated");
+            TurnedContainer(element, style, flow, state, depth);
+            return;
         }
 
         Block(element, parentStyle, flow, outer, state, depth);
+    }
+
+    /// <summary>reference-orientation as a turn of 0, 90, 180 or 270 degrees anticlockwise; other values are 0.</summary>
+    private static int Orientation(FoStyle style) => style.Get("reference-orientation") is [{ IsNumeric: true } turn, ..]
+        ? turn.Number switch
+        {
+            90 or -270 => 90,
+            180 or -180 => 180,
+            270 or -90 => 270,
+            _ => 0,
+        }
+        : 0;
+
+    /// <summary>display-align as the vertical alignment of a box's content.</summary>
+    private static VerticalAlignment DisplayAlign(FoStyle style) => style.Keyword("display-align") switch
+    {
+        "center" => VerticalAlignment.Center,
+        "after" => VerticalAlignment.Bottom,
+        _ => VerticalAlignment.Top,
+    };
+
+    /// <summary>
+    /// A block container whose content is turned (reference-orientation): a text box in a paragraph of its own, of the
+    /// width and height it gives, its content laid out across the turned frame and drawn turned.
+    /// </summary>
+    private void TurnedContainer(FoElement element, FoStyle style, Flow flow, InlineState state, int depth)
+    {
+        Close(flow);
+        Shape box = TurnedBox(element, style, flow.Width, state, depth, out _);
+        Paragraph paragraph = new(document);
+        paragraph.Format.SpaceBefore = Math.Max(0, Collapse(flow.PendingSpace, style.Space(FoEdge.Before)));
+        paragraph.Format.LineSpacing = 1;
+        paragraph.Format.LineSpacingRule = LineSpacingRule.Multiple;
+
+        // A tiny mark keeps the line's depth below the box to almost nothing, so the box takes only its own height.
+        paragraph.MarkFormat.Size = 1;
+        paragraph.Format.LeftIndent = Math.Max(0, style.StartIndent - flow.Origin + flow.ShiftLeft);
+        paragraph.Inlines.Add(box);
+        flow.Container.Blocks.Add(paragraph);
+        flow.PendingSpace = style.Space(FoEdge.After);
+        AddId(element, flow, false);
+        BreakAfter(style, flow);
+    }
+
+    /// <summary>
+    /// The text box a block container makes: its size (from width and height, which are the turned frame's; with the content
+    /// turned a quarter, a missing height is the available width), its borders, padding and background, and its content
+    /// in the frame turned by reference-orientation and placed by display-align.
+    /// </summary>
+    private Shape TurnedBox(FoElement element, FoStyle style, double available, InlineState state, int depth, out bool fits)
+    {
+        int turn = Orientation(style);
+        bool sideways = turn is 90 or 270;
+        // The sizes are the turned frame's, as FOP reads them: a quarter turn puts the width down the page.
+        double? across = style.Length("inline-progression-dimension") ?? style.Length("width");
+        double? down = style.Length("block-progression-dimension") ?? style.Length("height");
+        double padX = style.Padding(FoEdge.Start) + style.Padding(FoEdge.End), padY = style.Padding(FoEdge.Before) + style.Padding(FoEdge.After);
+        double frameWidth = Math.Clamp(across ?? (sideways ? 144 : available), 1, 14400);
+        fits = down is null && !sideways;
+        double frameHeight = Math.Clamp(down ?? (sideways ? available : 12), 1, 14400);
+        double w = (sideways ? frameHeight : frameWidth) + padX;
+        double h = (sideways ? frameWidth : frameHeight) + padY;
+        Shape box = new(document, ShapeKind.Rectangle, w, h)
+        {
+            Fill = Background(style)?.Fill,
+            Outline = style.Border(FoEdge.Before),
+            TextInsets = (style.Padding(FoEdge.Start), style.Padding(FoEdge.Before), style.Padding(FoEdge.End), style.Padding(FoEdge.After)),
+            FitToText = fits,
+            TextVerticalAlignment = DisplayAlign(style),
+        };
+        box.TextOrientation = turn;
+        TextBoxStory story = box.AddTextBox();
+        FoStyle inner = style.Within(frameWidth);
+        Flow inside = new(story, frameWidth);
+        Content(element, inner, inside, new Frame(inner, null), state with { Background = null }, depth);
+        Finish(inside);
+        return box;
     }
 
     /// <summary>
@@ -518,6 +596,7 @@ internal sealed partial class FoReader
             Background = Background(style) is { } shading ? shading.Fill : null,
             Width = boxWidth,
             MinHeight = minHeight,
+            ContentAlignment = container ? DisplayAlign(style) : VerticalAlignment.Top,
         };
         flow.PendingSpace = 0;
 
@@ -585,38 +664,36 @@ internal sealed partial class FoReader
     /// </summary>
     private void PositionedContainer(FoElement element, FoStyle style, Flow flow, Frame? outer, InlineState state, int depth)
     {
-        double width = style.Length("inline-progression-dimension") ?? style.Length("width") ?? flow.Width;
-        double? height = style.Length("block-progression-dimension") ?? style.Length("height");
+        bool page = style.Keyword("absolute-position") == "fixed";
+        double region = flow.Width;
+        Shape box = TurnedBox(element, style, region, state, depth, out _);
+
+        // left and top place the box's outer edge; right and bottom count from the region's far edges.
         double left = style.Length("left") ?? 0;
         double top = style.Length("top") ?? 0;
         if (style.Length("right") is { } right && style.Length("left") is null)
         {
-            left = flow.Width - right - width;
+            left = (page ? sectionGeometry?.Width ?? region : region) - right - box.Width;
         }
 
-        bool page = style.Keyword("absolute-position") == "fixed";
-        Shape box = new(document, ShapeKind.Rectangle, Math.Max(1, width), Math.Max(1, height ?? 12))
+        if (style.Length("bottom") is { } bottom && style.Length("top") is null)
         {
-            Floating = new FloatingPlacement
-            {
-                HorizontalAnchor = page ? HorizontalAnchor.Page : HorizontalAnchor.Margin,
-                HorizontalOffset = left,
-                VerticalAnchor = page ? VerticalAnchor.Page : VerticalAnchor.Margin,
-                VerticalOffset = top,
-                Wrap = WrapMode.InFrontOfText,
-                DistanceLeft = 0,
-                DistanceRight = 0,
-            },
-            Fill = Background(style)?.Fill,
-            Outline = style.Border(FoEdge.Before),
-            TextInsets = (style.Padding(FoEdge.Start), style.Padding(FoEdge.Before), style.Padding(FoEdge.End), style.Padding(FoEdge.After)),
-            FitToText = height is null,
+            double tall = sectionGeometry is { } geometry
+                ? (page ? geometry.Height : geometry.Height - geometry.MarginTop - geometry.MarginBottom - geometry.BodyTop - geometry.BodyBottom)
+                : 0;
+            top = tall > 0 ? tall - bottom - box.Height : top;
+        }
+
+        box.Floating = new FloatingPlacement
+        {
+            HorizontalAnchor = page ? HorizontalAnchor.Page : HorizontalAnchor.Margin,
+            HorizontalOffset = left,
+            VerticalAnchor = page ? VerticalAnchor.Page : VerticalAnchor.Margin,
+            VerticalOffset = top,
+            Wrap = WrapMode.InFrontOfText,
+            DistanceLeft = 0,
+            DistanceRight = 0,
         };
-        TextBoxStory story = box.AddTextBox();
-        FoStyle inner = style.Within(Math.Max(1, width));
-        Flow inside = new(story, Math.Max(1, width));
-        Content(element, inner, inside, new Frame(inner, null), state with { Background = null }, depth);
-        Finish(inside);
         if (flow.Current is not null && outer is not null)
         {
             Target(flow, outer, state.Link).Add(box);

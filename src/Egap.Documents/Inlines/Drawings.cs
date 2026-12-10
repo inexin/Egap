@@ -485,6 +485,12 @@ public sealed class Shape : Inline
     /// <summary>The text inside, for a text box; null for a shape without text.</summary>
     public TextBoxStory? TextBox { get; private set; }
 
+    /// <summary>
+    /// How far the text box's text is turned anticlockwise, in degrees: 0, 90, 180 or 270 (XSL-FO's reference-orientation).
+    /// At 90 and 270 its lines run along the shape's height. The shape itself is not turned.
+    /// </summary>
+    internal int TextOrientation { get; set; }
+
     internal override int ChildCount => TextBox is null ? 0 : 1;
 
     /// <summary>Makes the shape a text box: gives it an empty story for its text, or returns the one it has.</summary>
@@ -536,6 +542,7 @@ public sealed class Shape : Inline
             textInsets = textInsets,
             fitToText = fitToText,
             textAlignment = textAlignment,
+            TextOrientation = TextOrientation,
         });
     }
 
