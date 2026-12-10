@@ -1,4 +1,4 @@
-"""Packs Egami, Egami.Fonts, Egami.Fonts.Substitutes, Egami.Drawing, Egami.Metafiles, Egami.Css and Egami.Svg from an Egami commit into a local NuGet folder feed (Phase 3 design Q2); --projects Egami.Cli.Host packs egap's command host.
+"""Packs Egami, Egami.Fonts, Egami.Fonts.Substitutes, Egami.Drawing, Egami.Metafiles, Egami.Css, Egami.Svg and Egami.Formats.Extended from an Egami commit into a local NuGet folder feed (Phase 3 design Q2); --projects Egami.Cli.Host packs egap's command host.
 
 Usage: python tools/pack-egami.py [--egami ../Egami] [--commit HEAD] [--feed ../egami-feed] [--update] [--projects Egami.Svg ...]
 
@@ -18,7 +18,7 @@ import sys
 import tarfile
 import tempfile
 
-PROJECTS = ["Egami", "Egami.Fonts", "Egami.Fonts.Substitutes", "Egami.Drawing", "Egami.Metafiles", "Egami.Css", "Egami.Svg"]
+PROJECTS = ["Egami", "Egami.Fonts", "Egami.Fonts.Substitutes", "Egami.Drawing", "Egami.Metafiles", "Egami.Css", "Egami.Svg", "Egami.Formats.Extended"]
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 

@@ -87,7 +87,7 @@ jobs:
           # plus the approved packages in docs/references.md for the format add-ons (Egap.Documents.<Format>) only, and for the egap
           # tool (Egap.Cli, CLI design Q4, Q14, Q16): System.CommandLine, the MCP SDK with its abstractions, and Egami.Cli.Host.
           # Anything else would ship as a dependency.
-          allowed='Microsoft.CodeAnalysis.PublicApiAnalyzers Egami Egami.Fonts Egami.Fonts.Substitutes Egami.Drawing Egami.Metafiles Egami.Css Egami.Svg Egami.Barcodes
+          allowed='Microsoft.CodeAnalysis.PublicApiAnalyzers Egami Egami.Fonts Egami.Fonts.Substitutes Egami.Drawing Egami.Metafiles Egami.Css Egami.Svg Egami.Barcodes Egami.Formats.Extended
             System.Security.Cryptography.Pkcs'
           addon_allowed='AngleSharp Markdig MimeKit.Core'
           cli_allowed='System.CommandLine ModelContextProtocol.Core Microsoft.Extensions.AI.Abstractions

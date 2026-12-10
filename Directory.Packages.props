@@ -7,6 +7,7 @@
     <PackageVersion Include="Egami" Version="1.6.0" />
     <PackageVersion Include="Egami.Drawing" Version="1.6.0" />
     <PackageVersion Include="Egami.Fonts" Version="1.6.0" />
+    <PackageVersion Include="Egami.Formats.Extended" Version="1.6.0" />
     <PackageVersion Include="Egami.Fonts.Substitutes" Version="1.1.0" />
     <PackageVersion Include="Egami.Metafiles" Version="1.1.0-preview.1" />
     <PackageVersion Include="Egami.Css" Version="1.6.0" />

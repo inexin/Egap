@@ -19,6 +19,8 @@
   <ItemGroup>
     <PackageReference Include="Egami.Drawing" />
     <PackageReference Include="Egami.Barcodes" />
+    <!-- DjVu books for PdfDocument.FromDjVu: pages, layers and hidden text. -->
+    <PackageReference Include="Egami.Formats.Extended" />
   </ItemGroup>
 
   <!-- Signatures (Phase 5 design Q2): .NET's own CMS, signer and timestamp APIs, Microsoft's MIT package, allowed in ci.yml too. -->
