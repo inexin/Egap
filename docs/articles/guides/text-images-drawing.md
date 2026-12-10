@@ -106,3 +106,66 @@ document.Print();                                                       // Docum
 Text is laid out on the printer's grid as GDI+ lays it out. Windows' own PDF printer sizes each font to whole device pixels, so
 the same lines printed there run up to about half a percent shorter. Vertical text (`StringFormatFlags.DirectionVertical`)
 and text filled with a brush other than an opaque solid colour are drawn as outlines, so they cannot be selected.
+
+### Keep a map's coordinates
+
+A GeoTIFF turned into a PDF keeps its coordinates: each page gets a geospatial viewport, so Acrobat's geolocation tool, QGIS
+and GDAL show latitude and longitude under the cursor. For a map you place yourself, register it over the box you drew it in.
+
+```csharp
+using Egami;
+using Egami.Drawing;
+using Egami.Metadata;
+using Egami.Pixels;
+using Egap.Pdf;
+
+using (PdfDocument map = PdfDocument.FromImages(["oslo-utm32.tif"]))   // KeepGeoReference = false leaves them out
+{
+    map.Save("oslo.pdf");
+}
+
+using PdfDocument report = PdfDocument.Create();
+PdfPage page = report.Pages.AddBlank(PdfPageSize.A4.ToRectangle());
+using Raster<Rgba8> raster = Raster.Load<Rgba8>("oslo-utm32.tif");
+RectF box = new(40, 120, 515, 600);                                    // points from the top left, as the canvas draws
+using (PdfCanvas canvas = new(page))
+{
+    canvas.DrawImage(raster, box);
+}
+
+page.GeoViewports.Add(box, raster.Metadata.GeoReference!, raster.Width, raster.Height, "Oslo");
+report.Save("report.pdf");
+```
+
+Egap converts WGS 84, Web Mercator and the WGS 84 and ETRS89 UTM zones itself. For any other coordinate reference system with an
+EPSG code, pass a function that turns its coordinates into latitude and longitude as the last argument of `Add`; without one
+the map is placed without coordinates and `PdfDocument.Warnings` says why. A map page made from a very large image is kept
+within 200 inches, the largest page Acrobat opens.
+
+Reading a map back works on PDFs from Egap, GDAL, Acrobat and other map tools: a page's `GeoViewports` turn positions on the
+page into latitude and longitude and back, and a render of a page with one map carries its coordinates, so saving it as
+`.tif` writes a GeoTIFF (`egap render map.pdf -o map-{page}.tif` does the same).
+
+```csharp
+using Egami;
+using Egami.Metadata;
+using Egami.Pixels;
+using Egap.Pdf;
+
+using PdfDocument pdf = PdfDocument.Open("oslo.pdf");
+PdfPage page = pdf.Pages[0];
+foreach (PdfGeoViewport viewport in page.GeoViewports)
+{
+    PdfRectangle box = viewport.Bounds;                                  // default user space, y up
+    GeoLatLong? topLeft = viewport.PageToLatLong(box.Left, box.Top);
+    PdfPoint? there = viewport.LatLongToPage(59.91, 10.75);
+    Console.WriteLine($"{viewport.Name} EPSG:{viewport.Epsg} top left {topLeft} Oslo at {there}");
+}
+
+using Raster<Rgba8> render = page.Render(new PdfRenderOptions { Dpi = 150 });  // KeepGeoReference = false leaves it out
+render.Save("oslo-150dpi.tif");                                          // render.Metadata.GeoReference is set
+```
+
+A coordinate reference system Egap does not convert is fitted in latitude and longitude instead (`UsesProjection` is false),
+which is close for a city map and less so for a country; such a render carries no coordinates. A map stored on an image
+rather than on the page is read with `page.GetImageGeoViewports()`.

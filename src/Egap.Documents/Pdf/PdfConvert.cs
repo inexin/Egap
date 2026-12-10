@@ -77,6 +77,12 @@ public sealed record PdfConvertOptions
     /// <summary>Gets the PDF/A level to write; <see cref="PdfAConformance.None"/> (the default) for none.</summary>
     public PdfAConformance Conformance { get; init; }
 
+    /// <summary>
+    /// Gets whether an image converted to PDF that carries a georeference, such as a GeoTIFF, keeps its coordinates as a
+    /// geospatial viewport, as <see cref="PdfImagePageOptions.KeepGeoReference"/> says. Defaults to true.
+    /// </summary>
+    public bool KeepGeoReference { get; init; } = true;
+
     /// <summary>Gets whether the PDF is tagged for accessibility. Defaults to false.</summary>
     public bool Tagged { get; init; }
 
@@ -102,7 +108,7 @@ public sealed record PdfConvertOptions
 }
 
 /// <summary>
-/// One-line conversions to PDF: HTML, Markdown, DOCX and images in, a PDF file or an open <see cref="PdfDocument"/> out.
+/// One-line conversions to PDF: HTML, Markdown, DOCX, images and DjVu books in, a PDF file or an open <see cref="PdfDocument"/> out.
 /// Each reads the input with Egap.Documents, lays it out and exports it as <see cref="PdfExport"/> does.
 /// </summary>
 /// <example>
@@ -117,7 +123,8 @@ public static partial class PdfConvert
     /// <summary>
     /// Makes a PDF of a file: DOCX (and DOTX, DOCM), HTML, Markdown and any other format <see cref="Document.Load(string)"/>
     /// reads are laid out; an image file (JPEG, PNG, TIFF, WebP, GIF and the other formats Egami reads) becomes one page per
-    /// frame. HTML and Markdown read their images from the file's own folder. HTML needs the Egap.Documents.Html package and
+    /// frame; a DjVu book becomes its pages as <see cref="PdfDocument.FromDjVu(string, PdfDjVuOptions?, CancellationToken)"/>
+    /// makes them, at their own sizes. HTML and Markdown read their images from the file's own folder. HTML needs the Egap.Documents.Html package and
     /// <c>HtmlFormat.Register()</c>, Markdown the Egap.Documents.Markdown package and <c>MarkdownFormat.Register()</c>.
     /// </summary>
     /// <exception cref="ArgumentException"><paramref name="path"/> is empty.</exception>
@@ -146,11 +153,19 @@ public static partial class PdfConvert
             case ".DOCX" or ".DOTX" or ".DOCM" or ".DOTM":
                 document = DocxFormat.Load(path, new DocxLoadOptions { Password = options.Password });
                 break;
+            case ".DJVU" or ".DJV":
+                // A DjVu book keeps its pages' sizes and layers; an indirect one is read from beside its index.
+                return PdfDocument.FromDjVu(path);
             default:
                 byte[] bytes = File.ReadAllBytes(path);
                 if (IsImage(bytes))
                 {
                     return FromImages([bytes], options);
+                }
+
+                if (bytes is [(byte)'A', (byte)'T', (byte)'&', (byte)'T', (byte)'F', (byte)'O', (byte)'R', (byte)'M', _, _, _, _, (byte)'D', (byte)'J', (byte)'V', (byte)'U' or (byte)'M', ..])
+                {
+                    return PdfDocument.FromDjVu(path);
                 }
 
                 document = Document.Load(path, new DocumentLoadOptions { Password = options.Password });
@@ -270,6 +285,7 @@ public static partial class PdfConvert
         {
             PageSize = options?.PageSize,
             Margin = options?.Margins is { } m ? Math.Max(Math.Max(m.Top, m.Bottom), Math.Max(m.Left, m.Right)) : 0,
+            KeepGeoReference = options?.KeepGeoReference ?? true,
         };
         return PdfDocument.FromImages(images, pages);
     }

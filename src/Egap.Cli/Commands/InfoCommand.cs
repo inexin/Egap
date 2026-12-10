@@ -138,6 +138,7 @@ internal static class InfoCommand
         int Revisions,
         IReadOnlyList<(string Key, string Value)> Metadata,
         IReadOnlyList<FontInfo> Fonts,
+        IReadOnlyList<MapInfo> Maps,
         int Warnings);
 
     private sealed record SignatureInfo(string Field, string Kind, string? Signer, DateTimeOffset? Time, string? SubFilter, bool CoversWholeFile);
@@ -145,6 +146,9 @@ internal static class InfoCommand
     private sealed record AttachmentInfo(string Name, long? Size, string? MimeType, string? Relationship);
 
     private sealed record FontInfo(string Name, string Type, bool Embedded, bool Subset);
+
+    /// <summary>A geospatial viewport: its page, name, EPSG code, box in user space and the latitude and longitude of the box's corners (top left, top right, bottom right, bottom left).</summary>
+    private sealed record MapInfo(int Page, string? Name, int? Epsg, PdfRectangle Box, IReadOnlyList<Egami.Metadata.GeoLatLong?> Corners);
 
     private static Report Read(InputFile file, PdfDocument document, bool everything)
     {
@@ -169,6 +173,24 @@ internal static class InfoCommand
         List<(string, bool)> layers = [.. document.Layers.Select(l => (l.Name, l.IsVisible))];
         List<(string, string)> metadata = [];
         List<FontInfo> fonts = [];
+        List<MapInfo> maps = [];
+        for (int i = 0; i < document.Pages.Count; i++)
+        {
+            PdfPage page = document.Pages[i];
+            if (!page.Dictionary.ContainsKey("VP"))
+            {
+                continue;
+            }
+
+            foreach (PdfGeoViewport viewport in page.GeoViewports)
+            {
+                PdfRectangle box = viewport.Bounds;
+                maps.Add(new MapInfo(i + 1, viewport.Name, viewport.Epsg, box, [
+                    viewport.PageToLatLong(box.Left, box.Top), viewport.PageToLatLong(box.Right, box.Top),
+                    viewport.PageToLatLong(box.Right, box.Bottom), viewport.PageToLatLong(box.Left, box.Bottom)]));
+            }
+        }
+
         int bookmarks = 0, revisions = 0;
         if (everything)
         {
@@ -225,6 +247,7 @@ internal static class InfoCommand
             revisions,
             metadata,
             fonts,
+            maps,
             document.Warnings.Count);
     }
 
@@ -302,6 +325,11 @@ internal static class InfoCommand
             parts.Add(Count(report.Layers.Count, "layer"));
         }
 
+        if (report.Maps.Count > 0)
+        {
+            parts.Add(Count(report.Maps.Count, "map"));
+        }
+
         if (report.Tagged)
         {
             parts.Add("tagged");
@@ -318,6 +346,12 @@ internal static class InfoCommand
         }
 
         output.WriteLine($"{report.Path}: {string.Join(", ", parts)}");
+        foreach (MapInfo map in report.Maps)
+        {
+            string corners = string.Join(", ", map.Corners.Select(c => c is { } at ? string.Create(CultureInfo.InvariantCulture, $"{at.Latitude:0.######} {at.Longitude:0.######}") : "?"));
+            string crs = map.Epsg is int epsg ? string.Create(CultureInfo.InvariantCulture, $"EPSG:{epsg}") : "no EPSG code";
+            output.WriteLine($"  map on page {map.Page}{(map.Name is { Length: > 0 } name ? $" \"{name}\"" : string.Empty)}: {crs}, corners {corners}");
+        }
         if (!everything)
         {
             return;
@@ -422,6 +456,41 @@ internal static class InfoCommand
             json.Number("size", attachment.Size);
             json.Text("mimeType", attachment.MimeType);
             json.Text("relationship", attachment.Relationship);
+            json.WriteEndObject();
+        }
+
+        json.WriteEndArray();
+        json.WriteStartArray("maps");
+        foreach (MapInfo map in report.Maps)
+        {
+            json.WriteStartObject();
+            json.WriteNumber("page", map.Page);
+            json.Text("name", map.Name);
+            json.Number("epsg", map.Epsg);
+            json.WriteStartArray("box");
+            foreach (double value in (double[])[map.Box.Left, map.Box.Bottom, map.Box.Right, map.Box.Top])
+            {
+                json.WriteNumberValue(value);
+            }
+
+            json.WriteEndArray();
+            json.WriteStartArray("corners");
+            foreach (Egami.Metadata.GeoLatLong? corner in map.Corners)
+            {
+                if (corner is { } at)
+                {
+                    json.WriteStartObject();
+                    json.WriteNumber("latitude", at.Latitude);
+                    json.WriteNumber("longitude", at.Longitude);
+                    json.WriteEndObject();
+                }
+                else
+                {
+                    json.WriteNullValue();
+                }
+            }
+
+            json.WriteEndArray();
             json.WriteEndObject();
         }
 

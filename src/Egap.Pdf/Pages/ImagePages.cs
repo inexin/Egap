@@ -32,15 +32,28 @@ public sealed record PdfImagePageOptions
 
     /// <summary>Gets the resolution assumed for an image that does not store one, in dots per inch. Defaults to 96.</summary>
     public double Dpi { get; init; } = 96;
+
+    /// <summary>
+    /// Gets whether an image that carries a georeference, such as a GeoTIFF, keeps its coordinates: its page gets a
+    /// geospatial viewport (see <see cref="PdfPage.GeoViewports"/>) so map viewers show latitude and longitude, and a page
+    /// that would be larger than 14,400 units (200 inches, the most Acrobat opens) is made smaller by placing the image at a
+    /// higher resolution. Defaults to true.
+    /// </summary>
+    public bool KeepGeoReference { get; init; } = true;
 }
 
 /// <summary>Pages made from images, and pages written as image files.</summary>
 public sealed partial class PdfDocument
 {
+    /// <summary>The largest page side Acrobat opens, 200 inches; a map's page is kept within it.</summary>
+    private const double MaxMapPage = 14_400;
+
     /// <summary>
     /// A new document with a page for each image file: JPEG files are embedded as they are stored, other formats Egami reads
     /// (PNG, TIFF, WebP, GIF and more) are decoded and embedded losslessly, and each frame of a multi-page TIFF or GIF gets its
-    /// own page.
+    /// own page. A GeoTIFF page keeps its coordinates as a geospatial viewport unless
+    /// <see cref="PdfImagePageOptions.KeepGeoReference"/> is false; a map Egap cannot register is placed without them and
+    /// leaves a warning in <see cref="Warnings"/>.
     /// </summary>
     /// <example>
     /// <code>
@@ -77,13 +90,14 @@ public sealed partial class PdfDocument
                 if (image.Span is [0xFF, 0xD8, 0xFF, ..])
                 {
                     EncodedImage encoded = EncodedImage.Load(image);
-                    AddImagePage(pdf, encoded.Width, encoded.Height, JfifResolution(image.Span), options, (canvas, box) => canvas.DrawImage(encoded, box));
+                    AddImagePage(pdf, encoded.Width, encoded.Height, JfifResolution(image.Span), null, options, (canvas, box) => canvas.DrawImage(encoded, box));
                     continue;
                 }
 
                 foreach (Raster frame in Raster.LoadAll(image))
                 {
-                    AddImagePage(pdf, frame.Width, frame.Height, frame.Metadata?.Resolution, options, (canvas, box) => canvas.DrawImage(frame, box));
+                    GeoReference? geo = options.KeepGeoReference ? frame.Metadata?.GeoReference : null;
+                    AddImagePage(pdf, frame.Width, frame.Height, frame.Metadata?.Resolution, geo, options, (canvas, box) => canvas.DrawImage(frame, box));
                     frame.Dispose();
                 }
             }
@@ -179,7 +193,7 @@ public sealed partial class PdfDocument
         };
     }
 
-    private static void AddImagePage(PdfDocument pdf, int width, int height, Resolution? resolution, PdfImagePageOptions options, Action<PdfCanvas, RectF> draw)
+    private static void AddImagePage(PdfDocument pdf, int width, int height, Resolution? resolution, GeoReference? geo, PdfImagePageOptions options, Action<PdfCanvas, RectF> draw)
     {
         (double dpiX, double dpiY) = (options.Dpi, options.Dpi);
         if (resolution is { Unit: not ResolutionUnit.None } r && r.ToPerInch() is { X: > 0, Y: > 0 } perInch)
@@ -189,8 +203,17 @@ public sealed partial class PdfDocument
 
         double imageWidth = width * 72 / dpiX, imageHeight = height * 72 / dpiY;
         double margin = options.Margin;
+        if (geo is not null && options.PageSize is null && Math.Max(imageWidth, imageHeight) + (2 * margin) > MaxMapPage)
+        {
+            double fit = Math.Min((MaxMapPage - (2 * margin)) / imageWidth, (MaxMapPage - (2 * margin)) / imageHeight);
+            (imageWidth, imageHeight) = (imageWidth * fit, imageHeight * fit);
+            pdf.Log.Add(
+                PdfWarningCode.PageSizeReduced,
+                string.Create(CultureInfo.InvariantCulture, $"The map's page would be larger than {MaxMapPage} units; its image is placed at {dpiX / fit:0.##} dpi so the page fits."));
+        }
+
         PdfRectangle mediaBox;
-        RectF box;
+        (double X, double Y, double Width, double Height) box;
         if (options.PageSize is { } size)
         {
             if (options.AutoRotate && (imageWidth > imageHeight) != (size.Width > size.Height))
@@ -201,16 +224,23 @@ public sealed partial class PdfDocument
             double scale = Math.Min((size.Width - (2 * margin)) / imageWidth, (size.Height - (2 * margin)) / imageHeight);
             double w = imageWidth * scale, h = imageHeight * scale;
             mediaBox = size.ToRectangle();
-            box = new RectF((float)((size.Width - w) / 2), (float)((size.Height - h) / 2), (float)w, (float)h);
+            box = ((size.Width - w) / 2, (size.Height - h) / 2, w, h);
         }
         else
         {
             mediaBox = new PdfRectangle(0, 0, imageWidth + (2 * margin), imageHeight + (2 * margin));
-            box = new RectF((float)margin, (float)margin, (float)imageWidth, (float)imageHeight);
+            box = (margin, margin, imageWidth, imageHeight);
         }
 
         PdfPage page = pdf.Pages.AddBlank(mediaBox);
-        using PdfCanvas canvas = new(page);
-        draw(canvas, box);
+        using (PdfCanvas canvas = new(page))
+        {
+            draw(canvas, new RectF((float)box.X, (float)box.Y, (float)box.Width, (float)box.Height));
+        }
+
+        if (geo is not null)
+        {
+            page.GeoViewports.Add(box.X, box.Y, box.Width, box.Height, geo, width, height, null, null);
+        }
     }
 }

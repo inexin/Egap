@@ -66,6 +66,12 @@ public sealed partial class PdfPage : IEquatable<PdfPage>
     /// <summary>The page's annotations (12.5), its <c>/Annots</c> array.</summary>
     public PdfAnnotationCollection Annotations => new(this);
 
+    /// <summary>
+    /// Gets the page's geospatial viewports (ISO 32000-2, 12.10), its <c>/VP</c> array: the maps on the page whose points
+    /// map viewers show as latitude and longitude.
+    /// </summary>
+    public PdfGeoViewportCollection GeoViewports => new(this);
+
     /// <summary>The document the page belongs to.</summary>
     internal PdfDocument Document { get; }
 

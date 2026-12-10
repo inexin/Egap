@@ -1,4 +1,5 @@
 using Egami;
+using Egami.Metadata;
 using Egami.Pixels;
 
 using Egap.Documents.Layout;
@@ -28,6 +29,22 @@ public sealed class PdfConvertTests : IDisposable
     }
 
     [Fact]
+    public void ADjVuBookConvertsByItsExtensionOrItsBytes()
+    {
+        string book = Path.Combine(AppContext.BaseDirectory, "files", "djvu", "book.djvu");
+        string unnamed = Path.Combine(folder, "book");
+        File.Copy(book, unnamed);
+
+        using PdfDocument byName = PdfConvert.FromFile(book);
+        using PdfDocument byBytes = PdfConvert.FromFile(unnamed);
+
+        Assert.Equal(3, byName.Pages.Count);
+        Assert.Equal(3, byBytes.Pages.Count);
+        Assert.Contains("hidden", byName.Pages[0].ExtractText(), StringComparison.Ordinal);
+        Assert.Equal(144, byName.Pages[0].MediaBox.Right, 3);                      // the page's own size, not a page size
+    }
+
+    [Fact]
     public void DocxAndImageFilesConvert()
     {
         Document word = new();
@@ -45,6 +62,22 @@ public sealed class PdfConvertTests : IDisposable
         Assert.Equal(PdfPageSize.A4.Width, fromImage.Pages[0].MediaBox.Right, 1);
         using PdfDocument fromImages = PdfConvert.FromImages([png, png]);
         Assert.Equal(2, fromImages.Pages.Count);
+    }
+
+    [Fact]
+    public void AGeoTiffKeepsItsCoordinatesUnlessTurnedOff()
+    {
+        string tif = Path.Combine(folder, "map.tif");
+        using (Raster<Rgb8> map = Raster.Create<Rgb8>(8, 8, new Rgb8(0, 128, 0)))
+        {
+            map.Metadata.GeoReference = GeoReference.FromTransform(new GeoTransform(500000, 6650000, 10, -10), GeoCrs.FromEpsg(32632));
+            map.Save(tif);
+        }
+
+        using PdfDocument kept = PdfConvert.FromFile(tif);
+        Assert.Equal(32632, Assert.Single(kept.Pages[0].GeoViewports).Epsg);
+        using PdfDocument dropped = PdfConvert.FromFile(tif, new PdfConvertOptions { KeepGeoReference = false });
+        Assert.Empty(dropped.Pages[0].GeoViewports);
     }
 
     [Fact]

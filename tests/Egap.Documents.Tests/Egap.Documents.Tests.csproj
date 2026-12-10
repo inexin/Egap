@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <None Include="../files/fonts/*" LinkBase="files/fonts" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../files/djvu/book.djvu" LinkBase="files/djvu" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../files/encrypted/*.docx" LinkBase="files/encrypted" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../files/fields/*.docx" LinkBase="files/fields" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../files/encrypted/*.odt" LinkBase="files/encrypted" CopyToOutputDirectory="PreserveNewest" />

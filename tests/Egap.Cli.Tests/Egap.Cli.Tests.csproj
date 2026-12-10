@@ -23,6 +23,7 @@
 
   <!-- A PowerPoint 97-2003 deck PowerPoint saved, shared with the Egap.Presentations tests. -->
   <ItemGroup>
+    <None Include="..\files\djvu\book.djvu" Link="files\djvu\book.djvu" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\Egap.Presentations.Tests\Oracle\ppt\d-text.ppt" Link="Oracle\ppt\d-text.ppt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

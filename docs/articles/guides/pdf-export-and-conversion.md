@@ -175,7 +175,7 @@ again, and it can cut cropped parts away, which the optimizer on a finished PDF 
 
 ## One-line conversions
 
-`PdfConvert` turns HTML, Markdown, DOCX and images into PDF in one call. A page size and margins in the options replace the
+`PdfConvert` turns HTML, Markdown, DOCX, images and DjVu books into PDF in one call. A page size and margins in the options replace the
 input's own. Converting a file reads its images from the file's own folder; HTML or Markdown given as text reads them only
 from `BaseDirectory`, and never from the network. `FromFile` handles HTML and Markdown files once their add-on is
 registered with `HtmlFormat.Register()` or `MarkdownFormat.Register()`.
@@ -477,6 +477,21 @@ page.SaveAsMhtml("offer.mhtml");
 ```
 
 The archive holds the page with its pictures, and opens in Chromium, Edge and Word. See [MHTML](../formats/mhtml.md).
+
+### Turn a DjVu book into a searchable PDF
+
+```csharp
+using Egap.Pdf;
+
+using PdfDocument book = PdfDocument.FromDjVu("book.djvu", new PdfDjVuOptions { BackgroundQuality = 60 });
+book.Save("book.pdf");
+```
+
+Each page keeps its size and stays in layers as DjVu stores them: the text as a CCITT G4 stencil in its colour, the paper
+or photo as a JPEG at the resolution the book stores it at, so the PDF stays a few times smaller than page images. The
+book's hidden text becomes invisible text, so the PDF can be searched and copied from without OCR, and its title and
+author go into the PDF's metadata. `Pages` picks pages and `Text = false` leaves the text out. An indirect book is read
+from its index file's path. From the command line: `egap convert book.djvu -o book.pdf`.
 
 ### Smaller PDFs with images
 

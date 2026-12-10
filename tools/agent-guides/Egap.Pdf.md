@@ -15,6 +15,8 @@ Namespaces: `Egap.Pdf`, with `Egap.Pdf.Ocr` for searchable scans, and `Egami` an
   encrypted one, `Strict` throws a `PdfException` instead of repairing, and the `Max*` limits bound hostile files.
 - `PdfDocument.Create()` starts an empty document; `Pages.AddBlank`, `InsertBlank`, `Import`, `Move` and `RemoveAt` change
   pages. `PdfDocument.Merge(a, b)` and `ExtractPages(PdfPageRange.Parse("1-3,z"))` make new documents.
+- `PdfDocument.FromImages(paths)` makes a page per image; `PdfDocument.FromDjVu(path, PdfDjVuOptions)` a layered,
+  searchable PDF of a DjVu book.
 - `pdf.Save(path, PdfSaveOptions)`: incremental by default; `Mode = PdfSaveMode.Rewrite`, `Compression`, `Linearize`,
   `Deterministic` and `Encryption = PdfEncryption.Aes256(user, owner)` for a whole new file.
 - `page.ExtractText()`, `page.GetImages()`, `pdf.FindText(...)`: text in reading order, placed images, matches with boxes.
@@ -54,6 +56,10 @@ Convert to PDF/A:
 Page numbers on every page but the cover:
 
 {{snippet guides/pdf-tools.md#Add page numbers}}
+
+A DjVu book as a searchable PDF:
+
+{{snippet guides/pdf-export-and-conversion.md#Turn a DjVu book into a searchable PDF}}
 
 Sign with a PFX certificate:
 

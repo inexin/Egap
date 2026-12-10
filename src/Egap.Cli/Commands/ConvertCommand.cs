@@ -14,7 +14,7 @@ namespace Egap.Cli.Commands;
 
 /// <summary>
 /// <c>egap convert</c>: every direction Egap.Documents supports, chosen by the output's extension (CLI design Q6). HTML,
-/// Markdown, DOCX, DOC, RTF, text and images become PDF through <see cref="PdfConvert"/>, with its options as flags; PDF
+/// Markdown, DOCX, DOC, RTF, text, images and DjVu books become PDF through <see cref="PdfConvert"/>, with its options as flags; PDF
 /// becomes DOCX, RTF, HTML, Markdown or text through layout analysis; and the flow formats convert to each other. HTML reads its images
 /// and style sheets from its own folder only, unless <c>--allow-path</c> or <c>--allow-network</c> says otherwise (Q7).
 /// </summary>
@@ -31,7 +31,7 @@ internal static class ConvertCommand
 
     public static Command Create(EgapSession session)
     {
-        InputOptions inputs = new("HTML, Markdown, DOCX, DOC, RTF, text, image, PDF, workbook or PowerPoint files, globs (*, ?, **), or folders with --recursive.");
+        InputOptions inputs = new("HTML, Markdown, DOCX, DOC, RTF, text, image, DjVu, PDF, workbook or PowerPoint files, globs (*, ?, **), or folders with --recursive.");
         OutputOptions output = new(inPlace: false);
         SaveOptions save = new();
         SecretOptions password = new("password", "password that opens encrypted PDF, DOCX, DOC and ODT inputs");
@@ -58,6 +58,7 @@ internal static class ConvertCommand
         Option<bool> allowNetwork = new("--allow-network") { Description = "HTML: fetch http and https resources (10 s and 50 MB each at most)." };
         Option<string?> mode = new("--mode") { Description = "From PDF: flow (reflowing text, the default) or exact (every line where it stands).", HelpName = "flow|exact" };
         Option<string?> comments = new("--comments") { Description = "To PDF: the document's comments left out (none, the default), written as annotations a PDF viewer shows, or printed in a pane beside each page (margin).", HelpName = "none|annotations|margin" };
+        Option<bool> noGeo = new("--no-geo") { Description = "An image to PDF: leave out a GeoTIFF's map coordinates, which the PDF otherwise keeps for map viewers." };
         Option<bool> embedSource = new("--embed-source") { Description = "To PDF: embed a DOCX of the document as the PDF's source (a hybrid PDF that converts back to the document); not with PDF/A-1 or 2." };
         Option<double> dpi = new("--dpi") { Description = "A workbook or deck to images: dots per inch; 150 by default.", HelpName = "dpi", DefaultValueFactory = _ => 150 };
         Option<string?> revisions = new("--revisions") { Description = "Documents with tracked changes: write them accepted (final), with the changes marked (markup), accepted with a bar beside each changed line (simple) or rejected (original). PDF, HTML and Markdown show markup coloured; DOCX, RTF and ODT keep the tracked changes.", HelpName = "final|markup|simple|original" };
@@ -76,11 +77,11 @@ internal static class ConvertCommand
         Option<bool> ignoreSource = new("--ignore-embedded-source") { Description = "From PDF: analyse the pages even when the PDF carries an embedded source document Egap can use." };
         Option<string?> letterhead = new("--letterhead") { Description = "To PDF: a letterhead behind the text of every page, page 1 of a PDF file; give two files separated by a comma for one on the first page and another on the rest.", HelpName = "first.pdf[,others.pdf]" };
         Option<string[]> appendPdf = new("--append-pdf") { Description = "To PDF: append the pages of a PDF file after the document, each at its own size, its form fields fillable and its links working; file.pdf#1-3 chooses pages. Give it once per file.", HelpName = "file.pdf[#pages]", AllowMultipleArgumentsPerToken = false };
-        Command command = new("convert", "Convert between formats by the output's extension: HTML, Markdown, DOCX, DOC, RTF, text and images to PDF; PDF to DOCX, RTF, HTML, Markdown or text; decks to PDF, images, SVG, the flow formats and other deck formats (PPTX, ODP, OTP, FODP); and the flow formats to each other.");
+        Command command = new("convert", "Convert between formats by the output's extension: HTML, Markdown, DOCX, DOC, RTF, text, images and DjVu to PDF; PDF to DOCX, RTF, HTML, Markdown or text; decks to PDF, images, SVG, the flow formats and other deck formats (PPTX, ODP, OTP, FODP); and the flow formats to each other.");
         inputs.AddTo(command);
         output.AddTo(command);
         command.Options.Add(to);
-        foreach (Option option in (Option[])[dpi, slides, hidden, print, handoutSlides, noNotes, pageSize, landscape, margins, header, footer, headerHtml, footerHtml, toc, letterhead, appendPdf, pdfa, tagged, set, baseDir, allowPath, allowNetwork, mode, attachments, embedSource, ignoreSource, comments, revisions, balloons, pages.Pages, blankPages, tablesOnly])
+        foreach (Option option in (Option[])[dpi, slides, hidden, print, handoutSlides, noNotes, pageSize, landscape, margins, header, footer, headerHtml, footerHtml, toc, letterhead, appendPdf, pdfa, tagged, set, baseDir, allowPath, allowNetwork, mode, attachments, embedSource, noGeo, ignoreSource, comments, revisions, balloons, pages.Pages, blankPages, tablesOnly])
         {
             command.Options.Add(option);
         }
@@ -124,6 +125,7 @@ internal static class ConvertCommand
                 Conformance = Conformance(result.GetValue(pdfa)),
                 Tagged = result.GetValue(tagged),
                 EmbedSource = result.GetValue(embedSource),
+                KeepGeoReference = !result.GetValue(noGeo),
                 BaseDirectory = result.GetValue(baseDir) is { } folder ? session.ResolvePath(folder) : null,
                 Export = Export(settings, saveOptions) with { Optimize = optimize.Build(result, presetRequired: true) },
                 Password = secret,
@@ -354,7 +356,7 @@ internal static class ConvertCommand
                 {
                     if (isPdf)
                     {
-                        throw new UsageException($"{file.Display} is a PDF already; egap convert writes PDF from HTML, Markdown, DOCX, DOC, RTF, text and images.");
+                        throw new UsageException($"{file.Display} is a PDF already; egap convert writes PDF from HTML, Markdown, DOCX, DOC, RTF, text, images and DjVu.");
                     }
 
                     PdfConvertOptions told = WithLayoutWarnings(session, options, file.Display);

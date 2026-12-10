@@ -175,6 +175,12 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
                 document.Catalog["Version"] = PdfName.Get(source.Version);
             }
 
+            // Geospatial viewports came with the pages; the document declares the extension they need below PDF 2.0.
+            if (added.Any(p => p.Dictionary.ContainsKey("VP")))
+            {
+                PdfGeoViewportCollection.DeclareExtension(document);
+            }
+
             // The structure of the copied pages comes along (Phase 5 design Q14), which Phase 2 dropped with a warning.
             if (!ReferenceEquals(source, document))
             {

@@ -183,4 +183,16 @@ public enum PdfWarningCode
     /// PDFDocEncoding, fields nested too deep, or more values than are read.
     /// </summary>
     FormDataIgnored,
+
+    /// <summary>
+    /// A map's coordinates were not written to the PDF: its coordinate reference system has no EPSG code or is one Egap
+    /// cannot turn into latitude and longitude without a converter, or it has no transform from pixels to the map.
+    /// </summary>
+    GeoReferenceNotKept,
+
+    /// <summary>
+    /// An image page made for a map would have been larger than 14,400 units (200 inches), the largest page Acrobat opens;
+    /// the image was placed at a higher resolution so the page fits.
+    /// </summary>
+    PageSizeReduced,
 }
