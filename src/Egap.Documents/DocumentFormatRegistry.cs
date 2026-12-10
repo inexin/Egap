@@ -61,6 +61,9 @@ internal static class DocumentFormatRegistry
 
         [DocumentFormatKind.Odt] = new(DocumentFormatKind.Odt, ReadOdt, (document, path) => OdtFormat.Save(document, path)),
 
+        // XSL-FO is read, not written; a file's graphics come from its folder.
+        [DocumentFormatKind.XslFo] = new(DocumentFormatKind.XslFo, ReadXslFo, null, ReadInFolder: ReadXslFoInFolder),
+
         // Binary Word files are read, not written.
         [DocumentFormatKind.Doc] = new(DocumentFormatKind.Doc, ReadDoc, null),
 
@@ -130,6 +133,16 @@ internal static class DocumentFormatRegistry
         return RtfFormat.Read(bytes, out warnings, null);
     }
 
+    private static Document ReadXslFo(byte[] bytes, out IReadOnlyList<ConversionWarning> warnings)
+    {
+        return XslFoFormat.Read(bytes, out warnings, null);
+    }
+
+    private static Document ReadXslFoInFolder(string path, string folder)
+    {
+        return XslFoFormat.Read(File.ReadAllBytes(path), out _, XslFoLoadOptions.InFolder(folder));
+    }
+
     private static Document ReadDoc(byte[] bytes, out IReadOnlyList<ConversionWarning> warnings)
     {
         return Doc.DocReader.Read(bytes, new DocumentLimits(), out warnings);
@@ -185,6 +198,7 @@ internal static class DocumentFormatRegistry
         DocumentFormatKind.Epub => "EPUB",
         DocumentFormatKind.Mhtml => "MHTML",
         DocumentFormatKind.Rtf => "RTF",
+        DocumentFormatKind.XslFo => "XSL-FO",
         DocumentFormatKind.Odt => "ODT",
         DocumentFormatKind.Doc => "DOC",
         DocumentFormatKind.Xlsx => "XLSX",
@@ -213,6 +227,7 @@ internal static class DocumentFormatRegistry
     {
         DocumentFormatKind.Xlsx or DocumentFormatKind.Csv => "from a document is not supported: Workbook.FromTables in the Egap.Spreadsheets package puts its tables on sheets to save.",
         DocumentFormatKind.Pptx or DocumentFormatKind.Odp => "from a document is not supported: build a deck with Egap.Presentations' Presentation instead.",
+        DocumentFormatKind.XslFo => "is not supported: Egap reads XSL-FO but does not write it; save as PDF or DOCX.",
         DocumentFormatKind.Eml or DocumentFormatKind.Msg => "is not supported: Egap reads e-mail messages but does not write them.",
         DocumentFormatKind.Ppt => "is not supported: Egap reads PowerPoint 97-2003 decks but writes PPTX; save as .pptx.",
         _ => Missing(kind),

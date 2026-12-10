@@ -150,6 +150,7 @@ internal static class McpCommand
         ("doc", [".doc", ".dot"], "Word 97 to 2003, Word 6 and Word 95; read only."),
         ("rtf", [".rtf"], ""),
         ("odt", [".odt", ".ott", ".fodt"], ""),
+        ("fo", [".fo", ".xslfo", ".fob"], "XSL-FO (XSL 1.1 formatting objects), laid out by egap; graphics come from the file's own folder."),
         ("html", [".html", ".htm", ".xhtml"], "Images and style sheets come from the page's own folder unless allow_path or allow_network says otherwise."),
         ("mhtml", [".mht", ".mhtml"], ""),
         ("eml", [".eml", ".emlx"], "An e-mail message: a header block like Outlook's printed memo, then the body; attachments are listed by name."),

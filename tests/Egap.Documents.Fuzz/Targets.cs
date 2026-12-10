@@ -13,6 +13,7 @@ internal static class Targets
         ["package"] = Package,
         ["docx"] = DocxFile,
         ["rtf"] = RtfFile,
+        ["xslfo"] = XslFoFile,
         ["doc"] = DocFile,
         ["odt"] = OdtFile,
         ["odfcrypt"] = EncryptedOdtFile,
@@ -533,6 +534,36 @@ internal static class Targets
             using MemoryStream stream = new();
             RtfFormat.Save(document, stream);
             return stream.ToArray();
+        }
+    }
+
+    /// <summary>
+    /// Any bytes read as XSL-FO; may throw only <see cref="DocumentException"/>. The model must answer its text, list labels
+    /// and effective formats and clone, the DOCX writer must write it as DOCX that reads again, and its first pages must lay
+    /// out and draw.
+    /// </summary>
+    private static void XslFoFile(Stream input)
+    {
+        Document document;
+        try
+        {
+            document = XslFoFormat.Load(input, new XslFoLoadOptions { Limits = new DocumentLimits { MaxPartSize = 64 * 1024 * 1024 } });
+        }
+        catch (DocumentException)
+        {
+            return;
+        }
+
+        Exercise(document);
+        _ = document.Clone();
+        using MemoryStream written = new();
+        Egap.Documents.Docx.DocxWriter.Write(document, written, true);
+        written.Position = 0;
+        _ = Egap.Documents.DocxFormat.Load(written).GetText();
+        Egap.Documents.Layout.DocumentLayout layout = document.Layout(new Egap.Documents.Layout.LayoutOptions { Fonts = new Egap.Documents.Layout.FontSettings { UseSystemFonts = false } });
+        foreach (Egap.Documents.Layout.PageLayout page in layout.Pages.Take(2))
+        {
+            _ = page.Render(6);
         }
     }
 

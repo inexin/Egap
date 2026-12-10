@@ -10,7 +10,7 @@ public sealed partial class Document
 
     /// <summary>
     /// Reads a file in any format Egap reads, telling them apart by their bytes and, for text, by the file's extension (see
-    /// <see cref="Identify(Stream, string?)"/>). DOCX, DOC, RTF, ODT, PDF, plain text and Docling JSON are built in; HTML, MHTML, EPUB and
+    /// <see cref="Identify(Stream, string?)"/>). DOCX, DOC, RTF, ODT, XSL-FO, PDF, plain text and Docling JSON are built in; HTML, MHTML, EPUB and
     /// Markdown need their add-on package and its <c>Register()</c> call, such as <c>MarkdownFormat.Register()</c>, and XLSX and
     /// CSV need Egap.Spreadsheets and <c>SpreadsheetFormat.Register()</c>. An
     /// encrypted Word file needs its password: see <see cref="Load(string, DocumentLoadOptions?)"/>.
@@ -90,7 +90,7 @@ public sealed partial class Document
         ArgumentException.ThrowIfNullOrEmpty(path);
         cancellationToken.ThrowIfCancellationRequested();
         byte[] bytes = File.ReadAllBytes(path);
-        Document document = Load(bytes, Path.GetExtension(path), out warnings, WithCancellation(options, cancellationToken));
+        Document document = Load(bytes, Path.GetExtension(path), out warnings, WithCancellation(options, cancellationToken), Path.GetDirectoryName(Path.GetFullPath(path)));
         document.FileName = path;
         return document;
     }
@@ -112,7 +112,7 @@ public sealed partial class Document
         ArgumentException.ThrowIfNullOrEmpty(path);
         cancellationToken.ThrowIfCancellationRequested();
         byte[] bytes = await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
-        Document document = Load(bytes, Path.GetExtension(path), out _, WithCancellation(options, cancellationToken));
+        Document document = Load(bytes, Path.GetExtension(path), out _, WithCancellation(options, cancellationToken), Path.GetDirectoryName(Path.GetFullPath(path)));
         document.FileName = path;
         return document;
     }
@@ -401,19 +401,26 @@ public sealed partial class Document
         return currentUser.Length >= 16 && System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(currentUser.AsSpan(12)) == 0xF3D1C4DF;
     }
 
-    private static Document Load(byte[] bytes, string? extension, out IReadOnlyList<ConversionWarning> warnings, DocumentLoadOptions? options)
+    private static Document Load(byte[] bytes, string? extension, out IReadOnlyList<ConversionWarning> warnings, DocumentLoadOptions? options, string? folder = null)
     {
-        Document document = Read(bytes, extension, out warnings, options, out DocumentFormatKind kind);
+        Document document = Read(bytes, extension, out warnings, options, out DocumentFormatKind kind, folder);
         document.SourceFormat = kind;
         return document;
     }
 
-    private static Document Read(byte[] bytes, string? extension, out IReadOnlyList<ConversionWarning> warnings, DocumentLoadOptions? options, out DocumentFormatKind kind)
+    private static Document Read(byte[] bytes, string? extension, out IReadOnlyList<ConversionWarning> warnings, DocumentLoadOptions? options, out DocumentFormatKind kind, string? folder = null)
     {
         kind = Identify(bytes.AsSpan(0, Math.Min(bytes.Length, HeadLength)), extension);
         if (kind == DocumentFormatKind.Unknown)
         {
             throw new DocumentException("The file is not one Egap can read.");
+        }
+
+        // XSL-FO takes the limits; a file's graphics come from its own folder and nothing outside it.
+        if (kind == DocumentFormatKind.XslFo)
+        {
+            XslFoLoadOptions foOptions = folder is null ? new XslFoLoadOptions { Limits = options?.Limits ?? new DocumentLimits() } : XslFoLoadOptions.InFolder(folder, options?.Limits);
+            return XslFoFormat.Read(bytes, out warnings, foOptions);
         }
 
         // A binary Word file, password-protected or not, takes the options' password and limits.
@@ -527,9 +534,14 @@ public sealed partial class Document
             return DocumentFormatKind.Rtf;
         }
 
+        if (XslFo.FoTreeReader.Sniff(head))
+        {
+            return DocumentFormatKind.XslFo;
+        }
+
         DocumentFormatKind named = KindOfExtension(extension);
         if (named is DocumentFormatKind.Html or DocumentFormatKind.Markdown or DocumentFormatKind.Text or DocumentFormatKind.Mhtml or DocumentFormatKind.Csv
-            or DocumentFormatKind.Eml)
+            or DocumentFormatKind.Eml or DocumentFormatKind.XslFo)
         {
             return named;
         }
@@ -583,6 +595,7 @@ public sealed partial class Document
         ".EML" or ".EMLX" => DocumentFormatKind.Eml,
         ".MSG" => DocumentFormatKind.Msg,
         ".RTF" => DocumentFormatKind.Rtf,
+        ".FO" or ".XSLFO" or ".FOB" => DocumentFormatKind.XslFo,
         ".DOC" or ".DOT" => DocumentFormatKind.Doc,
         ".ODT" or ".OTT" or ".FODT" or ".FOTT" => DocumentFormatKind.Odt,
         ".XLSX" or ".XLSM" or ".XLTX" or ".XLTM" => DocumentFormatKind.Xlsx,

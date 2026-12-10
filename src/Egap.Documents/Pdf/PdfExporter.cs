@@ -108,6 +108,9 @@ internal sealed class PdfExporter(DocumentLayout layout, PdfExportOptions option
 
             switch (options.Outline)
             {
+                case OutlineFrom.Headings when document.Outline is { Count: > 0 } outline:
+                    OutlineFromEntries(outline, pdf.Outline, bookmarks);
+                    break;
                 case OutlineFrom.Headings:
                     OutlineFromHeadings();
                     break;
@@ -421,6 +424,20 @@ internal sealed class PdfExporter(DocumentLayout layout, PdfExportOptions option
 
             word.Clear();
             any = false;
+        }
+    }
+
+    /// <summary>The document's own outline (an XSL-FO bookmark tree), each entry going to the bookmark it names.</summary>
+    private static void OutlineFromEntries(IReadOnlyList<XslFo.OutlineEntry> entries, PdfOutlineNode parent, Dictionary<string, PdfDestination> bookmarks)
+    {
+        foreach (XslFo.OutlineEntry entry in entries)
+        {
+            PdfOutlineItem item = parent.Add(entry.Title, entry.Bookmark is { } name ? bookmarks.GetValueOrDefault(name) : null);
+            OutlineFromEntries(entry.Children, item, bookmarks);
+            if (entry.Children.Count > 0)
+            {
+                item.IsOpen = entry.Open;
+            }
         }
     }
 

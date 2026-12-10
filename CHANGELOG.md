@@ -209,6 +209,8 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 - `convert map.tif -o map.pdf` keeps a GeoTIFF's map coordinates, so map viewers show latitude and longitude; `--no-geo`
   leaves them out. The MCP `convert` tool takes `no_geo`.
+- `convert` reads XSL-FO (`.fo`, `.xslfo`, `.fob`) and lays it out as it does any other document; the MCP server's
+  `egap://formats` lists it.
 - `info` lists a PDF's maps (geospatial viewports): page, name, EPSG code, box and the latitude and longitude of its
   corners, also as `maps` in `--json` and in the MCP `info` tool. `render map.pdf -o map-{page}.tif` writes a GeoTIFF for
   a page with one map.
@@ -277,6 +279,14 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   maps on a page give two viewports. `PdfExportOptions.KeepGeoReference = false` leaves them out, and a coordinate reference
   system Egap cannot register gives a `GeoReferenceNotKept` warning. RTF has no TIFF pictures, so a map saved as RTF loses
   its coordinates.
+- XSL-FO input: `XslFoFormat.Load` and `XslFoFormat.Parse` read XSL 1.1 formatting objects into the document model, which
+  Egap's layout engine lays out: page masters with first, odd and even pages, static content as headers and footers,
+  blocks and inlines with the full property engine (inheritance, shorthands, expressions, percentages), lists, tables,
+  footnotes, floats, leaders, graphics (bitmaps, SVG, PDF) and SVG and MathML in the file, links, ids, page numbers and
+  citations, and the bookmark tree as the PDF outline. `Document.Load` and `Document.Identify` find XSL-FO by its root
+  element (`DocumentFormatKind.XslFo`); `PdfConvert.FromFile` lays a `.fo` file out with its graphics from the file's
+  folder. What the model cannot show as XSL-FO asks is reported as a `ConversionWarning`. See
+  [XSL-FO](docs/articles/formats/xsl-fo.md).
 - `PdfConvert.FromFile` converts DjVu books (`.djvu`, `.djv`, or a file that starts like one) through
   `PdfDocument.FromDjVu`, so `egap convert book.djvu -o book.pdf` and the MCP server's convert tool take them too.
 - Cancellation: `Document.Load`, `DocxFormat.Load`, `RtfFormat.Load`, `OdtFormat.Load`, `Document.Layout`, `ToPdf` and

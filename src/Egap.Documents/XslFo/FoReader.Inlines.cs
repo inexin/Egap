@@ -1,0 +1,793 @@
+using System.Text;
+
+namespace Egap.Documents.XslFo;
+
+/// <summary>Inline formatting objects: inlines, links, page numbers, leaders, graphics, footnotes and floats.</summary>
+internal sealed partial class FoReader
+{
+    private void InlineElement(FoElement element, FoStyle parentStyle, Flow flow, Frame frame, InlineState state, int depth)
+    {
+        FoStyle style = StyleOf(element, parentStyle, flow.Width);
+        AddId(element, flow, true);
+        if (element.Is("bidi-override") && style.Keyword("unicode-bidi") == "bidi-override")
+        {
+            Warn(ConversionWarningKind.FormattingDropped, "Bidi overrides (fo:bidi-override), laid out with the bidi algorithm");
+        }
+
+        Content(element, style, flow, frame, Decorate(style, state), depth);
+    }
+
+    private void BasicLink(FoElement element, FoStyle parentStyle, Flow flow, Frame frame, InlineState state, int depth)
+    {
+        FoStyle style = StyleOf(element, parentStyle, flow.Width);
+        AddId(element, flow, true);
+        LinkSpec? link = null;
+        if (element.Attribute("internal-destination")?.Trim() is { Length: > 0 } anchor)
+        {
+            link = new LinkSpec(null, anchor);
+        }
+        else if (element.Attribute("external-destination") is { } external && Address(external) is { Length: > 0 } address)
+        {
+            link = new LinkSpec(address, null);
+        }
+
+        Content(element, style, flow, frame, Decorate(style, state) with { Link = link ?? state.Link }, depth);
+    }
+
+    /// <summary>The address in a uri-specification: <c>url(...)</c>, quoted or not, or the text as it is.</summary>
+    private static string Address(string specification)
+    {
+        string text = specification.Trim();
+        if (text.StartsWith("url(", StringComparison.OrdinalIgnoreCase) && text.EndsWith(')'))
+        {
+            text = text[4..^1].Trim();
+        }
+
+        if (text.Length >= 2 && text[0] is '\'' or '"' && text[^1] == text[0])
+        {
+            text = text[1..^1];
+        }
+
+        return text.Trim();
+    }
+
+    // ---- Page numbers -----------------------------------------------------------------------------------------------
+
+    /// <summary>fo:page-number: a PAGE field, which layout fills with the page's number in its section's format.</summary>
+    private void PageNumber(FoElement element, FoStyle parentStyle, Flow flow, Frame frame, InlineState state)
+    {
+        FoStyle style = StyleOf(element, parentStyle, flow.Width);
+        AddId(element, flow, true);
+        AddField(flow, frame, style, Decorate(style, state), "PAGE", "1");
+    }
+
+    /// <summary>
+    /// fo:page-number-citation: a PAGEREF field to the bookmark of the id it cites, which layout fills with that page's
+    /// number once the pages are known. A citation of the last page an id is on cites its first page.
+    /// </summary>
+    private void PageCitation(FoElement element, FoStyle parentStyle, Flow flow, Frame frame, InlineState state)
+    {
+        FoStyle style = StyleOf(element, parentStyle, flow.Width);
+        AddId(element, flow, true);
+        if (element.Is("page-number-citation-last"))
+        {
+            Warn(ConversionWarningKind.FieldsFlattened, "Citations of the last page an object is on, made citations of its first");
+        }
+
+        string target = element.Attribute("ref-id")?.Trim() ?? "";
+        if (target.Length == 0 || target.Any(char.IsWhiteSpace) || target.Contains('"', StringComparison.Ordinal))
+        {
+            Warn(ConversionWarningKind.FieldsFlattened, "Page number citations without a usable ref-id");
+            return;
+        }
+
+        AddField(flow, frame, style, Decorate(style, state), $"PAGEREF {target}", "1");
+    }
+
+    /// <summary>A field in the line: start, code, separator, result and end, its runs formatted as the text around.</summary>
+    private void AddField(Flow flow, Frame frame, FoStyle style, InlineState state, string code, string result)
+    {
+        NodeCollection<Inline> target = Target(flow, frame, state.Link);
+        RunFormat format = new();
+        format.CopyRaw(RunFormatOf(style));
+        ApplyState(format, state);
+        target.Add(new FieldStart(document) { IsDirty = true });
+        Run codeRun = new(document, " " + code + " ");
+        codeRun.Format.CopyRaw(format);
+        target.Add(codeRun);
+        target.Add(new FieldSeparator(document));
+        Run resultRun = new(document, result);
+        resultRun.Format.CopyRaw(format);
+        target.Add(resultRun);
+        target.Add(new FieldEnd(document));
+        flow.LastRun = null;
+        flow.AtLineStart = false;
+    }
+
+    // ---- Leaders ----------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// fo:leader (XSL 1.1, 6.6.9). A leader that fills the rest of the line (a justified last line, or a length of 100%)
+    /// becomes a tab to a right tab stop at the end indent, with dots, a rule or nothing in front of it, as tables of
+    /// contents use it. A leader of a fixed length becomes that many dots, a rule of that length, or spaces.
+    /// </summary>
+    private void Leader(FoElement element, FoStyle parentStyle, Flow flow, Frame frame, InlineState state)
+    {
+        FoStyle style = StyleOf(element, parentStyle, flow.Width);
+        AddId(element, flow, true);
+        string pattern = style.Keyword("leader-pattern") ?? "space";
+        if (pattern == "use-content")
+        {
+            Warn(ConversionWarningKind.LayoutApproximated, "Leaders with their own content, drawn as dots");
+            pattern = "dots";
+        }
+
+        TabLeader leader = pattern switch
+        {
+            "dots" => TabLeader.Dot,
+            "rule" => style.Keyword("rule-style") == "dotted" ? TabLeader.Dot : style.Keyword("rule-style") == "dashed" ? TabLeader.Hyphen
+                : (style.Length("rule-thickness") ?? 1) > 1.5 ? TabLeader.Heavy : TabLeader.Underscore,
+            _ => TabLeader.None,
+        };
+        double width = flow.Width;
+        FoValue? optimum = style.Component("leader-length", "optimum") is [{ IsNumeric: true } o, ..] ? o : null;
+        FoValue? maximum = style.Component("leader-length", "maximum") is [{ IsNumeric: true } m, ..] ? m : null;
+        bool fills = frame.Style.Keyword("text-align-last") == "justify" || optimum is { Percent: >= 100 } || (optimum?.Resolve(width) ?? 0) >= width - frame.Style.StartIndent - frame.Style.EndIndent;
+        NodeCollection<Inline> target = Target(flow, frame, state.Link);
+        if (fills)
+        {
+            // The tab stop sits at the paragraph's end indent; positions count from the start margin.
+            Paragraph paragraph = flow.Current!;
+            double position = width - frame.Style.EndIndent - flow.Origin + flow.ShiftLeft;
+            List<TabStop> stops = [.. paragraph.Format.TabStops ?? []];
+            if (!stops.Exists(s => Math.Abs(s.Position - position) < 0.01))
+            {
+                stops.Add(new TabStop(position, TabAlignment.Right, leader));
+            }
+
+            paragraph.Format.TabStops = stops;
+            Tab tab = new(document);
+            target.Add(tab);
+            flow.LastRun = null;
+            flow.AtLineStart = true;
+            return;
+        }
+
+        double length = optimum?.Resolve(width) ?? maximum?.Resolve(width) ?? 12;
+        if (length <= 0)
+        {
+            return;
+        }
+
+        // A tiny font would ask for billions of characters: the count is capped.
+        double size = Math.Max(style.FontSize, 0.1);
+        string text = leader switch
+        {
+            TabLeader.Dot => new string('.', LeaderCount(length / (size * 0.28))),
+            TabLeader.Underscore or TabLeader.Heavy or TabLeader.Hyphen => new string('_', LeaderCount(length / (size * 0.5))),
+            _ => new string(' ', LeaderCount(length / (size * 0.28))),
+        };
+        Run run = new(document, text);
+        run.Format.CopyRaw(RunFormatOf(style));
+        ApplyState(run.Format, Decorate(style, state));
+        target.Add(run);
+        flow.LastRun = null;
+        flow.AtLineStart = false;
+        Warn(ConversionWarningKind.LayoutApproximated, "Leaders of a set length, written as characters");
+    }
+
+    /// <summary>How many characters draw a leader: at least one, at most <see cref="MaxLeaderCharacters"/>.</summary>
+    private static int LeaderCount(double count) => double.IsNaN(count) ? 1 : (int)Math.Clamp(count, 1, MaxLeaderCharacters);
+
+    private const int MaxLeaderCharacters = 4096;
+
+    // ---- Graphics ---------------------------------------------------------------------------------------------------
+
+    /// <summary>fo:external-graphic (XSL 1.1, 6.6.5): the image its src names, sized by content-width and content-height and its viewport.</summary>
+    private void ExternalGraphic(FoElement element, FoStyle parentStyle, Flow flow, Frame frame, InlineState state)
+    {
+        FoStyle style = StyleOf(element, parentStyle, flow.Width);
+        AddId(element, flow, true);
+        string source = Address(element.Attribute("src") ?? "");
+        if (LoadResource(source) is not { } bytes)
+        {
+            return;
+        }
+
+        string type = ImageData.GuessContentType(bytes);
+        if (type == "application/octet-stream" && source.EndsWith(".svg", StringComparison.OrdinalIgnoreCase))
+        {
+            type = "image/svg+xml";
+        }
+
+        if (type is "application/octet-stream")
+        {
+            Warn(ConversionWarningKind.PictureDropped, "Graphics in formats Egap does not read");
+            return;
+        }
+
+        ImageData image = new(bytes, type);
+        AddPicture(image, Intrinsic(image), style, flow, frame, state);
+    }
+
+    /// <summary>
+    /// fo:instream-foreign-object (XSL 1.1, 6.6.6): an SVG drawing as a picture, or MathML as an equation; other XML is left
+    /// out.
+    /// </summary>
+    private void ForeignObject(FoElement element, FoStyle parentStyle, Flow flow, Frame frame, InlineState state)
+    {
+        FoStyle style = StyleOf(element, parentStyle, flow.Width);
+        AddId(element, flow, true);
+        FoElement? content = element.Elements.FirstOrDefault();
+        if (content is null)
+        {
+            return;
+        }
+
+        if (content.NamespaceUri == "http://www.w3.org/2000/svg" && content.LocalName == "svg")
+        {
+            byte[] svg = Encoding.UTF8.GetBytes(content.ToXml());
+            ImageData image = new(svg, "image/svg+xml");
+            AddPicture(image, Intrinsic(image), style, flow, frame, state);
+            return;
+        }
+
+        if (content.NamespaceUri == "http://www.w3.org/1998/Math/MathML" && content.LocalName == "math")
+        {
+            try
+            {
+                System.Xml.Linq.XElement math = System.Xml.Linq.XElement.Parse(content.ToXml());
+                Island island = new(document, IslandKind.Math, "html", math.ToString(System.Xml.Linq.SaveOptions.DisableFormatting))
+                {
+                    Text = OfficeMath.UnicodeMath.Write(OfficeMath.MathMLReader.Read(math)),
+                };
+                Target(flow, frame, state.Link).Add(island);
+                flow.LastRun = null;
+                flow.AtLineStart = false;
+            }
+            catch (System.Xml.XmlException)
+            {
+                Warn(ConversionWarningKind.DrawingDropped, "MathML that could not be read");
+            }
+
+            return;
+        }
+
+        Warn(ConversionWarningKind.DrawingDropped, $"Foreign objects in namespace {content.NamespaceUri}");
+    }
+
+    /// <summary>An image's size in points: a bitmap's pixels and an SVG drawing's user units at the source resolution.</summary>
+    private (double Width, double Height) Intrinsic(ImageData image)
+    {
+        if (image.ContentType == "image/svg+xml")
+        {
+            try
+            {
+                using MemoryStream stream = new(image.Bytes.ToArray(), writable: false);
+                Egami.Svg.SvgDocument svg = Egami.Svg.SvgDocument.Load(stream);
+                return (Math.Max(1, svg.Size.X * pixel), Math.Max(1, svg.Size.Y * pixel));
+            }
+            catch (Exception e) when (e is System.Xml.XmlException or InvalidDataException or ArgumentException or NotSupportedException or Egami.EgamiException)
+            {
+                return (100 * pixel, 100 * pixel);
+            }
+        }
+
+        // ImageSize gives sizes at 96 pixels an inch.
+        (double width, double height) = ImageSize.Intrinsic(image);
+        if (Layout.PictureDrawers.IsPdf(image.ContentType))
+        {
+            return (width, height);
+        }
+
+        return (width / 0.75 * pixel, height / 0.75 * pixel);
+    }
+
+    /// <summary>
+    /// A picture of the image at the size its properties give: content-width and content-height (auto, scale-to-fit and its
+    /// variants, a length or a percentage of the image's own size), scaled uniformly unless scaling says otherwise, in a
+    /// viewport of width and height.
+    /// </summary>
+    private void AddPicture(ImageData image, (double Width, double Height) intrinsic, FoStyle style, Flow flow, Frame frame, InlineState state)
+    {
+        double? viewportWidth = style.Length("inline-progression-dimension") ?? style.Length("width");
+        double? viewportHeight = style.Length("block-progression-dimension") ?? style.Length("height");
+        double? width = Content(style.Get("content-width"), intrinsic.Width, viewportWidth);
+        double? height = Content(style.Get("content-height"), intrinsic.Height, viewportHeight);
+        bool uniform = style.Keyword("scaling") != "non-uniform";
+        if (style.Keyword("content-width") == "scale-to-fit" && style.Keyword("content-height") == "scale-to-fit" && uniform && viewportWidth is > 0 && viewportHeight is > 0)
+        {
+            double scale = Math.Min(viewportWidth.Value / intrinsic.Width, viewportHeight.Value / intrinsic.Height);
+            (width, height) = (intrinsic.Width * scale, intrinsic.Height * scale);
+        }
+        else if (width is null && height is null)
+        {
+            (width, height) = intrinsic;
+        }
+        else if (width is null)
+        {
+            width = uniform ? intrinsic.Width * (height!.Value / intrinsic.Height) : intrinsic.Width;
+        }
+        else if (height is null)
+        {
+            height = uniform ? intrinsic.Height * (width.Value / intrinsic.Width) : intrinsic.Height;
+        }
+        else if (uniform && style.Keyword("content-width") != "scale-to-fit" && !style.Has("content-height"))
+        {
+            height = intrinsic.Height * (width.Value / intrinsic.Width);
+        }
+
+        double w = Math.Clamp(width!.Value, 0.1, 14400);
+        double h = Math.Clamp(height!.Value, 0.1, 14400);
+        Picture picture = new(document, image, w, h);
+        if (style.Raw("content-type") is null && style.Keyword("role") is { } role)
+        {
+            picture.Description = role;
+        }
+
+        Target(flow, frame, state.Link).Add(picture);
+        flow.LastRun = null;
+        flow.AtLineStart = false;
+        if (viewportWidth is > 0 && viewportHeight is > 0 && (Math.Abs(viewportWidth.Value - w) > 0.5 || Math.Abs(viewportHeight.Value - h) > 0.5))
+        {
+            Warn(ConversionWarningKind.LayoutApproximated, "Graphic viewports larger or smaller than their content, sized to the content");
+        }
+
+        static double? Content(IReadOnlyList<FoValue> values, double natural, double? viewport) => values switch
+        {
+            [{ Kind: FoValueKind.Name, Text: "scale-to-fit" }, ..] => viewport ?? natural,
+            [{ Kind: FoValueKind.Name, Text: "scale-down-to-fit" }, ..] => viewport is { } v ? Math.Min(v, natural) : natural,
+            [{ Kind: FoValueKind.Name, Text: "scale-up-to-fit" }, ..] => viewport is { } v ? Math.Max(v, natural) : natural,
+            [{ IsNumeric: true } length, ..] => length.Resolve(natural) is > 0 and var points ? points : null,
+            _ => null,
+        };
+    }
+
+    /// <summary>
+    /// The bytes an address names: a <c>data:</c> address decoded, another fetched through the options' resolver; null, with a
+    /// warning, when it cannot be had.
+    /// </summary>
+    private byte[]? LoadResource(string address)
+    {
+        if (address.Length == 0)
+        {
+            return null;
+        }
+
+        byte[]? bytes;
+        if (address.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+        {
+            bytes = DataAddress(address);
+        }
+        else if (options.ResourceResolver is { } resolver && Resolve(address) is { } uri)
+        {
+            try
+            {
+                bytes = resolver(uri);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
+                bytes = null;
+            }
+        }
+        else
+        {
+            bytes = null;
+        }
+
+        if (bytes is null || bytes.Length == 0)
+        {
+            Warn(ConversionWarningKind.ResourceNotLoaded, "Graphics no resolver gave");
+            return null;
+        }
+
+        if (bytes.LongLength > options.Limits.MaxPartSize)
+        {
+            throw new DocumentLimitException($"A graphic is {bytes.LongLength} bytes, more than the limit of {options.Limits.MaxPartSize}.");
+        }
+
+        return bytes;
+    }
+
+    private Uri? Resolve(string address)
+    {
+        if (Uri.TryCreate(address, UriKind.Absolute, out Uri? absolute) && absolute.Scheme.Length > 1)
+        {
+            return absolute;
+        }
+
+        return options.BaseUri is { } baseUri && Uri.TryCreate(baseUri, address, out Uri? relative) ? relative : null;
+    }
+
+    private static byte[]? DataAddress(string address)
+    {
+        int comma = address.IndexOf(',', StringComparison.Ordinal);
+        if (comma < 0)
+        {
+            return null;
+        }
+
+        string header = address[5..comma];
+        string data = address[(comma + 1)..];
+        try
+        {
+            return header.EndsWith(";base64", StringComparison.OrdinalIgnoreCase)
+                ? Convert.FromBase64String(Uri.UnescapeDataString(data))
+                : Encoding.UTF8.GetBytes(Uri.UnescapeDataString(data));
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
+    }
+
+    // ---- Footnotes --------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// fo:footnote (XSL 1.1, 6.12.3): a note whose mark is the text of its inline, the citation, and whose text is its
+    /// footnote-body. The layout shows a note's mark before its text, so a label at the start of the body that repeats the
+    /// mark is left out.
+    /// </summary>
+    private void FootnoteElement(FoElement element, FoStyle parentStyle, Flow flow, Frame frame, InlineState state, int depth)
+    {
+        FoStyle style = StyleOf(element, parentStyle, flow.Width);
+        AddId(element, flow, true);
+        FoElement? citation = element.FirstFo("inline");
+        FoElement? body = element.FirstFo("footnote-body");
+        if (flow.Static)
+        {
+            // Notes are not made in headers and footers; the citation stays as text.
+            if (citation is not null)
+            {
+                InlineElement(citation, style, flow, frame, state, depth + 1);
+            }
+
+            Warn(ConversionWarningKind.LayoutApproximated, "Footnotes in static content, shown as their citation");
+            return;
+        }
+
+        string mark = citation is null ? "" : Collapse(citation.Text);
+        Footnote note = new(document) { CustomMark = mark };
+        Target(flow, frame, state.Link).Add(note);
+        flow.LastRun = null;
+        flow.AtLineStart = false;
+        if (body is not null)
+        {
+            FoStyle bodyStyle = StyleOf(body, style, (flow.Section?.PageSetup is { } setup ? PageBodyWidth(setup) : flow.Width));
+            Flow inside = new(note.Story, bodyStyle.ReferenceWidth) { Static = true };
+            Content(body, bodyStyle, inside, null, default, depth);
+            Finish(inside);
+            if (mark.Length > 0)
+            {
+                DropLeadingMark(note.Story, mark);
+            }
+        }
+        else
+        {
+            note.AddParagraph();
+        }
+    }
+
+    /// <summary>The width a section's body has, from its page setup.</summary>
+    private static double PageBodyWidth(PageSetup setup) => Math.Max(1, (setup.PageWidth ?? 595.28) - (setup.MarginLeft ?? 0) - (setup.MarginRight ?? 0));
+
+    /// <summary>Takes a leading <paramref name="mark"/> (and the tab or spaces after it) off a note's first paragraph.</summary>
+    private static void DropLeadingMark(NoteStory story, string mark)
+    {
+        if (story.Blocks.Count == 0 || story.Blocks[0] is not Paragraph first)
+        {
+            return;
+        }
+
+        int left = mark.Length;
+        List<Run> drop = [];
+        foreach (Inline inline in first.Inlines)
+        {
+            if (inline is BookmarkStart)
+            {
+                continue;
+            }
+
+            if (inline is not Run run)
+            {
+                return;
+            }
+
+            string text = run.Text;
+            if (left > 0)
+            {
+                string want = mark[^left..];
+                if (text.Length <= want.Length && want.StartsWith(text, StringComparison.Ordinal))
+                {
+                    drop.Add(run);
+                    left -= text.Length;
+                    continue;
+                }
+
+                if (text.StartsWith(want, StringComparison.Ordinal))
+                {
+                    foreach (Run gone in drop)
+                    {
+                        gone.Remove();
+                    }
+
+                    run.Text = text[want.Length..].TrimStart(' ', ' ');
+                    if (run.Text.Length == 0)
+                    {
+                        run.Remove();
+                    }
+
+                    DropTab(first);
+                    return;
+                }
+
+                return;
+            }
+
+            break;
+        }
+
+        if (left == 0)
+        {
+            foreach (Run gone in drop)
+            {
+                gone.Remove();
+            }
+
+            DropTab(first);
+        }
+
+        static void DropTab(Paragraph paragraph)
+        {
+            Inline? next = paragraph.Inlines.FirstOrDefault(i => i is not BookmarkStart);
+            if (next is Tab)
+            {
+                next.Remove();
+                paragraph.Format.FirstLineIndent = 0;
+            }
+            else if (next is Run run && run.Text.StartsWith(' '))
+            {
+                run.Text = run.Text.TrimStart(' ');
+            }
+        }
+    }
+
+    // ---- Floats -----------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// fo:float (XSL 1.1, 6.12.2). A side float becomes a floating picture (when it holds one graphic) or a text box at the
+    /// start or end of the column that text wraps around; a before float is placed where it stands.
+    /// </summary>
+    private void FloatElement(FoElement element, FoStyle parentStyle, Flow flow, Frame? frame, InlineState state, int depth)
+    {
+        FoStyle style = StyleOf(element, parentStyle, flow.Width);
+        string side = style.Keyword("float") ?? "none";
+        if (side is "none" or "before" || flow.Static)
+        {
+            if (side == "before")
+            {
+                Warn(ConversionWarningKind.LayoutApproximated, "Before floats, placed where they stand");
+            }
+
+            Close(flow);
+            Content(element, style, flow, frame, state, depth);
+            return;
+        }
+
+        bool end = side switch
+        {
+            "end" or "outside" => !style.RightToLeft,
+            "right" => true,
+            "left" or "start" or "inside" => style.RightToLeft && side is "start" or "inside",
+            _ => false,
+        };
+        if (side is "inside" or "outside")
+        {
+            Warn(ConversionWarningKind.LayoutApproximated, "Inside and outside floats, placed at the start or end");
+        }
+
+        FloatingPlacement placement = new()
+        {
+            HorizontalAnchor = HorizontalAnchor.Column,
+            HorizontalAlignment = end ? FloatingAlignment.End : FloatingAlignment.Start,
+            VerticalAnchor = VerticalAnchor.Paragraph,
+            Wrap = WrapMode.Square,
+            WrapSide = WrapSide.Both,
+            DistanceLeft = end ? 6 : 0,
+            DistanceRight = end ? 0 : 6,
+            DistanceTop = 0,
+            DistanceBottom = 3,
+        };
+
+        // A float that holds one graphic (in a block or not) floats as that picture.
+        Inline floating;
+        if (SoleGraphic(element) is { } graphic)
+        {
+            Flow scratch = new(new Body(document), flow.Width);
+            Frame temporary = new(style, null);
+            Element(graphic.Element, graphic.Style(this, style, flow.Width), scratch, temporary, default, depth + 1);
+            Picture? picture = scratch.Container.Descendants<Picture>().FirstOrDefault();
+            if (picture is null)
+            {
+                return;
+            }
+
+            picture.Remove();
+            picture.Floating = placement;
+            floating = picture;
+        }
+        else
+        {
+            double width = FloatWidth(element, style, flow.Width);
+            Shape box = new(document, ShapeKind.Rectangle, width, 12)
+            {
+                Floating = placement,
+                FitToText = true,
+                TextInsets = (0, 0, 0, 0),
+            };
+            TextBoxStory story = box.AddTextBox();
+            FoStyle inner = style.Within(width);
+            Flow inside = new(story, width) { Origin = 0 };
+            Content(element, inner, inside, null, default, depth);
+            Finish(inside);
+            floating = box;
+            Warn(ConversionWarningKind.LayoutApproximated, "Side floats, sized as text boxes");
+        }
+
+        if (flow.Current is not null && frame is not null)
+        {
+            Target(flow, frame, null).Add(floating);
+        }
+        else
+        {
+            flow.PendingFloats.Add(floating);
+        }
+    }
+
+    /// <summary>A float's one graphic, with the elements between to style it; null when the float holds more than that.</summary>
+    private static GraphicPath? SoleGraphic(FoElement element)
+    {
+        List<FoElement> path = [];
+        FoElement current = element;
+        while (true)
+        {
+            List<FoElement> children = [.. current.Elements];
+            bool text = current.Children.Any(c => c is string s && !string.IsNullOrWhiteSpace(s));
+            if (children.Count != 1 || text)
+            {
+                return null;
+            }
+
+            FoElement only = children[0];
+            if (only.IsFo && only.LocalName is "external-graphic" or "instream-foreign-object")
+            {
+                return new GraphicPath(only, path);
+            }
+
+            if (!(only.IsFo && only.LocalName is "block" or "block-container" or "wrapper" or "inline"))
+            {
+                return null;
+            }
+
+            path.Add(only);
+            current = only;
+        }
+    }
+
+    /// <summary>A graphic inside a float, and the blocks it sits in, whose properties it inherits.</summary>
+    private sealed record GraphicPath(FoElement Element, List<FoElement> Path)
+    {
+        public FoStyle Style(FoReader reader, FoStyle floatStyle, double width)
+        {
+            FoStyle style = floatStyle;
+            foreach (FoElement element in Path)
+            {
+                style = reader.StyleOf(element, style, width);
+            }
+
+            return style;
+        }
+    }
+
+    /// <summary>A side float's width: the width a block or block container in it gives, else a third of the column.</summary>
+    private double FloatWidth(FoElement element, FoStyle style, double available)
+    {
+        foreach (FoElement child in element.Elements)
+        {
+            FoStyle childStyle = StyleOf(child, style, available);
+            if ((childStyle.Length("inline-progression-dimension") ?? childStyle.Length("width")) is > 0 and double width)
+            {
+                return Math.Min(width + childStyle.StartIndent + childStyle.EndIndent, available);
+            }
+        }
+
+        return Math.Max(36, available / 3);
+    }
+
+    // ---- Inline containers and markers --------------------------------------------------------------------------------
+
+    /// <summary>fo:inline-container: its blocks' text, read into the line as inline text.</summary>
+    private void InlineContainer(FoElement element, FoStyle parentStyle, Flow flow, Frame frame, InlineState state, int depth)
+    {
+        FoStyle style = StyleOf(element, parentStyle, flow.Width);
+        AddId(element, flow, true);
+        Warn(ConversionWarningKind.LayoutApproximated, "Inline containers, read as text in the line");
+        InlineBlocks(element, style, flow, frame, Decorate(style, state), depth);
+
+        void InlineBlocks(FoElement parent, FoStyle parentStyle, Flow flow, Frame frame, InlineState state, int depth)
+        {
+            if (depth > options.Limits.MaxDepth)
+            {
+                return;
+            }
+
+            bool first = true;
+            foreach (object child in parent.Children)
+            {
+                if (child is string text)
+                {
+                    AddText(text, parentStyle, flow, frame, state);
+                }
+                else if (child is FoElement { IsFo: true, LocalName: "block" or "block-container" } block)
+                {
+                    if (!first)
+                    {
+                        AddText(" ", parentStyle, flow, frame, state);
+                    }
+
+                    InlineBlocks(block, StyleOf(block, parentStyle, flow.Width), flow, frame, state, depth + 1);
+                    first = false;
+                }
+                else if (child is FoElement other)
+                {
+                    Element(other, parentStyle, flow, frame, state, depth + 1);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// fo:retrieve-marker (XSL 1.1, 6.13.6): the content of the first marker of its class in the page sequence, the same on
+    /// every page.
+    /// </summary>
+    private void RetrieveMarker(FoElement element, FoStyle parentStyle, Flow flow, Frame? frame, InlineState state, int depth)
+    {
+        string name = element.Attribute("retrieve-class-name")?.Trim() ?? "";
+        if (!markers.TryGetValue(name, out FoElement? marker))
+        {
+            return;
+        }
+
+        Warn(ConversionWarningKind.LayoutApproximated, "Retrieved markers, showing the first marker of their class in the page sequence on every page");
+
+        // A marker that retrieves its own class (directly or through others) would expand without end, and markers that
+        // retrieve others several times each would expand exponentially: a class is not retrieved inside itself, and a page
+        // sequence retrieves a bounded number of markers.
+        if (retrieving.Contains(name) || ++markersRetrieved > MaxRetrievedMarkers)
+        {
+            Warn(ConversionWarningKind.FormattingDropped, "Markers that retrieve themselves, or too many retrieved markers, left out");
+            return;
+        }
+
+        // The marker's content takes the properties where it is retrieved (XSL 1.1, 6.13.6), its own text and objects as they are.
+        FoStyle style = StyleOf(element, parentStyle, flow.Width);
+        retrieving.Add(name);
+        try
+        {
+            Content(marker, style, flow, frame, state, depth);
+        }
+        finally
+        {
+            retrieving.Remove(name);
+        }
+    }
+
+    /// <summary>The most markers one page sequence retrieves.</summary>
+    private const int MaxRetrievedMarkers = 1024;
+
+    /// <summary>The marker classes being retrieved now, one inside another.</summary>
+    private readonly HashSet<string> retrieving = new(StringComparer.Ordinal);
+
+    /// <summary>How many markers the page sequence being read has retrieved.</summary>
+    private int markersRetrieved;
+}

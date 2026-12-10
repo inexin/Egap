@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<fo:root xmlns:fo="http://www.w3.org/1999/XSL/Format" xmlns:svg="http://www.w3.org/2000/svg" font-family="serif" font-size="11pt">
+  <fo:layout-master-set>
+    <fo:simple-page-master master-name="first" page-width="210mm" page-height="297mm" margin="15mm 20mm">
+      <fo:region-body margin-top="20mm" margin-bottom="15mm"/>
+      <fo:region-before extent="15mm"/>
+      <fo:region-after extent="10mm"/>
+    </fo:simple-page-master>
+    <fo:simple-page-master master-name="rest" page-width="210mm" page-height="297mm" margin="15mm 20mm">
+      <fo:region-body margin-top="20mm" margin-bottom="15mm" column-count="2" column-gap="8mm"/>
+      <fo:region-before extent="15mm"/>
+      <fo:region-after extent="10mm"/>
+    </fo:simple-page-master>
+    <fo:page-sequence-master master-name="doc">
+      <fo:repeatable-page-master-alternatives>
+        <fo:conditional-page-master-reference master-reference="first" page-position="first"/>
+        <fo:conditional-page-master-reference master-reference="rest" page-position="rest"/>
+      </fo:repeatable-page-master-alternatives>
+    </fo:page-sequence-master>
+  </fo:layout-master-set>
+  <fo:bookmark-tree>
+    <fo:bookmark internal-destination="intro"><fo:bookmark-title>Introduction</fo:bookmark-title>
+      <fo:bookmark internal-destination="tbl"><fo:bookmark-title>A table</fo:bookmark-title></fo:bookmark>
+    </fo:bookmark>
+  </fo:bookmark-tree>
+  <fo:page-sequence master-reference="doc" initial-page-number="1">
+    <fo:static-content flow-name="xsl-region-before">
+      <fo:block text-align="end" font-size="9pt" border-bottom="0.5pt solid #888">Sample report — <fo:retrieve-marker retrieve-class-name="chapter"/></fo:block>
+    </fo:static-content>
+    <fo:static-content flow-name="xsl-region-after">
+      <fo:block text-align="center" font-size="9pt">Page <fo:page-number/> of <fo:page-number-citation ref-id="end"/></fo:block>
+    </fo:static-content>
+    <fo:flow flow-name="xsl-region-body">
+      <fo:block id="intro" font-family="sans-serif" font-size="20pt" font-weight="bold" space-after="6pt" color="rgb(20,60,140)"><fo:marker marker-class-name="chapter">Introduction</fo:marker>Introduction</fo:block>
+      <fo:block text-align="justify" text-indent="1em" hyphenate="true" language="en">This is <fo:inline font-style="italic">italic</fo:inline>, <fo:inline font-weight="bold">bold</fo:inline>, <fo:inline text-decoration="underline">underlined</fo:inline> and H<fo:inline baseline-shift="sub" font-size="70%">2</fo:inline>O text with a footnote<fo:footnote><fo:inline baseline-shift="super" font-size="70%">1</fo:inline><fo:footnote-body><fo:block font-size="9pt"><fo:inline baseline-shift="super" font-size="70%">1</fo:inline> The footnote text.</fo:block></fo:footnote-body></fo:footnote>. See <fo:basic-link internal-destination="tbl" color="blue">the table on page <fo:page-number-citation ref-id="tbl"/></fo:basic-link> and <fo:basic-link external-destination="url('https://example.com')" color="blue">a web link</fo:basic-link>. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.</fo:block>
+      <fo:block space-before="8pt" background-color="#eef" padding="4pt" border="1pt solid #99c" margin-left="10mm">A shaded, bordered block with margin-left 10mm.</fo:block>
+      <fo:list-block provisional-distance-between-starts="18pt" provisional-label-separation="4pt" space-before="8pt">
+        <fo:list-item><fo:list-item-label end-indent="label-end()"><fo:block>•</fo:block></fo:list-item-label><fo:list-item-body start-indent="body-start()"><fo:block>First bullet item text that runs long enough to wrap onto a second line so the hanging indent shows clearly.</fo:block></fo:list-item-body></fo:list-item>
+        <fo:list-item><fo:list-item-label end-indent="label-end()"><fo:block text-align="end">10.</fo:block></fo:list-item-label><fo:list-item-body start-indent="body-start()"><fo:block>Numbered with end-aligned label.</fo:block></fo:list-item-body></fo:list-item>
+      </fo:list-block>
+      <fo:block text-align-last="justify" space-before="8pt">Chapter one<fo:leader leader-pattern="dots"/>3</fo:block>
+      <fo:table id="tbl" table-layout="fixed" width="100%" border-collapse="collapse" space-before="10pt" border="1pt solid black">
+        <fo:table-column column-width="proportional-column-width(2)"/>
+        <fo:table-column column-width="30mm"/>
+        <fo:table-column column-width="proportional-column-width(1)"/>
+        <fo:table-header background-color="#ddd"><fo:table-row><fo:table-cell padding="3pt" border="0.5pt solid black"><fo:block font-weight="bold">Name</fo:block></fo:table-cell><fo:table-cell padding="3pt" border="0.5pt solid black"><fo:block font-weight="bold">Qty</fo:block></fo:table-cell><fo:table-cell padding="3pt" border="0.5pt solid black"><fo:block font-weight="bold">Note</fo:block></fo:table-cell></fo:table-row></fo:table-header>
+        <fo:table-body>
+          <fo:table-row><fo:table-cell padding="3pt" border="0.5pt solid black" number-rows-spanned="2"><fo:block>Spans two rows</fo:block></fo:table-cell><fo:table-cell padding="3pt" border="0.5pt solid black"><fo:block text-align="end">12</fo:block></fo:table-cell><fo:table-cell padding="3pt" border="0.5pt solid black"><fo:block>a</fo:block></fo:table-cell></fo:table-row>
+          <fo:table-row><fo:table-cell padding="3pt" border="0.5pt solid black" number-columns-spanned="2"><fo:block>Spans two columns</fo:block></fo:table-cell></fo:table-row>
+        </fo:table-body>
+      </fo:table>
+      <fo:block space-before="8pt">An SVG: <fo:instream-foreign-object content-width="40pt"><svg:svg width="40" height="20"><svg:rect width="40" height="20" fill="orange"/></svg:svg></fo:instream-foreign-object> inline.</fo:block>
+      <fo:block break-before="page" span="all" font-size="16pt" font-weight="bold"><fo:marker marker-class-name="chapter">Two</fo:marker>Two-column part</fo:block>
+      <fo:block>Text in two columns. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur.</fo:block>
+      <fo:block id="end"/>
+    </fo:flow>
+  </fo:page-sequence>
+</fo:root>
