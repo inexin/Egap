@@ -142,6 +142,31 @@
             }
           }
         },
+        "maps": {
+          "description": "The geospatial viewports of the pages: maps whose points viewers show as latitude and longitude.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [ "page", "name", "epsg", "box", "corners" ],
+            "additionalProperties": false,
+            "properties": {
+              "page": { "description": "The page number, from 1.", "type": "integer", "minimum": 1 },
+              "name": { "type": [ "string", "null" ] },
+              "epsg": { "description": "The EPSG code of the coordinate reference system, or null when it names none.", "type": [ "integer", "null" ] },
+              "box": { "description": "The viewport in user space: left, bottom, right, top, in points.", "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 },
+              "corners": {
+                "description": "The latitude and longitude of the box's top-left, top-right, bottom-right and bottom-left corners; null where the registration gives none.",
+                "type": "array",
+                "items": {
+                  "type": [ "object", "null" ],
+                  "required": [ "latitude", "longitude" ],
+                  "additionalProperties": false,
+                  "properties": { "latitude": { "type": "number" }, "longitude": { "type": "number" } }
+                }
+              }
+            }
+          }
+        },
         "metadata": {
           "description": "--all: the document information, as text.",
           "type": "object",

@@ -209,6 +209,9 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 - `convert map.tif -o map.pdf` keeps a GeoTIFF's map coordinates, so map viewers show latitude and longitude; `--no-geo`
   leaves them out. The MCP `convert` tool takes `no_geo`.
+- `info` lists a PDF's maps (geospatial viewports): page, name, EPSG code, box and the latitude and longitude of its
+  corners, also as `maps` in `--json` and in the MCP `info` tool. `render map.pdf -o map-{page}.tif` writes a GeoTIFF for
+  a page with one map.
 - `convert` takes DjVu books (`.djvu`, `.djv`) and writes them as layered, searchable PDFs.
 - `convert --letterhead first.pdf[,others.pdf]` puts page 1 of a PDF file behind the text of every page, or one file's on
   the first page and the other's on the rest. `convert --append-pdf form.pdf[#pages]` adds a PDF file's pages after the
@@ -715,6 +718,14 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   without coordinates and a `GeoReferenceNotKept` warning says why. Below PDF 2.0 the catalog declares Adobe's extension
   level 3, and PDF/A-2 and PDF/A-3 output stays valid. A map page larger than 200 inches, the most Acrobat opens, is made
   smaller with a `PageSizeReduced` warning.
+- Geospatial PDF reading: `PdfGeoViewport.PageToLatLong` and `LatLongToPage` convert between page positions and latitude
+  and longitude for maps from Egap, GDAL, Acrobat and other map tools. They read the coordinate reference system by EPSG
+  code or from the WKT's authority, the default `/Bounds`, a missing `/LPTS`, and a display system (`/DCS`), which is
+  ignored; a system Egap does not convert is fitted in latitude and longitude (`UsesProjection` is false).
+  `PdfGeoViewport.ToGeoReference` and `PdfPage.Render` give a render of a page with one map an Egami `GeoReference`, with
+  the page's rotation, crop box and the render's region taken into account, so `RenderPagesToFiles` to `.tif` writes a
+  GeoTIFF; `PdfRenderOptions.KeepGeoReference = false` leaves it out. `PdfPage.GetImageGeoViewports` reads an image's own
+  GEO measure. Pages imported from another document keep their viewports and declare Adobe's extension level 3.
 - `PdfDocument.FromDjVu` makes a PDF of a DjVu book (a single page, a bundled book, or an indirect one from its index's
   path), from a file, stream or bytes. Each page keeps its size, resolution and rotation and stays in layers: the
   background as a JPEG at the resolution the book stores it at (left out when white, a filled rectangle when one colour),
