@@ -63,6 +63,9 @@ internal sealed partial class FoReader
 
         public bool HasBefore { get; init; }
 
+        /// <summary>How far the page's content is turned anticlockwise: 0, 90, 180 or 270 degrees.</summary>
+        public int Turn { get; init; }
+
         public bool HasAfter { get; init; }
 
         public bool HasStart { get; init; }
@@ -132,10 +135,21 @@ internal sealed partial class FoReader
         double bottom = Math.Max(0, style.Length("margin-bottom") ?? 0);
         double left = Math.Max(0, style.Length("margin-left") ?? 0);
         double right = Math.Max(0, style.Length("margin-right") ?? 0);
-        if (style.Keyword("reference-orientation") is { } orientation && orientation != "0")
+        // A turned page is laid out on its side (or upside down) and shown turned back: the page's margins, which are the
+        // page's own, go to the edges they turn to.
+        int turn = Orientation(style);
+        if (turn is 90 or 270)
         {
-            Warn(ConversionWarningKind.PageLayoutDropped, "Rotated page masters (reference-orientation), laid out unrotated");
+            (width, height) = (height, width);
         }
+
+        (top, left, bottom, right) = turn switch
+        {
+            90 => (left, bottom, right, top),
+            180 => (bottom, right, top, left),
+            270 => (right, top, left, bottom),
+            _ => (top, left, bottom, right),
+        };
 
         if (style.Keyword("writing-mode") is { } mode && mode.StartsWith("tb", StringComparison.Ordinal))
         {
@@ -144,6 +158,7 @@ internal sealed partial class FoReader
 
         PageGeometry geometry = new(master, style, width, height)
         {
+            Turn = turn,
             MarginTop = top,
             MarginBottom = bottom,
             MarginLeft = left,
@@ -154,6 +169,11 @@ internal sealed partial class FoReader
         {
             FoStyle regionStyle = StyleOf(region, style, contentWidth);
             string? regionName = region.Attribute("region-name")?.Trim();
+            if (Orientation(regionStyle) != 0)
+            {
+                Warn(ConversionWarningKind.LayoutApproximated, "Turned regions (reference-orientation on a region), laid out unturned");
+            }
+
             switch (region.IsFo ? region.LocalName : null)
             {
                 case "region-body":
@@ -445,6 +465,7 @@ internal sealed partial class FoReader
 
         // XSL-FO draws no line above footnotes: only the static content of xsl-footnote-separator, where there is some.
         section.NoteSeparator = new NoteStory(document);
+        section.PageTurn = page.Turn;
         PageSetup setup = section.PageSetup;
         ApplyGeometry(setup, laterColumns is null ? page : masters.First);
         FoStyle style = StyleOf(sequence, parentStyle, page.ColumnWidth);
