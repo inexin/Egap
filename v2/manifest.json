@@ -6791,7 +6791,7 @@
       "Uid": null,
       "IsMRef": true,
       "Title": "Egap.Pdf.PdfGeoViewport",
-      "Summary": "<p sourcefile=\"api/Egap.Pdf.PdfGeoViewport.yml\" sourcestartlinenumber=\"1\">A geospatial viewport on a page (ISO 32000-2, 12.10): a rectangle whose GEO measure dictionary ties points in it to\nlatitude and longitude, so a map viewer shows the coordinates under the cursor. It reads the page's <code>/VP</code> entry as\nit is stored.</p>\n"
+      "Summary": "<p sourcefile=\"api/Egap.Pdf.PdfGeoViewport.yml\" sourcestartlinenumber=\"1\">A geospatial viewport on a page (ISO 32000-2, 12.10): a rectangle whose GEO measure dictionary ties points in it to\nlatitude and longitude, so a map viewer shows the coordinates under the cursor. It reads the page's <code>/VP</code> entry, or\nan image's own <code>/Measure</code> (see <xref href=\"Egap.Pdf.PdfPage.GetImageGeoViewports\" data-throw-if-not-resolved=\"false\"></xref>), as it is stored, and tolerates what map\ntools write: a coordinate reference system named by EPSG code or by WKT only, the default <code>/Bounds</code>, no\n<code>/LPTS</code>, and a display system (<code>/DCS</code>), which is ignored.</p>\n"
     },
     {
       "type": "ManagedReference",

@@ -468,8 +468,10 @@ rotation applied, <a class="xref" href="Egap.Pdf.PdfFormXObject.html#Egap_Pdf_Pd
     <dl class="jumplist">
       <dt><a class="xref" href="Egap.Pdf.PdfGeoViewport.html">PdfGeoViewport</a></dt>
       <dd><p>A geospatial viewport on a page (ISO 32000-2, 12.10): a rectangle whose GEO measure dictionary ties points in it to
-latitude and longitude, so a map viewer shows the coordinates under the cursor. It reads the page's <code>/VP</code> entry as
-it is stored.</p>
+latitude and longitude, so a map viewer shows the coordinates under the cursor. It reads the page's <code>/VP</code> entry, or
+an image's own <code>/Measure</code> (see <a class="xref" href="Egap.Pdf.PdfPage.html#Egap_Pdf_PdfPage_GetImageGeoViewports">GetImageGeoViewports()</a>), as it is stored, and tolerates what map
+tools write: a coordinate reference system named by EPSG code or by WKT only, the default <code>/Bounds</code>, no
+<code>/LPTS</code>, and a display system (<code>/DCS</code>), which is ignored.</p>
 </dd>
     </dl>
     <dl class="jumplist">

@@ -45527,6 +45527,22 @@ references:
   isSpec: "True"
   fullName: Egap.Pdf.PdfGeoViewport.IsProjected
   nameWithType: PdfGeoViewport.IsProjected
+- uid: Egap.Pdf.PdfGeoViewport.LatLongToPage(System.Double,System.Double)
+  name: LatLongToPage(double, double)
+  href: api/Egap.Pdf.PdfGeoViewport.html#Egap_Pdf_PdfGeoViewport_LatLongToPage_System_Double_System_Double_
+  commentId: M:Egap.Pdf.PdfGeoViewport.LatLongToPage(System.Double,System.Double)
+  name.vb: LatLongToPage(Double, Double)
+  fullName: Egap.Pdf.PdfGeoViewport.LatLongToPage(double, double)
+  fullName.vb: Egap.Pdf.PdfGeoViewport.LatLongToPage(Double, Double)
+  nameWithType: PdfGeoViewport.LatLongToPage(double, double)
+  nameWithType.vb: PdfGeoViewport.LatLongToPage(Double, Double)
+- uid: Egap.Pdf.PdfGeoViewport.LatLongToPage*
+  name: LatLongToPage
+  href: api/Egap.Pdf.PdfGeoViewport.html#Egap_Pdf_PdfGeoViewport_LatLongToPage_
+  commentId: Overload:Egap.Pdf.PdfGeoViewport.LatLongToPage
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfGeoViewport.LatLongToPage
+  nameWithType: PdfGeoViewport.LatLongToPage
 - uid: Egap.Pdf.PdfGeoViewport.Name
   name: Name
   href: api/Egap.Pdf.PdfGeoViewport.html#Egap_Pdf_PdfGeoViewport_Name
@@ -45540,6 +45556,38 @@ references:
   isSpec: "True"
   fullName: Egap.Pdf.PdfGeoViewport.Name
   nameWithType: PdfGeoViewport.Name
+- uid: Egap.Pdf.PdfGeoViewport.PageToLatLong(System.Double,System.Double)
+  name: PageToLatLong(double, double)
+  href: api/Egap.Pdf.PdfGeoViewport.html#Egap_Pdf_PdfGeoViewport_PageToLatLong_System_Double_System_Double_
+  commentId: M:Egap.Pdf.PdfGeoViewport.PageToLatLong(System.Double,System.Double)
+  name.vb: PageToLatLong(Double, Double)
+  fullName: Egap.Pdf.PdfGeoViewport.PageToLatLong(double, double)
+  fullName.vb: Egap.Pdf.PdfGeoViewport.PageToLatLong(Double, Double)
+  nameWithType: PdfGeoViewport.PageToLatLong(double, double)
+  nameWithType.vb: PdfGeoViewport.PageToLatLong(Double, Double)
+- uid: Egap.Pdf.PdfGeoViewport.PageToLatLong*
+  name: PageToLatLong
+  href: api/Egap.Pdf.PdfGeoViewport.html#Egap_Pdf_PdfGeoViewport_PageToLatLong_
+  commentId: Overload:Egap.Pdf.PdfGeoViewport.PageToLatLong
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfGeoViewport.PageToLatLong
+  nameWithType: PdfGeoViewport.PageToLatLong
+- uid: Egap.Pdf.PdfGeoViewport.ToGeoReference(Egap.Pdf.PdfRenderOptions)
+  name: ToGeoReference(PdfRenderOptions?)
+  href: api/Egap.Pdf.PdfGeoViewport.html#Egap_Pdf_PdfGeoViewport_ToGeoReference_Egap_Pdf_PdfRenderOptions_
+  commentId: M:Egap.Pdf.PdfGeoViewport.ToGeoReference(Egap.Pdf.PdfRenderOptions)
+  name.vb: ToGeoReference(PdfRenderOptions)
+  fullName: Egap.Pdf.PdfGeoViewport.ToGeoReference(Egap.Pdf.PdfRenderOptions?)
+  fullName.vb: Egap.Pdf.PdfGeoViewport.ToGeoReference(Egap.Pdf.PdfRenderOptions)
+  nameWithType: PdfGeoViewport.ToGeoReference(PdfRenderOptions?)
+  nameWithType.vb: PdfGeoViewport.ToGeoReference(PdfRenderOptions)
+- uid: Egap.Pdf.PdfGeoViewport.ToGeoReference*
+  name: ToGeoReference
+  href: api/Egap.Pdf.PdfGeoViewport.html#Egap_Pdf_PdfGeoViewport_ToGeoReference_
+  commentId: Overload:Egap.Pdf.PdfGeoViewport.ToGeoReference
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfGeoViewport.ToGeoReference
+  nameWithType: PdfGeoViewport.ToGeoReference
 - uid: Egap.Pdf.PdfGeoViewport.UnitPoints
   name: UnitPoints
   href: api/Egap.Pdf.PdfGeoViewport.html#Egap_Pdf_PdfGeoViewport_UnitPoints
@@ -45553,6 +45601,19 @@ references:
   isSpec: "True"
   fullName: Egap.Pdf.PdfGeoViewport.UnitPoints
   nameWithType: PdfGeoViewport.UnitPoints
+- uid: Egap.Pdf.PdfGeoViewport.UsesProjection
+  name: UsesProjection
+  href: api/Egap.Pdf.PdfGeoViewport.html#Egap_Pdf_PdfGeoViewport_UsesProjection
+  commentId: P:Egap.Pdf.PdfGeoViewport.UsesProjection
+  fullName: Egap.Pdf.PdfGeoViewport.UsesProjection
+  nameWithType: PdfGeoViewport.UsesProjection
+- uid: Egap.Pdf.PdfGeoViewport.UsesProjection*
+  name: UsesProjection
+  href: api/Egap.Pdf.PdfGeoViewport.html#Egap_Pdf_PdfGeoViewport_UsesProjection_
+  commentId: Overload:Egap.Pdf.PdfGeoViewport.UsesProjection
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfGeoViewport.UsesProjection
+  nameWithType: PdfGeoViewport.UsesProjection
 - uid: Egap.Pdf.PdfGeoViewport.Wkt
   name: Wkt
   href: api/Egap.Pdf.PdfGeoViewport.html#Egap_Pdf_PdfGeoViewport_Wkt
@@ -51134,6 +51195,19 @@ references:
   isSpec: "True"
   fullName: Egap.Pdf.PdfPage.GetHashCode
   nameWithType: PdfPage.GetHashCode
+- uid: Egap.Pdf.PdfPage.GetImageGeoViewports
+  name: GetImageGeoViewports()
+  href: api/Egap.Pdf.PdfPage.html#Egap_Pdf_PdfPage_GetImageGeoViewports
+  commentId: M:Egap.Pdf.PdfPage.GetImageGeoViewports
+  fullName: Egap.Pdf.PdfPage.GetImageGeoViewports()
+  nameWithType: PdfPage.GetImageGeoViewports()
+- uid: Egap.Pdf.PdfPage.GetImageGeoViewports*
+  name: GetImageGeoViewports
+  href: api/Egap.Pdf.PdfPage.html#Egap_Pdf_PdfPage_GetImageGeoViewports_
+  commentId: Overload:Egap.Pdf.PdfPage.GetImageGeoViewports
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfPage.GetImageGeoViewports
+  nameWithType: PdfPage.GetImageGeoViewports
 - uid: Egap.Pdf.PdfPage.GetImages
   name: GetImages()
   href: api/Egap.Pdf.PdfPage.html#Egap_Pdf_PdfPage_GetImages
@@ -55785,6 +55859,19 @@ references:
   isSpec: "True"
   fullName: Egap.Pdf.PdfRenderOptions.Intent
   nameWithType: PdfRenderOptions.Intent
+- uid: Egap.Pdf.PdfRenderOptions.KeepGeoReference
+  name: KeepGeoReference
+  href: api/Egap.Pdf.PdfRenderOptions.html#Egap_Pdf_PdfRenderOptions_KeepGeoReference
+  commentId: P:Egap.Pdf.PdfRenderOptions.KeepGeoReference
+  fullName: Egap.Pdf.PdfRenderOptions.KeepGeoReference
+  nameWithType: PdfRenderOptions.KeepGeoReference
+- uid: Egap.Pdf.PdfRenderOptions.KeepGeoReference*
+  name: KeepGeoReference
+  href: api/Egap.Pdf.PdfRenderOptions.html#Egap_Pdf_PdfRenderOptions_KeepGeoReference_
+  commentId: Overload:Egap.Pdf.PdfRenderOptions.KeepGeoReference
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfRenderOptions.KeepGeoReference
+  nameWithType: PdfRenderOptions.KeepGeoReference
 - uid: Egap.Pdf.PdfRenderOptions.LayerConfiguration
   name: LayerConfiguration
   href: api/Egap.Pdf.PdfRenderOptions.html#Egap_Pdf_PdfRenderOptions_LayerConfiguration

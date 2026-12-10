@@ -1109,6 +1109,42 @@ array as one sequence (Phase 3 design Q3). Each call reads the content again; re
 
 
 
+  <a id="Egap_Pdf_PdfPage_GetImageGeoViewports_" data-uid="Egap.Pdf.PdfPage.GetImageGeoViewports*"></a>
+
+  <h3 id="Egap_Pdf_PdfPage_GetImageGeoViewports" data-uid="Egap.Pdf.PdfPage.GetImageGeoViewports">
+  GetImageGeoViewports()
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/PdfPage.Geo.cs/#L15"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Returns the geospatial registrations images on the page carry themselves (an image XObject's GEO <code>/Measure</code>,
+ISO 32000-2 12.10.2), each as a viewport over the rectangle the image is drawn in: its unit square is the image's, so
+<a class="xref" href="Egap.Pdf.PdfGeoViewport.html#Egap_Pdf_PdfGeoViewport_PageToLatLong_System_Double_System_Double_">PageToLatLong(double, double)</a> follows the image however it is placed. These are read only; the page's
+own viewports are <a class="xref" href="Egap.Pdf.PdfPage.html#Egap_Pdf_PdfPage_GeoViewports">GeoViewports</a>.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public IReadOnlyList&lt;PdfGeoViewport&gt; GetImageGeoViewports()</code></pre>
+  </div>
+
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="Egap.Pdf.PdfGeoViewport.html">PdfGeoViewport</a>&gt;</dt>
+    <dd><p>A viewport for each placement of an image with a GEO measure, in drawing order.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
   <a id="Egap_Pdf_PdfPage_GetImages_" data-uid="Egap.Pdf.PdfPage.GetImages*"></a>
 
   <h3 id="Egap_Pdf_PdfPage_GetImages" data-uid="Egap.Pdf.PdfPage.GetImages">
@@ -1294,7 +1330,7 @@ calibrated colours convert through the press profile.</p>
 
   <h3 id="Egap_Pdf_PdfPage_RenderTo_Egami_Drawing_Canvas_Egap_Pdf_PdfRenderOptions_System_Threading_CancellationToken_" data-uid="Egap.Pdf.PdfPage.RenderTo(Egami.Drawing.Canvas,Egap.Pdf.PdfRenderOptions,System.Threading.CancellationToken)">
   RenderTo(Canvas, PdfRenderOptions?, CancellationToken)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Rendering/PdfPage.Render.cs/#L82"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Rendering/PdfPage.Render.cs/#L81"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Draws the page onto any Egami canvas (design Q2): a raster, Egami.Svg's SVG canvas, a picture recorder or a PDF
@@ -1611,7 +1647,7 @@ the fields along as fillable fields, so they are not drawn twice.</p>
 
   <h3 id="Egap_Pdf_PdfPage_ToPicture_Egap_Pdf_PdfRenderOptions_System_Threading_CancellationToken_" data-uid="Egap.Pdf.PdfPage.ToPicture(Egap.Pdf.PdfRenderOptions,System.Threading.CancellationToken)">
   ToPicture(PdfRenderOptions?, CancellationToken)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Rendering/PdfPage.Render.cs/#L107"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Rendering/PdfPage.Render.cs/#L106"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Records the page once as an Egami picture (design Q16), a display list: parsing, fonts and image decoding are done,
