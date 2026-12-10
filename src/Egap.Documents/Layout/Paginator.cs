@@ -266,6 +266,7 @@ internal sealed partial class Paginator
             SectionBreak breakAfter = s + 1 == document.Sections.Count ? SectionBreak.None
                 : document.Sections[s + 1].PageSetup.SectionStart == SectionStart.Continuous ? SectionBreak.Continuous : SectionBreak.NewPage;
             FlowBlocks(next.Body.Blocks, breakAfter);
+            FinishSection(next, breakAfter);
         }
 
         // A floating table that broke at the end of the text goes on on pages of its own.
@@ -285,11 +286,49 @@ internal sealed partial class Paginator
         }
     }
 
+    /// <summary>
+    /// Ends a section: a blank page when its page count must come out even or odd and does not, and its last page's own
+    /// header and footer, when the next section starts a page of its own.
+    /// </summary>
+    private void FinishSection(Section ended, SectionBreak breakAfter)
+    {
+        if (page is null || page.Section != ended || breakAfter == SectionBreak.Continuous)
+        {
+            return;
+        }
+
+        if (ended.PageSetup.ForcePageCount is { } force)
+        {
+            int count = pages.Count(p => p.Section == ended);
+            bool add = force switch
+            {
+                ForcedPageCount.Even => count % 2 == 1,
+                ForcedPageCount.Odd => count % 2 == 0,
+                ForcedPageCount.EndOnEven => pageNumber % 2 == 1,
+                _ => pageNumber % 2 == 0,
+            };
+            if (add)
+            {
+                NewPage();
+                page!.Inserted = true;
+            }
+        }
+
+        page!.Last = true;
+        RelayHeaderFooter(page);
+    }
+
     private void StartSection(Section next, bool first)
     {
         Section? previous = section;
         section = next;
         SectionStart start = next.PageSetup.SectionStart ?? SectionStart.NewPage;
+        if (page is { Inserted: true } && start is SectionStart.Continuous or SectionStart.NewColumn)
+        {
+            // A blank page that ended the section before is left blank.
+            start = SectionStart.NewPage;
+        }
+
         if (first || page is null)
         {
             NewPage();
@@ -314,6 +353,7 @@ internal sealed partial class Paginator
                 {
                     // A blank page keeps the section on the side it asks for.
                     page!.Inserted = true;
+                    RelayHeaderFooter(page);
                     NewPage();
                 }
 

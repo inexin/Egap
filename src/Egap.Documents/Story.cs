@@ -136,7 +136,11 @@ public sealed class HeaderFooter : Story
     public HeaderFooterKind Kind { get; }
 
     /// <summary>Whether it is a header (and not a footer).</summary>
-    public bool IsHeader => Kind is HeaderFooterKind.HeaderPrimary or HeaderFooterKind.HeaderFirst or HeaderFooterKind.HeaderEven;
+    public bool IsHeader => Kind is HeaderFooterKind.HeaderPrimary or HeaderFooterKind.HeaderFirst or HeaderFooterKind.HeaderEven
+        or HeaderFooterKind.HeaderLast or HeaderFooterKind.HeaderBlank;
+
+    /// <summary>Whether Word has headers or footers of this kind: the last page's and blank pages' it does not.</summary>
+    internal bool InWord => Kind <= HeaderFooterKind.FooterEven;
 
     /// <inheritdoc/>
     public override HeaderFooter Clone(bool deep = true)

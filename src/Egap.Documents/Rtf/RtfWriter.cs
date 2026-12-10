@@ -104,7 +104,7 @@ internal sealed partial class RtfWriter
 
     private void WriteHeadersFooters(Section section)
     {
-        foreach (HeaderFooter headerFooter in section.HeadersFooters)
+        foreach (HeaderFooter headerFooter in section.HeadersFooters.Where(h => h.InWord))
         {
             string word = headerFooter.Kind switch
             {

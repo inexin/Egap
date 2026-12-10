@@ -70,7 +70,8 @@ internal sealed partial class FoReader
     }
 
     /// <summary>The masters a page sequence uses for its first page, odd pages and even pages.</summary>
-    private sealed record Masters(PageGeometry First, PageGeometry Odd, PageGeometry Even);
+    /// <summary>The masters of a sequence's pages: its first, odd and even pages, and its last and blank pages where it names them.</summary>
+    private sealed record Masters(PageGeometry First, PageGeometry Odd, PageGeometry Even, PageGeometry? Last = null, PageGeometry? Blank = null);
 
     private void ReadMasters(FoElement set)
     {
@@ -264,7 +265,7 @@ internal sealed partial class FoReader
             return null;
         }
 
-        PageGeometry? first = null, odd = null, even = null;
+        PageGeometry? first = null, odd = null, even = null, last = null, blankPage = null;
         bool firstPage = true;
         foreach (FoElement part in master.Elements)
         {
@@ -302,15 +303,22 @@ internal sealed partial class FoReader
                         string position = conditional.Attribute("page-position")?.Trim() ?? "any";
                         string parity = conditional.Attribute("odd-or-even")?.Trim() ?? "any";
                         string blank = conditional.Attribute("blank-or-not-blank")?.Trim() ?? "any";
+                        // Blank pages and the last page take the masters named for them, their static content as the
+                        // blank pages' and the last page's own headers and footers.
                         if (blank == "blank")
                         {
-                            Warn(ConversionWarningKind.PageLayoutDropped, "Page masters for blank pages");
+                            blankPage ??= alternative;
                             continue;
                         }
 
                         if (position is "last" or "only")
                         {
-                            Warn(ConversionWarningKind.PageLayoutDropped, "Page masters for the last page of a sequence");
+                            if (position == "only")
+                            {
+                                Warn(ConversionWarningKind.LayoutApproximated, "Page masters for a sequence's only page, used for its last page");
+                            }
+
+                            last ??= alternative;
                             continue;
                         }
 
@@ -340,10 +348,6 @@ internal sealed partial class FoReader
                     break;
             }
 
-            if (odd is not null && even is not null && first is not null)
-            {
-                break;
-            }
         }
 
         PageGeometry? any = first ?? odd ?? even;
@@ -355,7 +359,7 @@ internal sealed partial class FoReader
         odd ??= even ?? any;
         even ??= odd;
         first ??= odd;
-        return new Masters(first, odd, even);
+        return new Masters(first, odd, even, last, blankPage);
 
         PageGeometry? Referenced(FoElement reference)
         {
@@ -385,7 +389,7 @@ internal sealed partial class FoReader
         }
 
         PageGeometry page = masters.Odd;
-        if (!masters.First.SameFrame(page) || !masters.Even.SameFrame(page))
+        if (!masters.First.SameFrame(page) || !masters.Even.SameFrame(page) || masters.Last?.SameFrame(page) == false || masters.Blank?.SameFrame(page) == false)
         {
             Warn(ConversionWarningKind.PageLayoutDropped, "Page masters of different sizes or margins in one page sequence, laid out with the one for odd pages");
         }
@@ -407,12 +411,6 @@ internal sealed partial class FoReader
         Section section = document.AddSection();
         PageSetup setup = section.PageSetup;
         ApplyGeometry(setup, laterColumns is null ? page : masters.First);
-        if (nextStart is { } start)
-        {
-            setup.SectionStart = start;
-            nextStart = null;
-        }
-
         FoStyle style = StyleOf(sequence, parentStyle, page.ColumnWidth);
         switch (sequence.Attribute("initial-page-number")?.Trim())
         {
@@ -427,10 +425,13 @@ internal sealed partial class FoReader
                 break;
         }
 
-        nextStart = sequence.Attribute("force-page-count")?.Trim() switch
+        // force-page-count (XSL 1.1, 7.27.6): a blank page at the sequence's end when its count or last number asks for one.
+        setup.ForcePageCount = sequence.Attribute("force-page-count")?.Trim() switch
         {
-            "even" or "end-on-even" => SectionStart.OddPage,
-            "odd" or "end-on-odd" => SectionStart.EvenPage,
+            "even" => ForcedPageCount.Even,
+            "odd" => ForcedPageCount.Odd,
+            "end-on-even" => ForcedPageCount.EndOnEven,
+            "end-on-odd" => ForcedPageCount.EndOnOdd,
             _ => null,
         };
 
@@ -520,6 +521,17 @@ internal sealed partial class FoReader
             evenOddSections.Add(section);
         }
 
+        // The last and blank pages' masters show only the static content that flows to their own regions: empty headers
+        // and footers where nothing does.
+        foreach ((PageGeometry? special, HeaderFooterKind kind) in (ReadOnlySpan<(PageGeometry?, HeaderFooterKind)>)
+            [(masters.Last, HeaderFooterKind.HeaderLast), (masters.Last, HeaderFooterKind.FooterLast), (masters.Blank, HeaderFooterKind.HeaderBlank), (masters.Blank, HeaderFooterKind.FooterBlank)])
+        {
+            if (special is not null && section.HeadersFooters[kind] is null)
+            {
+                section.HeadersFooters.GetOrAdd(kind).AddParagraph();
+            }
+        }
+
         // The flow last: sections it starts for span="all" blocks and column changes copy this one's page setup.
         if (flow is not null)
         {
@@ -532,6 +544,26 @@ internal sealed partial class FoReader
         else
         {
             section.Body.AddParagraph();
+        }
+
+        // The sequence's last page and its forced page count belong to the last section its flow made.
+        Section final = document.Sections[^1];
+        if (!ReferenceEquals(final, section))
+        {
+            final.PageSetup.ForcePageCount = setup.ForcePageCount;
+            for (int s = document.Sections.IndexOf(section); s < document.Sections.Count - 1; s++)
+            {
+                document.Sections[s].PageSetup.ForcePageCount = null;
+            }
+
+            foreach (HeaderFooterKind kind in (ReadOnlySpan<HeaderFooterKind>)[HeaderFooterKind.HeaderLast, HeaderFooterKind.FooterLast])
+            {
+                if (section.HeadersFooters[kind] is { } story)
+                {
+                    story.Remove();
+                    final.HeadersFooters.Add(story);
+                }
+            }
         }
 
         currentSection = null;
@@ -612,6 +644,25 @@ internal sealed partial class FoReader
             if (flowName == masters.Even.AfterName && masters.Even.HasAfter)
             {
                 targets.Add((HeaderFooterKind.FooterEven, masters.Even));
+            }
+        }
+
+        foreach ((PageGeometry? special, HeaderFooterKind header, HeaderFooterKind footer) in (ReadOnlySpan<(PageGeometry?, HeaderFooterKind, HeaderFooterKind)>)
+            [(masters.Last, HeaderFooterKind.HeaderLast, HeaderFooterKind.FooterLast), (masters.Blank, HeaderFooterKind.HeaderBlank, HeaderFooterKind.FooterBlank)])
+        {
+            if (special is null)
+            {
+                continue;
+            }
+
+            if (flowName == special.BeforeName && special.HasBefore)
+            {
+                targets.Add((header, special));
+            }
+
+            if (flowName == special.AfterName && special.HasAfter)
+            {
+                targets.Add((footer, special));
             }
         }
 

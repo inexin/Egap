@@ -24,7 +24,6 @@ internal sealed partial class FoReader
     private Dictionary<string, FoElement> markers = new(StringComparer.Ordinal);
 
     /// <summary>How the next section starts, from the previous page sequence's force-page-count.</summary>
-    private SectionStart? nextStart;
 
     private int elementCount;
 
