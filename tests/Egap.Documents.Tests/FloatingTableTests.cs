@@ -189,6 +189,41 @@ public class FloatingTableTests
         Assert.Equal(a.Bottom + 5, b.Y, 1);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AFloatingTableInANoteOrTextBoxIsLaidOutInTheTextAsWithoutAPosition(bool textBox)
+    {
+        // Word lays these out in the text, where the table would be without a position: offsets and wrapping are not used.
+        (LayoutRect Bounds, int Warnings) Lay(bool positioned)
+        {
+            Document document = new();
+            Paragraph paragraph = Body(document).AddParagraph("Body text");
+            Story story = textBox
+                ? paragraph.Inlines.Add(new Shape(document, ShapeKind.Rectangle, 300, 300)).AddTextBox()
+                : paragraph.AddFootnote("Before the table").Story;
+            Table table = story.AddTable(2, 2);
+            table.Grid = [60, 60];
+            story.AddParagraph("After the table, text that would go beside it if it floated.");
+            if (positioned)
+            {
+                table.Format.Position = new TablePosition { HorizontalAnchor = HorizontalAnchor.Page, VerticalAnchor = VerticalAnchor.Page, HorizontalOffset = 150, VerticalOffset = 450 };
+            }
+
+            DocumentLayout layout = document.Layout(Isolated);
+            return (layout.FindBoxes(table).Single().Box.Bounds, layout.Warnings.Count);
+        }
+
+        (LayoutRect plain, int none) = Lay(positioned: false);
+        (LayoutRect floating, int warnings) = Lay(positioned: true);
+
+        Assert.Equal(0, none);
+        Assert.Equal(0, warnings);
+        Assert.Equal(plain.X, floating.X, 3);
+        Assert.Equal(plain.Y, floating.Y, 3);
+        Assert.Equal(plain.Width, floating.Width, 3);
+    }
+
     [Fact]
     public void AFloatingTableInAFloatingTableIsLaidOutInTheText()
     {
