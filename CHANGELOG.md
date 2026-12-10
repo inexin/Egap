@@ -404,6 +404,9 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   `FloatLaidOutInline` warning, which now only a floating table inside another floating table, a note or a text box
   gets. Text that flows around floats keeps widow and orphan control (a first row with lines on both sides of a float
   counts as one line), and a paragraph that goes on onto a page with a header's floating table flows around it.
+- Layout: a floating table in a footnote, endnote or text box no longer gets a `FloatLaidOutInline` warning. Word lays
+  these out in the text too, where a table without a position would be, its offsets and text wrapping not used; Egap
+  already laid them out that way. A floating table inside another floating table still gets the warning.
 - Layout: a line too wide for the last gap beside floats with text on both sides goes to the next row, as Word sets it,
   unless nothing is in its row yet.
 - `PdfExportOptions.Optimize` makes the PDF smaller with a `PdfOptimizeOptions` preset as it is written: each picture is

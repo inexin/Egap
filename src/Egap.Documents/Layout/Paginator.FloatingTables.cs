@@ -6,7 +6,8 @@ namespace Egap.Documents.Layout;
 /// top of the next page's body, header rows repeated, as Word lays them out in every compatibility mode. Word's
 /// <c>doNotBreakWrappedTables</c> keeps a floating table whole. A floating table in a cell floats in the cell, whole (see
 /// <see cref="PlaceCellTable"/>), and one in a header or footer on the page (see <see cref="PlaceStoryTable"/>); those in
-/// notes and text boxes, and one inside a floating table, are laid out in the text.
+/// notes and text boxes are laid out in the text, as Word lays them out (the table where it would be without a position), and
+/// so is one inside a floating table.
 /// </summary>
 internal sealed partial class Paginator
 {
@@ -110,6 +111,29 @@ internal sealed partial class Paginator
         }
 
         return [.. warnings.OrderBy(w => w.PageIndex)];
+    }
+
+    /// <summary>
+    /// Whether <paramref name="table"/>, a floating table that does not float, is laid out in the text as Word lays it out: in
+    /// a note or a text box, where Word puts it in the text as a table without a position, its offsets and wrapping not used.
+    /// One inside a floating table still warns.
+    /// </summary>
+    private static bool InTextAsWord(Table table)
+    {
+        if (InFloatingTable(table))
+        {
+            return false;
+        }
+
+        for (Node? node = table.Parent; node is not null; node = node.Parent)
+        {
+            if (node is Story)
+            {
+                return node is NoteStory or TextBoxStory;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Whether a table sits inside a floating table.</summary>
