@@ -4,7 +4,7 @@ name: Release
 # Egap.Documents, Egap.Documents.Html, Egap.Documents.Markdown, Egap.Preview, Egap.Cli and Egap.Spreadsheets, all at that version; a package whose
 # version is already on nuget.org is skipped. Egap.Pdf.Conversion is retired (its code is in Egap.Documents) and is never
 # published again. A tag <package>-v<version>, for example Egap.Pdf-v2.1.0, publishes that one package, which must be at
-# that version.
+# that version. Before packing, a tag builds and runs only the tests of the packages it publishes.
 # The push uses nuget.org trusted publishing: NuGet/login trades the job's OIDC token for a short-lived API key, so the
 # repository keeps no NuGet key. The trusted publishing policy on nuget.org names this repository, this workflow file and the
 # nuget environment, and the nuget environment requires Lars's approval before the job starts. The secret NUGET_USER is the
@@ -50,8 +50,39 @@ jobs:
             exit 1
           fi
           echo "PACKAGES=$packages" >> "$GITHUB_ENV"
-      - name: Build and test
-        run: dotnet test Egap.slnx -c Release
+      # A release runs only the tests of the packages it publishes: tests/<package>.Tests for each, plus the projects below
+      # that test them too. A package that releases with no tests stops the release. CI has already run everything on main.
+      - name: Pick the tests for the packages
+        run: |
+          tests=
+          for package in $PACKAGES; do
+            case "$package" in
+              Egap.Pdf) also=Egap.Pdf.MemoryTests ;;
+              *) also= ;;
+            esac
+            [ -d "tests/$package.Tests" ] && also="$package.Tests $also"
+            for project in $also; do
+              case " $tests " in *" $project "*) ;; *) tests="$tests $project" ;; esac
+            done
+          done
+          if [ -z "$tests" ]; then
+            echo "::error::No test projects for $PACKAGES"
+            exit 1
+          fi
+          echo "Tests:$tests"
+          echo "TESTS=$tests" >> "$GITHUB_ENV"
+      # The packages are built as well as their tests, since Pack does not build.
+      - name: Build
+        run: |
+          for project in $PACKAGES; do
+            dotnet build "src/$project" -c Release
+          done
+          for project in $TESTS; do
+            dotnet build "tests/$project" -c Release
+          done
+      # xUnit's own runner, not dotnet test, as in CI: see tools/run-tests.py for why.
+      - name: Test
+        run: python3 tools/run-tests.py $(printf -- '-p %s ' $TESTS)
       - name: Pack
         run: |
           for package in $PACKAGES; do
