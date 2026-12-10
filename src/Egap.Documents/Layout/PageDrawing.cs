@@ -71,8 +71,8 @@ internal static class PageDrawing
             DrawAnchorMarks(page, canvas, observer);
         }
 
-        // The note separator: a third of the body's width, as Word draws it.
-        if (page.Boxes.OfType<AreaBox>().FirstOrDefault(a => a.Area == PageArea.Notes) is { } notes)
+        // The note separator: a third of the body's width, as Word draws it, where the section has none of its own.
+        if (page.Boxes.OfType<AreaBox>().FirstOrDefault(a => a.Area == PageArea.Notes) is { Node: null } notes)
         {
             observer?.BeginDecoration();
             canvas.DrawLine(new Vector2((float)notes.Bounds.X, (float)notes.Bounds.Y + 6), new Vector2((float)(notes.Bounds.X + (notes.Bounds.Width / 3)), (float)notes.Bounds.Y + 6), new Stroke(0.5f), Black);
@@ -654,7 +654,7 @@ internal static class PageDrawing
             TabLeader.MiddleDot => '\u00B7',
             _ => '\0',
         };
-        if (c == '\0' || LeaderFont(text, run) is not { } font || font.Typeface.GetGlyph(c) is var glyph && glyph == 0)
+        if (c == '\0' || (LeaderFont(text, run) ?? line.Content.LeaderFont) is not { } font || font.Typeface.GetGlyph(c) is var glyph && glyph == 0)
         {
             return;
         }

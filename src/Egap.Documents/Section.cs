@@ -24,6 +24,12 @@ public sealed class Section : Node
     /// </summary>
     internal int MarkerScope { get; set; }
 
+    /// <summary>
+    /// What separates footnotes from the text on the section's pages (XSL-FO's xsl-footnote-separator): null for Word's
+    /// line, a third of the body's width; else this story's content, nothing when it is empty.
+    /// </summary>
+    internal NoteStory? NoteSeparator { get; set; }
+
     /// <summary>The section's paper, margins, columns and page numbering; unset values are Word's (US Letter, 1 inch margins).</summary>
     public PageSetup PageSetup { get; }
 
@@ -90,7 +96,7 @@ public sealed class Section : Node
 
     private protected override Node CloneShallow(CloneContext context)
     {
-        Section copy = new(context.Target) { MarkerScope = MarkerScope };
+        Section copy = new(context.Target) { MarkerScope = MarkerScope, NoteSeparator = NoteSeparator is null ? null : (NoteStory)NoteSeparator.CloneInto(context, deep: true) };
         copy.PageSetup.CopyRaw(PageSetup);
         return copy;
     }

@@ -186,8 +186,13 @@ internal sealed class PageBuilder
             // Footnotes stack up from the separator at the foot of the body.
             double width = Geometry.BodyRight - Geometry.BodyLeft;
             double top = Geometry.BodyBottom - NotesHeight;
-            double at = top + 12;
             List<LayoutBox> notes = [];
+            double at = top + paginator.SeparatorHeightOf(Section, width);
+            if (Section.NoteSeparator is { Blocks.Count: > 0 } separator)
+            {
+                notes.AddRange(paginator.LaySeparator(separator, Geometry.BodyLeft, top, width));
+            }
+
             foreach (Footnote note in Notes)
             {
                 (List<LayoutBox> blocks, double height) = paginator.LayNote(note, Geometry.BodyLeft, at, width);
@@ -195,7 +200,7 @@ internal sealed class PageBuilder
                 at += height;
             }
 
-            boxes.Add(new AreaBox(PageArea.Notes, null, new LayoutRect(Geometry.BodyLeft, top, width, NotesHeight), notes));
+            boxes.Add(new AreaBox(PageArea.Notes, Section.NoteSeparator, new LayoutRect(Geometry.BodyLeft, top, width, NotesHeight), notes));
         }
 
         if (Footer is not null)

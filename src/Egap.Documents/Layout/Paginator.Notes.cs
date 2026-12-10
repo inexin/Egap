@@ -68,11 +68,38 @@ internal sealed partial class Paginator
         {
             if (!page.Notes.Contains(note))
             {
-                page.NotesHeight += NoteHeight(note) + (page.Notes.Count == 0 ? SeparatorHeight : 0);
+                page.NotesHeight += NoteHeight(note) + (page.Notes.Count == 0 ? SeparatorHeightOf(page.Section, page.Geometry.BodyRight - page.Geometry.BodyLeft) : 0);
                 page.Notes.Add(note);
             }
         }
     }
+
+    /// <summary>The height of the separator above a section's footnotes: Word's, or that of the section's own separator.</summary>
+    internal double SeparatorHeightOf(Section current, double width)
+    {
+        if (current.NoteSeparator is not { } separator)
+        {
+            return SeparatorHeight;
+        }
+
+        if (separator.Blocks.Count == 0)
+        {
+            return 0;
+        }
+
+        measuring++;
+        try
+        {
+            return LayStory(separator, 0, 0, width).Height;
+        }
+        finally
+        {
+            measuring--;
+        }
+    }
+
+    /// <summary>A section's own footnote separator, laid out at <paramref name="top"/>.</summary>
+    internal List<LayoutBox> LaySeparator(NoteStory separator, double x, double top, double width) => LayStory(separator, x, top, width).Blocks;
 
     /// <summary>A note's text with its mark in front, laid out at <paramref name="top"/>.</summary>
     internal (List<LayoutBox> Blocks, double Height) LayNote(Footnote note, double x, double top, double width)

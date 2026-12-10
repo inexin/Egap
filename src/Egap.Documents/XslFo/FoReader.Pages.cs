@@ -410,6 +410,9 @@ internal sealed partial class FoReader
 
         Section section = document.AddSection();
         section.MarkerScope = ++pageSequences;
+
+        // XSL-FO draws no line above footnotes: only the static content of xsl-footnote-separator, where there is some.
+        section.NoteSeparator = new NoteStory(document);
         PageSetup setup = section.PageSetup;
         ApplyGeometry(setup, laterColumns is null ? page : masters.First);
         FoStyle style = StyleOf(sequence, parentStyle, page.ColumnWidth);
@@ -613,6 +616,15 @@ internal sealed partial class FoReader
     private void StaticContent(FoElement content, FoStyle sequenceStyle, Section section, Masters masters)
     {
         string flowName = content.Attribute("flow-name")?.Trim() ?? "";
+        if (flowName == "xsl-footnote-separator" && section.NoteSeparator is { } separator)
+        {
+            separator.Blocks.Clear();
+            Flow separatorFlow = new(separator, masters.Odd.ColumnWidth) { Static = true };
+            Content(content, StyleOf(content, sequenceStyle, masters.Odd.ColumnWidth), separatorFlow, null);
+            Finish(separatorFlow);
+            return;
+        }
+
         PageGeometry odd = masters.Odd;
         List<(HeaderFooterKind Kind, PageGeometry Page)> targets = [];
         if (flowName == odd.BeforeName && odd.HasBefore)

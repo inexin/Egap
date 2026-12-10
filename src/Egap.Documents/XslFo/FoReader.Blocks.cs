@@ -682,6 +682,7 @@ internal sealed partial class FoReader
 
         Section section = document.AddSection();
         section.MarkerScope = previous.MarkerScope;
+        section.NoteSeparator = previous.NoteSeparator;
         section.PageSetup.CopyRaw(previous.PageSetup);
         section.PageSetup.SectionStart = SectionStart.Continuous;
         section.PageSetup.PageNumberStart = null;
