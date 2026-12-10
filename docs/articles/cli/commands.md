@@ -61,6 +61,7 @@ Convert between formats by the output's extension: HTML, Markdown, DOCX, DOC, RT
 | `--mode <flow|exact>` | From PDF: flow (reflowing text, the default) or exact (every line where it stands). |
 | `--attachments <list|embed|draw>` | An e-mail message: besides listing its attachments in the header, embed them in the PDF (embed; PDF/A-3, 4f or plain PDF only), draw them as pages after the body (draw), or both (embed,draw). |
 | `--embed-source` | To PDF: embed a DOCX of the document as the PDF's source (a hybrid PDF that converts back to the document); not with PDF/A-1 or 2. |
+| `--no-geo` | An image to PDF: leave out a GeoTIFF's map coordinates, which the PDF otherwise keeps for map viewers. |
 | `--ignore-embedded-source` | From PDF: analyse the pages even when the PDF carries an embedded source document Egap can use. |
 | `--comments <none|annotations|margin>` | To PDF: the document's comments left out (none, the default), written as annotations a PDF viewer shows, or printed in a pane beside each page (margin). |
 | `--revisions <final|markup|simple|original>` | Documents with tracked changes: write them accepted (final), with the changes marked (markup), accepted with a bar beside each changed line (simple) or rejected (original). PDF, HTML and Markdown show markup coloured; DOCX, RTF and ODT keep the tracked changes. |

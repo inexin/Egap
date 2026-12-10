@@ -308,3 +308,5 @@ Egap.Documents.Layout.LayoutOptions.DrawPageColor.get -> bool
 Egap.Documents.Layout.LayoutOptions.DrawPageColor.init -> void
 Egap.Documents.Pdf.PdfExportOptions.DrawPageColor.get -> bool
 Egap.Documents.Pdf.PdfExportOptions.DrawPageColor.init -> void
+Egap.Documents.Pdf.PdfConvertOptions.KeepGeoReference.get -> bool
+Egap.Documents.Pdf.PdfConvertOptions.KeepGeoReference.init -> void

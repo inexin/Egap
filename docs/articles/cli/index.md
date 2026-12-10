@@ -110,6 +110,7 @@ egap convert page.html -o page.pdf --page-size Letter --margins 20mm --tagged
 egap convert "docs/*.md" -o out/{name}.pdf --toc pages --header "|{title}|"
 egap convert letter.docx -o letter.pdf --pdfa 2b
 egap convert photo.jpg -o photo.pdf
+egap convert map.tif -o map.pdf                              # a GeoTIFF keeps its map coordinates; --no-geo leaves them out
 egap convert report.pdf -o report.docx
 egap convert report.pdf -o report.md --mode flow
 egap convert draft.docx -o review.pdf --comments annotations   # comments as PDF annotations

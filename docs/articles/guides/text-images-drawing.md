@@ -106,3 +106,38 @@ document.Print();                                                       // Docum
 Text is laid out on the printer's grid as GDI+ lays it out. Windows' own PDF printer sizes each font to whole device pixels, so
 the same lines printed there run up to about half a percent shorter. Vertical text (`StringFormatFlags.DirectionVertical`)
 and text filled with a brush other than an opaque solid colour are drawn as outlines, so they cannot be selected.
+
+### Keep a map's coordinates
+
+A GeoTIFF turned into a PDF keeps its coordinates: each page gets a geospatial viewport, so Acrobat's geolocation tool, QGIS
+and GDAL show latitude and longitude under the cursor. For a map you place yourself, register it over the box you drew it in.
+
+```csharp
+using Egami;
+using Egami.Drawing;
+using Egami.Metadata;
+using Egami.Pixels;
+using Egap.Pdf;
+
+using (PdfDocument map = PdfDocument.FromImages(["oslo-utm32.tif"]))   // KeepGeoReference = false leaves them out
+{
+    map.Save("oslo.pdf");
+}
+
+using PdfDocument report = PdfDocument.Create();
+PdfPage page = report.Pages.AddBlank(PdfPageSize.A4.ToRectangle());
+using Raster<Rgba8> raster = Raster.Load<Rgba8>("oslo-utm32.tif");
+RectF box = new(40, 120, 515, 600);                                    // points from the top left, as the canvas draws
+using (PdfCanvas canvas = new(page))
+{
+    canvas.DrawImage(raster, box);
+}
+
+page.GeoViewports.Add(box, raster.Metadata.GeoReference!, raster.Width, raster.Height, "Oslo");
+report.Save("report.pdf");
+```
+
+Egap converts WGS 84, Web Mercator and the WGS 84 and ETRS89 UTM zones itself. For any other coordinate reference system with an
+EPSG code, pass a function that turns its coordinates into latitude and longitude as the last argument of `Add`; without one
+the map is placed without coordinates and `PdfDocument.Warnings` says why. A map page made from a very large image is kept
+within 200 inches, the largest page Acrobat opens.

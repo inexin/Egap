@@ -77,6 +77,12 @@ public sealed record PdfConvertOptions
     /// <summary>Gets the PDF/A level to write; <see cref="PdfAConformance.None"/> (the default) for none.</summary>
     public PdfAConformance Conformance { get; init; }
 
+    /// <summary>
+    /// Gets whether an image converted to PDF that carries a georeference, such as a GeoTIFF, keeps its coordinates as a
+    /// geospatial viewport, as <see cref="PdfImagePageOptions.KeepGeoReference"/> says. Defaults to true.
+    /// </summary>
+    public bool KeepGeoReference { get; init; } = true;
+
     /// <summary>Gets whether the PDF is tagged for accessibility. Defaults to false.</summary>
     public bool Tagged { get; init; }
 
@@ -270,6 +276,7 @@ public static partial class PdfConvert
         {
             PageSize = options?.PageSize,
             Margin = options?.Margins is { } m ? Math.Max(Math.Max(m.Top, m.Bottom), Math.Max(m.Left, m.Right)) : 0,
+            KeepGeoReference = options?.KeepGeoReference ?? true,
         };
         return PdfDocument.FromImages(images, pages);
     }

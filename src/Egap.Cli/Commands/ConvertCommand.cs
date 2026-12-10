@@ -58,6 +58,7 @@ internal static class ConvertCommand
         Option<bool> allowNetwork = new("--allow-network") { Description = "HTML: fetch http and https resources (10 s and 50 MB each at most)." };
         Option<string?> mode = new("--mode") { Description = "From PDF: flow (reflowing text, the default) or exact (every line where it stands).", HelpName = "flow|exact" };
         Option<string?> comments = new("--comments") { Description = "To PDF: the document's comments left out (none, the default), written as annotations a PDF viewer shows, or printed in a pane beside each page (margin).", HelpName = "none|annotations|margin" };
+        Option<bool> noGeo = new("--no-geo") { Description = "An image to PDF: leave out a GeoTIFF's map coordinates, which the PDF otherwise keeps for map viewers." };
         Option<bool> embedSource = new("--embed-source") { Description = "To PDF: embed a DOCX of the document as the PDF's source (a hybrid PDF that converts back to the document); not with PDF/A-1 or 2." };
         Option<double> dpi = new("--dpi") { Description = "A workbook or deck to images: dots per inch; 150 by default.", HelpName = "dpi", DefaultValueFactory = _ => 150 };
         Option<string?> revisions = new("--revisions") { Description = "Documents with tracked changes: write them accepted (final), with the changes marked (markup), accepted with a bar beside each changed line (simple) or rejected (original). PDF, HTML and Markdown show markup coloured; DOCX, RTF and ODT keep the tracked changes.", HelpName = "final|markup|simple|original" };
@@ -80,7 +81,7 @@ internal static class ConvertCommand
         inputs.AddTo(command);
         output.AddTo(command);
         command.Options.Add(to);
-        foreach (Option option in (Option[])[dpi, slides, hidden, print, handoutSlides, noNotes, pageSize, landscape, margins, header, footer, headerHtml, footerHtml, toc, letterhead, appendPdf, pdfa, tagged, set, baseDir, allowPath, allowNetwork, mode, attachments, embedSource, ignoreSource, comments, revisions, balloons, pages.Pages, blankPages, tablesOnly])
+        foreach (Option option in (Option[])[dpi, slides, hidden, print, handoutSlides, noNotes, pageSize, landscape, margins, header, footer, headerHtml, footerHtml, toc, letterhead, appendPdf, pdfa, tagged, set, baseDir, allowPath, allowNetwork, mode, attachments, embedSource, noGeo, ignoreSource, comments, revisions, balloons, pages.Pages, blankPages, tablesOnly])
         {
             command.Options.Add(option);
         }
@@ -124,6 +125,7 @@ internal static class ConvertCommand
                 Conformance = Conformance(result.GetValue(pdfa)),
                 Tagged = result.GetValue(tagged),
                 EmbedSource = result.GetValue(embedSource),
+                KeepGeoReference = !result.GetValue(noGeo),
                 BaseDirectory = result.GetValue(baseDir) is { } folder ? session.ResolvePath(folder) : null,
                 Export = Export(settings, saveOptions) with { Optimize = optimize.Build(result, presetRequired: true) },
                 Password = secret,
