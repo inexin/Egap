@@ -241,3 +241,26 @@ Egap.Pdf.PdfPagePlacement.Links.init -> void
 Egap.Pdf.PdfFieldRename.PdfFieldRename(string! Name, string! NewName) -> void
 Egap.Pdf.PdfPlacedAnnotationsResult.PdfPlacedAnnotationsResult(int Widgets, int Links, System.Collections.Generic.IReadOnlyList<Egap.Pdf.PdfFieldRename!>! RenamedFields) -> void
 Egap.Pdf.PdfPage.ToFormXObject(Egap.Pdf.PdfDocument! target, Egap.Pdf.PdfPageBox box, bool drawFormFields) -> Egap.Pdf.PdfFormXObject!
+Egap.Pdf.PdfPageWriter
+Egap.Pdf.PdfPageWriter.Document.get -> Egap.Pdf.PdfDocument!
+Egap.Pdf.PdfPageWriter.PdfPageWriter(Egap.Pdf.PdfDocument! document, Egap.Pdf.PdfPageWriterOptions? options = null) -> void
+Egap.Pdf.PdfPageWriter.PdfPageWriter(string! path, Egap.Pdf.PdfPageWriterOptions? options = null) -> void
+Egap.Pdf.PdfPageWriter.PdfPageWriter(System.IO.Stream! output, Egap.Pdf.PdfPageWriterOptions? options = null) -> void
+Egap.Pdf.PdfPageWriter.Warnings.get -> System.Collections.Generic.IReadOnlyList<Egap.Pdf.PdfWarning!>!
+Egap.Pdf.PdfPageWriterOptions
+Egap.Pdf.PdfPageWriterOptions.<Clone>$() -> Egap.Pdf.PdfPageWriterOptions!
+Egap.Pdf.PdfPageWriterOptions.Author.get -> string?
+Egap.Pdf.PdfPageWriterOptions.Author.init -> void
+Egap.Pdf.PdfPageWriterOptions.CanvasOptions.get -> Egap.Pdf.PdfCanvasOptions?
+Egap.Pdf.PdfPageWriterOptions.CanvasOptions.init -> void
+Egap.Pdf.PdfPageWriterOptions.Equals(Egap.Pdf.PdfPageWriterOptions? other) -> bool
+Egap.Pdf.PdfPageWriterOptions.PdfPageWriterOptions() -> void
+Egap.Pdf.PdfPageWriterOptions.SaveOptions.get -> Egap.Pdf.PdfSaveOptions?
+Egap.Pdf.PdfPageWriterOptions.SaveOptions.init -> void
+Egap.Pdf.PdfPageWriterOptions.Title.get -> string?
+Egap.Pdf.PdfPageWriterOptions.Title.init -> void
+override Egap.Pdf.PdfPageWriterOptions.Equals(object? obj) -> bool
+override Egap.Pdf.PdfPageWriterOptions.GetHashCode() -> int
+override Egap.Pdf.PdfPageWriterOptions.ToString() -> string!
+static Egap.Pdf.PdfPageWriterOptions.operator !=(Egap.Pdf.PdfPageWriterOptions? left, Egap.Pdf.PdfPageWriterOptions? right) -> bool
+static Egap.Pdf.PdfPageWriterOptions.operator ==(Egap.Pdf.PdfPageWriterOptions? left, Egap.Pdf.PdfPageWriterOptions? right) -> bool

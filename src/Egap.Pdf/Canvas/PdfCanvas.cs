@@ -109,6 +109,23 @@ public sealed partial class PdfCanvas : Canvas
         return new PdfCanvas(scratch, PdfCanvasOptions.Default, Layout(scratch, PdfCanvasOptions.Default)) { formTarget = true };
     }
 
+    /// <summary>
+    /// A canvas for a page writer: as a default canvas, but in units of 1/<paramref name="resolution"/> inch, so a page writer's
+    /// client draws in its device units with an identity transform.
+    /// </summary>
+    internal static PdfCanvas ForPageWriter(PdfPage page, PdfCanvasOptions? options, float resolution)
+    {
+        options ??= PdfCanvasOptions.Default;
+        (float width, float height, PdfMatrix pageBase) = Layout(page, options);
+        if (resolution == 72)
+        {
+            return new PdfCanvas(page, options, (width, height, pageBase));
+        }
+
+        double toPoints = 72.0 / resolution;
+        return new PdfCanvas(page, options, ((float)(width / toPoints), (float)(height / toPoints), PdfMatrix.Scale(toPoints, toPoints) * pageBase));
+    }
+
     /// <summary>The matrix from a default canvas's space (points, y down from the displayed page's top left) to the page's user space.</summary>
     internal static PdfMatrix LayoutMatrix(PdfPage page)
     {

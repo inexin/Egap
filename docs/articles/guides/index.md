@@ -19,7 +19,7 @@ Reading, editing, rendering and saving PDF files.
 - [Redaction and PDF/A](redaction-and-pdfa.md): true redaction, replacing text, PDF/A and e-invoices.
 - [Rendering pages](rendering.md): pages to images, or onto any Egami canvas.
 - [Signatures](signatures.md): signing, verifying, and keys on smart cards and HSMs.
-- [Text, images and drawing](text-images-drawing.md): text extraction, finding text, images, and drawing on a page.
+- [Text, images and drawing](text-images-drawing.md): text extraction, finding text, images, drawing on a page, and writing a PDF page by page.
 
 ## Egap.Documents
 
