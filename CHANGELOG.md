@@ -274,6 +274,11 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 - `PdfConvert` keeps a GeoTIFF's map coordinates in the PDF, as `PdfDocument.FromImages` does;
   `PdfConvertOptions.KeepGeoReference = false` leaves them out.
+- A GeoTIFF picture in a document (from DOCX, ODT, HTML, Markdown or built in code) keeps its map coordinates in the PDF
+  export: a geospatial viewport over the picture as drawn, following its crop, scaling, and a drawing's turn and mirror; two
+  maps on a page give two viewports. `PdfExportOptions.KeepGeoReference = false` leaves them out, and a coordinate reference
+  system Egap cannot register gives a `GeoReferenceNotKept` warning. RTF has no TIFF pictures, so a map saved as RTF loses
+  its coordinates.
 - XSL-FO input: `XslFoFormat.Load` and `XslFoFormat.Parse` read XSL 1.1 formatting objects into the document model, which
   Egap's layout engine lays out: page masters with first, odd and even pages, static content as headers and footers,
   blocks and inlines with the full property engine (inheritance, shorthands, expressions, percentages), lists, tables,
@@ -736,6 +741,8 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   without coordinates and a `GeoReferenceNotKept` warning says why. Below PDF 2.0 the catalog declares Adobe's extension
   level 3, and PDF/A-2 and PDF/A-3 output stays valid. A map page larger than 200 inches, the most Acrobat opens, is made
   smaller with a `PageSizeReduced` warning.
+- `PdfGeoViewportCollection.Add(PdfMatrix, ...)` registers a map drawn through any transform, turned, mirrored or sheared;
+  a turned map's viewport `/Bounds` are its corners.
 - Geospatial PDF reading: `PdfGeoViewport.PageToLatLong` and `LatLongToPage` convert between page positions and latitude
   and longitude for maps from Egap, GDAL, Acrobat and other map tools. They read the coordinate reference system by EPSG
   code or from the WKT's authority, the default `/Bounds`, a missing `/LPTS`, and a display system (`/DCS`), which is

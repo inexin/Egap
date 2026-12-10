@@ -334,23 +334,63 @@ public sealed class PdfGeoViewportCollection : IReadOnlyList<PdfGeoViewport>
         ArgumentNullException.ThrowIfNull(geo);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pixelWidth);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pixelHeight);
+        PdfMatrix pixelToCanvas = new(width / pixelWidth, 0, 0, height / pixelHeight, x, y);
+        return Add(pixelToCanvas * PdfCanvas.LayoutMatrix(page), geo, pixelWidth, pixelHeight, name, toLatLong);
+    }
+
+    /// <summary>
+    /// Registers a map drawn through any transform, such as one turned, mirrored or sheared: <paramref name="pixelToUser"/>
+    /// takes the raster's pixel positions ((0, 0) its top left corner, (<paramref name="pixelWidth"/>,
+    /// <paramref name="pixelHeight"/>) its bottom right) to the page's default user space (points, y up). The viewport's box
+    /// holds the drawn raster and, when it is turned, its <c>/Bounds</c> are the raster's own corners.
+    /// </summary>
+    /// <param name="pixelToUser">Where each pixel position is drawn on the page, in default user space.</param>
+    /// <param name="geo">Where the raster lies on the Earth.</param>
+    /// <param name="pixelWidth">The raster's width in pixels.</param>
+    /// <param name="pixelHeight">The raster's height in pixels.</param>
+    /// <param name="name">The viewport's name, shown by some viewers; null for none.</param>
+    /// <param name="toLatLong">
+    /// Turns a model position of <paramref name="geo"/>'s coordinate reference system into latitude and longitude, for a
+    /// system Egami does not convert itself; null to use Egami's.
+    /// </param>
+    /// <returns>
+    /// The viewport; or null when it cannot be registered (as <see cref="Add(Egami.Drawing.RectF, GeoReference, int, int, string?, Func{GeoPoint, GeoLatLong}?)"/>
+    /// says, or a transform that draws the raster with no area), with a <see cref="PdfWarningCode.GeoReferenceNotKept"/> warning.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="geo"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="pixelWidth"/> or <paramref name="pixelHeight"/> is not positive.</exception>
+    public PdfGeoViewport? Add(PdfMatrix pixelToUser, GeoReference geo, int pixelWidth, int pixelHeight, string? name = null, Func<GeoPoint, GeoLatLong>? toLatLong = null)
+    {
+        ArgumentNullException.ThrowIfNull(geo);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pixelWidth);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pixelHeight);
         if (GeoRegistration.Build(geo, pixelWidth, pixelHeight, toLatLong, out string? problem) is not { } registration)
         {
             page.Document.Log.Add(PdfWarningCode.GeoReferenceNotKept, $"The map's coordinates were not kept: {problem}");
             return null;
         }
 
-        PdfMatrix toUser = PdfCanvas.LayoutMatrix(page);
         int count = registration.Pixels.Length;
         PdfPoint[] user = new PdfPoint[count];
         for (int i = 0; i < count; i++)
         {
             (double px, double py) = registration.Pixels[i];
-            user[i] = toUser.Transform(new PdfPoint(x + (px / pixelWidth * width), y + (py / pixelHeight * height)));
+            user[i] = pixelToUser.Transform(new PdfPoint(px, py));
         }
 
-        // The box's own corners give the BBox, so it holds the drawn image exactly whatever the rotation.
-        PdfRectangle bbox = toUser.Transform(new PdfRectangle(x, y, x + width, y + height)).Normalize();
+        // The picture's corners, bottom left, top left, top right, bottom right as drawn upright, give the box that holds it.
+        PdfPoint[] corners =
+        [
+            pixelToUser.Transform(new PdfPoint(0, pixelHeight)), pixelToUser.Transform(new PdfPoint(0, 0)),
+            pixelToUser.Transform(new PdfPoint(pixelWidth, 0)), pixelToUser.Transform(new PdfPoint(pixelWidth, pixelHeight)),
+        ];
+        PdfRectangle bbox = new PdfRectangle(corners.Min(c => c.X), corners.Min(c => c.Y), corners.Max(c => c.X), corners.Max(c => c.Y));
+        if (!(bbox.Width > 0 && bbox.Height > 0) || !double.IsFinite(bbox.Width + bbox.Height + bbox.Left + bbox.Bottom))
+        {
+            page.Document.Log.Add(PdfWarningCode.GeoReferenceNotKept, "The map's coordinates were not kept: it is drawn with no area.");
+            return null;
+        }
+
         PdfArray lpts = [];
         PdfArray gpts = [];
         for (int i = 0; i < count; i++)
@@ -361,11 +401,24 @@ public sealed class PdfGeoViewportCollection : IReadOnlyList<PdfGeoViewport>
             gpts.Add(registration.LatLongs[i].Longitude);
         }
 
+        // A picture upright in its box covers it: the default bounds. A turned one covers the quadrilateral of its corners.
+        (double X, double Y)[] unit = [.. corners.Select(c => (Unit((c.X - bbox.Left) / bbox.Width), Unit((c.Y - bbox.Bottom) / bbox.Height)))];
+        bool upright = unit.All(u => u.X is 0 or 1 && u.Y is 0 or 1) && unit.Distinct().Count() == 4;
+        PdfArray bounds = upright ? [0L, 0L, 0L, 1L, 1L, 1L, 1L, 0L] : [];
+        if (!upright)
+        {
+            foreach ((double ux, double uy) in unit)
+            {
+                bounds.Add(ux);
+                bounds.Add(uy);
+            }
+        }
+
         PdfDictionary measure = new()
         {
             ["Type"] = PdfName.Get("Measure"),
             ["Subtype"] = PdfName.Get("GEO"),
-            ["Bounds"] = new PdfArray { 0L, 0L, 0L, 1L, 1L, 1L, 1L, 0L },
+            ["Bounds"] = bounds,
             ["GCS"] = registration.Crs,
             ["GPTS"] = gpts,
             ["LPTS"] = lpts,

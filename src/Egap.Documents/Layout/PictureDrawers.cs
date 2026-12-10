@@ -848,8 +848,8 @@ internal static class PdfTargets
 
     /// <summary>
     /// One PDF export: the document it writes and the options a drawer needs (its PDF/A part, whether it is tagged, how PDF
-    /// pictures go in), with where its warnings go.
+    /// pictures go in, whether maps keep their coordinates), with where its warnings go.
     /// </summary>
     public sealed record Export(Egap.Pdf.PdfDocument Pdf, Document Document, Egap.Pdf.PdfAConformance Conformance, bool Tagged,
-        Egap.Documents.Pdf.PdfPictureMode PdfPictures, double PdfPictureDpi, Action<LayoutWarning>? OnWarning);
+        Egap.Documents.Pdf.PdfPictureMode PdfPictures, double PdfPictureDpi, Action<LayoutWarning>? OnWarning, bool KeepGeoReference = true);
 }

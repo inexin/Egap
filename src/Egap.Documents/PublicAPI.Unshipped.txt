@@ -310,6 +310,8 @@ Egap.Documents.Pdf.PdfExportOptions.DrawPageColor.get -> bool
 Egap.Documents.Pdf.PdfExportOptions.DrawPageColor.init -> void
 Egap.Documents.Pdf.PdfConvertOptions.KeepGeoReference.get -> bool
 Egap.Documents.Pdf.PdfConvertOptions.KeepGeoReference.init -> void
+Egap.Documents.Pdf.PdfExportOptions.KeepGeoReference.get -> bool
+Egap.Documents.Pdf.PdfExportOptions.KeepGeoReference.init -> void
 Egap.Documents.DocumentFormatKind.XslFo = 20 -> Egap.Documents.DocumentFormatKind
 Egap.Documents.XslFoFormat
 Egap.Documents.XslFoLoadOptions

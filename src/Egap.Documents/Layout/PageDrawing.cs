@@ -1021,10 +1021,12 @@ internal static class PageDrawing
             if (crop == default)
             {
                 canvas.DrawImage(encoded, rect);
+                MapViewports.Add(canvas, encoded, new RectF(0, 0, encoded.Width, encoded.Height), rect);
             }
             else if (Cropped(encoded, rect, crop) is (RectF source, RectF shown))
             {
                 canvas.DrawImage(encoded, source, shown);
+                MapViewports.Add(canvas, encoded, source, shown);
             }
         }
         catch (Exception e) when (PictureDrawers.IsDrawFailure(e))

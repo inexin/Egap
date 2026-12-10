@@ -44,7 +44,7 @@ internal sealed class PdfExporter(DocumentLayout layout, PdfExportOptions option
 
             IReadOnlyList<PageLayout> written = WrittenPages();
             PdfTargets.Export export = new(pdf, document, options.Conformance, options.IsTagged, options.PdfPictures, options.PdfPictureDpi,
-                options.Layout?.OnWarning ?? document.DefaultLayoutOptions?.OnWarning);
+                options.Layout?.OnWarning ?? document.DefaultLayoutOptions?.OnWarning, options.KeepGeoReference);
             CancellationToken outer = PageDrawing.Cancellation;
             PageDrawing.Cancellation = cancellationToken;
             try
