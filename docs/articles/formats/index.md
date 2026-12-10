@@ -1,8 +1,8 @@
 # Document formats
 
 Egap.Documents reads each format below into one document model and writes the model back out, so any format it reads can
-be saved as any format it writes. DOCX, DOC (read only), RTF, OpenDocument Text, PDF, plain text and Docling JSON are
-built in. HTML, MHTML and EPUB come from the
+be saved as any format it writes. DOCX, DOC (read only), RTF, OpenDocument Text, XSL-FO (read only), PDF, plain text and
+Docling JSON are built in. HTML, MHTML and EPUB come from the
 add-on package Egap.Documents.Html, Markdown from Egap.Documents.Markdown, and e-mail messages from Egap.Documents.Email.
 
 Each format has its own page with its options and what it keeps. This page covers what they share: loading and saving
@@ -23,6 +23,7 @@ without naming the format, how a file's format is found, warnings and limits.
 | [OpenDocument Text](odt.md) | Egap.Documents | ODT, OTT and flat FODT from ODF 1.2 to 1.4, with styles, lists, tables, page styles, notes, fields and tracked changes | ODF 1.3 (1.2 and 1.4 as options) as ODT, OTT, FODT and FOTT, encrypted with a password if asked; ODT to ODT keeps what the model does not name |
 | [PowerPoint 97-2003](ppt.md) | Egap.Presentations | PPT, PPS and POT decks from PowerPoint 97 to 2003 and later, with the PresentationML newer PowerPoint keeps beside the binary records, as presentations that draw, export and convert like PPTX; `Document.Load` reads them after `PresentationDocument.Register()` | Not written: save as PPTX |
 | [RTF](rtf.md) | Egap.Documents | RTF as Word 2007 and later write it, with tables, lists, notes, comments, tracked changes and pictures | RTF 1.9.1 as Word writes it, 7-bit with Unicode escapes |
+| [XSL-FO](xsl-fo.md) | Egap.Documents | XSL 1.1 formatting objects, laid out by Egap's own engine: page masters, static content, lists, tables, footnotes, floats, leaders, graphics, links and bookmarks | Not written: save as PDF or DOCX |
 | [Plain text](text.md) | Egap.Documents | One paragraph per line | The text in reading order, for search and indexing |
 | [Docling JSON](docling-json.md) | Egap.Documents | DoclingDocument JSON, from Docling or from Egap | Page layouts of a PDF, through `DoclingJson.Write` |
 | PDF | Egap.Documents | Pages analysed into blocks, headings, lists, tables and figures | Tagged PDF and PDF/A |
@@ -32,7 +33,7 @@ PDF in and out is covered in [PDF export and conversion](../guides/pdf-export-an
 ## Loading and saving
 
 `Document.Load` and `Document.Save` work out the format by themselves. `Load` looks at the file's first bytes and, for
-text, at its extension; `Save` goes by the extension. DOCX, DOC, RTF, ODT, PDF, plain text and Docling JSON need nothing more. HTML,
+text, at its extension; `Save` goes by the extension. DOCX, DOC, RTF, ODT, XSL-FO, PDF, plain text and Docling JSON need nothing more. HTML,
 MHTML, EPUB, Markdown and e-mail join them once you register their add-on at startup; until then, loading such a file throws a
 `NotSupportedException` that names the package and the call to make. `Document.Identify` tells which format a file is in
 without loading it and without any add-on, so a program can say what a file needs.

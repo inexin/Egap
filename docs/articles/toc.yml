@@ -86,3 +86,5 @@
       href: formats/text.md
     - name: RTF
       href: formats/rtf.md
+    - name: XSL-FO
+      href: formats/xsl-fo.md

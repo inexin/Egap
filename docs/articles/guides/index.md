@@ -23,7 +23,7 @@ Reading, editing, rendering and saving PDF files.
 
 ## Egap.Documents
 
-One document model for DOCX, DOC, RTF, OpenDocument Text, HTML, Markdown and plain text, its page layout, and conversions to and from PDF.
+One document model for DOCX, DOC, RTF, OpenDocument Text, XSL-FO, HTML, Markdown and plain text, its page layout, and conversions to and from PDF.
 
 - [Comparing documents](comparing-documents.md): two versions compared into tracked changes, with moves, formatting,
   headers and footers, notes and comments; the list of changes and a printed redline.
@@ -65,3 +65,4 @@ per format, with its options:
 - [OpenDocument Text](../formats/odt.md)
 - [Plain text](../formats/text.md)
 - [RTF](../formats/rtf.md)
+- [XSL-FO](../formats/xsl-fo.md), read only

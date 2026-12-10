@@ -10,6 +10,8 @@ back into documents. Fully managed and MIT-licensed.
   comments, fields, tracked changes, pictures, shapes and text boxes; password-protected ones open with their password.
 - RTF read and written as Word writes it: styles, lists, tables, sections, headers and footers, notes, fields, comments,
   tracked changes and pictures.
+- XSL-FO read and laid out: page masters, static content, lists, tables, footnotes, floats, leaders, graphics, links,
+  page citations and the bookmark tree as the PDF outline.
 - OpenDocument Text (ODT, OTT, flat FODT and FOTT) read as LibreOffice writes it and written as ODF 1.3 (1.2 and 1.4 as
   options): styles, lists, tables, page styles, notes, fields, comments, tracked changes and pictures. Files encrypted with
   a password open with it and save with one; ODT to ODT keeps what the model does not name.
@@ -35,7 +37,7 @@ using Egap.Documents;
 using Egap.Documents.Layout;
 using Egap.Documents.Pdf;
 
-Document doc = Document.Load("report.docx");                     // DOCX, DOC, RTF, ODT, PDF or plain text, told apart by content
+Document doc = Document.Load("report.docx");                     // DOCX, DOC, RTF, ODT, XSL-FO, PDF or plain text, told apart by content
 DocumentBuilder builder = new(doc);
 builder.Writeln("Added at the end.");
 doc.Replace("colour", "color");

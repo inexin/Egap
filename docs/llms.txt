@@ -72,6 +72,7 @@ workbook, and `PdfConvert` turns HTML, Markdown, DOCX and images into PDF in one
 - [PowerPoint 97-2003 (PPT)](https://inexin.github.io/Egap/v2/articles/formats/ppt.html): Egap.Presentations reads the binary decks PowerPoint 97 to 2003 write, and that later PowerPoint still saves as "PowerPoint 97-2003 Presentation".
 - [Plain text](https://inexin.github.io/Egap/v2/articles/formats/text.html): Egap.Documents reads and writes plain text without an add-on package.
 - [RTF](https://inexin.github.io/Egap/v2/articles/formats/rtf.html): Egap.Documents reads and writes RTF, the Rich Text Format that Word, WordPad, TextEdit and many other programs write.
+- [XSL-FO](https://inexin.github.io/Egap/v2/articles/formats/xsl-fo.html): Egap.Documents reads XSL-FO, the formatting objects of the W3C's Extensible Stylesheet Language (XSL) 1.1, that report and publishing pipelines produce from XML with an XSLT stylesheet.
 
 ## Optional
 

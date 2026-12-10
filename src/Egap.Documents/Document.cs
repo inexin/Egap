@@ -76,6 +76,12 @@ public sealed partial class Document : Node
     /// </summary>
     public IList<DocumentAttachment> Attachments { get; } = new List<DocumentAttachment>();
 
+    /// <summary>
+    /// The document's own outline, as a file gives it (XSL-FO's bookmark tree), which a PDF export writes instead of one built
+    /// from the headings; null when the file has none.
+    /// </summary>
+    internal IReadOnlyList<XslFo.OutlineEntry>? Outline { get; set; }
+
     /// <summary>The tracked changes, to accept or reject (Phase 6 design Q8).</summary>
     public TrackedChangeCollection Revisions { get; }
 
@@ -272,6 +278,7 @@ public sealed partial class Document : Node
         }
 
         copy.MathSettings = MathSettings;
+        copy.Outline = Outline;
         copy.pageColor = pageColor;
         copy.PageFill = PageFill;
 

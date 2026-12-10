@@ -1,0 +1,764 @@
+namespace Egap.Documents.XslFo;
+
+/// <summary>Page masters, page sequences and the static content of their regions.</summary>
+internal sealed partial class FoReader
+{
+    /// <summary>A simple page master's geometry (XSL 1.1, 6.4.12 to 6.4.19), in points.</summary>
+    private sealed record PageGeometry(FoElement Master, FoStyle Style, double Width, double Height)
+    {
+        public double MarginTop { get; init; }
+
+        public double MarginBottom { get; init; }
+
+        public double MarginLeft { get; init; }
+
+        public double MarginRight { get; init; }
+
+        /// <summary>The region-body's own margins, inside the page's.</summary>
+        public double BodyTop { get; init; }
+
+        public double BodyBottom { get; init; }
+
+        public double BodyLeft { get; init; }
+
+        public double BodyRight { get; init; }
+
+        public int Columns { get; init; } = 1;
+
+        public double ColumnGap { get; init; } = 12;
+
+        public string BeforeName { get; init; } = "xsl-region-before";
+
+        public string AfterName { get; init; } = "xsl-region-after";
+
+        public string StartName { get; init; } = "xsl-region-start";
+
+        public string EndName { get; init; } = "xsl-region-end";
+
+        public double BeforeExtent { get; init; }
+
+        public double AfterExtent { get; init; }
+
+        public string? BeforeAlign { get; init; }
+
+        public string? AfterAlign { get; init; }
+
+        public bool HasBefore { get; init; }
+
+        public bool HasAfter { get; init; }
+
+        public bool HasStart { get; init; }
+
+        public bool HasEnd { get; init; }
+
+        /// <summary>The width of the page's content rectangle, which the regions before and after span.</summary>
+        public double ContentWidth => Math.Max(1, Width - MarginLeft - MarginRight);
+
+        /// <summary>The width of the region-body's content.</summary>
+        public double BodyWidth => Math.Max(1, ContentWidth - BodyLeft - BodyRight);
+
+        /// <summary>The width of one column of the body.</summary>
+        public double ColumnWidth => Math.Max(1, (BodyWidth - ((Columns - 1) * ColumnGap)) / Columns);
+
+        /// <summary>Whether two masters put the body in the same place on a page of the same size.</summary>
+        public bool SameFrame(PageGeometry other) =>
+            Same(Width, other.Width) && Same(Height, other.Height) && Same(MarginTop + BodyTop, other.MarginTop + other.BodyTop)
+            && Same(MarginBottom + BodyBottom, other.MarginBottom + other.BodyBottom) && Same(MarginLeft + BodyLeft, other.MarginLeft + other.BodyLeft)
+            && Same(MarginRight + BodyRight, other.MarginRight + other.BodyRight);
+
+        private static bool Same(double a, double b) => Math.Abs(a - b) < 0.01;
+    }
+
+    /// <summary>The masters a page sequence uses for its first page, odd pages and even pages.</summary>
+    private sealed record Masters(PageGeometry First, PageGeometry Odd, PageGeometry Even);
+
+    private void ReadMasters(FoElement set)
+    {
+        foreach (FoElement master in set.Elements)
+        {
+            string? name = master.Attribute("master-name")?.Trim();
+            if (master.Is("simple-page-master") && name is { Length: > 0 })
+            {
+                pageMasters.TryAdd(name, master);
+            }
+            else if (master.Is("page-sequence-master") && name is { Length: > 0 })
+            {
+                sequenceMasters.TryAdd(name, master);
+            }
+            else if (master.Is("flow-map"))
+            {
+                Warn(ConversionWarningKind.LayoutApproximated, "Flow maps, read as the flows' default regions");
+            }
+            else
+            {
+                UnknownElement(master);
+            }
+        }
+    }
+
+    private readonly Dictionary<FoElement, PageGeometry> geometries = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The geometry of a simple page master: page size and margins, and its regions.</summary>
+    private PageGeometry Geometry(FoElement master, FoStyle rootStyle)
+    {
+        if (geometries.TryGetValue(master, out PageGeometry? known))
+        {
+            return known;
+        }
+
+        FoStyle style = StyleOf(master, rootStyle, 595.28);
+        (double width, double height) = PageSize(style);
+        style = StyleOf(master, rootStyle, width);
+        double top = Math.Max(0, style.Length("margin-top") ?? 0);
+        double bottom = Math.Max(0, style.Length("margin-bottom") ?? 0);
+        double left = Math.Max(0, style.Length("margin-left") ?? 0);
+        double right = Math.Max(0, style.Length("margin-right") ?? 0);
+        if (style.Keyword("reference-orientation") is { } orientation && orientation != "0")
+        {
+            Warn(ConversionWarningKind.PageLayoutDropped, "Rotated page masters (reference-orientation), laid out unrotated");
+        }
+
+        if (style.Keyword("writing-mode") is { } mode && mode.StartsWith("tb", StringComparison.Ordinal))
+        {
+            Warn(ConversionWarningKind.LayoutApproximated, "Vertical writing modes (tb-rl), laid out horizontally");
+        }
+
+        PageGeometry geometry = new(master, style, width, height)
+        {
+            MarginTop = top,
+            MarginBottom = bottom,
+            MarginLeft = left,
+            MarginRight = right,
+        };
+        double contentWidth = geometry.ContentWidth;
+        foreach (FoElement region in master.Elements)
+        {
+            FoStyle regionStyle = StyleOf(region, style, contentWidth);
+            string? regionName = region.Attribute("region-name")?.Trim();
+            switch (region.IsFo ? region.LocalName : null)
+            {
+                case "region-body":
+                    int columns = (int)Math.Clamp(regionStyle.Number("column-count") ?? 1, 1, 64);
+                    geometry = geometry with
+                    {
+                        BodyTop = regionStyle.Length("margin-top") ?? 0,
+                        BodyBottom = regionStyle.Length("margin-bottom") ?? 0,
+                        BodyLeft = regionStyle.Length("margin-left") ?? 0,
+                        BodyRight = regionStyle.Length("margin-right") ?? 0,
+                        Columns = columns,
+                        ColumnGap = Math.Max(0, regionStyle.Length("column-gap") ?? 12),
+                    };
+                    if (regionStyle.Color("background-color") is not null || regionStyle.Border(FoEdge.Before) is not null)
+                    {
+                        Warn(ConversionWarningKind.PageLayoutDropped, "Backgrounds and borders of page regions");
+                    }
+
+                    break;
+                case "region-before":
+                    geometry = geometry with
+                    {
+                        HasBefore = true,
+                        BeforeName = regionName is { Length: > 0 } ? regionName : "xsl-region-before",
+                        BeforeExtent = Math.Max(0, regionStyle.Length("extent") ?? 0),
+                        BeforeAlign = regionStyle.Keyword("display-align"),
+                    };
+                    break;
+                case "region-after":
+                    geometry = geometry with
+                    {
+                        HasAfter = true,
+                        AfterName = regionName is { Length: > 0 } ? regionName : "xsl-region-after",
+                        AfterExtent = Math.Max(0, regionStyle.Length("extent") ?? 0),
+                        AfterAlign = regionStyle.Keyword("display-align"),
+                    };
+                    break;
+                case "region-start":
+                    geometry = geometry with { HasStart = true, StartName = regionName is { Length: > 0 } ? regionName : "xsl-region-start" };
+                    break;
+                case "region-end":
+                    geometry = geometry with { HasEnd = true, EndName = regionName is { Length: > 0 } ? regionName : "xsl-region-end" };
+                    break;
+                default:
+                    UnknownElement(region);
+                    break;
+            }
+        }
+
+        geometries[master] = geometry;
+        return geometry;
+    }
+
+    /// <summary>The page size: page-width and page-height, else the size shorthand, else A4.</summary>
+    private static (double Width, double Height) PageSize(FoStyle style)
+    {
+        const double A4Width = 595.28, A4Height = 841.89;
+        double? width = style.Length("page-width");
+        double? height = style.Length("page-height");
+        bool? landscape = null;
+        if (style.Raw("size") is { } size)
+        {
+            List<FoValue> values = [.. style.Get("size")];
+            List<double> lengths = [.. values.Where(v => v.IsNumeric).Select(v => v.Number)];
+            if (lengths.Count >= 1)
+            {
+                width ??= lengths[0];
+                height ??= lengths.Count > 1 ? lengths[1] : lengths[0];
+            }
+
+            foreach (FoValue value in values.Where(v => v.Kind == FoValueKind.Name))
+            {
+                (double w, double h)? named = value.Text?.ToUpperInvariant() switch
+                {
+                    "A3" => (841.89, 1190.55),
+                    "A4" => (A4Width, A4Height),
+                    "A5" => (419.53, 595.28),
+                    "B4" => (708.66, 1000.63),
+                    "B5" => (498.9, 708.66),
+                    "LETTER" => (612.0, 792.0),
+                    "LEGAL" => (612.0, 1008.0),
+                    "LEDGER" => (792.0, 1224.0),
+                    _ => null,
+                };
+                if (named is { } paper)
+                {
+                    width ??= paper.w;
+                    height ??= paper.h;
+                }
+
+                landscape = value.Text switch
+                {
+                    "landscape" => true,
+                    "portrait" => false,
+                    _ => landscape,
+                };
+            }
+
+            _ = size;
+        }
+
+        double w = width is > 0 and < 14400 ? width.Value : A4Width;
+        double h = height is > 0 and < 14400 ? height.Value : A4Height;
+        if ((landscape == true && w < h) || (landscape == false && w > h))
+        {
+            (w, h) = (h, w);
+        }
+
+        return (w, h);
+    }
+
+    /// <summary>
+    /// The masters a page sequence uses: a simple page master for every page, or a page sequence master's first, odd and even
+    /// pages (XSL 1.1, 6.4.7 to 6.4.11). Masters for the last page and blank pages are not used.
+    /// </summary>
+    private Masters? MastersOf(FoElement sequence, FoStyle rootStyle)
+    {
+        string name = sequence.Attribute("master-reference")?.Trim() ?? "";
+        if (pageMasters.TryGetValue(name, out FoElement? simple))
+        {
+            PageGeometry one = Geometry(simple, rootStyle);
+            return new Masters(one, one, one);
+        }
+
+        if (!sequenceMasters.TryGetValue(name, out FoElement? master))
+        {
+            return null;
+        }
+
+        PageGeometry? first = null, odd = null, even = null;
+        bool firstPage = true;
+        foreach (FoElement part in master.Elements)
+        {
+            switch (part.IsFo ? part.LocalName : null)
+            {
+                case "single-page-master-reference" or "repeatable-page-master-reference":
+                    if (Referenced(part) is { } geometry)
+                    {
+                        if (firstPage)
+                        {
+                            first = geometry;
+                            firstPage = false;
+                            if (part.Is("repeatable-page-master-reference") && part.Attribute("maximum-repeats")?.Trim() != "1")
+                            {
+                                odd ??= geometry;
+                                even ??= geometry;
+                            }
+                        }
+                        else
+                        {
+                            odd ??= geometry;
+                            even ??= geometry;
+                        }
+                    }
+
+                    break;
+                case "repeatable-page-master-alternatives":
+                    foreach (FoElement conditional in part.Fo("conditional-page-master-reference"))
+                    {
+                        if (Referenced(conditional) is not { } alternative)
+                        {
+                            continue;
+                        }
+
+                        string position = conditional.Attribute("page-position")?.Trim() ?? "any";
+                        string parity = conditional.Attribute("odd-or-even")?.Trim() ?? "any";
+                        string blank = conditional.Attribute("blank-or-not-blank")?.Trim() ?? "any";
+                        if (blank == "blank")
+                        {
+                            Warn(ConversionWarningKind.PageLayoutDropped, "Page masters for blank pages");
+                            continue;
+                        }
+
+                        if (position is "last" or "only")
+                        {
+                            Warn(ConversionWarningKind.PageLayoutDropped, "Page masters for the last page of a sequence");
+                            continue;
+                        }
+
+                        if (firstPage && position is "first" or "any" && parity is "odd" or "any")
+                        {
+                            first ??= alternative;
+                        }
+
+                        if (position is "rest" or "any")
+                        {
+                            if (parity is "odd" or "any")
+                            {
+                                odd ??= alternative;
+                            }
+
+                            if (parity is "even" or "any")
+                            {
+                                even ??= alternative;
+                            }
+                        }
+                    }
+
+                    firstPage = false;
+                    break;
+                default:
+                    UnknownElement(part);
+                    break;
+            }
+
+            if (odd is not null && even is not null && first is not null)
+            {
+                break;
+            }
+        }
+
+        PageGeometry? any = first ?? odd ?? even;
+        if (any is null)
+        {
+            return null;
+        }
+
+        odd ??= even ?? any;
+        even ??= odd;
+        first ??= odd;
+        return new Masters(first, odd, even);
+
+        PageGeometry? Referenced(FoElement reference)
+        {
+            string target = reference.Attribute("master-reference")?.Trim() ?? "";
+            if (pageMasters.TryGetValue(target, out FoElement? page))
+            {
+                return Geometry(page, rootStyle);
+            }
+
+            Warn(ConversionWarningKind.PageLayoutDropped, "Page master references to masters that do not exist");
+            return null;
+        }
+    }
+
+    /// <summary>The section a page sequence becomes: its page setup from its masters, its flow and its static content.</summary>
+    private void PageSequence(FoElement sequence, FoStyle parentStyle)
+    {
+        Masters? masters = MastersOf(sequence, parentStyle);
+        if (masters is null)
+        {
+            Warn(ConversionWarningKind.PageLayoutDropped, "Page sequences naming a master that does not exist, laid out on A4 pages");
+            FoElement fallback = new(FoElement.FoNamespace, "simple-page-master", "fo", null);
+            fallback.Attributes.Add(("", "master-name", "", ""));
+            fallback.Attributes.Add(("", "margin", "", "72pt"));
+            PageGeometry plain = Geometry(fallback, parentStyle);
+            masters = new Masters(plain, plain, plain);
+        }
+
+        PageGeometry page = masters.Odd;
+        if (!masters.First.SameFrame(page) || !masters.Even.SameFrame(page))
+        {
+            Warn(ConversionWarningKind.PageLayoutDropped, "Page masters of different sizes or margins in one page sequence, laid out with the one for odd pages");
+        }
+
+        // A first page with other columns than the rest: the sequence starts with the first page's columns and takes the
+        // others' at its first page break, as a title page before the text does.
+        int? laterColumns = null;
+        if (masters.First.Columns != page.Columns)
+        {
+            laterColumns = page.Columns;
+            Warn(ConversionWarningKind.LayoutApproximated, "Page masters with other columns on the first page than the rest, changing columns at the first page break");
+        }
+
+        if (masters.Even.Columns != page.Columns)
+        {
+            Warn(ConversionWarningKind.PageLayoutDropped, "Even page masters with other columns than odd ones, laid out with the odd pages' columns");
+        }
+
+        Section section = document.AddSection();
+        PageSetup setup = section.PageSetup;
+        ApplyGeometry(setup, laterColumns is null ? page : masters.First);
+        if (nextStart is { } start)
+        {
+            setup.SectionStart = start;
+            nextStart = null;
+        }
+
+        FoStyle style = StyleOf(sequence, parentStyle, page.ColumnWidth);
+        switch (sequence.Attribute("initial-page-number")?.Trim())
+        {
+            case "auto-odd":
+                setup.SectionStart = SectionStart.OddPage;
+                break;
+            case "auto-even":
+                setup.SectionStart = SectionStart.EvenPage;
+                break;
+            case { } number when int.TryParse(number, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int value) && value >= 0:
+                setup.PageNumberStart = value;
+                break;
+        }
+
+        nextStart = sequence.Attribute("force-page-count")?.Trim() switch
+        {
+            "even" or "end-on-even" => SectionStart.OddPage,
+            "odd" or "end-on-odd" => SectionStart.EvenPage,
+            _ => null,
+        };
+
+        if (sequence.Attribute("format") is { } format)
+        {
+            setup.PageNumberStyle = format.Trim() switch
+            {
+                "i" => NumberStyle.LowerRoman,
+                "I" => NumberStyle.UpperRoman,
+                "a" => NumberStyle.LowerLetter,
+                "A" => NumberStyle.UpperLetter,
+                "01" => NumberStyle.DecimalZero,
+                "1" => NumberStyle.Decimal,
+                _ => Unsupported(),
+            };
+
+            NumberStyle Unsupported()
+            {
+                Warn(ConversionWarningKind.PageLayoutDropped, "Page number formats other than 1, 01, i, I, a and A");
+                return NumberStyle.Decimal;
+            }
+        }
+
+        if (sequence.Attribute("grouping-separator") is not null)
+        {
+            Warn(ConversionWarningKind.PageLayoutDropped, "Grouping separators in page numbers");
+        }
+
+        if (sequence.FirstFo("title") is { } title && document.Properties.Title is null)
+        {
+            string text = Collapse(title.Text);
+            if (text.Length > 0)
+            {
+                document.Properties.Title = text;
+            }
+        }
+
+        // Markers are found before the flow is read, so the static content can show the first of each class.
+        markers = new(StringComparer.Ordinal);
+        markersRetrieved = 0;
+        sectionGeometry = page;
+        currentSection = section;
+        FoElement? flow = sequence.FirstFo("flow");
+        if (flow is not null)
+        {
+            CollectMarkers(flow, 0);
+        }
+
+        // Static content comes first, so sections the flow starts copy the header and footer distances it sets.
+        foreach (FoElement child in sequence.Elements)
+        {
+            if (child.Is("static-content"))
+            {
+                StaticContent(child, style, section, masters);
+            }
+            else if (!(child.IsFo && child.LocalName is "flow" or "title" or "static-content"))
+            {
+                UnknownElement(child);
+            }
+        }
+
+        // A sequence without content in a region shows none there, not the region of the sequence before it.
+        bool differentFirst = !ReferenceEquals(masters.First, masters.Odd) && (masters.First.BeforeName != page.BeforeName || masters.First.AfterName != page.AfterName
+            || section.HeadersFooters[HeaderFooterKind.HeaderFirst] is not null || section.HeadersFooters[HeaderFooterKind.FooterFirst] is not null);
+        section.PageSetup.DifferentFirstPage = differentFirst ? true : null;
+        foreach (HeaderFooterKind kind in (ReadOnlySpan<HeaderFooterKind>)[HeaderFooterKind.HeaderPrimary, HeaderFooterKind.FooterPrimary])
+        {
+            if (section.HeadersFooters[kind] is null)
+            {
+                section.HeadersFooters.GetOrAdd(kind).AddParagraph();
+            }
+        }
+
+        if (differentFirst)
+        {
+            foreach (HeaderFooterKind kind in (ReadOnlySpan<HeaderFooterKind>)[HeaderFooterKind.HeaderFirst, HeaderFooterKind.FooterFirst])
+            {
+                if (section.HeadersFooters[kind] is null)
+                {
+                    section.HeadersFooters.GetOrAdd(kind).AddParagraph();
+                }
+            }
+        }
+
+        if (!ReferenceEquals(masters.Even, masters.Odd))
+        {
+            evenOddSections.Add(section);
+        }
+
+        // The flow last: sections it starts for span="all" blocks and column changes copy this one's page setup.
+        if (flow is not null)
+        {
+            PageGeometry opening = laterColumns is null ? page : masters.First;
+            FoStyle flowStyle = StyleOf(flow, style, opening.ColumnWidth);
+            Flow body = new(section.Body, opening.ColumnWidth) { Section = section, Columns = opening.Columns, LaterColumns = laterColumns };
+            Content(flow, flowStyle, body, null);
+            Finish(body);
+        }
+        else
+        {
+            section.Body.AddParagraph();
+        }
+
+        currentSection = null;
+    }
+
+    /// <summary>The section the flow is going into now: span="all" blocks start sections of their own.</summary>
+    private Section? currentSection;
+
+    /// <summary>The geometry of the page sequence being read.</summary>
+    private PageGeometry? sectionGeometry;
+
+    /// <summary>The sections whose page sequences use different masters for odd and even pages.</summary>
+    private readonly List<Section> evenOddSections = [];
+
+    /// <summary>
+    /// A page setup from a page master. The body's margins are the page's and the region-body's together, given as exact
+    /// (negative) margins so a header or footer taller than its region overlaps the body, as in XSL, instead of pushing it.
+    /// </summary>
+    private static void ApplyGeometry(PageSetup setup, PageGeometry page)
+    {
+        setup.PageWidth = page.Width;
+        setup.PageHeight = page.Height;
+        setup.Orientation = page.Width > page.Height ? PageOrientation.Landscape : PageOrientation.Portrait;
+        setup.MarginTop = -Math.Max(0.01, page.MarginTop + page.BodyTop);
+        setup.MarginBottom = -Math.Max(0.01, page.MarginBottom + page.BodyBottom);
+        setup.MarginLeft = Math.Max(0, page.MarginLeft + page.BodyLeft);
+        setup.MarginRight = Math.Max(0, page.MarginRight + page.BodyRight);
+        setup.HeaderDistance = page.MarginTop;
+        setup.FooterDistance = page.MarginBottom;
+        if (page.Columns > 1)
+        {
+            setup.ColumnCount = page.Columns;
+            setup.ColumnSpacing = page.ColumnGap;
+            setup.EqualColumnWidths = true;
+        }
+    }
+
+    /// <summary>
+    /// Static content (XSL 1.1, 6.4.20) for the regions that name its flow: the region before is the header, the region after
+    /// the footer, for the first, odd and even pages as the masters have them; the regions at the start and end become margin
+    /// boxes in the middle of the left and right margins.
+    /// </summary>
+    private void StaticContent(FoElement content, FoStyle sequenceStyle, Section section, Masters masters)
+    {
+        string flowName = content.Attribute("flow-name")?.Trim() ?? "";
+        PageGeometry odd = masters.Odd;
+        List<(HeaderFooterKind Kind, PageGeometry Page)> targets = [];
+        if (flowName == odd.BeforeName && odd.HasBefore)
+        {
+            targets.Add((HeaderFooterKind.HeaderPrimary, odd));
+        }
+
+        if (flowName == odd.AfterName && odd.HasAfter)
+        {
+            targets.Add((HeaderFooterKind.FooterPrimary, odd));
+        }
+
+        if (!ReferenceEquals(masters.First, odd))
+        {
+            if (flowName == masters.First.BeforeName && masters.First.HasBefore)
+            {
+                targets.Add((HeaderFooterKind.HeaderFirst, masters.First));
+            }
+
+            if (flowName == masters.First.AfterName && masters.First.HasAfter)
+            {
+                targets.Add((HeaderFooterKind.FooterFirst, masters.First));
+            }
+        }
+
+        if (!ReferenceEquals(masters.Even, odd))
+        {
+            if (flowName == masters.Even.BeforeName && masters.Even.HasBefore)
+            {
+                targets.Add((HeaderFooterKind.HeaderEven, masters.Even));
+            }
+
+            if (flowName == masters.Even.AfterName && masters.Even.HasAfter)
+            {
+                targets.Add((HeaderFooterKind.FooterEven, masters.Even));
+            }
+        }
+
+        foreach ((HeaderFooterKind kind, PageGeometry page) in targets)
+        {
+            HeaderFooter story = section.HeadersFooters.GetOrAdd(kind);
+            story.Blocks.Clear();
+            FoStyle style = StyleOf(content, sequenceStyle, page.ContentWidth);
+
+            // The regions before and after span the page's content rectangle; the story sits between the body's margins.
+            Flow flow = new(story, page.ContentWidth) { ShiftLeft = -page.BodyLeft, ShiftRight = -page.BodyRight, Static = true };
+            Content(content, style, flow, null);
+            Finish(flow);
+            bool header = story.IsHeader;
+            string? align = header ? page.BeforeAlign : page.AfterAlign;
+            double extent = header ? page.BeforeExtent : page.AfterExtent;
+            double estimate = EstimateHeight(story);
+            if (header && align is "after" or "center" && extent > estimate)
+            {
+                section.PageSetup.HeaderDistance = page.MarginTop + ((extent - estimate) * (align == "center" ? 0.5 : 1));
+            }
+            else if (!header && align is not ("after" or "center") && extent > estimate)
+            {
+                // The footer's text starts at the top of its region: the model sets footers on their bottom edge.
+                section.PageSetup.FooterDistance = page.MarginBottom + extent - estimate;
+            }
+            else if (!header && align == "center" && extent > estimate)
+            {
+                section.PageSetup.FooterDistance = page.MarginBottom + ((extent - estimate) / 2);
+            }
+        }
+
+        bool margin = false;
+        foreach ((bool start, PageGeometry page) in (ReadOnlySpan<(bool, PageGeometry)>)[(true, odd), (false, odd)])
+        {
+            if ((start && page.HasStart && flowName == page.StartName) || (!start && page.HasEnd && flowName == page.EndName))
+            {
+                MarginBox box = section.MarginBoxes.GetOrAdd(start ? MarginBoxPosition.LeftMiddle : MarginBoxPosition.RightMiddle);
+                box.Blocks.Clear();
+                double width = Math.Max(1, start ? page.MarginLeft + page.BodyLeft : page.MarginRight + page.BodyRight);
+                FoStyle style = StyleOf(content, sequenceStyle, width);
+                Flow flow = new(box, width) { Static = true };
+                Content(content, style, flow, null);
+                Finish(flow);
+                margin = true;
+            }
+        }
+
+        if (margin)
+        {
+            Warn(ConversionWarningKind.LayoutApproximated, "Start and end regions, shown as margin boxes beside the body");
+        }
+
+        if (targets.Count == 0 && !margin && flowName is not ("xsl-footnote-separator" or "xsl-before-float-separator"))
+        {
+            Warn(ConversionWarningKind.PageLayoutDropped, "Static content for regions the page masters do not have");
+        }
+    }
+
+    /// <summary>The height a header or footer's text takes, from its paragraphs' line heights and spacing, assuming a line each.</summary>
+    private static double EstimateHeight(BlockContainer story)
+    {
+        double height = 0;
+        foreach (Block block in story.Blocks)
+        {
+            if (block is Paragraph paragraph)
+            {
+                ParagraphFormat format = paragraph.Format;
+                double line = format.LineSpacingRule is LineSpacingRule.AtLeastCentered or LineSpacingRule.Exactly or LineSpacingRule.AtLeast && format.LineSpacing is { } spacing
+                    ? spacing
+                    : 14.4;
+                height += line + (format.SpaceBefore ?? 0) + (format.SpaceAfter ?? 0);
+            }
+            else
+            {
+                // A table or a group: its height is not known before layout.
+                return double.MaxValue;
+            }
+        }
+
+        return height;
+    }
+
+    /// <summary>
+    /// The model keeps different odd and even headers for the whole document: once a sequence has them, every section shows
+    /// its own header on even pages too, so a section with one master for all pages gets copies of its odd ones.
+    /// </summary>
+    private void FinishHeaders()
+    {
+        if (evenOddSections.Count == 0)
+        {
+            return;
+        }
+
+        document.Settings.EvenAndOddHeaders = true;
+        HashSet<Section> evenOdd = new(evenOddSections, ReferenceEqualityComparer.Instance);
+        foreach (Section section in document.Sections)
+        {
+            foreach ((HeaderFooterKind primary, HeaderFooterKind even) in (ReadOnlySpan<(HeaderFooterKind, HeaderFooterKind)>)
+                [(HeaderFooterKind.HeaderPrimary, HeaderFooterKind.HeaderEven), (HeaderFooterKind.FooterPrimary, HeaderFooterKind.FooterEven)])
+            {
+                if (section.HeadersFooters[even] is not null)
+                {
+                    continue;
+                }
+
+                HeaderFooter target = section.HeadersFooters.GetOrAdd(even);
+                if (!evenOdd.Contains(section) && section.HeadersFooters[primary] is { } source)
+                {
+                    foreach (Block block in source.Blocks)
+                    {
+                        target.Blocks.Add((Block)block.Clone());
+                    }
+                }
+
+                if (target.Blocks.Count == 0)
+                {
+                    target.AddParagraph();
+                }
+            }
+        }
+    }
+
+    /// <summary>The first marker of each class in a flow, kept with the properties it inherits there.</summary>
+    private void CollectMarkers(FoElement element, int depth)
+    {
+        if (depth > options.Limits.MaxDepth)
+        {
+            return;
+        }
+
+        foreach (FoElement child in element.Elements)
+        {
+            if (child.Is("marker"))
+            {
+                if (child.Attribute("marker-class-name")?.Trim() is { Length: > 0 } name && !markers.ContainsKey(name))
+                {
+                    markers[name] = child;
+                }
+
+                continue;
+            }
+
+            if (child.IsFo)
+            {
+                CollectMarkers(child, depth + 1);
+            }
+        }
+    }
+}

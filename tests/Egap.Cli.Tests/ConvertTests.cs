@@ -115,6 +115,27 @@ public sealed class ConvertTests : IDisposable
     }
 
     [Fact]
+    public void XslFoConvertsToPdfAndDocx()
+    {
+        File.WriteAllText(_tool.PathOf("dot.svg"), """<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><circle cx="5" cy="5" r="5"/></svg>""");
+        File.WriteAllText(_tool.PathOf("note.fo"), """
+            <fo:root xmlns:fo="http://www.w3.org/1999/XSL/Format">
+              <fo:layout-master-set><fo:simple-page-master master-name="p" margin="1in"><fo:region-body/></fo:simple-page-master></fo:layout-master-set>
+              <fo:page-sequence master-reference="p"><fo:flow flow-name="xsl-region-body">
+                <fo:block>First page <fo:external-graphic src="dot.svg"/></fo:block>
+                <fo:block break-before="page">Second page</fo:block>
+              </fo:flow></fo:page-sequence>
+            </fo:root>
+            """);
+        Assert.Equal(ExitCodes.Success, _tool.Run("convert", "note.fo", "-o", "note.pdf").Code);
+        using PdfDocument pdf = PdfDocument.Open(_tool.PathOf("note.pdf"));
+        Assert.Equal(2, pdf.Pages.Count);
+        Assert.Equal(ExitCodes.Success, _tool.Run("convert", "note.fo", "-o", "note.docx").Code);
+        Egap.Documents.Document docx = Egap.Documents.Document.Load(_tool.PathOf("note.docx"));
+        Assert.Single(docx.Descendants<Egap.Documents.Picture>());
+    }
+
+    [Fact]
     public void ManyInputsNeedAFolderOrATemplate()
     {
         WriteInputs();
