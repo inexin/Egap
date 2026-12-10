@@ -30,7 +30,8 @@ public class WordCompatibilityTests
         Assert.True(compat.EnableOpenTypeFeatures);
         Assert.False(compat.AllowSpaceOfSameStyleInTable);
         Assert.False(compat.TableIndentFromCellText);
-        Assert.Equal("1", compat.OtherSettings["doNotFlipMirrorIndents"]);
+        Assert.True(compat.DoNotFlipMirrorIndents);
+        Assert.DoesNotContain("doNotFlipMirrorIndents", compat.OtherSettings.Keys);
         Assert.Equal("1", compat.OtherSettings["differentiateMultirowTableHeaders"]);
     }
 
@@ -74,7 +75,8 @@ public class WordCompatibilityTests
         Assert.False(compat.EnableOpenTypeFeatures);
         Assert.True(compat.TableIndentFromCellText);
         Assert.True(compat.DoNotExpandShiftReturn);
-        Assert.Equal(new Dictionary<string, string> { ["doNotLeaveBackslashAlone"] = "1", ["doNotFlipMirrorIndents"] = "1" }, compat.OtherSettings);
+        Assert.True(compat.DoNotFlipMirrorIndents);
+        Assert.Equal(new Dictionary<string, string> { ["doNotLeaveBackslashAlone"] = "1" }, compat.OtherSettings);
     }
 
     [Fact]

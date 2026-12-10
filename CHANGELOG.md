@@ -275,6 +275,13 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Documents 2.4.0 (unreleased)
 
+- More of Word's layout options: mirrored indents swap on the pages Word swaps them on (even pages, or odd pages in files
+  from Word 2010 and older, with the new `WordCompatibility.DoNotFlipMirrorIndents`); in compatibility mode 15 the last
+  line on a page no longer ends in an automatic hyphen unless `WordCompatibility.AllowHyphenationAtTrackBottom` says it may,
+  and `UseWord2013TrackBottomHyphenation` chooses between moving the line to the next page and breaking it before the
+  word; lines in footnotes, endnotes and text boxes snap to the document grid; DOCX's `w:wordWrap` reads and writes as
+  `ParagraphFormat.WordBreak`; and lines with Chinese, Japanese or Korean text break by the rules of their East Asian
+  language.
 - `PdfConvert` keeps a GeoTIFF's map coordinates in the PDF, as `PdfDocument.FromImages` does;
   `PdfConvertOptions.KeepGeoReference = false` leaves them out.
 - A GeoTIFF picture in a document (from DOCX, ODT, HTML, Markdown or built in code) keeps its map coordinates in the PDF

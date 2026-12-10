@@ -8,7 +8,7 @@ namespace Egap.Documents;
 /// </summary>
 /// <remarks>
 /// A new document has Word 2013's settings: <see cref="OverrideTableStyleFontSizeAndJustification"/> and
-/// <see cref="EnableOpenTypeFeatures"/> on, and Word's <c>doNotFlipMirrorIndents</c> and
+/// <see cref="EnableOpenTypeFeatures"/> and <see cref="DoNotFlipMirrorIndents"/> on, and Word's
 /// <c>differentiateMultirowTableHeaders</c> in <see cref="OtherSettings"/>. A DOCX file's flags are what its settings part says; a flag the file does not
 /// set is off, as ECMA-376 and Word's own extensions define it.
 /// </remarks>
@@ -32,6 +32,9 @@ public sealed class WordCompatibility
         ("underlineTabInNumList", false),
         ("adjustLineHeightInTable", false),
         ("ulTrailSpace", false),
+        ("doNotFlipMirrorIndents", true),
+        ("useWord2013TrackBottomHyphenation", true),
+        ("allowHyphenationAtTrackBottom", true),
     ];
 
     internal const int AllowSpaceOfSameStyleInTableId = 0;
@@ -49,6 +52,9 @@ public sealed class WordCompatibility
     internal const int UnderlineTabInNumberedListId = 12;
     internal const int AdjustLineHeightInTableId = 13;
     internal const int UnderlineTrailingSpacesId = 14;
+    internal const int DoNotFlipMirrorIndentsId = 15;
+    internal const int UseWord2013TrackBottomHyphenationId = 16;
+    internal const int AllowHyphenationAtTrackBottomId = 17;
 
     private readonly DocumentSettings settings;
     private readonly Document document;
@@ -61,7 +67,7 @@ public sealed class WordCompatibility
         this.document = document;
         explicitValues[OverrideTableStyleFontSizeAndJustificationId] = true;
         explicitValues[EnableOpenTypeFeaturesId] = true;
-        other["doNotFlipMirrorIndents"] = "1";
+        explicitValues[DoNotFlipMirrorIndentsId] = true;
         other["differentiateMultirowTableHeaders"] = "1";
     }
 
@@ -232,6 +238,42 @@ public sealed class WordCompatibility
     }
 
     /// <summary>
+    /// Mirrored indents (<see cref="ParagraphFormat.MirrorIndents"/>) are inside and outside indents the way Word 2013 and later
+    /// lay them out: on even pages the left and right indents swap, so the left indent is the inside one (Word's
+    /// <c>doNotFlipMirrorIndents</c>). When off, below compatibility mode 15 (Word 2013), the indents swap on odd pages instead,
+    /// as older Word versions lay them out; in mode 15 they swap on even pages either way. New documents have it on, as Word
+    /// writes it.
+    /// </summary>
+    public bool DoNotFlipMirrorIndents
+    {
+        get => Get(DoNotFlipMirrorIndentsId);
+        set => Set(DoNotFlipMirrorIndentsId, value);
+    }
+
+    /// <summary>
+    /// In compatibility mode 15 (Word 2013), a line that ends in an automatic hyphen does not end a page or column: the whole
+    /// line moves on to the next one, as Word 2013 and later lay it out (Word's <c>useWord2013TrackBottomHyphenation</c>). When
+    /// off, the hyphenated word moves on and the rest of the line stays, re-broken without the hyphen. On when the file does not
+    /// say, as Word reads it. <see cref="AllowHyphenationAtTrackBottom"/> turns the rule off; below mode 15 Word has no such
+    /// rule and hyphenates the last line like any other.
+    /// </summary>
+    public bool UseWord2013TrackBottomHyphenation
+    {
+        get => Get(UseWord2013TrackBottomHyphenationId);
+        set => Set(UseWord2013TrackBottomHyphenationId, value);
+    }
+
+    /// <summary>
+    /// A line that ends in an automatic hyphen may end a page or column, as Word does under its
+    /// <c>allowHyphenationAtTrackBottom</c>; <see cref="UseWord2013TrackBottomHyphenation"/> then does nothing. Off by default.
+    /// </summary>
+    public bool AllowHyphenationAtTrackBottom
+    {
+        get => Get(AllowHyphenationAtTrackBottomId);
+        set => Set(AllowHyphenationAtTrackBottomId, value);
+    }
+
+    /// <summary>
     /// Word's compatibility options read from the file that Egap keeps but does not act on, by name: a <c>w:compat</c>
     /// child's local name with its value (<c>1</c> when on), or a <c>w:compatSetting</c>'s name with its <c>val</c>.
     /// </summary>
@@ -254,6 +296,7 @@ public sealed class WordCompatibility
         {
             TableIndentFromCellTextId => mode < 15,
             ShrinkJustifiedSpacesId => mode >= 15,
+            UseWord2013TrackBottomHyphenationId => true,
             _ => false,
         };
     }

@@ -253,7 +253,10 @@ public sealed partial class ParagraphFormat : FormatBase
         set => SetRaw(27, value);
     }
 
-    /// <summary>Left and right indents swap on even pages.</summary>
+    /// <summary>
+    /// Left and right indents become inside and outside indents: they swap on even pages, or on odd pages in files from Word
+    /// 2010 and older without <see cref="WordCompatibility.DoNotFlipMirrorIndents"/>.
+    /// </summary>
     public bool? MirrorIndents
     {
         get => Get<bool>(28);

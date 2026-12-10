@@ -168,6 +168,9 @@ internal static class DocxProperties
                 case "snapToGrid": Toggle(format, WordParagraphProperty.SnapToGrid, e); break;
                 case "contextualSpacing": Toggle(format, WordParagraphProperty.ContextualSpacing, e); break;
                 case "mirrorIndents": Toggle(format, WordParagraphProperty.MirrorIndents, e); break;
+
+                // Word's wordWrap off lets Latin words break between any two letters, as CSS's word-break: break-all does.
+                case "wordWrap": format.WordBreak = DocxUnits.OnOff(e) ? WordBreak.Normal : WordBreak.BreakAll; break;
                 case "outlineLvl":
                     if (DocxUnits.Int(e.Val()) is int level && level is >= 0 and <= 9)
                     {

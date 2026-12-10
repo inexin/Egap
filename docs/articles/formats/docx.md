@@ -30,7 +30,9 @@ written back; Word's emphasis marks (`w:em`) are `RunFormat.Emphasis`, and horiz
 two lines in one, is kept as it is.
 
 The settings part's automatic hyphenation (`w:autoHyphenation`, `w:consecutiveHyphenLimit`, `w:hyphenationZone` and
-`w:doNotHyphenateCaps`) reads into `DocumentSettings` and is saved from there. A missing zone is Word's 0.25 inch.
+`w:doNotHyphenateCaps`) reads into `DocumentSettings` and is saved from there. A missing zone is Word's 0.25 inch. A
+paragraph's `w:wordWrap` off, which lets Latin words break anywhere in East Asian text, is `ParagraphFormat.WordBreak`
+`BreakAll`, and lines with Chinese, Japanese or Korean text break by the rules of the run's East Asian language.
 
 Equations (Office Math, `m:oMath` and `m:oMathPara`) are islands that keep their markup, and they lay out and draw as
 Word sets them, with the OpenType MATH table of Cambria Math or, where it is missing, the bundled STIX Two Math:
@@ -124,8 +126,9 @@ On a grid with lines, each line of a paragraph that snaps to the grid (`Paragrap
 paragraph turns it off) takes a whole number of steps, with the extra space half above and half below the text, as Word
 centres text in its rows. The step is the pitch times the line spacing for multiple spacing, so single spacing takes one
 pitch and 1.5 lines one and a half, and the pitch for at-least spacing; exact spacing does not snap. Lines in table cells
-snap only under `WordCompatibility.AdjustLineHeightInTable` (Word's `adjustLineHeightInTable`); lines in headers, footers,
-notes and text boxes keep their own height. Characters are not set on the grid: `GridCharacterSpace` is kept, not laid
+snap only under `WordCompatibility.AdjustLineHeightInTable` (Word's `adjustLineHeightInTable`). Lines in footnotes, endnotes
+and text boxes snap to the grid of the section they are anchored in, as Word snaps them; lines in headers and footers keep
+their own height. Characters are not set on the grid: `GridCharacterSpace` is kept, not laid
 out.
 
 ```csharp
@@ -164,6 +167,9 @@ default for the compatibility mode, so changing the mode changes every flag nobo
 | `UnderlineTabInNumberedList` | The tab after an underlined list label is underlined too; without it only the label's text is. |
 | `AdjustLineHeightInTable` | Lines in table cells snap to the section's document grid as the body's lines do. |
 | `UnderlineTrailingSpaces` | An underline runs on over the spaces at the end of a line; without it the underline ends at the line's last character. |
+| `DoNotFlipMirrorIndents` | Mirrored indents (`ParagraphFormat.MirrorIndents`) swap on even pages, as in Word 2013 and later; without it, in modes 14 and below, they swap on odd pages. New documents have it on. |
+| `AllowHyphenationAtTrackBottom` | The last line on a page or column may end in an automatic hyphen. |
+| `UseWord2013TrackBottomHyphenation` | Without `AllowHyphenationAtTrackBottom`, a last line that ends in an automatic hyphen moves to the next page; off, the line breaks again before the hyphenated word. Mode 15 only; in older modes any last line may end in a hyphen. |
 
 Justified lines before breaks follow Word: without `DoNotExpandShiftReturn`, which new documents lack, the line before a
 manual line break or a display equation stretches like any wrapped line. Page and column breaks do not follow the flag:
