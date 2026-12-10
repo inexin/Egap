@@ -617,6 +617,7 @@ public class RtfReaderTests
         "ManyFields", "ManyShapes", "ManyKeptGroups", "ManyUnicodeFallbacks",
     ];
 
+    [Trait("Category", "Timing")]
     [Theory]
     [Trait("Category", "Slow")]
     [MemberData(nameof(HostilePatterns))]

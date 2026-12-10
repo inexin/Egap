@@ -191,6 +191,7 @@ public sealed class FlexGridHtmlTests
         Assert.Equal(TableWidth.Percent(50), card.Box.Width);
     }
 
+    [Trait("Category", "Timing")]
     [Fact]
     public void DeeplyNestedContainersAreCutOffAndLaidOutQuickly()
     {
@@ -207,6 +208,7 @@ public sealed class FlexGridHtmlTests
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), $"{watch.Elapsed}");
     }
 
+    [Trait("Category", "Timing")]
     [Fact]
     public void HugeGridsArePlacedQuickly()
     {

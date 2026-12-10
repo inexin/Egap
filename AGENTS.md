@@ -38,6 +38,8 @@ docfx docs/docfx.json                             # the docs site, into docs/_si
 - Run only the tests for the area you change while working (`dotnet test --filter FullyQualifiedName~Redaction`), then the
   whole solution before landing with `python tools/run-tests.py`: `dotnet test` can drop failures whose message holds
   control characters (CONTRIBUTING.md says which), and CI uses this script.
+- A test that asserts a wall-clock time (a speed gate or a hang guard) carries `[Trait("Category", "Timing")]`. CI leaves
+  those out; run them with `python tools/run-tests.py --timing` on a quiet machine.
 - Hot code (parsing, filters, rendering, layout) must not get slower or allocate more than `main`; run the benchmarks in
   `benchmarks/Egap.Pdf.Benchmarks` (`benchmarks/Egap.Documents.Benchmarks` for document loading) and include the before and after numbers.
 - **Fuzzing:** runs are 10 minutes (`tools/fuzz-afl.py`, see `tests/Egap.Pdf.Fuzz/README.md`). Longer runs only when the

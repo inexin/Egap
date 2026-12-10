@@ -35,6 +35,11 @@ does; `-p <project>` runs one project, and runner filters go after `--`. CI does
 a lone surrogate or U+FFFE (Word field characters, for example), and exits 0 when those are the only failures. `dotnet test`
 is fine while you work, but use `tools/run-tests.py` when you need exact results.
 
+Tests that assert how long something takes by the wall clock, such as a hang guard that a hostile input finishes within some
+seconds, carry `[Trait("Category", "Timing")]`, because a busy machine makes them fail. `tools/run-tests.py` leaves them out
+unless you pass `--timing`, so CI and the release workflow skip them; run them on a quiet machine, and before a pull request
+that touches the code they guard. With `dotnet test`, leave them out with `--filter "Category!=Timing"`.
+
 To try an unreleased Egami commit, `python tools/pack-egami.py --update` packs an Egami checkout next to this one into
 `../egami-feed` and points `Directory.Packages.props` at it; then build with
 `dotnet build -p:RestoreAdditionalProjectSources=../egami-feed`.
