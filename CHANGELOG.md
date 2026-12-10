@@ -211,6 +211,7 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   leaves them out. The MCP `convert` tool takes `no_geo`.
 - `convert` reads XSL-FO (`.fo`, `.xslfo`, `.fob`) and lays it out as it does any other document; the MCP server's
   `egap://formats` lists it.
+- `convert` takes DjVu books (`.djvu`, `.djv`) and writes them as layered, searchable PDFs.
 - `convert --letterhead first.pdf[,others.pdf]` puts page 1 of a PDF file behind the text of every page, or one file's on
   the first page and the other's on the rest. `convert --append-pdf form.pdf[#pages]` adds a PDF file's pages after the
   document, each at its own size, with its form fields fillable and its links working; give it once per file. The MCP
@@ -278,6 +279,8 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   element (`DocumentFormatKind.XslFo`); `PdfConvert.FromFile` lays a `.fo` file out with its graphics from the file's
   folder. What the model cannot show as XSL-FO asks is reported as a `ConversionWarning`. See
   [XSL-FO](docs/articles/formats/xsl-fo.md).
+- `PdfConvert.FromFile` converts DjVu books (`.djvu`, `.djv`, or a file that starts like one) through
+  `PdfDocument.FromDjVu`, so `egap convert book.djvu -o book.pdf` and the MCP server's convert tool take them too.
 - Cancellation: `Document.Load`, `DocxFormat.Load`, `RtfFormat.Load`, `OdtFormat.Load`, `Document.Layout`, `ToPdf` and
   `SaveAsPdf` have overloads that take a `CancellationToken`, which throw `OperationCanceledException` once it is
   cancelled. The token is checked before each block or paragraph is read, before each paragraph is laid out and before
@@ -722,6 +725,14 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   without coordinates and a `GeoReferenceNotKept` warning says why. Below PDF 2.0 the catalog declares Adobe's extension
   level 3, and PDF/A-2 and PDF/A-3 output stays valid. A map page larger than 200 inches, the most Acrobat opens, is made
   smaller with a `PageSizeReduced` warning.
+- `PdfDocument.FromDjVu` makes a PDF of a DjVu book (a single page, a bundled book, or an indirect one from its index's
+  path), from a file, stream or bytes. Each page keeps its size, resolution and rotation and stays in layers: the
+  background as a JPEG at the resolution the book stores it at (left out when white, a filled rectangle when one colour),
+  the text mask as a CCITT G4 stencil in its colour (a stencil per colour for a foreground of a few, an indexed image
+  through the mask for a palette of many, a small JPEG through the mask for a continuous one), and photo pages as one
+  JPEG. The book's hidden text becomes invisible text, one positioned line per text object, and its title, author and
+  other metadata go into the document information and XMP. `PdfDjVuOptions` sets the JPEG quality, the pages, whether
+  the text comes along, and the mask coding. Egap.Pdf now references Egami.Formats.Extended.
 - `PdfPageWriter` writes a PDF a page at a time through Egami's `PageWriter`: one PDF page per page begun, of its size, drawn
   through `PdfCanvas` in units of 1/resolution inch, so shapes stay vectors and text stays selectable text in embedded
   subsets. It writes to a stream or a file when it closes (an aborted writer writes nothing), or adds the pages to an open

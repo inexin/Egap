@@ -26,11 +26,11 @@ Show what PDFs are: version, pages and sizes, encryption, signatures, PDF/A clai
 
 `egap convert <inputs>... [options]`
 
-Convert between formats by the output's extension: HTML, Markdown, DOCX, DOC, RTF, XSL-FO, text and images to PDF; PDF to DOCX, RTF, HTML, Markdown or text; decks to PDF, images, SVG, the flow formats and other deck formats (PPTX, ODP, OTP, FODP); and the flow formats to each other.
+Convert between formats by the output's extension: HTML, Markdown, DOCX, DOC, RTF, XSL-FO, text, images and DjVu to PDF; PDF to DOCX, RTF, HTML, Markdown or text; decks to PDF, images, SVG, the flow formats and other deck formats (PPTX, ODP, OTP, FODP); and the flow formats to each other.
 
 | Argument or option | What it does |
 | --- | --- |
-| `<inputs>` | HTML, Markdown, DOCX, DOC, RTF, XSL-FO, text, image, PDF, workbook or PowerPoint files, globs (\*, ?, \*\*), or folders with --recursive. |
+| `<inputs>` | HTML, Markdown, DOCX, DOC, RTF, XSL-FO, text, image, DjVu, PDF, workbook or PowerPoint files, globs (\*, ?, \*\*), or folders with --recursive. |
 | `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |

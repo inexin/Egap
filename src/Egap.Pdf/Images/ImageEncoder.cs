@@ -218,7 +218,7 @@ internal static class ImageEncoder
     }
 
     /// <summary>A JPEG's width, height and component count from its first frame header (SOF0 to SOF15).</summary>
-    private static (int Width, int Height, int Components) JpegFrame(ReadOnlySpan<byte> jpeg)
+    internal static (int Width, int Height, int Components) JpegFrame(ReadOnlySpan<byte> jpeg)
     {
         if (jpeg.Length < 4 || jpeg[0] != 0xFF || jpeg[1] != 0xD8)
         {

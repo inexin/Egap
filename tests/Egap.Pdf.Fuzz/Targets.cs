@@ -12,7 +12,7 @@ internal static class Targets
     /// <summary>Counts kept by the streams target, which replay prints, to see what a corpus run did.</summary>
     public static Dictionary<string, int> Counts { get; } = [];
 
-    public static IEnumerable<string> Names => ["lexer", "parser", "filters", "streams", "xref", "document", "rewrite", "incremental", "trees", "pages", "pageedits", "navigation", "outlines", "xmp", "metadata", "attachments", "layers", "annotations", "forms", "formdata", "flatten", "merge", "content", "walker", "fonts", "images", "functions", "shadings", "render", "signatures", "cms", "revocation"];
+    public static IEnumerable<string> Names => ["lexer", "parser", "filters", "streams", "xref", "document", "rewrite", "incremental", "trees", "pages", "pageedits", "navigation", "outlines", "xmp", "metadata", "attachments", "layers", "annotations", "forms", "formdata", "flatten", "merge", "content", "walker", "fonts", "images", "functions", "shadings", "render", "signatures", "cms", "revocation", "djvu"];
 
     public static Action<Stream> Get(string name)
     {
@@ -38,6 +38,7 @@ internal static class Targets
             "annotations" => Annotations,
             "forms" => Forms,
             "formdata" => FormData,
+            "djvu" => DjVu,
             "flatten" => Flatten,
             "merge" => Merge,
             "content" => Content,
@@ -2202,6 +2203,37 @@ internal static class Targets
     /// Form data: any bytes read as FDF, XFDF, XML or text, which may fail only with a <see cref="PdfException"/>; what reads
     /// is written in every format and read back, FDF giving the same names and values, and filled into a small form.
     /// </summary>
+    /// <summary>
+    /// DjVu bytes made into a PDF, which may fail only with an Egami exception; the PDF written whole must open strictly with
+    /// as many pages, each with its content.
+    /// </summary>
+    private static void DjVu(Stream input)
+    {
+        byte[] bytes = ReadAll(input);
+        PdfDocument pdf;
+        try
+        {
+            pdf = PdfDocument.FromDjVu(bytes);
+        }
+        catch (Egami.EgamiException)
+        {
+            return;
+        }
+
+        using (pdf)
+        {
+            using MemoryStream saved = new();
+            pdf.Save(saved);
+            using PdfDocument back = PdfDocument.Open(saved.ToArray(), new PdfReadOptions { Strict = true });
+            Check(back.Pages.Count == pdf.Pages.Count, "the PDF of a DjVu book reads back with its pages");
+            foreach (PdfPage page in back.Pages)
+            {
+                _ = page.GetContent();
+                _ = page.GetImages();
+            }
+        }
+    }
+
     private static void FormData(Stream input)
     {
         byte[] bytes = ReadAll(input);
