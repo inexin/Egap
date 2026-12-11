@@ -418,6 +418,10 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   to a short one no longer wraps in half the width, and the table is no longer taller than in Word, moving everything
   after it. A fixed layout, or a width on any cell, keeps the grid as before; tables without a grid still span the text
   width.
+- Fixed: horizontal table borders take room, as in Word. The border between two rows adds its width to the lower row
+  (three widths for a double border), with the text below it; the table's top border moves its first row down, and its
+  bottom border moves down what follows the table. Rows had come out short by their border, so a table with 0.5 pt rules
+  crept up 0.5 pt a row against Word. Rows of exact height keep their height. This holds in every compatibility mode.
 - PDF export: `PdfExportOptions.Pages` writes only the pages a `PdfPageRange` chooses (`"1-3,z"`), counted as laid out;
   `PdfExportOptions.BlankPages = BlankPageMode.Omit` leaves out the blank pages the layout adds so a section starts on an
   odd or even page; and `PdfExportOptions.Stamps` draws `PdfStamp`s (a watermark, page numbers, Bates numbers, images) on

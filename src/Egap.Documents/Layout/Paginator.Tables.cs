@@ -39,6 +39,12 @@ internal sealed partial class Paginator
 
         /// <summary>Whether a cell merges down from or into this row.</summary>
         public bool HasMerges { get; set; }
+
+        /// <summary>
+        /// The room the horizontal border above the row takes (the table's top border on the first row), which Word adds to the
+        /// row's height and puts the content below; 0 in a row of exact height. A float, which fits beside the flag above.
+        /// </summary>
+        public float Above { get; set; }
     }
 
     private sealed class CellPlan
@@ -224,7 +230,8 @@ internal sealed partial class Paginator
                 }
             }
 
-            row.Height = RowHeight(row.Format, height);
+            row.Above = (float)AboveRoom(rows, r);
+            row.Height = RowHeight(row.Format, height) + row.Above + BelowRoom(rows, row);
         }
 
         for (int r = 0; r < rows.Count; r++)
@@ -237,10 +244,11 @@ internal sealed partial class Paginator
                     covered += rows[i].Height;
                 }
 
-                if (cell.ContentHeight > covered)
+                RowPlan last = rows[r + cell.RowSpan - 1];
+                double needed = cell.ContentHeight + rows[r].Above + BelowRoom(rows, last);
+                if (needed > covered)
                 {
-                    RowPlan last = rows[r + cell.RowSpan - 1];
-                    last.Height = RowHeight(last.Format, last.Height + (cell.ContentHeight - covered));
+                    last.Height = RowHeight(last.Format, last.Height + (needed - covered));
                 }
             }
         }
@@ -258,6 +266,59 @@ internal sealed partial class Paginator
         }
 
         return new TablePlan { Table = table, Left = left, Width = width, Rows = rows, HeaderRows = headerRows, FooterRows = footerRows };
+    }
+
+    /// <summary>
+    /// Word gives a horizontal border room of its own: the border between two rows (the wider of the upper row's bottom and the
+    /// lower row's top borders) adds its width to the lower row's height, above the content, and so do the table's top border
+    /// on the first row and its bottom border below the last. A row of exact height keeps its height.
+    /// </summary>
+    private double AboveRoom(List<RowPlan> rows, int r)
+    {
+        if (!TakesBorderRoom(rows[r]))
+        {
+            return 0;
+        }
+
+        double above = 0;
+        foreach (CellPlan cell in rows[r].Cells)
+        {
+            above = Math.Max(above, BorderRoom(cell.Borders.Top));
+        }
+
+        if (r > 0)
+        {
+            foreach (CellPlan cell in rows[r - 1].Cells)
+            {
+                above = Math.Max(above, BorderRoom(cell.Borders.Bottom));
+            }
+        }
+
+        return above;
+    }
+
+    /// <summary>The room the table's bottom border takes below the last row (<see cref="AboveRoom"/>); 0 for the other rows.</summary>
+    private double BelowRoom(List<RowPlan> rows, RowPlan row)
+    {
+        double below = 0;
+        if (row == rows[^1] && TakesBorderRoom(row))
+        {
+            foreach (CellPlan cell in row.Cells)
+            {
+                below = Math.Max(below, BorderRoom(cell.Borders.Bottom));
+            }
+        }
+
+        return below;
+    }
+
+    private bool TakesBorderRoom(RowPlan row) => row.Format.HeightRule != RowHeightRule.Exactly && document.Settings.WordCompatibility.BordersTakeRowRoom;
+
+    /// <summary>The height a horizontal border takes: its width, three times that for a double border (two lines and the gap).</summary>
+    private static double BorderRoom(Border? border)
+    {
+        return border is null || border.Style == BorderStyle.None || border.Width <= 0 ? 0
+            : border.Style == BorderStyle.Double ? border.Width * 3 : border.Width;
     }
 
     private static double RowHeight(RowFormat format, double content)
@@ -399,10 +460,9 @@ internal sealed partial class Paginator
             measuring++;
             (_, double content, _) = LayCell(cell, 0, 0, limit, resume[i]);
             measuring--;
-            height = Math.Max(height, content + cell.Margins.Top + cell.Margins.Bottom);
+            height = Math.Max(height, content + cell.Margins.Top + cell.Margins.Bottom + row.Above + BelowRoom(plan.Rows, row));
         }
 
-        _ = plan;
         return height;
     }
 
@@ -414,6 +474,7 @@ internal sealed partial class Paginator
     {
         List<LayoutBox> cells = [];
         (int, int)[] cursors = new (int, int)[row.Cells.Count];
+        double room = row.Above + BelowRoom(plan.Rows, row);
         bool unfinished = false;
         double used = 0;
         for (int i = 0; i < row.Cells.Count; i++)
@@ -425,11 +486,11 @@ internal sealed partial class Paginator
             }
 
             (int, int) start = resume?[i] ?? (0, 0);
-            double contentLimit = height - cell.Margins.Top - cell.Margins.Bottom;
-            (List<LayoutBox> blocks, double content, (int, int)? stop) = LayCell(cell, cell.X + cell.Margins.Left, top + cell.Margins.Top, resume is null ? double.PositiveInfinity : contentLimit, start);
+            double contentLimit = height - cell.Margins.Top - cell.Margins.Bottom - room;
+            (List<LayoutBox> blocks, double content, (int, int)? stop) = LayCell(cell, cell.X + cell.Margins.Left, top + row.Above + cell.Margins.Top, resume is null ? double.PositiveInfinity : contentLimit, start);
             cursors[i] = stop ?? (int.MaxValue, 0);
             unfinished |= stop is not null;
-            used = Math.Max(used, content + cell.Margins.Top + cell.Margins.Bottom);
+            used = Math.Max(used, content + cell.Margins.Top + cell.Margins.Bottom + room);
             double cellHeight = height;
             if (cell.RowSpan > 1)
             {
@@ -442,7 +503,7 @@ internal sealed partial class Paginator
             }
 
             // Vertical alignment moves the content down within the cell.
-            double free = cellHeight - content - cell.Margins.Top - cell.Margins.Bottom;
+            double free = cellHeight - content - cell.Margins.Top - cell.Margins.Bottom - room;
             double shift = cell.Format.VerticalAlignment switch
             {
                 VerticalAlignment.Center => Math.Max(0, free / 2),
