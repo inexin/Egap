@@ -1,0 +1,9 @@
+%!PS
+/a 5 array def a 0 (x) put a 1 2 getinterval [8 9] copy pop a aload astore pop
+/s 10 string def s 0 65 put s 1 (bcd) putinterval (abcabc) (ca) search pop pop pop pop
+(abc) (ab) anchorsearch pop pop pop
+/d 4 dict def d begin /k 1 def /k 2 store end d /k known d /k undef
+<< /x 1 (y) 2 3 4 >> length 1 2 3 packedarray length true setpacking { 1 } false setpacking
+3 array dictstack pop countdictstack currentdict userdict eq
+123 10 string cvs (12.5) cvr (7) cvi (nm) cvn 255 16 8 string cvrs
+{ add } bind /add load type (s) readonly rcheck [1] executeonly xcheck

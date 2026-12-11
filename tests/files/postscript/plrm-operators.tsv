@@ -1,0 +1,1128 @@
+# PLRM 3rd edition 8.2 cases for the stage A operators, one per line: operator, PLRM page, program,
+# data the program reads with currentfile, result. Escapes: \n line end, \t tab, \0 NUL, \\ backslash.
+$error	p.527	$error		S:dict:6
+$error	p.527	$error type		S:x:dicttype
+$error	p.527	$error /newerror known		S:b:true
+$error	p.527	$error /errorname known $error /command known $error /ostack known $error /estack known $error /dstack known $error /recordstacks known $error /binary known		S:b:true b:true b:false b:false b:false b:true b:true
+$error	p.527	{ 1 nosuchname } stopped pop $error /errorname get $error /command get		S:i:1 n:undefined x:nosuchname
+$error	p.527	{ 1 0 idiv } stopped pop $error /errorname get $error /command get		S:i:1 i:0 n:undefinedresult operatortype
+<<	p.525	<<		S:marktype
+<<	p.525	<< /a 1 /b (x) >> length		S:i:2
+<<	p.525	<< >> type		S:x:dicttype
+=	p.526	=		E:stackunderflow
+=	p.526	(abc) =		abc\nS:
+=	p.526	1 =		1\nS:
+=	p.526	=		E:stackunderflow
+==	p.526	==		E:stackunderflow
+==	p.526	(abc) ==		(abc)\nS:
+==	p.526	[1 (a) /n {x}] ==		[1 (a) /n {x}]\nS:
+==	p.526	==		E:stackunderflow
+>>	p.525	>>		E:unmatchedmark
+>>	p.525	mark 1 >>		E:rangecheck
+>>	p.525	<< 1 2 3 >>		E:rangecheck
+>>	p.525	<< null 1 >>		E:typecheck
+>>	p.525	>>		E:unmatchedmark
+>>	p.525	<< /a 1 /a 2 >> /a get		S:i:1
+>>	p.525	<< (s) 1 >> /s known		S:b:true
+[	p.524	[		S:marktype
+[	p.524	[ 1 2 ] length		S:i:2
+]	p.524	]		E:unmatchedmark
+]	p.524	]		E:unmatchedmark
+]	p.524	[ 1 2 3 ] 1 get		S:i:2
+]	p.524	mark 1 2 ] length		S:i:2
+abs	p.527	abs		E:stackunderflow
+abs	p.527	-3 abs		S:i:3
+abs	p.527	0 abs		S:i:0
+abs	p.527	1 abs		S:i:1
+abs	p.527	true abs		E:typecheck
+abs	p.527	/n abs		E:typecheck
+abs	p.527	-2147483648 abs		S:r:2.14748e+09
+add	p.527	add		E:stackunderflow
+add	p.527	2147483647 1 add type		S:x:realtype
+add	p.527	0 0 add		S:i:0
+add	p.527	0 1 add		S:i:1
+add	p.527	0 true add		E:typecheck
+add	p.527	0 /n add		E:typecheck
+add	p.527	2147483647 2147483647 add		S:r:4.29497e+09
+add	p.527	2147483647 1 add		S:r:2.14748e+09
+add	p.527	2147483647 2 add		S:r:2.14748e+09
+add	p.527	2147483647 31 add		S:r:2.14748e+09
+add	p.527	2147483647 32 add		S:r:2.14748e+09
+add	p.527	2147483647 33 add		S:r:2.14748e+09
+add	p.527	-2147483648 -2147483648 add		S:r:-4.29497e+09
+add	p.527	-2147483648 -1 add		S:r:-2.14748e+09
+add	p.527	-2147483648 -31 add		S:r:-2.14748e+09
+add	p.527	-2147483648 -32 add		S:r:-2.14748e+09
+aload	p.528	aload		E:stackunderflow
+aload	p.528	[1 2] aload		S:i:1 i:2 arraytype:2
+aload	p.528	[1 2] noaccess aload		E:invalidaccess
+aload	p.528	1 aload		E:typecheck
+aload	p.528	1 2 2 packedarray aload		S:i:1 i:2 packedarraytype:2/ro
+aload	p.528	0 aload		E:typecheck
+aload	p.528	[] aload		S:arraytype:0
+aload	p.528	[1 2] executeonly aload		E:invalidaccess
+anchorsearch	p.529	anchorsearch		E:stackunderflow
+anchorsearch	p.529	(abc) (ab) anchorsearch		S:s:c s:ab b:true
+anchorsearch	p.529	(abc) (bc) anchorsearch		S:s:abc b:false
+anchorsearch	p.529	0 0 anchorsearch		E:typecheck
+anchorsearch	p.529	0 1 anchorsearch		E:typecheck
+anchorsearch	p.529	0 (ab) executeonly anchorsearch		E:typecheck
+anchorsearch	p.529	(ab) (ab) anchorsearch		S:s: s:ab b:true
+anchorsearch	p.529	(ab) () anchorsearch		S:s:ab s: b:true
+anchorsearch	p.529	(ab) (ab) executeonly anchorsearch		E:invalidaccess
+anchorsearch	p.529	(ab) (ab) noaccess anchorsearch		E:invalidaccess
+anchorsearch	p.529	(ab) executeonly 0 anchorsearch		E:invalidaccess
+and	p.529	and		E:stackunderflow
+and	p.529	true false and		S:b:false
+and	p.529	12 10 and		S:i:8
+and	p.529	1 true and		E:typecheck
+and	p.529	0 0 and		S:i:0
+and	p.529	0 1 and		S:i:0
+and	p.529	0 1.5 and		E:typecheck
+and	p.529	0 -2.5 and		E:typecheck
+array	p.534	array		E:stackunderflow
+array	p.534	3 array length		S:i:3
+array	p.534	-1 array		E:rangecheck
+array	p.534	3 array 0 get		S:nulltype
+array	p.534	0 array		S:arraytype:0
+array	p.534	1 array		S:arraytype:1
+array	p.534	-2147483648 array		E:rangecheck
+array	p.534	1.5 array		E:typecheck
+array	p.534	-2.5 array		E:typecheck
+array	p.534	2147483647 array		E:limitcheck
+astore	p.535	astore		E:stackunderflow
+astore	p.535	1 2 2 array astore		S:arraytype:2
+astore	p.535	1 2 [0 0] readonly astore		E:invalidaccess
+astore	p.535	1 2 3 array astore		E:stackunderflow
+astore	p.535	2 array astore		E:stackunderflow
+astore	p.535	true setglobal 1 array false setglobal (x) exch astore		E:invalidaccess
+astore	p.535	0 astore		E:typecheck
+astore	p.535	1 astore		E:typecheck
+astore	p.535	[1 2] astore		E:stackunderflow
+astore	p.535	{1} astore		E:stackunderflow
+astore	p.535	[] astore		S:arraytype:0
+astore	p.535	[1 2] readonly astore		E:invalidaccess
+astore	p.535	[1 2] executeonly astore		E:invalidaccess
+atan	p.535	atan		E:stackunderflow
+atan	p.535	0 0 atan		E:undefinedresult
+atan	p.535	1 0 atan		S:r:90.0
+atan	p.535	0 -1 atan		S:r:180.0
+atan	p.535	0.0 0.0 atan		E:undefinedresult
+atan	p.535	0 1 atan		S:r:0.0
+atan	p.535	0 true atan		E:typecheck
+atan	p.535	0 /n atan		E:typecheck
+begin	p.536	begin		E:stackunderflow
+begin	p.536	1 begin		E:typecheck
+begin	p.536	begin		E:stackunderflow
+begin	p.536	<< /a 5 >> begin a end		S:i:5
+begin	p.536	<< >> readonly begin currentdict wcheck end		S:b:false
+begin	p.536	<< >> noaccess begin		E:invalidaccess
+bind	p.538	bind		E:stackunderflow
+bind	p.538	{ add } bind 0 get type		S:x:operatortype
+bind	p.538	{ add { sub } } bind 1 get 0 get type		S:x:operatortype
+bind	p.538	1 bind		E:typecheck
+bind	p.538	{ /add } bind 0 get type		S:x:nametype
+bind	p.538	{ add } readonly bind 0 get type		S:x:nametype
+bind	p.538	0 bind		E:typecheck
+bind	p.538	[1 2] bind		S:arraytype:2
+bind	p.538	[] bind		S:arraytype:0
+bitshift	p.539	bitshift		E:stackunderflow
+bitshift	p.539	7 3 bitshift		S:i:56
+bitshift	p.539	142 -3 bitshift		S:i:17
+bitshift	p.539	0 0 bitshift		S:i:0
+bitshift	p.539	0 1 bitshift		S:i:0
+bitshift	p.539	0 1.5 bitshift		E:typecheck
+bitshift	p.539	0 -2.5 bitshift		E:typecheck
+bitshift	p.539	2147483647 1 bitshift		S:i:-2
+bitshift	p.539	2147483647 2 bitshift		S:i:-4
+bitshift	p.539	2147483647 31 bitshift		S:i:-2147483648
+bitshift	p.539	2147483647 32 bitshift		S:i:0
+bitshift	p.539	2147483647 33 bitshift		S:i:0
+bitshift	p.539	-2147483648 -2147483648 bitshift		S:i:-1
+bitshift	p.539	-2147483648 1 bitshift		S:i:0
+bitshift	p.539	-2147483648 31 bitshift		S:i:0
+bitshift	p.539	-2147483648 32 bitshift		S:i:0
+bitshift	p.539	1 31 bitshift		S:i:-2147483648
+bitshift	p.539	1 32 bitshift		S:i:0
+bitshift	p.539	1 33 bitshift		S:i:0
+bitshift	p.539	2 33 bitshift		S:i:0
+bitshift	p.539	31 31 bitshift		S:i:-2147483648
+bitshift	p.539	31 32 bitshift		S:i:0
+bitshift	p.539	31 33 bitshift		S:i:0
+bitshift	p.539	32 31 bitshift		S:i:0
+bitshift	p.539	32 32 bitshift		S:i:0
+bitshift	p.539	32 33 bitshift		S:i:0
+bitshift	p.539	-31 31 bitshift		S:i:-2147483648
+bitshift	p.539	-31 32 bitshift		S:i:0
+bitshift	p.539	-31 33 bitshift		S:i:0
+bitshift	p.539	-32 31 bitshift		S:i:0
+bitshift	p.539	-32 32 bitshift		S:i:0
+bitshift	p.539	-32 33 bitshift		S:i:0
+bitshift	p.539	33 31 bitshift		S:i:-2147483648
+bitshift	p.539	33 32 bitshift		S:i:0
+bitshift	p.539	33 33 bitshift		S:i:0
+bytesavailable	p.539	bytesavailable		E:stackunderflow
+bytesavailable	p.539	bytesavailable		E:stackunderflow
+bytesavailable	p.539	1 bytesavailable		E:typecheck
+ceiling	p.540	ceiling		E:stackunderflow
+ceiling	p.540	1.2 ceiling		S:r:2.0
+ceiling	p.540	0 ceiling		S:i:0
+ceiling	p.540	1 ceiling		S:i:1
+ceiling	p.540	true ceiling		E:typecheck
+ceiling	p.540	/n ceiling		E:typecheck
+clear	p.541	clear		S:
+clear	p.541	1 2 3 clear count		S:i:0
+clear	p.541	clear count		S:i:0
+cleardictstack	p.541	cleardictstack		S:
+cleardictstack	p.541	<< >> begin << >> begin cleardictstack countdictstack		S:i:3
+cleartomark	p.541	cleartomark		E:unmatchedmark
+cleartomark	p.541	mark 1 2 cleartomark count		S:i:0
+cleartomark	p.541	1 2 cleartomark		E:unmatchedmark
+cleartomark	p.541	0 cleartomark		E:unmatchedmark
+cleartomark	p.541	1 cleartomark		E:unmatchedmark
+cleartomark	p.541	mark cleartomark		S:
+closefile	p.544	closefile		E:stackunderflow
+closefile	p.544	closefile		E:stackunderflow
+closefile	p.544	1 closefile		E:typecheck
+copy	p.548	copy		E:stackunderflow
+copy	p.548	1 2 3 2 copy		S:i:1 i:2 i:3 i:2 i:3
+copy	p.548	-1 copy		E:rangecheck
+copy	p.548	copy		E:stackunderflow
+copy	p.548	(abc) 3 string copy		S:s:abc
+copy	p.548	(abc) 2 string copy		E:rangecheck
+copy	p.548	[1 2] 3 array copy		S:arraytype:2
+copy	p.548	<< /a 1 >> 5 dict copy /a get		S:i:1
+copy	p.548	<< /a 1 >> << >> readonly copy		E:invalidaccess
+copy	p.548	1 2 3 4 copy		E:stackunderflow
+copy	p.548	true setglobal 1 array false setglobal [(x)] exch copy		E:invalidaccess
+copy	p.548	0 0 copy		S:i:0
+copy	p.548	0 1 copy		S:i:0 i:0
+copy	p.548	0 -1 copy		E:rangecheck
+copy	p.548	1 -1 copy		E:rangecheck
+copy	p.548	0 7 copy		E:stackunderflow
+copy	p.548	1 7 copy		E:stackunderflow
+copy	p.548	0 1.5 copy		E:typecheck
+copy	p.548	0 -2.5 copy		E:typecheck
+copy	p.548	(ab) (ab) readonly copy		E:invalidaccess
+copy	p.548	(ab) (ab) executeonly copy		E:invalidaccess
+cos	p.550	cos		E:stackunderflow
+cos	p.550	0 cos		S:r:1.0
+cos	p.550	1 cos		S:r:0.999848
+cos	p.550	true cos		E:typecheck
+cos	p.550	/n cos		E:typecheck
+cos	p.550	1e30 cos		S:r:-0.5
+count	p.550	count		S:i:0
+count	p.550	count		S:i:0
+count	p.550	1 2 3 count		S:i:1 i:2 i:3 i:3
+countdictstack	p.551	countdictstack		S:i:3
+countdictstack	p.551	countdictstack		S:i:3
+countdictstack	p.551	<< >> begin countdictstack end		S:i:4
+countexecstack	p.551	countexecstack		S:i:3
+countexecstack	p.551	countexecstack type		S:x:integertype
+counttomark	p.551	counttomark		E:unmatchedmark
+counttomark	p.551	mark 1 2 counttomark		S:marktype i:1 i:2 i:2
+counttomark	p.551	1 counttomark		E:unmatchedmark
+counttomark	p.551	0 counttomark		E:unmatchedmark
+counttomark	p.551	mark counttomark		S:marktype i:0
+currentdevparams	p.555	currentdevparams		E:stackunderflow
+currentdict	p.555	currentdict		S:dict:2
+currentdict	p.555	currentdict type		S:x:dicttype
+currentdict	p.555	<< /q 1 >> begin currentdict /q known end		S:b:true
+currentfile	p.556	currentfile		S:filetype
+currentfile	p.556	currentfile type		S:x:filetype
+currentglobal	p.557	currentglobal		S:b:false
+currentglobal	p.557	currentglobal		S:b:false
+currentglobal	p.557	true setglobal currentglobal false setglobal		S:b:true
+currentobjectformat	p.560	currentobjectformat		S:i:0
+currentobjectformat	p.560	currentobjectformat type		S:x:integertype
+currentpacking	p.560	currentpacking		S:b:false
+currentpacking	p.560	currentpacking		S:b:false
+currentpacking	p.560	true setpacking currentpacking false setpacking		S:b:true
+currentshared	p.562	currentshared		S:b:false
+currentshared	p.562	currentshared		S:b:false
+currentsystemparams	p.563	currentsystemparams		S:dict:32
+currentsystemparams	p.563	currentsystemparams type		S:x:dicttype
+currentsystemparams	p.563	currentsystemparams /FontResourceDir known currentsystemparams /StartJobPassword known currentsystemparams /MaxFontCache get type		S:b:true b:false x:integertype
+currentuserparams	p.564	currentuserparams		S:dict:17
+currentuserparams	p.564	currentuserparams type		S:x:dicttype
+currentuserparams	p.564	currentuserparams /MaxDictStack known		S:b:true
+cvi	p.566	cvi		E:stackunderflow
+cvi	p.566	(12) cvi		S:i:12
+cvi	p.566	(1.9) cvi		S:i:1
+cvi	p.566	(-1.9) cvi		S:i:-1
+cvi	p.566	1e30 cvi		E:rangecheck
+cvi	p.566	(abc) cvi		E:typecheck
+cvi	p.566	(1e30) cvi		E:rangecheck
+cvi	p.566	(16#FF) cvi		S:i:255
+cvi	p.566	0 cvi		S:i:0
+cvi	p.566	1 cvi		S:i:1
+cvi	p.566	true cvi		E:typecheck
+cvi	p.566	/n cvi		E:typecheck
+cvi	p.566	() cvi		E:syntaxerror
+cvi	p.566	(ab) executeonly cvi		E:invalidaccess
+cvi	p.566	(ab) noaccess cvi		E:invalidaccess
+cvlit	p.566	cvlit		E:stackunderflow
+cvlit	p.566	{1} cvlit xcheck		S:b:false
+cvlit	p.566	0 cvlit		S:i:0
+cvlit	p.566	1 cvlit		S:i:1
+cvn	p.566	cvn		E:stackunderflow
+cvn	p.566	(abc) cvn		S:n:abc
+cvn	p.566	(abc) cvx cvn xcheck		S:b:true
+cvn	p.566	(abc) noaccess cvn		E:invalidaccess
+cvn	p.566	1 cvn		E:typecheck
+cvn	p.566	0 cvn		E:typecheck
+cvn	p.566	(ab) cvn		S:n:ab
+cvn	p.566	() cvn		S:n:
+cvn	p.566	(ab) executeonly cvn		E:invalidaccess
+cvn	p.566	(ab) noaccess cvn		E:invalidaccess
+cvr	p.567	cvr		E:stackunderflow
+cvr	p.567	(12) cvr		S:r:12.0
+cvr	p.567	(1e30) cvr		S:r:1e+30
+cvr	p.567	(1e999) cvr		E:limitcheck
+cvr	p.567	(abc) cvr		E:typecheck
+cvr	p.567	0 cvr		S:r:0.0
+cvr	p.567	1 cvr		S:r:1.0
+cvr	p.567	true cvr		E:typecheck
+cvr	p.567	/n cvr		E:typecheck
+cvr	p.567	() cvr		E:syntaxerror
+cvr	p.567	(ab) executeonly cvr		E:invalidaccess
+cvr	p.567	(ab) noaccess cvr		E:invalidaccess
+cvrs	p.567	cvrs		E:stackunderflow
+cvrs	p.567	255 16 10 string cvrs		S:s:FF
+cvrs	p.567	-1 16 10 string cvrs		S:s:FFFFFFFF
+cvrs	p.567	1.5 10 10 string cvrs		S:s:1.5
+cvrs	p.567	-1.5 2 40 string cvrs		S:s:11111111111111111111111111111111
+cvrs	p.567	255 1 10 string cvrs		E:rangecheck
+cvrs	p.567	255 37 10 string cvrs		E:rangecheck
+cvrs	p.567	255 16 1 string cvrs		E:rangecheck
+cvrs	p.567	0 0 0 cvrs		E:rangecheck
+cvrs	p.567	0 0 1 cvrs		E:rangecheck
+cvrs	p.567	0 1.5 0 cvrs		E:typecheck
+cvrs	p.567	0 1.5 1 cvrs		E:typecheck
+cvs	p.568	cvs		E:stackunderflow
+cvs	p.568	123 10 string cvs		S:s:123
+cvs	p.568	1.5 10 string cvs		S:s:1.5
+cvs	p.568	/abc 10 string cvs		S:s:abc
+cvs	p.568	true 10 string cvs		S:s:true
+cvs	p.568	(abc) 10 string cvs		S:s:abc
+cvs	p.568	[1] 10 string cvs		E:rangecheck
+cvs	p.568	12345 2 string cvs		E:rangecheck
+cvs	p.568	1 (abc) readonly cvs		E:invalidaccess
+cvs	p.568	1 1 cvs		E:typecheck
+cvs	p.568	/add load 10 string cvs		S:s:add
+cvs	p.568	0 0 cvs		E:typecheck
+cvs	p.568	0 1 cvs		E:typecheck
+cvs	p.568	0 (ab) cvs		S:s:0
+cvs	p.568	1 (ab) cvs		S:s:1
+cvs	p.568	0 () cvs		E:rangecheck
+cvs	p.568	1 () cvs		E:rangecheck
+cvs	p.568	0 (ab) readonly cvs		E:invalidaccess
+cvs	p.568	0 (ab) executeonly cvs		E:invalidaccess
+cvx	p.568	cvx		E:stackunderflow
+cvx	p.568	/a cvx xcheck		S:b:true
+cvx	p.568	(1 2 add) cvx exec		S:i:3
+cvx	p.568	0 cvx		S:i:0
+cvx	p.568	1 cvx		S:i:1
+def	p.568	def		E:stackunderflow
+def	p.568	<< >> readonly begin /a 1 def end		E:invalidaccess
+def	p.568	/a def		E:stackunderflow
+def	p.568	null 1 def		E:typecheck
+def	p.568	1 2 def currentdict 1 known		E:invalidaccess
+def	p.568	(str) 7 def str		E:invalidaccess
+def	p.568	globaldict begin /zzg (x) def end		E:invalidaccess
+def	p.568	globaldict begin /zzg 1 def end globaldict /zzg get		S:i:1
+def	p.568	0 0 def		S:
+def	p.568	0 1 def		S:
+def	p.568	(ab) executeonly 0 def		E:invalidaccess
+def	p.568	(ab) executeonly 1 def		E:invalidaccess
+def	p.568	null 0 def		E:typecheck
+dict	p.572	dict		E:stackunderflow
+dict	p.572	3 dict length		S:i:0
+dict	p.572	-1 dict		E:rangecheck
+dict	p.572	0 dict maxlength 0 ge		S:b:true
+dict	p.572	0 dict		S:dict:0
+dict	p.572	1 dict		S:dict:0
+dict	p.572	-2147483648 dict		E:rangecheck
+dict	p.572	1.5 dict		E:typecheck
+dict	p.572	-2.5 dict		E:typecheck
+dict	p.572	2147483647 dict		E:limitcheck
+dictstack	p.573	dictstack		E:stackunderflow
+dictstack	p.573	countdictstack array dictstack length		S:i:3
+dictstack	p.573	0 array dictstack		E:rangecheck
+dictstack	p.573	1 dictstack		E:typecheck
+dictstack	p.573	0 dictstack		E:typecheck
+dictstack	p.573	[1 2] dictstack		E:rangecheck
+dictstack	p.573	[] dictstack		E:rangecheck
+div	p.574	div		E:stackunderflow
+div	p.574	1 0 div		E:undefinedresult
+div	p.574	0 0 div		E:undefinedresult
+div	p.574	0 1 div		S:r:0.0
+div	p.574	0 -1 div		S:r:0.0
+div	p.574	0 true div		E:typecheck
+div	p.574	0 /n div		E:typecheck
+div	p.574	true 0 div		E:typecheck
+dup	p.575	dup		E:stackunderflow
+dup	p.575	1 dup		S:i:1 i:1
+dup	p.575	dup		E:stackunderflow
+dup	p.575	0 dup		S:i:0 i:0
+echo	p.575	echo		E:stackunderflow
+end	p.577	end		E:dictstackunderflow
+end	p.577	end		E:dictstackunderflow
+end	p.577	<< >> begin end countdictstack		S:i:3
+eq	p.580	eq		E:stackunderflow
+eq	p.580	(abc) /abc eq		S:b:true
+eq	p.580	1 1.0 eq		S:b:true
+eq	p.580	[1] [1] eq		S:b:false
+eq	p.580	0 0 eq		S:b:true
+eq	p.580	0 1 eq		S:b:false
+eq	p.580	0 (ab) executeonly eq		E:invalidaccess
+eq	p.580	0 (ab) noaccess eq		E:invalidaccess
+eq	p.580	[] [] eq		S:b:false
+errordict	p.581	errordict		S:dict:28
+errordict	p.581	errordict type		S:x:dicttype
+errordict	p.581	errordict /typecheck known errordict /undefined known errordict /handleerror known		S:b:true b:true b:true
+exch	p.581	exch		E:stackunderflow
+exch	p.581	1 2 exch		S:i:2 i:1
+exch	p.581	1 exch		E:stackunderflow
+exch	p.581	0 0 exch		S:i:0 i:0
+exch	p.581	0 1 exch		S:i:1 i:0
+exec	p.582	exec		E:stackunderflow
+exec	p.582	{ 1 2 add } exec		S:i:3
+exec	p.582	(3 4 add) cvx exec		S:i:7
+exec	p.582	/add cvx 1 2 3 -1 roll exec		S:i:3
+exec	p.582	1 exec		S:i:1
+exec	p.582	exec		E:stackunderflow
+exec	p.582	0 exec		S:i:0
+exec	p.582	(ab) noaccess exec		S:s:?/na
+execstack	p.583	execstack		E:stackunderflow
+execstack	p.583	countexecstack array execstack type		S:x:arraytype
+execstack	p.583	0 array execstack		E:rangecheck
+execstack	p.583	1 execstack		E:typecheck
+execstack	p.583	0 execstack		E:typecheck
+execstack	p.583	[1 2] execstack		E:rangecheck
+execstack	p.583	[] execstack		E:rangecheck
+executeonly	p.584	executeonly		E:stackunderflow
+executeonly	p.584	(ab) executeonly rcheck		S:b:false
+executeonly	p.584	<< >> executeonly		E:typecheck
+executeonly	p.584	1 executeonly		E:typecheck
+executeonly	p.584	0 executeonly		E:typecheck
+executeonly	p.584	(ab) executeonly		S:s:?/na
+executeonly	p.584	() executeonly		S:s:?/na
+executeonly	p.584	(ab) noaccess executeonly		E:invalidaccess
+exit	p.585	exit		E:invalidexit
+exit	p.585	{ 1 exit 2 } loop		S:i:1
+exit	p.585	exit		E:invalidexit
+exit	p.585	1 1 3 { exit } for		S:i:1
+exit	p.585	[1 2 3] { exit } forall		S:i:1
+exit	p.585	{ { exit } stopped exit } loop		S:b:true
+exp	p.586	exp		E:stackunderflow
+exp	p.586	0 -1 exp		E:undefinedresult
+exp	p.586	-8 0.5 exp		E:undefinedresult
+exp	p.586	2 3 exp		S:r:8.0
+exp	p.586	0 0 exp		S:r:1.0
+exp	p.586	0 1 exp		S:r:0.0
+exp	p.586	0 -2.5 exp		E:undefinedresult
+exp	p.586	0 true exp		E:typecheck
+exp	p.586	0 /n exp		E:typecheck
+exp	p.586	2147483647 31 exp		E:undefinedresult
+false	p.587	false		S:b:false
+false	p.587	false		S:b:false
+file	p.584	file		E:stackunderflow
+file	p.584	(%stdout) (w) file type		S:x:filetype
+file	p.584	(%stdout) (q) file		E:invalidfileaccess
+file	p.584	1 (w) file		E:typecheck
+file	p.584	file		E:stackunderflow
+file	p.584	(nosuch.ps) (r) file		E:invalidfileaccess
+floor	p.594	floor		E:stackunderflow
+floor	p.594	-1.2 floor		S:r:-2.0
+floor	p.594	0 floor		S:i:0
+floor	p.594	1 floor		S:i:1
+floor	p.594	true floor		E:typecheck
+floor	p.594	/n floor		E:typecheck
+flush	p.594	flush		S:
+flush	p.594	flush		S:
+flushfile	p.594	flushfile		E:stackunderflow
+flushfile	p.594	flushfile		E:stackunderflow
+flushfile	p.594	1 flushfile		E:typecheck
+flushfile	p.594	(%stdout) (w) file flushfile		S:
+for	p.596	for		E:stackunderflow
+for	p.596	1 1 3 { } for		S:i:1 i:2 i:3
+for	p.596	1 0.5 2 { } for		S:r:1.0 r:1.5 r:2.0
+for	p.596	3 -1 1 { } for		S:i:3 i:2 i:1
+for	p.596	1 1 0 { } for		S:
+for	p.596	0 0 0 { exit } for		S:i:0
+for	p.596	1 1 1 {} for		S:i:1
+for	p.596	1 1 1 {1} for		S:i:1 i:1
+for	p.596	1 1 1 (x) for		E:typecheck
+for	p.596	1 1 1 [1] for		E:typecheck
+for	p.596	3 -1 2.5 {} for		S:i:3
+for	p.596	3 -1 2.5 {1} for		S:i:3 i:1
+forall	p.597	forall		E:stackunderflow
+forall	p.597	[1 2] { } forall		S:i:1 i:2
+forall	p.597	<< /a 1 >> { } forall		S:n:a i:1
+forall	p.597	(ab) { } forall		S:i:97 i:98
+forall	p.597	[1 2] noaccess { } forall		E:invalidaccess
+forall	p.597	1 { } forall		E:typecheck
+forall	p.597	[1 2] 1 forall		E:typecheck
+forall	p.597	1 2 2 packedarray { } forall		S:i:1 i:2
+forall	p.597	0 0 forall		E:typecheck
+forall	p.597	0 1 forall		E:typecheck
+forall	p.597	(ab) {1} forall		S:i:97 i:1 i:98 i:1
+forall	p.597	() {1} forall		S:
+forall	p.597	(ab) executeonly {1} forall		E:invalidaccess
+forall	p.597	(ab) noaccess {1} forall		E:invalidaccess
+gcheck	p.598	gcheck		E:stackunderflow
+gcheck	p.598	1 gcheck		S:b:true
+gcheck	p.598	1 dict gcheck		S:b:false
+gcheck	p.598	systemdict gcheck		S:b:true
+gcheck	p.598	true setglobal (x) false setglobal gcheck		S:b:false
+gcheck	p.598	(x) gcheck		S:b:false
+gcheck	p.598	0 gcheck		S:b:true
+ge	p.598	ge		E:stackunderflow
+ge	p.598	(b) (a) ge		S:b:true
+ge	p.598	0 0 ge		S:b:true
+ge	p.598	0 1 ge		S:b:false
+ge	p.598	0 true ge		E:typecheck
+ge	p.598	0 /n ge		E:typecheck
+ge	p.598	0 (ab) executeonly ge		E:invalidaccess
+ge	p.598	0 (ab) noaccess ge		E:invalidaccess
+get	p.598	get		E:stackunderflow
+get	p.598	<< >> /x get		E:undefined
+get	p.598	<< /a 1 >> noaccess /a get		E:invalidaccess
+get	p.598	[1 2] -1 get		E:rangecheck
+get	p.598	[1 2] 2 get		E:rangecheck
+get	p.598	1 2 2 packedarray 1 get		S:i:2
+get	p.598	0 0 get		E:typecheck
+get	p.598	0 1 get		E:typecheck
+get	p.598	(ab) 0 get		S:i:97
+get	p.598	(ab) 1 get		S:i:98
+get	p.598	(ab) -1 get		E:rangecheck
+get	p.598	(ab) 7 get		E:rangecheck
+get	p.598	(ab) executeonly 0 get		E:invalidaccess
+get	p.598	(ab) executeonly 1 get		E:invalidaccess
+get	p.598	<< /a 1 >> 0 get		E:undefined
+get	p.598	<< /a 1 >> 1 get		E:undefined
+getinterval	p.599	getinterval		E:stackunderflow
+getinterval	p.599	(abcde) 1 3 getinterval		S:s:bcd
+getinterval	p.599	[1 2 3] 1 5 getinterval		E:rangecheck
+getinterval	p.599	(abc) 3 0 getinterval		S:s:
+getinterval	p.599	(abc) 0 0 getinterval		S:s:
+getinterval	p.599	[1 2 3] readonly 1 1 getinterval wcheck		S:b:false
+getinterval	p.599	1 2 3 3 packedarray 1 2 getinterval type		S:x:packedarraytype
+getinterval	p.599	0 0 0 getinterval		E:typecheck
+getinterval	p.599	0 0 1 getinterval		E:typecheck
+getinterval	p.599	(abc) 0 1 getinterval		S:s:a
+getinterval	p.599	(abc) 0 -1 getinterval		E:rangecheck
+getinterval	p.599	(abc) 1 -1 getinterval		E:rangecheck
+globaldict	p.601	globaldict		S:dict:0
+globaldict	p.601	globaldict type		S:x:dicttype
+globaldict	p.601	globaldict gcheck		S:b:true
+gt	p.604	gt		E:stackunderflow
+gt	p.604	2 1 gt		S:b:true
+gt	p.604	0 0 gt		S:b:false
+gt	p.604	0 1 gt		S:b:false
+gt	p.604	0 true gt		E:typecheck
+gt	p.604	0 /n gt		E:typecheck
+gt	p.604	0 (ab) executeonly gt		E:invalidaccess
+gt	p.604	0 (ab) noaccess gt		E:invalidaccess
+gt	p.604	(ab) executeonly 0 gt		E:typecheck
+handleerror	p.605	handleerror		S:
+handleerror	p.605	handleerror		S:
+idiv	p.605	idiv		E:stackunderflow
+idiv	p.605	7 0 idiv		E:undefinedresult
+idiv	p.605	-7 2 idiv		S:i:-3
+idiv	p.605	0 0 idiv		E:undefinedresult
+idiv	p.605	1 0 idiv		E:undefinedresult
+idiv	p.605	0 1 idiv		S:i:0
+idiv	p.605	0 -1 idiv		S:i:0
+idiv	p.605	0 1.5 idiv		E:typecheck
+idiv	p.605	0 -2.5 idiv		E:typecheck
+idiv	p.605	-2147483648 -1 idiv		E:undefinedresult
+if	p.606	if		E:stackunderflow
+if	p.606	true { 1 } if		S:i:1
+if	p.606	false { 1 } if		S:
+if	p.606	1 { 1 } if		E:typecheck
+if	p.606	true 1 if		E:typecheck
+if	p.606	0 0 if		E:typecheck
+if	p.606	0 1 if		E:typecheck
+if	p.606	true {1} if		S:i:1
+ifelse	p.607	ifelse		E:stackunderflow
+ifelse	p.607	true { 1 } { 2 } ifelse		S:i:1
+ifelse	p.607	false { 1 } { 2 } ifelse		S:i:2
+ifelse	p.607	1 { 1 } { 2 } ifelse		E:typecheck
+ifelse	p.607	true 1 { 2 } ifelse		E:typecheck
+ifelse	p.607	0 0 0 ifelse		E:typecheck
+ifelse	p.607	0 0 1 ifelse		E:typecheck
+ifelse	p.607	true {1} {1} ifelse		S:i:1
+index	p.610	index		E:stackunderflow
+index	p.610	1 2 3 0 index		S:i:1 i:2 i:3 i:3
+index	p.610	1 2 3 2 index		S:i:1 i:2 i:3 i:1
+index	p.610	1 2 3 3 index		E:stackunderflow
+index	p.610	1 2 3 -1 index		E:rangecheck
+index	p.610	1 2 1.5 index		E:typecheck
+index	p.610	0 0 index		S:i:0 i:0
+index	p.610	1 0 index		S:i:1 i:1
+index	p.610	0 1 index		E:stackunderflow
+index	p.610	0 7 index		E:stackunderflow
+index	p.610	0 -1 index		E:rangecheck
+index	p.610	1 -1 index		E:rangecheck
+index	p.610	0 1.5 index		E:typecheck
+index	p.610	0 -2.5 index		E:typecheck
+internaldict	p.614	internaldict		E:stackunderflow
+internaldict	p.614	1183615869 internaldict type		S:x:dicttype
+internaldict	p.614	1 internaldict		E:invalidaccess
+internaldict	p.614	internaldict		E:stackunderflow
+internaldict	p.614	(x) internaldict		E:invalidaccess
+known	p.619	known		E:stackunderflow
+known	p.619	<< /a 1 >> noaccess /a known		E:invalidaccess
+known	p.619	<< /a 1 >> (a) known		S:b:true
+known	p.619	<< /a 1 >> null known		E:typecheck
+known	p.619	0 0 known		E:typecheck
+known	p.619	0 1 known		E:typecheck
+known	p.619	0 (ab) executeonly known		E:invalidaccess
+known	p.619	0 (ab) noaccess known		E:invalidaccess
+known	p.619	<< /a 1 >> 0 known		S:b:false
+known	p.619	<< /a 1 >> 1 known		S:b:false
+languagelevel	p.620	languagelevel		S:i:3
+languagelevel	p.620	languagelevel		S:i:3
+le	p.620	le		E:stackunderflow
+le	p.620	1 1 le		S:b:true
+le	p.620	0 0 le		S:b:true
+le	p.620	0 1 le		S:b:true
+le	p.620	0 true le		E:typecheck
+le	p.620	0 /n le		E:typecheck
+le	p.620	0 (ab) executeonly le		E:invalidaccess
+le	p.620	0 (ab) noaccess le		E:invalidaccess
+le	p.620	(ab) executeonly 0 le		E:typecheck
+length	p.621	length		E:stackunderflow
+length	p.621	<< /a 1 >> length		S:i:1
+length	p.621	/abc length		S:i:3
+length	p.621	(ab) noaccess length		E:invalidaccess
+length	p.621	<< >> noaccess length		E:invalidaccess
+length	p.621	1 2 2 packedarray length		S:i:2
+length	p.621	0 length		E:typecheck
+length	p.621	1 length		E:typecheck
+length	p.621	/n length		S:i:1
+length	p.621	(ab) length		S:i:2
+length	p.621	(ab) executeonly length		E:invalidaccess
+ln	p.622	ln		E:stackunderflow
+ln	p.622	0 ln		E:rangecheck
+ln	p.622	-1 ln		E:rangecheck
+ln	p.622	1 ln		S:r:0.0
+ln	p.622	7 ln		S:r:1.94591
+ln	p.622	true ln		E:typecheck
+ln	p.622	/n ln		E:typecheck
+load	p.622	load		E:stackunderflow
+load	p.622	/add load type		S:x:operatortype
+load	p.622	/nosuch load		E:undefined
+load	p.622	null load		E:typecheck
+load	p.622	0 load		E:undefined
+load	p.622	1 load		E:undefined
+log	p.623	log		E:stackunderflow
+log	p.623	100 log		S:r:2.0
+log	p.623	0 log		E:rangecheck
+log	p.623	-1 log		E:rangecheck
+log	p.623	1 log		S:r:0.0
+log	p.623	7 log		S:r:0.845098
+log	p.623	true log		E:typecheck
+log	p.623	/n log		E:typecheck
+loop	p.623	loop		E:stackunderflow
+loop	p.623	loop		E:stackunderflow
+loop	p.623	1 loop		E:typecheck
+loop	p.623	0 { 1 add dup 3 eq { exit } if } loop		S:i:3
+lt	p.623	lt		E:stackunderflow
+lt	p.623	(a) (ab) lt		S:b:true
+lt	p.623	0 0 lt		S:b:false
+lt	p.623	0 1 lt		S:b:true
+lt	p.623	0 true lt		E:typecheck
+lt	p.623	0 /n lt		E:typecheck
+lt	p.623	0 (ab) executeonly lt		E:invalidaccess
+lt	p.623	0 (ab) noaccess lt		E:invalidaccess
+mark	p.625	mark		S:marktype
+mark	p.625	mark type		S:x:marktype
+maxlength	p.626	maxlength		E:stackunderflow
+maxlength	p.626	5 dict maxlength 5 ge		S:b:true
+maxlength	p.626	<< >> noaccess maxlength		E:invalidaccess
+maxlength	p.626	0 maxlength		E:typecheck
+maxlength	p.626	1 maxlength		E:typecheck
+maxlength	p.626	<< /a 1 >> maxlength		S:i:1
+maxlength	p.626	<< /a 1 >> readonly maxlength		S:i:1
+mod	p.627	mod		E:stackunderflow
+mod	p.627	7 3 mod		S:i:1
+mod	p.627	-7 3 mod		S:i:-1
+mod	p.627	7 0 mod		E:undefinedresult
+mod	p.627	7.5 2 mod		E:typecheck
+mod	p.627	0 0 mod		E:undefinedresult
+mod	p.627	1 0 mod		E:undefinedresult
+mod	p.627	0 1 mod		S:i:0
+mod	p.627	0 -1 mod		S:i:0
+mod	p.627	0 1.5 mod		E:typecheck
+mod	p.627	0 -2.5 mod		E:typecheck
+mul	p.627	mul		E:stackunderflow
+mul	p.627	65536 65536 mul type		S:x:realtype
+mul	p.627	0 0 mul		S:i:0
+mul	p.627	0 1 mul		S:i:0
+mul	p.627	0 true mul		E:typecheck
+mul	p.627	0 /n mul		E:typecheck
+mul	p.627	2147483647 2147483647 mul		S:r:4.61169e+18
+mul	p.627	2147483647 -2147483648 mul		S:r:-4.61169e+18
+mul	p.627	2147483647 1e30 mul		E:undefinedresult
+mul	p.627	-2147483648 1e30 mul		E:undefinedresult
+mul	p.627	2147483647 2 mul		S:r:4.29497e+09
+mul	p.627	2147483647 31 mul		S:r:6.6572e+10
+mul	p.627	2147483647 32 mul		S:r:6.87195e+10
+mul	p.627	2147483647 -31 mul		S:r:-6.6572e+10
+mul	p.627	2147483647 -32 mul		S:r:-6.87195e+10
+mul	p.627	2147483647 33 mul		S:r:7.0867e+10
+mul	p.627	-2147483648 -2147483648 mul		S:r:4.61169e+18
+mul	p.627	-2147483648 -1 mul		S:r:2.14748e+09
+mul	p.627	-2147483648 2 mul		S:r:-4.29497e+09
+mul	p.627	-2147483648 31 mul		S:r:-6.6572e+10
+mul	p.627	-2147483648 32 mul		S:r:-6.87195e+10
+mul	p.627	-2147483648 -31 mul		S:r:6.6572e+10
+mul	p.627	-2147483648 -32 mul		S:r:6.87195e+10
+mul	p.627	-2147483648 33 mul		S:r:-7.0867e+10
+ne	p.628	ne		E:stackunderflow
+ne	p.628	1 2 ne		S:b:true
+ne	p.628	0 0 ne		S:b:false
+ne	p.628	0 1 ne		S:b:true
+ne	p.628	0 (ab) executeonly ne		E:invalidaccess
+ne	p.628	0 (ab) noaccess ne		E:invalidaccess
+ne	p.628	[] [] ne		S:b:true
+neg	p.628	neg		E:stackunderflow
+neg	p.628	3 neg		S:i:-3
+neg	p.628	0 neg		S:i:0
+neg	p.628	1 neg		S:i:-1
+neg	p.628	true neg		E:typecheck
+neg	p.628	/n neg		E:typecheck
+neg	p.628	-2147483648 neg		S:r:2.14748e+09
+noaccess	p.628	noaccess		E:stackunderflow
+noaccess	p.628	<< >> readonly noaccess		E:invalidaccess
+noaccess	p.628	<< >> noaccess rcheck		S:b:false
+noaccess	p.628	0 noaccess		E:typecheck
+noaccess	p.628	1 noaccess		E:typecheck
+noaccess	p.628	(ab) noaccess		S:s:?/na
+noaccess	p.628	() noaccess		S:s:?/na
+noaccess	p.628	<< /a 1 >> readonly noaccess		E:invalidaccess
+not	p.629	not		E:stackunderflow
+not	p.629	0 not		S:i:-1
+not	p.629	true not		S:b:false
+not	p.629	1.5 not		E:typecheck
+not	p.629	1 not		S:i:-2
+not	p.629	-2.5 not		E:typecheck
+null	p.630	null		S:nulltype
+null	p.630	null type		S:x:nulltype
+or	p.631	or		E:stackunderflow
+or	p.631	12 10 or		S:i:14
+or	p.631	0 0 or		S:i:0
+or	p.631	0 1 or		S:i:1
+or	p.631	0 1.5 or		E:typecheck
+or	p.631	0 -2.5 or		E:typecheck
+packedarray	p.631	packedarray		E:stackunderflow
+packedarray	p.631	1 2 2 packedarray dup type exch wcheck		S:x:packedarraytype b:false
+packedarray	p.631	1 2 -1 packedarray		E:rangecheck
+packedarray	p.631	0 packedarray length		S:i:0
+packedarray	p.631	true setglobal 1 dict 1 packedarray false setglobal		S:packedarraytype:1/ro
+packedarray	p.631	currentpacking { 1 } exch pop type		S:x:arraytype
+packedarray	p.631	true setpacking { 1 } false setpacking type		S:x:arraytype
+packedarray	p.631	0 packedarray		S:packedarraytype:0/ro
+packedarray	p.631	1 packedarray		E:stackunderflow
+packedarray	p.631	7 packedarray		E:stackunderflow
+packedarray	p.631	-1 packedarray		E:rangecheck
+packedarray	p.631	-2147483648 packedarray		E:rangecheck
+packedarray	p.631	1.5 packedarray		E:typecheck
+packedarray	p.631	-2.5 packedarray		E:typecheck
+pop	p.633	pop		E:stackunderflow
+pop	p.633	1 2 pop		S:i:1
+pop	p.633	pop		E:stackunderflow
+pop	p.633	0 pop		S:
+pop	p.633	1 pop		S:
+print	p.633	print		E:stackunderflow
+print	p.633	print		E:stackunderflow
+print	p.633	1 print		E:typecheck
+print	p.633	(x) noaccess print		E:invalidaccess
+print	p.633	(ab) print		abS:
+product	p.634	product		S:s:Egap/ro
+product	p.634	product type		S:x:stringtype
+prompt	p.635	prompt		S:
+prompt	p.635	prompt		S:
+pstack	p.635	pstack		S:
+pstack	p.635	1 (a) pstack		(a)\n1\nS:i:1 s:a
+put	p.635	put		E:stackunderflow
+put	p.635	<< >> readonly /a 1 put		E:invalidaccess
+put	p.635	<< >> dup /a 1 put /a get		S:i:1
+put	p.635	[1 2] dup 0 9 put 0 get		S:i:9
+put	p.635	(ab) dup 0 65 put		S:s:Ab
+put	p.635	(ab) 0 256 put		E:rangecheck
+put	p.635	(ab) 0 -1 put		E:rangecheck
+put	p.635	true setglobal [0] false setglobal dup 0 (x) put		E:invalidaccess
+put	p.635	true setglobal [0] false setglobal dup 0 1 put 0 get		S:i:1
+put	p.635	true setglobal 1 dict false setglobal dup /k (x) put		E:invalidaccess
+put	p.635	1 2 2 packedarray 0 3 put		E:invalidaccess
+put	p.635	0 0 0 put		E:typecheck
+put	p.635	0 0 1 put		E:typecheck
+put	p.635	(abc) 0 0 put		S:
+put	p.635	(abc) 0 1 put		S:
+put	p.635	(abc) 0 -1 put		E:rangecheck
+put	p.635	(abc) 1 -1 put		E:rangecheck
+put	p.635	(abc) readonly 0 0 put		E:invalidaccess
+put	p.635	(abc) readonly 0 1 put		E:invalidaccess
+putinterval	p.636	putinterval		E:stackunderflow
+putinterval	p.636	(abcde) dup 1 (XY) putinterval		S:s:aXYde
+putinterval	p.636	[1 2 3] dup 1 [8 9] putinterval		S:arraytype:3
+putinterval	p.636	1 2 2 packedarray 0 [3] putinterval		E:invalidaccess
+putinterval	p.636	/s (abcde) def s 1 2 getinterval 0 (XY) putinterval s		S:s:aXYde
+putinterval	p.636	/a [1 2 3 4] def a 1 a 0 3 getinterval putinterval a aload pop		S:i:1 i:1 i:2 i:3
+putinterval	p.636	true setglobal 3 array false setglobal 0 [(x)] putinterval		E:invalidaccess
+putinterval	p.636	0 0 0 putinterval		E:typecheck
+putinterval	p.636	0 0 1 putinterval		E:typecheck
+putinterval	p.636	(abc) 0 (abc) putinterval		S:
+putinterval	p.636	(abc) 0 (abc) readonly putinterval		S:
+putinterval	p.636	(abc) 1 (abc) putinterval		E:rangecheck
+putinterval	p.636	(abc) 1 (abc) readonly putinterval		E:rangecheck
+putinterval	p.636	(abc) readonly 0 0 putinterval		E:invalidaccess
+putinterval	p.636	(abc) readonly 0 1 putinterval		E:invalidaccess
+rand	p.637	rand		S:i:16807
+rand	p.637	rand type		S:x:integertype
+rand	p.637	rand 0 ge		S:b:true
+rcheck	p.638	rcheck		E:stackunderflow
+rcheck	p.638	1 rcheck		E:typecheck
+rcheck	p.638	0 rcheck		E:typecheck
+rcheck	p.638	(ab) rcheck		S:b:true
+rcheck	p.638	() rcheck		S:b:true
+read	p.639	read		E:stackunderflow
+read	p.639	read		E:stackunderflow
+read	p.639	1 read		E:typecheck
+read	p.639	currentfile read	x	S:i:120 b:true
+read	p.639	currentfile read pop pop currentfile read	xy	S:i:121 b:true
+readhexstring	p.639	readhexstring		E:stackunderflow
+readhexstring	p.639	readhexstring		E:stackunderflow
+readhexstring	p.639	currentfile 3 string readhexstring	616263	S:s:abc b:true
+readhexstring	p.639	currentfile 0 string readhexstring	%61	E:rangecheck
+readhexstring	p.639	currentfile (ab) readonly readhexstring	%61	E:invalidaccess
+readhexstring	p.639	currentfile 1 readhexstring	%61	E:typecheck
+readline	p.639	readline		E:stackunderflow
+readline	p.639	currentfile 10 string readline	%abc	S:s:%abc b:true
+readline	p.639	currentfile 2 string readline	%%%%%%	E:rangecheck
+readline	p.639	currentfile (abc) readonly readline	%abc	E:invalidaccess
+readline	p.639	readline		E:stackunderflow
+readline	p.639	1 10 string readline		E:typecheck
+readline	p.639	currentfile 1 readline	%abc	E:typecheck
+readonly	p.640	readonly		E:stackunderflow
+readonly	p.640	(ab) readonly wcheck		S:b:false
+readonly	p.640	<< >> readonly wcheck		S:b:false
+readonly	p.640	0 readonly		E:typecheck
+readonly	p.640	1 readonly		E:typecheck
+readonly	p.640	(ab) readonly		S:s:ab/ro
+readonly	p.640	() readonly		S:s:/ro
+readonly	p.640	(ab) executeonly readonly		E:invalidaccess
+readonly	p.640	(ab) noaccess readonly		E:invalidaccess
+readstring	p.641	readstring		E:stackunderflow
+readstring	p.641	currentfile 3 string readstring	abc%def	S:s:abc b:true
+readstring	p.641	currentfile 0 string readstring	%abc	E:rangecheck
+readstring	p.641	currentfile (abc) readonly readstring	%abc	E:invalidaccess
+readstring	p.641	readstring		E:stackunderflow
+readstring	p.641	1 3 string readstring		E:typecheck
+readstring	p.641	currentfile 3 readstring	%abc	E:typecheck
+realtime	p.641	realtime type		S:x:integertype
+repeat	p.645	repeat		E:stackunderflow
+repeat	p.645	3 { 1 } repeat		S:i:1 i:1 i:1
+repeat	p.645	-1 { 1 } repeat		E:rangecheck
+repeat	p.645	0 { 1 } repeat		S:
+repeat	p.645	1.5 { 1 } repeat		E:typecheck
+repeat	p.645	3 1 repeat		E:typecheck
+repeat	p.645	0 0 repeat		E:typecheck
+repeat	p.645	0 1 repeat		E:typecheck
+repeat	p.645	0 {1} repeat		S:
+repeat	p.645	1 {1} repeat		S:i:1
+repeat	p.645	-1 {1} repeat		E:rangecheck
+restore	p.648	restore		E:stackunderflow
+restore	p.648	restore		E:stackunderflow
+restore	p.648	1 restore		E:typecheck
+restore	p.648	save restore 1		S:i:1
+restore	p.648	save /a 1 def restore currentdict /a known		S:b:false
+restore	p.648	save save exch restore restore		E:invalidrestore
+restore	p.648	save dup restore restore		E:invalidrestore
+restore	p.648	/s1 save def save pop s1 restore 1		S:i:1
+restore	p.648	/a [1 2] def save a 0 9 put restore a 0 get		S:i:1
+restore	p.648	/s (ab) def save s 0 65 put restore s		S:s:Ab
+restore	p.648	save globaldict /zzr 5 put restore globaldict /zzr known		S:b:true
+restore	p.648	save /d 1 dict def restore currentdict /d known		S:b:false
+restore	p.648	/d 1 dict def save d /k 1 put restore d /k known		S:b:false
+restore	p.648	save 1 dict exch restore		E:invalidrestore
+restore	p.648	save (x) cvx exch restore exec		E:undefined
+revision	p.649	revision		S:i:1
+revision	p.649	revision type		S:x:integertype
+roll	p.650	roll		E:stackunderflow
+roll	p.650	1 2 3 3 1 roll		S:i:3 i:1 i:2
+roll	p.650	1 2 3 3 -1 roll		S:i:2 i:3 i:1
+roll	p.650	1 2 3 3 0 roll		S:i:1 i:2 i:3
+roll	p.650	1 2 3 4 1 roll		E:stackunderflow
+roll	p.650	1 2 3 -1 1 roll		E:rangecheck
+roll	p.650	1 2 3 3 1.5 roll		E:typecheck
+roll	p.650	roll		E:stackunderflow
+roll	p.650	1 2 3 3 7 roll		S:i:3 i:1 i:2
+roll	p.650	1 2 3 0 5 roll		S:i:1 i:2 i:3
+roll	p.650	0 0 roll		S:
+roll	p.650	0 1 roll		S:
+roll	p.650	0 1.5 roll		E:typecheck
+roll	p.650	0 -2.5 roll		E:typecheck
+roll	p.650	1 0 roll		E:stackunderflow
+roll	p.650	1 1 roll		E:stackunderflow
+roll	p.650	-1 0 roll		E:rangecheck
+roll	p.650	-1 1 roll		E:rangecheck
+round	p.652	round		E:stackunderflow
+round	p.652	2.5 round		S:r:3.0
+round	p.652	-2.5 round		S:r:-2.0
+round	p.652	3 round		S:i:3
+round	p.652	0 round		S:i:0
+round	p.652	1 round		S:i:1
+round	p.652	true round		E:typecheck
+round	p.652	/n round		E:typecheck
+rrand	p.652	rrand		S:i:0
+rrand	p.652	rrand type		S:x:integertype
+rrand	p.652	7 srand rrand		S:i:7
+run	p.653	run		E:stackunderflow
+run	p.653	run		E:stackunderflow
+run	p.653	1 run		E:typecheck
+run	p.653	(nosuch.ps) run		E:invalidfileaccess
+save	p.653	save		S:savetype
+save	p.653	save type		S:x:savetype
+save	p.653	save save pop pop 1		S:i:1
+save	p.653	save currentglobal exch pop		S:b:false
+save	p.653	true setglobal save gcheck false setglobal		S:b:true
+search	p.655	search		E:stackunderflow
+search	p.655	(abcbc) (bc) search		S:s:bc s:bc s:a b:true
+search	p.655	(abc) (x) search		S:s:abc b:false
+search	p.655	0 0 search		E:typecheck
+search	p.655	0 1 search		E:typecheck
+search	p.655	(ab) (ab) search		S:s: s:ab s: b:true
+search	p.655	(ab) () search		S:s:ab s: s: b:true
+search	p.655	(ab) (ab) executeonly search		E:invalidaccess
+search	p.655	(ab) (ab) noaccess search		E:invalidaccess
+serialnumber	p.657	serialnumber		S:i:0
+serialnumber	p.657	serialnumber type		S:x:integertype
+setdevparams	p.667	setdevparams		E:stackunderflow
+setdevparams	p.667	setdevparams		E:stackunderflow
+setdevparams	p.667	(x) << >> setdevparams		E:undefined
+setglobal	p.670	setglobal		E:stackunderflow
+setglobal	p.670	setglobal		E:stackunderflow
+setglobal	p.670	1 setglobal		E:typecheck
+setglobal	p.670	true setglobal 1 dict gcheck false setglobal		S:b:true
+setglobal	p.670	true setglobal currentglobal false setglobal		S:b:true
+setobjectformat	p.677	setobjectformat		E:stackunderflow
+setobjectformat	p.677	setobjectformat		E:stackunderflow
+setobjectformat	p.677	5 setobjectformat		E:rangecheck
+setobjectformat	p.677	(x) setobjectformat		E:typecheck
+setobjectformat	p.677	0 setobjectformat currentobjectformat		S:i:0
+setpacking	p.678	setpacking		E:stackunderflow
+setpacking	p.678	setpacking		E:stackunderflow
+setpacking	p.678	1 setpacking		E:typecheck
+setshared	p.682	setshared		E:stackunderflow
+setshared	p.682	setshared		E:stackunderflow
+setshared	p.682	1 setshared		E:typecheck
+setsystemparams	p.684	setsystemparams		E:stackunderflow
+setsystemparams	p.684	setsystemparams		E:stackunderflow
+setsystemparams	p.684	1 setsystemparams		E:typecheck
+setsystemparams	p.684	<< >> setsystemparams 1		S:i:1
+setuserparams	p.687	setuserparams		E:stackunderflow
+setuserparams	p.687	setuserparams		E:stackunderflow
+setuserparams	p.687	1 setuserparams		E:typecheck
+setuserparams	p.687	<< >> setuserparams 1		S:i:1
+setuserparams	p.687	<< /NoSuchParam 1 >> setuserparams 1		S:i:1
+setvmthreshold	p.688	setvmthreshold		E:stackunderflow
+setvmthreshold	p.688	-1 setvmthreshold 1		S:i:1
+setvmthreshold	p.688	-2 setvmthreshold		E:rangecheck
+setvmthreshold	p.688	100000 setvmthreshold 1		S:i:1
+setvmthreshold	p.688	0 setvmthreshold		S:
+setvmthreshold	p.688	1 setvmthreshold		S:
+setvmthreshold	p.688	1.5 setvmthreshold		E:typecheck
+setvmthreshold	p.688	-2.5 setvmthreshold		E:typecheck
+setvmthreshold	p.688	(ab) executeonly setvmthreshold		E:typecheck
+setvmthreshold	p.688	mark setvmthreshold		E:typecheck
+setvmthreshold	p.688	-2147483648 setvmthreshold		E:rangecheck
+shareddict	p.689	shareddict		S:dict:0
+shareddict	p.689	shareddict type		S:x:dicttype
+sin	p.692	sin		E:stackunderflow
+sin	p.692	90 sin		S:r:1.0
+sin	p.692	0 sin		S:r:0.0
+sin	p.692	1 sin		S:r:0.0174524
+sin	p.692	true sin		E:typecheck
+sin	p.692	/n sin		E:typecheck
+sin	p.692	1e30 sin		S:r:0.866025
+sqrt	p.692	sqrt		E:stackunderflow
+sqrt	p.692	-1 sqrt		E:rangecheck
+sqrt	p.692	4 sqrt		S:r:2.0
+sqrt	p.692	0 sqrt		S:r:0.0
+sqrt	p.692	1 sqrt		S:r:1.0
+sqrt	p.692	-2.5 sqrt		E:rangecheck
+sqrt	p.692	true sqrt		E:typecheck
+sqrt	p.692	/n sqrt		E:typecheck
+srand	p.692	srand		E:stackunderflow
+srand	p.692	5 srand rand 5 srand rand eq		S:b:true
+srand	p.692	1.5 srand		E:typecheck
+srand	p.692	0 srand		S:
+srand	p.692	1 srand		S:
+srand	p.692	-2.5 srand		E:typecheck
+stack	p.692	stack		S:
+stack	p.692	1 (a) stack		a\n1\nS:i:1 s:a
+status	p.696	status		E:stackunderflow
+status	p.696	status		E:stackunderflow
+status	p.696	1 status		E:typecheck
+status	p.696	(%stdout) (w) file status		S:b:true
+statusdict	p.696	statusdict		S:dict:1
+statusdict	p.696	statusdict type		S:x:dicttype
+stop	p.697	stop		E:--nostringval--
+stop	p.697	stop		E:--nostringval--
+stop	p.697	{ 1 stop 2 } stopped		S:i:1 b:true
+stop	p.697	{ { stop } stopped } stopped		S:b:true b:false
+stopped	p.697	stopped		E:stackunderflow
+stopped	p.697	stopped		E:stackunderflow
+stopped	p.697	{ } stopped		S:b:false
+stopped	p.697	{ 1 2 } stopped		S:i:1 i:2 b:false
+stopped	p.697	1 stopped		S:i:1 b:false
+stopped	p.697	{ /x cvx } stopped		S:x:x b:false
+stopped	p.697	{ 1 0 idiv } stopped		S:i:1 i:0 b:true
+store	p.698	store		E:stackunderflow
+store	p.698	/zz 1 def /zz 2 store zz		S:i:2
+store	p.698	/zz 3 store currentdict /zz known		S:b:true
+store	p.698	<< /zz 1 >> readonly begin /zz 2 store end		E:invalidaccess
+store	p.698	store		E:stackunderflow
+store	p.698	0 0 store		E:invalidaccess
+store	p.698	0 1 store		E:invalidaccess
+store	p.698	(ab) executeonly 0 store		E:invalidaccess
+store	p.698	(ab) executeonly 1 store		E:invalidaccess
+store	p.698	null 0 store		E:typecheck
+store	p.698	null 1 store		E:typecheck
+string	p.699	string		E:stackunderflow
+string	p.699	3 string length		S:i:3
+string	p.699	-1 string		E:rangecheck
+string	p.699	1.5 string		E:typecheck
+string	p.699	0 string length		S:i:0
+string	p.699	3 string 0 get		S:i:0
+string	p.699	0 string		S:s:
+string	p.699	1 string		S:s:\0
+string	p.699	-2147483648 string		E:rangecheck
+string	p.699	-2.5 string		E:typecheck
+string	p.699	2147483647 string		E:limitcheck
+sub	p.701	sub		E:stackunderflow
+sub	p.701	-2147483648 1 sub type		S:x:realtype
+sub	p.701	0 0 sub		S:i:0
+sub	p.701	0 1 sub		S:i:-1
+sub	p.701	0 true sub		E:typecheck
+sub	p.701	0 /n sub		E:typecheck
+sub	p.701	2147483647 -2147483648 sub		S:r:4.29497e+09
+sub	p.701	2147483647 -1 sub		S:r:2.14748e+09
+sub	p.701	2147483647 -31 sub		S:r:2.14748e+09
+sub	p.701	2147483647 -32 sub		S:r:2.14748e+09
+sub	p.701	-2147483648 2147483647 sub		S:r:-4.29497e+09
+sub	p.701	-2147483648 1 sub		S:r:-2.14748e+09
+sub	p.701	-2147483648 2 sub		S:r:-2.14748e+09
+sub	p.701	-2147483648 31 sub		S:r:-2.14748e+09
+sub	p.701	-2147483648 32 sub		S:r:-2.14748e+09
+sub	p.701	-2147483648 33 sub		S:r:-2.14748e+09
+sub	p.701	1 -2147483648 sub		S:r:2.14748e+09
+sub	p.701	2 -2147483648 sub		S:r:2.14748e+09
+sub	p.701	32 -2147483648 sub		S:r:2.14748e+09
+sub	p.701	-31 2147483647 sub		S:r:-2.14748e+09
+sub	p.701	33 -2147483648 sub		S:r:2.14748e+09
+systemdict	p.702	systemdict		S:dict:164/ro
+systemdict	p.702	systemdict type		S:x:dicttype
+systemdict	p.702	systemdict wcheck		S:b:false
+token	p.702	token		E:stackunderflow
+token	p.702	token		E:stackunderflow
+token	p.702	1 token		E:typecheck
+token	p.702	(  ) token		S:b:false
+token	p.702	(12 34) token		S:s:34 i:12 b:true
+token	p.702	(/a b) token		S:s:b n:a b:true
+token	p.702	({1 2} x) token		S:s: x arraytype:2/x b:true
+token	p.702	(\\(abc) token		E:syntaxerror
+token	p.702	(abc\\)) token		S:s:) x:abc b:true
+token	p.702	(<41) token		E:syntaxerror
+token	p.702	(1e9999) token		E:limitcheck
+token	p.702	(16#ZZ) token		S:s: x:16#ZZ b:true
+token	p.702	(\\)) token		E:syntaxerror
+token	p.702	(ab) noaccess token		E:invalidaccess
+token	p.702	currentfile token	  /xyz %1	S:n:xyz b:true
+token	p.702	currentfile token pop currentfile token	1 2	S:i:1 i:2 b:true
+token	p.702	(12 34) token pop exch pop token		E:typecheck
+true	p.704	true		S:b:true
+true	p.704	true		S:b:true
+truncate	p.705	truncate		E:stackunderflow
+truncate	p.705	-1.7 truncate		S:r:-1.0
+truncate	p.705	0 truncate		S:i:0
+truncate	p.705	1 truncate		S:i:1
+truncate	p.705	true truncate		E:typecheck
+truncate	p.705	/n truncate		E:typecheck
+type	p.705	type		E:stackunderflow
+type	p.705	1 type		S:x:integertype
+type	p.705	/a type xcheck		S:b:true
+type	p.705	0 type		S:x:integertype
+undef	p.708	undef		E:stackunderflow
+undef	p.708	<< /a 1 >> dup /a undef length		S:i:0
+undef	p.708	<< /a 1 >> dup /b undef length		S:i:1
+undef	p.708	<< /a 1 >> readonly /a undef		E:invalidaccess
+undef	p.708	0 0 undef		E:typecheck
+undef	p.708	0 1 undef		E:typecheck
+undef	p.708	<< /a 1 >> 0 undef		S:
+undef	p.708	<< /a 1 >> 1 undef		S:
+undef	p.708	<< /a 1 >> (ab) executeonly undef		E:invalidaccess
+undef	p.708	<< /a 1 >> (ab) noaccess undef		E:invalidaccess
+userdict	p.713	userdict		S:dict:2
+userdict	p.713	userdict type		S:x:dicttype
+userdict	p.713	userdict gcheck		S:b:false
+usertime	p.714	usertime type		S:x:integertype
+version	p.716	version		S:s:3010/ro
+version	p.716	version type		S:x:stringtype
+vmreclaim	p.716	vmreclaim		E:stackunderflow
+vmreclaim	p.716	0 vmreclaim 1		S:i:1
+vmreclaim	p.716	3 vmreclaim		E:rangecheck
+vmreclaim	p.716	-3 vmreclaim		E:rangecheck
+vmreclaim	p.716	0 vmreclaim		S:
+vmreclaim	p.716	1 vmreclaim		S:
+vmreclaim	p.716	7 vmreclaim		E:rangecheck
+vmreclaim	p.716	2147483647 vmreclaim		E:rangecheck
+vmreclaim	p.716	1.5 vmreclaim		E:typecheck
+vmreclaim	p.716	-2.5 vmreclaim		E:typecheck
+vmreclaim	p.716	(ab) executeonly vmreclaim		E:typecheck
+vmstatus	p.717	vmstatus 3 { type 3 1 roll } repeat count		S:x:integertype x:integertype x:integertype i:3
+wcheck	p.718	wcheck		E:stackunderflow
+wcheck	p.718	1 wcheck		E:typecheck
+wcheck	p.718	0 wcheck		E:typecheck
+wcheck	p.718	(ab) wcheck		S:b:true
+wcheck	p.718	() wcheck		S:b:true
+where	p.718	where		E:stackunderflow
+where	p.718	/nosuch where		S:b:false
+where	p.718	/add where exch pop		S:b:true
+where	p.718	null where		E:typecheck
+where	p.718	0 where		S:b:false
+where	p.718	1 where		S:b:false
+where	p.718	(ab) executeonly where		E:invalidaccess
+where	p.718	(ab) noaccess where		E:invalidaccess
+write	p.720	write		E:stackunderflow
+write	p.720	write		E:stackunderflow
+write	p.720	(%stdout) (w) file		S:filetype
+write	p.720	(%stdout) (w) file (x) write		E:typecheck
+write	p.720	1 65 write		E:typecheck
+write	p.720	(%stdout) (w) file 65 write		AS:
+writehexstring	p.720	writehexstring		E:stackunderflow
+writehexstring	p.720	writehexstring		E:stackunderflow
+writehexstring	p.720	(%stdout) (w) file (AB) writehexstring		4142S:
+writehexstring	p.720	(%stdout) (w) file 1 writehexstring		E:typecheck
+writehexstring	p.720	1 (AB) writehexstring		E:typecheck
+writehexstring	p.720	(%stdout) (w) file (AB) noaccess writehexstring		E:invalidaccess
+writestring	p.721	writestring		E:stackunderflow
+writestring	p.721	(%stdout) (w) file (AB) writestring		ABS:
+writestring	p.721	(%stdout) (w) file 1 writestring		E:typecheck
+writestring	p.721	writestring		E:stackunderflow
+writestring	p.721	(%stdout) (w) file (AB) noaccess writestring		E:invalidaccess
+xcheck	p.721	xcheck		E:stackunderflow
+xcheck	p.721	{} xcheck		S:b:true
+xcheck	p.721	0 xcheck		S:b:false
+xcheck	p.721	1 xcheck		S:b:false
+xor	p.722	xor		E:stackunderflow
+xor	p.722	12 10 xor		S:i:6
+xor	p.722	0 0 xor		S:i:0
+xor	p.722	0 1 xor		S:i:1
+xor	p.722	0 1.5 xor		E:typecheck
+xor	p.722	0 -2.5 xor		E:typecheck

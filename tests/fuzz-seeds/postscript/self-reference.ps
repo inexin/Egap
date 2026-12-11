@@ -1,0 +1,5 @@
+% An array that holds itself, written with == and pstack.
+/a 20 array def
+0 1 19 { a exch a put } for
+a ==
+a pstack
