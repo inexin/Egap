@@ -298,9 +298,22 @@ public sealed class PageLayout
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(dpi);
         double scale = dpi / 72;
-        Egami.Raster<Egami.Pixels.Rgba8> raster = Egami.Raster.Create(Math.Max(1, (int)Math.Ceiling(Width * scale)), Math.Max(1, (int)Math.Ceiling(Height * scale)), new Egami.Pixels.Rgba8(255, 255, 255, 255));
+
+        // A page laid out turned (an XSL-FO page master's reference-orientation) is shown turned back.
+        int turn = Section.PageTurn;
+        bool sideways = turn is 90 or 270;
+        double shownWidth = sideways ? Height : Width, shownHeight = sideways ? Width : Height;
+        Egami.Raster<Egami.Pixels.Rgba8> raster = Egami.Raster.Create(Math.Max(1, (int)Math.Ceiling(shownWidth * scale)), Math.Max(1, (int)Math.Ceiling(shownHeight * scale)), new Egami.Pixels.Rgba8(255, 255, 255, 255));
         using Egami.Drawing.RasterCanvas<Egami.Pixels.Rgba8> canvas = new(raster);
         canvas.Scale((float)scale, (float)scale);
+        if (turn != 0)
+        {
+            // Turn about the shown page's centre, then move the laid-out page's centre onto it.
+            canvas.Translate((float)(shownWidth / 2), (float)(shownHeight / 2));
+            canvas.Rotate(-turn);
+            canvas.Translate((float)(-Width / 2), (float)(-Height / 2));
+        }
+
         Draw(canvas);
         return raster;
     }

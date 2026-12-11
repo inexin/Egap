@@ -112,20 +112,25 @@ internal sealed partial class Paginator
             return null;
         }
 
+        // Turned text is laid out in a frame of the turned size about the same centre, then drawn turned into place.
+        int turn = shape.TextOrientation;
+        LayoutRect frame = turn is 90 or 270
+            ? new LayoutRect(bounds.X + ((bounds.Width - bounds.Height) / 2), bounds.Y + ((bounds.Height - bounds.Width) / 2), bounds.Height, bounds.Width)
+            : bounds;
         (double left, double top, double right, double bottom) = Insets(shape);
-        double width = Math.Max(1, bounds.Width - left - right);
-        double y = bounds.Y + top;
+        double width = Math.Max(1, frame.Width - left - right);
+        double y = frame.Y + top;
         if (shape.TextVerticalAlignment != VerticalAlignment.Top && !document.Settings.WordCompatibility.DoNotVerticallyAlignInTextBox)
         {
-            double room = bounds.Height - top - bottom - MeasureBlocks(box.Blocks, width);
+            double room = frame.Height - top - bottom - MeasureBlocks(box.Blocks, width);
             if (room > 0)
             {
                 y += shape.TextVerticalAlignment == VerticalAlignment.Center ? room / 2 : room;
             }
         }
 
-        (List<LayoutBox> blocks, _) = LayStory(box, bounds.X + left, y, width);
-        return blocks;
+        (List<LayoutBox> blocks, _) = LayStory(box, frame.X + left, y, width);
+        return turn == 0 ? blocks : [new TurnedBox(bounds, -turn, 0, blocks)];
     }
 
     /// <summary>A text box's insets: its own, or Word's default of a tenth of an inch at the sides and a twentieth at top and bottom.</summary>

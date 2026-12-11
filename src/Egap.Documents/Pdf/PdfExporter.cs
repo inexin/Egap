@@ -147,14 +147,23 @@ internal sealed class PdfExporter(DocumentLayout layout, PdfExportOptions option
         pages.Add(pdfPage);
         pageOf[page] = pdfPage;
         PdfTargets.Add(pdfPage, export, page.Index);
-        using PdfCanvas canvas = new(pdfPage);
-        if (margin is not null)
+        using (PdfCanvas canvas = new(pdfPage))
         {
-            margin.DrawPage(page, canvas, tagger?.ObserverFor(canvas));
+            if (margin is not null)
+            {
+                margin.DrawPage(page, canvas, tagger?.ObserverFor(canvas));
+            }
+            else
+            {
+                page.Draw(canvas, tagger?.ObserverFor(canvas), page.DrawPageColor && options.DrawPageColor);
+            }
         }
-        else
+
+        // A page laid out turned is shown turned back: anticlockwise by its turn, which /Rotate counts clockwise. It is set
+        // once the page is drawn, in the laid-out page's own space.
+        if (page.Section.PageTurn != 0)
         {
-            page.Draw(canvas, tagger?.ObserverFor(canvas), page.DrawPageColor && options.DrawPageColor);
+            pdfPage.Rotate = 360 - page.Section.PageTurn;
         }
     }
 

@@ -103,6 +103,9 @@ internal sealed class ParagraphContent
     /// </summary>
     internal (float Position, TabLeader Leader)[]? TabLeaders { get; init; }
 
+    /// <summary>The font of the paragraph mark, for leaders on a line with no text to take one from; null without leaders.</summary>
+    internal Font? LeaderFont { get; init; }
+
     /// <summary>The lines last broken for this content, at the width and grid step they were broken for; layout keeps them here.</summary>
     internal (double Width, double Step, object Lines)? Broken { get; set; }
 
@@ -338,6 +341,7 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
         // Text outside every span (a placeholder's character) takes the default style, which must name fonts.
         EgamiParagraphStyle paragraphStyle = ParagraphStyleOf(format, Mark(), labelLength > 0, BreakLanguage(paragraph, rich.Text));
         IReadOnlyList<string>? unhyphenated = paragraphStyle.Hyphens == Hyphens.Auto ? MissingDictionaries(rich, labelLength) : null;
+        (float Position, TabLeader Leader)[]? leaders = LeadersOf(format, paragraphStyle);
         return new ParagraphContent
         {
             Source = paragraph,
@@ -357,7 +361,8 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
                 && paragraph.Inlines.OfType<Run>().All(r => r.Revision is { Removes: true } || r.Text.Length == 0),
             MissingDictionaries = unhyphenated,
             Rubies = rubies,
-            TabLeaders = LeadersOf(format, paragraphStyle),
+            TabLeaders = leaders,
+            LeaderFont = leaders is null ? null : MarkFont(paragraph),
         };
 
         // A DISPLAYBARCODE field's picture, when the field is not inside another field's code and names a symbol.
@@ -970,6 +975,15 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
         probe.Format.Apply(paragraph.MarkFormat);
         ResolvedRunFormat resolved = FormatResolver.ResolveRunIn(probe, paragraph);
         return Style(null, resolved) with { };
+    }
+
+    private Font MarkFont(Paragraph paragraph)
+    {
+        Run probe = new(paragraph.Document, "");
+        probe.Format.Apply(paragraph.MarkFormat);
+        ResolvedRunFormat format = FormatResolver.ResolveRunIn(probe, paragraph);
+        FontStyle fontStyle = new(Weight: format.Bold ? 700 : 400, Slant: format.Italic ? FontSlant.Italic : FontSlant.Upright);
+        return new Font(fonts.Resolve(format.FontAscii, fontStyle).Typeface, (float)Math.Max(1, format.Size));
     }
 
     private static double MarkSize(Paragraph paragraph)

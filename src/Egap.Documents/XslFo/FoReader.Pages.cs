@@ -39,11 +39,32 @@ internal sealed partial class FoReader
 
         public double AfterExtent { get; init; }
 
+        public double StartExtent { get; init; }
+
+        public double EndExtent { get; init; }
+
+        public string? StartAlign { get; init; }
+
+        public string? EndAlign { get; init; }
+
+        /// <summary>Whether the region before (after) spans the page's width over the side regions (precedence="true").</summary>
+        public bool BeforePrecedence { get; init; }
+
+        public bool AfterPrecedence { get; init; }
+
+        /// <summary>How far the regions before and after start in from the content rectangle's left edge: the start region's extent when it takes the corner.</summary>
+        public double BeforeInsetLeft(bool header) => HasStart && !(header ? BeforePrecedence : AfterPrecedence) ? StartExtent : 0;
+
+        public double BeforeInsetRight(bool header) => HasEnd && !(header ? BeforePrecedence : AfterPrecedence) ? EndExtent : 0;
+
         public string? BeforeAlign { get; init; }
 
         public string? AfterAlign { get; init; }
 
         public bool HasBefore { get; init; }
+
+        /// <summary>How far the page's content is turned anticlockwise: 0, 90, 180 or 270 degrees.</summary>
+        public int Turn { get; init; }
 
         public bool HasAfter { get; init; }
 
@@ -114,10 +135,21 @@ internal sealed partial class FoReader
         double bottom = Math.Max(0, style.Length("margin-bottom") ?? 0);
         double left = Math.Max(0, style.Length("margin-left") ?? 0);
         double right = Math.Max(0, style.Length("margin-right") ?? 0);
-        if (style.Keyword("reference-orientation") is { } orientation && orientation != "0")
+        // A turned page is laid out on its side (or upside down) and shown turned back: the page's margins, which are the
+        // page's own, go to the edges they turn to.
+        int turn = Orientation(style);
+        if (turn is 90 or 270)
         {
-            Warn(ConversionWarningKind.PageLayoutDropped, "Rotated page masters (reference-orientation), laid out unrotated");
+            (width, height) = (height, width);
         }
+
+        (top, left, bottom, right) = turn switch
+        {
+            90 => (left, bottom, right, top),
+            180 => (bottom, right, top, left),
+            270 => (right, top, left, bottom),
+            _ => (top, left, bottom, right),
+        };
 
         if (style.Keyword("writing-mode") is { } mode && mode.StartsWith("tb", StringComparison.Ordinal))
         {
@@ -126,6 +158,7 @@ internal sealed partial class FoReader
 
         PageGeometry geometry = new(master, style, width, height)
         {
+            Turn = turn,
             MarginTop = top,
             MarginBottom = bottom,
             MarginLeft = left,
@@ -136,6 +169,11 @@ internal sealed partial class FoReader
         {
             FoStyle regionStyle = StyleOf(region, style, contentWidth);
             string? regionName = region.Attribute("region-name")?.Trim();
+            if (Orientation(regionStyle) != 0)
+            {
+                Warn(ConversionWarningKind.LayoutApproximated, "Turned regions (reference-orientation on a region), laid out unturned");
+            }
+
             switch (region.IsFo ? region.LocalName : null)
             {
                 case "region-body":
@@ -162,6 +200,7 @@ internal sealed partial class FoReader
                         BeforeName = regionName is { Length: > 0 } ? regionName : "xsl-region-before",
                         BeforeExtent = Math.Max(0, regionStyle.Length("extent") ?? 0),
                         BeforeAlign = regionStyle.Keyword("display-align"),
+                        BeforePrecedence = regionStyle.Keyword("precedence") == "true",
                     };
                     break;
                 case "region-after":
@@ -171,13 +210,26 @@ internal sealed partial class FoReader
                         AfterName = regionName is { Length: > 0 } ? regionName : "xsl-region-after",
                         AfterExtent = Math.Max(0, regionStyle.Length("extent") ?? 0),
                         AfterAlign = regionStyle.Keyword("display-align"),
+                        AfterPrecedence = regionStyle.Keyword("precedence") == "true",
                     };
                     break;
                 case "region-start":
-                    geometry = geometry with { HasStart = true, StartName = regionName is { Length: > 0 } ? regionName : "xsl-region-start" };
+                    geometry = geometry with
+                    {
+                        HasStart = true,
+                        StartName = regionName is { Length: > 0 } ? regionName : "xsl-region-start",
+                        StartExtent = Math.Max(0, regionStyle.Length("extent") ?? 0),
+                        StartAlign = regionStyle.Keyword("display-align"),
+                    };
                     break;
                 case "region-end":
-                    geometry = geometry with { HasEnd = true, EndName = regionName is { Length: > 0 } ? regionName : "xsl-region-end" };
+                    geometry = geometry with
+                    {
+                        HasEnd = true,
+                        EndName = regionName is { Length: > 0 } ? regionName : "xsl-region-end",
+                        EndExtent = Math.Max(0, regionStyle.Length("extent") ?? 0),
+                        EndAlign = regionStyle.Keyword("display-align"),
+                    };
                     break;
                 default:
                     UnknownElement(region);
@@ -410,6 +462,10 @@ internal sealed partial class FoReader
 
         Section section = document.AddSection();
         section.MarkerScope = ++pageSequences;
+
+        // XSL-FO draws no line above footnotes: only the static content of xsl-footnote-separator, where there is some.
+        section.NoteSeparator = new NoteStory(document);
+        section.PageTurn = page.Turn;
         PageSetup setup = section.PageSetup;
         ApplyGeometry(setup, laterColumns is null ? page : masters.First);
         FoStyle style = StyleOf(sequence, parentStyle, page.ColumnWidth);
@@ -613,6 +669,15 @@ internal sealed partial class FoReader
     private void StaticContent(FoElement content, FoStyle sequenceStyle, Section section, Masters masters)
     {
         string flowName = content.Attribute("flow-name")?.Trim() ?? "";
+        if (flowName == "xsl-footnote-separator" && section.NoteSeparator is { } separator)
+        {
+            separator.Blocks.Clear();
+            Flow separatorFlow = new(separator, masters.Odd.ColumnWidth) { Static = true };
+            Content(content, StyleOf(content, sequenceStyle, masters.Odd.ColumnWidth), separatorFlow, null);
+            Finish(separatorFlow);
+            return;
+        }
+
         PageGeometry odd = masters.Odd;
         List<(HeaderFooterKind Kind, PageGeometry Page)> targets = [];
         if (flowName == odd.BeforeName && odd.HasBefore)
@@ -677,7 +742,9 @@ internal sealed partial class FoReader
             FoStyle style = StyleOf(content, sequenceStyle, page.ContentWidth);
 
             // The regions before and after span the page's content rectangle; the story sits between the body's margins.
-            Flow flow = new(story, page.ContentWidth) { ShiftLeft = -page.BodyLeft, ShiftRight = -page.BodyRight, Static = true };
+            // Without precedence they stop at the side regions.
+            double insetLeft = page.BeforeInsetLeft(story.IsHeader), insetRight = page.BeforeInsetRight(story.IsHeader);
+            Flow flow = new(story, Math.Max(1, page.ContentWidth - insetLeft - insetRight)) { ShiftLeft = insetLeft - page.BodyLeft, ShiftRight = insetRight - page.BodyRight, Static = true };
             Content(content, style, flow, null);
             Finish(flow);
             bool header = story.IsHeader;
@@ -699,25 +766,25 @@ internal sealed partial class FoReader
             }
         }
 
+        // The side regions run down the content rectangle's edges, between the regions before and after that take the
+        // corners (precedence="true"), as boxes in the page margins at the region's place.
         bool margin = false;
         foreach ((bool start, PageGeometry page) in (ReadOnlySpan<(bool, PageGeometry)>)[(true, odd), (false, odd)])
         {
             if ((start && page.HasStart && flowName == page.StartName) || (!start && page.HasEnd && flowName == page.EndName))
             {
-                MarginBox box = section.MarginBoxes.GetOrAdd(start ? MarginBoxPosition.LeftMiddle : MarginBoxPosition.RightMiddle);
+                MarginBox box = section.MarginBoxes.GetOrAdd(start ? MarginBoxPosition.LeftTop : MarginBoxPosition.RightTop);
                 box.Blocks.Clear();
-                double width = Math.Max(1, start ? page.MarginLeft + page.BodyLeft : page.MarginRight + page.BodyRight);
+                double width = Math.Max(1, start ? page.StartExtent : page.EndExtent);
+                double top = page.MarginTop + (page.HasBefore && page.BeforePrecedence ? page.BeforeExtent : 0);
+                double bottom = page.Height - page.MarginBottom - (page.HasAfter && page.AfterPrecedence ? page.AfterExtent : 0);
+                box.Region = (start ? page.MarginLeft : page.Width - page.MarginRight - width, top, width, Math.Max(1, bottom - top), start ? page.StartAlign : page.EndAlign);
                 FoStyle style = StyleOf(content, sequenceStyle, width);
                 Flow flow = new(box, width) { Static = true };
                 Content(content, style, flow, null);
                 Finish(flow);
                 margin = true;
             }
-        }
-
-        if (margin)
-        {
-            Warn(ConversionWarningKind.LayoutApproximated, "Start and end regions, shown as margin boxes beside the body");
         }
 
         if (targets.Count == 0 && !margin && flowName is not ("xsl-footnote-separator" or "xsl-before-float-separator"))

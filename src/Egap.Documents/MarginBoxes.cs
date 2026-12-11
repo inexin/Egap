@@ -104,6 +104,13 @@ public sealed class MarginBox : Story
         _ => ParagraphAlignment.Center,
     };
 
+    /// <summary>
+    /// The page rectangle an XSL-FO side region (region-start or region-end) puts the box in, in points from the page's top
+    /// left corner, and where in it the content sits (display-align: before, center or after); null where the position
+    /// alone places the box.
+    /// </summary>
+    internal (double X, double Y, double Width, double Height, string? Align)? Region { get; set; }
+
     /// <inheritdoc/>
     public override MarginBox Clone(bool deep = true)
     {
@@ -112,7 +119,7 @@ public sealed class MarginBox : Story
 
     private protected override Node CloneShallow(CloneContext context)
     {
-        return new MarginBox(context.Target, Position, FirstPage);
+        return new MarginBox(context.Target, Position, FirstPage) { Region = Region };
     }
 }
 

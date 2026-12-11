@@ -82,6 +82,11 @@ internal static class PageDrawing
             DrawBox(box, canvas, observer);
         }
 
+        if (page.Section.Document.ChangeBars is not null)
+        {
+            DrawMarkedChangeBars(page, canvas, observer);
+        }
+
         if (page.ChangeBars)
         {
             DrawChangeBars(page, canvas, observer);
@@ -92,8 +97,8 @@ internal static class PageDrawing
             DrawAnchorMarks(page, canvas, observer);
         }
 
-        // The note separator: a third of the body's width, as Word draws it.
-        if (page.Boxes.OfType<AreaBox>().FirstOrDefault(a => a.Area == PageArea.Notes) is { } notes)
+        // The note separator: a third of the body's width, as Word draws it, where the section has none of its own.
+        if (page.Boxes.OfType<AreaBox>().FirstOrDefault(a => a.Area == PageArea.Notes) is { Node: null } notes)
         {
             observer?.BeginDecoration();
             canvas.DrawLine(new Vector2((float)notes.Bounds.X, (float)notes.Bounds.Y + 6), new Vector2((float)(notes.Bounds.X + (notes.Bounds.Width / 3)), (float)notes.Bounds.Y + 6), new Stroke(0.5f), Black);
@@ -164,6 +169,67 @@ internal static class PageDrawing
     /// or with mirrored margins in the right one on odd pages. Word's bar is black, 0.72 points wide, 36 points out from the
     /// text (half the margin when that is narrower).
     /// </summary>
+    /// <summary>
+    /// XSL-FO's change bars: beside each marked paragraph's part in a column, from its top to its bottom, at the bar's
+    /// offset outside the column on the side its placement names.
+    /// </summary>
+    private static void DrawMarkedChangeBars(PageLayout page, Canvas canvas, LayoutDrawObserver? observer)
+    {
+        Dictionary<Paragraph, List<ChangeBar>> marked = page.Section.Document.ChangeBars!;
+        bool odd = page.Index % 2 == 0;
+        foreach (AreaBox area in page.Boxes.OfType<AreaBox>().Where(a => a.Area == PageArea.Body))
+        {
+            LayoutRect column = area.Bounds;
+            bool rtl = false;
+            ParagraphBox[] parts = [.. area.Descendants().OfType<ParagraphBox>()];
+            for (int i = 0; i < parts.Length; i++)
+            {
+                if (!marked.TryGetValue(parts[i].Paragraph, out List<ChangeBar>? bars))
+                {
+                    continue;
+                }
+
+                rtl = parts[i].Paragraph.GetEffectiveFormat().Bidi;
+                foreach (ChangeBar bar in bars)
+                {
+                    // Each paragraph's lines get their own bar, as FOP draws them.
+                    double top = parts[i].Bounds.Y, bottom = parts[i].Bounds.Bottom;
+
+                    bool left = bar.Placement switch
+                    {
+                        "left" => true,
+                        "right" => false,
+                        "end" => rtl,
+                        "inside" => !odd,
+                        "outside" or "alternate" => odd,
+                        _ => !rtl,
+                    };
+                    float x = (float)(left ? column.X - bar.Offset : column.X + column.Width + bar.Offset);
+                    Stroke stroke = new((float)Math.Max(0.1, bar.Width));
+                    if (bar.Style is "dotted" or "dashed")
+                    {
+                        float w = stroke.Width;
+                        stroke = stroke with { Dash = new DashPattern(bar.Style == "dotted" ? [w, w * 2] : [w * 4, w * 2], 0) };
+                    }
+
+                    observer?.BeginDecoration();
+                    if (bar.Style == "double")
+                    {
+                        float w = (float)(bar.Width / 3);
+                        canvas.DrawLine(new Vector2(x - w, (float)top), new Vector2(x - w, (float)bottom), new Stroke(w), bar.Color);
+                        canvas.DrawLine(new Vector2(x + w, (float)top), new Vector2(x + w, (float)bottom), new Stroke(w), bar.Color);
+                    }
+                    else
+                    {
+                        canvas.DrawLine(new Vector2(x, (float)top), new Vector2(x, (float)bottom), stroke, bar.Color);
+                    }
+
+                    observer?.EndDecoration();
+                }
+            }
+        }
+    }
+
     private static void DrawChangeBars(PageLayout page, Canvas canvas, LayoutDrawObserver? observer)
     {
         if (page.Boxes.OfType<AreaBox>().FirstOrDefault(a => a.Area == PageArea.Body) is not { } body)
@@ -348,6 +414,18 @@ internal static class PageDrawing
             case ItemBox item:
                 DrawStyledBox(item, item.Style, item.Item.Document.Theme, item.IsContinuation, item.Continues, canvas, observer);
                 return;
+            case TurnedBox turned:
+                canvas.Save();
+                canvas.Translate(0, (float)turned.Down);
+                if (turned.Angle != 0)
+                {
+                    LayoutRect r = turned.Bounds;
+                    canvas.Rotate((float)turned.Angle, new Vector2((float)(r.X + (r.Width / 2)), (float)(r.Y + (r.Height / 2))));
+                }
+
+                DrawChildren(turned, canvas, observer);
+                canvas.Restore();
+                return;
             case ScaledBox scaled:
                 canvas.Save();
                 canvas.Translate((float)scaled.Bounds.X, (float)scaled.Bounds.Y);
@@ -383,8 +461,9 @@ internal static class PageDrawing
         }
 
         // The top and bottom borders sit their space away from the text (the page flow leaves that room).
-        Border? top = box.IsContinuation ? null : format.BorderTop;
-        Border? bottom = box.Continues ? null : format.BorderBottom;
+        (bool keepTop, bool keepBottom, _) = box.Paragraph.Document.RetainedBorders is null ? default : box.Paragraph.RetainedBorders;
+        Border? top = box.IsContinuation && !keepTop ? null : format.BorderTop;
+        Border? bottom = box.Continues && !keepBottom ? null : format.BorderBottom;
         double above = top is { IsVisible: true } ? top.Space + (top.Width / 2) : 0;
         double below = bottom is { IsVisible: true } ? bottom.Space + (bottom.Width / 2) : 0;
         LayoutRect framed = new(area.X, area.Y - above, area.Width, area.Height + above + below);
@@ -667,6 +746,12 @@ internal static class PageDrawing
             }
         }
 
+        if (leader == TabLeader.Dot && line.Content.Source.Document.LeaderContents is not null && line.Content.Source.LeaderContent is { Length: > 0 } content)
+        {
+            DrawContentLeader(line, run, content, canvas, origin);
+            return;
+        }
+
         char c = leader switch
         {
             TabLeader.Dot => '.',
@@ -675,7 +760,7 @@ internal static class PageDrawing
             TabLeader.MiddleDot => '\u00B7',
             _ => '\0',
         };
-        if (c == '\0' || LeaderFont(text, run) is not { } font || font.Typeface.GetGlyph(c) is var glyph && glyph == 0)
+        if (c == '\0' || (LeaderFont(text, run) ?? line.Content.LeaderFont) is not { } font || font.Typeface.GetGlyph(c) is var glyph && glyph == 0)
         {
             return;
         }
@@ -713,6 +798,69 @@ internal static class PageDrawing
         }
 
         canvas.DrawGlyphRun(GlyphRun.Create(font, glyphs, positions, new string(c, count), clusters), origin, style.Color ?? Black);
+    }
+
+    /// <summary>
+    /// A leader that repeats text of its own (XSL-FO's leader-pattern="use-content"): the text, in the tab's font, on a grid
+    /// of its width from the page's left edge, each copy wholly between the tab's start and the text after it.
+    /// </summary>
+    private static void DrawContentLeader(LineBox line, LayoutRun run, string content, Canvas canvas, Vector2 origin)
+    {
+        TextLine text = line.Line;
+        if ((LeaderFont(text, run) ?? line.Content.LeaderFont) is not { } font)
+        {
+            return;
+        }
+
+        ushort[] cell = new ushort[content.Length];
+        float[] offsets = new float[content.Length];
+        double pitch = 0;
+        for (int i = 0; i < content.Length; i++)
+        {
+            ushort glyph = font.Typeface.GetGlyph(content[i]);
+            if (glyph == 0)
+            {
+                return;
+            }
+
+            cell[i] = glyph;
+            offsets[i] = (float)pitch;
+            pitch += font.GetAdvance(glyph);
+        }
+
+        if (!(pitch > 0.1))
+        {
+            return;
+        }
+
+        double from = origin.X + run.X;
+        double to = from + run.Advance;
+        double first = Math.Ceiling((from / pitch) - 1e-3);
+        double last = Math.Floor((to / pitch) + 1e-3);
+        int copies = (int)Math.Clamp(last - first, 0, MaxLeaderCharacters / content.Length);
+        if (copies == 0)
+        {
+            return;
+        }
+
+        TextStyle style = line.Content.Text.GetStyle(run.StyleIndex);
+        float y = text.Baseline - (style.BaselineShift ?? 0);
+        int count = copies * content.Length;
+        ushort[] glyphs = new ushort[count];
+        Vector2[] positions = new Vector2[count];
+        int[] clusters = new int[count];
+        for (int k = 0; k < copies; k++)
+        {
+            for (int i = 0; i < content.Length; i++)
+            {
+                int at = (k * content.Length) + i;
+                glyphs[at] = cell[i];
+                positions[at] = new Vector2((float)(((first + k) * pitch) + offsets[i] - origin.X), y);
+                clusters[at] = at;
+            }
+        }
+
+        canvas.DrawGlyphRun(GlyphRun.Create(font, glyphs, positions, string.Concat(Enumerable.Repeat(content, copies)), clusters), origin, style.Color ?? Black);
     }
 
     /// <summary>The font a tab's leader is drawn in: that of the line's glyphs in the tab's style, else of the nearest glyphs.</summary>

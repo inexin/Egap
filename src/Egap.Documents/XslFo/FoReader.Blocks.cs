@@ -3,6 +3,8 @@ using System.Text;
 
 using Egami.Pixels;
 
+using Egap.Documents.Layout;
+
 namespace Egap.Documents.XslFo;
 
 /// <summary>The walk from blocks to paragraphs, and from text to runs.</summary>
@@ -137,6 +139,29 @@ internal sealed partial class FoReader
 
     private void Element(FoElement element, FoStyle parentStyle, Flow flow, Frame? frame, InlineState state, int depth)
     {
+        ElementContent(element, parentStyle, flow, frame, state, depth);
+        if (lastCited.Count > 0 && element.Attribute("id")?.Trim() is { Length: > 0 } id && lastCited.Contains(id))
+        {
+            MarkEnd(id, flow);
+        }
+    }
+
+    /// <summary>A hidden bookmark where a cited element ends, in the paragraph its content ended in, for its last page.</summary>
+    private void MarkEnd(string id, Flow flow)
+    {
+        string name = LastPagePrefix + id;
+        Paragraph? last = flow.Current ?? flow.Container.Descendants<Paragraph>().LastOrDefault();
+        if (last is null || !bookmarkNames.Add(name))
+        {
+            return;
+        }
+
+        last.Inlines.Add(new BookmarkStart(document, name));
+        last.Inlines.Add(new BookmarkEnd(document, name));
+    }
+
+    private void ElementContent(FoElement element, FoStyle parentStyle, Flow flow, Frame? frame, InlineState state, int depth)
+    {
         if (!element.IsFo)
         {
             UnknownElement(element);
@@ -171,8 +196,11 @@ internal sealed partial class FoReader
             case "retrieve-table-marker":
                 RetrieveMarker(element, parentStyle, flow, frame, state, depth, table: true);
                 return;
-            case "change-bar-begin" or "change-bar-end":
-                Warn(ConversionWarningKind.FormattingDropped, "Change bars");
+            case "change-bar-begin":
+                ChangeBarBegin(element, parentStyle, flow);
+                return;
+            case "change-bar-end":
+                activeBars.Remove(element.Attribute("change-bar-class")?.Trim() ?? "");
                 return;
             case "index-page-citation-list" or "index-range-begin" or "index-range-end" or "scaling-value-citation":
                 Warn(ConversionWarningKind.FieldsFlattened, $"Index citations ({element}), left out");
@@ -330,6 +358,38 @@ internal sealed partial class FoReader
                 frame.Paragraphs[^1].Format.BorderBottom = bottom with { Space = paddingAfter };
             }
 
+            // conditionality="retain" closes the box at a break inside a paragraph; the default, discard, leaves it open.
+            (bool, bool, bool) kept = (top is not null && Retains(style, "before"), bottom is not null && Retains(style, "after"), false);
+            if (kept != default)
+            {
+                foreach (Paragraph paragraph in frame.Paragraphs)
+                {
+                    paragraph.RetainedBorders = kept;
+                }
+            }
+
+            // clear starts the block below the floats on the sides it names.
+            int clear = style.Keyword("clear") switch
+            {
+                "left" => 1,
+                "right" => 2,
+                "start" or "inside" => style.RightToLeft ? 2 : 1,
+                "end" or "outside" => style.RightToLeft ? 1 : 2,
+                "both" => 3,
+                _ => 0,
+            };
+            if (clear != 0)
+            {
+                (document.Clears ??= [])[frame.Paragraphs[0]] = clear;
+            }
+
+            // Space before is dropped at the top of a page unless kept there.
+            if (style.Keyword("space-before.conditionality") == "retain")
+            {
+                Paragraph first = frame.Paragraphs[0];
+                first.RetainedBorders = first.RetainedBorders with { Space = true };
+            }
+
             Border? left = style.RightToLeft ? end : start;
             Border? right = style.RightToLeft ? start : end;
             foreach (Paragraph paragraph in frame.Paragraphs)
@@ -400,12 +460,90 @@ internal sealed partial class FoReader
             return;
         }
 
-        if (style.Keyword("reference-orientation") is { } rotation && rotation != "0")
+        if (Orientation(style) != 0)
         {
-            Warn(ConversionWarningKind.LayoutApproximated, "Rotated block containers (reference-orientation), laid out unrotated");
+            TurnedContainer(element, style, flow, state, depth);
+            return;
         }
 
         Block(element, parentStyle, flow, outer, state, depth);
+    }
+
+    /// <summary>reference-orientation as a turn of 0, 90, 180 or 270 degrees anticlockwise; other values are 0.</summary>
+    private static int Orientation(FoStyle style) => style.Get("reference-orientation") is [{ IsNumeric: true } turn, ..]
+        ? turn.Number switch
+        {
+            90 or -270 => 90,
+            180 or -180 => 180,
+            270 or -90 => 270,
+            _ => 0,
+        }
+        : 0;
+
+    /// <summary>display-align as the vertical alignment of a box's content.</summary>
+    private static VerticalAlignment DisplayAlign(FoStyle style) => style.Keyword("display-align") switch
+    {
+        "center" => VerticalAlignment.Center,
+        "after" => VerticalAlignment.Bottom,
+        _ => VerticalAlignment.Top,
+    };
+
+    /// <summary>
+    /// A block container whose content is turned (reference-orientation): a text box in a paragraph of its own, of the
+    /// width and height it gives, its content laid out across the turned frame and drawn turned.
+    /// </summary>
+    private void TurnedContainer(FoElement element, FoStyle style, Flow flow, InlineState state, int depth)
+    {
+        Close(flow);
+        Shape box = TurnedBox(element, style, flow.Width, state, depth, out _);
+        Paragraph paragraph = new(document);
+        paragraph.Format.SpaceBefore = Math.Max(0, Collapse(flow.PendingSpace, style.Space(FoEdge.Before)));
+        paragraph.Format.LineSpacing = 1;
+        paragraph.Format.LineSpacingRule = LineSpacingRule.Multiple;
+
+        // A tiny mark keeps the line's depth below the box to almost nothing, so the box takes only its own height.
+        paragraph.MarkFormat.Size = 1;
+        paragraph.Format.LeftIndent = Math.Max(0, style.StartIndent - flow.Origin + flow.ShiftLeft);
+        paragraph.Inlines.Add(box);
+        flow.Container.Blocks.Add(paragraph);
+        flow.PendingSpace = style.Space(FoEdge.After);
+        AddId(element, flow, false);
+        BreakAfter(style, flow);
+    }
+
+    /// <summary>
+    /// The text box a block container makes: its size (from width and height, which are the turned frame's; with the content
+    /// turned a quarter, a missing height is the available width), its borders, padding and background, and its content
+    /// in the frame turned by reference-orientation and placed by display-align.
+    /// </summary>
+    private Shape TurnedBox(FoElement element, FoStyle style, double available, InlineState state, int depth, out bool fits)
+    {
+        int turn = Orientation(style);
+        bool sideways = turn is 90 or 270;
+        // The sizes are the turned frame's, as FOP reads them: a quarter turn puts the width down the page.
+        double? across = style.Length("inline-progression-dimension") ?? style.Length("width");
+        double? down = style.Length("block-progression-dimension") ?? style.Length("height");
+        double padX = style.Padding(FoEdge.Start) + style.Padding(FoEdge.End), padY = style.Padding(FoEdge.Before) + style.Padding(FoEdge.After);
+        double frameWidth = Math.Clamp(across ?? (sideways ? 144 : available), 1, 14400);
+        fits = down is null && !sideways;
+        double frameHeight = Math.Clamp(down ?? (sideways ? available : 12), 1, 14400);
+        double w = (sideways ? frameHeight : frameWidth) + padX;
+        double h = (sideways ? frameWidth : frameHeight) + padY;
+        Shape box = new(document, ShapeKind.Rectangle, w, h)
+        {
+            Fill = Background(style)?.Fill,
+            Outline = style.Border(FoEdge.Before),
+            TextInsets = (style.Padding(FoEdge.Start), style.Padding(FoEdge.Before), style.Padding(FoEdge.End), style.Padding(FoEdge.After)),
+            FitToText = fits,
+            TextVerticalAlignment = DisplayAlign(style),
+        };
+        box.TextOrientation = turn;
+        TextBoxStory story = box.AddTextBox();
+        FoStyle inner = style.Within(frameWidth);
+        Flow inside = new(story, frameWidth);
+        Content(element, inner, inside, new Frame(inner, null), state with { Background = null }, depth);
+        Finish(inside);
+        return box;
     }
 
     /// <summary>
@@ -458,6 +596,7 @@ internal sealed partial class FoReader
             Background = Background(style) is { } shading ? shading.Fill : null,
             Width = boxWidth,
             MinHeight = minHeight,
+            ContentAlignment = container ? DisplayAlign(style) : VerticalAlignment.Top,
         };
         flow.PendingSpace = 0;
 
@@ -525,38 +664,36 @@ internal sealed partial class FoReader
     /// </summary>
     private void PositionedContainer(FoElement element, FoStyle style, Flow flow, Frame? outer, InlineState state, int depth)
     {
-        double width = style.Length("inline-progression-dimension") ?? style.Length("width") ?? flow.Width;
-        double? height = style.Length("block-progression-dimension") ?? style.Length("height");
+        bool page = style.Keyword("absolute-position") == "fixed";
+        double region = flow.Width;
+        Shape box = TurnedBox(element, style, region, state, depth, out _);
+
+        // left and top place the box's outer edge; right and bottom count from the region's far edges.
         double left = style.Length("left") ?? 0;
         double top = style.Length("top") ?? 0;
         if (style.Length("right") is { } right && style.Length("left") is null)
         {
-            left = flow.Width - right - width;
+            left = (page ? sectionGeometry?.Width ?? region : region) - right - box.Width;
         }
 
-        bool page = style.Keyword("absolute-position") == "fixed";
-        Shape box = new(document, ShapeKind.Rectangle, Math.Max(1, width), Math.Max(1, height ?? 12))
+        if (style.Length("bottom") is { } bottom && style.Length("top") is null)
         {
-            Floating = new FloatingPlacement
-            {
-                HorizontalAnchor = page ? HorizontalAnchor.Page : HorizontalAnchor.Margin,
-                HorizontalOffset = left,
-                VerticalAnchor = page ? VerticalAnchor.Page : VerticalAnchor.Margin,
-                VerticalOffset = top,
-                Wrap = WrapMode.InFrontOfText,
-                DistanceLeft = 0,
-                DistanceRight = 0,
-            },
-            Fill = Background(style)?.Fill,
-            Outline = style.Border(FoEdge.Before),
-            TextInsets = (style.Padding(FoEdge.Start), style.Padding(FoEdge.Before), style.Padding(FoEdge.End), style.Padding(FoEdge.After)),
-            FitToText = height is null,
+            double tall = sectionGeometry is { } geometry
+                ? (page ? geometry.Height : geometry.Height - geometry.MarginTop - geometry.MarginBottom - geometry.BodyTop - geometry.BodyBottom)
+                : 0;
+            top = tall > 0 ? tall - bottom - box.Height : top;
+        }
+
+        box.Floating = new FloatingPlacement
+        {
+            HorizontalAnchor = page ? HorizontalAnchor.Page : HorizontalAnchor.Margin,
+            HorizontalOffset = left,
+            VerticalAnchor = page ? VerticalAnchor.Page : VerticalAnchor.Margin,
+            VerticalOffset = top,
+            Wrap = WrapMode.InFrontOfText,
+            DistanceLeft = 0,
+            DistanceRight = 0,
         };
-        TextBoxStory story = box.AddTextBox();
-        FoStyle inner = style.Within(Math.Max(1, width));
-        Flow inside = new(story, Math.Max(1, width));
-        Content(element, inner, inside, new Frame(inner, null), state with { Background = null }, depth);
-        Finish(inside);
         if (flow.Current is not null && outer is not null)
         {
             Target(flow, outer, state.Link).Add(box);
@@ -566,6 +703,46 @@ internal sealed partial class FoReader
             flow.PendingFloats.Add(box);
         }
     }
+
+    /// <summary>The change bars begun and not yet ended, by class: each marks the paragraphs made until it ends.</summary>
+    private readonly Dictionary<string, ChangeBar> activeBars = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// fo:change-bar-begin (XSL 1.1, 6.13.1): a bar of its class beside the paragraph it starts in and each one after, until
+    /// the fo:change-bar-end of its class. A bar of style none (the initial value) is not drawn.
+    /// </summary>
+    private void ChangeBarBegin(FoElement element, FoStyle parentStyle, Flow flow)
+    {
+        FoStyle style = StyleOf(element, parentStyle, flow.Width);
+        string name = element.Attribute("change-bar-class")?.Trim() ?? "";
+        string barStyle = style.Keyword("change-bar-style") ?? "none";
+        if (barStyle is "none" or "hidden" || activeBars.Count >= 16)
+        {
+            return;
+        }
+
+        double width = style.Get("change-bar-width") switch
+        {
+            [{ Kind: FoValueKind.Name, Text: "thin" }, ..] => 0.5,
+            [{ Kind: FoValueKind.Name, Text: "thick" }, ..] => 2,
+            [{ IsNumeric: true } value, ..] => Math.Clamp(value.Resolve(0), 0.1, 72),
+            [{ Kind: FoValueKind.Name, Text: "medium" }, ..] => 1,
+            _ => 6,
+        };
+        ChangeBar bar = new(style.Color("change-bar-color") ?? style.Color("color") ?? new Rgba8(0, 0, 0, 255), width,
+            Math.Clamp(style.Length("change-bar-offset") ?? 6, -720, 720), style.Keyword("change-bar-placement") ?? "start",
+            barStyle is "dotted" or "dashed" or "double" ? barStyle : "solid");
+        activeBars[name] = bar;
+        if (flow.Current is { } current)
+        {
+            List<ChangeBar> bars = (document.ChangeBars ??= []).TryGetValue(current, out List<ChangeBar>? existing) ? existing : document.ChangeBars[current] = [];
+            bars.Add(bar);
+        }
+    }
+
+    /// <summary>Whether a block keeps its border or padding on one edge at breaks (conditionality="retain").</summary>
+    private static bool Retains(FoStyle style, string edge)
+        => style.Keyword($"border-{edge}-width.conditionality") == "retain" || style.Keyword($"padding-{edge}.conditionality") == "retain";
 
     /// <summary>Moves the blocks from <paramref name="first"/> on into a group kept on one page.</summary>
     private void Group(NodeCollection<Block> blocks, int first)
@@ -682,6 +859,8 @@ internal sealed partial class FoReader
 
         Section section = document.AddSection();
         section.MarkerScope = previous.MarkerScope;
+        section.NoteSeparator = previous.NoteSeparator;
+        section.PageTurn = previous.PageTurn;
         section.PageSetup.CopyRaw(previous.PageSetup);
         section.PageSetup.SectionStart = SectionStart.Continuous;
         section.PageSetup.PageNumberStart = null;
@@ -781,6 +960,11 @@ internal sealed partial class FoReader
 
         Paragraph paragraph = new(document);
         flow.Container.Blocks.Add(paragraph);
+        if (activeBars.Count > 0)
+        {
+            (document.ChangeBars ??= [])[paragraph] = [.. activeBars.Values];
+        }
+
         if (flow.PendingMarkers is { } pendingMarkers)
         {
             paragraph.PageMarkers = pendingMarkers;
@@ -1081,6 +1265,13 @@ internal sealed partial class FoReader
 
         string text = buffer.ToString();
         buffer.Clear();
+
+        // Text that may not wrap (wrap-option="no-wrap", keep-together.within-line) keeps its spaces from breaking the line.
+        if (style.Keyword("wrap-option") == "no-wrap" || style.Get("keep-together.within-line") is [var within, ..] && !within.IsName("auto"))
+        {
+            text = text.Replace(' ', '\u00A0');
+        }
+
         text = transform switch
         {
             "lowercase" => text.ToLower(Culture(style)),

@@ -63,17 +63,13 @@ internal sealed partial class FoReader
 
     /// <summary>
     /// fo:page-number-citation: a PAGEREF field to the bookmark of the id it cites, which layout fills with that page's
-    /// number once the pages are known. A citation of the last page an id is on cites its first page.
+    /// number once the pages are known. fo:page-number-citation-last cites the hidden bookmark where the element ends, whose
+    /// page the layout finds as the last its paragraph is on.
     /// </summary>
     private void PageCitation(FoElement element, FoStyle parentStyle, Flow flow, Frame frame, InlineState state)
     {
         FoStyle style = StyleOf(element, parentStyle, flow.Width);
         AddId(element, flow, true);
-        if (element.Is("page-number-citation-last"))
-        {
-            Warn(ConversionWarningKind.FieldsFlattened, "Citations of the last page an object is on, made citations of its first");
-        }
-
         string target = element.Attribute("ref-id")?.Trim() ?? "";
         if (target.Length == 0 || target.Any(char.IsWhiteSpace) || target.Contains('"', StringComparison.Ordinal))
         {
@@ -81,7 +77,7 @@ internal sealed partial class FoReader
             return;
         }
 
-        AddField(flow, frame, style, Decorate(style, state), $"PAGEREF {target}", "1");
+        AddField(flow, frame, style, Decorate(style, state), element.Is("page-number-citation-last") ? $"PAGEREF {LastPagePrefix}{target}" : $"PAGEREF {target}", "1");
     }
 
     /// <summary>A field in the line: start, code, separator, result and end, its runs formatted as the text around.</summary>
@@ -125,15 +121,29 @@ internal sealed partial class FoReader
         FoStyle style = StyleOf(element, parentStyle, flow.Width);
         AddId(element, flow, true);
         string pattern = style.Keyword("leader-pattern") ?? "space";
+
+        // use-content repeats the leader's own text: one of the characters Word's leaders draw becomes that leader; other
+        // text, a dot leader drawn with the text instead of dots.
+        string? content = null;
         if (pattern == "use-content")
         {
-            Warn(ConversionWarningKind.LayoutApproximated, "Leaders with their own content, drawn as dots");
-            pattern = "dots";
+            content = MarkerText(element);
+            (pattern, content) = content switch
+            {
+                "" => ("space", null),
+                "." => ("dots", null),
+                "-" => ("rule-dashed", null),
+                "_" => ("rule", null),
+                "\u00B7" => ("middle-dots", null),
+                _ => ("dots", content.Length > 64 ? content[..64] : content),
+            };
         }
 
         TabLeader leader = pattern switch
         {
             "dots" => TabLeader.Dot,
+            "rule-dashed" => TabLeader.Hyphen,
+            "middle-dots" => TabLeader.MiddleDot,
             "rule" => style.Keyword("rule-style") == "dotted" ? TabLeader.Dot : style.Keyword("rule-style") == "dashed" ? TabLeader.Hyphen
                 : (style.Length("rule-thickness") ?? 1) > 1.5 ? TabLeader.Heavy : TabLeader.Underscore,
             _ => TabLeader.None,
@@ -155,6 +165,11 @@ internal sealed partial class FoReader
             }
 
             paragraph.Format.TabStops = stops;
+            if (content is not null)
+            {
+                paragraph.LeaderContent = content;
+            }
+
             Tab tab = new(document);
             target.Add(tab);
             flow.LastRun = null;
@@ -170,8 +185,9 @@ internal sealed partial class FoReader
 
         // A tiny font would ask for billions of characters: the count is capped.
         double size = Math.Max(style.FontSize, 0.1);
-        string text = leader switch
+        string text = content is not null ? string.Concat(Enumerable.Repeat(content, LeaderCount(length / (size * 0.5 * content.Length)) / content.Length + 1)) : leader switch
         {
+            TabLeader.MiddleDot => new string('\u00B7', LeaderCount(length / (size * 0.28))),
             TabLeader.Dot => new string('.', LeaderCount(length / (size * 0.28))),
             TabLeader.Underscore or TabLeader.Heavy or TabLeader.Hyphen => new string('_', LeaderCount(length / (size * 0.5))),
             _ => new string(' ', LeaderCount(length / (size * 0.28))),
