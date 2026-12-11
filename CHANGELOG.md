@@ -278,6 +278,11 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Documents 2.4.0 (unreleased)
 
+- `RowFormat.GridBefore` and `RowFormat.GridAfter`: the grid columns a table row leaves empty before its first cell and
+  after its last. They read and write as DOCX's `w:gridBefore` and `w:gridAfter`, and a DOC row that starts right of its
+  table's leftmost edge, or ends left of its rightmost, reads with them. Layout starts such a row after the skipped columns,
+  by the grid's widths, and columns that every row skips fall away, as Word lays them out; until now each row started at
+  the table's edge. RTF and ODT do not keep them yet.
 - More of Word's layout options: mirrored indents swap on the pages Word swaps them on (even pages, or odd pages in files
   from Word 2010 and older, with the new `WordCompatibility.DoNotFlipMirrorIndents`); in compatibility mode 15 the last
   line on a page no longer ends in an automatic hyphen unless `WordCompatibility.AllowHyphenationAtTrackBottom` says it may,

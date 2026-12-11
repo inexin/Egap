@@ -416,6 +416,8 @@ internal static class DocxProperties
                 case "hidden": WordProperties.Set(format, WordTableProperty.RowHidden, DocxUnits.OnOff(e) ? 1 : 0); break;
                 case "jc": Measure(format, WordTableProperty.RowAlignment, (int?)TableAlignmentOf(e.Val())); break;
                 case "tblCellSpacing": Measure(format, WordTableProperty.RowCellSpacing, WidthTwips(e)); break;
+                case "gridBefore": format.GridBefore = GridColumns(e); break;
+                case "gridAfter": format.GridAfter = GridColumns(e); break;
                 case "ins" or "del":
                     break;
                 default:
@@ -986,6 +988,12 @@ internal static class DocxProperties
             "left" or "start" => TableAlignment.Left,
             _ => null,
         };
+    }
+
+    /// <summary>A row's gridBefore or gridAfter: a count of grid columns, at most Word's 63; null when not a count.</summary>
+    private static int? GridColumns(XElement e)
+    {
+        return int.TryParse(e.Val(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int columns) && columns >= 0 ? Math.Min(columns, 63) : null;
     }
 
     /// <summary>A width given in twips (or nil, for 0), never below 0; null for an automatic or percentage width.</summary>

@@ -384,6 +384,23 @@ public class DocxReaderTests
         Assert.Equal(15, Load("<w:p/>").Settings.CompatibilityMode);
     }
 
+    [Fact]
+    public void RowsKeepTheGridColumnsTheySkip()
+    {
+        Document document = Load("""
+            <w:tbl><w:tblGrid><w:gridCol w:w="1000"/><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>
+              <w:tr><w:trPr><w:gridBefore w:val="1"/><w:gridAfter w:val="1"/><w:wBefore w:w="1000" w:type="dxa"/></w:trPr><w:tc><w:p/></w:tc></w:tr>
+              <w:tr><w:tc><w:p/></w:tc><w:tc><w:p/></w:tc><w:tc><w:p/></w:tc></w:tr>
+            </w:tbl>
+            <w:p/>
+            """);
+
+        Table table = Body(document).Tables.Single();
+        Assert.Equal(1, table.Rows[0].Format.GridBefore);
+        Assert.Equal(1, table.Rows[0].Format.GridAfter);
+        Assert.Null(table.Rows[1].Format.GridBefore);
+    }
+
     private static Body Body(Document document)
     {
         return document.Sections[0].Body;

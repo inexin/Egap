@@ -1006,7 +1006,7 @@ internal sealed partial class DocxWriter
 
     private static List<double> GuessGrid(Table table)
     {
-        int columns = table.Rows.Count == 0 ? 1 : table.Rows.Max(r => r.Cells.Sum(c => c.Format.GridSpan ?? 1));
+        int columns = table.Rows.Count == 0 ? 1 : table.Rows.Max(r => (r.Format.GridBefore ?? 0) + r.Cells.Sum(c => c.Format.GridSpan ?? 1) + (r.Format.GridAfter ?? 0));
         return [.. Enumerable.Repeat(468.0 / Math.Max(1, columns), Math.Max(1, columns))];
     }
 

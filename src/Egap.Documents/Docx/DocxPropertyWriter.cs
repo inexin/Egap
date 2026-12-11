@@ -432,6 +432,16 @@ internal static class DocxPropertyWriter
     {
         List<XElement> c = [.. extra.OfType<XElement>()];
 
+        if (f.GridBefore is int before)
+        {
+            c.Add(Val("gridBefore", before.ToString(CultureInfo.InvariantCulture)));
+        }
+
+        if (f.GridAfter is int after)
+        {
+            c.Add(Val("gridAfter", after.ToString(CultureInfo.InvariantCulture)));
+        }
+
         // The row flags are ST_OnOffOnly in the schema: "on" and "off", not "1" and "0".
         OnOff(c, "cantSplit", f.CantSplit, onOffOnly: true);
         if (f.Height is double height)
