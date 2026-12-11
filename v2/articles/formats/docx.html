@@ -111,7 +111,9 @@ written back; Word's emphasis marks (<code>w:em</code>) are <code>RunFormat.Emph
 <a href="../guides/flow-documents.html#ruby-and-emphasis-marks">Ruby and emphasis marks</a>). The rest of <code>w:eastAsianLayout</code>, such as
 two lines in one, is kept as it is.</p>
 <p>The settings part's automatic hyphenation (<code>w:autoHyphenation</code>, <code>w:consecutiveHyphenLimit</code>, <code>w:hyphenationZone</code> and
-<code>w:doNotHyphenateCaps</code>) reads into <code>DocumentSettings</code> and is saved from there. A missing zone is Word's 0.25 inch.</p>
+<code>w:doNotHyphenateCaps</code>) reads into <code>DocumentSettings</code> and is saved from there. A missing zone is Word's 0.25 inch. A
+paragraph's <code>w:wordWrap</code> off, which lets Latin words break anywhere in East Asian text, is <code>ParagraphFormat.WordBreak</code>
+<code>BreakAll</code>, and lines with Chinese, Japanese or Korean text break by the rules of the run's East Asian language.</p>
 <p>Equations (Office Math, <code>m:oMath</code> and <code>m:oMathPara</code>) are islands that keep their markup, and they lay out and draw as
 Word sets them, with the OpenType MATH table of Cambria Math or, where it is missing, the bundled STIX Two Math:
 fractions, scripts, radicals, n-ary operators, delimiters, accents, matrices, equation arrays and the other Office Math
@@ -187,8 +189,9 @@ them, and RTF reads and writes the kind and the pitch (<code>\sectlinegrid</code
 paragraph turns it off) takes a whole number of steps, with the extra space half above and half below the text, as Word
 centres text in its rows. The step is the pitch times the line spacing for multiple spacing, so single spacing takes one
 pitch and 1.5 lines one and a half, and the pitch for at-least spacing; exact spacing does not snap. Lines in table cells
-snap only under <code>WordCompatibility.AdjustLineHeightInTable</code> (Word's <code>adjustLineHeightInTable</code>); lines in headers, footers,
-notes and text boxes keep their own height. Characters are not set on the grid: <code>GridCharacterSpace</code> is kept, not laid
+snap only under <code>WordCompatibility.AdjustLineHeightInTable</code> (Word's <code>adjustLineHeightInTable</code>). Lines in footnotes, endnotes
+and text boxes snap to the grid of the section they are anchored in, as Word snaps them; lines in headers and footers keep
+their own height. Characters are not set on the grid: <code>GridCharacterSpace</code> is kept, not laid
 out.</p>
 <pre><code class="lang-csharp">using Egap.Documents;
 
@@ -271,6 +274,18 @@ default for the compatibility mode, so changing the mode changes every flag nobo
 <tr>
 <td><code>UnderlineTrailingSpaces</code></td>
 <td>An underline runs on over the spaces at the end of a line; without it the underline ends at the line's last character.</td>
+</tr>
+<tr>
+<td><code>DoNotFlipMirrorIndents</code></td>
+<td>Mirrored indents (<code>ParagraphFormat.MirrorIndents</code>) swap on even pages, as in Word 2013 and later; without it, in modes 14 and below, they swap on odd pages. New documents have it on.</td>
+</tr>
+<tr>
+<td><code>AllowHyphenationAtTrackBottom</code></td>
+<td>The last line on a page or column may end in an automatic hyphen.</td>
+</tr>
+<tr>
+<td><code>UseWord2013TrackBottomHyphenation</code></td>
+<td>Without <code>AllowHyphenationAtTrackBottom</code>, a last line that ends in an automatic hyphen moves to the next page; off, the line breaks again before the hyphenated word. Mode 15 only; in older modes any last line may end in a hyphen.</td>
 </tr>
 </tbody>
 </table>

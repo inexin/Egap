@@ -33843,6 +33843,19 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.WordCompatibility.AdjustLineHeightInTable
   nameWithType: WordCompatibility.AdjustLineHeightInTable
+- uid: Egap.Documents.WordCompatibility.AllowHyphenationAtTrackBottom
+  name: AllowHyphenationAtTrackBottom
+  href: api/Egap.Documents.WordCompatibility.html#Egap_Documents_WordCompatibility_AllowHyphenationAtTrackBottom
+  commentId: P:Egap.Documents.WordCompatibility.AllowHyphenationAtTrackBottom
+  fullName: Egap.Documents.WordCompatibility.AllowHyphenationAtTrackBottom
+  nameWithType: WordCompatibility.AllowHyphenationAtTrackBottom
+- uid: Egap.Documents.WordCompatibility.AllowHyphenationAtTrackBottom*
+  name: AllowHyphenationAtTrackBottom
+  href: api/Egap.Documents.WordCompatibility.html#Egap_Documents_WordCompatibility_AllowHyphenationAtTrackBottom_
+  commentId: Overload:Egap.Documents.WordCompatibility.AllowHyphenationAtTrackBottom
+  isSpec: "True"
+  fullName: Egap.Documents.WordCompatibility.AllowHyphenationAtTrackBottom
+  nameWithType: WordCompatibility.AllowHyphenationAtTrackBottom
 - uid: Egap.Documents.WordCompatibility.AllowSpaceOfSameStyleInTable
   name: AllowSpaceOfSameStyleInTable
   href: api/Egap.Documents.WordCompatibility.html#Egap_Documents_WordCompatibility_AllowSpaceOfSameStyleInTable
@@ -33895,6 +33908,19 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.WordCompatibility.DoNotExpandShiftReturn
   nameWithType: WordCompatibility.DoNotExpandShiftReturn
+- uid: Egap.Documents.WordCompatibility.DoNotFlipMirrorIndents
+  name: DoNotFlipMirrorIndents
+  href: api/Egap.Documents.WordCompatibility.html#Egap_Documents_WordCompatibility_DoNotFlipMirrorIndents
+  commentId: P:Egap.Documents.WordCompatibility.DoNotFlipMirrorIndents
+  fullName: Egap.Documents.WordCompatibility.DoNotFlipMirrorIndents
+  nameWithType: WordCompatibility.DoNotFlipMirrorIndents
+- uid: Egap.Documents.WordCompatibility.DoNotFlipMirrorIndents*
+  name: DoNotFlipMirrorIndents
+  href: api/Egap.Documents.WordCompatibility.html#Egap_Documents_WordCompatibility_DoNotFlipMirrorIndents_
+  commentId: Overload:Egap.Documents.WordCompatibility.DoNotFlipMirrorIndents
+  isSpec: "True"
+  fullName: Egap.Documents.WordCompatibility.DoNotFlipMirrorIndents
+  nameWithType: WordCompatibility.DoNotFlipMirrorIndents
 - uid: Egap.Documents.WordCompatibility.DoNotUseHtmlParagraphAutoSpacing
   name: DoNotUseHtmlParagraphAutoSpacing
   href: api/Egap.Documents.WordCompatibility.html#Egap_Documents_WordCompatibility_DoNotUseHtmlParagraphAutoSpacing
@@ -34051,6 +34077,19 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.WordCompatibility.UnderlineTrailingSpaces
   nameWithType: WordCompatibility.UnderlineTrailingSpaces
+- uid: Egap.Documents.WordCompatibility.UseWord2013TrackBottomHyphenation
+  name: UseWord2013TrackBottomHyphenation
+  href: api/Egap.Documents.WordCompatibility.html#Egap_Documents_WordCompatibility_UseWord2013TrackBottomHyphenation
+  commentId: P:Egap.Documents.WordCompatibility.UseWord2013TrackBottomHyphenation
+  fullName: Egap.Documents.WordCompatibility.UseWord2013TrackBottomHyphenation
+  nameWithType: WordCompatibility.UseWord2013TrackBottomHyphenation
+- uid: Egap.Documents.WordCompatibility.UseWord2013TrackBottomHyphenation*
+  name: UseWord2013TrackBottomHyphenation
+  href: api/Egap.Documents.WordCompatibility.html#Egap_Documents_WordCompatibility_UseWord2013TrackBottomHyphenation_
+  commentId: Overload:Egap.Documents.WordCompatibility.UseWord2013TrackBottomHyphenation
+  isSpec: "True"
+  fullName: Egap.Documents.WordCompatibility.UseWord2013TrackBottomHyphenation
+  nameWithType: WordCompatibility.UseWord2013TrackBottomHyphenation
 - uid: Egap.Documents.WrapMode
   name: WrapMode
   href: api/Egap.Documents.WrapMode.html

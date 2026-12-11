@@ -186,6 +186,10 @@ they hyphenate without the hyphenation zone, as Word does.
 <code>DocumentSettings.WordCompatibility.ShrinkJustifiedSpaces</code> turns this off. It follows the compatibility mode: on in
 mode 15, off for files from Word 2010 and older, and off for documents read from ODT, HTML, EPUB and Markdown, whose own
 applications only stretch justified lines.</p>
+<p>With automatic hyphenation on, Word 2013 and later keep the last line of a page from ending in a hyphen: the line moves to
+the next page. <code>DocumentSettings.WordCompatibility.AllowHyphenationAtTrackBottom</code> lets it stay, and
+<code>UseWord2013TrackBottomHyphenation</code> off breaks the line again before the hyphenated word instead of moving it. Files from
+Word 2010 and older keep their hyphens at the foot of the page.</p>
 <p>A justified paragraph can also stretch its Arabic lines with tatweels (kashida) between letters, as Word's low, medium
 and high kashida alignments do: set <code>ParagraphFormat.Kashida</code> to <code>KashidaLevel.Low</code>, <code>Medium</code> or <code>High</code> with
 <code>ParagraphAlignment.Justify</code>. What the tatweels do not take goes to word spaces, and lines in other scripts justify at
