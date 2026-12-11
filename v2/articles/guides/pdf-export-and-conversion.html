@@ -484,6 +484,18 @@ or photo as a JPEG at the resolution the book stores it at, so the PDF stays a f
 book's hidden text becomes invisible text, so the PDF can be searched and copied from without OCR, and its title and
 author go into the PDF's metadata. <code>Pages</code> picks pages and <code>Text = false</code> leaves the text out. An indirect book is read
 from its index file's path. From the command line: <code>egap convert book.djvu -o book.pdf</code>.</p>
+<h3 id="turn-xml-into-pdf-with-an-xslt-style-sheet">Turn XML into PDF with an XSLT style sheet</h3>
+<pre><code class="lang-csharp">using Egap.Documents;
+using Egap.Documents.Pdf;
+
+XslFoStylesheet manual = XslFoStylesheet.Load(&quot;manual.xsl&quot;, XslFoStylesheet.FolderResolver(&quot;.&quot;));
+Document document = XslFoFormat.Load(&quot;manual.xml&quot;, new XslFoLoadOptions { Stylesheet = manual });
+document.SaveAsPdf(&quot;manual.pdf&quot;, new PdfExportOptions { Tagged = true });
+</code></pre>
+<p>The style sheet turns the XML into XSL-FO, which is laid out as any FO file is; compile it once and use it for every file.
+Only XSLT 1.0 runs, with <code>document()</code>, scripts and DTDs off; <a href="../formats/xsl-fo.html#xml-through-xslt">XSL-FO</a> has the
+rest. From the command line: <code>egap convert manual.xml -o manual.pdf --xsl manual.xsl --param edition=2</code>. XML that names
+its style sheet in an <code>xml-stylesheet</code> instruction converts without <code>--xsl</code>.</p>
 <h3 id="smaller-pdfs-with-images">Smaller PDFs with images</h3>
 <pre><code class="lang-csharp">using Egap.Documents;
 using Egap.Documents.Pdf;

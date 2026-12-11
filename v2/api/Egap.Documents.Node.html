@@ -402,7 +402,7 @@ back. Made on first use.</p>
 
   <h3 id="Egap_Documents_Node_Accept_Egap_Documents_DocumentVisitor_" data-uid="Egap.Documents.Node.Accept(Egap.Documents.DocumentVisitor)">
   Accept(DocumentVisitor)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Node.cs/#L202"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Node.cs/#L260"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Walks this node and everything under it, calling the visitor on the way in and out of each node, without recursion.</p>
@@ -542,7 +542,7 @@ one only the node itself, such as a paragraph without its runs.</p>
 
   <h3 id="Egap_Documents_Node_Descendants__1" data-uid="Egap.Documents.Node.Descendants``1">
   Descendants&lt;T&gt;()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Node.cs/#L138"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Node.cs/#L196"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Every node of type <code class="typeparamref">T</code> under this one, in document order.</p>
@@ -579,7 +579,7 @@ one only the node itself, such as a paragraph without its runs.</p>
 
   <h3 id="Egap_Documents_Node_Find_System_String_Egap_Documents_FindOptions_" data-uid="Egap.Documents.Node.Find(System.String,Egap.Documents.FindOptions)">
   Find(string, FindOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Node.cs/#L171"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Node.cs/#L229"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Finds every occurrence of <code class="paramref">find</code> under this node, also where the text crosses run boundaries, in
@@ -619,7 +619,7 @@ document order.</p>
 
   <h3 id="Egap_Documents_Node_Find_System_Text_RegularExpressions_Regex_Egap_Documents_FindOptions_" data-uid="Egap.Documents.Node.Find(System.Text.RegularExpressions.Regex,Egap.Documents.FindOptions)">
   Find(Regex, FindOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Node.cs/#L178"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Node.cs/#L236"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Finds every match of <code class="paramref">regex</code> under this node, in document order.</p>
@@ -695,7 +695,7 @@ document order.</p>
 
   <h3 id="Egap_Documents_Node_GetText" data-uid="Egap.Documents.Node.GetText">
   GetText()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Node.cs/#L149"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Node.cs/#L207"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The plain text of this node in Word's conventions: tab, line break (<a class="xref" href="Egap.Documents.ControlChar.html#Egap_Documents_ControlChar_LineBreak">LineBreak</a>), page and
@@ -762,7 +762,7 @@ container. A paragraph's own text has no mark at its end.</p>
 
   <h3 id="Egap_Documents_Node_Replace_System_String_System_String_Egap_Documents_FindOptions_" data-uid="Egap.Documents.Node.Replace(System.String,System.String,Egap.Documents.FindOptions)">
   Replace(string, string, FindOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Node.cs/#L162"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Node.cs/#L220"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Replaces every occurrence of <code class="paramref">find</code> in the paragraphs under this node (or in this paragraph) with
@@ -806,7 +806,7 @@ the first run a match touches.</p>
 
   <h3 id="Egap_Documents_Node_Replace_System_Text_RegularExpressions_Regex_System_Func_System_Text_RegularExpressions_Match_System_String__Egap_Documents_FindOptions_" data-uid="Egap.Documents.Node.Replace(System.Text.RegularExpressions.Regex,System.Func{System.Text.RegularExpressions.Match,System.String},Egap.Documents.FindOptions)">
   Replace(Regex, Func&lt;Match, string&gt;, FindOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Node.cs/#L193"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Node.cs/#L251"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Replaces every match of <code class="paramref">regex</code> with what <code class="paramref">evaluator</code> returns for it.</p>
@@ -848,7 +848,7 @@ the first run a match touches.</p>
 
   <h3 id="Egap_Documents_Node_Replace_System_Text_RegularExpressions_Regex_System_String_Egap_Documents_FindOptions_" data-uid="Egap.Documents.Node.Replace(System.Text.RegularExpressions.Regex,System.String,Egap.Documents.FindOptions)">
   Replace(Regex, string, FindOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Node.cs/#L185"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Node.cs/#L243"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Replaces every match of <code class="paramref">regex</code>; <code class="paramref">replacement</code> may name groups as $1 or ${name}.</p>

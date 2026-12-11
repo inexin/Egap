@@ -24287,6 +24287,32 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.Pdf.PdfConvertOptions.Password
   nameWithType: PdfConvertOptions.Password
+- uid: Egap.Documents.Pdf.PdfConvertOptions.Stylesheet
+  name: Stylesheet
+  href: api/Egap.Documents.Pdf.PdfConvertOptions.html#Egap_Documents_Pdf_PdfConvertOptions_Stylesheet
+  commentId: P:Egap.Documents.Pdf.PdfConvertOptions.Stylesheet
+  fullName: Egap.Documents.Pdf.PdfConvertOptions.Stylesheet
+  nameWithType: PdfConvertOptions.Stylesheet
+- uid: Egap.Documents.Pdf.PdfConvertOptions.Stylesheet*
+  name: Stylesheet
+  href: api/Egap.Documents.Pdf.PdfConvertOptions.html#Egap_Documents_Pdf_PdfConvertOptions_Stylesheet_
+  commentId: Overload:Egap.Documents.Pdf.PdfConvertOptions.Stylesheet
+  isSpec: "True"
+  fullName: Egap.Documents.Pdf.PdfConvertOptions.Stylesheet
+  nameWithType: PdfConvertOptions.Stylesheet
+- uid: Egap.Documents.Pdf.PdfConvertOptions.StylesheetParameters
+  name: StylesheetParameters
+  href: api/Egap.Documents.Pdf.PdfConvertOptions.html#Egap_Documents_Pdf_PdfConvertOptions_StylesheetParameters
+  commentId: P:Egap.Documents.Pdf.PdfConvertOptions.StylesheetParameters
+  fullName: Egap.Documents.Pdf.PdfConvertOptions.StylesheetParameters
+  nameWithType: PdfConvertOptions.StylesheetParameters
+- uid: Egap.Documents.Pdf.PdfConvertOptions.StylesheetParameters*
+  name: StylesheetParameters
+  href: api/Egap.Documents.Pdf.PdfConvertOptions.html#Egap_Documents_Pdf_PdfConvertOptions_StylesheetParameters_
+  commentId: Overload:Egap.Documents.Pdf.PdfConvertOptions.StylesheetParameters
+  isSpec: "True"
+  fullName: Egap.Documents.Pdf.PdfConvertOptions.StylesheetParameters
+  nameWithType: PdfConvertOptions.StylesheetParameters
 - uid: Egap.Documents.Pdf.PdfConvertOptions.TableOfContents
   name: TableOfContents
   href: api/Egap.Documents.Pdf.PdfConvertOptions.html#Egap_Documents_Pdf_PdfConvertOptions_TableOfContents
@@ -34278,6 +34304,19 @@ references:
   commentId: T:Egap.Documents.XslFoLoadOptions
   fullName: Egap.Documents.XslFoLoadOptions
   nameWithType: XslFoLoadOptions
+- uid: Egap.Documents.XslFoLoadOptions.ApplyStylesheetInstruction
+  name: ApplyStylesheetInstruction
+  href: api/Egap.Documents.XslFoLoadOptions.html#Egap_Documents_XslFoLoadOptions_ApplyStylesheetInstruction
+  commentId: P:Egap.Documents.XslFoLoadOptions.ApplyStylesheetInstruction
+  fullName: Egap.Documents.XslFoLoadOptions.ApplyStylesheetInstruction
+  nameWithType: XslFoLoadOptions.ApplyStylesheetInstruction
+- uid: Egap.Documents.XslFoLoadOptions.ApplyStylesheetInstruction*
+  name: ApplyStylesheetInstruction
+  href: api/Egap.Documents.XslFoLoadOptions.html#Egap_Documents_XslFoLoadOptions_ApplyStylesheetInstruction_
+  commentId: Overload:Egap.Documents.XslFoLoadOptions.ApplyStylesheetInstruction
+  isSpec: "True"
+  fullName: Egap.Documents.XslFoLoadOptions.ApplyStylesheetInstruction
+  nameWithType: XslFoLoadOptions.ApplyStylesheetInstruction
 - uid: Egap.Documents.XslFoLoadOptions.BaseUri
   name: BaseUri
   href: api/Egap.Documents.XslFoLoadOptions.html#Egap_Documents_XslFoLoadOptions_BaseUri
@@ -34330,6 +34369,95 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.XslFoLoadOptions.SourceResolution
   nameWithType: XslFoLoadOptions.SourceResolution
+- uid: Egap.Documents.XslFoLoadOptions.Stylesheet
+  name: Stylesheet
+  href: api/Egap.Documents.XslFoLoadOptions.html#Egap_Documents_XslFoLoadOptions_Stylesheet
+  commentId: P:Egap.Documents.XslFoLoadOptions.Stylesheet
+  fullName: Egap.Documents.XslFoLoadOptions.Stylesheet
+  nameWithType: XslFoLoadOptions.Stylesheet
+- uid: Egap.Documents.XslFoLoadOptions.Stylesheet*
+  name: Stylesheet
+  href: api/Egap.Documents.XslFoLoadOptions.html#Egap_Documents_XslFoLoadOptions_Stylesheet_
+  commentId: Overload:Egap.Documents.XslFoLoadOptions.Stylesheet
+  isSpec: "True"
+  fullName: Egap.Documents.XslFoLoadOptions.Stylesheet
+  nameWithType: XslFoLoadOptions.Stylesheet
+- uid: Egap.Documents.XslFoLoadOptions.StylesheetParameters
+  name: StylesheetParameters
+  href: api/Egap.Documents.XslFoLoadOptions.html#Egap_Documents_XslFoLoadOptions_StylesheetParameters
+  commentId: P:Egap.Documents.XslFoLoadOptions.StylesheetParameters
+  fullName: Egap.Documents.XslFoLoadOptions.StylesheetParameters
+  nameWithType: XslFoLoadOptions.StylesheetParameters
+- uid: Egap.Documents.XslFoLoadOptions.StylesheetParameters*
+  name: StylesheetParameters
+  href: api/Egap.Documents.XslFoLoadOptions.html#Egap_Documents_XslFoLoadOptions_StylesheetParameters_
+  commentId: Overload:Egap.Documents.XslFoLoadOptions.StylesheetParameters
+  isSpec: "True"
+  fullName: Egap.Documents.XslFoLoadOptions.StylesheetParameters
+  nameWithType: XslFoLoadOptions.StylesheetParameters
+- uid: Egap.Documents.XslFoStylesheet
+  name: XslFoStylesheet
+  href: api/Egap.Documents.XslFoStylesheet.html
+  commentId: T:Egap.Documents.XslFoStylesheet
+  fullName: Egap.Documents.XslFoStylesheet
+  nameWithType: XslFoStylesheet
+- uid: Egap.Documents.XslFoStylesheet.FolderResolver(System.String)
+  name: FolderResolver(string)
+  href: api/Egap.Documents.XslFoStylesheet.html#Egap_Documents_XslFoStylesheet_FolderResolver_System_String_
+  commentId: M:Egap.Documents.XslFoStylesheet.FolderResolver(System.String)
+  name.vb: FolderResolver(String)
+  fullName: Egap.Documents.XslFoStylesheet.FolderResolver(string)
+  fullName.vb: Egap.Documents.XslFoStylesheet.FolderResolver(String)
+  nameWithType: XslFoStylesheet.FolderResolver(string)
+  nameWithType.vb: XslFoStylesheet.FolderResolver(String)
+- uid: Egap.Documents.XslFoStylesheet.FolderResolver*
+  name: FolderResolver
+  href: api/Egap.Documents.XslFoStylesheet.html#Egap_Documents_XslFoStylesheet_FolderResolver_
+  commentId: Overload:Egap.Documents.XslFoStylesheet.FolderResolver
+  isSpec: "True"
+  fullName: Egap.Documents.XslFoStylesheet.FolderResolver
+  nameWithType: XslFoStylesheet.FolderResolver
+- uid: Egap.Documents.XslFoStylesheet.Load(System.IO.Stream,System.Xml.XmlResolver,System.Uri)
+  name: Load(Stream, XmlResolver?, Uri?)
+  href: api/Egap.Documents.XslFoStylesheet.html#Egap_Documents_XslFoStylesheet_Load_System_IO_Stream_System_Xml_XmlResolver_System_Uri_
+  commentId: M:Egap.Documents.XslFoStylesheet.Load(System.IO.Stream,System.Xml.XmlResolver,System.Uri)
+  name.vb: Load(Stream, XmlResolver, Uri)
+  fullName: Egap.Documents.XslFoStylesheet.Load(System.IO.Stream, System.Xml.XmlResolver?, System.Uri?)
+  fullName.vb: Egap.Documents.XslFoStylesheet.Load(System.IO.Stream, System.Xml.XmlResolver, System.Uri)
+  nameWithType: XslFoStylesheet.Load(Stream, XmlResolver?, Uri?)
+  nameWithType.vb: XslFoStylesheet.Load(Stream, XmlResolver, Uri)
+- uid: Egap.Documents.XslFoStylesheet.Load(System.String,System.Xml.XmlResolver)
+  name: Load(string, XmlResolver?)
+  href: api/Egap.Documents.XslFoStylesheet.html#Egap_Documents_XslFoStylesheet_Load_System_String_System_Xml_XmlResolver_
+  commentId: M:Egap.Documents.XslFoStylesheet.Load(System.String,System.Xml.XmlResolver)
+  name.vb: Load(String, XmlResolver)
+  fullName: Egap.Documents.XslFoStylesheet.Load(string, System.Xml.XmlResolver?)
+  fullName.vb: Egap.Documents.XslFoStylesheet.Load(String, System.Xml.XmlResolver)
+  nameWithType: XslFoStylesheet.Load(string, XmlResolver?)
+  nameWithType.vb: XslFoStylesheet.Load(String, XmlResolver)
+- uid: Egap.Documents.XslFoStylesheet.Load*
+  name: Load
+  href: api/Egap.Documents.XslFoStylesheet.html#Egap_Documents_XslFoStylesheet_Load_
+  commentId: Overload:Egap.Documents.XslFoStylesheet.Load
+  isSpec: "True"
+  fullName: Egap.Documents.XslFoStylesheet.Load
+  nameWithType: XslFoStylesheet.Load
+- uid: Egap.Documents.XslFoStylesheet.Parse(System.String,System.Xml.XmlResolver)
+  name: Parse(string, XmlResolver?)
+  href: api/Egap.Documents.XslFoStylesheet.html#Egap_Documents_XslFoStylesheet_Parse_System_String_System_Xml_XmlResolver_
+  commentId: M:Egap.Documents.XslFoStylesheet.Parse(System.String,System.Xml.XmlResolver)
+  name.vb: Parse(String, XmlResolver)
+  fullName: Egap.Documents.XslFoStylesheet.Parse(string, System.Xml.XmlResolver?)
+  fullName.vb: Egap.Documents.XslFoStylesheet.Parse(String, System.Xml.XmlResolver)
+  nameWithType: XslFoStylesheet.Parse(string, XmlResolver?)
+  nameWithType.vb: XslFoStylesheet.Parse(String, XmlResolver)
+- uid: Egap.Documents.XslFoStylesheet.Parse*
+  name: Parse
+  href: api/Egap.Documents.XslFoStylesheet.html#Egap_Documents_XslFoStylesheet_Parse_
+  commentId: Overload:Egap.Documents.XslFoStylesheet.Parse
+  isSpec: "True"
+  fullName: Egap.Documents.XslFoStylesheet.Parse
+  nameWithType: XslFoStylesheet.Parse
 - uid: Egap.Pdf
   name: Egap.Pdf
   href: api/Egap.Pdf.html

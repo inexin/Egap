@@ -5381,6 +5381,20 @@
     },
     {
       "type": "ManagedReference",
+      "source_relative_path": "api/Egap.Documents.XslFoStylesheet.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Egap.Documents.XslFoStylesheet.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "Egap.Documents.XslFoStylesheet",
+      "Summary": "<p sourcefile=\"api/Egap.Documents.XslFoStylesheet.yml\" sourcestartlinenumber=\"1\">An XSLT 1.0 style sheet that turns XML into XSL-FO, compiled once by .NET's <xref href=\"System.Xml.Xsl.XslCompiledTransform\" data-throw-if-not-resolved=\"false\"></xref> and used by\n<xref href=\"Egap.Documents.XslFoLoadOptions.Stylesheet\" data-throw-if-not-resolved=\"false\"></xref> for as many files as need it. The style sheet runs with safe settings: no\n<code>document()</code> function, no embedded scripts, no document type declarations, and nothing fetched (no\n<code>xsl:include</code> or <code>xsl:import</code>) unless the caller passes a resolver, such as <xref href=\"Egap.Documents.XslFoStylesheet.FolderResolver(System.String)\" data-throw-if-not-resolved=\"false\"></xref>.\nXSLT 2.0 and 3.0 style sheets are refused: .NET runs XSLT 1.0 only. A style sheet is code: run only those you trust,\nas one can loop for ever. Compiling needs dynamic code, so native AOT builds cannot use style sheets.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
       "source_relative_path": "api/Egap.Documents.yml",
       "output": {
         ".html": {
@@ -11837,11 +11851,11 @@
       "type": "Toc",
       "source_relative_path": "api/toc.yml",
       "output": {
-        ".html": {
-          "relative_path": "api/toc.html"
-        },
         ".json": {
           "relative_path": "api/toc.json"
+        },
+        ".html": {
+          "relative_path": "api/toc.html"
         }
       },
       "version": ""
@@ -12240,11 +12254,11 @@
       "type": "Toc",
       "source_relative_path": "articles/toc.yml",
       "output": {
-        ".html": {
-          "relative_path": "articles/toc.html"
-        },
         ".json": {
           "relative_path": "articles/toc.json"
+        },
+        ".html": {
+          "relative_path": "articles/toc.html"
         }
       },
       "version": ""
@@ -12293,11 +12307,11 @@
       "type": "Toc",
       "source_relative_path": "toc.yml",
       "output": {
-        ".html": {
-          "relative_path": "toc.html"
-        },
         ".json": {
           "relative_path": "toc.json"
+        },
+        ".html": {
+          "relative_path": "toc.html"
         }
       },
       "version": ""

@@ -938,6 +938,16 @@ model cannot hold is approximated or left out, with a warning for each kind. Ega
       <dd><p>How <a class="xref" href="Egap.Documents.XslFoFormat.html">XslFoFormat</a> reads a file.</p>
 </dd>
     </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="Egap.Documents.XslFoStylesheet.html">XslFoStylesheet</a></dt>
+      <dd><p>An XSLT 1.0 style sheet that turns XML into XSL-FO, compiled once by .NET's <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.xml.xsl.xslcompiledtransform">XslCompiledTransform</a> and used by
+<a class="xref" href="Egap.Documents.XslFoLoadOptions.html#Egap_Documents_XslFoLoadOptions_Stylesheet">Stylesheet</a> for as many files as need it. The style sheet runs with safe settings: no
+<code>document()</code> function, no embedded scripts, no document type declarations, and nothing fetched (no
+<code>xsl:include</code> or <code>xsl:import</code>) unless the caller passes a resolver, such as <a class="xref" href="Egap.Documents.XslFoStylesheet.html#Egap_Documents_XslFoStylesheet_FolderResolver_System_String_">FolderResolver(string)</a>.
+XSLT 2.0 and 3.0 style sheets are refused: .NET runs XSLT 1.0 only. A style sheet is code: run only those you trust,
+as one can loop for ever. Compiling needs dynamic code, so native AOT builds cannot use style sheets.</p>
+</dd>
+    </dl>
     <h3 id="structs">
 Structs
 </h3>

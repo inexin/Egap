@@ -120,6 +120,54 @@ Document invoice = XslFoFormat.Parse(File.ReadAllText(&quot;invoice.fo&quot;), n
 });
 </code></pre>
 <p>The reader refuses document type definitions and external entities, so an FO file cannot make it read other files.</p>
+<h2 id="xml-through-xslt">XML through XSLT</h2>
+<p>Most XSL-FO is made from XML by an XSLT style sheet. Egap runs XSLT 1.0 style sheets itself, through .NET's
+<code>XslCompiledTransform</code>, so the XML goes straight to a document: compile the style sheet once with <code>XslFoStylesheet.Load</code>
+(a file or a stream) or <code>XslFoStylesheet.Parse</code> (a string), give it as <code>XslFoLoadOptions.Stylesheet</code>, and pass its
+<code>xsl:param</code> values, as strings, in <code>StylesheetParameters</code>. A compiled style sheet can be used for many files, from many
+threads.</p>
+<pre><code class="lang-csharp">using Egap.Documents;
+
+XslFoStylesheet invoices = XslFoStylesheet.Load(&quot;invoice.xsl&quot;, XslFoStylesheet.FolderResolver(&quot;.&quot;));
+Document invoice = XslFoFormat.Load(&quot;invoice-117.xml&quot;, new XslFoLoadOptions
+{
+    Stylesheet = invoices,
+    StylesheetParameters = new Dictionary&lt;string, string&gt; { [&quot;currency&quot;] = &quot;EUR&quot; },
+});
+</code></pre>
+<p>The defaults are safe for style sheets and XML from others:</p>
+<ul>
+<li>The <code>document()</code> function and embedded scripts (<code>msxsl:script</code>) are off.</li>
+<li><code>xsl:include</code> and <code>xsl:import</code> read nothing unless you pass a resolver: <code>XslFoStylesheet.FolderResolver(folder)</code> reads
+them from one folder and the folders below it, and any other <code>XmlResolver</code> reads what it allows.</li>
+<li>Document type definitions are refused, in the style sheet and in the XML.</li>
+<li>The XSL-FO the style sheet writes is held to <code>Limits.MaxPartSize</code>, and the transform stops when the limits'
+cancellation token is cancelled.</li>
+</ul>
+<p>A style sheet can still run for a long time or recurse deeply, as XSLT allows, so use style sheets you trust. Only XSLT
+1.0 runs: a style sheet whose <code>version</code> is 2.0 or 3.0 is refused with a <code>DocumentException</code> that says so. Compiling needs
+dynamic code, so native AOT builds cannot use style sheets.</p>
+<p>XML that names its style sheet in an <code>&lt;?xml-stylesheet type=&quot;text/xsl&quot; href=&quot;...&quot;?&gt;</code> instruction is transformed by it
+when <code>ApplyStylesheetInstruction</code> is on: the style sheet, its includes and its imports are fetched through
+<code>ResourceResolver</code> relative to <code>BaseUri</code>, as graphics are. <code>PdfConvert.FromFile</code> turns it on for <code>.xml</code> files, reading
+from the file's folder. From the command line, <code>egap convert data.xml -o data.pdf --xsl style.xsl --param name=value</code>
+does the same, reading the style sheet's includes from its own folder; the MCP server's convert tool takes <code>xsl</code> and
+<code>param</code>.</p>
+<h2 id="fop-extensions">FOP extensions</h2>
+<p>Apache FOP's extensions in the namespace <code>http://xmlgraphics.apache.org/fop/extensions</code> (prefix <code>fox</code>) that FO files
+made for FOP use most are read:</p>
+<ul>
+<li><code>fox:destination internal-destination=&quot;id&quot;</code>, as a child of <code>fo:root</code> or <code>fo:declarations</code>, names a destination in the
+PDF. Every id is a named destination in Egap's PDF export already, so it only checks that the id is there.</li>
+<li><code>fox:alt-text</code> on <code>fo:external-graphic</code> and <code>fo:instream-foreign-object</code> is the picture's description, the alternate
+text of its figure in tagged PDF.</li>
+<li><code>fox:external-document</code> as a child of <code>fo:root</code> adds the pages of a PDF file, or an image, each on a page of its own at
+its own size. <code>pages=&quot;1-3,7&quot;</code> picks pages; <code>page-width</code> and <code>page-height</code> give the pages a size, the content shrinking
+to fit and placed by <code>text-align</code> and <code>display-align</code>; <code>id</code> names the first page.</li>
+<li>The <code>role</code> property of <code>fo:block</code> and <code>fo:table</code> tags them in tagged PDF as that standard PDF structure type
+(<code>H1</code>, <code>BlockQuote</code>, <code>Caption</code> and the others), for PDF/UA. A role that is not a standard type is reported and left out.</li>
+</ul>
+<p>Other <code>fox:</code> elements and properties are reported as warnings and left out.</p>
 <h2 id="what-is-read">What is read</h2>
 <p>The reader follows XSL 1.1. Its property engine handles inheritance, shorthands (<code>margin</code>, <code>padding</code>, <code>border</code>, <code>font</code>,
 <code>background</code> and the others), lengths in every unit, percentages of the right reference area, the expression language
