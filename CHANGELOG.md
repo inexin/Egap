@@ -422,6 +422,13 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   (three widths for a double border), with the text below it; the table's top border moves its first row down, and its
   bottom border moves down what follows the table. Rows had come out short by their border, so a table with 0.5 pt rules
   crept up 0.5 pt a row against Word. Rows of exact height keep their height. This holds in every compatibility mode.
+- Fixed: where tables sit in documents from Word 2010 and older (`WordCompatibility.TableIndentFromCellText`), as Word
+  places them. A table in a cell no longer moves left by its cell margin, and a right-aligned table moves right by its last
+  cell's right margin, so that cell's text ends at the right edge. Both had come out 5.4 pt from Word with Word's
+  default margins.
+- Fixed: a table read from DOCX whose file sets no cell margins (no `w:tblCellMar`, and no table style with one) has
+  none, as in Word, instead of 5.4 pt on each side; HTML and ODT export write the same. Tables made in code keep
+  5.4 pt.
 - PDF export: `PdfExportOptions.Pages` writes only the pages a `PdfPageRange` chooses (`"1-3,z"`), counted as laid out;
   `PdfExportOptions.BlankPages = BlankPageMode.Omit` leaves out the blank pages the layout adds so a section starts on an
   odd or even page; and `PdfExportOptions.Stamps` draws `PdfStamp`s (a watermark, page numbers, Bates numbers, images) on

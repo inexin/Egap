@@ -97,8 +97,32 @@ internal sealed partial class Paginator
     {
         return document.Settings.WordCompatibility.TableIndentFromCellText && format.Alignment is null or TableAlignment.Left
             && table.Rows.Count > 0 && table.Rows[0].Cells.Count > 0 && table.Rows[0].Cells[0] is { } firstCell
-            ? firstCell.GetEffectiveFormat().MarginLeft ?? format.CellMarginLeft ?? 5.4 : 0;
+            ? firstCell.GetEffectiveFormat().MarginLeft ?? format.CellMarginLeft ?? DefaultCellMargin : 0;
     }
+
+    /// <summary>
+    /// How far a table in the flow moves from where its indent and alignment put it (left negative), before Word 2013's
+    /// layout: a left-aligned table by its <see cref="LegacyIndent"/>, a right-aligned one right by its last cell's right
+    /// margin (that cell's text ends at the edge), and a table in a cell not at all.
+    /// </summary>
+    private double LegacyShift(Table table, TableFormat format)
+    {
+        if (table.Parent is Cell)
+        {
+            return 0;
+        }
+
+        if (format.Alignment != TableAlignment.Right)
+        {
+            return -LegacyIndent(table, format);
+        }
+
+        return document.Settings.WordCompatibility.TableIndentFromCellText && table.Rows.Count > 0 && table.Rows[0].Cells.Count > 0
+            ? table.Rows[0].Cells[^1].GetEffectiveFormat().MarginRight ?? format.CellMarginRight ?? DefaultCellMargin
+            : 0;
+    }
+
+    private double DefaultCellMargin => document.Settings.WordCompatibility.DefaultCellMargin;
 
     private TablePlan MakePlan(Table table, double x, double available)
     {
@@ -112,8 +136,6 @@ internal sealed partial class Paginator
         double width = grid.Sum();
         double left = x + (format.Indent ?? 0);
 
-        left -= LegacyIndent(table, format);
-
         if (format.Alignment == TableAlignment.Center)
         {
             left = x + ((available - width) / 2);
@@ -122,6 +144,8 @@ internal sealed partial class Paginator
         {
             left = x + available - width;
         }
+
+        left += LegacyShift(table, format);
 
         List<RowPlan> rows = [];
         for (int r = 0; r < table.Rows.Count; r++)
@@ -164,8 +188,8 @@ internal sealed partial class Paginator
                     Column = column,
                     X = cx,
                     Width = cellWidth,
-                    Margins = (cellFormat.MarginTop ?? format.CellMarginTop ?? 0, cellFormat.MarginLeft ?? format.CellMarginLeft ?? 5.4,
-                        cellFormat.MarginBottom ?? format.CellMarginBottom ?? 0, cellFormat.MarginRight ?? format.CellMarginRight ?? 5.4),
+                    Margins = (cellFormat.MarginTop ?? format.CellMarginTop ?? 0, cellFormat.MarginLeft ?? format.CellMarginLeft ?? DefaultCellMargin,
+                        cellFormat.MarginBottom ?? format.CellMarginBottom ?? 0, cellFormat.MarginRight ?? format.CellMarginRight ?? DefaultCellMargin),
                     Borders = borders,
                     Fill = shading is { } s && s.Fill.Kind != DocumentColorKind.Auto ? s.Fill.Resolve(document.Theme, default) : null,
                 });
@@ -834,7 +858,7 @@ internal sealed partial class Paginator
             {
                 CellFormat cellFormat = cell.GetEffectiveFormat();
                 int span = Math.Max(1, cellFormat.GridSpan ?? 1);
-                double margins = (cellFormat.MarginLeft ?? format.CellMarginLeft ?? 5.4) + (cellFormat.MarginRight ?? format.CellMarginRight ?? 5.4);
+                double margins = (cellFormat.MarginLeft ?? format.CellMarginLeft ?? DefaultCellMargin) + (cellFormat.MarginRight ?? format.CellMarginRight ?? DefaultCellMargin);
                 (double cellMin, double cellMax) = Intrinsic(cell);
                 if (cellFormat.Width is { Unit: WidthUnit.Points, Value: > 0 } given)
                 {
