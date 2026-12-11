@@ -107,6 +107,12 @@ public sealed partial class Document : Node
     /// </summary>
     internal Dictionary<Paragraph, string>? LeaderContents { get; set; }
 
+    /// <summary>
+    /// The paragraphs and tables a tagged PDF export tags as another standard structure type than its own choice (XSL-FO's
+    /// role property), with that type's name; null for none.
+    /// </summary>
+    internal Dictionary<Node, string>? StructureRoles { get; set; }
+
     /// <summary>The paragraphs XSL-FO's change bars mark, with the bars beside them; null for none.</summary>
     internal Dictionary<Paragraph, List<Layout.ChangeBar>>? ChangeBars { get; set; }
 

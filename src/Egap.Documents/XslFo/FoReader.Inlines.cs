@@ -345,7 +345,11 @@ internal sealed partial class FoReader
         double w = Math.Clamp(width!.Value, 0.1, 14400);
         double h = Math.Clamp(height!.Value, 0.1, 14400);
         Picture picture = new(document, image, w, h);
-        if (style.Raw("content-type") is null && style.Keyword("role") is { } role)
+        if (AltText(style.Element) is { } alt)
+        {
+            picture.Description = alt;
+        }
+        else if (style.Raw("content-type") is null && style.Keyword("role") is { } role)
         {
             picture.Description = role;
         }

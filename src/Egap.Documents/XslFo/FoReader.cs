@@ -91,6 +91,12 @@ internal sealed partial class FoReader
     /// <summary>Warns of an element the reader does not know or does not read in that place.</summary>
     private void UnknownElement(FoElement element)
     {
+        if (element.NamespaceUri == FoxNamespace)
+        {
+            UnknownExtension(element);
+            return;
+        }
+
         Warn(element.IsFo ? ConversionWarningKind.LayoutApproximated : ConversionWarningKind.DrawingDropped, element.IsFo
             ? $"Unknown or misplaced formatting object {element}"
             : $"Element {element.LocalName} in namespace {element.NamespaceUri}");
@@ -147,9 +153,41 @@ internal sealed partial class FoReader
 
         foreach (FoElement child in root.Elements)
         {
+            if (child.NamespaceUri == FoxNamespace)
+            {
+                switch (child.LocalName)
+                {
+                    case "destination":
+                        Destination(child);
+                        break;
+                    case "external-document":
+                        ExternalDocument(child, rootStyle);
+                        break;
+                    default:
+                        UnknownExtension(child);
+                        break;
+                }
+
+                continue;
+            }
+
             switch (child.IsFo ? child.LocalName : null)
             {
-                case "layout-master-set" or "declarations" or "bookmark-tree":
+                case "declarations":
+                    foreach (FoElement declaration in child.Elements)
+                    {
+                        if (declaration.NamespaceUri == FoxNamespace && declaration.LocalName == "destination")
+                        {
+                            Destination(declaration);
+                        }
+                        else if (declaration.NamespaceUri == FoxNamespace)
+                        {
+                            UnknownExtension(declaration);
+                        }
+                    }
+
+                    break;
+                case "layout-master-set" or "bookmark-tree":
                     break;
                 case "page-sequence":
                     PageSequence(child, rootStyle);
@@ -176,6 +214,7 @@ internal sealed partial class FoReader
 
         FinishHeaders();
         FinishHyphenation();
+        CheckDestinations();
 
         void Wrapper(FoElement wrapper, FoStyle parent)
         {

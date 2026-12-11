@@ -126,6 +126,11 @@ internal sealed partial class FoReader
         }
 
         Table table = new(document);
+        if (StructureRole(style) is { } role)
+        {
+            (document.StructureRoles ??= new(ReferenceEqualityComparer.Instance))[table] = role;
+        }
+
         TableFormat format = table.Format;
         format.Indent = indent;
         format.Width = given is > 0 ? (percent && widthValueIsPercent(style) is { } p ? TableWidth.Percent(p) : TableWidth.Points(tableWidth)) : TableWidth.Auto;

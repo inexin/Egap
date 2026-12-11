@@ -336,6 +336,14 @@ internal sealed partial class FoReader
         Paragraph? before = firstBlock > 0 ? flow.Container.Blocks[firstBlock - 1] as Paragraph : null;
         Content(element, style, flow, frame, Decorate(style, state with { Background = null }), depth);
         Close(flow);
+        if (StructureRole(style) is { } role)
+        {
+            document.StructureRoles ??= new(ReferenceEqualityComparer.Instance);
+            foreach (Paragraph paragraph in frame.Paragraphs)
+            {
+                document.StructureRoles[paragraph] = role;
+            }
+        }
 
         // keep-together on a block of several paragraphs keeps them on one page, as a group.
         if (style.Has("keep-together") || style.Has("keep-together.within-page") || style.Has("keep-together.within-column"))
