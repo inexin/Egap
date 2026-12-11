@@ -104,7 +104,8 @@ letter.SaveAsDocx(&quot;letter.docx&quot;);
 <li>The text through the piece table, fast-saved files included, in Unicode or in the file's code page.</li>
 <li>Character and paragraph formatting, the style sheet, fonts, tab stops, borders and shading.</li>
 <li>Lists from the list and list override tables, and the paragraph numbering of Word 6 and Word 95.</li>
-<li>Tables, nested tables and merged cells.</li>
+<li>Tables, nested tables and merged cells; a row that starts right of the table's leftmost edge, or ends left of its
+rightmost, skips the grid columns there (<code>RowFormat.GridBefore</code> and <code>GridAfter</code>).</li>
 <li>Sections with their page setup and columns, and their headers and footers.</li>
 <li>Footnotes and endnotes, comments with their ranges, authors and initials, fields, bookmarks, and tracked insertions and
 deletions with their authors and dates.</li>

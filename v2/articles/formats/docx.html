@@ -125,6 +125,10 @@ search use.</p>
 (VML gradients, textures, patterns and pictures) draw over the page, repeated as Word's PDFs repeat them, and are written
 back as they were read until the page colour is set; a page colour set in the model is written as a plain <code>w:background</code>
 with <code>w:displayBackgroundShape</code> in the settings. See <a href="../guides/flow-documents.html#page-colour">Page colour</a>.</p>
+<p>A table row's <code>w:gridBefore</code> and <code>w:gridAfter</code>, the grid columns it leaves empty before its first cell and after its
+last, read and write as <code>RowFormat.GridBefore</code> and <code>GridAfter</code>. Layout starts such a row after the skipped columns, by
+their widths in the table's grid, and grid columns that every row skips fall away, as in Word; <code>w:wBefore</code> and <code>w:wAfter</code>
+are kept as they are and do not move the row, which Word also ignores.</p>
 <p>A document's comments and tracked changes print to PDF as Word prints markup: changes marked in the text or in balloons
 beside the page, comments in the same pane or as PDF annotations. See
 <a href="../guides/pdf-export-and-conversion.html#print-markup-as-word-does">Print markup as Word does</a>.</p>
