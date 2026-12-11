@@ -105,6 +105,24 @@ public sealed class PdfCanvasTextTests
     }
 
     [Fact]
+    public void MapsTheRestOfARunAfterAGlyphThatStoodForOtherText()
+    {
+        // The space glyph first drew a zero-width space; the letters after it, and the space itself, still map to their text.
+        ushort space = Noto.GetGlyph(' ');
+        ushort a = Noto.GetGlyph('a');
+        ushort b = Noto.GetGlyph('b');
+        (PdfDocument pdf, _, _) = Draw(c =>
+        {
+            c.DrawGlyphRun(GlyphRun.Create(new Font(Noto, 10), [space], [default], "\u200B", [0]), new Vector2(5, 20), Black);
+            c.DrawGlyphRun(GlyphRun.Create(new Font(Noto, 10), [a, space, b], [new(0, 0), new(5, 0), new(8, 0)], "a b", [0, 1, 2]), new Vector2(5, 40), Black);
+        });
+
+        string cmap = Encoding.ASCII.GetString(Font(pdf).Get<PdfStream>("ToUnicode")!.GetDecodedBytes());
+        Assert.Contains($"<{space:X4}> <0020>", cmap, StringComparison.Ordinal);
+        Assert.Contains($"<{b:X4}> <0062>", cmap, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void StrokesSyntheticBoldAndSlantsSyntheticItalic()
     {
         Font font = new(Noto, 20) { Synthesis = FontSynthesis.Bold | FontSynthesis.Italic };

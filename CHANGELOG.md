@@ -774,6 +774,10 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Pdf 2.4.0 (unreleased)
 
+- Text drawn after a glyph that stood for other text keeps its ToUnicode mapping: the rest of the run was left out of the
+  map and given only ActualText, which some extractors (Ghostscript's `txtwrite`) ignore, so Arial text after an empty
+  line came out as glyph numbers. A glyph first drawn for a zero-width character (often the space) now maps to the real
+  text drawn with it.
 - A small image tile drawn with nearest sampling (a pattern fill or a picture tile) is written with exact spacing
   (`/TilingType 2`), as Office writes its tiles, so viewers no longer round each tile to whole device pixels and let the
   tiles drift across the page.
