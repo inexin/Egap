@@ -321,6 +321,12 @@ public sealed class WordCompatibility
     /// </summary>
     internal bool DecoratesLikeWord { get; set; } = true;
 
+    /// <summary>
+    /// Whether a table's horizontal borders take room of their own, adding their width to the rows as Word does: true but for
+    /// documents the XSL-FO reader makes, which gives the borders room in the cells' margins itself. Not saved.
+    /// </summary>
+    internal bool BordersTakeRowRoom { get; set; } = true;
+
     /// <summary>Sets what a reader found, without a change notification.</summary>
     internal void Load(bool?[] values, IEnumerable<KeyValuePair<string, string>> others)
     {
@@ -338,6 +344,7 @@ public sealed class WordCompatibility
         JustifiesLikeWord = source.JustifiesLikeWord;
         SpacesLikeWord = source.SpacesLikeWord;
         DecoratesLikeWord = source.DecoratesLikeWord;
+        BordersTakeRowRoom = source.BordersTakeRowRoom;
     }
 
     private bool Get(int id)

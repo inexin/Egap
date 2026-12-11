@@ -170,6 +170,57 @@ public class TableLayoutTests
     }
 
     [Fact]
+    public void HorizontalBordersTakeRoomAsInWord()
+    {
+        // Word adds each horizontal border's width to the row below it (the top border to the first row, the bottom border
+        // below the last), puts the text under it, and leaves rows of exact height alone; a double border takes three widths.
+        static (RowBox[] Rows, LineBox[] Lines) Lay(Action<Table> setUp)
+        {
+            Document document = new();
+            Table table = document.AddSection().Body.AddTable(3, 1);
+            foreach (Row row in table.Rows)
+            {
+                row.Cells[0].Paragraphs.Single().AddRun("x");
+            }
+
+            setUp(table);
+            DocumentLayout layout = document.Layout(Isolated);
+            return ([.. Rows(layout, table)], [.. layout.Pages[0].BodyLines]);
+        }
+
+        (RowBox[] plain, LineBox[] plainLines) = Lay(_ => { });
+        (RowBox[] ruled, LineBox[] ruledLines) = Lay(t =>
+        {
+            t.Format.BorderTop = new Border(BorderStyle.Single, 1.5);
+            t.Format.BorderInsideHorizontal = new Border(BorderStyle.Single, 0.5);
+            t.Format.BorderBottom = new Border(BorderStyle.Double, 0.75);
+        });
+
+        Assert.Equal(plain[0].Bounds.Height + 1.5, ruled[0].Bounds.Height, 2);
+        Assert.Equal(plain[1].Bounds.Height + 0.5, ruled[1].Bounds.Height, 2);
+        Assert.Equal(plain[2].Bounds.Height + 0.5 + 2.25, ruled[2].Bounds.Height, 2);
+        Assert.Equal(plainLines[0].Baseline + 1.5, ruledLines[0].Baseline, 2);
+        Assert.Equal(plainLines[1].Baseline + 2, ruledLines[1].Baseline, 2);
+
+        (RowBox[] exact, _) = Lay(t =>
+        {
+            t.Format.BorderInsideHorizontal = new Border(BorderStyle.Single, 1);
+            t.Rows[1].Format.Height = 30;
+            t.Rows[1].Format.HeightRule = RowHeightRule.Exactly;
+        });
+        Assert.Equal(30, exact[1].Bounds.Height, 2);
+        Assert.Equal(plain[2].Bounds.Height + 1, exact[2].Bounds.Height, 2);
+
+        (RowBox[] atLeast, _) = Lay(t =>
+        {
+            t.Format.BorderInsideHorizontal = new Border(BorderStyle.Single, 1);
+            t.Rows[1].Format.Height = 30;
+            t.Rows[1].Format.HeightRule = RowHeightRule.AtLeast;
+        });
+        Assert.Equal(31, atLeast[1].Bounds.Height, 2);
+    }
+
+    [Fact]
     public void HeaderRowsTallerThanThePageStopRepeating()
     {
         Document document = new();
