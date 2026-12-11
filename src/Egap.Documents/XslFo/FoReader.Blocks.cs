@@ -1059,7 +1059,7 @@ internal sealed partial class FoReader
             flow.PendingBreak = null;
         }
 
-        paragraph.MarkFormat.CopyRaw(RunFormatOf(style));
+        paragraph.MarkFormat.ShareRaw(RunFormatOf(style));
         for (Frame? f = frame; f is not null; f = f.Parent)
         {
             f.Paragraphs.Add(paragraph);
@@ -1294,7 +1294,7 @@ internal sealed partial class FoReader
         }
 
         Run run = new(document, text);
-        run.Format.CopyRaw(RunFormatOf(style));
+        run.Format.ShareRaw(RunFormatOf(style));
         ApplyState(run.Format, state);
         target.Add(run);
         flow.LastRun = (run, style, state);
