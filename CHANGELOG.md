@@ -321,8 +321,8 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   pages), and `role` on blocks and tables as the standard PDF structure type it names in tagged PDF; other `fox:`
   extensions warn.
 - Long documents with many page references lay out much faster: a field's parts and a citation's bookmark are no longer
-  found by walking the whole document each time (a 480-page manual from 45 s to under 10 s). Formats copied from one
-  another share their values until one changes, so readers that give many paragraphs one style allocate less.
+  found by walking the whole document each time (a 480-page manual from 45 s to under 10 s). The XSL-FO reader shares one
+  style's format among the paragraphs and runs that take it until one changes, so it allocates less.
 - XSL-FO markers are retrieved per page: `fo:retrieve-marker` with its `retrieve-position` and `retrieve-boundary`, and
   `fo:retrieve-table-marker` in table headers and footers, show on each page the marker the layout finds there, as
   running headers in dictionaries and subtotals in long tables use them.
