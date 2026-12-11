@@ -24,6 +24,19 @@ public sealed class Section : Node
     /// </summary>
     internal int MarkerScope { get; set; }
 
+    /// <summary>
+    /// What separates footnotes from the text on the section's pages (XSL-FO's xsl-footnote-separator): null for Word's
+    /// line, a third of the body's width; else this story's content, nothing when it is empty.
+    /// </summary>
+    internal NoteStory? NoteSeparator { get; set; }
+
+    /// <summary>
+    /// How far the section's pages are turned anticlockwise for showing, in degrees (XSL-FO's reference-orientation on a page
+    /// master): 0, 90, 180 or 270. The layout fills the page as <see cref="PageSetup"/> gives it; at 90 and 270 that is the
+    /// shown page on its side, and the page is shown turned.
+    /// </summary>
+    internal int PageTurn { get; set; }
+
     /// <summary>The section's paper, margins, columns and page numbering; unset values are Word's (US Letter, 1 inch margins).</summary>
     public PageSetup PageSetup { get; }
 
@@ -90,7 +103,7 @@ public sealed class Section : Node
 
     private protected override Node CloneShallow(CloneContext context)
     {
-        Section copy = new(context.Target) { MarkerScope = MarkerScope };
+        Section copy = new(context.Target) { MarkerScope = MarkerScope, PageTurn = PageTurn, NoteSeparator = NoteSeparator is null ? null : (NoteStory)NoteSeparator.CloneInto(context, deep: true) };
         copy.PageSetup.CopyRaw(PageSetup);
         return copy;
     }

@@ -255,12 +255,22 @@ internal sealed partial class Paginator
     {
         DocumentLayout probe = new(document, [.. pages.Select((p, i) => p.Build(i, this))], fonts.Substitutions);
         Dictionary<string, string> found = new(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, Bookmark>? bookmarks = null;
         foreach (Field field in document.GetFields().Where(f => f.Kind == FieldKind.PageRef))
         {
+            // The bookmarks by name, the first of each name as GetBookmark finds it, gathered once for every citation.
+            bookmarks ??= document.GetBookmarks().GroupBy(b => b.Name, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
             if (FieldCode.Parse(field.Code).Arguments is [string name, ..] && !found.ContainsKey(name)
-                && document.GetBookmark(name)?.Start.Paragraph is { } paragraph && probe.PageOf(paragraph) is { } page)
+                && bookmarks.GetValueOrDefault(name)?.Start.Paragraph is { } paragraph)
             {
-                found[name] = page.Number;
+                // XSL-FO's citations of an element's last page cite the hidden bookmark where it ends: the last page its
+                // paragraph is on.
+                PageLayout? page = name.StartsWith(XslFo.FoReader.LastPagePrefix, StringComparison.Ordinal) && probe.FindBoxes(paragraph) is { Count: > 0 } parts
+                    ? parts[^1].Page : probe.PageOf(paragraph);
+                if (page is not null)
+                {
+                    found[name] = page.Number;
+                }
             }
         }
 
@@ -748,7 +758,7 @@ internal sealed partial class Paginator
             double width1 = Math.Max(1, width - left - right);
             foreach (TextLine clamped in content.Text.Layout((float)width1).Lines)
             {
-                (double h, double a) = LineHeight(clamped, format, content.GridStep);
+                (double h, double a) = LineHeight(clamped, format, content);
                 lines.Add(new PlacedLine(clamped, left, h, a, width1));
             }
 
@@ -772,7 +782,7 @@ internal sealed partial class Paginator
                 break;
             }
 
-            (double height, double ascent) = LineHeight(line, format, content.GridStep);
+            (double height, double ascent) = LineHeight(line, format, content);
             lines.Add(new PlacedLine(line, indent, height, ascent, available));
         }
 
@@ -785,7 +795,7 @@ internal sealed partial class Paginator
     /// against its PDF export). Egami's line metrics round to whole units as browsers do, which over a page adds up to lines
     /// Word does not have. Lines with an inline object, ruby or emphasis marks keep Egami's ascent where it is taller.
     /// </summary>
-    internal static (double Ascent, double Descent) WordMetrics(TextLine line)
+    internal static (double Ascent, double Descent) WordMetrics(TextLine line, bool typographic = false)
     {
         double ascent = 0;
         double descent = 0;
@@ -801,7 +811,9 @@ internal sealed partial class Paginator
                 Egami.Fonts.Typeface face = glyphs.Font.EffectiveTypeface;
                 double scale = glyphs.Font.Size / face.UnitsPerEm;
                 Egami.Fonts.VerticalMetrics hhea = face.HheaMetrics;
-                Egami.Fonts.VerticalMetrics metrics = hhea.Ascent - hhea.Descent > 0 ? hhea : face.WinMetrics;
+                Egami.Fonts.VerticalMetrics typo = face.TypoMetrics;
+                Egami.Fonts.VerticalMetrics metrics = typographic && typo.Ascent - typo.Descent > 0 ? new(typo.Ascent, typo.Descent, 0)
+                    : hhea.Ascent - hhea.Descent > 0 ? hhea : face.WinMetrics;
                 ascent = Math.Max(ascent, (metrics.Ascent + Math.Max(0, metrics.LineGap)) * scale);
                 descent = Math.Max(descent, -metrics.Descent * scale);
             }
@@ -819,12 +831,13 @@ internal sealed partial class Paginator
 
     /// <summary>
     /// A line's height and baseline under the paragraph's spacing rule and, for a line on a document grid (a
-    /// <paramref name="step"/> above 0), rounded up to a whole number of steps with the extra split half above and half below
+    /// the content's grid step above 0), rounded up to a whole number of steps with the extra split half above and half below
     /// the line, as Word centres text in its rows (Egami's <c>ParagraphStyle.LineHeightStep</c> does the same).
     /// </summary>
-    private static (double Height, double Ascent) LineHeight(TextLine line, ResolvedParagraphFormat format, double step)
+    private static (double Height, double Ascent) LineHeight(TextLine line, ResolvedParagraphFormat format, ParagraphContent content)
     {
-        (double height, double ascent) = SpacedLineHeight(line, format);
+        double step = content.GridStep;
+        (double height, double ascent) = SpacedLineHeight(line, format, content.Source.Document.TypographicLineMetrics);
         if (step > 0)
         {
             double stepped = Math.Max(1, Math.Ceiling((height / step) - 1e-6)) * step;
@@ -891,9 +904,9 @@ internal sealed partial class Paginator
         return section;
     }
 
-    private static (double Height, double Ascent) SpacedLineHeight(TextLine line, ResolvedParagraphFormat format)
+    private static (double Height, double Ascent) SpacedLineHeight(TextLine line, ResolvedParagraphFormat format, bool typographic)
     {
-        (double ascent, double descent) = WordMetrics(line);
+        (double ascent, double descent) = WordMetrics(line, typographic);
         double natural = ascent + descent;
         switch (format.LineSpacingRule)
         {
@@ -928,6 +941,27 @@ internal sealed partial class Paginator
         }
     }
 
+    /// <summary>
+    /// Where a paragraph that clears floats starts: below the bottom of each float that wraps text, overlaps the column
+    /// below the current position and sits on a side it clears (1 the left, 2 the right, 3 both).
+    /// </summary>
+    private double ClearedTop(int sides)
+    {
+        double top = y;
+        double middle = Column.X + (Column.Width / 2);
+        foreach (PlacedFloat placed in page!.Floats)
+        {
+            LayoutRect area = placed.Exclusion;
+            bool left = area.X + (area.Width / 2) < middle;
+            if (placed.Wraps && area.Bottom > top && area.X < Column.X + Column.Width && area.X + area.Width > Column.X && (sides & (left ? 1 : 2)) != 0)
+            {
+                top = area.Bottom;
+            }
+        }
+
+        return top;
+    }
+
     private void FlowParagraph(Paragraph paragraph, Paragraph? next, Paragraph? previous)
     {
         ParagraphContent content = ContentOf(paragraph);
@@ -953,10 +987,19 @@ internal sealed partial class Paginator
             NewPage();
         }
 
+        if (document.Clears is not null && document.Clears.GetValueOrDefault(paragraph) is > 0 and var clear && page is not null && measuring == 0)
+        {
+            y = Math.Max(y, ClearedTop(clear));
+        }
+
         (double before, double after, double shared) = Spacing(paragraph, format, previous, next);
         if (!AtColumnTop)
         {
             before -= shared;
+        }
+        else if (document.DiscardsSpaceAtBreaks && !paragraph.RetainedBorders.Space)
+        {
+            before = 0;
         }
 
         // A top or bottom border sits its space away from the text and takes its width: the paragraph is that much taller,
@@ -986,6 +1029,11 @@ internal sealed partial class Paginator
         List<PlacedLine> lines = Lines(content, Column.Width);
         int placed = 0;
         bool continued = false;
+
+        // Borders kept at breaks inside the paragraph take their room there too.
+        (bool retainTop, bool retainBottom, _) = document.RetainedBorders is null ? default : paragraph.RetainedBorders;
+        double keptAbove = retainTop && format.BorderTop is { IsVisible: true } keptTop ? keptTop.Space + keptTop.Width : 0;
+        double keptBelow = retainBottom && format.BorderBottom is { IsVisible: true } keptBottom ? keptBottom.Space + keptBottom.Width : 0;
         while (placed < lines.Count)
         {
             if ((continued || AtColumnTop) && page!.Floats.Count > 0 && WrappingFloats().Count > 0)
@@ -995,8 +1043,12 @@ internal sealed partial class Paginator
                 return;
             }
 
-            double top = AtColumnTop && continued ? y : y + (continued ? 0 : before);
+            double top = AtColumnTop && continued ? y + keptAbove : y + (continued ? keptAbove : before);
             int fit = FitLines(lines, placed, top, content);
+            if (keptBelow > 0 && placed + fit < lines.Count)
+            {
+                fit = FitLines(lines, placed, top + keptBelow, content);
+            }
 
             // Keep with next and keep together move the paragraph to the next column when it would otherwise split there.
             bool whole = placed == 0 && fit == lines.Count;
@@ -1274,7 +1326,7 @@ internal sealed partial class Paginator
         {
             // A line with footnote references fits only with its notes at the foot of the page.
             notes += NotesRoom(content, lines[i].Line.Start, lines[i].Line.End);
-            double separator = notes > 0 && page!.Notes.Count == 0 ? SeparatorHeight : 0;
+            double separator = notes > 0 && page!.Notes.Count == 0 ? SeparatorHeightOf(page.Section, page.Geometry.BodyRight - page.Geometry.BodyLeft) : 0;
             if (at + lines[i].Height > bottom - notes - separator + 0.01)
             {
                 break;
@@ -1365,12 +1417,12 @@ internal sealed partial class Paginator
         }
 
         ResolvedParagraphFormat format = content.Format;
-        (double height, double ascent) = LineHeight(shortened, format, content.GridStep);
+        (double height, double ascent) = LineHeight(shortened, format, content);
         result.Add(new PlacedLine(shortened, lines[index].Indent, height, ascent, lines[index].Available));
         double available = Math.Max(1, lines[^1].Available);
         while (flow.NextLine((float)available) is { } line)
         {
-            (height, ascent) = LineHeight(line, format, content.GridStep);
+            (height, ascent) = LineHeight(line, format, content);
             result.Add(new PlacedLine(line, format.LeftIndent, height, ascent, available));
         }
 

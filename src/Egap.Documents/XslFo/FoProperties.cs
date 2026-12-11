@@ -53,7 +53,8 @@ internal static class FoProperties
 
                 if (ns.Length != 0)
                 {
-                    if (pass == 2)
+                    // fox:alt-text is read with the image it describes.
+                    if (pass == 2 && !(ns == FoReader.FoxNamespace && local == "alt-text"))
                     {
                         unknown?.Invoke(prefix.Length > 0 ? prefix + ":" + local : local);
                     }
@@ -415,7 +416,8 @@ internal static class FoProperties
 
     private static readonly HashSet<string> Inherited =
     [
-        "azimuth", "border-collapse", "border-separation", "caption-side", "color", "country", "direction", "display-align",
+        "azimuth", "border-collapse", "border-separation", "caption-side", "change-bar-color", "change-bar-offset", "change-bar-placement",
+        "change-bar-style", "change-bar-width", "color", "country", "direction", "display-align",
         "elevation", "empty-cells", "end-indent", "font-family", "font-selection-strategy", "font-size", "font-size-adjust",
         "font-stretch", "font-style", "font-variant", "font-weight", "glyph-orientation-horizontal", "glyph-orientation-vertical",
         "hyphenate", "hyphenation-character", "hyphenation-keep", "hyphenation-ladder-count", "hyphenation-push-character-count",

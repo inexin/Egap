@@ -128,12 +128,15 @@ internal sealed class PdfTagger
                         continue;
                     }
 
+                case Paragraph paragraph when Role(paragraph) is { } role:
+                    AddParagraph(parent.Add(role), paragraph, parent);
+                    break;
                 case Paragraph paragraph:
                     int level = paragraph.GetEffectiveFormat().OutlineLevel;
                     AddParagraph(parent.Add(level < 6 ? Headings[level] : PdfStructureType.P), paragraph, parent);
                     break;
                 case Table table:
-                    PdfStructureElement tableElement = parent.Add(PdfStructureType.Table);
+                    PdfStructureElement tableElement = parent.Add(Role(table) ?? PdfStructureType.Table);
                     elements[table] = tableElement;
                     foreach (Row row in table.Rows)
                     {
@@ -175,6 +178,10 @@ internal sealed class PdfTagger
             list = null;
         }
     }
+
+    /// <summary>The structure type the document asks for <paramref name="node"/> (XSL-FO's role property), or null.</summary>
+    private static PdfStructureType? Role(Node node) =>
+        node.Document.StructureRoles is { } roles && roles.TryGetValue(node, out string? name) ? new PdfStructureType(name) : (PdfStructureType?)null;
 
     /// <summary>A paragraph's element, then its notes and text boxes after it (under <paramref name="parent"/>).</summary>
     private void AddParagraph(PdfStructureElement element, Paragraph paragraph, PdfStructureElement parent)

@@ -136,6 +136,46 @@ public sealed class ConvertTests : IDisposable
     }
 
     [Fact]
+    public void XmlConvertsThroughAStylesheetWithItsParameters()
+    {
+        Directory.CreateDirectory(_tool.PathOf("xsl"));
+        File.WriteAllText(_tool.PathOf("xsl/page.xsl"), """
+            <xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:fo="http://www.w3.org/1999/XSL/Format">
+              <xsl:template name="page">
+                <fo:layout-master-set><fo:simple-page-master master-name="p" margin="1in"><fo:region-body/></fo:simple-page-master></fo:layout-master-set>
+              </xsl:template>
+            </xsl:stylesheet>
+            """);
+        File.WriteAllText(_tool.PathOf("xsl/notes.xsl"), """
+            <xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:fo="http://www.w3.org/1999/XSL/Format">
+              <xsl:include href="page.xsl"/>
+              <xsl:param name="title" select="'Notes'"/>
+              <xsl:template match="/notes">
+                <fo:root><xsl:call-template name="page"/>
+                  <fo:page-sequence master-reference="p"><fo:flow flow-name="xsl-region-body">
+                    <fo:block><xsl:value-of select="$title"/></fo:block>
+                    <xsl:for-each select="note"><fo:block break-before="page"><xsl:value-of select="."/></fo:block></xsl:for-each>
+                  </fo:flow></fo:page-sequence>
+                </fo:root>
+              </xsl:template>
+            </xsl:stylesheet>
+            """);
+        File.WriteAllText(_tool.PathOf("notes.xml"), "<notes><note>One</note><note>Two</note></notes>");
+        Assert.Equal(ExitCodes.Success, _tool.Run("convert", "notes.xml", "-o", "notes.pdf", "--xsl", "xsl/notes.xsl", "--param", "title=Minutes").Code);
+        using PdfDocument pdf = PdfDocument.Open(_tool.PathOf("notes.pdf"));
+        Assert.Equal(3, pdf.Pages.Count);
+        Assert.Contains("Minutes", _tool.Run("text", "notes.pdf").Text, StringComparison.Ordinal);
+
+        // XML naming its style sheet converts without --xsl.
+        File.WriteAllText(_tool.PathOf("named.xml"), """<?xml-stylesheet type="text/xsl" href="xsl/notes.xsl"?><notes><note>One</note></notes>""");
+        Assert.Equal(ExitCodes.Success, _tool.Run("convert", "named.xml", "-o", "named.pdf").Code);
+        using PdfDocument named = PdfDocument.Open(_tool.PathOf("named.pdf"));
+        Assert.Equal(2, named.Pages.Count);
+
+        Assert.Equal(ExitCodes.Usage, _tool.Run("convert", "notes.xml", "-o", "bad.pdf", "--xsl", "xsl/notes.xsl", "--param", "novalue").Code);
+    }
+
+    [Fact]
     public void ManyInputsNeedAFolderOrATemplate()
     {
         WriteInputs();

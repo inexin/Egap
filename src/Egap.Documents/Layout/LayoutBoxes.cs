@@ -96,6 +96,26 @@ public sealed class ScaledBox : LayoutBox
     public double Scale { get; }
 }
 
+/// <summary>
+/// Boxes drawn turned and moved: laid out in their own frame, then turned <see cref="Angle"/> degrees clockwise about the
+/// box's centre and moved down <see cref="Down"/> points (XSL-FO's reference-orientation and display-align).
+/// </summary>
+internal sealed class TurnedBox : LayoutBox
+{
+    internal TurnedBox(LayoutRect bounds, double angle, double down, IReadOnlyList<LayoutBox> children)
+        : base(null, bounds, children)
+    {
+        Angle = angle;
+        Down = down;
+    }
+
+    /// <summary>The clockwise turn, in degrees.</summary>
+    public double Angle { get; }
+
+    /// <summary>How far down the children are drawn, in points.</summary>
+    public double Down { get; }
+}
+
 /// <summary>A page area (body column, header, footer, notes or margin box) holding block boxes.</summary>
 public sealed class AreaBox : LayoutBox
 {

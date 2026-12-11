@@ -126,6 +126,12 @@ public sealed record BoxStyle
     /// <summary>The least height of the box in points, borders and padding included; a taller content makes it taller.</summary>
     public double MinHeight { get; init; }
 
+    /// <summary>
+    /// Where the content sits in a box taller than it (XSL-FO's display-align): at the top, centred or at the bottom; the
+    /// top unless set.
+    /// </summary>
+    internal VerticalAlignment ContentAlignment { get; init; }
+
     /// <summary>The same padding on every side.</summary>
     public static BoxStyle Padded(double padding)
     {

@@ -393,7 +393,7 @@ internal sealed partial class Paginator
                     continue;
                 }
 
-                (double height, double ascent) = LineHeight(line, format, content.GridStep);
+                (double height, double ascent) = LineHeight(line, format, content);
                 lines.Add(new PlacedLine(line, gapX - x, height, ascent, room, rowLines > 0));
                 tops.Add(rowTop - top);
                 rowLines++;

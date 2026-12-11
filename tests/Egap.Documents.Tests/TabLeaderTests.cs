@@ -73,6 +73,19 @@ public sealed class TabLeaderTests
     }
 
     [Fact]
+    public void ALineOfJustATabStillDrawsItsLeader()
+    {
+        // A fill-in line (or XSL-FO's rule leader alone in a block) has no text to take the leader's font from.
+        Document document = new();
+        Paragraph paragraph = document.AddSection().Body.AddParagraph();
+        paragraph.Format.TabStops = [new TabStop(300, TabAlignment.Right, TabLeader.Underscore)];
+        paragraph.MarkFormat.FontName = "Liberation Serif";
+        paragraph.AddRun("\t");
+        List<PdfTextGlyph> glyphs = Glyphs(document);
+        Assert.True(glyphs.Count(g => g.Text == "_") > 30);
+    }
+
+    [Fact]
     public void TabsWithoutLeadersDrawNothing()
     {
         Document document = new();

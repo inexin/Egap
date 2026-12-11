@@ -64,7 +64,7 @@ public sealed partial class PdfCanvas
         bool actual = run.Text is not null && NeedsActualText(run, texts);
         for (int i = 0; i < run.Count; i++)
         {
-            actual |= !embedded.Use(run.Glyphs[i], actual ? null : texts[i]);
+            actual |= !embedded.Use(run.Glyphs[i], texts[i]);
         }
 
         if (actual)

@@ -42,6 +42,62 @@ Document invoice = XslFoFormat.Parse(File.ReadAllText("invoice.fo"), new XslFoLo
 
 The reader refuses document type definitions and external entities, so an FO file cannot make it read other files.
 
+## XML through XSLT
+
+Most XSL-FO is made from XML by an XSLT style sheet. Egap runs XSLT 1.0 style sheets itself, through .NET's
+`XslCompiledTransform`, so the XML goes straight to a document: compile the style sheet once with `XslFoStylesheet.Load`
+(a file or a stream) or `XslFoStylesheet.Parse` (a string), give it as `XslFoLoadOptions.Stylesheet`, and pass its
+`xsl:param` values, as strings, in `StylesheetParameters`. A compiled style sheet can be used for many files, from many
+threads.
+
+```csharp
+using Egap.Documents;
+
+XslFoStylesheet invoices = XslFoStylesheet.Load("invoice.xsl", XslFoStylesheet.FolderResolver("."));
+Document invoice = XslFoFormat.Load("invoice-117.xml", new XslFoLoadOptions
+{
+    Stylesheet = invoices,
+    StylesheetParameters = new Dictionary<string, string> { ["currency"] = "EUR" },
+});
+```
+
+The defaults are safe for style sheets and XML from others:
+
+- The `document()` function and embedded scripts (`msxsl:script`) are off.
+- `xsl:include` and `xsl:import` read nothing unless you pass a resolver: `XslFoStylesheet.FolderResolver(folder)` reads
+  them from one folder and the folders below it, and any other `XmlResolver` reads what it allows.
+- Document type definitions are refused, in the style sheet and in the XML.
+- The XSL-FO the style sheet writes is held to `Limits.MaxPartSize`, and the transform stops when the limits'
+  cancellation token is cancelled.
+
+A style sheet can still run for a long time or recurse deeply, as XSLT allows, so use style sheets you trust. Only XSLT
+1.0 runs: a style sheet whose `version` is 2.0 or 3.0 is refused with a `DocumentException` that says so. Compiling needs
+dynamic code, so native AOT builds cannot use style sheets.
+
+XML that names its style sheet in an `<?xml-stylesheet type="text/xsl" href="..."?>` instruction is transformed by it
+when `ApplyStylesheetInstruction` is on: the style sheet, its includes and its imports are fetched through
+`ResourceResolver` relative to `BaseUri`, as graphics are. `PdfConvert.FromFile` turns it on for `.xml` files, reading
+from the file's folder. From the command line, `egap convert data.xml -o data.pdf --xsl style.xsl --param name=value`
+does the same, reading the style sheet's includes from its own folder; the MCP server's convert tool takes `xsl` and
+`param`.
+
+## FOP extensions
+
+Apache FOP's extensions in the namespace `http://xmlgraphics.apache.org/fop/extensions` (prefix `fox`) that FO files
+made for FOP use most are read:
+
+- `fox:destination internal-destination="id"`, as a child of `fo:root` or `fo:declarations`, names a destination in the
+  PDF. Every id is a named destination in Egap's PDF export already, so it only checks that the id is there.
+- `fox:alt-text` on `fo:external-graphic` and `fo:instream-foreign-object` is the picture's description, the alternate
+  text of its figure in tagged PDF.
+- `fox:external-document` as a child of `fo:root` adds the pages of a PDF file, or an image, each on a page of its own at
+  its own size. `pages="1-3,7"` picks pages; `page-width` and `page-height` give the pages a size, the content shrinking
+  to fit and placed by `text-align` and `display-align`; `id` names the first page.
+- The `role` property of `fo:block` and `fo:table` tags them in tagged PDF as that standard PDF structure type
+  (`H1`, `BlockQuote`, `Caption` and the others), for PDF/UA. A role that is not a standard type is reported and left out.
+
+Other `fox:` elements and properties are reported as warnings and left out.
+
 ## What is read
 
 The reader follows XSL 1.1. Its property engine handles inheritance, shorthands (`margin`, `padding`, `border`, `font`,
@@ -56,32 +112,44 @@ corresponding absolute and relative properties for left-to-right and right-to-le
   (`initial-page-number`, `format`). The last page's master gives the sequence's last page its own header and footer
   (`HeaderFooterKind.HeaderLast` and `FooterLast`), the layout finding which page that is; `force-page-count` becomes
   `PageSetup.ForcePageCount`, the blank page it adds taking the blank pages' master (`HeaderBlank` and `FooterBlank`). A
-  master for a sequence's only page is used for its last page.
+  master for a sequence's only page is used for its last page. A master's `reference-orientation` lays its pages out
+  turned, the page's margins turned with them, and shows them turned back (the PDF page's `/Rotate`).
 - `fo:static-content` for the regions before and after as headers and footers, for the first, odd and even pages; for the
-  regions at the start and end as margin boxes.
+  regions at the start and end as boxes down the page's sides at their extent, with `display-align`. Regions before and
+  after stop at the side regions unless they take `precedence`. `xsl-footnote-separator` is drawn above the footnotes;
+  without it there is no line there.
 - Blocks and inlines: `fo:block`, `fo:block-container`, `fo:inline`, `fo:wrapper`, `fo:character` and
   `fo:bidi-override`, with fonts, colours, borders, padding, backgrounds, space before and after, start and end
   indents, text alignment, line height, white-space handling, text decoration and transformation, baseline shifts,
   hyphenation with its language, keeps, breaks, widows and orphans, and `span="all"` in a flow of several columns.
+  Text kept within a line (`keep-together.within-line`, `wrap-option="no-wrap"`) does not break. Borders, padding and
+  space before are left out where a block breaks across pages unless their `conditionality` is `retain`. `clear` starts
+  a block below the floats on its sides.
+- `fo:block-container` with its size, `display-align` and `reference-orientation` (its content turned 90, 180 or 270
+  degrees in a frame of the width and height it gives), and with `absolute-position` placed by `top`, `left`, `right` and
+  `bottom` over its region or the page.
+- `fo:change-bar-begin` and `fo:change-bar-end`, as bars beside the paragraphs between them in their colour, width, style,
+  offset and placement.
 - `fo:list-block`, whose labels hang in front of their bodies.
 - `fo:table` with its columns (lengths, percentages and proportional widths), fixed and automatic layout, header and
-  footer rows (the header repeated on each page), cells spanning rows and columns, cells that start and end rows
+  footer rows (repeated on each page unless `table-omit-header-at-break` or `table-omit-footer-at-break` says not), cells
+  spanning rows and columns, cells that start and end rows
   themselves, and the collapsing and separate border models; `fo:table-and-caption`.
 - `fo:footnote`, whose citation becomes the note's mark; `fo:float` at the start or end of the column, which text wraps
   around.
 - `fo:leader`: one that fills the line, as tables of contents use, becomes a tab to the end of the line with dots or a
-  rule in front of it, which the layout draws as Word draws tab leaders.
+  rule in front of it, which the layout draws as Word draws tab leaders; `leader-pattern="use-content"` repeats the
+  leader's own content instead.
 - `fo:external-graphic` (bitmaps, SVG and PDF) and `fo:instream-foreign-object` holding SVG, as pictures sized by
   `content-width`, `content-height`, `scaling` and their viewport; MathML, as an equation.
-- `fo:basic-link` to an id or an address, every `id` as a bookmark, `fo:page-number` and `fo:page-number-citation` as
-  page fields that layout fills in, and `fo:bookmark-tree` as the PDF's outline.
+- `fo:basic-link` to an id or an address, every `id` as a bookmark, `fo:page-number` and `fo:page-number-citation` and
+  `fo:page-number-citation-last` (the last page the element is on) as page fields that layout fills in, and `fo:bookmark-tree` as the PDF's outline.
 - `fo:marker`, `fo:retrieve-marker` and `fo:retrieve-table-marker`, as running headers and table headers use them: the
   layout shows on each page the marker that `retrieve-position` and `retrieve-boundary` pick (first or last, starting or
   ending on the page or carried over; within the page, the page sequence or the document, or the table's rows on the
   page). A marker shows as plain text in the formatting of the first marker of its class.
 
 What the model or the layout cannot show as XSL-FO asks is laid out as near as they can and reported as a
-`ConversionWarning`: a page break to an odd or even page, rotated regions and containers, vertical writing, an inline
-container, a leader of a set
-length, background images and change bars among them. Elements and properties that are not XSL 1.1's are reported too,
+`ConversionWarning`: a page break to an odd or even page, turned regions, vertical writing, an inline container, a
+leader of a set length and background images among them. Elements and properties that are not XSL 1.1's are reported too,
 and left out.

@@ -85,7 +85,9 @@ internal sealed partial class FoReader
         bool rtl = style.RightToLeft;
         double startEdge = style.StartIndent - style.Padding(FoEdge.Start) - style.BorderWidth(FoEdge.Start);
         double endEdge = style.EndIndent - style.Padding(FoEdge.End) - style.BorderWidth(FoEdge.End);
-        double indent = startEdge - flow.Origin + (rtl ? flow.ShiftRight : flow.ShiftLeft);
+        // Word lines a table's cell text up with its indent, its borders in the cells' margins: the indent is where the
+        // table's content starts, the borders round it.
+        double indent = style.StartIndent - style.Padding(FoEdge.Start) - flow.Origin + (rtl ? flow.ShiftRight : flow.ShiftLeft);
         double available = Math.Max(1, flow.Width - startEdge - endEdge);
 
         // The table's width: given, or the space between its indents.
@@ -126,6 +128,11 @@ internal sealed partial class FoReader
         }
 
         Table table = new(document);
+        if (StructureRole(style) is { } role)
+        {
+            (document.StructureRoles ??= new(ReferenceEqualityComparer.Instance))[table] = role;
+        }
+
         TableFormat format = table.Format;
         format.Indent = indent;
         format.Width = given is > 0 ? (percent && widthValueIsPercent(style) is { } p ? TableWidth.Percent(p) : TableWidth.Points(tableWidth)) : TableWidth.Auto;
@@ -188,11 +195,6 @@ internal sealed partial class FoReader
         if (footer is not null)
         {
             RowGroup(footer, context, RowKind.Footer, depth);
-        }
-
-        if (style.Keyword("table-omit-header-at-break") == "true" || style.Keyword("table-omit-footer-at-break") == "true")
-        {
-            Warn(ConversionWarningKind.LayoutApproximated, "Headers and footers omitted at table breaks, repeated");
         }
 
         if (table.Rows.Count == 0)
@@ -412,11 +414,13 @@ internal sealed partial class FoReader
     {
         Row row = new(document);
         RowFormat format = row.Format;
-        if (kind == RowKind.Header)
+        // Header and footer rows repeat at each break, unless the table omits them there: then they stand once, at the table's
+        // start and end, as plain rows.
+        if (kind == RowKind.Header && context.Style.Keyword("table-omit-header-at-break") != "true")
         {
             format.IsHeader = true;
         }
-        else if (kind == RowKind.Footer)
+        else if (kind == RowKind.Footer && context.Style.Keyword("table-omit-footer-at-break") != "true")
         {
             format.IsFooter = true;
         }
@@ -533,10 +537,17 @@ internal sealed partial class FoReader
             format.Width = TableWidth.Points(width);
         }
 
-        double paddingStart = style.Padding(FoEdge.Start);
-        double paddingEnd = style.Padding(FoEdge.End);
-        format.MarginTop = style.Padding(FoEdge.Before);
-        format.MarginBottom = style.Padding(FoEdge.After);
+        // Borders take room in XSL-FO, where Word draws them in the cell's margin: the separate model gives a cell's content
+        // room for its whole border (and the first row for the table's own top border), the collapsing model half of the
+        // border that wins at the edge, the table's at the table's sides.
+        bool firstRow = context.Table.Rows.Count == 0;
+        double Room(FoEdge edge, bool outer) => context.Separate
+            ? style.BorderWidth(edge) + (outer && edge == FoEdge.Before ? context.Style.BorderWidth(edge) : 0)
+            : Math.Max(style.BorderWidth(edge), outer ? context.Style.BorderWidth(edge) : 0) / 2;
+        double paddingStart = style.Padding(FoEdge.Start) + Room(FoEdge.Start, column == 0);
+        double paddingEnd = style.Padding(FoEdge.End) + Room(FoEdge.End, column + columns >= context.Widths.Count);
+        format.MarginTop = style.Padding(FoEdge.Before) + Room(FoEdge.Before, firstRow);
+        format.MarginBottom = style.Padding(FoEdge.After) + Room(FoEdge.After, false);
         format.MarginLeft = rtl ? paddingEnd : paddingStart;
         format.MarginRight = rtl ? paddingStart : paddingEnd;
         format.BorderTop = style.Border(FoEdge.Before);
@@ -559,7 +570,7 @@ internal sealed partial class FoReader
             _ => null,
         };
 
-        double content = Math.Max(1, width - paddingStart - paddingEnd - style.BorderWidth(FoEdge.Start) - style.BorderWidth(FoEdge.End));
+        double content = Math.Max(1, width - paddingStart - paddingEnd);
         Flow inside = new(cell, content) { Static = context.Static };
         inside.PendingIds.AddRange(context.Ids);
         context.Ids.Clear();
