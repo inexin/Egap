@@ -155,12 +155,12 @@ internal sealed partial class Paginator
     /// the position places the table from its first cell's text (left margin L in) to the end of its last cell's text (right
     /// margin R in), with its indent inside: placed at the left or by an offset the edge goes L left and the indent right,
     /// centred by (indent − L + R) / 2, at the right R right. From Word 2013 the position places the table's edge, a table at the
-    /// left or by an offset half its left border right.
+    /// left or by an offset half its left border right; a floating table in a cell is placed so in every mode.
     /// </summary>
     private double FloatShift(Table table, FloatingAlignment alignment)
     {
         TableFormat format = table.GetEffectiveFormat();
-        if (!document.Settings.WordCompatibility.TableIndentFromCellText)
+        if (!document.Settings.WordCompatibility.TableIndentFromCellText || table.Parent is Cell)
         {
             return alignment is FloatingAlignment.None or FloatingAlignment.Start or FloatingAlignment.Inside ? HalfLeftBorder(table, format) : 0;
         }
