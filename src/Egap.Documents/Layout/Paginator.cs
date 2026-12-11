@@ -846,7 +846,8 @@ internal sealed partial class Paginator
     /// The document grid step for <paramref name="paragraph"/>'s lines, 0 for none. Word snaps the lines of a paragraph that
     /// snaps to the grid (its default) in a section whose grid has lines: a line with auto spacing takes its multiple of the
     /// line pitch, at least spacing whole pitches and exact spacing is not snapped. Lines in table cells snap only under
-    /// Word's adjustLineHeightInTable; headers, footers, notes and text boxes are not snapped (not measured).
+    /// Word's adjustLineHeightInTable. Footnotes, endnotes and text boxes snap to the grid of the section their reference or
+    /// anchor is in, as Word lays them out; headers and footers do not.
     /// </summary>
     private static double GridStepOf(Paragraph paragraph, ResolvedParagraphFormat format)
     {
@@ -856,6 +857,7 @@ internal sealed partial class Paginator
         }
 
         bool inCell = false;
+        bool inStory = false;
         Node? node = paragraph.Parent;
         while (node is not null and not Body)
         {
@@ -863,7 +865,12 @@ internal sealed partial class Paginator
             {
                 inCell = true;
             }
-            else if (node is not (Row or Table or ContentControl))
+            else if (node is NoteStory or TextBoxStory)
+            {
+                // A note's or text box's own cells follow the same rule as the body's.
+                inStory = true;
+            }
+            else if (!(inStory && node is Inline or Paragraph) && node is not (Row or Table or ContentControl))
             {
                 return 0;
             }
@@ -1053,6 +1060,20 @@ internal sealed partial class Paginator
                 else if (fit > 1 && lines.Count - placed - fit == 1)
                 {
                     fit--;
+                }
+            }
+
+            // Word 2013 and later never end a page or column with an automatically hyphenated line.
+            if (fit > 0 && placed + fit < lines.Count && TrackBottomRule(content) is { } moveLine
+                && EndsInAutoHyphen(content, lines[placed + fit - 1].Line))
+            {
+                if (moveLine || Rebroken(content, lines, placed + fit - 1) is not { } rebroken)
+                {
+                    fit--;
+                }
+                else
+                {
+                    lines = rebroken;
                 }
             }
 
@@ -1302,6 +1323,118 @@ internal sealed partial class Paginator
         return count;
     }
 
+    /// <summary>
+    /// What Word does with an automatically hyphenated line at the foot of a page or column, or null where it hyphenates it
+    /// like any line: in compatibility mode 15 without <see cref="WordCompatibility.AllowHyphenationAtTrackBottom"/>, true when
+    /// the line moves on whole (<see cref="WordCompatibility.UseWord2013TrackBottomHyphenation"/>), false when the hyphenated
+    /// word moves on and the rest of the line stays.
+    /// </summary>
+    private bool? TrackBottomRule(ParagraphContent content)
+    {
+        DocumentSettings settings = document.Settings;
+        WordCompatibility compatibility = settings.WordCompatibility;
+        if (content.Text.Style.Hyphens != Hyphens.Auto || settings.CompatibilityMode < 15 || compatibility.AllowHyphenationAtTrackBottom)
+        {
+            return null;
+        }
+
+        return compatibility.UseWord2013TrackBottomHyphenation;
+    }
+
+    /// <summary>Whether a line ends inside a word, where automatic hyphenation broke it: a letter on both sides of its end.</summary>
+    private static bool EndsInAutoHyphen(ParagraphContent content, TextLine line)
+    {
+        string text = content.Text.Text;
+        int end = line.End;
+        return end > line.Start && end < text.Length && char.IsLetter(text[end - 1]) && char.IsLetter(text[end]);
+    }
+
+    /// <summary>
+    /// The paragraph's lines with line <paramref name="index"/>, which ends in an automatic hyphen, broken before the
+    /// hyphenated word instead, and the lines after it broken again from there; null when the word starts the line, so
+    /// there is nothing to keep. Word lays the shortened line out at the full width; here it is laid out at the width of
+    /// the text it keeps, which leaves its line positions as Word's.
+    /// </summary>
+    private static List<PlacedLine>? Rebroken(ParagraphContent content, List<PlacedLine> lines, int index)
+    {
+        TextLine hyphenated = lines[index].Line;
+        string text = content.Text.Text;
+        int word = hyphenated.End;
+        while (word > hyphenated.Start && char.IsLetter(text[word - 1]))
+        {
+            word--;
+        }
+
+        if (word <= hyphenated.Start || content.Text.Style.LineFill == LineFill.Optimal)
+        {
+            return null;
+        }
+
+        LineFlow flow = content.Text.CreateFlow();
+        List<PlacedLine> result = new(lines.Count);
+        for (int i = 0; i < index; i++)
+        {
+            flow.NextLine((float)lines[i].Available);
+            result.Add(lines[i]);
+        }
+
+        // The width to the hyphenated word's start in the line as laid out; a little less while the line still takes a piece
+        // of the word.
+        float width = (float)Math.Min(lines[index].Available, XOf(hyphenated, word));
+        TextLine? shortened = null;
+        for (int attempt = 0; attempt < 6 && width > 0; attempt++)
+        {
+            shortened = flow.NextLine(width);
+            if (shortened is null || shortened.End <= word)
+            {
+                break;
+            }
+
+            flow.Rewind(hyphenated.Start);
+            width -= Math.Max(0.5f, (float)(XOf(shortened, shortened.End) - XOf(shortened, word)));
+            shortened = null;
+        }
+
+        if (shortened is null || shortened.Length == 0)
+        {
+            return null;
+        }
+
+        ResolvedParagraphFormat format = content.Format;
+        (double height, double ascent) = LineHeight(shortened, format, content.GridStep);
+        result.Add(new PlacedLine(shortened, lines[index].Indent, height, ascent, lines[index].Available));
+        double available = Math.Max(1, lines[^1].Available);
+        while (flow.NextLine((float)available) is { } line)
+        {
+            (height, ascent) = LineHeight(line, format, content.GridStep);
+            result.Add(new PlacedLine(line, format.LeftIndent, height, ascent, available));
+        }
+
+        return result;
+    }
+
+    /// <summary>The x, from the line's start, where the glyph of a text index begins; the line's end for an index past it.</summary>
+    private static double XOf(TextLine line, int index)
+    {
+        foreach (LayoutRun run in line.Runs)
+        {
+            if (run.Glyphs is not { Count: > 0 } glyphs)
+            {
+                continue;
+            }
+
+            for (int i = 0; i < glyphs.Count; i++)
+            {
+                if (glyphs.Clusters[i] >= index)
+                {
+                    return glyphs.Positions[i].X;
+                }
+            }
+        }
+
+        return line.Left + line.Width;
+    }
+
     /// <summary>The count of lines up to a page or column break among the lines that fit, or 0 when there is none.</summary>
     private static int BreakWithin(ParagraphContent content, List<PlacedLine> lines, int start, int fit)
     {
@@ -1347,12 +1480,32 @@ internal sealed partial class Paginator
         return page is null || (column == 0 && AtColumnTop && page.ColumnContents(0).Count == 0);
     }
 
+    /// <summary>
+    /// How far a paragraph with mirrored indents (<see cref="ResolvedParagraphFormat.MirrorIndents"/>) moves on this page: by
+    /// the right indent less the left one where they swap. Word 2013 and later swap them on even pages, so the left indent is
+    /// the inside one; older files without <see cref="WordCompatibility.DoNotFlipMirrorIndents"/> swap them on odd pages. The
+    /// lines keep their width, so a paragraph split across pages breaks the same on both.
+    /// </summary>
+    private double MirrorShift(ResolvedParagraphFormat format)
+    {
+        if (!format.MirrorIndents || page is null || format.LeftIndent == format.RightIndent)
+        {
+            return 0;
+        }
+
+        DocumentSettings settings = document.Settings;
+        bool even = page.Number % 2 == 0;
+        bool swaps = settings.CompatibilityMode >= 15 || settings.WordCompatibility.DoNotFlipMirrorIndents ? even : !even;
+        return swaps ? format.RightIndent - format.LeftIndent : 0;
+    }
+
     private double PlaceParagraphPart(ParagraphContent content, List<PlacedLine> lines, int start, int count, double top, bool continued, bool continues)
     {
         ColumnGeometry geometry = Column;
         List<LineBox> boxes = [];
         double at = top;
         double row = 0;
+        double mirror = MirrorShift(content.Format);
         for (int i = start; i < start + count; i++)
         {
             PlacedLine line = lines[i];
@@ -1362,7 +1515,7 @@ internal sealed partial class Paginator
                 row = 0;
             }
 
-            double x = geometry.X + line.Indent;
+            double x = geometry.X + line.Indent + mirror;
             boxes.Add(new LineBox(content.Source, new LayoutRect(x, at, line.Available, line.Height), at + line.Ascent, line.Line, content));
             TakeNotes(content, line.Line.Start, line.Line.End);
             row = Math.Max(row, line.Height);

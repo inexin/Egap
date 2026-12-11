@@ -129,13 +129,14 @@ internal sealed partial class DocxReader
 
     /// <summary>
     /// The page colour (<c>w:background</c>, ECMA-376 Part 1, 17.2.1) and its VML fill effect, if any. The element itself is
-    /// kept as read and written back while the page colour is unchanged.
+    /// kept as read and written back while the page colour is unchanged. Word draws a fill effect only under a page colour: a
+    /// background with no colour of its own draws nothing, whatever its VML holds.
     /// </summary>
     private void ReadBackground(XElement background)
     {
         document.PageColor = DocxProperties.Color(background, "color", "themeColor", "themeTint", "themeShade");
         Rgba8 resolved = document.PageColor?.Resolve(document.Theme, new Rgba8(255, 255, 255, 255)) ?? new Rgba8(255, 255, 255, 255);
-        document.PageFill = VmlFills.PageFill(background, resolved, ImageOf);
+        document.PageFill = document.PageColor is null ? null : VmlFills.PageFill(background, resolved, ImageOf);
         data.BackgroundColor = document.PageColor;
         data.BackgroundFill = document.PageFill;
     }

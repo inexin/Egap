@@ -125,6 +125,11 @@ they hyphenate without the hyphenation zone, as Word does.
 mode 15, off for files from Word 2010 and older, and off for documents read from ODT, HTML, EPUB and Markdown, whose own
 applications only stretch justified lines.
 
+With automatic hyphenation on, Word 2013 and later keep the last line of a page from ending in a hyphen: the line moves to
+the next page. `DocumentSettings.WordCompatibility.AllowHyphenationAtTrackBottom` lets it stay, and
+`UseWord2013TrackBottomHyphenation` off breaks the line again before the hyphenated word instead of moving it. Files from
+Word 2010 and older keep their hyphens at the foot of the page.
+
 A justified paragraph can also stretch its Arabic lines with tatweels (kashida) between letters, as Word's low, medium
 and high kashida alignments do: set `ParagraphFormat.Kashida` to `KashidaLevel.Low`, `Medium` or `High` with
 `ParagraphAlignment.Justify`. What the tatweels do not take goes to word spaces, and lines in other scripts justify at
@@ -656,6 +661,12 @@ with its tint or shade. Page images and PDF exports draw it under everything els
 the pages white. A Word file's fill effects (a gradient, texture, pattern or picture as the background) draw too, and are
 saved back as they were read until you set the colour. DOCX, ODT and RTF keep the colour, and an HTML export makes it the
 body's background colour.
+
+Fill effects repeat as Word's PDFs draw them, from each page's top left corner and the same on any page size. A gradient
+is a wave that repeats every 122.88 by 92.16 point box (a slanted one every two boxes), a radial gradient is a tile of 123
+by 92.28 points, and a frame picture is a small tile of every third pixel, at 0.12 points a picture pixel. A pattern is
+drawn as Word shows it on screen, where Word's PDF often reduces it to a single colour. A multi-colour gradient is
+stretched over the page. Word draws a fill effect only when the background has a page colour of its own, and so does Egap.
 
 `LayoutOptions.DrawPageColor` and `PdfExportOptions.DrawPageColor` set to `false` leave the pages white. Word itself puts
 the page colour in its PDFs and prints only when File > Options > Display > "Print background colors and images" is on,
