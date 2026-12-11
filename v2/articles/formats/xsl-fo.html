@@ -133,34 +133,46 @@ the first, odd, even, last and blank pages, and each <code>fo:page-sequence</cod
 (<code>initial-page-number</code>, <code>format</code>). The last page's master gives the sequence's last page its own header and footer
 (<code>HeaderFooterKind.HeaderLast</code> and <code>FooterLast</code>), the layout finding which page that is; <code>force-page-count</code> becomes
 <code>PageSetup.ForcePageCount</code>, the blank page it adds taking the blank pages' master (<code>HeaderBlank</code> and <code>FooterBlank</code>). A
-master for a sequence's only page is used for its last page.</li>
+master for a sequence's only page is used for its last page. A master's <code>reference-orientation</code> lays its pages out
+turned, the page's margins turned with them, and shows them turned back (the PDF page's <code>/Rotate</code>).</li>
 <li><code>fo:static-content</code> for the regions before and after as headers and footers, for the first, odd and even pages; for the
-regions at the start and end as margin boxes.</li>
+regions at the start and end as boxes down the page's sides at their extent, with <code>display-align</code>. Regions before and
+after stop at the side regions unless they take <code>precedence</code>. <code>xsl-footnote-separator</code> is drawn above the footnotes;
+without it there is no line there.</li>
 <li>Blocks and inlines: <code>fo:block</code>, <code>fo:block-container</code>, <code>fo:inline</code>, <code>fo:wrapper</code>, <code>fo:character</code> and
 <code>fo:bidi-override</code>, with fonts, colours, borders, padding, backgrounds, space before and after, start and end
 indents, text alignment, line height, white-space handling, text decoration and transformation, baseline shifts,
-hyphenation with its language, keeps, breaks, widows and orphans, and <code>span=&quot;all&quot;</code> in a flow of several columns.</li>
+hyphenation with its language, keeps, breaks, widows and orphans, and <code>span=&quot;all&quot;</code> in a flow of several columns.
+Text kept within a line (<code>keep-together.within-line</code>, <code>wrap-option=&quot;no-wrap&quot;</code>) does not break. Borders, padding and
+space before are left out where a block breaks across pages unless their <code>conditionality</code> is <code>retain</code>. <code>clear</code> starts
+a block below the floats on its sides.</li>
+<li><code>fo:block-container</code> with its size, <code>display-align</code> and <code>reference-orientation</code> (its content turned 90, 180 or 270
+degrees in a frame of the width and height it gives), and with <code>absolute-position</code> placed by <code>top</code>, <code>left</code>, <code>right</code> and
+<code>bottom</code> over its region or the page.</li>
+<li><code>fo:change-bar-begin</code> and <code>fo:change-bar-end</code>, as bars beside the paragraphs between them in their colour, width, style,
+offset and placement.</li>
 <li><code>fo:list-block</code>, whose labels hang in front of their bodies.</li>
 <li><code>fo:table</code> with its columns (lengths, percentages and proportional widths), fixed and automatic layout, header and
-footer rows (the header repeated on each page), cells spanning rows and columns, cells that start and end rows
+footer rows (repeated on each page unless <code>table-omit-header-at-break</code> or <code>table-omit-footer-at-break</code> says not), cells
+spanning rows and columns, cells that start and end rows
 themselves, and the collapsing and separate border models; <code>fo:table-and-caption</code>.</li>
 <li><code>fo:footnote</code>, whose citation becomes the note's mark; <code>fo:float</code> at the start or end of the column, which text wraps
 around.</li>
 <li><code>fo:leader</code>: one that fills the line, as tables of contents use, becomes a tab to the end of the line with dots or a
-rule in front of it, which the layout draws as Word draws tab leaders.</li>
+rule in front of it, which the layout draws as Word draws tab leaders; <code>leader-pattern=&quot;use-content&quot;</code> repeats the
+leader's own content instead.</li>
 <li><code>fo:external-graphic</code> (bitmaps, SVG and PDF) and <code>fo:instream-foreign-object</code> holding SVG, as pictures sized by
 <code>content-width</code>, <code>content-height</code>, <code>scaling</code> and their viewport; MathML, as an equation.</li>
-<li><code>fo:basic-link</code> to an id or an address, every <code>id</code> as a bookmark, <code>fo:page-number</code> and <code>fo:page-number-citation</code> as
-page fields that layout fills in, and <code>fo:bookmark-tree</code> as the PDF's outline.</li>
+<li><code>fo:basic-link</code> to an id or an address, every <code>id</code> as a bookmark, <code>fo:page-number</code> and <code>fo:page-number-citation</code> and
+<code>fo:page-number-citation-last</code> (the last page the element is on) as page fields that layout fills in, and <code>fo:bookmark-tree</code> as the PDF's outline.</li>
 <li><code>fo:marker</code>, <code>fo:retrieve-marker</code> and <code>fo:retrieve-table-marker</code>, as running headers and table headers use them: the
 layout shows on each page the marker that <code>retrieve-position</code> and <code>retrieve-boundary</code> pick (first or last, starting or
 ending on the page or carried over; within the page, the page sequence or the document, or the table's rows on the
 page). A marker shows as plain text in the formatting of the first marker of its class.</li>
 </ul>
 <p>What the model or the layout cannot show as XSL-FO asks is laid out as near as they can and reported as a
-<code>ConversionWarning</code>: a page break to an odd or even page, rotated regions and containers, vertical writing, an inline
-container, a leader of a set
-length, background images and change bars among them. Elements and properties that are not XSL 1.1's are reported too,
+<code>ConversionWarning</code>: a page break to an odd or even page, turned regions, vertical writing, an inline container, a
+leader of a set length and background images among them. Elements and properties that are not XSL 1.1's are reported too,
 and left out.</p>
 
 </article>
