@@ -883,6 +883,11 @@ same dictionary.</p>
 </dd>
     </dl>
     <dl class="jumplist">
+      <dt><a class="xref" href="Egap.Pdf.PdfPostScriptOptions.html">PdfPostScriptOptions</a></dt>
+      <dd><p>How a PostScript or EPS file becomes a PDF in <a class="xref" href="Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_FromPostScript_System_String_Egap_Pdf_PdfPostScriptOptions_System_Threading_CancellationToken_">FromPostScript(string, PdfPostScriptOptions?, CancellationToken)</a>.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
       <dt><a class="xref" href="Egap.Pdf.PdfPreflight.html">PdfPreflight</a></dt>
       <dd><p>Preflight for print: lists what a document uses and checks it against a <a class="xref" href="Egap.Pdf.PdfPrintProfile.html">PdfPrintProfile</a>. The report shows
 every output intent, colour space (with its ICC profile and spot names), image resolution, font, transparency, overprint
@@ -1268,6 +1273,13 @@ keeps it on save as it is, reads its packets, and keeps the <code>datasets</code
 values: setting a field's value writes it into the data too. A static XFA form converts to a plain AcroForm with
 <a class="xref" href="Egap.Pdf.PdfXfa.html#Egap_Pdf_PdfXfa_ConvertToAcroForm">ConvertToAcroForm()</a>; a dynamic one, which has no AcroForm fields of its own to fall back on, is reported by
 <a class="xref" href="Egap.Pdf.PdfXfa.html#Egap_Pdf_PdfXfa_IsDynamic">IsDynamic</a> and not converted.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="Egap.Pdf.PostScriptInfo.html">PostScriptInfo</a></dt>
+      <dd><p>What a PostScript or EPS file says about itself in its Document Structuring Conventions comments (Adobe DSC 3.0, TN 5001;
+EPSF 3.0, TN 5002), read without running it: the page count, bounding box, title, creator and language level. Comments
+deferred with <code>(atend)</code> are read from the trailer. A DOS EPS file's binary header is followed to its PostScript.</p>
 </dd>
     </dl>
     <dl class="jumplist">

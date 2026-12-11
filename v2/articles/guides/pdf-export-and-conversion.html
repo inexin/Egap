@@ -484,6 +484,30 @@ or photo as a JPEG at the resolution the book stores it at, so the PDF stays a f
 book's hidden text becomes invisible text, so the PDF can be searched and copied from without OCR, and its title and
 author go into the PDF's metadata. <code>Pages</code> picks pages and <code>Text = false</code> leaves the text out. An indirect book is read
 from its index file's path. From the command line: <code>egap convert book.djvu -o book.pdf</code>.</p>
+<h3 id="turn-postscript-or-eps-into-pdf">Turn PostScript or EPS into PDF</h3>
+<pre><code class="lang-csharp">using Egap.Pdf;
+
+PostScriptInfo info = PostScriptInfo.Read(&quot;figure.eps&quot;);
+Console.WriteLine($&quot;{info.Pages ?? 1} page(s), box {info.BoundingBox}, made by {info.Creator}&quot;);
+
+using PdfDocument figure = PdfDocument.FromPostScript(&quot;figure.eps&quot;, new PdfPostScriptOptions { MaxSteps = 50_000_000 });
+figure.Save(&quot;figure.pdf&quot;);
+foreach (PdfWarning warning in figure.Warnings)
+{
+    Console.WriteLine(warning);
+}
+</code></pre>
+<p>Egap runs the PostScript program itself, with no printer driver or other program, and each page it shows becomes a PDF
+page: paths, fills, strokes and clips stay vectors, gray, RGB and CMYK colours stay in their spaces, CIE-based colours
+become Lab, spot colours become Separation and DeviceN colours with their tint functions, and overprint is kept. An EPS
+file is one page the size of its bounding box; a DOS EPS file with a TIFF or metafile preview works too. A PostScript
+file's pages take the size <code>setpagedevice</code> gives them, else the <code>%%BoundingBox</code> comment's, else US Letter.
+<code>PostScriptInfo.Read</code> reads the page count, box, title and creator from the comments without running the file.</p>
+<p>The program cannot reach the disk or the network. <code>MaxSteps</code> and <code>MaxMemory</code> stop one that loops or eats memory; a
+program that stops with an error or at a limit keeps the pages it finished, with a <code>PostScriptError</code> or
+<code>PostScriptLimitReached</code> warning. Halftone screens and transfer functions, which a PDF has no place for, are left out with
+a <code>PostScriptFeatureIgnored</code> warning. Text, images, shadings and patterns are not drawn yet: they are left out with the
+same warning, and the rest of the page is drawn.</p>
 <h3 id="turn-xml-into-pdf-with-an-xslt-style-sheet">Turn XML into PDF with an XSLT style sheet</h3>
 <pre><code class="lang-csharp">using Egap.Documents;
 using Egap.Documents.Pdf;

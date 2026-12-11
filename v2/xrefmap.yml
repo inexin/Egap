@@ -42465,6 +42465,40 @@ references:
   isSpec: "True"
   fullName: Egap.Pdf.PdfDocument.FromImages
   nameWithType: PdfDocument.FromImages
+- uid: Egap.Pdf.PdfDocument.FromPostScript(System.IO.Stream,Egap.Pdf.PdfPostScriptOptions,System.Threading.CancellationToken)
+  name: FromPostScript(Stream, PdfPostScriptOptions?, CancellationToken)
+  href: api/Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_FromPostScript_System_IO_Stream_Egap_Pdf_PdfPostScriptOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Pdf.PdfDocument.FromPostScript(System.IO.Stream,Egap.Pdf.PdfPostScriptOptions,System.Threading.CancellationToken)
+  name.vb: FromPostScript(Stream, PdfPostScriptOptions, CancellationToken)
+  fullName: Egap.Pdf.PdfDocument.FromPostScript(System.IO.Stream, Egap.Pdf.PdfPostScriptOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Pdf.PdfDocument.FromPostScript(System.IO.Stream, Egap.Pdf.PdfPostScriptOptions, System.Threading.CancellationToken)
+  nameWithType: PdfDocument.FromPostScript(Stream, PdfPostScriptOptions?, CancellationToken)
+  nameWithType.vb: PdfDocument.FromPostScript(Stream, PdfPostScriptOptions, CancellationToken)
+- uid: Egap.Pdf.PdfDocument.FromPostScript(System.ReadOnlyMemory{System.Byte},Egap.Pdf.PdfPostScriptOptions,System.Threading.CancellationToken)
+  name: FromPostScript(ReadOnlyMemory<byte>, PdfPostScriptOptions?, CancellationToken)
+  href: api/Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_FromPostScript_System_ReadOnlyMemory_System_Byte__Egap_Pdf_PdfPostScriptOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Pdf.PdfDocument.FromPostScript(System.ReadOnlyMemory{System.Byte},Egap.Pdf.PdfPostScriptOptions,System.Threading.CancellationToken)
+  name.vb: FromPostScript(ReadOnlyMemory(Of Byte), PdfPostScriptOptions, CancellationToken)
+  fullName: Egap.Pdf.PdfDocument.FromPostScript(System.ReadOnlyMemory<byte>, Egap.Pdf.PdfPostScriptOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Pdf.PdfDocument.FromPostScript(System.ReadOnlyMemory(Of Byte), Egap.Pdf.PdfPostScriptOptions, System.Threading.CancellationToken)
+  nameWithType: PdfDocument.FromPostScript(ReadOnlyMemory<byte>, PdfPostScriptOptions?, CancellationToken)
+  nameWithType.vb: PdfDocument.FromPostScript(ReadOnlyMemory(Of Byte), PdfPostScriptOptions, CancellationToken)
+- uid: Egap.Pdf.PdfDocument.FromPostScript(System.String,Egap.Pdf.PdfPostScriptOptions,System.Threading.CancellationToken)
+  name: FromPostScript(string, PdfPostScriptOptions?, CancellationToken)
+  href: api/Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_FromPostScript_System_String_Egap_Pdf_PdfPostScriptOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Pdf.PdfDocument.FromPostScript(System.String,Egap.Pdf.PdfPostScriptOptions,System.Threading.CancellationToken)
+  name.vb: FromPostScript(String, PdfPostScriptOptions, CancellationToken)
+  fullName: Egap.Pdf.PdfDocument.FromPostScript(string, Egap.Pdf.PdfPostScriptOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Pdf.PdfDocument.FromPostScript(String, Egap.Pdf.PdfPostScriptOptions, System.Threading.CancellationToken)
+  nameWithType: PdfDocument.FromPostScript(string, PdfPostScriptOptions?, CancellationToken)
+  nameWithType.vb: PdfDocument.FromPostScript(String, PdfPostScriptOptions, CancellationToken)
+- uid: Egap.Pdf.PdfDocument.FromPostScript*
+  name: FromPostScript
+  href: api/Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_FromPostScript_
+  commentId: Overload:Egap.Pdf.PdfDocument.FromPostScript
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfDocument.FromPostScript
+  nameWithType: PdfDocument.FromPostScript
 - uid: Egap.Pdf.PdfDocument.ImportComments(Egap.Pdf.PdfFormData)
   name: ImportComments(PdfFormData)
   href: api/Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_ImportComments_Egap_Pdf_PdfFormData_
@@ -54430,6 +54464,64 @@ references:
   commentId: F:Egap.Pdf.PdfPortfolioView.Tile
   fullName: Egap.Pdf.PdfPortfolioView.Tile
   nameWithType: PdfPortfolioView.Tile
+- uid: Egap.Pdf.PdfPostScriptOptions
+  name: PdfPostScriptOptions
+  href: api/Egap.Pdf.PdfPostScriptOptions.html
+  commentId: T:Egap.Pdf.PdfPostScriptOptions
+  fullName: Egap.Pdf.PdfPostScriptOptions
+  nameWithType: PdfPostScriptOptions
+- uid: Egap.Pdf.PdfPostScriptOptions.Default
+  name: Default
+  href: api/Egap.Pdf.PdfPostScriptOptions.html#Egap_Pdf_PdfPostScriptOptions_Default
+  commentId: P:Egap.Pdf.PdfPostScriptOptions.Default
+  fullName: Egap.Pdf.PdfPostScriptOptions.Default
+  nameWithType: PdfPostScriptOptions.Default
+- uid: Egap.Pdf.PdfPostScriptOptions.Default*
+  name: Default
+  href: api/Egap.Pdf.PdfPostScriptOptions.html#Egap_Pdf_PdfPostScriptOptions_Default_
+  commentId: Overload:Egap.Pdf.PdfPostScriptOptions.Default
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfPostScriptOptions.Default
+  nameWithType: PdfPostScriptOptions.Default
+- uid: Egap.Pdf.PdfPostScriptOptions.MaxMemory
+  name: MaxMemory
+  href: api/Egap.Pdf.PdfPostScriptOptions.html#Egap_Pdf_PdfPostScriptOptions_MaxMemory
+  commentId: P:Egap.Pdf.PdfPostScriptOptions.MaxMemory
+  fullName: Egap.Pdf.PdfPostScriptOptions.MaxMemory
+  nameWithType: PdfPostScriptOptions.MaxMemory
+- uid: Egap.Pdf.PdfPostScriptOptions.MaxMemory*
+  name: MaxMemory
+  href: api/Egap.Pdf.PdfPostScriptOptions.html#Egap_Pdf_PdfPostScriptOptions_MaxMemory_
+  commentId: Overload:Egap.Pdf.PdfPostScriptOptions.MaxMemory
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfPostScriptOptions.MaxMemory
+  nameWithType: PdfPostScriptOptions.MaxMemory
+- uid: Egap.Pdf.PdfPostScriptOptions.MaxSteps
+  name: MaxSteps
+  href: api/Egap.Pdf.PdfPostScriptOptions.html#Egap_Pdf_PdfPostScriptOptions_MaxSteps
+  commentId: P:Egap.Pdf.PdfPostScriptOptions.MaxSteps
+  fullName: Egap.Pdf.PdfPostScriptOptions.MaxSteps
+  nameWithType: PdfPostScriptOptions.MaxSteps
+- uid: Egap.Pdf.PdfPostScriptOptions.MaxSteps*
+  name: MaxSteps
+  href: api/Egap.Pdf.PdfPostScriptOptions.html#Egap_Pdf_PdfPostScriptOptions_MaxSteps_
+  commentId: Overload:Egap.Pdf.PdfPostScriptOptions.MaxSteps
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfPostScriptOptions.MaxSteps
+  nameWithType: PdfPostScriptOptions.MaxSteps
+- uid: Egap.Pdf.PdfPostScriptOptions.Pages
+  name: Pages
+  href: api/Egap.Pdf.PdfPostScriptOptions.html#Egap_Pdf_PdfPostScriptOptions_Pages
+  commentId: P:Egap.Pdf.PdfPostScriptOptions.Pages
+  fullName: Egap.Pdf.PdfPostScriptOptions.Pages
+  nameWithType: PdfPostScriptOptions.Pages
+- uid: Egap.Pdf.PdfPostScriptOptions.Pages*
+  name: Pages
+  href: api/Egap.Pdf.PdfPostScriptOptions.html#Egap_Pdf_PdfPostScriptOptions_Pages_
+  commentId: Overload:Egap.Pdf.PdfPostScriptOptions.Pages
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfPostScriptOptions.Pages
+  nameWithType: PdfPostScriptOptions.Pages
 - uid: Egap.Pdf.PdfPreflight
   name: PdfPreflight
   href: api/Egap.Pdf.PdfPreflight.html
@@ -62343,6 +62435,24 @@ references:
   commentId: F:Egap.Pdf.PdfWarningCode.PageSizeReduced
   fullName: Egap.Pdf.PdfWarningCode.PageSizeReduced
   nameWithType: PdfWarningCode.PageSizeReduced
+- uid: Egap.Pdf.PdfWarningCode.PostScriptError
+  name: PostScriptError
+  href: api/Egap.Pdf.PdfWarningCode.html#Egap_Pdf_PdfWarningCode_PostScriptError
+  commentId: F:Egap.Pdf.PdfWarningCode.PostScriptError
+  fullName: Egap.Pdf.PdfWarningCode.PostScriptError
+  nameWithType: PdfWarningCode.PostScriptError
+- uid: Egap.Pdf.PdfWarningCode.PostScriptFeatureIgnored
+  name: PostScriptFeatureIgnored
+  href: api/Egap.Pdf.PdfWarningCode.html#Egap_Pdf_PdfWarningCode_PostScriptFeatureIgnored
+  commentId: F:Egap.Pdf.PdfWarningCode.PostScriptFeatureIgnored
+  fullName: Egap.Pdf.PdfWarningCode.PostScriptFeatureIgnored
+  nameWithType: PdfWarningCode.PostScriptFeatureIgnored
+- uid: Egap.Pdf.PdfWarningCode.PostScriptLimitReached
+  name: PostScriptLimitReached
+  href: api/Egap.Pdf.PdfWarningCode.html#Egap_Pdf_PdfWarningCode_PostScriptLimitReached
+  commentId: F:Egap.Pdf.PdfWarningCode.PostScriptLimitReached
+  fullName: Egap.Pdf.PdfWarningCode.PostScriptLimitReached
+  nameWithType: PdfWarningCode.PostScriptLimitReached
 - uid: Egap.Pdf.PdfWarningCode.RasterFallback
   name: RasterFallback
   href: api/Egap.Pdf.PdfWarningCode.html#Egap_Pdf_PdfWarningCode_RasterFallback
@@ -62776,6 +62886,199 @@ references:
   isSpec: "True"
   fullName: Egap.Pdf.PdfXfa.SetDataValue
   nameWithType: PdfXfa.SetDataValue
+- uid: Egap.Pdf.PostScriptInfo
+  name: PostScriptInfo
+  href: api/Egap.Pdf.PostScriptInfo.html
+  commentId: T:Egap.Pdf.PostScriptInfo
+  fullName: Egap.Pdf.PostScriptInfo
+  nameWithType: PostScriptInfo
+- uid: Egap.Pdf.PostScriptInfo.BoundingBox
+  name: BoundingBox
+  href: api/Egap.Pdf.PostScriptInfo.html#Egap_Pdf_PostScriptInfo_BoundingBox
+  commentId: P:Egap.Pdf.PostScriptInfo.BoundingBox
+  fullName: Egap.Pdf.PostScriptInfo.BoundingBox
+  nameWithType: PostScriptInfo.BoundingBox
+- uid: Egap.Pdf.PostScriptInfo.BoundingBox*
+  name: BoundingBox
+  href: api/Egap.Pdf.PostScriptInfo.html#Egap_Pdf_PostScriptInfo_BoundingBox_
+  commentId: Overload:Egap.Pdf.PostScriptInfo.BoundingBox
+  isSpec: "True"
+  fullName: Egap.Pdf.PostScriptInfo.BoundingBox
+  nameWithType: PostScriptInfo.BoundingBox
+- uid: Egap.Pdf.PostScriptInfo.CreationDate
+  name: CreationDate
+  href: api/Egap.Pdf.PostScriptInfo.html#Egap_Pdf_PostScriptInfo_CreationDate
+  commentId: P:Egap.Pdf.PostScriptInfo.CreationDate
+  fullName: Egap.Pdf.PostScriptInfo.CreationDate
+  nameWithType: PostScriptInfo.CreationDate
+- uid: Egap.Pdf.PostScriptInfo.CreationDate*
+  name: CreationDate
+  href: api/Egap.Pdf.PostScriptInfo.html#Egap_Pdf_PostScriptInfo_CreationDate_
+  commentId: Overload:Egap.Pdf.PostScriptInfo.CreationDate
+  isSpec: "True"
+  fullName: Egap.Pdf.PostScriptInfo.CreationDate
+  nameWithType: PostScriptInfo.CreationDate
+- uid: Egap.Pdf.PostScriptInfo.Creator
+  name: Creator
+  href: api/Egap.Pdf.PostScriptInfo.html#Egap_Pdf_PostScriptInfo_Creator
+  commentId: P:Egap.Pdf.PostScriptInfo.Creator
+  fullName: Egap.Pdf.PostScriptInfo.Creator
+  nameWithType: PostScriptInfo.Creator
+- uid: Egap.Pdf.PostScriptInfo.Creator*
+  name: Creator
+  href: api/Egap.Pdf.PostScriptInfo.html#Egap_Pdf_PostScriptInfo_Creator_
+  commentId: Overload:Egap.Pdf.PostScriptInfo.Creator
+  isSpec: "True"
+  fullName: Egap.Pdf.PostScriptInfo.Creator
+  nameWithType: PostScriptInfo.Creator
+- uid: Egap.Pdf.PostScriptInfo.DscVersion
+  name: DscVersion
+  href: api/Egap.Pdf.PostScriptInfo.html#Egap_Pdf_PostScriptInfo_DscVersion
+  commentId: P:Egap.Pdf.PostScriptInfo.DscVersion
+  fullName: Egap.Pdf.PostScriptInfo.DscVersion
+  nameWithType: PostScriptInfo.DscVersion
+- uid: Egap.Pdf.PostScriptInfo.DscVersion*
+  name: DscVersion
+  href: api/Egap.Pdf.PostScriptInfo.html#Egap_Pdf_PostScriptInfo_DscVersion_
+  commentId: Overload:Egap.Pdf.PostScriptInfo.DscVersion
+  isSpec: "True"
+  fullName: Egap.Pdf.PostScriptInfo.DscVersion
+  nameWithType: PostScriptInfo.DscVersion
+- uid: Egap.Pdf.PostScriptInfo.For
+  name: For
+  href: api/Egap.Pdf.PostScriptInfo.html#Egap_Pdf_PostScriptInfo_For
+  commentId: P:Egap.Pdf.PostScriptInfo.For
+  fullName: Egap.Pdf.PostScriptInfo.For
+  nameWithType: PostScriptInfo.For
+- uid: Egap.Pdf.PostScriptInfo.For*
+  name: For
+  href: api/Egap.Pdf.PostScriptInfo.html#Egap_Pdf_PostScriptInfo_For_
+  commentId: Overload:Egap.Pdf.PostScriptInfo.For
+  isSpec: "True"
+  fullName: Egap.Pdf.PostScriptInfo.For
+  nameWithType: PostScriptInfo.For
+- uid: Egap.Pdf.PostScriptInfo.HasBinaryHeader
+  name: HasBinaryHeader
+  href: api/Egap.Pdf.PostScriptInfo.html#Egap_Pdf_PostScriptInfo_HasBinaryHeader
+  commentId: P:Egap.Pdf.PostScriptInfo.HasBinaryHeader
+  fullName: Egap.Pdf.PostScriptInfo.HasBinaryHeader
+  nameWithType: PostScriptInfo.HasBinaryHeader
+- uid: Egap.Pdf.PostScriptInfo.HasBinaryHeader*
+  name: HasBinaryHeader
+  href: api/Egap.Pdf.PostScriptInfo.html#Egap_Pdf_PostScriptInfo_HasBinaryHeader_
+  commentId: Overload:Egap.Pdf.PostScriptInfo.HasBinaryHeader
+  isSpec: "True"
+  fullName: Egap.Pdf.PostScriptInfo.HasBinaryHeader
+  nameWithType: PostScriptInfo.HasBinaryHeader
+- uid: Egap.Pdf.PostScriptInfo.HiResBoundingBox
+  name: HiResBoundingBox
+  href: api/Egap.Pdf.PostScriptInfo.html#Egap_Pdf_PostScriptInfo_HiResBoundingBox
+  commentId: P:Egap.Pdf.PostScriptInfo.HiResBoundingBox
+  fullName: Egap.Pdf.PostScriptInfo.HiResBoundingBox
+  nameWithType: PostScriptInfo.HiResBoundingBox
+- uid: Egap.Pdf.PostScriptInfo.HiResBoundingBox*
+  name: HiResBoundingBox
+  href: api/Egap.Pdf.PostScriptInfo.html#Egap_Pdf_PostScriptInfo_HiResBoundingBox_
+  commentId: Overload:Egap.Pdf.PostScriptInfo.HiResBoundingBox
+  isSpec: "True"
+  fullName: Egap.Pdf.PostScriptInfo.HiResBoundingBox
+  nameWithType: PostScriptInfo.HiResBoundingBox
+- uid: Egap.Pdf.PostScriptInfo.IsEncapsulated
+  name: IsEncapsulated
+  href: api/Egap.Pdf.PostScriptInfo.html#Egap_Pdf_PostScriptInfo_IsEncapsulated
+  commentId: P:Egap.Pdf.PostScriptInfo.IsEncapsulated
+  fullName: Egap.Pdf.PostScriptInfo.IsEncapsulated
+  nameWithType: PostScriptInfo.IsEncapsulated
+- uid: Egap.Pdf.PostScriptInfo.IsEncapsulated*
+  name: IsEncapsulated
+  href: api/Egap.Pdf.PostScriptInfo.html#Egap_Pdf_PostScriptInfo_IsEncapsulated_
+  commentId: Overload:Egap.Pdf.PostScriptInfo.IsEncapsulated
+  isSpec: "True"
+  fullName: Egap.Pdf.PostScriptInfo.IsEncapsulated
+  nameWithType: PostScriptInfo.IsEncapsulated
+- uid: Egap.Pdf.PostScriptInfo.LanguageLevel
+  name: LanguageLevel
+  href: api/Egap.Pdf.PostScriptInfo.html#Egap_Pdf_PostScriptInfo_LanguageLevel
+  commentId: P:Egap.Pdf.PostScriptInfo.LanguageLevel
+  fullName: Egap.Pdf.PostScriptInfo.LanguageLevel
+  nameWithType: PostScriptInfo.LanguageLevel
+- uid: Egap.Pdf.PostScriptInfo.LanguageLevel*
+  name: LanguageLevel
+  href: api/Egap.Pdf.PostScriptInfo.html#Egap_Pdf_PostScriptInfo_LanguageLevel_
+  commentId: Overload:Egap.Pdf.PostScriptInfo.LanguageLevel
+  isSpec: "True"
+  fullName: Egap.Pdf.PostScriptInfo.LanguageLevel
+  nameWithType: PostScriptInfo.LanguageLevel
+- uid: Egap.Pdf.PostScriptInfo.Pages
+  name: Pages
+  href: api/Egap.Pdf.PostScriptInfo.html#Egap_Pdf_PostScriptInfo_Pages
+  commentId: P:Egap.Pdf.PostScriptInfo.Pages
+  fullName: Egap.Pdf.PostScriptInfo.Pages
+  nameWithType: PostScriptInfo.Pages
+- uid: Egap.Pdf.PostScriptInfo.Pages*
+  name: Pages
+  href: api/Egap.Pdf.PostScriptInfo.html#Egap_Pdf_PostScriptInfo_Pages_
+  commentId: Overload:Egap.Pdf.PostScriptInfo.Pages
+  isSpec: "True"
+  fullName: Egap.Pdf.PostScriptInfo.Pages
+  nameWithType: PostScriptInfo.Pages
+- uid: Egap.Pdf.PostScriptInfo.Read(System.IO.Stream)
+  name: Read(Stream)
+  href: api/Egap.Pdf.PostScriptInfo.html#Egap_Pdf_PostScriptInfo_Read_System_IO_Stream_
+  commentId: M:Egap.Pdf.PostScriptInfo.Read(System.IO.Stream)
+  fullName: Egap.Pdf.PostScriptInfo.Read(System.IO.Stream)
+  nameWithType: PostScriptInfo.Read(Stream)
+- uid: Egap.Pdf.PostScriptInfo.Read(System.ReadOnlyMemory{System.Byte})
+  name: Read(ReadOnlyMemory<byte>)
+  href: api/Egap.Pdf.PostScriptInfo.html#Egap_Pdf_PostScriptInfo_Read_System_ReadOnlyMemory_System_Byte__
+  commentId: M:Egap.Pdf.PostScriptInfo.Read(System.ReadOnlyMemory{System.Byte})
+  name.vb: Read(ReadOnlyMemory(Of Byte))
+  fullName: Egap.Pdf.PostScriptInfo.Read(System.ReadOnlyMemory<byte>)
+  fullName.vb: Egap.Pdf.PostScriptInfo.Read(System.ReadOnlyMemory(Of Byte))
+  nameWithType: PostScriptInfo.Read(ReadOnlyMemory<byte>)
+  nameWithType.vb: PostScriptInfo.Read(ReadOnlyMemory(Of Byte))
+- uid: Egap.Pdf.PostScriptInfo.Read(System.String)
+  name: Read(string)
+  href: api/Egap.Pdf.PostScriptInfo.html#Egap_Pdf_PostScriptInfo_Read_System_String_
+  commentId: M:Egap.Pdf.PostScriptInfo.Read(System.String)
+  name.vb: Read(String)
+  fullName: Egap.Pdf.PostScriptInfo.Read(string)
+  fullName.vb: Egap.Pdf.PostScriptInfo.Read(String)
+  nameWithType: PostScriptInfo.Read(string)
+  nameWithType.vb: PostScriptInfo.Read(String)
+- uid: Egap.Pdf.PostScriptInfo.Read*
+  name: Read
+  href: api/Egap.Pdf.PostScriptInfo.html#Egap_Pdf_PostScriptInfo_Read_
+  commentId: Overload:Egap.Pdf.PostScriptInfo.Read
+  isSpec: "True"
+  fullName: Egap.Pdf.PostScriptInfo.Read
+  nameWithType: PostScriptInfo.Read
+- uid: Egap.Pdf.PostScriptInfo.Title
+  name: Title
+  href: api/Egap.Pdf.PostScriptInfo.html#Egap_Pdf_PostScriptInfo_Title
+  commentId: P:Egap.Pdf.PostScriptInfo.Title
+  fullName: Egap.Pdf.PostScriptInfo.Title
+  nameWithType: PostScriptInfo.Title
+- uid: Egap.Pdf.PostScriptInfo.Title*
+  name: Title
+  href: api/Egap.Pdf.PostScriptInfo.html#Egap_Pdf_PostScriptInfo_Title_
+  commentId: Overload:Egap.Pdf.PostScriptInfo.Title
+  isSpec: "True"
+  fullName: Egap.Pdf.PostScriptInfo.Title
+  nameWithType: PostScriptInfo.Title
+- uid: Egap.Pdf.PostScriptInfo.ToString
+  name: ToString()
+  href: api/Egap.Pdf.PostScriptInfo.html#Egap_Pdf_PostScriptInfo_ToString
+  commentId: M:Egap.Pdf.PostScriptInfo.ToString
+  fullName: Egap.Pdf.PostScriptInfo.ToString()
+  nameWithType: PostScriptInfo.ToString()
+- uid: Egap.Pdf.PostScriptInfo.ToString*
+  name: ToString
+  href: api/Egap.Pdf.PostScriptInfo.html#Egap_Pdf_PostScriptInfo_ToString_
+  commentId: Overload:Egap.Pdf.PostScriptInfo.ToString
+  isSpec: "True"
+  fullName: Egap.Pdf.PostScriptInfo.ToString
+  nameWithType: PostScriptInfo.ToString
 - uid: Egap.Pdf.PosterOptions
   name: PosterOptions
   href: api/Egap.Pdf.PosterOptions.html

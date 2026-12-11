@@ -8055,6 +8055,20 @@
     },
     {
       "type": "ManagedReference",
+      "source_relative_path": "api/Egap.Pdf.PdfPostScriptOptions.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Egap.Pdf.PdfPostScriptOptions.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "Egap.Pdf.PdfPostScriptOptions",
+      "Summary": "<p sourcefile=\"api/Egap.Pdf.PdfPostScriptOptions.yml\" sourcestartlinenumber=\"1\">How a PostScript or EPS file becomes a PDF in <xref href=\"Egap.Pdf.PdfDocument.FromPostScript(System.String%2cEgap.Pdf.PdfPostScriptOptions%2cSystem.Threading.CancellationToken)\" data-throw-if-not-resolved=\"false\"></xref>.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
       "source_relative_path": "api/Egap.Pdf.PdfPreflight.yml",
       "output": {
         ".html": {
@@ -9284,6 +9298,20 @@
       "IsMRef": true,
       "Title": "Egap.Pdf.PdfXfa",
       "Summary": "<p sourcefile=\"api/Egap.Pdf.PdfXfa.yml\" sourcestartlinenumber=\"1\">The XFA form of a document (12.7.8, hub Q7): the form's <code>/XFA</code>, one XDP stream or an array of named packets. Egap\nkeeps it on save as it is, reads its packets, and keeps the <code>datasets</code> packet in step with the AcroForm field\nvalues: setting a field's value writes it into the data too. A static XFA form converts to a plain AcroForm with\n<xref href=\"Egap.Pdf.PdfXfa.ConvertToAcroForm\" data-throw-if-not-resolved=\"false\"></xref>; a dynamic one, which has no AcroForm fields of its own to fall back on, is reported by\n<xref href=\"Egap.Pdf.PdfXfa.IsDynamic\" data-throw-if-not-resolved=\"false\"></xref> and not converted.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/Egap.Pdf.PostScriptInfo.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Egap.Pdf.PostScriptInfo.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "Egap.Pdf.PostScriptInfo",
+      "Summary": "<p sourcefile=\"api/Egap.Pdf.PostScriptInfo.yml\" sourcestartlinenumber=\"1\">What a PostScript or EPS file says about itself in its Document Structuring Conventions comments (Adobe DSC 3.0, TN 5001;\nEPSF 3.0, TN 5002), read without running it: the page count, bounding box, title, creator and language level. Comments\ndeferred with <code>(atend)</code> are read from the trailer. A DOS EPS file's binary header is followed to its PostScript.</p>\n"
     },
     {
       "type": "ManagedReference",

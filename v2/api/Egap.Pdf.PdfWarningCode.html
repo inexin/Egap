@@ -262,6 +262,21 @@ counts.</p>
   <dd><p>An image page made for a map would have been larger than 14,400 units (200 inches), the largest page Acrobat opens;
 the image was placed at a higher resolution so the page fits.</p>
 </dd>
+    <dt id="Egap_Pdf_PdfWarningCode_PostScriptError"><code>PostScriptError = 47</code></dt>
+  
+  <dd><p>A PostScript program stopped with an error, such as <code>undefined</code> or <code>typecheck</code>; the pages it finished before
+are kept. The message names the error and the command that raised it.</p>
+</dd>
+    <dt id="Egap_Pdf_PdfWarningCode_PostScriptFeatureIgnored"><code>PostScriptFeatureIgnored = 49</code></dt>
+  
+  <dd><p>A PostScript program used something the PDF does not keep, such as a halftone screen or transfer function, or something
+Egap does not draw yet, such as text, images or patterns; the pages are drawn without it.</p>
+</dd>
+    <dt id="Egap_Pdf_PdfWarningCode_PostScriptLimitReached"><code>PostScriptLimitReached = 48</code></dt>
+  
+  <dd><p>A PostScript program reached a limit of <a class="xref" href="Egap.Pdf.PdfPostScriptOptions.html">PdfPostScriptOptions</a>, such as its step or memory budget, and was
+stopped; the pages it finished before are kept.</p>
+</dd>
     <dt id="Egap_Pdf_PdfWarningCode_RasterFallback"><code>RasterFallback = 39</code></dt>
   
   <dd><p>A <a class="xref" href="Egap.Pdf.PdfCanvas.html">PdfCanvas</a> call that PDF cannot express (a blur, noise, a Porter-Duff blend, a layer filter) was drawn

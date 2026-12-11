@@ -245,7 +245,7 @@ default for the compatibility mode, so changing the mode changes every flag nobo
 </tr>
 <tr>
 <td><code>TableIndentFromCellText</code></td>
-<td>A table's indent is measured to its first cell's text, and a right-aligned table's last cell's text ends at the right edge; tables in cells do not move (Word before 2013; not saved to DOCX).</td>
+<td>A table's indent is measured to its first cell's text, and a right-aligned table moves right by its first cell's left margin; a floating table's position places it by its cells' text, its indent inside, and a percentage width counts the cell margins; tables in cells do not move. Off (Word 2013), a left-aligned table moves right by half its left border (Word before 2013; not saved to DOCX).</td>
 </tr>
 <tr>
 <td><code>DoNotExpandShiftReturn</code></td>
