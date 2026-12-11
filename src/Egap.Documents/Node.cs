@@ -134,6 +134,64 @@ public abstract class Node : IFormatOwner
         }
     }
 
+    /// <summary>
+    /// The nodes under <paramref name="root"/> that come after <paramref name="from"/> in document order (its own
+    /// descendants first), as <see cref="Descendants()"/> would go on from it; none when it is not under
+    /// <paramref name="root"/>.
+    /// </summary>
+    internal static IEnumerable<Node> After(Node from, Node root)
+    {
+        // The path from the root down to the node, as the walk's stack would hold it on reaching the node.
+        List<(Node Node, int Next)> path = [];
+        for (Node node = from; !ReferenceEquals(node, root); node = node.Parent!)
+        {
+            if (node.Parent is not { } parent)
+            {
+                yield break;
+            }
+
+            path.Add((parent, IndexIn(parent, node) + 1));
+        }
+
+        Stack<(Node Node, int Next)> stack = new(path.Count + 1);
+        for (int i = path.Count - 1; i >= 0; i--)
+        {
+            stack.Push(path[i]);
+        }
+
+        stack.Push((from, 0));
+        while (stack.Count > 0)
+        {
+            (Node node, int next) = stack.Pop();
+            if (next < node.ChildCount)
+            {
+                stack.Push((node, next + 1));
+                Node child = node.GetChild(next);
+                yield return child;
+                stack.Push((child, 0));
+            }
+        }
+
+        static int IndexIn(Node parent, Node child)
+        {
+            int index = child.IndexInParent;
+            if (index >= 0 && index < parent.ChildCount && ReferenceEquals(parent.GetChild(index), child))
+            {
+                return index;
+            }
+
+            for (int i = 0; i < parent.ChildCount; i++)
+            {
+                if (ReferenceEquals(parent.GetChild(i), child))
+                {
+                    return i;
+                }
+            }
+
+            return parent.ChildCount;
+        }
+    }
+
     /// <summary>Every node of type <typeparamref name="T"/> under this one, in document order.</summary>
     public IEnumerable<T> Descendants<T>()
         where T : Node

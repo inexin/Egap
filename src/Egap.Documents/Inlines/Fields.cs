@@ -408,18 +408,14 @@ public sealed class Field
         }
 
         int depth = 0;
-        bool started = false, inResult = false;
+        bool inResult = false;
         FieldSeparator? separator = null;
         List<Inline> code = [];
         List<Node> result = [];
-        foreach (Node node in story.Descendants())
-        {
-            if (!started)
-            {
-                started = node == start;
-                continue;
-            }
 
+        // From the start on, not from the story's top: a document of many fields would walk it once for each.
+        foreach (Node node in Node.After(start, story))
+        {
             // Notes, comments and text boxes inside the story have their own fields.
             if (node.OwnerStory != story)
             {

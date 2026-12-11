@@ -18,6 +18,12 @@ public abstract class FormatBase
 {
     private object?[]? values;
 
+    /// <summary>
+    /// Whether <see cref="values"/> may be another format's array too, after <see cref="CopyRaw"/>: the first change copies it
+    /// (copy on write), so a copied format costs no array until it differs.
+    /// </summary>
+    private bool shared;
+
     private protected FormatBase()
     {
     }
@@ -43,7 +49,7 @@ public abstract class FormatBase
         {
             if (values[i] is not null)
             {
-                values[i] = null;
+                Own()[i] = null;
                 Owner?.FormatChanged(this, PropertyName(i));
             }
         }
@@ -97,7 +103,7 @@ public abstract class FormatBase
             return;
         }
 
-        values[id] = value;
+        Own()[id] = value;
         Owner?.FormatChanged(this, PropertyName(id));
     }
 
@@ -105,13 +111,26 @@ public abstract class FormatBase
     internal void SetRawSilently(int id, object? value)
     {
         values ??= new object?[PropertyCount];
-        values[id] = value;
+        Own()[id] = value;
     }
 
     /// <summary>Copies every value from <paramref name="source"/> (the same kind), set or not, without notifying: for clones.</summary>
     internal void CopyRaw(FormatBase source)
     {
-        values = source.values is null ? null : (object?[])source.values.Clone();
+        values = source.values;
+        shared = source.shared = values is not null;
+    }
+
+    /// <summary>The values to change: this format's own array, copied first when it is shared.</summary>
+    private object?[] Own()
+    {
+        if (shared)
+        {
+            values = (object?[])values!.Clone();
+            shared = false;
+        }
+
+        return values!;
     }
 
     /// <summary>The name of property <paramref name="id"/>, for change notifications.</summary>

@@ -255,10 +255,13 @@ internal sealed partial class Paginator
     {
         DocumentLayout probe = new(document, [.. pages.Select((p, i) => p.Build(i, this))], fonts.Substitutions);
         Dictionary<string, string> found = new(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, Bookmark>? bookmarks = null;
         foreach (Field field in document.GetFields().Where(f => f.Kind == FieldKind.PageRef))
         {
+            // The bookmarks by name, the first of each name as GetBookmark finds it, gathered once for every citation.
+            bookmarks ??= document.GetBookmarks().GroupBy(b => b.Name, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
             if (FieldCode.Parse(field.Code).Arguments is [string name, ..] && !found.ContainsKey(name)
-                && document.GetBookmark(name)?.Start.Paragraph is { } paragraph)
+                && bookmarks.GetValueOrDefault(name)?.Start.Paragraph is { } paragraph)
             {
                 // XSL-FO's citations of an element's last page cite the hidden bookmark where it ends: the last page its
                 // paragraph is on.
