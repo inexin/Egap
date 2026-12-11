@@ -4,7 +4,7 @@ namespace Egap.Documents;
 /// <summary>Table row formatting: height, header repeat and page splitting. Every property is nullable: null means not set here.</summary>
 public sealed partial class RowFormat : FormatBase
 {
-    internal const int Count = 8;
+    internal const int Count = 10;
 
     internal const int HeightId = 0;
     internal const int HeightRuleId = 1;
@@ -14,6 +14,8 @@ public sealed partial class RowFormat : FormatBase
     internal const int AlignmentId = 5;
     internal const int CellSpacingId = 6;
     internal const int HiddenId = 7;
+    internal const int GridBeforeId = 8;
+    internal const int GridAfterId = 9;
 
     internal override int PropertyCount => Count;
 
@@ -73,6 +75,20 @@ public sealed partial class RowFormat : FormatBase
         set => SetRaw(7, value);
     }
 
+    /// <summary>How many of the table's grid columns the row leaves empty before its first cell (Word's gridBefore); 0 when not set.</summary>
+    public int? GridBefore
+    {
+        get => Get<int>(8);
+        set => SetRaw(8, value is null or >= 0 ? value : throw new ArgumentOutOfRangeException(nameof(value)));
+    }
+
+    /// <summary>How many grid columns the row leaves empty after its last cell (Word's gridAfter); 0 when not set.</summary>
+    public int? GridAfter
+    {
+        get => Get<int>(9);
+        set => SetRaw(9, value is null or >= 0 ? value : throw new ArgumentOutOfRangeException(nameof(value)));
+    }
+
     internal override string PropertyName(int id)
     {
         return id switch
@@ -85,6 +101,8 @@ public sealed partial class RowFormat : FormatBase
             5 => nameof(Alignment),
             6 => nameof(CellSpacing),
             7 => nameof(Hidden),
+            8 => nameof(GridBefore),
+            9 => nameof(GridAfter),
             _ => throw new ArgumentOutOfRangeException(nameof(id)),
         };
     }
