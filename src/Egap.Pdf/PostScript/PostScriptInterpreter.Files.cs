@@ -667,8 +667,16 @@ internal sealed partial class PostScriptInterpreter
     {
         if (syntax)
         {
+            long memoryLeft = Math.Max(0, limits.MaxMemory - localMemory - globalMemory);
+            int maxLength = (int)Math.Min(limits.MaxStringLength, memoryLeft);
             StringBuilder text = new();
-            WriteSyntax(text, o, 0);
+            if (!WriteSyntax(text, o, 0, maxLength, this))
+            {
+                throw maxLength == limits.MaxStringLength
+                    ? new PdfLimitException(nameof(PostScriptLimits.MaxStringLength), $"The PostScript program wrote an object longer than {limits.MaxStringLength:N0} characters.")
+                    : new PdfLimitException(nameof(PostScriptLimits.MaxMemory), $"The PostScript program made more than {limits.MaxMemory:N0} bytes.");
+            }
+
             text.Append('\n');
             WriteOutput(Encoding.Latin1.GetBytes(text.ToString()));
         }
@@ -679,9 +687,19 @@ internal sealed partial class PostScriptInterpreter
         }
     }
 
-    /// <summary>Writes <paramref name="o"/> as <c>==</c> does: in the syntax that would read back as it, where there is one.</summary>
-    private static void WriteSyntax(StringBuilder text, in PsObject o, int depth)
+    /// <summary>
+    /// Writes <paramref name="o"/> as <c>==</c> does: in the syntax that would read back as it, where there is one. Stops
+    /// and returns false once <paramref name="text"/> is longer than <paramref name="maxLength"/>; when
+    /// <paramref name="charge"/> is given, counts the work against its steps, which also checks for cancellation.
+    /// </summary>
+    private static bool WriteSyntax(StringBuilder text, in PsObject o, int depth, int maxLength, PostScriptInterpreter? charge)
     {
+        if (text.Length > maxLength)
+        {
+            return false;
+        }
+
+        charge?.Charge(1);
         switch (o.Type)
         {
             case PsType.Null:
@@ -712,8 +730,14 @@ internal sealed partial class PostScriptInterpreter
                 }
 
                 text.Append('(');
+                charge?.Charge(o.StringSpan.Length / 16);
                 foreach (byte b in o.StringSpan)
                 {
+                    if (text.Length > maxLength)
+                    {
+                        return false;
+                    }
+
                     switch (b)
                     {
                         case (byte)'(' or (byte)')' or (byte)'\\':
@@ -756,7 +780,10 @@ internal sealed partial class PostScriptInterpreter
                     }
 
                     first = false;
-                    WriteSyntax(text, item, depth + 1);
+                    if (!WriteSyntax(text, item, depth + 1, maxLength, charge))
+                    {
+                        return false;
+                    }
                 }
 
                 text.Append(o.IsExecutable ? '}' : ']');
@@ -780,6 +807,8 @@ internal sealed partial class PostScriptInterpreter
                 text.Append('-').Append(o.Type.ToString().ToLowerInvariant()).Append('-');
                 break;
         }
+
+        return text.Length <= maxLength;
     }
 
     /// <summary>The standard <c>handleerror</c>: reports the error in <c>$error</c> to the standard output.</summary>

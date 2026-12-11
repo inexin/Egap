@@ -169,6 +169,63 @@ public sealed class PostScriptErrorTests
         Assert.Equal("1", Stack(program.ToString()));
     }
 
+    // An array holding itself 20 times: written out to depth 8 it would be 20^9 objects.
+    private const string SelfReferentialArray = "/a 20 array def 0 1 19 { a exch a put } for ";
+
+    [Theory]
+    [InlineData("a ==")]
+    [InlineData("a pstack")]
+    public void WritingASelfReferentialArrayHitsALimit(string write)
+    {
+        PdfLimitException e = Assert.Throws<PdfLimitException>(() => Stack(SelfReferentialArray + write, new PostScriptLimits { MaxStringLength = 1 << 20 }));
+        Assert.Equal("MaxStringLength", e.Limit);
+    }
+
+    [Fact]
+    public void WritingASelfReferentialArrayCountsSteps()
+    {
+        PdfLimitException e = Assert.Throws<PdfLimitException>(() => Stack(SelfReferentialArray + "a ==", new PostScriptLimits { MaxSteps = 10_000 }));
+        Assert.Equal("MaxSteps", e.Limit);
+    }
+
+    [Fact]
+    public void WritingASelfReferentialArrayCanBeCancelled()
+    {
+        // The program before == takes fewer steps than the interval between checks, so the check inside == sees it.
+        using CancellationTokenSource cancel = new();
+        cancel.Cancel();
+        PostScriptInterpreter interpreter = new(null, cancel.Token);
+        Assert.ThrowsAny<OperationCanceledException>(() => interpreter.Run(Encoding.Latin1.GetBytes(SelfReferentialArray + "a ==")));
+    }
+
+    [Fact]
+    public void ASelfReferentialOffendingCommandIsDescribedShort()
+    {
+        (string error, string? command, PostScriptInterpreter _) = Error(SelfReferentialArray + "$error /command a put $error /newerror true put $error /errorname /typecheck put stop");
+        Assert.Equal("typecheck", error);
+        Assert.NotNull(command);
+        Assert.Equal(PostScriptInterpreter.MaxDescriptionLength, command.Length);
+        Assert.StartsWith("[[[[[[[[[-array- -array-", command, StringComparison.Ordinal);
+        Assert.EndsWith("...", command, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void HandleErrorDescribesASelfReferentialCommandShort()
+    {
+        string output = Output(SelfReferentialArray + "$error /command a put $error /newerror true put $error /errorname /typecheck put handleerror");
+        Assert.StartsWith("%%[ Error: typecheck; OffendingCommand: [[[", output, StringComparison.Ordinal);
+        Assert.True(output.Length < 300, $"handleerror wrote {output.Length} characters.");
+    }
+
+    [Fact]
+    [Trait("Category", "Timing")]
+    public void WritingASelfReferentialArrayEndsQuicklyWithDefaultLimits()
+    {
+        Stopwatch watch = Stopwatch.StartNew();
+        Assert.Throws<PdfLimitException>(() => Stack(SelfReferentialArray + "a =="));
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(30), $"The limit took {watch.Elapsed} to stop ==.");
+    }
+
     [Fact]
     [Trait("Category", "Timing")]
     public void LoopingProgramEndsQuicklyWithDefaultLimits()

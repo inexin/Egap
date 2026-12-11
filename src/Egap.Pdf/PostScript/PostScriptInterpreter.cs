@@ -1055,6 +1055,12 @@ internal sealed partial class PostScriptInterpreter
         {
             throw new PdfLimitException(nameof(PostScriptLimits.MaxSteps), $"The PostScript program ran more than {limits.MaxSteps:N0} steps.");
         }
+
+        if (steps >= nextCancelCheck)
+        {
+            nextCancelCheck = steps + CancelCheckInterval;
+            cancellationToken.ThrowIfCancellationRequested();
+        }
     }
 
     public PostScriptLimits Limits => limits;
@@ -1201,11 +1207,22 @@ internal sealed partial class PostScriptInterpreter
 
     // ----- text -----
 
-    /// <summary>An object as <c>==</c> writes it.</summary>
+    /// <summary>The most characters <see cref="Describe"/> gives, "..." included.</summary>
+    public const int MaxDescriptionLength = 200;
+
+    /// <summary>
+    /// An object as <c>==</c> writes it, for error messages: cut to <see cref="MaxDescriptionLength"/> characters, ending
+    /// with "...", when it is longer.
+    /// </summary>
     public static string Describe(in PsObject o)
     {
         StringBuilder text = new();
-        WriteSyntax(text, o, 0);
+        if (!WriteSyntax(text, o, 0, MaxDescriptionLength, null) || text.Length > MaxDescriptionLength)
+        {
+            text.Length = MaxDescriptionLength - 3;
+            text.Append("...");
+        }
+
         return text.ToString();
     }
 
@@ -1220,7 +1237,10 @@ internal sealed partial class PostScriptInterpreter
                 text.Append(' ');
             }
 
-            WriteSyntax(text, operands[i], 0);
+            if (!WriteSyntax(text, operands[i], 0, limits.MaxStringLength, this))
+            {
+                throw new PdfLimitException(nameof(PostScriptLimits.MaxStringLength), $"The operand stack is longer than {limits.MaxStringLength:N0} characters as text.");
+            }
         }
 
         return text.ToString();
