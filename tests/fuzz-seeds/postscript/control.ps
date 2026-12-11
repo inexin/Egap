@@ -1,0 +1,11 @@
+%!PS-Adobe-3.0
+%%Pages: 1
+/f { dup 0 gt { 1 sub f } if } bind def 50 f
+0 1 1 10 { add } for 0 5 { 1 add } repeat
+0 { 1 add dup 9 eq { exit } if } loop
+[1 2 3] { pop } forall (abc) { pop } forall << /a 1 /b 2 >> { pop pop } forall
+{ 1 0 div } stopped { $error /errorname get pop } if
+{ foo } stopped pop errordict /undefined known
+10 array execstack pop countexecstack pop
+(1 2 add) cvx exec { 3 4 mul } exec
+%%EOF

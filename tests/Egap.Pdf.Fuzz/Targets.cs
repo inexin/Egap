@@ -2,6 +2,7 @@ using Egap.Pdf.Filters;
 using Egap.Pdf.IO;
 using Egap.Pdf.Objects;
 using Egap.Pdf.Parsing;
+using Egap.Pdf.PostScript;
 using Egap.Pdf.Trees;
 
 namespace Egap.Pdf.Fuzz;
@@ -12,7 +13,7 @@ internal static partial class Targets
     /// <summary>Counts kept by the streams target, which replay prints, to see what a corpus run did.</summary>
     public static Dictionary<string, int> Counts { get; } = [];
 
-    public static IEnumerable<string> Names => ["lexer", "parser", "filters", "streams", "xref", "document", "rewrite", "incremental", "trees", "pages", "pageedits", "navigation", "outlines", "xmp", "metadata", "attachments", "layers", "annotations", "forms", "formdata", "flatten", "merge", "content", "walker", "fonts", "images", "functions", "shadings", "render", "signatures", "cms", "revocation", "djvu", "geo"];
+    public static IEnumerable<string> Names => ["lexer", "parser", "filters", "streams", "xref", "document", "rewrite", "incremental", "trees", "pages", "pageedits", "navigation", "outlines", "xmp", "metadata", "attachments", "layers", "annotations", "forms", "formdata", "flatten", "merge", "content", "walker", "fonts", "images", "functions", "shadings", "render", "signatures", "cms", "revocation", "djvu", "geo", "postscript"];
 
     public static Action<Stream> Get(string name)
     {
@@ -70,6 +71,7 @@ internal static partial class Targets
             "alto" => Alto,
             "pdflayout" => Layout,
             "geo" => Geo,
+            "postscript" => PostScript,
             _ => throw new ArgumentException($"Unknown fuzz target '{name}'.", nameof(name)),
         };
     }
@@ -2208,6 +2210,31 @@ internal static partial class Targets
     /// DjVu bytes made into a PDF, which may fail only with an Egami exception; the PDF written whole must open strictly with
     /// as many pages, each with its content.
     /// </summary>
+    /// <summary>The PostScript scanner over any bytes, then the interpreter running them as a job with small limits.</summary>
+    private static void PostScript(Stream input)
+    {
+        byte[] bytes = ReadAll(input);
+        PostScriptScanner scanner = new(bytes) { ReportComments = true };
+        int last = -1;
+        while (scanner.Next() != PostScriptTokenKind.EndOfData)
+        {
+            Check(scanner.Position > last, "the PostScript scanner moves on with every token");
+            last = scanner.Position;
+        }
+
+        PostScriptInterpreter interpreter = new(new PostScriptLimits { MaxSteps = 2_000_000, MaxMemory = 64 << 20, MaxStringLength = 1 << 20, MaxArrayLength = 1 << 18 });
+        try
+        {
+            interpreter.Run(bytes);
+        }
+        catch (PdfLimitException)
+        {
+            return;
+        }
+
+        Check(interpreter.DictionaryCount >= 3, "the three permanent dictionaries stay on the dictionary stack");
+    }
+
     private static void DjVu(Stream input)
     {
         byte[] bytes = ReadAll(input);

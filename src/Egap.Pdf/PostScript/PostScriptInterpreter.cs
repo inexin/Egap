@@ -1,0 +1,1248 @@
+using System.Runtime.CompilerServices;
+using System.Text;
+
+namespace Egap.Pdf.PostScript;
+
+/// <summary>How much one PostScript job may do.</summary>
+internal sealed record PostScriptLimits
+{
+    public static PostScriptLimits Default { get; } = new();
+
+    /// <summary>
+    /// The most steps: one per object executed, plus the work operators do in proportion to their operands (elements copied
+    /// or searched, bytes read). Going past it ends the job with a <see cref="PdfLimitException"/>.
+    /// </summary>
+    public long MaxSteps { get; init; } = 200_000_000;
+
+    /// <summary>
+    /// The most bytes the job may make: every string, array and dictionary, copies and snapshots for <c>save</c> included.
+    /// Local VM made since a <c>save</c> is given back by its <c>restore</c>. Going past it ends the job with a
+    /// <see cref="PdfLimitException"/>.
+    /// </summary>
+    public long MaxMemory { get; init; } = 1L << 30;
+
+    /// <summary>The most objects on the operand stack; more is a <c>stackoverflow</c> error.</summary>
+    public int MaxOperandStack { get; init; } = 100_000;
+
+    /// <summary>The most dictionaries on the dictionary stack; more is a <c>dictstackoverflow</c> error.</summary>
+    public int MaxDictionaryStack { get; init; } = 1_000;
+
+    /// <summary>The most frames on the execution stack; more is an <c>execstackoverflow</c> error.</summary>
+    public int MaxExecutionStack { get; init; } = 100_000;
+
+    /// <summary>The deepest nesting of procedures in the program text, and of <c>save</c>; more is a <c>limitcheck</c> error.</summary>
+    public int MaxNesting { get; init; } = 1_000;
+
+    /// <summary>The longest string; a longer one is a <c>limitcheck</c> error.</summary>
+    public int MaxStringLength { get; init; } = 64 << 20;
+
+    /// <summary>The longest array or dictionary; a longer one is a <c>limitcheck</c> error.</summary>
+    public int MaxArrayLength { get; init; } = 16 << 20;
+}
+
+/// <summary>How a PostScript job ended.</summary>
+/// <param name="ErrorName">The PostScript error that ended it, such as <c>typecheck</c>, or null when it ran to the end or quit.</param>
+/// <param name="Command">The object that was executing when the error happened, as <c>==</c> writes it.</param>
+internal sealed record PostScriptJobResult(string? ErrorName, string? Command)
+{
+    public bool Succeeded => ErrorName is null;
+}
+
+/// <summary>
+/// A PostScript interpreter (PostScript Language Reference, third edition): the operand, dictionary and execution stacks,
+/// local and global VM with <c>save</c> and <c>restore</c>, and the language operators. Control flow runs on an explicit
+/// execution stack, never on the C# stack, so deeply recursive programs end with an <c>execstackoverflow</c> error rather
+/// than a crash. Every step and every byte made is counted against <see cref="PostScriptLimits"/>.
+/// </summary>
+internal sealed partial class PostScriptInterpreter
+{
+    private const int CancelCheckInterval = 1024;
+
+    private readonly PostScriptLimits limits;
+    private readonly CancellationToken cancellationToken;
+    private readonly List<SaveRecord> saves = [];
+    private readonly List<List<PsObject>> procedureBuilders = [];
+    private readonly Dictionary<PsError, PsName> errorNames = [];
+
+    private PsObject[] operands = new PsObject[64];
+    private int operandCount;
+    private PsObject[] dictionaries = new PsObject[16];
+    private int dictionaryCount;
+    private ExecFrame[] frames = new ExecFrame[64];
+    private int frameCount;
+    private long steps;
+    private long nextCancelCheck = CancelCheckInterval;
+    private long localMemory;
+    private long globalMemory;
+    private long nextSaveId;
+    private bool quit;
+    private bool jobStopped;
+    private PsObject currentCommand;
+    private PsObject? savedOperandStack;
+    private int callDepth;
+
+    public PostScriptInterpreter(PostScriptLimits? limits = null, CancellationToken cancellationToken = default)
+    {
+        this.limits = limits ?? PostScriptLimits.Default;
+        this.cancellationToken = cancellationToken;
+        GlobalAllocation = true;
+        SystemDict = NewDictionaryStorage(400);
+        GlobalDict = NewDictionaryStorage(64);
+        GlobalAllocation = false;
+        UserDict = NewDictionaryStorage(200);
+        ErrorDict = NewDictionaryStorage(40);
+        DollarError = NewDictionaryStorage(16);
+        StatusDict = NewDictionaryStorage(32);
+        StandardOutput = PsObject.File(new PsFile(Output), access: PsAccess.Unlimited);
+        InstallOperators();
+        SystemDict.Access = PsAccess.ReadOnly;
+        dictionaries[0] = PsObject.Dictionary(SystemDict);
+        dictionaries[1] = PsObject.Dictionary(GlobalDict);
+        dictionaries[2] = PsObject.Dictionary(UserDict);
+        dictionaryCount = 3;
+    }
+
+    private enum FrameKind : byte
+    {
+        /// <summary>A procedure running: <see cref="ExecFrame.Target"/>, at <see cref="ExecFrame.Index"/>.</summary>
+        Procedure,
+
+        /// <summary>A file (the program or an executable string) being scanned and run.</summary>
+        File,
+
+        /// <summary>One object to execute next, as <c>exec</c> does.</summary>
+        Single,
+
+        For,
+        Repeat,
+        Loop,
+        ForallArray,
+        ForallString,
+        ForallDictionary,
+
+        /// <summary>The mark <c>stopped</c> leaves: reached normally it pushes false.</summary>
+        Stopped,
+
+        /// <summary>The floor of a nested run (<see cref="Call"/>).</summary>
+        Barrier,
+    }
+
+    public PsNameTable Names { get; } = new();
+
+    public PsDictionary SystemDict { get; }
+
+    public PsDictionary GlobalDict { get; }
+
+    public PsDictionary UserDict { get; }
+
+    public PsDictionary ErrorDict { get; }
+
+    public PsDictionary DollarError { get; }
+
+    public PsDictionary StatusDict { get; }
+
+    /// <summary>What the program wrote with <c>print</c>, <c>=</c>, <c>==</c>, <c>stack</c> and <c>pstack</c>.</summary>
+    public StringBuilder Output { get; } = new();
+
+    /// <summary>The <c>%stdout</c> file.</summary>
+    public PsObject StandardOutput { get; }
+
+    /// <summary>Whether new composite objects go into global VM (<c>setglobal</c>).</summary>
+    public bool GlobalAllocation { get; set; }
+
+    /// <summary>The number of <c>save</c>s not yet restored.</summary>
+    public int SaveLevel { get; private set; }
+
+    public long Steps => steps;
+
+    /// <summary>The bytes made in local and global VM that are still counted.</summary>
+    public long MemoryUsed => localMemory + globalMemory;
+
+    public int OperandCount => operandCount;
+
+    public int DictionaryCount => dictionaryCount;
+
+    public int FrameCount => frameCount;
+
+    /// <summary>Runs <paramref name="program"/> as a job to its end, a <c>quit</c>, or an error no <c>stopped</c> catches.</summary>
+    /// <exception cref="PdfLimitException">The job went past one of the <see cref="PostScriptLimits"/>.</exception>
+    /// <exception cref="OperationCanceledException">The job was cancelled.</exception>
+    public PostScriptJobResult Run(ReadOnlyMemory<byte> program)
+    {
+        quit = false;
+        jobStopped = false;
+        DollarError.Entries.Remove(PsObject.Name(Names.Get("newerror")));
+        PsFile file = new(program, isProgram: true);
+        PushFrame(new ExecFrame { Kind = FrameKind.File, Target = PsObject.File(file, executable: true, access: PsAccess.ReadOnly) });
+        RunTo(0);
+        frameCount = 0;
+        if (quit)
+        {
+            return new PostScriptJobResult(null, null);
+        }
+
+        if (jobStopped)
+        {
+            if (GetDictionaryValue(DollarError, "newerror") is not { Type: PsType.Boolean, BooleanValue: true })
+            {
+                return new PostScriptJobResult("stop", null);
+            }
+
+            string error = GetDictionaryValue(DollarError, "errorname") is { Type: PsType.Name } name ? name.AsName.ToString() : "unknown";
+            string? command = GetDictionaryValue(DollarError, "command") is { } c ? Describe(c) : null;
+            return new PostScriptJobResult(error, command);
+        }
+
+        return new PostScriptJobResult(null, null);
+    }
+
+    /// <summary>
+    /// Runs <paramref name="procedure"/> to its end and returns, for operators that need what it leaves on the stack. An
+    /// error it does not catch comes back as the error; the frames it left are dropped.
+    /// </summary>
+    public PsError Call(in PsObject procedure)
+    {
+        if (callDepth >= 64)
+        {
+            return PsError.LimitCheck;
+        }
+
+        callDepth++;
+        int floor = frameCount;
+        PushFrame(new ExecFrame { Kind = FrameKind.Barrier });
+        PsError error = ExecuteValue(procedure, procedure);
+        if (error == PsError.None)
+        {
+            RunTo(floor + 1);
+            if (frameCount > floor && frames[frameCount - 1].Kind == FrameKind.Barrier && frames[frameCount - 1].Index != 0)
+            {
+                error = (PsError)frames[frameCount - 1].Index;
+            }
+        }
+
+        frameCount = floor;
+        callDepth--;
+        return error;
+    }
+
+    // ----- the execution loop -----
+
+    private void RunTo(int floor)
+    {
+        while (frameCount > floor && !quit)
+        {
+            ref ExecFrame top = ref frames[frameCount - 1];
+            if (top.Kind == FrameKind.Barrier && frameCount == floor + 1)
+            {
+                return;
+            }
+
+            if (++steps > limits.MaxSteps)
+            {
+                throw new PdfLimitException(nameof(PostScriptLimits.MaxSteps), $"The PostScript program ran more than {limits.MaxSteps:N0} steps.");
+            }
+
+            if (steps >= nextCancelCheck)
+            {
+                nextCancelCheck = steps + CancelCheckInterval;
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            PsError error = Step(ref top);
+            if (error != PsError.None)
+            {
+                RaiseError(error, currentCommand);
+            }
+        }
+    }
+
+    private PsError Step(ref ExecFrame frame)
+    {
+        switch (frame.Kind)
+        {
+            case FrameKind.Procedure:
+                {
+                    PsObject proc = frame.Target;
+                    int i = frame.Index;
+                    PsObject o = proc.AsArray.Items[proc.Start + i];
+                    if (i + 1 >= proc.Length)
+                    {
+                        // The last element: drop the frame first, so tail calls don't grow the stack.
+                        frameCount--;
+                    }
+                    else
+                    {
+                        frame.Index = i + 1;
+                    }
+
+                    currentCommand = o;
+                    return ExecuteDirect(o);
+                }
+
+            case FrameKind.File:
+                return StepFile(ref frame);
+
+            case FrameKind.Single:
+                {
+                    PsObject o = frame.Target;
+                    frameCount--;
+                    currentCommand = o;
+                    return o.Type == PsType.Name && o.IsExecutable ? ExecuteName(o) : ExecuteValue(o, o);
+                }
+
+            case FrameKind.For:
+                {
+                    double current = frame.Current;
+                    bool done = frame.Increment >= 0 ? current > frame.Limit : current < frame.Limit;
+                    if (done || double.IsNaN(current))
+                    {
+                        frameCount--;
+                        return PsError.None;
+                    }
+
+                    PsObject control = frame.Index != 0 ? PsObject.Integer((int)current) : PsObject.Real(current);
+                    frame.Current = frame.Index != 0 ? current + frame.Increment : (float)(current + frame.Increment);
+                    PsObject body = frame.Proc;
+                    currentCommand = body;
+                    return PushThenExecute(control, body);
+                }
+
+            case FrameKind.Repeat:
+                {
+                    if (frame.Count <= 0)
+                    {
+                        frameCount--;
+                        return PsError.None;
+                    }
+
+                    frame.Count--;
+                    PsObject body = frame.Proc;
+                    currentCommand = body;
+                    return ExecuteValue(body, body);
+                }
+
+            case FrameKind.Loop:
+                {
+                    PsObject body = frame.Proc;
+                    currentCommand = body;
+                    return ExecuteValue(body, body);
+                }
+
+            case FrameKind.ForallArray:
+                {
+                    PsObject target = frame.Target;
+                    if (frame.Index >= target.Length)
+                    {
+                        frameCount--;
+                        return PsError.None;
+                    }
+
+                    PsObject element = target.AsArray.Items[target.Start + frame.Index++];
+                    PsObject body = frame.Proc;
+                    currentCommand = body;
+                    return PushThenExecute(element, body);
+                }
+
+            case FrameKind.ForallString:
+                {
+                    PsObject target = frame.Target;
+                    if (frame.Index >= target.Length)
+                    {
+                        frameCount--;
+                        return PsError.None;
+                    }
+
+                    int b = target.AsString.Bytes[target.Start + frame.Index++];
+                    PsObject body = frame.Proc;
+                    currentCommand = body;
+                    return PushThenExecute(PsObject.Integer(b), body);
+                }
+
+            case FrameKind.ForallDictionary:
+                {
+                    PsObject[] items = frame.Items!;
+                    if (frame.Index >= items.Length)
+                    {
+                        frameCount--;
+                        return PsError.None;
+                    }
+
+                    PsObject key = items[frame.Index];
+                    PsObject value = items[frame.Index + 1];
+                    frame.Index += 2;
+                    PsObject body = frame.Proc;
+                    currentCommand = body;
+                    if (!HasRoom(2))
+                    {
+                        return PsError.StackOverflow;
+                    }
+
+                    Push(key);
+                    Push(value);
+                    return ExecuteValue(body, body);
+                }
+
+            case FrameKind.Stopped:
+                frameCount--;
+                return PushChecked(PsObject.Boolean(false));
+
+            default:
+                // A barrier below the floor of the running loop: nothing to do.
+                frameCount--;
+                return PsError.None;
+        }
+    }
+
+    private PsError PushThenExecute(in PsObject value, in PsObject body)
+    {
+        if (!HasRoom(1))
+        {
+            return PsError.StackOverflow;
+        }
+
+        Push(value);
+        return ExecuteValue(body, body);
+    }
+
+    private PsError StepFile(ref ExecFrame frame)
+    {
+        PsFile file = frame.Target.AsFile;
+        currentCommand = frame.Target;
+        if (file.Closed)
+        {
+            frameCount--;
+            return PsError.None;
+        }
+
+        int before = file.Position;
+        PsError error = ScanObject(file, out PsObject obj, out bool end);
+        Charge((file.Position - before) / 16);
+        if (error != PsError.None)
+        {
+            if (error == PsError.Undefined)
+            {
+                currentCommand = obj;
+            }
+
+            return error;
+        }
+
+        if (end)
+        {
+            frameCount--;
+            return PsError.None;
+        }
+
+        currentCommand = obj;
+        return ExecuteDirect(obj);
+    }
+
+    /// <summary>
+    /// Reads the next object from <paramref name="file"/>: a whole procedure for <c>{</c>, with <c>//name</c> replaced by its
+    /// value. <paramref name="end"/> is set at the end of the file.
+    /// </summary>
+    private PsError ScanObject(PsFile file, out PsObject result, out bool end)
+    {
+        result = default;
+        end = false;
+        PostScriptScanner scanner = file.Scanner(limits.MaxStringLength);
+        int depth = 0;
+        try
+        {
+            while (true)
+            {
+                PostScriptTokenKind kind = scanner.Next();
+                PsObject obj;
+                switch (kind)
+                {
+                    case PostScriptTokenKind.EndOfData:
+                        if (depth > 0)
+                        {
+                            result = MakeString(scanner.Data.Span[scanner.TokenStart..]);
+                            return PsError.SyntaxError;
+                        }
+
+                        end = true;
+                        return PsError.None;
+                    case PostScriptTokenKind.Error:
+                        return scanner.ErrorName == "limitcheck" ? PsError.LimitCheck : PsError.SyntaxError;
+                    case PostScriptTokenKind.Comment:
+                        continue;
+                    case PostScriptTokenKind.ProcedureBegin:
+                        if (depth >= limits.MaxNesting)
+                        {
+                            return PsError.LimitCheck;
+                        }
+
+                        if (procedureBuilders.Count <= depth)
+                        {
+                            procedureBuilders.Add([]);
+                        }
+
+                        procedureBuilders[depth++].Clear();
+                        continue;
+                    case PostScriptTokenKind.ProcedureEnd:
+                        if (depth == 0)
+                        {
+                            return PsError.SyntaxError;
+                        }
+
+                        List<PsObject> body = procedureBuilders[--depth];
+                        Allocate(((long)body.Count * 24) + 32);
+                        PsArray storage = new([.. body], GlobalAllocation, SaveLevel);
+                        obj = Packing
+                            ? PsObject.PackedArray(storage, 0, body.Count, executable: true)
+                            : PsObject.Array(storage, 0, body.Count, executable: true);
+                        break;
+                    case PostScriptTokenKind.ImmediateName:
+                        {
+                            PsObject name = NameObject(scanner.Bytes);
+                            if (!TryLookup(name, out obj))
+                            {
+                                result = name.WithExecutable(true);
+                                return PsError.Undefined;
+                            }
+
+                            break;
+                        }
+
+                    default:
+                        obj = TokenObject(scanner);
+                        break;
+                }
+
+                if (depth == 0)
+                {
+                    result = obj;
+                    return PsError.None;
+                }
+
+                procedureBuilders[depth - 1].Add(obj);
+            }
+        }
+        finally
+        {
+            file.Position = scanner.Position;
+        }
+    }
+
+    /// <summary>The object a simple token stands for: a number, a name or a new string.</summary>
+    private PsObject TokenObject(PostScriptScanner scanner)
+    {
+        return scanner.Kind switch
+        {
+            PostScriptTokenKind.Integer => PsObject.Integer(scanner.Integer),
+            PostScriptTokenKind.Real => PsObject.Real(scanner.Real),
+            PostScriptTokenKind.Name => NameObject(scanner.Bytes, executable: true),
+            PostScriptTokenKind.LiteralName => NameObject(scanner.Bytes),
+            _ => MakeString(scanner.Bytes),
+        };
+    }
+
+    /// <summary>Executes an object met directly in a procedure or a file: procedures are pushed, everything else executable runs.</summary>
+    private PsError ExecuteDirect(in PsObject o)
+    {
+        if (!o.IsExecutable || o.Type is PsType.Array or PsType.PackedArray)
+        {
+            return PushChecked(o);
+        }
+
+        return o.Type switch
+        {
+            PsType.Name => ExecuteName(o),
+            PsType.Operator => o.AsOperator.Run(this),
+            _ => ExecuteValue(o, o),
+        };
+    }
+
+    /// <summary>Executes an object as <c>exec</c> does (PLRM 3.5.5): procedures run, names are looked up, strings and files are scanned.</summary>
+    private PsError ExecuteValue(in PsObject o, in PsObject command)
+    {
+        if (!o.IsExecutable)
+        {
+            return PushChecked(o);
+        }
+
+        switch (o.Type)
+        {
+            case PsType.Array or PsType.PackedArray:
+                if (o.Access >= PsAccess.None)
+                {
+                    return PsError.InvalidAccess;
+                }
+
+                return o.Length == 0 ? PsError.None : PushFrame(new ExecFrame { Kind = FrameKind.Procedure, Target = o });
+            case PsType.Name:
+                return PushFrame(new ExecFrame { Kind = FrameKind.Single, Target = o });
+            case PsType.Operator:
+                currentCommand = command;
+                return o.AsOperator.Run(this);
+            case PsType.String:
+                if (o.Access >= PsAccess.None)
+                {
+                    return PsError.InvalidAccess;
+                }
+
+                PsFile stringFile = new(o.AsString.Bytes.AsMemory(o.Start, o.Length), isProgram: false);
+                return PushFrame(new ExecFrame { Kind = FrameKind.File, Target = PsObject.File(stringFile, executable: true, access: PsAccess.ReadOnly) });
+            case PsType.File:
+                return o.AsFile.CanRead ? PushFrame(new ExecFrame { Kind = FrameKind.File, Target = o }) : PsError.InvalidAccess;
+            case PsType.Null:
+                // An executable null does nothing.
+                return PsError.None;
+            default:
+                return PushChecked(o);
+        }
+    }
+
+    private PsError ExecuteName(in PsObject name)
+    {
+        if (!TryLookup(name, out PsObject value))
+        {
+            return PsError.Undefined;
+        }
+
+        if (!value.IsExecutable)
+        {
+            return PushChecked(value);
+        }
+
+        if (value.Type == PsType.Operator)
+        {
+            currentCommand = value;
+            return value.AsOperator.Run(this);
+        }
+
+        return ExecuteValue(value, name);
+    }
+
+    /// <summary>
+    /// Handles a PostScript error (PLRM 3.11): the operand stack is as it was before the failing operator, the offending object
+    /// is pushed and the error's procedure in <c>errordict</c> runs. The standard procedures record the error in
+    /// <c>$error</c> and execute <c>stop</c>.
+    /// </summary>
+    private void RaiseError(PsError error, PsObject command)
+    {
+        PsName name = ErrorName(error);
+        if (error == PsError.StackOverflow || !HasRoom(1))
+        {
+            // Make room: the full stack goes into $error /ostack instead.
+            savedOperandStack = MakeArray(operands.AsSpan(0, operandCount));
+            operandCount = 0;
+        }
+
+        Push(command);
+        if (!TryGetDictionaryValue(ErrorDict, PsObject.Name(name), out PsObject handler))
+        {
+            Pop(1);
+            RecordError(name, command);
+            Stop();
+            return;
+        }
+
+        PsError again = ExecuteValue(handler, handler);
+        if (again != PsError.None)
+        {
+            // The handler itself failed to start: give up on the job rather than loop.
+            RecordError(ErrorName(again), handler);
+            Stop();
+        }
+    }
+
+    /// <summary>The standard error procedure for <paramref name="name"/>: pops the offending object, records the error in <c>$error</c> and stops.</summary>
+    private PsError StandardErrorHandler(PsName name)
+    {
+        PsObject command = operandCount > 0 ? operands[--operandCount] : PsObject.Null;
+        RecordError(name, command);
+        Stop();
+        return PsError.None;
+    }
+
+    private void RecordError(PsName name, in PsObject command)
+    {
+        bool global = GlobalAllocation;
+        GlobalAllocation = false;
+        PutDictionaryValue(DollarError, "newerror", PsObject.Boolean(true));
+        PutDictionaryValue(DollarError, "errorname", PsObject.Name(name));
+        PutDictionaryValue(DollarError, "command", command);
+        if (GetDictionaryValue(DollarError, "recordstacks") is not { Type: PsType.Boolean, BooleanValue: false })
+        {
+            PutDictionaryValue(DollarError, "ostack", savedOperandStack ?? MakeArray(operands.AsSpan(0, operandCount)));
+            PutDictionaryValue(DollarError, "dstack", MakeArray(dictionaries.AsSpan(0, dictionaryCount)));
+            PutDictionaryValue(DollarError, "estack", ExecutionStackArray());
+        }
+
+        savedOperandStack = null;
+        GlobalAllocation = global;
+    }
+
+    /// <summary>
+    /// Unwinds to the innermost <c>stopped</c> and pushes true. With none above the running loop's floor, the job (or the
+    /// nested run) ends.
+    /// </summary>
+    private void Stop()
+    {
+        for (int i = frameCount - 1; i >= 0; i--)
+        {
+            if (frames[i].Kind == FrameKind.Stopped)
+            {
+                frameCount = i;
+                Push(PsObject.Boolean(true));
+                return;
+            }
+
+            if (frames[i].Kind == FrameKind.Barrier)
+            {
+                // A nested run ends with the error; Call reports it.
+                frameCount = i + 1;
+                frames[i].Index = (int)PsError.Interrupt;
+                if (GetDictionaryValue(DollarError, "errorname") is { Type: PsType.Name } errorName)
+                {
+                    foreach ((PsError e, PsName n) in errorNames)
+                    {
+                        if (ReferenceEquals(n, errorName.AsName))
+                        {
+                            frames[i].Index = (int)e;
+                        }
+                    }
+                }
+
+                return;
+            }
+        }
+
+        frameCount = 0;
+        jobStopped = true;
+    }
+
+    private PsName ErrorName(PsError error)
+    {
+        return errorNames[error];
+    }
+
+    // ----- frames -----
+
+    private PsError PushFrame(in ExecFrame frame)
+    {
+        if (frameCount >= limits.MaxExecutionStack)
+        {
+            return PsError.ExecStackOverflow;
+        }
+
+        if (frameCount == frames.Length)
+        {
+            Array.Resize(ref frames, frames.Length * 2);
+        }
+
+        frames[frameCount++] = frame;
+        return PsError.None;
+    }
+
+    /// <summary>The execution stack as an array, bottom first, as <c>execstack</c> gives it.</summary>
+    private PsObject ExecutionStackArray()
+    {
+        PsObject[] items = new PsObject[frameCount];
+        for (int i = 0; i < frameCount; i++)
+        {
+            ref ExecFrame f = ref frames[i];
+            items[i] = f.Kind switch
+            {
+                FrameKind.Procedure => f.Target.Interval(f.Index, f.Target.Length - f.Index),
+                FrameKind.File or FrameKind.Single => f.Target,
+                FrameKind.Stopped => SystemOperator("stopped"),
+                FrameKind.For => SystemOperator("for"),
+                FrameKind.Repeat => SystemOperator("repeat"),
+                FrameKind.Loop => SystemOperator("loop"),
+                FrameKind.ForallArray or FrameKind.ForallString or FrameKind.ForallDictionary => SystemOperator("forall"),
+                _ => PsObject.Null,
+            };
+        }
+
+        return MakeArray(items);
+    }
+
+    private PsObject SystemOperator(string name)
+    {
+        return TryGetDictionaryValue(SystemDict, NameObject(name), out PsObject value) ? value : PsObject.Null;
+    }
+
+    // ----- operand stack -----
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public bool HasRoom(int n)
+    {
+        return operandCount + n <= limits.MaxOperandStack;
+    }
+
+    /// <summary>Pushes <paramref name="o"/>; the caller has checked <see cref="HasRoom"/>.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Push(in PsObject o)
+    {
+        if (operandCount == operands.Length)
+        {
+            Array.Resize(ref operands, operands.Length * 2);
+        }
+
+        operands[operandCount++] = o;
+    }
+
+    public PsError PushChecked(in PsObject o)
+    {
+        if (operandCount >= limits.MaxOperandStack)
+        {
+            return PsError.StackOverflow;
+        }
+
+        Push(o);
+        return PsError.None;
+    }
+
+    /// <summary>The object <paramref name="depth"/> below the top (0 is the top); the caller has checked there are enough.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ref PsObject Peek(int depth = 0)
+    {
+        return ref operands[operandCount - 1 - depth];
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Pop(int n)
+    {
+        operandCount -= n;
+    }
+
+    /// <summary>The operand stack, bottom first.</summary>
+    public ReadOnlySpan<PsObject> OperandStack => operands.AsSpan(0, operandCount);
+
+    // ----- dictionaries -----
+
+    public bool TryLookup(in PsObject key, out PsObject value)
+    {
+        PsObject k = key.Type == PsType.String ? NameObject(key.StringSpan) : key;
+        for (int i = dictionaryCount - 1; i >= 0; i--)
+        {
+            if (dictionaries[i].AsDictionary.Entries.TryGetValue(k, out value))
+            {
+                return true;
+            }
+        }
+
+        value = default;
+        return false;
+    }
+
+    /// <summary>The dictionary on the stack that holds <paramref name="key"/>, from the top, or -1.</summary>
+    public int Where(in PsObject key)
+    {
+        PsObject k = key.Type == PsType.String ? NameObject(key.StringSpan) : key;
+        for (int i = dictionaryCount - 1; i >= 0; i--)
+        {
+            if (dictionaries[i].AsDictionary.Entries.ContainsKey(k))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    public ref PsObject DictionaryAt(int index)
+    {
+        return ref dictionaries[index];
+    }
+
+    public PsDictionary CurrentDictionary => dictionaries[dictionaryCount - 1].AsDictionary;
+
+    public PsError Begin(in PsObject dictionary)
+    {
+        if (dictionaryCount >= limits.MaxDictionaryStack)
+        {
+            return PsError.DictStackOverflow;
+        }
+
+        if (dictionaryCount == dictionaries.Length)
+        {
+            Array.Resize(ref dictionaries, dictionaries.Length * 2);
+        }
+
+        dictionaries[dictionaryCount++] = dictionary;
+        return PsError.None;
+    }
+
+    /// <summary>Pops the top dictionary; the three permanent ones stay.</summary>
+    public PsError End()
+    {
+        if (dictionaryCount <= 3)
+        {
+            return PsError.DictStackUnderflow;
+        }
+
+        dictionaries[--dictionaryCount] = default;
+        return PsError.None;
+    }
+
+    /// <summary>Pops every dictionary above the three permanent ones.</summary>
+    public void ClearDictionaryStack()
+    {
+        while (dictionaryCount > 3)
+        {
+            dictionaries[--dictionaryCount] = default;
+        }
+    }
+
+    /// <summary>A dictionary key: strings become names (PLRM 3.3.9).</summary>
+    public PsObject Key(in PsObject key)
+    {
+        return key.Type == PsType.String ? NameObject(key.StringSpan) : key;
+    }
+
+    /// <summary>
+    /// Puts <paramref name="key"/> and <paramref name="value"/> into <paramref name="dictionary"/>, as <c>def</c> and <c>put</c> do:
+    /// a snapshot is taken first when a <c>save</c> needs one, and a local value may not go into a global dictionary.
+    /// </summary>
+    public PsError Store(PsDictionary dictionary, in PsObject key, in PsObject value)
+    {
+        if (key.Type == PsType.Null)
+        {
+            return PsError.TypeCheck;
+        }
+
+        if (dictionary.Global && (IsLocal(key) || IsLocal(value)))
+        {
+            return PsError.InvalidAccess;
+        }
+
+        PsObject k = Key(key);
+        if (k.Type == PsType.Real && double.IsNaN(k.RealValue))
+        {
+            return PsError.UndefinedResult;
+        }
+
+        BeforeWrite(dictionary);
+        if (dictionary.Entries.TryAdd(k, value))
+        {
+            Allocate(64, dictionary.Global);
+        }
+        else
+        {
+            dictionary.Entries[k] = value;
+        }
+
+        return PsError.None;
+    }
+
+    public PsError Undefine(PsDictionary dictionary, in PsObject key)
+    {
+        PsObject k = Key(key);
+        if (dictionary.Entries.ContainsKey(k))
+        {
+            BeforeWrite(dictionary);
+            dictionary.Entries.Remove(k);
+        }
+
+        return PsError.None;
+    }
+
+    private static bool IsLocal(in PsObject o)
+    {
+        return o.Composite is { Global: false } || (o.Type == PsType.Save);
+    }
+
+    public PsObject? GetDictionaryValue(PsDictionary dictionary, string key)
+    {
+        return dictionary.Entries.TryGetValue(NameObject(key), out PsObject value) ? value : null;
+    }
+
+    public bool TryGetDictionaryValue(PsDictionary dictionary, in PsObject key, out PsObject value)
+    {
+        return dictionary.Entries.TryGetValue(Key(key), out value);
+    }
+
+    private void PutDictionaryValue(PsDictionary dictionary, string key, in PsObject value)
+    {
+        BeforeWrite(dictionary);
+        dictionary.Entries[NameObject(key)] = value;
+    }
+
+    // ----- objects and memory -----
+
+    public PsObject NameObject(string text, bool executable = false)
+    {
+        return PsObject.Name(Names.Get(text), executable);
+    }
+
+    public PsObject NameObject(ReadOnlySpan<byte> bytes, bool executable = false)
+    {
+        int before = Names.Count;
+        PsName name = Names.Get(bytes);
+        if (Names.Count != before)
+        {
+            Allocate(bytes.Length + 48, global: true);
+        }
+
+        return PsObject.Name(name, executable);
+    }
+
+    /// <summary>A new string of <paramref name="length"/> zero bytes in the current VM.</summary>
+    public PsObject NewString(int length)
+    {
+        Allocate(length + 32L);
+        return PsObject.String(new PsString(new byte[length], GlobalAllocation, SaveLevel), 0, length);
+    }
+
+    public PsObject MakeString(ReadOnlySpan<byte> bytes)
+    {
+        Allocate(bytes.Length + 32L);
+        return PsObject.String(new PsString(bytes.ToArray(), GlobalAllocation, SaveLevel), 0, bytes.Length);
+    }
+
+    public PsObject MakeString(string text)
+    {
+        return MakeString(Encoding.Latin1.GetBytes(text));
+    }
+
+    /// <summary>A new array of <paramref name="length"/> nulls in the current VM.</summary>
+    public PsObject NewArray(int length)
+    {
+        Allocate((length * 24L) + 32);
+        return PsObject.Array(new PsArray(new PsObject[length], GlobalAllocation, SaveLevel), 0, length);
+    }
+
+    public PsObject MakeArray(ReadOnlySpan<PsObject> items)
+    {
+        Allocate((items.Length * 24L) + 32);
+        return PsObject.Array(new PsArray(items.ToArray(), GlobalAllocation, SaveLevel), 0, items.Length);
+    }
+
+    public PsObject NewDictionary(int capacity)
+    {
+        return PsObject.Dictionary(NewDictionaryStorage(capacity));
+    }
+
+    private PsDictionary NewDictionaryStorage(int capacity)
+    {
+        Allocate(64 + (Math.Min(capacity, 1024) * 8L));
+        return new PsDictionary(capacity, GlobalAllocation, SaveLevel);
+    }
+
+    /// <summary>Counts <paramref name="bytes"/> made in the current VM against <see cref="PostScriptLimits.MaxMemory"/>.</summary>
+    public void Allocate(long bytes)
+    {
+        Allocate(bytes, GlobalAllocation);
+    }
+
+    public void Allocate(long bytes, bool global)
+    {
+        if (global)
+        {
+            globalMemory += bytes;
+        }
+        else
+        {
+            localMemory += bytes;
+        }
+
+        if (localMemory + globalMemory > limits.MaxMemory)
+        {
+            throw new PdfLimitException(nameof(PostScriptLimits.MaxMemory), $"The PostScript program made more than {limits.MaxMemory:N0} bytes.");
+        }
+    }
+
+    /// <summary>Counts <paramref name="units"/> steps of work against <see cref="PostScriptLimits.MaxSteps"/>.</summary>
+    public void Charge(long units)
+    {
+        steps += units;
+        if (steps > limits.MaxSteps)
+        {
+            throw new PdfLimitException(nameof(PostScriptLimits.MaxSteps), $"The PostScript program ran more than {limits.MaxSteps:N0} steps.");
+        }
+    }
+
+    public PostScriptLimits Limits => limits;
+
+    /// <summary>
+    /// Before an array's or dictionary's contents change: when a <c>save</c> made since the object was made (or last saved)
+    /// is open, the contents are copied once into that save's record, so <c>restore</c> can put them back. Global VM and
+    /// strings are never restored (PLRM 3.7.3).
+    /// </summary>
+    public void BeforeWrite(PsComposite composite)
+    {
+        if (composite.Global || composite.SnapshotLevel >= SaveLevel)
+        {
+            return;
+        }
+
+        SaveRecord record = saves[^1];
+        object contents;
+        long size;
+        switch (composite)
+        {
+            case PsArray array:
+                contents = array.Items.Clone();
+                size = (array.Items.Length * 24L) + 32;
+                break;
+            case PsDictionary dictionary:
+                contents = new Dictionary<PsObject, PsObject>(dictionary.Entries, PsKeyComparer.Instance);
+                size = (dictionary.Count * 64L) + 64;
+                break;
+            default:
+                return;
+        }
+
+        Charge(size / 64);
+        Allocate(size, global: false);
+        record.Snapshots.Add(new Snapshot(composite, contents, composite.SnapshotLevel));
+        composite.SnapshotLevel = SaveLevel;
+    }
+
+    // ----- save and restore -----
+
+    public PsError Save(out PsObject save)
+    {
+        save = default;
+        if (SaveLevel >= limits.MaxNesting)
+        {
+            return PsError.LimitCheck;
+        }
+
+        if (!HasRoom(1))
+        {
+            return PsError.StackOverflow;
+        }
+
+        SaveLevel++;
+        PsSave saveObject = new(SaveLevel, ++nextSaveId);
+        saves.Add(new SaveRecord(saveObject, localMemory, GlobalAllocation));
+        save = PsObject.Save(saveObject);
+        return PsError.None;
+    }
+
+    /// <summary>
+    /// Restores local VM to the state of <paramref name="save"/>: arrays and dictionaries get their contents back, objects made
+    /// since are dropped (their memory given back) and the allocation mode is as it was. Fails with <c>invalidrestore</c>
+    /// when the save is no longer valid or a stack still holds a local object made since.
+    /// </summary>
+    public PsError Restore(PsSave save)
+    {
+        if (!save.Valid || save.Level > SaveLevel || saves[save.Level - 1].Save != save)
+        {
+            return PsError.InvalidRestore;
+        }
+
+        if (HoldsNewer(operands.AsSpan(0, operandCount), save.Level) || HoldsNewer(dictionaries.AsSpan(0, dictionaryCount), save.Level))
+        {
+            return PsError.InvalidRestore;
+        }
+
+        for (int i = 0; i < frameCount; i++)
+        {
+            ref ExecFrame f = ref frames[i];
+            if (IsNewer(f.Target, save.Level) || IsNewer(f.Proc, save.Level))
+            {
+                return PsError.InvalidRestore;
+            }
+        }
+
+        for (int i = saves.Count - 1; i >= save.Level - 1; i--)
+        {
+            SaveRecord record = saves[i];
+            for (int k = record.Snapshots.Count - 1; k >= 0; k--)
+            {
+                Snapshot snapshot = record.Snapshots[k];
+                switch (snapshot.Composite)
+                {
+                    case PsArray array:
+                        ((PsObject[])snapshot.Contents).CopyTo(array.Items, 0);
+                        break;
+                    case PsDictionary dictionary:
+                        dictionary.Reset((Dictionary<PsObject, PsObject>)snapshot.Contents);
+                        break;
+                }
+
+                snapshot.Composite.SnapshotLevel = snapshot.PreviousLevel;
+            }
+
+            record.Save.Valid = false;
+            if (i == save.Level - 1)
+            {
+                localMemory = record.LocalMemory;
+                GlobalAllocation = record.GlobalAllocation;
+            }
+
+            saves.RemoveAt(i);
+        }
+
+        SaveLevel = save.Level - 1;
+        return PsError.None;
+    }
+
+    private static bool HoldsNewer(ReadOnlySpan<PsObject> objects, int level)
+    {
+        foreach (PsObject o in objects)
+        {
+            if (IsNewer(o, level))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Whether <paramref name="o"/> is a local composite object (save objects included, PLRM 3.3.1) made at or after save level <paramref name="level"/>.</summary>
+    private static bool IsNewer(in PsObject o, int level)
+    {
+        if (o.Type == PsType.Save)
+        {
+            return o.AsSave.Level >= level;
+        }
+
+        return o.Composite is { Global: false } c && c.SaveLevel >= level;
+    }
+
+    // ----- text -----
+
+    /// <summary>An object as <c>==</c> writes it.</summary>
+    public static string Describe(in PsObject o)
+    {
+        StringBuilder text = new();
+        WriteSyntax(text, o, 0);
+        return text.ToString();
+    }
+
+    /// <summary>The operand stack as <c>==</c> would write each object, bottom first, separated by spaces.</summary>
+    public string DescribeStack()
+    {
+        StringBuilder text = new();
+        for (int i = 0; i < operandCount; i++)
+        {
+            if (i > 0)
+            {
+                text.Append(' ');
+            }
+
+            WriteSyntax(text, operands[i], 0);
+        }
+
+        return text.ToString();
+    }
+
+    private record struct Snapshot(PsComposite Composite, object Contents, int PreviousLevel);
+
+    private sealed record SaveRecord(PsSave Save, long LocalMemory, bool GlobalAllocation)
+    {
+        public List<Snapshot> Snapshots { get; } = [];
+    }
+
+    private struct ExecFrame
+    {
+        public FrameKind Kind;
+        public PsObject Target;
+        public PsObject Proc;
+        public int Index;
+        public long Count;
+        public double Current;
+        public double Increment;
+        public double Limit;
+        public PsObject[]? Items;
+    }
+}
