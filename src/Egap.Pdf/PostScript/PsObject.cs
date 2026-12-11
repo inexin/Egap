@@ -562,7 +562,11 @@ internal sealed class PsSave(int level, long id)
 /// <summary>Number formatting as <c>cvs</c> and <c>=</c> write it.</summary>
 internal static class PsFormat
 {
-    /// <summary>A real the way PostScript prints one: the shortest text that reads back as the same single-precision value, with a decimal point or exponent.</summary>
+    /// <summary>
+    /// A real the way <c>cvs</c> and <c>=</c> write one. The PLRM leaves the form to the implementation; this is the one printers
+    /// and other interpreters use, six significant digits as C's <c>%g</c> gives them, with ".0" added to a whole number so
+    /// it still reads as a real: 0.333333, 1.5e-05, 1e+30, 3.0.
+    /// </summary>
     public static string Real(double value)
     {
         float f = (float)value;
@@ -576,20 +580,26 @@ internal static class PsFormat
             return f > 0 ? "inf" : "-inf";
         }
 
-        string text = f.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
-        int e = text.IndexOf('E', StringComparison.Ordinal);
-        if (e >= 0)
+        if (f == 0)
         {
-            string mantissa = text[..e];
-            if (!mantissa.Contains('.', StringComparison.Ordinal))
-            {
-                mantissa += ".0";
-            }
-
-            string exponent = text[(e + 1)..];
-            return mantissa + "e" + exponent;
+            return "0.0";
         }
 
-        return text.Contains('.', StringComparison.Ordinal) ? text : text + ".0";
+        double v = f;
+        string scientific = v.ToString("E5", System.Globalization.CultureInfo.InvariantCulture);
+        int exponent = int.Parse(scientific.AsSpan(scientific.IndexOf('E', StringComparison.Ordinal) + 1), System.Globalization.CultureInfo.InvariantCulture);
+        if (exponent is < -4 or >= 6)
+        {
+            string mantissa = scientific[..scientific.IndexOf('E', StringComparison.Ordinal)].TrimEnd('0').TrimEnd('.');
+            return mantissa + "e" + (exponent < 0 ? "-" : "+") + Math.Abs(exponent).ToString("00", System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        string text = v.ToString("F" + (5 - exponent).ToString(System.Globalization.CultureInfo.InvariantCulture), System.Globalization.CultureInfo.InvariantCulture);
+        if (text.Contains('.', StringComparison.Ordinal))
+        {
+            text = text.TrimEnd('0');
+        }
+
+        return text.EndsWith('.') ? text + "0" : text.Contains('.', StringComparison.Ordinal) ? text : text + ".0";
     }
 }

@@ -153,15 +153,15 @@ internal sealed partial class PostScriptInterpreter
             return PsError.StackUnderflow;
         }
 
+        if (Peek().Type == PsType.Integer && Peek().IntegerValue > operandCount - 1)
+        {
+            return PsError.StackUnderflow;
+        }
+
         PsError error = CheckLength(Peek(), out int n, limits.MaxArrayLength);
         if (error != PsError.None)
         {
             return error;
-        }
-
-        if (n > operandCount - 1)
-        {
-            return PsError.StackUnderflow;
         }
 
         ReadOnlySpan<PsObject> items = operands.AsSpan(operandCount - 1 - n, n);
@@ -218,7 +218,8 @@ internal sealed partial class PostScriptInterpreter
         {
             case PsType.Array or PsType.PackedArray or PsType.String:
                 {
-                    if (container.Access >= PsAccess.ExecuteOnly)
+                    // Where the PLRM gives no order: a string's access before the index type, an array's after.
+                    if (container.Type == PsType.String && container.Access >= PsAccess.ExecuteOnly)
                     {
                         return PsError.InvalidAccess;
                     }
@@ -226,6 +227,11 @@ internal sealed partial class PostScriptInterpreter
                     if (key.Type != PsType.Integer)
                     {
                         return PsError.TypeCheck;
+                    }
+
+                    if (container.Access >= PsAccess.ExecuteOnly)
+                    {
+                        return PsError.InvalidAccess;
                     }
 
                     int i = key.IntegerValue;
@@ -305,13 +311,23 @@ internal sealed partial class PostScriptInterpreter
                         return PsError.InvalidAccess;
                     }
 
-                    if (key.Type != PsType.Integer || value.Type != PsType.Integer)
+                    if (key.Type != PsType.Integer)
                     {
                         return PsError.TypeCheck;
                     }
 
                     int i = key.IntegerValue;
-                    if ((uint)i >= (uint)container.Length || (uint)value.IntegerValue > 255)
+                    if ((uint)i >= (uint)container.Length)
+                    {
+                        return PsError.RangeCheck;
+                    }
+
+                    if (value.Type != PsType.Integer)
+                    {
+                        return PsError.TypeCheck;
+                    }
+
+                    if ((uint)value.IntegerValue > 255)
                     {
                         return PsError.RangeCheck;
                     }
@@ -358,7 +374,8 @@ internal sealed partial class PostScriptInterpreter
             return PsError.TypeCheck;
         }
 
-        if (index.Type != PsType.Integer || count.Type != PsType.Integer)
+        // The order of checks, where the PLRM gives none, is the one other interpreters use: index, access, count.
+        if (index.Type != PsType.Integer)
         {
             return PsError.TypeCheck;
         }
@@ -369,8 +386,18 @@ internal sealed partial class PostScriptInterpreter
         }
 
         int i = index.IntegerValue;
+        if (i < 0 || i > container.Length)
+        {
+            return PsError.RangeCheck;
+        }
+
+        if (count.Type != PsType.Integer)
+        {
+            return PsError.TypeCheck;
+        }
+
         int n = count.IntegerValue;
-        if (i < 0 || n < 0 || (long)i + n > container.Length)
+        if (n < 0 || (long)i + n > container.Length)
         {
             return PsError.RangeCheck;
         }
@@ -391,62 +418,67 @@ internal sealed partial class PostScriptInterpreter
         ref PsObject target = ref Peek(2);
         ref PsObject index = ref Peek(1);
         ref PsObject source = ref Peek();
+        // Checked in the order other interpreters use, where the PLRM gives none: the target and its access, the index,
+        // then the source.
+        if (target.Type is not (PsType.Array or PsType.PackedArray or PsType.String))
+        {
+            return PsError.TypeCheck;
+        }
+
+        if (target.Access != PsAccess.Unlimited || target.Type == PsType.PackedArray)
+        {
+            return PsError.InvalidAccess;
+        }
+
         if (index.Type != PsType.Integer)
         {
             return PsError.TypeCheck;
         }
 
         int i = index.IntegerValue;
-        switch (target.Type)
+        if (i < 0 || i > target.Length)
         {
-            case PsType.Array when source.Type is PsType.Array or PsType.PackedArray:
+            return PsError.RangeCheck;
+        }
+
+        bool fits = target.Type == PsType.String ? source.Type == PsType.String : source.Type is PsType.Array or PsType.PackedArray;
+        if (!fits)
+        {
+            return PsError.TypeCheck;
+        }
+
+        if (source.Access >= PsAccess.ExecuteOnly)
+        {
+            return PsError.InvalidAccess;
+        }
+
+        if ((long)i + source.Length > target.Length)
+        {
+            return PsError.RangeCheck;
+        }
+
+        if (target.Type == PsType.Array)
+        {
+            PsArray storage = target.AsArray;
+            if (storage.Global)
+            {
+                foreach (PsObject item in source.ArraySpan)
                 {
-                    if (target.Access != PsAccess.Unlimited || source.Access >= PsAccess.ExecuteOnly)
+                    if (IsLocal(item))
                     {
                         return PsError.InvalidAccess;
                     }
-
-                    if (i < 0 || (long)i + source.Length > target.Length)
-                    {
-                        return PsError.RangeCheck;
-                    }
-
-                    PsArray storage = target.AsArray;
-                    if (storage.Global)
-                    {
-                        foreach (PsObject item in source.ArraySpan)
-                        {
-                            if (IsLocal(item))
-                            {
-                                return PsError.InvalidAccess;
-                            }
-                        }
-                    }
-
-                    Charge(source.Length / 8);
-                    BeforeWrite(storage);
-                    source.ArraySpan.CopyTo(storage.Items.AsSpan(target.Start + i, source.Length));
-                    break;
                 }
+            }
 
-            case PsType.String when source.Type == PsType.String:
-                if (target.Access != PsAccess.Unlimited || source.Access >= PsAccess.ExecuteOnly)
-                {
-                    return PsError.InvalidAccess;
-                }
-
-                if (i < 0 || (long)i + source.Length > target.Length)
-                {
-                    return PsError.RangeCheck;
-                }
-
-                Charge(source.Length / 64);
-                source.StringSpan.CopyTo(target.StringSpan[i..]);
-                break;
-            case PsType.PackedArray:
-                return PsError.InvalidAccess;
-            default:
-                return PsError.TypeCheck;
+            Charge(source.Length / 8);
+            BeforeWrite(storage);
+            source.ArraySpan.CopyTo(storage.Items.AsSpan(target.Start + i, source.Length));
+        }
+        else
+        {
+            Charge(source.Length / 64);
+            source.StringSpan.CopyTo(target.StringSpan[i..]);
         }
 
         Pop(3);
@@ -619,7 +651,8 @@ internal sealed partial class PostScriptInterpreter
             case PsType.Array or PsType.String or PsType.Dictionary:
                 return PsError.TypeCheck;
             case PsType.PackedArray:
-                return PsError.InvalidAccess;
+                // copy takes a packed array as its source only (PLRM 8.2).
+                return PsError.TypeCheck;
             default:
                 return PsError.TypeCheck;
         }
@@ -634,12 +667,22 @@ internal sealed partial class PostScriptInterpreter
 
         ref PsObject text = ref Peek(1);
         ref PsObject seek = ref Peek();
-        if (text.Type != PsType.String || seek.Type != PsType.String)
+        if (text.Type != PsType.String)
         {
             return PsError.TypeCheck;
         }
 
-        if (text.Access >= PsAccess.ExecuteOnly || seek.Access >= PsAccess.ExecuteOnly)
+        if (text.Access >= PsAccess.ExecuteOnly)
+        {
+            return PsError.InvalidAccess;
+        }
+
+        if (seek.Type != PsType.String)
+        {
+            return PsError.TypeCheck;
+        }
+
+        if (seek.Access >= PsAccess.ExecuteOnly)
         {
             return PsError.InvalidAccess;
         }
@@ -724,7 +767,9 @@ internal sealed partial class PostScriptInterpreter
         Charge(n / 4);
         PsObject dictionary = NewDictionary(n / 2);
         PsDictionary storage = dictionary.AsDictionary;
-        for (int i = 0; i < n; i += 2)
+        // >> is "counttomark 2 idiv dup dict begin {def} repeat pop currentdict end" (PLRM 8.2): pairs go in from the top
+        // down, so where a key repeats, the first one in the program wins.
+        for (int i = n - 2; i >= 0; i -= 2)
         {
             PsError error = Store(storage, items[i], items[i + 1]);
             if (error != PsError.None)
@@ -792,6 +837,12 @@ internal sealed partial class PostScriptInterpreter
             return PsError.StackUnderflow;
         }
 
+        PsError keyError = CheckKey(Peek(1));
+        if (keyError != PsError.None)
+        {
+            return keyError;
+        }
+
         PsDictionary current = CurrentDictionary;
         if (current.Access != PsAccess.Unlimited)
         {
@@ -814,6 +865,11 @@ internal sealed partial class PostScriptInterpreter
             return PsError.StackUnderflow;
         }
 
+        if (Peek().Type == PsType.Null)
+        {
+            return PsError.TypeCheck;
+        }
+
         if (!TryLookup(Peek(), out PsObject value))
         {
             return PsError.Undefined;
@@ -827,6 +883,12 @@ internal sealed partial class PostScriptInterpreter
         if (operandCount < 2)
         {
             return PsError.StackUnderflow;
+        }
+
+        PsError keyError = CheckKey(Peek(1));
+        if (keyError != PsError.None)
+        {
+            return keyError;
         }
 
         int where = Where(Peek(1));
@@ -863,6 +925,12 @@ internal sealed partial class PostScriptInterpreter
             return PsError.InvalidAccess;
         }
 
+        PsError keyError = CheckKey(Peek());
+        if (keyError != PsError.None)
+        {
+            return keyError;
+        }
+
         Undefine(d, Peek());
         Pop(2);
         return PsError.None;
@@ -873,6 +941,12 @@ internal sealed partial class PostScriptInterpreter
         if (operandCount < 2)
         {
             return PsError.StackUnderflow;
+        }
+
+        PsError keyError = CheckKey(Peek());
+        if (keyError != PsError.None)
+        {
+            return keyError;
         }
 
         if (Peek(1).Type != PsType.Dictionary)
@@ -894,6 +968,12 @@ internal sealed partial class PostScriptInterpreter
         if (operandCount < 1)
         {
             return PsError.StackUnderflow;
+        }
+
+        PsError keyError = CheckKey(Peek());
+        if (keyError != PsError.None)
+        {
+            return keyError;
         }
 
         int where = Where(Peek());
@@ -926,19 +1006,19 @@ internal sealed partial class PostScriptInterpreter
     private PsError FillArray(ReadOnlySpan<PsObject> items)
     {
         PsObject array = Peek();
-        if (array.Type != PsType.Array)
+        if (array.Type is not (PsType.Array or PsType.PackedArray))
         {
             return PsError.TypeCheck;
-        }
-
-        if (array.Access != PsAccess.Unlimited)
-        {
-            return PsError.InvalidAccess;
         }
 
         if (items.Length > array.Length)
         {
             return PsError.RangeCheck;
+        }
+
+        if (array.Access != PsAccess.Unlimited || array.Type == PsType.PackedArray)
+        {
+            return PsError.InvalidAccess;
         }
 
         PsArray storage = array.AsArray;

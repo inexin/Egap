@@ -171,7 +171,7 @@ internal sealed partial class PostScriptInterpreter
     {
         quit = false;
         jobStopped = false;
-        DollarError.Entries.Remove(PsObject.Name(Names.Get("newerror")));
+        DollarError.Entries[PsObject.Name(Names.Get("newerror"))] = PsObject.Boolean(false);
         PsFile file = new(program, isProgram: true);
         PushFrame(new ExecFrame { Kind = FrameKind.File, Target = PsObject.File(file, executable: true, access: PsAccess.ReadOnly) });
         RunTo(0);
@@ -665,6 +665,7 @@ internal sealed partial class PostScriptInterpreter
         PutDictionaryValue(DollarError, "newerror", PsObject.Boolean(true));
         PutDictionaryValue(DollarError, "errorname", PsObject.Name(name));
         PutDictionaryValue(DollarError, "command", command);
+        PutDictionaryValue(DollarError, "errorinfo", PsObject.Null);
         if (GetDictionaryValue(DollarError, "recordstacks") is not { Type: PsType.Boolean, BooleanValue: false })
         {
             PutDictionaryValue(DollarError, "ostack", savedOperandStack ?? MakeArray(operands.AsSpan(0, operandCount)));
@@ -889,6 +890,20 @@ internal sealed partial class PostScriptInterpreter
         }
     }
 
+    /// <summary>
+    /// Whether <paramref name="key"/> can be a dictionary key (PLRM 3.3.9): null cannot (<c>typecheck</c>), and a string
+    /// must be readable to be made a name (<c>invalidaccess</c>).
+    /// </summary>
+    public static PsError CheckKey(in PsObject key)
+    {
+        return key.Type switch
+        {
+            PsType.Null => PsError.TypeCheck,
+            PsType.String when key.Access >= PsAccess.ExecuteOnly => PsError.InvalidAccess,
+            _ => PsError.None,
+        };
+    }
+
     /// <summary>A dictionary key: strings become names (PLRM 3.3.9).</summary>
     public PsObject Key(in PsObject key)
     {
@@ -901,9 +916,10 @@ internal sealed partial class PostScriptInterpreter
     /// </summary>
     public PsError Store(PsDictionary dictionary, in PsObject key, in PsObject value)
     {
-        if (key.Type == PsType.Null)
+        PsError keyError = CheckKey(key);
+        if (keyError != PsError.None)
         {
-            return PsError.TypeCheck;
+            return keyError;
         }
 
         if (dictionary.Global && (IsLocal(key) || IsLocal(value)))

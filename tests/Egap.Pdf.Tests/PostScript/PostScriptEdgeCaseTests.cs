@@ -106,9 +106,9 @@ public sealed class PostScriptEdgeCaseTests
 
     [Theory]
     [InlineData("-2147483648 -1 mod", "0")]
-    [InlineData("-2147483648 -1 mul", "2.1474836e+09")]
-    [InlineData("-2147483648 neg", "2.1474836e+09")]
-    [InlineData("-2147483648 abs", "2.1474836e+09")]
+    [InlineData("-2147483648 -1 mul", "2.14748e+09")]
+    [InlineData("-2147483648 neg", "2.14748e+09")]
+    [InlineData("-2147483648 abs", "2.14748e+09")]
     public void IntegerEdge(string program, string expected)
     {
         Assert.Equal(expected, Stack(program));

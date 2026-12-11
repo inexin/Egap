@@ -86,7 +86,7 @@ public sealed class PostScriptOperatorTests
     [InlineData("(abc) (abd) lt (b) (abc) gt", "true true")]
     [InlineData("true false and true false or true false xor true not", "false true true false")]
     [InlineData("12 10 and 12 10 or 12 10 xor 0 not", "8 14 6 -1")]
-    [InlineData("1 3 bitshift 8 -2 bitshift -1 -28 bitshift", "8 2 15")]
+    [InlineData("1 3 bitshift 8 -2 bitshift -1 -28 bitshift", "8 2 -1")]
     [InlineData("true false null", "true false null")]
     public void RelationalBooleanAndBitwise(string program, string expected)
     {

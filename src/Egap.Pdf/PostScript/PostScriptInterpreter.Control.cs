@@ -319,7 +319,7 @@ internal sealed partial class PostScriptInterpreter
             return PsError.StackUnderflow;
         }
 
-        if (Peek().Type != PsType.Array)
+        if (Peek().Type is not (PsType.Array or PsType.PackedArray))
         {
             return PsError.TypeCheck;
         }
@@ -365,7 +365,8 @@ internal sealed partial class PostScriptInterpreter
                 PsDictionary d = o.AsDictionary;
                 if (d.Access < access)
                 {
-                    if (d.Access != PsAccess.Unlimited && access != PsAccess.None)
+                    // noaccess of a read-only dictionary is an invalidaccess (PLRM 8.2, noaccess).
+                    if (d.Access != PsAccess.Unlimited)
                     {
                         return PsError.InvalidAccess;
                     }
@@ -375,11 +376,14 @@ internal sealed partial class PostScriptInterpreter
 
                 return PsError.None;
             case PsType.Array or PsType.PackedArray or PsType.String or PsType.File:
-                if (o.Access < access)
+                // Access is only ever reduced (PLRM 3.3.2): readonly of an executeonly object is an error, as is executeonly
+                // of a noaccess one.
+                if (o.Access > access && access != PsAccess.None)
                 {
-                    o = o.WithAccess(access);
+                    return PsError.InvalidAccess;
                 }
 
+                o = o.WithAccess(access);
                 return PsError.None;
             default:
                 return PsError.TypeCheck;
@@ -418,9 +422,11 @@ internal sealed partial class PostScriptInterpreter
 
         PostScriptScanner scanner = new(s.AsString.Bytes.AsMemory(s.Start, s.Length));
         PostScriptTokenKind kind = scanner.Next();
-        if (kind == PostScriptTokenKind.Error)
+        // As token does (cvi, cvr in PLRM 8.2): the first token is the number and the rest is not looked at; no token at
+        // all is a syntaxerror.
+        if (kind is PostScriptTokenKind.Error or PostScriptTokenKind.EndOfData)
         {
-            return scanner.ErrorName == "limitcheck" ? PsError.LimitCheck : PsError.SyntaxError;
+            return kind == PostScriptTokenKind.Error && scanner.ErrorName == "limitcheck" ? PsError.LimitCheck : PsError.SyntaxError;
         }
 
         if (kind is not (PostScriptTokenKind.Integer or PostScriptTokenKind.Real))
@@ -429,7 +435,7 @@ internal sealed partial class PostScriptInterpreter
         }
 
         number = kind == PostScriptTokenKind.Integer ? PsObject.Integer(scanner.Integer) : PsObject.Real(scanner.Real);
-        return scanner.Next() == PostScriptTokenKind.EndOfData ? PsError.None : PsError.TypeCheck;
+        return PsError.None;
     }
 
     private PsError Cvi()
@@ -567,7 +573,24 @@ internal sealed partial class PostScriptInterpreter
         PsObject number = Peek(2);
         PsObject radixObject = Peek(1);
         PsObject target = Peek();
-        if (!number.IsNumber || radixObject.Type != PsType.Integer || target.Type != PsType.String)
+        // Where the PLRM gives no order, the one other interpreters use: the radix, the number, then the string.
+        if (radixObject.Type != PsType.Integer)
+        {
+            return PsError.TypeCheck;
+        }
+
+        int radix = radixObject.IntegerValue;
+        if (radix is < 2 or > 36)
+        {
+            return PsError.RangeCheck;
+        }
+
+        if (!number.IsNumber)
+        {
+            return PsError.TypeCheck;
+        }
+
+        if (target.Type != PsType.String)
         {
             return PsError.TypeCheck;
         }
@@ -575,12 +598,6 @@ internal sealed partial class PostScriptInterpreter
         if (target.Access != PsAccess.Unlimited)
         {
             return PsError.InvalidAccess;
-        }
-
-        int radix = radixObject.IntegerValue;
-        if (radix is < 2 or > 36)
-        {
-            return PsError.RangeCheck;
         }
 
         byte[] text;

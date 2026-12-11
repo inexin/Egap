@@ -61,6 +61,10 @@ internal sealed partial class PostScriptInterpreter
         DefineValue("handleerror", handleErrorOperator);
         DollarError.Entries[NameObject("newerror")] = PsObject.Boolean(false);
         DollarError.Entries[NameObject("recordstacks")] = PsObject.Boolean(true);
+        DollarError.Entries[NameObject("binary")] = PsObject.Boolean(false);
+        DollarError.Entries[NameObject("errorname")] = PsObject.Null;
+        DollarError.Entries[NameObject("command")] = PsObject.Null;
+        DollarError.Entries[NameObject("errorinfo")] = PsObject.Null;
 
         DefineValue("systemdict", PsObject.Dictionary(SystemDict));
         DefineValue("userdict", PsObject.Dictionary(UserDict));
@@ -110,13 +114,14 @@ internal sealed partial class PostScriptInterpreter
         Define("currentshared", static ip => ip.PushChecked(PsObject.Boolean(ip.GlobalAllocation)));
         Define("gcheck", static ip => ip.operandCount < 1 ? PsError.StackUnderflow : ip.ReplaceOne(PsObject.Boolean(ip.Peek().Composite is not { Global: false })));
         Define("vmstatus", static ip => ip.VmStatus());
-        Define("vmreclaim", static ip => ip.PopInteger());
-        Define("setvmthreshold", static ip => ip.PopInteger());
+        // vmreclaim takes -2 to 2; setvmthreshold any size, -1 for the default, and no other negative (PLRM 8.2).
+        Define("vmreclaim", static ip => ip.PopInteger(-2, 2));
+        Define("setvmthreshold", static ip => ip.PopInteger(-1, int.MaxValue));
 
-        Define("version", static ip => ip.PushChecked(ip.MakeString("3010")));
+        Define("version", static ip => ip.PushChecked(ip.MakeString("3010").WithAccess(PsAccess.ReadOnly)));
         // An integer, not an operator: Adobe prologs read it with "systemdict /languagelevel get 2 ge". Executed, it pushes 3 all the same.
         DefineValue("languagelevel", PsObject.Integer(3));
-        Define("product", static ip => ip.PushChecked(ip.MakeString("Egap")));
+        Define("product", static ip => ip.PushChecked(ip.MakeString("Egap").WithAccess(PsAccess.ReadOnly)));
 
         // Level 1 printers keep the product name in statusdict as a string, and prologs compare it there.
         StatusDict.Entries[NameObject("product")] = MakeString("Egap").WithAccess(PsAccess.ReadOnly);
@@ -131,11 +136,13 @@ internal sealed partial class PostScriptInterpreter
         Define("setuserparams", static ip => ip.SetParameters(ip.userParameters, UserParameterDefaults(ip.limits)));
         Define("currentsystemparams", static ip => ip.PushChecked(ip.Parameters(ip.systemParameters, SystemParameterDefaults)));
         Define("setsystemparams", static ip => ip.SetParameters(ip.systemParameters, SystemParameterDefaults));
-        Define("currentdevparams", static ip => ip.operandCount < 1 ? PsError.StackUnderflow : ip.ReplaceOne(ip.NewDictionary(0)));
-        Define("setdevparams", static ip => ip.operandCount < 2 ? PsError.StackUnderflow : ip.PopAndSucceed(2));
+        // There are no devices (%disk0%, %Serial% and so on): every device name is unknown, an undefined (PLRM 8.2).
+        Define("currentdevparams", static ip => ip.operandCount < 1 ? PsError.StackUnderflow : ip.Peek().Type is PsType.String or PsType.Name ? PsError.Undefined : PsError.TypeCheck);
+        Define("setdevparams", static ip => ip.operandCount < 2 ? PsError.StackUnderflow
+            : ip.Peek(1).Type is not (PsType.String or PsType.Name) || ip.Peek().Type != PsType.Dictionary ? PsError.TypeCheck : PsError.Undefined);
     }
 
-    private PsError PopInteger()
+    private PsError PopInteger(int min = int.MinValue, int max = int.MaxValue)
     {
         if (operandCount < 1)
         {
@@ -145,6 +152,11 @@ internal sealed partial class PostScriptInterpreter
         if (Peek().Type != PsType.Integer)
         {
             return PsError.TypeCheck;
+        }
+
+        if (Peek().IntegerValue < min || Peek().IntegerValue > max)
+        {
+            return PsError.RangeCheck;
         }
 
         Pop(1);
@@ -168,7 +180,8 @@ internal sealed partial class PostScriptInterpreter
     }
 
     // User and system parameters (PLRM Appendix C): an interpreter with no device or caches reports fixed values, and
-    // remembers values set for the parameters it knows.
+    // remembers values set for the parameters it knows. The names are those of Tables C.1 and C.2; the passwords
+    // (StartJobPassword, SystemParamsPassword) can be set but never read, so they are not reported.
     private readonly Dictionary<string, PsObject> userParameters = [];
     private readonly Dictionary<string, PsObject> systemParameters = [];
 
@@ -210,6 +223,10 @@ internal sealed partial class PostScriptInterpreter
         ["CurStoredScreenCache"] = 0,
         ["CurUPathCache"] = 0,
         ["FactoryDefaults"] = false,
+        ["FontResourceDir"] = "",
+        ["GenericResourceDir"] = "",
+        ["GenericResourcePathSep"] = "/",
+        ["LicenseID"] = "",
         ["MaxDisplayAndSourceList"] = 0,
         ["MaxDisplayList"] = 0,
         ["MaxFontCache"] = 400_000,
@@ -222,8 +239,10 @@ internal sealed partial class PostScriptInterpreter
         ["MaxStoredScreenCache"] = 0,
         ["MaxUPathCache"] = 0,
         ["PageCount"] = 0,
+        ["PrinterName"] = "Egap",
         ["RealFormat"] = "IEEE",
         ["Revision"] = 0,
+        ["StartupMode"] = 0,
     };
 
     private PsObject Parameters(Dictionary<string, PsObject> set, Dictionary<string, object> defaults)

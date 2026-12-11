@@ -449,6 +449,12 @@ internal sealed partial class PostScriptInterpreter
 
         ref PsObject a = ref Peek(1);
         ref PsObject b = ref Peek();
+        // Where the PLRM gives no order, the one other interpreters use: the top operand's access, then the types.
+        if (b.Type == PsType.String && b.Access >= PsAccess.ExecuteOnly)
+        {
+            return PsError.InvalidAccess;
+        }
+
         int c;
         if (a.IsNumber && b.IsNumber)
         {
@@ -536,15 +542,18 @@ internal sealed partial class PostScriptInterpreter
             return PsError.TypeCheck;
         }
 
-        uint value = (uint)Peek(1).IntegerValue;
+        // 32-bit integers (PLRM appendix B). A right shift copies the sign bit, as C's >> does on a signed int: the PLRM
+        // leaves negative values to the implementation.
+        int value = Peek(1).IntegerValue;
         int shift = Peek().IntegerValue;
-        uint result = shift switch
+        int result = shift switch
         {
-            >= 32 or <= -32 => 0,
-            >= 0 => value << shift,
+            >= 32 => 0,
+            <= -32 => value < 0 ? -1 : 0,
+            >= 0 => (int)((uint)value << shift),
             _ => value >> -shift,
         };
-        return ReplaceTwo(PsObject.Integer((int)result));
+        return ReplaceTwo(PsObject.Integer(result));
     }
 
     /// <summary><c>eq</c> and <c>ne</c> (PLRM 8.2): strings compare by value, and need read access to be compared.</summary>
