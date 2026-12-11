@@ -510,6 +510,9 @@ internal sealed class PsFile
 
     public ReadOnlyMemory<byte> Data { get; }
 
+    /// <summary>The string whose bytes the file reads, when it reads one: a restore must not drop it while the file is in use.</summary>
+    public PsObject Source { get; init; }
+
     /// <summary>Where the next byte is read from.</summary>
     public int Position { get; set; }
 

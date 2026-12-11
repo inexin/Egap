@@ -365,11 +365,13 @@ internal sealed class PostScriptScanner
                 return PostScriptTokenKind.Name;
             }
 
-            value = (value * (ulong)radix) + (ulong)digit;
-            if (value > uint.MaxValue)
-            {
-                return Error("limitcheck", "a radix number too big for 32 bits");
-            }
+            value = Math.Min((value * (ulong)radix) + (ulong)digit, (ulong)uint.MaxValue + 1);
+        }
+
+        // Only a token that is a radix number all through is one: a bad digit after many makes it a name, not a limitcheck.
+        if (value > uint.MaxValue)
+        {
+            return Error("limitcheck", "a radix number too big for 32 bits");
         }
 
         // The digits are an unsigned 32-bit pattern: 16#FFFFFFFF is -1.

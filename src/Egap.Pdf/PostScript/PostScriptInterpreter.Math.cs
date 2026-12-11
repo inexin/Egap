@@ -44,8 +44,8 @@ internal sealed partial class PostScriptInterpreter
         Define("srand", static ip => ip.SetRandomSeed());
         Define("rrand", static ip => ip.PushChecked(PsObject.Integer((int)(ip.randomSeed & 0x7fffffff))));
 
-        Define("eq", static ip => ip.operandCount < 2 ? PsError.StackUnderflow : ip.ReplaceTwo(PsObject.Boolean(ip.Peek(1).PsEquals(ip.Peek()))));
-        Define("ne", static ip => ip.operandCount < 2 ? PsError.StackUnderflow : ip.ReplaceTwo(PsObject.Boolean(!ip.Peek(1).PsEquals(ip.Peek()))));
+        Define("eq", static ip => ip.Equal(negate: false));
+        Define("ne", static ip => ip.Equal(negate: true));
         Define("gt", static ip => ip.Compare(static c => c > 0));
         Define("ge", static ip => ip.Compare(static c => c >= 0));
         Define("lt", static ip => ip.Compare(static c => c < 0));
@@ -475,6 +475,7 @@ internal sealed partial class PostScriptInterpreter
                 return PsError.InvalidAccess;
             }
 
+            Charge(Math.Min(a.StringSpan.Length, b.StringSpan.Length) / 64);
             c = a.StringSpan.SequenceCompareTo(b.StringSpan);
         }
         else
@@ -544,5 +545,28 @@ internal sealed partial class PostScriptInterpreter
             _ => value >> -shift,
         };
         return ReplaceTwo(PsObject.Integer((int)result));
+    }
+
+    /// <summary><c>eq</c> and <c>ne</c> (PLRM 8.2): strings compare by value, and need read access to be compared.</summary>
+    private PsError Equal(bool negate)
+    {
+        if (operandCount < 2)
+        {
+            return PsError.StackUnderflow;
+        }
+
+        PsObject a = Peek(1);
+        PsObject b = Peek();
+        if ((a.Type == PsType.String && a.Access >= PsAccess.ExecuteOnly) || (b.Type == PsType.String && b.Access >= PsAccess.ExecuteOnly))
+        {
+            return PsError.InvalidAccess;
+        }
+
+        if (a.Type == PsType.String && b.Type == PsType.String)
+        {
+            Charge(Math.Min(a.StringSpan.Length, b.StringSpan.Length) / 64);
+        }
+
+        return ReplaceTwo(PsObject.Boolean(a.PsEquals(b) != negate));
     }
 }

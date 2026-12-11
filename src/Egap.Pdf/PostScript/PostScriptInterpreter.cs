@@ -583,7 +583,7 @@ internal sealed partial class PostScriptInterpreter
                     return PsError.InvalidAccess;
                 }
 
-                PsFile stringFile = new(o.AsString.Bytes.AsMemory(o.Start, o.Length), isProgram: false);
+                PsFile stringFile = new(o.AsString.Bytes.AsMemory(o.Start, o.Length), isProgram: false) { Source = o };
                 return PushFrame(new ExecFrame { Kind = FrameKind.File, Target = PsObject.File(stringFile, executable: true, access: PsAccess.ReadOnly) });
             case PsType.File:
                 return o.AsFile.CanRead ? PushFrame(new ExecFrame { Kind = FrameKind.File, Target = o }) : PsError.InvalidAccess;
@@ -1125,7 +1125,8 @@ internal sealed partial class PostScriptInterpreter
     /// <summary>
     /// Restores local VM to the state of <paramref name="save"/>: arrays and dictionaries get their contents back, objects made
     /// since are dropped (their memory given back) and the allocation mode is as it was. Fails with <c>invalidrestore</c>
-    /// when the save is no longer valid or a stack still holds a local object made since.
+    /// when the save is no longer valid or a stack still holds a local object made since (PLRM 3.7.3, restore in 8.2): the
+    /// execution stack included, with strings being run, files reading strings and the entries a dictionary forall walks.
     /// </summary>
     public PsError Restore(PsSave save)
     {
@@ -1142,7 +1143,7 @@ internal sealed partial class PostScriptInterpreter
         for (int i = 0; i < frameCount; i++)
         {
             ref ExecFrame f = ref frames[i];
-            if (IsNewer(f.Target, save.Level) || IsNewer(f.Proc, save.Level))
+            if (IsNewer(f.Target, save.Level) || IsNewer(f.Proc, save.Level) || (f.Items is not null && HoldsNewer(f.Items, save.Level)))
             {
                 return PsError.InvalidRestore;
             }
@@ -1200,6 +1201,12 @@ internal sealed partial class PostScriptInterpreter
         if (o.Type == PsType.Save)
         {
             return o.AsSave.Level >= level;
+        }
+
+        // A file reading a string holds on to the string (an executed string runs as such a file).
+        if (o.Type == PsType.File)
+        {
+            return o.AsFile.Source.Type == PsType.String && IsNewer(o.AsFile.Source, level);
         }
 
         return o.Composite is { Global: false } c && c.SaveLevel >= level;

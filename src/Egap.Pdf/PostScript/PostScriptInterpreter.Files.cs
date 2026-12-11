@@ -66,6 +66,9 @@ internal sealed partial class PostScriptInterpreter
         DefineValue("userdict", PsObject.Dictionary(UserDict));
         DefineValue("globaldict", PsObject.Dictionary(GlobalDict));
         DefineValue("statusdict", PsObject.Dictionary(StatusDict));
+
+        // The Display PostScript names for global VM, which Level 2 prologs still test for (PLRM 3.7.2).
+        DefineValue("shareddict", PsObject.Dictionary(GlobalDict));
         DefineValue("errordict", PsObject.Dictionary(ErrorDict));
         DefineValue("$error", PsObject.Dictionary(DollarError));
     }
@@ -103,14 +106,20 @@ internal sealed partial class PostScriptInterpreter
         Define("restore", static ip => ip.RestoreOperator());
         Define("setglobal", static ip => ip.SetGlobal());
         Define("currentglobal", static ip => ip.PushChecked(PsObject.Boolean(ip.GlobalAllocation)));
+        Define("setshared", static ip => ip.SetGlobal());
+        Define("currentshared", static ip => ip.PushChecked(PsObject.Boolean(ip.GlobalAllocation)));
         Define("gcheck", static ip => ip.operandCount < 1 ? PsError.StackUnderflow : ip.ReplaceOne(PsObject.Boolean(ip.Peek().Composite is not { Global: false })));
         Define("vmstatus", static ip => ip.VmStatus());
         Define("vmreclaim", static ip => ip.PopInteger());
         Define("setvmthreshold", static ip => ip.PopInteger());
 
         Define("version", static ip => ip.PushChecked(ip.MakeString("3010")));
-        Define("languagelevel", static ip => ip.PushChecked(PsObject.Integer(3)));
+        // An integer, not an operator: Adobe prologs read it with "systemdict /languagelevel get 2 ge". Executed, it pushes 3 all the same.
+        DefineValue("languagelevel", PsObject.Integer(3));
         Define("product", static ip => ip.PushChecked(ip.MakeString("Egap")));
+
+        // Level 1 printers keep the product name in statusdict as a string, and prologs compare it there.
+        StatusDict.Entries[NameObject("product")] = MakeString("Egap").WithAccess(PsAccess.ReadOnly);
         Define("revision", static ip => ip.PushChecked(PsObject.Integer(1)));
         Define("serialnumber", static ip => ip.PushChecked(PsObject.Integer(0)));
         Define("realtime", static ip => ip.PushChecked(PsObject.Integer((int)(Environment.TickCount64 - ip.startTicks))));
@@ -118,10 +127,10 @@ internal sealed partial class PostScriptInterpreter
         Define("setobjectformat", static ip => ip.SetObjectFormat());
         Define("currentobjectformat", static ip => ip.PushChecked(PsObject.Integer(ip.objectFormat)));
         Define("internaldict", static ip => ip.InternalDict());
-        Define("currentuserparams", static ip => ip.PushChecked(ip.NewDictionary(0)));
-        Define("setuserparams", static ip => ip.PopDictionary());
-        Define("currentsystemparams", static ip => ip.PushChecked(ip.NewDictionary(0)));
-        Define("setsystemparams", static ip => ip.PopDictionary());
+        Define("currentuserparams", static ip => ip.PushChecked(ip.Parameters(ip.userParameters, UserParameterDefaults(ip.limits))));
+        Define("setuserparams", static ip => ip.SetParameters(ip.userParameters, UserParameterDefaults(ip.limits)));
+        Define("currentsystemparams", static ip => ip.PushChecked(ip.Parameters(ip.systemParameters, SystemParameterDefaults)));
+        Define("setsystemparams", static ip => ip.SetParameters(ip.systemParameters, SystemParameterDefaults));
         Define("currentdevparams", static ip => ip.operandCount < 1 ? PsError.StackUnderflow : ip.ReplaceOne(ip.NewDictionary(0)));
         Define("setdevparams", static ip => ip.operandCount < 2 ? PsError.StackUnderflow : ip.PopAndSucceed(2));
     }
@@ -152,6 +161,124 @@ internal sealed partial class PostScriptInterpreter
         if (Peek().Type != PsType.Boolean)
         {
             return PsError.TypeCheck;
+        }
+
+        Pop(1);
+        return PsError.None;
+    }
+
+    // User and system parameters (PLRM Appendix C): an interpreter with no device or caches reports fixed values, and
+    // remembers values set for the parameters it knows.
+    private readonly Dictionary<string, PsObject> userParameters = [];
+    private readonly Dictionary<string, PsObject> systemParameters = [];
+
+    private static Dictionary<string, object> UserParameterDefaults(PostScriptLimits limits)
+    {
+        return new()
+        {
+            ["AccurateScreens"] = false,
+            ["HalftoneMode"] = 0,
+            ["IdiomRecognition"] = false,
+            ["JobName"] = "",
+            ["MaxDictStack"] = limits.MaxDictionaryStack,
+            ["MaxExecStack"] = limits.MaxExecutionStack,
+            ["MaxFontItem"] = 12_500,
+            ["MaxFormItem"] = 100_000,
+            ["MaxLocalVM"] = (int)Math.Min(int.MaxValue, limits.MaxMemory),
+            ["MaxOpStack"] = limits.MaxOperandStack,
+            ["MaxPatternItem"] = 20_000,
+            ["MaxScreenItem"] = 48_000,
+            ["MaxSuperScreen"] = 1016,
+            ["MaxUPathItem"] = 0,
+            ["MinFontCompress"] = 100,
+            ["VMReclaim"] = 0,
+            ["VMThreshold"] = 1_000_000,
+        };
+    }
+
+    private static readonly Dictionary<string, object> SystemParameterDefaults = new()
+    {
+        ["BuildTime"] = 0,
+        ["ByteOrder"] = false,
+        ["CurDisplayList"] = 0,
+        ["CurFontCache"] = 0,
+        ["CurFormCache"] = 0,
+        ["CurOutlineCache"] = 0,
+        ["CurPatternCache"] = 0,
+        ["CurScreenStorage"] = 0,
+        ["CurSourceList"] = 0,
+        ["CurStoredScreenCache"] = 0,
+        ["CurUPathCache"] = 0,
+        ["FactoryDefaults"] = false,
+        ["MaxDisplayAndSourceList"] = 0,
+        ["MaxDisplayList"] = 0,
+        ["MaxFontCache"] = 400_000,
+        ["MaxFormCache"] = 100_000,
+        ["MaxImageBuffer"] = 524_288,
+        ["MaxOutlineCache"] = 65_000,
+        ["MaxPatternCache"] = 100_000,
+        ["MaxScreenStorage"] = 84_000,
+        ["MaxSourceList"] = 0,
+        ["MaxStoredScreenCache"] = 0,
+        ["MaxUPathCache"] = 0,
+        ["PageCount"] = 0,
+        ["RealFormat"] = "IEEE",
+        ["Revision"] = 0,
+    };
+
+    private PsObject Parameters(Dictionary<string, PsObject> set, Dictionary<string, object> defaults)
+    {
+        PsObject d = NewDictionary(defaults.Count);
+        foreach ((string key, object value) in defaults)
+        {
+            PsObject v = set.TryGetValue(key, out PsObject given) ? given : value switch
+            {
+                bool b => PsObject.Boolean(b),
+                int i => PsObject.Integer(i),
+                _ => MakeString((string)value),
+            };
+            d.AsDictionary.Entries[NameObject(key)] = v;
+        }
+
+        return d;
+    }
+
+    private PsError SetParameters(Dictionary<string, PsObject> set, Dictionary<string, object> defaults)
+    {
+        if (operandCount < 1)
+        {
+            return PsError.StackUnderflow;
+        }
+
+        if (Peek().Type != PsType.Dictionary)
+        {
+            return PsError.TypeCheck;
+        }
+
+        // Parameters it doesn't know are ignored (C.3); a known one must keep its type.
+        foreach ((PsObject key, PsObject value) in Peek().AsDictionary.Entries)
+        {
+            if (key.Type == PsType.Name && defaults.TryGetValue(key.AsName.ToString(), out object? known))
+            {
+                bool fits = known switch
+                {
+                    bool => value.Type == PsType.Boolean,
+                    int => value.Type == PsType.Integer,
+                    _ => value.Type == PsType.String,
+                };
+                if (!fits)
+                {
+                    return PsError.TypeCheck;
+                }
+            }
+        }
+
+        foreach ((PsObject key, PsObject value) in Peek().AsDictionary.Entries)
+        {
+            if (key.Type == PsType.Name && defaults.ContainsKey(key.AsName.ToString()))
+            {
+                set[key.AsName.ToString()] = value;
+            }
         }
 
         Pop(1);
@@ -396,7 +523,7 @@ internal sealed partial class PostScriptInterpreter
                     return PsError.InvalidAccess;
                 }
 
-                file = new PsFile(source.AsString.Bytes.AsMemory(source.Start, source.Length), isProgram: false);
+                file = new PsFile(source.AsString.Bytes.AsMemory(source.Start, source.Length), isProgram: false) { Source = source };
                 break;
             case PsType.File:
                 {
