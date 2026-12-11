@@ -192,7 +192,7 @@ internal sealed partial class Paginator
     private void PlaceStoryTable(Table table, TablePosition position, double x, double paragraphTop, double width)
     {
         TablePlan probe = Plan(table, 0, width);
-        FloatingPlacement placement = PlacementOf(position);
+        FloatingPlacement placement = TablePlacement(position);
         if (placement.HorizontalAnchor is HorizontalAnchor.Column or HorizontalAnchor.Character)
         {
             placement = placement with { HorizontalAnchor = HorizontalAnchor.Margin };
@@ -212,8 +212,8 @@ internal sealed partial class Paginator
         }
         else
         {
-            // The position puts the table's edge, or its first cell's text below mode 15, as in the body.
-            box = PlaceWholeTable(Plan(table, bounds.X - probe.Left - LegacyIndent(table, table.GetEffectiveFormat()), width), bounds.Y);
+            // The position puts the table's edge, or its cells' text below mode 15, as in the body.
+            box = PlaceWholeTable(Plan(table, bounds.X - probe.Left + FloatShift(table, placement.HorizontalAlignment), width), bounds.Y);
             bounds = box.Bounds;
             page!.Floats.Add(new PlacedFloat(placement, bounds, box) { Table = position });
         }
@@ -230,12 +230,30 @@ internal sealed partial class Paginator
         }
     }
 
+    /// <summary>
+    /// A floating table's placement on the current page: Word puts a table aligned inside or outside at the left or right
+    /// edge of its anchor by the page, inside on the right of an even page, whether or not the margins are mirrored.
+    /// </summary>
+    private FloatingPlacement TablePlacement(TablePosition position)
+    {
+        FloatingPlacement placement = PlacementOf(position);
+        if (page is { Number: var number } && number % 2 == 0 && placement.HorizontalAlignment is FloatingAlignment.Inside or FloatingAlignment.Outside)
+        {
+            placement = placement with
+            {
+                HorizontalAlignment = placement.HorizontalAlignment == FloatingAlignment.Inside ? FloatingAlignment.Outside : FloatingAlignment.Inside,
+            };
+        }
+
+        return placement;
+    }
+
     private void FlowFloatingTable(Table table, TablePosition position)
     {
         // Planned once at x 0 to find the width and where the table's edge falls; planned again so that edge lands where the
         // position puts it.
         TablePlan probe = Plan(table, 0, Column.Width);
-        FloatingPlacement placement = PlacementOf(position);
+        FloatingPlacement placement = TablePlacement(position);
 
         // A table that may break is placed by its first row: the rest goes on on the next page instead of pushing it up.
         double height = probe.Rows.Sum(r => r.Height);
@@ -247,9 +265,8 @@ internal sealed partial class Paginator
         LayoutRect bounds = FloatBounds(placement, probe.Width, height, y);
         bounds = ClearOtherTables(bounds, position);
 
-        // The position puts the table's edge, or its first cell's text where Word measures the indent there (mode below 15).
-        double legacy = LegacyIndent(table, table.GetEffectiveFormat());
-        bool split = PlaceFloatingRows(table, position, bounds.X - probe.Left - legacy, bounds.Y, 0);
+        // The position puts the table's edge, or below mode 15 its cells' text (see FloatShift).
+        bool split = PlaceFloatingRows(table, position, bounds.X - probe.Left + FloatShift(table, placement.HorizontalAlignment), bounds.Y, 0);
 
         // Word 2013 moves the text after a table that breaks to the page where the table ends, unless
         // allowTextAfterFloatingTableBreak lets it follow the first part.

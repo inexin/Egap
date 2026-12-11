@@ -93,33 +93,96 @@ internal sealed partial class Paginator
     /// Before Word 2013's layout (compatibility mode 15), a left-aligned table's indent is measured to its first cell's text,
     /// so the table's edge sits the cell's left margin further left: that margin, or 0.
     /// </summary>
-    private double LegacyIndent(Table table, TableFormat format)
+    private double LegacyIndent(Table table, TableFormat format, CellFormat? first = null)
     {
-        return document.Settings.WordCompatibility.TableIndentFromCellText && format.Alignment is null or TableAlignment.Left
-            && table.Rows.Count > 0 && table.Rows[0].Cells.Count > 0 && table.Rows[0].Cells[0] is { } firstCell
-            ? firstCell.GetEffectiveFormat().MarginLeft ?? format.CellMarginLeft ?? DefaultCellMargin : 0;
+        return format.Alignment is null or TableAlignment.Left ? LegacyTextLeft(table, format, first) : 0;
+    }
+
+    /// <summary>
+    /// Before Word 2013's layout, how far a table's first cell's text starts in from the table's edge (that cell's left margin),
+    /// which Word's older layout measures the table by; 0 from mode 15 and for a table in a cell, which Word lays out as mode 15
+    /// does.
+    /// </summary>
+    private double LegacyTextLeft(Table table, TableFormat format, CellFormat? first = null)
+    {
+        return document.Settings.WordCompatibility.TableIndentFromCellText && table.Parent is not Cell
+            && table.Rows.Count > 0 && table.Rows[0].Cells.Count > 0
+            ? (first ?? table.Rows[0].Cells[0].GetEffectiveFormat()).MarginLeft ?? format.CellMarginLeft ?? DefaultCellMargin : 0;
+    }
+
+    /// <summary>The same for the end of the last cell's text on the first row: its right margin, or 0 (<see cref="LegacyTextLeft"/>).</summary>
+    private double LegacyTextRight(Table table, TableFormat format)
+    {
+        return document.Settings.WordCompatibility.TableIndentFromCellText && table.Parent is not Cell
+            && table.Rows.Count > 0 && table.Rows[0].Cells.Count > 0
+            ? table.Rows[0].Cells[^1].GetEffectiveFormat().MarginRight ?? format.CellMarginRight ?? DefaultCellMargin : 0;
     }
 
     /// <summary>
     /// How far a table in the flow moves from where its indent and alignment put it (left negative), before Word 2013's
-    /// layout: a left-aligned table by its <see cref="LegacyIndent"/>, a right-aligned one right by its last cell's right
-    /// margin (that cell's text ends at the edge), and a table in a cell not at all.
+    /// layout: a left-aligned table left by its <see cref="LegacyIndent"/>, a right-aligned one right by its first cell's left
+    /// margin, a centred one not at all, and a table in a cell not at all. From Word 2013's layout, and for a table in a cell
+    /// in every mode, a left-aligned table moves right by half its first cell's left border instead (<see cref="HalfLeftBorder"/>).
     /// </summary>
-    private double LegacyShift(Table table, TableFormat format)
+    private double LegacyShift(Table table, TableFormat format, CellFormat? first)
     {
-        if (table.Parent is Cell)
+        return format.Alignment switch
+        {
+            TableAlignment.Center => 0,
+            TableAlignment.Right => LegacyTextLeft(table, format, first),
+            _ when !document.Settings.WordCompatibility.TableIndentFromCellText || table.Parent is Cell => HalfLeftBorder(table, format, first),
+            _ => -LegacyIndent(table, format, first),
+        };
+    }
+
+    /// <summary>
+    /// Half the drawn width of the first cell's left border, by which Word 2013's layout moves a left-aligned table right; 0
+    /// where borders take no room of their own (<see cref="WordCompatibility.BordersTakeRowRoom"/>).
+    /// </summary>
+    private double HalfLeftBorder(Table table, TableFormat format, CellFormat? first = null)
+    {
+        if (!document.Settings.WordCompatibility.BordersTakeRowRoom || table.Rows.Count == 0 || table.Rows[0].Cells.Count == 0)
         {
             return 0;
         }
 
-        if (format.Alignment != TableAlignment.Right)
+        Border? border = (first ?? table.Rows[0].Cells[0].GetEffectiveFormat()).BorderLeft ?? format.BorderLeft;
+        return border is null || border.Style == BorderStyle.None || border.Width <= 0 ? 0 : border.Width / 2;
+    }
+
+    /// <summary>
+    /// How far a floating table's edge goes from the x its position gives the table (left negative). Before Word 2013's layout
+    /// the position places the table from its first cell's text (left margin L in) to the end of its last cell's text (right
+    /// margin R in), with its indent inside: placed at the left or by an offset the edge goes L left and the indent right,
+    /// centred by (indent − L + R) / 2, at the right R right. From Word 2013 the position places the table's edge, a table at the
+    /// left or by an offset half its left border right.
+    /// </summary>
+    private double FloatShift(Table table, FloatingAlignment alignment)
+    {
+        TableFormat format = table.GetEffectiveFormat();
+        if (!document.Settings.WordCompatibility.TableIndentFromCellText)
         {
-            return -LegacyIndent(table, format);
+            return alignment is FloatingAlignment.None or FloatingAlignment.Start or FloatingAlignment.Inside ? HalfLeftBorder(table, format) : 0;
         }
 
-        return document.Settings.WordCompatibility.TableIndentFromCellText && table.Rows.Count > 0 && table.Rows[0].Cells.Count > 0
-            ? table.Rows[0].Cells[^1].GetEffectiveFormat().MarginRight ?? format.CellMarginRight ?? DefaultCellMargin
-            : 0;
+        double left = LegacyTextLeft(table, format);
+        double right = LegacyTextRight(table, format);
+        double indent = format.Indent ?? 0;
+        return alignment switch
+        {
+            FloatingAlignment.Center => (indent - left + right) / 2,
+            FloatingAlignment.End or FloatingAlignment.Outside => right,
+            _ => indent - left,
+        };
+    }
+
+    /// <summary>
+    /// The width a percentage table width is a share of: the text width, and before Word 2013's layout also the first cell's
+    /// left and the last cell's right margins, since Word's older layout measures the table to its cells' text.
+    /// </summary>
+    private double PercentBase(Table table, TableFormat format, double available)
+    {
+        return available + LegacyTextLeft(table, format) + LegacyTextRight(table, format);
     }
 
     private double DefaultCellMargin => document.Settings.WordCompatibility.DefaultCellMargin;
@@ -145,7 +208,9 @@ internal sealed partial class Paginator
             left = x + available - width;
         }
 
-        left += LegacyShift(table, format);
+        // The first cell's format, which the shift and the cell's plan both read.
+        CellFormat? first = table.Rows.Count > 0 && table.Rows[0].Cells.Count > 0 ? table.Rows[0].Cells[0].GetEffectiveFormat() : null;
+        left += LegacyShift(table, format, first);
 
         List<RowPlan> rows = [];
         for (int r = 0; r < table.Rows.Count; r++)
@@ -165,7 +230,7 @@ internal sealed partial class Paginator
             for (int c = 0; c < row.Cells.Count; c++)
             {
                 Cell cell = row.Cells[c];
-                CellFormat cellFormat = cell.GetEffectiveFormat();
+                CellFormat cellFormat = r == 0 && c == 0 && first is not null ? first : cell.GetEffectiveFormat();
                 int span = Math.Max(1, cellFormat.GridSpan ?? 1);
                 double cellWidth = 0;
                 for (int i = column; i < Math.Min(grid.Length, column + span); i++)
@@ -811,7 +876,7 @@ internal sealed partial class Paginator
         double? preferred = format.Width switch
         {
             { Unit: WidthUnit.Points, Value: > 0 } points => points.Value,
-            { Unit: WidthUnit.Percent, Value: > 0 } percent => available * percent.Value / 100,
+            { Unit: WidthUnit.Percent, Value: > 0 } percent => PercentBase(table, format, available) * percent.Value / 100,
             _ => null,
         };
         if (table.Grid is { Count: > 0 } grid && grid.Sum() > 0)

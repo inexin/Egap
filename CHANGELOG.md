@@ -426,6 +426,17 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   places them. A table in a cell no longer moves left by its cell margin, and a right-aligned table moves right by its last
   cell's right margin, so that cell's text ends at the right edge. Both had come out 5.4 pt from Word with Word's
   default margins.
+- Fixed: where floating tables sit in documents from Word 2010 and older (`WordCompatibility.TableIndentFromCellText`),
+  as Word places them. The position places the table from its first cell's text to the end of its last cell's text, with
+  the table's indent inside: a centred table moves by (indent − left margin + right margin) / 2, one at the right edge
+  moves right by its last cell's right margin, and one at the left or by an offset moves right by its indent. Centred and
+  right-aligned floating tables had come out 5 to 18 pt to the left. A percentage table width is a share of the text
+  width and the first and last cells' margins, and a right-aligned table in the flow moves right by its first cell's
+  left margin (not its last cell's right margin).
+- Fixed: Word 2013's layout (compatibility mode 15) moves a left-aligned table right by half its first cell's left
+  border, and so does every mode for a table in a cell; tables had come out a quarter point to the left with 0.5 pt
+  borders, more at each level of nesting. A floating table aligned inside or outside changes sides on even pages, as in
+  Word.
 - Fixed: a table read from DOCX whose file sets no cell margins (no `w:tblCellMar`, and no table style with one) has
   none, as in Word, instead of 5.4 pt on each side; HTML and ODT export write the same. Tables made in code keep
   5.4 pt.
