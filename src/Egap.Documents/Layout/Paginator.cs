@@ -896,7 +896,7 @@ internal sealed partial class Paginator
 
     private static (double Height, double Ascent) SpacedLineHeight(TextLine line, ResolvedParagraphFormat format, bool typographic)
     {
-        (double ascent, double descent) = WordMetrics(line, typographic && format.LineSpacingRule == LineSpacingRule.AtLeastCentered);
+        (double ascent, double descent) = WordMetrics(line, typographic);
         double natural = ascent + descent;
         switch (format.LineSpacingRule)
         {
