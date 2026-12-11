@@ -223,8 +223,8 @@ public class TableLayoutTests
     [Fact]
     public void BeforeMode15OnlyTablesInTheFlowMoveByTheirCellMargin()
     {
-        // Word below mode 15 lines a left-aligned table's first cell text up with its indent and a right-aligned table's last
-        // cell text with the right edge; a table in a cell keeps its edge where the cell's text starts.
+        // Word below mode 15 lines a left-aligned table's first cell text up with its indent and moves a right-aligned table
+        // right by its first cell's left margin; a table in a cell keeps its edge where the cell's text starts.
         Document document = new();
         document.Settings.CompatibilityMode = 14;
         Body body = document.AddSection().Body;
@@ -235,7 +235,8 @@ public class TableLayoutTests
         right.Grid = [100];
         right.Format.Layout = TableLayoutKind.Fixed;
         right.Format.Alignment = TableAlignment.Right;
-        right.Format.CellMarginRight = 4;
+        right.Format.CellMarginLeft = 4;
+        right.Format.CellMarginRight = 9;
         Table outer = body.AddTable(1, 1);
         outer.Grid = [300];
         outer.Format.Layout = TableLayoutKind.Fixed;
@@ -249,6 +250,50 @@ public class TableLayoutTests
         Assert.Equal(72 + 468 + 4, Rows(layout, right).Single().Bounds.Right, 2);
         double cellText = Rows(layout, outer).Single().Bounds.X + 5.4;
         Assert.Equal(cellText, Rows(layout, nested).Single().Bounds.X, 2);
+    }
+
+    [Theory]
+    [InlineData(14, 72 - 5.4, 1.5)]
+    [InlineData(15, 72 + 1.5, 1.5)]
+    public void Word2013LayoutMovesALeftAlignedTableRightByHalfItsLeftBorder(int mode, double edge, double nestedShift)
+    {
+        // From mode 15 Word moves a left-aligned table right by half its left border; a table in a cell moves so in every mode.
+        Document document = new();
+        document.Settings.CompatibilityMode = mode;
+        Body body = document.AddSection().Body;
+        Table outer = body.AddTable(1, 1);
+        outer.Grid = [300];
+        outer.Format.Layout = TableLayoutKind.Fixed;
+        outer.Format.BorderLeft = new Border(BorderStyle.Single, 3);
+        Table nested = outer.Rows[0].Cells[0].AddTable(1, 1);
+        nested.Grid = [100];
+        nested.Format.Layout = TableLayoutKind.Fixed;
+        nested.Format.BorderLeft = new Border(BorderStyle.Single, 3);
+
+        DocumentLayout layout = document.Layout(Isolated);
+
+        double outerEdge = Rows(layout, outer).Single().Bounds.X;
+        Assert.Equal(edge, outerEdge, 2);
+        Assert.Equal(outerEdge + 5.4 + nestedShift, Rows(layout, nested).Single().Bounds.X, 2);
+    }
+
+    [Theory]
+    [InlineData(14, 0.5 * (468 + 10.8 + 7.2))]
+    [InlineData(15, 0.5 * 468)]
+    public void BeforeMode15APercentageWidthIsAShareOfTheTextWidthAndTheCellMargins(int mode, double width)
+    {
+        // Word's older layout measures a table to its cells' text, so 50 % is half the text width and the margins outside it.
+        Document document = new();
+        document.Settings.CompatibilityMode = mode;
+        Table table = document.AddSection().Body.AddTable(1, 2);
+        table.Grid = [75, 75];
+        table.Format.Width = new TableWidth(WidthUnit.Percent, 50);
+        table.Format.CellMarginLeft = 10.8;
+        table.Format.CellMarginRight = 7.2;
+
+        DocumentLayout layout = document.Layout(Isolated);
+
+        Assert.Equal(width, Rows(layout, table).Single().Bounds.Width, 1);
     }
 
     [Fact]

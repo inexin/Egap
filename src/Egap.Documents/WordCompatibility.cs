@@ -323,8 +323,9 @@ public sealed class WordCompatibility
     internal bool DecoratesLikeWord { get; set; } = true;
 
     /// <summary>
-    /// Whether a table's horizontal borders take room of their own, adding their width to the rows as Word does: true but for
-    /// documents the XSL-FO reader makes, which gives the borders room in the cells' margins itself. Not saved.
+    /// Whether a table's borders take room of their own as Word gives it: horizontal borders add their width to the rows, and
+    /// Word 2013's layout moves a left-aligned table right by half its left border. True but for documents the XSL-FO reader
+    /// makes, which gives the borders room in the cells' margins itself. Not saved.
     /// </summary>
     internal bool BordersTakeRowRoom { get; set; } = true;
 

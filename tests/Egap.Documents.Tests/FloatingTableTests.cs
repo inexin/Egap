@@ -15,6 +15,72 @@ public class FloatingTableTests
     private static readonly XNamespace W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
     private const double Margin = 72;
 
+    [Theory]
+    [InlineData(FloatingAlignment.Start, 0, Margin - 10.8)]
+    [InlineData(FloatingAlignment.Start, 36, Margin - 10.8 + 36)]
+    [InlineData(FloatingAlignment.Center, 0, 306 - 75 - 1.8)]
+    [InlineData(FloatingAlignment.Center, 36, 306 - 75 - 1.8 + 18)]
+    [InlineData(FloatingAlignment.End, 36, 540 - 150 + 7.2)]
+    public void BeforeMode15APositionPlacesAFloatingTableByItsCellsText(FloatingAlignment alignment, double indent, double edge)
+    {
+        // Word's older layout places the table from its first cell's text to its last cell's text end, the indent inside.
+        Document document = new();
+        document.Settings.CompatibilityMode = 14;
+        Body body = Body(document);
+        Table table = body.AddTable(1, 2);
+        table.Grid = [75, 75];
+        table.Format.Layout = TableLayoutKind.Fixed;
+        table.Format.CellMarginLeft = 10.8;
+        table.Format.CellMarginRight = 7.2;
+        table.Format.Indent = indent;
+        table.Format.Position = new TablePosition
+        {
+            HorizontalAnchor = HorizontalAnchor.Margin,
+            HorizontalAlignment = alignment,
+            VerticalAnchor = VerticalAnchor.Page,
+            VerticalOffset = 200,
+        };
+        body.AddParagraph("x");
+
+        LayoutRect bounds = document.Layout(Isolated).FindBoxes(table).Single().Box.Bounds;
+
+        Assert.Equal(edge, bounds.X, 2);
+    }
+
+    [Fact]
+    public void AFloatingTableInsideOrOutsideSwapsSidesOnEvenPages()
+    {
+        // Word puts a table aligned inside at the left of an odd page and the right of an even one, mirrored margins or not.
+        Document document = new();
+        Body body = Body(document);
+        Table[] tables = new Table[2];
+        for (int i = 0; i < 2; i++)
+        {
+            if (i == 1)
+            {
+                body.AddParagraph().AddBreak(BreakKind.Page);
+            }
+
+            Table table = body.AddTable(1, 1);
+            table.Grid = [100];
+            table.Format.Layout = TableLayoutKind.Fixed;
+            table.Format.Position = new TablePosition
+            {
+                HorizontalAnchor = HorizontalAnchor.Margin,
+                HorizontalAlignment = FloatingAlignment.Inside,
+                VerticalAnchor = VerticalAnchor.Page,
+                VerticalOffset = 200,
+            };
+            body.AddParagraph("x");
+            tables[i] = table;
+        }
+
+        DocumentLayout layout = document.Layout(Isolated);
+
+        Assert.Equal(Margin, layout.FindBoxes(tables[0]).Single().Box.Bounds.X, 1);
+        Assert.Equal(612 - Margin, layout.FindBoxes(tables[1]).Single().Box.Bounds.Right, 1);
+    }
+
     [Fact]
     public void DocxReadsAndWritesTablePositions()
     {
