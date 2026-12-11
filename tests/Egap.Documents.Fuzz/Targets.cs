@@ -544,10 +544,26 @@ internal static class Targets
     /// </summary>
     private static void XslFoFile(Stream input)
     {
+        // XML that is not XSL-FO goes through a fixed XSLT 1.0 style sheet first: a <book> outright, any root through an
+        // xml-stylesheet instruction (which may name only that sheet).
+        using MemoryStream copy = new();
+        input.CopyTo(copy);
+        byte[] bytes = copy.ToArray();
+        ReadOnlySpan<byte> span = bytes;
+        bool instruction = span.IndexOf("xml-stylesheet"u8) >= 0;
+        bool book = !instruction && span.IndexOf("<book"u8) >= 0;
         Document document;
         try
         {
-            document = XslFoFormat.Load(input, new XslFoLoadOptions { Limits = new DocumentLimits { MaxPartSize = 64 * 1024 * 1024 } });
+            document = XslFoFormat.Load(new MemoryStream(bytes, writable: false), new XslFoLoadOptions
+            {
+                Limits = new DocumentLimits { MaxPartSize = 64 * 1024 * 1024 },
+                Stylesheet = book ? BookStylesheet.Value : null,
+                StylesheetParameters = book ? new Dictionary<string, string> { ["edition"] = "2" } : null,
+                ApplyStylesheetInstruction = instruction,
+                BaseUri = new Uri("file:///fuzz/"),
+                ResourceResolver = uri => uri.AbsolutePath == "/fuzz/book.xsl" ? System.Text.Encoding.UTF8.GetBytes(BookXslt) : null,
+            });
         }
         catch (DocumentException)
         {
@@ -566,6 +582,39 @@ internal static class Targets
             _ = page.Render(6);
         }
     }
+
+    /// <summary>The style sheet the xslfo target turns a &lt;book&gt; with, compiled once.</summary>
+    private static readonly Lazy<XslFoStylesheet> BookStylesheet = new(() => XslFoStylesheet.Parse(BookXslt));
+
+    /// <summary>A small DocBook-like style sheet: chapters, sections, paragraphs, lists, tables, notes and cross references.</summary>
+    private const string BookXslt = """
+        <xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:fo="http://www.w3.org/1999/XSL/Format">
+          <xsl:param name="edition" select="'1'"/>
+          <xsl:template match="/*">
+            <fo:root font-size="10pt">
+              <fo:layout-master-set><fo:simple-page-master master-name="p" page-width="200pt" page-height="300pt" margin="20pt"><fo:region-body margin-top="12pt"/><fo:region-before extent="10pt"/></fo:simple-page-master></fo:layout-master-set>
+              <fo:page-sequence master-reference="p">
+                <fo:static-content flow-name="xsl-region-before"><fo:block font-size="6pt">Edition <xsl:value-of select="$edition"/>, <fo:retrieve-marker retrieve-class-name="c"/></fo:block></fo:static-content>
+                <fo:flow flow-name="xsl-region-body">
+                  <xsl:for-each select="chapter"><fo:block text-align-last="justify"><xsl:value-of select="title"/><fo:leader leader-pattern="dots"/><fo:page-number-citation ref-id="{generate-id()}"/></fo:block></xsl:for-each>
+                  <xsl:apply-templates select="*"/>
+                </fo:flow>
+              </fo:page-sequence>
+            </fo:root>
+          </xsl:template>
+          <xsl:template match="chapter|section">
+            <fo:block id="{generate-id()}" font-weight="bold" keep-with-next="always" role="H1"><fo:marker marker-class-name="c"><xsl:value-of select="title"/></fo:marker><xsl:value-of select="title"/></fo:block>
+            <xsl:apply-templates select="*[not(self::title)]"/>
+          </xsl:template>
+          <xsl:template match="para"><fo:block space-after="3pt"><xsl:apply-templates/></fo:block></xsl:template>
+          <xsl:template match="emphasis"><fo:inline font-style="italic"><xsl:apply-templates/></fo:inline></xsl:template>
+          <xsl:template match="xref">page <fo:page-number-citation ref-id="{generate-id(id(@linkend))}"/></xsl:template>
+          <xsl:template match="footnote"><fo:footnote><fo:inline baseline-shift="super">*</fo:inline><fo:footnote-body><fo:block><xsl:apply-templates/></fo:block></fo:footnote-body></fo:footnote></xsl:template>
+          <xsl:template match="itemizedlist"><fo:list-block><xsl:for-each select="listitem"><fo:list-item><fo:list-item-label end-indent="label-end()"><fo:block>-</fo:block></fo:list-item-label><fo:list-item-body start-indent="body-start()"><fo:block><xsl:apply-templates/></fo:block></fo:list-item-body></fo:list-item></xsl:for-each></fo:list-block></xsl:template>
+          <xsl:template match="table"><fo:table><fo:table-body><xsl:for-each select="row"><fo:table-row><xsl:for-each select="entry"><fo:table-cell><fo:block><xsl:value-of select="."/></fo:block></fo:table-cell></xsl:for-each></fo:table-row></xsl:for-each></fo:table-body></fo:table></xsl:template>
+          <xsl:template match="graphic"><fo:block><fo:external-graphic src="{@fileref}" fox:alt-text="{@alt}" xmlns:fox="http://xmlgraphics.apache.org/fop/extensions"/></fo:block></xsl:template>
+        </xsl:stylesheet>
+        """;
 
     /// <summary>
     /// Any bytes read as a binary Word document; may throw only <see cref="DocumentException"/>. The model must answer its
