@@ -38,7 +38,8 @@ internal sealed partial class FoReader
         document.Settings.WordCompatibility.JustifiesLikeWord = false;
         document.Settings.WordCompatibility.SpacesLikeWord = false;
         document.Settings.WordCompatibility.DecoratesLikeWord = false;
-        document.Settings.WordCompatibility.ShrinkJustifiedSpaces = false;
+        // FOP shrinks a justified line's spaces to fit one more word, as Word 2013 does (word-spacing normal).
+        document.Settings.WordCompatibility.ShrinkJustifiedSpaces = true;
         ParagraphFormat paragraph = document.Styles.DefaultParagraphFormat;
         paragraph.SpaceAfter = 0;
         paragraph.SpaceBefore = 0;

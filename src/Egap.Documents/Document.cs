@@ -119,6 +119,12 @@ public sealed partial class Document : Node
     /// </summary>
     internal bool TypographicLineMetrics { get; set; }
 
+    /// <summary>
+    /// Paragraphs whose justified spaces shrink by their own share of a space rather than Word's quarter, when
+    /// <see cref="WordCompatibility.ShrinkJustifiedSpaces"/> is on: XSL-FO's word-spacing.minimum.
+    /// </summary>
+    internal Dictionary<Paragraph, float>? SpaceShrinks { get; set; }
+
     /// <summary>The paragraphs XSL-FO's change bars mark, with the bars beside them; null for none.</summary>
     internal Dictionary<Paragraph, List<Layout.ChangeBar>>? ChangeBars { get; set; }
 

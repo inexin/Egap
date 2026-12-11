@@ -328,6 +328,9 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   the top of a page (XSL 1.1 gives a margin's space conditionality retain); and a block with a background and no
   border or padding resolves its space and its first and last block's space into one (XSL 1.1, 4.3.1) instead of
   adding them.
+- XSL-FO justified lines shrink their spaces to fit one more word, as FOP does (a quarter of a space for word-spacing
+  normal, `word-spacing.minimum` where given), and table borders take room from the cell text: a cell's whole border in
+  the separate model, half the winning border in the collapsing one, and a table's own border sits outside its content.
 - XSL-FO markers are retrieved per page: `fo:retrieve-marker` with its `retrieve-position` and `retrieve-boundary`, and
   `fo:retrieve-table-marker` in table headers and footers, show on each page the marker the layout finds there, as
   running headers in dictionaries and subtotals in long tables use them.

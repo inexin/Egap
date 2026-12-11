@@ -391,6 +391,15 @@ internal sealed partial class FoReader
                 (document.Clears ??= [])[frame.Paragraphs[0]] = clear;
             }
 
+            if (WordSpaceShrink(style) is float shrink)
+            {
+                document.SpaceShrinks ??= new(ReferenceEqualityComparer.Instance);
+                foreach (Paragraph paragraph in frame.Paragraphs)
+                {
+                    document.SpaceShrinks[paragraph] = shrink;
+                }
+            }
+
             // Space before is dropped at the top of a page unless kept there, as a margin's is.
             if (style.Keyword("space-before.conditionality") == "retain" || style.SpaceFromMargin(FoEdge.Before))
             {
@@ -755,6 +764,22 @@ internal sealed partial class FoReader
             List<ChangeBar> bars = (document.ChangeBars ??= []).TryGetValue(current, out List<ChangeBar>? existing) ? existing : document.ChangeBars[current] = [];
             bars.Add(bar);
         }
+    }
+
+    /// <summary>
+    /// How far word-spacing (XSL 1.1, 7.17.8) lets a justified line's spaces shrink, as a share of a space (taken as a quarter
+    /// of the font size): its optimum less its minimum. Null for normal, which shrinks as the document's default does.
+    /// </summary>
+    private static float? WordSpaceShrink(FoStyle style)
+    {
+        if (style.Component("word-spacing", "optimum") is not [{ IsNumeric: true } optimum, ..]
+            || style.Component("word-spacing", "minimum", "optimum") is not [{ IsNumeric: true } minimum, ..])
+        {
+            return null;
+        }
+
+        double space = style.FontSize / 4;
+        return (float)Math.Clamp((optimum.Resolve(style.FontSize) - minimum.Resolve(style.FontSize)) / space, 0, 1);
     }
 
     /// <summary>Whether a block keeps its border or padding on one edge at breaks (conditionality="retain").</summary>

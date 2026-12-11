@@ -134,6 +134,44 @@ public sealed class XslFoBreakTests
     }
 
     [Fact]
+    public void JustifiedSpacesShrinkByWordSpacingsMinimum()
+    {
+        Document document = XslFoFormat.Parse(Page("""
+            <fo:block text-align="justify">Normal</fo:block>
+            <fo:block text-align="justify" font-size="12pt" word-spacing.minimum="-1.5pt" word-spacing.optimum="0pt">Given</fo:block>
+            <fo:block text-align="justify" word-spacing="2pt">Fixed</fo:block>
+            """));
+        Assert.True(document.Settings.WordCompatibility.ShrinkJustifiedSpaces);
+        List<Paragraph> paragraphs = [.. document.Sections[0].Body.Blocks.OfType<Paragraph>().Where(p => p.GetText().Trim('\u200B', '\r').Length > 0)];
+        Assert.False(document.SpaceShrinks?.ContainsKey(paragraphs[0]) ?? false);
+        Assert.Equal(0.5f, document.SpaceShrinks![paragraphs[1]], 3);
+        Assert.Equal(0f, document.SpaceShrinks[paragraphs[2]]);
+    }
+
+    [Theory]
+    [InlineData("""border-collapse="separate" border="4pt solid black" """, "", 0, 4)]
+    [InlineData("""border-collapse="separate" border="4pt solid black" """, """border="4pt solid black" """, 4, 8)]
+    [InlineData("", """border="4pt solid black" """, 2, 2)]
+    [InlineData("""border="4pt solid black" """, "", 2, 2)]
+    public void TableBordersTakeRoomFromTheCellText(string table, string cell, double right, double down)
+    {
+        static LineBox Line(string table, string cell)
+        {
+            Document document = XslFoFormat.Parse(Page($"""
+                <fo:table width="100%" table-layout="fixed" {table}><fo:table-column column-width="proportional-column-width(1)"/>
+                  <fo:table-body><fo:table-row><fo:table-cell {cell}><fo:block>Text</fo:block></fo:table-cell></fo:table-row></fo:table-body>
+                </fo:table>
+                """));
+            return document.Layout().Pages[0].Boxes.SelectMany(b => b.Descendants()).OfType<LineBox>().First(l => l.Text.Contains("Text", StringComparison.Ordinal));
+        }
+
+        LineBox plain = Line("""border-collapse="separate" """, "");
+        LineBox framed = Line(table, cell);
+        Assert.Equal(right, framed.Bounds.X - plain.Bounds.X, 1);
+        Assert.Equal(down, framed.Baseline - plain.Baseline, 1);
+    }
+
+    [Fact]
     public void WordDocumentsKeepTheirSpaceBeforeAtThePageTop()
     {
         Document document = new();
