@@ -168,6 +168,11 @@ internal readonly struct PsObject
         return new(PsType.Save, 0, 0, save);
     }
 
+    public static PsObject GState(PsGState gstate)
+    {
+        return new(PsType.GState, 0, 0, gstate);
+    }
+
     /// <summary>A copy with the executable attribute set or cleared.</summary>
     public PsObject WithExecutable(bool executable)
     {

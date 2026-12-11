@@ -225,7 +225,7 @@ counttomark	p.551	1 counttomark		E:unmatchedmark
 counttomark	p.551	0 counttomark		E:unmatchedmark
 counttomark	p.551	mark counttomark		S:marktype i:0
 currentdevparams	p.555	currentdevparams		E:stackunderflow
-currentdict	p.555	currentdict		S:dict:2
+currentdict	p.555	currentdict		S:dict:13
 currentdict	p.555	currentdict type		S:x:dicttype
 currentdict	p.555	<< /q 1 >> begin currentdict /q known end		S:b:true
 currentfile	p.556	currentfile		S:filetype
@@ -970,7 +970,7 @@ status	p.696	status		E:stackunderflow
 status	p.696	status		E:stackunderflow
 status	p.696	1 status		E:typecheck
 status	p.696	(%stdout) (w) file status		S:b:true
-statusdict	p.696	statusdict		S:dict:1
+statusdict	p.696	statusdict		S:dict:20
 statusdict	p.696	statusdict type		S:x:dicttype
 stop	p.697	stop		E:--nostringval--
 stop	p.697	stop		E:--nostringval--
@@ -1026,7 +1026,7 @@ sub	p.701	2 -2147483648 sub		S:r:2.14748e+09
 sub	p.701	32 -2147483648 sub		S:r:2.14748e+09
 sub	p.701	-31 2147483647 sub		S:r:-2.14748e+09
 sub	p.701	33 -2147483648 sub		S:r:2.14748e+09
-systemdict	p.702	systemdict		S:dict:164/ro
+systemdict	p.702	systemdict		S:dict:327/ro
 systemdict	p.702	systemdict type		S:x:dicttype
 systemdict	p.702	systemdict wcheck		S:b:false
 token	p.702	token		E:stackunderflow
@@ -1068,7 +1068,7 @@ undef	p.708	<< /a 1 >> 0 undef		S:
 undef	p.708	<< /a 1 >> 1 undef		S:
 undef	p.708	<< /a 1 >> (ab) executeonly undef		E:invalidaccess
 undef	p.708	<< /a 1 >> (ab) noaccess undef		E:invalidaccess
-userdict	p.713	userdict		S:dict:2
+userdict	p.713	userdict		S:dict:13
 userdict	p.713	userdict type		S:x:dicttype
 userdict	p.713	userdict gcheck		S:b:false
 usertime	p.714	usertime type		S:x:integertype
@@ -1126,3 +1126,1281 @@ xor	p.722	0 0 xor		S:i:0
 xor	p.722	0 1 xor		S:i:1
 xor	p.722	0 1.5 xor		E:typecheck
 xor	p.722	0 -2.5 xor		E:typecheck
+# Stage B: graphics state, coordinates, paths, painting, colour, device setup, resources, and the font, image
+# and pattern operators that stand in until stages C and D. Each case starts after grestoreall initgraphics newpath.
+FontDirectory	p.595	FontDirectory type		S:x:dicttype
+GlobalFontDirectory	p.601	GlobalFontDirectory type		S:x:dicttype
+ISOLatin1Encoding	p.618	ISOLatin1Encoding length		S:i:256
+ISOLatin1Encoding	p.618	ISOLatin1Encoding 97 get		S:n:a
+SharedFontDirectory	p.689	SharedFontDirectory type		S:x:dicttype
+StandardEncoding	p.693	StandardEncoding length		S:i:256
+StandardEncoding	p.693	StandardEncoding 65 get		S:n:A
+StandardEncoding	p.693	StandardEncoding wcheck		S:b:false
+arc	p.530	(a) 1 1 1 1 arc		E:typecheck
+arc	p.530	/n 1 1 1 1 arc		E:typecheck
+arc	p.530	true 1 1 1 1 arc		E:typecheck
+arc	p.530	null 1 1 1 1 arc		E:typecheck
+arc	p.530	[1] 1 1 1 1 arc		E:typecheck
+arc	p.530	1 (a) 1 1 1 arc		E:typecheck
+arc	p.530	1 /n 1 1 1 arc		E:typecheck
+arc	p.530	1 true 1 1 1 arc		E:typecheck
+arc	p.530	1 null 1 1 1 arc		E:typecheck
+arc	p.530	1 [1] 1 1 1 arc		E:typecheck
+arc	p.530	1 1 (a) 1 1 arc		E:typecheck
+arc	p.530	1 1 /n 1 1 arc		E:typecheck
+arc	p.530	1 1 true 1 1 arc		E:typecheck
+arc	p.530	1 1 null 1 1 arc		E:typecheck
+arc	p.530	1 1 [1] 1 1 arc		E:typecheck
+arc	p.530	1 1 1 (a) 1 arc		E:typecheck
+arc	p.530	1 1 1 /n 1 arc		E:typecheck
+arc	p.530	1 1 1 true 1 arc		E:typecheck
+arc	p.530	1 1 1 null 1 arc		E:typecheck
+arc	p.530	1 1 1 [1] 1 arc		E:typecheck
+arc	p.530	1 1 1 1 (a) arc		E:typecheck
+arc	p.530	1 1 1 1 /n arc		E:typecheck
+arc	p.530	1 1 1 1 true arc		E:typecheck
+arc	p.530	1 1 1 1 null arc		E:typecheck
+arc	p.530	1 1 1 1 [1] arc		E:typecheck
+arc	p.530	1 1 1 1 arc		E:stackunderflow
+arc	p.530	arc		E:stackunderflow
+arc	p.530	0 0 10 0 arc		E:stackunderflow
+arc	p.530	0 0 10 0 90 arc currentpoint		S:r:0.0 r:10.0
+arc	p.530	0 0 10 0 90 arc pathbbox		S:r:0.0 r:0.0 r:10.0 r:10.0
+arc	p.530	0 0 10 0 360 arc currentpoint		S:r:10.0 r:0.0
+arc	p.530	0 0 10 0 (a) arc		E:typecheck
+arc	p.530	5 5 moveto 0 0 10 0 90 arc { pop pop (m) } { pop pop (l) } { 6 { pop } repeat (c) } { (h) } pathforall count		S:s:m s:l s:c i:3
+arc	p.530	0 0 10 0 1e9 arc currentpoint		S:r:1.73648 r:-9.84808
+arc	p.530	0 0 10 0 1e30 arc currentpoint		S:r:10.0 r:0.0
+arc	p.530	0 0 1e30 0 90 arc currentpoint		S:r:0.0 r:1e+30
+arc	p.530	0 0 10 90 0 arc currentpoint		S:r:10.0 r:0.0
+arc	p.530	0 0 -10 0 90 arc currentpoint		S:r:0.0 r:-10.0
+arc	p.530	0 0 0 0 90 arc currentpoint		S:r:0.0 r:0.0
+arcn	p.531	(a) 1 1 1 1 arcn		E:typecheck
+arcn	p.531	/n 1 1 1 1 arcn		E:typecheck
+arcn	p.531	true 1 1 1 1 arcn		E:typecheck
+arcn	p.531	null 1 1 1 1 arcn		E:typecheck
+arcn	p.531	[1] 1 1 1 1 arcn		E:typecheck
+arcn	p.531	1 (a) 1 1 1 arcn		E:typecheck
+arcn	p.531	1 /n 1 1 1 arcn		E:typecheck
+arcn	p.531	1 true 1 1 1 arcn		E:typecheck
+arcn	p.531	1 null 1 1 1 arcn		E:typecheck
+arcn	p.531	1 [1] 1 1 1 arcn		E:typecheck
+arcn	p.531	1 1 (a) 1 1 arcn		E:typecheck
+arcn	p.531	1 1 /n 1 1 arcn		E:typecheck
+arcn	p.531	1 1 true 1 1 arcn		E:typecheck
+arcn	p.531	1 1 null 1 1 arcn		E:typecheck
+arcn	p.531	1 1 [1] 1 1 arcn		E:typecheck
+arcn	p.531	1 1 1 (a) 1 arcn		E:typecheck
+arcn	p.531	1 1 1 /n 1 arcn		E:typecheck
+arcn	p.531	1 1 1 true 1 arcn		E:typecheck
+arcn	p.531	1 1 1 null 1 arcn		E:typecheck
+arcn	p.531	1 1 1 [1] 1 arcn		E:typecheck
+arcn	p.531	1 1 1 1 (a) arcn		E:typecheck
+arcn	p.531	1 1 1 1 /n arcn		E:typecheck
+arcn	p.531	1 1 1 1 true arcn		E:typecheck
+arcn	p.531	1 1 1 1 null arcn		E:typecheck
+arcn	p.531	1 1 1 1 [1] arcn		E:typecheck
+arcn	p.531	1 1 1 1 arcn		E:stackunderflow
+arcn	p.531	arcn		E:stackunderflow
+arcn	p.531	0 0 10 90 0 arcn currentpoint		S:r:10.0 r:0.0
+arcn	p.531	0 0 10 0 90 arcn currentpoint		S:r:0.0 r:10.0
+arcn	p.531	0 0 10 0 90 arcn pathbbox		S:r:-10.0 r:-10.0 r:10.0 r:10.0
+arcn	p.531	0 0 10 0 -1e9 arcn currentpoint		S:r:1.73648 r:9.84808
+arcn	p.531	0 0 10 (a) 0 arcn		E:typecheck
+arct	p.532	0 0 moveto (a) 1 1 1 1 arct		E:typecheck
+arct	p.532	0 0 moveto /n 1 1 1 1 arct		E:typecheck
+arct	p.532	0 0 moveto true 1 1 1 1 arct		E:typecheck
+arct	p.532	0 0 moveto null 1 1 1 1 arct		E:typecheck
+arct	p.532	0 0 moveto [1] 1 1 1 1 arct		E:typecheck
+arct	p.532	0 0 moveto 1 (a) 1 1 1 arct		E:typecheck
+arct	p.532	0 0 moveto 1 /n 1 1 1 arct		E:typecheck
+arct	p.532	0 0 moveto 1 true 1 1 1 arct		E:typecheck
+arct	p.532	0 0 moveto 1 null 1 1 1 arct		E:typecheck
+arct	p.532	0 0 moveto 1 [1] 1 1 1 arct		E:typecheck
+arct	p.532	0 0 moveto 1 1 (a) 1 1 arct		E:typecheck
+arct	p.532	0 0 moveto 1 1 /n 1 1 arct		E:typecheck
+arct	p.532	0 0 moveto 1 1 true 1 1 arct		E:typecheck
+arct	p.532	0 0 moveto 1 1 null 1 1 arct		E:typecheck
+arct	p.532	0 0 moveto 1 1 [1] 1 1 arct		E:typecheck
+arct	p.532	0 0 moveto 1 1 1 (a) 1 arct		E:typecheck
+arct	p.532	0 0 moveto 1 1 1 /n 1 arct		E:typecheck
+arct	p.532	0 0 moveto 1 1 1 true 1 arct		E:typecheck
+arct	p.532	0 0 moveto 1 1 1 null 1 arct		E:typecheck
+arct	p.532	0 0 moveto 1 1 1 [1] 1 arct		E:typecheck
+arct	p.532	0 0 moveto 1 1 1 1 (a) arct		E:typecheck
+arct	p.532	0 0 moveto 1 1 1 1 /n arct		E:typecheck
+arct	p.532	0 0 moveto 1 1 1 1 true arct		E:typecheck
+arct	p.532	0 0 moveto 1 1 1 1 null arct		E:typecheck
+arct	p.532	0 0 moveto 1 1 1 1 [1] arct		E:typecheck
+arct	p.532	0 0 moveto 1 1 1 1 arct		E:stackunderflow
+arct	p.532	arct		E:stackunderflow
+arct	p.532	10 0 10 10 5 arct		E:nocurrentpoint
+arct	p.532	0 0 moveto 10 0 10 10 5 arct currentpoint		S:r:10.0 r:5.0
+arct	p.532	0 0 moveto 10 0 20 0 5 arct currentpoint		S:r:10.0 r:0.0
+arct	p.532	0 0 moveto 10 0 10 10 0 arct currentpoint		S:r:10.0 r:0.0
+arct	p.532	0 0 moveto 10 0 10 10 (a) arct		E:typecheck
+arcto	p.534	0 0 moveto (a) 1 1 1 1 arcto		E:typecheck
+arcto	p.534	0 0 moveto /n 1 1 1 1 arcto		E:typecheck
+arcto	p.534	0 0 moveto true 1 1 1 1 arcto		E:typecheck
+arcto	p.534	0 0 moveto null 1 1 1 1 arcto		E:typecheck
+arcto	p.534	0 0 moveto [1] 1 1 1 1 arcto		E:typecheck
+arcto	p.534	0 0 moveto 1 (a) 1 1 1 arcto		E:typecheck
+arcto	p.534	0 0 moveto 1 /n 1 1 1 arcto		E:typecheck
+arcto	p.534	0 0 moveto 1 true 1 1 1 arcto		E:typecheck
+arcto	p.534	0 0 moveto 1 null 1 1 1 arcto		E:typecheck
+arcto	p.534	0 0 moveto 1 [1] 1 1 1 arcto		E:typecheck
+arcto	p.534	0 0 moveto 1 1 (a) 1 1 arcto		E:typecheck
+arcto	p.534	0 0 moveto 1 1 /n 1 1 arcto		E:typecheck
+arcto	p.534	0 0 moveto 1 1 true 1 1 arcto		E:typecheck
+arcto	p.534	0 0 moveto 1 1 null 1 1 arcto		E:typecheck
+arcto	p.534	0 0 moveto 1 1 [1] 1 1 arcto		E:typecheck
+arcto	p.534	0 0 moveto 1 1 1 (a) 1 arcto		E:typecheck
+arcto	p.534	0 0 moveto 1 1 1 /n 1 arcto		E:typecheck
+arcto	p.534	0 0 moveto 1 1 1 true 1 arcto		E:typecheck
+arcto	p.534	0 0 moveto 1 1 1 null 1 arcto		E:typecheck
+arcto	p.534	0 0 moveto 1 1 1 [1] 1 arcto		E:typecheck
+arcto	p.534	0 0 moveto 1 1 1 1 (a) arcto		E:typecheck
+arcto	p.534	0 0 moveto 1 1 1 1 /n arcto		E:typecheck
+arcto	p.534	0 0 moveto 1 1 1 1 true arcto		E:typecheck
+arcto	p.534	0 0 moveto 1 1 1 1 null arcto		E:typecheck
+arcto	p.534	0 0 moveto 1 1 1 1 [1] arcto		E:typecheck
+arcto	p.534	0 0 moveto 1 1 1 1 arcto		E:stackunderflow
+arcto	p.534	arcto		E:stackunderflow
+arcto	p.534	10 0 10 10 5 arcto		E:nocurrentpoint
+arcto	p.534	0 0 moveto 10 0 10 10 5 arcto		S:r:5.0 r:0.0 r:10.0 r:5.0
+arcto	p.534	0 0 moveto 10 0 10 10 5 arcto pop pop pop pop currentpoint		S:r:10.0 r:5.0
+arcto	p.534	0 0 moveto 10 0 20 0 5 arcto		S:r:10.0 r:0.0 r:10.0 r:0.0
+arcto	p.534	0 0 moveto 10 0 10 10 -5 arcto		S:r:15.0 r:0.0 r:10.0 r:-5.0
+ashow	p.534	ashow		E:stackunderflow
+ashow	p.534	1 2 ashow		E:stackunderflow
+ashow	p.534	/Helvetica 10 selectfont 0 0 moveto 1 0 (ab) ashow count		S:i:0
+ashow	p.534	/Helvetica 10 selectfont 0 0 moveto 1 (a) (ab) ashow		E:typecheck
+awidthshow	p.536	awidthshow		E:stackunderflow
+awidthshow	p.536	/Helvetica 10 selectfont 0 0 moveto 1 0 32 1 0 (a b) awidthshow count		S:i:0
+awidthshow	p.536	/Helvetica 10 selectfont 0 0 moveto 1 0 32 1 (a) (a b) awidthshow		E:typecheck
+cachestatus	p.540	cachestatus count		S:i:0 i:1000000 i:0 i:1000 i:0 i:10000 i:12500 i:7
+cachestatus	p.540	cachestatus 7 { type /integertype eq 7 1 roll } repeat		S:b:true b:true b:true b:true b:true b:true b:true
+charpath	p.540	charpath		E:stackunderflow
+charpath	p.540	(a) charpath		E:stackunderflow
+charpath	p.540	(a) 1 charpath		E:typecheck
+charpath	p.540	(a) true charpath		E:nocurrentpoint
+charpath	p.540	/Helvetica 10 selectfont 0 0 moveto (a) true charpath currentpoint		S:r:0.0 r:0.0
+clip	p.542	clip clippath pathbbox		S:r:0.0 r:0.0 r:0.0 r:0.0
+clip	p.542	0 0 moveto 10 0 lineto 10 10 lineto clip clippath pathbbox		S:r:0.0 r:0.0 r:10.0 r:10.0
+clip	p.542	0 0 moveto 10 0 lineto 10 10 lineto clip currentpoint		S:r:10.0 r:10.0
+clip	p.542	0 0 moveto 10 0 lineto 10 10 lineto clip 5 5 moveto 20 5 lineto 20 20 lineto clip clippath pathbbox		S:r:0.0 r:0.0 r:10.0 r:10.0
+clippath	p.542	clippath pathbbox		S:r:0.0 r:0.0 r:612.0 r:792.0
+clippath	p.542	0 0 10 20 rectclip clippath pathbbox		S:r:0.0 r:0.0 r:10.0 r:20.0
+clippath	p.542	5 5 10 10 rectclip 2 2 scale clippath pathbbox		S:r:2.5 r:2.5 r:7.5 r:7.5
+cliprestore	p.543	cliprestore clippath pathbbox		S:r:0.0 r:0.0 r:612.0 r:792.0
+cliprestore	p.543	5 5 10 10 rectclip gsave clipsave initclip grestore clippath pathbbox		S:r:5.0 r:5.0 r:15.0 r:15.0
+cliprestore	p.543	clipsave 2 setlinewidth 0 0 1 1 rectclip cliprestore currentlinewidth clippath pathbbox		S:r:2.0 r:0.0 r:0.0 r:612.0 r:792.0
+clipsave	p.543	0 0 10 10 rectclip clipsave initclip cliprestore clippath pathbbox		S:r:0.0 r:0.0 r:10.0 r:10.0
+clipsave	p.543	clipsave clipsave cliprestore cliprestore clippath pathbbox		S:r:0.0 r:0.0 r:612.0 r:792.0
+clipsave	p.543	1 clipsave count		S:i:1 i:1
+closepath	p.544	closepath count		S:i:0
+closepath	p.544	0 0 moveto 10 0 lineto 10 10 lineto closepath currentpoint		S:r:0.0 r:0.0
+closepath	p.544	0 0 moveto 10 0 lineto closepath 5 5 rlineto currentpoint		S:r:5.0 r:5.0
+closepath	p.544	0 0 moveto 10 0 lineto closepath closepath {pop pop (m)} {pop pop (l)} {6 {pop} repeat (c)} {(h)} pathforall count		S:s:m s:l s:h i:3
+colorimage	p.544	colorimage		E:stackunderflow
+colorimage	p.544	1 1 8 [1 0 0 1 0 0] (abc) false 3 colorimage count		S:i:0
+colorimage	p.544	1 1 8 [1 0 0 1 0 0] (a) (b) (c) true 3 colorimage count		S:i:0
+colorimage	p.544	1 1 8 [1 0 0 1 0 0] (abc) false 2 colorimage		E:rangecheck
+colorimage	p.544	1 1 8 [1 0 0 1 0 0] (abc) 1 3 colorimage		E:typecheck
+concat	p.547	concat		E:stackunderflow
+concat	p.547	5 concat		E:typecheck
+concat	p.547	[2 0 0 2 1 1] concat matrix currentmatrix aload pop		S:r:20.0 r:0.0 r:0.0 r:20.0 r:10.0 r:10.0
+concat	p.547	[1 2 3] concat		E:rangecheck
+concat	p.547	[0 1 -1 0 0 0] concat matrix currentmatrix aload pop		S:r:0.0 r:10.0 r:-10.0 r:0.0 r:0.0 r:0.0
+concatmatrix	p.547	concatmatrix		E:stackunderflow
+concatmatrix	p.547	[1 0 0 1 0 0] [2 0 0 2 0 0] concatmatrix		E:stackunderflow
+concatmatrix	p.547	[1 0 0 1 3 4] [2 0 0 2 0 0] matrix concatmatrix aload pop		S:r:2.0 r:0.0 r:0.0 r:2.0 r:6.0 r:8.0
+concatmatrix	p.547	[0 1 -1 0 0 0] [0 1 -1 0 0 0] matrix concatmatrix aload pop		S:r:-1.0 r:0.0 r:0.0 r:-1.0 r:0.0 r:0.0
+concatmatrix	p.547	[1 0 0 1 0 0] [2 0 0 2 0 0] 5 array concatmatrix		E:rangecheck
+concatmatrix	p.547	[1e30 0 0 1e30 0 0] [1e30 0 0 1e30 0 0] matrix concatmatrix		E:undefinedresult
+copypage	p.549	copypage count		S:i:0
+copypage	p.549	5 setlinewidth copypage currentlinewidth		S:r:5.0
+copypage	p.549	10 10 moveto copypage currentpoint		S:r:10.0 r:10.0
+cshow	p.551	cshow		E:stackunderflow
+cshow	p.551	/Helvetica 10 selectfont 0 0 moveto 1 (ab) cshow		E:typecheck
+currentblackgeneration	p.552	currentblackgeneration type		S:x:arraytype
+currentblackgeneration	p.552	currentblackgeneration xcheck		S:b:true
+currentcmykcolor	p.553	currentcmykcolor		S:r:0.0 r:0.0 r:0.0 r:1.0
+currentcmykcolor	p.553	1 0 0 setrgbcolor currentcmykcolor		S:r:0.0 r:1.0 r:1.0 r:0.0
+currentcmykcolor	p.553	0.25 setgray currentcmykcolor		S:r:0.0 r:0.0 r:0.0 r:0.75
+currentcmykcolor	p.553	{} setblackgeneration {} setundercolorremoval 0.2 0.5 0.8 setrgbcolor currentcmykcolor		S:r:0.6 r:0.3 r:0.0 r:0.2
+currentcolor	p.553	currentcolor		S:r:0.0
+currentcolor	p.553	0.2 0.4 0.6 setrgbcolor currentcolor		S:r:0.2 r:0.4 r:0.6
+currentcolor	p.553	0.1 0.2 0.3 0.4 setcmykcolor currentcolor		S:r:0.1 r:0.2 r:0.3 r:0.4
+currentcolorrendering	p.553	currentcolorrendering type		S:x:dicttype
+currentcolorrendering	p.553	currentcolorrendering /ColorRenderingType get		S:i:1
+currentcolorscreen	p.554	currentcolorscreen count		S:i:60 i:0 arraytype:9/x i:60 i:0 arraytype:9/x i:60 i:0 arraytype:9/x i:60 i:0 arraytype:9/x i:12
+currentcolorscreen	p.554	70 10 {pop} setscreen currentcolorscreen pop pop pop		S:i:70 i:10 arraytype:1/x i:70 i:10 arraytype:1/x i:70 i:10 arraytype:1/x
+currentcolorspace	p.554	currentcolorspace aload pop		S:n:DeviceGray
+currentcolorspace	p.554	1 0 0 setrgbcolor currentcolorspace aload pop		S:n:DeviceRGB
+currentcolorspace	p.554	0 0 0 1 setcmykcolor currentcolorspace aload pop		S:n:DeviceCMYK
+currentcolorspace	p.554	[/Separation /S /DeviceGray {}] setcolorspace currentcolorspace length		S:i:4
+currentcolortransfer	p.555	currentcolortransfer count		S:arraytype:0/x arraytype:0/x arraytype:0/x arraytype:0/x i:4
+currentcolortransfer	p.555	{pop 1} settransfer currentcolortransfer length 4 1 roll pop pop pop		S:i:2
+currentdash	p.555	currentdash exch length		S:r:0.0 i:0
+currentdash	p.555	[5] 1 setdash currentdash exch aload pop		S:r:1.0 i:5
+currentdash	p.555	[1 2] 0 setdash currentdash pop wcheck		S:b:true
+currentflat	p.556	currentflat		S:r:1.0
+currentflat	p.556	2.5 setflat currentflat		S:r:2.5
+currentfont	p.557	currentfont type		S:x:dicttype
+currentfont	p.557	/Times-Roman findfont setfont currentfont /FontName get		S:n:Times-Roman
+currentgray	p.557	currentgray		S:r:0.0
+currentgray	p.557	1 0 0 setrgbcolor currentgray		S:r:0.3
+currentgray	p.557	0 0 0 1 setcmykcolor currentgray		S:r:0.0
+currentgray	p.557	0.5 0.5 0.5 0 setcmykcolor currentgray		S:r:0.5
+currentgray	p.557	[/Separation /S /DeviceGray {}] setcolorspace 0.2 setcolor currentgray		S:r:0.2
+currentgstate	p.558	currentgstate		E:stackunderflow
+currentgstate	p.558	1 currentgstate		E:typecheck
+currentgstate	p.558	gstate 6 setlinewidth currentgstate 1 setlinewidth setgstate currentlinewidth		S:r:6.0
+currentgstate	p.558	gstate readonly currentgstate		E:typecheck
+currentgstate	p.558	gstate currentgstate type		S:x:gstatetype
+currenthalftone	p.558	currenthalftone type		S:x:dicttype
+currenthalftone	p.558	currenthalftone /HalftoneType get		S:i:1
+currenthalftone	p.558	60 0 {pop} setscreen currenthalftone /Frequency get		S:i:60
+currenthsbcolor	p.558	currenthsbcolor		S:r:0.0 r:0.0 r:0.0
+currenthsbcolor	p.558	1 0 0 setrgbcolor currenthsbcolor		S:r:0.0 r:1.0 r:1.0
+currenthsbcolor	p.558	0 0 1 setrgbcolor currenthsbcolor		S:r:0.666667 r:1.0 r:1.0
+currenthsbcolor	p.558	0.5 setgray currenthsbcolor		S:r:0.0 r:0.0 r:0.5
+currentlinecap	p.559	currentlinecap		S:i:0
+currentlinecap	p.559	1 setlinecap currentlinecap		S:i:1
+currentlinejoin	p.559	currentlinejoin		S:i:0
+currentlinejoin	p.559	1 setlinejoin currentlinejoin		S:i:1
+currentlinewidth	p.559	currentlinewidth		S:r:1.0
+currentlinewidth	p.559	7 setlinewidth currentlinewidth		S:r:7.0
+currentmatrix	p.559	currentmatrix		E:stackunderflow
+currentmatrix	p.559	matrix currentmatrix aload pop		S:r:10.0 r:0.0 r:0.0 r:10.0 r:0.0 r:0.0
+currentmatrix	p.559	2 3 scale matrix currentmatrix aload pop		S:r:20.0 r:0.0 r:0.0 r:30.0 r:0.0 r:0.0
+currentmatrix	p.559	4 array currentmatrix		E:rangecheck
+currentmatrix	p.559	[1 2 3 4 5 6] readonly currentmatrix		E:invalidaccess
+currentmiterlimit	p.560	currentmiterlimit		S:r:10.0
+currentmiterlimit	p.560	2.5 setmiterlimit currentmiterlimit		S:r:2.5
+currentoverprint	p.560	currentoverprint		S:b:false
+currentoverprint	p.560	true setoverprint gsave false setoverprint grestore currentoverprint		S:b:true
+currentpagedevice	p.560	currentpagedevice type		S:x:dicttype
+currentpagedevice	p.560	currentpagedevice /PageSize get aload pop		S:r:612.0 r:792.0
+currentpagedevice	p.560	currentpagedevice /PageSize get wcheck		S:b:true
+currentpagedevice	p.560	currentpagedevice /HWResolution get aload pop		S:r:720.0 r:720.0
+currentpoint	p.561	currentpoint		E:nocurrentpoint
+currentpoint	p.561	10 20 moveto currentpoint		S:r:10.0 r:20.0
+currentpoint	p.561	10 20 moveto 2 2 scale currentpoint		S:r:5.0 r:10.0
+currentpoint	p.561	10 20 moveto 0 0 scale currentpoint		E:undefinedresult
+currentpoint	p.561	10 20 moveto closepath currentpoint		S:r:10.0 r:20.0
+currentrgbcolor	p.561	currentrgbcolor		S:r:0.0 r:0.0 r:0.0
+currentrgbcolor	p.561	0.4 setgray currentrgbcolor		S:r:0.4 r:0.4 r:0.4
+currentrgbcolor	p.561	0 1 0 0 setcmykcolor currentrgbcolor		S:r:1.0 r:0.0 r:1.0
+currentrgbcolor	p.561	0.2 0.2 0.2 0.5 setcmykcolor currentrgbcolor		S:r:0.3 r:0.3 r:0.3
+currentscreen	p.562	currentscreen type exch type exch type		S:i:60 x:integertype x:nametype
+currentscreen	p.562	50 30 {pop} setscreen currentscreen xcheck		S:i:50 i:30 b:true
+currentsmoothness	p.563	currentsmoothness type		S:x:realtype
+currentsmoothness	p.563	0.25 setsmoothness currentsmoothness		S:r:0.25
+currentstrokeadjust	p.563	currentstrokeadjust		S:b:false
+currentstrokeadjust	p.563	true setstrokeadjust currentstrokeadjust false setstrokeadjust currentstrokeadjust		S:b:true b:false
+currenttransfer	p.563	currenttransfer type		S:x:arraytype
+currenttransfer	p.563	currenttransfer xcheck		S:b:true
+currentundercolorremoval	p.564	currentundercolorremoval type		S:x:arraytype
+currentundercolorremoval	p.564	currentundercolorremoval xcheck		S:b:true
+curveto	p.564	0 0 moveto (a) 1 1 1 1 1 curveto		E:typecheck
+curveto	p.564	0 0 moveto /n 1 1 1 1 1 curveto		E:typecheck
+curveto	p.564	0 0 moveto true 1 1 1 1 1 curveto		E:typecheck
+curveto	p.564	0 0 moveto null 1 1 1 1 1 curveto		E:typecheck
+curveto	p.564	0 0 moveto [1] 1 1 1 1 1 curveto		E:typecheck
+curveto	p.564	0 0 moveto 1 (a) 1 1 1 1 curveto		E:typecheck
+curveto	p.564	0 0 moveto 1 /n 1 1 1 1 curveto		E:typecheck
+curveto	p.564	0 0 moveto 1 true 1 1 1 1 curveto		E:typecheck
+curveto	p.564	0 0 moveto 1 null 1 1 1 1 curveto		E:typecheck
+curveto	p.564	0 0 moveto 1 [1] 1 1 1 1 curveto		E:typecheck
+curveto	p.564	0 0 moveto 1 1 (a) 1 1 1 curveto		E:typecheck
+curveto	p.564	0 0 moveto 1 1 /n 1 1 1 curveto		E:typecheck
+curveto	p.564	0 0 moveto 1 1 true 1 1 1 curveto		E:typecheck
+curveto	p.564	0 0 moveto 1 1 null 1 1 1 curveto		E:typecheck
+curveto	p.564	0 0 moveto 1 1 [1] 1 1 1 curveto		E:typecheck
+curveto	p.564	0 0 moveto 1 1 1 (a) 1 1 curveto		E:typecheck
+curveto	p.564	0 0 moveto 1 1 1 /n 1 1 curveto		E:typecheck
+curveto	p.564	0 0 moveto 1 1 1 true 1 1 curveto		E:typecheck
+curveto	p.564	0 0 moveto 1 1 1 null 1 1 curveto		E:typecheck
+curveto	p.564	0 0 moveto 1 1 1 [1] 1 1 curveto		E:typecheck
+curveto	p.564	0 0 moveto 1 1 1 1 (a) 1 curveto		E:typecheck
+curveto	p.564	0 0 moveto 1 1 1 1 /n 1 curveto		E:typecheck
+curveto	p.564	0 0 moveto 1 1 1 1 true 1 curveto		E:typecheck
+curveto	p.564	0 0 moveto 1 1 1 1 null 1 curveto		E:typecheck
+curveto	p.564	0 0 moveto 1 1 1 1 [1] 1 curveto		E:typecheck
+curveto	p.564	0 0 moveto 1 1 1 1 1 (a) curveto		E:typecheck
+curveto	p.564	0 0 moveto 1 1 1 1 1 /n curveto		E:typecheck
+curveto	p.564	0 0 moveto 1 1 1 1 1 true curveto		E:typecheck
+curveto	p.564	0 0 moveto 1 1 1 1 1 null curveto		E:typecheck
+curveto	p.564	0 0 moveto 1 1 1 1 1 [1] curveto		E:typecheck
+curveto	p.564	0 0 moveto 1 1 1 1 1 curveto		E:stackunderflow
+curveto	p.564	curveto		E:stackunderflow
+curveto	p.564	1 2 3 4 5 6 curveto		E:nocurrentpoint
+curveto	p.564	0 0 moveto 1 2 3 4 5 6 curveto currentpoint		S:r:5.0 r:6.0
+curveto	p.564	0 0 moveto 1 2 3 4 5 curveto		E:stackunderflow
+curveto	p.564	0 0 moveto 0 10 10 10 10 0 curveto pathbbox		S:r:0.0 r:0.0 r:10.0 r:10.0
+curveto	p.564	0 0 moveto 1 2 3 4 5 (a) curveto		E:typecheck
+defaultmatrix	p.569	defaultmatrix		E:stackunderflow
+defaultmatrix	p.569	matrix defaultmatrix aload pop		S:r:10.0 r:0.0 r:0.0 r:10.0 r:0.0 r:0.0
+defaultmatrix	p.569	7 array defaultmatrix		E:rangecheck
+defaultmatrix	p.569	(abcdef) defaultmatrix		E:typecheck
+defaultmatrix	p.569	5 5 scale matrix defaultmatrix 0 get		S:r:10.0
+definefont	p.569	definefont		E:stackunderflow
+definefont	p.569	/F 1 definefont		E:typecheck
+definefont	p.569	/F << /FontType 3 /FontMatrix [1 0 0 1 0 0] /FontBBox [0 0 1 1] /Encoding StandardEncoding /BuildChar {} >> definefont /FID known		S:b:true
+definefont	p.569	/F << /FontType 3 /FontMatrix [1 0 0 1 0 0] /FontBBox [0 0 1 1] /Encoding StandardEncoding /BuildChar {} >> definefont pop /F findfont /FontType get		S:i:3
+definefont	p.569	/F << /FontType 3 /FontMatrix [1 0 0 1 0 0] /FontBBox [0 0 1 1] /Encoding StandardEncoding /BuildChar {} >> definefont wcheck		S:b:false
+defineresource	p.570	defineresource		E:stackunderflow
+defineresource	p.570	/k 1 /Generic defineresource		S:i:1
+defineresource	p.570	/k 1 /NoCategory defineresource		E:undefined
+defineresource	p.570	/k 1 1 defineresource		E:typecheck
+defineresource	p.570	/k (abc) /Generic defineresource /k /Generic findresource		S:s:abc/ro s:abc/ro
+defineresource	p.570	/k [1 2] /Generic defineresource wcheck		S:b:false
+defineresource	p.570	/k 1 /ProcSet defineresource		E:typecheck
+defineresource	p.570	/k << >> /ProcSet defineresource /k /ProcSet resourcestatus		S:dict:0/ro i:0 i:-1 b:true
+defineresource	p.570	true setglobal /k [1] /Generic defineresource false setglobal		S:arraytype:1/ro
+defineresource	p.570	/k [1] /Encoding defineresource length		S:i:1
+defineresource	p.570	/MyCat << >> /Category defineresource pop /x 5 /MyCat defineresource		S:i:5
+dtransform	p.574	(a) 1 dtransform		E:typecheck
+dtransform	p.574	/n 1 dtransform		E:typecheck
+dtransform	p.574	true 1 dtransform		E:typecheck
+dtransform	p.574	null 1 dtransform		E:typecheck
+dtransform	p.574	[1] 1 dtransform		E:typecheck
+dtransform	p.574	1 (a) dtransform		E:typecheck
+dtransform	p.574	1 /n dtransform		E:typecheck
+dtransform	p.574	1 true dtransform		E:typecheck
+dtransform	p.574	1 null dtransform		E:typecheck
+dtransform	p.574	1 [1] dtransform		E:stackunderflow
+dtransform	p.574	1 dtransform		E:stackunderflow
+dtransform	p.574	dtransform		E:stackunderflow
+dtransform	p.574	1 2 dtransform		S:r:10.0 r:20.0
+dtransform	p.574	1 2 [2 0 0 3 4 5] dtransform		S:r:2.0 r:6.0
+dtransform	p.574	1 /a dtransform		E:typecheck
+eoclip	p.579	eoclip clippath pathbbox		S:r:0.0 r:0.0 r:0.0 r:0.0
+eoclip	p.579	0 0 moveto 10 0 lineto 10 10 lineto eoclip clippath pathbbox		S:r:0.0 r:0.0 r:10.0 r:10.0
+eofill	p.580	eofill count		S:i:0
+eofill	p.580	0 0 moveto 10 0 lineto 10 10 lineto eofill {currentpoint} stopped		S:b:true
+erasepage	p.581	erasepage count		S:i:0
+erasepage	p.581	0 0 moveto 10 10 lineto erasepage currentpoint		S:r:10.0 r:10.0
+execform	p.582	execform		E:stackunderflow
+execform	p.582	1 execform		E:typecheck
+execform	p.582	<< /FormType 1 /BBox [0 0 10 10] /Matrix [1 0 0 1 0 0] /PaintProc { pop 7 } >> execform		S:i:7
+execform	p.582	<< /FormType 1 /BBox [0 0 10 10] /Matrix [1 0 0 1 0 0] /PaintProc { pop currentlinewidth 9 setlinewidth } >> execform currentlinewidth		S:r:1.0 r:1.0
+execform	p.582	<< /FormType 2 /BBox [0 0 10 10] /Matrix [1 0 0 1 0 0] /PaintProc { pop } >> execform		E:rangecheck
+execform	p.582	<< /FormType 1 /BBox [0 0 10 10] /PaintProc { pop } >> execform		E:typecheck
+fill	p.589	fill count		S:i:0
+fill	p.589	0 0 moveto 10 0 lineto 10 10 lineto fill {currentpoint} stopped		S:b:true
+fill	p.589	0 0 moveto 10 0 lineto fill count		S:i:0
+findencoding	p.591	findencoding		E:stackunderflow
+findencoding	p.591	/StandardEncoding findencoding length		S:i:256
+findencoding	p.591	/ISOLatin1Encoding findencoding length		S:i:256
+findfont	p.592	findfont		E:stackunderflow
+findfont	p.592	/Helvetica findfont type		S:x:dicttype
+findfont	p.592	/Helvetica findfont /FontMatrix get aload pop		S:r:0.001 r:0.0 r:0.0 r:0.001 r:0.0 r:0.0
+findfont	p.592	/Helvetica findfont /Helvetica findfont eq		S:b:true
+findfont	p.592	(Helvetica) findfont /FontType get		S:i:1
+findfont	p.592	null findfont		E:typecheck
+findresource	p.592	findresource		E:stackunderflow
+findresource	p.592	/nosuch /Generic findresource		E:undefinedresource
+findresource	p.592	/k /NoCategory findresource		E:undefined
+findresource	p.592	/k 1 findresource		E:typecheck
+findresource	p.592	/Helvetica /Font findresource type		S:x:dicttype
+findresource	p.592	/StandardEncoding /Encoding findresource length		S:i:256
+findresource	p.592	/Generic /Category findresource type		S:x:dicttype
+findresource	p.592	1 /FontType findresource		S:i:1
+findresource	p.592	/k 5 /Generic defineresource pop save /k 6 /Generic defineresource pop restore /k /Generic findresource		S:i:5
+flattenpath	p.593	0 0 moveto 0 10 10 10 10 0 curveto flattenpath {pop pop (m)} {pop pop (l)} {6 {pop} repeat (c)} {(h)} pathforall (c) eq		S:s:m s:l s:l s:l s:l s:l s:l s:l s:l s:l s:l b:false
+flattenpath	p.593	0 0 moveto 0 10 10 10 10 0 curveto flattenpath pathbbox		S:r:0.0 r:0.0 r:10.0 r:7.43802
+flattenpath	p.593	flattenpath count		S:i:0
+flattenpath	p.593	0 0 moveto 10 10 lineto flattenpath currentpoint		S:r:10.0 r:10.0
+glyphshow	p.602	glyphshow		E:stackunderflow
+glyphshow	p.602	1 glyphshow		E:typecheck
+glyphshow	p.602	/Helvetica 10 selectfont 0 0 moveto /a glyphshow count		S:i:0
+grestore	p.603	grestore currentlinewidth		S:r:1.0
+grestore	p.603	0.5 setgray gsave 0 setgray grestore currentgray		S:r:0.5
+grestore	p.603	3 setlinewidth save gsave 7 setlinewidth restore currentlinewidth		S:r:3.0
+grestore	p.603	save 2 setlinewidth gsave grestore grestore currentlinewidth exch restore		S:r:1.0
+grestore	p.603	gsave 10 10 moveto grestore { currentpoint } stopped		S:b:true
+grestoreall	p.603	1 setlinewidth gsave 2 setlinewidth gsave 3 setlinewidth grestoreall currentlinewidth		S:r:1.0
+grestoreall	p.603	4 setlinewidth save gsave 5 setlinewidth gsave 6 setlinewidth grestoreall currentlinewidth exch restore		S:r:4.0
+grestoreall	p.603	grestoreall grestoreall currentlinewidth		S:r:1.0
+gsave	p.603	gsave 1 setlinewidth gsave 5 setlinewidth grestore currentlinewidth		S:r:1.0
+gsave	p.603	gsave 2 setgray grestore currentgray		S:r:0.0
+gsave	p.603	10 10 moveto gsave 20 20 lineto grestore currentpoint		S:r:10.0 r:10.0
+gsave	p.603	0 1 31 { pop gsave } for 0 1 31 { pop grestore } for currentlinewidth		S:r:1.0
+gsave	p.603	1 gsave count		S:i:1 i:1
+gstate	p.604	gstate type		S:x:gstatetype
+gstate	p.604	gstate xcheck		S:b:false
+gstate	p.604	3 setlinewidth gstate 1 setlinewidth setgstate currentlinewidth		S:r:3.0
+gstate	p.604	true setglobal { gstate } stopped false setglobal		S:b:true
+gstate	p.604	gstate gcheck		S:b:false
+identmatrix	p.605	identmatrix		E:stackunderflow
+identmatrix	p.605	1 identmatrix		E:typecheck
+identmatrix	p.605	5 array identmatrix		E:rangecheck
+identmatrix	p.605	[1 2 3 4 5 6] identmatrix aload pop		S:r:1.0 r:0.0 r:0.0 r:1.0 r:0.0 r:0.0
+identmatrix	p.605	[1 2 3 4 5 6] readonly identmatrix		E:invalidaccess
+identmatrix	p.605	6 array identmatrix 0 get type		S:x:realtype
+idtransform	p.606	(a) 1 idtransform		E:typecheck
+idtransform	p.606	/n 1 idtransform		E:typecheck
+idtransform	p.606	true 1 idtransform		E:typecheck
+idtransform	p.606	null 1 idtransform		E:typecheck
+idtransform	p.606	[1] 1 idtransform		E:typecheck
+idtransform	p.606	1 (a) idtransform		E:typecheck
+idtransform	p.606	1 /n idtransform		E:typecheck
+idtransform	p.606	1 true idtransform		E:typecheck
+idtransform	p.606	1 null idtransform		E:typecheck
+idtransform	p.606	1 [1] idtransform		E:stackunderflow
+idtransform	p.606	1 idtransform		E:stackunderflow
+idtransform	p.606	idtransform		E:stackunderflow
+idtransform	p.606	10 20 idtransform		S:r:1.0 r:2.0
+idtransform	p.606	2 3 [2 0 0 3 4 5] idtransform		S:r:1.0 r:1.0
+idtransform	p.606	1 1 [1 1 1 1 0 0] idtransform		E:undefinedresult
+image	p.607	image		E:stackunderflow
+image	p.607	1 1 8 [1 0 0 1 0 0] (a) image count		S:i:0
+image	p.607	1 1 8 [1 0 0 1 0 0] {(ab)} image count		S:i:0
+image	p.607	2 2 1 [1 0 0 1 0 0] currentfile image 1 2 3 count	ab	S:i:1 i:2 i:3 i:3
+image	p.607	1 1 3 [1 0 0 1 0 0] (a) image		E:rangecheck
+image	p.607	1 1 8 [1 0 0 1 0] (a) image		E:rangecheck
+image	p.607	<< /ImageType 1 /Width 1 /Height 1 /BitsPerComponent 8 /ImageMatrix [1 0 0 1 0 0] /DataSource (a) /Decode [0 1] >> image count		S:i:0
+image	p.607	<< /ImageType 1 /Width 1 /Height 1 /ImageMatrix [1 0 0 1 0 0] /DataSource (a) >> image		E:typecheck
+imagemask	p.608	imagemask		E:stackunderflow
+imagemask	p.608	1 1 true [1 0 0 1 0 0] (a) imagemask count		S:i:0
+imagemask	p.608	1 1 1 [1 0 0 1 0 0] (a) imagemask		E:typecheck
+imagemask	p.608	8 2 false [1 0 0 1 0 0] currentfile imagemask 7 count	xy	S:i:7 i:1
+ineofill	p.610	(a) 1 ineofill		E:typecheck
+ineofill	p.610	/n 1 ineofill		E:typecheck
+ineofill	p.610	true 1 ineofill		E:typecheck
+ineofill	p.610	null 1 ineofill		E:typecheck
+ineofill	p.610	[1] 1 ineofill		E:typecheck
+ineofill	p.610	1 (a) ineofill		E:typecheck
+ineofill	p.610	1 /n ineofill		E:typecheck
+ineofill	p.610	1 true ineofill		E:typecheck
+ineofill	p.610	1 null ineofill		E:typecheck
+ineofill	p.610	1 [1] ineofill		E:typecheck
+ineofill	p.610	1 ineofill		E:stackunderflow
+ineofill	p.610	ineofill		E:stackunderflow
+ineofill	p.610	0 0 10 10 rectfill 0 0 moveto 10 0 lineto 10 10 lineto 0 10 lineto closepath 2 2 moveto 8 2 lineto 8 8 lineto 2 8 lineto closepath 5 5 ineofill		S:b:false
+ineofill	p.610	0 0 moveto 10 0 lineto 10 10 lineto 0 10 lineto closepath 2 2 moveto 8 2 lineto 8 8 lineto 2 8 lineto closepath 1 1 ineofill		S:b:true
+infill	p.610	(a) 1 infill		E:typecheck
+infill	p.610	/n 1 infill		E:typecheck
+infill	p.610	true 1 infill		E:typecheck
+infill	p.610	null 1 infill		E:typecheck
+infill	p.610	[1] 1 infill		E:typecheck
+infill	p.610	1 (a) infill		E:typecheck
+infill	p.610	1 /n infill		E:typecheck
+infill	p.610	1 true infill		E:typecheck
+infill	p.610	1 null infill		E:typecheck
+infill	p.610	1 [1] infill		E:typecheck
+infill	p.610	1 infill		E:stackunderflow
+infill	p.610	infill		E:stackunderflow
+infill	p.610	1 infill		E:stackunderflow
+infill	p.610	0 0 moveto 10 0 lineto 10 10 lineto 0 10 lineto closepath 5 5 infill		S:b:true
+infill	p.610	0 0 moveto 10 0 lineto 10 10 lineto 0 10 lineto closepath 20 20 infill		S:b:false
+infill	p.610	0 0 moveto 10 0 lineto 10 10 lineto 0 10 lineto closepath {0 0 10 10 setbbox 2 2 moveto 3 2 lineto 3 3 lineto closepath} infill		S:b:true
+infill	p.610	5 5 infill		S:b:false
+infill	p.610	(a) 5 infill		E:typecheck
+initclip	p.611	0 0 5 5 rectclip initclip clippath pathbbox		S:r:0.0 r:0.0 r:612.0 r:792.0
+initclip	p.611	1 initclip count		S:i:1 i:1
+initgraphics	p.612	5 setlinewidth 2 setlinecap 1 setlinejoin 3 setmiterlimit [1] 0 setdash 0.5 setgray 10 10 translate initgraphics currentlinewidth currentlinecap currentlinejoin currentmiterlimit currentdash currentgray matrix currentmatrix aload pop		S:r:1.0 i:0 i:0 r:10.0 arraytype:0 r:0.0 r:0.0 r:10.0 r:0.0 r:0.0 r:10.0 r:0.0 r:0.0
+initgraphics	p.612	10 10 moveto 0 0 5 5 rectclip initgraphics { currentpoint } stopped clippath pathbbox		S:b:true r:0.0 r:0.0 r:612.0 r:792.0
+initgraphics	p.612	1 0 0 setrgbcolor initgraphics currentcolorspace 0 get currentrgbcolor		S:n:DeviceGray r:0.0 r:0.0 r:0.0
+initgraphics	p.612	true setoverprint true setstrokeadjust initgraphics currentoverprint currentstrokeadjust		S:b:true b:true
+initmatrix	p.613	10 20 translate initmatrix matrix currentmatrix aload pop		S:r:10.0 r:0.0 r:0.0 r:10.0 r:0.0 r:0.0
+initmatrix	p.613	1 initmatrix		S:i:1
+instroke	p.613	(a) 1 instroke		E:typecheck
+instroke	p.613	/n 1 instroke		E:typecheck
+instroke	p.613	true 1 instroke		E:typecheck
+instroke	p.613	null 1 instroke		E:typecheck
+instroke	p.613	[1] 1 instroke		E:typecheck
+instroke	p.613	1 (a) instroke		E:typecheck
+instroke	p.613	1 /n instroke		E:typecheck
+instroke	p.613	1 true instroke		E:typecheck
+instroke	p.613	1 null instroke		E:typecheck
+instroke	p.613	1 [1] instroke		E:typecheck
+instroke	p.613	1 instroke		E:stackunderflow
+instroke	p.613	instroke		E:stackunderflow
+instroke	p.613	0 0 moveto 10 0 lineto 4 setlinewidth 5 1 instroke		S:b:true
+instroke	p.613	0 0 moveto 10 0 lineto 4 setlinewidth 5 5 instroke		S:b:false
+instroke	p.613	0 0 moveto 10 0 lineto 5 instroke		E:stackunderflow
+inueofill	p.614	inueofill		E:stackunderflow
+inueofill	p.614	5 5 {0 0 10 10 setbbox 0 0 moveto 10 0 lineto 10 10 lineto 0 10 lineto closepath} inueofill		S:b:true
+inueofill	p.614	5 5 {0 0 10 10 setbbox 0 0 moveto 10 0 lineto 10 10 lineto 0 10 lineto closepath 2 2 moveto 8 2 lineto 8 8 lineto 2 8 lineto closepath} inueofill		S:b:false
+inufill	p.615	inufill		E:stackunderflow
+inufill	p.615	5 5 {0 0 10 10 setbbox 0 0 moveto 10 0 lineto 10 10 lineto 0 10 lineto closepath} inufill		S:b:true
+inufill	p.615	50 5 {0 0 10 10 setbbox 0 0 moveto 10 0 lineto 10 10 lineto 0 10 lineto closepath} inufill		S:b:false
+inufill	p.615	5 5 1 inufill		E:typecheck
+inustroke	p.616	inustroke		E:stackunderflow
+inustroke	p.616	5 0 {0 0 10 10 setbbox 0 0 moveto 10 0 lineto} inustroke		S:b:true
+inustroke	p.616	5 5 {0 0 10 10 setbbox 0 0 moveto 10 0 lineto} inustroke		S:b:false
+inustroke	p.616	5 0 {0 0 10 10 setbbox 0 0 moveto 10 0 lineto} [1 0 0 1 0 0] inustroke		S:b:true
+invertmatrix	p.618	invertmatrix		E:stackunderflow
+invertmatrix	p.618	[2 0 0 4 6 8] invertmatrix		E:stackunderflow
+invertmatrix	p.618	[2 0 0 4 6 8] matrix invertmatrix aload pop		S:r:0.5 r:0.0 r:0.0 r:0.25 r:-3.0 r:-2.0
+invertmatrix	p.618	[0 1 -1 0 0 0] matrix invertmatrix aload pop		S:r:0.0 r:-1.0 r:1.0 r:0.0 r:0.0 r:0.0
+invertmatrix	p.618	[1 2 2 4 0 0] matrix invertmatrix		E:undefinedresult
+invertmatrix	p.618	[1e-30 0 0 1e-30 0 0] matrix invertmatrix		S:arraytype:6
+invertmatrix	p.618	[2 0 0 4 6 8] 5 array invertmatrix		E:rangecheck
+itransform	p.619	(a) 1 itransform		E:typecheck
+itransform	p.619	/n 1 itransform		E:typecheck
+itransform	p.619	true 1 itransform		E:typecheck
+itransform	p.619	null 1 itransform		E:typecheck
+itransform	p.619	[1] 1 itransform		E:typecheck
+itransform	p.619	1 (a) itransform		E:typecheck
+itransform	p.619	1 /n itransform		E:typecheck
+itransform	p.619	1 true itransform		E:typecheck
+itransform	p.619	1 null itransform		E:typecheck
+itransform	p.619	1 [1] itransform		E:stackunderflow
+itransform	p.619	1 itransform		E:stackunderflow
+itransform	p.619	itransform		E:stackunderflow
+itransform	p.619	10 20 itransform		S:r:1.0 r:2.0
+itransform	p.619	6 11 [2 0 0 3 4 5] itransform		S:r:1.0 r:2.0
+itransform	p.619	1 1 [0 0 0 0 0 0] itransform		E:undefinedresult
+itransform	p.619	1 2 [1 2 3] itransform		E:rangecheck
+kshow	p.619	kshow		E:stackunderflow
+kshow	p.619	/Helvetica 10 selectfont 0 0 moveto {pop pop} (ab) kshow count		S:i:0
+kshow	p.619	/Helvetica 10 selectfont 0 0 moveto 1 (ab) kshow		E:typecheck
+lineto	p.622	0 0 moveto (a) 1 lineto		E:typecheck
+lineto	p.622	0 0 moveto /n 1 lineto		E:typecheck
+lineto	p.622	0 0 moveto true 1 lineto		E:typecheck
+lineto	p.622	0 0 moveto null 1 lineto		E:typecheck
+lineto	p.622	0 0 moveto [1] 1 lineto		E:typecheck
+lineto	p.622	0 0 moveto 1 (a) lineto		E:typecheck
+lineto	p.622	0 0 moveto 1 /n lineto		E:typecheck
+lineto	p.622	0 0 moveto 1 true lineto		E:typecheck
+lineto	p.622	0 0 moveto 1 null lineto		E:typecheck
+lineto	p.622	0 0 moveto 1 [1] lineto		E:typecheck
+lineto	p.622	0 0 moveto 1 lineto		E:stackunderflow
+lineto	p.622	lineto		E:stackunderflow
+lineto	p.622	1 2 lineto		E:nocurrentpoint
+lineto	p.622	0 0 moveto 3 4 lineto currentpoint		S:r:3.0 r:4.0
+lineto	p.622	0 0 moveto 1 /a lineto		E:typecheck
+lineto	p.622	0 0 moveto 10 0 lineto 10 10 lineto pathbbox		S:r:0.0 r:0.0 r:10.0 r:10.0
+makefont	p.624	makefont		E:stackunderflow
+makefont	p.624	/Helvetica findfont [10 0 0 20 0 0] makefont /FontMatrix get aload pop		S:r:0.01 r:0.0 r:0.0 r:0.02 r:0.0 r:0.0
+makefont	p.624	/Helvetica findfont 10 makefont		E:typecheck
+makefont	p.624	1 [1 0 0 1 0 0] makefont		E:typecheck
+makepattern	p.625	makepattern		E:stackunderflow
+makepattern	p.625	<< /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc {pop} >> matrix makepattern type		S:x:dicttype
+makepattern	p.625	<< /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc {pop} >> matrix makepattern wcheck		S:b:false
+makepattern	p.625	<< /PatternType 3 >> matrix makepattern		E:rangecheck
+makepattern	p.625	<< >> matrix makepattern		E:typecheck
+makepattern	p.625	1 matrix makepattern		E:typecheck
+matrix	p.626	matrix aload pop		S:r:1.0 r:0.0 r:0.0 r:1.0 r:0.0 r:0.0
+matrix	p.626	matrix length		S:i:6
+matrix	p.626	matrix xcheck		S:b:false
+matrix	p.626	matrix 0 get type		S:x:realtype
+moveto	p.627	(a) 1 moveto		E:typecheck
+moveto	p.627	/n 1 moveto		E:typecheck
+moveto	p.627	true 1 moveto		E:typecheck
+moveto	p.627	null 1 moveto		E:typecheck
+moveto	p.627	[1] 1 moveto		E:typecheck
+moveto	p.627	1 (a) moveto		E:typecheck
+moveto	p.627	1 /n moveto		E:typecheck
+moveto	p.627	1 true moveto		E:typecheck
+moveto	p.627	1 null moveto		E:typecheck
+moveto	p.627	1 [1] moveto		E:typecheck
+moveto	p.627	1 moveto		E:stackunderflow
+moveto	p.627	moveto		E:stackunderflow
+moveto	p.627	1 moveto		E:stackunderflow
+moveto	p.627	1 (a) moveto		E:typecheck
+moveto	p.627	3 4 moveto currentpoint		S:r:3.0 r:4.0
+moveto	p.627	1 1 moveto 2 2 moveto 3 3 moveto {} {} {} {} pathforall count		S:r:3.0 r:3.0 i:2
+moveto	p.627	1e30 1e30 moveto currentpoint		S:r:1e+30 r:1e+30
+moveto	p.627	1e38 1e38 moveto		E:limitcheck
+newpath	p.628	10 10 moveto newpath { currentpoint } stopped		S:b:true
+newpath	p.628	1 newpath count		S:i:1 i:1
+nulldevice	p.630	nulldevice matrix defaultmatrix aload pop		S:r:1.0 r:0.0 r:0.0 r:1.0 r:0.0 r:0.0
+nulldevice	p.630	nulldevice 0 0 moveto 10 10 lineto stroke count		S:i:0
+nulldevice	p.630	gsave nulldevice grestore matrix defaultmatrix 0 get		S:r:1.0
+pathbbox	p.631	pathbbox		E:nocurrentpoint
+pathbbox	p.631	0 0 moveto pathbbox		S:r:0.0 r:0.0 r:0.0 r:0.0
+pathbbox	p.631	0 0 moveto 10 20 lineto pathbbox		S:r:0.0 r:0.0 r:10.0 r:20.0
+pathbbox	p.631	0 0 moveto 10 20 lineto 50 50 moveto pathbbox		S:r:0.0 r:0.0 r:10.0 r:20.0
+pathbbox	p.631	0 0 moveto 0 10 10 10 10 0 curveto pathbbox		S:r:0.0 r:0.0 r:10.0 r:10.0
+pathbbox	p.631	45 rotate 0 0 moveto 10 0 lineto pathbbox		S:r:0.0 r:-5.0 r:10.0 r:5.0
+pathforall	p.632	pathforall		E:stackunderflow
+pathforall	p.632	{} {} {} pathforall		E:stackunderflow
+pathforall	p.632	{} {} {} 1 pathforall		E:typecheck
+pathforall	p.632	0 0 moveto 1 1 lineto 2 2 3 3 4 4 curveto closepath {(m)} {(l)} {(c)} {(h)} pathforall count		S:r:0.0 r:0.0 s:m r:1.0 r:1.0 s:l r:2.0 r:2.0 r:3.0 r:3.0 r:4.0 r:4.0 s:c s:h i:14
+pathforall	p.632	0 0 moveto 10 0 lineto {} {} {} {} pathforall		S:r:0.0 r:0.0 r:10.0 r:0.0
+pathforall	p.632	0 0 moveto 10 0 lineto {exit} {} {} {} pathforall count		S:r:0.0 r:0.0 i:2
+pathforall	p.632	2 2 scale 10 10 moveto {} {} {} {} pathforall		S:r:10.0 r:10.0
+pathforall	p.632	0 0 moveto [1 0 0 1 0 0] setmatrix {} {} {} {} pathforall count		S:r:0.0 r:0.0 i:2
+rcurveto	p.638	0 0 moveto (a) 1 1 1 1 1 rcurveto		E:typecheck
+rcurveto	p.638	0 0 moveto /n 1 1 1 1 1 rcurveto		E:typecheck
+rcurveto	p.638	0 0 moveto true 1 1 1 1 1 rcurveto		E:typecheck
+rcurveto	p.638	0 0 moveto null 1 1 1 1 1 rcurveto		E:typecheck
+rcurveto	p.638	0 0 moveto [1] 1 1 1 1 1 rcurveto		E:typecheck
+rcurveto	p.638	0 0 moveto 1 (a) 1 1 1 1 rcurveto		E:typecheck
+rcurveto	p.638	0 0 moveto 1 /n 1 1 1 1 rcurveto		E:typecheck
+rcurveto	p.638	0 0 moveto 1 true 1 1 1 1 rcurveto		E:typecheck
+rcurveto	p.638	0 0 moveto 1 null 1 1 1 1 rcurveto		E:typecheck
+rcurveto	p.638	0 0 moveto 1 [1] 1 1 1 1 rcurveto		E:typecheck
+rcurveto	p.638	0 0 moveto 1 1 (a) 1 1 1 rcurveto		E:typecheck
+rcurveto	p.638	0 0 moveto 1 1 /n 1 1 1 rcurveto		E:typecheck
+rcurveto	p.638	0 0 moveto 1 1 true 1 1 1 rcurveto		E:typecheck
+rcurveto	p.638	0 0 moveto 1 1 null 1 1 1 rcurveto		E:typecheck
+rcurveto	p.638	0 0 moveto 1 1 [1] 1 1 1 rcurveto		E:typecheck
+rcurveto	p.638	0 0 moveto 1 1 1 (a) 1 1 rcurveto		E:typecheck
+rcurveto	p.638	0 0 moveto 1 1 1 /n 1 1 rcurveto		E:typecheck
+rcurveto	p.638	0 0 moveto 1 1 1 true 1 1 rcurveto		E:typecheck
+rcurveto	p.638	0 0 moveto 1 1 1 null 1 1 rcurveto		E:typecheck
+rcurveto	p.638	0 0 moveto 1 1 1 [1] 1 1 rcurveto		E:typecheck
+rcurveto	p.638	0 0 moveto 1 1 1 1 (a) 1 rcurveto		E:typecheck
+rcurveto	p.638	0 0 moveto 1 1 1 1 /n 1 rcurveto		E:typecheck
+rcurveto	p.638	0 0 moveto 1 1 1 1 true 1 rcurveto		E:typecheck
+rcurveto	p.638	0 0 moveto 1 1 1 1 null 1 rcurveto		E:typecheck
+rcurveto	p.638	0 0 moveto 1 1 1 1 [1] 1 rcurveto		E:typecheck
+rcurveto	p.638	0 0 moveto 1 1 1 1 1 (a) rcurveto		E:typecheck
+rcurveto	p.638	0 0 moveto 1 1 1 1 1 /n rcurveto		E:typecheck
+rcurveto	p.638	0 0 moveto 1 1 1 1 1 true rcurveto		E:typecheck
+rcurveto	p.638	0 0 moveto 1 1 1 1 1 null rcurveto		E:typecheck
+rcurveto	p.638	0 0 moveto 1 1 1 1 1 [1] rcurveto		E:typecheck
+rcurveto	p.638	0 0 moveto 1 1 1 1 1 rcurveto		E:stackunderflow
+rcurveto	p.638	rcurveto		E:stackunderflow
+rcurveto	p.638	1 2 3 4 5 6 rcurveto		E:nocurrentpoint
+rcurveto	p.638	1 1 moveto 1 2 3 4 5 6 rcurveto currentpoint		S:r:6.0 r:7.0
+rcurveto	p.638	1 1 moveto 1 2 3 4 5 rcurveto		E:stackunderflow
+rectclip	p.641	(a) 1 1 1 rectclip		E:typecheck
+rectclip	p.641	/n 1 1 1 rectclip		E:typecheck
+rectclip	p.641	true 1 1 1 rectclip		E:typecheck
+rectclip	p.641	null 1 1 1 rectclip		E:typecheck
+rectclip	p.641	[1] 1 1 1 rectclip		E:typecheck
+rectclip	p.641	1 (a) 1 1 rectclip		E:typecheck
+rectclip	p.641	1 /n 1 1 rectclip		E:typecheck
+rectclip	p.641	1 true 1 1 rectclip		E:typecheck
+rectclip	p.641	1 null 1 1 rectclip		E:typecheck
+rectclip	p.641	1 [1] 1 1 rectclip		E:typecheck
+rectclip	p.641	1 1 (a) 1 rectclip		E:typecheck
+rectclip	p.641	1 1 /n 1 rectclip		E:typecheck
+rectclip	p.641	1 1 true 1 rectclip		E:typecheck
+rectclip	p.641	1 1 null 1 rectclip		E:typecheck
+rectclip	p.641	1 1 [1] 1 rectclip		E:typecheck
+rectclip	p.641	1 1 1 (a) rectclip		E:typecheck
+rectclip	p.641	1 1 1 /n rectclip		E:typecheck
+rectclip	p.641	1 1 1 true rectclip		E:typecheck
+rectclip	p.641	1 1 1 null rectclip		E:typecheck
+rectclip	p.641	1 1 1 [1] rectclip		E:typecheck
+rectclip	p.641	1 1 1 rectclip		E:stackunderflow
+rectclip	p.641	rectclip		E:stackunderflow
+rectclip	p.641	1 2 3 rectclip		E:stackunderflow
+rectclip	p.641	0 0 10 10 rectclip clippath pathbbox		S:r:0.0 r:0.0 r:10.0 r:10.0
+rectclip	p.641	0 0 10 10 rectclip 5 5 10 10 rectclip clippath pathbbox		S:r:5.0 r:5.0 r:10.0 r:10.0
+rectclip	p.641	[0 0 10 10 20 20 5 5] rectclip clippath pathbbox		S:r:0.0 r:0.0 r:25.0 r:25.0
+rectclip	p.641	[0 0 10] rectclip		E:typecheck
+rectclip	p.641	10 10 moveto 0 0 5 5 rectclip {currentpoint} stopped		S:b:true
+rectclip	p.641	10 10 -5 -5 rectclip clippath pathbbox		S:r:5.0 r:5.0 r:10.0 r:10.0
+rectclip	p.641	(a) 0 1 1 rectclip		E:typecheck
+rectfill	p.642	(a) 1 1 1 rectfill		E:typecheck
+rectfill	p.642	/n 1 1 1 rectfill		E:typecheck
+rectfill	p.642	true 1 1 1 rectfill		E:typecheck
+rectfill	p.642	null 1 1 1 rectfill		E:typecheck
+rectfill	p.642	[1] 1 1 1 rectfill		E:typecheck
+rectfill	p.642	1 (a) 1 1 rectfill		E:typecheck
+rectfill	p.642	1 /n 1 1 rectfill		E:typecheck
+rectfill	p.642	1 true 1 1 rectfill		E:typecheck
+rectfill	p.642	1 null 1 1 rectfill		E:typecheck
+rectfill	p.642	1 [1] 1 1 rectfill		E:typecheck
+rectfill	p.642	1 1 (a) 1 rectfill		E:typecheck
+rectfill	p.642	1 1 /n 1 rectfill		E:typecheck
+rectfill	p.642	1 1 true 1 rectfill		E:typecheck
+rectfill	p.642	1 1 null 1 rectfill		E:typecheck
+rectfill	p.642	1 1 [1] 1 rectfill		E:typecheck
+rectfill	p.642	1 1 1 (a) rectfill		E:typecheck
+rectfill	p.642	1 1 1 /n rectfill		E:typecheck
+rectfill	p.642	1 1 1 true rectfill		E:typecheck
+rectfill	p.642	1 1 1 null rectfill		E:typecheck
+rectfill	p.642	1 1 1 [1] rectfill		E:typecheck
+rectfill	p.642	1 1 1 rectfill		E:stackunderflow
+rectfill	p.642	rectfill		E:stackunderflow
+rectfill	p.642	0 0 10 rectfill		E:stackunderflow
+rectfill	p.642	0 0 10 10 rectfill count		S:i:0
+rectfill	p.642	10 10 moveto 0 0 10 10 rectfill currentpoint		S:r:10.0 r:10.0
+rectfill	p.642	[0 0 10 10 20 20 5 5] rectfill count		S:i:0
+rectfill	p.642	(a) 0 10 10 rectfill		E:typecheck
+rectstroke	p.643	(a) 1 1 1 rectstroke		E:typecheck
+rectstroke	p.643	/n 1 1 1 rectstroke		E:typecheck
+rectstroke	p.643	true 1 1 1 rectstroke		E:typecheck
+rectstroke	p.643	null 1 1 1 rectstroke		E:typecheck
+rectstroke	p.643	[1] 1 1 1 rectstroke		E:typecheck
+rectstroke	p.643	1 (a) 1 1 rectstroke		E:typecheck
+rectstroke	p.643	1 /n 1 1 rectstroke		E:typecheck
+rectstroke	p.643	1 true 1 1 rectstroke		E:typecheck
+rectstroke	p.643	1 null 1 1 rectstroke		E:typecheck
+rectstroke	p.643	1 [1] 1 1 rectstroke		E:typecheck
+rectstroke	p.643	1 1 (a) 1 rectstroke		E:typecheck
+rectstroke	p.643	1 1 /n 1 rectstroke		E:typecheck
+rectstroke	p.643	1 1 true 1 rectstroke		E:typecheck
+rectstroke	p.643	1 1 null 1 rectstroke		E:typecheck
+rectstroke	p.643	1 1 [1] 1 rectstroke		E:typecheck
+rectstroke	p.643	1 1 1 (a) rectstroke		E:typecheck
+rectstroke	p.643	1 1 1 /n rectstroke		E:typecheck
+rectstroke	p.643	1 1 1 true rectstroke		E:typecheck
+rectstroke	p.643	1 1 1 null rectstroke		E:typecheck
+rectstroke	p.643	1 1 1 [1] rectstroke		E:typecheck
+rectstroke	p.643	1 1 1 rectstroke		E:stackunderflow
+rectstroke	p.643	rectstroke		E:stackunderflow
+rectstroke	p.643	0 0 10 rectstroke		E:stackunderflow
+rectstroke	p.643	0 0 10 10 rectstroke count		S:i:0
+rectstroke	p.643	10 10 moveto 0 0 10 10 rectstroke currentpoint		S:r:10.0 r:10.0
+rectstroke	p.643	0 0 10 10 [2 0 0 2 0 0] rectstroke count		S:i:0
+rectstroke	p.643	[0 0 10 10] rectstroke count		S:i:0
+rectstroke	p.643	0 0 10 10 [1 2 3] rectstroke		E:typecheck
+resourceforall	p.646	resourceforall		E:stackunderflow
+resourceforall	p.646	(*) {} 10 string /NoCategory resourceforall		E:undefined
+resourceforall	p.646	(*) {} 10 string 1 resourceforall		E:typecheck
+resourceforall	p.646	/k1 1 /Generic defineresource pop /k2 2 /Generic defineresource pop (k*) {cvn} 10 string /Generic resourceforall count		S:n:k1 n:k2 i:2
+resourceforall	p.646	/abc 1 /Generic defineresource pop (a?c) {} 10 string /Generic resourceforall		S:s:abc
+resourceforall	p.646	/abc 1 /Generic defineresource pop (b*) {} 10 string /Generic resourceforall count		S:i:0
+resourceforall	p.646	(*) {} 10 string /FontType resourceforall count		S:i:0 i:1 i:2 i:3 i:9 i:10 i:11 i:32 i:42 i:9
+resourceforall	p.646	/k1 1 /Generic defineresource pop /k2 2 /Generic defineresource pop (*) {pop exit} 10 string /Generic resourceforall count		S:i:0
+resourcestatus	p.647	resourcestatus		E:stackunderflow
+resourcestatus	p.647	/k /Generic resourcestatus		S:b:false
+resourcestatus	p.647	/k /NoCategory resourcestatus		E:undefined
+resourcestatus	p.647	/k 1 /Generic defineresource pop /k /Generic resourcestatus		S:i:0 i:-1 b:true
+resourcestatus	p.647	/ProcSet /Category resourcestatus		S:i:0 i:-1 b:true
+resourcestatus	p.647	1 /FontType resourcestatus		S:i:0 i:-1 b:true
+reversepath	p.649	0 0 moveto 10 0 lineto 10 10 lineto reversepath currentpoint		S:r:0.0 r:0.0
+reversepath	p.649	0 0 moveto 10 0 lineto 10 10 lineto closepath reversepath {pop pop (m)} {pop pop (l)} {6 {pop} repeat (c)} {(h)} pathforall		S:s:m s:l s:l s:h
+reversepath	p.649	reversepath count		S:i:0
+reversepath	p.649	0 0 moveto 1 2 3 4 5 6 curveto reversepath currentpoint		S:r:0.0 r:0.0
+rlineto	p.650	0 0 moveto (a) 1 rlineto		E:typecheck
+rlineto	p.650	0 0 moveto /n 1 rlineto		E:typecheck
+rlineto	p.650	0 0 moveto true 1 rlineto		E:typecheck
+rlineto	p.650	0 0 moveto null 1 rlineto		E:typecheck
+rlineto	p.650	0 0 moveto [1] 1 rlineto		E:typecheck
+rlineto	p.650	0 0 moveto 1 (a) rlineto		E:typecheck
+rlineto	p.650	0 0 moveto 1 /n rlineto		E:typecheck
+rlineto	p.650	0 0 moveto 1 true rlineto		E:typecheck
+rlineto	p.650	0 0 moveto 1 null rlineto		E:typecheck
+rlineto	p.650	0 0 moveto 1 [1] rlineto		E:typecheck
+rlineto	p.650	0 0 moveto 1 rlineto		E:stackunderflow
+rlineto	p.650	rlineto		E:stackunderflow
+rlineto	p.650	1 2 rlineto		E:nocurrentpoint
+rlineto	p.650	1 1 moveto 2 3 rlineto currentpoint		S:r:3.0 r:4.0
+rlineto	p.650	1 1 moveto 2 rlineto		E:stackunderflow
+rmoveto	p.650	0 0 moveto (a) 1 rmoveto		E:typecheck
+rmoveto	p.650	0 0 moveto /n 1 rmoveto		E:typecheck
+rmoveto	p.650	0 0 moveto true 1 rmoveto		E:typecheck
+rmoveto	p.650	0 0 moveto null 1 rmoveto		E:typecheck
+rmoveto	p.650	0 0 moveto [1] 1 rmoveto		E:typecheck
+rmoveto	p.650	0 0 moveto 1 (a) rmoveto		E:typecheck
+rmoveto	p.650	0 0 moveto 1 /n rmoveto		E:typecheck
+rmoveto	p.650	0 0 moveto 1 true rmoveto		E:typecheck
+rmoveto	p.650	0 0 moveto 1 null rmoveto		E:typecheck
+rmoveto	p.650	0 0 moveto 1 [1] rmoveto		E:typecheck
+rmoveto	p.650	0 0 moveto 1 rmoveto		E:stackunderflow
+rmoveto	p.650	rmoveto		E:stackunderflow
+rmoveto	p.650	1 2 rmoveto		E:nocurrentpoint
+rmoveto	p.650	1 1 moveto 2 3 rmoveto currentpoint		S:r:3.0 r:4.0
+rmoveto	p.650	1 1 moveto (a) 3 rmoveto		E:typecheck
+rootfont	p.651	rootfont type		S:x:dicttype
+rootfont	p.651	/Courier findfont setfont rootfont /FontName get		S:n:Courier
+rotate	p.651	(a) rotate		E:typecheck
+rotate	p.651	/n rotate		E:typecheck
+rotate	p.651	true rotate		E:typecheck
+rotate	p.651	null rotate		E:typecheck
+rotate	p.651	[1] rotate		E:stackunderflow
+rotate	p.651	 rotate		E:stackunderflow
+rotate	p.651	rotate		E:stackunderflow
+rotate	p.651	(a) rotate		E:typecheck
+rotate	p.651	90 rotate matrix currentmatrix aload pop		S:r:0.0 r:10.0 r:-10.0 r:0.0 r:0.0 r:0.0
+rotate	p.651	30 matrix rotate aload pop		S:r:0.866025 r:0.5 r:-0.5 r:0.866025 r:0.0 r:0.0
+rotate	p.651	-90 matrix rotate aload pop		S:r:0.0 r:-1.0 r:1.0 r:0.0 r:0.0 r:0.0
+rotate	p.651	180 matrix rotate aload pop		S:r:-1.0 r:0.0 r:0.0 r:-1.0 r:0.0 r:0.0
+rotate	p.651	3600000 matrix rotate aload pop		S:r:1.0 r:0.0 r:0.0 r:1.0 r:0.0 r:0.0
+rotate	p.651	1e30 matrix rotate length		S:i:6
+scale	p.654	(a) 1 scale		E:typecheck
+scale	p.654	/n 1 scale		E:typecheck
+scale	p.654	true 1 scale		E:typecheck
+scale	p.654	null 1 scale		E:typecheck
+scale	p.654	[1] 1 scale		E:typecheck
+scale	p.654	1 (a) scale		E:typecheck
+scale	p.654	1 /n scale		E:typecheck
+scale	p.654	1 true scale		E:typecheck
+scale	p.654	1 null scale		E:typecheck
+scale	p.654	1 [1] scale		E:stackunderflow
+scale	p.654	1 scale		E:stackunderflow
+scale	p.654	scale		E:stackunderflow
+scale	p.654	2 scale		E:stackunderflow
+scale	p.654	2 3 scale matrix currentmatrix aload pop		S:r:20.0 r:0.0 r:0.0 r:30.0 r:0.0 r:0.0
+scale	p.654	2 3 matrix scale aload pop		S:r:2.0 r:0.0 r:0.0 r:3.0 r:0.0 r:0.0
+scale	p.654	0 0 scale matrix currentmatrix aload pop		S:r:0.0 r:0.0 r:0.0 r:0.0 r:0.0 r:0.0
+scale	p.654	-1 1 scale matrix currentmatrix 0 get		S:r:-10.0
+scale	p.654	2 3 4 array scale		E:rangecheck
+scalefont	p.654	scalefont		E:stackunderflow
+scalefont	p.654	/Helvetica findfont scalefont		E:stackunderflow
+scalefont	p.654	/Helvetica findfont 10 scalefont /FontMatrix get aload pop		S:r:0.01 r:0.0 r:0.0 r:0.01 r:0.0 r:0.0
+scalefont	p.654	/Helvetica findfont (a) scalefont		E:typecheck
+selectfont	p.656	selectfont		E:stackunderflow
+selectfont	p.656	/Helvetica selectfont		E:stackunderflow
+selectfont	p.656	/Helvetica 10 selectfont currentfont /FontMatrix get 0 get		S:r:0.01
+selectfont	p.656	/Helvetica [10 0 0 10 0 0] selectfont currentfont /FontMatrix get 3 get		S:r:0.01
+selectfont	p.656	/Helvetica (a) selectfont		E:typecheck
+setbbox	p.657	(a) 1 1 1 setbbox		E:typecheck
+setbbox	p.657	/n 1 1 1 setbbox		E:typecheck
+setbbox	p.657	true 1 1 1 setbbox		E:typecheck
+setbbox	p.657	null 1 1 1 setbbox		E:typecheck
+setbbox	p.657	[1] 1 1 1 setbbox		E:typecheck
+setbbox	p.657	1 (a) 1 1 setbbox		E:typecheck
+setbbox	p.657	1 /n 1 1 setbbox		E:typecheck
+setbbox	p.657	1 true 1 1 setbbox		E:typecheck
+setbbox	p.657	1 null 1 1 setbbox		E:typecheck
+setbbox	p.657	1 [1] 1 1 setbbox		E:typecheck
+setbbox	p.657	1 1 (a) 1 setbbox		E:typecheck
+setbbox	p.657	1 1 /n 1 setbbox		E:typecheck
+setbbox	p.657	1 1 true 1 setbbox		E:typecheck
+setbbox	p.657	1 1 null 1 setbbox		E:typecheck
+setbbox	p.657	1 1 [1] 1 setbbox		E:typecheck
+setbbox	p.657	1 1 1 (a) setbbox		E:typecheck
+setbbox	p.657	1 1 1 /n setbbox		E:typecheck
+setbbox	p.657	1 1 1 true setbbox		E:typecheck
+setbbox	p.657	1 1 1 null setbbox		E:typecheck
+setbbox	p.657	1 1 1 [1] setbbox		E:typecheck
+setbbox	p.657	1 1 1 setbbox		E:stackunderflow
+setbbox	p.657	setbbox		E:stackunderflow
+setbbox	p.657	0 0 10 setbbox		E:stackunderflow
+setbbox	p.657	0 0 10 (a) setbbox		E:typecheck
+setbbox	p.657	0 0 10 10 setbbox pathbbox		S:r:0.0 r:0.0 r:10.0 r:10.0
+setbbox	p.657	10 0 0 10 setbbox		E:rangecheck
+setbbox	p.657	0 0 10 10 setbbox 20 20 moveto		E:rangecheck
+setbbox	p.657	0 0 10 10 setbbox 5 5 moveto pathbbox		S:r:0.0 r:0.0 r:10.0 r:10.0
+setbbox	p.657	0 0 10 10 setbbox 0 0 20 20 setbbox pathbbox		S:r:0.0 r:0.0 r:20.0 r:20.0
+setblackgeneration	p.658	setblackgeneration		E:stackunderflow
+setblackgeneration	p.658	1 setblackgeneration		E:typecheck
+setblackgeneration	p.658	{pop 0} setblackgeneration currentblackgeneration length		S:i:2
+setcachedevice	p.659	(a) 1 1 1 1 1 setcachedevice		E:typecheck
+setcachedevice	p.659	/n 1 1 1 1 1 setcachedevice		E:typecheck
+setcachedevice	p.659	true 1 1 1 1 1 setcachedevice		E:typecheck
+setcachedevice	p.659	null 1 1 1 1 1 setcachedevice		E:typecheck
+setcachedevice	p.659	[1] 1 1 1 1 1 setcachedevice		E:typecheck
+setcachedevice	p.659	1 (a) 1 1 1 1 setcachedevice		E:typecheck
+setcachedevice	p.659	1 /n 1 1 1 1 setcachedevice		E:typecheck
+setcachedevice	p.659	1 true 1 1 1 1 setcachedevice		E:typecheck
+setcachedevice	p.659	1 null 1 1 1 1 setcachedevice		E:typecheck
+setcachedevice	p.659	1 [1] 1 1 1 1 setcachedevice		E:typecheck
+setcachedevice	p.659	1 1 (a) 1 1 1 setcachedevice		E:typecheck
+setcachedevice	p.659	1 1 /n 1 1 1 setcachedevice		E:typecheck
+setcachedevice	p.659	1 1 true 1 1 1 setcachedevice		E:typecheck
+setcachedevice	p.659	1 1 null 1 1 1 setcachedevice		E:typecheck
+setcachedevice	p.659	1 1 [1] 1 1 1 setcachedevice		E:typecheck
+setcachedevice	p.659	1 1 1 (a) 1 1 setcachedevice		E:typecheck
+setcachedevice	p.659	1 1 1 /n 1 1 setcachedevice		E:typecheck
+setcachedevice	p.659	1 1 1 true 1 1 setcachedevice		E:typecheck
+setcachedevice	p.659	1 1 1 null 1 1 setcachedevice		E:typecheck
+setcachedevice	p.659	1 1 1 [1] 1 1 setcachedevice		E:typecheck
+setcachedevice	p.659	1 1 1 1 (a) 1 setcachedevice		E:typecheck
+setcachedevice	p.659	1 1 1 1 /n 1 setcachedevice		E:typecheck
+setcachedevice	p.659	1 1 1 1 true 1 setcachedevice		E:typecheck
+setcachedevice	p.659	1 1 1 1 null 1 setcachedevice		E:typecheck
+setcachedevice	p.659	1 1 1 1 [1] 1 setcachedevice		E:typecheck
+setcachedevice	p.659	1 1 1 1 1 (a) setcachedevice		E:typecheck
+setcachedevice	p.659	1 1 1 1 1 /n setcachedevice		E:typecheck
+setcachedevice	p.659	1 1 1 1 1 true setcachedevice		E:typecheck
+setcachedevice	p.659	1 1 1 1 1 null setcachedevice		E:typecheck
+setcachedevice	p.659	1 1 1 1 1 [1] setcachedevice		E:typecheck
+setcachedevice	p.659	1 1 1 1 1 setcachedevice		E:stackunderflow
+setcachedevice	p.659	setcachedevice		E:stackunderflow
+setcachedevice	p.659	1 2 3 4 5 setcachedevice		E:stackunderflow
+setcachedevice	p.659	1 2 3 4 5 (a) setcachedevice		E:typecheck
+setcachedevice2	p.659	setcachedevice2		E:stackunderflow
+setcachedevice2	p.659	1 2 3 4 5 6 7 8 9 setcachedevice2		E:stackunderflow
+setcachelimit	p.660	setcachelimit		E:stackunderflow
+setcachelimit	p.660	(a) setcachelimit		E:typecheck
+setcachelimit	p.660	-1 setcachelimit		E:rangecheck
+setcachelimit	p.660	1000 setcachelimit count		S:i:0
+setcharwidth	p.661	(a) 1 setcharwidth		E:typecheck
+setcharwidth	p.661	/n 1 setcharwidth		E:typecheck
+setcharwidth	p.661	true 1 setcharwidth		E:typecheck
+setcharwidth	p.661	null 1 setcharwidth		E:typecheck
+setcharwidth	p.661	[1] 1 setcharwidth		E:typecheck
+setcharwidth	p.661	1 (a) setcharwidth		E:typecheck
+setcharwidth	p.661	1 /n setcharwidth		E:typecheck
+setcharwidth	p.661	1 true setcharwidth		E:typecheck
+setcharwidth	p.661	1 null setcharwidth		E:typecheck
+setcharwidth	p.661	1 [1] setcharwidth		E:typecheck
+setcharwidth	p.661	1 setcharwidth		E:stackunderflow
+setcharwidth	p.661	setcharwidth		E:stackunderflow
+setcharwidth	p.661	1 setcharwidth		E:stackunderflow
+setcharwidth	p.661	1 (a) setcharwidth		E:typecheck
+setcmykcolor	p.662	(a) 1 1 1 setcmykcolor		E:typecheck
+setcmykcolor	p.662	/n 1 1 1 setcmykcolor		E:typecheck
+setcmykcolor	p.662	true 1 1 1 setcmykcolor		E:typecheck
+setcmykcolor	p.662	null 1 1 1 setcmykcolor		E:typecheck
+setcmykcolor	p.662	[1] 1 1 1 setcmykcolor		E:typecheck
+setcmykcolor	p.662	1 (a) 1 1 setcmykcolor		E:typecheck
+setcmykcolor	p.662	1 /n 1 1 setcmykcolor		E:typecheck
+setcmykcolor	p.662	1 true 1 1 setcmykcolor		E:typecheck
+setcmykcolor	p.662	1 null 1 1 setcmykcolor		E:typecheck
+setcmykcolor	p.662	1 [1] 1 1 setcmykcolor		E:typecheck
+setcmykcolor	p.662	1 1 (a) 1 setcmykcolor		E:typecheck
+setcmykcolor	p.662	1 1 /n 1 setcmykcolor		E:typecheck
+setcmykcolor	p.662	1 1 true 1 setcmykcolor		E:typecheck
+setcmykcolor	p.662	1 1 null 1 setcmykcolor		E:typecheck
+setcmykcolor	p.662	1 1 [1] 1 setcmykcolor		E:typecheck
+setcmykcolor	p.662	1 1 1 (a) setcmykcolor		E:typecheck
+setcmykcolor	p.662	1 1 1 /n setcmykcolor		E:typecheck
+setcmykcolor	p.662	1 1 1 true setcmykcolor		E:typecheck
+setcmykcolor	p.662	1 1 1 null setcmykcolor		E:typecheck
+setcmykcolor	p.662	1 1 1 [1] setcmykcolor		E:typecheck
+setcmykcolor	p.662	1 1 1 setcmykcolor		E:stackunderflow
+setcmykcolor	p.662	setcmykcolor		E:stackunderflow
+setcmykcolor	p.662	0 0 0 setcmykcolor		E:stackunderflow
+setcmykcolor	p.662	0 0 0 (k) setcmykcolor		E:typecheck
+setcmykcolor	p.662	0.1 0.2 0.3 0.4 setcmykcolor currentcmykcolor		S:r:0.1 r:0.2 r:0.3 r:0.4
+setcmykcolor	p.662	2 0 0 -1 setcmykcolor currentcmykcolor		S:r:1.0 r:0.0 r:0.0 r:0.0
+setcmykcolor	p.662	/setcmykcolor where { pop 0 1 0 0 setcmykcolor currentcmykcolor } if		S:r:0.0 r:1.0 r:0.0 r:0.0
+setcmykcolor	p.662	userdict /setcmykcolor known		S:b:false
+setcolor	p.662	setcolor		E:stackunderflow
+setcolor	p.662	(a) setcolor		E:typecheck
+setcolor	p.662	0.25 setcolor currentcolor		S:r:0.25
+setcolor	p.662	/DeviceRGB setcolorspace 0.1 0.2 0.3 setcolor currentcolor		S:r:0.1 r:0.2 r:0.3
+setcolor	p.662	/DeviceRGB setcolorspace 0.2 0.3 setcolor		E:stackunderflow
+setcolor	p.662	2 setcolor currentcolor		S:r:1.0
+setcolor	p.662	-1 setcolor currentcolor		S:r:0.0
+setcolor	p.662	[/Indexed /DeviceRGB 2 <000000ff0000ffffff>] setcolorspace 5 setcolor currentcolor		S:i:2
+setcolor	p.662	[/Indexed /DeviceRGB 2 <000000ff0000ffffff>] setcolorspace 1.6 setcolor currentcolor		S:i:2
+setcolor	p.662	[/Separation /S /DeviceGray {}] setcolorspace 0.3 setcolor currentcolor		S:r:0.3
+setcolor	p.662	/Pattern setcolorspace 1 setcolor		E:typecheck
+setcolorrendering	p.663	setcolorrendering		E:stackunderflow
+setcolorrendering	p.663	1 setcolorrendering		E:typecheck
+setcolorrendering	p.663	<< /ColorRenderingType 2 >> setcolorrendering		E:rangecheck
+setcolorrendering	p.663	<< /ColorRenderingType 1 /WhitePoint [0.9505 1 1.089] >> setcolorrendering currentcolorrendering /ColorRenderingType get		S:i:1
+setcolorscreen	p.665	setcolorscreen		E:stackunderflow
+setcolorscreen	p.665	60 0 {} 60 0 {} 60 0 {} 60 0 {} setcolorscreen currentscreen pop pop		S:i:60
+setcolorscreen	p.665	60 0 {} 60 0 {} 60 0 {} 60 0 setcolorscreen		E:stackunderflow
+setcolorscreen	p.665	1 2 3 4 5 6 7 8 9 10 11 12 setcolorscreen		E:typecheck
+setcolorspace	p.665	setcolorspace		E:stackunderflow
+setcolorspace	p.665	1 setcolorspace		E:typecheck
+setcolorspace	p.665	/DeviceFoo setcolorspace		E:undefined
+setcolorspace	p.665	/DeviceRGB setcolorspace currentcolorspace 0 get currentcolor		S:n:DeviceRGB r:0.0 r:0.0 r:0.0
+setcolorspace	p.665	[/DeviceCMYK] setcolorspace currentcolorspace length currentcolor		S:i:1 r:0.0 r:0.0 r:0.0 r:1.0
+setcolorspace	p.665	[/Indexed /DeviceRGB 1 <ff000000ff00>] setcolorspace currentcolor		S:i:0
+setcolorspace	p.665	[/Indexed /DeviceRGB 4096 <00>] setcolorspace		E:rangecheck
+setcolorspace	p.665	[/Indexed /DeviceRGB -1 <00>] setcolorspace		E:rangecheck
+setcolorspace	p.665	[/Separation /Spot /DeviceCMYK {dup dup dup}] setcolorspace currentcolor		S:r:1.0
+setcolorspace	p.665	[/Separation /Spot /DeviceCMYK 3] setcolorspace		E:typecheck
+setcolorspace	p.665	[/DeviceN [/A /B] /DeviceGray {add 2 div}] setcolorspace currentcolor		S:r:1.0 r:1.0
+setcolorspace	p.665	[/DeviceN [] /DeviceGray {}] setcolorspace		E:rangecheck
+setcolorspace	p.665	[/CIEBasedABC << /WhitePoint [0.9505 1 1.089] >>] setcolorspace currentcolor		S:r:0.0 r:0.0 r:0.0
+setcolorspace	p.665	[/CIEBasedA << /WhitePoint [0.9505 1 1.089] >>] setcolorspace currentcolor		S:r:0.0
+setcolorspace	p.665	[/CIEBasedA << >>] setcolorspace		E:rangecheck
+setcolorspace	p.665	/Pattern setcolorspace currentcolor type		S:x:nulltype
+setcolorspace	p.665	0.5 setgray /DeviceGray setcolorspace currentgray		S:r:0.0
+setcolorspace	p.665	[/Indexed /DeviceGray 2 {pop 0.5}] setcolorspace 1 setcolor currentgray		S:r:0.5
+setcolortransfer	p.666	setcolortransfer		E:stackunderflow
+setcolortransfer	p.666	{} {} {} setcolortransfer		E:stackunderflow
+setcolortransfer	p.666	{} {} {} 1 setcolortransfer		E:typecheck
+setcolortransfer	p.666	{} {} {} {1 exch sub} setcolortransfer currenttransfer length		S:i:3
+setdash	p.666	setdash		E:stackunderflow
+setdash	p.666	[1] setdash		E:stackunderflow
+setdash	p.666	[1 2] (a) setdash		E:typecheck
+setdash	p.666	1 0 setdash		E:typecheck
+setdash	p.666	[(a)] 0 setdash		E:typecheck
+setdash	p.666	[-1 2] 0 setdash		E:rangecheck
+setdash	p.666	[0 0] 0 setdash		E:rangecheck
+setdash	p.666	[0 1] 0 setdash currentdash exch aload pop		S:r:0.0 i:0 i:1
+setdash	p.666	[3 4] 2.5 setdash currentdash exch aload pop		S:r:2.5 i:3 i:4
+setdash	p.666	[] 5 setdash currentdash exch length		S:r:5.0 i:0
+setdash	p.666	{1 2} 0 setdash currentdash exch length		S:r:0.0 i:2
+setdash	p.666	[1 2] 0 setdash 0 0 moveto 100 0 lineto strokepath pathbbox		S:r:0.0 r:-0.5 r:100.0 r:0.5
+setdash	p.666	[0.0001] 0 setdash 0 0 moveto 1000000 0 lineto stroke currentdash exch length		S:r:0.0 i:1
+setflat	p.669	(a) setflat		E:typecheck
+setflat	p.669	/n setflat		E:typecheck
+setflat	p.669	true setflat		E:typecheck
+setflat	p.669	null setflat		E:typecheck
+setflat	p.669	[1] setflat		E:typecheck
+setflat	p.669	 setflat		E:stackunderflow
+setflat	p.669	setflat		E:stackunderflow
+setflat	p.669	(a) setflat		E:typecheck
+setflat	p.669	5 setflat currentflat		S:r:5.0
+setflat	p.669	0 setflat currentflat		S:r:0.2
+setflat	p.669	1000 setflat currentflat		S:r:100.0
+setflat	p.669	-5 setflat currentflat		S:r:0.2
+setfont	p.670	setfont		E:stackunderflow
+setfont	p.670	1 setfont		E:typecheck
+setfont	p.670	/Helvetica findfont 12 scalefont setfont currentfont /FontMatrix get 0 get		S:r:0.012
+setgray	p.671	(a) setgray		E:typecheck
+setgray	p.671	/n setgray		E:typecheck
+setgray	p.671	true setgray		E:typecheck
+setgray	p.671	null setgray		E:typecheck
+setgray	p.671	[1] setgray		E:typecheck
+setgray	p.671	 setgray		E:stackunderflow
+setgray	p.671	setgray		E:stackunderflow
+setgray	p.671	(a) setgray		E:typecheck
+setgray	p.671	0.5 setgray currentgray		S:r:0.5
+setgray	p.671	2 setgray currentgray		S:r:1.0
+setgray	p.671	-1 setgray currentgray		S:r:0.0
+setgray	p.671	0.3 setgray currentcolorspace 0 get		S:n:DeviceGray
+setgray	p.671	1 setgray currentrgbcolor		S:r:1.0 r:1.0 r:1.0
+setgstate	p.671	setgstate		E:stackunderflow
+setgstate	p.671	1 setgstate		E:typecheck
+setgstate	p.671	gstate 4 setlinewidth exch setgstate currentlinewidth		E:stackunderflow
+setgstate	p.671	gstate 10 10 moveto setgstate { currentpoint } stopped		S:b:true
+setgstate	p.671	gstate gsave 9 setlinewidth exch setgstate grestore currentlinewidth		E:stackunderflow
+setgstate	p.671	gstate noaccess setgstate		E:typecheck
+sethalftone	p.671	sethalftone		E:stackunderflow
+sethalftone	p.671	1 sethalftone		E:typecheck
+sethalftone	p.671	<< /HalftoneType 1 /Frequency 60 /Angle 45 /SpotFunction {pop} >> sethalftone currenthalftone /HalftoneType get		S:i:1
+sethalftone	p.671	<< /HalftoneType 7 >> sethalftone		E:rangecheck
+sethalftone	p.671	<< >> sethalftone		E:undefined
+sethalftone	p.671	<< /HalftoneType 3 /Width 1 /Height 1 /Thresholds (a) >> sethalftone currenthalftone /HalftoneType get		S:i:3
+sethsbcolor	p.672	(a) 1 1 sethsbcolor		E:typecheck
+sethsbcolor	p.672	/n 1 1 sethsbcolor		E:typecheck
+sethsbcolor	p.672	true 1 1 sethsbcolor		E:typecheck
+sethsbcolor	p.672	null 1 1 sethsbcolor		E:typecheck
+sethsbcolor	p.672	[1] 1 1 sethsbcolor		E:typecheck
+sethsbcolor	p.672	1 (a) 1 sethsbcolor		E:typecheck
+sethsbcolor	p.672	1 /n 1 sethsbcolor		E:typecheck
+sethsbcolor	p.672	1 true 1 sethsbcolor		E:typecheck
+sethsbcolor	p.672	1 null 1 sethsbcolor		E:typecheck
+sethsbcolor	p.672	1 [1] 1 sethsbcolor		E:typecheck
+sethsbcolor	p.672	1 1 (a) sethsbcolor		E:typecheck
+sethsbcolor	p.672	1 1 /n sethsbcolor		E:typecheck
+sethsbcolor	p.672	1 1 true sethsbcolor		E:typecheck
+sethsbcolor	p.672	1 1 null sethsbcolor		E:typecheck
+sethsbcolor	p.672	1 1 [1] sethsbcolor		E:typecheck
+sethsbcolor	p.672	1 1 sethsbcolor		E:stackunderflow
+sethsbcolor	p.672	sethsbcolor		E:stackunderflow
+sethsbcolor	p.672	0 1 sethsbcolor		E:stackunderflow
+sethsbcolor	p.672	0 1 (a) sethsbcolor		E:typecheck
+sethsbcolor	p.672	0 1 1 sethsbcolor currentrgbcolor		S:r:1.0 r:0.0 r:0.0
+sethsbcolor	p.672	0.5 1 1 sethsbcolor currentrgbcolor		S:r:0.0 r:1.0 r:1.0
+sethsbcolor	p.672	0.3 0.5 0.8 sethsbcolor currenthsbcolor		S:r:0.3 r:0.5 r:0.8
+sethsbcolor	p.672	2 2 2 sethsbcolor currenthsbcolor		S:r:0.0 r:1.0 r:1.0
+setlinecap	p.673	(a) setlinecap		E:typecheck
+setlinecap	p.673	/n setlinecap		E:typecheck
+setlinecap	p.673	true setlinecap		E:typecheck
+setlinecap	p.673	null setlinecap		E:typecheck
+setlinecap	p.673	[1] setlinecap		E:typecheck
+setlinecap	p.673	 setlinecap		E:stackunderflow
+setlinecap	p.673	setlinecap		E:stackunderflow
+setlinecap	p.673	1.0 setlinecap		E:typecheck
+setlinecap	p.673	3 setlinecap		E:rangecheck
+setlinecap	p.673	-1 setlinecap		E:rangecheck
+setlinecap	p.673	2 setlinecap currentlinecap		S:i:2
+setlinecap	p.673	/a setlinecap		E:typecheck
+setlinejoin	p.673	(a) setlinejoin		E:typecheck
+setlinejoin	p.673	/n setlinejoin		E:typecheck
+setlinejoin	p.673	true setlinejoin		E:typecheck
+setlinejoin	p.673	null setlinejoin		E:typecheck
+setlinejoin	p.673	[1] setlinejoin		E:typecheck
+setlinejoin	p.673	 setlinejoin		E:stackunderflow
+setlinejoin	p.673	setlinejoin		E:stackunderflow
+setlinejoin	p.673	1.5 setlinejoin		E:typecheck
+setlinejoin	p.673	3 setlinejoin		E:rangecheck
+setlinejoin	p.673	-1 setlinejoin		E:rangecheck
+setlinejoin	p.673	2 setlinejoin currentlinejoin		S:i:2
+setlinewidth	p.674	(a) setlinewidth		E:typecheck
+setlinewidth	p.674	/n setlinewidth		E:typecheck
+setlinewidth	p.674	true setlinewidth		E:typecheck
+setlinewidth	p.674	null setlinewidth		E:typecheck
+setlinewidth	p.674	[1] setlinewidth		E:typecheck
+setlinewidth	p.674	 setlinewidth		E:stackunderflow
+setlinewidth	p.674	setlinewidth		E:stackunderflow
+setlinewidth	p.674	(a) setlinewidth		E:typecheck
+setlinewidth	p.674	2.5 setlinewidth currentlinewidth		S:r:2.5
+setlinewidth	p.674	-3 setlinewidth currentlinewidth		S:r:3.0
+setlinewidth	p.674	0 setlinewidth currentlinewidth		S:r:0.0
+setlinewidth	p.674	1e30 setlinewidth currentlinewidth		S:r:1e+30
+setmatrix	p.675	setmatrix		E:stackunderflow
+setmatrix	p.675	[1 0 0 1 0] setmatrix		E:rangecheck
+setmatrix	p.675	[1 0 0 1 0 (a)] setmatrix		E:typecheck
+setmatrix	p.675	[2 0 0 2 5 5] setmatrix matrix currentmatrix aload pop		S:r:2.0 r:0.0 r:0.0 r:2.0 r:5.0 r:5.0
+setmatrix	p.675	[0 0 0 0 0 0] setmatrix matrix currentmatrix aload pop		S:r:0.0 r:0.0 r:0.0 r:0.0 r:0.0 r:0.0
+setmatrix	p.675	[1e38 0 0 1 0 0] setmatrix matrix currentmatrix 0 get		S:r:1e+38
+setmatrix	p.675	[1 0 0 1 0 0] noaccess setmatrix		E:invalidaccess
+setmiterlimit	p.675	(a) setmiterlimit		E:typecheck
+setmiterlimit	p.675	/n setmiterlimit		E:typecheck
+setmiterlimit	p.675	true setmiterlimit		E:typecheck
+setmiterlimit	p.675	null setmiterlimit		E:typecheck
+setmiterlimit	p.675	[1] setmiterlimit		E:typecheck
+setmiterlimit	p.675	 setmiterlimit		E:stackunderflow
+setmiterlimit	p.675	setmiterlimit		E:stackunderflow
+setmiterlimit	p.675	(x) setmiterlimit		E:typecheck
+setmiterlimit	p.675	0.5 setmiterlimit		E:rangecheck
+setmiterlimit	p.675	1 setmiterlimit currentmiterlimit		S:r:1.0
+setmiterlimit	p.675	4 setmiterlimit currentmiterlimit		S:r:4.0
+setmiterlimit	p.675	0 setmiterlimit		E:rangecheck
+setoverprint	p.677	setoverprint		E:stackunderflow
+setoverprint	p.677	1 setoverprint		E:typecheck
+setoverprint	p.677	true setoverprint currentoverprint		S:b:true
+setpagedevice	p.679	setpagedevice		E:stackunderflow
+setpagedevice	p.679	1 setpagedevice		E:typecheck
+setpagedevice	p.679	<< /PageSize [300 400] >> setpagedevice currentpagedevice /PageSize get aload pop		S:i:300 i:400
+setpagedevice	p.679	<< /PageSize [300 400] >> setpagedevice clippath pathbbox		S:r:0.0 r:0.0 r:300.0 r:400.0
+setpagedevice	p.679	5 setlinewidth << >> setpagedevice currentlinewidth		S:r:1.0
+setpagedevice	p.679	<< /PageSize [300] >> setpagedevice		E:rangecheck
+setpagedevice	p.679	<< /PageSize (a) >> setpagedevice		E:typecheck
+setpagedevice	p.679	<< /Duplex true >> setpagedevice currentpagedevice /PageSize get aload pop		S:i:300 i:400
+setpagedevice	p.679	<< /BeginPage { pop 7 setlinewidth } >> setpagedevice currentlinewidth showpage currentlinewidth		S:r:7.0 r:7.0
+setpagedevice	p.679	<< /PageSize [612 792] /ImagingBBox null >> setpagedevice currentpagedevice /PageSize get aload pop		S:i:612 i:792
+setpattern	p.680	setpattern		E:stackunderflow
+setpattern	p.680	1 setpattern		E:typecheck
+setpattern	p.680	<< /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc {pop} >> matrix makepattern setpattern currentcolorspace 0 get		S:n:Pattern
+setrgbcolor	p.681	(a) 1 1 setrgbcolor		E:typecheck
+setrgbcolor	p.681	/n 1 1 setrgbcolor		E:typecheck
+setrgbcolor	p.681	true 1 1 setrgbcolor		E:typecheck
+setrgbcolor	p.681	null 1 1 setrgbcolor		E:typecheck
+setrgbcolor	p.681	[1] 1 1 setrgbcolor		E:typecheck
+setrgbcolor	p.681	1 (a) 1 setrgbcolor		E:typecheck
+setrgbcolor	p.681	1 /n 1 setrgbcolor		E:typecheck
+setrgbcolor	p.681	1 true 1 setrgbcolor		E:typecheck
+setrgbcolor	p.681	1 null 1 setrgbcolor		E:typecheck
+setrgbcolor	p.681	1 [1] 1 setrgbcolor		E:typecheck
+setrgbcolor	p.681	1 1 (a) setrgbcolor		E:typecheck
+setrgbcolor	p.681	1 1 /n setrgbcolor		E:typecheck
+setrgbcolor	p.681	1 1 true setrgbcolor		E:typecheck
+setrgbcolor	p.681	1 1 null setrgbcolor		E:typecheck
+setrgbcolor	p.681	1 1 [1] setrgbcolor		E:typecheck
+setrgbcolor	p.681	1 1 setrgbcolor		E:stackunderflow
+setrgbcolor	p.681	setrgbcolor		E:stackunderflow
+setrgbcolor	p.681	1 0 setrgbcolor		E:stackunderflow
+setrgbcolor	p.681	1 0 /a setrgbcolor		E:typecheck
+setrgbcolor	p.681	0.1 0.2 0.3 setrgbcolor currentrgbcolor		S:r:0.1 r:0.2 r:0.3
+setrgbcolor	p.681	2 -1 0.5 setrgbcolor currentrgbcolor		S:r:1.0 r:0.0 r:0.5
+setrgbcolor	p.681	1 1 1 setrgbcolor currentcolorspace 0 get		S:n:DeviceRGB
+setscreen	p.681	setscreen		E:stackunderflow
+setscreen	p.681	60 0 setscreen		E:stackunderflow
+setscreen	p.681	60 0 1 setscreen		E:typecheck
+setscreen	p.681	60 0 {pop} setscreen currentscreen pop exch		S:i:0 i:60
+setscreen	p.681	0 0 {pop} setscreen		E:rangecheck
+setscreen	p.681	60 0 << /HalftoneType 1 /Frequency 60 /Angle 0 /SpotFunction {pop} >> setscreen currentscreen type exch pop exch pop		S:x:dicttype
+setscreen	p.681	-60 0 {pop} setscreen currentscreen pop pop		E:rangecheck
+setsmoothness	p.682	(a) setsmoothness		E:typecheck
+setsmoothness	p.682	/n setsmoothness		E:typecheck
+setsmoothness	p.682	true setsmoothness		E:typecheck
+setsmoothness	p.682	null setsmoothness		E:typecheck
+setsmoothness	p.682	[1] setsmoothness		E:typecheck
+setsmoothness	p.682	 setsmoothness		E:stackunderflow
+setsmoothness	p.682	setsmoothness		E:stackunderflow
+setsmoothness	p.682	(a) setsmoothness		E:typecheck
+setsmoothness	p.682	0.5 setsmoothness currentsmoothness		S:r:0.5
+setsmoothness	p.682	2 setsmoothness currentsmoothness		S:r:1.0
+setsmoothness	p.682	-1 setsmoothness currentsmoothness		S:r:0.0
+setstrokeadjust	p.683	setstrokeadjust		E:stackunderflow
+setstrokeadjust	p.683	1 setstrokeadjust		E:typecheck
+setstrokeadjust	p.683	true setstrokeadjust currentstrokeadjust		S:b:true
+settransfer	p.685	settransfer		E:stackunderflow
+settransfer	p.685	1 settransfer		E:typecheck
+settransfer	p.685	{1 exch sub} settransfer currenttransfer length		S:i:3
+settransfer	p.685	{} settransfer currenttransfer xcheck		S:b:true
+setundercolorremoval	p.687	setundercolorremoval		E:stackunderflow
+setundercolorremoval	p.687	(x) setundercolorremoval		E:typecheck
+setundercolorremoval	p.687	{pop 0} setundercolorremoval currentundercolorremoval length		S:i:2
+shfill	p.689	shfill		E:stackunderflow
+shfill	p.689	1 shfill		E:typecheck
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 0] /Function << /FunctionType 2 /Domain [0 1] /C0 [0] /C1 [1] /N 1 >> >> shfill count		S:i:0
+show	p.690	show		E:stackunderflow
+show	p.690	1 show		E:typecheck
+show	p.690	/Helvetica 10 selectfont (abc) show		E:nocurrentpoint
+show	p.690	/Helvetica 10 selectfont 0 0 moveto (abc) show count		S:i:0
+show	p.690	/Helvetica 10 selectfont 0 0 moveto (ab) show currentpoint exch 0 gt exch		S:b:true r:0.0
+show	p.690	/Helvetica 10 selectfont 0 0 moveto () show currentpoint		S:r:0.0 r:0.0
+showpage	p.690	showpage count		S:i:0
+showpage	p.690	5 setlinewidth showpage currentlinewidth		S:r:1.0
+showpage	p.690	10 10 moveto showpage {currentpoint} stopped		S:b:true
+showpage	p.690	10 10 translate showpage matrix currentmatrix 4 get		S:r:0.0
+stringwidth	p.699	stringwidth		E:stackunderflow
+stringwidth	p.699	1 stringwidth		E:typecheck
+stringwidth	p.699	/Helvetica 10 selectfont () stringwidth		S:r:0.0 r:0.0
+stringwidth	p.699	/Helvetica 10 selectfont (abc) stringwidth exch 0 gt exch		S:b:true r:0.0
+stroke	p.700	stroke count		S:i:0
+stroke	p.700	0 0 moveto 10 10 lineto stroke {currentpoint} stopped		S:b:true
+stroke	p.700	0 0 moveto 10 10 lineto 0 0 scale stroke {currentpoint} stopped		S:b:true
+stroke	p.700	0 0 moveto 1e30 1e30 lineto stroke count		S:i:0
+stroke	p.700	[0.001] 0 setdash 0 0 moveto 1e6 0 lineto stroke count		S:i:0
+strokepath	p.700	0 0 moveto 100 0 lineto 10 setlinewidth strokepath pathbbox		S:r:0.0 r:-5.0 r:100.0 r:5.0
+strokepath	p.700	strokepath count		S:i:0
+strokepath	p.700	0 0 moveto 100 0 lineto 10 setlinewidth 2 setlinecap strokepath pathbbox		S:r:-5.0 r:-5.0 r:105.0 r:5.0
+strokepath	p.700	0 0 moveto 100 100 lineto 2 setlinewidth strokepath currentpoint pop pop count		S:i:0
+strokepath	p.700	0 0 moveto 1 setlinewidth strokepath {currentpoint} stopped		S:b:true
+transform	p.703	(a) 1 transform		E:typecheck
+transform	p.703	/n 1 transform		E:typecheck
+transform	p.703	true 1 transform		E:typecheck
+transform	p.703	null 1 transform		E:typecheck
+transform	p.703	[1] 1 transform		E:typecheck
+transform	p.703	1 (a) transform		E:typecheck
+transform	p.703	1 /n transform		E:typecheck
+transform	p.703	1 true transform		E:typecheck
+transform	p.703	1 null transform		E:typecheck
+transform	p.703	1 [1] transform		E:stackunderflow
+transform	p.703	1 transform		E:stackunderflow
+transform	p.703	transform		E:stackunderflow
+transform	p.703	1 transform		E:stackunderflow
+transform	p.703	1 2 transform		S:r:10.0 r:20.0
+transform	p.703	1 2 [2 0 0 3 4 5] transform		S:r:6.0 r:11.0
+transform	p.703	1 2 [2 0 0 3 4] transform		E:rangecheck
+transform	p.703	(a) 2 transform		E:typecheck
+transform	p.703	1e38 1e38 [10 0 0 10 0 0] transform		E:undefinedresult
+translate	p.704	(a) 1 translate		E:typecheck
+translate	p.704	/n 1 translate		E:typecheck
+translate	p.704	true 1 translate		E:typecheck
+translate	p.704	null 1 translate		E:typecheck
+translate	p.704	[1] 1 translate		E:typecheck
+translate	p.704	1 (a) translate		E:typecheck
+translate	p.704	1 /n translate		E:typecheck
+translate	p.704	1 true translate		E:typecheck
+translate	p.704	1 null translate		E:typecheck
+translate	p.704	1 [1] translate		E:stackunderflow
+translate	p.704	1 translate		E:stackunderflow
+translate	p.704	translate		E:stackunderflow
+translate	p.704	1 translate		E:stackunderflow
+translate	p.704	1 (a) translate		E:typecheck
+translate	p.704	10 20 translate matrix currentmatrix aload pop		S:r:10.0 r:0.0 r:0.0 r:10.0 r:100.0 r:200.0
+translate	p.704	10 20 [1 0 0 1 0 0] translate aload pop		S:r:1.0 r:0.0 r:0.0 r:1.0 r:10.0 r:20.0
+translate	p.704	10 20 [1 0 0 1 0] translate		E:rangecheck
+translate	p.704	1e38 1e38 translate 1e38 1e38 translate matrix currentmatrix 4 get		E:undefinedresult
+uappend	p.706	uappend		E:stackunderflow
+uappend	p.706	1 uappend		E:typecheck
+uappend	p.706	{0 0 10 10 setbbox 1 1 moveto 5 5 lineto} uappend pathbbox		S:r:0.0 r:0.0 r:10.0 r:10.0
+uappend	p.706	{0 0 moveto 5 5 lineto} uappend		S:
+uappend	p.706	{0 0 10 10 setbbox 1 1 moveto 5 5 lineto 2 2 lineto} uappend currentpoint		S:r:2.0 r:2.0
+uappend	p.706	{0 0 10 10 setbbox 1 1 moveto foo} uappend		E:typecheck
+uappend	p.706	{0 0 10 10 setbbox 1 moveto} uappend		E:typecheck
+uappend	p.706	{0 0 10 10 setbbox 0 0 5 0 90 arc closepath} uappend currentpoint		S:r:5.0 r:0.0
+uappend	p.706	{0 0 10 10 setbbox 1 1 moveto} cvlit uappend currentpoint		S:r:1.0 r:1.0
+ucache	p.707	ucache count		S:i:0
+ueofill	p.708	ueofill		E:stackunderflow
+ueofill	p.708	{0 0 10 10 setbbox 0 0 moveto 10 0 lineto 10 10 lineto closepath} ueofill count		S:i:0
+ueofill	p.708	(a) ueofill		E:typecheck
+ufill	p.708	ufill		E:stackunderflow
+ufill	p.708	1 ufill		E:typecheck
+ufill	p.708	{0 0 10 10 setbbox 0 0 moveto 10 0 lineto 10 10 lineto closepath} ufill count		S:i:0
+ufill	p.708	10 10 moveto {0 0 10 10 setbbox 0 0 moveto 10 0 lineto 10 10 lineto} ufill currentpoint		S:r:10.0 r:10.0
+ufill	p.708	{0 0 moveto} ufill		S:
+undefinefont	p.710	undefinefont		E:stackunderflow
+undefinefont	p.710	/NoSuchFont undefinefont count		S:i:0
+undefinefont	p.710	1 undefinefont		S:
+undefineresource	p.710	undefineresource		E:stackunderflow
+undefineresource	p.710	/k /Generic undefineresource count		S:i:0
+undefineresource	p.710	/k /NoCategory undefineresource		E:undefined
+undefineresource	p.710	/k 1 /Generic defineresource pop /k /Generic undefineresource /k /Generic resourcestatus		S:b:false
+undefineresource	p.710	/k 1 undefineresource		E:typecheck
+upath	p.712	upath		E:stackunderflow
+upath	p.712	1 upath		E:typecheck
+upath	p.712	0 0 moveto 10 10 lineto false upath aload pop		S:r:0.0 r:0.0 r:10.0 r:10.0 x:setbbox r:0.0 r:0.0 x:moveto r:10.0 r:10.0 x:lineto
+upath	p.712	0 0 moveto 10 10 lineto true upath length		S:i:12
+upath	p.712	false upath length		S:i:5
+upath	p.712	0 0 moveto 10 10 lineto false upath xcheck		S:b:true
+ustroke	p.714	ustroke		E:stackunderflow
+ustroke	p.714	1 ustroke		E:typecheck
+ustroke	p.714	{0 0 10 10 setbbox 0 0 moveto 10 10 lineto} ustroke count		S:i:0
+ustroke	p.714	{0 0 10 10 setbbox 0 0 moveto 10 10 lineto} [1 0 0 1 0 0] ustroke count		S:i:0
+ustroke	p.714	10 10 moveto {0 0 10 10 setbbox 0 0 moveto 10 10 lineto} ustroke currentpoint		S:r:10.0 r:10.0
+ustrokepath	p.715	ustrokepath		E:stackunderflow
+ustrokepath	p.715	1 ustrokepath		E:typecheck
+ustrokepath	p.715	{0 0 100 10 setbbox 0 0 moveto 100 0 lineto} 2 setlinewidth ustrokepath pathbbox		S:r:0.0 r:-1.0 r:100.0 r:1.0
+ustrokepath	p.715	{0 0 100 10 setbbox 0 0 moveto 100 0 lineto} [2 0 0 2 0 0] ustrokepath pathbbox		S:r:0.0 r:-1.0 r:100.0 r:1.0
+ustrokepath	p.715	{0 0 moveto 100 0 lineto} ustrokepath		S:
+widthshow	p.718	widthshow		E:stackunderflow
+widthshow	p.718	/Helvetica 10 selectfont 0 0 moveto 1 0 32 (a b) widthshow count		S:i:0
+widthshow	p.718	/Helvetica 10 selectfont 0 0 moveto 1 0 1.5 (a b) widthshow		E:typecheck
+xshow	p.722	xshow		E:stackunderflow
+xshow	p.722	/Helvetica 10 selectfont 0 0 moveto (ab) [5 5] xshow count		S:i:0
+xshow	p.722	/Helvetica 10 selectfont 0 0 moveto (ab) 5 xshow		E:typecheck
+xyshow	p.722	xyshow		E:stackunderflow
+xyshow	p.722	/Helvetica 10 selectfont 0 0 moveto (ab) [5 0 5 0] xyshow count		S:i:0
+yshow	p.723	yshow		E:stackunderflow
+yshow	p.723	/Helvetica 10 selectfont 0 0 moveto (ab) [5 5] yshow count		S:i:0

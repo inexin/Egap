@@ -502,6 +502,35 @@ book's hidden text becomes invisible text, so the PDF can be searched and copied
 author go into the PDF's metadata. `Pages` picks pages and `Text = false` leaves the text out. An indirect book is read
 from its index file's path. From the command line: `egap convert book.djvu -o book.pdf`.
 
+### Turn PostScript or EPS into PDF
+
+```csharp
+using Egap.Pdf;
+
+PostScriptInfo info = PostScriptInfo.Read("figure.eps");
+Console.WriteLine($"{info.Pages ?? 1} page(s), box {info.BoundingBox}, made by {info.Creator}");
+
+using PdfDocument figure = PdfDocument.FromPostScript("figure.eps", new PdfPostScriptOptions { MaxSteps = 50_000_000 });
+figure.Save("figure.pdf");
+foreach (PdfWarning warning in figure.Warnings)
+{
+    Console.WriteLine(warning);
+}
+```
+
+Egap runs the PostScript program itself, with no printer driver or other program, and each page it shows becomes a PDF
+page: paths, fills, strokes and clips stay vectors, gray, RGB and CMYK colours stay in their spaces, CIE-based colours
+become Lab, spot colours become Separation and DeviceN colours with their tint functions, and overprint is kept. An EPS
+file is one page the size of its bounding box; a DOS EPS file with a TIFF or metafile preview works too. A PostScript
+file's pages take the size `setpagedevice` gives them, else the `%%BoundingBox` comment's, else US Letter.
+`PostScriptInfo.Read` reads the page count, box, title and creator from the comments without running the file.
+
+The program cannot reach the disk or the network. `MaxSteps` and `MaxMemory` stop one that loops or eats memory; a
+program that stops with an error or at a limit keeps the pages it finished, with a `PostScriptError` or
+`PostScriptLimitReached` warning. Halftone screens and transfer functions, which a PDF has no place for, are left out with
+a `PostScriptFeatureIgnored` warning. Text, images, shadings and patterns are not drawn yet: they are left out with the
+same warning, and the rest of the page is drawn.
+
 ### Turn XML into PDF with an XSLT style sheet
 
 ```csharp

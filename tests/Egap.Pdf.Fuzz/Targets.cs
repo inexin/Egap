@@ -2228,7 +2228,10 @@ internal static partial class Targets
         }
     }
 
-    /// <summary>The PostScript scanner over any bytes, then the interpreter running them as a job with small limits.</summary>
+    /// <summary>
+    /// The PostScript scanner over any bytes, then the interpreter running them as a job with small limits, then the same job
+    /// made into a PDF, saved and opened again.
+    /// </summary>
     private static void PostScript(Stream input)
     {
         byte[] bytes = ReadAll(input);
@@ -2251,6 +2254,14 @@ internal static partial class Targets
         }
 
         Check(interpreter.DictionaryCount >= 3, "the three permanent dictionaries stay on the dictionary stack");
+
+        // The same bytes through the PDF device: the comments are read, every page it shows is written, and the PDF opens.
+        _ = PostScriptInfo.Read(bytes);
+        using PdfDocument pdf = PdfDocument.FromPostScript(bytes, new PdfPostScriptOptions { MaxSteps = 2_000_000, MaxMemory = 64 << 20 });
+        using MemoryStream saved = new();
+        pdf.Save(saved);
+        using PdfDocument reopened = PdfDocument.Open(saved.ToArray());
+        Check(reopened.Pages.Count == pdf.Pages.Count, "a converted PostScript job opens with all its pages");
     }
 
     /// <summary>

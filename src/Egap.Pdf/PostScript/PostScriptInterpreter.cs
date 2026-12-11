@@ -38,6 +38,9 @@ internal sealed record PostScriptLimits
 
     /// <summary>The longest array or dictionary; a longer one is a <c>limitcheck</c> error.</summary>
     public int MaxArrayLength { get; init; } = 16 << 20;
+
+    /// <summary>Gets the most points one path may hold.</summary>
+    public int MaxPathPoints { get; init; } = 1 << 21;
 }
 
 /// <summary>How a PostScript job ended.</summary>
@@ -95,6 +98,7 @@ internal sealed partial class PostScriptInterpreter
         StatusDict = NewDictionaryStorage(32);
         StandardOutput = PsObject.File(new PsFile(Output), access: PsAccess.Unlimited);
         InstallOperators();
+        ResetGraphics();
         SystemDict.Access = PsAccess.ReadOnly;
         dictionaries[0] = PsObject.Dictionary(SystemDict);
         dictionaries[1] = PsObject.Dictionary(GlobalDict);
@@ -1106,6 +1110,10 @@ internal sealed partial class PostScriptInterpreter
                 contents = new Dictionary<PsObject, PsObject>(dictionary.Entries, PsKeyComparer.Instance);
                 size = (dictionary.Count * 64L) + 64;
                 break;
+            case PsGState gstate:
+                contents = gstate.State;
+                size = 512;
+                break;
             default:
                 return;
         }
@@ -1134,6 +1142,7 @@ internal sealed partial class PostScriptInterpreter
         SaveLevel++;
         PsSave saveObject = new(SaveLevel, ++nextSaveId);
         saves.Add(new SaveRecord(saveObject, localMemory, GlobalAllocation));
+        SaveGraphics(SaveLevel);
         save = PsObject.Save(saveObject);
         return PsError.None;
     }
@@ -1179,6 +1188,9 @@ internal sealed partial class PostScriptInterpreter
                     case PsDictionary dictionary:
                         dictionary.Reset((Dictionary<PsObject, PsObject>)snapshot.Contents);
                         break;
+                    case PsGState gstate:
+                        gstate.State = (PsGraphicsState)snapshot.Contents;
+                        break;
                 }
 
                 snapshot.Composite.SnapshotLevel = snapshot.PreviousLevel;
@@ -1195,6 +1207,7 @@ internal sealed partial class PostScriptInterpreter
         }
 
         SaveLevel = save.Level - 1;
+        RestoreGraphics(save.Level);
         return PsError.None;
     }
 

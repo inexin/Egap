@@ -1,0 +1,336 @@
+namespace Egap.Pdf.PostScript;
+
+/// <summary>
+/// The device-dependent graphics state parameters (PLRM 7: halftones, transfer functions, black generation and undercolor
+/// removal, colour rendering). A PDF has no use for them, so they are checked, kept for the <c>current</c> operators and
+/// otherwise ignored, with a warning where a printer's output could differ.
+/// </summary>
+internal sealed partial class PostScriptInterpreter
+{
+    private void InstallDeviceParameterOperators()
+    {
+        Define("setscreen", static ip => ip.SetScreen());
+        Define("currentscreen", static ip => ip.CurrentScreen(colors: 1));
+        Define("setcolorscreen", static ip => ip.SetColorScreen());
+        Define("currentcolorscreen", static ip => ip.CurrentScreen(colors: 4));
+        Define("sethalftone", static ip => ip.SetHalftone());
+        Define("currenthalftone", static ip => ip.CurrentHalftone());
+        Define("settransfer", static ip => ip.SetTransfer(1));
+        Define("currenttransfer", static ip => ip.CurrentTransfer(1));
+        Define("setcolortransfer", static ip => ip.SetTransfer(4));
+        Define("currentcolortransfer", static ip => ip.CurrentTransfer(4));
+        Define("setblackgeneration", static ip => ip.SetProcedureParameter(static (s, p) => s.BlackGeneration = p));
+        Define("currentblackgeneration", static ip => ip.PushChecked(ip.graphics.BlackGeneration));
+        Define("setundercolorremoval", static ip => ip.SetProcedureParameter(static (s, p) => s.UnderColorRemoval = p));
+        Define("currentundercolorremoval", static ip => ip.PushChecked(ip.graphics.UnderColorRemoval));
+        Define("setcolorrendering", static ip => ip.SetColorRendering());
+        Define("currentcolorrendering", static ip => ip.CurrentColorRendering());
+    }
+
+    private PsObject IdentityProcedure() => MakeProcedure([]);
+
+    private PsObject ZeroProcedure() => MakeProcedure([PsObject.Name(Names.Get("pop"), true), PsObject.Real(0)]);
+
+    /// <summary>A round dot spot function (PLRM 7.4.2): <c>{ abs exch abs 2 copy add 1 gt ... }</c> reduced to its simplest form.</summary>
+    private PsObject DefaultSpotFunction()
+    {
+        return MakeProcedure([
+            PsObject.Name(Names.Get("dup"), true), PsObject.Name(Names.Get("mul"), true), PsObject.Name(Names.Get("exch"), true),
+            PsObject.Name(Names.Get("dup"), true), PsObject.Name(Names.Get("mul"), true), PsObject.Name(Names.Get("add"), true),
+            PsObject.Integer(1), PsObject.Name(Names.Get("exch"), true), PsObject.Name(Names.Get("sub"), true),
+        ]);
+    }
+
+    private PsObject MakeProcedure(ReadOnlySpan<PsObject> items)
+    {
+        bool global = GlobalAllocation;
+        GlobalAllocation = true;
+        PsObject procedure = MakeArray(items).WithExecutable(true);
+        GlobalAllocation = global;
+        return procedure;
+    }
+
+    /// <summary>Notes that a device parameter was set, which the PDF does not keep.</summary>
+    private void IgnoredParameter(string what, bool changesOutput)
+    {
+        if (changesOutput)
+        {
+            Warn(PdfWarningCode.PostScriptFeatureIgnored, "device:" + what,
+                $"The program sets a {what}, which a PDF has no place for; the pages are drawn without it.");
+        }
+    }
+
+    private PsError SetScreen()
+    {
+        if (operandCount < 3)
+        {
+            return PsError.StackUnderflow;
+        }
+
+        PsError error = CheckScreen(Peek(2), Peek(1), Peek());
+        if (error != PsError.None)
+        {
+            return error;
+        }
+
+        graphics.Screen = [Peek(2), Peek(1), Peek()];
+        graphics.Halftone = Peek().Type == PsType.Dictionary ? Peek() : PsObject.Null;
+        Pop(3);
+        IgnoredParameter("halftone screen", changesOutput: true);
+        return PsError.None;
+    }
+
+    private static PsError CheckScreen(in PsObject frequency, in PsObject angle, in PsObject procedure)
+    {
+        if (!frequency.IsNumber || !angle.IsNumber || !(IsProcedure(procedure) || procedure.Type == PsType.Dictionary))
+        {
+            return PsError.TypeCheck;
+        }
+
+        return frequency.NumberValue > 0 ? PsError.None : PsError.RangeCheck;
+    }
+
+    private PsError SetColorScreen()
+    {
+        if (operandCount < 12)
+        {
+            return PsError.StackUnderflow;
+        }
+
+        for (int i = 11; i >= 0; i -= 3)
+        {
+            PsError error = CheckScreen(Peek(i), Peek(i - 1), Peek(i - 2));
+            if (error != PsError.None)
+            {
+                return error;
+            }
+        }
+
+        PsObject[] screen = new PsObject[12];
+        for (int i = 0; i < 12; i++)
+        {
+            screen[i] = Peek(11 - i);
+        }
+
+        graphics.Screen = screen;
+        graphics.Halftone = PsObject.Null;
+        Pop(12);
+        IgnoredParameter("halftone screen", changesOutput: true);
+        return PsError.None;
+    }
+
+    /// <summary><c>currentscreen</c> (one colorant) and <c>currentcolorscreen</c> (four, PLRM 8.2): the gray screen repeated where only one was set.</summary>
+    private PsError CurrentScreen(int colors)
+    {
+        int count = colors * 3;
+        if (!HasRoom(count))
+        {
+            return PsError.StackOverflow;
+        }
+
+        PsObject[] screen = graphics.Screen;
+        bool halftoneOnly = graphics.Halftone.Type == PsType.Dictionary && screen.Length < 3;
+        for (int c = 0; c < colors; c++)
+        {
+            if (halftoneOnly)
+            {
+                Push(PsObject.Integer(60));
+                Push(PsObject.Integer(0));
+                Push(graphics.Halftone);
+                continue;
+            }
+
+            // currentscreen gives the gray screen, the last of setcolorscreen's four.
+            int k = screen.Length == 12 ? (colors == 1 ? 9 : c * 3) : 0;
+            Push(screen[k]);
+            Push(screen[k + 1]);
+            Push(screen[k + 2]);
+        }
+
+        return PsError.None;
+    }
+
+    private PsError SetHalftone()
+    {
+        if (operandCount < 1)
+        {
+            return PsError.StackUnderflow;
+        }
+
+        if (Peek().Type != PsType.Dictionary)
+        {
+            return PsError.TypeCheck;
+        }
+
+        PsDictionary halftone = Peek().AsDictionary;
+        if (halftone.Access >= PsAccess.ExecuteOnly)
+        {
+            return PsError.InvalidAccess;
+        }
+
+        if (GetDictionaryValue(halftone, "HalftoneType") is not { } type)
+        {
+            return PsError.Undefined;
+        }
+
+        if (type.Type != PsType.Integer)
+        {
+            return PsError.TypeCheck;
+        }
+
+        if (type.IntegerValue is not (1 or 2 or 3 or 4 or 5 or 6 or 10 or 16))
+        {
+            return PsError.RangeCheck;
+        }
+
+        graphics.Halftone = Peek();
+        graphics.Screen = [];
+        Pop(1);
+        IgnoredParameter("halftone", changesOutput: true);
+        return PsError.None;
+    }
+
+    private PsError CurrentHalftone()
+    {
+        if (!HasRoom(1))
+        {
+            return PsError.StackOverflow;
+        }
+
+        if (graphics.Halftone.Type == PsType.Dictionary)
+        {
+            Push(graphics.Halftone);
+            return PsError.None;
+        }
+
+        // A screen set by setscreen or setcolorscreen, given as a type 1 halftone dictionary (PLRM 8.2, currenthalftone).
+        PsObject[] screen = graphics.Screen.Length >= 3 ? graphics.Screen : [PsObject.Integer(60), PsObject.Integer(0), DefaultSpotFunction()];
+        int k = screen.Length == 12 ? 9 : 0;
+        PsObject dictionary = NewDictionary(4);
+        PsDictionary d = dictionary.AsDictionary;
+        d.Entries[NameObject("HalftoneType")] = PsObject.Integer(1);
+        d.Entries[NameObject("Frequency")] = screen[k];
+        d.Entries[NameObject("Angle")] = screen[k + 1];
+        d.Entries[NameObject("SpotFunction")] = screen[k + 2];
+        Push(dictionary);
+        return PsError.None;
+    }
+
+    private PsError SetTransfer(int count)
+    {
+        if (operandCount < count)
+        {
+            return PsError.StackUnderflow;
+        }
+
+        for (int i = 0; i < count; i++)
+        {
+            if (!IsProcedure(Peek(i)))
+            {
+                return PsError.TypeCheck;
+            }
+        }
+
+        PsObject[] transfer = new PsObject[count];
+        bool identity = true;
+        for (int i = 0; i < count; i++)
+        {
+            transfer[i] = Peek(count - 1 - i);
+            identity &= transfer[i].Length == 0;
+        }
+
+        graphics.Transfer = transfer;
+        Pop(count);
+        IgnoredParameter("transfer function", changesOutput: !identity);
+        return PsError.None;
+    }
+
+    /// <summary><c>currenttransfer</c> gives the gray function, the last of <c>setcolortransfer</c>'s four; <c>currentcolortransfer</c> all four.</summary>
+    private PsError CurrentTransfer(int count)
+    {
+        if (!HasRoom(count))
+        {
+            return PsError.StackOverflow;
+        }
+
+        PsObject[] transfer = graphics.Transfer;
+        for (int i = 0; i < count; i++)
+        {
+            Push(count == 1 ? transfer[^1] : transfer.Length == 4 ? transfer[i] : transfer[0]);
+        }
+
+        return PsError.None;
+    }
+
+    private PsError SetProcedureParameter(Action<PsGraphicsState, PsObject> set)
+    {
+        if (operandCount < 1)
+        {
+            return PsError.StackUnderflow;
+        }
+
+        if (!IsProcedure(Peek()))
+        {
+            return PsError.TypeCheck;
+        }
+
+        set(graphics, Peek());
+        Pop(1);
+        IgnoredParameter("black generation or undercolor removal function", changesOutput: true);
+        return PsError.None;
+    }
+
+    private PsError SetColorRendering()
+    {
+        if (operandCount < 1)
+        {
+            return PsError.StackUnderflow;
+        }
+
+        if (Peek().Type != PsType.Dictionary)
+        {
+            return PsError.TypeCheck;
+        }
+
+        if (GetDictionaryValue(Peek().AsDictionary, "ColorRenderingType") is not { } type)
+        {
+            return PsError.Undefined;
+        }
+
+        if (type.Type != PsType.Integer)
+        {
+            return PsError.TypeCheck;
+        }
+
+        if (type.IntegerValue != 1)
+        {
+            return PsError.RangeCheck;
+        }
+
+        graphics.ColorRendering = Peek();
+        Pop(1);
+        return PsError.None;
+    }
+
+    private PsError CurrentColorRendering()
+    {
+        if (!HasRoom(1))
+        {
+            return PsError.StackOverflow;
+        }
+
+        if (graphics.ColorRendering.Type == PsType.Dictionary)
+        {
+            Push(graphics.ColorRendering);
+            return PsError.None;
+        }
+
+        // The default: a type 1 colour rendering dictionary for a D65 white point (PLRM 7.1.3).
+        PsObject dictionary = NewDictionary(4);
+        PsDictionary d = dictionary.AsDictionary;
+        d.Entries[NameObject("ColorRenderingType")] = PsObject.Integer(1);
+        d.Entries[NameObject("WhitePoint")] = MakeArray([PsObject.Real(0.9505), PsObject.Real(1), PsObject.Real(1.089)]);
+        Push(dictionary);
+        return PsError.None;
+    }
+}

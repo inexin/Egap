@@ -319,3 +319,41 @@ static Egap.Pdf.PdfDocument.FromDjVu(string! path, Egap.Pdf.PdfDjVuOptions? opti
 static Egap.Pdf.PdfDocument.FromDjVu(System.IO.Stream! stream, Egap.Pdf.PdfDjVuOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Egap.Pdf.PdfDocument!
 static Egap.Pdf.PdfDocument.FromDjVu(System.ReadOnlyMemory<byte> data, Egap.Pdf.PdfDjVuOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Egap.Pdf.PdfDocument!
 Egap.Pdf.PdfGeoViewportCollection.Add(Egap.Pdf.PdfMatrix pixelToUser, Egami.Metadata.GeoReference! geo, int pixelWidth, int pixelHeight, string? name = null, System.Func<Egami.Metadata.GeoPoint, Egami.Metadata.GeoLatLong>? toLatLong = null) -> Egap.Pdf.PdfGeoViewport?
+Egap.Pdf.PdfPostScriptOptions
+Egap.Pdf.PdfPostScriptOptions.<Clone>$() -> Egap.Pdf.PdfPostScriptOptions!
+Egap.Pdf.PdfPostScriptOptions.Equals(Egap.Pdf.PdfPostScriptOptions? other) -> bool
+Egap.Pdf.PdfPostScriptOptions.MaxMemory.get -> long
+Egap.Pdf.PdfPostScriptOptions.MaxMemory.init -> void
+Egap.Pdf.PdfPostScriptOptions.MaxSteps.get -> long
+Egap.Pdf.PdfPostScriptOptions.MaxSteps.init -> void
+Egap.Pdf.PdfPostScriptOptions.Pages.get -> Egap.Pdf.PdfPageRange?
+Egap.Pdf.PdfPostScriptOptions.Pages.init -> void
+Egap.Pdf.PdfPostScriptOptions.PdfPostScriptOptions() -> void
+Egap.Pdf.PdfWarningCode.PostScriptError = 47 -> Egap.Pdf.PdfWarningCode
+Egap.Pdf.PdfWarningCode.PostScriptFeatureIgnored = 49 -> Egap.Pdf.PdfWarningCode
+Egap.Pdf.PdfWarningCode.PostScriptLimitReached = 48 -> Egap.Pdf.PdfWarningCode
+Egap.Pdf.PostScriptInfo
+Egap.Pdf.PostScriptInfo.BoundingBox.get -> Egap.Pdf.PdfRectangle?
+Egap.Pdf.PostScriptInfo.CreationDate.get -> string?
+Egap.Pdf.PostScriptInfo.Creator.get -> string?
+Egap.Pdf.PostScriptInfo.DscVersion.get -> string?
+Egap.Pdf.PostScriptInfo.For.get -> string?
+Egap.Pdf.PostScriptInfo.HasBinaryHeader.get -> bool
+Egap.Pdf.PostScriptInfo.HiResBoundingBox.get -> Egap.Pdf.PdfRectangle?
+Egap.Pdf.PostScriptInfo.IsEncapsulated.get -> bool
+Egap.Pdf.PostScriptInfo.LanguageLevel.get -> int?
+Egap.Pdf.PostScriptInfo.Pages.get -> int?
+Egap.Pdf.PostScriptInfo.Title.get -> string?
+override Egap.Pdf.PdfPostScriptOptions.Equals(object? obj) -> bool
+override Egap.Pdf.PdfPostScriptOptions.GetHashCode() -> int
+override Egap.Pdf.PdfPostScriptOptions.ToString() -> string!
+override Egap.Pdf.PostScriptInfo.ToString() -> string!
+static Egap.Pdf.PdfDocument.FromPostScript(string! path, Egap.Pdf.PdfPostScriptOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Egap.Pdf.PdfDocument!
+static Egap.Pdf.PdfDocument.FromPostScript(System.IO.Stream! stream, Egap.Pdf.PdfPostScriptOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Egap.Pdf.PdfDocument!
+static Egap.Pdf.PdfDocument.FromPostScript(System.ReadOnlyMemory<byte> data, Egap.Pdf.PdfPostScriptOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Egap.Pdf.PdfDocument!
+static Egap.Pdf.PdfPostScriptOptions.Default.get -> Egap.Pdf.PdfPostScriptOptions!
+static Egap.Pdf.PdfPostScriptOptions.operator !=(Egap.Pdf.PdfPostScriptOptions? left, Egap.Pdf.PdfPostScriptOptions? right) -> bool
+static Egap.Pdf.PdfPostScriptOptions.operator ==(Egap.Pdf.PdfPostScriptOptions? left, Egap.Pdf.PdfPostScriptOptions? right) -> bool
+static Egap.Pdf.PostScriptInfo.Read(string! path) -> Egap.Pdf.PostScriptInfo!
+static Egap.Pdf.PostScriptInfo.Read(System.IO.Stream! stream) -> Egap.Pdf.PostScriptInfo!
+static Egap.Pdf.PostScriptInfo.Read(System.ReadOnlyMemory<byte> data) -> Egap.Pdf.PostScriptInfo!
