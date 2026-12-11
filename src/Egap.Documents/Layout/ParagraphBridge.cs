@@ -336,7 +336,7 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
 
         RichText rich = text.ToRichText();
         // Text outside every span (a placeholder's character) takes the default style, which must name fonts.
-        EgamiParagraphStyle paragraphStyle = ParagraphStyleOf(format, Mark(), labelLength > 0);
+        EgamiParagraphStyle paragraphStyle = ParagraphStyleOf(format, Mark(), labelLength > 0, BreakLanguage(paragraph, rich.Text));
         IReadOnlyList<string>? unhyphenated = paragraphStyle.Hyphens == Hyphens.Auto ? MissingDictionaries(rich, labelLength) : null;
         return new ParagraphContent
         {
@@ -1126,7 +1126,26 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
         return leaders;
     }
 
-    private EgamiParagraphStyle ParagraphStyleOf(ResolvedParagraphFormat format, TextStyle? defaultStyle, bool labelled = false)
+    /// <summary>
+    /// The language whose line breaking rules the paragraph follows: its mark's East Asian language (Word's
+    /// <c>w:lang w:eastAsia</c>), so Chinese and Japanese text breaks by those languages' rules, as Word's kinsoku does. Only
+    /// a paragraph with Chinese or Japanese characters gets one: the rules also let some dashes start a line, which Word keeps
+    /// for East Asian text.
+    /// </summary>
+    private static string? BreakLanguage(Paragraph paragraph, string text)
+    {
+        if (text.AsSpan().IndexOfAnyInRange('\u3040', '\u9FFF') < 0 && text.AsSpan().IndexOfAnyInRange('\uF900', '\uFAFF') < 0
+            && text.AsSpan().IndexOfAnyInRange('\uFF01', '\uFF64') < 0)
+        {
+            return null;
+        }
+
+        Run probe = new(paragraph.Document, "");
+        probe.Format.Apply(paragraph.MarkFormat);
+        return FormatResolver.ResolveRunIn(probe, paragraph).LanguageEastAsia;
+    }
+
+    private EgamiParagraphStyle ParagraphStyleOf(ResolvedParagraphFormat format, TextStyle? defaultStyle, bool labelled = false, string? breakLanguage = null)
     {
         double lineStart = format.LeftIndent + format.FirstLineIndent;
         List<EgamiTab> tabs = [];
@@ -1229,10 +1248,10 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
             Ellipsis = format.MaxLines > 0 ? "\u2026" : null,
             LineBreaking = format.WordBreak switch
             {
-                WordBreak.BreakAll => new LineBreakOptions(EgamiWordBreak.BreakAll, OverflowWrap.Normal, LineBreakStrictness.Auto, null),
-                WordBreak.KeepAll => new LineBreakOptions(EgamiWordBreak.KeepAll, OverflowWrap.Normal, LineBreakStrictness.Auto, null),
-                WordBreak.Anywhere => new LineBreakOptions(EgamiWordBreak.Normal, OverflowWrap.Anywhere, LineBreakStrictness.Auto, null),
-                _ => default,
+                WordBreak.BreakAll => new LineBreakOptions(EgamiWordBreak.BreakAll, OverflowWrap.Normal, LineBreakStrictness.Auto, breakLanguage),
+                WordBreak.KeepAll => new LineBreakOptions(EgamiWordBreak.KeepAll, OverflowWrap.Normal, LineBreakStrictness.Auto, breakLanguage),
+                WordBreak.Anywhere => new LineBreakOptions(EgamiWordBreak.Normal, OverflowWrap.Anywhere, LineBreakStrictness.Auto, breakLanguage),
+                _ => breakLanguage is null ? default : new LineBreakOptions(Language: breakLanguage),
             },
         };
     }

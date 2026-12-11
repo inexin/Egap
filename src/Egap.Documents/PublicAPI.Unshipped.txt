@@ -345,3 +345,9 @@ Egap.Documents.HeaderFooterKind.HeaderBlank = 8 -> Egap.Documents.HeaderFooterKi
 Egap.Documents.HeaderFooterKind.HeaderLast = 6 -> Egap.Documents.HeaderFooterKind
 Egap.Documents.PageSetup.ForcePageCount.get -> Egap.Documents.ForcedPageCount?
 Egap.Documents.PageSetup.ForcePageCount.set -> void
+Egap.Documents.WordCompatibility.AllowHyphenationAtTrackBottom.get -> bool
+Egap.Documents.WordCompatibility.AllowHyphenationAtTrackBottom.set -> void
+Egap.Documents.WordCompatibility.DoNotFlipMirrorIndents.get -> bool
+Egap.Documents.WordCompatibility.DoNotFlipMirrorIndents.set -> void
+Egap.Documents.WordCompatibility.UseWord2013TrackBottomHyphenation.get -> bool
+Egap.Documents.WordCompatibility.UseWord2013TrackBottomHyphenation.set -> void

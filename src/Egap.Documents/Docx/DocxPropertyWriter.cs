@@ -264,6 +264,12 @@ internal static class DocxPropertyWriter
         }
 
         OnOff(c, "suppressAutoHyphens", f.SuppressAutoHyphens);
+        OnOff(c, "wordWrap", f.WordBreak switch
+        {
+            WordBreak.BreakAll => false,
+            WordBreak.Normal => true,
+            _ => null,
+        });
         OnOff(c, "bidi", f.Bidi);
         OnOff(c, "snapToGrid", f.SnapToGrid);
         XElement spacing = new(Ns.W + "spacing");
