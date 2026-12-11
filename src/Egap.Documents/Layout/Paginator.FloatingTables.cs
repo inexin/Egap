@@ -4,10 +4,10 @@ namespace Egap.Documents.Layout;
 /// Floating tables (Word's <c>w:tblpPr</c>): placed by their anchors like floating pictures, kept clear of text by square
 /// wrap on both sides as Word wraps them (on the side with more room for HTML and report tables), and, when they do not fit, split between rows with the rest continuing as a float at the
 /// top of the next page's body, header rows repeated, as Word lays them out in every compatibility mode. Word's
-/// <c>doNotBreakWrappedTables</c> keeps a floating table whole. A floating table in a cell floats in the cell, whole (see
-/// <see cref="PlaceCellTable"/>), and one in a header or footer on the page (see <see cref="PlaceStoryTable"/>); those in
-/// notes and text boxes are laid out in the text, as Word lays them out (the table where it would be without a position), and
-/// so is one inside a floating table.
+/// <c>doNotBreakWrappedTables</c> keeps a floating table whole. A floating table in a cell floats in the cell, whole, a
+/// floating table's cell included (see <see cref="PlaceCellTable"/>), and one in a header or footer on the page (see
+/// <see cref="PlaceStoryTable"/>); those in notes and text boxes are laid out in the text, as Word lays them out (the table
+/// where it would be without a position).
 /// </summary>
 internal sealed partial class Paginator
 {
@@ -28,18 +28,13 @@ internal sealed partial class Paginator
     }
 
     /// <summary>
-    /// Whether a table with a position may float where it sits: in a section's body, header or footer, or in a cell there
-    /// that is not inside a floating table.
+    /// Whether a table with a position may float where it sits: in a section's body, header or footer, or in a cell there,
+    /// a floating table's cell included.
     /// </summary>
     private static bool MayFloat(Table table)
     {
         for (Node? node = table.Parent; node is not null; node = node.Parent)
         {
-            if (node is Table { } outer && outer.GetEffectiveFormat().Position is not null)
-            {
-                return false;
-            }
-
             if (node is Story)
             {
                 return node is Body or HeaderFooter;
@@ -71,7 +66,7 @@ internal sealed partial class Paginator
             if (layout.PageOf(block) is { } shown)
             {
                 string message = block is Table table
-                    ? $"A floating table in {(InFloatingTable(table) ? "a floating table" : PlaceOf(block))} is laid out in the text, not floating: only those in a section's body, headers and footers and their table cells float."
+                    ? $"A floating table in {PlaceOf(block)} is laid out in the text, not floating: only those in a section's body, headers and footers and their table cells float."
                     : $"A framed paragraph in {PlaceOf(block)} is laid out in the text, not floating: only those in a section's body float.";
                 warnings.Add(new LayoutWarning(LayoutWarningKind.FloatLaidOutInline, message, block, shown.Index));
             }
@@ -116,34 +111,14 @@ internal sealed partial class Paginator
     /// <summary>
     /// Whether <paramref name="table"/>, a floating table that does not float, is laid out in the text as Word lays it out: in
     /// a note or a text box, where Word puts it in the text as a table without a position, its offsets and wrapping not used.
-    /// One inside a floating table still warns.
     /// </summary>
     private static bool InTextAsWord(Table table)
     {
-        if (InFloatingTable(table))
-        {
-            return false;
-        }
-
         for (Node? node = table.Parent; node is not null; node = node.Parent)
         {
             if (node is Story)
             {
                 return node is NoteStory or TextBoxStory;
-            }
-        }
-
-        return false;
-    }
-
-    /// <summary>Whether a table sits inside a floating table.</summary>
-    private static bool InFloatingTable(Table table)
-    {
-        for (Node? node = table.Parent; node is not null; node = node.Parent)
-        {
-            if (node is Table { } outer && outer.GetEffectiveFormat().Position is not null)
-            {
-                return true;
             }
         }
 

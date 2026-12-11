@@ -219,15 +219,16 @@ internal sealed partial class Paginator
         }
         else
         {
-            // The position puts the table's edge where it says, in every compatibility mode (unlike a body table's in mode 14).
-            box = PlaceWholeTable(Plan(table, bounds.X - probe.Left, cell.TextWidth), bounds.Y);
+            // The position puts the table's edge where it says, in every compatibility mode as Word 2013's layout places a body
+            // table (half its left border further right when aligned left or by an offset).
+            box = PlaceWholeTable(Plan(table, bounds.X - probe.Left + FloatShift(table, placement.HorizontalAlignment), cell.TextWidth), bounds.Y);
             bounds = box.Bounds;
         }
 
         Materialize(cell).Add(new PlacedFloat(placement, bounds, box) { Table = position });
     }
 
-    /// <summary>Whether a table in a cell floats there: it has a position and is not inside a floating table, a header, footer, note or text box.</summary>
+    /// <summary>Whether a table in a cell floats there: it has a position and is not in a note or text box (a floating table's cell floats it too).</summary>
     private static bool FloatsInCell(Table table, out TablePosition position)
     {
         position = null!;
