@@ -140,8 +140,9 @@ public sealed class WordCompatibility
 
     /// <summary>
     /// A left-aligned table's indent is measured to its first cell's text, so the table's edge sits the cell's left margin
-    /// further left. Word has no setting of its own for this: it is on below compatibility mode 15 (Word 2013), and a value
-    /// set here is not saved to DOCX.
+    /// further left, and a right-aligned table's last cell's text ends at the right edge, the table its right margin further
+    /// right; a table in a cell does not move. Word has no setting of its own for this: it is on below compatibility mode 15
+    /// (Word 2013), and a value set here is not saved to DOCX.
     /// </summary>
     public bool TableIndentFromCellText
     {
@@ -327,6 +328,12 @@ public sealed class WordCompatibility
     /// </summary>
     internal bool BordersTakeRowRoom { get; set; } = true;
 
+    /// <summary>
+    /// The left and right cell margin a table falls back to when neither its cells, its own format nor its style give one:
+    /// 5.4 pt (Word's 0.08 in), but 0 for documents the DOCX reader makes, as Word lays out a file that sets none. Not saved.
+    /// </summary>
+    internal double DefaultCellMargin { get; set; } = 5.4;
+
     /// <summary>Sets what a reader found, without a change notification.</summary>
     internal void Load(bool?[] values, IEnumerable<KeyValuePair<string, string>> others)
     {
@@ -345,6 +352,7 @@ public sealed class WordCompatibility
         SpacesLikeWord = source.SpacesLikeWord;
         DecoratesLikeWord = source.DecoratesLikeWord;
         BordersTakeRowRoom = source.BordersTakeRowRoom;
+        DefaultCellMargin = source.DefaultCellMargin;
     }
 
     private bool Get(int id)

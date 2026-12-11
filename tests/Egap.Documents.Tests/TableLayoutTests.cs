@@ -221,6 +221,59 @@ public class TableLayoutTests
     }
 
     [Fact]
+    public void BeforeMode15OnlyTablesInTheFlowMoveByTheirCellMargin()
+    {
+        // Word below mode 15 lines a left-aligned table's first cell text up with its indent and a right-aligned table's last
+        // cell text with the right edge; a table in a cell keeps its edge where the cell's text starts.
+        Document document = new();
+        document.Settings.CompatibilityMode = 14;
+        Body body = document.AddSection().Body;
+        Table left = body.AddTable(1, 1);
+        left.Grid = [100];
+        left.Format.Layout = TableLayoutKind.Fixed;
+        Table right = body.AddTable(1, 1);
+        right.Grid = [100];
+        right.Format.Layout = TableLayoutKind.Fixed;
+        right.Format.Alignment = TableAlignment.Right;
+        right.Format.CellMarginRight = 4;
+        Table outer = body.AddTable(1, 1);
+        outer.Grid = [300];
+        outer.Format.Layout = TableLayoutKind.Fixed;
+        Table nested = outer.Rows[0].Cells[0].AddTable(1, 1);
+        nested.Grid = [100];
+        nested.Format.Layout = TableLayoutKind.Fixed;
+
+        DocumentLayout layout = document.Layout(Isolated);
+
+        Assert.Equal(72 - 5.4, Rows(layout, left).Single().Bounds.X, 2);
+        Assert.Equal(72 + 468 + 4, Rows(layout, right).Single().Bounds.Right, 2);
+        double cellText = Rows(layout, outer).Single().Bounds.X + 5.4;
+        Assert.Equal(cellText, Rows(layout, nested).Single().Bounds.X, 2);
+    }
+
+    [Fact]
+    public void ATableFromDocxWithoutCellMarginsHasNone()
+    {
+        // Word gives no cell margin to a table that its file and styles give none; tables made in code keep Word's 0.08 in.
+        Document fromDocx = OfficeMathTests.LoadDocx("""
+            <w:tbl><w:tblPr><w:tblW w:w="2000" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid>
+            <w:tr><w:tc><w:p><w:r><w:t>x</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p/>
+            """);
+        Table table = fromDocx.Sections[0].Body.Tables.Single();
+        DocumentLayout layout = fromDocx.Layout(Isolated);
+        RowBox row = Rows(layout, table).Single();
+        LineBox line = layout.Pages[0].BodyLines.First(l => l.Text.StartsWith('x'));
+        Assert.Equal(row.Bounds.X, line.Bounds.X, 2);
+        Assert.Equal(72, row.Bounds.X, 2);
+
+        Document inCode = new();
+        Table made = inCode.AddSection().Body.AddTable(1, 1);
+        made.Rows[0].Cells[0].Paragraphs.Single().AddRun("x");
+        DocumentLayout madeLayout = inCode.Layout(Isolated);
+        Assert.Equal(Rows(madeLayout, made).Single().Bounds.X + 5.4, madeLayout.Pages[0].BodyLines.First(l => l.Text.StartsWith('x')).Bounds.X, 2);
+    }
+
+    [Fact]
     public void HeaderRowsTallerThanThePageStopRepeating()
     {
         Document document = new();
