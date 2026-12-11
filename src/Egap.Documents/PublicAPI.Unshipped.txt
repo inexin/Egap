@@ -362,3 +362,7 @@ static Egap.Documents.XslFoStylesheet.FolderResolver(string! folder) -> System.X
 static Egap.Documents.XslFoStylesheet.Load(System.IO.Stream! stream, System.Xml.XmlResolver? resolver = null, System.Uri? baseUri = null) -> Egap.Documents.XslFoStylesheet!
 static Egap.Documents.XslFoStylesheet.Load(string! path, System.Xml.XmlResolver? resolver = null) -> Egap.Documents.XslFoStylesheet!
 static Egap.Documents.XslFoStylesheet.Parse(string! xslt, System.Xml.XmlResolver? resolver = null) -> Egap.Documents.XslFoStylesheet!
+Egap.Documents.Pdf.PdfConvertOptions.Stylesheet.get -> Egap.Documents.XslFoStylesheet?
+Egap.Documents.Pdf.PdfConvertOptions.Stylesheet.init -> void
+Egap.Documents.Pdf.PdfConvertOptions.StylesheetParameters.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>?
+Egap.Documents.Pdf.PdfConvertOptions.StylesheetParameters.init -> void
