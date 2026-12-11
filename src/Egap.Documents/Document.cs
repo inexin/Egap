@@ -113,6 +113,13 @@ public sealed partial class Document : Node
     /// </summary>
     internal Dictionary<Node, string>? StructureRoles { get; set; }
 
+    /// <summary>
+    /// Whether lines that centre their extra height (<see cref="LineSpacingRule.AtLeastCentered"/>) take a font's height from
+    /// its typographic ascender and descender (OS/2), as XSL-FO formatters do with a font's ascender and descender, rather
+    /// than from the line metrics Word and browsers use: set by the XSL-FO reader.
+    /// </summary>
+    internal bool TypographicLineMetrics { get; set; }
+
     /// <summary>The paragraphs XSL-FO's change bars mark, with the bars beside them; null for none.</summary>
     internal Dictionary<Paragraph, List<Layout.ChangeBar>>? ChangeBars { get; set; }
 

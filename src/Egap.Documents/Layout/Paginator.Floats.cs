@@ -366,7 +366,7 @@ internal sealed partial class Paginator
                     continue;
                 }
 
-                (double height, double ascent) = LineHeight(line, format, content.GridStep);
+                (double height, double ascent) = LineHeight(line, format, content);
                 if (top + height > ColumnBottom + 0.01 && (part.Count > rowLines || !AtColumnTop))
                 {
                     // The row goes to the next column whole.

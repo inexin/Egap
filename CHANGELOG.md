@@ -323,6 +323,11 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 - Long documents with many page references lay out much faster: a field's parts and a citation's bookmark are no longer
   found by walking the whole document each time (a 480-page manual from 45 s to under 10 s). The XSL-FO reader shares one
   style's format among the paragraphs and runs that take it until one changes, so it allocates less.
+- XSL-FO lines sit where FOP puts them: a line's baseline comes from the font's typographic ascender and descender
+  (OS/2) rather than Word's line metrics, so the first line no longer sits about 2 pt low; a block's margin is kept at
+  the top of a page (XSL 1.1 gives a margin's space conditionality retain); and a block with a background and no
+  border or padding resolves its space and its first and last block's space into one (XSL 1.1, 4.3.1) instead of
+  adding them.
 - XSL-FO markers are retrieved per page: `fo:retrieve-marker` with its `retrieve-position` and `retrieve-boundary`, and
   `fo:retrieve-table-marker` in table headers and footers, show on each page the marker the layout finds there, as
   running headers in dictionaries and subtotals in long tables use them.

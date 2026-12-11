@@ -80,6 +80,60 @@ public sealed class XslFoBreakTests
     }
 
     [Fact]
+    public void AMarginIsKeptAtThePageTop()
+    {
+        // XSL 1.1, 5.3.2: the space a margin makes has conditionality retain.
+        Document document = XslFoFormat.Parse(Page("""<fo:block>First</fo:block><fo:block break-before="page" margin-top="40pt">Second</fo:block>"""));
+        LineBox line = document.Layout().Pages[1].Boxes.SelectMany(b => b.Descendants()).OfType<LineBox>().First(l => l.Text.Contains("Second", StringComparison.Ordinal));
+        Assert.Equal(50, line.Bounds.Y, 1);
+    }
+
+    [Fact]
+    public void ABoxsSpaceAndItsFirstBlocksSpaceResolveIntoOne()
+    {
+        // With no border or padding between them, the outer and inner space are adjacent: the larger stands (XSL 1.1, 4.3.1).
+        static double SecondTop(string second)
+        {
+            Document document = XslFoFormat.Parse(Page($"""<fo:block>First</fo:block>{second}<fo:block>Third</fo:block>"""));
+            return document.Layout().Pages[0].Boxes.SelectMany(b => b.Descendants()).OfType<LineBox>().First(l => l.Text.Contains("Second", StringComparison.Ordinal)).Bounds.Y;
+        }
+
+        double single = SecondTop("""<fo:block space-before="20pt" background-color="yellow">Second</fo:block>""");
+        double nested = SecondTop("""<fo:block space-before="20pt" background-color="yellow"><fo:block space-before="12pt">Second</fo:block></fo:block>""");
+        Assert.Equal(single, nested, 1);
+    }
+
+    [Fact]
+    public void LinesTakeTheFontsTypographicAscender()
+    {
+        // XSL-FO formatters place a line's baseline by the font's ascender and descender, not Word's line metrics.
+        static double Baseline(bool typographic)
+        {
+            // Noto Sans with its typographic ascender (OS/2 sTypoAscender) lowered to 700 of 1000, below its line ascender.
+            byte[] font = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "files", "fonts", "NotoSans-Latin.ttf"));
+            int tables = System.Buffers.Binary.BinaryPrimitives.ReadUInt16BigEndian(font.AsSpan(4));
+            for (int i = 0; i < tables; i++)
+            {
+                if (font.AsSpan(12 + (16 * i), 4).SequenceEqual("OS/2"u8))
+                {
+                    int os2 = (int)System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(font.AsSpan(12 + (16 * i) + 8));
+                    System.Buffers.Binary.BinaryPrimitives.WriteInt16BigEndian(font.AsSpan(os2 + 68), 700);
+                }
+            }
+
+            Document document = XslFoFormat.Parse(Page("""<fo:block font-family="Test Sans" font-size="20pt" line-height="30pt">Text</fo:block>"""));
+            document.EmbeddedFonts.Add(new EmbeddedFont("Test Sans", false, false, font));
+            Assert.True(document.TypographicLineMetrics);
+            document.TypographicLineMetrics = typographic;
+            return document.Layout().Pages[0].Boxes.SelectMany(b => b.Descendants()).OfType<LineBox>().First(l => l.Text.Contains("Text", StringComparison.Ordinal)).Baseline;
+        }
+
+        double fo = Baseline(true);
+        double word = Baseline(false);
+        Assert.True(fo < word, $"{fo} {word}");
+    }
+
+    [Fact]
     public void WordDocumentsKeepTheirSpaceBeforeAtThePageTop()
     {
         Document document = new();

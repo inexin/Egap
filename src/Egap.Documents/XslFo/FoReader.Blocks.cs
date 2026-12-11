@@ -391,8 +391,8 @@ internal sealed partial class FoReader
                 (document.Clears ??= [])[frame.Paragraphs[0]] = clear;
             }
 
-            // Space before is dropped at the top of a page unless kept there.
-            if (style.Keyword("space-before.conditionality") == "retain")
+            // Space before is dropped at the top of a page unless kept there, as a margin's is.
+            if (style.Keyword("space-before.conditionality") == "retain" || style.SpaceFromMargin(FoEdge.Before))
             {
                 Paragraph first = frame.Paragraphs[0];
                 first.RetainedBorders = first.RetainedBorders with { Space = true };
@@ -651,7 +651,16 @@ internal sealed partial class FoReader
             group.Blocks.Add(new Paragraph(document));
         }
 
-        if (inside.PendingSpace > 0 && group.Blocks[^1] is Paragraph last)
+        // With no border or padding between them, the box's space and its first or last block's space are adjacent and
+        // resolve into one (XSL 1.1, 4.3.1), outside the box's background as CSS collapses margins.
+        if (!container && box.BorderTop is null && box.PaddingTop <= 0 && group.Blocks[0] is Paragraph { Format.SpaceBefore: > 0 } opening)
+        {
+            group.Box = box with { MarginTop = Collapse(box.MarginTop, opening.Format.SpaceBefore.Value) };
+            opening.Format.SpaceBefore = 0;
+        }
+
+        bool openBottom = !container && box.BorderBottom is null && box.PaddingBottom <= 0;
+        if (!openBottom && inside.PendingSpace > 0 && group.Blocks[^1] is Paragraph last)
         {
             last.Format.SpaceAfter = (last.Format.SpaceAfter ?? 0) + inside.PendingSpace;
         }
@@ -662,7 +671,7 @@ internal sealed partial class FoReader
             before.Format.KeepWithNext = true;
         }
 
-        flow.PendingSpace = style.Space(FoEdge.After);
+        flow.PendingSpace = openBottom ? Collapse(Math.Max(0, inside.PendingSpace), style.Space(FoEdge.After)) : style.Space(FoEdge.After);
         BreakAfter(style, flow);
     }
 
