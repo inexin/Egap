@@ -1,0 +1,214 @@
+using System.Text;
+
+namespace Egap.Pdf.Tests.PostScript;
+
+/// <summary><see cref="PdfDocument.FromPostScript(ReadOnlyMemory{byte}, PdfPostScriptOptions?, CancellationToken)"/> and <see cref="PostScriptInfo"/>.</summary>
+public sealed class PostScriptToPdfTests
+{
+    private static ReadOnlyMemory<byte> Bytes(string text) => Encoding.Latin1.GetBytes(text);
+
+    [Fact]
+    public void EachShowPageIsAPage()
+    {
+        using PdfDocument pdf = PdfDocument.FromPostScript(Bytes("%!PS\n0 0 72 72 rectfill showpage 1 0 0 setrgbcolor 0 0 72 72 rectfill showpage\n"));
+        Assert.Equal(2, pdf.Pages.Count);
+        Assert.Equal(new PdfRectangle(0, 0, 612, 792), pdf.Pages[0].MediaBox);
+        Assert.Contains(pdf.Pages[1].GetContent(), op => op.Operator == "rg");
+    }
+
+    [Fact]
+    public void MarksWithoutShowPageMakeAPage()
+    {
+        using PdfDocument pdf = PdfDocument.FromPostScript(Bytes("%!PS\n0 0 72 72 rectfill\n"));
+        Assert.Single(pdf.Pages);
+    }
+
+    [Fact]
+    public void EpsIsOnePageTheSizeOfItsBox()
+    {
+        const string eps = "%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 10 20 110 70\n%%HiResBoundingBox: 10.5 20 110 70.25\n%%EndComments\n"
+            + "<< /PageSize [999 999] >> setpagedevice 10 20 100 50 rectfill\n%%EOF\n";
+        using PdfDocument pdf = PdfDocument.FromPostScript(Bytes(eps));
+        PdfPage page = Assert.Single(pdf.Pages);
+        Assert.Equal(99.5, page.MediaBox.Width, 3);
+        Assert.Equal(50.25, page.MediaBox.Height, 3);
+    }
+
+    [Fact]
+    public void EpsThatShowsNoPageStillMakesOne()
+    {
+        using PdfDocument pdf = PdfDocument.FromPostScript(Bytes("%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 10 10\n"));
+        Assert.Single(pdf.Pages);
+    }
+
+    [Fact]
+    public void DosEpsIsReadThroughItsHeader()
+    {
+        byte[] ps = Encoding.Latin1.GetBytes("%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 50 40\n0 0 50 40 rectfill\n");
+        byte[] file = new byte[30 + ps.Length];
+        file[0] = 0xC5;
+        file[1] = 0xD0;
+        file[2] = 0xD3;
+        file[3] = 0xC6;
+        BitConverter.TryWriteBytes(file.AsSpan(4), 30);
+        BitConverter.TryWriteBytes(file.AsSpan(8), ps.Length);
+        file[28] = 0xFF;
+        file[29] = 0xFF;
+        ps.CopyTo(file, 30);
+
+        PostScriptInfo info = PostScriptInfo.Read(file);
+        Assert.True(info.HasBinaryHeader);
+        Assert.True(info.IsEncapsulated);
+        using PdfDocument pdf = PdfDocument.FromPostScript(file);
+        PdfPage page = Assert.Single(pdf.Pages);
+        Assert.Equal(50, page.MediaBox.Width, 3);
+    }
+
+    [Fact]
+    public void PageSizeComesFromSetPageDeviceThenTheBox()
+    {
+        using PdfDocument fromDevice = PdfDocument.FromPostScript(Bytes("%!PS\n<< /PageSize [200 300] >> setpagedevice showpage\n"));
+        Assert.Equal(new PdfRectangle(0, 0, 200, 300), fromDevice.Pages[0].MediaBox);
+        using PdfDocument fromBox = PdfDocument.FromPostScript(Bytes("%!PS-Adobe-3.0\n%%BoundingBox: 0 0 400 500\n%%EndComments\nshowpage\n"));
+        Assert.Equal(new PdfRectangle(0, 0, 400, 500), fromBox.Pages[0].MediaBox);
+        using PdfDocument letter = PdfDocument.FromPostScript(Bytes("%!PS\nshowpage\n"));
+        Assert.Equal(new PdfRectangle(0, 0, 612, 792), letter.Pages[0].MediaBox);
+    }
+
+    [Fact]
+    public void JobThatFailsKeepsItsFinishedPages()
+    {
+        using PdfDocument pdf = PdfDocument.FromPostScript(Bytes("%!PS\n0 0 1 1 rectfill showpage 0 0 1 1 rectfill showpage nosuchoperator showpage\n"));
+        Assert.Equal(2, pdf.Pages.Count);
+        PdfWarning warning = Assert.Single(pdf.Warnings, w => w.Code == PdfWarningCode.PostScriptError);
+        Assert.Contains("undefined", warning.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void LoopingJobStopsAtTheStepLimitWithItsPages()
+    {
+        using PdfDocument pdf = PdfDocument.FromPostScript(Bytes("%!PS\nshowpage { } loop\n"), new PdfPostScriptOptions { MaxSteps = 100_000 });
+        Assert.Single(pdf.Pages);
+        Assert.Contains(pdf.Warnings, w => w.Code == PdfWarningCode.PostScriptLimitReached);
+    }
+
+    [Fact]
+    public void MemoryHungryJobStopsAtTheMemoryLimit()
+    {
+        using PdfDocument pdf = PdfDocument.FromPostScript(Bytes("%!PS\nshowpage { 1000000 string } loop\n"), new PdfPostScriptOptions { MaxMemory = 8 << 20 });
+        Assert.Single(pdf.Pages);
+        Assert.Contains(pdf.Warnings, w => w.Code is PdfWarningCode.PostScriptLimitReached or PdfWarningCode.PostScriptError);
+    }
+
+    [Fact]
+    public void PagesPicksPages()
+    {
+        using PdfDocument pdf = PdfDocument.FromPostScript(
+            Bytes("%!PS\n1 1 5 { pop 0 0 1 1 rectfill showpage } for\n"),
+            new PdfPostScriptOptions { Pages = PdfPageRange.Parse("2,4") });
+        Assert.Equal(2, pdf.Pages.Count);
+    }
+
+    [Fact]
+    public void CancellationStopsTheJob()
+    {
+        using CancellationTokenSource cancel = new();
+        cancel.Cancel();
+        Assert.ThrowsAny<OperationCanceledException>(() => PdfDocument.FromPostScript(Bytes("%!PS\n{ } loop\n"), null, cancel.Token));
+    }
+
+    [Theory]
+    [InlineData(0L, 1L)]
+    [InlineData(1L, 0L)]
+    [InlineData(-1L, 1L)]
+    public void LimitsMustBePositive(long steps, long memory)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfPostScriptOptions { MaxSteps = steps == 0 ? 0 : steps, MaxMemory = memory == 0 ? 0 : memory });
+    }
+
+    [Fact]
+    public void ProgramCannotReachTheDisk()
+    {
+        using PdfDocument pdf = PdfDocument.FromPostScript(Bytes("%!PS\n(C:/Windows/win.ini) (r) file pop showpage\n"));
+        Assert.Contains(pdf.Warnings, w => w.Code == PdfWarningCode.PostScriptError);
+    }
+
+    [Fact]
+    public void StreamAndPathOverloadsAgree()
+    {
+        byte[] data = Encoding.Latin1.GetBytes("%!PS\n%%Title: (Two)\n0 0 1 1 rectfill showpage showpage\n");
+        string path = Path.Combine(Path.GetTempPath(), $"egap-ps-{Guid.NewGuid():N}.ps");
+        File.WriteAllBytes(path, data);
+        try
+        {
+            using PdfDocument fromPath = PdfDocument.FromPostScript(path);
+            using MemoryStream stream = new(data);
+            using PdfDocument fromStream = PdfDocument.FromPostScript(stream);
+            Assert.Equal(2, fromPath.Pages.Count);
+            Assert.Equal(2, fromStream.Pages.Count);
+            Assert.Equal("Two", fromPath.Metadata.Title);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void ResultSavesAndOpens()
+    {
+        using PdfDocument pdf = PdfDocument.FromPostScript(Bytes("%!PS\n[/Separation /Spot /DeviceCMYK { 0 0 0 4 -1 roll }] setcolorspace 1 setcolor true setoverprint 0 0 100 100 rectfill showpage\n"));
+        using MemoryStream saved = new();
+        pdf.Save(saved);
+        using PdfDocument reopened = PdfDocument.Open(saved.ToArray());
+        Assert.Single(reopened.Pages);
+    }
+
+    [Fact]
+    public void InfoReadsTheComments()
+    {
+        PostScriptInfo info = PostScriptInfo.Read(Bytes("""
+            %!PS-Adobe-3.0
+            %%Title: (A \(b\) c)
+            %%Creator: Tool 1.0
+            %%CreationDate: 2026-12-11
+            %%For: Someone
+            %%Pages: (atend)
+            %%BoundingBox: (atend)
+            %%LanguageLevel: 2
+            %%EndComments
+            showpage
+            %%Trailer
+            %%Pages: 3
+            %%BoundingBox: 0 0 100 200
+            %%EOF
+            """));
+        Assert.False(info.IsEncapsulated);
+        Assert.Equal("3.0", info.DscVersion);
+        Assert.Equal("A (b) c", info.Title);
+        Assert.Equal("Tool 1.0", info.Creator);
+        Assert.Equal("2026-12-11", info.CreationDate);
+        Assert.Equal("Someone", info.For);
+        Assert.Equal(3, info.Pages);
+        Assert.Equal(new PdfRectangle(0, 0, 100, 200), info.BoundingBox);
+        Assert.Equal(2, info.LanguageLevel);
+    }
+
+    [Fact]
+    public void InfoOfNonPostScriptIsEmpty()
+    {
+        PostScriptInfo info = PostScriptInfo.Read(Bytes("not postscript"));
+        Assert.Null(info.Pages);
+        Assert.Null(info.BoundingBox);
+        Assert.False(info.IsEncapsulated);
+    }
+
+    [Fact]
+    public void InfoIgnoresABrokenBox()
+    {
+        PostScriptInfo info = PostScriptInfo.Read(Bytes("%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 x 10\n%%HiResBoundingBox: 1e999 0 1 1\n"));
+        Assert.True(info.IsEncapsulated);
+        Assert.Null(info.BoundingBox);
+        Assert.Null(info.HiResBoundingBox);
+    }
+}

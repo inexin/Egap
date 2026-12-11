@@ -45,6 +45,11 @@ Egap has its own names. Use them, not names from other PDF, Word or Excel librar
   pages. `PdfDocument.Merge(a, b)` and `ExtractPages(PdfPageRange.Parse("1-3,z"))` make new documents.
 - `PdfDocument.FromImages(paths)` makes a page per image; `PdfDocument.FromDjVu(path, PdfDjVuOptions)` a layered,
   searchable PDF of a DjVu book.
+- `PdfDocument.FromPostScript(path | stream | bytes, PdfPostScriptOptions)` runs PostScript or EPS in Egap's own
+  interpreter (internal, `src/Egap.Pdf/PostScript`) and makes a page per `showpage`; an EPS is one page its box's size.
+  `PostScriptInfo.Read` reads the DSC comments without running. Text, images and patterns are not drawn yet
+  (`PostScriptFeatureIgnored` warnings). Operator cases are in `tests/files/postscript/plrm-operators.tsv`, one per line
+  with its PLRM 8.2 page; `EveryOperatorHasCases` fails when a systemdict name has none.
 - `pdf.Save(path, PdfSaveOptions)`: incremental by default; `Mode = PdfSaveMode.Rewrite`, `Compression`, `Linearize`,
   `Deterministic` and `Encryption = PdfEncryption.Aes256(user, owner)` for a whole new file.
 - `page.ExtractText()`, `page.GetImages()`, `pdf.FindText(...)`: text in reading order, placed images, matches with boxes.

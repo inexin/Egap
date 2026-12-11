@@ -106,6 +106,8 @@ public sealed class PostScriptPlrmOperatorTests
         StringBuilder program = new(Prolog);
         for (int i = 0; i < cases.Length; i++)
         {
+            // Each case starts from the initial graphics state on a fresh path, whatever the case before it left.
+            program.Append("grestoreall initgraphics newpath\n");
             program.Append("(\u0001").Append(i).Append(") { ").Append(cases[i].Program).Append(" } CASE\n");
             if (cases[i].Data.Length > 0)
             {
@@ -113,10 +115,8 @@ public sealed class PostScriptPlrmOperatorTests
             }
         }
 
-        PostScriptInterpreter interpreter = new(new PostScriptLimits { MaxSteps = 50_000_000, MaxMemory = 256 << 20 });
-        PostScriptJobResult result = interpreter.Run(Encoding.Latin1.GetBytes(program.ToString()));
+        string output = RunProgram(program.ToString(), out PostScriptJobResult result);
         Assert.True(result.Succeeded, $"The cases stopped with {result.ErrorName} in {result.Command}.");
-        string output = interpreter.Output.ToString();
         string[] actual = new string[cases.Length];
         string[] parts = output.Split('\u0001');
         for (int p = 1; p < parts.Length; p++)
@@ -127,6 +127,21 @@ public sealed class PostScriptPlrmOperatorTests
         }
 
         return actual;
+    }
+
+    /// <summary>
+    /// Runs a program as the cases run: on the PDF device with a US Letter page, the way a converted file runs, and gives
+    /// what it printed.
+    /// </summary>
+    internal static string RunProgram(string program, out PostScriptJobResult result)
+    {
+        using PdfDocument pdf = PdfDocument.Create();
+        PostScriptPdfDevice device = new(pdf);
+        device.SetPageSize(612, 792);
+        PostScriptInterpreter interpreter = new(new PostScriptLimits { MaxSteps = 50_000_000, MaxMemory = 256 << 20 }) { Device = device };
+        interpreter.InitGraphics();
+        result = interpreter.Run(Encoding.Latin1.GetBytes(program));
+        return interpreter.Output.ToString();
     }
 
     /// <summary>The file's escapes: \\n a line end, \\t a tab and \\\\ a backslash.</summary>

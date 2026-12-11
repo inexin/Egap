@@ -195,4 +195,22 @@ public enum PdfWarningCode
     /// the image was placed at a higher resolution so the page fits.
     /// </summary>
     PageSizeReduced,
+
+    /// <summary>
+    /// A PostScript program stopped with an error, such as <c>undefined</c> or <c>typecheck</c>; the pages it finished before
+    /// are kept. The message names the error and the command that raised it.
+    /// </summary>
+    PostScriptError,
+
+    /// <summary>
+    /// A PostScript program reached a limit of <see cref="PdfPostScriptOptions"/>, such as its step or memory budget, and was
+    /// stopped; the pages it finished before are kept.
+    /// </summary>
+    PostScriptLimitReached,
+
+    /// <summary>
+    /// A PostScript program used something the PDF does not keep, such as a halftone screen or transfer function, or something
+    /// Egap does not draw yet, such as text, images or patterns; the pages are drawn without it.
+    /// </summary>
+    PostScriptFeatureIgnored,
 }

@@ -47,6 +47,13 @@ internal sealed partial class PostScriptInterpreter
         InstallControlOperators();
         InstallFileOperators();
         InstallVmAndMiscOperators();
+        InstallGraphicsOperators();
+        InstallPathOperators();
+        InstallColorOperators();
+        InstallPaintingOperators();
+        InstallTextStubOperators();
+        InstallResourceOperators();
+        InstallImageStubOperators();
 
         foreach ((PsError error, string name) in ErrorNameList)
         {

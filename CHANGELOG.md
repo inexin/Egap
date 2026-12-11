@@ -793,6 +793,17 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Pdf 2.4.0 (unreleased)
 
+- PostScript and EPS to PDF, first part: `PdfDocument.FromPostScript` (a path, a stream or bytes, with
+  `PdfPostScriptOptions`) runs a PostScript program in Egap's own interpreter (PostScript Language Reference, third
+  edition) and makes a PDF page of each page it shows. Paths, fills, strokes, clips and `strokepath` stay vectors; colours
+  keep their spaces (gray, RGB, CMYK, CIE-based as Lab, Indexed, Separation and DeviceN with their tint transforms as PDF
+  functions) and overprint. Page sizes come from `setpagedevice` or the `%%BoundingBox` comments; an EPS file is one page
+  the size of its box, and DOS EPS files with a preview work too. The program reaches no file or network, and
+  `MaxSteps` and `MaxMemory` stop one that loops or eats memory; a program that stops part way keeps its finished pages,
+  with a `PostScriptError` or `PostScriptLimitReached` warning. Device settings a PDF has no place for (halftones,
+  transfer functions) are left out with a `PostScriptFeatureIgnored` warning, as are text, images, shadings and patterns,
+  which later releases draw. `PostScriptInfo.Read` reads a file's page count, bounding box, title, creator and language
+  level from its comments without running it.
 - Text drawn after a glyph that stood for other text keeps its ToUnicode mapping: the rest of the run was left out of the
   map and given only ActualText, which some extractors (Ghostscript's `txtwrite`) ignore, so Arial text after an empty
   line came out as glyph numbers. A glyph first drawn for a zero-width character (often the space) now maps to the real
