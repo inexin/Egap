@@ -53,7 +53,8 @@ internal static class FoProperties
 
                 if (ns.Length != 0)
                 {
-                    if (pass == 2)
+                    // fox:alt-text is read with the image it describes.
+                    if (pass == 2 && !(ns == FoReader.FoxNamespace && local == "alt-text"))
                     {
                         unknown?.Invoke(prefix.Length > 0 ? prefix + ":" + local : local);
                     }

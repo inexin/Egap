@@ -1,0 +1,9 @@
+<?xml version="1.0"?>
+<book><title>Field manual</title>
+<chapter id="c1"><title>Setting up</title>
+<para>Check the supply before the first run, as <xref linkend="c2"/> says.<footnote>Open it only when the light is off.</footnote></para>
+<itemizedlist><listitem>Check the seals.</listitem><listitem>Start the <emphasis>unit</emphasis>.</listitem></itemizedlist>
+<table><row><entry>Setting</entry><entry>Value</entry></row><row><entry>Speed</entry><entry>12.5</entry></row></table>
+</chapter>
+<chapter id="c2"><title>Running</title><section><title>Logs</title><para>Write each reading in the log.</para><graphic fileref="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4'/%3E" alt="A square"/></section></chapter>
+</book>

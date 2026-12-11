@@ -86,7 +86,7 @@ internal sealed partial class FoReader
         RunFormat format = StartField(flow, frame, style, state, code);
         NodeCollection<Inline> target = Target(flow, frame, state.Link);
         Run resultRun = new(document, result);
-        resultRun.Format.CopyRaw(format);
+        resultRun.Format.ShareRaw(format);
         target.Add(resultRun);
         target.Add(new FieldEnd(document));
         flow.LastRun = null;
@@ -102,7 +102,7 @@ internal sealed partial class FoReader
         ApplyState(format, state);
         target.Add(new FieldStart(document) { IsDirty = true });
         Run codeRun = new(document, " " + code + " ");
-        codeRun.Format.CopyRaw(format);
+        codeRun.Format.ShareRaw(format);
         target.Add(codeRun);
         target.Add(new FieldSeparator(document));
         flow.LastRun = null;
@@ -345,7 +345,11 @@ internal sealed partial class FoReader
         double w = Math.Clamp(width!.Value, 0.1, 14400);
         double h = Math.Clamp(height!.Value, 0.1, 14400);
         Picture picture = new(document, image, w, h);
-        if (style.Raw("content-type") is null && style.Keyword("role") is { } role)
+        if (AltText(style.Element) is { } alt)
+        {
+            picture.Description = alt;
+        }
+        else if (style.Raw("content-type") is null && style.Keyword("role") is { } role)
         {
             picture.Description = role;
         }

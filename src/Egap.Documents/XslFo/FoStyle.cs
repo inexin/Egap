@@ -336,6 +336,16 @@ internal sealed class FoStyle : IFoExpressionContext
     /// <summary>Whether the margin corresponding to an edge is set here.</summary>
     private bool HasMargin(FoEdge edge) => Has("margin-" + Absolute(edge));
 
+    /// <summary>
+    /// Whether the space on one edge comes from a margin above 0, with no space-before or space-after given: XSL 1.1, 5.3.2
+    /// gives such space conditionality retain, so it stays at the top of a page.
+    /// </summary>
+    public bool SpaceFromMargin(FoEdge edge)
+    {
+        string name = edge == FoEdge.Before ? "space-before" : "space-after";
+        return !Has(name) && !Has(name + ".optimum") && !Has(name + ".minimum") && HasMargin(edge) && Margin(edge) > 0;
+    }
+
     private double Margin(FoEdge edge) => Length("margin-" + Absolute(edge)) ?? 0;
 
     /// <summary>Whether the object makes a reference area of its own, whose start-indent the margins set alone (XSL 1.1, 5.3.2).</summary>

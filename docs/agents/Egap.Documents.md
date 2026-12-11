@@ -191,6 +191,9 @@ static string? AskUser(string prompt) => null;                    // your progra
   without it they do not compile.
 - Writing `using Egap.Pdf.Conversion;`. That package is retired; its types are in `Egap.Documents.Pdf` (and the Docling
   types in `Egap.Documents`).
+- Running XSLT yourself before `XslFoFormat.Load`, or expecting XSLT 2.0 to run. Give the style sheet as
+  `XslFoLoadOptions.Stylesheet` (`XslFoStylesheet.Load`); only XSLT 1.0 runs, and `xsl:include` needs
+  `XslFoStylesheet.FolderResolver`.
 - Ignoring the warnings `Save` returns. Saving to a format that cannot hold something (Markdown, text) drops it and says so.
 - Expecting `Save` to choose the format from anything but the extension: an unknown extension throws an
   `ArgumentException`; call the format's class to write another.

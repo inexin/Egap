@@ -107,6 +107,24 @@ public sealed partial class Document : Node
     /// </summary>
     internal Dictionary<Paragraph, string>? LeaderContents { get; set; }
 
+    /// <summary>
+    /// The paragraphs and tables a tagged PDF export tags as another standard structure type than its own choice (XSL-FO's
+    /// role property), with that type's name; null for none.
+    /// </summary>
+    internal Dictionary<Node, string>? StructureRoles { get; set; }
+
+    /// <summary>
+    /// Whether lines take a font's height from its typographic ascender and descender (OS/2), as XSL-FO formatters do with
+    /// a font's ascender and descender, rather than from the line metrics Word and browsers use: set by the XSL-FO reader.
+    /// </summary>
+    internal bool TypographicLineMetrics { get; set; }
+
+    /// <summary>
+    /// Paragraphs whose justified spaces shrink by their own share of a space rather than Word's quarter, when
+    /// <see cref="WordCompatibility.ShrinkJustifiedSpaces"/> is on: XSL-FO's word-spacing.minimum.
+    /// </summary>
+    internal Dictionary<Paragraph, float>? SpaceShrinks { get; set; }
+
     /// <summary>The paragraphs XSL-FO's change bars mark, with the bars beside them; null for none.</summary>
     internal Dictionary<Paragraph, List<Layout.ChangeBar>>? ChangeBars { get; set; }
 

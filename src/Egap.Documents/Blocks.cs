@@ -331,6 +331,11 @@ public sealed class Paragraph : Block
 
         copy.RetainedBorders = RetainedBorders;
         copy.LeaderContent = LeaderContent;
+        if (Document.SpaceShrinks?.TryGetValue(this, out float shrink) == true)
+        {
+            (copy.Document.SpaceShrinks ??= new(ReferenceEqualityComparer.Instance))[copy] = shrink;
+        }
+
         if (Document.Clears?.GetValueOrDefault(this) is > 0 and var clear)
         {
             (copy.Document.Clears ??= [])[copy] = clear;

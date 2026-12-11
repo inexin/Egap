@@ -491,7 +491,7 @@ public sealed class XslFoReaderTests
         Assert.NotNull(table.Rows[0].Cells[0].Format.Shading);
         Cell a = table.Rows[1].Cells[0];
         Assert.Equal(VerticalMerge.Restart, a.Format.VerticalMerge);
-        Assert.Equal(2, a.Format.MarginLeft);
+        Assert.Equal(2.5, a.Format.MarginLeft); // its padding and half its border, which takes room in the collapsing model
         Assert.Equal(1, a.Format.BorderTop!.Width);
         Assert.Equal(2, table.Rows[1].Cells[1].Format.GridSpan);
         Assert.NotNull(table.Rows[1].Cells[1].Format.Shading);

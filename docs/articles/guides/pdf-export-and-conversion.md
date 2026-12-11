@@ -502,6 +502,22 @@ book's hidden text becomes invisible text, so the PDF can be searched and copied
 author go into the PDF's metadata. `Pages` picks pages and `Text = false` leaves the text out. An indirect book is read
 from its index file's path. From the command line: `egap convert book.djvu -o book.pdf`.
 
+### Turn XML into PDF with an XSLT style sheet
+
+```csharp
+using Egap.Documents;
+using Egap.Documents.Pdf;
+
+XslFoStylesheet manual = XslFoStylesheet.Load("manual.xsl", XslFoStylesheet.FolderResolver("."));
+Document document = XslFoFormat.Load("manual.xml", new XslFoLoadOptions { Stylesheet = manual });
+document.SaveAsPdf("manual.pdf", new PdfExportOptions { Tagged = true });
+```
+
+The style sheet turns the XML into XSL-FO, which is laid out as any FO file is; compile it once and use it for every file.
+Only XSLT 1.0 runs, with `document()`, scripts and DTDs off; [XSL-FO](../formats/xsl-fo.md#xml-through-xslt) has the
+rest. From the command line: `egap convert manual.xml -o manual.pdf --xsl manual.xsl --param edition=2`. XML that names
+its style sheet in an `xml-stylesheet` instruction converts without `--xsl`.
+
 ### Smaller PDFs with images
 
 ```csharp

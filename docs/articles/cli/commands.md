@@ -26,7 +26,7 @@ Show what PDFs are: version, pages and sizes, encryption, signatures, PDF/A clai
 
 `egap convert <inputs>... [options]`
 
-Convert between formats by the output's extension: HTML, Markdown, DOCX, DOC, RTF, XSL-FO, text, images and DjVu to PDF; PDF to DOCX, RTF, HTML, Markdown or text; decks to PDF, images, SVG, the flow formats and other deck formats (PPTX, ODP, OTP, FODP); and the flow formats to each other.
+Convert between formats by the output's extension: HTML, Markdown, DOCX, DOC, RTF, XSL-FO (or XML with --xsl), text, images and DjVu to PDF; PDF to DOCX, RTF, HTML, Markdown or text; decks to PDF, images, SVG, the flow formats and other deck formats (PPTX, ODP, OTP, FODP); and the flow formats to each other.
 
 | Argument or option | What it does |
 | --- | --- |
@@ -55,6 +55,8 @@ Convert between formats by the output's extension: HTML, Markdown, DOCX, DOC, RT
 | `--pdfa <level>` | To PDF: write PDF/A, one of 1b, 2a, 2b, 2u, 3a, 3b, 3u, 4 and 4f. |
 | `--tagged` | To PDF: write a tagged PDF with a structure tree, for accessibility. |
 | `--set <key=value>` | A setting of the format written, as key=value; give it once per setting. PDF: language, links, named-destinations, outline (none, headings, bookmarks), form-fields, ua, resolved-comments, strict. ODT, OTT, FODT and FOTT: version (1.2, 1.3, 1.4), encryption (aes-cbc, aes-gcm), unknown-markup. RTF: unknown-groups. HTML: embed-images, page-setup. Markdown: images (files, data-uris, placeholders, omit), images-folder, figure-dpi, svg-figures, min-image-size, background-images, html-figures, front-matter. Text: headers-footers, notes, newline (lf, crlf). |
+| `--xsl <style.xsl>` | XML to PDF: an XSLT 1.0 style sheet that turns the input into XSL-FO; its includes and imports are read from its own folder. XML with an xml-stylesheet instruction uses the style sheet it names without this. |
+| `--param <name=value>` | With --xsl: a style sheet parameter, as name=value; give it once per parameter. |
 | `--base-dir <folder>` | HTML and Markdown: the folder images and style sheets are read from; the input's folder by default. |
 | `--allow-path <folder>` | HTML: a further folder resources may come from; give it once per folder. |
 | `--allow-network` | HTML: fetch http and https resources (10 s and 50 MB each at most). |

@@ -214,6 +214,9 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   leaves them out. The MCP `convert` tool takes `no_geo`.
 - `convert` reads XSL-FO (`.fo`, `.xslfo`, `.fob`) and lays it out as it does any other document; the MCP server's
   `egap://formats` lists it.
+- `convert data.xml -o data.pdf --xsl style.xsl --param name=value` turns XML into PDF through an XSLT 1.0 style sheet,
+  its includes read from its own folder; XML that names its style sheet in an `xml-stylesheet` instruction converts
+  without `--xsl`. The MCP `convert` tool takes `xsl` and `param`.
 - `info` lists a PDF's maps (geospatial viewports): page, name, EPSG code, box and the latitude and longitude of its
   corners, also as `maps` in `--json` and in the MCP `info` tool. `render map.pdf -o map-{page}.tif` writes a GeoTIFF for
   a page with one map.
@@ -308,6 +311,26 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   `table-omit-header-at-break` and `table-omit-footer-at-break`, block containers turned by `reference-orientation` and
   aligned by `display-align`, absolute containers placed by `right` and `bottom`, and page masters turned by
   `reference-orientation` (shown turned back with the PDF page's `/Rotate`).
+- XML through XSLT 1.0 style sheets into XSL-FO: `XslFoStylesheet` compiles one (`Load`, `Parse`) with .NET's
+  `XslCompiledTransform`, and `XslFoLoadOptions.Stylesheet` and `StylesheetParameters` run it before reading;
+  `ApplyStylesheetInstruction` follows an `xml-stylesheet` instruction. `document()`, scripts and DTDs are off, includes
+  are read only through a resolver (`XslFoStylesheet.FolderResolver`), the output is held to `Limits.MaxPartSize`, and
+  XSLT 2.0 and 3.0 style sheets are refused. `PdfConvertOptions.Stylesheet` and `StylesheetParameters` convert XML to PDF,
+  and `PdfConvert.FromFile` follows the instruction in `.xml` files.
+- XSL-FO: Apache FOP's `fox:destination`, `fox:alt-text` and `fox:external-document` (the pages of a PDF or an image as
+  pages), and `role` on blocks and tables as the standard PDF structure type it names in tagged PDF; other `fox:`
+  extensions warn.
+- Long documents with many page references lay out much faster: a field's parts and a citation's bookmark are no longer
+  found by walking the whole document each time (a 480-page manual from 45 s to under 10 s). The XSL-FO reader shares one
+  style's format among the paragraphs and runs that take it until one changes, so it allocates less.
+- XSL-FO lines sit where FOP puts them: a line's baseline comes from the font's typographic ascender and descender
+  (OS/2) rather than Word's line metrics, so the first line no longer sits about 2 pt low; a block's margin is kept at
+  the top of a page (XSL 1.1 gives a margin's space conditionality retain); and a block with a background and no
+  border or padding resolves its space and its first and last block's space into one (XSL 1.1, 4.3.1) instead of
+  adding them.
+- XSL-FO justified lines shrink their spaces to fit one more word, as FOP does (a quarter of a space for word-spacing
+  normal, `word-spacing.minimum` where given), and table borders take room from the cell text: a cell's whole border in
+  the separate model, half the winning border in the collapsing one, and a table's own border sits outside its content.
 - XSL-FO markers are retrieved per page: `fo:retrieve-marker` with its `retrieve-position` and `retrieve-boundary`, and
   `fo:retrieve-table-marker` in table headers and footers, show on each page the marker the layout finds there, as
   running headers in dictionaries and subtotals in long tables use them.
@@ -759,6 +782,10 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Pdf 2.4.0 (unreleased)
 
+- Text drawn after a glyph that stood for other text keeps its ToUnicode mapping: the rest of the run was left out of the
+  map and given only ActualText, which some extractors (Ghostscript's `txtwrite`) ignore, so Arial text after an empty
+  line came out as glyph numbers. A glyph first drawn for a zero-width character (often the space) now maps to the real
+  text drawn with it.
 - A small image tile drawn with nearest sampling (a pattern fill or a picture tile) is written with exact spacing
   (`/TilingType 2`), as Office writes its tiles, so viewers no longer round each tile to whole device pixels and let the
   tiles drift across the page.

@@ -339,7 +339,8 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
 
         RichText rich = text.ToRichText();
         // Text outside every span (a placeholder's character) takes the default style, which must name fonts.
-        EgamiParagraphStyle paragraphStyle = ParagraphStyleOf(format, Mark(), labelLength > 0, BreakLanguage(paragraph, rich.Text));
+        EgamiParagraphStyle paragraphStyle = ParagraphStyleOf(format, Mark(), labelLength > 0, BreakLanguage(paragraph, rich.Text),
+            document.SpaceShrinks?.TryGetValue(paragraph, out float shrink) == true ? shrink : null);
         IReadOnlyList<string>? unhyphenated = paragraphStyle.Hyphens == Hyphens.Auto ? MissingDictionaries(rich, labelLength) : null;
         (float Position, TabLeader Leader)[]? leaders = LeadersOf(format, paragraphStyle);
         return new ParagraphContent
@@ -1159,7 +1160,7 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
         return FormatResolver.ResolveRunIn(probe, paragraph).LanguageEastAsia;
     }
 
-    private EgamiParagraphStyle ParagraphStyleOf(ResolvedParagraphFormat format, TextStyle? defaultStyle, bool labelled = false, string? breakLanguage = null)
+    private EgamiParagraphStyle ParagraphStyleOf(ResolvedParagraphFormat format, TextStyle? defaultStyle, bool labelled = false, string? breakLanguage = null, float? spaceShrink = null)
     {
         double lineStart = format.LeftIndent + format.FirstLineIndent;
         List<EgamiTab> tabs = [];
@@ -1238,7 +1239,7 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
             StretchNoBreakSpaces = !wordJustified,
             Justify = format.Alignment == ParagraphAlignment.Justify && format.Kashida != KashidaLevel.None ? TextJustify.Kashida : TextJustify.Auto,
             // Word 2013 and later fit one more word on a justified line when its spaces can shrink to take it.
-            SpaceShrink = shrinks ? 0.25f : 0,
+            SpaceShrink = shrinks ? spaceShrink ?? 0.25f : 0,
             Kashida = format.Kashida switch
             {
                 KashidaLevel.Low => EgamiKashidaLevel.Low,

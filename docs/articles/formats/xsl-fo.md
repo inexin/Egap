@@ -42,6 +42,62 @@ Document invoice = XslFoFormat.Parse(File.ReadAllText("invoice.fo"), new XslFoLo
 
 The reader refuses document type definitions and external entities, so an FO file cannot make it read other files.
 
+## XML through XSLT
+
+Most XSL-FO is made from XML by an XSLT style sheet. Egap runs XSLT 1.0 style sheets itself, through .NET's
+`XslCompiledTransform`, so the XML goes straight to a document: compile the style sheet once with `XslFoStylesheet.Load`
+(a file or a stream) or `XslFoStylesheet.Parse` (a string), give it as `XslFoLoadOptions.Stylesheet`, and pass its
+`xsl:param` values, as strings, in `StylesheetParameters`. A compiled style sheet can be used for many files, from many
+threads.
+
+```csharp
+using Egap.Documents;
+
+XslFoStylesheet invoices = XslFoStylesheet.Load("invoice.xsl", XslFoStylesheet.FolderResolver("."));
+Document invoice = XslFoFormat.Load("invoice-117.xml", new XslFoLoadOptions
+{
+    Stylesheet = invoices,
+    StylesheetParameters = new Dictionary<string, string> { ["currency"] = "EUR" },
+});
+```
+
+The defaults are safe for style sheets and XML from others:
+
+- The `document()` function and embedded scripts (`msxsl:script`) are off.
+- `xsl:include` and `xsl:import` read nothing unless you pass a resolver: `XslFoStylesheet.FolderResolver(folder)` reads
+  them from one folder and the folders below it, and any other `XmlResolver` reads what it allows.
+- Document type definitions are refused, in the style sheet and in the XML.
+- The XSL-FO the style sheet writes is held to `Limits.MaxPartSize`, and the transform stops when the limits'
+  cancellation token is cancelled.
+
+A style sheet can still run for a long time or recurse deeply, as XSLT allows, so use style sheets you trust. Only XSLT
+1.0 runs: a style sheet whose `version` is 2.0 or 3.0 is refused with a `DocumentException` that says so. Compiling needs
+dynamic code, so native AOT builds cannot use style sheets.
+
+XML that names its style sheet in an `<?xml-stylesheet type="text/xsl" href="..."?>` instruction is transformed by it
+when `ApplyStylesheetInstruction` is on: the style sheet, its includes and its imports are fetched through
+`ResourceResolver` relative to `BaseUri`, as graphics are. `PdfConvert.FromFile` turns it on for `.xml` files, reading
+from the file's folder. From the command line, `egap convert data.xml -o data.pdf --xsl style.xsl --param name=value`
+does the same, reading the style sheet's includes from its own folder; the MCP server's convert tool takes `xsl` and
+`param`.
+
+## FOP extensions
+
+Apache FOP's extensions in the namespace `http://xmlgraphics.apache.org/fop/extensions` (prefix `fox`) that FO files
+made for FOP use most are read:
+
+- `fox:destination internal-destination="id"`, as a child of `fo:root` or `fo:declarations`, names a destination in the
+  PDF. Every id is a named destination in Egap's PDF export already, so it only checks that the id is there.
+- `fox:alt-text` on `fo:external-graphic` and `fo:instream-foreign-object` is the picture's description, the alternate
+  text of its figure in tagged PDF.
+- `fox:external-document` as a child of `fo:root` adds the pages of a PDF file, or an image, each on a page of its own at
+  its own size. `pages="1-3,7"` picks pages; `page-width` and `page-height` give the pages a size, the content shrinking
+  to fit and placed by `text-align` and `display-align`; `id` names the first page.
+- The `role` property of `fo:block` and `fo:table` tags them in tagged PDF as that standard PDF structure type
+  (`H1`, `BlockQuote`, `Caption` and the others), for PDF/UA. A role that is not a standard type is reported and left out.
+
+Other `fox:` elements and properties are reported as warnings and left out.
+
 ## What is read
 
 The reader follows XSL 1.1. Its property engine handles inheritance, shorthands (`margin`, `padding`, `border`, `font`,

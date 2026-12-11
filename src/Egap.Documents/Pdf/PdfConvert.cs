@@ -45,6 +45,16 @@ public sealed record PdfConvertOptions
     public string? Password { get; init; }
 
     /// <summary>
+    /// Gets an XSLT 1.0 style sheet that turns the input, XML of any vocabulary, into XSL-FO, which is then laid out; null
+    /// (the default) to read the input by its kind. XML with an <c>xml-stylesheet</c> instruction is transformed by the
+    /// style sheet it names, from the input's folder, without one.
+    /// </summary>
+    public XslFoStylesheet? Stylesheet { get; init; }
+
+    /// <summary>Gets the values of <see cref="Stylesheet"/>'s top-level parameters, by name; none by default.</summary>
+    public IReadOnlyDictionary<string, string>? StylesheetParameters { get; init; }
+
+    /// <summary>
     /// Gets the header put in the top margin of every page, in place of the input's own headers and top margin boxes;
     /// null (the default) to keep those.
     /// </summary>
@@ -140,6 +150,21 @@ public static partial class PdfConvert
         string extension = Path.GetExtension(path).ToUpperInvariant();
         Document document;
         Bands bands = new(path, null, null);
+        if (options.Stylesheet is not null || (extension == ".XML" && XslFoFormat.StylesheetInstruction(File.ReadAllBytes(path)) is not null))
+        {
+            // XML turned into XSL-FO: the style sheet given, or the one the file names, read from the file's folder only.
+            XslFoLoadOptions xml = XslFoLoadOptions.InFolder(options.BaseDirectory ?? folder);
+            document = XslFoFormat.Load(path, new XslFoLoadOptions
+            {
+                BaseUri = xml.BaseUri,
+                ResourceResolver = xml.ResourceResolver,
+                Stylesheet = options.Stylesheet,
+                StylesheetParameters = options.StylesheetParameters,
+                ApplyStylesheetInstruction = true,
+            });
+            return ToPdf(document, options, bands);
+        }
+
         switch (extension)
         {
             case ".HTML" or ".HTM" or ".XHTML":

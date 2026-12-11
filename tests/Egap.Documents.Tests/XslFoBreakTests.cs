@@ -80,6 +80,98 @@ public sealed class XslFoBreakTests
     }
 
     [Fact]
+    public void AMarginIsKeptAtThePageTop()
+    {
+        // XSL 1.1, 5.3.2: the space a margin makes has conditionality retain.
+        Document document = XslFoFormat.Parse(Page("""<fo:block>First</fo:block><fo:block break-before="page" margin-top="40pt">Second</fo:block>"""));
+        LineBox line = document.Layout().Pages[1].Boxes.SelectMany(b => b.Descendants()).OfType<LineBox>().First(l => l.Text.Contains("Second", StringComparison.Ordinal));
+        Assert.Equal(50, line.Bounds.Y, 1);
+    }
+
+    [Fact]
+    public void ABoxsSpaceAndItsFirstBlocksSpaceResolveIntoOne()
+    {
+        // With no border or padding between them, the outer and inner space are adjacent: the larger stands (XSL 1.1, 4.3.1).
+        static double SecondTop(string second)
+        {
+            Document document = XslFoFormat.Parse(Page($"""<fo:block>First</fo:block>{second}<fo:block>Third</fo:block>"""));
+            return document.Layout().Pages[0].Boxes.SelectMany(b => b.Descendants()).OfType<LineBox>().First(l => l.Text.Contains("Second", StringComparison.Ordinal)).Bounds.Y;
+        }
+
+        double single = SecondTop("""<fo:block space-before="20pt" background-color="yellow">Second</fo:block>""");
+        double nested = SecondTop("""<fo:block space-before="20pt" background-color="yellow"><fo:block space-before="12pt">Second</fo:block></fo:block>""");
+        Assert.Equal(single, nested, 1);
+    }
+
+    [Fact]
+    public void LinesTakeTheFontsTypographicAscender()
+    {
+        // XSL-FO formatters place a line's baseline by the font's ascender and descender, not Word's line metrics.
+        static double Baseline(bool typographic)
+        {
+            // Noto Sans with its typographic ascender (OS/2 sTypoAscender) lowered to 700 of 1000, below its line ascender.
+            byte[] font = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "files", "fonts", "NotoSans-Latin.ttf"));
+            int tables = System.Buffers.Binary.BinaryPrimitives.ReadUInt16BigEndian(font.AsSpan(4));
+            for (int i = 0; i < tables; i++)
+            {
+                if (font.AsSpan(12 + (16 * i), 4).SequenceEqual("OS/2"u8))
+                {
+                    int os2 = (int)System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(font.AsSpan(12 + (16 * i) + 8));
+                    System.Buffers.Binary.BinaryPrimitives.WriteInt16BigEndian(font.AsSpan(os2 + 68), 700);
+                }
+            }
+
+            Document document = XslFoFormat.Parse(Page("""<fo:block font-family="Test Sans" font-size="20pt" line-height="30pt">Text</fo:block>"""));
+            document.EmbeddedFonts.Add(new EmbeddedFont("Test Sans", false, false, font));
+            Assert.True(document.TypographicLineMetrics);
+            document.TypographicLineMetrics = typographic;
+            return document.Layout().Pages[0].Boxes.SelectMany(b => b.Descendants()).OfType<LineBox>().First(l => l.Text.Contains("Text", StringComparison.Ordinal)).Baseline;
+        }
+
+        double fo = Baseline(true);
+        double word = Baseline(false);
+        Assert.True(fo < word, $"{fo} {word}");
+    }
+
+    [Fact]
+    public void JustifiedSpacesShrinkByWordSpacingsMinimum()
+    {
+        Document document = XslFoFormat.Parse(Page("""
+            <fo:block text-align="justify">Normal</fo:block>
+            <fo:block text-align="justify" font-size="12pt" word-spacing.minimum="-1.5pt" word-spacing.optimum="0pt">Given</fo:block>
+            <fo:block text-align="justify" word-spacing="2pt">Fixed</fo:block>
+            """));
+        Assert.True(document.Settings.WordCompatibility.ShrinkJustifiedSpaces);
+        List<Paragraph> paragraphs = [.. document.Sections[0].Body.Blocks.OfType<Paragraph>().Where(p => p.GetText().Trim('\u200B', '\r').Length > 0)];
+        Assert.False(document.SpaceShrinks?.ContainsKey(paragraphs[0]) ?? false);
+        Assert.Equal(0.5f, document.SpaceShrinks![paragraphs[1]], 3);
+        Assert.Equal(0f, document.SpaceShrinks[paragraphs[2]]);
+    }
+
+    [Theory]
+    [InlineData("""border-collapse="separate" border="4pt solid black" """, "", 0, 4)]
+    [InlineData("""border-collapse="separate" border="4pt solid black" """, """border="4pt solid black" """, 4, 8)]
+    [InlineData("", """border="4pt solid black" """, 2, 2)]
+    [InlineData("""border="4pt solid black" """, "", 2, 2)]
+    public void TableBordersTakeRoomFromTheCellText(string table, string cell, double right, double down)
+    {
+        static LineBox Line(string table, string cell)
+        {
+            Document document = XslFoFormat.Parse(Page($"""
+                <fo:table width="100%" table-layout="fixed" {table}><fo:table-column column-width="proportional-column-width(1)"/>
+                  <fo:table-body><fo:table-row><fo:table-cell {cell}><fo:block>Text</fo:block></fo:table-cell></fo:table-row></fo:table-body>
+                </fo:table>
+                """));
+            return document.Layout().Pages[0].Boxes.SelectMany(b => b.Descendants()).OfType<LineBox>().First(l => l.Text.Contains("Text", StringComparison.Ordinal));
+        }
+
+        LineBox plain = Line("""border-collapse="separate" """, "");
+        LineBox framed = Line(table, cell);
+        Assert.Equal(right, framed.Bounds.X - plain.Bounds.X, 1);
+        Assert.Equal(down, framed.Baseline - plain.Baseline, 1);
+    }
+
+    [Fact]
     public void WordDocumentsKeepTheirSpaceBeforeAtThePageTop()
     {
         Document document = new();

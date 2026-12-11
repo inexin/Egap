@@ -1,6 +1,7 @@
 using System.CommandLine;
 using System.Globalization;
 using System.Net;
+using System.Runtime.CompilerServices;
 
 using Egap.Cli.Host;
 using Egap.Documents;
@@ -53,6 +54,8 @@ internal static class ConvertCommand
             HelpName = "key=value",
             AllowMultipleArgumentsPerToken = false,
         };
+        Option<string?> xsl = new("--xsl") { Description = "XML to PDF: an XSLT 1.0 style sheet that turns the input into XSL-FO; its includes and imports are read from its own folder. XML with an xml-stylesheet instruction uses the style sheet it names without this.", HelpName = "style.xsl" };
+        Option<string[]> param = new("--param") { Description = "With --xsl: a style sheet parameter, as name=value; give it once per parameter.", HelpName = "name=value", AllowMultipleArgumentsPerToken = false };
         Option<string?> baseDir = new("--base-dir") { Description = "HTML and Markdown: the folder images and style sheets are read from; the input's folder by default.", HelpName = "folder" };
         Option<string[]> allowPath = new("--allow-path") { Description = "HTML: a further folder resources may come from; give it once per folder.", HelpName = "folder", AllowMultipleArgumentsPerToken = false };
         Option<bool> allowNetwork = new("--allow-network") { Description = "HTML: fetch http and https resources (10 s and 50 MB each at most)." };
@@ -77,11 +80,11 @@ internal static class ConvertCommand
         Option<bool> ignoreSource = new("--ignore-embedded-source") { Description = "From PDF: analyse the pages even when the PDF carries an embedded source document Egap can use." };
         Option<string?> letterhead = new("--letterhead") { Description = "To PDF: a letterhead behind the text of every page, page 1 of a PDF file; give two files separated by a comma for one on the first page and another on the rest.", HelpName = "first.pdf[,others.pdf]" };
         Option<string[]> appendPdf = new("--append-pdf") { Description = "To PDF: append the pages of a PDF file after the document, each at its own size, its form fields fillable and its links working; file.pdf#1-3 chooses pages. Give it once per file.", HelpName = "file.pdf[#pages]", AllowMultipleArgumentsPerToken = false };
-        Command command = new("convert", "Convert between formats by the output's extension: HTML, Markdown, DOCX, DOC, RTF, XSL-FO, text, images and DjVu to PDF; PDF to DOCX, RTF, HTML, Markdown or text; decks to PDF, images, SVG, the flow formats and other deck formats (PPTX, ODP, OTP, FODP); and the flow formats to each other.");
+        Command command = new("convert", "Convert between formats by the output's extension: HTML, Markdown, DOCX, DOC, RTF, XSL-FO (or XML with --xsl), text, images and DjVu to PDF; PDF to DOCX, RTF, HTML, Markdown or text; decks to PDF, images, SVG, the flow formats and other deck formats (PPTX, ODP, OTP, FODP); and the flow formats to each other.");
         inputs.AddTo(command);
         output.AddTo(command);
         command.Options.Add(to);
-        foreach (Option option in (Option[])[dpi, slides, hidden, print, handoutSlides, noNotes, pageSize, landscape, margins, header, footer, headerHtml, footerHtml, toc, letterhead, appendPdf, pdfa, tagged, set, baseDir, allowPath, allowNetwork, mode, attachments, embedSource, noGeo, ignoreSource, comments, revisions, balloons, pages.Pages, blankPages, tablesOnly])
+        foreach (Option option in (Option[])[dpi, slides, hidden, print, handoutSlides, noNotes, pageSize, landscape, margins, header, footer, headerHtml, footerHtml, toc, letterhead, appendPdf, pdfa, tagged, set, xsl, param, baseDir, allowPath, allowNetwork, mode, attachments, embedSource, noGeo, ignoreSource, comments, revisions, balloons, pages.Pages, blankPages, tablesOnly])
         {
             command.Options.Add(option);
         }
@@ -129,6 +132,8 @@ internal static class ConvertCommand
                 BaseDirectory = result.GetValue(baseDir) is { } folder ? session.ResolvePath(folder) : null,
                 Export = Export(settings, saveOptions) with { Optimize = optimize.Build(result, presetRequired: true) },
                 Password = secret,
+                Stylesheet = Stylesheet(session, result.GetValue(xsl)),
+                StylesheetParameters = StylesheetParameters(result.GetValue(param)),
             };
             options = options with
             {
@@ -510,6 +515,51 @@ internal static class ConvertCommand
     }
 
     /// <summary>The options with the layout's warnings (a float laid out in the text, say) written as warnings for <paramref name="input"/>.</summary>
+    /// <summary>The style sheet --xsl names, compiled with its includes and imports read from its own folder; null without it.</summary>
+    private static XslFoStylesheet? Stylesheet(EgapSession session, string? path)
+    {
+        if (path is null)
+        {
+            return null;
+        }
+
+        if (!RuntimeFeature.IsDynamicCodeSupported)
+        {
+            throw new UsageException("--xsl needs the .NET tool build of egap: XSLT style sheets are compiled at run time, which native builds cannot do.");
+        }
+
+        string full = session.ResolvePath(path);
+        if (!File.Exists(full))
+        {
+            throw new UsageException($"--xsl: {path} does not exist.");
+        }
+
+        return XslFoStylesheet.Load(full, XslFoStylesheet.FolderResolver(Path.GetDirectoryName(full)!));
+    }
+
+    /// <summary>The --param values by name.</summary>
+    private static Dictionary<string, string>? StylesheetParameters(string[]? values)
+    {
+        if (values is not { Length: > 0 })
+        {
+            return null;
+        }
+
+        Dictionary<string, string> parameters = new(StringComparer.Ordinal);
+        foreach (string value in values)
+        {
+            int equals = value.IndexOf('=', StringComparison.Ordinal);
+            if (equals <= 0)
+            {
+                throw new UsageException($"--param {value}: give it as name=value.");
+            }
+
+            parameters[value[..equals].Trim()] = value[(equals + 1)..];
+        }
+
+        return parameters;
+    }
+
     private static PdfConvertOptions WithLayoutWarnings(EgapSession session, PdfConvertOptions options, string input)
     {
         PdfExportOptions export = options.Export ?? PdfExportOptions.Default;

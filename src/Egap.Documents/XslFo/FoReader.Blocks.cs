@@ -336,6 +336,14 @@ internal sealed partial class FoReader
         Paragraph? before = firstBlock > 0 ? flow.Container.Blocks[firstBlock - 1] as Paragraph : null;
         Content(element, style, flow, frame, Decorate(style, state with { Background = null }), depth);
         Close(flow);
+        if (StructureRole(style) is { } role)
+        {
+            document.StructureRoles ??= new(ReferenceEqualityComparer.Instance);
+            foreach (Paragraph paragraph in frame.Paragraphs)
+            {
+                document.StructureRoles[paragraph] = role;
+            }
+        }
 
         // keep-together on a block of several paragraphs keeps them on one page, as a group.
         if (style.Has("keep-together") || style.Has("keep-together.within-page") || style.Has("keep-together.within-column"))
@@ -383,8 +391,17 @@ internal sealed partial class FoReader
                 (document.Clears ??= [])[frame.Paragraphs[0]] = clear;
             }
 
-            // Space before is dropped at the top of a page unless kept there.
-            if (style.Keyword("space-before.conditionality") == "retain")
+            if (WordSpaceShrink(style) is float shrink)
+            {
+                document.SpaceShrinks ??= new(ReferenceEqualityComparer.Instance);
+                foreach (Paragraph paragraph in frame.Paragraphs)
+                {
+                    document.SpaceShrinks[paragraph] = shrink;
+                }
+            }
+
+            // Space before is dropped at the top of a page unless kept there, as a margin's is.
+            if (style.Keyword("space-before.conditionality") == "retain" || style.SpaceFromMargin(FoEdge.Before))
             {
                 Paragraph first = frame.Paragraphs[0];
                 first.RetainedBorders = first.RetainedBorders with { Space = true };
@@ -643,7 +660,16 @@ internal sealed partial class FoReader
             group.Blocks.Add(new Paragraph(document));
         }
 
-        if (inside.PendingSpace > 0 && group.Blocks[^1] is Paragraph last)
+        // With no border or padding between them, the box's space and its first or last block's space are adjacent and
+        // resolve into one (XSL 1.1, 4.3.1), outside the box's background as CSS collapses margins.
+        if (!container && box.BorderTop is null && box.PaddingTop <= 0 && group.Blocks[0] is Paragraph { Format.SpaceBefore: > 0 } opening)
+        {
+            group.Box = box with { MarginTop = Collapse(box.MarginTop, opening.Format.SpaceBefore.Value) };
+            opening.Format.SpaceBefore = 0;
+        }
+
+        bool openBottom = !container && box.BorderBottom is null && box.PaddingBottom <= 0;
+        if (!openBottom && inside.PendingSpace > 0 && group.Blocks[^1] is Paragraph last)
         {
             last.Format.SpaceAfter = (last.Format.SpaceAfter ?? 0) + inside.PendingSpace;
         }
@@ -654,7 +680,7 @@ internal sealed partial class FoReader
             before.Format.KeepWithNext = true;
         }
 
-        flow.PendingSpace = style.Space(FoEdge.After);
+        flow.PendingSpace = openBottom ? Collapse(Math.Max(0, inside.PendingSpace), style.Space(FoEdge.After)) : style.Space(FoEdge.After);
         BreakAfter(style, flow);
     }
 
@@ -738,6 +764,22 @@ internal sealed partial class FoReader
             List<ChangeBar> bars = (document.ChangeBars ??= []).TryGetValue(current, out List<ChangeBar>? existing) ? existing : document.ChangeBars[current] = [];
             bars.Add(bar);
         }
+    }
+
+    /// <summary>
+    /// How far word-spacing (XSL 1.1, 7.17.8) lets a justified line's spaces shrink, as a share of a space (taken as a quarter
+    /// of the font size): its optimum less its minimum. Null for normal, which shrinks as the document's default does.
+    /// </summary>
+    private static float? WordSpaceShrink(FoStyle style)
+    {
+        if (style.Component("word-spacing", "optimum") is not [{ IsNumeric: true } optimum, ..]
+            || style.Component("word-spacing", "minimum", "optimum") is not [{ IsNumeric: true } minimum, ..])
+        {
+            return null;
+        }
+
+        double space = style.FontSize / 4;
+        return (float)Math.Clamp((optimum.Resolve(style.FontSize) - minimum.Resolve(style.FontSize)) / space, 0, 1);
     }
 
     /// <summary>Whether a block keeps its border or padding on one edge at breaks (conditionality="retain").</summary>
@@ -1051,7 +1093,7 @@ internal sealed partial class FoReader
             flow.PendingBreak = null;
         }
 
-        paragraph.MarkFormat.CopyRaw(RunFormatOf(style));
+        paragraph.MarkFormat.ShareRaw(RunFormatOf(style));
         for (Frame? f = frame; f is not null; f = f.Parent)
         {
             f.Paragraphs.Add(paragraph);
@@ -1286,7 +1328,7 @@ internal sealed partial class FoReader
         }
 
         Run run = new(document, text);
-        run.Format.CopyRaw(RunFormatOf(style));
+        run.Format.ShareRaw(RunFormatOf(style));
         ApplyState(run.Format, state);
         target.Add(run);
         flow.LastRun = (run, style, state);

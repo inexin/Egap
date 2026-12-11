@@ -79,8 +79,10 @@ internal sealed class EmbeddedFont
                 return true;
             }
 
-            if (known is null)
+            if (known is null || Invisible(known))
             {
+                // Text wins over a zero-width character drawn with the same glyph (often the space), so extraction of the
+                // text that matters stays right.
                 glyphs[glyph] = text;
                 return true;
             }
@@ -90,6 +92,20 @@ internal sealed class EmbeddedFont
 
         glyphs[glyph] = text;
         return true;
+    }
+
+    /// <summary>Whether text is only zero-width characters (U+200B to U+200D, U+2060, U+FEFF), which draw nothing.</summary>
+    private static bool Invisible(string text)
+    {
+        foreach (char c in text)
+        {
+            if (c is not ('\u200B' or '\u200C' or '\u200D' or '\u2060' or '\uFEFF'))
+            {
+                return false;
+            }
+        }
+
+        return text.Length > 0;
     }
 
     /// <summary>Writes the subset, its descriptor, widths and ToUnicode map, when glyphs were added since they were last written.</summary>
