@@ -1,4 +1,7 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 using System.Text;
+using System.Xml;
 
 using Egap.Documents.XslFo;
 
@@ -29,13 +32,35 @@ public sealed class XslFoLoadOptions
     /// </summary>
     public DocumentLimits Limits { get; init; } = new();
 
+    /// <summary>
+    /// An XSLT 1.0 style sheet that turns the file, XML of any vocabulary, into XSL-FO before it is read; null to read the
+    /// file as XSL-FO (or by its <c>xml-stylesheet</c> instruction, with <see cref="ApplyStylesheetInstruction"/>).
+    /// </summary>
+    public XslFoStylesheet? Stylesheet { get; init; }
+
+    /// <summary>The values of the style sheet's top-level parameters (<c>xsl:param</c>), by name, as strings; none by default.</summary>
+    public IReadOnlyDictionary<string, string>? StylesheetParameters { get; init; }
+
+    /// <summary>
+    /// Whether XML that is not XSL-FO and has no <see cref="Stylesheet"/> is transformed by the style sheet its
+    /// <c>&lt;?xml-stylesheet type="text/xsl" href="..."?&gt;</c> instruction names, fetched (with its includes and imports)
+    /// through <see cref="ResourceResolver"/> relative to <see cref="BaseUri"/>. Off by default.
+    /// </summary>
+    public bool ApplyStylesheetInstruction { get; init; }
+
     /// <summary>A copy with the load's cancellation token in its limits.</summary>
-    internal XslFoLoadOptions WithCancellation(CancellationToken cancellationToken) => !cancellationToken.CanBeCanceled ? this : new()
+    internal XslFoLoadOptions WithCancellation(CancellationToken cancellationToken) => !cancellationToken.CanBeCanceled ? this : With(Limits.WithCancellation(cancellationToken));
+
+    /// <summary>A copy with other limits.</summary>
+    internal XslFoLoadOptions With(DocumentLimits limits) => new()
     {
         BaseUri = BaseUri,
         ResourceResolver = ResourceResolver,
         SourceResolution = SourceResolution,
-        Limits = Limits.WithCancellation(cancellationToken),
+        Limits = limits,
+        Stylesheet = Stylesheet,
+        StylesheetParameters = StylesheetParameters,
+        ApplyStylesheetInstruction = ApplyStylesheetInstruction,
     };
 
     /// <summary>Options whose images come from <paramref name="folder"/> and nothing outside it.</summary>
@@ -177,7 +202,103 @@ public static class XslFoFormat
     /// <summary>Reads XSL-FO from bytes, for <see cref="Document.Load(string)"/>.</summary>
     internal static Document Read(byte[] bytes, out IReadOnlyList<ConversionWarning> warnings, XslFoLoadOptions? options)
     {
-        return FoReader.Read(bytes, options ?? new XslFoLoadOptions(), out warnings);
+        options ??= new XslFoLoadOptions();
+        if (options.Stylesheet is { } stylesheet)
+        {
+            bytes = stylesheet.Transform(bytes, options.StylesheetParameters, options.Limits);
+        }
+        else if (options.ApplyStylesheetInstruction && StylesheetInstruction(bytes) is { } href)
+        {
+            if (!RuntimeFeature.IsDynamicCodeSupported)
+            {
+                throw new NotSupportedException("The file names an XSLT style sheet, which needs dynamic code; native AOT builds cannot run it.");
+            }
+
+            bytes = FromInstruction(href, options).Transform(bytes, options.StylesheetParameters, options.Limits);
+        }
+
+        return FoReader.Read(bytes, options, out warnings);
+    }
+
+    /// <summary>
+    /// The address the file's <c>xml-stylesheet</c> instruction names for an XSLT style sheet, when its root is not
+    /// <c>fo:root</c>; null otherwise. Only the prolog is read.
+    /// </summary>
+    internal static string? StylesheetInstruction(byte[] bytes)
+    {
+        XmlReaderSettings settings = new() { DtdProcessing = DtdProcessing.Ignore, XmlResolver = null, IgnoreComments = true, MaxCharactersFromEntities = 1024 };
+        string? href = null;
+        try
+        {
+            using XmlReader reader = XmlReader.Create(new MemoryStream(bytes, writable: false), settings);
+            while (reader.Read())
+            {
+                if (reader.NodeType == XmlNodeType.Element)
+                {
+                    return reader.NamespaceURI == "http://www.w3.org/1999/XSL/Format" ? null : href;
+                }
+
+                if (reader.NodeType == XmlNodeType.ProcessingInstruction && reader.Name == "xml-stylesheet" && href is null)
+                {
+                    href = PseudoAttribute(reader.Value, "href") is { Length: > 0 } address
+                        && PseudoAttribute(reader.Value, "type") is null or "text/xsl" or "application/xslt+xml" or "application/xml" or "text/xml"
+                        ? address : null;
+                }
+            }
+        }
+        catch (XmlException)
+        {
+            return null;
+        }
+
+        return null;
+    }
+
+    /// <summary>A pseudo-attribute of a processing instruction, such as <c>href="style.xsl"</c>; null when it has none.</summary>
+    private static string? PseudoAttribute(string data, string name)
+    {
+        int at = 0;
+        while ((at = data.IndexOf(name, at, StringComparison.Ordinal)) >= 0)
+        {
+            int i = at + name.Length;
+            bool starts = at == 0 || char.IsWhiteSpace(data[at - 1]);
+            while (i < data.Length && char.IsWhiteSpace(data[i]))
+            {
+                i++;
+            }
+
+            if (starts && i < data.Length && data[i] == '=')
+            {
+                i++;
+                while (i < data.Length && char.IsWhiteSpace(data[i]))
+                {
+                    i++;
+                }
+
+                if (i < data.Length && data[i] is '"' or '\'')
+                {
+                    int end = data.IndexOf(data[i], i + 1);
+                    return end < 0 ? null : System.Net.WebUtility.HtmlDecode(data[(i + 1)..end]);
+                }
+            }
+
+            at += name.Length;
+        }
+
+        return null;
+    }
+
+    /// <summary>The style sheet an <c>xml-stylesheet</c> instruction names, fetched and compiled through the options' resolver.</summary>
+    [RequiresDynamicCode(XslFoStylesheet.DynamicCode)]
+    private static XslFoStylesheet FromInstruction(string href, XslFoLoadOptions options)
+    {
+        Uri? address = options.BaseUri is { } baseUri ? (Uri.TryCreate(baseUri, href, out Uri? joined) ? joined : null) : Uri.TryCreate(href, UriKind.Absolute, out Uri? absolute) ? absolute : null;
+        if (address is null || options.ResourceResolver is not { } fetch || fetch(address) is not { } bytes)
+        {
+            throw new DocumentException($"The style sheet the file names ({href}) could not be read.");
+        }
+
+        return XslFoStylesheet.Compile(bytes, address, XslFoStylesheet.ResolverFor(fetch));
     }
 
     /// <summary>The text with its XML declaration's encoding left out, as the text is read as UTF-8.</summary>
