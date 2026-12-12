@@ -184,12 +184,20 @@ internal sealed partial class PostScriptPdfDevice(PdfDocument document) : PostSc
     /// <summary>Whether a state paints in white: the paper's colour in the device spaces.</summary>
     private static bool IsWhite(PostScriptInterpreter interpreter, PsGraphicsState state)
     {
-        double white = state.ColorSpace.Family switch
+        // Other spaces may show even white as something else, and a pattern is no colour at all: its Color is empty or a tint.
+        double white;
+        switch (state.ColorSpace.Family)
         {
-            PsColorFamily.DeviceGray or PsColorFamily.DeviceRGB => 1,
-            PsColorFamily.DeviceCMYK => 0,
-            _ => double.NaN,
-        };
+            case PsColorFamily.DeviceGray or PsColorFamily.DeviceRGB:
+                white = 1;
+                break;
+            case PsColorFamily.DeviceCMYK:
+                white = 0;
+                break;
+            default:
+                return false;
+        }
+
         foreach (double component in state.Color)
         {
             if (component != white)

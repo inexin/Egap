@@ -42,6 +42,8 @@ public sealed class PostScriptToPdfTests
     [InlineData("1 1 1 setrgbcolor 0 0 612 792 rectfill")]
     [InlineData("0 0 0 0 setcmykcolor 0 0 612 792 rectfill 5 setlinewidth 0 0 moveto 9 9 lineto stroke")]
     [InlineData("gsave 0 0 99 99 rectfill grestore erasepage 1 setgray 0 0 612 792 rectfill")]
+    [InlineData("9 9 99 99 rectclip 1 setgray 0 0 612 792 rectfill")]
+    [InlineData("true setoverprint 0 0 0 0 setcmykcolor 0 0 612 792 rectfill")]
     public void WhitePaintAfterTheLastPageMakesNoPage(string rest)
     {
         // Programs that put several pages on a sheet clear the next one before they know there is none.
@@ -69,6 +71,18 @@ public sealed class PostScriptToPdfTests
     [InlineData("[/Separation /Spot /DeviceGray {pop 1}] setcolorspace 1 setcolor 9 9 72 72 rectfill")]
     [InlineData("1 setgray 72 72 moveto /Helvetica 20 selectfont (white text) show")]
     [InlineData("1 setgray 72 72 scale 1 1 true [1 0 0 1 0 0] {<80>} imagemask")]
+    [InlineData("<< /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 9 9] /XStep 9 /YStep 9 /PaintProc {pop 0 0 5 5 rectfill} >> matrix makepattern setpattern 0 0 612 792 rectfill")]
+    [InlineData("<< /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 9 9] /XStep 9 /YStep 9 /PaintProc {pop 0 0 5 5 rectfill} >> matrix makepattern setpattern 20 setlinewidth 0 0 moveto 612 792 lineto stroke")]
+    [InlineData("1 setgray clippath fill << /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 9 9] /XStep 9 /YStep 9 /PaintProc {pop 0 0 5 5 rectfill} >> matrix makepattern setpattern clippath fill")]
+    [InlineData("[/Pattern /DeviceGray] setcolorspace 0 << /PatternType 1 /PaintType 2 /TilingType 1 /BBox [0 0 9 9] /XStep 9 /YStep 9 /PaintProc {pop 0 0 5 5 rectfill} >> matrix makepattern setcolor 0 0 612 792 rectfill")]
+    [InlineData("[/Pattern /DeviceGray] setcolorspace 1 << /PatternType 1 /PaintType 2 /TilingType 1 /BBox [0 0 9 9] /XStep 9 /YStep 9 /PaintProc {pop 0 0 5 5 rectfill} >> matrix makepattern setcolor 0 0 612 792 rectfill")]
+    [InlineData("[/Pattern /DeviceCMYK] setcolorspace 0 0 0 0 << /PatternType 1 /PaintType 2 /TilingType 1 /BBox [0 0 9 9] /XStep 9 /YStep 9 /PaintProc {pop 0 0 5 5 rectfill} >> matrix makepattern setcolor 0 0 612 792 rectfill")]
+    [InlineData("<< /PatternType 2 /Shading << /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 612 0] /Function << /FunctionType 2 /Domain [0 1] /C0 [0] /C1 [1] /N 1 >> >> >> matrix makepattern setpattern 0 0 612 792 rectfill")]
+    [InlineData("<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 612 0] /Function << /FunctionType 2 /Domain [0 1] /C0 [0] /C1 [1] /N 1 >> >> shfill")]
+    [InlineData("612 792 scale 1 1 8 [1 0 0 1 0 0] {<80>} image")]
+    [InlineData("[/Indexed /DeviceRGB 0 <FF0000>] setcolorspace 0 setcolor 0 0 612 792 rectfill")]
+    [InlineData("true setoverprint 0 0 0 0.5 setcmykcolor 0 0 612 792 rectfill")]
+    [InlineData("9 9 99 99 rectclip 0 setgray 0 0 612 792 rectfill")]
     public void OtherPaintAfterTheLastPageIsKept(string rest)
     {
         using PdfDocument pdf = PdfDocument.FromPostScript(Bytes($"%!PS\n9 9 72 72 rectfill showpage {rest}\n"));
