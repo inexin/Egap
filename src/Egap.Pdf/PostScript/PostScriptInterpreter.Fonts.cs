@@ -46,6 +46,9 @@ internal sealed partial class PostScriptInterpreter
     /// <summary>The most charstring operators one font's conversion may run, whatever budget is left.</summary>
     private const long MaxCharStringOperations = 50_000_000;
 
+    /// <summary>The charstring operators a font's conversion may run: eight for each step the job has left.</summary>
+    private long CharStringBudget => Math.Clamp(limits.MaxSteps - steps, 0, MaxCharStringOperations / 8) * 8;
+
     /// <summary>The fonts <c>findfont</c> made for names the job lacks, by name, so a name finds the same font each time.</summary>
     private readonly Dictionary<PsObject, PsObject> standInFonts = new(PsKeyComparer.Instance);
 
@@ -1122,7 +1125,7 @@ internal sealed partial class PostScriptInterpreter
         double[] box = Lookup(font, "FontBBox") is { Type: PsType.Array or PsType.PackedArray } fb && fb.Length == 4 && AllNumbers(fb)
             ? [.. fb.ArraySpan.ToArray().Select(o => o.NumberValue)]
             : [0, 0, 0, 0];
-        long budget = Math.Clamp((limits.MaxSteps - steps) * 8, 0, MaxCharStringOperations);
+        long budget = CharStringBudget;
         Type1Font converted = Type1Font.FromParts(PdfSafeName(name), box, glyphs, budget);
         Charge(converted.Operations / 8);
         Allocate(converted.Cff.Length);
@@ -1517,7 +1520,7 @@ internal sealed partial class PostScriptInterpreter
         double[] box = Lookup(font, "FontBBox") is { Type: PsType.Array or PsType.PackedArray } fbb && fbb.Length == 4 && AllNumbers(fbb)
             ? [.. fbb.ArraySpan.ToArray().Select(o => o.NumberValue)]
             : [0, 0, 0, 0];
-        long budget = Math.Clamp((limits.MaxSteps - steps) * 8, 0, MaxCharStringOperations);
+        long budget = CharStringBudget;
         Type1Font converted = Type1Font.FromParts(PdfSafeName(name), box, glyphs, budget);
         Charge(converted.Operations / 8);
         Allocate(converted.Cff.Length);

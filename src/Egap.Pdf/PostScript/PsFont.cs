@@ -56,10 +56,14 @@ internal sealed class PsOutlineFace
     /// <summary>Whether <see cref="Embedded"/> could not be made, so glyphs are drawn as paths instead.</summary>
     public bool CannotEmbed { get; set; }
 
+    /// <summary>Names looked up that have no glyph.</summary>
+    private readonly HashSet<string> missing = new(StringComparer.Ordinal);
+
     /// <summary>Adds a name the face's own tables do not have, such as the glyph names of a converted Type 1 font.</summary>
     public void AddName(string name, ushort glyph)
     {
         byName[name] = glyph;
+        missing.Remove(name);
     }
 
     /// <summary>The glyph id for a glyph name: the names given, the face's own, then the character the name stands for.</summary>
@@ -71,7 +75,7 @@ internal sealed class PsOutlineFace
         }
 
         glyph = 0;
-        if (Face is null || NamesOnly)
+        if (Face is null || NamesOnly || missing.Contains(name))
         {
             return false;
         }
@@ -83,9 +87,17 @@ internal sealed class PsOutlineFace
             found = Face.TryGetGlyph(c, out glyph) && glyph != 0;
         }
 
-        if (byName.Count < 65536)
+        if (!found)
         {
-            byName[name] = found ? glyph : (ushort)0;
+            glyph = 0;
+            if (missing.Count < 65536)
+            {
+                missing.Add(name);
+            }
+        }
+        else if (byName.Count < 65536)
+        {
+            byName[name] = glyph;
         }
 
         return found;
@@ -116,6 +128,8 @@ internal sealed class PsOutlineFace
             }
         }
 
+        // As a later lookup says: glyph 0 is .notdef, which only CID 0 has.
+        found &= glyph != 0 || cid == 0;
         if (byCid.Count < 65536)
         {
             byCid[cid] = glyph;

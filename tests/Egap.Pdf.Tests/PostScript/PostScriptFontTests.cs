@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 
 using Egami;
+using Egami.Fonts;
 using Egami.Pixels;
 
 using Egap.Pdf.PostScript;
@@ -294,6 +295,50 @@ public sealed class PostScriptFontTests
         string program = "/sf " + PostScriptTestFonts.Sfnts(noto) + " def\n" + font("CI", i - 1) + font("CM", m - 1)
             + "/CIH 10 selectfont <0001> stringwidth pop /CMH 10 selectfont <0001> stringwidth pop 2 mul lt =\n/CIH 10 selectfont <0001> stringwidth pop 2 mul /CMH 10 selectfont <0001> stringwidth pop lt =\n";
         Assert.Equal("true\ntrue\n", Output(program));
+    }
+
+    [Fact]
+    public void AMissingGlyphIsMissingEveryTime()
+    {
+        PsOutlineFace face = new(Typeface.FromMemory(PostScriptTestFonts.NotoSans), 1) { IsSubstitute = true, CidToGlyph = static cid => cid == 5 ? 0 : cid };
+        for (int i = 0; i < 3; i++)
+        {
+            Assert.False(face.TryGlyph("nosuchglyph", out ushort glyph));
+            Assert.Equal(0, glyph);
+            Assert.True(face.TryGlyph("A", out glyph));
+            Assert.NotEqual(0, glyph);
+            Assert.False(face.TryGlyph(5, out _));
+            Assert.True(face.TryGlyph(6, out _));
+            Assert.True(face.TryGlyph(0, out _));
+        }
+
+        face.AddName("nosuchglyph", 7);
+        Assert.True(face.TryGlyph("nosuchglyph", out ushort added));
+        Assert.Equal(7, added);
+
+        // Shown twice, a glyph a substitute font lacks still draws nothing.
+        using PdfDocument pdf = Convert("/Helvetica findfont dup length dict copy begin /Encoding 256 array 0 1 255 { 1 index exch /nosuchglyph put } for def currentdict end\n/H2 exch definefont 60 scalefont setfont 72 600 moveto (AAAA) show showpage\n");
+        Assert.Equal(0, DarkPixels(pdf, 0, 0, 612, 792));
+    }
+
+    [Fact]
+    public void JobsWithoutLimitsDrawEveryGlyph()
+    {
+        PdfPostScriptOptions unlimited = new() { MaxSteps = long.MaxValue, MaxMemory = long.MaxValue };
+        string type1 = PostScriptTestFonts.Type1("EgapOne") + "/EgapOne 40 selectfont 72 600 moveto (AB) show showpage\n";
+        string cid = PostScriptTestFonts.CidType0() + PostScriptTestFonts.CMap() + "/CidH /EgapTest-H [/EgapCID] composefont 40 scalefont setfont 72 600 moveto (AB) show showpage\n";
+        foreach (string program in (string[])[type1, cid])
+        {
+            using PdfDocument pdf = Convert(program, unlimited), usual = Convert(program);
+            Assert.Empty(pdf.Warnings);
+            int dark = DarkPixels(pdf, 0, 0, 612, 792);
+            Assert.True(dark > 300);
+            Assert.Equal(DarkPixels(usual, 0, 0, 612, 792), dark);
+        }
+
+        // Image data too large to count ends the job instead of wrapping its steps around.
+        using PdfDocument image = Convert("/DeviceGray setcolorspace 70 { { << /ImageType 1 /Width 2147483647 /Height 2147483647 /BitsPerComponent 16 /ImageMatrix [1 0 0 1 0 0] /Decode [0 1] /DataSource (a) >> image } stopped pop } repeat (done) = showpage\n", unlimited);
+        Assert.Contains(image.Warnings, w => w.Code == PdfWarningCode.PostScriptLimitReached);
     }
 
     // ----- limits on data a small program asks for many times -----

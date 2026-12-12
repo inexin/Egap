@@ -1072,8 +1072,10 @@ internal sealed partial class PostScriptInterpreter
     /// <summary>Counts <paramref name="units"/> steps of work against <see cref="PostScriptLimits.MaxSteps"/>.</summary>
     public void Charge(long units)
     {
-        steps += units;
-        if (steps > limits.MaxSteps)
+        // Compared before adding, so a job without a limit (long.MaxValue) does not wrap around.
+        bool tooMany = units > limits.MaxSteps - steps;
+        steps = tooMany ? limits.MaxSteps : steps + units;
+        if (tooMany)
         {
             throw new PdfLimitException(nameof(PostScriptLimits.MaxSteps), $"The PostScript program ran more than {limits.MaxSteps:N0} steps.");
         }
