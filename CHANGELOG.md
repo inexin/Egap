@@ -580,7 +580,7 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   vectors, its text staying text in a PDF. It runs without files or network and within 50 million steps, 256 MB and 30
   seconds. One that fails, passes a limit or draws nothing is drawn by its preview, with the new
   `LayoutWarningKind.EpsPictureFallback` warning: Photoshop's image, else the TIFF preview, else the metafile preview as
-  vectors, else the EPSI bitmap, through Egami's `EpsFile`. One that draws nothing and has no preview is an empty box with
+  vectors, else the EPSI bitmap, through Egami's `EpsFile`. One that draws nothing or passes a limit and has no preview is an empty box with
   the new `LayoutWarningKind.PictureNotDrawn` warning. Slides draw EPS pictures the same way. `ImageData.FromBytes`
   recognises EPS as `application/postscript`, DOCX and ODT keep EPS parts with an `.eps` name, and RTF, HTML, EPUB and
   Markdown write the picture as a PNG. Egap loads pictures with Egami.Metafiles' format registered, so a metafile preview loads wherever Egami

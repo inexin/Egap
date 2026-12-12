@@ -342,6 +342,15 @@ internal static class PictureDrawers
                 return;
             }
 
+            if (picture.Page is { } drawn && canvas is Egami.Metafiles.EmfCanvas)
+            {
+                // A metafile has no nonzero fill, so its writer resolves each path's overlaps first: without end for the many
+                // marks in one place a program can make. The picture goes in as an image.
+                using Raster<Egami.Pixels.Rgba8> raster = EpsPictures.Rendered(drawn);
+                canvas.DrawImage(raster, rect);
+                return;
+            }
+
             picture.Draw(canvas, rect);
         }
     }

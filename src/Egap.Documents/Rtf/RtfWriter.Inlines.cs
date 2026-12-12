@@ -584,38 +584,23 @@ internal sealed partial class RtfWriter
         return true;
     }
 
-    /// <summary>The largest EMF an EPS picture is written as.</summary>
-    private const int MaxEpsMetafile = 4 << 20;
-
     /// <summary>
     /// A <c>\pict</c> group: the picture shown at <paramref name="width"/> by <paramref name="height"/> points after its crop.
-    /// PNG, JPEG and EMF are written as they are, WMF without its placeable header, and SVG and EPS as an EMF of their vectors;
-    /// other images are converted to PNG.
+    /// PNG, JPEG and EMF are written as they are, WMF without its placeable header, and SVG as an EMF of its vectors; other
+    /// images, EPS too, are converted to PNG.
     /// </summary>
     private void PictGroup(ImageData image, double width, double height, (double Left, double Top, double Right, double Bottom) crop, string? title, string? description, bool inShape)
     {
-        bool eps = Layout.PictureDrawers.IsEps(image.ContentType);
-        if ((eps || image.ContentType == "image/svg+xml") && Layout.PictureDrawers.For(image.ContentType) is { } drawer)
+        if (image.ContentType == "image/svg+xml" && Layout.PictureDrawers.For("image/svg+xml") is { } drawer)
         {
-            ReadOnlyMemory<byte> file = image.Bytes;
+            ReadOnlyMemory<byte> svg = image.Bytes;
             bool Draw(Canvas canvas, RectF rect)
             {
-                object? outer = Layout.PictureDrawers.Owner;
-                Layout.PictureDrawers.Owner = document;
-                try
-                {
-                    drawer.Draw(file, canvas, rect);
-                }
-                finally
-                {
-                    Layout.PictureDrawers.Owner = outer;
-                }
-
+                drawer.Draw(svg, canvas, rect);
                 return true;
             }
 
-            // A plot of very many marks is smaller as a PNG.
-            if (Metafile(Draw, width, height) is { } emf && (!eps || emf.Length <= MaxEpsMetafile))
+            if (Metafile(Draw, width, height) is { } emf)
             {
                 VectorPict(emf, Draw, width, height, crop, title, description, inShape);
                 return;

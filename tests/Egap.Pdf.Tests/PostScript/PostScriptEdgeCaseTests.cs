@@ -212,6 +212,7 @@ public sealed class PostScriptEdgeCaseTests
         "mark { 0 } 1000000 { dup exec } repeat",
         "/n /m cvx def /m /n cvx def n",
         "/a 20 array def 0 1 19 { a exch a put } for a ==",
+        "{ save restore 1 } loop",
     };
 
     [Theory]

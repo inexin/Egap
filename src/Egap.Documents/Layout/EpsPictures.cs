@@ -98,15 +98,8 @@ internal static class EpsPictures
         using MemoryStream png = new();
         if (picture.Page is { } pdf)
         {
-            lock (pdf)
-            {
-                PdfPage page = pdf.Pages[0];
-                double side = Math.Max(page.DisplayWidth, page.DisplayHeight) * 150 / 72;
-                using Raster<Rgba8> raster = page.Render(side is > 8192 or not > 0
-                    ? Transparent with { FitWidth = 8192, FitHeight = 8192 }
-                    : Transparent with { Dpi = 150 });
-                raster.Save(png, Egami.Formats.Png.PngFormat.Info);
-            }
+            using Raster<Rgba8> raster = Rendered(pdf);
+            raster.Save(png, Egami.Formats.Png.PngFormat.Info);
         }
         else
         {
@@ -114,6 +107,19 @@ internal static class EpsPictures
         }
 
         return new ImageData(png.ToArray(), "image/png");
+    }
+
+    /// <summary>What the PostScript drew, at 150 dots per inch.</summary>
+    public static Raster<Rgba8> Rendered(PdfDocument pdf)
+    {
+        lock (pdf)
+        {
+            PdfPage page = pdf.Pages[0];
+            double side = Math.Max(page.DisplayWidth, page.DisplayHeight) * 150 / 72;
+            return page.Render(side is > 8192 or not > 0
+                ? Transparent with { FitWidth = 8192, FitHeight = 8192 }
+                : Transparent with { Dpi = 150 });
+        }
     }
 
     private static void Run(EpsPicture picture, CancellationToken cancellationToken)
@@ -128,7 +134,9 @@ internal static class EpsPictures
             PdfWarning? stopped = pdf.Warnings.FirstOrDefault(w => w.Code is PdfWarningCode.PostScriptError or PdfWarningCode.PostScriptLimitReached);
             bool limited = stopped?.Code == PdfWarningCode.PostScriptLimitReached;
             string? reason = limited ? "its PostScript passed a limit" : stopped is not null ? "its PostScript stopped with an error" : null;
-            if (pdf.Pages.Count == 0 || Recorded(pdf, timed.Token) is not { } drawing)
+
+            // What a program drew before a limit stopped it can be millions of marks, slow to draw each time: the preview shows.
+            if (limited || pdf.Pages.Count == 0 || Recorded(pdf, timed.Token) is not { } drawing)
             {
                 picture.Finish(null, null, reason ?? "its PostScript drew nothing", limited);
                 pdf.Dispose();

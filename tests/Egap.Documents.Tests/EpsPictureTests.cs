@@ -383,20 +383,42 @@ public sealed class EpsPictureTests
     }
 
     [Fact]
-    public void RtfWritesTheEpsAsAnEmfWithAPng()
+    public void RtfWritesTheEpsAsAPng()
     {
-        // RTF has no EPS: its drawing is written as an EMF, with a PNG for readers without EMF.
+        // RTF has no EPS: what it draws is written as a PNG.
         Document document = WithPicture(Eps("wmf"), out _);
         using MemoryStream rtf = new();
         IReadOnlyList<ConversionWarning> warnings = RtfFormat.Save(document, rtf);
         Assert.DoesNotContain(warnings, w => w.Kind == ConversionWarningKind.PictureDropped);
         string text = Encoding.ASCII.GetString(rtf.ToArray());
-        Assert.Contains(@"\emfblip", text, StringComparison.Ordinal);
+        Assert.DoesNotContain(@"\emfblip", text, StringComparison.Ordinal);
         Assert.Contains(@"\pngblip", text, StringComparison.Ordinal);
         rtf.Position = 0;
         using Raster<Rgba8> page = Drawn(RtfFormat.Load(rtf), []);
         Assert.True(ColumnHas(page, 72 + 20, Red));
         Assert.True(ColumnHas(page, 72 + 60, Blue));
+    }
+
+    [Theory]
+    [InlineData("/Helvetica findfont 12 scalefont setfont 0 1 2000 { pop 0 5 moveto (Figure) show } for")]
+    [InlineData("0 1 5000 { pop 0 0 moveto 9 0 rlineto 0 9 9 9 5 5 rcurveto closepath } for fill")]
+    public async Task ThousandsOfMarksInOnePlaceAreWrittenQuickly(string program)
+    {
+        // An EMF's writer resolves overlaps pair by pair: found by fuzzing, as an RTF save without end.
+        byte[] eps = Eps("none", program + "\n");
+        Document document = WithPicture(eps, out _);
+        using MemoryStream rtf = new(), emf = new();
+        Task write = Task.Run(() =>
+        {
+            RtfFormat.Save(document, rtf);
+
+            // As a drawing with the picture in it is written.
+            using Egami.Metafiles.EmfCanvas canvas = new(emf, 40, 20);
+            PictureDrawers.For("application/postscript")!.Draw(eps, canvas, new Egami.Drawing.RectF(0, 0, 40, 20));
+        });
+        await write.WaitAsync(TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken);
+        Assert.True(emf.Length > 0);
+        Assert.Contains(@"\pngblip", Encoding.ASCII.GetString(rtf.ToArray()), StringComparison.Ordinal);
     }
 
     [Fact]

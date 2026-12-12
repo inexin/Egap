@@ -1350,6 +1350,8 @@ internal sealed partial class PostScriptInterpreter
             return PsError.InvalidRestore;
         }
 
+        // Everything the stacks hold is looked at, which a loop of saves over a deep stack would do without end.
+        Charge((operandCount + dictionaryCount) / 64);
         if (HoldsNewer(operands.AsSpan(0, operandCount), save.Level) || HoldsNewer(dictionaries.AsSpan(0, dictionaryCount), save.Level))
         {
             return PsError.InvalidRestore;
@@ -1358,6 +1360,7 @@ internal sealed partial class PostScriptInterpreter
         for (int i = 0; i < frameCount; i++)
         {
             ref ExecFrame f = ref frames[i];
+            Charge((f.Items?.Length ?? 0) / 64);
             if (IsNewer(f.Target, save.Level) || IsNewer(f.Proc, save.Level) || (f.Items is not null && HoldsNewer(f.Items, save.Level)))
             {
                 return PsError.InvalidRestore;
