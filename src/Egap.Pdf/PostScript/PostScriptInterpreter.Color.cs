@@ -945,6 +945,11 @@ internal sealed partial class PostScriptInterpreter
             int n = uncolored && space.Base is { } under ? under.Components : 0;
             if (uncolored && space.Base is null)
             {
+                return PsError.RangeCheck;
+            }
+
+            if (InstanceOf(pattern.AsDictionary) is null)
+            {
                 return PsError.Undefined;
             }
 

@@ -336,8 +336,8 @@ public sealed class PostScriptFontTests
             Assert.Equal(DarkPixels(usual, 0, 0, 612, 792), dark);
         }
 
-        // Image data too large to count ends the job instead of wrapping its steps around.
-        using PdfDocument image = Convert("/DeviceGray setcolorspace 70 { { << /ImageType 1 /Width 2147483647 /Height 2147483647 /BitsPerComponent 16 /ImageMatrix [1 0 0 1 0 0] /Decode [0 1] /DataSource (a) >> image } stopped pop } repeat (done) = showpage\n", unlimited);
+        // Image data too large to count ends the job instead of wrapping its steps around, also when it is only passed over.
+        using PdfDocument image = Convert("nulldevice /DeviceGray setcolorspace 70 { { << /ImageType 1 /Width 2147483647 /Height 2147483647 /BitsPerComponent 16 /ImageMatrix [1 0 0 1 0 0] /Decode [0 1] /DataSource (a) >> image } stopped pop } repeat (done) = showpage\n", unlimited);
         Assert.Contains(image.Warnings, w => w.Code == PdfWarningCode.PostScriptLimitReached);
     }
 

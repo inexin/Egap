@@ -191,6 +191,11 @@ internal sealed partial class PostScriptInterpreter
 
     // ----- parameters -----
 
+    private PsObject? Lookup(PsDictionary d, string key)
+    {
+        return d.Entries.TryGetValue(NameObject(key), out PsObject value) ? value : null;
+    }
+
     private PsError Optional(PsDictionary d, string key, ref bool value)
     {
         if (Lookup(d, key) is not { } o)

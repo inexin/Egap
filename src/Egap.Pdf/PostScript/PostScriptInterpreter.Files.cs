@@ -54,7 +54,8 @@ internal sealed partial class PostScriptInterpreter
         InstallPaintingOperators();
         InstallFontOperators();
         InstallResourceOperators();
-        InstallImageStubOperators();
+        InstallImageOperators();
+        InstallPatternOperators();
 
         foreach ((PsError error, string name) in ErrorNameList)
         {

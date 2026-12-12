@@ -39,10 +39,10 @@ internal sealed partial class PostScriptPdfDevice(PdfDocument document) : PostSc
 
     /// <summary>The graphics state the content has set so far, to leave out operators that change nothing.</summary>
     private record struct Emitted(
-        PsColorSpace? FillSpace, double[]? FillColor, PsColorSpace? StrokeSpace, double[]? StrokeColor,
+        PsColorSpace? FillSpace, double[]? FillColor, object? FillPattern, PsColorSpace? StrokeSpace, double[]? StrokeColor, object? StrokePattern,
         double LineWidth, int Cap, int Join, double Miter, string Dash, double Flatness, string? GraphicsState)
     {
-        public static Emitted Initial => new(null, null, null, null, double.NaN, 0, 0, 10, "", 1, null);
+        public static Emitted Initial => new(null, null, null, null, null, null, double.NaN, 0, 0, 10, "", 1, null);
     }
 
     public IReadOnlyList<PageRecord> Pages => pages;
@@ -59,6 +59,8 @@ internal sealed partial class PostScriptPdfDevice(PdfDocument document) : PostSc
         graphicsStates = [];
         fonts = [];
         xObjects = [];
+        patterns = [];
+        shadings = [];
         appliedClips.Clear();
         savedEmitted.Clear();
         emitted = Emitted.Initial;
@@ -95,6 +97,9 @@ internal sealed partial class PostScriptPdfDevice(PdfDocument document) : PostSc
         {
             resources["XObject"] = xObjects.Clone();
         }
+
+        AddResources(resources, "Pattern", patterns);
+        AddResources(resources, "Shading", shadings);
 
         pages.Add(new PageRecord(PageWidth, PageHeight, marks ? page.ToArray() : [], resources));
         PageCount++;
@@ -347,7 +352,7 @@ internal sealed partial class PostScriptPdfDevice(PdfDocument document) : PostSc
 
     // ----- colour -----
 
-    /// <summary>Sets the fill or stroke colour; false when the colour paints nothing here (a pattern, until patterns come).</summary>
+    /// <summary>Sets the fill or stroke colour; false when the colour paints nothing (a null pattern).</summary>
     private bool SetColor(PostScriptInterpreter interpreter, PsGraphicsState state, bool stroke)
     {
         if (uncolored)
@@ -358,21 +363,26 @@ internal sealed partial class PostScriptPdfDevice(PdfDocument document) : PostSc
 
         PsColorSpace space = state.ColorSpace;
         double[] color = state.Color;
-        if (space.Family == PsColorFamily.Pattern)
-        {
-            interpreter.Warn(PdfWarningCode.PostScriptFeatureIgnored, "pattern", "The program paints with patterns, which are not supported yet; those marks were left out.");
-            return false;
-        }
-
+        object? pattern = space.Family == PsColorFamily.Pattern ? state.Pattern.Reference : null;
         PsColorSpace? lastSpace = stroke ? emitted.StrokeSpace : emitted.FillSpace;
         double[]? lastColor = stroke ? emitted.StrokeColor : emitted.FillColor;
-        if (ReferenceEquals(lastSpace, space) && lastColor is not null && lastColor.AsSpan().SequenceEqual(color))
+        if (ReferenceEquals(lastSpace, space) && ReferenceEquals(stroke ? emitted.StrokePattern : emitted.FillPattern, pattern) && lastColor is not null && lastColor.AsSpan().SequenceEqual(color))
         {
             return true;
         }
 
-        WriteColor(interpreter, space, color, stroke);
-        emitted = stroke ? emitted with { StrokeSpace = space, StrokeColor = color } : emitted with { FillSpace = space, FillColor = color };
+        if (space.Family != PsColorFamily.Pattern)
+        {
+            WriteColor(interpreter, space, color, stroke);
+        }
+        else if (!SetPattern(interpreter, state, stroke))
+        {
+            return false;
+        }
+
+        emitted = stroke
+            ? emitted with { StrokeSpace = space, StrokeColor = color, StrokePattern = pattern }
+            : emitted with { FillSpace = space, FillColor = color, FillPattern = pattern };
         return true;
     }
 
@@ -420,8 +430,27 @@ internal sealed partial class PostScriptPdfDevice(PdfDocument document) : PostSc
 
     private static double Finite(double v) => double.IsFinite(v) ? v : 0;
 
-    /// <summary>The page's resource name for a colour space, made in the document the first time the job uses it.</summary>
+    /// <summary>The page's resource name for a colour space.</summary>
     private PdfName SpaceResource(PostScriptInterpreter interpreter, PsColorSpace space)
+    {
+        PdfObject value = SpaceObject(interpreter, space);
+        string name = SpaceResourceName(space);
+        if (colorSpaces[name] is null)
+        {
+            colorSpaces[name] = value;
+        }
+
+        return PdfName.Get(name);
+    }
+
+    /// <summary>The resource name of a space <see cref="SpaceObject"/> has made.</summary>
+    private string SpaceResourceName(PsColorSpace space)
+    {
+        return "Cs" + spaceObjects[spaceKeys[space]].Index.ToString(CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>A colour space as a PDF object, a device space's name or a reference, made in the document the first time the job uses it.</summary>
+    private PdfObject SpaceObject(PostScriptInterpreter interpreter, PsColorSpace space)
     {
         if (!spaceKeys.TryGetValue(space, out string? key))
         {
@@ -436,13 +465,7 @@ internal sealed partial class PostScriptPdfDevice(PdfDocument document) : PostSc
             spaceObjects[key] = made;
         }
 
-        string name = "Cs" + made.Index.ToString(CultureInfo.InvariantCulture);
-        if (colorSpaces[name] is null)
-        {
-            colorSpaces[name] = made.Value;
-        }
-
-        return PdfName.Get(name);
+        return made.Value;
     }
 
     /// <summary>What makes two colour spaces the same PDF resource: the family, white point, colorants and procedure.</summary>

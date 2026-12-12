@@ -608,7 +608,12 @@ internal sealed partial class PostScriptInterpreter
         totalX = totalY = 0;
         PsDictionary font = graphics.Font.AsDictionary;
         List<Glyph> glyphs = new(Math.Min(text.Length, 4096));
-        PsError error = Decode(font, FontMatrixOf(font), text.StringSpan, glyphs);
+        PsError error = mode == TextMode.Show && text.Length > 0 ? PreparePattern(graphics) : PsError.None;
+        if (error == PsError.None)
+        {
+            error = Decode(font, FontMatrixOf(font), text.StringSpan, glyphs);
+        }
+
         if (error != PsError.None)
         {
             return error;
