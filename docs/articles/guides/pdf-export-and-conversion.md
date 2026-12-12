@@ -528,8 +528,16 @@ file's pages take the size `setpagedevice` gives them, else the `%%BoundingBox` 
 The program cannot reach the disk or the network. `MaxSteps` and `MaxMemory` stop one that loops or eats memory; a
 program that stops with an error or at a limit keeps the pages it finished, with a `PostScriptError` or
 `PostScriptLimitReached` warning. Halftone screens and transfer functions, which a PDF has no place for, are left out with
-a `PostScriptFeatureIgnored` warning. Images, shadings and patterns are not drawn yet: they are left out with the same
-warning, and the rest of the page is drawn.
+a `PostScriptFeatureIgnored` warning.
+
+#### Images, patterns and shadings
+
+`image`, `imagemask` and `colorimage` become PDF images at their own resolution, whatever filters their data goes through:
+ASCIIHex, ASCII85, LZW, Flate, run length, CCITT fax, DCT and `SubFileDecode`, one inside another. A JPEG stays the JPEG it
+was when nothing else has to change it. Masked images (a stencil of their own, or a range of colours left out) keep their
+mask. Tiling patterns become PDF tiling patterns and shadings of all seven types PDF shadings, so gradients stay smooth at
+any zoom; forms (`execform`) are drawn where they are used. An image whose data is damaged is drawn as far as its data
+goes, with a `PostScriptFeatureIgnored` warning.
 
 #### Fonts and text
 

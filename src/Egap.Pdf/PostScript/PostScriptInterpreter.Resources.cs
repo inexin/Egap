@@ -341,7 +341,7 @@ internal sealed partial class PostScriptInterpreter
                 return true;
         }
 
-        if (ImplicitCategories.TryGetValue(category, out string[]? names) && Array.IndexOf(names, name) >= 0)
+        if (ImplicitCategories.TryGetValue(category, out string[]? names) && Array.IndexOf(names, name) >= 0 && (key.Type == PsType.Integer) == char.IsAsciiDigit(name[0]))
         {
             // An implicit instance is the key itself (PLRM 3.9.2): a number for the numbered categories.
             instance = int.TryParse(name, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int n)

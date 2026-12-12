@@ -174,6 +174,40 @@ public sealed class PostScriptImagingTests
             "20,20=ff0000 5,5=ffffff 35,35=ffffff 70,70=ff0000 52,52=000000");
     }
 
+    private const string Solid = "/S << /PatternType 1 /PaintType 2 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc { pop 0 0 10 10 rectfill } >> matrix makepattern def\n";
+
+    private static byte Plate(PdfSeparations plates, string ink, int x, int y) => plates.Plates.Single(p => p.Name == ink).Raster.GetPixel(x, 99 - y).L;
+
+    [Fact]
+    public void PatternCellFollowsTheOverprintItIsUsedWith()
+    {
+        // craft-ps's idea: the same cell in gold over cyan, once overprinting and once knocking out.
+        using PdfDocument pdf = Convert("1 0 0 0 setcmykcolor 0 0 100 100 rectfill " + Solid
+            + "[/Pattern [/Separation /Gold /DeviceCMYK { dup dup dup }]] setcolorspace 1 S setcolor\n"
+            + "true setoverprint 10 10 30 30 rectfill false setoverprint 60 10 30 30 rectfill showpage\n");
+        using PdfSeparations plates = pdf.Pages[0].RenderSeparations(new PdfRenderOptions { Dpi = 72 }, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal((255, 255), (Plate(plates, "Gold", 25, 25), Plate(plates, "Gold", 75, 25)));
+        Assert.Equal((255, 0), (Plate(plates, "Cyan", 25, 25), Plate(plates, "Cyan", 75, 25)));
+    }
+
+    [Fact]
+    public void UncolouredPatternPaintsInEachInkItIsUsedWith()
+    {
+        string[] inks = ["Gold", "Teal", "Plum"];
+        StringBuilder program = new(Solid);
+        for (int i = 0; i < 30; i++)
+        {
+            program.Append(CultureInfo.InvariantCulture, $"[/Pattern [/Separation /{inks[i % 3]} /DeviceCMYK {{ dup dup dup }}]] setcolorspace 1 S setcolor {i % 10 * 10} {i / 10 * 10} 8 8 rectfill /DeviceGray setcolorspace\n");
+        }
+
+        using PdfDocument pdf = Convert(program + "showpage\n");
+        using PdfSeparations plates = pdf.Pages[0].RenderSeparations(new PdfRenderOptions { Dpi = 72 }, cancellationToken: TestContext.Current.CancellationToken);
+        for (int i = 0; i < 30; i++)
+        {
+            Assert.All(inks, ink => Assert.Equal(ink == inks[i % 3] ? 255 : 0, Plate(plates, ink, (i % 10 * 10) + 4, (i / 10 * 10) + 4)));
+        }
+    }
+
     // ----- shadings -----
 
     [Theory]
@@ -256,6 +290,42 @@ public sealed class PostScriptImagingTests
     {
         string hex = source[0] == '<' && filter.Contains("Hex", StringComparison.Ordinal) ? "(" + source[1..] + ")" : source;
         Assert.Equal(expected + "\n", PostScriptTestRunner.Output($"{hex} {filter} 100 string readstring pop ="));
+    }
+
+    [Theory]
+    [InlineData("<7A7A3E> /ASCIIHexDecode")]
+    [InlineData("<7F7E3E> /ASCII85Decode")]
+    [InlineData("<789CFFFF> /FlateDecode")]
+    [InlineData("<FFFFFF> /LZWDecode")]
+    [InlineData("<FFD8FF> /DCTDecode")]
+    [InlineData("<00> << /K -1 /Columns 99999 >> /CCITTFaxDecode")]
+    public void DamagedDataIsAnErrorTheProgramCanCatch(string source)
+    {
+        Assert.Equal("done\n", PostScriptTestRunner.Output($"{{ {source} filter 100 string readstring }} stopped clear (done) ="));
+    }
+
+    [Fact]
+    public void FilterThatIsDroppedTakesNothing()
+    {
+        // A filter nothing reads leaves its source where it is (PLRM 3.13); one that is run hands over the program after it.
+        Check("currentfile 0 () /SubFileDecode filter pop 1 0 0 setrgbcolor 0 0 50 100 rectfill\n"
+            + "currentfile 0 (%%End) /SubFileDecode filter 1 copy pop cvx exec 0 0 1 setrgbcolor 50 0 50 50 rectfill\n%%End\n50 50 50 50 rectfill", "25,50=ff0000 75,25=0000ff 75,75=0000ff");
+    }
+
+    [Fact]
+    public void ReusableStreamIsDrawnTwice()
+    {
+        // As image resources are written by programs that use one picture many times.
+        Check("{ /Src currentfile /ASCII85Decode filter def /Im Src << /Intent 1 /CloseSource false >> /ReusableStreamDecode filter def Src flushfile } exec\n!/gk~>\n"
+            + "/draw { Im resetfile << /ImageType 1 /Width 1 /Height 1 /BitsPerComponent 8 /ImageMatrix matrix /Decode [0 1] /DataSource Im /RunLengthDecode filter >> image } def\n"
+            + "gsave 50 100 scale draw grestore gsave 50 0 translate 50 50 scale draw grestore", "25,50=8b8b8b 75,25=8b8b8b 75,75=ffffff");
+    }
+
+    [Fact]
+    public void ManyEmptyFiltersCountAgainstTheMemory()
+    {
+        using PdfDocument pdf = Convert("[ 10000000 { () 0 () /SubFileDecode filter } repeat showpage\n", new PdfPostScriptOptions { MaxMemory = 8 << 20 });
+        Assert.Contains(pdf.Warnings, w => w.Code is PdfWarningCode.PostScriptLimitReached or PdfWarningCode.PostScriptError);
     }
 
     // ----- limits -----

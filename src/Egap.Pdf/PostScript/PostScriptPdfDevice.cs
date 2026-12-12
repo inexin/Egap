@@ -366,7 +366,10 @@ internal sealed partial class PostScriptPdfDevice(PdfDocument document) : PostSc
         object? pattern = space.Family == PsColorFamily.Pattern ? state.Pattern.Reference : null;
         PsColorSpace? lastSpace = stroke ? emitted.StrokeSpace : emitted.FillSpace;
         double[]? lastColor = stroke ? emitted.StrokeColor : emitted.FillColor;
-        if (ReferenceEquals(lastSpace, space) && ReferenceEquals(stroke ? emitted.StrokePattern : emitted.FillPattern, pattern) && lastColor is not null && lastColor.AsSpan().SequenceEqual(color))
+
+        // A pattern has a cell for each overprint, so a change of that is another colour.
+        bool sameCell = pattern is null || state.Overprint == (emitted.GraphicsState?.Contains('O', StringComparison.Ordinal) == true);
+        if (sameCell && ReferenceEquals(lastSpace, space) && ReferenceEquals(stroke ? emitted.StrokePattern : emitted.FillPattern, pattern) && lastColor is not null && lastColor.AsSpan().SequenceEqual(color))
         {
             return true;
         }

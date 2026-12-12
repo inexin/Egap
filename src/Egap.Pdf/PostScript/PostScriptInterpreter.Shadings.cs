@@ -776,7 +776,7 @@ internal sealed partial class PostScriptInterpreter
             writer.EndPiece();
         }
 
-        return any ? PsError.None : PsError.RangeCheck;
+        return PsError.None;
     }
 
     private static PsError ReadLattice(MeshReader reader, MeshWriter writer, int perRow)
@@ -820,7 +820,7 @@ internal sealed partial class PostScriptInterpreter
             writer.EndPiece();
         }
 
-        return any ? PsError.None : PsError.RangeCheck;
+        return PsError.None;
     }
 
     /// <summary>The numbers of a mesh's data source: those of an array, or values packed in bits with a Decode array.</summary>

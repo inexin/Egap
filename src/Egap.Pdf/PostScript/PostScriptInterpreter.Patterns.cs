@@ -265,6 +265,10 @@ internal sealed partial class PostScriptInterpreter
         bool outerStencil = paintsUncoloredCell;
         graphics = pattern.State.Copy();
         graphics.NullDevice = false;
+
+        // The cell is painted with the overprint of whatever it is painted on; the device writes both before the content.
+        graphics.Overprint = false;
+        graphics.StrokeAdjust = false;
         pattern.Painting = true;
         paintsUncoloredCell = pattern.Uncolored;
         build = null;

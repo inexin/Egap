@@ -12,7 +12,7 @@ namespace Egap.Pdf.PostScript;
 internal sealed partial class PostScriptPdfDevice
 {
     private readonly Dictionary<PsShading, PdfReference> shadingObjects = [];
-    private readonly Dictionary<(PsPattern Pattern, PsMatrix Matrix), PdfReference> patternObjects = [];
+    private readonly Dictionary<(PsPattern Pattern, PsMatrix Matrix, bool Overprint), PdfReference> patternObjects = [];
     private readonly Dictionary<PdfReference, string> patternNames = [];
     private PdfDictionary patterns = [];
     private PdfDictionary shadings = [];
@@ -54,10 +54,12 @@ internal sealed partial class PostScriptPdfDevice
             return false;
         }
 
-        if (!patternObjects.TryGetValue((pattern, matrix), out PdfReference? made))
+        // A PDF cell does not take the overprint of the object painted with it (ISO 32000-2 8.7.3.1), so there is a cell for each.
+        bool overprint = state.Overprint && pattern.Shading is null;
+        if (!patternObjects.TryGetValue((pattern, matrix, overprint), out PdfReference? made))
         {
-            made = ParentDocument.Objects.Add(pattern.Shading is { } shading ? ShadingPattern(interpreter, shading, matrix) : TilingPattern(interpreter, pattern, matrix));
-            patternObjects[(pattern, matrix)] = made;
+            made = ParentDocument.Objects.Add(pattern.Shading is { } shading ? ShadingPattern(interpreter, shading, matrix) : TilingPattern(interpreter, pattern, matrix, overprint));
+            patternObjects[(pattern, matrix, overprint)] = made;
         }
 
         PdfName name = Named(patterns, made, "P");
@@ -109,9 +111,18 @@ internal sealed partial class PostScriptPdfDevice
         return PdfName.Get(name);
     }
 
-    private static PdfStream TilingPattern(PostScriptInterpreter interpreter, PsPattern pattern, PsMatrix matrix)
+    private static PdfStream TilingPattern(PostScriptInterpreter interpreter, PsPattern pattern, PsMatrix matrix, bool overprint)
     {
-        (byte[] cell, PdfDictionary resources) = pattern.Cell!.Value;
+        (byte[] cell, PdfDictionary shared) = pattern.Cell!.Value;
+        PdfDictionary resources = (PdfDictionary)shared.Clone();
+        if (overprint || pattern.State.StrokeAdjust)
+        {
+            PdfDictionary states = resources.Get<PdfDictionary>(PdfName.Get("ExtGState")) ?? [];
+            resources["ExtGState"] = states;
+            states["GSC"] = new PdfDictionary { ["OP"] = overprint, ["op"] = overprint, ["SA"] = pattern.State.StrokeAdjust };
+            cell = [.. "/GSC gs\n"u8, .. cell];
+        }
+
         PdfStream stream = new(new PdfDictionary
         {
             ["Type"] = PdfName.Get("Pattern"),
@@ -122,7 +133,7 @@ internal sealed partial class PostScriptPdfDevice
             ["XStep"] = new PdfReal(pattern.XStep),
             ["YStep"] = new PdfReal(pattern.YStep),
             ["Matrix"] = Numbers(matrix),
-            ["Resources"] = resources.Clone(),
+            ["Resources"] = resources,
         });
         interpreter.Allocate(cell.Length + 512, global: true);
         interpreter.Charge(cell.Length / 16);
