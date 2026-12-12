@@ -952,7 +952,9 @@ internal sealed partial class PostScriptInterpreter
 
         PsMatrix ctm = graphics.Matrix;
         PsMatrix glyphToDevice = new PsMatrix(1 / face.Scale, 0, 0, 1 / face.Scale, 0, 0).Multiply(toUser).Multiply(new PsMatrix(ctm.A, ctm.B, ctm.C, ctm.D, 0, 0));
-        glyphToDevice = new PsMatrix(glyphToDevice.A, glyphToDevice.B, glyphToDevice.C, glyphToDevice.D, ox, oy);
+
+        // The font matrix may move the glyph too, as [xs 0 0 -ys 0 ascent] makefont does (Windows drivers).
+        glyphToDevice = glyphToDevice with { E = ox + glyphToDevice.E, F = oy + glyphToDevice.F };
         int paintType = Lookup(g.Leaf, "PaintType") is { Type: PsType.Integer } pt ? pt.IntegerValue : 0;
         if (mode == TextMode.CharPath || charPathTarget is not null)
         {
@@ -1295,7 +1297,7 @@ internal sealed partial class PostScriptInterpreter
         PsMatrix ctm = graphics.Matrix;
         PsMatrix m = g.Matrix.Multiply(new PsMatrix(ctm.A, ctm.B, ctm.C, ctm.D, 0, 0));
         double em = type3Faces.TryGetValue(Lookup(g.Leaf, "FID") is { Type: PsType.FontId } f ? f.IntegerValue : 0, out PsType3Face? face) ? face.Em : 1;
-        pdf.ShowGlyph(font, new PsMatrix(m.A * em, m.B * em, m.C * em, m.D * em, ox, oy), [code], wx / em);
+        pdf.ShowGlyph(font, new PsMatrix(m.A * em, m.B * em, m.C * em, m.D * em, ox + m.E, oy + m.F), [code], wx / em);
     }
 
     /// <summary>

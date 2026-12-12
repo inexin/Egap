@@ -819,6 +819,26 @@ public sealed class PostScriptFontTests
         }
     }
 
+    [Theory]
+    [InlineData("/Helvetica-Bold", "", "show")]
+    [InlineData("/Helvetica-Bold", "", "false charpath fill")]
+    [InlineData("/T3", "", "show")]
+    [InlineData("/T3", "", "false charpath fill")]
+    [InlineData("/CF", "/CF /Identity-H [ << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1 1] /Encoding StandardEncoding /BuildGlyph { pop pop 500 0 0 0 500 700 setcachedevice 0 0 500 700 rectfill } >> /CF3 exch definefont ] composefont pop", "show")]
+    public void AFontMatrixMovesItsGlyphs(string name, string define, string show)
+    {
+        // As Windows drivers select fonts, for text placed by its top: the glyph moves, the advance does not (PLRM 5.4).
+        string text = name == "/CF" ? "<00410041>" : "(AA)";
+        string moved = Type3 + define + $"\n{name} findfont [50 0 0 50 10 -100] makefont setfont 72 600 moveto {text} {show} showpage\n";
+        string plain = Type3 + define + $"\n{name} findfont 50 scalefont setfont 82 500 moveto {text} {show} showpage\n";
+        using PdfDocument a = Convert(moved), b = Convert(plain);
+        int dark = DarkPixels(b, 82, 792 - 540, 160, 792 - 500);
+        Assert.True(dark > 300);
+        Assert.Equal(dark, DarkPixels(a, 82, 792 - 540, 160, 792 - 500));
+        Assert.Equal(DarkPixels(b, 0, 0, 612, 792), DarkPixels(a, 0, 0, 612, 792));
+        Assert.Equal("true\n", Output(Type3 + define + $"\n{name} findfont [50 0 0 50 10 -100] makefont setfont {text} stringwidth pop {name} findfont 50 scalefont setfont {text} stringwidth pop sub abs .001 lt =\n"));
+    }
+
     [Fact]
     public void OneRunKeepsTextInTheSameState()
     {
