@@ -57,7 +57,9 @@ internal sealed partial class PostScriptPdfDevice
         PdfDictionary parameters = [];
         byte[]? data = image.Jpeg, mask = null;
         int components = image.Components;
-        if (image.Mask is { } stencil && (mask = MaskRows(interpreter, image, stencil)) is null)
+        bool converted = false;
+        PsImage? stencil = image.Mask;
+        if (stencil is not null && (mask = MaskRows(interpreter, image, stencil)) is null)
         {
             NoRoom(interpreter);
             return;
@@ -65,7 +67,7 @@ internal sealed partial class PostScriptPdfDevice
 
         if (data is null)
         {
-            data = Samples(interpreter, image, parameters, out components);
+            data = Samples(interpreter, image, parameters, out components, out converted);
             if (data is not null && rows > image.Rows)
             {
                 data = Padded(interpreter, data, image.Rows, rows);
@@ -83,6 +85,18 @@ internal sealed partial class PostScriptPdfDevice
             parameters["BitsPerComponent"] = 8;
         }
 
+        if (converted && image.MaskColor is not null)
+        {
+            // The key's values are no longer in the samples: the pixels it picks become a mask.
+            stencil = new PsImage { Width = image.Width, Height = image.Rows, Bits = 1, Matrix = image.Matrix, Sources = [] };
+            mask = KeyMask(interpreter, image);
+            if (mask is null)
+            {
+                NoRoom(interpreter);
+                return;
+            }
+        }
+
         ApplyClip(state.Clip);
         if (image.Space is null && !SetColor(interpreter, state, stroke: false))
         {
@@ -94,12 +108,12 @@ internal sealed partial class PostScriptPdfDevice
         {
             parameters["ImageMask"] = true;
         }
-        else if (image.MaskColor is { } key)
+        else if (image.MaskColor is { } key && !converted)
         {
             parameters["Mask"] = new PdfArray(key.Select(v => (PdfObject)new PdfInteger(image.Bits == 12 ? (v << 4) | (v >> 8) : v)));
         }
 
-        if (image.Decode is { } decode && parameters["Decode"] is null && !IsUsualDecode(image, decode))
+        if (image.Decode is { } decode && !converted && parameters["Decode"] is null && !IsUsualDecode(image, decode))
         {
             parameters["Decode"] = new PdfArray(decode.Select(v => (PdfObject)new PdfReal(v)));
         }
@@ -119,7 +133,7 @@ internal sealed partial class PostScriptPdfDevice
         }
         else
         {
-            (string Name, PdfReference Image) drawn = ImageObject(interpreter, image, parameters, data, components, mask);
+            (string Name, PdfReference Image) drawn = ImageObject(interpreter, image, parameters, data, components, stencil, mask);
             xObjects[drawn.Name] = drawn.Image;
             content.Draw(PdfName.Get(drawn.Name));
         }
@@ -182,12 +196,14 @@ internal sealed partial class PostScriptPdfDevice
 
     /// <summary>
     /// The rows that came as a PDF image holds them, what they mean in <paramref name="parameters"/> and the components of a
-    /// pixel; null when there is no room for them.
+    /// pixel; null when there is no room for them. They are <paramref name="converted"/> when they became other colours, with
+    /// the image's Decode already in them.
     /// </summary>
-    private byte[]? Samples(PostScriptInterpreter interpreter, PsImage image, PdfDictionary parameters, out int components)
+    private byte[]? Samples(PostScriptInterpreter interpreter, PsImage image, PdfDictionary parameters, out int components, out bool converted)
     {
         PsColorSpace? space = image.Space;
         components = image.Components;
+        converted = false;
         int rowBytes = (int)image.RowBytes(image.Components);
         byte[] data = image.Data;
         if (data.Length != (long)rowBytes * image.Rows)
@@ -207,13 +223,14 @@ internal sealed partial class PostScriptPdfDevice
             parameters["BitsPerComponent"] = 8;
             parameters["Decode"] = new PdfArray { 0, 100, -128, 127, -128, 127 };
             components = 3;
+            converted = true;
             return interpreter.CieSamples(image);
         }
 
         if (space.Cie is not null || (space.Family == PsColorFamily.Indexed && (space.HighValue > 255 || bits > 8)))
         {
             // Few enough values to look each one up: a table of the colours of every sample.
-            return Looked(interpreter, image, data, parameters, out components);
+            return Looked(interpreter, image, data, parameters, out components, out converted);
         }
 
         parameters["ColorSpace"] = space.Family == PsColorFamily.Indexed ? IndexedSpace(interpreter, space) : SpaceObject(interpreter, space);
@@ -247,9 +264,10 @@ internal sealed partial class PostScriptPdfDevice
     /// A one-component image whose samples select colours PDF has no space for: CIEBasedA, or an Indexed space with more than
     /// 256 entries. Up to 8 bits become a palette, more the colours themselves.
     /// </summary>
-    private byte[]? Looked(PostScriptInterpreter interpreter, PsImage image, byte[] data, PdfDictionary parameters, out int components)
+    private byte[]? Looked(PostScriptInterpreter interpreter, PsImage image, byte[] data, PdfDictionary parameters, out int components, out bool converted)
     {
         components = 1;
+        converted = false;
         PsColorSpace space = image.Space!;
         PsColorSpace target = space.Family == PsColorFamily.Indexed ? space.Base! : space;
         int count = 1 << image.Bits, n = target.Cie is not null ? 3 : target.Components;
@@ -262,7 +280,6 @@ internal sealed partial class PostScriptPdfDevice
         }
 
         // The table has the decoding in it.
-        parameters["Decode"] = target.Cie is not null && count > 256 ? new PdfArray { 0, 100, -128, 127, -128, 127 } : null;
         if (count <= 256)
         {
             parameters["ColorSpace"] = new PdfArray { PdfName.Get("Indexed"), SpaceObject(interpreter, target), count - 1, PdfString.FromBytes(table) };
@@ -278,6 +295,12 @@ internal sealed partial class PostScriptPdfDevice
         }
 
         components = n;
+        converted = true;
+        if (target.Cie is not null)
+        {
+            parameters["Decode"] = new PdfArray { 0, 100, -128, 127, -128, 127 };
+        }
+
         parameters["ColorSpace"] = SpaceObject(interpreter, target);
         parameters["BitsPerComponent"] = 8;
         byte[] colors = new byte[size];
@@ -326,7 +349,7 @@ internal sealed partial class PostScriptPdfDevice
     }
 
     /// <summary>The image XObject for samples and their parameters, made the first time they are drawn.</summary>
-    private (string Name, PdfReference Image) ImageObject(PostScriptInterpreter interpreter, PsImage image, PdfDictionary parameters, byte[] data, int components, byte[]? mask)
+    private (string Name, PdfReference Image) ImageObject(PostScriptInterpreter interpreter, PsImage image, PdfDictionary parameters, byte[] data, int components, PsImage? stencil, byte[]? mask)
     {
         StringBuilder key = new();
         key.Append(image.Jpeg is not null ? 'J' : 'S').Append(Convert.ToHexString(SHA256.HashData(data)));
@@ -337,7 +360,7 @@ internal sealed partial class PostScriptPdfDevice
 
         if (mask is not null)
         {
-            key.Append(CultureInfo.InvariantCulture, $"M{image.Mask!.Width}x{image.Mask.Height}{(image.Mask.Polarity ? '+' : '-')}").Append(Convert.ToHexString(SHA256.HashData(mask)));
+            key.Append(CultureInfo.InvariantCulture, $"M{stencil!.Width}x{stencil.Height}{(stencil.Polarity ? '+' : '-')}").Append(Convert.ToHexString(SHA256.HashData(mask)));
         }
 
         string text = key.ToString();
@@ -356,16 +379,16 @@ internal sealed partial class PostScriptPdfDevice
 
         if (mask is not null)
         {
-            PdfStream explicitMask = SampleStream(mask, image.Mask!.Width, image.Mask.Height, 1, 1);
+            PdfStream explicitMask = SampleStream(mask, stencil!.Width, stencil.Height, 1, 1);
             explicitMask.Dictionary["ImageMask"] = true;
-            explicitMask.Dictionary["Width"] = image.Mask.Width;
-            explicitMask.Dictionary["Height"] = image.Mask.Height;
-            if (image.Mask.Polarity)
+            explicitMask.Dictionary["Width"] = stencil.Width;
+            explicitMask.Dictionary["Height"] = stencil.Height;
+            if (stencil.Polarity)
             {
                 explicitMask.Dictionary["Decode"] = new PdfArray { 1, 0 };
             }
 
-            if (image.Mask.Interpolate)
+            if (stencil.Interpolate)
             {
                 explicitMask.Dictionary["Interpolate"] = true;
             }
@@ -386,6 +409,40 @@ internal sealed partial class PostScriptPdfDevice
         IO.ByteWriter text = new(64);
         ObjectWriter.Write(value, text);
         return Encoding.Latin1.GetString(text.ToArray());
+    }
+
+    /// <summary>A mask of the pixels a type 4 image's MaskColor picks, which are left unpainted; null when there is no room for it.</summary>
+    private static byte[]? KeyMask(PostScriptInterpreter interpreter, PsImage image)
+    {
+        int[] key = image.MaskColor!;
+        int n = image.Components, to = (image.Width + 7) / 8, from = (int)image.RowBytes(n);
+        if (interpreter.CheckRoom((long)to * image.Rows) != PsError.None)
+        {
+            return null;
+        }
+
+        byte[] mask = new byte[(long)to * image.Rows];
+        for (int y = 0; y < image.Rows; y++)
+        {
+            ReadOnlySpan<byte> row = image.Data.AsSpan(y * from, from);
+            for (int x = 0; x < image.Width; x++)
+            {
+                bool picked = true;
+                for (int c = 0; c < n && picked; c++)
+                {
+                    int v = PsSamples.Get(row, ((long)x * n) + c, image.Bits);
+                    picked = v >= key[2 * c] && v <= key[(2 * c) + 1];
+                }
+
+                if (picked)
+                {
+                    mask[(y * to) + (x >> 3)] |= (byte)(0x80 >> (x & 7));
+                }
+            }
+        }
+
+        interpreter.Charge(image.Data.Length / 16);
+        return mask;
     }
 
     /// <summary>The mask's rows, those that did not come and those over missing image rows masked out; null when there is no room for them.</summary>

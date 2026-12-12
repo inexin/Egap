@@ -20,7 +20,78 @@ public sealed class PostScriptImagingTests
 
     private static PdfDocument Convert(string program, PdfPostScriptOptions? options = null)
     {
-        return PdfDocument.FromPostScript(Encoding.Latin1.GetBytes(Page + program), options);
+        PdfDocument pdf = PdfDocument.FromPostScript(Encoding.Latin1.GetBytes(Page + program), options);
+        CheckImages(pdf);
+        return pdf;
+    }
+
+    /// <summary>Checks what ISO 32000-2, 8.9.5 asks of every image in the file: Decode, Mask and the data fit the colour space.</summary>
+    private static void CheckImages(PdfDocument pdf)
+    {
+        foreach (PdfStream stream in pdf.Objects.Select(r => r.Resolve()).OfType<PdfStream>())
+        {
+            if (stream.Dictionary.Get<PdfName>(PdfName.Get("Subtype"))?.Value == "Image")
+            {
+                bool flate = stream.Dictionary.Get<PdfName>(PdfName.Get("Filter"))?.Value == "FlateDecode";
+                CheckImage(stream.Dictionary, flate ? stream.GetDecodedBytes().Length : null);
+            }
+        }
+
+        InlineImages inline = new();
+        foreach (PdfPage page in pdf.Pages)
+        {
+            inline.Walk(page);
+        }
+    }
+
+    private static void CheckImage(PdfDictionary image, long? length)
+    {
+        // Inline images have short keys.
+        T? Entry<T>(string key, string brief)
+            where T : PdfObject => image.Get<T>(PdfName.Get(key)) ?? image.Get<T>(PdfName.Get(brief));
+
+        bool stencil = Entry<PdfObject>("ImageMask", "IM") is not null;
+        int n = stencil ? 1 : Components(Entry<PdfObject>("ColorSpace", "CS")!);
+        long bits = stencil ? 1 : Entry<PdfInteger>("BitsPerComponent", "BPC")!.Value;
+        if (Entry<PdfArray>("Decode", "D") is { } decode)
+        {
+            Assert.Equal(2 * n, decode.Count);
+        }
+
+        if (image.Get<PdfObject>(PdfName.Get("Mask")) is PdfArray key)
+        {
+            Assert.Equal(2 * n, key.Count);
+            Assert.All(key, v => Assert.InRange(((PdfInteger)v).Value, 0, (1L << (int)bits) - 1));
+        }
+
+        if (length is not null)
+        {
+            Assert.Equal(((Entry<PdfInteger>("Width", "W")!.Value * n * bits) + 7) / 8 * Entry<PdfInteger>("Height", "H")!.Value, length);
+        }
+    }
+
+    private sealed class InlineImages : PdfContentWalker
+    {
+        protected override void OnImage(PdfStream? image, PdfInlineImage? inlineImage, PdfName? name)
+        {
+            if (inlineImage is not null)
+            {
+                CheckImage(inlineImage.Parameters, inlineImage.Data.Length);
+            }
+        }
+    }
+
+    private static int Components(PdfObject space)
+    {
+        string family = space is PdfName name ? name.Value : ((PdfArray)space).GetName(0)!.Value;
+        return family switch
+        {
+            "DeviceGray" or "G" or "CalGray" or "Indexed" or "Separation" => 1,
+            "DeviceRGB" or "RGB" or "CalRGB" or "Lab" => 3,
+            "DeviceCMYK" or "CMYK" => 4,
+            "DeviceN" => ((PdfArray)space).Get<PdfArray>(1)!.Count,
+            _ => throw new InvalidOperationException("No component count for " + family),
+        };
     }
 
     /// <summary>Checks points given as <c>x,y=rrggbb</c>, in points from the page's lower left corner, against the picture.</summary>
@@ -181,6 +252,124 @@ public sealed class PostScriptImagingTests
                 int x = ((i % 10) * 10) + 5, y = ((i / 10) * 10) + 5;
                 Rgba8 want = expected.GetPixel(x, y), got = page.GetPixel(x, y);
                 Assert.True(Math.Abs(want.R - got.R) < 3 && Math.Abs(want.G - got.G) < 3 && Math.Abs(want.B - got.B) < 3, $"{rows} rows: ({x}, {y}) is {got}, not {want}.");
+            }
+        }
+    }
+
+    public static TheoryData<string, int, int> SpacesAndBits()
+    {
+        TheoryData<string, int, int> data = [];
+        foreach (int bits in (int[])[1, 2, 4, 8, 12, 16])
+        {
+            data.Add("/DeviceGray", bits, 1);
+            data.Add("/DeviceRGB", bits, 3);
+            data.Add("/DeviceCMYK", bits, 4);
+            data.Add("[/Separation (Spot) /DeviceRGB { dup 1 exch sub exch 0.5 mul 0.2 }]", bits, 1);
+            data.Add("[/DeviceN [(One) (Two)] /DeviceRGB { 0.3 }]", bits, 2);
+            data.Add("[/CIEBasedA << /WhitePoint [.95 1 1.09] >>]", bits, 1);
+            data.Add("[/CIEBasedABC << /WhitePoint [.95 1 1.09] >>]", bits, 3);
+            data.Add("[/CIEBasedDEF << /WhitePoint [.95 1 1.09] /Table [2 2 2 [<000000 0000FF 00FF00 00FFFF> <FF0000 FF00FF FFFF00 FFFFFF>]] >>]", bits, 3);
+            if (bits <= 12)
+            {
+                // Every entry another colour, over each kind of base.
+                int most = (1 << bits) - 1;
+                data.Add($"[/Indexed /DeviceGray {most} {{ {most} div }}]", bits, 1);
+                data.Add($"[/Indexed /DeviceRGB {most} {{ {most} div dup 1 exch sub 0.4 }}]", bits, 1);
+                data.Add($"[/Indexed /DeviceCMYK {most} {{ {most} div dup 1 exch sub 0.4 0 }}]", bits, 1);
+                data.Add($"[/Indexed [/Separation (Spot) /DeviceRGB {{ 0 0.5 }}] {most} {{ {most} div }}]", bits, 1);
+                data.Add($"[/Indexed [/CIEBasedABC << /WhitePoint [.95 1 1.09] >>] {most} {{ {most} div dup 1 exch sub 0.4 }}]", bits, 1);
+            }
+        }
+
+        return data;
+    }
+
+    /// <summary>The samples of a 6 by 6 image as a file, taken from the top for an inverted one.</summary>
+    private static string Samples(int bits, int components, bool inverted, int x0 = -1)
+    {
+        StringBuilder rows = new();
+        int most = (1 << bits) - 1;
+        for (int y = 0; y < 6; y++)
+        {
+            StringBuilder row = new();
+            for (int x = 0; x < 6 * components; x++)
+            {
+                int pixel = (y * 6) + (x / components), v = pixel == x0 ? most / 2 : (int)(((pixel * 2654435761L) + ((x % components) * 40503L)) >> 7) & most;
+                row.Append(System.Convert.ToString(inverted ? most - v : v, 2).PadLeft(bits, '0'));
+            }
+
+            while (row.Length % 8 != 0)
+            {
+                row.Append('0');
+            }
+
+            for (int i = 0; i < row.Length; i += 8)
+            {
+                rows.Append(System.Convert.ToByte(row.ToString(i, 8), 2).ToString("X2", CultureInfo.InvariantCulture));
+            }
+        }
+
+        return HexFile(rows.ToString());
+    }
+
+    private static double Top(string space, int bits) => space.StartsWith("[/Indexed", StringComparison.Ordinal) ? (1 << bits) - 1 : 1;
+
+    [Theory]
+    [MemberData(nameof(SpacesAndBits))]
+    public void DecodeIsAppliedOnceInEverySpace(string space, int bits, int components)
+    {
+        // Inverted samples with an inverted Decode are the same picture.
+        string Program(bool inverted)
+        {
+            string decode = string.Create(CultureInfo.InvariantCulture, $"{(inverted ? Top(space, bits) : 0)} {(inverted ? 0 : Top(space, bits))} ");
+            return $"100 100 scale {space} setcolorspace << /ImageType 1 /Width 6 /Height 6 /BitsPerComponent {bits} /ImageMatrix [6 0 0 -6 0 6]\n"
+                + $"/Decode [{string.Concat(Enumerable.Repeat(decode, components))}] /DataSource {Samples(bits, components, inverted)} >> image showpage\n";
+        }
+
+        using PdfDocument plain = Convert(Program(false)), inverse = Convert(Program(true));
+        Assert.Empty(plain.Warnings);
+        Assert.Empty(inverse.Warnings);
+        using Raster<Rgba8> expected = plain.Pages[0].Render(new PdfRenderOptions { Dpi = 72 }), page = inverse.Pages[0].Render(new PdfRenderOptions { Dpi = 72 });
+        HashSet<Rgba8> colors = [];
+        for (int i = 0; i < 36; i++)
+        {
+            int x = (int)(((i % 6) + 0.5) * 100 / 6), y = (int)(((i / 6) + 0.5) * 100 / 6);
+            Rgba8 want = expected.GetPixel(x, y), got = page.GetPixel(x, y);
+            colors.Add(want);
+            Assert.True(Math.Abs(want.R - got.R) < 3 && Math.Abs(want.G - got.G) < 3 && Math.Abs(want.B - got.B) < 3, $"({x}, {y}) is {got}, not {want}.");
+        }
+
+        Assert.True(colors.Count > 1, "The image has one colour only.");
+    }
+
+    [Theory]
+    [MemberData(nameof(SpacesAndBits))]
+    public void MaskColorIsComparedWithTheSamplesInEverySpace(string space, int bits, int components)
+    {
+        // Pixel 14 alone has samples of half the range, except with few bits, where others can have them too.
+        int key = ((1 << bits) - 1) / 2, inverseKey = (1 << bits) - 1 - key;
+        foreach (bool inverted in (bool[])[false, true])
+        {
+            string decode = string.Create(CultureInfo.InvariantCulture, $"{(inverted ? Top(space, bits) : 0)} {(inverted ? 0 : Top(space, bits))} ");
+            string Program(bool masked) => $"0.1 0.9 0.3 setrgbcolor 0 0 100 100 rectfill 100 100 scale {space} setcolorspace << /ImageType {(masked ? 4 : 1)} /Width 6 /Height 6 /BitsPerComponent {bits}\n"
+                + $"/ImageMatrix [6 0 0 -6 0 6] /Decode [{string.Concat(Enumerable.Repeat(decode, components))}] /DataSource {Samples(bits, components, inverted, 14)}\n"
+                + $"/MaskColor [{string.Concat(Enumerable.Repeat((inverted ? inverseKey : key) + " ", components))}] >> image showpage\n";
+            using PdfDocument plain = Convert(Program(false)), keyed = Convert(Program(true));
+            Assert.Empty(keyed.Warnings);
+            using Raster<Rgba8> expected = plain.Pages[0].Render(new PdfRenderOptions { Dpi = 72 }), page = keyed.Pages[0].Render(new PdfRenderOptions { Dpi = 72 });
+            for (int i = 0; i < 36; i++)
+            {
+                int x = (int)(((i % 6) + 0.5) * 100 / 6), y = (int)(((i / 6) + 0.5) * 100 / 6);
+                Rgba8 want = expected.GetPixel(x, y), got = page.GetPixel(x, y);
+                bool background = Math.Abs(got.R - 26) < 4 && Math.Abs(got.G - 230) < 4 && Math.Abs(got.B - 77) < 4;
+                if (i == 14)
+                {
+                    Assert.True(background, $"The masked pixel is {got}.");
+                }
+                else if (bits >= 8 || !background)
+                {
+                    Assert.True(Math.Abs(want.R - got.R) < 3 && Math.Abs(want.G - got.G) < 3 && Math.Abs(want.B - got.B) < 3, $"({x}, {y}) is {got}, not {want}.");
+                }
             }
         }
     }
