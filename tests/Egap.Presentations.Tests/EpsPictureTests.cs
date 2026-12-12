@@ -1,11 +1,11 @@
 using System.IO.Compression;
 using System.Text;
 
-using Egap.Documents;
-using Egap.Pdf;
-
 using Egami;
 using Egami.Pixels;
+
+using Egap.Documents;
+using Egap.Pdf;
 
 namespace Egap.Presentations.Tests;
 

@@ -51,8 +51,11 @@ Egap has its own names. Use them, not names from other PDF, Word or Excel librar
   embedded; Type 3 as PDF Type 3); `PdfPostScriptOptions.FontResolver` supplies missing fonts, others are substituted
   (`PostScriptFontSubstituted` for names outside the standard 35). Images, masks, tiling
   patterns and the seven shading types become their PDF counterparts, through every filter of PLRM 3.13 (a JPEG stays a
-  JPEG); halftones and transfer functions are left out (`PostScriptFeatureIgnored` warnings). Test fonts are made in `tests/Egap.Pdf.Tests/PostScript/PostScriptTestFonts.cs`. Operator cases are in `tests/files/postscript/plrm-operators.tsv`, one per line
-  with its PLRM 8.2 page; `EveryOperatorHasCases` fails when a systemdict name has none.
+  JPEG); transfer functions are applied to the colours; halftones are left out (`PostScriptFeatureIgnored` warnings).
+  `setpagedevice` follows PLRM 6 (Install, BeginPage, EndPage, Orientation, PageOffset, Policies). Test fonts are made in
+  `tests/Egap.Pdf.Tests/PostScript/PostScriptTestFonts.cs`. Operator cases are in
+  `tests/files/postscript/plrm-operators.tsv`, one per line with its PLRM 8.2 page; `EveryOperatorHasCases` fails when a
+  name of systemdict or statusdict has none.
 - `pdf.Save(path, PdfSaveOptions)`: incremental by default; `Mode = PdfSaveMode.Rewrite`, `Compression`, `Linearize`,
   `Deterministic` and `Encryption = PdfEncryption.Aes256(user, owner)` for a whole new file.
 - `page.ExtractText()`, `page.GetImages()`, `pdf.FindText(...)`: text in reading order, placed images, matches with boxes.

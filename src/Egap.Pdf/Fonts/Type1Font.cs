@@ -74,6 +74,9 @@ internal sealed class Type1Font
     /// <summary>The glyph names in CFF glyph order.</summary>
     public List<string> GlyphNames { get; } = [];
 
+    /// <summary>Each glyph converted to a Type 2 charstring, in glyph order.</summary>
+    public IReadOnlyList<byte[]> Type2CharStrings { get; private set; } = [];
+
     /// <summary>Each glyph's side bearing and advance from its <c>hsbw</c> or <c>sbw</c>, in charstring units, by glyph name.</summary>
     public Dictionary<string, (double SideBearing, double Width)> Metrics { get; } = new(StringComparer.Ordinal);
 
@@ -419,6 +422,7 @@ internal sealed class Type1Font
         GlyphNames.Add(".notdef");
         GlyphNames.AddRange(charStrings.Keys.Where(n => n != ".notdef"));
         List<byte[]> type2 = [.. GlyphNames.Select(name => charStrings.TryGetValue(name, out byte[]? cs) ? Convert(name, cs) : [14])];
+        Type2CharStrings = type2;
         List<string> custom = [];
         List<ushort> charset = [];
         foreach (string name in GlyphNames.Skip(1))

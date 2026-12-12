@@ -36,8 +36,8 @@ Every command follows the same rules, which are those of Egami's `egami` command
   Report commands take `--json`, with a versioned schema in `docs/schemas`. Exit codes: 0 done, 1 a file failed or a
   check found a problem (compare, verify, pdfa check, pdfx check, preflight), 2 a mistake in the command line, 3 a
   safety limit.
-- **Safety limits.** `--limit objects=2M,decoded=512MB,ratio=200,depth=64,xref=512` or `EGAP_LIMITS`; `--strict` refuses
-  damaged files instead of repairing them.
+- **Safety limits.** `--limit objects=2M,decoded=512MB,ratio=200,depth=64,xref=512` or `EGAP_LIMITS`, and for PostScript
+  `steps=500M,memory=1GB`; `--strict` refuses damaged files instead of repairing them.
 - **Network.** None, except a timestamp authority and OCSP or CRL fetches while signing, and remote HTML resources with
   `--allow-network`.
 
@@ -110,6 +110,8 @@ egap convert page.html -o page.pdf --page-size Letter --margins 20mm --tagged
 egap convert "docs/*.md" -o out/{name}.pdf --toc pages --header "|{title}|"
 egap convert letter.docx -o letter.pdf --pdfa 2b
 egap convert photo.jpg -o photo.pdf
+egap convert figure.eps -o figure.pdf                        # PostScript and EPS, run by Egap itself
+egap convert paper.ps -o paper.pdf --pages 1-10 --limit steps=500M
 egap convert map.tif -o map.pdf                              # a GeoTIFF keeps its map coordinates; --no-geo leaves them out
 egap convert report.pdf -o report.docx
 egap convert report.pdf -o report.md --mode flow

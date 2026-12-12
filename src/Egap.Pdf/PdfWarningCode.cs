@@ -209,7 +209,7 @@ public enum PdfWarningCode
     PostScriptLimitReached,
 
     /// <summary>
-    /// A PostScript program used something the PDF does not keep, such as a halftone screen or transfer function, or an
+    /// A PostScript program used something the PDF does not keep, such as a halftone screen, or an
     /// image's data is damaged; the pages are drawn without it.
     /// </summary>
     PostScriptFeatureIgnored,

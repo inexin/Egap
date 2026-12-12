@@ -518,6 +518,66 @@ public sealed class PostScriptFontTests
         }
     }
 
+    /// <summary>
+    /// A font that only gains glyphs while its text is shown, as Windows' driver and Illustrator write them, is embedded once;
+    /// one whose glyph is replaced keeps what was shown, in a font of its own.
+    /// </summary>
+    [Theory]
+    [InlineData(42, false, 1)]
+    [InlineData(42, true, 2)]
+    [InlineData(1, false, 1)]
+    [InlineData(1, true, 2)]
+    [InlineData(9, false, 1)]
+    [InlineData(9, true, 2)]
+    public void AFontFilledWhileItsTextIsShownIsEmbeddedOnce(int fontType, bool replace, int fonts)
+    {
+        string define, show;
+        Func<char, char, string> add;
+        if (fontType == 42)
+        {
+            (byte[] font, Func<int, byte[]> glyph, _) = PostScriptTestFonts.Incremental();
+            int a = PostScriptTestFonts.GlyphOf(PostScriptTestFonts.NotoSans, 'A');
+            define = "/F << /FontType 42 /FontName /F /FontMatrix [1 0 0 1 0 0] /PaintType 0 /FontBBox [0 0 0 0] /Encoding 256 array 0 1 255 {1 index exch /.notdef put} for\n"
+                + $"/CharStrings 10 dict dup /.notdef 0 put /GlyphDirectory 100 dict /sfnts {PostScriptTestFonts.Sfnts(font)} >> definefont pop /F 50 selectfont\n";
+            add = (c, shape) => string.Create(CultureInfo.InvariantCulture, $"/F findfont dup /GlyphDirectory get {a + c - 'A'} <{System.Convert.ToHexString(glyph(a + shape - 'A'))}> put dup /CharStrings get /{c} {a + c - 'A'} put /Encoding get {(int)c} /{c} put\n");
+            show = "({0}) show\n";
+        }
+        else
+        {
+            string Hex(char shape) => "<" + System.Convert.ToHexString(PostScriptTestFonts.Glyphs.Single(g => g.Name == shape.ToString()).CharString) + ">";
+            string notdef = "<" + System.Convert.ToHexString(PostScriptTestFonts.Glyphs[0].CharString) + ">";
+            if (fontType == 1)
+            {
+                define = $"/F << /FontType 1 /FontName /F /FontMatrix [.001 0 0 .001 0 0] /PaintType 0 /FontBBox [0 0 0 0] /Encoding StandardEncoding /Private << /lenIV -1 >> /CharStrings 10 dict dup /.notdef {notdef} put >> definefont pop /F 50 selectfont\n";
+                add = (c, shape) => $"/F findfont /CharStrings get /{c} {Hex(shape)} put\n";
+                show = "({0}) show\n";
+            }
+            else
+            {
+                // An array: the CIDs come in another order than the glyphs were added in.
+                define = $"/F << /CIDFontType 0 /CIDFontName /F /FontMatrix [1 0 0 1 0 0] /FontBBox [0 0 0 0] /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /CIDCount 100 /FDBytes 0 /GDBytes 2\n"
+                    + $"/FDArray [<< /FontType 1 /FontMatrix [.001 0 0 .001 0 0] /PaintType 0 /Private << /lenIV -1 >> >>] /GlyphDirectory 100 array dup 0 {notdef} put >> /CIDFont defineresource pop /C /Identity-H [/F] composefont 50 scalefont setfont\n";
+                add = (c, shape) => string.Create(CultureInfo.InvariantCulture, $"/F /CIDFont findresource /GlyphDirectory get {100 - c} {Hex(shape)} put\n");
+                show = "<00{0}> show\n";
+            }
+        }
+
+        string Show(char c) => string.Format(CultureInfo.InvariantCulture, show, fontType == 9 ? (100 - c).ToString("X2", CultureInfo.InvariantCulture) : c);
+        string second = replace ? add('A', 'B') + Show('A') : add('B', 'B') + Show('B');
+        using PdfDocument pdf = Convert(define + "72 600 moveto\n" + add('A', 'A') + Show('A') + "72 500 moveto " + second + "72 400 moveto " + Show('A') + "showpage\n");
+        using MemoryStream saved = new();
+        pdf.Save(saved);
+        using PdfDocument opened = PdfDocument.Open(saved.ToArray());
+        Assert.Equal(fonts, opened.Pages[0].Resources!.Get<PdfDictionary>("Font")!.Count);
+        using PdfDocument whole = Convert(define + add('A', 'A') + add('B', 'B') + "72 600 moveto " + Show('A') + "72 500 moveto " + Show('B') + "72 400 moveto " + Show(replace ? 'B' : 'A') + "showpage\n");
+        using Raster<Rgba8> got = opened.Pages[0].Render(new PdfRenderOptions { Dpi = 72 }), want = whole.Pages[0].Render(new PdfRenderOptions { Dpi = 72 });
+        Assert.True(DarkPixels(whole, 72, 792 - 640, 200, 792 - 500) > 200);
+        for (int y = 0; y < want.Height; y++)
+        {
+            Assert.True(want.Row(y).SequenceEqual(got.Row(y)), $"row {y}");
+        }
+    }
+
     [Theory]
     [InlineData(0, 0, "")] // no metrics anywhere: only drawn
     [InlineData(2, 0, "A 0")]

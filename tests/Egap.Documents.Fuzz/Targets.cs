@@ -36,6 +36,7 @@ internal static class Targets
         ["chart"] = ChartPart,
         ["chartstyle"] = ChartStylePart,
         ["math"] = MathTarget,
+        ["eps"] = EpsTarget,
         ["compare"] = CompareTarget.Run,
     };
 
@@ -148,6 +149,28 @@ internal static class Targets
                 _ = layout.HitTest(page, line.Bounds.X + 5, line.Bounds.Y + 1);
             }
         }
+    }
+
+    /// <summary>
+    /// Any bytes as an EPS picture, its PostScript run and its preview read: the document laid out and drawn, saved as a PDF that
+    /// must open with one page, and written as RTF. Nothing may throw.
+    /// </summary>
+    private static void EpsTarget(Stream input)
+    {
+        using MemoryStream bytes = new();
+        input.CopyTo(bytes);
+        Document document = new();
+        document.AddSection().Body.AddParagraph("Figure ").AddPicture(new ImageData(bytes.ToArray(), "application/postscript"), 100, 50);
+        _ = document.Layout(new Egap.Documents.Layout.LayoutOptions { Fonts = Egap.Documents.Layout.FontSettings.Portable }).Pages[0].Render(36);
+        using MemoryStream pdf = new();
+        Egap.Documents.Pdf.PdfExport.SaveAsPdf(document, pdf);
+        using Egap.Pdf.PdfDocument opened = Egap.Pdf.PdfDocument.Open(pdf.ToArray());
+        if (opened.Pages.Count != 1)
+        {
+            throw new InvalidOperationException("Broken invariant: the document is one page.");
+        }
+
+        RtfFormat.Save(document, new MemoryStream());
     }
 
     /// <summary>

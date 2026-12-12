@@ -223,7 +223,7 @@ internal sealed partial class PostScriptInterpreter
         SetDeviceDefaults();
         graphics.Font = font;
         SizeDevice(made!);
-        Device?.ErasePage();
+        ErasePage();
 
         PsObject install = PageDeviceValue("Install");
         if (IsProcedure(install) && install.Length > 0)
@@ -470,12 +470,18 @@ internal sealed partial class PostScriptInterpreter
         return error;
     }
 
+    private void ErasePage()
+    {
+        Device?.ErasePage();
+        pageHeldBack = false;
+    }
+
     /// <summary>At the end of the job its last page ends as one whose device is left.</summary>
     public void EndJob()
     {
         if (!quit && EndDevicePage(out bool transmitted) == PsError.None && (transmitted || pageHeldBack))
         {
-            Device?.ErasePage();
+            ErasePage();
         }
     }
 
@@ -519,7 +525,7 @@ internal sealed partial class PostScriptInterpreter
         if (left.Transmitted || !device.SameGeometry(left.Device))
         {
             // Marks stay on a page of the same size: a job that changes only how a sheet is fed loses nothing.
-            Device?.ErasePage();
+            ErasePage();
         }
 
         device.ShowPageCount = 0;
@@ -576,11 +582,14 @@ internal sealed partial class PostScriptInterpreter
             PageDeviceOf(graphics).ShowPageCount++;
             if (transmit)
             {
-                device.ErasePage();
+                ErasePage();
+            }
+            else
+            {
+                // It keeps its marks, and the next one adds to them: several pages to a sheet.
+                pageHeldBack = true;
             }
 
-            // A page not transmitted keeps its marks, and the next one adds to them: several pages to a sheet.
-            pageHeldBack = !transmit;
             InitGraphics();
         }
 

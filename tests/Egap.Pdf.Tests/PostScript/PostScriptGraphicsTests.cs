@@ -404,7 +404,11 @@ public sealed class PostScriptGraphicsTests
         // Two pages to a sheet, as PLRM 6.2.6 shows: the sheet is sent at each second showpage, or when the device is left or the job ends.
         const string twoUp = "%!PS\n/U { << /PageSize [200 100] /BeginPage { 2 mod 100 mul 0 translate } /EndPage { dup 2 eq { pop 2 mod 1 eq } { pop 2 mod 1 eq } ifelse } >> setpagedevice } def\n";
         const string page = "0 0 50 50 rectfill showpage ";
-        (string Program, int Pages)[] jobs = [(page + page, 1), (page + page + page, 2), (page + "U " + page, 2), (page + "<< /EndPage { exch pop 2 ne } >> setpagedevice " + page, 2)];
+        (string Program, int Pages)[] jobs =
+        [
+            (page + page, 1), (page + page + page, 2), (page + "U " + page, 2), (page + "<< /EndPage { exch pop 2 ne } >> setpagedevice " + page, 2),
+            ("gsave U " + page + "grestore 0 0 9 9 rectfill", 2),
+        ];
         foreach ((string program, int pages) in jobs)
         {
             using PdfDocument pdf = PdfDocument.FromPostScript(System.Text.Encoding.Latin1.GetBytes(twoUp + "U " + program));

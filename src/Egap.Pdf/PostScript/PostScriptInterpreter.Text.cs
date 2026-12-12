@@ -1001,11 +1001,16 @@ internal sealed partial class PostScriptInterpreter
             return PsError.None;
         }
 
+        face.Embedded ??= face.Tables?.Embedded;
         if (face.Embedded is null && !face.CannotEmbed)
         {
             if (EmbeddedFont.CanEmbed(typeface) && Subsets(typeface))
             {
                 face.Embedded = EmbeddedFont.For(pdf.ParentDocument, typeface);
+                if (face.Tables is { } tables)
+                {
+                    tables.Embedded = face.Embedded;
+                }
             }
             else
             {

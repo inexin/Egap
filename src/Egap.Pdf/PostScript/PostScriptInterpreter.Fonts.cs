@@ -1029,12 +1029,12 @@ internal sealed partial class PostScriptInterpreter
                     }
 
                     PsDictionary cs = charStrings.AsDictionary;
-                    if (outlineFaces.TryGetValue(cs, out PsOutlineFace? known) && (known.IsSubstitute || fontType == 2 || known.SourceCount == cs.Count))
+                    if (outlineFaces.TryGetValue(cs, out PsOutlineFace? known) && (known.IsSubstitute || fontType == 2 || known.SourceCount == cs.Version))
                     {
                         return known;
                     }
 
-                    PsOutlineFace made = ConvertType1(font, cs);
+                    PsOutlineFace made = ConvertType1(font, cs, known);
                     outlineFaces[cs] = made;
                     return made;
                 }
@@ -1074,7 +1074,7 @@ internal sealed partial class PostScriptInterpreter
                         return known;
                     }
 
-                    PsOutlineFace made = ConvertCidType0(font, fdArray);
+                    PsOutlineFace made = ConvertCidType0(font, fdArray, known);
                     sharedFaces[key] = made;
                     return made;
                 }
@@ -1090,7 +1090,7 @@ internal sealed partial class PostScriptInterpreter
     /// A Type 1 font converted to CFF: each charstring decrypted with the font's lenIV and run with its Subrs, as many
     /// charstring operators as the job's step budget allows (charged at one step for eight).
     /// </summary>
-    private PsOutlineFace ConvertType1(PsDictionary font, PsDictionary charStrings)
+    private PsOutlineFace ConvertType1(PsDictionary font, PsDictionary charStrings, PsOutlineFace? older)
     {
         int lenIV = 4;
         long copied = 0;
@@ -1126,9 +1126,9 @@ internal sealed partial class PostScriptInterpreter
             ? [.. fb.ArraySpan.ToArray().Select(o => o.NumberValue)]
             : [0, 0, 0, 0];
         long budget = CharStringBudget;
-        Type1Font converted = Type1Font.FromParts(PdfSafeName(name), box, glyphs, budget);
+        Type1Font converted = Type1Font.FromParts(PdfSafeName(name), box, InOrderOf(older, glyphs), budget);
         Charge(converted.Operations / 8);
-        Allocate(converted.Cff.Length);
+        Allocate(converted.Cff.Length * 2L);
         if (converted.BudgetExhausted)
         {
             Warn(PdfWarningCode.PostScriptLimitReached, "charstrings:" + name, $"The font {name} runs more charstring operators than the job's budget allows; some glyphs are incomplete.");
@@ -1148,14 +1148,37 @@ internal sealed partial class PostScriptInterpreter
         PsOutlineFace outline = new(face, face is null ? 1 : face.UnitsPerEm / 1000.0)
         {
             CharStringMetrics = metrics,
-            SourceCount = charStrings.Count,
+            SourceCount = charStrings.Version,
+            Converted = (converted.GlyphNames, converted.Type2CharStrings),
         };
         for (int g = 0; g < converted.GlyphNames.Count; g++)
         {
             outline.AddName(converted.GlyphNames[g], (ushort)g);
         }
 
+        if (older is not null)
+        {
+            outline.Continue(older);
+        }
+
         return outline;
+    }
+
+    /// <summary>A font's glyphs, those an older version of it had first and in its order, so they keep their glyph ids.</summary>
+    private static IEnumerable<(string Name, byte[] CharString, IReadOnlyList<byte[]?> Subrs)> InOrderOf(PsOutlineFace? older, List<(string Name, byte[] CharString, IReadOnlyList<byte[]?> Subrs)> glyphs)
+    {
+        if (older?.Converted is not { } then)
+        {
+            return glyphs;
+        }
+
+        Dictionary<string, int> order = new(StringComparer.Ordinal);
+        for (int g = 0; g < then.Names.Count; g++)
+        {
+            order[then.Names[g]] = g;
+        }
+
+        return glyphs.OrderBy(g => order.GetValueOrDefault(g.Name, int.MaxValue));
     }
 
     private static bool AllNumbers(in PsObject array)
@@ -1227,7 +1250,7 @@ internal sealed partial class PostScriptInterpreter
         PsObject? directory = Lookup(font, "GlyphDirectory");
         object key = sfnts.AsArray;
         (object? Directory, int Version) version = DirectoryOf(font);
-        if (trueTypeFonts.TryGetValue(key, out (Typeface? Face, PsTrueType Tables, (object? Directory, int Version) Version) known) && known.Version == version)
+        if (trueTypeFonts.TryGetValue(key, out (Typeface? Face, PsTrueType Tables, (object? Directory, int Version) Version) known) && (known.Version == version || known.Version.Directory == key))
         {
             return (known.Face, known.Tables);
         }
@@ -1235,6 +1258,12 @@ internal sealed partial class PostScriptInterpreter
         byte[] tables = Join(sfnts, evenParts: true);
         Allocate(tables.Length);
         PsTrueType parsed = new(tables);
+        if (!parsed.IsIncremental)
+        {
+            // It has its own glyphs, so no GlyphDirectory changes it.
+            version = (key, 0);
+        }
+
         if (directory is { Type: PsType.Dictionary or PsType.Array or PsType.PackedArray } glyphs && parsed.IsIncremental)
         {
             tables = WithGlyphDirectory(parsed, glyphs, CodeEntry(font, "MetricsCount", 0));
@@ -1249,6 +1278,13 @@ internal sealed partial class PostScriptInterpreter
         catch (Exception e) when (e is Egami.EgamiException or InvalidDataException or ArgumentException or IndexOutOfRangeException)
         {
             Warn(PdfWarningCode.PostScriptError, "sfnts", $"A TrueType font's tables could not be read: {e.Message}");
+        }
+
+        if (face is not null && known.Tables?.Embedded is { } embedded && parsed.Keeps(known.Tables, embedded.Glyphs))
+        {
+            // Glyphs were added while the font's text is shown: it stays one font in the PDF.
+            embedded.Continue(face);
+            parsed.Embedded = embedded;
         }
 
         trueTypeFonts[key] = (face, parsed, version);
@@ -1272,6 +1308,7 @@ internal sealed partial class PostScriptInterpreter
         long size = font.SizeWithGlyphs(total);
         long copied = 0;
         Reserve(ref copied, size);
+        Charge((int)Math.Min(int.MaxValue, size / 256));
         Allocate(size);
         return font.WithGlyphs(Glyph, metricsCount);
 
@@ -1334,13 +1371,13 @@ internal sealed partial class PostScriptInterpreter
     {
         (object? Directory, int Version) version = DirectoryOf(font);
         (object, object?, int, int) key = (sfnts.AsArray, charStrings, 0, 0);
-        if (sharedFaces.TryGetValue(key, out PsOutlineFace? known) && known.SourceCount == charStrings.Count && known.Directory == version)
+        if (sharedFaces.TryGetValue(key, out PsOutlineFace? known) && known.SourceCount == charStrings.Version && known.Directory == version)
         {
             return known;
         }
 
         (Typeface? face, PsTrueType tables) = TrueTypeFont(sfnts, font);
-        PsOutlineFace made = new(face, face?.UnitsPerEm ?? 1) { NamesOnly = true, SourceCount = charStrings.Count, Directory = version, Tables = tables };
+        PsOutlineFace made = new(face, face?.UnitsPerEm ?? 1) { NamesOnly = true, SourceCount = charStrings.Version, Directory = version, Tables = tables };
         Charge(charStrings.Count);
         Allocate(charStrings.Count * 48L);
         foreach (KeyValuePair<PsObject, PsObject> entry in charStrings.Entries)
@@ -1451,7 +1488,7 @@ internal sealed partial class PostScriptInterpreter
     /// A CIDFontType 0 font (5014 and PLRM 5.11.1) converted to CFF: each CID's charstring from GlyphDirectory or from
     /// GlyphData through the CIDMap, run with the Subrs of its FDArray entry; glyphs are named cid0, cid1, ….
     /// </summary>
-    private PsOutlineFace ConvertCidType0(PsDictionary font, in PsObject fdArray)
+    private PsOutlineFace ConvertCidType0(PsDictionary font, in PsObject fdArray, PsOutlineFace? older)
     {
         int fdBytes = Lookup(font, "FDBytes") is { Type: PsType.Integer } fb ? Math.Clamp(fb.IntegerValue, 0, 4) : 1;
         int gdBytes = Lookup(font, "GDBytes") is { Type: PsType.Integer } gb ? Math.Clamp(gb.IntegerValue, 1, 4) : 4;
@@ -1581,9 +1618,9 @@ internal sealed partial class PostScriptInterpreter
             ? [.. fbb.ArraySpan.ToArray().Select(o => o.NumberValue)]
             : [0, 0, 0, 0];
         long budget = CharStringBudget;
-        Type1Font converted = Type1Font.FromParts(PdfSafeName(name), box, glyphs, budget);
+        Type1Font converted = Type1Font.FromParts(PdfSafeName(name), box, InOrderOf(older, glyphs), budget);
         Charge(converted.Operations / 8);
-        Allocate(converted.Cff.Length);
+        Allocate(converted.Cff.Length * 2L);
         Typeface? face = null;
         try
         {
@@ -1599,10 +1636,16 @@ internal sealed partial class PostScriptInterpreter
             CharStringMetrics = converted.Metrics,
             SourceCount = GlyphSourceCount(font),
             Directory = DirectoryOf(font),
+            Converted = (converted.GlyphNames, converted.Type2CharStrings),
         };
         for (int g = 0; g < converted.GlyphNames.Count; g++)
         {
             outline.AddName(converted.GlyphNames[g], (ushort)g);
+        }
+
+        if (older is not null)
+        {
+            outline.Continue(older);
         }
 
         return outline;

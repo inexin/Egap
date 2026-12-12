@@ -220,6 +220,9 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 - `info` lists a PDF's maps (geospatial viewports): page, name, EPSG code, box and the latitude and longitude of its
   corners, also as `maps` in `--json` and in the MCP `info` tool. `render map.pdf -o map-{page}.tif` writes a GeoTIFF for
   a page with one map.
+- `convert` turns PostScript and EPS (`.ps`, `.eps`, `.epsf`, `.epsi`, globs too) into PDF, with `--pages`, the stamp
+  options, `--optimize` and `--pdfa`. `--limit` and `EGAP_LIMITS` take `steps` and `memory` for the program's work and
+  memory. The MCP `convert` tool and `egap://formats` do the same.
 - `convert` takes DjVu books (`.djvu`, `.djv`) and writes them as layered, searchable PDFs.
 - `convert --letterhead first.pdf[,others.pdf]` puts page 1 of a PDF file behind the text of every page, or one file's on
   the first page and the other's on the rest. `convert --append-pdf form.pdf[#pages]` adds a PDF file's pages after the
@@ -573,12 +576,17 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 - Needs Egami.Fonts 1.6.0 (`ParagraphStyle.JustifyLineBreaks`, `StretchNoBreakSpaces` and `SpaceShrink`).
 - Built on Egami 1.6.0-preview.1, Egami.Metafiles 1.1.0-preview.1 and Egami.Barcodes 1.1.0-preview.1;
   Egami.Fonts.Substitutes stays at 1.1.0.
-- EPS pictures: layout, rendering and PDF export draw an Encapsulated PostScript picture by its preview, through Egami's
-  `EpsFile` (Photoshop's image, else the TIFF preview, else the metafile preview as vectors, else the EPSI bitmap); one
-  without a preview is an empty box with the new `LayoutWarningKind.PictureNotDrawn` warning. `ImageData.FromBytes`
-  recognises EPS as `application/postscript`, DOCX and ODT keep EPS parts with an `.eps` name, and RTF writes the preview
-  as a PNG. Egap loads pictures with Egami.Metafiles' format registered, so a metafile preview loads wherever Egami
+- EPS pictures: layout, rendering and PDF export run an Encapsulated PostScript picture's program and draw what it draws as
+  vectors, its text staying text in a PDF. It runs without files or network and within 50 million steps, 256 MB and 30
+  seconds. One that fails, passes a limit or draws nothing is drawn by its preview, with the new
+  `LayoutWarningKind.EpsPictureFallback` warning: Photoshop's image, else the TIFF preview, else the metafile preview as
+  vectors, else the EPSI bitmap, through Egami's `EpsFile`. One that draws nothing and has no preview is an empty box with
+  the new `LayoutWarningKind.PictureNotDrawn` warning. Slides draw EPS pictures the same way. `ImageData.FromBytes`
+  recognises EPS as `application/postscript`, DOCX and ODT keep EPS parts with an `.eps` name, and RTF, HTML, EPUB and
+  Markdown write the picture as a PNG. Egap loads pictures with Egami.Metafiles' format registered, so a metafile preview loads wherever Egami
   decodes a picture.
+- `PdfConvert.FromFile` takes PostScript and EPS files (`.ps`, `.eps`, `.epsf`, `.epsi`, or told by content), with the new
+  `PdfConvertOptions.PostScript` for pages, limits and fonts; stamps, optimizing and PDF/A apply to them.
 - The RTF writer writes page margins a document leaves unset as the inch layout gives them, so readers no longer take
   RTF's default of 1.25 inches left and right; a later section without margins no longer takes the first section's.
 - Word's barcode fields: `FieldKind.DisplayBarcode` and `FieldKind.MergeBarcode`. Layout, PDF export and rendering draw a
@@ -821,12 +829,17 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   functions) and overprint. Page sizes come from `setpagedevice` or the `%%BoundingBox` comments; an EPS file is one page
   the size of its box, and DOS EPS files with a preview work too. The program reaches no file or network, and
   `MaxSteps` and `MaxMemory` stop one that loops or eats memory; a program that stops part way keeps its finished pages,
-  with a `PostScriptError` or `PostScriptLimitReached` warning. Device settings a PDF has no place for (halftones,
-  transfer functions) are left out with a `PostScriptFeatureIgnored` warning. `PostScriptInfo.Read` reads a file's
+  with a `PostScriptError` or `PostScriptLimitReached` warning. Transfer functions are applied to the
+  colours, images and shadings; halftones, which a PDF has no place for, are left out with a `PostScriptFeatureIgnored`
+  warning. `setpagedevice` follows chapter 6 of the Reference: `Install`, `BeginPage`, `EndPage` (several pages to a sheet),
+  `Orientation`, `PageOffset` and `Policies`, and the device comes back with `grestore` and `restore`. The names older jobs
+  use in `statusdict` (paper trays, duplex, `setpageparams` and the like) work. `PostScriptInfo.Read` reads a file's
   page count, bounding box, title, creator and language level from its comments without running it.
 - PostScript and EPS to PDF, fonts and text: text stays text, with ToUnicode from glyph names or the CIDFont's character
   collection. Type 1 fonts (hexadecimal or binary `eexec`, any `lenIV`, seac accents, flex and hint replacement), CFF
-  fonts (`StartData`), Type 42 fonts and CIDFonts (CIDFontType 0, 1 and 2, and CFF-based) are embedded; Type 3 fonts become
+  fonts (`StartData`), Type 42 fonts and CIDFonts (CIDFontType 0, 1 and 2, and CFF-based) are embedded, TrueType fonts
+  whose glyphs a job adds as it goes (`GlyphDirectory`, as Windows' PostScript driver sends them) among them, and a font that
+  only gains glyphs is embedded once; Type 3 fonts become
   PDF Type 3 fonts, their glyphs cached without colour or not as `setcachedevice` or `setcharwidth` say. Composite fonts
   (every FMapType, nested, `composefont` with predefined CMaps or the program's own, rearranged fonts),
   vertical writing, the whole `show` family,

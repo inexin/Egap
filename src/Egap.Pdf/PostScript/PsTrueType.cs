@@ -1,5 +1,7 @@
 using System.Buffers.Binary;
 
+using Egap.Pdf.Content;
+
 namespace Egap.Pdf.PostScript;
 
 /// <summary>The TrueType tables a PostScript font needs read or made: glyphs given in a GlyphDirectory, and vertical metrics.</summary>
@@ -31,6 +33,9 @@ internal sealed class PsTrueType
             }
         }
     }
+
+    /// <summary>The document's embedded font for these tables, once a glyph is shown.</summary>
+    public EmbeddedFont? Embedded { get; set; }
 
     /// <summary>The glyphs maxp counts.</summary>
     public int GlyphCount => Table(Maxp) is { Length: >= 6 } maxp ? BinaryPrimitives.ReadUInt16BigEndian(maxp[4..]) : 0;
@@ -113,23 +118,78 @@ internal sealed class PsTrueType
         return Write(made);
     }
 
-    /// <summary>A glyph's vertical advance and top side bearing from vmtx, or false when the font has none.</summary>
-    public bool TryVertical(int glyph, out int advance, out int topSideBearing)
+    /// <summary>
+    /// Whether a font made by <see cref="WithGlyphs"/> has every glyph of an older one unchanged, and the glyphs already
+    /// <paramref name="shown"/> that were empty still are, so text shown with the older one stays as it was.
+    /// </summary>
+    public bool Keeps(PsTrueType older, IReadOnlyCollection<ushort> shown)
     {
-        advance = topSideBearing = 0;
-        ReadOnlySpan<byte> vmtx = Table(Vmtx);
-        int longMetrics = LongMetricsCount(Vhea);
-        if (longMetrics == 0 || glyph < 0 || glyph >= GlyphCount || vmtx.Length < longMetrics * 4)
+        int count = GlyphCount;
+        ReadOnlySpan<byte> loca = Table(Loca), oldLoca = older.Table(Loca), glyf = Table(Glyf), oldGlyf = older.Table(Glyf);
+        if (older.GlyphCount != count || loca.Length != (count + 1) * 4 || oldLoca.Length != loca.Length || older.tables.Count != tables.Count)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < count; i++)
+        {
+            ReadOnlySpan<byte> then = Description(oldLoca, oldGlyf, i);
+            if (!then.IsEmpty && !(then.SequenceEqual(Description(loca, glyf, i)) && SameAdvance(older, i)))
+            {
+                return false;
+            }
+        }
+
+        foreach (ushort glyph in shown)
+        {
+            if (glyph < count && Description(oldLoca, oldGlyf, glyph).IsEmpty && !(Description(loca, glyf, glyph).IsEmpty && SameAdvance(older, glyph)))
+            {
+                return false;
+            }
+        }
+
+        foreach ((uint tag, int offset, int length) in tables)
+        {
+            if (tag is not (Glyf or Loca or Hmtx or Vmtx) && !data.AsSpan(offset, length).SequenceEqual(older.Table(tag)))
+            {
+                return false;
+            }
+        }
+
+        return true;
+
+        static ReadOnlySpan<byte> Description(ReadOnlySpan<byte> loca, ReadOnlySpan<byte> glyf, int glyph)
+        {
+            int start = BinaryPrimitives.ReadInt32BigEndian(loca[(glyph * 4)..]), end = BinaryPrimitives.ReadInt32BigEndian(loca[((glyph * 4) + 4)..]);
+            return start >= 0 && end > start && end <= glyf.Length ? glyf[start..end] : [];
+        }
+    }
+
+    private bool SameAdvance(PsTrueType older, int glyph)
+    {
+        bool has = TryMetrics(Hhea, Hmtx, glyph, out int advance, out int bearing);
+        return older.TryMetrics(Hhea, Hmtx, glyph, out int oldAdvance, out int oldBearing) == has && advance == oldAdvance && bearing == oldBearing;
+    }
+
+    /// <summary>A glyph's vertical advance and top side bearing from vmtx, or false when the font has none.</summary>
+    public bool TryVertical(int glyph, out int advance, out int topSideBearing) => TryMetrics(Vhea, Vmtx, glyph, out advance, out topSideBearing);
+
+    private bool TryMetrics(uint header, uint table, int glyph, out int advance, out int sideBearing)
+    {
+        advance = sideBearing = 0;
+        ReadOnlySpan<byte> metrics = Table(table);
+        int longMetrics = LongMetricsCount(header);
+        if (longMetrics == 0 || glyph < 0 || glyph >= GlyphCount || metrics.Length < longMetrics * 4)
         {
             return false;
         }
 
         int last = Math.Min(glyph, longMetrics - 1);
-        advance = BinaryPrimitives.ReadUInt16BigEndian(vmtx[(last * 4)..]);
+        advance = BinaryPrimitives.ReadUInt16BigEndian(metrics[(last * 4)..]);
         int bearing = glyph < longMetrics ? (glyph * 4) + 2 : (longMetrics * 4) + ((glyph - longMetrics) * 2);
-        if (bearing + 2 <= vmtx.Length)
+        if (bearing + 2 <= metrics.Length)
         {
-            topSideBearing = BinaryPrimitives.ReadInt16BigEndian(vmtx[bearing..]);
+            sideBearing = BinaryPrimitives.ReadInt16BigEndian(metrics[bearing..]);
         }
 
         return true;

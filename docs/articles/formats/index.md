@@ -29,6 +29,8 @@ without naming the format, how a file's format is found, warnings and limits.
 | PDF | Egap.Documents | Pages analysed into blocks, headings, lists, tables and figures | Tagged PDF and PDF/A |
 
 PDF in and out is covered in [PDF export and conversion](../guides/pdf-export-and-conversion.md).
+PostScript, EPS and DjVu files are pages, not flowing text, so they become a PDF directly with `PdfConvert` or
+`egap convert` instead of being read into the model; an EPS picture inside a document is drawn as it is.
 
 ## Loading and saving
 

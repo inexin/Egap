@@ -16,7 +16,7 @@ internal sealed partial class PostScriptInterpreter
         Define("ustrokepath", static ip => ip.UStrokePath());
         Define("erasepage", static ip =>
         {
-            ip.Device?.ErasePage();
+            ip.ErasePage();
             return PsError.None;
         });
         Define("showpage", static ip => ip.ShowPage(erase: true));
