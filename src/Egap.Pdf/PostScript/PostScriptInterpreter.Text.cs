@@ -717,7 +717,7 @@ internal sealed partial class PostScriptInterpreter
         PsDictionary leaf = g.Leaf;
         int fontType = Lookup(leaf, "FontType") is { Type: PsType.Integer } t ? t.IntegerValue : 1;
         string? name = GlyphName(g, null);
-        if (fontType is 3 or 10)
+        if (fontType is 3 or 10 or 32)
         {
             int fid = Lookup(leaf, "FID") is { Type: PsType.FontId } f ? f.IntegerValue : 0;
             if (type3Faces.TryGetValue(fid, out PsType3Face? t3) && t3.TryGet(Type3Key(g, name), out _, out _, out double cwx, out double cwy))
@@ -850,7 +850,7 @@ internal sealed partial class PostScriptInterpreter
         string? name = GlyphName(g, givenName);
         double wx, wy, vx = 0, vy = 0;
         PsError error;
-        if (fontType is 3 or 10)
+        if (fontType is 3 or 10 or 32)
         {
             error = Type3Glyph(g, name, mode, out wx, out wy, out vx, out vy);
             if (error != PsError.None)
@@ -1139,7 +1139,12 @@ internal sealed partial class PostScriptInterpreter
 
         PsObject procedure;
         PsObject selector;
-        if (Lookup(leaf, "BuildGlyph") is { } glyphProc && IsProcedure(glyphProc))
+        if (Lookup(leaf, "CIDFontType") is { Type: PsType.Integer, IntegerValue: 4 })
+        {
+            procedure = BitmapGlyphProcedure();
+            selector = PsObject.Integer(g.Selector);
+        }
+        else if (Lookup(leaf, "BuildGlyph") is { } glyphProc && IsProcedure(glyphProc))
         {
             procedure = glyphProc;
             selector = name is not null ? NameObject(name) : PsObject.Integer(g.Selector);

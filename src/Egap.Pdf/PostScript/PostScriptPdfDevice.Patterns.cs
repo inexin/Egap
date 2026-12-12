@@ -201,7 +201,8 @@ internal sealed partial class PostScriptPdfDevice
 
         if (shading.Function is { } function)
         {
-            d["Function"] = Held(interpreter, function);
+            interpreter.Allocate(function.Size + 256, global: true);
+            d["Function"] = function.ToPdf(ParentDocument);
         }
 
         PdfObject value = d;
@@ -228,26 +229,5 @@ internal sealed partial class PostScriptPdfDevice
         made = ParentDocument.Objects.Add(value);
         shadingObjects[shading] = made;
         return made;
-    }
-
-    /// <summary>A function with its streams put in the document, as streams are always indirect objects.</summary>
-    private PdfObject Held(PostScriptInterpreter interpreter, PdfObject function)
-    {
-        switch (function)
-        {
-            case PdfStream stream:
-                interpreter.Allocate(stream.EncodedLength + 256, global: true);
-                return ParentDocument.Objects.Add(stream);
-            case PdfArray array:
-                return new PdfArray(array.Select(part => Held(interpreter, part)));
-            case PdfDictionary d when d["Functions"] is PdfArray parts:
-                PdfDictionary copy = d.Clone();
-                copy["Functions"] = Held(interpreter, parts);
-                return copy;
-            case PdfDictionary d:
-                return d.Clone();
-            default:
-                return function;
-        }
     }
 }

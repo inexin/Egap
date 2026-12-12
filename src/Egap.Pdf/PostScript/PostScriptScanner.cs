@@ -39,6 +39,12 @@ internal enum PostScriptTokenKind : byte
     /// </summary>
     Comment,
 
+    /// <summary>
+    /// A byte from 128 to 159 that begins a binary token (PLRM 3.14), reported only when
+    /// <see cref="PostScriptScanner.BinaryTokens"/> is set; the position is after that byte, and the reader moves it on.
+    /// </summary>
+    Binary,
+
     /// <summary>A malformed token; <see cref="PostScriptScanner.ErrorName"/> says which PostScript error it raises.</summary>
     Error,
 }
@@ -56,7 +62,10 @@ internal enum PostScriptTokenKind : byte
 /// whitespace character (a CR LF pair counts as one) that ends a name or number token, so data read through
 /// <c>currentfile</c> starts right after it.
 /// </para>
-/// <para>Binary tokens (bytes 128 to 159 in Level 2 and later) are read as regular characters for now.</para>
+/// <para>
+/// Binary tokens (bytes 128 to 159 in Level 2 and later) are only found, when <see cref="BinaryTokens"/> is set: the reader
+/// takes what follows from <see cref="Data"/>. Else those bytes are regular characters.
+/// </para>
 /// </remarks>
 internal sealed class PostScriptScanner
 {
@@ -82,6 +91,9 @@ internal sealed class PostScriptScanner
 
     /// <summary>Whether comments that start with <c>%%</c> or <c>%!</c> come back as <see cref="PostScriptTokenKind.Comment"/> tokens.</summary>
     public bool ReportComments { get; init; }
+
+    /// <summary>Whether a byte from 128 to 159 begins a binary token, and ends a name or number before it.</summary>
+    public bool BinaryTokens { get; set; }
 
     /// <summary>The kind of the last token.</summary>
     public PostScriptTokenKind Kind { get; private set; }
@@ -210,6 +222,9 @@ internal sealed class PostScriptScanner
 
                 ReadName(data, at + 1);
                 return Kind = PostScriptTokenKind.LiteralName;
+            case >= 128 and <= 159 when BinaryTokens:
+                Position = at + 1;
+                return Kind = PostScriptTokenKind.Binary;
             default:
                 ReadName(data, at);
                 return Kind = Number(data.Slice(nameStart, length));
@@ -382,7 +397,7 @@ internal sealed class PostScriptScanner
     private void ReadName(ReadOnlySpan<byte> data, int start)
     {
         int at = start;
-        while (at < data.Length && !IsWhitespace(data[at]) && !IsDelimiter(data[at]))
+        while (at < data.Length && !IsWhitespace(data[at]) && !IsDelimiter(data[at]) && !(data[at] is >= 128 and <= 159 && BinaryTokens))
         {
             at++;
         }

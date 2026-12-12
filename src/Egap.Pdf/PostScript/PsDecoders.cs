@@ -96,9 +96,9 @@ internal abstract class PsFilterDecoder(PostScriptInterpreter interpreter, PsFil
     public PsFile Source { get; } = source;
 
     /// <summary>The end of the data at its marker: a source that is itself at its end is closed, its own marker taken.</summary>
-    protected int EndOfData()
+    protected int EndOfData(int extra = 0)
     {
-        Source.CheckEnd();
+        Source.CheckEnd(extra);
         return End();
     }
 

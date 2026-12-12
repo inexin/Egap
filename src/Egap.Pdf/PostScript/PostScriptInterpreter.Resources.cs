@@ -214,13 +214,14 @@ internal sealed partial class PostScriptInterpreter
         return PsError.None;
     }
 
-    private static PsObject ReadOnlyInstance(PsObject instance)
+    private PsObject ReadOnlyInstance(PsObject instance)
     {
         switch (instance.Type)
         {
             case PsType.Dictionary:
                 if (instance.AsDictionary.Access == PsAccess.Unlimited)
                 {
+                    BeforeWrite(instance.AsDictionary);
                     instance.AsDictionary.Access = PsAccess.ReadOnly;
                 }
 
@@ -328,6 +329,9 @@ internal sealed partial class PostScriptInterpreter
                 instance = name == "StandardEncoding" ? standardEncoding : isoLatin1Encoding;
                 return true;
             case "ProcSet" when FontProcSet(name, out instance):
+                return true;
+            case "ColorRendering" when name == "DefaultColorRendering":
+                instance = DefaultColorRendering();
                 return true;
             case "CMap" when Egap.Pdf.Fonts.PredefinedCMaps.Get(name) is { } predefined:
                 instance = PredefinedCMapDictionary(name, predefined);
@@ -471,6 +475,11 @@ internal sealed partial class PostScriptInterpreter
         else if (category == "Encoding")
         {
             keys.AddRange(StandardEncodingNames.Select(n => NameObject(n)).Where(seen.Add));
+        }
+        else if (category is "ProcSet" or "ColorRendering")
+        {
+            string[] own = category == "ProcSet" ? ["BitmapFontInit", "CIDInit", "ColorRendering", "FontSetInit", "Trapping"] : ["DefaultColorRendering"];
+            keys.AddRange(own.Select(n => NameObject(n)).Where(seen.Add));
         }
 
         PsObject cvs = SystemOperator("cvs"), exec = SystemOperator("exec");

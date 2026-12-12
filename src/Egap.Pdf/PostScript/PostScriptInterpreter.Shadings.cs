@@ -32,10 +32,41 @@ internal sealed class PsShading
 
     public bool[]? Extend { get; init; }
 
-    /// <summary>The colour function or functions, its streams not yet in a document.</summary>
-    public PdfObject? Function { get; init; }
+    /// <summary>The colour function or functions, not yet in a document.</summary>
+    public PsFunction? Function { get; init; }
 
     public PsMesh? Mesh { get; init; }
+}
+
+/// <summary>
+/// A function of a shading: its PDF dictionary or stream, with the functions it stitches together; or, without a value, one
+/// function for each colour component.
+/// </summary>
+internal sealed record PsFunction(PdfObject? Value, PsFunction[]? Parts = null)
+{
+    /// <summary>The bytes its streams hold.</summary>
+    public long Size => (Value as PdfStream)?.EncodedLength ?? Parts?.Sum(p => p.Size + 128) ?? 0;
+
+    /// <summary>The PDF object, its streams added to <paramref name="document"/>, as streams are always indirect objects.</summary>
+    public PdfObject ToPdf(PdfDocument document)
+    {
+        PdfArray? parts = Parts is null ? null : new PdfArray(Parts.Select(p => p.ToPdf(document)));
+        switch (Value)
+        {
+            case null:
+                return parts!;
+            case PdfStream stream:
+                return document.Objects.Add(stream);
+            default:
+                PdfDictionary copy = ((PdfDictionary)Value).Clone();
+                if (parts is not null)
+                {
+                    copy["Functions"] = parts;
+                }
+
+                return copy;
+        }
+    }
 }
 
 /// <summary>The data of a mesh: flags of 8 bits, coordinates and colour components of whole bytes.</summary>
@@ -92,7 +123,7 @@ internal sealed partial class PostScriptInterpreter
 
         double[]? domain = null, matrix = null, coordinates = null;
         bool[]? extend = null;
-        PdfObject? function = null;
+        PsFunction? function = null;
         PsMesh? mesh = null;
         switch (type)
         {
@@ -212,7 +243,7 @@ internal sealed partial class PostScriptInterpreter
     // ----- functions -----
 
     /// <summary>A shading's Function entry: one function giving every component, or an array of one for each.</summary>
-    private PsError ReadColorFunction(PsDictionary d, PsColorSpace space, double[] domain, bool required, out PdfObject? function)
+    private PsError ReadColorFunction(PsDictionary d, PsColorSpace space, double[] domain, bool required, out PsFunction? function)
     {
         function = null;
         if (Lookup(d, "Function") is not { } o)
@@ -234,10 +265,10 @@ internal sealed partial class PostScriptInterpreter
                 return PsError.RangeCheck;
             }
 
-            PdfArray parts = [];
+            List<PsFunction> parts = [];
             foreach (PsObject part in o.ArraySpan.ToArray())
             {
-                PsError error = ReadFunction(part, inputs, 1, 0, ref held, out PdfObject? one);
+                PsError error = ReadFunction(part, inputs, 1, 0, ref held, out PsFunction? one);
                 if (error != PsError.None)
                 {
                     return error;
@@ -246,7 +277,7 @@ internal sealed partial class PostScriptInterpreter
                 parts.Add(one!);
             }
 
-            function = parts;
+            function = new PsFunction(null, [.. parts]);
         }
         else
         {
@@ -266,7 +297,7 @@ internal sealed partial class PostScriptInterpreter
     }
 
     /// <summary>A function dictionary (PLRM 3.10.1) as the PDF function of the same type.</summary>
-    private PsError ReadFunction(in PsObject o, int inputs, int outputs, int depth, ref long held, out PdfObject? function)
+    private PsError ReadFunction(in PsObject o, int inputs, int outputs, int depth, ref long held, out PsFunction? function)
     {
         function = null;
         if (o.Type != PsType.Dictionary)
@@ -348,7 +379,7 @@ internal sealed partial class PostScriptInterpreter
         return array;
     }
 
-    private PsError ReadSampledFunction(PsDictionary d, int inputs, int outputs, PdfDictionary result, ref long held, out PdfObject? function)
+    private PsError ReadSampledFunction(PsDictionary d, int inputs, int outputs, PdfDictionary result, ref long held, out PsFunction? function)
     {
         function = null;
         int bits = 0, order = 1;
@@ -435,11 +466,11 @@ internal sealed partial class PostScriptInterpreter
 
         PdfStream stream = new(result);
         stream.SetDecodedBytes(data.Span[..length], compress: length > 64);
-        function = stream;
+        function = new PsFunction(stream);
         return PsError.None;
     }
 
-    private PsError ReadExponentialFunction(PsDictionary d, int outputs, double[] domain, PdfDictionary result, out PdfObject? function)
+    private PsError ReadExponentialFunction(PsDictionary d, int outputs, double[] domain, PdfDictionary result, out PsFunction? function)
     {
         function = null;
         double n = 0;
@@ -461,11 +492,11 @@ internal sealed partial class PostScriptInterpreter
         result["C0"] = Reals(c0);
         result["C1"] = Reals(c1);
         result["N"] = Reals([n])[0];
-        function = result;
+        function = new PsFunction(result);
         return PsError.None;
     }
 
-    private PsError ReadStitchingFunction(PsDictionary d, int outputs, int depth, double[] domain, PdfDictionary result, ref long held, out PdfObject? function)
+    private PsError ReadStitchingFunction(PsDictionary d, int outputs, int depth, double[] domain, PdfDictionary result, ref long held, out PsFunction? function)
     {
         function = null;
         if (Lookup(d, "Functions") is not { } functions || Lookup(d, "Bounds") is null || Lookup(d, "Encode") is null)
@@ -503,11 +534,11 @@ internal sealed partial class PostScriptInterpreter
             last = b;
         }
 
-        PdfArray parts = [];
+        List<PsFunction> parts = [];
         foreach (PsObject part in functions.ArraySpan.ToArray())
         {
             Reserve(ref held, 256);
-            error = ReadFunction(part, 1, outputs, depth + 1, ref held, out PdfObject? one);
+            error = ReadFunction(part, 1, outputs, depth + 1, ref held, out PsFunction? one);
             if (error != PsError.None)
             {
                 return error;
@@ -516,17 +547,17 @@ internal sealed partial class PostScriptInterpreter
             parts.Add(one!);
         }
 
-        result["Functions"] = parts;
         result["Bounds"] = Reals(bounds);
         result["Encode"] = Reals(encode!);
-        function = result;
+        function = new PsFunction(result, [.. parts]);
         return PsError.None;
     }
 
     /// <summary>A function of CIE-based colours, sampled over the shading's domain as one of Lab colours.</summary>
-    private PdfStream LabFunction(PdfObject function, PsColorSpace space, double[] domain)
+    private PsFunction LabFunction(PsFunction function, PsColorSpace space, double[] domain)
     {
-        PdfFunction evaluator = PdfFunction.Read(function);
+        using PdfDocument scratch = PdfDocument.Create();
+        PdfFunction evaluator = PdfFunction.Read(function.ToPdf(scratch));
         bool plane = domain.Length == 4;
         int across = plane ? ColorGrid : ColorSamples, down = plane ? ColorGrid : 1;
         byte[] samples = new byte[across * down * 6];
@@ -560,7 +591,7 @@ internal sealed partial class PostScriptInterpreter
             ["BitsPerSample"] = 16,
         });
         sampled.SetDecodedBytes(samples);
-        return sampled;
+        return new PsFunction(sampled);
     }
 
     /// <summary>The bytes of a data source that is a file: a reusable stream's from its start, another's from where it is.</summary>
@@ -590,7 +621,7 @@ internal sealed partial class PostScriptInterpreter
     // ----- meshes -----
 
     /// <summary>The entries and data of a mesh (types 4 to 7), its vertices and patches checked and written out again in whole bytes.</summary>
-    private PsError ReadMesh(PsDictionary d, int type, PsColorSpace space, out PsMesh? mesh, out PdfObject? function)
+    private PsError ReadMesh(PsDictionary d, int type, PsColorSpace space, out PsMesh? mesh, out PsFunction? function)
     {
         mesh = null;
         function = null;

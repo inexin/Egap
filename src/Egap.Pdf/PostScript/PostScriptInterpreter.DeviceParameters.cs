@@ -77,6 +77,55 @@ internal sealed partial class PostScriptInterpreter
         graphics.Halftone = Peek().Type == PsType.Dictionary ? Peek() : PsObject.Null;
         Pop(3);
         IgnoredParameter("halftone screen", changesOutput: true);
+        return RunSpotFunction(graphics.Screen[0].NumberValue, graphics.Screen[2]);
+    }
+
+    /// <summary>
+    /// Runs a spot function for each pixel of a halftone cell, as printers do when the screen is set (PLRM 7.4.2). Nothing is
+    /// made of the result, but programs count on it: FrameMaker's fill patterns add up their gray level in there.
+    /// </summary>
+    private PsError RunSpotFunction(double frequency, in PsObject procedure)
+    {
+        if (!IsProcedure(procedure))
+        {
+            return PsError.None;
+        }
+
+        // The cell of a 72 dpi device, which is what defaultmatrix says this one is.
+        int size = (int)Math.Clamp(Math.Round(72 / frequency), 1, 16);
+        for (int i = 0; i < size * size; i++)
+        {
+            if (!HasRoom(2))
+            {
+                return PsError.StackOverflow;
+            }
+
+            Push(PsObject.Real(((((i % size) + 0.5) * 2) / size) - 1));
+            Push(PsObject.Real(((((i / size) + 0.5) * 2) / size) - 1));
+            PsError error = Call(procedure);
+            if (error != PsError.None || quit)
+            {
+                return error;
+            }
+
+            if (operandCount < 1)
+            {
+                return PsError.StackUnderflow;
+            }
+
+            if (!Peek().IsNumber)
+            {
+                return PsError.TypeCheck;
+            }
+
+            if (Peek().NumberValue is not (>= -1 and <= 1))
+            {
+                return PsError.RangeCheck;
+            }
+
+            Pop(1);
+        }
+
         return PsError.None;
     }
 
@@ -116,6 +165,15 @@ internal sealed partial class PostScriptInterpreter
         graphics.Halftone = PsObject.Null;
         Pop(12);
         IgnoredParameter("halftone screen", changesOutput: true);
+        for (int i = 0; i < 12; i += 3)
+        {
+            PsError error = RunSpotFunction(screen[i].NumberValue, screen[i + 2]);
+            if (error != PsError.None)
+            {
+                return error;
+            }
+        }
+
         return PsError.None;
     }
 
@@ -183,11 +241,60 @@ internal sealed partial class PostScriptInterpreter
             return PsError.RangeCheck;
         }
 
+        PsError error = CheckHalftone(halftone, type.IntegerValue);
+        if (error != PsError.None)
+        {
+            return error;
+        }
+
         graphics.Halftone = Peek();
         graphics.Screen = [];
         Pop(1);
         IgnoredParameter("halftone", changesOutput: true);
-        return PsError.None;
+        if (type.IntegerValue == 5)
+        {
+            foreach (PsObject value in halftone.Entries.Values.ToArray())
+            {
+                if (value.Type == PsType.Dictionary && value.AsDictionary.Access < PsAccess.ExecuteOnly
+                    && GetDictionaryValue(value.AsDictionary, "HalftoneType") is { Type: PsType.Integer, IntegerValue: 1 })
+                {
+                    error = CheckHalftone(value.AsDictionary, 1);
+                    error = error == PsError.None ? RunHalftone(value.AsDictionary) : error;
+                    if (error != PsError.None)
+                    {
+                        return error;
+                    }
+                }
+            }
+
+            return PsError.None;
+        }
+
+        return type.IntegerValue == 1 ? RunHalftone(halftone) : PsError.None;
+    }
+
+    private PsError RunHalftone(PsDictionary halftone)
+    {
+        return RunSpotFunction(GetDictionaryValue(halftone, "Frequency")!.Value.NumberValue, GetDictionaryValue(halftone, "SpotFunction")!.Value);
+    }
+
+    /// <summary>The entries a screen (type 1) and a set of halftones (type 5) can't do without (PLRM tables 7.6 and 7.14).</summary>
+    private PsError CheckHalftone(PsDictionary halftone, int type)
+    {
+        if (type == 5)
+        {
+            return GetDictionaryValue(halftone, "Default") is not { } usual ? PsError.Undefined
+                : usual.Type == PsType.Dictionary ? PsError.None : PsError.TypeCheck;
+        }
+
+        if (type != 1)
+        {
+            return PsError.None;
+        }
+
+        return GetDictionaryValue(halftone, "Frequency") is not { } frequency || GetDictionaryValue(halftone, "Angle") is not { } angle
+                || GetDictionaryValue(halftone, "SpotFunction") is not { } spot ? PsError.Undefined
+            : CheckScreen(frequency, angle, IsProcedure(spot) ? spot : PsObject.Null);
     }
 
     private PsError CurrentHalftone()
@@ -325,12 +432,17 @@ internal sealed partial class PostScriptInterpreter
             return PsError.None;
         }
 
-        // The default: a type 1 colour rendering dictionary for a D65 white point (PLRM 7.1.3).
+        Push(DefaultColorRendering());
+        return PsError.None;
+    }
+
+    /// <summary>A type 1 colour rendering dictionary for a D65 white point (PLRM 7.1.3).</summary>
+    private PsObject DefaultColorRendering()
+    {
         PsObject dictionary = NewDictionary(4);
         PsDictionary d = dictionary.AsDictionary;
         d.Entries[NameObject("ColorRenderingType")] = PsObject.Integer(1);
         d.Entries[NameObject("WhitePoint")] = MakeArray([PsObject.Real(0.9505), PsObject.Real(1), PsObject.Real(1.089)]);
-        Push(dictionary);
-        return PsError.None;
+        return dictionary;
     }
 }

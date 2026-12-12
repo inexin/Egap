@@ -26,7 +26,9 @@ internal sealed partial class PostScriptInterpreter
     ];
 
     private readonly long startTicks = Environment.TickCount64;
-    private int objectFormat;
+
+    /// <summary>The binary encoding in force (PLRM 8.2, <c>setobjectformat</c>): at first high-order byte first, IEEE reals.</summary>
+    private int objectFormat = 1;
 
     /// <summary>Adds an operator to <c>systemdict</c>.</summary>
     private void Define(string name, Func<PostScriptInterpreter, PsError> run)
@@ -56,6 +58,7 @@ internal sealed partial class PostScriptInterpreter
         InstallResourceOperators();
         InstallImageOperators();
         InstallPatternOperators();
+        InstallServerOperators();
 
         foreach ((PsError error, string name) in ErrorNameList)
         {
@@ -1181,8 +1184,9 @@ internal sealed partial class PostScriptInterpreter
 
         if (internalDict is null)
         {
+            // In local VM, as fonts keep procedures of their own in it.
             bool global = GlobalAllocation;
-            GlobalAllocation = true;
+            GlobalAllocation = false;
             internalDict = NewDictionary(16);
             GlobalAllocation = global;
         }

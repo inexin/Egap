@@ -977,7 +977,7 @@ internal sealed partial class PostScriptInterpreter
         }
 
         int where = Where(Peek());
-        if (where < 0)
+        if (where < 0 || (where == 0 && IsFreeHandSetColor(Peek())))
         {
             return ReplaceOne(PsObject.Boolean(false));
         }
@@ -990,6 +990,23 @@ internal sealed partial class PostScriptInterpreter
         Peek() = dictionaries[where];
         Push(PsObject.Boolean(true));
         return PsError.None;
+    }
+
+    /// <summary>
+    /// Whether a FreeHand prolog asks for <c>setcolor</c>. FreeHand's procedure sets from before Level 2 define a
+    /// <c>setcolor</c> of their own, with other operands, only if there is none, so the files fail where they find ours.
+    /// </summary>
+    private bool IsFreeHandSetColor(in PsObject key)
+    {
+        if (key.Type != PsType.Name || key.AsName.ToString() != "setcolor")
+        {
+            return false;
+        }
+
+        PsObject name = NameObject("FreeHandDict");
+        int where = Where(name);
+        return where >= 0 && dictionaries[where].AsDictionary.Entries[name] is { Type: PsType.Dictionary } own
+            && ReferenceEquals(own.AsDictionary, dictionaries[dictionaryCount - 1].AsDictionary);
     }
 
     private PsError DictStack()

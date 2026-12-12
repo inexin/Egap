@@ -451,7 +451,7 @@ internal sealed partial class PostScriptInterpreter
                 return PsError.InvalidFont;
             }
 
-            if (Lookup(font, "CIDSystemInfo") is not { Type: PsType.Dictionary })
+            if (cidType.IntegerValue != 4 && Lookup(font, "CIDSystemInfo") is not { Type: PsType.Dictionary })
             {
                 return PsError.InvalidFont;
             }
@@ -459,7 +459,7 @@ internal sealed partial class PostScriptInterpreter
             if (font.Access == PsAccess.Unlimited && !font.Entries.ContainsKey(NameObject("FontType")))
             {
                 BeforeWrite(font);
-                font.Entries[NameObject("FontType")] = PsObject.Integer(cidType.IntegerValue switch { 0 => 9, 1 => 10, 2 => 11, _ => 9 + cidType.IntegerValue });
+                font.Entries[NameObject("FontType")] = PsObject.Integer(cidType.IntegerValue switch { 4 => 32, int kind => 9 + kind });
             }
 
             if (Lookup(font, "FontMatrix") is not { } cidMatrix || ReadMatrix(cidMatrix, out _) != PsError.None)

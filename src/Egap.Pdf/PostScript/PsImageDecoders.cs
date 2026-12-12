@@ -42,7 +42,7 @@ internal abstract class WholeDecoder(PostScriptInterpreter interpreter, PsFile s
     {
         if (decoded is not null && at >= decoded.Length)
         {
-            EndOfData();
+            EndOfData(extra);
         }
     }
 

@@ -176,7 +176,7 @@ internal sealed partial class PostScriptInterpreter
         quit = false;
         jobStopped = false;
         DollarError.Entries[PsObject.Name(Names.Get("newerror"))] = PsObject.Boolean(false);
-        PsFile file = new(program, isProgram: true);
+        PsFile file = new(TrimJob(program), isProgram: true);
         PushFrame(new ExecFrame { Kind = FrameKind.File, Target = PsObject.File(file, executable: true, access: PsAccess.ReadOnly) });
         RunTo(0);
         frameCount = 0;
@@ -198,6 +198,23 @@ internal sealed partial class PostScriptInterpreter
         }
 
         return new PostScriptJobResult(null, null);
+    }
+
+    /// <summary>
+    /// The program without the Control-D characters around it: Windows drivers write the end-of-file character of a serial
+    /// line (PLRM 3.8.3) before and after a job, for a printer's job server to take.
+    /// </summary>
+    private static ReadOnlyMemory<byte> TrimJob(ReadOnlyMemory<byte> program)
+    {
+        const byte EndOfFile = 4;
+        while (program.Length > 0 && program.Span[0] == EndOfFile)
+        {
+            program = program[1..];
+        }
+
+        int end = program.Span.LastIndexOfAnyExcept((ReadOnlySpan<byte>)[EndOfFile, 0, (byte)' ', (byte)'\t', (byte)'\r', (byte)'\n', (byte)'\f']) + 1;
+        int first = program.Span[end..].IndexOf(EndOfFile);
+        return first < 0 ? program : program[..(end + first)];
     }
 
     /// <summary>
@@ -487,7 +504,7 @@ internal sealed partial class PostScriptInterpreter
         }
 
         currentCommand = obj;
-        return ExecuteDirect(obj);
+        return scannedSequence ? ExecuteValue(obj, obj) : ExecuteDirect(obj);
     }
 
     /// <summary>
@@ -521,6 +538,8 @@ internal sealed partial class PostScriptInterpreter
         result = default;
         end = false;
         PostScriptScanner scanner = file.Scanner(limits.MaxStringLength);
+        scanner.BinaryTokens = objectFormat != 0;
+        scannedSequence = false;
         int depth = 0;
         try
         {
@@ -543,6 +562,17 @@ internal sealed partial class PostScriptInterpreter
                         return scanner.ErrorName == "limitcheck" ? PsError.LimitCheck : PsError.SyntaxError;
                     case PostScriptTokenKind.Comment:
                         continue;
+                    case PostScriptTokenKind.Binary:
+                        PsError binary = BinaryToken(scanner, out obj);
+                        if (binary != PsError.None)
+                        {
+                            result = obj;
+                            return binary;
+                        }
+
+                        // Within a procedure it is an element like any other.
+                        scannedSequence &= depth == 0;
+                        break;
                     case PostScriptTokenKind.ProcedureBegin:
                         if (depth >= limits.MaxNesting)
                         {
@@ -1214,7 +1244,7 @@ internal sealed partial class PostScriptInterpreter
 
         Charge(size / 64);
         Allocate(size, global: false);
-        record.Snapshots.Add(new Snapshot(composite, contents, composite.SnapshotLevel));
+        record.Snapshots.Add(new Snapshot(composite, contents, composite.SnapshotLevel, (composite as PsDictionary)?.Access ?? PsAccess.Unlimited));
         composite.SnapshotLevel = SaveLevel;
     }
 
@@ -1281,6 +1311,7 @@ internal sealed partial class PostScriptInterpreter
                         break;
                     case PsDictionary dictionary:
                         dictionary.Reset((Dictionary<PsObject, PsObject>)snapshot.Contents);
+                        dictionary.Access = snapshot.Access;
                         break;
                     case PsGState gstate:
                         gstate.State = (PsGraphicsState)snapshot.Contents;
@@ -1380,7 +1411,7 @@ internal sealed partial class PostScriptInterpreter
         return text.ToString();
     }
 
-    private record struct Snapshot(PsComposite Composite, object Contents, int PreviousLevel);
+    private record struct Snapshot(PsComposite Composite, object Contents, int PreviousLevel, PsAccess Access);
 
     private sealed record SaveRecord(PsSave Save, long LocalMemory, bool GlobalAllocation)
     {

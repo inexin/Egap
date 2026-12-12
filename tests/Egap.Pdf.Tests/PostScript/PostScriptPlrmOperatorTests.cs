@@ -93,12 +93,12 @@ public sealed class PostScriptPlrmOperatorTests
         Assert.Equal("1", PostScriptTestRunner.Stack("1 { quit } stopped 2"));
     }
 
-    /// <summary>Every name stage A defines in systemdict has cases (quit has its own test), so none is left unchecked.</summary>
+    /// <summary>Every name in systemdict, serverdict and the procsets has cases (quit has its own test), so none is left unchecked.</summary>
     [Fact]
     public void EveryOperatorHasCases()
     {
         HashSet<string> covered = [.. Cases.Value.Select(c => c.Operator)];
-        string names = PostScriptTestRunner.Output("systemdict /CIDInit /ProcSet findresource 2 { { pop 100 string cvs print (\\n) print } forall } repeat");
+        string names = PostScriptTestRunner.Output("systemdict serverdict /CIDInit /BitmapFontInit /Trapping 3 { /ProcSet findresource 3 1 roll } repeat 5 { { pop 100 string cvs print (\\n) print } forall } repeat");
         string[] missing = [.. names.Split('\n', StringSplitOptions.RemoveEmptyEntries).Where(n => n != "quit" && !covered.Contains(n)).Order(StringComparer.Ordinal)];
         Assert.True(missing.Length == 0, "No PLRM cases for: " + string.Join(' ', missing));
     }
@@ -111,13 +111,14 @@ public sealed class PostScriptPlrmOperatorTests
         {
             // Each case starts from the initial graphics state on a fresh path, whatever the case before it left.
             string one = "grestoreall initgraphics newpath\n(\u0001" + i + ") { " + cases[i].Program + " } CASE\n";
-            if (!cases[i].Alone || cases[i].Data.Length == 0)
+            if (!cases[i].Alone)
             {
                 program.Append(one).Append(cases[i].Data).Append('\n');
                 continue;
             }
 
-            // A case of a filter or an image may leave some of its data, which is then run as a program: such a case is a job of its own.
+            // The later cases leave data of a filter or an image, which is then run as a program, or dictionaries on the stack:
+            // each is a job of its own.
             Read(RunProgram(Prolog + one + cases[i].Data + "\n", out _), actual);
         }
 

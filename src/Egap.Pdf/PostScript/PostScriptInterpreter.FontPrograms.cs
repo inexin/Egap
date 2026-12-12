@@ -280,7 +280,14 @@ internal sealed partial class PostScriptInterpreter
             return true;
         }
 
-        return false;
+        procSet = name switch
+        {
+            "BitmapFontInit" => BitmapFontInitProcSet(),
+            "ColorRendering" => ColorRenderingProcSet(),
+            "Trapping" => TrappingProcSet(),
+            _ => procSet,
+        };
+        return procSet.Type == PsType.Dictionary;
     }
 
     private PsObject MakeProcSet(ReadOnlySpan<(string Name, Func<PostScriptInterpreter, PsError> Run)> operators)

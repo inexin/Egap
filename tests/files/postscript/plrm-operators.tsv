@@ -233,7 +233,7 @@ currentfile	p.556	currentfile type		S:x:filetype
 currentglobal	p.557	currentglobal		S:b:false
 currentglobal	p.557	currentglobal		S:b:false
 currentglobal	p.557	true setglobal currentglobal false setglobal		S:b:true
-currentobjectformat	p.560	currentobjectformat		S:i:0
+currentobjectformat	p.560	currentobjectformat		S:i:1
 currentobjectformat	p.560	currentobjectformat type		S:x:integertype
 currentpacking	p.560	currentpacking		S:b:false
 currentpacking	p.560	currentpacking		S:b:false
@@ -1026,7 +1026,7 @@ sub	p.701	2 -2147483648 sub		S:r:2.14748e+09
 sub	p.701	32 -2147483648 sub		S:r:2.14748e+09
 sub	p.701	-31 2147483647 sub		S:r:-2.14748e+09
 sub	p.701	33 -2147483648 sub		S:r:2.14748e+09
-systemdict	p.702	systemdict		S:dict:333/ro
+systemdict	p.702	systemdict		S:dict:349/ro
 systemdict	p.702	systemdict type		S:x:dicttype
 systemdict	p.702	systemdict wcheck		S:b:false
 token	p.702	token		E:stackunderflow
@@ -1959,7 +1959,7 @@ setcolorrendering	p.663	1 setcolorrendering		E:typecheck
 setcolorrendering	p.663	<< /ColorRenderingType 2 >> setcolorrendering		E:rangecheck
 setcolorrendering	p.663	<< /ColorRenderingType 1 /WhitePoint [0.9505 1 1.089] >> setcolorrendering currentcolorrendering /ColorRenderingType get		S:i:1
 setcolorscreen	p.665	setcolorscreen		E:stackunderflow
-setcolorscreen	p.665	60 0 {} 60 0 {} 60 0 {} 60 0 {} setcolorscreen currentscreen pop pop		S:i:60
+setcolorscreen	p.665	60 0 {pop} 60 0 {pop} 60 0 {pop} 60 0 {pop} setcolorscreen currentscreen pop pop		S:i:60
 setcolorscreen	p.665	60 0 {} 60 0 {} 60 0 {} 60 0 setcolorscreen		E:stackunderflow
 setcolorscreen	p.665	1 2 3 4 5 6 7 8 9 10 11 12 setcolorscreen		E:typecheck
 setcolorspace	p.665	setcolorspace		E:stackunderflow
@@ -2355,7 +2355,7 @@ eexec	T1 p.64	currentfile eexec	d9d66f632a4812fbae89f8a58f2841fbf690cb2d5ad523d9
 eexec	T1 p.64	currentfile eexec	d9d66f636e3013de7083f2faed56b50dd8512bc21878db56f86e010435de5d48\n339f\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\nclear	S:i:7 i:3
 eexec	T1 p.64	currentfile eexec	d9d66f6332ce2af7e94e0587e400778354e5c9754219034b4b2ca777951e92f6\nad7d30\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\nclear	S:marktype i:1 i:2
 eexec	T1 p.64	countdictstack currentfile eexec	d9d66f633cd088920f822387d3413adc0b69774fc1eedf84460187bd36f28307\n520345ffc68f15aef3\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\nclear\ncountdictstack	S:i:3 i:4
-eexec	T1 p.64	currentfile eexec	d9d66f632ca103ede80c312afd5b90f08d9f8278e9eb78cd6a1bff83507a4922\n5bababf9aef34029870222e78758b70acc9075fd83f2eb37\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\nclear	S:i:3 dict:333/ro i:3
+eexec	T1 p.64	currentfile eexec	d9d66f632ca103ede80c312afd5b90f08d9f8278e9eb78cd6a1bff83507a4922\n5bababf9aef34029870222e78758b70acc9075fd83f2eb37\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\nclear	S:i:3 dict:349/ro i:3
 eexec	T1 p.64	currentfile eexec	d9d66f637733d3e109c54828ae74ff3a1d4657c69d52cca8a129613b92fe82af\n0b5134875723de063c9b4b0bb1a2a25f4fb4d7f9a87c5810\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\nclear	abcS:
 eexec	T1 p.64	currentfile eexec	d9d66f633cca5402f1966133a0577768306c4ae79ff64858b3e1b538dfada020\ncca37ee06c9a7bd2852afe17fbccaff9e0c9a417aa61a140339fafeb75c22cdc\n8d799bea6fc8\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\nclear	S:s:pop length b:true
 eexec	T1 p.64	currentfile eexec	d9d66f636c548f188e40c4c5cd7caefa90f4de57c3bf59c6f2adbe94dd53dfe6\nb3601261a976125f4d\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\nclear	S:i:1 i:1 i:1
@@ -2669,6 +2669,28 @@ StartData	p.694	/CIDInit /ProcSet findresource /StartData get exec		E:stackunder
 StartData	p.694	(Binary) (x) /CIDInit /ProcSet findresource /StartData get exec		E:typecheck
 StartData	p.694	(Binary) -1 /CIDInit /ProcSet findresource /StartData get exec		E:rangecheck
 # Stage D: filters, images, patterns, shadings and forms. Each case starts after grestoreall initgraphics newpath.
+UserObjects	p.713	1 5 defineuserobject UserObjects type UserObjects xcheck		S:x:arraytype b:false
+addglyph	p.528	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /BitmapFontInit /ProcSet findresource begin /FontType get		S:i:32
+addglyph	p.528	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /BitmapFontInit /ProcSet findresource begin /CIDFontName known		S:b:false
+addglyph	p.528	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /c exch def /BitmapFontInit /ProcSet findresource begin [8 0 0 0 8 8] (12345678) 1 c addglyph count		S:i:0
+addglyph	p.528	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /c exch def /BitmapFontInit /ProcSet findresource begin [8 0 0 0 8 8] (1234567) 1 c addglyph		E:rangecheck
+addglyph	p.528	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /c exch def /BitmapFontInit /ProcSet findresource begin [8 0 0 0 8 8] (123456789) 1 c addglyph		E:rangecheck
+addglyph	p.528	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /c exch def /BitmapFontInit /ProcSet findresource begin [8 0 0 0 -8 8] (12345678) 1 c addglyph		E:rangecheck
+addglyph	p.528	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /c exch def /BitmapFontInit /ProcSet findresource begin [8 0 0 0 8 8 8 0 0 0] (12345678) 1 c addglyph		S:
+addglyph	p.528	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /c exch def /BitmapFontInit /ProcSet findresource begin [8 0 0 0 8 8 8] (12345678) 1 c addglyph		E:rangecheck
+addglyph	p.528	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /c exch def /BitmapFontInit /ProcSet findresource begin [8 0 0 0 8 8] (12345678) -1 c addglyph		E:rangecheck
+addglyph	p.528	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /c exch def /BitmapFontInit /ProcSet findresource begin [8 0 0 0 8 8] (12345678) 65536 c addglyph		E:rangecheck
+addglyph	p.528	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /c exch def /BitmapFontInit /ProcSet findresource begin [8 0 0 0 8 8] (12345678) c addglyph		E:stackunderflow
+addglyph	p.528	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /c exch def /BitmapFontInit /ProcSet findresource begin 5 (12345678) 1 c addglyph		E:typecheck
+addglyph	p.528	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /c exch def /BitmapFontInit /ProcSet findresource begin [8 0 0 0 8 8] 5 1 c addglyph		E:typecheck
+addglyph	p.528	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /c exch def /BitmapFontInit /ProcSet findresource begin [8 0 0 0 8 8] (12345678) (a) c addglyph		E:typecheck
+addglyph	p.528	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /c exch def /BitmapFontInit /ProcSet findresource begin [8 0 0 0 8 8] (12345678) 1 5 addglyph		E:typecheck
+addglyph	p.528	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /c exch def /BitmapFontInit /ProcSet findresource begin [8 0 0 0 8 8] (12345678) 1 /Helvetica findfont addglyph		E:invalidfont
+addglyph	p.528	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /c exch def /BitmapFontInit /ProcSet findresource begin [8 0 0 0 8 8] (12345678) 1 c addglyph /D /Identity-H [/C] composefont 10 scalefont setfont 0 0 moveto <00010001> show currentpoint		S:r:16.0 r:0.0
+addglyph	p.528	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /c exch def /BitmapFontInit /ProcSet findresource begin [8 0 0 0 8 8] (12345678) 1 c addglyph /D /Identity-H [/C] composefont 10 scalefont setfont 0 0 moveto <00010001> stringwidth		S:r:16.0 r:0.0
+addglyph	p.528	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /c exch def /BitmapFontInit /ProcSet findresource begin [8 0 0 0 8 8] (12345678) 1 c addglyph /D /Identity-H [/C] composefont 10 scalefont setfont 0 0 moveto <0002> stringwidth		S:r:0.0 r:0.0
+addglyph	p.528	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /c exch def /BitmapFontInit /ProcSet findresource begin [7 0 0 0 8 8] (12345678) 0 c addglyph /D /Identity-H [/C] composefont 10 scalefont setfont 0 0 moveto <0002> stringwidth		S:r:7.0 r:0.0
+addglyph	p.528	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /c exch def /BitmapFontInit /ProcSet findresource begin [8 0 0 0 8 8] (12345678) 1 c addglyph /D /Identity-H [/C] composefont 10 scalefont setfont 0 0 moveto <0001> false charpath {pathbbox} stopped		S:r:8.0 r:0.0 r:8.0 r:0.0 b:false
 colorimage	p.544	1 1 8 matrix {(abc)} false 3 colorimage count		S:i:0
 colorimage	p.544	2 1 8 matrix {(ab)} {(cd)} {(ef)} true 3 colorimage count		S:i:0
 colorimage	p.544	2 1 8 matrix {(ab)} {(cd)} {()} true 3 colorimage count		S:i:0
@@ -2691,6 +2713,23 @@ colorimage	p.544	3 1 1 matrix currentfile false 4 colorimage 7 count	ab	S:i:7 i:
 colorimage	p.544	1 1 8 matrix currentfile currentfile currentfile true 3 colorimage 7 count	abc	S:i:7 i:1
 colorimage	p.544	1 1 8 matrix {(a)} (b) (c) true 3 colorimage		E:typecheck
 colorimage	p.544	1 1 16 matrix (aabbcc) false 3 colorimage count		S:i:0
+currentcacheparams	p.552	currentcacheparams counttomark 3 ge exch type exch cleartomark		S:
+currentcacheparams	p.552	mark 10 20 setcacheparams currentcacheparams counttomark 1 roll 3 1 roll cleartomark		S:
+currenttrapparams	p.564	/Trapping /ProcSet findresource begin currenttrapparams dup /TrapWidth 9 put pop currenttrapparams /TrapWidth get currenttrapparams wcheck end		S:r:0.25 b:true
+definefont	p.569	/f 8 dict dup begin /FontType 3 def /FontMatrix [1 0 0 1 0 0] def /FontBBox [0 0 1 1] def /Encoding 256 array def /BuildChar {} def end def save /X f definefont pop restore f wcheck f /FID known		S:b:true b:false
+defineresource	p.570	/d << /a 1 >> def save /X d /ProcSet defineresource pop restore d wcheck		S:b:true
+defineuserobject	p.571	3 (a) defineuserobject UserObjects length UserObjects 3 get UserObjects 0 get		S:i:4 s:a nulltype
+defineuserobject	p.571	0 5 defineuserobject UserObjects length 4 6 defineuserobject UserObjects aload length		S:i:1 i:5 nulltype nulltype nulltype i:6 i:5
+defineuserobject	p.571	-1 5 defineuserobject		E:rangecheck
+defineuserobject	p.571	(a) 5 defineuserobject		E:typecheck
+defineuserobject	p.571	5 defineuserobject		E:stackunderflow
+defineuserobject	p.571	1.5 5 defineuserobject		E:typecheck
+defineuserobject	p.571	1000000000 5 defineuserobject		E:limitcheck
+defineuserobject	p.571	save 2 (b) defineuserobject restore userdict /UserObjects known		S:b:false
+defineuserobject	p.571	true setglobal 2 5 defineuserobject false setglobal UserObjects gcheck		S:b:false
+deletefile	p.572	deletefile		E:stackunderflow
+deletefile	p.572	5 deletefile		E:typecheck
+deletefile	p.572	(nosuchfile.x) deletefile		E:undefinedfilename
 execform	p.582	<< >> execform		E:undefined
 execform	p.582	<< /BBox [0 0 1 1] /Matrix matrix /PaintProc { pop } >> execform		E:undefined
 execform	p.582	<< /FormType 2 /BBox [0 0 1 1] /Matrix matrix /PaintProc { pop } >> execform		E:rangecheck
@@ -2714,6 +2753,26 @@ execform	p.582	/F << /FormType 1 /BBox [0 0 9 9] /Matrix matrix /PaintProc { pop
 execform	p.582	/F << /FormType 1 /BBox [0 0 9 9] /Matrix matrix /PaintProc { pop gsave gsave } >> def F execform count		S:i:0
 execform	p.582	/F << /FormType 1 /BBox [0 0 9 9] /Matrix matrix /PaintProc { pop } >> def F execform F execform F length		S:i:5
 execform	p.582	/F << /FormType 1 /BBox [0 0 9 9] /Matrix matrix /PaintProc { begin K end } /K 5 >> def F execform		S:i:5
+execuserobject	p.584	0 execuserobject		E:undefined
+execuserobject	p.584	2 { 7 8 } defineuserobject 2 execuserobject		S:i:7 i:8
+execuserobject	p.584	2 { 7 8 } defineuserobject 1 execuserobject		S:nulltype
+execuserobject	p.584	2 { 7 8 } defineuserobject 3 execuserobject		E:rangecheck
+execuserobject	p.584	2 (abc) defineuserobject 2 execuserobject		S:s:abc
+execuserobject	p.584	2 /add cvx defineuserobject 3 4 2 execuserobject		S:i:7
+execuserobject	p.584	2 5 defineuserobject (a) execuserobject		E:typecheck
+execuserobject	p.584	2 5 defineuserobject -1 execuserobject		E:rangecheck
+execuserobject	p.584	execuserobject		E:stackunderflow
+exitserver	p.586	serverdict begin 0 exitserver count		S:i:0
+exitserver	p.586	serverdict /exitserver known		S:b:true
+exitserver	p.586	serverdict type		S:x:dicttype
+exitserver	p.586	serverdict begin exitserver		E:stackunderflow
+exitserver	p.586	serverdict begin true exitserver		E:typecheck
+exitserver	p.586	5 dict begin serverdict begin 0 exitserver countdictstack		S:i:3
+filenameforall	p.588	filenameforall		E:stackunderflow
+filenameforall	p.588	(nosuch*) { } 20 string filenameforall count		S:i:0
+filenameforall	p.588	5 { } 20 string filenameforall		E:typecheck
+filenameforall	p.588	(nosuch*) { } 5 filenameforall		E:typecheck
+filenameforall	p.588	(nosuch*) 5 20 string filenameforall count		E:typecheck
 fileposition	p.589	fileposition		E:stackunderflow
 fileposition	p.589	1 fileposition		E:typecheck
 fileposition	p.589	(41>) /ASCIIHexDecode filter fileposition		E:ioerror
@@ -2926,6 +2985,20 @@ filter	p.589	/s 2000 string def s << /Columns 8 /Rows 8 /Colors 4 >> /DCTEncode 
 filter	p.589	/s 2000 string def s << /Columns 8 /Rows 8 /Colors 1 >> /DCTEncode filter dup 65 string writestring		E:ioerror
 filter	p.589	/s 2000 string def s << /Columns 8 /Rows 8 /Colors 5 >> /DCTEncode filter		E:rangecheck
 filter	p.589	/s 2000 string def s << /Columns 8 /Rows 8 /Colors 1 /QFactor -1 >> /DCTEncode filter		E:rangecheck
+filter	p.589	(<~87cURDZ~>x) /ASCII85Decode filter dup 5 string readstring pop exch status		E:ioerror
+findcolorrendering	p.591	findcolorrendering		E:stackunderflow
+findcolorrendering	p.591	5 findcolorrendering		E:typecheck
+findcolorrendering	p.591	/Perceptual findcolorrendering type exch type		S:x:booleantype x:nametype
+findcolorrendering	p.591	(Perceptual) findcolorrendering pop type		S:x:nametype
+findcolorrendering	p.591	/Perceptual findcolorrendering pop /ColorRendering findresource type		S:x:dicttype
+findcolorrendering	p.591	/Perceptual.none.none << /ColorRenderingType 1 /WhitePoint [1 1 1] >> /ColorRendering defineresource pop (Perceptual) findcolorrendering		S:n:Perceptual.none.none b:true
+findcolorrendering	p.591	/ColorRendering /ProcSet findresource begin GetHalftoneName GetPageDeviceName /Perceptual GetSubstituteCRD end		S:n:none n:none n:DefaultColorRendering
+findcolorrendering	p.591	/ColorRendering /ProcSet findresource begin GetSubstituteCRD		E:stackunderflow
+findcolorrendering	p.591	/ColorRendering /ProcSet findresource begin 5 GetSubstituteCRD		E:typecheck
+findcolorrendering	p.591	<< /HalftoneType 1 /Frequency 60 /Angle 0 /SpotFunction { pop } /HalftoneName /Fine >> sethalftone /ColorRendering /ProcSet findresource begin GetHalftoneName end		S:n:Fine
+findresource	p.592	/DefaultColorRendering /ColorRendering resourcestatus		S:i:2 i:0 b:true
+findresource	p.592	/DefaultColorRendering /ColorRendering findresource /ColorRenderingType get		S:i:1
+findresource	p.592	/DefaultColorRendering /ColorRendering findresource setcolorrendering		S:
 flushfile	p.594	20 string /ASCIIHexEncode filter flushfile count		S:i:0
 flushfile	p.594	(41zz) /ASCIIHexDecode filter flushfile		E:ioerror
 flushfile	p.594	(41>) /ASCIIHexDecode filter dup flushfile status		S:b:false
@@ -3080,6 +3153,7 @@ imagemask	p.608	-8 1 true matrix (a) imagemask		E:rangecheck
 imagemask	p.608	{ 8 1 true matrix { exit } imagemask } loop count		E:invalidexit
 imagemask	p.608	<< >> imagemask		E:undefined
 imagemask	p.608	9 2 true matrix currentfile imagemask 7 count	abcd	S:i:7 i:1
+internaldict	p.614	1183615869 internaldict dup /q 5 string put /q get gcheck		S:b:false
 makepattern	p.625	matrix makepattern		E:stackunderflow
 makepattern	p.625	<< >> 1 makepattern		E:typecheck
 makepattern	p.625	<< >> [1 0 0 1] makepattern		E:rangecheck
@@ -3114,16 +3188,62 @@ makepattern	p.625	<< /PatternType 2 /Shading << /ShadingType 2 /ColorSpace /Devi
 makepattern	p.625	/T << /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc { pop } /Extra 5 >> matrix makepattern def T /Extra get T /XStep get		S:i:5 i:10
 makepattern	p.625	save << /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc { pop } >> matrix makepattern setpattern restore currentcolorspace 0 get count		S:n:DeviceGray i:1
 makepattern	p.625	/Q << /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc { pop } >> def Q matrix makepattern Q matrix makepattern eq		S:b:false
+printobject	p.634	printobject		E:stackunderflow
+printobject	p.634	5 printobject		E:stackunderflow
+printobject	p.634	5 (a) printobject		E:typecheck
+printobject	p.634	5 256 printobject		E:rangecheck
+printobject	p.634	5 -1 printobject		E:rangecheck
+printobject	p.634	1 setobjectformat 5 dict 1 printobject		E:typecheck
+printobject	p.634	1 setobjectformat currentfile 1 printobject		E:typecheck
+printobject	p.634	1 setobjectformat [1 2] noaccess 1 printobject		E:invalidaccess
+printobject	p.634	1 setobjectformat /a 1 array dup 0 2 index put pop [1 2] dup 0 1 index put 1 printobject		E:limitcheck
 readhexstring	p.639	(34 31 34 32>) /ASCIIHexDecode filter 2 string readhexstring		S:s:AB b:true
 readline	p.639	(6162 0a 63>) /ASCIIHexDecode filter dup 9 string readline 3 -1 roll 9 string readline		S:s:ab b:true s:c b:false
+removeall	p.644	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /BitmapFontInit /ProcSet findresource begin removeall count		S:i:0
+removeall	p.644	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /BitmapFontInit /ProcSet findresource begin pop removeall		E:stackunderflow
+removeall	p.644	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /BitmapFontInit /ProcSet findresource begin pop 5 removeall		E:typecheck
+removeall	p.644	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /BitmapFontInit /ProcSet findresource begin pop /Helvetica findfont removeall		E:invalidfont
+removeglyphs	p.644	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /BitmapFontInit /ProcSet findresource begin 0 5 3 -1 roll removeglyphs count		S:i:0
+removeglyphs	p.644	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /BitmapFontInit /ProcSet findresource begin 5 0 3 -1 roll removeglyphs		E:rangecheck
+removeglyphs	p.644	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /BitmapFontInit /ProcSet findresource begin -1 0 3 -1 roll removeglyphs		E:rangecheck
+removeglyphs	p.644	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /BitmapFontInit /ProcSet findresource begin 0 removeglyphs		E:stackunderflow
+removeglyphs	p.644	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /BitmapFontInit /ProcSet findresource begin pop 0 5 5 removeglyphs		E:typecheck
+removeglyphs	p.644	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /c exch def /BitmapFontInit /ProcSet findresource begin [8 0 0 0 8 8] (12345678) 1 c addglyph 1 1 c removeglyphs /D /Identity-H [/C] composefont 10 scalefont setfont 0 0 moveto <0001> stringwidth		S:r:0.0 r:0.0
+renamefile	p.644	renamefile		E:stackunderflow
+renamefile	p.644	(a) 5 renamefile		E:typecheck
+renamefile	p.644	5 (a) renamefile		E:typecheck
+renamefile	p.644	(nosuchfile.x) (b) renamefile		E:undefinedfilename
 resetfile	p.645	resetfile		E:stackunderflow
 resetfile	p.645	1 resetfile		E:typecheck
 resetfile	p.645	(41>) /ASCIIHexDecode filter dup resetfile read		S:i:65 b:true
 resetfile	p.645	(%stdout) (w) file resetfile count		S:i:0
+resourceforall	p.646	0 (*) {pop 1 add} 40 string /ColorRendering resourceforall		S:i:1
+resourceforall	p.646	(Tr*) {} 40 string /ProcSet resourceforall		S:s:Trapping
+restore	p.648	/d 5 dict def save d readonly pop restore d wcheck		S:b:true
+restore	p.648	/d 5 dict def save d noaccess pop restore d rcheck		S:b:true
+scheck	p.655	scheck		E:stackunderflow
+scheck	p.655	5 scheck		S:b:true
+scheck	p.655	(a) scheck true setglobal (a) scheck false setglobal		S:b:false b:false
+scheck	p.655	systemdict scheck userdict scheck		S:b:true b:false
+serverdict	p.657	serverdict /exitserver known		S:b:true
+setcacheparams	p.661	setcacheparams		E:unmatchedmark
+setcacheparams	p.661	mark setcacheparams count		S:i:0
+setcacheparams	p.661	mark 1 2 3 4 5 setcacheparams count		S:i:0
+setcacheparams	p.661	mark 100 setcacheparams count		S:i:0
+setcacheparams	p.661	mark (a) setcacheparams		E:typecheck
+setcolorscreen	p.665	/n 0 def 4 { 60 0 { pop pop /n n 1 add def 0 } } repeat setcolorscreen n 0 gt		S:b:true
 setfileposition	p.668	setfileposition		E:stackunderflow
 setfileposition	p.668	(abc) /ReusableStreamDecode filter (a) setfileposition		E:typecheck
 setfileposition	p.668	1 1 setfileposition		E:typecheck
 setfileposition	p.668	(41>) /ASCIIHexDecode filter 1 setfileposition		E:ioerror
+sethalftone	p.671	/n 0 def << /HalftoneType 1 /Frequency 60 /Angle 0 /SpotFunction { pop pop /n n 1 add def 0 } >> sethalftone n 0 gt		S:b:true
+sethalftone	p.671	<< /HalftoneType 1 /Frequency 9 /Angle 0 /SpotFunction { pop pop 2 } >> sethalftone		E:rangecheck
+sethalftone	p.671	<< /HalftoneType 1 /Frequency 9 /Angle 0 /SpotFunction { pop pop nosuchname } >> sethalftone		E:undefined
+sethalftone	p.671	<< /HalftoneType 1 /Frequency 9 /Angle 0 >> sethalftone		E:undefined
+sethalftone	p.671	<< /HalftoneType 1 /Frequency (a) /Angle 0 /SpotFunction {pop} >> sethalftone		E:typecheck
+sethalftone	p.671	<< /HalftoneType 1 /Frequency 9 /Angle 0 /SpotFunction 5 >> sethalftone		E:typecheck
+sethalftone	p.671	/n 0 def << /HalftoneType 5 /Default << /HalftoneType 1 /Frequency 60 /Angle 0 /SpotFunction { pop pop /n n 1 add def 0 } >> >> sethalftone n 0 gt		S:b:true
+sethalftone	p.671	<< /HalftoneType 5 >> sethalftone		E:undefined
 setpattern	p.680	<< >> setpattern		E:undefined
 setpattern	p.680	<< /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc { pop } >> setpattern		E:undefined
 setpattern	p.680	null setpattern currentcolorspace length count		S:i:2 i:1
@@ -3154,6 +3274,27 @@ setpattern	p.680	/T << /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 1
 setpattern	p.680	/T << /PatternType 1 /PaintType 2 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc { pop } >> matrix makepattern def [/Pattern /DeviceRGB] setcolorspace 1 0 0 T setcolor currentcolor pop		S:r:1.0 r:0.0 r:0.0
 setpattern	p.680	/T << /PatternType 1 /PaintType 2 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc { pop } >> matrix makepattern def [/Pattern [/Pattern /DeviceRGB]] setcolorspace		E:rangecheck
 setpattern	p.680	/Pattern setcolorspace 0 0 9 9 rectfill count		S:i:0
+setscreen	p.681	/n 0 def 60 0 { pop pop /n n 1 add def 0 } setscreen n 0 gt		S:b:true
+setscreen	p.681	9 0 { pop pop 2 } setscreen		E:rangecheck
+setscreen	p.681	9 0 { pop pop (a) } setscreen		E:typecheck
+setscreen	p.681	9 0 { pop pop } setscreen		E:stackunderflow
+setscreen	p.681	9 0 { pop } setscreen		S:
+setscreen	p.681	5 9 0 { pop pop count 1000 div } setscreen count		S:i:5 i:1
+setscreen	p.681	/m 0 def 9 0 { abs exch abs 2 copy gt { exch } if pop dup m gt { dup /m exch def } if } setscreen m 1 le m .5 gt		S:b:true b:true
+setscreen	p.681	9 0 { pop pop nosuchname } setscreen		E:undefined
+setscreen	p.681	3 4 9 0 { pop pop nosuchname } stopped pop count		S:i:3 i:4 i:2
+setscreen	p.681	9 0 {pop pop 0 stop} setscreen		E:interrupt
+settrapparams	p.685	/Trapping /ProcSet findresource begin << /TrapWidth .5 /Nonsense 1 >> settrapparams currenttrapparams dup /TrapWidth get exch /Nonsense known end		S:r:0.5 b:false
+settrapparams	p.685	/Trapping /ProcSet findresource begin settrapparams		E:stackunderflow
+settrapparams	p.685	/Trapping /ProcSet findresource begin 5 settrapparams		E:typecheck
+settrapparams	p.685	/Trapping /ProcSet findresource begin << /TrapWidth (a) >> settrapparams		E:typecheck
+settrapparams	p.685	/Trapping /ProcSet findresource begin << /TrapSetName /X >> settrapparams currenttrapparams /TrapSetName get end		S:n:X
+settrapparams	p.685	/Trapping /ProcSet findresource begin save << /TrapWidth .5 >> settrapparams restore currenttrapparams /TrapWidth get end		S:r:0.25
+settrapzone	p.686	/Trapping /ProcSet findresource begin 0 0 moveto 9 9 lineto settrapzone end {currentpoint} stopped		S:b:true
+setucacheparams	p.686	setucacheparams		E:unmatchedmark
+setucacheparams	p.686	mark setucacheparams count		S:i:0
+setucacheparams	p.686	mark 100 setucacheparams count		S:i:0
+setucacheparams	p.686	mark (a) setucacheparams		E:typecheck
 shfill	p.689	<< >> shfill		E:undefined
 shfill	p.689	<< /ShadingType 2 >> shfill		E:undefined
 shfill	p.689	<< /ShadingType 0 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 2 /Domain [0 1] /N 1 >> >> shfill count		E:rangecheck
@@ -3266,4 +3407,142 @@ shfill	p.689	1 0 0 setrgbcolor << /ShadingType 2 /ColorSpace /DeviceGray /Coords
 shfill	p.689	/S << /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 2 /Domain [0 1] /N 1 >> >> def S shfill S wcheck		S:b:true
 shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 2 /Domain [0 1] /N 1 >> >> noaccess shfill		E:invalidaccess
 shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 (a) 1] /Function << /FunctionType 2 /Domain [0 1] /N 1 >> >> shfill		E:typecheck
+startjob	p.695	true 0 startjob		S:b:true
+startjob	p.695	5 6 true 0 startjob count		S:b:true i:1
+startjob	p.695	true (x) startjob		S:b:true
+startjob	p.695	false () startjob		S:b:true
+startjob	p.695	save true 0 startjob exch type		S:b:false x:savetype
+startjob	p.695	1 0 startjob		E:typecheck
+startjob	p.695	true true startjob		E:typecheck
+startjob	p.695	true startjob		E:stackunderflow
 token	p.702	(31 32 20 33>) /ASCIIHexDecode filter dup token 3 -1 roll token		S:i:12 b:true i:3 b:true
+token	p.702	<8400000005> cvx exec		S:i:5
+token	p.702	<84ffffffff> cvx exec		S:i:-1
+token	p.702	<8505000000> cvx exec		S:i:5
+token	p.702	<86fffe> cvx exec		S:i:-2
+token	p.702	<87feff> cvx exec		S:i:-2
+token	p.702	<88fb> cvx exec		S:i:-5
+token	p.702	<887f> cvx exec		S:i:127
+token	p.702	<890000000007> cvx exec		S:i:7
+token	p.702	<890100000003> cvx exec		S:r:1.5
+token	p.702	<89200007> cvx exec		S:i:7
+token	p.702	<89250020> cvx exec		S:r:1.0
+token	p.702	<898500000001> cvx exec		S:r:524288.0
+token	p.702	<89a00700> cvx exec		S:i:7
+token	p.702	<893000000000> cvx exec		E:syntaxerror
+token	p.702	<8a3fc00000> cvx exec		S:r:1.5
+token	p.702	<8b0000c03f> cvx exec		S:r:1.5
+token	p.702	<8c3fc00000> cvx exec		S:r:1.5
+token	p.702	<8a7f800000> cvx exec		E:undefinedresult
+token	p.702	<8a7fc00000> cvx exec		E:undefinedresult
+token	p.702	<8d00> cvx exec		S:b:false
+token	p.702	<8d01> cvx exec		S:b:true
+token	p.702	<8d02> cvx exec		E:syntaxerror
+token	p.702	<8e03616263> cvx exec		S:s:abc
+token	p.702	<8e00> cvx exec		S:s:
+token	p.702	<8f0003616263> cvx exec		S:s:abc
+token	p.702	<900300616263> cvx exec		S:s:abc
+token	p.702	<9133> cvx exec		S:n:def
+token	p.702	<9230> cvx exec		E:stackunderflow
+token	p.702	<9300> cvx exec		E:syntaxerror
+token	p.702	<9400> cvx exec		E:syntaxerror
+token	p.702	<9600> cvx exec		E:syntaxerror
+token	p.702	<9f00> cvx exec		E:syntaxerror
+token	p.702	<92a5> cvx exec		E:stackunderflow
+token	p.702	<92e2> cvx exec		E:undefined
+token	p.702	<91ff> cvx exec		E:undefined
+token	p.702	<95000002> cvx exec		E:syntaxerror
+token	p.702	<9500000200000001fffffffe> cvx exec		S:arraytype:2
+token	p.702	<9520000200010002> cvx exec		S:arraytype:2
+token	p.702	<952200020001fffe> cvx exec		S:arraytype:2
+token	p.702	<953000023f80000040000000> cvx exec		S:arraytype:2
+token	p.702	<9532000100000000> cvx exec		E:syntaxerror
+token	p.702	<95b001000000803f> cvx exec		S:arraytype:1
+token	p.702	<95a0020001000200> cvx exec		S:arraytype:2
+token	p.702	<840000> cvx exec		E:syntaxerror
+token	p.702	<8e056162> cvx exec		E:syntaxerror
+token	p.702	<88> cvx exec		E:syntaxerror
+token	p.702	<95> cvx exec		E:syntaxerror
+token	p.702	<8805> token count		S:s: i:5 b:true i:3
+token	p.702	<6162638805> cvx exec		E:undefined
+token	p.702	<3132338805> cvx exec		S:i:123 i:5
+token	p.702	<2f61628805> cvx exec		S:n:ab i:5
+token	p.702	<7b880588067d> cvx exec length		S:i:2
+token	p.702	<2f2f6164648805> cvx exec		E:stackunderflow
+token	p.702	0 setobjectformat <2f618805> cvx exec 1 setobjectformat length		S:i:3
+token	p.702	<80020014010000000000000501000000fffffffe> cvx exec		S:i:5 i:-2
+token	p.702	<8001000c020000003fc00000> cvx exec		S:r:1.5
+token	p.702	<8001000c0200000100000003> cvx exec		S:r:1.5
+token	p.702	<8001000c0200002800000003> cvx exec		E:syntaxerror
+token	p.702	<8001000c0000000000000000> cvx exec		S:nulltype
+token	p.702	<8001000c0000000000000005> cvx exec		E:syntaxerror
+token	p.702	<8001000c0400000000000001> cvx exec		S:b:true
+token	p.702	<8001000c0400000000000002> cvx exec		E:syntaxerror
+token	p.702	<8001000c0a00000000000000> cvx exec		S:marktype
+token	p.702	<8001000c0700000000000000> cvx exec		E:syntaxerror
+token	p.702	<8001000c0101000000000005> cvx exec		E:syntaxerror
+token	p.702	<8001000c0100000300000005> cvx exec		E:syntaxerror
+token	p.702	<8001000c8300ffff00000001> cvx exec		E:stackunderflow
+token	p.702	<8003001c010000000000000301000000000000048300ffff00000001> cvx exec		S:i:7
+token	p.702	<8001000c0300ffff000000e6> cvx exec		E:undefined
+token	p.702	<8001000c0300ffff000001e0> cvx exec		S:n:DeviceN
+token	p.702	<8001000c0300ffff000001e1> cvx exec		E:undefined
+token	p.702	<8001000c0300000000000000> cvx exec		E:syntaxerror
+token	p.702	<8001000c0600ffff00000001> cvx exec		E:stackunderflow
+token	p.702	<8001000c0600ffff00000178> cvx exec		E:undefined
+token	p.702	<8001000c0900000000000000> cvx exec		S:arraytype:0
+token	p.702	<8001000c0500000000000000> cvx exec		S:s:
+token	p.702	<8001001c090000020000000801000000000000010100000000000002> cvx exec		S:arraytype:2
+token	p.702	<8001000f0500000300000008616263> cvx exec		S:s:abc
+token	p.702	<8001000f8500000300000008616464> cvx exec		E:stackunderflow
+token	p.702	<8001000f0300000300000008616263> cvx exec		S:n:abc
+token	p.702	<8001000f0500000400000008616263> cvx exec		E:syntaxerror
+token	p.702	<8001000f0500000200000008616263> cvx exec		S:s:ab
+token	p.702	<8001000c0900000200000000> cvx exec		E:syntaxerror
+token	p.702	<8001000c0900000100000000> cvx exec dup 0 get 0 get 0 get length		S:arraytype:1 i:1
+token	p.702	<8001000c0900000100000004> cvx exec		E:syntaxerror
+token	p.702	<8001000c0900000100000010> cvx exec		E:syntaxerror
+token	p.702	<8001001489000001000000080100000000000007> cvx exec exec		S:i:7
+token	p.702	<80000001000000100100000000000005> cvx exec		S:i:5
+token	p.702	<800100040100000000000005> cvx exec		E:syntaxerror
+token	p.702	<800100280100000000000005> cvx exec		E:syntaxerror
+token	p.702	<80000004> cvx exec		E:syntaxerror
+token	p.702	<8201000c0100000000000005> cvx exec		S:i:5
+token	p.702	<7b8001000c01000000000000057d> cvx exec 0 get dup type exch xcheck		S:x:arraytype b:true
+token	p.702	<8002001401000000000000058300ffff00000001> token exch pop exch dup type exch dup xcheck exch length		S:b:true x:stringtype b:false i:0
+token	p.702	1 setobjectformat /s 200 string def /f s /NullEncode filter def f [1 2.5 (ab) /cd {add [7]} true null] 0 writeobject f closefile s cvx token pop exch pop 0 get aload pop		S:i:1 r:2.5 s:ab n:cd arraytype:4/x b:true nulltype
+ucachestatus	p.707	ucachestatus counttomark 5 1 roll cleartomark		S:
+ucachestatus	p.707	mark 100 setucacheparams ucachestatus 6 1 roll cleartomark		S:i:100
+undefineuserobject	p.711	2 5 defineuserobject 2 undefineuserobject 2 execuserobject UserObjects length		S:nulltype i:3
+undefineuserobject	p.711	2 5 defineuserobject 3 undefineuserobject		E:rangecheck
+undefineuserobject	p.711	2 5 defineuserobject (a) undefineuserobject		E:typecheck
+undefineuserobject	p.711	undefineuserobject		E:stackunderflow
+where	p.718	/FreeHandDict 5 dict def FreeHandDict begin /setcolor where /add where {pop} if		S:b:false
+where	p.718	/FreeHandDict 5 dict def /setcolor where exch pop		S:b:true
+writeobject	p.721	1 setobjectformat /s 4000 string def /f s /NullEncode filter def f 5 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+writeobject	p.721	1 setobjectformat /s 4000 string def /f s /NullEncode filter def f -2 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+writeobject	p.721	1 setobjectformat /s 4000 string def /f s /NullEncode filter def f 1.5 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+writeobject	p.721	1 setobjectformat /s 4000 string def /f s /NullEncode filter def f true 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+writeobject	p.721	1 setobjectformat /s 4000 string def /f s /NullEncode filter def f false 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+writeobject	p.721	1 setobjectformat /s 4000 string def /f s /NullEncode filter def f null 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+writeobject	p.721	1 setobjectformat /s 4000 string def /f s /NullEncode filter def f mark 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+writeobject	p.721	1 setobjectformat /s 4000 string def /f s /NullEncode filter def f /abc 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+writeobject	p.721	1 setobjectformat /s 4000 string def /f s /NullEncode filter def f /abc cvx 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+writeobject	p.721	1 setobjectformat /s 4000 string def /f s /NullEncode filter def f (hello) 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+writeobject	p.721	1 setobjectformat /s 4000 string def /f s /NullEncode filter def f ()  7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+writeobject	p.721	1 setobjectformat /s 4000 string def /f s /NullEncode filter def f (ab) cvx 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+writeobject	p.721	1 setobjectformat /s 4000 string def /f s /NullEncode filter def f [ ] 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+writeobject	p.721	1 setobjectformat /s 4000 string def /f s /NullEncode filter def f [1 (ab) /c [2 true] {add 3}] 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+writeobject	p.721	1 setobjectformat /s 4000 string def /f s /NullEncode filter def f {1 2 add} 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+writeobject	p.721	1 setobjectformat /s 4000 string def /f s /NullEncode filter def f [(a) dup] 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+writeobject	p.721	1 setobjectformat /s 4000 string def /f s /NullEncode filter def f 1 2 packedarray 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:stackunderflow
+writeobject	p.721	1 setobjectformat /s 4000 string def /f s /NullEncode filter def f 300 array 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+writeobject	p.721	2 setobjectformat /s 4000 string def /f s /NullEncode filter def f 5 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+writeobject	p.721	2 setobjectformat /s 4000 string def /f s /NullEncode filter def f 1.5 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+writeobject	p.721	2 setobjectformat /s 4000 string def /f s /NullEncode filter def f [1 (ab) /c [2 true] {add 3}] 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+writeobject	p.721	3 setobjectformat /s 4000 string def /f s /NullEncode filter def f 5 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+writeobject	p.721	3 setobjectformat /s 4000 string def /f s /NullEncode filter def f 1.5 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+writeobject	p.721	3 setobjectformat /s 4000 string def /f s /NullEncode filter def f [1 (ab) /c [2 true] {add 3}] 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+writeobject	p.721	4 setobjectformat /s 4000 string def /f s /NullEncode filter def f 5 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+writeobject	p.721	4 setobjectformat /s 4000 string def /f s /NullEncode filter def f 1.5 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+writeobject	p.721	4 setobjectformat /s 4000 string def /f s /NullEncode filter def f [1 (ab) /c [2 true] {add 3}] 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror

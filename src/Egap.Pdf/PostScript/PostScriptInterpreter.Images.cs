@@ -723,6 +723,7 @@ internal sealed partial class PostScriptInterpreter
 
         image.Jpeg = jpeg;
         image.Rows = image.Height;
+        decoder.Source.CheckEnd(MaxLeftover);
         file.Close();
         return true;
     }
