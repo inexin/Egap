@@ -142,6 +142,36 @@ internal static class PostScriptTestFonts
         return program.ToString();
     }
 
+    /// <summary>
+    /// A Type 1 font whose glyphs have the names given, each at its code: a triangle as wide as any, or nothing for the code of
+    /// the space. <paramref name="extra"/> goes into the font dictionary, and <paramref name="glyphs"/> names those the font holds
+    /// when the Encoding names more.
+    /// </summary>
+    public static string Type1Named(string fontName, IEnumerable<(int Code, string Name)> encoding, string extra = "", IEnumerable<string>? glyphs = null)
+    {
+        StringBuilder font = new();
+        font.Append(CultureInfo.InvariantCulture, $"16 dict begin /FontName /{fontName} def /FontType 1 def /PaintType 0 def /FontMatrix [0.001 0 0 0.001 0 0] def\n");
+        font.Append("/FontBBox {0 0 600 900} def /Private << /lenIV 4 /BlueValues [] /password 5839 /MinFeature {16 16} /Subrs [] >> def\n");
+        font.Append("/Encoding 256 array 0 1 255 {1 index exch /.notdef put} for\n");
+        HashSet<string> empty = [".notdef"], drawn = [];
+        foreach ((int code, string name) in encoding)
+        {
+            font.Append(CultureInfo.InvariantCulture, $"dup {code} /{name} put\n");
+            _ = code == ' ' ? empty.Add(name) : drawn.Add(name);
+        }
+
+        font.Append("def ").Append(extra).Append("\n/CharStrings 300 dict dup begin\n");
+        string space = Convert.ToHexString(EncryptCharString(Cs(0, 600, "hsbw", "endchar"), 4));
+        string triangle = Convert.ToHexString(EncryptCharString(Cs(0, 600, "hsbw", 50, 0, "rmoveto", 500, 0, "rlineto", -250, 700, "rlineto", "closepath", "endchar"), 4));
+        HashSet<string>? held = glyphs is null ? null : [.. glyphs, ".notdef"];
+        foreach (string name in empty.Concat(drawn.Except(empty)).Where(n => held?.Contains(n) != false))
+        {
+            font.Append(CultureInfo.InvariantCulture, $"/{name} <{(empty.Contains(name) ? space : triangle)}> def\n");
+        }
+
+        return font.Append(CultureInfo.InvariantCulture, $"end def currentdict end /{fontName} exch definefont pop\n").ToString();
+    }
+
     /// <summary>The test glyphs as a CFF font, through Egap's Type 1 to CFF conversion.</summary>
     public static byte[] Cff(string fontName)
     {

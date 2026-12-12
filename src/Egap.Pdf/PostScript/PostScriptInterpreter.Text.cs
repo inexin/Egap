@@ -884,7 +884,10 @@ internal sealed partial class PostScriptInterpreter
         return PsError.None;
     }
 
-    /// <summary>The text a glyph stands for: from its name by the glyph list, else from its CID through the font's ordering.</summary>
+    /// <summary>
+    /// The text a glyph stands for: what the font says itself, else from its name by the glyph list or the number in it, or from
+    /// its CID through the font's ordering.
+    /// </summary>
     private string? GlyphText(Glyph g, string? name, PsOutlineFace? face)
     {
         if (g.CodeText is { } fromCode)
@@ -892,9 +895,21 @@ internal sealed partial class PostScriptInterpreter
             return fromCode;
         }
 
+        if (FontInfoText(g.Leaf, name, g.Selector) is { } given)
+        {
+            return given;
+        }
+
+        if (name == ".notdef")
+        {
+            // Some drivers leave the space out of the font and show the empty .notdef for it.
+            return g is { Selector: ' ', Composite: false } ? " " : null;
+        }
+
         if (name is not null)
         {
-            return name == ".notdef" ? null : GlyphList.ToUnicode(name, face?.Dingbats == true);
+            // In a composite font a leaf's codes are parts of longer ones, and no characters of their own.
+            return GlyphList.ToUnicode(name, face?.Dingbats == true) ?? (face is null || g.Composite ? null : NumberedGlyphText(g.Leaf, name, g.Selector));
         }
 
         if (Lookup(g.Leaf, "CIDSystemInfo") is { Type: PsType.Dictionary } info && Lookup(info.AsDictionary, "Ordering") is { } ordering)

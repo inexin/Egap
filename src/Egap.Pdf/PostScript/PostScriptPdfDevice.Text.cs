@@ -45,7 +45,7 @@ internal sealed partial class PostScriptPdfDevice
     /// <summary>What a capture replaces, given back when it ends.</summary>
     private sealed record Target(
         PdfContentWriter Content, PdfDictionary ColorSpaces, PdfDictionary GraphicsStates, PdfDictionary Fonts, PdfDictionary XObjects, PdfDictionary Patterns, PdfDictionary Shadings,
-        PsClip[] Clips, Emitted[] SavedEmitted, Emitted Emitted, bool Marks, PsMatrix? Capture, PsClip? CaptureClip, bool Uncolored);
+        PsClip[] Clips, Emitted[] SavedEmitted, Emitted Emitted, bool Marks, bool Visible, PsMatrix? Capture, PsClip? CaptureClip, bool Uncolored);
 
     /// <summary>Whether a glyph is being captured.</summary>
     public bool Capturing => capture is not null;
@@ -57,7 +57,7 @@ internal sealed partial class PostScriptPdfDevice
     public void BeginGlyph(PsMatrix deviceToGlyph, PsClip? clip)
     {
         EndText();
-        targets.Push(new Target(content, colorSpaces, graphicsStates, fonts, xObjects, patterns, shadings, [.. appliedClips], [.. savedEmitted], emitted, marks, capture, captureClip, uncolored));
+        targets.Push(new Target(content, colorSpaces, graphicsStates, fonts, xObjects, patterns, shadings, [.. appliedClips], [.. savedEmitted], emitted, marks, visible, capture, captureClip, uncolored));
         content = new PdfContentWriter();
         colorSpaces = [];
         graphicsStates = [];
@@ -70,7 +70,7 @@ internal sealed partial class PostScriptPdfDevice
 
         // The glyph is drawn in whatever graphics state its text is shown in, so it sets the line style it needs.
         emitted = Emitted.Initial with { Cap = -1, Join = -1, Miter = double.NaN, Dash = "\0", Flatness = double.NaN };
-        marks = false;
+        marks = visible = false;
         capture = deviceToGlyph;
         snapDecimals = DecimalsFor(deviceToGlyph);
         captureClip = clip;
@@ -128,6 +128,7 @@ internal sealed partial class PostScriptPdfDevice
         savedEmitted.AddRange(t.SavedEmitted);
         emitted = t.Emitted;
         marks = t.Marks;
+        visible = t.Visible;
         capture = t.Capture;
         snapDecimals = capture is { } outer ? DecimalsFor(outer) : 15;
         captureClip = t.CaptureClip;
@@ -248,7 +249,7 @@ internal sealed partial class PostScriptPdfDevice
         penY = matrix.F + dy;
         if (textMode != 3)
         {
-            marks = true;
+            marks = visible = true;
         }
     }
 

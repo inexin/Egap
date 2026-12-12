@@ -32,7 +32,7 @@ internal sealed partial class PostScriptPdfDevice(PdfDocument document) : PostSc
     private PdfDictionary fonts = [];
     private PdfDictionary xObjects = [];
     private Emitted emitted = Emitted.Initial;
-    private bool marks;
+    private bool marks, visible;
 
     /// <summary>One finished page: its size, content and resources.</summary>
     public sealed record PageRecord(double Width, double Height, byte[] Content, PdfDictionary Resources);
@@ -49,6 +49,8 @@ internal sealed partial class PostScriptPdfDevice(PdfDocument document) : PostSc
 
     public override bool HasMarks => marks;
 
+    public override bool HasVisibleMarks => visible;
+
     public override void ErasePage()
     {
         inText = false;
@@ -64,7 +66,7 @@ internal sealed partial class PostScriptPdfDevice(PdfDocument document) : PostSc
         appliedClips.Clear();
         savedEmitted.Clear();
         emitted = Emitted.Initial;
-        marks = false;
+        marks = visible = false;
     }
 
     public override void TransmitPage()
@@ -125,6 +127,7 @@ internal sealed partial class PostScriptPdfDevice(PdfDocument document) : PostSc
         WritePath(path, capture);
         content.Fill(evenOdd);
         marks = true;
+        visible |= !IsWhite(interpreter, state);
         interpreter.Charge(path.PointCount);
     }
 
@@ -174,7 +177,36 @@ internal sealed partial class PostScriptPdfDevice(PdfDocument document) : PostSc
         }
 
         marks = true;
+        visible |= !IsWhite(interpreter, state);
         interpreter.Charge(path.PointCount);
+    }
+
+    /// <summary>Whether a state paints in white: the paper's colour in the device spaces.</summary>
+    private static bool IsWhite(PostScriptInterpreter interpreter, PsGraphicsState state)
+    {
+        // Other spaces may show even white as something else, and a pattern is no colour at all: its Color is empty or a tint.
+        double white;
+        switch (state.ColorSpace.Family)
+        {
+            case PsColorFamily.DeviceGray or PsColorFamily.DeviceRGB:
+                white = 1;
+                break;
+            case PsColorFamily.DeviceCMYK:
+                white = 0;
+                break;
+            default:
+                return false;
+        }
+
+        foreach (double component in state.Color)
+        {
+            if (component != white)
+            {
+                return false;
+            }
+        }
+
+        return TransferOf(interpreter, state) is null;
     }
 
     private static bool HasSegments(PsPath path)

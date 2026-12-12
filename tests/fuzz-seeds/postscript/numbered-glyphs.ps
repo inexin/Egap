@@ -1,0 +1,20 @@
+%!PS
+% Glyphs named by number: hexadecimal and decimal codes, glyph indexes and the driver's own map to Unicode.
+/Font {
+  << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000]
+     /FontInfo << /GlyphNames2Unicode << /G65 <0041> /c66 <00660069> /g36 (x) >> >>
+     /BuildGlyph { pop pop 600 0 0 0 500 700 setcachedevice 0 0 500 700 rectfill } >>
+} def
+/Outline {
+  << /FontType 1 /PaintType 0 /FontName 3 index /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 600 900]
+     /Private << /lenIV -1 /BlueValues [] /password 5839 /MinFeature {16 16} /Subrs [] >>
+     /CharStrings << /.notdef <8BF7EC0D0E> /G41 <8BF7EC0DBDBD058B8B07090E> /G66 <8BF7EC0D0E> /c67 <8BF7EC0D0E> /g39 <8BF7EC0D0E> >> >>
+} def
+/Codes { 256 array 0 1 255 { 1 index exch /.notdef put } for } def
+Font dup /Encoding Codes dup 65 /G65 put dup 66 /c66 put dup 67 /g36 put put /T exch definefont pop
+/H Outline dup /Encoding Codes dup 65 /G41 put dup 66 /G42 put put definefont pop
+/D Outline dup /Encoding Codes dup 66 /G66 put dup 67 /c67 put put definefont pop
+/I Outline dup /Encoding Codes dup 68 /g39 put put definefont pop
+72 700 moveto [ /T /H /D /I ] { 20 selectfont (ABCD ) show } forall
+showpage
+1 setgray clippath fill

@@ -33,7 +33,7 @@ internal sealed partial class PostScriptPdfDevice
         content.Save().Transform(m.A, m.B, m.C, m.D, m.E, m.F);
         content.Shading(Named(shadings, made, "Sh"));
         content.Restore();
-        marks = true;
+        marks = visible = true;
     }
 
     /// <summary>Sets a pattern as the fill or stroke colour; false when the state's pattern paints nothing.</summary>
