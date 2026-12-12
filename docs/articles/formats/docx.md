@@ -34,6 +34,19 @@ The settings part's automatic hyphenation (`w:autoHyphenation`, `w:consecutiveHy
 paragraph's `w:wordWrap` off, which lets Latin words break anywhere in East Asian text, is `ParagraphFormat.WordBreak`
 `BreakAll`, and lines with Chinese, Japanese or Korean text break by the rules of the run's East Asian language.
 
+Word's East Asian typography reads and writes too, and lays out in paragraphs with Chinese, Japanese or Korean text. A
+paragraph's `w:kinsoku` is `ParagraphFormat.Kinsoku`: on, closing punctuation and small kana keep off a line's start and
+opening punctuation off its end, by the settings' custom lists (`w:noLineBreaksBefore` and `w:noLineBreaksAfter`, as
+`DocumentSettings.NoLineBreaksBefore`, `NoLineBreaksAfter` and `NoLineBreaksLanguage`) or the strict rules
+(`w:strictFirstAndLastChars`, `StrictFirstAndLastCharacters`); off, any character may start or end a line.
+`OverflowPunctuation` (`w:overflowPunct`) lets ideographic commas, full stops and closing corner brackets hang past the end
+of justified lines, `TopLinePunctuation` (`w:topLinePunct`) trims opening punctuation at a line's start, and
+`AutoSpaceEastAsianText` and `AutoSpaceEastAsianDigits` (`w:autoSpaceDE`, `w:autoSpaceDN`) put a quarter em between East
+Asian characters and Latin letters or digits. All but `TopLinePunctuation` are on unless a paragraph turns them off, as in
+Word. `DocumentSettings.PunctuationCompression` (`w:characterSpacingControl`) lets the ideographic and fullwidth commas and
+full stops of a justified line give up to half their width so one more character fits, as Word 2013 and later compress them;
+files in older compatibility modes lay out uncompressed, and the kana part of `PunctuationAndJapaneseKana` is not laid out.
+
 Equations (Office Math, `m:oMath` and `m:oMathPara`) are islands that keep their markup, and they lay out and draw as
 Word sets them, with the OpenType MATH table of Cambria Math or, where it is missing, the bundled STIX Two Math:
 fractions, scripts, radicals, n-ary operators, delimiters, accents, matrices, equation arrays and the other Office Math
@@ -133,8 +146,12 @@ centres text in its rows. The step is the pitch times the line spacing for multi
 pitch and 1.5 lines one and a half, and the pitch for at-least spacing; exact spacing does not snap. Lines in table cells
 snap only under `WordCompatibility.AdjustLineHeightInTable` (Word's `adjustLineHeightInTable`). Lines in footnotes, endnotes
 and text boxes snap to the grid of the section they are anchored in, as Word snaps them; lines in headers and footers keep
-their own height. Characters are not set on the grid: `GridCharacterSpace` is kept, not laid
-out.
+their own height.
+
+Characters follow the grid in the same paragraphs. A grid of lines and characters (`LinesAndCharacters`) adds
+`GridCharacterSpace` (in 4096ths of a point) after every character, Latin text included. A grid that snaps characters
+(`SnapToCharacters`) divides the text width into whole cells of the default font size plus that space, as Word does, and
+gives each East Asian character, and each run of other text, whole cells with the text centred in them.
 
 ```csharp
 using Egap.Documents;

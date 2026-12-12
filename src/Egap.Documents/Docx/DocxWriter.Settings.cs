@@ -141,6 +141,26 @@ internal sealed partial class DocxWriter
             changed = true;
         }
 
+        if (read is null ? settings.PunctuationCompression != PunctuationCompression.None : read.PunctuationCompression != settings.PunctuationCompression)
+        {
+            Set(root, DocxHyphenation.Compression(settings.PunctuationCompression));
+            changed = true;
+        }
+
+        if (read is null ? settings.StrictFirstAndLastCharacters : read.StrictFirstAndLastCharacters != settings.StrictFirstAndLastCharacters)
+        {
+            SetFlag(root, "strictFirstAndLastChars", settings.StrictFirstAndLastCharacters);
+            changed = true;
+        }
+
+        if (read is null ? settings.NoLineBreaksBefore is not null || settings.NoLineBreaksAfter is not null
+            : read.NoLineBreaksBefore != settings.NoLineBreaksBefore || read.NoLineBreaksAfter != settings.NoLineBreaksAfter || read.NoLineBreaksLanguage != settings.NoLineBreaksLanguage)
+        {
+            SetOrRemove(root, "noLineBreaksAfter", DocxHyphenation.Kinsoku("noLineBreaksAfter", settings.NoLineBreaksAfter, settings.NoLineBreaksLanguage));
+            SetOrRemove(root, "noLineBreaksBefore", DocxHyphenation.Kinsoku("noLineBreaksBefore", settings.NoLineBreaksBefore, settings.NoLineBreaksLanguage));
+            changed = true;
+        }
+
         if (read is null || read.FootnoteNumberStyle != settings.FootnoteNumberStyle || read.FootnoteStartAt != settings.FootnoteStartAt)
         {
             changed |= SetNoteProperties(root, "footnotePr", settings.FootnoteNumberStyle, settings.FootnoteStartAt, NumberStyle.Decimal);

@@ -4,7 +4,7 @@ namespace Egap.Documents;
 /// <summary>Paragraph formatting: alignment, indents, spacing, keep rules, tabs, borders and shading (Word's paragraph properties). Every property is nullable: null means not set here.</summary>
 public sealed partial class ParagraphFormat : FormatBase
 {
-    internal const int Count = 40;
+    internal const int Count = 45;
 
     internal const int AlignmentId = 0;
     internal const int LeftIndentId = 1;
@@ -46,6 +46,11 @@ public sealed partial class ParagraphFormat : FormatBase
     internal const int HyphenationMinBeforeId = 37;
     internal const int HyphenationMinAfterId = 38;
     internal const int LineFillId = 39;
+    internal const int KinsokuId = 40;
+    internal const int OverflowPunctuationId = 41;
+    internal const int TopLinePunctuationId = 42;
+    internal const int AutoSpaceEastAsianTextId = 43;
+    internal const int AutoSpaceEastAsianDigitsId = 44;
 
     internal override int PropertyCount => Count;
 
@@ -340,6 +345,52 @@ public sealed partial class ParagraphFormat : FormatBase
         set => SetEnum(39, value);
     }
 
+    /// <summary>
+    /// Whether East Asian line breaking rules keep closing punctuation and small kana from starting a line and opening
+    /// punctuation from ending one (Word's kinsoku, on unless turned off). The characters are
+    /// <see cref="DocumentSettings.NoLineBreaksBefore"/> and <see cref="DocumentSettings.NoLineBreaksAfter"/> where the document
+    /// sets them.
+    /// </summary>
+    public bool? Kinsoku
+    {
+        get => Get<bool>(40);
+        set => SetRaw(40, value);
+    }
+
+    /// <summary>
+    /// Whether ideographic commas, full stops and closing brackets may hang past the end of a justified line (Word's
+    /// <c>overflowPunct</c>, on unless turned off).
+    /// </summary>
+    public bool? OverflowPunctuation
+    {
+        get => Get<bool>(41);
+        set => SetRaw(41, value);
+    }
+
+    /// <summary>Whether fullwidth opening punctuation at a line's start loses its blank half (Word's <c>topLinePunct</c>, off
+    /// unless turned on).</summary>
+    public bool? TopLinePunctuation
+    {
+        get => Get<bool>(42);
+        set => SetRaw(42, value);
+    }
+
+    /// <summary>Whether a quarter em of space goes between East Asian characters and Latin letters (Word's <c>autoSpaceDE</c>, on
+    /// unless turned off).</summary>
+    public bool? AutoSpaceEastAsianText
+    {
+        get => Get<bool>(43);
+        set => SetRaw(43, value);
+    }
+
+    /// <summary>Whether a quarter em of space goes between East Asian characters and digits (Word's <c>autoSpaceDN</c>, on unless
+    /// turned off).</summary>
+    public bool? AutoSpaceEastAsianDigits
+    {
+        get => Get<bool>(44);
+        set => SetRaw(44, value);
+    }
+
     internal override string PropertyName(int id)
     {
         return id switch
@@ -384,6 +435,11 @@ public sealed partial class ParagraphFormat : FormatBase
             37 => nameof(HyphenationMinBefore),
             38 => nameof(HyphenationMinAfter),
             39 => nameof(LineFill),
+            40 => nameof(Kinsoku),
+            41 => nameof(OverflowPunctuation),
+            42 => nameof(TopLinePunctuation),
+            43 => nameof(AutoSpaceEastAsianText),
+            44 => nameof(AutoSpaceEastAsianDigits),
             _ => throw new ArgumentOutOfRangeException(nameof(id)),
         };
     }

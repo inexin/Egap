@@ -287,6 +287,21 @@ public sealed class ResolvedParagraphFormat
     /// <summary>Indents swap on even pages.</summary>
     public bool MirrorIndents => Flag(ParagraphFormat.MirrorIndentsId);
 
+    /// <summary>East Asian line breaking rules apply; on unless turned off, as in Word.</summary>
+    public bool Kinsoku => values[ParagraphFormat.KinsokuId] as bool? ?? true;
+
+    /// <summary>Punctuation may hang past a justified line's end; on unless turned off, as in Word.</summary>
+    public bool OverflowPunctuation => values[ParagraphFormat.OverflowPunctuationId] as bool? ?? true;
+
+    /// <summary>Opening punctuation at a line's start is trimmed.</summary>
+    public bool TopLinePunctuation => Flag(ParagraphFormat.TopLinePunctuationId);
+
+    /// <summary>Space goes between East Asian characters and Latin letters; on unless turned off, as in Word.</summary>
+    public bool AutoSpaceEastAsianText => values[ParagraphFormat.AutoSpaceEastAsianTextId] as bool? ?? true;
+
+    /// <summary>Space goes between East Asian characters and digits; on unless turned off, as in Word.</summary>
+    public bool AutoSpaceEastAsianDigits => values[ParagraphFormat.AutoSpaceEastAsianDigitsId] as bool? ?? true;
+
     /// <summary>The list the paragraph is in, or null (also when a level says <see cref="Documents.List.None"/>).</summary>
     public List? List => values[ParagraphFormat.ListId] is List list && list != Documents.List.None && list.Document is { } d && d.Lists.Contains(list) ? list : null;
 
