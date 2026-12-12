@@ -1,5 +1,8 @@
 using System.Text;
 
+using Egami;
+using Egami.Pixels;
+
 using Egap.Pdf.PostScript;
 
 namespace Egap.Pdf.Tests.PostScript;
@@ -336,6 +339,93 @@ public sealed class PostScriptGraphicsTests
     {
         // setpagedevice runs BeginPage too (PLRM 6.2.6), with the count 0.
         Assert.Equal("1 2 3", Stack("<< /BeginPage { 1 add } >> setpagedevice showpage showpage"));
+    }
+
+    [Fact]
+    public void PageProceduresRunWhenADeviceIsLeftAndComesBack()
+    {
+        // PLRM 6.2.6: EndPage with reason code 2 when setpagedevice or grestore leaves a device, and BeginPage with a count from 0 when one is back.
+        // The stack has 100 n + 10 count for a BeginPage and -(100 n + 10 count + reason) for an EndPage.
+        const string device = "/D { 100 mul /n exch def << /BeginPage [ 10 /mul cvx n /add cvx ] cvx /EndPage [ /exch cvx 10 /mul cvx /add cvx n /add cvx /neg cvx false ] cvx >> setpagedevice } def ";
+        Assert.Equal("100 -102 200 -202 100 -100 110 -112 300 -300 310 -312 100", Stack(device + "1 D gsave 2 D grestore showpage gsave 3 D showpage grestore"));
+    }
+
+    [Theory]
+    [InlineData("gsave << /PageSize [300 400] >> setpagedevice grestore")]
+    [InlineData("save << /PageSize [300 400] >> setpagedevice restore")]
+    [InlineData("gsave gsave << /PageSize [300 400] >> setpagedevice grestoreall")]
+    [InlineData("gstate currentgstate << /PageSize [300 400] >> setpagedevice setgstate")]
+    [InlineData("gsave nulldevice << /PageSize [300 400] >> setpagedevice grestore")]
+    public void ThePageDeviceIsPartOfTheGraphicsState(string program)
+    {
+        // PLRM 6.1.1 and 4.2: restoring the graphics state brings the page device back, and its page size with it.
+        using Job job = Run(program + " 0 0 10 10 rectfill showpage");
+        Assert.True(job.Result.Succeeded, job.Result.ErrorName);
+        Assert.Equal((612.0, 792.0), (Assert.Single(job.Device.Pages).Width, job.Device.Pages[0].Height));
+        Assert.Equal(1, CountOf(job.Content(), "f"));
+    }
+
+    [Theory]
+    [InlineData("/Orientation 0", 300, 400, 10, 20)]
+    [InlineData("/Orientation 1", 400, 300, 365, 10)] // 10 20 30 15 turned counterclockwise: x is 400 - y
+    [InlineData("/Orientation 2", 300, 400, 260, 365)]
+    [InlineData("/Orientation 3", 400, 300, 20, 260)]
+    [InlineData("/PageOffset [7 8]", 300, 400, 17, 28)]
+    [InlineData("/Install { 5 6 translate }", 300, 400, 15, 26)]
+    public void ThePageDevicePlacesThePage(string entry, double width, double height, int left, int bottom)
+    {
+        // PLRM 6.2.3, 6.2.1 and 6.2.6; twice, as the second page starts from the default matrix again.
+        const string draw = "10 20 30 15 rectfill showpage ";
+        using PdfDocument pdf = PdfDocument.FromPostScript(System.Text.Encoding.Latin1.GetBytes($"%!PS\n<< /PageSize [300 400] {entry} >> setpagedevice {draw}{draw}"));
+        Assert.Equal(2, pdf.Pages.Count);
+        foreach (PdfPage page in pdf.Pages)
+        {
+            Assert.Equal((width, height), (page.MediaBox.Width, page.MediaBox.Height));
+            using Raster<Rgba8> drawn = page.Render(new PdfRenderOptions { Dpi = 72 });
+            (int minX, int maxY) = (int.MaxValue, -1);
+            for (int y = 0; y < drawn.Height; y++)
+            {
+                for (int x = 0; x < drawn.Width; x++)
+                {
+                    if (drawn.Row(y)[x].R < 128)
+                    {
+                        (minX, maxY) = (Math.Min(minX, x), Math.Max(maxY, y));
+                    }
+                }
+            }
+
+            Assert.Equal((left, bottom), (minX, drawn.Height - 1 - maxY));
+        }
+    }
+
+    [Fact]
+    public void ADeviceLeftWithAPageItWantsToKeepTransmitsIt()
+    {
+        // Two pages to a sheet, as PLRM 6.2.6 shows: the sheet is sent at each second showpage, or when the device is left or the job ends.
+        const string twoUp = "%!PS\n/U { << /PageSize [200 100] /BeginPage { 2 mod 100 mul 0 translate } /EndPage { dup 2 eq { pop 2 mod 1 eq } { pop 2 mod 1 eq } ifelse } >> setpagedevice } def\n";
+        const string page = "0 0 50 50 rectfill showpage ";
+        (string Program, int Pages)[] jobs = [(page + page, 1), (page + page + page, 2), (page + "U " + page, 2), (page + "<< /EndPage { exch pop 2 ne } >> setpagedevice " + page, 2)];
+        foreach ((string program, int pages) in jobs)
+        {
+            using PdfDocument pdf = PdfDocument.FromPostScript(System.Text.Encoding.Latin1.GetBytes(twoUp + "U " + program));
+            Assert.Empty(pdf.Warnings);
+            Assert.Equal(pages, pdf.Pages.Count);
+        }
+    }
+
+    [Theory]
+    [InlineData("<< /EndPage { pop pop S restore false } >> setpagedevice /S save def gsave << >> setpagedevice grestore")]
+    [InlineData("<< /EndPage { pop pop grestore grestore grestoreall false } >> setpagedevice gsave gsave << /Duplex true >> setpagedevice grestore grestore")]
+    [InlineData("<< /EndPage { clear false } >> setpagedevice gstate currentgstate << >> setpagedevice << /EndPage { clear false } >> setpagedevice setgstate")]
+    [InlineData("<< /Install { << >> setpagedevice } >> setpagedevice")]
+    [InlineData("<< /BeginPage { pop << >> setpagedevice } >> setpagedevice")]
+    [InlineData("<< /EndPage { pop pop quit } >> setpagedevice showpage")]
+    [InlineData("<< /EndPage { pop pop { } loop } >> setpagedevice gsave << >> setpagedevice grestore")]
+    [InlineData("<< /EndPage { pop pop /S save def 1 dict false } >> setpagedevice save << >> setpagedevice restore")]
+    public void PageProceduresThatTakeTheStateApartDoNotBreakTheInterpreter(string program)
+    {
+        using PdfDocument pdf = PdfDocument.FromPostScript(System.Text.Encoding.Latin1.GetBytes("%!PS\n/S save def\n" + program + "\n"), new PdfPostScriptOptions { MaxSteps = 200_000 });
+        Assert.All(pdf.Warnings, w => Assert.True(w.Code is PdfWarningCode.PostScriptError or PdfWarningCode.PostScriptLimitReached));
     }
 
     [Fact]

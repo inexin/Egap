@@ -56,7 +56,7 @@ internal sealed partial class PostScriptInterpreter
     private readonly Dictionary<object, PsOutlineFace> outlineFaces = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>The TrueType fonts read from sfnts arrays.</summary>
-    private readonly Dictionary<object, Typeface?> trueTypeFonts = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<object, (Typeface? Face, PsTrueType Tables, (object? Directory, int Version) Version)> trueTypeFonts = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
     /// Faces made from data fonts may share, by that data and what else picks their glyphs: an sfnts array with a CharStrings
@@ -1051,7 +1051,7 @@ internal sealed partial class PostScriptInterpreter
                         return fromResolver;
                     }
 
-                    return Lookup(font, "sfnts") is { Type: PsType.Array or PsType.PackedArray } sfnts ? Type42Face(sfnts, cs42.AsDictionary) : null;
+                    return Lookup(font, "sfnts") is { Type: PsType.Array or PsType.PackedArray } sfnts ? Type42Face(sfnts, cs42.AsDictionary, font) : null;
                 }
 
             case 9:
@@ -1069,7 +1069,7 @@ internal sealed partial class PostScriptInterpreter
                     // Two CIDFonts may share an FDArray and hold different glyphs.
                     object? glyphSource = (Lookup(font, "GlyphDirectory") ?? Lookup(font, "GlyphData"))?.Reference;
                     (object, object?, int, int) key = (fdArray.AsArray, glyphSource, CodeEntry(font, "CIDMapOffset", 0), 0);
-                    if (sharedFaces.TryGetValue(key, out PsOutlineFace? known) && known.SourceCount == GlyphSourceCount(font))
+                    if (sharedFaces.TryGetValue(key, out PsOutlineFace? known) && known.SourceCount == GlyphSourceCount(font) && known.Directory == DirectoryOf(font))
                     {
                         return known;
                     }
@@ -1222,16 +1222,25 @@ internal sealed partial class PostScriptInterpreter
     /// The TrueType tables of a Type 42 font or CIDFontType 2 CIDFont, joined from its sfnts strings (each string's odd last
     /// byte is padding, Type 42 spec 4) and kept with the sfnts array; null when they do not read.
     /// </summary>
-    private Typeface? TrueTypeFont(in PsObject sfnts)
+    private (Typeface? Face, PsTrueType Tables) TrueTypeFont(in PsObject sfnts, PsDictionary font)
     {
+        PsObject? directory = Lookup(font, "GlyphDirectory");
         object key = sfnts.AsArray;
-        if (trueTypeFonts.TryGetValue(key, out Typeface? known))
+        (object? Directory, int Version) version = DirectoryOf(font);
+        if (trueTypeFonts.TryGetValue(key, out (Typeface? Face, PsTrueType Tables, (object? Directory, int Version) Version) known) && known.Version == version)
         {
-            return known;
+            return (known.Face, known.Tables);
         }
 
         byte[] tables = Join(sfnts, evenParts: true);
         Allocate(tables.Length);
+        PsTrueType parsed = new(tables);
+        if (directory is { Type: PsType.Dictionary or PsType.Array or PsType.PackedArray } glyphs && parsed.IsIncremental)
+        {
+            tables = WithGlyphDirectory(parsed, glyphs, CodeEntry(font, "MetricsCount", 0));
+            parsed = new PsTrueType(tables);
+        }
+
         Typeface? face = null;
         try
         {
@@ -1242,8 +1251,57 @@ internal sealed partial class PostScriptInterpreter
             Warn(PdfWarningCode.PostScriptError, "sfnts", $"A TrueType font's tables could not be read: {e.Message}");
         }
 
-        trueTypeFonts[key] = face;
-        return face;
+        trueTypeFonts[key] = (face, parsed, version);
+        return (face, parsed);
+    }
+
+    /// <summary>
+    /// A TrueType font without glyphs of its own, with those its GlyphDirectory has so far (PLRM 5.9.4 and 5.11.3): Windows'
+    /// PostScript driver adds each glyph there just before it is first shown.
+    /// </summary>
+    private byte[] WithGlyphDirectory(PsTrueType font, PsObject directory, int metricsCount)
+    {
+        int count = font.GlyphCount;
+        Charge(count / 8);
+        long total = 0;
+        for (int i = 0; i < count; i++)
+        {
+            total += Glyph(i).Length;
+        }
+
+        long size = font.SizeWithGlyphs(total);
+        long copied = 0;
+        Reserve(ref copied, size);
+        Allocate(size);
+        return font.WithGlyphs(Glyph, metricsCount);
+
+        ReadOnlyMemory<byte> Glyph(int index)
+        {
+            PsObject value;
+            if (directory.Type == PsType.Dictionary)
+            {
+                if (!directory.AsDictionary.Entries.TryGetValue(PsObject.Integer(index), out value))
+                {
+                    return default;
+                }
+            }
+            else if (index < directory.Length)
+            {
+                value = directory.ArraySpan[index];
+            }
+            else
+            {
+                return default;
+            }
+
+            return value.Type == PsType.String ? ((PsString)value.Reference!).Bytes.AsMemory(value.Start, value.Length) : default;
+        }
+    }
+
+    /// <summary>A font's GlyphDirectory and the writes it has had, to tell when glyphs were added.</summary>
+    private (object? Directory, int Version) DirectoryOf(PsDictionary font)
+    {
+        return Lookup(font, "GlyphDirectory") is { Reference: PsComposite directory } ? (directory, directory.Version) : default;
     }
 
     /// <summary>The strings of an array as one, counted before they are copied.</summary>
@@ -1272,16 +1330,17 @@ internal sealed partial class PostScriptInterpreter
     }
 
     /// <summary>A Type 42 font's glyphs: CharStrings gives each name's glyph index, whatever the font's post and cmap tables say (5012, 4.4).</summary>
-    private PsOutlineFace Type42Face(in PsObject sfnts, PsDictionary charStrings)
+    private PsOutlineFace Type42Face(in PsObject sfnts, PsDictionary charStrings, PsDictionary font)
     {
+        (object? Directory, int Version) version = DirectoryOf(font);
         (object, object?, int, int) key = (sfnts.AsArray, charStrings, 0, 0);
-        if (sharedFaces.TryGetValue(key, out PsOutlineFace? known) && known.SourceCount == charStrings.Count)
+        if (sharedFaces.TryGetValue(key, out PsOutlineFace? known) && known.SourceCount == charStrings.Count && known.Directory == version)
         {
             return known;
         }
 
-        Typeface? face = TrueTypeFont(sfnts);
-        PsOutlineFace made = new(face, face?.UnitsPerEm ?? 1) { NamesOnly = true, SourceCount = charStrings.Count };
+        (Typeface? face, PsTrueType tables) = TrueTypeFont(sfnts, font);
+        PsOutlineFace made = new(face, face?.UnitsPerEm ?? 1) { NamesOnly = true, SourceCount = charStrings.Count, Directory = version, Tables = tables };
         Charge(charStrings.Count);
         Allocate(charStrings.Count * 48L);
         foreach (KeyValuePair<PsObject, PsObject> entry in charStrings.Entries)
@@ -1301,13 +1360,14 @@ internal sealed partial class PostScriptInterpreter
     {
         PsObject? map = Lookup(font, "CIDMap");
         (object, object?, int, int) key = (sfnts.AsArray, map?.Reference, map is { Type: PsType.Integer } offset ? offset.IntegerValue : 0, GdBytesOf(font));
-        if (sharedFaces.TryGetValue(key, out PsOutlineFace? known))
+        (object? Directory, int Version) version = DirectoryOf(font);
+        if (sharedFaces.TryGetValue(key, out PsOutlineFace? known) && known.Directory == version)
         {
             return known;
         }
 
-        Typeface? face = TrueTypeFont(sfnts);
-        PsOutlineFace made = new(face, face?.UnitsPerEm ?? 1) { CidToGlyph = CidMap(font) ?? (static cid => cid) };
+        (Typeface? face, PsTrueType tables) = TrueTypeFont(sfnts, font);
+        PsOutlineFace made = new(face, face?.UnitsPerEm ?? 1) { CidToGlyph = CidMap(font) ?? (static cid => cid), Directory = version, Tables = tables };
         sharedFaces[key] = made;
         return made;
     }
@@ -1538,6 +1598,7 @@ internal sealed partial class PostScriptInterpreter
         {
             CharStringMetrics = converted.Metrics,
             SourceCount = GlyphSourceCount(font),
+            Directory = DirectoryOf(font),
         };
         for (int g = 0; g < converted.GlyphNames.Count; g++)
         {

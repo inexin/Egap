@@ -346,6 +346,9 @@ internal sealed class PsGraphicsState
 {
     public PsMatrix Matrix { get; set; }
 
+    /// <summary>The page device <c>setpagedevice</c> made, or null for the job's first.</summary>
+    public PsPageDevice? PageDevice { get; set; }
+
     /// <summary>The current path; copied before it changes while <see cref="PathShared"/>.</summary>
     public PsPath Path { get; set; } = new();
 
@@ -392,7 +395,31 @@ internal sealed class PsGraphicsState
 
     public PsObject Halftone { get; set; }
 
-    public PsObject[] Transfer { get; set; } = [];
+    /// <summary>The transfer functions: one for every colorant, or red, green, blue and gray.</summary>
+    public PsObject[] Transfer
+    {
+        get;
+        set
+        {
+            field = value;
+            AppliedTransfer = HalftoneTransfer is not null ? AppliedTransfer : Array.Exists(value, p => p.Length != 0) ? new PsTransfer(value) : null;
+        }
+    } = [];
+
+    /// <summary>The functions the halftone dictionary has in their place (PLRM table 7.3, TransferFunction), or null.</summary>
+    public PsObject[]? HalftoneTransfer
+    {
+        get;
+        set
+        {
+            field = value;
+            PsObject[] used = value ?? Transfer;
+            AppliedTransfer = Array.Exists(used, p => p.Length != 0) ? new PsTransfer(used) : null;
+        }
+    }
+
+    /// <summary>The transfer functions colours are painted with; null when they change nothing.</summary>
+    public PsTransfer? AppliedTransfer { get; private set; }
 
     public PsObject BlackGeneration { get; set; }
 

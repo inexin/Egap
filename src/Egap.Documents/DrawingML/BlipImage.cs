@@ -20,14 +20,17 @@ internal sealed class BlipImage
 
     private readonly string contentType;
     private readonly byte[] data;
+    private readonly object? owner;
     private readonly ConcurrentDictionary<string, Raster<Rgba8>?> adjusted = new(StringComparer.Ordinal);
     private EncodedImage? image;
     private Raster<Rgba8>? pixels;
     private bool triedImage;
     private bool triedPixels;
 
-    public BlipImage(string contentType, byte[] data)
+    /// <summary>A picture of the media type <paramref name="contentType"/>; <paramref name="owner"/> is the document or deck it is in.</summary>
+    public BlipImage(string contentType, byte[] data, object? owner = null)
     {
+        this.owner = owner;
         this.contentType = contentType;
         this.data = data;
     }
@@ -48,7 +51,17 @@ internal sealed class BlipImage
         {
             if (PictureDrawers.For(contentType) is { } drawer)
             {
-                drawer.Draw(data, canvas, rect);
+                object? outer = PictureDrawers.Owner;
+                PictureDrawers.Owner = owner ?? outer;
+                try
+                {
+                    drawer.Draw(data, canvas, rect);
+                }
+                finally
+                {
+                    PictureDrawers.Owner = outer;
+                }
+
                 return;
             }
 

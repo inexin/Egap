@@ -94,6 +94,11 @@ internal static class PostScriptConverter
         try
         {
             PostScriptJobResult result = interpreter.Run(program);
+            if (result.Succeeded)
+            {
+                interpreter.EndJob();
+            }
+
             if (!result.Succeeded)
             {
                 pdf.Log.Add(PdfWarningCode.PostScriptError, result.Command is null

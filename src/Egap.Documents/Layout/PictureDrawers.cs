@@ -1,6 +1,5 @@
 using Egami;
 using Egami.Drawing;
-using Egami.Formats.Eps;
 using Egami.Svg;
 
 namespace Egap.Documents.Layout;
@@ -19,8 +18,8 @@ internal interface IPictureDrawer
 }
 
 /// <summary>
-/// The picture formats layout draws itself: EMF and WMF through Egami.Metafiles, SVG through Egami.Svg, and EPS by its
-/// preview. Raster formats are not here; they are decoded by Egami's codecs and drawn as images.
+/// The picture formats layout draws itself: EMF and WMF through Egami.Metafiles, SVG through Egami.Svg, EPS by running
+/// its PostScript, and PDF pages. Raster formats are not here; they are decoded by Egami's codecs and drawn as images.
 /// </summary>
 internal static class PictureDrawers
 {
@@ -132,6 +131,10 @@ internal static class PictureDrawers
     public static void AddPlacedAnnotations(PdfTargets.Export export, bool links, Action<Node, Egap.Pdf.PdfPage, Egap.Pdf.PdfAnnotation>? tag) =>
         PdfPageDrawer.AddPlacedAnnotations(export, links, tag);
 
+    /// <summary>What the pictures drawn on this thread belong to when they are no document's, such as a deck; null outside it.</summary>
+    [ThreadStatic]
+    internal static object? Owner;
+
     /// <summary>The picture being drawn on this thread, which a drawer's warnings name; null outside a picture.</summary>
     [ThreadStatic]
     internal static Node? Drawing;
@@ -157,6 +160,31 @@ internal static class PictureDrawers
         catch (Exception e) when (IsDrawFailure(e))
         {
             // A PDF that cannot be read stays as it is, which the format's reader shows as a broken picture.
+            return image;
+        }
+    }
+
+    // Each EPS picture's PNG, made once however many times a file format writes it.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ImageData, ImageData> EpsImages = [];
+
+    /// <summary>
+    /// The picture as a format whose readers show neither PDF nor EPS pictures can hold it (HTML, Markdown, RTF): what
+    /// <see cref="Portable"/> gives, and an EPS picture as a PNG: its PostScript drawn at 150 dots per inch, else its preview.
+    /// An EPS file with neither stays as it is.
+    /// </summary>
+    public static ImageData Viewable(ImageData image, Document? document)
+    {
+        if (!IsEps(image.ContentType) || image.Bytes.Length == 0)
+        {
+            return Portable(image);
+        }
+
+        try
+        {
+            return EpsImages.GetValue(image, i => EpsPictures.Png(i, document));
+        }
+        catch (Exception e) when (IsDrawFailure(e))
+        {
             return image;
         }
     }
@@ -241,10 +269,25 @@ internal static class PictureDrawers
         contentType.ToLowerInvariant() is "application/postscript" or "application/eps" or "application/x-eps" or "image/eps" or "image/x-eps";
 
     /// <summary>
-    /// Whether layout can draw <paramref name="image"/>: false only for an EPS file without a preview (layout runs no
-    /// PostScript), which it leaves as an empty box with a <see cref="LayoutWarningKind.PictureNotDrawn"/> warning.
+    /// The warning an EPS picture of <paramref name="document"/> gives: none when its PostScript draws it, else what is shown in
+    /// its place; null for any other picture.
     /// </summary>
-    public static bool Draws(ImageData image) => !IsEps(image.ContentType) || EpsDrawer.Preview(image.Bytes) is not null;
+    public static (LayoutWarningKind Kind, string Message)? Warning(ImageData image, Document document, CancellationToken cancellationToken)
+    {
+        if (!IsEps(image.ContentType))
+        {
+            return null;
+        }
+
+        EpsPicture picture = EpsPictures.Get(image.Bytes, document, cancellationToken);
+        return picture switch
+        {
+            { Reason: null } => null,
+            { Draws: false } => (LayoutWarningKind.PictureNotDrawn, $"An EPS picture is left as an empty box: {picture.Reason}, and it has no preview."),
+            { ShowsPreview: true } => (LayoutWarningKind.EpsPictureFallback, $"An EPS picture is drawn by its preview: {picture.Reason}."),
+            _ => (LayoutWarningKind.EpsPictureFallback, $"An EPS picture is drawn only as far as its PostScript came: {picture.Reason}, and it has no preview."),
+        };
+    }
 
     /// <summary>The drawer for <paramref name="contentType"/>, or <see langword="null"/> when it is a raster format.</summary>
     public static IPictureDrawer? For(string contentType)
@@ -273,70 +316,33 @@ internal static class PictureDrawers
     }
 
     /// <summary>
-    /// Encapsulated PostScript, drawn by its preview, the best the file has (Egami's <see cref="EpsFile"/>, which runs no
-    /// PostScript): Photoshop's full image, else the TIFF preview, else the Windows metafile preview, drawn as vectors, else the
-    /// EPSI bitmap. A file without any throws, leaving the box empty.
+    /// Encapsulated PostScript (<see cref="EpsPictures"/>): its PostScript's drawing, which a PDF export places as a form XObject
+    /// with its text and vectors as a PDF picture's page, and any other canvas gets as vectors; else its preview. A file with
+    /// neither throws, leaving the box empty.
     /// </summary>
     private sealed class EpsDrawer : IPictureDrawer
     {
-        // Each document's bytes keep their preview, decoded once however many pages and sizes draw it.
-        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<byte[], Prepared> Previews = [];
-
         public bool CanDraw(string contentType) => IsEps(contentType);
 
         public void Draw(ReadOnlyMemory<byte> bytes, Canvas canvas, RectF rect)
         {
-            switch (Preview(bytes))
+            EpsPicture picture = EpsPictures.Get(bytes, Owner ?? Drawing?.Document, PageDrawing.Cancellation);
+            if (rect.Width <= 0 || rect.Height <= 0)
             {
-                case { Metafile: { } metafile }:
-                    metafile.Draw(canvas, rect);
-                    break;
-                case { Image: { } image }:
-                    canvas.DrawImage(image, rect);
-                    break;
-                default:
-                    throw new NotSupportedException("The EPS picture has no preview, and Egap runs no PostScript.");
-            }
-        }
-
-        /// <summary>The preview of an EPS file, or null when it has none or is not EPS.</summary>
-        public static Prepared? Preview(ReadOnlyMemory<byte> bytes)
-        {
-            if (System.Runtime.InteropServices.MemoryMarshal.TryGetArray(bytes, out ArraySegment<byte> segment) && segment.Offset == 0
-                && segment.Count == segment.Array!.Length)
-            {
-                return Previews.GetValue(segment.Array, array => Prepare(array)).OrNull;
+                return;
             }
 
-            return Prepare(bytes).OrNull;
-        }
-
-        private static Prepared Prepare(ReadOnlyMemory<byte> bytes)
-        {
-            try
+            if (picture.Page is { } page && canvas is Egap.Pdf.PdfCanvas pdfCanvas && PdfTargets.Of(pdfCanvas) is { } target)
             {
-                EpsFile file = EpsFile.Load(bytes);
-                return file.Preview switch
+                lock (page)
                 {
-                    EpsPreviewKind.Wmf => new Prepared(Egami.Metafiles.Metafile.Load(file.WmfPreview), null),
-                    EpsPreviewKind.None => Prepared.None,
+                    PdfPageDrawer.Place(page, 0, Egap.Pdf.PdfPageBox.CropBox, fields: false, links: false, pdfCanvas, target, rect, "an EPS picture");
+                }
 
-                    // Egami's EPS reader loads the Photoshop image, TIFF or EPSI preview, in that order.
-                    _ => new Prepared(null, EncodedImage.Load(bytes, Imaging.Context)),
-                };
+                return;
             }
-            catch (Exception e) when (IsDrawFailure(e))
-            {
-                return Prepared.None;
-            }
-        }
 
-        /// <summary>A decoded preview: a metafile drawn as vectors or an image.</summary>
-        public sealed record Prepared(Egami.Metafiles.Metafile? Metafile, EncodedImage? Image)
-        {
-            public static Prepared None { get; } = new(null, null);
-
-            public Prepared? OrNull => Metafile is null && Image is null ? null : this;
+            picture.Draw(canvas, rect);
         }
     }
 
@@ -444,7 +450,7 @@ internal static class PictureDrawers
         /// Places a page in a PDF export: as a form, from a copy converted to the export's PDF/A part when it has one, or as an
         /// image at the export's resolution when it asks for images or the page cannot meet the part (with a warning).
         /// </summary>
-        private static void Place(Egap.Pdf.PdfDocument source, int index, Egap.Pdf.PdfPageBox box, bool fields, bool links, Egap.Pdf.PdfCanvas canvas, PdfTargets.Target target, RectF rect)
+        public static void Place(Egap.Pdf.PdfDocument source, int index, Egap.Pdf.PdfPageBox box, bool fields, bool links, Egap.Pdf.PdfCanvas canvas, PdfTargets.Target target, RectF rect, string? kind = null)
         {
             Placed placed = Exports.GetValue(target.Export.Pdf, _ => new Placed());
             double dpi = target.Export.PdfPictureDpi;
@@ -502,7 +508,7 @@ internal static class PictureDrawers
                 if (first)
                 {
                     target.Export.OnWarning?.Invoke(new LayoutWarning(LayoutWarningKind.PdfPictureRasterized,
-                        $"Page {index + 1} of a PDF picture cannot be placed as it is in {"PDF/A-" + target.Export.Conformance.ToString()[4..]}; it is drawn as an image at 300 dots per inch.",
+                        $"{(kind is null ? $"Page {index + 1} of a PDF picture" : char.ToUpperInvariant(kind[0]) + kind[1..])} cannot be placed as it is in {"PDF/A-" + target.Export.Conformance.ToString()[4..]}; it is drawn as an image at 300 dots per inch.",
                         Drawing ?? target.Export.Document, target.PageIndex));
                 }
             }

@@ -26,11 +26,11 @@ Show what PDFs are: version, pages and sizes, encryption, signatures, PDF/A clai
 
 `egap convert <inputs>... [options]`
 
-Convert between formats by the output's extension: HTML, Markdown, DOCX, DOC, RTF, XSL-FO (or XML with --xsl), text, images and DjVu to PDF; PDF to DOCX, RTF, HTML, Markdown or text; decks to PDF, images, SVG, the flow formats and other deck formats (PPTX, ODP, OTP, FODP); and the flow formats to each other.
+Convert between formats by the output's extension: HTML, Markdown, DOCX, DOC, RTF, XSL-FO (or XML with --xsl), text, images, DjVu, PostScript and EPS to PDF; PDF to DOCX, RTF, HTML, Markdown or text; decks to PDF, images, SVG, the flow formats and other deck formats (PPTX, ODP, OTP, FODP); and the flow formats to each other.
 
 | Argument or option | What it does |
 | --- | --- |
-| `<inputs>` | HTML, Markdown, DOCX, DOC, RTF, XSL-FO, text, image, DjVu, PDF, workbook or PowerPoint files, globs (\*, ?, \*\*), or folders with --recursive. |
+| `<inputs>` | HTML, Markdown, DOCX, DOC, RTF, XSL-FO, text, image, DjVu, PostScript, EPS, PDF, workbook or PowerPoint files, globs (\*, ?, \*\*), or folders with --recursive. |
 | `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
@@ -68,7 +68,7 @@ Convert between formats by the output's extension: HTML, Markdown, DOCX, DOC, RT
 | `--comments <none|annotations|margin>` | To PDF: the document's comments left out (none, the default), written as annotations a PDF viewer shows, or printed in a pane beside each page (margin). |
 | `--revisions <final|markup|simple|original>` | Documents with tracked changes: write them accepted (final), with the changes marked (markup), accepted with a bar beside each changed line (simple) or rejected (original). PDF, HTML and Markdown show markup coloured; DOCX, RTF and ODT keep the tracked changes. |
 | `--balloons <inline|formatting|revisions>` | To PDF with --revisions markup: show every change in the text (inline, the default), formatting changes in balloons in a pane beside the page (formatting), or deletions and formatting changes in balloons (revisions), as Word prints markup. |
-| `--pages <range>`, `-p` | To PDF: the pages to write, counted as laid out; from PDF to XLSX, ODS or CSV: the pages to read, such as 1-3,z or 2-z:even (z is the last page, r2 the second to last, x leaves pages out); all by default. |
+| `--pages <range>`, `-p` | To PDF: the pages to write, counted as laid out, or as a PostScript program shows them; from PDF to XLSX, ODS or CSV: the pages to read, such as 1-3,z or 2-z:even (z is the last page, r2 the second to last, x leaves pages out); all by default. |
 | `--blank-pages <keep|omit>` | To PDF: keep (the default) or omit the blank pages a document gets so a section starts on an odd or even page. |
 | `--tables-only` | From PDF to XLSX or ODS: only the tables, a sheet each, instead of a sheet per page with all its text; CSV always has a file per table. |
 | `--optimize <preset>` | To PDF: make the file smaller with an egap optimize preset, lossless, print (300 dpi), ebook (150 dpi) or screen (96 dpi); images are written once, at the size they are shown. |

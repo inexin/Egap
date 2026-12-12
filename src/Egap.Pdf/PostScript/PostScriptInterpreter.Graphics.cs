@@ -37,9 +37,6 @@ internal sealed partial class PostScriptInterpreter
         }
     }
 
-    /// <summary>The default matrix of the page device: device units of a tenth of a point, the origin at the lower left.</summary>
-    public PsMatrix DefaultMatrix => graphics.NullDevice ? PsMatrix.Identity : Device?.DefaultMatrix ?? new PsMatrix(DeviceScale, 0, 0, DeviceScale, 0, 0);
-
     private void InstallGraphicsOperators()
     {
         Define("gsave", static ip => ip.GSave());
@@ -112,6 +109,12 @@ internal sealed partial class PostScriptInterpreter
             return PsError.None;
         }
 
+        PsError error = LeaveDevice(graphicsStack[^1].State, out PsLeftDevice? left);
+        if (error != PsError.None || graphicsStack.Count == 0)
+        {
+            return error;
+        }
+
         GraphicsEntry top = graphicsStack[^1];
         if (top.SaveLevel != 0)
         {
@@ -124,25 +127,43 @@ internal sealed partial class PostScriptInterpreter
             graphicsStack.RemoveAt(graphicsStack.Count - 1);
         }
 
-        return PsError.None;
+        return ReturnToDevice(left);
     }
 
     private PsError GRestoreAll()
     {
+        if (graphicsStack.Count == 0)
+        {
+            return PsError.None;
+        }
+
+        // The state it ends at: the bottommost, or the one the innermost save kept.
+        int at = graphicsStack.Count - 1;
+        while (at > 0 && graphicsStack[at].SaveLevel == 0)
+        {
+            at--;
+        }
+
+        PsError error = LeaveDevice(graphicsStack[at].State, out PsLeftDevice? left);
+        if (error != PsError.None)
+        {
+            return error;
+        }
+
         while (graphicsStack.Count > 0)
         {
             GraphicsEntry top = graphicsStack[^1];
             if (top.SaveLevel != 0)
             {
                 graphics = top.State.Copy();
-                return PsError.None;
+                break;
             }
 
             graphics = top.State;
             graphicsStack.RemoveAt(graphicsStack.Count - 1);
         }
 
-        return PsError.None;
+        return ReturnToDevice(left);
     }
 
     /// <summary>The implicit <c>gsave</c> of <c>save</c> (PLRM 4.2.1).</summary>
@@ -225,11 +246,17 @@ internal sealed partial class PostScriptInterpreter
         graphics = new PsGraphicsState();
         graphicsStack.Clear();
         InitGraphics();
+        SetDeviceDefaults();
+        graphics.Font = PsObject.Null;
+    }
+
+    /// <summary>The device-dependent parameters' defaults, which <c>setpagedevice</c> gives back too (PLRM 8.2).</summary>
+    private void SetDeviceDefaults()
+    {
         graphics.Halftone = PsObject.Null;
         graphics.Transfer = [IdentityProcedure()];
         graphics.BlackGeneration = IdentityProcedure();
         graphics.UnderColorRemoval = ZeroProcedure();
-        graphics.Font = PsObject.Null;
         graphics.Screen = [PsObject.Integer(60), PsObject.Integer(0), DefaultSpotFunction()];
         graphics.ColorRendering = PsObject.Null;
     }
@@ -263,9 +290,17 @@ internal sealed partial class PostScriptInterpreter
             return PsError.TypeCheck;
         }
 
-        graphics = ((PsGState)Peek().Reference!).State.Copy();
+        PsObject operand = Peek();
+        PsGState given = (PsGState)operand.Reference!;
         Pop(1);
-        return PsError.None;
+        PsError error = LeaveDevice(given.State, out PsLeftDevice? left);
+        if (error != PsError.None)
+        {
+            return HasRoom(1) ? Returned(operand, error) : error;
+        }
+
+        graphics = given.State.Copy();
+        return ReturnToDevice(left);
     }
 
     private PsError CurrentGState()

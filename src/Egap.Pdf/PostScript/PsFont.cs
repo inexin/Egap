@@ -38,6 +38,12 @@ internal sealed class PsOutlineFace
     /// <summary>The size of the source the face was made from, to tell when a program added glyphs after it was made.</summary>
     public int SourceCount { get; init; }
 
+    /// <summary>The font's GlyphDirectory, and its <see cref="PsComposite.Version"/> when the face was made.</summary>
+    public (object? Directory, int Version) Directory { get; init; }
+
+    /// <summary>For a TrueType font: its tables, for the vertical metrics.</summary>
+    public PsTrueType? Tables { get; init; }
+
     /// <summary>Whether this face stands in for a font the job does not have.</summary>
     public bool IsSubstitute { get; init; }
 

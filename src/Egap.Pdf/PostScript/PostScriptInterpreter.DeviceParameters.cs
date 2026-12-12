@@ -50,14 +50,44 @@ internal sealed partial class PostScriptInterpreter
         return procedure;
     }
 
-    /// <summary>Notes that a device parameter was set, which the PDF does not keep.</summary>
-    private void IgnoredParameter(string what, bool changesOutput)
+    /// <summary>
+    /// Notes that a parameter was set that belongs to the printer the program was written for: how it makes tints of dots, or
+    /// how much black it prints an RGB colour with. The PDF keeps the colours, for whatever shows it to do that its own way.
+    /// </summary>
+    private void IgnoredParameter(string what)
     {
-        if (changesOutput)
+        Warn(PdfWarningCode.PostScriptFeatureIgnored, "device:" + what,
+            $"The program sets a {what} for its printer, which the PDF does not keep; its colours are kept.");
+    }
+
+    /// <summary>The transfer functions a halftone dictionary has, one or red, green, blue and gray; null for none (PLRM table 7.3).</summary>
+    private PsObject[]? HalftoneTransfer(PsDictionary halftone, int type)
+    {
+        if (type != 5)
         {
-            Warn(PdfWarningCode.PostScriptFeatureIgnored, "device:" + what,
-                $"The program sets a {what}, which a PDF has no place for; the pages are drawn without it.");
+            return Function(halftone) is { } only ? [only] : null;
         }
+
+        PsObject? usual = Of("Default", null);
+        PsObject[] all = new PsObject[4];
+        bool any = usual is not null;
+        (string, string)[] colorants = [("Red", "Cyan"), ("Green", "Magenta"), ("Blue", "Yellow"), ("Gray", "Black")];
+        for (int i = 0; i < 4; i++)
+        {
+            PsObject? own = Of(colorants[i].Item1, colorants[i].Item2);
+            any |= own is not null;
+            all[i] = own ?? usual ?? (graphics.Transfer.Length == 4 ? graphics.Transfer[i] : graphics.Transfer[0]);
+        }
+
+        return any ? all : null;
+
+        PsObject? Of(string name, string? other)
+        {
+            PsObject? value = GetDictionaryValue(halftone, name) ?? (other is null ? null : GetDictionaryValue(halftone, other));
+            return value is { Type: PsType.Dictionary } d && d.AsDictionary.Access < PsAccess.ExecuteOnly ? Function(d.AsDictionary) : null;
+        }
+
+        PsObject? Function(PsDictionary d) => GetDictionaryValue(d, "TransferFunction") is { } f && IsProcedure(f) ? f : null;
     }
 
     private PsError SetScreen()
@@ -76,7 +106,8 @@ internal sealed partial class PostScriptInterpreter
         graphics.Screen = [Peek(2), Peek(1), Peek()];
         graphics.Halftone = Peek().Type == PsType.Dictionary ? Peek() : PsObject.Null;
         Pop(3);
-        IgnoredParameter("halftone screen", changesOutput: true);
+        graphics.HalftoneTransfer = null;
+        IgnoredParameter("halftone screen");
         return RunSpotFunction(graphics.Screen[0].NumberValue, graphics.Screen[2]);
     }
 
@@ -164,7 +195,8 @@ internal sealed partial class PostScriptInterpreter
         graphics.Screen = screen;
         graphics.Halftone = PsObject.Null;
         Pop(12);
-        IgnoredParameter("halftone screen", changesOutput: true);
+        graphics.HalftoneTransfer = null;
+        IgnoredParameter("halftone screen");
         for (int i = 0; i < 12; i += 3)
         {
             PsError error = RunSpotFunction(screen[i].NumberValue, screen[i + 2]);
@@ -250,7 +282,8 @@ internal sealed partial class PostScriptInterpreter
         graphics.Halftone = Peek();
         graphics.Screen = [];
         Pop(1);
-        IgnoredParameter("halftone", changesOutput: true);
+        graphics.HalftoneTransfer = HalftoneTransfer(halftone, type.IntegerValue);
+        IgnoredParameter("halftone");
         if (type.IntegerValue == 5)
         {
             foreach (PsObject value in halftone.Entries.Values.ToArray())
@@ -339,16 +372,13 @@ internal sealed partial class PostScriptInterpreter
         }
 
         PsObject[] transfer = new PsObject[count];
-        bool identity = true;
         for (int i = 0; i < count; i++)
         {
             transfer[i] = Peek(count - 1 - i);
-            identity &= transfer[i].Length == 0;
         }
 
         graphics.Transfer = transfer;
         Pop(count);
-        IgnoredParameter("transfer function", changesOutput: !identity);
         return PsError.None;
     }
 
@@ -383,7 +413,7 @@ internal sealed partial class PostScriptInterpreter
 
         set(graphics, Peek());
         Pop(1);
-        IgnoredParameter("black generation or undercolor removal function", changesOutput: true);
+        IgnoredParameter("black generation or undercolor removal function");
         return PsError.None;
     }
 

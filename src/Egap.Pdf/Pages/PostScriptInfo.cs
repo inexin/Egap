@@ -104,7 +104,7 @@ public sealed class PostScriptInfo
     {
         if (!HasDosHeader(data.Span))
         {
-            return WithoutPjl(data);
+            return WithoutEndOfFile(WithoutPjl(WithoutEndOfFile(data)));
         }
 
         try
@@ -115,6 +115,13 @@ public sealed class PostScriptInfo
         {
             return data;
         }
+    }
+
+    /// <summary>Without the Control-D characters Windows drivers start a job with, to end the one before on a serial line.</summary>
+    private static ReadOnlyMemory<byte> WithoutEndOfFile(ReadOnlyMemory<byte> data)
+    {
+        int start = data.Span.IndexOfAnyExcept((byte)4);
+        return start <= 0 ? data : data[start..];
     }
 
     /// <summary>
@@ -204,7 +211,7 @@ public sealed class PostScriptInfo
         if (header.ContainsValue("(atend)"))
         {
             ReadOnlySpan<byte> tail = data[Math.Max(0, data.Length - MaxTrailer)..];
-            int trailer = tail.LastIndexOf("%%Trailer"u8);
+            int trailer = Trailer(tail);
             if (trailer >= 0)
             {
                 int p = trailer;
@@ -251,6 +258,39 @@ public sealed class PostScriptInfo
             For = Text(header, "For"),
             LanguageLevel = Integer(header, "LanguageLevel") is int level and > 0 ? level : null,
         };
+    }
+
+    /// <summary>
+    /// Where the file's own trailer starts, or -1: not one of a file included between <c>%%BeginDocument</c> and
+    /// <c>%%EndDocument</c>, whose comments are about that file (DSC 3.0, 4.1).
+    /// </summary>
+    private static int Trailer(ReadOnlySpan<byte> tail)
+    {
+        int end = tail.Length, included = 0;
+        while (tail[..end].LastIndexOf("%%"u8) is >= 0 and int at)
+        {
+            end = at;
+            if (at > 0 && tail[at - 1] is not ((byte)'\r' or (byte)'\n'))
+            {
+                continue;
+            }
+
+            ReadOnlySpan<byte> comment = tail[at..];
+            if (comment.StartsWith("%%EndDocument"u8))
+            {
+                included++;
+            }
+            else if (comment.StartsWith("%%BeginDocument"u8))
+            {
+                included = Math.Max(0, included - 1);
+            }
+            else if (included == 0 && comment.StartsWith("%%Trailer"u8))
+            {
+                return at;
+            }
+        }
+
+        return -1;
     }
 
     /// <summary>The next line: up to CR, LF or CR LF, which are skipped; bytes are taken as Latin-1.</summary>

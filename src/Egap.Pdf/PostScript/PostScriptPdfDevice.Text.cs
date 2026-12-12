@@ -40,7 +40,7 @@ internal sealed partial class PostScriptPdfDevice
 
     private readonly record struct TextState(
         PsColorSpace Space, double[] Color, object? Pattern, PsClip? Clip, bool Overprint, bool StrokeAdjust,
-        double LineWidth, int Cap, int Join, double Miter, double Flatness);
+        double LineWidth, int Cap, int Join, double Miter, double Flatness, PsTransfer? Transfer);
 
     /// <summary>What a capture replaces, given back when it ends.</summary>
     private sealed record Target(
@@ -148,7 +148,7 @@ internal sealed partial class PostScriptPdfDevice
     {
         return inText && textMode == mode
             && ReferenceEquals(textState.Clip, state.Clip)
-            && (mode == 3 || (ReferenceEquals(textState.Space, state.ColorSpace) && textState.Color.AsSpan().SequenceEqual(state.Color) && ReferenceEquals(textState.Pattern, state.Pattern.Reference)))
+            && (mode == 3 || (ReferenceEquals(textState.Transfer, state.AppliedTransfer) && ReferenceEquals(textState.Space, state.ColorSpace) && textState.Color.AsSpan().SequenceEqual(state.Color) && ReferenceEquals(textState.Pattern, state.Pattern.Reference)))
             && textState.Overprint == state.Overprint && textState.StrokeAdjust == state.StrokeAdjust
             && (mode != 1 || (textState.LineWidth == lineWidth && textState.Cap == state.LineCap && textState.Join == state.LineJoin
                 && textState.Miter == state.MiterLimit && textState.Flatness == state.Flatness));
@@ -184,7 +184,7 @@ internal sealed partial class PostScriptPdfDevice
         textFont = null;
         textPlaced = false;
         textMode = mode;
-        textState = new TextState(state.ColorSpace, state.Color, state.Pattern.Reference, state.Clip, state.Overprint, state.StrokeAdjust, lineWidth, state.LineCap, state.LineJoin, state.MiterLimit, state.Flatness);
+        textState = new TextState(state.ColorSpace, state.Color, state.Pattern.Reference, state.Clip, state.Overprint, state.StrokeAdjust, lineWidth, state.LineCap, state.LineJoin, state.MiterLimit, state.Flatness, state.AppliedTransfer);
         return true;
     }
 

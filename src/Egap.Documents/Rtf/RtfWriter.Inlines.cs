@@ -584,23 +584,38 @@ internal sealed partial class RtfWriter
         return true;
     }
 
+    /// <summary>The largest EMF an EPS picture is written as.</summary>
+    private const int MaxEpsMetafile = 4 << 20;
+
     /// <summary>
     /// A <c>\pict</c> group: the picture shown at <paramref name="width"/> by <paramref name="height"/> points after its crop.
-    /// PNG, JPEG and EMF are written as they are, WMF without its placeable header, and SVG as an EMF of its vectors; other
-    /// images are converted to PNG.
+    /// PNG, JPEG and EMF are written as they are, WMF without its placeable header, and SVG and EPS as an EMF of their vectors;
+    /// other images are converted to PNG.
     /// </summary>
     private void PictGroup(ImageData image, double width, double height, (double Left, double Top, double Right, double Bottom) crop, string? title, string? description, bool inShape)
     {
-        if (image.ContentType == "image/svg+xml" && Layout.PictureDrawers.For("image/svg+xml") is { } drawer)
+        bool eps = Layout.PictureDrawers.IsEps(image.ContentType);
+        if ((eps || image.ContentType == "image/svg+xml") && Layout.PictureDrawers.For(image.ContentType) is { } drawer)
         {
-            ReadOnlyMemory<byte> svg = image.Bytes;
+            ReadOnlyMemory<byte> file = image.Bytes;
             bool Draw(Canvas canvas, RectF rect)
             {
-                drawer.Draw(svg, canvas, rect);
+                object? outer = Layout.PictureDrawers.Owner;
+                Layout.PictureDrawers.Owner = document;
+                try
+                {
+                    drawer.Draw(file, canvas, rect);
+                }
+                finally
+                {
+                    Layout.PictureDrawers.Owner = outer;
+                }
+
                 return true;
             }
 
-            if (Metafile(Draw, width, height) is { } emf)
+            // A plot of very many marks is smaller as a PNG.
+            if (Metafile(Draw, width, height) is { } emf && (!eps || emf.Length <= MaxEpsMetafile))
             {
                 VectorPict(emf, Draw, width, height, crop, title, description, inShape);
                 return;
@@ -724,7 +739,7 @@ internal sealed partial class RtfWriter
     /// <summary>The bytes RTF stores for a picture, the blip word that says their format, and the size in pixels of a raster image.</summary>
     private (ReadOnlyMemory<byte> Bytes, string Word, (long, long)? Pixels)? Blip(ImageData image, double width, double height)
     {
-        image = Layout.PictureDrawers.Portable(image);
+        image = Layout.PictureDrawers.Viewable(image, document);
         ReadOnlyMemory<byte> bytes = image.Bytes;
         if (bytes.Length == 0)
         {

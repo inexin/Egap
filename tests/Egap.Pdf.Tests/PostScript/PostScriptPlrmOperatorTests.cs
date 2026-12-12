@@ -93,12 +93,12 @@ public sealed class PostScriptPlrmOperatorTests
         Assert.Equal("1", PostScriptTestRunner.Stack("1 { quit } stopped 2"));
     }
 
-    /// <summary>Every name in systemdict, serverdict and the procsets has cases (quit has its own test), so none is left unchecked.</summary>
+    /// <summary>Every name in systemdict, serverdict, statusdict and the procsets has cases (quit has its own test), so none is left unchecked.</summary>
     [Fact]
     public void EveryOperatorHasCases()
     {
         HashSet<string> covered = [.. Cases.Value.Select(c => c.Operator)];
-        string names = PostScriptTestRunner.Output("systemdict serverdict /CIDInit /BitmapFontInit /Trapping 3 { /ProcSet findresource 3 1 roll } repeat 5 { { pop 100 string cvs print (\\n) print } forall } repeat");
+        string names = PostScriptTestRunner.Output("systemdict serverdict statusdict /CIDInit /BitmapFontInit /Trapping 3 { /ProcSet findresource 3 1 roll } repeat 6 { { pop 100 string cvs print (\\n) print } forall } repeat");
         string[] missing = [.. names.Split('\n', StringSplitOptions.RemoveEmptyEntries).Where(n => n != "quit" && !covered.Contains(n)).Order(StringComparer.Ordinal)];
         Assert.True(missing.Length == 0, "No PLRM cases for: " + string.Join(' ', missing));
     }

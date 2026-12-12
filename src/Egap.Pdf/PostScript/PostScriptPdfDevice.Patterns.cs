@@ -11,8 +11,8 @@ namespace Egap.Pdf.PostScript;
 /// </summary>
 internal sealed partial class PostScriptPdfDevice
 {
-    private readonly Dictionary<PsShading, PdfReference> shadingObjects = [];
-    private readonly Dictionary<(PsPattern Pattern, PsMatrix Matrix, bool Overprint), PdfReference> patternObjects = [];
+    private readonly Dictionary<(PsShading Shading, PsTransfer? Transfer), PdfReference> shadingObjects = [];
+    private readonly Dictionary<(PsPattern Pattern, PsMatrix Matrix, bool Overprint, PsTransfer? Transfer), PdfReference> patternObjects = [];
     private readonly Dictionary<PdfReference, string> patternNames = [];
     private PdfDictionary patterns = [];
     private PdfDictionary shadings = [];
@@ -29,7 +29,7 @@ internal sealed partial class PostScriptPdfDevice
         EndText();
         ApplyClip(state.Clip);
         SetGraphicsState(state);
-        PdfReference made = ShadingObject(interpreter, shading);
+        PdfReference made = ShadingObject(interpreter, shading, TransferOf(interpreter, state));
         content.Save().Transform(m.A, m.B, m.C, m.D, m.E, m.F);
         content.Shading(Named(shadings, made, "Sh"));
         content.Restore();
@@ -56,10 +56,11 @@ internal sealed partial class PostScriptPdfDevice
 
         // A PDF cell does not take the overprint of the object painted with it (ISO 32000-2 8.7.3.1), so there is a cell for each.
         bool overprint = state.Overprint && pattern.Shading is null;
-        if (!patternObjects.TryGetValue((pattern, matrix, overprint), out PdfReference? made))
+        PsTransfer? transfer = TransferOf(interpreter, state);
+        if (!patternObjects.TryGetValue((pattern, matrix, overprint, pattern.Shading is null ? null : transfer), out PdfReference? made))
         {
-            made = ParentDocument.Objects.Add(pattern.Shading is { } shading ? ShadingPattern(interpreter, shading, matrix) : TilingPattern(interpreter, pattern, matrix, overprint));
-            patternObjects[(pattern, matrix, overprint)] = made;
+            made = ParentDocument.Objects.Add(pattern.Shading is { } shading ? ShadingPattern(interpreter, shading, matrix, transfer) : TilingPattern(interpreter, pattern, matrix, overprint));
+            patternObjects[(pattern, matrix, overprint, pattern.Shading is null ? null : transfer)] = made;
         }
 
         PdfName name = Named(patterns, made, "P");
@@ -68,11 +69,11 @@ internal sealed partial class PostScriptPdfDevice
             // The cell's colour goes before the pattern, in a Pattern space over its own.
             if (under.Family == PsColorFamily.Indexed)
             {
-                SetUnder(interpreter, under.Base!, PostScriptInterpreter.IndexedColor(under, state.Color[0]), name, stroke);
+                SetUnder(interpreter, under.Base!, PostScriptInterpreter.IndexedColor(under, state.Color[0]), name, stroke, transfer);
             }
             else
             {
-                SetUnder(interpreter, under, state.Color, name, stroke);
+                SetUnder(interpreter, under, state.Color, name, stroke, transfer);
             }
         }
         else
@@ -84,7 +85,7 @@ internal sealed partial class PostScriptPdfDevice
         return true;
     }
 
-    private void SetUnder(PostScriptInterpreter interpreter, PsColorSpace under, double[] color, PdfName pattern, bool stroke)
+    private void SetUnder(PostScriptInterpreter interpreter, PsColorSpace under, double[] color, PdfName pattern, bool stroke, PsTransfer? transfer)
     {
         PdfObject space = SpaceObject(interpreter, under);
         string name = "Pa" + (space is PdfName device ? device.Value : SpaceResourceName(under));
@@ -92,8 +93,12 @@ internal sealed partial class PostScriptPdfDevice
         content.ColorSpace(PdfName.Get(name), stroke);
         if (under.Cie is not null)
         {
-            (double l, double a, double b) = LabOf(interpreter, under, color);
+            (double l, double a, double b) = LabOf(interpreter, under, color, transfer);
             color = [l, a, b];
+        }
+        else if (transfer is not null)
+        {
+            color = transfer.Apply(under, color);
         }
 
         content.Color(color, pattern, stroke);
@@ -141,11 +146,11 @@ internal sealed partial class PostScriptPdfDevice
         return stream;
     }
 
-    private PdfDictionary ShadingPattern(PostScriptInterpreter interpreter, PsShading shading, PsMatrix matrix) => new()
+    private PdfDictionary ShadingPattern(PostScriptInterpreter interpreter, PsShading shading, PsMatrix matrix, PsTransfer? transfer) => new()
     {
         ["Type"] = PdfName.Get("Pattern"),
         ["PatternType"] = 2,
-        ["Shading"] = ShadingObject(interpreter, shading),
+        ["Shading"] = ShadingObject(interpreter, shading, transfer),
         ["Matrix"] = Numbers(matrix),
     };
 
@@ -163,17 +168,28 @@ internal sealed partial class PostScriptPdfDevice
     private static PdfArray Numbers(PsMatrix m) => Numbers(m.A, m.B, m.C, m.D, m.E, m.F);
 
     /// <summary>The PDF shading of a shading dictionary, made the first time it is painted.</summary>
-    private PdfReference ShadingObject(PostScriptInterpreter interpreter, PsShading shading)
+    private PdfReference ShadingObject(PostScriptInterpreter interpreter, PsShading shading, PsTransfer? transfer)
     {
-        if (shadingObjects.TryGetValue(shading, out PdfReference? made))
+        (PsShading, PsTransfer?) key = (shading, transfer);
+        if (shadingObjects.TryGetValue(key, out PdfReference? made))
         {
             return made;
+        }
+
+        if (shading.Space.Cie is not null)
+        {
+            if (!ReferenceEquals(transfer, shading.Transfer))
+            {
+                shading = interpreter.WithCurrentTransfer(shading) ?? Unchanged(shading);
+            }
+
+            transfer = null;
         }
 
         PdfDictionary d = new()
         {
             ["ShadingType"] = shading.Type,
-            ["ColorSpace"] = SpaceObject(interpreter, shading.Space),
+            ["ColorSpace"] = transfer is null ? SpaceObject(interpreter, shading.Space) : TransferSpace(interpreter, shading.Space, transfer),
         };
         if (shading.Background is { } background)
         {
@@ -238,7 +254,13 @@ internal sealed partial class PostScriptPdfDevice
 
         interpreter.Allocate(1024, global: true);
         made = ParentDocument.Objects.Add(value);
-        shadingObjects[shading] = made;
+        shadingObjects[key] = made;
         return made;
+
+        PsShading Unchanged(PsShading kept)
+        {
+            interpreter.Warn(PdfWarningCode.PostScriptFeatureIgnored, "transfer:shading", "A shading pattern whose data came from a file is drawn with the transfer functions it was made under.");
+            return kept;
+        }
     }
 }

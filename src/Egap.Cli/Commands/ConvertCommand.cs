@@ -15,7 +15,7 @@ namespace Egap.Cli.Commands;
 
 /// <summary>
 /// <c>egap convert</c>: every direction Egap.Documents supports, chosen by the output's extension (CLI design Q6). HTML,
-/// Markdown, DOCX, DOC, RTF, text, images and DjVu books become PDF through <see cref="PdfConvert"/>, with its options as flags; PDF
+/// Markdown, DOCX, DOC, RTF, text, images, DjVu books and PostScript become PDF through <see cref="PdfConvert"/>, with its options as flags; PDF
 /// becomes DOCX, RTF, HTML, Markdown or text through layout analysis; and the flow formats convert to each other. HTML reads its images
 /// and style sheets from its own folder only, unless <c>--allow-path</c> or <c>--allow-network</c> says otherwise (Q7).
 /// </summary>
@@ -32,7 +32,7 @@ internal static class ConvertCommand
 
     public static Command Create(EgapSession session)
     {
-        InputOptions inputs = new("HTML, Markdown, DOCX, DOC, RTF, XSL-FO, text, image, DjVu, PDF, workbook or PowerPoint files, globs (*, ?, **), or folders with --recursive.");
+        InputOptions inputs = new("HTML, Markdown, DOCX, DOC, RTF, XSL-FO, text, image, DjVu, PostScript, EPS, PDF, workbook or PowerPoint files, globs (*, ?, **), or folders with --recursive.");
         OutputOptions output = new(inPlace: false);
         SaveOptions save = new();
         SecretOptions password = new("password", "password that opens encrypted PDF, DOCX, DOC and ODT inputs");
@@ -72,7 +72,7 @@ internal static class ConvertCommand
         Option<int> handoutSlides = new("--handout-slides") { Description = "A deck's handouts: slides to a page, 1, 2, 3, 4, 6 (the default) or 9.", HelpName = "count", DefaultValueFactory = _ => 6 };
         Option<bool> noNotes = new("--no-notes") { Description = "A deck to DOCX, HTML, Markdown, text and the like: leave the speaker notes out." };
         OptimizeOptions optimize = OptimizeOptions.ForConvert();
-        PageOption pages = new("To PDF: the pages to write, counted as laid out; from PDF to XLSX, ODS or CSV: the pages to read");
+        PageOption pages = new("To PDF: the pages to write, counted as laid out, or as a PostScript program shows them; from PDF to XLSX, ODS or CSV: the pages to read");
         Option<bool> tablesOnly = new("--tables-only") { Description = "From PDF to XLSX or ODS: only the tables, a sheet each, instead of a sheet per page with all its text; CSV always has a file per table." };
         Option<string?> blankPages = new("--blank-pages") { Description = "To PDF: keep (the default) or omit the blank pages a document gets so a section starts on an odd or even page.", HelpName = "keep|omit" };
         StampOptions stamp = new();
@@ -80,7 +80,7 @@ internal static class ConvertCommand
         Option<bool> ignoreSource = new("--ignore-embedded-source") { Description = "From PDF: analyse the pages even when the PDF carries an embedded source document Egap can use." };
         Option<string?> letterhead = new("--letterhead") { Description = "To PDF: a letterhead behind the text of every page, page 1 of a PDF file; give two files separated by a comma for one on the first page and another on the rest.", HelpName = "first.pdf[,others.pdf]" };
         Option<string[]> appendPdf = new("--append-pdf") { Description = "To PDF: append the pages of a PDF file after the document, each at its own size, its form fields fillable and its links working; file.pdf#1-3 chooses pages. Give it once per file.", HelpName = "file.pdf[#pages]", AllowMultipleArgumentsPerToken = false };
-        Command command = new("convert", "Convert between formats by the output's extension: HTML, Markdown, DOCX, DOC, RTF, XSL-FO (or XML with --xsl), text, images and DjVu to PDF; PDF to DOCX, RTF, HTML, Markdown or text; decks to PDF, images, SVG, the flow formats and other deck formats (PPTX, ODP, OTP, FODP); and the flow formats to each other.");
+        Command command = new("convert", "Convert between formats by the output's extension: HTML, Markdown, DOCX, DOC, RTF, XSL-FO (or XML with --xsl), text, images, DjVu, PostScript and EPS to PDF; PDF to DOCX, RTF, HTML, Markdown or text; decks to PDF, images, SVG, the flow formats and other deck formats (PPTX, ODP, OTP, FODP); and the flow formats to each other.");
         inputs.AddTo(command);
         output.AddTo(command);
         command.Options.Add(to);
@@ -361,7 +361,14 @@ internal static class ConvertCommand
                 {
                     if (isPdf)
                     {
-                        throw new UsageException($"{file.Display} is a PDF already; egap convert writes PDF from HTML, Markdown, DOCX, DOC, RTF, XSL-FO, text, images and DjVu.");
+                        throw new UsageException($"{file.Display} is a PDF already; egap convert writes PDF from HTML, Markdown, DOCX, DOC, RTF, XSL-FO, text, images, DjVu, PostScript and EPS.");
+                    }
+
+                    if (PostScriptFiles.IsPostScript(file.Path))
+                    {
+                        using PdfDocument ran = PostScriptFiles.ToPdf(session, file, options);
+                        SaveOptions.Save(session, ran, path, saveOptions);
+                        return [path];
                     }
 
                     PdfConvertOptions told = WithLayoutWarnings(session, options, file.Display);
@@ -375,6 +382,11 @@ internal static class ConvertCommand
 
                     SaveOptions.Save(session, pdf, path, saveOptions);
                     return [path];
+                }
+
+                if (!isPdf && PostScriptFiles.IsPostScript(file.Path))
+                {
+                    throw new UsageException($"{file.Display} is PostScript; convert writes PDF from it, and {target.ToUpperInvariant()} from that PDF.");
                 }
 
                 Document document = isPdf ? FromPdf(session, file, secret, fromPdf, embedded)

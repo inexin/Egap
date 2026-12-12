@@ -209,6 +209,55 @@ public sealed class PostScriptImagingTests
         Assert.Contains("/DCTDecode", Encoding.Latin1.GetString(saved.ToArray()), StringComparison.Ordinal);
     }
 
+    private const string Gray2 = "100 100 scale 2 2 8 [2 0 0 -2 0 2] <00 80 C0 FF> image", Invert = "{1 exch sub} settransfer ", Square = "{dup mul} settransfer ";
+
+    [Theory]
+    [InlineData(Invert + "0 setgray 0 0 50 100 rectfill 1 0 0 setrgbcolor 50 0 50 100 rectfill", "25,50=ffffff 75,50=00ffff")]
+    [InlineData("gsave " + Invert + "1 setgray 0 0 50 100 rectfill grestore 1 0 0 setrgbcolor 50 0 50 100 rectfill", "25,50=000000 75,50=ff0000")]
+    [InlineData(Square + ".5 setgray 0 0 50 100 rectfill 0 0 0 .5 setcmykcolor 50 0 50 100 rectfill", "25,50=404040 75,50=646463")] // ink .5 is light .5, .25 after the function: ink .75
+    [InlineData("{1 exch sub} {} {} {} setcolortransfer 1 1 0 setrgbcolor 0 0 50 100 rectfill 0 setgray 50 0 50 100 rectfill", "25,50=00ff00 75,50=000000")]
+    [InlineData("{1 exch sub} {} {} {} setcolortransfer {} settransfer 1 1 0 setrgbcolor 0 0 100 100 rectfill", "25,50=ffff00")]
+    [InlineData(Square + "[/Separation /Foo /DeviceGray {1 exch sub}] setcolorspace .5 setcolor 0 0 100 100 rectfill", "25,50=404040")]
+    [InlineData(Invert + "[/Indexed /DeviceRGB 1 <FF000000FF00>] setcolorspace 1 setcolor 0 0 100 100 rectfill", "25,50=ff00ff")]
+    [InlineData(Invert + "[/CIEBasedA << /WhitePoint [.9505 1 1.089] >>] setcolorspace 0 setcolor 0 0 50 100 rectfill 1 setcolor 50 0 50 100 rectfill", "25,50=ffffff 75,50=000000", 12)]
+    [InlineData(Invert + Gray2, "25,75=ffffff 75,75=7f7f7f 25,25=3f3f3f 75,25=000000")]
+    [InlineData(Square + Gray2, "25,75=000000 75,75=404040 25,25=919191 75,25=ffffff")]
+    [InlineData(Invert + "1 setgray 100 100 scale 2 2 true [2 0 0 -2 0 2] <40 80> imagemask 0 0 .1 .1 rectfill", "25,75=ffffff 75,75=000000")]
+    [InlineData(Square + "100 100 scale 2 2 8 [2 0 0 -2 0 2] <FF0000 808000 008080 FFFF80> false 3 colorimage", "25,75=ff0000 75,75=404000 25,25=004040 75,25=ffff40", 10)]
+    [InlineData(Invert + "100 100 scale 2 2 8 [2 0 0 -2 0 2] <FF0000 808000 008080 FFFF80> false 3 colorimage", "25,75=00ffff 75,75=7f7fff 25,25=ff7f7f 75,25=00007f")]
+    [InlineData(Invert + "100 100 scale [/Indexed /DeviceRGB 3 <FF0000 00FF00 0000FF FFFF00>] setcolorspace << /ImageType 1 /Width 2 /Height 2 /ImageMatrix [2 0 0 -2 0 2] /BitsPerComponent 2 /Decode [0 3] /DataSource <10 B0> >> image", "25,75=00ffff 75,75=ff00ff 25,25=ffff00 75,25=0000ff")]
+    [InlineData(Square + "100 100 scale [/Separation /Foo /DeviceGray {1 exch sub}] setcolorspace << /ImageType 1 /Width 2 /Height 2 /ImageMatrix [2 0 0 -2 0 2] /BitsPerComponent 8 /Decode [0 1] /DataSource <00 FF 80 80> >> image", "25,75=ffffff 75,75=000000 25,25=3f3f3f")]
+    [InlineData(Invert + "100 100 scale [/CIEBasedABC << /WhitePoint [.9505 1 1.089] >>] setcolorspace << /ImageType 1 /Width 2 /Height 1 /ImageMatrix [2 0 0 -1 0 1] /BitsPerComponent 8 /Decode [0 1 0 1 0 1] /DataSource <000000 FFFFFF> >> image", "25,50=ffffff 75,50=000000", 24)]
+    [InlineData(Invert + "<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 100 0] /Function << /FunctionType 2 /Domain [0 1] /C0 [0] /C1 [1] /N 1 >> >> shfill", "25,50=bebebe 75,50=3f3f3f")]
+    [InlineData("<< /ShadingType 2 /ColorSpace [/CIEBasedA << /WhitePoint [.9505 1 1.089] >>] /Coords [0 0 100 0] /Function << /FunctionType 2 /Domain [0 1] /C0 [0] /C1 [1] /N 1 >> /Extend [true true] >> shfill", "25,50=978784 75,50=f5dcd8", 8)]
+    [InlineData(Invert + "<< /ShadingType 2 /ColorSpace [/CIEBasedA << /WhitePoint [.9505 1 1.089] >>] /Coords [0 0 100 0] /Function << /FunctionType 2 /Domain [0 1] /C0 [0] /C1 [1] /N 1 >> /Extend [true true] >> shfill", "25,50=68787b 75,50=0a2327", 8)]
+    [InlineData(Invert + "<< /PatternType 2 /Shading << /ShadingType 2 /ColorSpace [/CIEBasedA << /WhitePoint [.9505 1 1.089] >>] /Coords [0 0 100 0] /Function << /FunctionType 2 /Domain [0 1] /C0 [0] /C1 [1] /N 1 >> /Extend [true true] >> >> matrix makepattern setpattern 0 0 100 100 rectfill", "25,50=68787b 75,50=0a2327", 8)]
+    [InlineData("<< /PatternType 2 /Shading << /ShadingType 2 /ColorSpace [/CIEBasedA << /WhitePoint [.9505 1 1.089] >>] /Coords [0 0 100 0] /Function << /FunctionType 2 /Domain [0 1] /C0 [0] /C1 [1] /N 1 >> /Extend [true true] >> >> matrix makepattern " + Invert + "setpattern 0 0 100 50 rectfill {} settransfer 0 50 100 50 rectfill", "25,25=68787b 75,25=0a2327 25,75=978784 75,75=f5dcd8", 8)]
+    [InlineData("<< /HalftoneType 1 /Frequency 60 /Angle 0 /SpotFunction {pop} /TransferFunction {1 exch sub} >> sethalftone {} settransfer 0 setgray 0 0 50 100 rectfill 60 45 {pop} setscreen 50 0 50 100 rectfill", "25,50=ffffff 75,50=000000")]
+    [InlineData("<< /HalftoneType 5 /Default << /HalftoneType 1 /Frequency 60 /Angle 0 /SpotFunction {pop} /TransferFunction {1 exch sub} >> /Cyan << /HalftoneType 1 /Frequency 60 /Angle 0 /SpotFunction {pop} /TransferFunction {} >> >> sethalftone 1 1 0 setrgbcolor 0 0 100 100 rectfill", "25,50=ff00ff")]
+    [InlineData("{0 0 10 10 rectfill 1 exch sub} settransfer 0 setgray 50 0 50 100 rectfill", "75,50=ffffff")] // a function that paints, which it may not
+    [InlineData("{stop} settransfer 0 setgray 50 0 50 100 rectfill", "75,50=000000")]
+    public void TransferFunctionsAreApplied(string program, string points, int tolerance = 6)
+    {
+        Check(program, points, tolerance);
+    }
+
+    [Fact]
+    public void AStraightTransferFunctionKeepsAJpeg()
+    {
+        using Raster<Rgb8> picture = Raster.Create<Rgb8>(16, 16, new Rgb8(200, 100, 50));
+        using MemoryStream jpeg = new();
+        picture.Save(jpeg, JpegFormat.Info);
+        string image = "/DeviceRGB setcolorspace 100 100 scale << /ImageType 1 /Width 16 /Height 16 /ImageMatrix [16 0 0 -16 0 16] /BitsPerComponent 8 /Decode [0 1 0 1 0 1]\n"
+            + $"/DataSource currentfile /ASCIIHexDecode filter /DCTDecode filter >> image\n{System.Convert.ToHexString(jpeg.ToArray())}>\n";
+        Check(Invert + image, "50,50=379bcd", 10);
+        Check(Square + image, "50,50=9d270a", 14);
+        using PdfDocument pdf = Convert(Square + image + "showpage\n");
+        using MemoryStream saved = new();
+        pdf.Save(saved);
+        Assert.Contains("/DCTDecode", Encoding.Latin1.GetString(saved.ToArray()), StringComparison.Ordinal);
+    }
+
     private static string HexFile(string hex) => $"({hex}>) /ASCIIHexDecode filter";
 
     private static (PdfStream Image, PdfDocument Pdf) OnlyImage(string program)

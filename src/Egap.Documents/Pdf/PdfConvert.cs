@@ -19,7 +19,7 @@ public readonly record struct PageMargins(Length Top, Length Right, Length Botto
     public static PageMargins Symmetric(Length vertical, Length horizontal) => new(vertical, horizontal, vertical, horizontal);
 }
 
-/// <summary>How <see cref="PdfConvert"/> turns HTML, Markdown, DOCX and images into PDF.</summary>
+/// <summary>How <see cref="PdfConvert"/> turns HTML, Markdown, DOCX, images, DjVu books and PostScript into PDF.</summary>
 public sealed record PdfConvertOptions
 {
     /// <summary>Gets the defaults: the input's own page size and margins, or A4 with 2 cm margins where it has none.</summary>
@@ -53,6 +53,14 @@ public sealed record PdfConvertOptions
 
     /// <summary>Gets the values of <see cref="Stylesheet"/>'s top-level parameters, by name; none by default.</summary>
     public IReadOnlyDictionary<string, string>? StylesheetParameters { get; init; }
+
+    /// <summary>
+    /// Gets how a PostScript or EPS file is run: the pages to keep, the limits on its work and memory and what finds its
+    /// missing fonts; null (the default) for <see cref="PdfPostScriptOptions.Default"/>. Its pages keep their own sizes, so the
+    /// page size, margins, bands and table of contents do not apply; <see cref="Export"/>'s pages, stamps, optimizing and
+    /// PDF/A do.
+    /// </summary>
+    public PdfPostScriptOptions? PostScript { get; init; }
 
     /// <summary>
     /// Gets the header put in the top margin of every page, in place of the input's own headers and top margin boxes;
@@ -120,7 +128,7 @@ public sealed record PdfConvertOptions
 }
 
 /// <summary>
-/// One-line conversions to PDF: HTML, Markdown, DOCX, images and DjVu books in, a PDF file or an open <see cref="PdfDocument"/> out.
+/// One-line conversions to PDF: HTML, Markdown, DOCX, images, DjVu books and PostScript in, a PDF file or an open <see cref="PdfDocument"/> out.
 /// Each reads the input with Egap.Documents, lays it out and exports it as <see cref="PdfExport"/> does.
 /// </summary>
 /// <example>
@@ -136,8 +144,12 @@ public static partial class PdfConvert
     /// Makes a PDF of a file: DOCX (and DOTX, DOCM), HTML, Markdown and any other format <see cref="Document.Load(string)"/>
     /// reads are laid out; an image file (JPEG, PNG, TIFF, WebP, GIF and the other formats Egami reads) becomes one page per
     /// frame; a DjVu book becomes its pages as <see cref="PdfDocument.FromDjVu(string, PdfDjVuOptions?, CancellationToken)"/>
-    /// makes them, at their own sizes. HTML and Markdown read their images from the file's own folder. HTML needs the Egap.Documents.Html package and
-    /// <c>HtmlFormat.Register()</c>, Markdown the Egap.Documents.Markdown package and <c>MarkdownFormat.Register()</c>.
+    /// makes them, at their own sizes; a PostScript or EPS file is run as <see cref="PdfConvertOptions.PostScript"/> says and
+    /// becomes the pages it shows, as
+    /// <see cref="PdfDocument.FromPostScript(string, PdfPostScriptOptions?, CancellationToken)"/> makes them, with what it did not
+    /// keep in <see cref="PdfDocument.Warnings"/>. HTML and Markdown read their images from the file's own folder. HTML needs the
+    /// Egap.Documents.Html package and <c>HtmlFormat.Register()</c>, Markdown the Egap.Documents.Markdown package and
+    /// <c>MarkdownFormat.Register()</c>.
     /// </summary>
     /// <exception cref="ArgumentException"><paramref name="path"/> is empty.</exception>
     /// <exception cref="DocumentException">The file is not a document or image Egap can read.</exception>
@@ -187,8 +199,16 @@ public static partial class PdfConvert
             case ".DJVU" or ".DJV":
                 // A DjVu book keeps its pages' sizes and layers; an indirect one is read from beside its index.
                 return PdfDocument.FromDjVu(path);
+            case ".PS" or ".EPS" or ".EPSF" or ".EPSI":
+                return FromPostScript(File.ReadAllBytes(path), options);
             default:
                 byte[] bytes = File.ReadAllBytes(path);
+                if (IsPostScript(bytes))
+                {
+                    // Before images: Egami reads an EPS file's preview as one.
+                    return FromPostScript(bytes, options);
+                }
+
                 if (IsImage(bytes))
                 {
                     return FromImages([bytes], options);
@@ -309,6 +329,57 @@ public static partial class PdfConvert
 
     [GeneratedRegex(@"<style\b[^>]*>.*?</style\s*>|<link\b[^>]*\bstylesheet\b[^>]*>", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
     private static partial Regex StyleElements();
+
+    /// <summary>
+    /// Whether a file is PostScript by its bytes: <c>%!PS</c> or a DOS EPS header, after the end-of-file character or the PJL
+    /// commands printer drivers send first.
+    /// </summary>
+    internal static bool IsPostScript(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes is [4, ..])
+        {
+            bytes = bytes[1..];
+        }
+
+        return ImageData.GuessContentType(bytes) == "application/postscript"
+            || (bytes.StartsWith("\u001b%-12345X"u8) && bytes[..Math.Min(bytes.Length, 16384)].IndexOf("%!PS"u8) > 0);
+    }
+
+    /// <summary>The pages a PostScript program shows, then what the export options ask of a finished PDF: stamps, optimizing and PDF/A.</summary>
+    private static PdfDocument FromPostScript(byte[] bytes, PdfConvertOptions options)
+    {
+        PdfExportOptions export = options.ExportOptions();
+        PdfPostScriptOptions run = options.PostScript ?? PdfPostScriptOptions.Default;
+        PdfDocument pdf = PdfDocument.FromPostScript(bytes, run.Pages is null && export.Pages is { } pages ? run with { Pages = pages } : run);
+        try
+        {
+            if (pdf.Pages.Count == 0)
+            {
+                PdfWarning? stopped = pdf.Warnings.FirstOrDefault(w => w.Code is PdfWarningCode.PostScriptError or PdfWarningCode.PostScriptLimitReached);
+                string message = stopped is null ? "The PostScript program shows no page." : "The PostScript program showed no page: " + stopped.Message;
+                throw stopped?.Code == PdfWarningCode.PostScriptLimitReached ? new DocumentLimitException(message) : new DocumentException(message);
+            }
+
+            ExportPages.Stamp(pdf, export.Stamps, export.Conformance, export.UniversalAccessibility,
+                () => new Layout.FontProvider(new Document(), export.Layout?.Fonts).Resolve(null, default).Typeface, null);
+            if (export.Optimize is { } optimize)
+            {
+                pdf.Optimize(optimize);
+            }
+
+            if (export.Conformance != PdfAConformance.None && PdfAConverter.Convert(pdf, export.Conformance) is { Succeeded: false } report)
+            {
+                throw new DocumentException($"The PostScript file's pages cannot meet PDF/A-{export.Conformance.ToString()[4..]}: {string.Join("; ", report.Unmet.Take(3).Select(i => i.Description))}");
+            }
+
+            return pdf;
+        }
+        catch
+        {
+            pdf.Dispose();
+            throw;
+        }
+    }
 
     private static PdfDocument FromImages(IEnumerable<ReadOnlyMemory<byte>> images, PdfConvertOptions? options)
     {
