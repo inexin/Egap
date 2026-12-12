@@ -26,7 +26,9 @@ internal sealed partial class PostScriptInterpreter
     ];
 
     private readonly long startTicks = Environment.TickCount64;
-    private int objectFormat;
+
+    /// <summary>The binary encoding in force (PLRM 8.2, <c>setobjectformat</c>): at first high-order byte first, IEEE reals.</summary>
+    private int objectFormat = 1;
 
     /// <summary>Adds an operator to <c>systemdict</c>.</summary>
     private void Define(string name, Func<PostScriptInterpreter, PsError> run)
@@ -46,6 +48,7 @@ internal sealed partial class PostScriptInterpreter
         InstallCompositeOperators();
         InstallControlOperators();
         InstallFileOperators();
+        InstallFilterOperators();
         InstallVmAndMiscOperators();
         InstallGraphicsOperators();
         InstallPathOperators();
@@ -53,7 +56,9 @@ internal sealed partial class PostScriptInterpreter
         InstallPaintingOperators();
         InstallFontOperators();
         InstallResourceOperators();
-        InstallImageStubOperators();
+        InstallImageOperators();
+        InstallPatternOperators();
+        InstallServerOperators();
 
         foreach ((PsError error, string name) in ErrorNameList)
         {
@@ -340,7 +345,9 @@ internal sealed partial class PostScriptInterpreter
             }
         }
 
-        return PsObject.File(new PsFile(ReadOnlyMemory<byte>.Empty, isProgram: false) { Closed = true }, access: PsAccess.ReadOnly);
+        PsFile none = new(ReadOnlyMemory<byte>.Empty, isProgram: false);
+        none.Close();
+        return PsObject.File(none, access: PsAccess.ReadOnly);
     }
 
     private static PsError CheckReadFile(in PsObject o, out PsFile file)
@@ -368,18 +375,19 @@ internal sealed partial class PostScriptInterpreter
             return error;
         }
 
-        int b = file.ReadByte();
-        if (b < 0)
-        {
-            return ReplaceOne(PsObject.Boolean(false));
-        }
-
+        // Counted before the read: its source may be a procedure, which runs with the operands it finds.
         if (!HasRoom(1))
         {
-            file.Position--;
             return PsError.StackOverflow;
         }
 
+        int b = file.ReadByte();
+        if (b < 0)
+        {
+            return file.Error != PsError.None ? file.Error : ReplaceOne(PsObject.Boolean(false));
+        }
+
+        file.CheckEnd();
         Peek() = PsObject.Integer(b);
         Push(PsObject.Boolean(true));
         return PsError.None;
@@ -416,13 +424,16 @@ internal sealed partial class PostScriptInterpreter
 
         Span<byte> into = target.StringSpan;
         int n = 0;
-        int start = file.Position;
+        long start = file.Offset;
         if (!hex)
         {
-            int count = Math.Min(into.Length, file.Available);
-            file.Data.Span.Slice(file.Position, count).CopyTo(into);
-            file.Position += count;
-            n = count;
+            while (n < into.Length && (file.Available > 0 || file.Fill(into.Length - n)))
+            {
+                int count = Math.Min(into.Length - n, file.Available);
+                file.Buffered[..count].CopyTo(into[n..]);
+                file.Position += count;
+                n += count;
+            }
         }
         else
         {
@@ -454,7 +465,13 @@ internal sealed partial class PostScriptInterpreter
             }
         }
 
-        Charge((file.Position - start) / 16);
+        Charge((file.Offset - start) / 16);
+        if (n < into.Length && file.Error != PsError.None)
+        {
+            return file.Error;
+        }
+
+        file.CheckEnd();
         Pop(1);
         Peek() = target.Interval(0, n);
         Push(PsObject.Boolean(n == into.Length));
@@ -486,7 +503,7 @@ internal sealed partial class PostScriptInterpreter
         }
 
         Span<byte> into = target.StringSpan;
-        int start = file.Position;
+        long start = file.Offset;
         int n = 0;
         bool endOfLine = false;
         while (true)
@@ -505,7 +522,12 @@ internal sealed partial class PostScriptInterpreter
 
             if (b == '\r')
             {
-                if (file.Position < file.Data.Length && file.Data.Span[file.Position] == '\n')
+                if (file.Available == 0)
+                {
+                    file.Fill();
+                }
+
+                if (file.Available > 0 && file.Buffered[0] == '\n')
                 {
                     file.Position++;
                 }
@@ -517,14 +539,20 @@ internal sealed partial class PostScriptInterpreter
             if (n == into.Length)
             {
                 // The line does not fit: the bytes read so far stay read, as in other interpreters.
-                Charge((file.Position - start) / 16);
+                Charge((file.Offset - start) / 16);
                 return PsError.RangeCheck;
             }
 
             into[n++] = (byte)b;
         }
 
-        Charge((file.Position - start) / 16);
+        Charge((file.Offset - start) / 16);
+        if (!endOfLine && file.Error != PsError.None)
+        {
+            return file.Error;
+        }
+
+        file.CheckEnd();
         Pop(1);
         Peek() = target.Interval(0, n);
         Push(PsObject.Boolean(endOfLine));
@@ -571,13 +599,15 @@ internal sealed partial class PostScriptInterpreter
             return PsError.StackOverflow;
         }
 
-        int before = file.Position;
+        long before = file.Offset;
         PsError scanError = ScanObject(file, out PsObject obj, out bool end);
-        Charge((file.Position - before) / 16);
+        Charge((file.Offset - before) / 16);
         if (scanError != PsError.None)
         {
             return scanError;
         }
+
+        file.CheckEnd();
 
         if (end)
         {
@@ -611,6 +641,13 @@ internal sealed partial class PostScriptInterpreter
         }
 
         PsFile file = Peek().AsFile;
+        if (file.CanRead && file.Decoder is not null && file.Available == 0)
+        {
+            // A filter is asked for what comes next: at its end it is closed.
+            file.Fill();
+            file.CheckEnd();
+        }
+
         return ReplaceOne(PsObject.Integer(file.CanRead && !file.Closed ? file.Available : -1));
     }
 
@@ -627,14 +664,33 @@ internal sealed partial class PostScriptInterpreter
         }
 
         PsFile file = Peek().AsFile;
-        if (file.CanRead)
+        PsError error = PsError.None;
+        if (file.Sink is { } sink)
         {
-            // An input file is read to its end.
-            file.Position = file.Data.Length;
+            error = file.Closed ? PsError.IOError : sink.Flush();
+        }
+        else if (file.CanRead)
+        {
+            // An input file is read to its end; a filter then leaves its source right after its end-of-data.
+            do
+            {
+                file.Position = file.Data.Length;
+            }
+            while (file.Fill());
+
+            error = file.Error;
+            if (file.Decoder is not null)
+            {
+                file.Close();
+            }
         }
 
-        Pop(1);
-        return PsError.None;
+        if (error == PsError.None)
+        {
+            Pop(1);
+        }
+
+        return error;
     }
 
     private PsError CloseFile()
@@ -649,14 +705,33 @@ internal sealed partial class PostScriptInterpreter
             return PsError.TypeCheck;
         }
 
-        PsFile file = Peek().AsFile;
-        if (file.CanRead)
+        PsError error = CloseFile(Peek().AsFile);
+        if (error == PsError.None)
         {
-            file.Closed = true;
+            Pop(1);
         }
 
-        Pop(1);
-        return PsError.None;
+        return error;
+    }
+
+    /// <summary>Closes a file: an encoding filter first writes what it holds and its end-of-data marker.</summary>
+    private static PsError CloseFile(PsFile file)
+    {
+        PsError error = PsError.None;
+        for (PsFile? f = file; f is not null && !f.Closed; f = f.ClosesWith)
+        {
+            if (f.Output is not null)
+            {
+                // The standard output stays open.
+                break;
+            }
+
+            PsError closing = f.Sink?.Close() ?? PsError.None;
+            f.CloseThis();
+            error = error == PsError.None ? closing : error;
+        }
+
+        return error;
     }
 
     private PsError Status()
@@ -711,7 +786,25 @@ internal sealed partial class PostScriptInterpreter
             return PsError.TypeCheck;
         }
 
-        return o.AsFile.CanWrite ? PsError.None : PsError.InvalidAccess;
+        return o.AsFile.CanWrite && o.Access == PsAccess.Unlimited ? PsError.None : PsError.InvalidAccess;
+    }
+
+    /// <summary>Writes to an output file: the standard output or an encoding filter.</summary>
+    public PsError WriteToFile(PsFile file, ReadOnlySpan<byte> bytes)
+    {
+        if (file.Closed)
+        {
+            return PsError.IOError;
+        }
+
+        if (file.Sink is { } sink)
+        {
+            Charge(bytes.Length / 16);
+            return sink.Write(bytes);
+        }
+
+        WriteOutput(bytes);
+        return PsError.None;
     }
 
     private PsError Write()
@@ -732,9 +825,13 @@ internal sealed partial class PostScriptInterpreter
             return PsError.TypeCheck;
         }
 
-        WriteOutput([(byte)Peek().IntegerValue]);
-        Pop(2);
-        return PsError.None;
+        error = WriteToFile(Peek(1).AsFile, [(byte)Peek().IntegerValue]);
+        if (error == PsError.None)
+        {
+            Pop(2);
+        }
+
+        return error;
     }
 
     private PsError WriteString(bool hex)
@@ -760,9 +857,19 @@ internal sealed partial class PostScriptInterpreter
             return PsError.InvalidAccess;
         }
 
-        WriteOutput(hex ? Encoding.ASCII.GetBytes(Convert.ToHexStringLower(Peek().StringSpan)) : Peek().StringSpan);
-        Pop(2);
-        return PsError.None;
+        long unkept = 0;
+        if (hex)
+        {
+            Reserve(ref unkept, Peek().Length * 2L);
+        }
+
+        error = WriteToFile(Peek(1).AsFile, hex ? Encoding.ASCII.GetBytes(Convert.ToHexStringLower(Peek().StringSpan)) : Peek().StringSpan);
+        if (error == PsError.None)
+        {
+            Pop(2);
+        }
+
+        return error;
     }
 
     private void WriteOutput(ReadOnlySpan<byte> bytes)
@@ -1077,8 +1184,9 @@ internal sealed partial class PostScriptInterpreter
 
         if (internalDict is null)
         {
+            // In local VM, as fonts keep procedures of their own in it.
             bool global = GlobalAllocation;
-            GlobalAllocation = true;
+            GlobalAllocation = false;
             internalDict = NewDictionary(16);
             GlobalAllocation = global;
         }

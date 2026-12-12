@@ -5,7 +5,7 @@ using Egap.Pdf.PostScript;
 namespace Egap.Pdf.Tests.PostScript;
 
 /// <summary>
-/// Every operator and name of stage A against its entry in PLRM 3rd edition section 8.2, "Operator Details": operands and
+/// Every operator and name against its entry in PLRM 3rd edition section 8.2, "Operator Details": operands and
 /// results, each error the entry lists and the order of the checks, access, global and local VM and save and restore.
 /// The cases are in files/postscript/plrm-operators.tsv, one line each: operator, PLRM page, program, data the program
 /// reads with <c>currentfile</c>, and the result. Each case runs inside <c>stopped</c> and prints either the error's name
@@ -32,21 +32,23 @@ public sealed class PostScriptPlrmOperatorTests
 
         """;
 
-    private sealed record Case(string Operator, string Page, string Program, string Data, string Expected);
+    private sealed record Case(string Operator, string Page, string Program, string Data, string Expected, bool Alone);
 
     private static readonly Lazy<Case[]> Cases = new(() =>
     {
         string path = Path.Combine(AppContext.BaseDirectory, "files", "postscript", "plrm-operators.tsv");
         List<Case> cases = [];
+        bool alone = false;
         foreach (string line in File.ReadLines(path, Encoding.UTF8))
         {
             if (line.Length == 0 || line[0] == '#')
             {
+                alone |= line.StartsWith("# Stage D", StringComparison.Ordinal);
                 continue;
             }
 
             string[] f = line.Split('\t');
-            cases.Add(new Case(f[0], f[1], Unescape(f[2]), Unescape(f[3]), Unescape(f[4])));
+            cases.Add(new Case(f[0], f[1], Unescape(f[2]), Unescape(f[3]), Unescape(f[4]), alone));
         }
 
         return [.. cases];
@@ -91,33 +93,43 @@ public sealed class PostScriptPlrmOperatorTests
         Assert.Equal("1", PostScriptTestRunner.Stack("1 { quit } stopped 2"));
     }
 
-    /// <summary>Every name stage A defines in systemdict has cases (quit has its own test), so none is left unchecked.</summary>
+    /// <summary>Every name in systemdict, serverdict and the procsets has cases (quit has its own test), so none is left unchecked.</summary>
     [Fact]
     public void EveryOperatorHasCases()
     {
         HashSet<string> covered = [.. Cases.Value.Select(c => c.Operator)];
-        string names = PostScriptTestRunner.Output("systemdict /CIDInit /ProcSet findresource 2 { { pop 100 string cvs print (\\n) print } forall } repeat");
+        string names = PostScriptTestRunner.Output("systemdict serverdict /CIDInit /BitmapFontInit /Trapping 3 { /ProcSet findresource 3 1 roll } repeat 5 { { pop 100 string cvs print (\\n) print } forall } repeat");
         string[] missing = [.. names.Split('\n', StringSplitOptions.RemoveEmptyEntries).Where(n => n != "quit" && !covered.Contains(n)).Order(StringComparer.Ordinal)];
         Assert.True(missing.Length == 0, "No PLRM cases for: " + string.Join(' ', missing));
     }
 
     private static string[] Run(Case[] cases)
     {
+        string[] actual = new string[cases.Length];
         StringBuilder program = new(Prolog);
         for (int i = 0; i < cases.Length; i++)
         {
             // Each case starts from the initial graphics state on a fresh path, whatever the case before it left.
-            program.Append("grestoreall initgraphics newpath\n");
-            program.Append("(\u0001").Append(i).Append(") { ").Append(cases[i].Program).Append(" } CASE\n");
-            if (cases[i].Data.Length > 0)
+            string one = "grestoreall initgraphics newpath\n(\u0001" + i + ") { " + cases[i].Program + " } CASE\n";
+            if (!cases[i].Alone)
             {
-                program.Append(cases[i].Data).Append('\n');
+                program.Append(one).Append(cases[i].Data).Append('\n');
+                continue;
             }
+
+            // The later cases leave data of a filter or an image, which is then run as a program, or dictionaries on the stack:
+            // each is a job of its own.
+            Read(RunProgram(Prolog + one + cases[i].Data + "\n", out _), actual);
         }
 
         string output = RunProgram(program.ToString(), out PostScriptJobResult result);
         Assert.True(result.Succeeded, $"The cases stopped with {result.ErrorName} in {result.Command}.");
-        string[] actual = new string[cases.Length];
+        Read(output, actual);
+        return actual;
+    }
+
+    private static void Read(string output, string[] actual)
+    {
         string[] parts = output.Split('\u0001');
         for (int p = 1; p < parts.Length; p++)
         {
@@ -125,8 +137,6 @@ public sealed class PostScriptPlrmOperatorTests
             int index = int.Parse(parts[p].AsSpan(0, space), System.Globalization.CultureInfo.InvariantCulture);
             actual[index] = parts[p][(space + 1)..].TrimEnd('\n', ' ');
         }
-
-        return actual;
     }
 
     /// <summary>

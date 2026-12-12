@@ -176,7 +176,7 @@ internal sealed partial class PostScriptInterpreter
         quit = false;
         jobStopped = false;
         DollarError.Entries[PsObject.Name(Names.Get("newerror"))] = PsObject.Boolean(false);
-        PsFile file = new(program, isProgram: true);
+        PsFile file = new(TrimJob(program), isProgram: true);
         PushFrame(new ExecFrame { Kind = FrameKind.File, Target = PsObject.File(file, executable: true, access: PsAccess.ReadOnly) });
         RunTo(0);
         frameCount = 0;
@@ -198,6 +198,23 @@ internal sealed partial class PostScriptInterpreter
         }
 
         return new PostScriptJobResult(null, null);
+    }
+
+    /// <summary>
+    /// The program without the Control-D characters around it: Windows drivers write the end-of-file character of a serial
+    /// line (PLRM 3.8.3) before and after a job, for a printer's job server to take.
+    /// </summary>
+    private static ReadOnlyMemory<byte> TrimJob(ReadOnlyMemory<byte> program)
+    {
+        const byte EndOfFile = 4;
+        while (program.Length > 0 && program.Span[0] == EndOfFile)
+        {
+            program = program[1..];
+        }
+
+        int end = program.Span.LastIndexOfAnyExcept((ReadOnlySpan<byte>)[EndOfFile, 0, (byte)' ', (byte)'\t', (byte)'\r', (byte)'\n', (byte)'\f']) + 1;
+        int first = program.Span[end..].IndexOf(EndOfFile);
+        return first < 0 ? program : program[..(end + first)];
     }
 
     /// <summary>
@@ -228,6 +245,52 @@ internal sealed partial class PostScriptInterpreter
         callDepth--;
         return error;
     }
+
+    /// <summary>
+    /// Runs a data source or target procedure (PLRM 3.13.1) with <paramref name="operands"/> pushed, and gives the string it
+    /// leaves. Null without an error when the program quit in it.
+    /// </summary>
+    public PsError CallForString(in PsObject procedure, out PsObject text, params ReadOnlySpan<PsObject> operands)
+    {
+        text = PsObject.Null;
+        if (!HasRoom(operands.Length))
+        {
+            return PsError.StackOverflow;
+        }
+
+        foreach (PsObject o in operands)
+        {
+            Push(o);
+        }
+
+        PsError error = Call(procedure);
+        if (error != PsError.None || quit)
+        {
+            return error;
+        }
+
+        if (operandCount < 1)
+        {
+            return PsError.StackUnderflow;
+        }
+
+        if (Peek().Type != PsType.String)
+        {
+            return PsError.TypeCheck;
+        }
+
+        if (Peek().Access >= PsAccess.ExecuteOnly)
+        {
+            return PsError.InvalidAccess;
+        }
+
+        text = Peek();
+        Pop(1);
+        return PsError.None;
+    }
+
+    /// <summary>An empty string object.</summary>
+    public PsObject EmptyString() => MakeString([]);
 
     // ----- the execution loop -----
 
@@ -419,9 +482,9 @@ internal sealed partial class PostScriptInterpreter
             return PsError.None;
         }
 
-        int before = file.Position;
+        long before = file.Offset;
         PsError error = ScanObject(file, out PsObject obj, out bool end);
-        Charge((file.Position - before) / 16);
+        Charge((file.Offset - before) / 16);
         if (error != PsError.None)
         {
             if (error == PsError.Undefined)
@@ -436,11 +499,12 @@ internal sealed partial class PostScriptInterpreter
         {
             frameCount--;
             FinishEexec(file);
-            return PsError.None;
+            file.CheckEnd();
+            return file.Error;
         }
 
         currentCommand = obj;
-        return ExecuteDirect(obj);
+        return scannedSequence ? ExecuteValue(obj, obj) : ExecuteDirect(obj);
     }
 
     /// <summary>
@@ -449,9 +513,33 @@ internal sealed partial class PostScriptInterpreter
     /// </summary>
     private PsError ScanObject(PsFile file, out PsObject result, out bool end)
     {
+        while (true)
+        {
+            int before = file.Available;
+            PsError error = ScanBuffered(file, out result, out end);
+
+            // A filter's buffer may end in the middle of the object: it is read again with more of the data.
+            if (file.Complete || file.Closed || file.Available > 0)
+            {
+                return error;
+            }
+
+            file.Unread(before);
+            if (!file.Fill(Math.Max(before, 512)))
+            {
+                file.Position = file.Data.Length;
+                return error;
+            }
+        }
+    }
+
+    private PsError ScanBuffered(PsFile file, out PsObject result, out bool end)
+    {
         result = default;
         end = false;
         PostScriptScanner scanner = file.Scanner(limits.MaxStringLength);
+        scanner.BinaryTokens = objectFormat != 0;
+        scannedSequence = false;
         int depth = 0;
         try
         {
@@ -474,6 +562,17 @@ internal sealed partial class PostScriptInterpreter
                         return scanner.ErrorName == "limitcheck" ? PsError.LimitCheck : PsError.SyntaxError;
                     case PostScriptTokenKind.Comment:
                         continue;
+                    case PostScriptTokenKind.Binary:
+                        PsError binary = BinaryToken(scanner, out obj);
+                        if (binary != PsError.None)
+                        {
+                            result = obj;
+                            return binary;
+                        }
+
+                        // Within a procedure it is an element like any other.
+                        scannedSequence &= depth == 0;
+                        break;
                     case PostScriptTokenKind.ProcedureBegin:
                         if (depth >= limits.MaxNesting)
                         {
@@ -1090,6 +1189,9 @@ internal sealed partial class PostScriptInterpreter
     /// <summary>The bytes <see cref="PostScriptLimits.MaxMemory"/> leaves for data made outside the VM for a while.</summary>
     private long MemoryLeft => Math.Min(limits.MaxMemory - localMemory - globalMemory, Array.MaxLength);
 
+    /// <inheritdoc cref="MemoryLeft"/>
+    public long MemoryAvailable => MemoryLeft;
+
     /// <summary>
     /// Before <paramref name="bytes"/> are copied for work that keeps them until it ends (a font being converted): counts
     /// the work, and stops the job when the copies so far, <paramref name="total"/>, would pass the memory left. Objects of a
@@ -1142,7 +1244,7 @@ internal sealed partial class PostScriptInterpreter
 
         Charge(size / 64);
         Allocate(size, global: false);
-        record.Snapshots.Add(new Snapshot(composite, contents, composite.SnapshotLevel));
+        record.Snapshots.Add(new Snapshot(composite, contents, composite.SnapshotLevel, (composite as PsDictionary)?.Access ?? PsAccess.Unlimited));
         composite.SnapshotLevel = SaveLevel;
     }
 
@@ -1209,6 +1311,7 @@ internal sealed partial class PostScriptInterpreter
                         break;
                     case PsDictionary dictionary:
                         dictionary.Reset((Dictionary<PsObject, PsObject>)snapshot.Contents);
+                        dictionary.Access = snapshot.Access;
                         break;
                     case PsGState gstate:
                         gstate.State = (PsGraphicsState)snapshot.Contents;
@@ -1228,6 +1331,7 @@ internal sealed partial class PostScriptInterpreter
             saves.RemoveAt(i);
         }
 
+        CloseNewFilters(save.Level);
         SaveLevel = save.Level - 1;
         RestoreGraphics(save.Level);
         return PsError.None;
@@ -1257,7 +1361,10 @@ internal sealed partial class PostScriptInterpreter
         // A file reading a string holds on to the string (an executed string runs as such a file).
         if (o.Type == PsType.File)
         {
-            return o.AsFile.Source.Type == PsType.String && IsNewer(o.AsFile.Source, level);
+            if (o.AsFile.Source.Type != PsType.Null && IsNewer(o.AsFile.Source, level))
+            {
+                return true;
+            }
         }
 
         return o.Composite is { Global: false } c && c.SaveLevel >= level;
@@ -1304,7 +1411,7 @@ internal sealed partial class PostScriptInterpreter
         return text.ToString();
     }
 
-    private record struct Snapshot(PsComposite Composite, object Contents, int PreviousLevel);
+    private record struct Snapshot(PsComposite Composite, object Contents, int PreviousLevel, PsAccess Access);
 
     private sealed record SaveRecord(PsSave Save, long LocalMemory, bool GlobalAllocation)
     {

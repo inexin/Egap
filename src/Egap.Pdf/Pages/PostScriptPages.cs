@@ -78,8 +78,8 @@ public sealed partial class PdfDocument
     /// finished, and the page it was drawing; the reason is in <see cref="Warnings"/> as
     /// <see cref="PdfWarningCode.PostScriptError"/> or <see cref="PdfWarningCode.PostScriptLimitReached"/>. Device settings a
     /// PDF has no place for (halftone screens, transfer functions) are accepted and left out with a
-    /// <see cref="PdfWarningCode.PostScriptFeatureIgnored"/> warning. Images, shadings and patterns are not drawn yet; they
-    /// are left out with the same warning.
+    /// <see cref="PdfWarningCode.PostScriptFeatureIgnored"/> warning. An image whose data is
+    /// damaged is drawn as far as its data goes, with the same warning.
     /// </para>
     /// <para>The program cannot reach files or the network: <c>file</c> and <c>run</c> read only the program itself.</para>
     /// </remarks>

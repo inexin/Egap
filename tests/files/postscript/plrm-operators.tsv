@@ -233,7 +233,7 @@ currentfile	p.556	currentfile type		S:x:filetype
 currentglobal	p.557	currentglobal		S:b:false
 currentglobal	p.557	currentglobal		S:b:false
 currentglobal	p.557	true setglobal currentglobal false setglobal		S:b:true
-currentobjectformat	p.560	currentobjectformat		S:i:0
+currentobjectformat	p.560	currentobjectformat		S:i:1
 currentobjectformat	p.560	currentobjectformat type		S:x:integertype
 currentpacking	p.560	currentpacking		S:b:false
 currentpacking	p.560	currentpacking		S:b:false
@@ -1026,7 +1026,7 @@ sub	p.701	2 -2147483648 sub		S:r:2.14748e+09
 sub	p.701	32 -2147483648 sub		S:r:2.14748e+09
 sub	p.701	-31 2147483647 sub		S:r:-2.14748e+09
 sub	p.701	33 -2147483648 sub		S:r:2.14748e+09
-systemdict	p.702	systemdict		S:dict:329/ro
+systemdict	p.702	systemdict		S:dict:349/ro
 systemdict	p.702	systemdict type		S:x:dicttype
 systemdict	p.702	systemdict wcheck		S:b:false
 token	p.702	token		E:stackunderflow
@@ -1126,8 +1126,8 @@ xor	p.722	0 0 xor		S:i:0
 xor	p.722	0 1 xor		S:i:1
 xor	p.722	0 1.5 xor		E:typecheck
 xor	p.722	0 -2.5 xor		E:typecheck
-# Stage B: graphics state, coordinates, paths, painting, colour, device setup, resources, and the font, image
-# and pattern operators that stand in until stages C and D. Each case starts after grestoreall initgraphics newpath.
+# Stage B: graphics state, coordinates, paths, painting, colour, device setup, resources, and the font
+# and pattern operators. Each case starts after grestoreall initgraphics newpath.
 arc	p.530	(a) 1 1 1 1 arc		E:typecheck
 arc	p.530	/n 1 1 1 1 arc		E:typecheck
 arc	p.530	true 1 1 1 1 arc		E:typecheck
@@ -1459,7 +1459,7 @@ execform	p.582	1 execform		E:typecheck
 execform	p.582	<< /FormType 1 /BBox [0 0 10 10] /Matrix [1 0 0 1 0 0] /PaintProc { pop 7 } >> execform		S:i:7
 execform	p.582	<< /FormType 1 /BBox [0 0 10 10] /Matrix [1 0 0 1 0 0] /PaintProc { pop currentlinewidth 9 setlinewidth } >> execform currentlinewidth		S:r:1.0 r:1.0
 execform	p.582	<< /FormType 2 /BBox [0 0 10 10] /Matrix [1 0 0 1 0 0] /PaintProc { pop } >> execform		E:rangecheck
-execform	p.582	<< /FormType 1 /BBox [0 0 10 10] /PaintProc { pop } >> execform		E:typecheck
+execform	p.582	<< /FormType 1 /BBox [0 0 10 10] /PaintProc { pop } >> execform		E:undefined
 fill	p.589	fill count		S:i:0
 fill	p.589	0 0 moveto 10 0 lineto 10 10 lineto fill {currentpoint} stopped		S:b:true
 fill	p.589	0 0 moveto 10 0 lineto fill count		S:i:0
@@ -1522,7 +1522,7 @@ image	p.607	2 2 1 [1 0 0 1 0 0] currentfile image 1 2 3 count	ab	S:i:1 i:2 i:3 i
 image	p.607	1 1 3 [1 0 0 1 0 0] (a) image		E:rangecheck
 image	p.607	1 1 8 [1 0 0 1 0] (a) image		E:rangecheck
 image	p.607	<< /ImageType 1 /Width 1 /Height 1 /BitsPerComponent 8 /ImageMatrix [1 0 0 1 0 0] /DataSource (a) /Decode [0 1] >> image count		S:i:0
-image	p.607	<< /ImageType 1 /Width 1 /Height 1 /ImageMatrix [1 0 0 1 0 0] /DataSource (a) >> image		E:typecheck
+image	p.607	<< /ImageType 1 /Width 1 /Height 1 /ImageMatrix [1 0 0 1 0 0] /DataSource (a) >> image		E:undefined
 imagemask	p.608	imagemask		E:stackunderflow
 imagemask	p.608	1 1 true [1 0 0 1 0 0] (a) imagemask count		S:i:0
 imagemask	p.608	1 1 1 [1 0 0 1 0 0] (a) imagemask		E:typecheck
@@ -1636,7 +1636,7 @@ makepattern	p.625	makepattern		E:stackunderflow
 makepattern	p.625	<< /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc {pop} >> matrix makepattern type		S:x:dicttype
 makepattern	p.625	<< /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc {pop} >> matrix makepattern wcheck		S:b:false
 makepattern	p.625	<< /PatternType 3 >> matrix makepattern		E:rangecheck
-makepattern	p.625	<< >> matrix makepattern		E:typecheck
+makepattern	p.625	<< >> matrix makepattern		E:undefined
 makepattern	p.625	1 matrix makepattern		E:typecheck
 matrix	p.626	matrix aload pop		S:r:1.0 r:0.0 r:0.0 r:1.0 r:0.0 r:0.0
 matrix	p.626	matrix length		S:i:6
@@ -1959,7 +1959,7 @@ setcolorrendering	p.663	1 setcolorrendering		E:typecheck
 setcolorrendering	p.663	<< /ColorRenderingType 2 >> setcolorrendering		E:rangecheck
 setcolorrendering	p.663	<< /ColorRenderingType 1 /WhitePoint [0.9505 1 1.089] >> setcolorrendering currentcolorrendering /ColorRenderingType get		S:i:1
 setcolorscreen	p.665	setcolorscreen		E:stackunderflow
-setcolorscreen	p.665	60 0 {} 60 0 {} 60 0 {} 60 0 {} setcolorscreen currentscreen pop pop		S:i:60
+setcolorscreen	p.665	60 0 {pop} 60 0 {pop} 60 0 {pop} 60 0 {pop} setcolorscreen currentscreen pop pop		S:i:60
 setcolorscreen	p.665	60 0 {} 60 0 {} 60 0 {} 60 0 setcolorscreen		E:stackunderflow
 setcolorscreen	p.665	1 2 3 4 5 6 7 8 9 10 11 12 setcolorscreen		E:typecheck
 setcolorspace	p.665	setcolorspace		E:stackunderflow
@@ -2355,7 +2355,7 @@ eexec	T1 p.64	currentfile eexec	d9d66f632a4812fbae89f8a58f2841fbf690cb2d5ad523d9
 eexec	T1 p.64	currentfile eexec	d9d66f636e3013de7083f2faed56b50dd8512bc21878db56f86e010435de5d48\n339f\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\nclear	S:i:7 i:3
 eexec	T1 p.64	currentfile eexec	d9d66f6332ce2af7e94e0587e400778354e5c9754219034b4b2ca777951e92f6\nad7d30\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\nclear	S:marktype i:1 i:2
 eexec	T1 p.64	countdictstack currentfile eexec	d9d66f633cd088920f822387d3413adc0b69774fc1eedf84460187bd36f28307\n520345ffc68f15aef3\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\nclear\ncountdictstack	S:i:3 i:4
-eexec	T1 p.64	currentfile eexec	d9d66f632ca103ede80c312afd5b90f08d9f8278e9eb78cd6a1bff83507a4922\n5bababf9aef34029870222e78758b70acc9075fd83f2eb37\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\nclear	S:i:3 dict:329/ro i:3
+eexec	T1 p.64	currentfile eexec	d9d66f632ca103ede80c312afd5b90f08d9f8278e9eb78cd6a1bff83507a4922\n5bababf9aef34029870222e78758b70acc9075fd83f2eb37\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\nclear	S:i:3 dict:349/ro i:3
 eexec	T1 p.64	currentfile eexec	d9d66f637733d3e109c54828ae74ff3a1d4657c69d52cca8a129613b92fe82af\n0b5134875723de063c9b4b0bb1a2a25f4fb4d7f9a87c5810\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\nclear	abcS:
 eexec	T1 p.64	currentfile eexec	d9d66f633cca5402f1966133a0577768306c4ae79ff64858b3e1b538dfada020\ncca37ee06c9a7bd2852afe17fbccaff9e0c9a417aa61a140339fafeb75c22cdc\n8d799bea6fc8\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\nclear	S:s:pop length b:true
 eexec	T1 p.64	currentfile eexec	d9d66f636c548f188e40c4c5cd7caefa90f4de57c3bf59c6f2adbe94dd53dfe6\nb3601261a976125f4d\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\nclear	S:i:1 i:1 i:1
@@ -2668,3 +2668,1029 @@ endrearrangedfont	p.579	/CIDInit /ProcSet findresource /endrearrangedfont get ex
 StartData	p.694	/CIDInit /ProcSet findresource /StartData get exec		E:stackunderflow
 StartData	p.694	(Binary) (x) /CIDInit /ProcSet findresource /StartData get exec		E:typecheck
 StartData	p.694	(Binary) -1 /CIDInit /ProcSet findresource /StartData get exec		E:rangecheck
+# Stage D: filters, images, patterns, shadings and forms. Each case starts after grestoreall initgraphics newpath.
+UserObjects	p.713	1 5 defineuserobject UserObjects type UserObjects xcheck		S:x:arraytype b:false
+addglyph	p.528	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /BitmapFontInit /ProcSet findresource begin /FontType get		S:i:32
+addglyph	p.528	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /BitmapFontInit /ProcSet findresource begin /CIDFontName known		S:b:false
+addglyph	p.528	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /c exch def /BitmapFontInit /ProcSet findresource begin [8 0 0 0 8 8] (12345678) 1 c addglyph count		S:i:0
+addglyph	p.528	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /c exch def /BitmapFontInit /ProcSet findresource begin [8 0 0 0 8 8] (1234567) 1 c addglyph		E:rangecheck
+addglyph	p.528	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /c exch def /BitmapFontInit /ProcSet findresource begin [8 0 0 0 8 8] (123456789) 1 c addglyph		E:rangecheck
+addglyph	p.528	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /c exch def /BitmapFontInit /ProcSet findresource begin [8 0 0 0 -8 8] (12345678) 1 c addglyph		E:rangecheck
+addglyph	p.528	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /c exch def /BitmapFontInit /ProcSet findresource begin [8 0 0 0 8 8 8 0 0 0] (12345678) 1 c addglyph		S:
+addglyph	p.528	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /c exch def /BitmapFontInit /ProcSet findresource begin [8 0 0 0 8 8 8] (12345678) 1 c addglyph		E:rangecheck
+addglyph	p.528	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /c exch def /BitmapFontInit /ProcSet findresource begin [8 0 0 0 8 8] (12345678) -1 c addglyph		E:rangecheck
+addglyph	p.528	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /c exch def /BitmapFontInit /ProcSet findresource begin [8 0 0 0 8 8] (12345678) 65536 c addglyph		E:rangecheck
+addglyph	p.528	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /c exch def /BitmapFontInit /ProcSet findresource begin [8 0 0 0 8 8] (12345678) c addglyph		E:stackunderflow
+addglyph	p.528	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /c exch def /BitmapFontInit /ProcSet findresource begin 5 (12345678) 1 c addglyph		E:typecheck
+addglyph	p.528	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /c exch def /BitmapFontInit /ProcSet findresource begin [8 0 0 0 8 8] 5 1 c addglyph		E:typecheck
+addglyph	p.528	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /c exch def /BitmapFontInit /ProcSet findresource begin [8 0 0 0 8 8] (12345678) (a) c addglyph		E:typecheck
+addglyph	p.528	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /c exch def /BitmapFontInit /ProcSet findresource begin [8 0 0 0 8 8] (12345678) 1 5 addglyph		E:typecheck
+addglyph	p.528	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /c exch def /BitmapFontInit /ProcSet findresource begin [8 0 0 0 8 8] (12345678) 1 /Helvetica findfont addglyph		E:invalidfont
+addglyph	p.528	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /c exch def /BitmapFontInit /ProcSet findresource begin [8 0 0 0 8 8] (12345678) 1 c addglyph /D /Identity-H [/C] composefont 10 scalefont setfont 0 0 moveto <00010001> show currentpoint		S:r:16.0 r:0.0
+addglyph	p.528	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /c exch def /BitmapFontInit /ProcSet findresource begin [8 0 0 0 8 8] (12345678) 1 c addglyph /D /Identity-H [/C] composefont 10 scalefont setfont 0 0 moveto <00010001> stringwidth		S:r:16.0 r:0.0
+addglyph	p.528	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /c exch def /BitmapFontInit /ProcSet findresource begin [8 0 0 0 8 8] (12345678) 1 c addglyph /D /Identity-H [/C] composefont 10 scalefont setfont 0 0 moveto <0002> stringwidth		S:r:0.0 r:0.0
+addglyph	p.528	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /c exch def /BitmapFontInit /ProcSet findresource begin [7 0 0 0 8 8] (12345678) 0 c addglyph /D /Identity-H [/C] composefont 10 scalefont setfont 0 0 moveto <0002> stringwidth		S:r:7.0 r:0.0
+addglyph	p.528	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /c exch def /BitmapFontInit /ProcSet findresource begin [8 0 0 0 8 8] (12345678) 1 c addglyph /D /Identity-H [/C] composefont 10 scalefont setfont 0 0 moveto <0001> false charpath {pathbbox} stopped		S:r:8.0 r:0.0 r:8.0 r:0.0 b:false
+colorimage	p.544	1 1 8 matrix {(abc)} false 3 colorimage count		S:i:0
+colorimage	p.544	2 1 8 matrix {(ab)} {(cd)} {(ef)} true 3 colorimage count		S:i:0
+colorimage	p.544	2 1 8 matrix {(ab)} {(cd)} {()} true 3 colorimage count		S:i:0
+colorimage	p.544	1 1 8 matrix (a) {(a)} {(a)} true 3 colorimage count		E:typecheck
+colorimage	p.544	1 1 8 matrix (a) (b) (c) (d) true 4 colorimage count		S:i:0
+colorimage	p.544	1 1 8 matrix (a) true 1 colorimage count		S:i:0
+colorimage	p.544	1 1 8 matrix (a) false 5 colorimage count		E:rangecheck
+colorimage	p.544	1 1 8 matrix (a) false 2 colorimage count		E:rangecheck
+colorimage	p.544	1 1 5 matrix (a) false 1 colorimage count		E:rangecheck
+colorimage	p.544	1 1 12 matrix (aaaaa) false 3 colorimage count		S:i:0
+colorimage	p.544	1 1 8 [0 0 0 0 0 0] (a) false 1 colorimage count		E:undefinedresult
+colorimage	p.544	-1 1 8 matrix (a) false 1 colorimage count		E:rangecheck
+colorimage	p.544	1 1 8 matrix 7 false 1 colorimage count		E:typecheck
+colorimage	p.544	1 1 8 matrix (a) (b) true 3 colorimage count		E:stackunderflow
+colorimage	p.544	1 1 8 matrix (a) false 1.0 colorimage count		E:typecheck
+colorimage	p.544	/Pattern setcolorspace 1 1 8 matrix (abc) false 3 colorimage count		S:i:0
+colorimage	p.544	2 1 8 matrix { currentfile 2 string readstring pop } dup dup true 3 colorimage 7 count	aabbcc	S:i:7 i:1
+colorimage	p.544	4 1 4 matrix currentfile false 3 colorimage 7 count	aabbcc	S:i:7 i:1
+colorimage	p.544	3 1 1 matrix currentfile false 4 colorimage 7 count	ab	S:i:7 i:1
+colorimage	p.544	1 1 8 matrix currentfile currentfile currentfile true 3 colorimage 7 count	abc	S:i:7 i:1
+colorimage	p.544	1 1 8 matrix {(a)} (b) (c) true 3 colorimage		E:typecheck
+colorimage	p.544	1 1 16 matrix (aabbcc) false 3 colorimage count		S:i:0
+colorimage	p.544	1 1 8 matrix {<00>} {<00>} {<00>} true 3 colorimage		S:
+colorimage	p.544	1 1 8 matrix {<0000>} {<00>} {<00>} true 3 colorimage		S:
+colorimage	p.544	1 1 8 matrix {<00>} {<00>} true 2 colorimage		E:rangecheck
+colorimage	p.544	1 1 8 matrix {<00>} true 2 colorimage		E:rangecheck
+colorimage	p.544	.5 setgray 1 1 8 matrix {<000000>} false 3 colorimage currentgray currentcolorspace 0 get		S:r:0.5 n:DeviceGray
+currentcacheparams	p.552	currentcacheparams counttomark 3 ge exch type exch cleartomark		S:
+currentcacheparams	p.552	mark 10 20 setcacheparams currentcacheparams counttomark 1 roll 3 1 roll cleartomark		S:
+currenttrapparams	p.564	/Trapping /ProcSet findresource begin currenttrapparams dup /TrapWidth 9 put pop currenttrapparams /TrapWidth get currenttrapparams wcheck end		S:r:0.25 b:true
+definefont	p.569	/f 8 dict dup begin /FontType 3 def /FontMatrix [1 0 0 1 0 0] def /FontBBox [0 0 1 1] def /Encoding 256 array def /BuildChar {} def end def save /X f definefont pop restore f wcheck f /FID known		S:b:true b:false
+defineresource	p.570	/d << /a 1 >> def save /X d /ProcSet defineresource pop restore d wcheck		S:b:true
+defineuserobject	p.571	3 (a) defineuserobject UserObjects length UserObjects 3 get UserObjects 0 get		S:i:4 s:a nulltype
+defineuserobject	p.571	0 5 defineuserobject UserObjects length 4 6 defineuserobject UserObjects aload length		S:i:1 i:5 nulltype nulltype nulltype i:6 i:5
+defineuserobject	p.571	-1 5 defineuserobject		E:rangecheck
+defineuserobject	p.571	(a) 5 defineuserobject		E:typecheck
+defineuserobject	p.571	5 defineuserobject		E:stackunderflow
+defineuserobject	p.571	1.5 5 defineuserobject		E:typecheck
+defineuserobject	p.571	1000000000 5 defineuserobject		E:limitcheck
+defineuserobject	p.571	save 2 (b) defineuserobject restore userdict /UserObjects known		S:b:false
+defineuserobject	p.571	true setglobal 2 5 defineuserobject false setglobal UserObjects gcheck		S:b:false
+deletefile	p.572	deletefile		E:stackunderflow
+deletefile	p.572	5 deletefile		E:typecheck
+deletefile	p.572	(nosuchfile.x) deletefile		E:undefinedfilename
+execform	p.582	<< >> execform		E:undefined
+execform	p.582	<< /BBox [0 0 1 1] /Matrix matrix /PaintProc { pop } >> execform		E:undefined
+execform	p.582	<< /FormType 2 /BBox [0 0 1 1] /Matrix matrix /PaintProc { pop } >> execform		E:rangecheck
+execform	p.582	<< /FormType 1 /Matrix matrix /PaintProc { pop } >> execform		E:undefined
+execform	p.582	<< /FormType 1 /BBox [0 0 1] /Matrix matrix /PaintProc { pop } >> execform		E:rangecheck
+execform	p.582	<< /FormType 1 /BBox [0 0 1 1] /PaintProc { pop } >> execform		E:undefined
+execform	p.582	<< /FormType 1 /BBox [0 0 1 1] /Matrix [1 0 0] /PaintProc { pop } >> execform		E:rangecheck
+execform	p.582	<< /FormType 1 /BBox [0 0 1 1] /Matrix matrix >> execform		E:undefined
+execform	p.582	<< /FormType 1 /BBox [0 0 1 1] /Matrix matrix /PaintProc 5 >> execform		E:typecheck
+execform	p.582	<< /FormType 1 /BBox [0 0 1 1] /Matrix matrix /PaintProc { pop } >> execform count		S:i:0
+execform	p.582	/F << /FormType 1 /BBox [0 0 1 1] /Matrix matrix /PaintProc { pop } >> def F execform F /Implementation known F wcheck		S:b:true b:false
+execform	p.582	/F << /FormType 1 /BBox [0 0 1 1] /Matrix matrix /PaintProc { pop } >> def F readonly execform F /Implementation known F wcheck		S:b:true b:false
+execform	p.582	/F << /FormType 1 /BBox [0 0 1 1] /Matrix matrix /PaintProc { pop } >> def F noaccess execform		E:invalidaccess
+execform	p.582	matrix setmatrix << /FormType 1 /BBox [0 0 1 1] /Matrix [2 0 0 2 5 5] /PaintProc { pop matrix currentmatrix aload pop } >> execform		S:r:2.0 r:0.0 r:0.0 r:2.0 r:5.0 r:5.0
+execform	p.582	<< /FormType 1 /BBox [0 0 1 1] /Matrix matrix /PaintProc { pop 5 setlinewidth } >> execform currentlinewidth		S:r:1.0
+execform	p.582	<< /FormType 1 /BBox [0 0 1 1] /Matrix matrix /PaintProc { 1 0 div } >> execform		E:undefinedresult
+execform	p.582	matrix setmatrix << /FormType 1 /BBox [0 0 9 9] /Matrix matrix /PaintProc { pop clippath pathbbox } >> execform		S:r:0.0 r:0.0 r:9.0 r:9.0
+execform	p.582	5 5 moveto << /FormType 1 /BBox [0 0 1 1] /Matrix matrix /PaintProc { pop currentpoint } >> execform		E:nocurrentpoint
+execform	p.582	5 5 moveto << /FormType 1 /BBox [0 0 1 1] /Matrix matrix /PaintProc { pop } >> execform currentpoint pop pop count		S:i:0
+execform	p.582	/F << /FormType 1 /BBox [0 0 9 9] /Matrix matrix /PaintProc { pop 1 1 8 matrix (a) image } >> def F execform F execform count		S:i:0
+execform	p.582	/F << /FormType 1 /BBox [0 0 9 9] /Matrix matrix /PaintProc { pop gsave gsave } >> def F execform count		S:i:0
+execform	p.582	/F << /FormType 1 /BBox [0 0 9 9] /Matrix matrix /PaintProc { pop } >> def F execform F execform F length		S:i:5
+execform	p.582	/F << /FormType 1 /BBox [0 0 9 9] /Matrix matrix /PaintProc { begin K end } /K 5 >> def F execform		S:i:5
+execform	p.582	/f << /FormType 1 /BBox [0 0 9 9] /Matrix matrix /PaintProc {pop} >> def f execform f /Implementation known f wcheck		S:b:true b:false
+execform	p.582	/f << /FormType 1 /BBox [0 0 9 9] /Matrix matrix /PaintProc {pop nosuch} >> def {f execform} stopped $error /errorname get		S:b:true n:undefined
+execform	p.582	/f << /FormType 1 /BBox [0 0 9 9] /Matrix [2 0 0 2 0 0] /PaintProc {pop matrix currentmatrix 0 get /m exch store} >> def /m 0 def matrix currentmatrix 0 get f execform m exch div		S:r:2.0
+execform	p.582	/f << /FormType 1 /BBox [0 0 9 9] /Matrix matrix /PaintProc {pop 5 setlinewidth 1 0 0 setrgbcolor} >> def 2 setlinewidth f execform currentlinewidth currentgray		S:r:2.0 r:0.0
+execform	p.582	/f << /FormType 1 /BBox [0 0 9 9] /Matrix matrix /PaintProc {pop gsave} >> def 2 setlinewidth f execform currentlinewidth		S:r:2.0
+execform	p.582	/f << /FormType 1 /BBox [0 0 9 9] /Matrix matrix /PaintProc {pop 3 dict begin} >> def countdictstack f execform countdictstack exch sub		S:i:1
+execuserobject	p.584	0 execuserobject		E:undefined
+execuserobject	p.584	2 { 7 8 } defineuserobject 2 execuserobject		S:i:7 i:8
+execuserobject	p.584	2 { 7 8 } defineuserobject 1 execuserobject		S:nulltype
+execuserobject	p.584	2 { 7 8 } defineuserobject 3 execuserobject		E:rangecheck
+execuserobject	p.584	2 (abc) defineuserobject 2 execuserobject		S:s:abc
+execuserobject	p.584	2 /add cvx defineuserobject 3 4 2 execuserobject		S:i:7
+execuserobject	p.584	2 5 defineuserobject (a) execuserobject		E:typecheck
+execuserobject	p.584	2 5 defineuserobject -1 execuserobject		E:rangecheck
+execuserobject	p.584	execuserobject		E:stackunderflow
+exitserver	p.586	serverdict begin 0 exitserver count		S:i:0
+exitserver	p.586	serverdict /exitserver known		S:b:true
+exitserver	p.586	serverdict type		S:x:dicttype
+exitserver	p.586	serverdict begin exitserver		E:stackunderflow
+exitserver	p.586	serverdict begin true exitserver		E:typecheck
+exitserver	p.586	5 dict begin serverdict begin 0 exitserver countdictstack		S:i:3
+filenameforall	p.588	filenameforall		E:stackunderflow
+filenameforall	p.588	(nosuch*) { } 20 string filenameforall count		S:i:0
+filenameforall	p.588	5 { } 20 string filenameforall		E:typecheck
+filenameforall	p.588	(nosuch*) { } 5 filenameforall		E:typecheck
+filenameforall	p.588	(nosuch*) 5 20 string filenameforall count		E:typecheck
+fileposition	p.589	fileposition		E:stackunderflow
+fileposition	p.589	1 fileposition		E:typecheck
+fileposition	p.589	(41>) /ASCIIHexDecode filter fileposition		E:ioerror
+fileposition	p.589	(%stdout) (w) file fileposition		E:ioerror
+filter	p.589	filter		E:stackunderflow
+filter	p.589	/ASCIIHexDecode filter		E:stackunderflow
+filter	p.589	(abc) /Foo filter		E:undefined
+filter	p.589	(abc) 1 filter		E:typecheck
+filter	p.589	(abc) (ASCIIHexDecode) filter		E:typecheck
+filter	p.589	1 /ASCIIHexDecode filter		E:typecheck
+filter	p.589	(414243>) /ASCIIHexDecode filter 10 string readstring		S:s:ABC b:false
+filter	p.589	(4142434) /ASCIIHexDecode filter 10 string readstring		S:s:ABC@ b:false
+filter	p.589	(41 42\\n43 4>zz) /ASCIIHexDecode filter 10 string readstring		S:s:ABC@ b:false
+filter	p.589	(41xx42>) /ASCIIHexDecode filter 10 string readstring		E:ioerror
+filter	p.589	(41xx42>) /ASCIIHexDecode filter dup read 3 -1 roll read		E:ioerror
+filter	p.589	(414243>) /ASCIIHexDecode filter dup 3 string readstring pop exch status		S:s:ABC b:false
+filter	p.589	(414243>) /ASCIIHexDecode filter dup 2 string readstring pop exch status		S:s:AB b:true
+filter	p.589	(414243) /ASCIIHexDecode filter dup 3 string readstring pop exch status		S:s:ABC b:true
+filter	p.589	(414243>) /ASCIIHexDecode filter dup 3 string readstring pop exch read		S:s:ABC b:false
+filter	p.589	(414243>) /ASCIIHexDecode filter dup closefile dup status exch read		S:b:false b:false
+filter	p.589	(414243>) /ASCIIHexDecode filter dup closefile 3 string readstring		S:s: b:false
+filter	p.589	(414243>) /ASCIIHexDecode filter bytesavailable		S:i:3
+filter	p.589	(414243>) /ASCIIHexDecode filter dup read pop pop bytesavailable		S:i:2
+filter	p.589	(>) /ASCIIHexDecode filter dup bytesavailable exch status		S:i:-1 b:false
+filter	p.589	() /ASCIIHexDecode filter read		S:b:false
+filter	p.589	(414243>) /ASCIIHexDecode filter type		S:x:filetype
+filter	p.589	(414243>) /ASCIIHexDecode filter dup rcheck exch wcheck		S:b:true b:false
+filter	p.589	(414243>) /ASCIIHexDecode filter xcheck		S:b:false
+filter	p.589	currentfile /ASCIIHexDecode filter 3 string readstring 7	414243>	S:s:ABC b:true i:7
+filter	p.589	currentfile /ASCIIHexDecode filter dup read pop exch flushfile 7	41424344>	S:i:65 i:7
+filter	p.589	currentfile /ASCIIHexDecode filter cvx exec 8	37203820616464>	S:i:15 i:8
+filter	p.589	currentfile /ASCIIHexDecode filter << /CloseSource false >> /ASCIIHexDecode filter 1 string readstring	3431>	S:s:A b:true
+filter	p.589	(414243>) << /CloseSource 1 >> /ASCIIHexDecode filter		E:typecheck
+filter	p.589	(414243>) << /Foo 1 >> /ASCIIHexDecode filter read		S:i:65 b:true
+filter	p.589	(414243>) noaccess /ASCIIHexDecode filter		E:invalidaccess
+filter	p.589	(%stdout) (w) file /ASCIIHexDecode filter		E:invalidaccess
+filter	p.589	currentfile /ASCIIHexEncode filter		E:invalidaccess
+filter	p.589	(3432>) /ASCIIHexDecode filter /a exch def { a token not { exit } if } loop		S:i:42
+filter	p.589	{ (41) } /ASCIIHexDecode filter 5 string readstring		S:s:AAAAA b:true
+filter	p.589	/n 0 def { /n n 1 add def n 3 gt { () } { (41) } ifelse } /ASCIIHexDecode filter 9 string readstring n		S:s:AAA b:false i:4
+filter	p.589	{ 1 } /ASCIIHexDecode filter read		E:typecheck
+filter	p.589	{ } /ASCIIHexDecode filter read		E:typecheck
+filter	p.589	{ 1 0 div } /ASCIIHexDecode filter read		E:undefinedresult
+filter	p.589	{ (41>42) } /ASCIIHexDecode filter 5 string readstring		S:s:A b:false
+filter	p.589	(414243>) /ASCIIHexDecode filter noaccess read		E:invalidaccess
+filter	p.589	(87cURDZ~>) /ASCII85Decode filter 10 string readstring		S:s:Hello b:false
+filter	p.589	(87cURD]i,"Ebo80~>) /ASCII85Decode filter 20 string readstring		S:s:Hello World! b:false
+filter	p.589	(z~>) /ASCII85Decode filter 10 string readstring pop length		S:i:4
+filter	p.589	(8z~>) /ASCII85Decode filter 10 string readstring		E:ioerror
+filter	p.589	(87cURz87cUR~>) /ASCII85Decode filter 20 string readstring pop length		S:i:12
+filter	p.589	(5~>) /ASCII85Decode filter 10 string readstring		E:ioerror
+filter	p.589	(5s~>) /ASCII85Decode filter 10 string readstring		S:s:A b:false
+filter	p.589	(5s) /ASCII85Decode filter 10 string readstring		S:s:A b:false
+filter	p.589	(uuuuu~>) /ASCII85Decode filter 10 string readstring		E:ioerror
+filter	p.589	(s8W-!~>) /ASCII85Decode filter 10 string readstring pop { } forall		S:i:255 i:255 i:255 i:255
+filter	p.589	(s8W-"~>) /ASCII85Decode filter 10 string readstring		E:ioerror
+filter	p.589	(87cUR~ >) /ASCII85Decode filter 10 string readstring		S:s:Hell b:false
+filter	p.589	(87cUR~x) /ASCII85Decode filter 10 string readstring		E:ioerror
+filter	p.589	(87 cU\\nR~>) /ASCII85Decode filter 10 string readstring		S:s:Hell b:false
+filter	p.589	(87cUR~>) /ASCII85Decode filter dup 4 string readstring pop exch status		S:s:Hell b:false
+filter	p.589	(87cURv~>) /ASCII85Decode filter 10 string readstring		E:ioerror
+filter	p.589	currentfile /ASCII85Decode filter 4 string readstring 7	87cUR~>	S:s:Hell b:true i:7
+filter	p.589	currentfile /ASCII85Decode filter 3 string readstring	87cUR~>	S:s:Hel b:true
+filter	p.589	(\\002abc\\376x\\200zz) /RunLengthDecode filter 20 string readstring		S:s:abcxxx b:false
+filter	p.589	(\\002abc\\376x) /RunLengthDecode filter 20 string readstring		S:s:abcxxx b:false
+filter	p.589	(\\005ab) /RunLengthDecode filter 20 string readstring		S:s:ab b:false
+filter	p.589	(\\376) /RunLengthDecode filter 20 string readstring		S:s: b:false
+filter	p.589	(\\200) /RunLengthDecode filter 20 string readstring		S:s: b:false
+filter	p.589	(\\002abc\\200) /RunLengthDecode filter dup 3 string readstring pop exch status		S:s:abc b:false
+filter	p.589	<800B6050220C0E02> /LZWDecode filter 20 string readstring		S:s:-----A--- b:false
+filter	p.589	<800B6050220C0E02> << /EarlyChange 0 >> /LZWDecode filter 20 string readstring		S:s:-----A--- b:false
+filter	p.589	<800B6050220C0E02> << /EarlyChange 2 >> /LZWDecode filter		E:rangecheck
+filter	p.589	<005B081418646040> << /LowBitFirst true >> /LZWDecode filter 20 string readstring		S:s:-----A--- b:false
+filter	p.589	<800B6050220C0E02> << /UnitLength 9 >> /LZWDecode filter		E:rangecheck
+filter	p.589	<44 81 > << /UnitLength 3 /LowBitFirst true >> /LZWDecode filter 5 string readstring pop { } forall		S:i:4 i:4 i:1
+filter	p.589	<800B6050220C> /LZWDecode filter 20 string readstring		S:s:-----A b:false
+filter	p.589	<0B6050220C0E02> /LZWDecode filter 20 string readstring		E:ioerror
+filter	p.589	<FFFFFF> /LZWDecode filter 20 string readstring		E:ioerror
+filter	p.589	<789C4B4C4A0600024D0127> /FlateDecode filter 10 string readstring		S:s:abc b:false
+filter	p.589	<789C4B4C4A0600024D0127> /FlateDecode filter dup 3 string readstring pop exch status		S:s:abc b:false
+filter	p.589	<789C4B4C4A0600024D0128> /FlateDecode filter 10 string readstring		E:ioerror
+filter	p.589	<789C4B4C> /FlateDecode filter 10 string readstring		S:s:a b:false
+filter	p.589	<4B4C4A0600> /FlateDecode filter 10 string readstring		E:ioerror
+filter	p.589	<ABCDEF> /FlateDecode filter 10 string readstring		E:ioerror
+filter	p.589	<789C030000000001> /FlateDecode filter 10 string readstring		S:s: b:false
+filter	p.589	<00010203> << /Predictor 2 /Columns 4 >> /LZWDecode filter		S:filetype
+filter	p.589	<789C4B4C4A0600024D0127> << /Predictor 3 >> /FlateDecode filter		E:rangecheck
+filter	p.589	<789C4B4C4A0600024D0127> << /Predictor 16 >> /FlateDecode filter		E:rangecheck
+filter	p.589	<789C4B4C4A0600024D0127> << /Predictor 12 /Columns 0 >> /FlateDecode filter		E:rangecheck
+filter	p.589	<789C4B4C4A0600024D0127> << /Predictor 12 /Colors 0 >> /FlateDecode filter		E:rangecheck
+filter	p.589	<789C4B4C4A0600024D0127> << /Predictor 12 /BitsPerComponent 3 >> /FlateDecode filter		E:rangecheck
+filter	p.589	<789C4B4C4A0600024D0127> << /Predictor 1 /Columns 0 >> /FlateDecode filter 3 string readstring		S:s:abc b:true
+filter	p.589	<789C4B4C4A0600024D0127> << /Predictor 2 /Columns 3 >> /FlateDecode filter 3 string readstring pop { } forall		S:i:97 i:195 i:38
+filter	p.589	(abcdef) 3 () /SubFileDecode filter 10 string readstring		S:s:abc b:false
+filter	p.589	(abcdef) 0 () /SubFileDecode filter 10 string readstring		S:s:abcdef b:false
+filter	p.589	(abcdef) 0 (cd) /SubFileDecode filter 10 string readstring		S:s:ab b:false
+filter	p.589	(abcdef) 1 (cd) /SubFileDecode filter 10 string readstring		S:s:abcd b:false
+filter	p.589	(abcdefcdgh) 2 (cd) /SubFileDecode filter 10 string readstring		S:s:abcdefcd b:false
+filter	p.589	(XeeeeeX) 1 (eee) /SubFileDecode filter 10 string readstring		S:s:Xeee b:false
+filter	p.589	(XeeeeeeX) 2 (eee) /SubFileDecode filter 10 string readstring		S:s:Xeeeeee b:false
+filter	p.589	(abcdef) 0 (xyz) /SubFileDecode filter 10 string readstring		S:s:abcdef b:false
+filter	p.589	(abcdef) 0 (xyzxyzxyz) /SubFileDecode filter 10 string readstring		S:s:abcdef b:false
+filter	p.589	(abcdef) -1 () /SubFileDecode filter		E:rangecheck
+filter	p.589	(abcdef) (a) () /SubFileDecode filter		E:typecheck
+filter	p.589	(abcdef) 1 2 /SubFileDecode filter		E:typecheck
+filter	p.589	(abcdef) << /EODCount 2 /EODString () >> /SubFileDecode filter 10 string readstring		S:s:ab b:false
+filter	p.589	(abcdef) << /EODCount 0 /EODString (e) >> /SubFileDecode filter 10 string readstring		S:s:abcd b:false
+filter	p.589	(abcdef) << /EODCount 0 >> /SubFileDecode filter		E:rangecheck
+filter	p.589	(abcdef) << >> /SubFileDecode filter		E:rangecheck
+filter	p.589	(abcdef) << >> 2 () /SubFileDecode filter 10 string readstring		S:s:ab b:false
+filter	p.589	(abcdef) 0 (cd) /SubFileDecode filter dup 2 string readstring pop exch status		S:s:ab b:false
+filter	p.589	(abcdef) 2 () /SubFileDecode filter dup 2 string readstring pop exch status		S:s:ab b:false
+filter	p.589	(abcdef) 0 () /SubFileDecode filter dup 6 string readstring pop exch status		S:s:abcdef b:false
+filter	p.589	currentfile 0 (%%End) /SubFileDecode filter dup read pop exch flushfile 5	abcdef%%End 6	S:i:97 i:5
+filter	p.589	currentfile 0 (%%End) /SubFileDecode filter cvx exec 5	1 2 add %%End	S:i:3 i:5
+filter	p.589	currentfile 3 () /SubFileDecode filter 3 string readstring 5	abc	S:s:abc b:true i:5
+filter	p.589	(1 2 add) 0 () /SubFileDecode filter cvx exec		S:i:3
+filter	p.589	(abc) /SubFileDecode filter		E:stackunderflow
+filter	p.589	{ (ab) } 5 () /SubFileDecode filter 10 string readstring		S:s:ababa b:false
+filter	p.589	{ (ab) } 0 (ba) /SubFileDecode filter 10 string readstring		S:s:a b:false
+filter	p.589	(414243>) /ReusableStreamDecode filter 3 string readstring		S:s:414 b:true
+filter	p.589	(414243>) << /Filter /ASCIIHexDecode >> /ReusableStreamDecode filter dup 3 string readstring pop exch status		S:s:ABC b:true
+filter	p.589	(414243>) << /Filter /ASCIIHexDecode >> /ReusableStreamDecode filter dup read pop exch fileposition		S:i:65 i:1
+filter	p.589	(414243>) << /Filter /ASCIIHexDecode >> /ReusableStreamDecode filter dup read pop exch bytesavailable		S:i:65 i:2
+filter	p.589	(abc) /ReusableStreamDecode filter dup flushfile dup fileposition exch status		S:i:3 b:true
+filter	p.589	(abc) /ReusableStreamDecode filter dup flushfile dup resetfile read		S:i:97 b:true
+filter	p.589	(abc) /ReusableStreamDecode filter dup flushfile read		S:b:false
+filter	p.589	(abc) /ReusableStreamDecode filter dup 1 setfileposition read		S:i:98 b:true
+filter	p.589	(abc) /ReusableStreamDecode filter dup 4 setfileposition read		E:ioerror
+filter	p.589	(abc) /ReusableStreamDecode filter dup -1 setfileposition read		E:rangecheck
+filter	p.589	(abc) /ReusableStreamDecode filter dup 3 setfileposition read		S:b:false
+filter	p.589	(87cUR~>) << /Filter [/ASCII85Decode] >> /ReusableStreamDecode filter 10 string readstring		S:s:Hell b:false
+filter	p.589	(3837635552 7e3e>) << /Filter [/ASCIIHexDecode /ASCII85Decode] >> /ReusableStreamDecode filter 10 string readstring		S:s:Hell b:false
+filter	p.589	(abcdef) << /Filter /SubFileDecode /DecodeParms << /EODCount 2 /EODString () >> >> /ReusableStreamDecode filter 10 string readstring		S:s:ab b:false
+filter	p.589	(abcdef) << /Filter [/SubFileDecode] /DecodeParms [ << /EODCount 2 /EODString () >> ] >> /ReusableStreamDecode filter 10 string readstring		S:s:ab b:false
+filter	p.589	(abcdef) << /Filter [/SubFileDecode] >> /ReusableStreamDecode filter 10 string readstring		E:rangecheck
+filter	p.589	(41zz) << /Filter /ASCIIHexDecode >> /ReusableStreamDecode filter		E:ioerror
+filter	p.589	(abcdef) << /Filter 1 >> /ReusableStreamDecode filter		E:typecheck
+filter	p.589	(abcdef) << /Filter /Foo >> /ReusableStreamDecode filter		E:undefined
+filter	p.589	(abcdef) << /Filter /ASCIIHexEncode >> /ReusableStreamDecode filter		E:rangecheck
+filter	p.589	(abcdef) << /Intent 9 >> /ReusableStreamDecode filter read		S:i:97 b:true
+filter	p.589	{ (ab) } << /Filter /SubFileDecode /DecodeParms << /EODCount 5 /EODString () >> >> /ReusableStreamDecode filter 10 string readstring		S:s:ababa b:false
+filter	p.589	/s 20 string def s /ASCIIHexEncode filter dup (abc) writestring closefile s		S:s:616263>\0\0\0\0\0\0\0\0\0\0\0\0\0
+filter	p.589	/s 20 string def s /ASCII85Encode filter dup (abcd) writestring closefile s		S:s:@:E_W~>\0\0\0\0\0\0\0\0\0\0\0\0\0
+filter	p.589	/s 20 string def s /ASCII85Encode filter dup (abcde) writestring closefile s		S:s:@:E_WAH~>\0\0\0\0\0\0\0\0\0\0\0
+filter	p.589	/s 20 string def s /ASCII85Encode filter dup <0000000000> writestring closefile s		S:s:z!!~>\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0
+filter	p.589	/s 20 string def s /ASCII85Encode filter closefile s		S:s:~>\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0
+filter	p.589	/s 20 string def s 0 /RunLengthEncode filter dup (aaaaaabc) writestring closefile s 0 12 getinterval { } forall		S:i:251 i:97 i:1 i:98 i:99 i:128 i:0 i:0 i:0 i:0 i:0 i:0
+filter	p.589	/s 20 string def s 0 /RunLengthEncode filter dup (abbc) writestring closefile s 0 12 getinterval { } forall		S:i:3 i:97 i:98 i:98 i:99 i:128 i:0 i:0 i:0 i:0 i:0 i:0
+filter	p.589	/s 20 string def s 4 /RunLengthEncode filter dup (aaaaaabc) writestring closefile s 0 12 getinterval { } forall		S:i:253 i:97 i:3 i:97 i:97 i:98 i:99 i:128 i:0 i:0 i:0 i:0
+filter	p.589	/s 20 string def s 0 /RunLengthEncode filter closefile s 0 2 getinterval { } forall		S:i:128 i:0
+filter	p.589	(abc) /RunLengthEncode filter		E:typecheck
+filter	p.589	20 string -1 /RunLengthEncode filter		E:rangecheck
+filter	p.589	/s 20 string def s /LZWEncode filter dup <2D2D2D2D2D412D2D2D42> writestring closefile s 0 10 getinterval { } forall		S:i:128 i:11 i:96 i:80 i:34 i:12 i:12 i:133 i:1 i:0
+filter	p.589	/s 20 string def s /LZWEncode filter closefile s 0 5 getinterval { } forall		S:i:128 i:64 i:64 i:0 i:0
+filter	p.589	/s 20 string def s << /UnitLength 4 >> /LZWEncode filter		E:rangecheck
+filter	p.589	/s 60 string def s /FlateEncode filter dup (hello hello hello) writestring closefile s /FlateDecode filter 30 string readstring		S:s:hello hello hello b:false
+filter	p.589	/s 60 string def s /FlateEncode filter closefile s /FlateDecode filter 30 string readstring		S:s: b:false
+filter	p.589	/s 60 string def s << /Effort 10 >> /FlateEncode filter		E:rangecheck
+filter	p.589	/s 60 string def s /NullEncode filter dup (hello) writestring closefile s 0 8 getinterval		S:s:hello\0\0\0
+filter	p.589	/s 3 string def s /NullEncode filter dup (hello) writestring closefile		E:ioerror
+filter	p.589	/s 3 string def s /ASCIIHexEncode filter dup (hello) writestring		E:ioerror
+filter	p.589	(%stdout) (w) file /ASCIIHexEncode filter dup (hello) writestring closefile		68656c6c6f>S:
+filter	p.589	(%stdout) (w) file /ASCIIHexEncode filter dup (hello) writestring closefile (%stdout) (w) file (x) writestring		68656c6c6f>xS:
+filter	p.589	{ (a) } /ASCIIHexEncode filter type		S:x:filetype
+filter	p.589	/log [ ] def /b 4 string def { /log [ log aload pop 5 index 5 index ] def pop pop b } /NullEncode filter closefile count		E:stackunderflow
+filter	p.589	/n 0 def /b 4 string def { n 0 eq { exch length } { exch dup length string copy } ifelse /n n 1 add def b } /NullEncode filter dup (abcdef) writestring closefile		E:typecheck
+filter	p.589	/b 4 string def { exch dup length string copy exch b } /ASCIIHexEncode filter dup (ab) writestring closefile		E:typecheck
+filter	p.589	/b 4 string def { pop pop 1 } /ASCIIHexEncode filter dup (ab) writestring closefile		E:typecheck
+filter	p.589	20 string /ASCIIHexEncode filter dup closefile (a) writestring		E:ioerror
+filter	p.589	20 string /ASCIIHexEncode filter dup closefile status		S:b:false
+filter	p.589	20 string /ASCIIHexEncode filter dup closefile closefile		S:
+filter	p.589	20 string /ASCIIHexEncode filter read		E:invalidaccess
+filter	p.589	(abc) /ASCIIHexDecode filter (a) writestring		E:invalidaccess
+filter	p.589	20 string readonly /ASCIIHexEncode filter		E:invalidaccess
+filter	p.589	20 string /ASCIIHexEncode filter dup rcheck exch wcheck		S:b:true b:true
+filter	p.589	20 string /ASCIIHexEncode filter bytesavailable		S:i:-1
+filter	p.589	/s 40 string def s /ASCIIHexEncode filter dup /ASCII85Encode filter dup (abcd) writestring closefile closefile s		S:s:403a455f577e3e>\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0
+filter	p.589	/s 40 string def s /ASCIIHexEncode filter << /CloseTarget true >> /ASCII85Encode filter dup (abcd) writestring closefile s		S:s:403a455f577e3e>\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0
+filter	p.589	/s 40 string def s /ASCIIHexEncode filter dup << /CloseTarget true >> /ASCII85Encode filter closefile status		S:b:false
+filter	p.589	(3431>) /ASCIIHexDecode filter dup << /CloseSource true >> /ASCIIHexDecode filter closefile status		S:b:false
+filter	p.589	(3431>) /ASCIIHexDecode filter dup /ASCIIHexDecode filter closefile status		S:b:true
+filter	p.589	(3431>) /ASCIIHexDecode filter dup << /CloseSource true >> /ASCIIHexDecode filter 1 string readstring pop pop status		S:b:true
+filter	p.589	true setglobal (41>) /ASCIIHexDecode filter gcheck false setglobal		S:b:false
+filter	p.589	(41>) /ASCIIHexDecode filter gcheck		S:b:false
+filter	p.589	save (41>) /ASCIIHexDecode filter exch restore		E:invalidrestore
+filter	p.589	save (41>) /ASCIIHexDecode filter pop restore count		S:i:0
+filter	p.589	/ASCIIHexDecode /Filter findresource		S:n:ASCIIHexDecode
+filter	p.589	/DCTEncode /Filter resourcestatus		S:i:0 i:-1 b:true
+filter	p.589	/CCITTFaxDecode /Filter resourcestatus		S:i:0 i:-1 b:true
+filter	p.589	/JBIG2Decode /Filter resourcestatus		S:b:false
+filter	p.589	(abc) /CCITTFaxDecode filter type		S:x:filetype
+filter	p.589	<00 10 01> << /K -1 /Columns 16 >> /CCITTFaxDecode filter 10 string readstring		S:s: b:false
+filter	p.589	<C0 04 00 40> << /K -1 /Columns 16 >> /CCITTFaxDecode filter 10 string readstring pop { } forall		S:i:255 i:255 i:255 i:255
+filter	p.589	<C0 04 00 40> << /K -1 /Columns 16 /BlackIs1 true >> /CCITTFaxDecode filter 10 string readstring pop { } forall		S:i:0 i:0 i:0 i:0
+filter	p.589	<C0> << /K -1 /Columns 16 /Rows 2 /EndOfBlock false >> /CCITTFaxDecode filter 10 string readstring pop { } forall		S:i:255 i:255 i:255 i:255
+filter	p.589	<C0> << /K -1 /Columns 16 /Rows 3 /EndOfBlock false >> /CCITTFaxDecode filter 10 string readstring pop { } forall		S:i:255 i:255 i:255 i:255
+filter	p.589	<C0> << /K -1 /Columns 0 >> /CCITTFaxDecode filter		E:rangecheck
+filter	p.589	<C0> << /K -1 /Rows -1 >> /CCITTFaxDecode filter		E:rangecheck
+filter	p.589	<C0> << /K 1.5 >> /CCITTFaxDecode filter		E:typecheck
+filter	p.589	/s 50 string def s << /K -1 /Columns 16 >> /CCITTFaxEncode filter dup <FFFF FFFF> writestring closefile s 0 5 getinterval { } forall		S:i:192 i:4 i:0 i:64 i:0
+filter	p.589	/s 50 string def s << /K -1 /Columns 16 >> /CCITTFaxEncode filter dup <F00F 1FF8> writestring closefile s << /K -1 /Columns 16 >> /CCITTFaxDecode filter 10 string readstring pop { } forall		S:i:240 i:15 i:31 i:248
+filter	p.589	/s 50 string def s << /K 0 /Columns 16 >> /CCITTFaxEncode filter dup <F00F 1FF8> writestring closefile s << /K 0 /Columns 16 >> /CCITTFaxDecode filter 10 string readstring pop { } forall		S:i:240 i:15 i:31 i:248
+filter	p.589	(abc) /DCTDecode filter read		E:ioerror
+filter	p.589	(abc) /DCTDecode filter type		S:x:filetype
+filter	p.589	20 string /DCTEncode filter		E:typecheck
+filter	p.589	20 string << >> /DCTEncode filter		E:rangecheck
+filter	p.589	/s 2000 string def s << /Columns 8 /Rows 8 /Colors 1 >> /DCTEncode filter dup 64 string writestring closefile s /DCTDecode filter 100 string readstring pop dup length exch 0 get		S:i:64 i:0
+filter	p.589	/s 2000 string def s << /Columns 8 /Rows 8 /Colors 4 >> /DCTEncode filter dup 256 string writestring closefile s /DCTDecode filter 300 string readstring pop dup length exch 0 get		S:i:256 i:0
+filter	p.589	/s 2000 string def s << /Columns 8 /Rows 8 /Colors 1 >> /DCTEncode filter dup 65 string writestring		E:ioerror
+filter	p.589	/s 2000 string def s << /Columns 8 /Rows 8 /Colors 5 >> /DCTEncode filter		E:rangecheck
+filter	p.589	/s 2000 string def s << /Columns 8 /Rows 8 /Colors 1 /QFactor -1 >> /DCTEncode filter		E:rangecheck
+filter	p.589	(<~87cURDZ~>x) /ASCII85Decode filter dup 5 string readstring pop exch status		E:ioerror
+filter	p.589	/f <414243> /ASCIIHexDecode filter def f closefile f read		S:b:false
+filter	p.589	/f (414243) /ASCIIHexDecode filter def save f read pop exch restore f read pop		S:i:65 i:66
+filter	p.589	/f (414243>) /ASCIIHexDecode filter def 5 { f read not {exit} if } repeat f status		S:i:65 i:66 i:67 b:false
+filter	p.589	/f (4142434445>) /ASCIIHexDecode filter def f 3 string readstring f bytesavailable		S:s:ABC b:true i:2
+filter	p.589	/f (4142) << /CloseSource true >> /ASCIIHexDecode filter def f flushfile f status		S:b:false
+filter	p.589	currentfile 5 () /SubFileDecode filter 10 string readstring	abcdefgh	S:s:abcde b:false
+filter	p.589	currentfile 0 (%%End) /SubFileDecode filter cvx exec	3 4 add %%End 5	S:i:7
+filter	p.589	currentfile << /EODCount 0 /EODString (%%End) >> /SubFileDecode filter flushfile	nosuch nosuch %%End 5	S:
+filter	p.589	(3 4 add) 0 () /SubFileDecode filter cvx exec		S:i:7
+filter	p.589	{(3 4 ) } 0 () /SubFileDecode filter token		S:i:3 b:true
+filter	p.589	/n 0 def {/n n 1 add store n 3 gt {()} {(ab)} ifelse} 0 () /SubFileDecode filter 20 string readstring n		S:s:ababab b:false i:4
+filter	p.589	(a) /ReusableStreamDecode filter dup 3 setfileposition read		E:ioerror
+filter	p.589	(abc) /ReusableStreamDecode filter dup resetfile dup 1 setfileposition read		S:i:98 b:true
+filter	p.589	(616263) << /Filter /ASCIIHexDecode >> /ReusableStreamDecode filter 5 string readstring		S:s:abc b:false
+filter	p.589	(616263) << /Filter [/ASCIIHexDecode /NoSuch] >> /ReusableStreamDecode filter 5 string readstring		E:undefined
+filter	p.589	(616263) << /Filter [/ASCIIHexDecode] /DecodeParms [null] /AsyncRead true /Intent 1 >> /ReusableStreamDecode filter 5 string readstring		S:s:abc b:false
+findcolorrendering	p.591	findcolorrendering		E:stackunderflow
+findcolorrendering	p.591	5 findcolorrendering		E:typecheck
+findcolorrendering	p.591	/Perceptual findcolorrendering type exch type		S:x:booleantype x:nametype
+findcolorrendering	p.591	(Perceptual) findcolorrendering pop type		S:x:nametype
+findcolorrendering	p.591	/Perceptual findcolorrendering pop /ColorRendering findresource type		S:x:dicttype
+findcolorrendering	p.591	/Perceptual.none.none << /ColorRenderingType 1 /WhitePoint [1 1 1] >> /ColorRendering defineresource pop (Perceptual) findcolorrendering		S:n:Perceptual.none.none b:true
+findcolorrendering	p.591	/ColorRendering /ProcSet findresource begin GetHalftoneName GetPageDeviceName /Perceptual GetSubstituteCRD end		S:n:none n:none n:DefaultColorRendering
+findcolorrendering	p.591	/ColorRendering /ProcSet findresource begin GetSubstituteCRD		E:stackunderflow
+findcolorrendering	p.591	/ColorRendering /ProcSet findresource begin 5 GetSubstituteCRD		E:typecheck
+findcolorrendering	p.591	<< /HalftoneType 1 /Frequency 60 /Angle 0 /SpotFunction { pop } /HalftoneName /Fine >> sethalftone /ColorRendering /ProcSet findresource begin GetHalftoneName end		S:n:Fine
+findresource	p.592	/DefaultColorRendering /ColorRendering resourcestatus		S:i:2 i:0 b:true
+findresource	p.592	/DefaultColorRendering /ColorRendering findresource /ColorRenderingType get		S:i:1
+findresource	p.592	/DefaultColorRendering /ColorRendering findresource setcolorrendering		S:
+findresource	p.592	/Foo << /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 9 9] /XStep 9 /YStep 9 /PaintProc {pop} >> /Pattern defineresource pop /Foo /Pattern findresource /PaintType get		S:i:1
+findresource	p.592	/Foo << /FormType 1 /BBox [0 0 9 9] /Matrix matrix /PaintProc {pop} >> /Form defineresource execform /Foo /Form findresource wcheck		S:b:false
+flushfile	p.594	20 string /ASCIIHexEncode filter flushfile count		S:i:0
+flushfile	p.594	(41zz) /ASCIIHexDecode filter flushfile		E:ioerror
+flushfile	p.594	(41>) /ASCIIHexDecode filter dup flushfile status		S:b:false
+image	p.607	1 1 8 [1 0 0 1 0 0] 5 image		E:typecheck
+image	p.607	1 1 8 [1 0 0 1 0 0] {1} image		E:typecheck
+image	p.607	1 1 8 [1 0 0 1 0 0] {} image		E:stackunderflow
+image	p.607	1 1 8 [1 0 0 1 0 0] { 1 0 div } image		E:undefinedresult
+image	p.607	-1 1 8 [1 0 0 1 0 0] (a) image count		E:rangecheck
+image	p.607	1 -1 8 [1 0 0 1 0 0] (a) image count		E:rangecheck
+image	p.607	0 1 8 [1 0 0 1 0 0] (a) image count		S:i:0
+image	p.607	1 0 8 [1 0 0 1 0 0] (a) image count		S:i:0
+image	p.607	1.0 1 8 [1 0 0 1 0 0] (a) image count		S:i:0
+image	p.607	1 1 0 [1 0 0 1 0 0] (a) image count		E:rangecheck
+image	p.607	1 1 12 [1 0 0 1 0 0] (aa) image count		S:i:0
+image	p.607	1 1 16 [1 0 0 1 0 0] (aa) image count		S:i:0
+image	p.607	1 1 8 [1 0 0 1 0 0] () image count		S:i:0
+image	p.607	1 1 8 [1 0 0 1 0 0] (a) noaccess image count		E:invalidaccess
+image	p.607	(1) 1 8 [1 0 0 1 0 0] (a) image count		E:typecheck
+image	p.607	1 1 (8) [1 0 0 1 0 0] (a) image count		E:typecheck
+image	p.607	1 1 8 [0 0 0 0 0 0] (a) image		E:undefinedresult
+image	p.607	0 0 scale 1 1 8 [1 0 0 1 0 0] (a) image count		S:i:0
+image	p.607	1 1 8 (a) (a) image		E:typecheck
+image	p.607	2 2 8 [1 0 0 1 0 0] currentfile image 7 count	abcd	S:i:7 i:1
+image	p.607	2 2 8 [1 0 0 1 0 0] currentfile /ASCIIHexDecode filter image 7 count	61626364>	S:i:7 i:1
+image	p.607	2 2 8 [1 0 0 1 0 0] currentfile /ASCIIHexDecode filter image 7 count	6162636465>	S:i:7 i:1
+image	p.607	2 2 8 [1 0 0 1 0 0] currentfile /ASCII85Decode filter image 7 count	@:E_W~>	S:i:7 i:1
+image	p.607	2 2 8 [1 0 0 1 0 0] { currentfile 2 string readstring pop } image 7 count	abcd	S:i:7 i:1
+image	p.607	2 2 8 [1 0 0 1 0 0] { currentfile 2 string readhexstring pop } image 7 count	61626364	S:i:7 i:1
+image	p.607	/n 0 def 2 2 8 [1 0 0 1 0 0] { /n n 1 add def (a) } image n		S:i:4
+image	p.607	/n 0 def 2 2 8 [1 0 0 1 0 0] { /n n 1 add def () } image n		S:i:1
+image	p.607	/n 0 def 2 2 8 [1 0 0 1 0 0] { /n n 1 add def (abcdefgh) } image n		S:i:1
+image	p.607	<< >> image		E:undefined
+image	p.607	1 dict noaccess image		E:invalidaccess
+image	p.607	<< /ImageType 2 /Width 1 /Height 1 /BitsPerComponent 8 /ImageMatrix matrix /DataSource (a) /Decode [0 1] >> image		E:rangecheck
+image	p.607	<< /ImageType 5 /Width 1 /Height 1 /BitsPerComponent 8 /ImageMatrix matrix /DataSource (a) /Decode [0 1] >> image		E:rangecheck
+image	p.607	<< /ImageType (1) /Width 1 /Height 1 /BitsPerComponent 8 /ImageMatrix matrix /DataSource (a) /Decode [0 1] >> image		E:typecheck
+image	p.607	<< /Width 1 /Height 1 /BitsPerComponent 8 /ImageMatrix matrix /DataSource (a) /Decode [0 1] >> image		E:undefined
+image	p.607	<< /ImageType 1 /Height 1 /BitsPerComponent 8 /ImageMatrix matrix /DataSource (a) /Decode [0 1] >> image		E:undefined
+image	p.607	<< /ImageType 1 /Width 1 /BitsPerComponent 8 /ImageMatrix matrix /DataSource (a) /Decode [0 1] >> image		E:undefined
+image	p.607	<< /ImageType 1 /Width 1 /Height 1 /ImageMatrix matrix /DataSource (a) /Decode [0 1] >> image		E:undefined
+image	p.607	<< /ImageType 1 /Width 1 /Height 1 /BitsPerComponent 8 /DataSource (a) /Decode [0 1] >> image		E:undefined
+image	p.607	<< /ImageType 1 /Width 1 /Height 1 /BitsPerComponent 8 /ImageMatrix matrix /Decode [0 1] >> image		E:undefined
+image	p.607	<< /ImageType 1 /Width 1 /Height 1 /BitsPerComponent 8 /ImageMatrix matrix /DataSource (a) >> image		S:
+image	p.607	<< /ImageType 1 /Width (a) /Height 1 /BitsPerComponent 8 /ImageMatrix matrix /DataSource (a) /Decode [0 1] >> image count		E:typecheck
+image	p.607	<< /ImageType 1 /Width -1 /Height 1 /BitsPerComponent 8 /ImageMatrix matrix /DataSource (a) /Decode [0 1] >> image count		E:rangecheck
+image	p.607	<< /ImageType 1 /Width 0 /Height 1 /BitsPerComponent 8 /ImageMatrix matrix /DataSource (a) /Decode [0 1] >> image count		S:i:0
+image	p.607	<< /ImageType 1 /Width 1 /Height 1 /BitsPerComponent 3 /ImageMatrix matrix /DataSource (a) /Decode [0 1] >> image count		E:rangecheck
+image	p.607	<< /ImageType 1 /Width 1 /Height 1 /BitsPerComponent 8 /ImageMatrix [1 0 0 1] /DataSource (a) /Decode [0 1] >> image count		E:rangecheck
+image	p.607	<< /ImageType 1 /Width 1 /Height 1 /BitsPerComponent 8 /ImageMatrix 5 /DataSource (a) /Decode [0 1] >> image count		E:typecheck
+image	p.607	<< /ImageType 1 /Width 1 /Height 1 /BitsPerComponent 8 /ImageMatrix matrix /DataSource 5 /Decode [0 1] >> image count		E:typecheck
+image	p.607	<< /ImageType 1 /Width 1 /Height 1 /BitsPerComponent 8 /ImageMatrix matrix /DataSource (a) /Decode [0 1 0] >> image count		E:rangecheck
+image	p.607	<< /ImageType 1 /Width 1 /Height 1 /BitsPerComponent 8 /ImageMatrix matrix /DataSource (a) /Decode [0 (a)] >> image count		E:typecheck
+image	p.607	<< /ImageType 1 /Width 1 /Height 1 /BitsPerComponent 8 /ImageMatrix matrix /DataSource (a) /Decode 1 >> image count		E:typecheck
+image	p.607	<< /ImageType 1 /Width 1 /Height 1 /BitsPerComponent 8 /ImageMatrix matrix /DataSource (a) /Decode [1 0] >> image count		S:i:0
+image	p.607	<< /ImageType 1 /Width 1 /Height 1 /BitsPerComponent 8 /ImageMatrix matrix /DataSource (a) /Decode [0 1] /Interpolate 1 >> image count		E:typecheck
+image	p.607	<< /ImageType 1 /Width 1 /Height 1 /BitsPerComponent 8 /ImageMatrix matrix /DataSource (a) /Decode [0 1] /Interpolate true >> image count		S:i:0
+image	p.607	<< /ImageType 1 /Width 1 /Height 1 /BitsPerComponent 8 /ImageMatrix matrix /DataSource (a) /Decode [0 1] /MultipleDataSources 1 >> image count		E:typecheck
+image	p.607	<< /ImageType 1 /Width 1 /Height 1 /BitsPerComponent 12 /ImageMatrix matrix /DataSource (aa) /Decode [0 1] >> image count		S:i:0
+image	p.607	<< /ImageType 1 /Width 1 /Height 1 /BitsPerComponent 16 /ImageMatrix matrix /DataSource (aa) /Decode [0 1] >> image count		S:i:0
+image	p.607	/DeviceRGB setcolorspace << /ImageType 1 /Width 1 /Height 1 /BitsPerComponent 8 /ImageMatrix matrix /DataSource (abc) /Decode [0 1] >> image		E:rangecheck
+image	p.607	/DeviceRGB setcolorspace << /ImageType 1 /Width 1 /Height 1 /BitsPerComponent 8 /ImageMatrix matrix /DataSource (abc) /Decode [0 1 0 1 0 1] >> image count		S:i:0
+image	p.607	/DeviceRGB setcolorspace << /ImageType 1 /Width 1 /Height 1 /BitsPerComponent 8 /ImageMatrix matrix /DataSource [(a) (b) (c)] /Decode [0 1 0 1 0 1] /MultipleDataSources true >> image count		S:i:0
+image	p.607	/DeviceRGB setcolorspace << /ImageType 1 /Width 1 /Height 1 /BitsPerComponent 8 /ImageMatrix matrix /DataSource [(a) (b)] /Decode [0 1 0 1 0 1] /MultipleDataSources true >> image count		E:rangecheck
+image	p.607	/DeviceRGB setcolorspace << /ImageType 1 /Width 1 /Height 1 /BitsPerComponent 8 /ImageMatrix matrix /DataSource (a) /Decode [0 1 0 1 0 1] /MultipleDataSources true >> image count		E:typecheck
+image	p.607	/DeviceRGB setcolorspace << /ImageType 1 /Width 1 /Height 1 /BitsPerComponent 8 /ImageMatrix matrix /DataSource [(a) (b) 1] /Decode [0 1 0 1 0 1] /MultipleDataSources true >> image count		E:typecheck
+image	p.607	/DeviceRGB setcolorspace << /ImageType 1 /Width 1 /Height 1 /BitsPerComponent 8 /ImageMatrix matrix /DataSource [{(a)} {(b)} {(c)}] /Decode [0 1 0 1 0 1] /MultipleDataSources true >> image count		S:i:0
+image	p.607	/DeviceRGB setcolorspace << /ImageType 1 /Width 1 /Height 1 /BitsPerComponent 8 /ImageMatrix matrix /DataSource [(a) {(b)} (c)] /Decode [0 1 0 1 0 1] /MultipleDataSources true >> image count		E:typecheck
+image	p.607	/Pattern setcolorspace << /ImageType 1 /Width 1 /Height 1 /BitsPerComponent 8 /ImageMatrix matrix /DataSource (a) /Decode [0 1] >> image		E:rangecheck
+image	p.607	/Pattern setcolorspace 1 1 8 matrix (a) image count		S:i:0
+image	p.607	/DeviceCMYK setcolorspace 1 1 8 matrix (a) image currentcolorspace 0 get		S:n:DeviceCMYK
+image	p.607	[/Indexed /DeviceRGB 1 <FF000000FF00>] setcolorspace << /ImageType 1 /Width 2 /Height 1 /BitsPerComponent 1 /ImageMatrix matrix /DataSource (a) /Decode [0 1] >> image count		S:i:0
+image	p.607	<< /ImageType 4 /Width 1 /Height 1 /BitsPerComponent 8 /ImageMatrix matrix /DataSource (a) /Decode [0 1] >> image count		E:undefined
+image	p.607	<< /ImageType 4 /Width 1 /Height 1 /BitsPerComponent 8 /ImageMatrix matrix /DataSource (a) /Decode [0 1] /MaskColor [5] >> image count		S:i:0
+image	p.607	<< /ImageType 4 /Width 1 /Height 1 /BitsPerComponent 8 /ImageMatrix matrix /DataSource (a) /Decode [0 1] /MaskColor [5 9] >> image count		S:i:0
+image	p.607	<< /ImageType 4 /Width 1 /Height 1 /BitsPerComponent 8 /ImageMatrix matrix /DataSource (a) /Decode [0 1] /MaskColor [9 5] >> image count		S:i:0
+image	p.607	<< /ImageType 4 /Width 1 /Height 1 /BitsPerComponent 8 /ImageMatrix matrix /DataSource (a) /Decode [0 1] /MaskColor [5 9 9] >> image count		E:rangecheck
+image	p.607	<< /ImageType 4 /Width 1 /Height 1 /BitsPerComponent 8 /ImageMatrix matrix /DataSource (a) /Decode [0 1] /MaskColor [0.5] >> image count		E:typecheck
+image	p.607	<< /ImageType 4 /Width 1 /Height 1 /BitsPerComponent 8 /ImageMatrix matrix /DataSource (a) /Decode [0 1] /MaskColor 5 >> image count		E:typecheck
+image	p.607	<< /ImageType 4 /Width 1 /Height 1 /BitsPerComponent 8 /ImageMatrix matrix /DataSource (a) /Decode [0 1] /MaskColor [-1] >> image count		E:rangecheck
+image	p.607	<< /ImageType 4 /Width 1 /Height 1 /BitsPerComponent 8 /ImageMatrix matrix /DataSource (a) /Decode [0 1] /MaskColor [256] >> image count		E:rangecheck
+image	p.607	<< /ImageType 3 >> image count		E:undefined
+image	p.607	<< /ImageType 3 /DataDict << /ImageType 1 /Width 8 /Height 1 /BitsPerComponent 8 /ImageMatrix [8 0 0 1 0 0] /DataSource (abcdefgh) /Decode [0 1] >> /MaskDict << /ImageType 1 /Width 8 /Height 1 /BitsPerComponent 1 /ImageMatrix [8 0 0 1 0 0] /DataSource (a) /Decode [0 1] >> /InterleaveType 3 >> image count		S:i:0
+image	p.607	<< /ImageType 3 /DataDict << /ImageType 1 /Width 8 /Height 1 /BitsPerComponent 8 /ImageMatrix [8 0 0 1 0 0] /DataSource (abcdefgh) /Decode [0 1] >> /MaskDict << /ImageType 1 /Width 8 /Height 1 /BitsPerComponent 1 /ImageMatrix [8 0 0 1 0 0] /DataSource (a) /Decode [0 1] >> >> image count		E:undefined
+image	p.607	<< /ImageType 3 /DataDict << /ImageType 1 /Width 8 /Height 1 /BitsPerComponent 8 /ImageMatrix [8 0 0 1 0 0] /DataSource (abcdefgh) /Decode [0 1] >> /InterleaveType 3 >> image count		E:undefined
+image	p.607	<< /ImageType 3 /MaskDict << /ImageType 1 /Width 8 /Height 1 /BitsPerComponent 1 /ImageMatrix [8 0 0 1 0 0] /DataSource (a) /Decode [0 1] >> /InterleaveType 3 >> image count		E:undefined
+image	p.607	<< /ImageType 3 /DataDict << /ImageType 1 /Width 8 /Height 1 /BitsPerComponent 8 /ImageMatrix [8 0 0 1 0 0] /DataSource (abcdefgh) /Decode [0 1] >> /MaskDict << /ImageType 1 /Width 8 /Height 1 /BitsPerComponent 1 /ImageMatrix [8 0 0 1 0 0] /DataSource (a) /Decode [0 1] >> /InterleaveType 4 >> image count		E:rangecheck
+image	p.607	<< /ImageType 3 /DataDict << /ImageType 1 /Width 8 /Height 1 /BitsPerComponent 8 /ImageMatrix [8 0 0 1 0 0] /DataSource (abcdefgh) /Decode [0 1] >> /MaskDict << /ImageType 1 /Width 8 /Height 1 /BitsPerComponent 1 /ImageMatrix [8 0 0 1 0 0] /Decode [0 1] >> /InterleaveType 3 >> image count		E:undefined
+image	p.607	<< /ImageType 3 /DataDict << /ImageType 4 /Width 8 /Height 1 /BitsPerComponent 8 /ImageMatrix [8 0 0 1 0 0] /DataSource (abcdefgh) /Decode [0 1] >> /MaskDict << /ImageType 1 /Width 8 /Height 1 /BitsPerComponent 1 /ImageMatrix [8 0 0 1 0 0] /DataSource (a) /Decode [0 1] >> /InterleaveType 3 >> image count		E:rangecheck
+image	p.607	<< /ImageType 3 /DataDict << /ImageType 1 /Width 8 /Height 1 /BitsPerComponent 8 /ImageMatrix [8 0 0 1 0 0] /DataSource (abcdefgh) /Decode [0 1] >> /MaskDict << /ImageType 1 /Width 16 /Height 1 /BitsPerComponent 1 /ImageMatrix [16 0 0 1 0 0] /DataSource (ab) /Decode [0 1] >> /InterleaveType 3 >> image count		S:i:0
+image	p.607	<< /ImageType 3 /DataDict << /ImageType 1 /Width 8 /Height 1 /BitsPerComponent 8 /ImageMatrix [8 0 0 1 0 0] /DataSource (abcdefgh) /Decode [0 1] >> /MaskDict << /ImageType 1 /Width 8 /Height 1 /BitsPerComponent 1 /ImageMatrix [4 0 0 1 0 0] /DataSource (a) /Decode [0 1] >> /InterleaveType 3 >> image count		S:i:0
+image	p.607	<< /ImageType 3 /DataDict << /ImageType 1 /Width 8 /Height 1 /BitsPerComponent 8 /ImageMatrix [8 0 0 1 0 0] /DataSource (abcdefghijklmnop) /Decode [0 1] >> /MaskDict << /ImageType 1 /Width 8 /Height 1 /BitsPerComponent 8 /ImageMatrix [8 0 0 1 0 0] /Decode [0 1] >> /InterleaveType 1 >> image count		S:i:0
+image	p.607	<< /ImageType 3 /DataDict << /ImageType 1 /Width 8 /Height 1 /BitsPerComponent 8 /ImageMatrix [8 0 0 1 0 0] /DataSource (abcdefghijklmnop) /Decode [0 1] >> /MaskDict << /ImageType 1 /Width 8 /Height 1 /BitsPerComponent 8 /ImageMatrix [8 0 0 1 0 0] /DataSource (abcdefgh) /Decode [0 1] >> /InterleaveType 1 >> image count		E:typecheck
+image	p.607	<< /ImageType 3 /DataDict << /ImageType 1 /Width 8 /Height 1 /BitsPerComponent 8 /ImageMatrix [8 0 0 1 0 0] /DataSource (abcdefghijklmnop) /Decode [0 1] >> /MaskDict << /ImageType 1 /Width 8 /Height 1 /BitsPerComponent 1 /ImageMatrix [8 0 0 1 0 0] /Decode [0 1] >> /InterleaveType 1 >> image count		E:typecheck
+image	p.607	<< /ImageType 3 /DataDict << /ImageType 1 /Width 8 /Height 1 /BitsPerComponent 8 /ImageMatrix [8 0 0 1 0 0] /DataSource (abcdefghijklmnop) /Decode [0 1] >> /MaskDict << /ImageType 1 /Width 4 /Height 1 /BitsPerComponent 8 /ImageMatrix [4 0 0 1 0 0] /Decode [0 1] >> /InterleaveType 1 >> image count		E:typecheck
+image	p.607	<< /ImageType 3 /DataDict << /ImageType 1 /Width 8 /Height 2 /BitsPerComponent 8 /ImageMatrix [8 0 0 2 0 0] /DataSource (aabcdefghabcdefgh) /Decode [0 1] >> /MaskDict << /ImageType 1 /Width 8 /Height 1 /BitsPerComponent 1 /ImageMatrix [8 0 0 1 0 0] /Decode [0 1] >> /InterleaveType 2 >> image count		S:i:0
+image	p.607	<< /ImageType 3 /DataDict << /ImageType 1 /Width 8 /Height 3 /BitsPerComponent 8 /ImageMatrix [8 0 0 3 0 0] /DataSource (aabcdefghabcdefgh) /Decode [0 1] >> /MaskDict << /ImageType 1 /Width 8 /Height 2 /BitsPerComponent 1 /ImageMatrix [8 0 0 2 0 0] /Decode [0 1] >> /InterleaveType 2 >> image count		E:typecheck
+image	p.607	/Cset { } def /F << /FontType 3 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 9 9] /Encoding 256 array /BuildChar { pop pop 5 0 0 0 9 9 setcachedevice 1 1 8 matrix (a) image } >> def /X F definefont 10 scalefont setfont 5 5 moveto (a) show count		E:undefined
+image	p.607	/F << /FontType 3 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 9 9] /Encoding 256 array /BuildChar { pop pop 5 0 0 0 9 9 setcachedevice 1 setgray } >> def /X F definefont 10 scalefont setfont 5 5 moveto (a) show count		S:i:0
+image	p.607	/F << /FontType 3 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 9 9] /Encoding 256 array /BuildChar { pop pop 5 0 0 0 9 9 setcachedevice << /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 2 /Domain [0 1] /N 1 >> >> shfill } >> def /X F definefont 10 scalefont setfont 5 5 moveto (a) show count		E:undefined
+image	p.607	1 1 8 matrix { 9 exch pop } 5 4 1 roll image count		E:typecheck
+image	p.607	7 1 1 8 matrix { (a) exch } image count		E:typecheck
+image	p.607	7 1 1 8 matrix { 1 0 div } image count		E:undefinedresult
+image	p.607	(abc) 3 1 8 matrix { dup } image count		S:s:abc i:1
+image	p.607	2 2 8 matrix currentfile /ASCII85Decode filter /FlateDecode filter image 7 count	GhPjcJ,~>	S:i:7 i:1
+image	p.607	4 2 8 matrix currentfile /ASCIIHexDecode filter /RunLengthDecode filter image 7 count	F961 80>	S:i:7 i:1
+image	p.607	8 2 1 matrix currentfile /ASCIIHexDecode filter << /K 0 /Columns 8 >> /CCITTFaxDecode filter image 7 count	4D 9A 80>	E:ioerror
+image	p.607	/f currentfile /ASCIIHexDecode filter /ReusableStreamDecode filter def 2 2 8 matrix f image f fileposition f 0 setfileposition 2 2 8 matrix f image f fileposition	61626364>	S:i:4 i:4
+image	p.607	/f currentfile /ASCIIHexDecode filter /ReusableStreamDecode filter def 4 4 8 matrix f image f fileposition f status	61626364>	S:i:4 b:true
+image	p.607	{ 1 1 8 matrix { exit } image } loop count		E:invalidexit
+image	p.607	{ 1 1 8 matrix { stop } image } stopped count		S:i:1 i:1 i:8 arraytype:6 arraytype:1/x b:true i:6
+image	p.607	1 1 8 matrix { 5 } image		E:typecheck
+image	p.607	1 1 8 matrix { (a) noaccess } image		E:invalidaccess
+image	p.607	2 1 8 matrix { (a) cvx } image count		S:i:0
+image	p.607	/f (abcd) /ASCIIHexDecode filter def f closefile 1 1 8 matrix f image count		S:i:0
+image	p.607	1 1 8 matrix (%stdout) (w) file image		E:invalidaccess
+image	p.607	3 1 8 matrix { currentfile 2 string readstring pop } image 7 count	abcd	S:i:7 i:1
+image	p.607	3 1 8 matrix currentfile image 7 count	abc	S:i:7 i:1
+image	p.607	2 3 8 matrix currentfile 4 string 0 (ab) /SubFileDecode filter image 7 count	xyab	E:typecheck
+image	p.607	2 2 8 matrix currentfile 0 (EOD) /SubFileDecode filter image 7 count	xyEOD	S:i:7 i:1
+image	p.607	1 1 8 5 array (a) image		E:rangecheck
+image	p.607	1 1 8 [1 0 0 1 0 (a)] (a) image		E:typecheck
+image	p.607	1 1 8 [1 2 2 4 0 0] (a) image		E:undefinedresult
+image	p.607	2147483647 1 8 matrix { () } image count		S:i:0
+image	p.607	100000 100000 1 matrix { () } image count		S:i:0
+image	p.607	gsave 1 1 8 matrix { grestore (a) } image count		S:i:0
+image	p.607	1 1 8 matrix { 1 1 8 matrix { (b) } image (a) } image count		S:i:0
+image	p.607	1 1 8 matrix { showpage (a) } image count		S:i:0
+image	p.607	/DeviceRGB setcolorspace 1 1 8 matrix (a) image currentcolorspace 0 get		S:n:DeviceRGB
+image	p.607	[/Separation /All /DeviceGray { }] setcolorspace << /ImageType 1 /Width 1 /Height 1 /BitsPerComponent 8 /ImageMatrix matrix /DataSource (a) /Decode [0 1] >> image count		S:i:0
+image	p.607	[/DeviceN [/A /B] /DeviceGray { pop }] setcolorspace << /ImageType 1 /Width 1 /Height 1 /BitsPerComponent 8 /ImageMatrix matrix /DataSource (ab) /Decode [0 1 0 1] >> image count		S:i:0
+image	p.607	[/CIEBasedA << /WhitePoint [0.95 1 1.09] >>] setcolorspace << /ImageType 1 /Width 1 /Height 1 /BitsPerComponent 8 /ImageMatrix matrix /DataSource (a) /Decode [0 1] >> image count		S:i:0
+image	p.607	[/CIEBasedA << /WhitePoint [0.95 1 1.09] /DecodeA { 1 0 div } >>] setcolorspace << /ImageType 1 /Width 1 /Height 1 /BitsPerComponent 8 /ImageMatrix matrix /DataSource (a) /Decode [0 1] >> image count		S:i:0
+image	p.607	/s <00FF80> def /f s /ReusableStreamDecode filter def 3 1 8 matrix f image f fileposition f 0 setfileposition f read		S:i:3 i:0 b:true
+image	p.607	3 1 8 matrix {currentfile closefile} image		E:stackunderflow
+image	p.607	1 1 8 matrix {pop <00>} image		E:stackunderflow
+image	p.607	1 1 8 matrix {count =string cvs} image		E:undefined
+image	p.607	5 1 1 8 matrix {pop <00>} image		S:
+image	p.607	2 2 8 matrix {()} image		S:
+image	p.607	2 2 8 matrix {5} image		E:typecheck
+image	p.607	2 2 8 matrix {<00> stop} image		E:interrupt
+image	p.607	2 2 8 matrix {exit} image		E:invalidexit
+image	p.607	3 {2 2 8 matrix {exit} image} repeat 1		E:invalidexit
+image	p.607	2 2 8 matrix {save <00> exch restore} image		S:
+image	p.607	0 0 8 matrix {nosuch} image		S:
+image	p.607	0 5 8 matrix {nosuch} image		S:
+image	p.607	-1 5 8 matrix {nosuch} image		E:rangecheck
+image	p.607	2 2 3 matrix {<00>} image		E:rangecheck
+image	p.607	2 2 8 [1 0 0 1 0] {<00>} image		E:rangecheck
+image	p.607	2 2 8 [0 0 0 0 0 0] {<00>} image		E:undefinedresult
+image	p.607	2 2 8 matrix {<000000000000>} image		S:
+image	p.607	0 0 moveto 2 2 8 matrix <00> image currentpoint		S:r:0.0 r:0.0
+image	p.607	/DeviceRGB setcolorspace 2 2 8 matrix <00> image currentcolorspace 0 get		S:n:DeviceRGB
+image	p.607	[/Pattern] setcolorspace << /ImageType 1 /Width 1 /Height 1 /BitsPerComponent 8 /ImageMatrix matrix /Decode [0 1] /DataSource <00> >> image		E:rangecheck
+image	p.607	/d << /ImageType 1 /Width 1 /Height 1 /BitsPerComponent 8 /ImageMatrix matrix /Decode [0 1] /DataSource <00> >> readonly def d image d image d length		S:i:7
+image	p.607	<< /ImageType 1 /Width 1 /Height 1 /BitsPerComponent 8 /ImageMatrix matrix /Decode [0 1 0 1] /DataSource <00> >> image		E:rangecheck
+image	p.607	<< /ImageType 1 /Width 1 /Height 1 /BitsPerComponent 8 /ImageMatrix matrix /Decode [0] /DataSource <00> >> image		E:rangecheck
+image	p.607	<< /ImageType 7 /Width 1 /Height 1 /BitsPerComponent 8 /ImageMatrix matrix /Decode [0 1] /DataSource <00> >> image		E:rangecheck
+image	p.607	nulldevice 3 1 8 matrix currentfile /ASCIIHexDecode filter image	000000> 5	S:
+imagemask	p.608	1 1 true [1 0 0 1 0 0] 5 imagemask		E:typecheck
+imagemask	p.608	<< /ImageType 1 /Width 8 /Height 1 /BitsPerComponent 1 /ImageMatrix [8 0 0 1 0 0] /DataSource (a) /Decode [0 1] >> imagemask count		S:i:0
+imagemask	p.608	<< /ImageType 1 /Width 8 /Height 1 /BitsPerComponent 1 /ImageMatrix [8 0 0 1 0 0] /DataSource (a) /Decode [1 0] >> imagemask count		S:i:0
+imagemask	p.608	<< /ImageType 1 /Width 8 /Height 1 /BitsPerComponent 1 /ImageMatrix [8 0 0 1 0 0] /DataSource (a) /Decode [0 0.5] >> imagemask count		S:i:0
+imagemask	p.608	<< /ImageType 1 /Width 8 /Height 1 /BitsPerComponent 1 /ImageMatrix [8 0 0 1 0 0] /DataSource (a) >> imagemask count		S:i:0
+imagemask	p.608	<< /ImageType 1 /Width 8 /Height 1 /BitsPerComponent 8 /ImageMatrix [8 0 0 1 0 0] /DataSource (a) /Decode [0 1] >> imagemask count		E:rangecheck
+imagemask	p.608	<< /ImageType 1 /Width 8 /Height 1 /ImageMatrix [8 0 0 1 0 0] /DataSource (a) /Decode [0 1] >> imagemask count		S:i:0
+imagemask	p.608	<< /ImageType 3 /Width 8 /Height 1 /BitsPerComponent 1 /ImageMatrix [8 0 0 1 0 0] /DataSource (a) /Decode [0 1] >> imagemask count		E:rangecheck
+imagemask	p.608	<< /Width 8 /Height 1 /BitsPerComponent 1 /ImageMatrix [8 0 0 1 0 0] /DataSource (a) /Decode [0 1] >> imagemask count		E:undefined
+imagemask	p.608	<< /ImageType 1 /Width -8 /Height 1 /BitsPerComponent 1 /ImageMatrix [8 0 0 1 0 0] /DataSource (a) /Decode [0 1] >> imagemask count		E:rangecheck
+imagemask	p.608	<< /ImageType 1 /Width 0 /Height 1 /BitsPerComponent 1 /ImageMatrix [8 0 0 1 0 0] /DataSource (a) /Decode [0 1] >> imagemask count		S:i:0
+imagemask	p.608	<< /ImageType 1 /Width 8 /Height 1 /BitsPerComponent 1 /ImageMatrix [8 0 0 1 0 0] /DataSource [(a)] /Decode [0 1] /MultipleDataSources true >> imagemask count		S:i:0
+imagemask	p.608	8 1 true [0 0 0 0 0 0] (a) imagemask		E:undefinedresult
+imagemask	p.608	0 0 true [1 0 0 1 0 0] (a) imagemask count		S:i:0
+imagemask	p.608	8 1 1 [1 0 0 1 0 0] (a) imagemask		E:typecheck
+imagemask	p.608	/Pattern setcolorspace 8 1 true [1 0 0 1 0 0] (a) imagemask count		S:i:0
+imagemask	p.608	8 1 true matrix { (a) } imagemask count		S:i:0
+imagemask	p.608	8 1 true matrix { } imagemask		E:stackunderflow
+imagemask	p.608	-8 1 true matrix (a) imagemask		E:rangecheck
+imagemask	p.608	{ 8 1 true matrix { exit } imagemask } loop count		E:invalidexit
+imagemask	p.608	<< >> imagemask		E:undefined
+imagemask	p.608	9 2 true matrix currentfile imagemask 7 count	abcd	S:i:7 i:1
+imagemask	p.608	2 2 1 matrix <00> imagemask		E:typecheck
+imagemask	p.608	[/Pattern] setcolorspace 2 2 true matrix <00> imagemask		S:
+imagemask	p.608	2 2 true matrix <00> imagemask currentrgbcolor		S:r:0.0 r:0.0 r:0.0
+infill	p.610	{{0 0 9 9 1 1 8 1 8 8} <000122030A>} infill		S:b:false
+infill	p.610	0 0 moveto 9 0 lineto 9 9 lineto 5 1 moveto {{0 0 9 9 1 1 8 1 8 8} <000122030A>} infill		S:b:true
+internaldict	p.614	1183615869 internaldict dup /q 5 string put /q get gcheck		S:b:false
+inueofill	p.614	1 7 {{0 0 9 9 1 1 8 1 8 8} <000122030A>} inueofill		S:b:false
+inufill	p.615	5 2 {{0 0 9 9 1 1 8 1 8 8} <000122030A>} inufill		S:b:true
+inustroke	p.616	5 1 {{0 0 9 9 1 1 8 1 8 8} <000122030A>} inustroke		S:b:true
+makepattern	p.625	matrix makepattern		E:stackunderflow
+makepattern	p.625	<< >> 1 makepattern		E:typecheck
+makepattern	p.625	<< >> [1 0 0 1] makepattern		E:rangecheck
+makepattern	p.625	<< /PatternType 3 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc { pop } >> matrix makepattern type		E:rangecheck
+makepattern	p.625	<< /PatternType (1) /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc { pop } >> matrix makepattern type		E:typecheck
+makepattern	p.625	<< /PatternType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc { pop } >> matrix makepattern type		E:undefined
+makepattern	p.625	<< /PatternType 1 /PaintType 3 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc { pop } >> matrix makepattern type		E:rangecheck
+makepattern	p.625	<< /PatternType 1 /PaintType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc { pop } >> matrix makepattern type		E:undefined
+makepattern	p.625	<< /PatternType 1 /PaintType 1 /TilingType 4 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc { pop } >> matrix makepattern type		E:rangecheck
+makepattern	p.625	<< /PatternType 1 /PaintType 1 /TilingType 1 /XStep 10 /YStep 10 /PaintProc { pop } >> matrix makepattern type		E:undefined
+makepattern	p.625	<< /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10] /XStep 10 /YStep 10 /PaintProc { pop } >> matrix makepattern type		E:rangecheck
+makepattern	p.625	<< /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 0 10] /XStep 10 /YStep 10 /PaintProc { pop } >> matrix makepattern type		S:x:dicttype
+makepattern	p.625	<< /PatternType 1 /PaintType 1 /TilingType 1 /BBox [10 10 0 0] /XStep 10 /YStep 10 /PaintProc { pop } >> matrix makepattern type		S:x:dicttype
+makepattern	p.625	<< /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /YStep 10 /PaintProc { pop } >> matrix makepattern type		E:undefined
+makepattern	p.625	<< /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 0 /YStep 10 /PaintProc { pop } >> matrix makepattern type		E:rangecheck
+makepattern	p.625	<< /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep -10 /YStep 10 /PaintProc { pop } >> matrix makepattern type		S:x:dicttype
+makepattern	p.625	<< /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep (a) /YStep 10 /PaintProc { pop } >> matrix makepattern type		E:typecheck
+makepattern	p.625	<< /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 0 /PaintProc { pop } >> matrix makepattern type		E:rangecheck
+makepattern	p.625	<< /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 >> matrix makepattern type		E:undefined
+makepattern	p.625	<< /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc 5 >> matrix makepattern type		E:typecheck
+makepattern	p.625	<< /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc { pop } >> matrix makepattern type count		S:x:dicttype i:1
+makepattern	p.625	<< /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc { pop } >> matrix makepattern dup /Implementation known exch wcheck		S:b:true b:false
+makepattern	p.625	/T << /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc { pop } >> def T matrix makepattern pop T /Implementation known T wcheck		S:b:false b:true
+makepattern	p.625	<< /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc { pop } >> matrix makepattern matrix makepattern type		S:x:dicttype
+makepattern	p.625	true setglobal << /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc { pop } >> matrix makepattern gcheck false setglobal		E:invalidaccess
+makepattern	p.625	<< /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc { pop } >> [0 0 0 0 0 0] makepattern type		E:undefinedresult
+makepattern	p.625	<< /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc { pop } >> noaccess matrix makepattern		E:invalidaccess
+makepattern	p.625	<< /PatternType 2 >> matrix makepattern type		E:undefined
+makepattern	p.625	<< /PatternType 2 /Shading 5 >> matrix makepattern type		E:typecheck
+makepattern	p.625	<< /PatternType 2 /Shading << >> >> matrix makepattern type		E:undefined
+makepattern	p.625	<< /PatternType 2 /Shading << /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 2 /Domain [0 1] /N 1 >> >> >> matrix makepattern type		S:x:dicttype
+makepattern	p.625	/T << /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc { pop } /Extra 5 >> matrix makepattern def T /Extra get T /XStep get		S:i:5 i:10
+makepattern	p.625	save << /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc { pop } >> matrix makepattern setpattern restore currentcolorspace 0 get count		S:n:DeviceGray i:1
+makepattern	p.625	/Q << /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc { pop } >> def Q matrix makepattern Q matrix makepattern eq		S:b:false
+makepattern	p.625	/d << /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 9 9] /XStep 9 /YStep 9 /PaintProc {pop} /Mine 4 >> def d matrix makepattern dup /Mine get exch /Implementation known d wcheck		S:i:4 b:true b:true
+makepattern	p.625	<< /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 9 9] /XStep 0 /YStep 9 /PaintProc {pop} >> matrix makepattern		E:rangecheck
+makepattern	p.625	<< /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 9 9] /XStep -9 /YStep -9 /PaintProc {pop} >> matrix makepattern setpattern 0 0 5 5 rectfill		S:
+makepattern	p.625	<< /PatternType 1 /PaintType 1 /TilingType 4 /BBox [0 0 9 9] /XStep 9 /YStep 9 /PaintProc {pop} >> matrix makepattern		E:rangecheck
+makepattern	p.625	<< /PatternType 1 /PaintType 3 /TilingType 1 /BBox [0 0 9 9] /XStep 9 /YStep 9 /PaintProc {pop} >> matrix makepattern		E:rangecheck
+makepattern	p.625	<< /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 9 9] /XStep 9 /YStep 9 /PaintProc {pop} >> [1 0 0 1 0] makepattern		E:rangecheck
+makepattern	p.625	<< /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 9 9] /XStep 9 /YStep 9 /PaintProc {pop} >> [0 0 0 0 0 0] makepattern pop		E:undefinedresult
+makepattern	p.625	<< /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 9 9] /XStep 9 /YStep 9 /PaintProc {pop} >> matrix readonly makepattern wcheck		S:b:false
+printobject	p.634	printobject		E:stackunderflow
+printobject	p.634	5 printobject		E:stackunderflow
+printobject	p.634	5 (a) printobject		E:typecheck
+printobject	p.634	5 256 printobject		E:rangecheck
+printobject	p.634	5 -1 printobject		E:rangecheck
+printobject	p.634	1 setobjectformat 5 dict 1 printobject		E:typecheck
+printobject	p.634	1 setobjectformat currentfile 1 printobject		E:typecheck
+printobject	p.634	1 setobjectformat [1 2] noaccess 1 printobject		E:invalidaccess
+printobject	p.634	1 setobjectformat /a 1 array dup 0 2 index put pop [1 2] dup 0 1 index put 1 printobject		E:limitcheck
+readhexstring	p.639	(34 31 34 32>) /ASCIIHexDecode filter 2 string readhexstring		S:s:AB b:true
+readhexstring	p.639	(41 4g2 43) 0 () /SubFileDecode filter 9 string readhexstring		S:s:ABC b:false
+readline	p.639	(6162 0a 63>) /ASCIIHexDecode filter dup 9 string readline 3 -1 roll 9 string readline		S:s:ab b:true s:c b:false
+readline	p.639	(a\\nb\\r\\nc) 0 () /SubFileDecode filter dup 9 string readline 3 -1 roll dup 9 string readline 3 -1 roll 9 string readline		S:s:a b:true s:b b:true s:c b:false
+removeall	p.644	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /BitmapFontInit /ProcSet findresource begin removeall count		S:i:0
+removeall	p.644	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /BitmapFontInit /ProcSet findresource begin pop removeall		E:stackunderflow
+removeall	p.644	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /BitmapFontInit /ProcSet findresource begin pop 5 removeall		E:typecheck
+removeall	p.644	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /BitmapFontInit /ProcSet findresource begin pop /Helvetica findfont removeall		E:invalidfont
+removeglyphs	p.644	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /BitmapFontInit /ProcSet findresource begin 0 5 3 -1 roll removeglyphs count		S:i:0
+removeglyphs	p.644	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /BitmapFontInit /ProcSet findresource begin 5 0 3 -1 roll removeglyphs		E:rangecheck
+removeglyphs	p.644	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /BitmapFontInit /ProcSet findresource begin -1 0 3 -1 roll removeglyphs		E:rangecheck
+removeglyphs	p.644	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /BitmapFontInit /ProcSet findresource begin 0 removeglyphs		E:stackunderflow
+removeglyphs	p.644	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /BitmapFontInit /ProcSet findresource begin pop 0 5 5 removeglyphs		E:typecheck
+removeglyphs	p.644	/C << /CIDFontType 4 /FontMatrix [.1 0 0 .1 0 0] /FontBBox [0 0 0 0] >> /CIDFont defineresource /c exch def /BitmapFontInit /ProcSet findresource begin [8 0 0 0 8 8] (12345678) 1 c addglyph 1 1 c removeglyphs /D /Identity-H [/C] composefont 10 scalefont setfont 0 0 moveto <0001> stringwidth		S:r:0.0 r:0.0
+renamefile	p.644	renamefile		E:stackunderflow
+renamefile	p.644	(a) 5 renamefile		E:typecheck
+renamefile	p.644	5 (a) renamefile		E:typecheck
+renamefile	p.644	(nosuchfile.x) (b) renamefile		E:undefinedfilename
+resetfile	p.645	resetfile		E:stackunderflow
+resetfile	p.645	1 resetfile		E:typecheck
+resetfile	p.645	(41>) /ASCIIHexDecode filter dup resetfile read		S:i:65 b:true
+resetfile	p.645	(%stdout) (w) file resetfile count		S:i:0
+resourceforall	p.646	0 (*) {pop 1 add} 40 string /ColorRendering resourceforall		S:i:1
+resourceforall	p.646	(Tr*) {} 40 string /ProcSet resourceforall		S:s:Trapping
+resourcestatus	p.647	/FlateDecode /Filter resourcestatus		S:i:0 i:-1 b:true
+resourcestatus	p.647	/4 /ShadingType resourcestatus		S:b:false
+resourcestatus	p.647	4 /ShadingType resourcestatus		S:i:0 i:-1 b:true
+resourcestatus	p.647	2 /PatternType resourcestatus		S:i:0 i:-1 b:true
+resourcestatus	p.647	4 /ImageType resourcestatus		S:i:0 i:-1 b:true
+resourcestatus	p.647	3 /FunctionType resourcestatus		S:i:0 i:-1 b:true
+resourcestatus	p.647	1 /FormType resourcestatus		S:i:0 i:-1 b:true
+restore	p.648	/d 5 dict def save d readonly pop restore d wcheck		S:b:true
+restore	p.648	/d 5 dict def save d noaccess pop restore d rcheck		S:b:true
+scheck	p.655	scheck		E:stackunderflow
+scheck	p.655	5 scheck		S:b:true
+scheck	p.655	(a) scheck true setglobal (a) scheck false setglobal		S:b:false b:false
+scheck	p.655	systemdict scheck userdict scheck		S:b:true b:false
+serverdict	p.657	serverdict /exitserver known		S:b:true
+setcacheparams	p.661	setcacheparams		E:unmatchedmark
+setcacheparams	p.661	mark setcacheparams count		S:i:0
+setcacheparams	p.661	mark 1 2 3 4 5 setcacheparams count		S:i:0
+setcacheparams	p.661	mark 100 setcacheparams count		S:i:0
+setcacheparams	p.661	mark (a) setcacheparams		E:typecheck
+setcolor	p.662	[/Pattern] setcolorspace currentcolor		S:nulltype
+setcolor	p.662	[/Pattern] setcolorspace currentcolorspace aload length		S:n:Pattern i:1
+setcolor	p.662	/Pattern setcolorspace null setcolor currentcolor		S:nulltype
+setcolor	p.662	/p << /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 9 9] /XStep 9 /YStep 9 /PaintProc {pop} >> matrix makepattern def p setpattern gsave 0 setgray grestore currentcolor p eq		S:b:true
+setcolor	p.662	/p << /PatternType 1 /PaintType 2 /TilingType 1 /BBox [0 0 9 9] /XStep 9 /YStep 9 /PaintProc {pop} >> matrix makepattern def [/Pattern /DeviceRGB] setcolorspace .1 .2 .3 p setcolor currentcolor pop 3 {3 1 roll} repeat		S:r:0.1 r:0.2 r:0.3
+setcolor	p.662	[/Pattern [/Indexed /DeviceRGB 1 <000000FFFFFF>]] setcolorspace currentcolorspace 0 get		S:n:Pattern
+setcolor	p.662	[/Pattern /Pattern] setcolorspace		E:rangecheck
+setcolor	p.662	[/Pattern [/Pattern]] setcolorspace		E:rangecheck
+setcolor	p.662	/p << /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 9 9] /XStep 9 /YStep 9 /PaintProc {pop} >> matrix makepattern def [/Pattern /DeviceRGB] setcolorspace p setcolor currentcolor type exch pop		E:stackunderflow
+setcolor	p.662	[/Pattern /DeviceRGB] setcolorspace 5 setcolor		E:typecheck
+setcolorscreen	p.665	/n 0 def 4 { 60 0 { pop pop /n n 1 add def 0 } } repeat setcolorscreen n 0 gt		S:b:true
+setfileposition	p.668	setfileposition		E:stackunderflow
+setfileposition	p.668	(abc) /ReusableStreamDecode filter (a) setfileposition		E:typecheck
+setfileposition	p.668	1 1 setfileposition		E:typecheck
+setfileposition	p.668	(41>) /ASCIIHexDecode filter 1 setfileposition		E:ioerror
+sethalftone	p.671	/n 0 def << /HalftoneType 1 /Frequency 60 /Angle 0 /SpotFunction { pop pop /n n 1 add def 0 } >> sethalftone n 0 gt		S:b:true
+sethalftone	p.671	<< /HalftoneType 1 /Frequency 9 /Angle 0 /SpotFunction { pop pop 2 } >> sethalftone		E:rangecheck
+sethalftone	p.671	<< /HalftoneType 1 /Frequency 9 /Angle 0 /SpotFunction { pop pop nosuchname } >> sethalftone		E:undefined
+sethalftone	p.671	<< /HalftoneType 1 /Frequency 9 /Angle 0 >> sethalftone		E:undefined
+sethalftone	p.671	<< /HalftoneType 1 /Frequency (a) /Angle 0 /SpotFunction {pop} >> sethalftone		E:typecheck
+sethalftone	p.671	<< /HalftoneType 1 /Frequency 9 /Angle 0 /SpotFunction 5 >> sethalftone		E:typecheck
+sethalftone	p.671	/n 0 def << /HalftoneType 5 /Default << /HalftoneType 1 /Frequency 60 /Angle 0 /SpotFunction { pop pop /n n 1 add def 0 } >> >> sethalftone n 0 gt		S:b:true
+sethalftone	p.671	<< /HalftoneType 5 >> sethalftone		E:undefined
+setpattern	p.680	<< >> setpattern		E:undefined
+setpattern	p.680	<< /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc { pop } >> setpattern		E:undefined
+setpattern	p.680	null setpattern currentcolorspace length count		S:i:2 i:1
+setpattern	p.680	/T << /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc { pop } >> matrix makepattern def T setpattern currentcolorspace length currentcolorspace 0 get currentcolorspace 1 get count		S:i:2 n:Pattern arraytype:1 i:3
+setpattern	p.680	/T << /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc { pop } >> matrix makepattern def T setpattern T setpattern currentcolorspace length currentcolor type count		S:i:2 x:dicttype i:2
+setpattern	p.680	/T << /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc { pop } >> matrix makepattern def /Pattern setcolorspace T setpattern currentcolorspace length		S:i:1
+setpattern	p.680	/T << /PatternType 1 /PaintType 2 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc { pop } >> matrix makepattern def T setpattern		E:stackunderflow
+setpattern	p.680	/T << /PatternType 1 /PaintType 2 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc { pop } >> matrix makepattern def 0.5 T setpattern currentcolor pop count		S:r:0.5 i:1
+setpattern	p.680	/T << /PatternType 1 /PaintType 2 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc { pop } >> matrix makepattern def 1 0 0 setrgbcolor 0 1 0 T setpattern currentcolorspace 1 get 0 get		S:n:DeviceRGB
+setpattern	p.680	/T << /PatternType 1 /PaintType 2 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc { pop } >> matrix makepattern def (a) T setpattern		E:typecheck
+setpattern	p.680	/T << /PatternType 1 /PaintType 2 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc { pop } >> matrix makepattern def /Pattern setcolorspace 0.5 T setpattern		E:rangecheck
+setpattern	p.680	/T << /PatternType 1 /PaintType 2 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc { pop } >> matrix makepattern def 0.5 T setpattern 0.2 T setpattern currentcolor pop		S:r:0.2
+setpattern	p.680	/T << /PatternType 1 /PaintType 2 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc { pop } >> matrix makepattern def 5 T setpattern currentcolor pop		S:r:1.0
+setpattern	p.680	/T << /PatternType 1 /PaintType 2 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc { pop } >> matrix makepattern def 0.5 T setpattern 0 0 9 9 rectfill count		S:i:0
+setpattern	p.680	/T << /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc { pop /n 5 def } >> matrix makepattern def /n 0 def T setpattern n		S:i:0
+setpattern	p.680	/T << /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc { pop 1 0 div } >> matrix makepattern def T setpattern count		S:i:0
+setpattern	p.680	/T << /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc { pop 1 0 div } >> matrix makepattern def T setpattern 0 0 9 9 rectfill count		E:undefinedresult
+setpattern	p.680	/T << /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc { type /q exch def } >> matrix makepattern def T setpattern 0 0 9 9 rectfill q count		E:undefined
+setpattern	p.680	/T << /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc { pop 7 setlinewidth } >> matrix makepattern def T setpattern 0 0 9 9 rectfill currentlinewidth		S:r:1.0
+setpattern	p.680	/T << /PatternType 1 /PaintType 2 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc { pop 1 setgray 0 0 5 5 rectfill } >> matrix makepattern def 0.5 T setpattern 0 0 9 9 rectfill count		S:i:0
+setpattern	p.680	/T << /PatternType 1 /PaintType 2 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc { pop 1 1 8 matrix (a) image } >> matrix makepattern def 0.5 T setpattern 0 0 9 9 rectfill count		S:i:0
+setpattern	p.680	<< /PatternType 2 /Shading << /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 2 /Domain [0 1] /N 1 >> >> >> matrix makepattern setpattern currentcolorspace length count		S:i:2 i:1
+setpattern	p.680	/T << /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc { pop T setpattern 0 0 5 5 rectfill } >> matrix makepattern def T setpattern 0 0 9 9 rectfill count		S:i:0
+setpattern	p.680	/T << /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc { begin W 0 0 5 5 rectfill end } /W 3 >> matrix makepattern def T setpattern 0 0 9 9 rectfill count		S:i:0
+setpattern	p.680	/T << /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc { pop gsave gsave } >> matrix makepattern def T setpattern 0 0 9 9 rectfill grestore count		S:i:0
+setpattern	p.680	/T << /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc { pop /z currentlinewidth def } >> matrix makepattern def 5 setlinewidth T setpattern 0 0 9 9 rectfill z		S:r:1.0
+setpattern	p.680	/T << /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc { pop } >> matrix makepattern def T setpattern gsave 0 setgray grestore currentcolorspace 0 get currentrgbcolor count		S:n:Pattern r:0.0 r:0.0 r:0.0 i:4
+setpattern	p.680	/T << /PatternType 1 /PaintType 2 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc { pop } >> matrix makepattern def [/Pattern /DeviceRGB] setcolorspace 1 0 0 T setcolor currentcolor pop		S:r:1.0 r:0.0 r:0.0
+setpattern	p.680	/T << /PatternType 1 /PaintType 2 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc { pop } >> matrix makepattern def [/Pattern [/Pattern /DeviceRGB]] setcolorspace		E:rangecheck
+setpattern	p.680	/Pattern setcolorspace 0 0 9 9 rectfill count		S:i:0
+setpattern	p.680	/p << /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 9 9] /XStep 9 /YStep 9 /PaintProc {pop 0 1 0 setrgbcolor} >> matrix makepattern def 1 0 0 setrgbcolor p setpattern 0 0 9 9 rectfill currentcolorspace 0 get grestoreall currentrgbcolor		S:n:Pattern r:0.0 r:0.0 r:0.0
+setpattern	p.680	/p << /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 9 9] /XStep 9 /YStep 9 /PaintProc {pop stop} >> matrix makepattern def p setpattern 0 0 9 9 rectfill		E:interrupt
+setpattern	p.680	/p << /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 9 9] /XStep 9 /YStep 9 /PaintProc {pop nosuch} >> matrix makepattern def p setpattern {0 0 9 9 rectfill} stopped $error /errorname get		S:b:true n:undefined
+setpattern	p.680	/p << /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 9 9] /XStep 9 /YStep 9 /PaintProc {pop gsave} >> matrix makepattern def p setpattern 0 0 9 9 rectfill currentcolorspace 0 get		S:n:Pattern
+setpattern	p.680	/p << /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 9 9] /XStep 9 /YStep 9 /PaintProc {pop showpage} >> matrix makepattern def p setpattern 0 0 9 9 rectfill 1		S:i:1
+setpattern	p.680	/p << /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 9 9] /XStep 9 /YStep 9 /PaintProc {pop currentdict /PaintType known} >> matrix makepattern def p setpattern 0 0 9 9 rectfill		S:
+setpattern	p.680	/p << /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 9 9] /XStep 9 /YStep 9 /PaintProc {/PaintType get /x exch store} >> matrix makepattern def /x 0 def p setpattern 0 0 9 9 rectfill x		S:i:1
+setscreen	p.681	/n 0 def 60 0 { pop pop /n n 1 add def 0 } setscreen n 0 gt		S:b:true
+setscreen	p.681	9 0 { pop pop 2 } setscreen		E:rangecheck
+setscreen	p.681	9 0 { pop pop (a) } setscreen		E:typecheck
+setscreen	p.681	9 0 { pop pop } setscreen		E:stackunderflow
+setscreen	p.681	9 0 { pop } setscreen		S:
+setscreen	p.681	5 9 0 { pop pop count 1000 div } setscreen count		S:i:5 i:1
+setscreen	p.681	/m 0 def 9 0 { abs exch abs 2 copy gt { exch } if pop dup m gt { dup /m exch def } if } setscreen m 1 le m .5 gt		S:b:true b:true
+setscreen	p.681	9 0 { pop pop nosuchname } setscreen		E:undefined
+setscreen	p.681	3 4 9 0 { pop pop nosuchname } stopped pop count		S:i:3 i:4 i:2
+setscreen	p.681	9 0 {pop pop 0 stop} setscreen		E:interrupt
+settrapparams	p.685	/Trapping /ProcSet findresource begin << /TrapWidth .5 /Nonsense 1 >> settrapparams currenttrapparams dup /TrapWidth get exch /Nonsense known end		S:r:0.5 b:false
+settrapparams	p.685	/Trapping /ProcSet findresource begin settrapparams		E:stackunderflow
+settrapparams	p.685	/Trapping /ProcSet findresource begin 5 settrapparams		E:typecheck
+settrapparams	p.685	/Trapping /ProcSet findresource begin << /TrapWidth (a) >> settrapparams		E:typecheck
+settrapparams	p.685	/Trapping /ProcSet findresource begin << /TrapSetName /X >> settrapparams currenttrapparams /TrapSetName get end		S:n:X
+settrapparams	p.685	/Trapping /ProcSet findresource begin save << /TrapWidth .5 >> settrapparams restore currenttrapparams /TrapWidth get end		S:r:0.25
+settrapzone	p.686	/Trapping /ProcSet findresource begin 0 0 moveto 9 9 lineto settrapzone end {currentpoint} stopped		S:b:true
+setucacheparams	p.686	setucacheparams		E:unmatchedmark
+setucacheparams	p.686	mark setucacheparams count		S:i:0
+setucacheparams	p.686	mark 100 setucacheparams count		S:i:0
+setucacheparams	p.686	mark (a) setucacheparams		E:typecheck
+shfill	p.689	<< >> shfill		E:undefined
+shfill	p.689	<< /ShadingType 2 >> shfill		E:undefined
+shfill	p.689	<< /ShadingType 0 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 2 /Domain [0 1] /N 1 >> >> shfill count		E:rangecheck
+shfill	p.689	<< /ShadingType 8 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 2 /Domain [0 1] /N 1 >> >> shfill count		E:rangecheck
+shfill	p.689	<< /ShadingType (a) /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 2 /Domain [0 1] /N 1 >> >> shfill count		E:typecheck
+shfill	p.689	<< /ShadingType 2 /ColorSpace /Foo /Coords [0 0 1 1] /Function << /FunctionType 2 /Domain [0 1] /N 1 >> >> shfill count		E:undefined
+shfill	p.689	<< /ShadingType 2 /ColorSpace /Pattern /Coords [0 0 1 1] /Function << /FunctionType 2 /Domain [0 1] /N 1 >> >> shfill count		E:rangecheck
+shfill	p.689	<< /ShadingType 2 /ColorSpace [/Indexed /DeviceRGB 1 <FF000000FF00>] /Coords [0 0 1 1] /Function << /FunctionType 2 /Domain [0 1] /N 1 >> >> shfill count		E:rangecheck
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Function << /FunctionType 2 /Domain [0 1] /N 1 >> >> shfill count		E:undefined
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1] /Function << /FunctionType 2 /Domain [0 1] /N 1 >> >> shfill count		E:rangecheck
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] >> shfill count		E:undefined
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function { } >> shfill count		E:rangecheck
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 2 /Domain [0 1] /N 1 >> /Extend [true false] >> shfill count		S:i:0
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 2 /Domain [0 1] /N 1 >> /Extend [true] >> shfill count		E:rangecheck
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 2 /Domain [0 1] /N 1 >> /Extend [1 0] >> shfill count		E:typecheck
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 2 /Domain [0 1] /N 1 >> /Background [0] >> shfill count		S:i:0
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 2 /Domain [0 1] /N 1 >> /Background [0 1] >> shfill count		E:rangecheck
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 2 /Domain [0 1] /N 1 >> /BBox [0 0 1 1] >> shfill count		S:i:0
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 2 /Domain [0 1] /N 1 >> /BBox [0 1] >> shfill count		E:rangecheck
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 2 /Domain [0 1] /N 1 >> /AntiAlias 1 >> shfill count		E:typecheck
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 2 /Domain [0 1] /N 1 >> /AntiAlias true >> shfill count		S:i:0
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 2 /Domain [0 1] /N 1 >> /Domain [0 2] >> shfill count		S:i:0
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 2 /Domain [0 1] /N 1 >> /Domain [1 0] >> shfill count		S:i:0
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 2 /Domain [0 1] /N 1 >> /Domain [0] >> shfill count		E:rangecheck
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 2 /Domain [0 1] /N 1 >> >> shfill count		S:i:0
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceRGB /Coords [0 0 1 1] /Function << /FunctionType 2 /Domain [0 1] /N 1 >> >> shfill count		E:rangecheck
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceRGB /Coords [0 0 1 1] /Function << /FunctionType 2 /Domain [0 1] /N 1 /C0 [0 0 0] /C1 [1 1 1] >> >> shfill count		S:i:0
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceRGB /Coords [0 0 1 1] /Function [3 { << /FunctionType 2 /Domain [0 1] /N 1 >> } repeat] >> shfill count		S:i:0
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceRGB /Coords [0 0 1 1] /Function [2 { << /FunctionType 2 /Domain [0 1] /N 1 >> } repeat] >> shfill count		E:rangecheck
+shfill	p.689	<< /ShadingType 3 /ColorSpace /DeviceGray /Coords [0 0 0 1 1 1] /Function << /FunctionType 2 /Domain [0 1] /N 1 >> >> shfill count		S:i:0
+shfill	p.689	<< /ShadingType 3 /ColorSpace /DeviceGray /Coords [0 0 -1 1 1 1] /Function << /FunctionType 2 /Domain [0 1] /N 1 >> >> shfill count		E:rangecheck
+shfill	p.689	<< /ShadingType 2 /ColorSpace [/CIEBasedABC << /WhitePoint [0.95 1 1.09] >>] /Coords [0 0 1 1] /Function << /FunctionType 2 /Domain [0 1] /N 1 /C0 [0 0 0] /C1 [1 1 1] >> >> shfill count		S:i:0
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 2 /N 1 >> >> shfill count		E:undefined
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 2 /Domain [0 1] >> >> shfill count		E:undefined
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 1 /Domain [0 1] /N 1 >> >> shfill count		E:rangecheck
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 5 /Domain [0 1] /N 1 >> >> shfill count		E:rangecheck
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /Domain [0 1] /N 1 >> >> shfill count		E:undefined
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 2 /Domain [1 0] /N 1 >> >> shfill count		E:rangecheck
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 2 /Domain [0 1 0 1] /N 1 >> >> shfill count		E:rangecheck
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 2 /Domain [0 1] /N (a) >> >> shfill count		E:typecheck
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 2 /Domain [0 1] /N -1 >> >> shfill count		E:rangecheck
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 2 /Domain [-1 1] /N 0.5 >> >> shfill count		E:rangecheck
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 4 /Domain [0 1] /Range [0 1] /Function { 2 mul } >> >> shfill count		E:rangecheck
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 3 /Domain [0 1] /Functions [2 { << /FunctionType 2 /Domain [0 1] /N 1 >> } repeat] /Bounds [0.5] /Encode [0 1 0 1] >> >> shfill count		S:i:0
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 3 /Domain [0 1] /Functions [2 { << /FunctionType 2 /Domain [0 1] /N 1 >> } repeat] /Bounds [] /Encode [0 1 0 1] >> >> shfill count		E:rangecheck
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 3 /Domain [0 1] /Functions [2 { << /FunctionType 2 /Domain [0 1] /N 1 >> } repeat] /Bounds [5] /Encode [0 1 0 1] >> >> shfill count		E:rangecheck
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 3 /Domain [0 1] /Functions [2 { << /FunctionType 2 /Domain [0 1] /N 1 >> } repeat] /Encode [0 1 0 1] >> >> shfill count		E:undefined
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 3 /Domain [0 1] /Functions [2 { << /FunctionType 2 /Domain [0 1] /N 1 >> } repeat] /Bounds [0.5] /Encode [0 1] >> >> shfill count		E:rangecheck
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 3 /Domain [0 1] /Functions [2 { << /FunctionType 2 /Domain [0 1] /N 1 >> } repeat] /Bounds [0.5] >> >> shfill count		E:undefined
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 3 /Domain [0 1] /Bounds [0.5] /Encode [0 1 0 1] >> >> shfill count		E:undefined
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 3 /Domain [0 1] /Functions 5 /Bounds [0.5] /Encode [0 1 0 1] >> >> shfill count		E:typecheck
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 3 /Domain [0 1] /Functions [] /Bounds [] /Encode [] >> >> shfill count		E:rangecheck
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 0 /Domain [0 1] /Range [0 1] /Size [2] /BitsPerSample 8 /DataSource (ab) >> >> shfill count		S:i:0
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 0 /Domain [0 1] /Range [0 1] /Size [3] /BitsPerSample 8 /DataSource (ab) >> >> shfill count		E:rangecheck
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 0 /Domain [0 1] /Range [0 1] /Size 2 /BitsPerSample 8 /DataSource (ab) >> >> shfill count		E:typecheck
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 0 /Domain [0 1] /Range [0 1] /Size [0] /BitsPerSample 8 /DataSource (ab) >> >> shfill count		E:rangecheck
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 0 /Domain [0 1] /Size [2] /BitsPerSample 8 /DataSource (ab) >> >> shfill count		E:undefined
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 0 /Domain [0 1] /Range [0 1] /Size [2] /BitsPerSample 7 /DataSource (ab) >> >> shfill count		E:rangecheck
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 0 /Domain [0 1] /Range [0 1] /Size [2] /BitsPerSample 8 /DataSource (ab) /Order 2 >> >> shfill count		E:rangecheck
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 0 /Domain [0 1] /Range [0 1] /Size [2] /BitsPerSample 8 /DataSource (ab) /Order 3 >> >> shfill count		S:i:0
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 0 /Domain [0 1] /Range [0 1] /Size [2] /BitsPerSample 8 >> >> shfill count		E:undefined
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 0 /Domain [0 1] /Range [0 1] /Size [2] /BitsPerSample 8 /DataSource 5 >> >> shfill count		E:typecheck
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 0 /Domain [0 1] /Range [0 1] /Size [2] /BitsPerSample 8 /DataSource (ab) /Encode [0] >> >> shfill count		E:rangecheck
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 0 /Domain [0 1] /Range [0 1] /Size [2] /BitsPerSample 8 /DataSource (ab) /Decode [0] >> >> shfill count		E:rangecheck
+shfill	p.689	<< /ShadingType 1 /ColorSpace /DeviceGray /Function << /FunctionType 0 /Domain [0 1 0 1] /Range [0 1] /Size [2 2] /BitsPerSample 8 /DataSource (abcd) >> >> shfill count		S:i:0
+shfill	p.689	<< /ShadingType 1 /ColorSpace /DeviceGray /Function << /FunctionType 2 /Domain [0 1] /N 1 >> >> shfill count		E:rangecheck
+shfill	p.689	<< /ShadingType 1 /ColorSpace /DeviceGray /Function << /FunctionType 0 /Domain [0 1 0 1] /Range [0 1] /Size [2 2] /BitsPerSample 8 /DataSource (abcd) >> /Matrix [0 0 0 0 0 0] >> shfill count		E:undefinedresult
+shfill	p.689	<< /ShadingType 1 /ColorSpace /DeviceGray /Function << /FunctionType 0 /Domain [0 1 0 1] /Range [0 1] /Size [2 2] /BitsPerSample 8 /DataSource (abcd) >> /Matrix [1 0] >> shfill count		E:rangecheck
+shfill	p.689	<< /ShadingType 1 /ColorSpace /DeviceGray /Function << /FunctionType 0 /Domain [0 1 0 1] /Range [0 1] /Size [2 2] /BitsPerSample 8 /DataSource (abcd) >> /Domain [0 1] >> shfill count		E:rangecheck
+shfill	p.689	<< /ShadingType 1 /ColorSpace /DeviceGray /Function << /FunctionType 0 /Domain [0 1 0 1] /Range [0 1] /Size [2 2] /BitsPerSample 8 /DataSource (abcd) >> /Domain [1 0 0 1] >> shfill count		E:rangecheck
+shfill	p.689	<< /ShadingType 4 /ColorSpace /DeviceGray >> shfill count		E:undefined
+shfill	p.689	<< /ShadingType 4 /ColorSpace /DeviceGray /DataSource [0 0 0 0 0 9 0 .5 0 9 9 1] >> shfill count		S:i:0
+shfill	p.689	<< /ShadingType 4 /ColorSpace /DeviceGray /DataSource [0 0 0 0 0 9 0 .5 0 9 9 1 1 5 5 0 2 6 6 1] >> shfill count		S:i:0
+shfill	p.689	<< /ShadingType 4 /ColorSpace /DeviceGray /DataSource [0 0 0 0 0 9 0 .5] >> shfill count		E:rangecheck
+shfill	p.689	<< /ShadingType 4 /ColorSpace /DeviceGray /DataSource [1 0 0 0 0 9 0 .5 0 9 9 1] >> shfill count		E:rangecheck
+shfill	p.689	<< /ShadingType 4 /ColorSpace /DeviceGray /DataSource [0 0 0 0 0 9 0 .5 0 9 9 1 3 5 5 0] >> shfill count		E:rangecheck
+shfill	p.689	<< /ShadingType 4 /ColorSpace /DeviceGray /DataSource [0 0 0 0 0 9 0 .5 0 9 9 1 1 5] >> shfill count		E:rangecheck
+shfill	p.689	<< /ShadingType 4 /ColorSpace /DeviceGray /DataSource [ ] >> shfill count		S:i:0
+shfill	p.689	<< /ShadingType 4 /ColorSpace /DeviceGray /DataSource [0 0 0 0 0 9 0 .5 0 9 9 (a)] >> shfill count		E:typecheck
+shfill	p.689	<< /ShadingType 4 /ColorSpace /DeviceGray /DataSource 5 >> shfill count		E:typecheck
+shfill	p.689	<< /ShadingType 4 /ColorSpace /DeviceGray /DataSource <000000000000FF8000FFFFFF> /BitsPerFlag 8 /BitsPerCoordinate 8 /BitsPerComponent 8 /Decode [0 9 0 9 0 1] >> shfill count		S:i:0
+shfill	p.689	<< /ShadingType 4 /ColorSpace /DeviceGray /DataSource <000000000000FF8000FFFFFF00> /BitsPerFlag 8 /BitsPerCoordinate 8 /BitsPerComponent 8 /Decode [0 9 0 9 0 1] >> shfill count		S:i:0
+shfill	p.689	<< /ShadingType 4 /ColorSpace /DeviceGray /DataSource <000000000000FF80> /BitsPerFlag 8 /BitsPerCoordinate 8 /BitsPerComponent 8 /Decode [0 9 0 9 0 1] >> shfill count		E:rangecheck
+shfill	p.689	<< /ShadingType 4 /ColorSpace /DeviceGray /DataSource <> /BitsPerFlag 8 /BitsPerCoordinate 8 /BitsPerComponent 8 /Decode [0 9 0 9 0 1] >> shfill count		S:i:0
+shfill	p.689	<< /ShadingType 4 /ColorSpace /DeviceGray /DataSource <000000000000FF8000FFFFFF> /BitsPerCoordinate 8 /BitsPerComponent 8 /Decode [0 9 0 9 0 1] >> shfill count		E:undefined
+shfill	p.689	<< /ShadingType 4 /ColorSpace /DeviceGray /DataSource <000000000000FF8000FFFFFF> /BitsPerFlag 8 /BitsPerComponent 8 /Decode [0 9 0 9 0 1] >> shfill count		E:undefined
+shfill	p.689	<< /ShadingType 4 /ColorSpace /DeviceGray /DataSource <000000000000FF8000FFFFFF> /BitsPerFlag 8 /BitsPerCoordinate 8 /Decode [0 9 0 9 0 1] >> shfill count		E:undefined
+shfill	p.689	<< /ShadingType 4 /ColorSpace /DeviceGray /DataSource <000000000000FF8000FFFFFF> /BitsPerFlag 8 /BitsPerCoordinate 8 /BitsPerComponent 8 >> shfill count		E:undefined
+shfill	p.689	<< /ShadingType 4 /ColorSpace /DeviceGray /DataSource <000000000000FF8000FFFFFF> /BitsPerFlag 3 /BitsPerCoordinate 8 /BitsPerComponent 8 /Decode [0 9 0 9 0 1] >> shfill count		E:rangecheck
+shfill	p.689	<< /ShadingType 4 /ColorSpace /DeviceGray /DataSource <000000000000FF8000FFFFFF> /BitsPerFlag 8 /BitsPerCoordinate 9 /BitsPerComponent 8 /Decode [0 9 0 9 0 1] >> shfill count		E:rangecheck
+shfill	p.689	<< /ShadingType 4 /ColorSpace /DeviceGray /DataSource <000000000000FF8000FFFFFF> /BitsPerFlag 8 /BitsPerCoordinate 8 /BitsPerComponent 24 /Decode [0 9 0 9 0 1] >> shfill count		E:rangecheck
+shfill	p.689	<< /ShadingType 4 /ColorSpace /DeviceGray /DataSource <000000000000FF8000FFFFFF> /BitsPerFlag 8 /BitsPerCoordinate 8 /BitsPerComponent 8 /Decode [0 9 0 9] >> shfill count		E:rangecheck
+shfill	p.689	<< /ShadingType 4 /ColorSpace /DeviceGray /DataSource currentfile /ASCIIHexDecode filter /BitsPerFlag 8 /BitsPerCoordinate 8 /BitsPerComponent 8 /Decode [0 9 0 9 0 1] >> shfill 7 count	000000000000FF8000FFFFFF>	S:i:7 i:1
+shfill	p.689	<< /ShadingType 5 /ColorSpace /DeviceGray /VerticesPerRow 2 /DataSource [0 0 0 9 0 .5 0 9 0 9 9 1] >> shfill count		S:i:0
+shfill	p.689	<< /ShadingType 5 /ColorSpace /DeviceGray /DataSource [0 0 0 9 0 .5 0 9 0 9 9 1] >> shfill count		E:undefined
+shfill	p.689	<< /ShadingType 5 /ColorSpace /DeviceGray /VerticesPerRow 1 /DataSource [0 0 0 9 0 .5 0 9 0 9 9 1] >> shfill count		E:rangecheck
+shfill	p.689	<< /ShadingType 5 /ColorSpace /DeviceGray /VerticesPerRow 3 /DataSource [0 0 0 9 0 .5 0 9 0 9 9 1] >> shfill count		E:rangecheck
+shfill	p.689	<< /ShadingType 5 /ColorSpace /DeviceGray /VerticesPerRow 2 /DataSource [0 0 0 9 0 .5] >> shfill count		E:rangecheck
+shfill	p.689	<< /ShadingType 6 /ColorSpace /DeviceGray /DataSource [0 0 0 0 3 0 6 0 9 3 9 6 9 9 9 9 6 9 3 9 0 6 0 3 0 0 1 0 1] >> shfill count		S:i:0
+shfill	p.689	<< /ShadingType 6 /ColorSpace /DeviceGray /DataSource [0 0 0 0 3 0 6 0 9 3 9 6 9 9 9 9 6 9 3 9 0 6 0 3 0 0 1 0] >> shfill count		E:rangecheck
+shfill	p.689	<< /ShadingType 6 /ColorSpace /DeviceGray /DataSource [1 0 0 0 3 0 6 0 9 3 9 6 9 9 9 9 6 9 3 9 0 6 0 3 0 0 1 0 1] >> shfill count		E:rangecheck
+shfill	p.689	<< /ShadingType 7 /ColorSpace /DeviceGray /DataSource [0 0 0 0 3 0 6 0 9 3 9 6 9 9 9 9 6 9 3 9 0 6 0 3 0 3 3 3 6 6 6 6 3 0 1 0 1] >> shfill count		S:i:0
+shfill	p.689	<< /ShadingType 4 /ColorSpace [/Indexed /DeviceRGB 1 <FF000000FF00>] /DataSource [0 0 0 0 0 9 0 .5 0 9 9 1] >> shfill count		S:i:0
+shfill	p.689	<< /ShadingType 4 /ColorSpace [/Indexed /DeviceRGB 1 <FF000000FF00>] /Function << /FunctionType 2 /Domain [0 1] /N 1 >> /DataSource [0 0 0 0 0 9 0 .5 0 9 9 1] >> shfill count		E:rangecheck
+shfill	p.689	<< /ShadingType 4 /ColorSpace /DeviceRGB /Function << /FunctionType 2 /Domain [0 1] /N 1 /C0 [1 0 0] /C1 [0 0 1] >> /DataSource [0 0 0 0 0 9 0 .5 0 9 9 1] >> shfill count		S:i:0
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 0 0] /Function << /FunctionType 2 /Domain [0 1] /N 1 >> >> shfill count		S:i:0
+shfill	p.689	<< /ShadingType 3 /ColorSpace /DeviceGray /Coords [0 0 0 0 0 0] /Function << /FunctionType 2 /Domain [0 1] /N 1 >> >> shfill count		S:i:0
+shfill	p.689	5 5 moveto << /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 2 /Domain [0 1] /N 1 >> >> shfill currentpoint		S:r:5.0 r:5.0
+shfill	p.689	1 0 0 setrgbcolor << /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 2 /Domain [0 1] /N 1 >> >> shfill currentrgbcolor		S:r:1.0 r:0.0 r:0.0
+shfill	p.689	/S << /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 2 /Domain [0 1] /N 1 >> >> def S shfill S wcheck		S:b:true
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 1] /Function << /FunctionType 2 /Domain [0 1] /N 1 >> >> noaccess shfill		E:invalidaccess
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 (a) 1] /Function << /FunctionType 2 /Domain [0 1] /N 1 >> >> shfill		E:typecheck
+shfill	p.689	[/Pattern] setcolorspace << /ShadingType 2 /ColorSpace [/Pattern] /Coords [0 0 1 0] /Function << /FunctionType 2 /Domain [0 1] /N 1 >> >> shfill		E:rangecheck
+shfill	p.689	0 0 moveto << /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 0] /Function << /FunctionType 2 /Domain [0 1] /N 1 >> >> shfill currentpoint currentgray		S:r:0.0 r:0.0 r:0.0
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 0 0] /Function << /FunctionType 2 /Domain [0 1] /N 1 >> >> shfill		S:
+shfill	p.689	<< /ShadingType 3 /ColorSpace /DeviceGray /Coords [0 0 -1 0 0 1] /Function << /FunctionType 2 /Domain [0 1] /N 1 >> >> shfill		E:rangecheck
+shfill	p.689	<< /ShadingType 2 /ColorSpace [/Indexed /DeviceGray 1 <00FF>] /Coords [0 0 1 0] /Function << /FunctionType 2 /Domain [0 1] /N 1 >> >> shfill		E:rangecheck
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceRGB /Coords [0 0 1 0] /Function << /FunctionType 2 /Domain [0 1] /N 1 >> >> shfill		E:rangecheck
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 0] /Function << /FunctionType 2 /Domain [0 1] /C0 [0 0] /C1 [1] /N 1 >> >> shfill		E:rangecheck
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 0] /Function << /FunctionType 2 /Domain [-1 1] /N .5 >> >> shfill		E:rangecheck
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 0] /Function << /FunctionType 2 /Domain [0 1] /N -1 >> >> shfill		E:rangecheck
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 0] /Function << /FunctionType 3 /Domain [0 1] /Functions [] /Bounds [] /Encode [] >> >> shfill		E:rangecheck
+shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 0] /Function << /FunctionType 3 /Domain [0 1] /Functions [<< /FunctionType 2 /Domain [0 1] /N 1 >> dup] /Bounds [2] /Encode [0 1 0 1] >> >> shfill		E:rangecheck
+shfill	p.689	<< /ShadingType 5 /ColorSpace /DeviceGray /VerticesPerRow 1 /DataSource [0 0 0] >> shfill		E:rangecheck
+shfill	p.689	<< /ShadingType 4 /ColorSpace /DeviceGray /DataSource [3 0 0 0] >> shfill		E:rangecheck
+shfill	p.689	<< /ShadingType 6 /ColorSpace /DeviceGray /DataSource [1 0 0 0] >> shfill		E:rangecheck
+shfill	p.689	<< /ShadingType 4 /ColorSpace /DeviceGray /DataSource [] >> shfill 1		S:i:1
+shfill	p.689	<< /ShadingType 4 /ColorSpace /DeviceGray /BitsPerFlag 3 /BitsPerCoordinate 8 /BitsPerComponent 8 /Decode [0 1 0 1 0 1] /DataSource (a) >> shfill		E:rangecheck
+shfill	p.689	<< /ShadingType 6 /ColorSpace /DeviceGray /DataSource [] >> shfill 1		S:i:1
+shfill	p.689	<< /ShadingType 7 /ColorSpace /DeviceGray /BitsPerFlag 8 /BitsPerCoordinate 8 /BitsPerComponent 8 /Decode [0 1 0 1 0 1] /DataSource () >> shfill 1		S:i:1
+shfill	p.689	<< /ShadingType 4 /ColorSpace [/Indexed /DeviceGray 1 <00FF>] /DataSource [] >> shfill 1		S:i:1
+startjob	p.695	true 0 startjob		S:b:true
+startjob	p.695	5 6 true 0 startjob count		S:b:true i:1
+startjob	p.695	true (x) startjob		S:b:true
+startjob	p.695	false () startjob		S:b:true
+startjob	p.695	save true 0 startjob exch type		S:b:false x:savetype
+startjob	p.695	1 0 startjob		E:typecheck
+startjob	p.695	true true startjob		E:typecheck
+startjob	p.695	true startjob		E:stackunderflow
+token	p.702	(31 32 20 33>) /ASCIIHexDecode filter dup token 3 -1 roll token		S:i:12 b:true i:3 b:true
+token	p.702	<8400000005> cvx exec		S:i:5
+token	p.702	<84ffffffff> cvx exec		S:i:-1
+token	p.702	<8505000000> cvx exec		S:i:5
+token	p.702	<86fffe> cvx exec		S:i:-2
+token	p.702	<87feff> cvx exec		S:i:-2
+token	p.702	<88fb> cvx exec		S:i:-5
+token	p.702	<887f> cvx exec		S:i:127
+token	p.702	<890000000007> cvx exec		S:i:7
+token	p.702	<890100000003> cvx exec		S:r:1.5
+token	p.702	<89200007> cvx exec		S:i:7
+token	p.702	<89250020> cvx exec		S:r:1.0
+token	p.702	<898500000001> cvx exec		S:r:524288.0
+token	p.702	<89a00700> cvx exec		S:i:7
+token	p.702	<893000000000> cvx exec		E:syntaxerror
+token	p.702	<8a3fc00000> cvx exec		S:r:1.5
+token	p.702	<8b0000c03f> cvx exec		S:r:1.5
+token	p.702	<8c3fc00000> cvx exec		S:r:1.5
+token	p.702	<8a7f800000> cvx exec		E:undefinedresult
+token	p.702	<8a7fc00000> cvx exec		E:undefinedresult
+token	p.702	<8d00> cvx exec		S:b:false
+token	p.702	<8d01> cvx exec		S:b:true
+token	p.702	<8d02> cvx exec		E:syntaxerror
+token	p.702	<8e03616263> cvx exec		S:s:abc
+token	p.702	<8e00> cvx exec		S:s:
+token	p.702	<8f0003616263> cvx exec		S:s:abc
+token	p.702	<900300616263> cvx exec		S:s:abc
+token	p.702	<9133> cvx exec		S:n:def
+token	p.702	<9230> cvx exec		E:stackunderflow
+token	p.702	<9300> cvx exec		E:syntaxerror
+token	p.702	<9400> cvx exec		E:syntaxerror
+token	p.702	<9600> cvx exec		E:syntaxerror
+token	p.702	<9f00> cvx exec		E:syntaxerror
+token	p.702	<92a5> cvx exec		E:stackunderflow
+token	p.702	<92e2> cvx exec		E:undefined
+token	p.702	<91ff> cvx exec		E:undefined
+token	p.702	<95000002> cvx exec		E:syntaxerror
+token	p.702	<9500000200000001fffffffe> cvx exec		S:arraytype:2
+token	p.702	<9520000200010002> cvx exec		S:arraytype:2
+token	p.702	<952200020001fffe> cvx exec		S:arraytype:2
+token	p.702	<953000023f80000040000000> cvx exec		S:arraytype:2
+token	p.702	<9532000100000000> cvx exec		E:syntaxerror
+token	p.702	<95b001000000803f> cvx exec		S:arraytype:1
+token	p.702	<95a0020001000200> cvx exec		S:arraytype:2
+token	p.702	<840000> cvx exec		E:syntaxerror
+token	p.702	<8e056162> cvx exec		E:syntaxerror
+token	p.702	<88> cvx exec		E:syntaxerror
+token	p.702	<95> cvx exec		E:syntaxerror
+token	p.702	<8805> token count		S:s: i:5 b:true i:3
+token	p.702	<6162638805> cvx exec		E:undefined
+token	p.702	<3132338805> cvx exec		S:i:123 i:5
+token	p.702	<2f61628805> cvx exec		S:n:ab i:5
+token	p.702	<7b880588067d> cvx exec length		S:i:2
+token	p.702	<2f2f6164648805> cvx exec		E:stackunderflow
+token	p.702	0 setobjectformat <2f618805> cvx exec 1 setobjectformat length		S:i:3
+token	p.702	<80020014010000000000000501000000fffffffe> cvx exec		S:i:5 i:-2
+token	p.702	<8001000c020000003fc00000> cvx exec		S:r:1.5
+token	p.702	<8001000c0200000100000003> cvx exec		S:r:1.5
+token	p.702	<8001000c0200002800000003> cvx exec		E:syntaxerror
+token	p.702	<8001000c0000000000000000> cvx exec		S:nulltype
+token	p.702	<8001000c0000000000000005> cvx exec		E:syntaxerror
+token	p.702	<8001000c0400000000000001> cvx exec		S:b:true
+token	p.702	<8001000c0400000000000002> cvx exec		E:syntaxerror
+token	p.702	<8001000c0a00000000000000> cvx exec		S:marktype
+token	p.702	<8001000c0700000000000000> cvx exec		E:syntaxerror
+token	p.702	<8001000c0101000000000005> cvx exec		E:syntaxerror
+token	p.702	<8001000c0100000300000005> cvx exec		E:syntaxerror
+token	p.702	<8001000c8300ffff00000001> cvx exec		E:stackunderflow
+token	p.702	<8003001c010000000000000301000000000000048300ffff00000001> cvx exec		S:i:7
+token	p.702	<8001000c0300ffff000000e6> cvx exec		E:undefined
+token	p.702	<8001000c0300ffff000001e0> cvx exec		S:n:DeviceN
+token	p.702	<8001000c0300ffff000001e1> cvx exec		E:undefined
+token	p.702	<8001000c0300000000000000> cvx exec		E:syntaxerror
+token	p.702	<8001000c0600ffff00000001> cvx exec		E:stackunderflow
+token	p.702	<8001000c0600ffff00000178> cvx exec		E:undefined
+token	p.702	<8001000c0900000000000000> cvx exec		S:arraytype:0
+token	p.702	<8001000c0500000000000000> cvx exec		S:s:
+token	p.702	<8001001c090000020000000801000000000000010100000000000002> cvx exec		S:arraytype:2
+token	p.702	<8001000f0500000300000008616263> cvx exec		S:s:abc
+token	p.702	<8001000f8500000300000008616464> cvx exec		E:stackunderflow
+token	p.702	<8001000f0300000300000008616263> cvx exec		S:n:abc
+token	p.702	<8001000f0500000400000008616263> cvx exec		E:syntaxerror
+token	p.702	<8001000f0500000200000008616263> cvx exec		S:s:ab
+token	p.702	<8001000c0900000200000000> cvx exec		E:syntaxerror
+token	p.702	<8001000c0900000100000000> cvx exec dup 0 get 0 get 0 get length		S:arraytype:1 i:1
+token	p.702	<8001000c0900000100000004> cvx exec		E:syntaxerror
+token	p.702	<8001000c0900000100000010> cvx exec		E:syntaxerror
+token	p.702	<8001001489000001000000080100000000000007> cvx exec exec		S:i:7
+token	p.702	<80000001000000100100000000000005> cvx exec		S:i:5
+token	p.702	<800100040100000000000005> cvx exec		E:syntaxerror
+token	p.702	<800100280100000000000005> cvx exec		E:syntaxerror
+token	p.702	<80000004> cvx exec		E:syntaxerror
+token	p.702	<8201000c0100000000000005> cvx exec		S:i:5
+token	p.702	<7b8001000c01000000000000057d> cvx exec 0 get dup type exch xcheck		S:x:arraytype b:true
+token	p.702	<8002001401000000000000058300ffff00000001> token exch pop exch dup type exch dup xcheck exch length		S:b:true x:stringtype b:false i:0
+token	p.702	1 setobjectformat /s 200 string def /f s /NullEncode filter def f [1 2.5 (ab) /cd {add [7]} true null] 0 writeobject f closefile s cvx token pop exch pop 0 get aload pop		S:i:1 r:2.5 s:ab n:cd arraytype:4/x b:true nulltype
+uappend	p.706	{{0 0 400 500 150 200 250 200 400 390 400 460 400 480 350 500 250 500 100 400} <0B 00 01 22 05 03 0A>} uappend pathbbox		S:r:0.0 r:0.0 r:400.0 r:500.0
+uappend	p.706	{{0 0 400 500 150 200 250 200 400 390 400 460 400 480 350 500 250 500 100 400} <0B 00 01 22 05 03 0A>} uappend 0 {pop pop 1 add} {pop pop 10 add} {6 {pop} repeat 100 add} {1000 add} pathforall		S:i:1211
+uappend	p.706	{<95200014 0064 00C8 0190 01F4 0096 00C8 00FA 00C8 0190 0186 0190 01CC 0190 01E0 015E 01F4 00FA 01F4 0064 0190> <0B 00 01 22 05 03 0A>} uappend pathbbox		S:r:100.0 r:200.0 r:400.0 r:500.0
+uappend	p.706	{{0 0 9 9 1 1} <0001>} uappend currentpoint		S:r:1.0 r:1.0
+uappend	p.706	{{0 0 9 9 1 1 2} <0001>} uappend currentpoint		S:r:1.0 r:1.0
+uappend	p.706	{{0 0 9 9 1} <0001>} uappend		E:typecheck
+uappend	p.706	{{0 0 9 9 1 1} <000C>} uappend		E:typecheck
+uappend	p.706	{{0 0 9 9 1 1} <0020>} uappend		E:typecheck
+uappend	p.706	{{0 0 9 9 1 1} <0021>} uappend		E:typecheck
+uappend	p.706	{{0 0 9 9 1 1 2 2 3 3} <0001222103>} uappend		E:typecheck
+uappend	p.706	{{0 0 9 9 1 1 2 2 3 3} <0001220A>} uappend currentpoint		S:r:1.0 r:1.0
+uappend	p.706	{{0 0 9 9 1 1 2 2 3 3} <00012203>} uappend currentpoint		S:r:3.0 r:3.0
+uappend	p.706	{{0 0 9 9 1 1 (a)} <0001>} uappend		E:typecheck
+uappend	p.706	{5 <0001>} uappend		E:typecheck
+uappend	p.706	{(abcde) <0001>} uappend		E:typecheck
+uappend	p.706	{<95200006 0000 0000 0009 0009 0001> <0001>} uappend		E:typecheck
+uappend	p.706	{{0 0 9 9 1 1 2 2 3 3} <0B000B>} uappend		E:typecheck
+uappend	p.706	{{1 1} <01>} uappend		S:
+uappend	p.706	{{0 0 9 9 5 5 2 0 90} <0007>} uappend currentpoint		S:r:5.0 r:7.0
+uappend	p.706	{{0 0 9 9 5 5 2 90 0} <0008>} uappend currentpoint		S:r:7.0 r:5.0
+uappend	p.706	{{0 0 9 9 1 1 9 1 9 9 1} <000109>} uappend currentpoint		S:r:9.0 r:2.0
+uappend	p.706	{{0 0 9 9 1 1 1 2 1 2} <0001220204>} uappend		E:typecheck
+uappend	p.706	{{0 0 9 9 1 1 1 2 1 2} <00010204>} uappend currentpoint		S:r:3.0 r:5.0
+uappend	p.706	{{0 0 9 9 1 1 1 2 3 4 5 6} <000106>} uappend currentpoint		S:r:6.0 r:7.0
+uappend	p.706	{{0 0 9 9} <00>} uappend {currentpoint} stopped		S:b:true
+uappend	p.706	{{} <>} uappend		S:
+uappend	p.706	[[0 0 9 9 1 1] <0001>] uappend currentpoint		S:r:1.0 r:1.0
+ucachestatus	p.707	ucachestatus counttomark 5 1 roll cleartomark		S:
+ucachestatus	p.707	mark 100 setucacheparams ucachestatus 6 1 roll cleartomark		S:i:100
+ueofill	p.708	{{0 0 9 9 1 1 8 1 8 8} <000122030A>} ueofill count		S:i:0
+ufill	p.708	{{0 0 9 9 1 1 8 1 8 8} <0001220 30A>} ufill count		S:i:0
+undefineuserobject	p.711	2 5 defineuserobject 2 undefineuserobject 2 execuserobject UserObjects length		S:nulltype i:3
+undefineuserobject	p.711	2 5 defineuserobject 3 undefineuserobject		E:rangecheck
+undefineuserobject	p.711	2 5 defineuserobject (a) undefineuserobject		E:typecheck
+undefineuserobject	p.711	undefineuserobject		E:stackunderflow
+ustroke	p.714	{{0 0 9 9 1 1 8 1 8 8} <000122030A>} ustroke count		S:i:0
+ustroke	p.714	{{0 0 9 9 1 1 8 1 8 8} <000122030A>} [2 0 0 2 0 0] ustroke count		S:i:0
+ustrokepath	p.715	{{0 0 9 9 1 1 8 1 8 8} <000122030A>} 2 setlinewidth ustrokepath pathbbox		S:r:-1.41421 r:-1.19209e-07 r:9.0 r:10.4142
+where	p.718	/FreeHandDict 5 dict def FreeHandDict begin /setcolor where /add where {pop} if		S:b:false
+where	p.718	/FreeHandDict 5 dict def /setcolor where exch pop		S:b:true
+writeobject	p.721	1 setobjectformat /s 4000 string def /f s /NullEncode filter def f 5 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+writeobject	p.721	1 setobjectformat /s 4000 string def /f s /NullEncode filter def f -2 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+writeobject	p.721	1 setobjectformat /s 4000 string def /f s /NullEncode filter def f 1.5 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+writeobject	p.721	1 setobjectformat /s 4000 string def /f s /NullEncode filter def f true 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+writeobject	p.721	1 setobjectformat /s 4000 string def /f s /NullEncode filter def f false 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+writeobject	p.721	1 setobjectformat /s 4000 string def /f s /NullEncode filter def f null 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+writeobject	p.721	1 setobjectformat /s 4000 string def /f s /NullEncode filter def f mark 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+writeobject	p.721	1 setobjectformat /s 4000 string def /f s /NullEncode filter def f /abc 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+writeobject	p.721	1 setobjectformat /s 4000 string def /f s /NullEncode filter def f /abc cvx 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+writeobject	p.721	1 setobjectformat /s 4000 string def /f s /NullEncode filter def f (hello) 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+writeobject	p.721	1 setobjectformat /s 4000 string def /f s /NullEncode filter def f ()  7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+writeobject	p.721	1 setobjectformat /s 4000 string def /f s /NullEncode filter def f (ab) cvx 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+writeobject	p.721	1 setobjectformat /s 4000 string def /f s /NullEncode filter def f [ ] 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+writeobject	p.721	1 setobjectformat /s 4000 string def /f s /NullEncode filter def f [1 (ab) /c [2 true] {add 3}] 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+writeobject	p.721	1 setobjectformat /s 4000 string def /f s /NullEncode filter def f {1 2 add} 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+writeobject	p.721	1 setobjectformat /s 4000 string def /f s /NullEncode filter def f [(a) dup] 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+writeobject	p.721	1 setobjectformat /s 4000 string def /f s /NullEncode filter def f 1 2 packedarray 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:stackunderflow
+writeobject	p.721	1 setobjectformat /s 4000 string def /f s /NullEncode filter def f 300 array 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+writeobject	p.721	2 setobjectformat /s 4000 string def /f s /NullEncode filter def f 5 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+writeobject	p.721	2 setobjectformat /s 4000 string def /f s /NullEncode filter def f 1.5 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+writeobject	p.721	2 setobjectformat /s 4000 string def /f s /NullEncode filter def f [1 (ab) /c [2 true] {add 3}] 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+writeobject	p.721	3 setobjectformat /s 4000 string def /f s /NullEncode filter def f 5 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+writeobject	p.721	3 setobjectformat /s 4000 string def /f s /NullEncode filter def f 1.5 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+writeobject	p.721	3 setobjectformat /s 4000 string def /f s /NullEncode filter def f [1 (ab) /c [2 true] {add 3}] 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+writeobject	p.721	4 setobjectformat /s 4000 string def /f s /NullEncode filter def f 5 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+writeobject	p.721	4 setobjectformat /s 4000 string def /f s /NullEncode filter def f 1.5 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+writeobject	p.721	4 setobjectformat /s 4000 string def /f s /NullEncode filter def f [1 (ab) /c [2 true] {add 3}] 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror

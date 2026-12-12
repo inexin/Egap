@@ -54,6 +54,7 @@ internal sealed partial class PostScriptInterpreter
             }
 
             source = file;
+            file.FillAll();
             data = file.Data;
             start = Math.Min(file.Position, data.Length);
         }
@@ -279,7 +280,14 @@ internal sealed partial class PostScriptInterpreter
             return true;
         }
 
-        return false;
+        procSet = name switch
+        {
+            "BitmapFontInit" => BitmapFontInitProcSet(),
+            "ColorRendering" => ColorRenderingProcSet(),
+            "Trapping" => TrappingProcSet(),
+            _ => procSet,
+        };
+        return procSet.Type == PsType.Dictionary;
     }
 
     private PsObject MakeProcSet(ReadOnlySpan<(string Name, Func<PostScriptInterpreter, PsError> Run)> operators)
@@ -535,6 +543,15 @@ internal sealed partial class PostScriptInterpreter
 
     private static byte[] ReadData(PsFile file, int length, bool hex)
     {
+        if (hex)
+        {
+            file.FillAll();
+        }
+        else
+        {
+            file.Ensure(length);
+        }
+
         ReadOnlySpan<byte> span = file.Data.Span;
         int at = Math.Min(file.Position, span.Length);
         if (!hex)
@@ -711,111 +728,6 @@ internal sealed partial class PostScriptInterpreter
 
         Pop(1);
         _ = setName;
-        return PsError.None;
-    }
-
-    // ----- imagemask -----
-
-    /// <summary>
-    /// <c>imagemask</c> (PLRM 8.2), in the five-operand form or with an image dictionary: the stencil is painted in the fill
-    /// colour, inside a Type 3 glyph as part of the glyph.
-    /// </summary>
-    private PsError ImageMaskOperator()
-    {
-        if (operandCount < 1)
-        {
-            return PsError.StackUnderflow;
-        }
-
-        int width, height;
-        bool polarity;
-        PsMatrix imageMatrix;
-        PsObject[] sources;
-        int used;
-        if (Peek().Type == PsType.Dictionary)
-        {
-            PsDictionary d = Peek().AsDictionary;
-            if (d.Access == PsAccess.None)
-            {
-                return PsError.InvalidAccess;
-            }
-
-            if (Lookup(d, "Width") is not { Type: PsType.Integer } w || Lookup(d, "Height") is not { Type: PsType.Integer } h
-                || Lookup(d, "DataSource") is not { } source || Lookup(d, "ImageMatrix") is not { } matrix)
-            {
-                return PsError.TypeCheck;
-            }
-
-            if (Lookup(d, "BitsPerComponent") is { Type: PsType.Integer } bits && bits.IntegerValue != 1)
-            {
-                return PsError.RangeCheck;
-            }
-
-            PsError error = ReadMatrix(matrix, out imageMatrix);
-            if (error != PsError.None)
-            {
-                return error;
-            }
-
-            width = w.IntegerValue;
-            height = h.IntegerValue;
-            polarity = Lookup(d, "Decode") is { Type: PsType.Array or PsType.PackedArray } decode && decode.Length == 2 && decode.ArraySpan[0].IsNumber && decode.ArraySpan[0].NumberValue == 1;
-            sources = [source];
-            used = 1;
-        }
-        else
-        {
-            if (operandCount < 5)
-            {
-                return PsError.StackUnderflow;
-            }
-
-            PsError error = ReadMatrix(Peek(1), out imageMatrix);
-            if (error != PsError.None)
-            {
-                return error;
-            }
-
-            if (Peek(2).Type != PsType.Boolean || Peek(3).Type != PsType.Integer || Peek(4).Type != PsType.Integer)
-            {
-                return PsError.TypeCheck;
-            }
-
-            width = Peek(4).IntegerValue;
-            height = Peek(3).IntegerValue;
-            polarity = Peek(2).BooleanValue;
-            sources = [Peek()];
-            used = 5;
-        }
-
-        if (width < 0 || height < 0)
-        {
-            return PsError.RangeCheck;
-        }
-
-        bool draw = Painting && charPathTarget is null && Device is PostScriptPdfDevice && width > 0 && height > 0;
-        long need = ((width + 7L) / 8) * height;
-        if (draw && need * 2 > MemoryLeft)
-        {
-            return PsError.LimitCheck;
-        }
-
-        List<byte>? data = draw ? new List<byte>((int)Math.Min(need, 1 << 16)) : null;
-        PsError read = ConsumeImageData(sources, width, height, 1, 1, data);
-        if (read != PsError.None)
-        {
-            return read;
-        }
-
-        Pop(used);
-        if (draw && imageMatrix.TryInvert(out PsMatrix imageToUser))
-        {
-            byte[] bytes = new byte[need];
-            data!.CopyTo(0, bytes, 0, (int)Math.Min(need, data.Count));
-            PsMatrix unit = new PsMatrix(width, 0, 0, -height, 0, height).Multiply(imageToUser).Multiply(graphics.Matrix);
-            ((PostScriptPdfDevice)Device!).ImageMask(this, graphics, width, height, unit, bytes, polarity);
-        }
-
         return PsError.None;
     }
 }

@@ -1035,9 +1035,13 @@ internal sealed partial class PostScriptInterpreter
         ["ucache"] = 0,
     };
 
+    /// <summary>The operation codes of encoded user paths, in order (PLRM 4.6.2, Table 4.3).</summary>
+    private static readonly string[] UserPathCodes =
+        ["setbbox", "moveto", "rmoveto", "lineto", "rlineto", "curveto", "rcurveto", "arc", "arcn", "arct", "closepath", "ucache"];
+
     /// <summary>
     /// Appends a user path to the current path (PLRM 4.6.2): an array of numbers and path operator names, checked and then run
-    /// by the path operators themselves. Encoded user paths (two strings) are binary encoding, which comes with binary tokens.
+    /// by the path operators themselves. An encoded user path is written out as a plain one first.
     /// </summary>
     private PsError AppendUserPath(in PsObject userPath)
     {
@@ -1052,10 +1056,15 @@ internal sealed partial class PostScriptInterpreter
         }
 
         ReadOnlySpan<PsObject> items = userPath.ArraySpan;
-        if (items.Length == 2 && items[0].Type == PsType.String)
+        if (items.Length == 2 && items[1].Type == PsType.String)
         {
-            Warn(PdfWarningCode.PostScriptFeatureIgnored, "upath:encoded", "The program uses encoded user paths, which are not supported yet; they were left out.");
-            return PsError.TypeCheck;
+            PsError decoded = DecodeUserPath(items[0], items[1], out PsObject[] plain);
+            if (decoded != PsError.None)
+            {
+                return decoded;
+            }
+
+            items = plain;
         }
 
         // Check the whole path first: operands before each operator, and the operators a user path allows.
@@ -1115,6 +1124,112 @@ internal sealed partial class PostScriptInterpreter
                 Pop(operandCount - start);
                 return error;
             }
+        }
+
+        return PsError.None;
+    }
+
+    /// <summary>
+    /// An encoded user path (PLRM 4.6.2): its numbers, in an array or an encoded number string, and a string of operation codes,
+    /// where a code above 32 repeats the one after it. The result is the plain user path with the same elements.
+    /// </summary>
+    private PsError DecodeUserPath(in PsObject data, in PsObject codes, out PsObject[] items)
+    {
+        items = [];
+        List<double> numbers = [];
+        if (data.Type is not (PsType.Array or PsType.PackedArray or PsType.String))
+        {
+            return PsError.TypeCheck;
+        }
+
+        if (data.Access >= PsAccess.ExecuteOnly || codes.Access >= PsAccess.ExecuteOnly)
+        {
+            return PsError.InvalidAccess;
+        }
+
+        if (data.Type == PsType.String)
+        {
+            PsError error = DecodeNumberString(data.StringSpan, numbers);
+            if (error != PsError.None)
+            {
+                // Data that ends early is a typecheck here, not the rangecheck of a rectangle list.
+                return PsError.TypeCheck;
+            }
+        }
+        else
+        {
+            foreach (PsObject o in data.ArraySpan)
+            {
+                if (!o.IsNumber)
+                {
+                    return PsError.TypeCheck;
+                }
+
+                numbers.Add(o.NumberValue);
+            }
+        }
+
+        // The size first: a few bytes can stand for many operators.
+        long count = 0, used = 0;
+        int repeat = 1;
+        ReadOnlySpan<byte> operators = codes.StringSpan;
+        foreach (byte code in operators)
+        {
+            if (code > 32)
+            {
+                if (repeat != 1)
+                {
+                    return PsError.TypeCheck;
+                }
+
+                repeat = code - 32;
+                continue;
+            }
+
+            if (code >= UserPathCodes.Length)
+            {
+                return PsError.TypeCheck;
+            }
+
+            count += repeat;
+            used += (long)repeat * UserPathOperators[UserPathCodes[code]];
+            repeat = 1;
+        }
+
+        if (used > numbers.Count || (operators.Length > 0 && operators[^1] > 32))
+        {
+            return PsError.TypeCheck;
+        }
+
+        PsError room = CheckRoom((count + used) * 24);
+        if (room != PsError.None)
+        {
+            return room;
+        }
+
+        Charge(count + used);
+        items = new PsObject[count + used];
+        int at = 0, next = 0;
+        foreach (byte code in operators)
+        {
+            if (code > 32)
+            {
+                repeat = code - 32;
+                continue;
+            }
+
+            PsObject name = SystemOperator(UserPathCodes[code]);
+            for (int operands = UserPathOperators[UserPathCodes[code]]; repeat > 0; repeat--)
+            {
+                for (int i = 0; i < operands; i++)
+                {
+                    items[at++] = PsObject.Real(numbers[next++]);
+                }
+
+                items[at++] = name;
+            }
+
+            repeat = 1;
         }
 
         return PsError.None;

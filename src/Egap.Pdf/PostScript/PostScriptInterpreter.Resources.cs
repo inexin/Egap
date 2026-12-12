@@ -38,7 +38,7 @@ internal sealed partial class PostScriptInterpreter
     /// <summary>The implicit categories (PLRM table 3.9) and the instances this interpreter has.</summary>
     private static readonly Dictionary<string, string[]> ImplicitCategories = new(StringComparer.Ordinal)
     {
-        ["Filter"] = ["ASCIIHexDecode", "ASCIIHexEncode", "ASCII85Decode", "ASCII85Encode", "LZWDecode", "FlateDecode", "RunLengthDecode", "NullEncode", "SubFileDecode"],
+        ["Filter"] = [.. Filters.Names.Keys],
         ["ColorSpaceFamily"] = ["DeviceGray", "DeviceRGB", "DeviceCMYK", "CIEBasedA", "CIEBasedABC", "CIEBasedDEF", "CIEBasedDEFG", "Indexed", "Separation", "DeviceN", "Pattern"],
         ["Emulator"] = [],
         ["IODevice"] = ["%stdin", "%stdout", "%stderr", "%lineedit", "%statementedit"],
@@ -214,13 +214,14 @@ internal sealed partial class PostScriptInterpreter
         return PsError.None;
     }
 
-    private static PsObject ReadOnlyInstance(PsObject instance)
+    private PsObject ReadOnlyInstance(PsObject instance)
     {
         switch (instance.Type)
         {
             case PsType.Dictionary:
                 if (instance.AsDictionary.Access == PsAccess.Unlimited)
                 {
+                    BeforeWrite(instance.AsDictionary);
                     instance.AsDictionary.Access = PsAccess.ReadOnly;
                 }
 
@@ -329,6 +330,9 @@ internal sealed partial class PostScriptInterpreter
                 return true;
             case "ProcSet" when FontProcSet(name, out instance):
                 return true;
+            case "ColorRendering" when name == "DefaultColorRendering":
+                instance = DefaultColorRendering();
+                return true;
             case "CMap" when Egap.Pdf.Fonts.PredefinedCMaps.Get(name) is { } predefined:
                 instance = PredefinedCMapDictionary(name, predefined);
                 return true;
@@ -337,7 +341,7 @@ internal sealed partial class PostScriptInterpreter
                 return true;
         }
 
-        if (ImplicitCategories.TryGetValue(category, out string[]? names) && Array.IndexOf(names, name) >= 0)
+        if (ImplicitCategories.TryGetValue(category, out string[]? names) && Array.IndexOf(names, name) >= 0 && (key.Type == PsType.Integer) == char.IsAsciiDigit(name[0]))
         {
             // An implicit instance is the key itself (PLRM 3.9.2): a number for the numbered categories.
             instance = int.TryParse(name, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int n)
@@ -471,6 +475,11 @@ internal sealed partial class PostScriptInterpreter
         else if (category == "Encoding")
         {
             keys.AddRange(StandardEncodingNames.Select(n => NameObject(n)).Where(seen.Add));
+        }
+        else if (category is "ProcSet" or "ColorRendering")
+        {
+            string[] own = category == "ProcSet" ? ["BitmapFontInit", "CIDInit", "ColorRendering", "FontSetInit", "Trapping"] : ["DefaultColorRendering"];
+            keys.AddRange(own.Select(n => NameObject(n)).Where(seen.Add));
         }
 
         PsObject cvs = SystemOperator("cvs"), exec = SystemOperator("exec");

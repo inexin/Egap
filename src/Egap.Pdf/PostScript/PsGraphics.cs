@@ -432,7 +432,7 @@ internal sealed class PsGraphicsState
 }
 
 /// <summary>A gstate object (PLRM 4.2): a graphics state held in VM, restored by <c>restore</c> like an array's contents.</summary>
-internal sealed class PsGState(PsGraphicsState state, bool global, int saveLevel) : PsComposite(global, saveLevel)
+internal class PsGState(PsGraphicsState state, bool global, int saveLevel) : PsComposite(global, saveLevel)
 {
     public PsGraphicsState State { get; set; } = state;
 }

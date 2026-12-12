@@ -120,6 +120,12 @@ internal sealed partial class PostScriptInterpreter
 
         if (Painting)
         {
+            PsError error = PreparePattern(graphics);
+            if (error != PsError.None)
+            {
+                return error;
+            }
+
             Device!.Fill(this, graphics, graphics.Path, evenOdd);
         }
 
@@ -136,6 +142,12 @@ internal sealed partial class PostScriptInterpreter
 
         if (Painting)
         {
+            PsError error = PreparePattern(graphics);
+            if (error != PsError.None)
+            {
+                return error;
+            }
+
             Device!.Stroke(this, graphics, graphics.Path);
         }
 
@@ -165,12 +177,13 @@ internal sealed partial class PostScriptInterpreter
             return Gather(path, graphics, stroke: false);
         }
 
-        if (Painting)
+        PsError prepared = PreparePattern(graphics);
+        if (prepared == PsError.None && Painting)
         {
             Device!.Fill(this, graphics, path, evenOdd: false);
         }
 
-        return PsError.None;
+        return prepared;
     }
 
     /// <summary>
@@ -253,6 +266,12 @@ internal sealed partial class PostScriptInterpreter
                 return Gather(path, state, stroke: true);
             }
 
+            PsError prepared = PreparePattern(state);
+            if (prepared != PsError.None)
+            {
+                return prepared;
+            }
+
             Device!.Stroke(this, state, path);
         }
 
@@ -333,6 +352,12 @@ internal sealed partial class PostScriptInterpreter
 
         if (Painting)
         {
+            error = PreparePattern(state);
+            if (error != PsError.None)
+            {
+                return error;
+            }
+
             if (fill)
             {
                 Device!.Fill(this, state, state.Path, evenOdd);

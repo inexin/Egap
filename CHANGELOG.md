@@ -822,9 +822,8 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   the size of its box, and DOS EPS files with a preview work too. The program reaches no file or network, and
   `MaxSteps` and `MaxMemory` stop one that loops or eats memory; a program that stops part way keeps its finished pages,
   with a `PostScriptError` or `PostScriptLimitReached` warning. Device settings a PDF has no place for (halftones,
-  transfer functions) are left out with a `PostScriptFeatureIgnored` warning, as are images, shadings and patterns,
-  which later releases draw. `PostScriptInfo.Read` reads a file's page count, bounding box, title, creator and language
-  level from its comments without running it.
+  transfer functions) are left out with a `PostScriptFeatureIgnored` warning. `PostScriptInfo.Read` reads a file's
+  page count, bounding box, title, creator and language level from its comments without running it.
 - PostScript and EPS to PDF, fonts and text: text stays text, with ToUnicode from glyph names or the CIDFont's character
   collection. Type 1 fonts (hexadecimal or binary `eexec`, any `lenIV`, seac accents, flex and hint replacement), CFF
   fonts (`StartData`), Type 42 fonts and CIDFonts (CIDFontType 0, 1 and 2, and CFF-based) are embedded; Type 3 fonts become
@@ -837,6 +836,15 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   PostScript fonts with the bundled font's own widths, and other missing fonts the same way with a
   `PostScriptFontSubstituted` warning. Charstring runs and font parsing count against
   `MaxSteps` and `MaxMemory`, so a hostile font stops instead of hanging.
+- PostScript and EPS to PDF, images, patterns and shadings: `image`, `imagemask` and `colorimage` in all their forms, with
+  data from procedures, strings or files, 1 to 16 bits a component, `Decode` arrays, several data sources, explicit masks
+  and colour-key masks; tiling patterns (coloured and uncoloured), shading patterns, `shfill` with the seven shading types
+  and the three function types of PostScript, and forms (`execform`). Every filter of the PostScript Language Reference
+  works both ways, decoding and encoding (ASCIIHex, ASCII85, LZW, Flate with predictors, run length, CCITT fax, DCT,
+  `SubFileDecode`, `ReusableStreamDecode`, `NullEncode`), so files whose whole program is compressed, as `ps2write` makes
+  them, convert too. A JPEG is passed through as it is. Binary tokens and binary object sequences, encoded user paths,
+  bitmap CIDFonts (type 4), user objects, `startjob` and `exitserver` are read as well. Image sizes, filter chains and
+  meshes are checked against `MaxMemory` before anything is allocated.
 - Text drawn after a glyph that stood for other text keeps its ToUnicode mapping: the rest of the run was left out of the
   map and given only ActualText, which some extractors (Ghostscript's `txtwrite`) ignore, so Arial text after an empty
   line came out as glyph numbers. A glyph first drawn for a zero-width character (often the space) now maps to the real

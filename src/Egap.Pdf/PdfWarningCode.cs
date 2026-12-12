@@ -209,8 +209,8 @@ public enum PdfWarningCode
     PostScriptLimitReached,
 
     /// <summary>
-    /// A PostScript program used something the PDF does not keep, such as a halftone screen or transfer function, or something
-    /// Egap does not draw yet, such as images or patterns; the pages are drawn without it.
+    /// A PostScript program used something the PDF does not keep, such as a halftone screen or transfer function, or an
+    /// image's data is damaged; the pages are drawn without it.
     /// </summary>
     PostScriptFeatureIgnored,
 

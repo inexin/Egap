@@ -371,6 +371,8 @@ internal sealed partial class PostScriptInterpreter
                         return PsError.InvalidAccess;
                     }
 
+                    // A dictionary's access is part of it in VM, so restore brings it back.
+                    BeforeWrite(d);
                     d.Access = access;
                 }
 

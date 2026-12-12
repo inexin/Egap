@@ -6,7 +6,7 @@ using Egap.Pdf.Objects;
 namespace Egap.Pdf.PostScript;
 
 /// <summary>
-/// Text, Type 3 glyph capture and image masks on the PDF device. Glyphs are shown in device space, each with the text
+/// Text and Type 3 glyph capture on the PDF device. Glyphs are shown in device space, each with the text
 /// matrix that places its font's glyph space: one <c>Tm</c> where a glyph does not follow on from the one before, in between
 /// <c>TJ</c> adjustments along the line, so lines keep PostScript's advances whatever the font's own widths. A Type 3 glyph is
 /// captured once into its own content stream: the device writes to a fresh target whose points are taken back from device
@@ -14,17 +14,10 @@ namespace Egap.Pdf.PostScript;
 /// </summary>
 internal sealed partial class PostScriptPdfDevice
 {
-    /// <summary>The largest image mask written inline in the content; larger ones become XObjects.</summary>
-    private const int MaxInlineImage = 4096;
-
     private readonly Dictionary<PdfReference, string> fontNames = [];
     private readonly Stack<Target> targets = new();
     private readonly List<(byte[] Codes, double Adjustment)> pendingText = [];
     private readonly List<byte> pendingCodes = [];
-    private int imageCount;
-
-    /// <summary>Image masks by their size, polarity and data: a glyph built for every show makes the same one each time.</summary>
-    private readonly Dictionary<(int Width, int Height, bool Polarity, string Data), (string Name, PdfReference Image)> imageMasks = [];
 
     /// <summary>Maps device space to the glyph space of the glyph being captured; null outside a capture.</summary>
     private PsMatrix? capture;
@@ -46,12 +39,12 @@ internal sealed partial class PostScriptPdfDevice
     private TextState textState;
 
     private readonly record struct TextState(
-        PsColorSpace Space, double[] Color, PsClip? Clip, bool Overprint, bool StrokeAdjust,
+        PsColorSpace Space, double[] Color, object? Pattern, PsClip? Clip, bool Overprint, bool StrokeAdjust,
         double LineWidth, int Cap, int Join, double Miter, double Flatness);
 
     /// <summary>What a capture replaces, given back when it ends.</summary>
     private sealed record Target(
-        PdfContentWriter Content, PdfDictionary ColorSpaces, PdfDictionary GraphicsStates, PdfDictionary Fonts, PdfDictionary XObjects,
+        PdfContentWriter Content, PdfDictionary ColorSpaces, PdfDictionary GraphicsStates, PdfDictionary Fonts, PdfDictionary XObjects, PdfDictionary Patterns, PdfDictionary Shadings,
         PsClip[] Clips, Emitted[] SavedEmitted, Emitted Emitted, bool Marks, PsMatrix? Capture, PsClip? CaptureClip, bool Uncolored);
 
     /// <summary>Whether a glyph is being captured.</summary>
@@ -64,12 +57,14 @@ internal sealed partial class PostScriptPdfDevice
     public void BeginGlyph(PsMatrix deviceToGlyph, PsClip? clip)
     {
         EndText();
-        targets.Push(new Target(content, colorSpaces, graphicsStates, fonts, xObjects, [.. appliedClips], [.. savedEmitted], emitted, marks, capture, captureClip, uncolored));
+        targets.Push(new Target(content, colorSpaces, graphicsStates, fonts, xObjects, patterns, shadings, [.. appliedClips], [.. savedEmitted], emitted, marks, capture, captureClip, uncolored));
         content = new PdfContentWriter();
         colorSpaces = [];
         graphicsStates = [];
         fonts = [];
         xObjects = [];
+        patterns = [];
+        shadings = [];
         appliedClips.Clear();
         savedEmitted.Clear();
 
@@ -117,12 +112,16 @@ internal sealed partial class PostScriptPdfDevice
         AddResources(resources, "ExtGState", graphicsStates);
         AddResources(resources, "Font", fonts);
         AddResources(resources, "XObject", xObjects);
+        AddResources(resources, "Pattern", patterns);
+        AddResources(resources, "Shading", shadings);
         Target t = targets.Pop();
         content = t.Content;
         colorSpaces = t.ColorSpaces;
         graphicsStates = t.GraphicsStates;
         fonts = t.Fonts;
         xObjects = t.XObjects;
+        patterns = t.Patterns;
+        shadings = t.Shadings;
         appliedClips.Clear();
         appliedClips.AddRange(t.Clips);
         savedEmitted.Clear();
@@ -149,7 +148,7 @@ internal sealed partial class PostScriptPdfDevice
     {
         return inText && textMode == mode
             && ReferenceEquals(textState.Clip, state.Clip)
-            && (mode == 3 || (ReferenceEquals(textState.Space, state.ColorSpace) && textState.Color.AsSpan().SequenceEqual(state.Color)))
+            && (mode == 3 || (ReferenceEquals(textState.Space, state.ColorSpace) && textState.Color.AsSpan().SequenceEqual(state.Color) && ReferenceEquals(textState.Pattern, state.Pattern.Reference)))
             && textState.Overprint == state.Overprint && textState.StrokeAdjust == state.StrokeAdjust
             && (mode != 1 || (textState.LineWidth == lineWidth && textState.Cap == state.LineCap && textState.Join == state.LineJoin
                 && textState.Miter == state.MiterLimit && textState.Flatness == state.Flatness));
@@ -185,7 +184,7 @@ internal sealed partial class PostScriptPdfDevice
         textFont = null;
         textPlaced = false;
         textMode = mode;
-        textState = new TextState(state.ColorSpace, state.Color, state.Clip, state.Overprint, state.StrokeAdjust, lineWidth, state.LineCap, state.LineJoin, state.MiterLimit, state.Flatness);
+        textState = new TextState(state.ColorSpace, state.Color, state.Pattern.Reference, state.Clip, state.Overprint, state.StrokeAdjust, lineWidth, state.LineCap, state.LineJoin, state.MiterLimit, state.Flatness);
         return true;
     }
 
@@ -312,77 +311,5 @@ internal sealed partial class PostScriptPdfDevice
         }
 
         return PdfName.Get(name);
-    }
-
-    /// <summary>
-    /// An image mask (<c>imagemask</c>): <paramref name="width"/> by <paramref name="height"/> one-bit samples, rows padded to
-    /// whole bytes, painted in the fill colour where a sample is <paramref name="polarity"/> (1 when true), placed by
-    /// <paramref name="imageToDevice"/> from the unit square, its first row at the top.
-    /// </summary>
-    public void ImageMask(PostScriptInterpreter interpreter, PsGraphicsState state, int width, int height, PsMatrix imageToDevice, byte[] data, bool polarity)
-    {
-        if (width <= 0 || height <= 0)
-        {
-            return;
-        }
-
-        EndText();
-        if (capture is { } toGlyph)
-        {
-            imageToDevice = Snap(imageToDevice.Multiply(toGlyph));
-        }
-
-        if (!imageToDevice.IsFinite || imageToDevice.Determinant == 0)
-        {
-            return;
-        }
-
-        ApplyClip(state.Clip);
-        if (!SetColor(interpreter, state, stroke: false))
-        {
-            return;
-        }
-
-        SetGraphicsState(state);
-        content.Save();
-        content.Transform(imageToDevice.A, imageToDevice.B, imageToDevice.C, imageToDevice.D, imageToDevice.E, imageToDevice.F);
-        PdfArray decode = polarity ? [1, 0] : [0, 1];
-        if (data.Length <= MaxInlineImage)
-        {
-            PdfDictionary parameters = new()
-            {
-                ["W"] = width,
-                ["H"] = height,
-                ["IM"] = true,
-                ["D"] = decode,
-            };
-            content.InlineImage(new PdfInlineImage(parameters, data));
-        }
-        else
-        {
-            (int, int, bool, string) key = (width, height, polarity, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data)));
-            if (!imageMasks.TryGetValue(key, out (string Name, PdfReference Image) mask))
-            {
-                PdfStream image = new(new PdfDictionary
-                {
-                    ["Type"] = PdfName.Get("XObject"),
-                    ["Subtype"] = PdfName.Get("Image"),
-                    ["Width"] = width,
-                    ["Height"] = height,
-                    ["ImageMask"] = true,
-                    ["Decode"] = decode,
-                });
-                image.SetDecodedBytes(data, compress: true);
-                mask = ("Im" + (imageCount++).ToString(CultureInfo.InvariantCulture), ParentDocument.Objects.Add(image));
-                imageMasks[key] = mask;
-            }
-
-            xObjects[mask.Name] = mask.Image;
-            content.Draw(PdfName.Get(mask.Name));
-        }
-
-        content.Restore();
-        marks = true;
-        interpreter.Charge(data.Length / 64);
     }
 }
