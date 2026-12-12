@@ -52,7 +52,10 @@ Egap has its own names. Use them, not names from other PDF, Word or Excel librar
 - `doc.Descendants<Paragraph>()`, `node.GetText()`, `doc.Find`, `doc.Replace`, `doc.Sections`, `doc.Styles`,
   `doc.Revisions` (`AcceptAll`, `RejectAll`), `doc.Protection`, `doc.Properties`.
 - `doc.SaveAsPdf(path, new PdfExportOptions { Tagged = true, Conformance = ... })` and `doc.ToPdf()`: PDF export.
-- `PdfConvert.FromFile`, `FromImages`: one-call conversions to PDF; `PdfToDocument.Convert(pdf)` and `Document.LoadPdf`:
+- Pictures: `new ImageData(bytes, type)` or `ImageData.FromBytes`; EMF, WMF, SVG and EPS are drawn as vectors (an EPS by
+  running its PostScript, its preview being the fallback with an `EpsPictureFallback` warning).
+- `PdfConvert.FromFile`, `FromImages`: one-call conversions to PDF, from DjVu, PostScript and EPS too
+  (`PdfConvertOptions.PostScript`); `PdfToDocument.Convert(pdf)` and `Document.LoadPdf`:
   PDF to a document.
 - `doc.Layout(LayoutOptions)` gives a `DocumentLayout`; each page `Render(dpi)`s to a raster or `Draw`s on a canvas.
 - `doc.FillMergeFields`, `MailMerge`, `MailMergeAll` with `MergeData.From(...)`; `DocumentCompare.Run(original, revised)`;

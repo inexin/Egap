@@ -196,7 +196,9 @@ without naming the format, how a file's format is found, warnings and limits.</p
 </tr>
 </tbody>
 </table>
-<p>PDF in and out is covered in <a href="../guides/pdf-export-and-conversion.html">PDF export and conversion</a>.</p>
+<p>PDF in and out is covered in <a href="../guides/pdf-export-and-conversion.html">PDF export and conversion</a>.
+PostScript, EPS and DjVu files are pages, not flowing text, so they become a PDF directly with <code>PdfConvert</code> or
+<code>egap convert</code> instead of being read into the model; an EPS picture inside a document is drawn as it is.</p>
 <h2 id="loading-and-saving">Loading and saving</h2>
 <p><code>Document.Load</code> and <code>Document.Save</code> work out the format by themselves. <code>Load</code> looks at the file's first bytes and, for
 text, at its extension; <code>Save</code> goes by the extension. DOCX, DOC, RTF, ODT, XSL-FO, PDF, plain text and Docling JSON need nothing more. HTML,

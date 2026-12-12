@@ -128,6 +128,12 @@ and the first page.</p>
   <dd><p>The document has tracked changes, laid out as if accepted (<a class="xref" href="Egap.Documents.RevisionView.html#Egap_Documents_RevisionView_Final">Final</a>); one warning names the
 first paragraph with a change. <a class="xref" href="Egap.Documents.Layout.LayoutOptions.html#Egap_Documents_Layout_LayoutOptions_RevisionView">RevisionView</a> shows them or the original instead.</p>
 </dd>
+    <dt id="Egap_Documents_Layout_LayoutWarningKind_EpsPictureFallback"><code>EpsPictureFallback = 9</code></dt>
+  
+  <dd><p>An Encapsulated PostScript (EPS) picture not drawn whole from its PostScript, which stopped with an error, passed a
+limit or drew nothing: it is drawn by the preview the file carries, or, without one, as far as its PostScript came. One
+warning for each such picture; the message says which and why.</p>
+</dd>
     <dt id="Egap_Documents_Layout_LayoutWarningKind_FloatLaidOutInline"><code>FloatLaidOutInline = 0</code></dt>
   
   <dd><p>A floating table or a paragraph frame laid out in the text instead of floating. Floating tables float in a section's
@@ -156,8 +162,8 @@ the first page it is on.</p>
 </dd>
     <dt id="Egap_Documents_Layout_LayoutWarningKind_PictureNotDrawn"><code>PictureNotDrawn = 4</code></dt>
   
-  <dd><p>A picture layout cannot draw, left as an empty box: an Encapsulated PostScript (EPS) picture with no preview, which would
-need its PostScript run. One warning for each such picture.</p>
+  <dd><p>A picture layout cannot draw, left as an empty box: an Encapsulated PostScript (EPS) picture whose PostScript draws
+nothing and that has no preview. One warning for each such picture.</p>
 </dd>
     <dt id="Egap_Documents_Layout_LayoutWarningKind_SmartArtDrawnAsList"><code>SmartArtDrawnAsList = 1</code></dt>
   

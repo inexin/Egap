@@ -237,8 +237,8 @@ print.Save(&quot;brochure-print.pdf&quot;);
 <p>This is faster than exporting and then optimizing, which writes every picture at full size, reads it back and writes it
 again, and it can cut cropped parts away, which the optimizer on a finished PDF cannot tell from the rest.</p>
 <h2 id="one-line-conversions">One-line conversions</h2>
-<p><code>PdfConvert</code> turns HTML, Markdown, DOCX, images and DjVu books into PDF in one call. A page size and margins in the options replace the
-input's own. Converting a file reads its images from the file's own folder; HTML or Markdown given as text reads them only
+<p><code>PdfConvert</code> turns HTML, Markdown, DOCX, images, DjVu books and PostScript (<code>.ps</code> and <code>.eps</code>) into PDF in one call. A page
+size and margins in the options replace the input's own, except for DjVu and PostScript, whose pages keep their size. Converting a file reads its images from the file's own folder; HTML or Markdown given as text reads them only
 from <code>BaseDirectory</code>, and never from the network. <code>FromFile</code> handles HTML and Markdown files once their add-on is
 registered with <code>HtmlFormat.Register()</code> or <code>MarkdownFormat.Register()</code>.</p>
 <pre><code class="lang-csharp">using Egap.Pdf;
@@ -502,11 +502,27 @@ page: paths, fills, strokes and clips stay vectors, gray, RGB and CMYK colours s
 become Lab, spot colours become Separation and DeviceN colours with their tint functions, and overprint is kept. An EPS
 file is one page the size of its bounding box; a DOS EPS file with a TIFF or metafile preview works too. A PostScript
 file's pages take the size <code>setpagedevice</code> gives them, else the <code>%%BoundingBox</code> comment's, else US Letter.
-<code>PostScriptInfo.Read</code> reads the page count, box, title and creator from the comments without running the file.</p>
+<code>PostScriptInfo.Read</code> reads the page count, box, title and creator from the comments without running the file. From the
+command line: <code>egap convert figure.eps -o figure.pdf</code>.</p>
+<p>The easiest way to turn a file into a finished PDF, with page numbers, a smaller size or PDF/A, is <code>PdfConvert</code>, which takes
+the same options in <code>PostScript</code>:</p>
+<pre><code class="lang-csharp">using Egap.Documents.Pdf;
+using Egap.Pdf;
+
+PdfConvert.FromFile(&quot;paper.ps&quot;, &quot;paper.pdf&quot;, new PdfConvertOptions
+{
+    PostScript = new PdfPostScriptOptions { Pages = PdfPageRange.Parse(&quot;1-10&quot;), MaxSteps = 500_000_000 },
+    Export = new PdfExportOptions { Optimize = PdfOptimizeOptions.Ebook },
+});
+</code></pre>
 <p>The program cannot reach the disk or the network. <code>MaxSteps</code> and <code>MaxMemory</code> stop one that loops or eats memory; a
 program that stops with an error or at a limit keeps the pages it finished, with a <code>PostScriptError</code> or
-<code>PostScriptLimitReached</code> warning. Halftone screens and transfer functions, which a PDF has no place for, are left out with
-a <code>PostScriptFeatureIgnored</code> warning.</p>
+<code>PostScriptLimitReached</code> warning. Transfer functions are worked into the colours, images and shadings they change. Halftone
+screens, which a PDF has no place for, are left out with a <code>PostScriptFeatureIgnored</code> warning.</p>
+<p><code>setpagedevice</code> works as on a printer: the page size, <code>Orientation</code>, <code>PageOffset</code>, the <code>Install</code>, <code>BeginPage</code> and <code>EndPage</code>
+procedures (so a job that puts several pages on a sheet does) and <code>Policies</code>. What only a printer can do, such as stapling
+or choosing a tray, is accepted and has no effect. The names older jobs use in <code>statusdict</code> (<code>a4tray</code>, <code>setduplexmode</code>,
+<code>setpageparams</code> and the like) are there as well.</p>
 <h4 id="images-patterns-and-shadings">Images, patterns and shadings</h4>
 <p><code>image</code>, <code>imagemask</code> and <code>colorimage</code> become PDF images at their own resolution, whatever filters their data goes through:
 ASCIIHex, ASCII85, LZW, Flate, run length, CCITT fax, DCT and <code>SubFileDecode</code>, one inside another. A JPEG stays the JPEG it
@@ -518,7 +534,8 @@ goes, with a <code>PostScriptFeatureIgnored</code> warning.</p>
 <p>Text stays text: a page made from PostScript can be searched and copied from. Type 1 fonts (<code>.pfa</code> and <code>.pfb</code>, the
 fonts TeX's <code>dvips</code> writes), CFF fonts, Type 42 (TrueType) fonts and CIDFonts in the program are embedded, their text
 read from the glyph names or from the CIDFont's character collection; Type 3 fonts, whose glyphs the program draws itself
-(as <code>dvips</code> draws bitmap fonts), become PDF Type 3 fonts, each glyph drawn once. Composite fonts with CMaps, vertical
+(as <code>dvips</code> draws bitmap fonts), become PDF Type 3 fonts, each glyph drawn once. TrueType fonts whose glyphs are added as
+the job goes, as Windows' PostScript driver sends them, are read too. Composite fonts with CMaps, vertical
 text, <code>charpath</code> outlines (which fill, stroke and clip like any path) and the whole <code>show</code> family work as the PostScript
 Language Reference says.</p>
 <p>A font the program uses but does not include is looked for with <code>FontResolver</code>, which gets the font's PostScript name

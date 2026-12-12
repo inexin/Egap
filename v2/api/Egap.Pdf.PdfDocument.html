@@ -2196,8 +2196,8 @@ pdf.Save("drawing.pdf");</code></pre>
   <div class="markdown level1 remarks"><p>
 A program that stops with a PostScript error or passes a limit of <code class="paramref">options</code> keeps the pages it
 finished, and the page it was drawing; the reason is in <a class="xref" href="Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_Warnings">Warnings</a> as
-<a class="xref" href="Egap.Pdf.PdfWarningCode.html#Egap_Pdf_PdfWarningCode_PostScriptError">PostScriptError</a> or <a class="xref" href="Egap.Pdf.PdfWarningCode.html#Egap_Pdf_PdfWarningCode_PostScriptLimitReached">PostScriptLimitReached</a>. Device settings a
-PDF has no place for (halftone screens, transfer functions) are accepted and left out with a
+<a class="xref" href="Egap.Pdf.PdfWarningCode.html#Egap_Pdf_PdfWarningCode_PostScriptError">PostScriptError</a> or <a class="xref" href="Egap.Pdf.PdfWarningCode.html#Egap_Pdf_PdfWarningCode_PostScriptLimitReached">PostScriptLimitReached</a>. Transfer
+functions are applied to the colours; halftone screens, which a PDF has no place for, are accepted and left out with a
 <a class="xref" href="Egap.Pdf.PdfWarningCode.html#Egap_Pdf_PdfWarningCode_PostScriptFeatureIgnored">PostScriptFeatureIgnored</a> warning. An image whose data is
 damaged is drawn as far as its data goes, with the same warning.
 </p>

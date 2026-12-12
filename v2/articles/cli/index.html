@@ -119,8 +119,8 @@ and PDF/X conversion always write the whole file, so no earlier revision keeps w
 Report commands take <code>--json</code>, with a versioned schema in <code>docs/schemas</code>. Exit codes: 0 done, 1 a file failed or a
 check found a problem (compare, verify, pdfa check, pdfx check, preflight), 2 a mistake in the command line, 3 a
 safety limit.</li>
-<li><strong>Safety limits.</strong> <code>--limit objects=2M,decoded=512MB,ratio=200,depth=64,xref=512</code> or <code>EGAP_LIMITS</code>; <code>--strict</code> refuses
-damaged files instead of repairing them.</li>
+<li><strong>Safety limits.</strong> <code>--limit objects=2M,decoded=512MB,ratio=200,depth=64,xref=512</code> or <code>EGAP_LIMITS</code>, and for PostScript
+<code>steps=500M,memory=1GB</code>; <code>--strict</code> refuses damaged files instead of repairing them.</li>
 <li><strong>Network.</strong> None, except a timestamp authority and OCSP or CRL fetches while signing, and remote HTML resources with
 <code>--allow-network</code>.</li>
 </ul>
@@ -177,6 +177,8 @@ a new name, with a warning.</p>
 egap convert &quot;docs/*.md&quot; -o out/{name}.pdf --toc pages --header &quot;|{title}|&quot;
 egap convert letter.docx -o letter.pdf --pdfa 2b
 egap convert photo.jpg -o photo.pdf
+egap convert figure.eps -o figure.pdf                        # PostScript and EPS, run by Egap itself
+egap convert paper.ps -o paper.pdf --pages 1-10 --limit steps=500M
 egap convert map.tif -o map.pdf                              # a GeoTIFF keeps its map coordinates; --no-geo leaves them out
 egap convert report.pdf -o report.docx
 egap convert report.pdf -o report.md --mode flow

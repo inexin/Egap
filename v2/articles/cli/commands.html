@@ -141,7 +141,7 @@ share. Options every command takes: <code>--help</code>, <code>--verbose</code>,
 </table>
 <h2 id="egap-convert">egap convert</h2>
 <p><code>egap convert &lt;inputs&gt;... [options]</code></p>
-<p>Convert between formats by the output's extension: HTML, Markdown, DOCX, DOC, RTF, XSL-FO (or XML with --xsl), text, images and DjVu to PDF; PDF to DOCX, RTF, HTML, Markdown or text; decks to PDF, images, SVG, the flow formats and other deck formats (PPTX, ODP, OTP, FODP); and the flow formats to each other.</p>
+<p>Convert between formats by the output's extension: HTML, Markdown, DOCX, DOC, RTF, XSL-FO (or XML with --xsl), text, images, DjVu, PostScript and EPS to PDF; PDF to DOCX, RTF, HTML, Markdown or text; decks to PDF, images, SVG, the flow formats and other deck formats (PPTX, ODP, OTP, FODP); and the flow formats to each other.</p>
 <table>
 <thead>
 <tr>
@@ -152,7 +152,7 @@ share. Options every command takes: <code>--help</code>, <code>--verbose</code>,
 <tbody>
 <tr>
 <td><code>&lt;inputs&gt;</code></td>
-<td>HTML, Markdown, DOCX, DOC, RTF, XSL-FO, text, image, DjVu, PDF, workbook or PowerPoint files, globs (*, ?, **), or folders with --recursive.</td>
+<td>HTML, Markdown, DOCX, DOC, RTF, XSL-FO, text, image, DjVu, PostScript, EPS, PDF, workbook or PowerPoint files, globs (*, ?, **), or folders with --recursive.</td>
 </tr>
 <tr>
 <td><code>--recursive</code>, <code>-r</code></td>
@@ -304,7 +304,7 @@ share. Options every command takes: <code>--help</code>, <code>--verbose</code>,
 </tr>
 <tr>
 <td><code>--pages &lt;range&gt;</code>, <code>-p</code></td>
-<td>To PDF: the pages to write, counted as laid out; from PDF to XLSX, ODS or CSV: the pages to read, such as 1-3,z or 2-z:even (z is the last page, r2 the second to last, x leaves pages out); all by default.</td>
+<td>To PDF: the pages to write, counted as laid out, or as a PostScript program shows them; from PDF to XLSX, ODS or CSV: the pages to read, such as 1-3,z or 2-z:even (z is the last page, r2 the second to last, x leaves pages out); all by default.</td>
 </tr>
 <tr>
 <td><code>--blank-pages &lt;keep|omit&gt;</code></td>

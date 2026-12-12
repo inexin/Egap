@@ -17942,6 +17942,12 @@ references:
   commentId: F:Egap.Documents.Layout.LayoutWarningKind.ChangesAccepted
   fullName: Egap.Documents.Layout.LayoutWarningKind.ChangesAccepted
   nameWithType: LayoutWarningKind.ChangesAccepted
+- uid: Egap.Documents.Layout.LayoutWarningKind.EpsPictureFallback
+  name: EpsPictureFallback
+  href: api/Egap.Documents.Layout.LayoutWarningKind.html#Egap_Documents_Layout_LayoutWarningKind_EpsPictureFallback
+  commentId: F:Egap.Documents.Layout.LayoutWarningKind.EpsPictureFallback
+  fullName: Egap.Documents.Layout.LayoutWarningKind.EpsPictureFallback
+  nameWithType: LayoutWarningKind.EpsPictureFallback
 - uid: Egap.Documents.Layout.LayoutWarningKind.FloatLaidOutInline
   name: FloatLaidOutInline
   href: api/Egap.Documents.Layout.LayoutWarningKind.html#Egap_Documents_Layout_LayoutWarningKind_FloatLaidOutInline
@@ -24287,6 +24293,19 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.Pdf.PdfConvertOptions.Password
   nameWithType: PdfConvertOptions.Password
+- uid: Egap.Documents.Pdf.PdfConvertOptions.PostScript
+  name: PostScript
+  href: api/Egap.Documents.Pdf.PdfConvertOptions.html#Egap_Documents_Pdf_PdfConvertOptions_PostScript
+  commentId: P:Egap.Documents.Pdf.PdfConvertOptions.PostScript
+  fullName: Egap.Documents.Pdf.PdfConvertOptions.PostScript
+  nameWithType: PdfConvertOptions.PostScript
+- uid: Egap.Documents.Pdf.PdfConvertOptions.PostScript*
+  name: PostScript
+  href: api/Egap.Documents.Pdf.PdfConvertOptions.html#Egap_Documents_Pdf_PdfConvertOptions_PostScript_
+  commentId: Overload:Egap.Documents.Pdf.PdfConvertOptions.PostScript
+  isSpec: "True"
+  fullName: Egap.Documents.Pdf.PdfConvertOptions.PostScript
+  nameWithType: PdfConvertOptions.PostScript
 - uid: Egap.Documents.Pdf.PdfConvertOptions.Stylesheet
   name: Stylesheet
   href: api/Egap.Documents.Pdf.PdfConvertOptions.html#Egap_Documents_Pdf_PdfConvertOptions_Stylesheet
