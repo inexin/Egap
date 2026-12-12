@@ -41,6 +41,9 @@ internal abstract class PostScriptDevice
     /// <summary>Whether anything was painted since the page was last erased.</summary>
     public abstract bool HasMarks { get; }
 
+    /// <summary>Whether what was painted since then shows: white paint on an erased page leaves it as it was (PLRM 8.2, <c>erasepage</c>).</summary>
+    public abstract bool HasVisibleMarks { get; }
+
     public abstract void Fill(PostScriptInterpreter interpreter, PsGraphicsState state, PsPath path, bool evenOdd);
 
     public abstract void Stroke(PostScriptInterpreter interpreter, PsGraphicsState state, PsPath path);

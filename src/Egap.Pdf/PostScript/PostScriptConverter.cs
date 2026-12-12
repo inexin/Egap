@@ -22,8 +22,10 @@ internal static class PostScriptConverter
             interpreter.InitGraphics();
             Run(interpreter, program, pdf);
 
-            // The page being drawn when the program ended: kept when it has marks, as is an EPS file's one page.
-            if (device.HasMarks || (info.IsEncapsulated && device.PageCount == 0))
+            // The page being drawn when the program ended, which a printer would not print (PLRM 8.2, showpage): kept when there is
+            // something on it, as is an EPS file's one page. Programs that put several pages on a sheet clear the next one with
+            // white paint, which is no page once there are others.
+            if (device.HasVisibleMarks || (device.PageCount == 0 && (device.HasMarks || info.IsEncapsulated)))
             {
                 device.TransmitPage();
             }

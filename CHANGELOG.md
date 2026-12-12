@@ -827,7 +827,8 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   edition) and makes a PDF page of each page it shows. Paths, fills, strokes, clips and `strokepath` stay vectors; colours
   keep their spaces (gray, RGB, CMYK, CIE-based as Lab, Indexed, Separation and DeviceN with their tint transforms as PDF
   functions) and overprint. Page sizes come from `setpagedevice` or the `%%BoundingBox` comments; an EPS file is one page
-  the size of its box, and DOS EPS files with a preview work too. The program reaches no file or network, and
+  the size of its box, and DOS EPS files with a preview work too. Marks left without `showpage` at the end make a last page,
+  unless they are only white paint that clears a sheet after the last one. The program reaches no file or network, and
   `MaxSteps` and `MaxMemory` stop one that loops or eats memory; a program that stops part way keeps its finished pages,
   with a `PostScriptError` or `PostScriptLimitReached` warning. Transfer functions are applied to the
   colours, images and shadings; halftones, which a PDF has no place for, are left out with a `PostScriptFeatureIgnored`
@@ -846,6 +847,8 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   `stringwidth`, `glyphshow`, `charpath` and the font operators and dictionaries work as the PostScript Language
   Reference says. Fonts derived from others keep their glyphs when a program replaces the encoding, copies `CharStrings`
   to add, rename or remove glyphs, or gives a glyph as a procedure, as Acrobat does to add the euro to the standard fonts.
+  Fonts whose glyphs have numbers for names, as Windows' printer drivers write them (`G41`, `c65`, `g36`), give searchable text
+  when the numbers are character codes or Windows' glyph indexes, and the `GlyphNames2Unicode` map of those drivers is used.
   `PdfPostScriptOptions.FontResolver` finds fonts the program uses but does not include; Times,
   Helvetica, Courier, Symbol and ZapfDingbats are drawn with bundled substitutes that keep their widths, the other standard
   PostScript fonts with the bundled font's own widths, and other missing fonts the same way with a

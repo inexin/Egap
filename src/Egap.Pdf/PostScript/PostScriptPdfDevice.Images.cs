@@ -148,7 +148,7 @@ internal sealed partial class PostScriptPdfDevice
         }
 
         content.Restore();
-        marks = true;
+        marks = visible = true;
         interpreter.Charge(data.Length / 64);
     }
 
