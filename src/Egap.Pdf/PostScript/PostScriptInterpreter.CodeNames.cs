@@ -45,6 +45,9 @@ internal sealed partial class PostScriptInterpreter
 
     private readonly ConditionalWeakTable<PsArray, EncodingNumbering> numberings = [];
 
+    // The keys looked up for every glyph shown, made once.
+    private PsObject? fontInfoKey, glyphNamesKey;
+
     /// <summary>The character a numbered glyph name stands for in a font with outlines, or null when the number says none.</summary>
     private string? NumberedGlyphText(PsDictionary font, string name, int selector)
     {
@@ -183,7 +186,8 @@ internal sealed partial class PostScriptInterpreter
     /// </summary>
     private string? FontInfoText(PsDictionary font, string? name, int selector)
     {
-        if (Lookup(font, "FontInfo") is not { Type: PsType.Dictionary } info || Lookup(info.AsDictionary, "GlyphNames2Unicode") is not { Type: PsType.Dictionary } texts
+        if (!font.Entries.TryGetValue(fontInfoKey ??= NameObject("FontInfo"), out PsObject info) || info.Type != PsType.Dictionary
+            || !info.AsDictionary.Entries.TryGetValue(glyphNamesKey ??= NameObject("GlyphNames2Unicode"), out PsObject texts) || texts.Type != PsType.Dictionary
             || texts.AsDictionary.Count == 0 || !texts.AsDictionary.Entries.TryGetValue(name is not null ? NameObject(name) : PsObject.Integer(selector), out PsObject text)
             || text.Type != PsType.String || text.Length is 0 or > 64 || text.Length % 2 != 0)
         {
