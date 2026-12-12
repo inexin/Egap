@@ -506,8 +506,14 @@ file's pages take the size <code>setpagedevice</code> gives them, else the <code
 <p>The program cannot reach the disk or the network. <code>MaxSteps</code> and <code>MaxMemory</code> stop one that loops or eats memory; a
 program that stops with an error or at a limit keeps the pages it finished, with a <code>PostScriptError</code> or
 <code>PostScriptLimitReached</code> warning. Halftone screens and transfer functions, which a PDF has no place for, are left out with
-a <code>PostScriptFeatureIgnored</code> warning. Images, shadings and patterns are not drawn yet: they are left out with the same
-warning, and the rest of the page is drawn.</p>
+a <code>PostScriptFeatureIgnored</code> warning.</p>
+<h4 id="images-patterns-and-shadings">Images, patterns and shadings</h4>
+<p><code>image</code>, <code>imagemask</code> and <code>colorimage</code> become PDF images at their own resolution, whatever filters their data goes through:
+ASCIIHex, ASCII85, LZW, Flate, run length, CCITT fax, DCT and <code>SubFileDecode</code>, one inside another. A JPEG stays the JPEG it
+was when nothing else has to change it. Masked images (a stencil of their own, or a range of colours left out) keep their
+mask. Tiling patterns become PDF tiling patterns and shadings of all seven types PDF shadings, so gradients stay smooth at
+any zoom; forms (<code>execform</code>) are drawn where they are used. An image whose data is damaged is drawn as far as its data
+goes, with a <code>PostScriptFeatureIgnored</code> warning.</p>
 <h4 id="fonts-and-text">Fonts and text</h4>
 <p>Text stays text: a page made from PostScript can be searched and copied from. Type 1 fonts (<code>.pfa</code> and <code>.pfb</code>, the
 fonts TeX's <code>dvips</code> writes), CFF fonts, Type 42 (TrueType) fonts and CIDFonts in the program are embedded, their text
