@@ -1009,7 +1009,7 @@ internal sealed partial class PostScriptInterpreter
 
         int mode2 = paintType == 2 ? 1 : 0;
         double lineWidth = paintType == 2 ? StrokeWidthOf(g.Leaf) * Math.Sqrt(Math.Abs(toUser.Multiply(ctm).Determinant)) : 0;
-        if (!pdf.InText || pdf.TextModeOpen != mode2)
+        if (!pdf.ContinuesText(graphics, mode2, lineWidth))
         {
             if (!pdf.BeginText(this, graphics, mode2, lineWidth))
             {
@@ -1098,7 +1098,8 @@ internal sealed partial class PostScriptInterpreter
     }
 
     /// <summary>
-    /// A Type 3 glyph (or CIDFontType 1): shown from the PDF Type 3 font when it was built before; else its procedure runs
+    /// A Type 3 glyph (or CIDFontType 1): shown from the PDF Type 3 font when <c>setcachedevice</c> let it be cached (a
+    /// <c>setcharwidth</c> glyph is built for every show, as it takes the colour in force then); else its procedure runs
     /// with the CTM at glyph space, captured into the glyph's content stream when painting, gathered into the path for
     /// charpath, or run with painting off to measure it.
     /// </summary>
@@ -1178,6 +1179,7 @@ internal sealed partial class PostScriptInterpreter
         }
 
         PsPath? gathered = mode == TextMode.CharPath ? new PsPath() : null;
+        (PdfReference Font, byte Code)? captured = null;
         charPathTarget = gathered ?? (capture ? null : charPathTarget);
         if (capture)
         {
@@ -1221,7 +1223,14 @@ internal sealed partial class PostScriptInterpreter
                         : FormattableString.Invariant($"{Real(glyphBuild.Wx)} {Real(glyphBuild.Wy)} d0\n");
                     byte[] stream = [.. Encoding.ASCII.GetBytes(prefix), .. content];
                     string? text = g.Composite ? null : GlyphText(g, name, null) ?? Type3CodeText(g, name);
-                    t3!.Add(key, g.Composite || name is null ? -1 : g.Selector & 0xFF, g.Composite ? null : name, text, stream, resources, glyphBuild.Wx, glyphBuild.Wy, glyphBuild.Uncolored ? glyphBuild.Box : null);
+                    int fontCount = t3!.FontCount;
+                    captured = t3.Add(key, glyphBuild.Uncolored, g.Composite || name is null ? -1 : g.Selector & 0xFF, g.Composite ? null : name, text, stream, resources, glyphBuild.Wx, glyphBuild.Wy, glyphBuild.Uncolored ? glyphBuild.Box : null, out bool added);
+                    if (added)
+                    {
+                        // A PDF font holds tables of 256 codes.
+                        Charge(64 + (stream.Length / 16));
+                        Allocate(stream.Length + 512 + ((t3.FontCount - fontCount) * 8192L));
+                    }
                 }
             }
         }
@@ -1265,9 +1274,9 @@ internal sealed partial class PostScriptInterpreter
                 graphics.WritablePath().MoveTo(ox, oy);
             }
         }
-        else if (capture && t3!.TryGet(key, out PdfReference font, out byte code, out _, out _))
+        else if (captured is { } shown)
         {
-            ShowType3(pdf!, g, font, code, wx, ox, oy);
+            ShowType3(pdf!, g, shown.Font, shown.Code, wx, ox, oy);
         }
 
         return PsError.None;
@@ -1275,7 +1284,7 @@ internal sealed partial class PostScriptInterpreter
 
     private void ShowType3(PostScriptPdfDevice pdf, Glyph g, PdfReference font, byte code, double wx, double ox, double oy)
     {
-        if (!pdf.InText || pdf.TextModeOpen != 0)
+        if (!pdf.ContinuesText(graphics, 0, 0))
         {
             if (!pdf.BeginText(this, graphics, 0, 0))
             {

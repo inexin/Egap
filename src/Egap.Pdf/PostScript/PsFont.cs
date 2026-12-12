@@ -186,7 +186,8 @@ internal sealed class PsOutlineFace
 }
 
 /// <summary>
-/// A PostScript Type 3 font (or CIDFontType 1) as PDF Type 3 fonts: each glyph its procedure's capture, made once.
+/// A PostScript Type 3 font (or CIDFontType 1) as PDF Type 3 fonts: each glyph its procedure's capture, made once,
+/// or for a glyph that may not be cached once for each content its procedure gave (another colour, say).
 /// <paramref name="em"/> is the font's em in glyph units, or 0 when the font does not say; the PDF fonts' FontMatrix is
 /// 1/em, so a text unit is an em and text extraction judges word gaps and lines by the real type size.
 /// </summary>
@@ -201,7 +202,19 @@ internal sealed class PsType3Face(PdfDocument document, double em)
     private readonly List<PdfType3Font> fonts = [];
     private readonly Dictionary<long, (int Font, byte Code)> slots = [];
 
-    /// <summary>A glyph captured before: the PDF font and code that show it, and its advance in glyph space.</summary>
+    /// <summary>The glyphs built for every show, by their content too, so equal ones share a code.</summary>
+    private readonly Dictionary<(long Selector, string Content), (int Font, byte Code)> uncached = [];
+
+    /// <summary>For each code, the first PDF font that does not use it yet; codes are never given back.</summary>
+    private readonly int[] firstFree = new int[256];
+
+    /// <summary>The first PDF font with any code left.</summary>
+    private int firstWithRoom;
+
+    /// <summary>How many PDF fonts the glyphs take.</summary>
+    public int FontCount => fonts.Count;
+
+    /// <summary>A cached glyph captured before: the PDF font and code that show it, and its advance in glyph space.</summary>
     public bool TryGet(long selector, out PdfReference font, out byte code, out double wx, out double wy)
     {
         if (slots.TryGetValue(selector, out (int Font, byte Code) slot))
@@ -220,11 +233,21 @@ internal sealed class PsType3Face(PdfDocument document, double em)
     }
 
     /// <summary>
-    /// Adds a captured glyph. <paramref name="preferredCode"/> is the code a simple font shows it by, kept so text extraction
+    /// Adds a captured glyph, <paramref name="cached"/> when later shows may use it without running its procedure; one with
+    /// the same content as before gives that one's code. <paramref name="preferredCode"/> is the code a simple font shows it by, kept so text extraction
     /// reads codes as the program wrote them; CIDs (-1) take the next free code, in a new PDF font when one is full.
     /// </summary>
-    public (PdfReference Font, byte Code) Add(long selector, int preferredCode, string? glyphName, string? text, byte[] content, PdfDictionary resources, double wx, double wy, double[]? box)
+    public (PdfReference Font, byte Code) Add(long selector, bool cached, int preferredCode, string? glyphName, string? text, byte[] content, PdfDictionary resources, double wx, double wy, double[]? box, out bool added)
     {
+        // Resource names are the document's, so equal content uses equal resources.
+        (long, string) contentKey = (selector, cached ? "" : Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(content)));
+        added = false;
+        if (!cached && uncached.TryGetValue(contentKey, out (int Font, byte Code) same))
+        {
+            return (fonts[same.Font].Reference, same.Code);
+        }
+
+        added = true;
         if (!(Em > 0))
         {
             // A cap height is about 0.7 em and a wide letter's advance about 0.6 em; a guess within a factor of two keeps
@@ -238,24 +261,24 @@ internal sealed class PsType3Face(PdfDocument document, double em)
         int code = -1;
         if (preferredCode is >= 0 and < 256)
         {
-            for (int i = 0; i < fonts.Count && index < 0; i++)
+            ref int next = ref firstFree[preferredCode];
+            while (next < fonts.Count && fonts[next].Used[preferredCode])
             {
-                if (!fonts[i].Used[preferredCode])
-                {
-                    index = i;
-                }
+                next++;
             }
+
+            index = next < fonts.Count ? next : -1;
 
             code = preferredCode;
         }
         else
         {
-            for (int i = 0; i < fonts.Count && index < 0; i++)
+            for (; firstWithRoom < fonts.Count && index < 0; firstWithRoom += index < 0 ? 1 : 0)
             {
-                int free = Array.IndexOf(fonts[i].Used, false);
+                int free = Array.IndexOf(fonts[firstWithRoom].Used, false);
                 if (free >= 0)
                 {
-                    index = i;
+                    index = firstWithRoom;
                     code = free;
                 }
             }
@@ -274,7 +297,15 @@ internal sealed class PsType3Face(PdfDocument document, double em)
 
         PdfType3Font font = fonts[index];
         font.Add((byte)code, glyphName, text, content, resources, wx, wy, box);
-        slots[selector] = (index, (byte)code);
+        if (cached)
+        {
+            slots[selector] = (index, (byte)code);
+        }
+        else
+        {
+            uncached[contentKey] = (index, (byte)code);
+        }
+
         return (font.Reference, (byte)code);
     }
 

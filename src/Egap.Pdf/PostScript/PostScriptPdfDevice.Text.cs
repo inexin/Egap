@@ -23,6 +23,9 @@ internal sealed partial class PostScriptPdfDevice
     private readonly List<byte> pendingCodes = [];
     private int imageCount;
 
+    /// <summary>Image masks by their size, polarity and data: a glyph built for every show makes the same one each time.</summary>
+    private readonly Dictionary<(int Width, int Height, bool Polarity, string Data), (string Name, PdfReference Image)> imageMasks = [];
+
     /// <summary>Maps device space to the glyph space of the glyph being captured; null outside a capture.</summary>
     private PsMatrix? capture;
 
@@ -39,16 +42,17 @@ internal sealed partial class PostScriptPdfDevice
     private bool textPlaced;
     private int textMode;
 
+    /// <summary>What the open run of glyphs was begun with: a glyph shown in another state starts a new run.</summary>
+    private TextState textState;
+
+    private readonly record struct TextState(
+        PsColorSpace Space, double[] Color, PsClip? Clip, bool Overprint, bool StrokeAdjust,
+        double LineWidth, int Cap, int Join, double Miter, double Flatness);
+
     /// <summary>What a capture replaces, given back when it ends.</summary>
     private sealed record Target(
         PdfContentWriter Content, PdfDictionary ColorSpaces, PdfDictionary GraphicsStates, PdfDictionary Fonts, PdfDictionary XObjects,
         PsClip[] Clips, Emitted[] SavedEmitted, Emitted Emitted, bool Marks, PsMatrix? Capture, PsClip? CaptureClip, bool Uncolored);
-
-    /// <summary>Whether a run of glyphs is open.</summary>
-    public bool InText => inText;
-
-    /// <summary>The render mode of the open run of glyphs.</summary>
-    public int TextModeOpen => textMode;
 
     /// <summary>Whether a glyph is being captured.</summary>
     public bool Capturing => capture is not null;
@@ -68,11 +72,32 @@ internal sealed partial class PostScriptPdfDevice
         xObjects = [];
         appliedClips.Clear();
         savedEmitted.Clear();
-        emitted = Emitted.Initial;
+
+        // The glyph is drawn in whatever graphics state its text is shown in, so it sets the line style it needs.
+        emitted = Emitted.Initial with { Cap = -1, Join = -1, Miter = double.NaN, Dash = "\0", Flatness = double.NaN };
         marks = false;
         capture = deviceToGlyph;
+        snapDecimals = DecimalsFor(deviceToGlyph);
         captureClip = clip;
-        uncolored = false;
+
+        // In a glyph without colour, the glyphs it shows have none of their own either.
+    }
+
+    // A glyph's coordinates go to device space and back, which leaves rounding noise that depends on where it is shown. They
+    // are rounded to a millionth of a device unit, so a glyph built at two places has the same content.
+    private int snapDecimals = 15;
+
+    private static int DecimalsFor(in PsMatrix deviceToGlyph)
+    {
+        double unit = Math.Sqrt(Math.Abs(deviceToGlyph.Determinant));
+        return unit > 0 && double.IsFinite(unit) ? (int)Math.Clamp(Math.Ceiling(6 - Math.Log10(unit)), 0, 15) : 15;
+    }
+
+    private PsMatrix Snap(in PsMatrix m)
+    {
+        double least = 1e-9 * (Math.Abs(m.A) + Math.Abs(m.B) + Math.Abs(m.C) + Math.Abs(m.D));
+        double linear(double v) => Math.Abs(v) < least ? 0 : v;
+        return new PsMatrix(linear(m.A), linear(m.B), linear(m.C), linear(m.D), Math.Round(m.E, snapDecimals), Math.Round(m.F, snapDecimals));
     }
 
     /// <summary>Marks the glyph being captured as cached without colour (<c>setcachedevice</c>): colours from here are left out.</summary>
@@ -105,6 +130,7 @@ internal sealed partial class PostScriptPdfDevice
         emitted = t.Emitted;
         marks = t.Marks;
         capture = t.Capture;
+        snapDecimals = capture is { } outer ? DecimalsFor(outer) : 15;
         captureClip = t.CaptureClip;
         uncolored = t.Uncolored;
         return (glyph, resources);
@@ -116,6 +142,17 @@ internal sealed partial class PostScriptPdfDevice
         {
             resources[kind] = entries.Clone();
         }
+    }
+
+    /// <summary>Whether a glyph painted as <see cref="BeginText"/> says can join the open run: one is open, in the same state.</summary>
+    public bool ContinuesText(PsGraphicsState state, int mode, double lineWidth)
+    {
+        return inText && textMode == mode
+            && ReferenceEquals(textState.Clip, state.Clip)
+            && (mode == 3 || (ReferenceEquals(textState.Space, state.ColorSpace) && textState.Color.AsSpan().SequenceEqual(state.Color)))
+            && textState.Overprint == state.Overprint && textState.StrokeAdjust == state.StrokeAdjust
+            && (mode != 1 || (textState.LineWidth == lineWidth && textState.Cap == state.LineCap && textState.Join == state.LineJoin
+                && textState.Miter == state.MiterLimit && textState.Flatness == state.Flatness));
     }
 
     /// <summary>
@@ -148,6 +185,7 @@ internal sealed partial class PostScriptPdfDevice
         textFont = null;
         textPlaced = false;
         textMode = mode;
+        textState = new TextState(state.ColorSpace, state.Color, state.Clip, state.Overprint, state.StrokeAdjust, lineWidth, state.LineCap, state.LineJoin, state.MiterLimit, state.Flatness);
         return true;
     }
 
@@ -164,7 +202,7 @@ internal sealed partial class PostScriptPdfDevice
 
         if (capture is { } toGlyph)
         {
-            matrix = matrix.Multiply(toGlyph);
+            matrix = Snap(matrix.Multiply(toGlyph));
         }
 
         if (!matrix.IsFinite || Math.Abs(matrix.E) > MaxCoordinate || Math.Abs(matrix.F) > MaxCoordinate)
@@ -291,7 +329,7 @@ internal sealed partial class PostScriptPdfDevice
         EndText();
         if (capture is { } toGlyph)
         {
-            imageToDevice = imageToDevice.Multiply(toGlyph);
+            imageToDevice = Snap(imageToDevice.Multiply(toGlyph));
         }
 
         if (!imageToDevice.IsFinite || imageToDevice.Determinant == 0)
@@ -322,19 +360,25 @@ internal sealed partial class PostScriptPdfDevice
         }
         else
         {
-            PdfStream image = new(new PdfDictionary
+            (int, int, bool, string) key = (width, height, polarity, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data)));
+            if (!imageMasks.TryGetValue(key, out (string Name, PdfReference Image) mask))
             {
-                ["Type"] = PdfName.Get("XObject"),
-                ["Subtype"] = PdfName.Get("Image"),
-                ["Width"] = width,
-                ["Height"] = height,
-                ["ImageMask"] = true,
-                ["Decode"] = decode,
-            });
-            image.SetDecodedBytes(data, compress: true);
-            string name = "Im" + (imageCount++).ToString(CultureInfo.InvariantCulture);
-            xObjects[name] = ParentDocument.Objects.Add(image);
-            content.Draw(PdfName.Get(name));
+                PdfStream image = new(new PdfDictionary
+                {
+                    ["Type"] = PdfName.Get("XObject"),
+                    ["Subtype"] = PdfName.Get("Image"),
+                    ["Width"] = width,
+                    ["Height"] = height,
+                    ["ImageMask"] = true,
+                    ["Decode"] = decode,
+                });
+                image.SetDecodedBytes(data, compress: true);
+                mask = ("Im" + (imageCount++).ToString(CultureInfo.InvariantCulture), ParentDocument.Objects.Add(image));
+                imageMasks[key] = mask;
+            }
+
+            xObjects[mask.Name] = mask.Image;
+            content.Draw(PdfName.Get(mask.Name));
         }
 
         content.Restore();

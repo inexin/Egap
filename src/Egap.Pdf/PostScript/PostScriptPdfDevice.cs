@@ -130,7 +130,7 @@ internal sealed partial class PostScriptPdfDevice(PdfDocument document) : PostSc
             return;
         }
 
-        PsMatrix m = capture is { } toGlyph ? state.Matrix.Multiply(toGlyph) : state.Matrix;
+        PsMatrix m = capture is { } toGlyph ? Snap(state.Matrix.Multiply(toGlyph)) : state.Matrix;
         double scale = Math.Sqrt(Math.Abs(m.Determinant));
         if (!(scale > 0) || !double.IsFinite(scale))
         {
@@ -187,6 +187,7 @@ internal sealed partial class PostScriptPdfDevice(PdfDocument document) : PostSc
 
     private void WritePath(PsPath path, PsMatrix? transform)
     {
+        int decimals = capture is not null && transform == capture ? snapDecimals : -1;
         ReadOnlySpan<double> p = path.Points;
         int k = 0;
         foreach (PsPathVerb verb in path.Verbs)
@@ -195,7 +196,7 @@ internal sealed partial class PostScriptPdfDevice(PdfDocument document) : PostSc
             {
                 case PsPathVerb.Move:
                     {
-                        (double x, double y) = Point(p, k, transform);
+                        (double x, double y) = Point(p, k, transform, decimals);
                         content.MoveTo(x, y);
                         k += 2;
                         break;
@@ -203,7 +204,7 @@ internal sealed partial class PostScriptPdfDevice(PdfDocument document) : PostSc
 
                 case PsPathVerb.Line:
                     {
-                        (double x, double y) = Point(p, k, transform);
+                        (double x, double y) = Point(p, k, transform, decimals);
                         content.LineTo(x, y);
                         k += 2;
                         break;
@@ -211,9 +212,9 @@ internal sealed partial class PostScriptPdfDevice(PdfDocument document) : PostSc
 
                 case PsPathVerb.Curve:
                     {
-                        (double x1, double y1) = Point(p, k, transform);
-                        (double x2, double y2) = Point(p, k + 2, transform);
-                        (double x3, double y3) = Point(p, k + 4, transform);
+                        (double x1, double y1) = Point(p, k, transform, decimals);
+                        (double x2, double y2) = Point(p, k + 2, transform, decimals);
+                        (double x3, double y3) = Point(p, k + 4, transform, decimals);
                         content.CurveTo(x1, y1, x2, y2, x3, y3);
                         k += 6;
                         break;
@@ -226,9 +227,14 @@ internal sealed partial class PostScriptPdfDevice(PdfDocument document) : PostSc
         }
     }
 
-    private static (double X, double Y) Point(ReadOnlySpan<double> p, int k, PsMatrix? transform)
+    private static (double X, double Y) Point(ReadOnlySpan<double> p, int k, PsMatrix? transform, int decimals)
     {
         (double x, double y) = transform is { } t ? t.Transform(p[k], p[k + 1]) : (p[k], p[k + 1]);
+        if (decimals >= 0)
+        {
+            (x, y) = (Math.Round(x, decimals), Math.Round(y, decimals));
+        }
+
         return (Math.Clamp(x, -MaxCoordinate, MaxCoordinate), Math.Clamp(y, -MaxCoordinate, MaxCoordinate));
     }
 

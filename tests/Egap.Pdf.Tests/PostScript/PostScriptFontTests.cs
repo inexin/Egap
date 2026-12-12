@@ -780,12 +780,135 @@ public sealed class PostScriptFontTests
     }
 
     [Fact]
-    public void Type3GlyphsAreBuiltOncePerGlyph()
+    public void CachedType3GlyphsAreBuiltOncePerGlyph()
     {
         string program = "/n 0 def /T << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1 1] /Encoding StandardEncoding\n"
-            + "/BuildChar { pop pop /n n 1 add store 500 0 setcharwidth 0 0 100 100 rectfill } >> definefont 20 scalefont setfont\n"
+            + "/BuildChar { pop pop /n n 1 add store 500 0 0 0 100 100 setcachedevice 0 0 100 100 rectfill } >> definefont 20 scalefont setfont\n"
             + "72 600 moveto (AAAA) show (A) stringwidth pop pop n =\n";
         Assert.Equal("1\n", Output(program));
+
+        // A setcharwidth glyph may not be cached (PLRM 8.2): its procedure runs for every show.
+        Assert.Equal("5\n", Output(program.Replace("0 0 100 100 setcachedevice", "setcharwidth", StringComparison.Ordinal)));
+    }
+
+    [Theory]
+    [InlineData("/Helvetica-Bold 60 selectfont")]
+    [InlineData("/Helvetica-Bold findfont dup length 2 add dict copy begin /PaintType 2 def /StrokeWidth 200 def /FB currentdict end definefont 60 scalefont setfont")]
+    public void TextTakesTheStateOfEachShow(string font)
+    {
+        // One show after another with nothing painted between: another colour or clip starts new text.
+        string program = font + " 1 0 0 setrgbcolor 100 600 moveto (H) show 0 0 1 setrgbcolor 200 600 moveto (H) show\n"
+            + "gsave 0 0 1 1 rectclip 300 600 moveto (H) show grestore 0 1 0 setrgbcolor 400 600 moveto (H) show showpage\n";
+        using PdfDocument pdf = Convert(program);
+        using Raster<Rgba8> page = pdf.Pages[0].Render(new PdfRenderOptions { Dpi = 72 });
+        Rgba8[] expected = [new(255, 0, 0, 255), new(0, 0, 255, 255), new(255, 255, 255, 255), new(0, 255, 0, 255)];
+        for (int i = 0; i < 4; i++)
+        {
+            Dictionary<Rgba8, int> seen = [];
+            for (int y = 792 - 640; y < 792 - 600; y++)
+            {
+                for (int x = 100 + (i * 100); x < 150 + (i * 100); x++)
+                {
+                    Rgba8 c = page.GetPixel(x, y);
+                    seen[c] = seen.GetValueOrDefault(c) + 1;
+                }
+            }
+
+            Assert.True(seen.GetValueOrDefault(expected[i]) > 50);
+            Assert.True(i == 2 ? seen.Count == 1 : expected.All(c => c == expected[i] || c == expected[2] || !seen.ContainsKey(c)));
+        }
+    }
+
+    [Fact]
+    public void OneRunKeepsTextInTheSameState()
+    {
+        using PdfDocument pdf = Convert("/Helvetica 20 selectfont 72 600 moveto 1 0 0 setrgbcolor (one) show gsave 1 0 0 setrgbcolor grestore ( line) show 1 0 0 setrgbcolor ( here) show showpage\n");
+        Assert.Equal(1, pdf.Pages[0].GetContent().Count(op => op.Operator == "BT"));
+    }
+
+    /// <summary>The colour in the middle of the 20-point square whose lower left corner is at x, 600.</summary>
+    private static Rgba8 ColorAt(PdfDocument pdf, int x)
+    {
+        using Raster<Rgba8> page = pdf.Pages[0].Render(new PdfRenderOptions { Dpi = 72 });
+        return page.GetPixel(x + 10, 792 - 610);
+    }
+
+    private static int Type3GlyphCount(PdfDocument pdf)
+    {
+        PdfDictionary fonts = pdf.Pages[0].Dictionary.Get<PdfDictionary>(PdfName.Get("Resources"))!.Get<PdfDictionary>(PdfName.Get("Font"))!;
+        return fonts.Keys.Sum(k => fonts.Get<PdfDictionary>(k)!.Get<PdfDictionary>(PdfName.Get("CharProcs"))!.Count);
+    }
+
+    [Theory]
+    [InlineData("/BuildChar", "500 0 setcharwidth", 2)]
+    [InlineData("/BuildChar { 1 index /Encoding get exch get 1 index /BuildGlyph get exec } /BuildGlyph", "500 0 setcharwidth", 2)]
+    [InlineData("/BuildChar", "500 0 0 0 500 500 setcachedevice", 1)]
+    [InlineData("/BuildChar", "500 0 0 0 500 500 setcachedevice 0 1 0 setrgbcolor", 1)]
+    [InlineData("/BuildChar", "500 0 0 0 500 500 0 0 0 0 setcachedevice2", 1)]
+    public void Type3GlyphsTakeTheColourOfEachShow(string build, string width, int glyphs)
+    {
+        // Red, blue and red again: two glyphs when the colour is the glyph's own, one when it is the text's.
+        string program = $"/T << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding {build} {{ pop pop {width} 0 0 500 500 rectfill }} >> definefont 40 scalefont setfont\n"
+            + "1 0 0 setrgbcolor 100 600 moveto (A) show 0 0 1 setrgbcolor 200 600 moveto (A) show 1 0 0 setrgbcolor 300 600 moveto (A) show 400 600 moveto (AA) show showpage\n";
+        using PdfDocument pdf = Convert(program);
+        Assert.Empty(pdf.Warnings);
+        Assert.Equal(new Rgba8(255, 0, 0, 255), ColorAt(pdf, 100));
+        Assert.Equal(new Rgba8(0, 0, 255, 255), ColorAt(pdf, 200));
+        Assert.Equal(new Rgba8(255, 0, 0, 255), ColorAt(pdf, 300));
+        Assert.Equal(glyphs, Type3GlyphCount(pdf));
+        Assert.Equal("AAAAA", string.Concat(Text(pdf).Where(char.IsLetter)));
+    }
+
+    [Fact]
+    public void Type3GlyphsThatChangeBetweenShowsAreDrawnAsTheyAreThen()
+    {
+        // The second use of setcharwidth PLRM 8.2 gives: a glyph that depends on where it is run.
+        const string program = "/w 0 def /T << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding\n"
+            + "/BuildChar { pop pop /w w 1 add store 500 0 setcharwidth 0 0 500 w 2 eq { 500 } { 100 } ifelse rectfill } >> definefont 40 scalefont setfont\n"
+            + "100 600 moveto (A) show 200 600 moveto (A) show showpage\n";
+        using PdfDocument pdf = Convert(program);
+        Assert.Equal(new Rgba8(255, 255, 255, 255), ColorAt(pdf, 100));
+        Assert.Equal(new Rgba8(0, 0, 0, 255), ColorAt(pdf, 200));
+    }
+
+    [Fact]
+    public void GlyphsShownInACachedGlyphTakeItsColour()
+    {
+        const string program = "/In << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 500 0 setcharwidth 0 0 500 500 rectfill } >> definefont pop\n"
+            + "/Out << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 500 0 0 0 500 500 setcachedevice /In 1000 selectfont 0 0 moveto (A) show } >> definefont 40 scalefont setfont\n"
+            + "1 0 0 setrgbcolor 100 600 moveto (A) show 0 0 1 setrgbcolor 200 600 moveto (A) show showpage\n";
+        using PdfDocument pdf = Convert(program);
+        Assert.Equal(new Rgba8(255, 0, 0, 255), ColorAt(pdf, 100));
+        Assert.Equal(new Rgba8(0, 0, 255, 255), ColorAt(pdf, 200));
+    }
+
+    [Fact]
+    public void StrokedType3GlyphsSetTheirOwnLineStyle()
+    {
+        // The page's dashes are not the glyph's: the glyph's middle is stroked whole.
+        const string program = "/T << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding\n"
+            + "/BuildChar { pop pop 500 0 setcharwidth [] 0 setdash 400 setlinewidth 0 250 moveto 500 250 lineto stroke } >> definefont 40 scalefont setfont\n"
+            + "[2 200] 0 setdash 5 setlinewidth 100 500 moveto 300 500 lineto stroke 100 600 moveto (A) show showpage\n";
+        using PdfDocument pdf = Convert(program);
+        Assert.Equal(new Rgba8(0, 0, 0, 255), ColorAt(pdf, 100));
+    }
+
+    [Fact]
+    public void LargeMasksInType3GlyphsAreStoredOnce()
+    {
+        const string font = "/s 5000 string def 0 1 4999 { s exch 170 put } for\n/T << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding\n"
+            + "/BuildChar { pop pop 500 0 setcharwidth 500 500 scale 200 200 true [200 0 0 200 0 0] s imagemask } >> definefont 40 scalefont setfont 72 600 moveto\n";
+        using PdfDocument one = Convert(font + "(A) show showpage\n"), many = Convert(font + "100 { (A) show } repeat showpage\n");
+        Assert.Equal(1, Type3GlyphCount(many));
+        Assert.Equal(one.Objects.Count, many.Objects.Count);
+    }
+
+    [Fact]
+    public void Type3GlyphsDifferentOnEveryShowStopAtALimit()
+    {
+        StopsAtALimit("/w 0 def /T << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding\n"
+            + "/BuildChar { pop pop /w w 1 add store 500 0 setcharwidth 0 0 w 100 rectfill } >> definefont 40 scalefont setfont\n"
+            + "{ 72 600 moveto (A) show } loop\n", "MaxSteps", maxSteps: 2_000_000);
     }
 
     [Fact]
