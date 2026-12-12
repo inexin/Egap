@@ -52,14 +52,27 @@ internal sealed partial class PostScriptInterpreter
     /// <summary>The fonts <c>findfont</c> made for names the job lacks, by name, so a name finds the same font each time.</summary>
     private readonly Dictionary<PsObject, PsObject> standInFonts = new(PsKeyComparer.Instance);
 
+    /// <summary>
+    /// Every substitute made, also those the program has defined its own font over: jobs that re-encode a font under its own
+    /// name on every page find the substitute again after the page's <c>restore</c>.
+    /// </summary>
+    private readonly Dictionary<PsObject, PsObject> substitutes = new(PsKeyComparer.Instance);
+
     /// <summary>The outlines behind fonts, keyed by what their copies share: CharStrings, sfnts or FDArray.</summary>
     private readonly Dictionary<object, PsOutlineFace> outlineFaces = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>For the CharStrings dictionary last looked at: its version, and whether its values say themselves which glyph each is.</summary>
-    private (PsDictionary? CharStrings, int Version, bool Own) glyphValues;
+    private (PsDictionary? CharStrings, GlyphValues? Values) lastGlyphValues;
 
-    /// <summary>The last CharStrings dictionaries found to be plain or not, by dictionary.</summary>
-    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<PsDictionary, object> knownGlyphValues = [];
+    /// <summary>What <see cref="HasOwnGlyphValues"/> found, by CharStrings dictionary.</summary>
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<PsDictionary, GlyphValues> glyphValues = [];
+
+    private sealed class GlyphValues
+    {
+        public int Version { get; set; } = -1;
+
+        public bool Own { get; set; }
+    }
 
     /// <summary>The TrueType fonts read from sfnts arrays.</summary>
     private readonly Dictionary<object, (Typeface? Face, PsTrueType Tables, (object? Directory, int Version) Version)> trueTypeFonts = new(ReferenceEqualityComparer.Instance);
@@ -214,7 +227,11 @@ internal sealed partial class PostScriptInterpreter
             PsType.String => Encoding.Latin1.GetString(key.StringSpan),
             _ => Describe(key),
         };
-        PsObject made = ResolveFont(name) ?? Substitute(name, key);
+        if (ResolveFont(name) is not { } made && !substitutes.TryGetValue(Key(key), out made))
+        {
+            substitutes[Key(key)] = made = Substitute(name, key);
+        }
+
         standInFonts[Key(key)] = made;
         Peek() = made;
         return PsError.None;
@@ -1234,35 +1251,34 @@ internal sealed partial class PostScriptInterpreter
     /// <summary>Whether a CharStrings dictionary other than a substitute's own has procedures or a substitute's glyphs among its values.</summary>
     private bool HasOwnGlyphValues(PsDictionary charStrings)
     {
-        if (ReferenceEquals(glyphValues.CharStrings, charStrings) && glyphValues.Version == charStrings.Version)
+        (PsDictionary? last, GlyphValues? values) = lastGlyphValues;
+        if (!ReferenceEquals(last, charStrings) || values is null)
         {
-            return glyphValues.Own;
+            values = glyphValues.GetOrCreateValue(charStrings);
+            lastGlyphValues = (charStrings, values);
+        }
+
+        if (values.Version == charStrings.Version)
+        {
+            return values.Own;
         }
 
         bool own = false;
-        if (knownGlyphValues.TryGetValue(charStrings, out object? known) && known is (int version, bool before) && version == charStrings.Version)
+        if (!outlineFaces.TryGetValue(charStrings, out PsOutlineFace? face) || !face.IsSubstitute)
         {
-            own = before;
-        }
-        else
-        {
-            if (!outlineFaces.TryGetValue(charStrings, out PsOutlineFace? face) || !face.IsSubstitute)
+            Charge(charStrings.Count / 16);
+            foreach (PsObject value in charStrings.Entries.Values)
             {
-                Charge(charStrings.Count / 16);
-                foreach (PsObject value in charStrings.Entries.Values)
+                if (value.Reference is PsStandInGlyph || IsProcedure(value))
                 {
-                    if (value.Reference is PsStandInGlyph || IsProcedure(value))
-                    {
-                        own = true;
-                        break;
-                    }
+                    own = true;
+                    break;
                 }
             }
-
-            knownGlyphValues.AddOrUpdate(charStrings, (charStrings.Version, own));
         }
 
-        glyphValues = (charStrings, charStrings.Version, own);
+        values.Version = charStrings.Version;
+        values.Own = own;
         return own;
     }
 

@@ -1372,6 +1372,14 @@ public sealed class PostScriptFontTests
         Assert.Equal("true\ntrue\n", Output("/Palatino-Roman findfont /CharStrings get dup /eacute known = /Eth known =\n"));
     }
 
+    [Fact]
+    public void ARedefinedStandardFontIsTheSameAfterRestore()
+    {
+        // Jobs that re-encode a font under its own name on every page find the same substitute each time.
+        Assert.Equal("true\nfalse\ntrue\n", Output("/Times-Roman findfont /F exch def save /Times-Roman F dup length dict copy dup /Encoding ISOLatin1Encoding put definefont pop "
+            + "/Times-Roman findfont /CharStrings get F /CharStrings get eq = /Times-Roman findfont F eq = restore /Times-Roman findfont F eq =\n"));
+    }
+
     // ----- Missing fonts -----
 
     [Fact]
