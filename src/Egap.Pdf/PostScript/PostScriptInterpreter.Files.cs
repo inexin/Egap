@@ -135,8 +135,6 @@ internal sealed partial class PostScriptInterpreter
         DefineValue("languagelevel", PsObject.Integer(3));
         Define("product", static ip => ip.PushChecked(ip.MakeString("Egap").WithAccess(PsAccess.ReadOnly)));
 
-        // Level 1 printers keep the product name in statusdict as a string, and prologs compare it there.
-        StatusDict.Entries[NameObject("product")] = MakeString("Egap").WithAccess(PsAccess.ReadOnly);
         Define("revision", static ip => ip.PushChecked(PsObject.Integer(1)));
         Define("serialnumber", static ip => ip.PushChecked(PsObject.Integer(0)));
         Define("realtime", static ip => ip.PushChecked(PsObject.Integer((int)(Environment.TickCount64 - ip.startTicks))));
@@ -144,8 +142,12 @@ internal sealed partial class PostScriptInterpreter
         Define("setobjectformat", static ip => ip.SetObjectFormat());
         Define("currentobjectformat", static ip => ip.PushChecked(PsObject.Integer(ip.objectFormat)));
         Define("internaldict", static ip => ip.InternalDict());
-        Define("currentuserparams", static ip => ip.PushChecked(ip.Parameters(ip.userParameters, UserParameterDefaults(ip.limits))));
-        Define("setuserparams", static ip => ip.SetParameters(ip.userParameters, UserParameterDefaults(ip.limits)));
+        Define("currentuserparams", static ip =>
+        {
+            ip.TakeJobNames();
+            return ip.PushChecked(ip.Parameters(ip.userParameters, UserParameterDefaults(ip.limits)));
+        });
+        Define("setuserparams", static ip => ip.SetUserParameters());
         Define("currentsystemparams", static ip => ip.PushChecked(ip.Parameters(ip.systemParameters, SystemParameterDefaults)));
         Define("setsystemparams", static ip => ip.SetParameters(ip.systemParameters, SystemParameterDefaults));
         // There are no devices (%disk0%, %Serial% and so on): every device name is unknown, an undefined (PLRM 8.2).
@@ -205,6 +207,7 @@ internal sealed partial class PostScriptInterpreter
             ["HalftoneMode"] = 0,
             ["IdiomRecognition"] = false,
             ["JobName"] = "",
+            ["JobTimeout"] = 0,
             ["MaxDictStack"] = limits.MaxDictionaryStack,
             ["MaxExecStack"] = limits.MaxExecutionStack,
             ["MaxFontItem"] = 12_500,
@@ -218,6 +221,7 @@ internal sealed partial class PostScriptInterpreter
             ["MinFontCompress"] = 100,
             ["VMReclaim"] = 0,
             ["VMThreshold"] = 1_000_000,
+            ["WaitTimeout"] = 0,
         };
     }
 
@@ -238,6 +242,7 @@ internal sealed partial class PostScriptInterpreter
         ["FontResourceDir"] = "",
         ["GenericResourceDir"] = "",
         ["GenericResourcePathSep"] = "/",
+        ["JobTimeout"] = 0,
         ["LicenseID"] = "",
         ["MaxDisplayAndSourceList"] = 0,
         ["MaxDisplayList"] = 0,
@@ -255,6 +260,7 @@ internal sealed partial class PostScriptInterpreter
         ["RealFormat"] = "IEEE",
         ["Revision"] = 0,
         ["StartupMode"] = 0,
+        ["WaitTimeout"] = 0,
     };
 
     private PsObject Parameters(Dictionary<string, PsObject> set, Dictionary<string, object> defaults)

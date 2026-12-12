@@ -40,7 +40,7 @@ internal sealed partial class PostScriptPdfDevice(PdfDocument document) : PostSc
     /// <summary>The graphics state the content has set so far, to leave out operators that change nothing.</summary>
     private record struct Emitted(
         PsColorSpace? FillSpace, double[]? FillColor, object? FillPattern, PsColorSpace? StrokeSpace, double[]? StrokeColor, object? StrokePattern,
-        double LineWidth, int Cap, int Join, double Miter, string Dash, double Flatness, string? GraphicsState)
+        double LineWidth, int Cap, int Join, double Miter, string Dash, double Flatness, string? GraphicsState, PsTransfer? FillTransfer = null, PsTransfer? StrokeTransfer = null)
     {
         public static Emitted Initial => new(null, null, null, null, null, null, double.NaN, 0, 0, 10, "", 1, null);
     }
@@ -369,14 +369,15 @@ internal sealed partial class PostScriptPdfDevice(PdfDocument document) : PostSc
 
         // A pattern has a cell for each overprint, so a change of that is another colour.
         bool sameCell = pattern is null || state.Overprint == (emitted.GraphicsState?.Contains('O', StringComparison.Ordinal) == true);
-        if (sameCell && ReferenceEquals(lastSpace, space) && ReferenceEquals(stroke ? emitted.StrokePattern : emitted.FillPattern, pattern) && lastColor is not null && lastColor.AsSpan().SequenceEqual(color))
+        PsTransfer? transfer = TransferOf(interpreter, state);
+        if (sameCell && ReferenceEquals(transfer, stroke ? emitted.StrokeTransfer : emitted.FillTransfer) && ReferenceEquals(lastSpace, space) && ReferenceEquals(stroke ? emitted.StrokePattern : emitted.FillPattern, pattern) && lastColor is not null && lastColor.AsSpan().SequenceEqual(color))
         {
             return true;
         }
 
         if (space.Family != PsColorFamily.Pattern)
         {
-            WriteColor(interpreter, space, color, stroke);
+            WriteColor(interpreter, space, color, stroke, transfer);
         }
         else if (!SetPattern(interpreter, state, stroke))
         {
@@ -384,18 +385,27 @@ internal sealed partial class PostScriptPdfDevice(PdfDocument document) : PostSc
         }
 
         emitted = stroke
-            ? emitted with { StrokeSpace = space, StrokeColor = color, StrokePattern = pattern }
-            : emitted with { FillSpace = space, FillColor = color, FillPattern = pattern };
+            ? emitted with { StrokeSpace = space, StrokeColor = color, StrokePattern = pattern, StrokeTransfer = transfer }
+            : emitted with { FillSpace = space, FillColor = color, FillPattern = pattern, FillTransfer = transfer };
         return true;
     }
 
-    private void WriteColor(PostScriptInterpreter interpreter, PsColorSpace space, double[] color, bool stroke)
+    /// <summary>The state's transfer functions, or null when they change nothing.</summary>
+    internal static PsTransfer? TransferOf(PostScriptInterpreter interpreter, PsGraphicsState state) =>
+        state.AppliedTransfer is { } transfer && transfer.Changes(interpreter) ? transfer : null;
+
+    private void WriteColor(PostScriptInterpreter interpreter, PsColorSpace space, double[] color, bool stroke, PsTransfer? transfer)
     {
         // An Indexed colour is drawn as the base colour it selects.
         if (space.Family == PsColorFamily.Indexed)
         {
-            WriteColor(interpreter, space.Base!, PostScriptInterpreter.IndexedColor(space, color[0]), stroke);
+            WriteColor(interpreter, space.Base!, PostScriptInterpreter.IndexedColor(space, color[0]), stroke, transfer);
             return;
+        }
+
+        if (transfer is not null && space.Cie is null)
+        {
+            color = transfer.Apply(space, color);
         }
 
         switch (space.Family)
@@ -415,7 +425,7 @@ internal sealed partial class PostScriptPdfDevice(PdfDocument document) : PostSc
         content.ColorSpace(name, stroke);
         if (space.Cie is not null)
         {
-            (double l, double a, double b) = LabOf(interpreter, space, color);
+            (double l, double a, double b) = LabOf(interpreter, space, color, transfer);
             content.Color([l, a, b], stroke: stroke);
         }
         else
@@ -424,11 +434,34 @@ internal sealed partial class PostScriptPdfDevice(PdfDocument document) : PostSc
         }
     }
 
-    private static (double L, double A, double B) LabOf(PostScriptInterpreter interpreter, PsColorSpace space, double[] color)
+    private static (double L, double A, double B) LabOf(PostScriptInterpreter interpreter, PsColorSpace space, double[] color, PsTransfer? transfer = null)
     {
         (double x, double y, double z) = interpreter.CieToXyz(space, color);
+        if (transfer is not null)
+        {
+            (x, y, z) = Transferred(x, y, z, space.Cie!.WhitePoint, transfer);
+        }
+
         (double l, double a, double b) = PostScriptInterpreter.XyzToLab(x, y, z, space.Cie!.WhitePoint);
         return (Math.Clamp(Finite(l), 0, 100), Math.Clamp(Finite(a), -128, 127), Math.Clamp(Finite(b), -128, 127));
+    }
+
+    /// <summary>A CIE colour through the transfer functions of an RGB device, sRGB with the space's white.</summary>
+    internal static (double X, double Y, double Z) Transferred(double x, double y, double z, double[] white, PsTransfer transfer)
+    {
+        const double Wx = 0.9505, Wz = 1.0891;
+        (x, y, z) = (x / white[0] * Wx, y / white[1], z / white[2] * Wz);
+        (double r, double g, double b) = transfer.Apply(
+            Encode((3.2406 * x) - (1.5372 * y) - (0.4986 * z)),
+            Encode((-0.9689 * x) + (1.8758 * y) + (0.0415 * z)),
+            Encode((0.0557 * x) - (0.2040 * y) + (1.0570 * z)));
+        (r, g, b) = (Linear(r), Linear(g), Linear(b));
+        return (((0.4124 * r) + (0.3576 * g) + (0.1805 * b)) / Wx * white[0],
+            ((0.2126 * r) + (0.7152 * g) + (0.0722 * b)) * white[1],
+            ((0.0193 * r) + (0.1192 * g) + (0.9505 * b)) / Wz * white[2]);
+
+        static double Encode(double v) => Math.Clamp(v <= 0.0031308 ? v * 12.92 : (1.055 * Math.Pow(v, 1 / 2.4)) - 0.055, 0, 1);
+        static double Linear(double v) => v <= 0.04045 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4);
     }
 
     private static double Finite(double v) => double.IsFinite(v) ? v : 0;
@@ -534,6 +567,33 @@ internal sealed partial class PostScriptPdfDevice(PdfDocument document) : PostSc
         return array;
     }
 
+    private readonly Dictionary<(PsTransfer Transfer, string Space), PdfReference> transferSpaces = [];
+
+    /// <summary>
+    /// A device, Separation or DeviceN space with transfer functions in it, for images and shadings whose values can't be
+    /// changed themselves: a DeviceN space of colorants no device has, whose tint transform is the functions and then the
+    /// space's own.
+    /// </summary>
+    private PdfReference TransferSpace(PostScriptInterpreter interpreter, PsColorSpace space, PsTransfer transfer)
+    {
+        (PsTransfer, string) key = (transfer, SpaceKey(space));
+        if (!transferSpaces.TryGetValue(key, out PdfReference? made))
+        {
+            PsColorSpace target = space.Base ?? space;
+            PdfReference function = SampledFunction(interpreter, space.Components, target, c =>
+            {
+                double[] changed = transfer.Apply(space, c);
+                return ReferenceEquals(target, space) ? changed : interpreter.TintTransform(space, changed);
+            });
+            PdfArray names = new(Enumerable.Range(1, space.Components).Select(i => (PdfObject)PdfName.Get("Transfer" + i.ToString(CultureInfo.InvariantCulture))));
+            made = ParentDocument.Objects.Add(new PdfArray { PdfName.Get("DeviceN"), names, MakeSpace(interpreter, target), function });
+            interpreter.Allocate(1024, global: true);
+            transferSpaces[key] = made;
+        }
+
+        return made;
+    }
+
     /// <summary>
     /// The tint transform as a PDF function: a type 4 (PostScript calculator) function when the procedure uses only the
     /// calculator's operators, else a type 0 function sampled by running it; with a CIE-based alternative space the samples
@@ -543,24 +603,24 @@ internal sealed partial class PostScriptPdfDevice(PdfDocument document) : PostSc
     {
         int inputs = space.Components;
         PsColorSpace alternative = space.Base!;
-        bool lab = alternative.Cie is not null;
-        int outputs = lab ? 3 : alternative.Components;
-        PdfArray domain = [];
-        for (int i = 0; i < inputs; i++)
+        if (alternative.Cie is null && PsCalculator.TryWrite(space.TintTransform, out string? program))
         {
-            domain.Add(0);
-            domain.Add(1);
-        }
-
-        double[] range = lab ? [0, 100, -128, 127, -128, 127] : Enumerable.Range(0, outputs * 2).Select(i => (double)(i % 2)).ToArray();
-        PdfArray rangeArray = new(range.Select(v => (PdfObject)v));
-        if (!lab && PsCalculator.TryWrite(space.TintTransform, out string? program))
-        {
-            PdfStream calculator = new(new PdfDictionary { ["FunctionType"] = 4, ["Domain"] = domain, ["Range"] = rangeArray });
+            PdfStream calculator = new(new PdfDictionary { ["FunctionType"] = 4, ["Domain"] = UnitRanges(inputs), ["Range"] = UnitRanges(alternative.Components) });
             calculator.SetDecodedBytes(Encoding.ASCII.GetBytes(program!), compress: program!.Length > 64);
             return ParentDocument.Objects.Add(calculator);
         }
 
+        return SampledFunction(interpreter, inputs, alternative, tints => interpreter.TintTransform(space, tints));
+    }
+
+    private static PdfArray UnitRanges(int count) => new(Enumerable.Range(0, count * 2).Select(i => (PdfObject)(i % 2)));
+
+    /// <summary>A type 0 function from <paramref name="inputs"/> values of 0 to 1 to colours of a space, Lab for a CIE-based one.</summary>
+    private PdfReference SampledFunction(PostScriptInterpreter interpreter, int inputs, PsColorSpace alternative, Func<double[], double[]?> evaluate)
+    {
+        bool lab = alternative.Cie is not null;
+        int outputs = lab ? 3 : alternative.Components;
+        double[] range = lab ? [0, 100, -128, 127, -128, 127] : Enumerable.Range(0, outputs * 2).Select(i => (double)(i % 2)).ToArray();
         int per = Math.Max(2, (int)Math.Floor(Math.Pow(MaxSamples, 1.0 / inputs)));
         if (inputs == 1)
         {
@@ -579,7 +639,7 @@ internal sealed partial class PostScriptPdfDevice(PdfDocument document) : PostSc
                 rest /= per;
             }
 
-            double[] value = interpreter.TintTransform(space, tints) ?? new double[alternative.Components];
+            double[] value = evaluate(tints) ?? new double[alternative.Components];
             if (lab)
             {
                 (double l, double a, double b) = LabOf(interpreter, alternative, value);
@@ -598,8 +658,8 @@ internal sealed partial class PostScriptPdfDevice(PdfDocument document) : PostSc
         PdfStream sampled = new(new PdfDictionary
         {
             ["FunctionType"] = 0,
-            ["Domain"] = domain,
-            ["Range"] = rangeArray,
+            ["Domain"] = UnitRanges(inputs),
+            ["Range"] = new PdfArray(range.Select(v => (PdfObject)v)),
             ["Size"] = new PdfArray(Enumerable.Repeat((PdfObject)per, inputs)),
             ["BitsPerSample"] = 16,
         });

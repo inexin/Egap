@@ -494,6 +494,136 @@ public sealed class PostScriptFontTests
         Assert.True(DarkPixels(pdf, 72, 792 - 640, 140, 792 - 600) > 300);
     }
 
+    [Theory]
+    [InlineData("100 dict")]
+    [InlineData("3000 array")]
+    public void GlyphsAddedToAType42FontAreShown(string directory)
+    {
+        // PLRM 5.9.4: the glyph descriptions are in GlyphDirectory, added before each is first shown, as Windows' driver does.
+        (byte[] font, Func<int, byte[]> glyph, _) = PostScriptTestFonts.Incremental();
+        int a = PostScriptTestFonts.GlyphOf(PostScriptTestFonts.NotoSans, 'A'), b = PostScriptTestFonts.GlyphOf(PostScriptTestFonts.NotoSans, 'B');
+        string program = $"/F << /FontType 42 /FontName /F /FontMatrix [1 0 0 1 0 0] /PaintType 0 /FontBBox [0 0 0 0] /Encoding 256 array 0 1 255 {{1 index exch /.notdef put}} for\n"
+            + $"/CharStrings 10 dict dup /.notdef 0 put /GlyphDirectory {directory} dup 0 <{System.Convert.ToHexString(glyph(0))}> put /sfnts {PostScriptTestFonts.Sfnts(font)} >> definefont pop\n";
+        string AddGlyph(char c, int g) => string.Create(CultureInfo.InvariantCulture, $"/F findfont dup /GlyphDirectory get {g} <{System.Convert.ToHexString(glyph(g))}> put dup /CharStrings get /{c} {g} put /Encoding get {(int)c} /{c} put\n");
+        program += AddGlyph('A', a) + "/F 50 selectfont 72 600 moveto (A) show\n" + AddGlyph('B', b) + "(B) show\n"
+            + "save " + AddGlyph('C', b + 1) + "72 500 moveto (C) show restore (C) stringwidth pop (B) stringwidth pop eq = showpage\n";
+        using PdfDocument pdf = Convert(program);
+        Assert.DoesNotContain(pdf.Warnings, w => w.Code is PdfWarningCode.PostScriptError);
+        Assert.Equal("AB\nC", Text(pdf).Replace("\r", "", StringComparison.Ordinal));
+        using PdfDocument whole = Convert(PostScriptTestFonts.Type42() + "/NotoT42 50 selectfont 72 600 moveto (AB) show showpage\n");
+        for (int x = 72; x < 140; x += 17)
+        {
+            int want = DarkPixels(whole, x, 792 - 640, x + 17, 792 - 600);
+            Assert.InRange(DarkPixels(pdf, x, 792 - 640, x + 17, 792 - 600), want - 12, want + 12);
+        }
+    }
+
+    /// <summary>
+    /// A font that only gains glyphs while its text is shown, as Windows' driver and Illustrator write them, is embedded once;
+    /// one whose glyph is replaced keeps what was shown, in a font of its own.
+    /// </summary>
+    [Theory]
+    [InlineData(42, false, 1)]
+    [InlineData(42, true, 2)]
+    [InlineData(1, false, 1)]
+    [InlineData(1, true, 2)]
+    [InlineData(9, false, 1)]
+    [InlineData(9, true, 2)]
+    public void AFontFilledWhileItsTextIsShownIsEmbeddedOnce(int fontType, bool replace, int fonts)
+    {
+        string define, show;
+        Func<char, char, string> add;
+        if (fontType == 42)
+        {
+            (byte[] font, Func<int, byte[]> glyph, _) = PostScriptTestFonts.Incremental();
+            int a = PostScriptTestFonts.GlyphOf(PostScriptTestFonts.NotoSans, 'A');
+            define = "/F << /FontType 42 /FontName /F /FontMatrix [1 0 0 1 0 0] /PaintType 0 /FontBBox [0 0 0 0] /Encoding 256 array 0 1 255 {1 index exch /.notdef put} for\n"
+                + $"/CharStrings 10 dict dup /.notdef 0 put /GlyphDirectory 100 dict /sfnts {PostScriptTestFonts.Sfnts(font)} >> definefont pop /F 50 selectfont\n";
+            add = (c, shape) => string.Create(CultureInfo.InvariantCulture, $"/F findfont dup /GlyphDirectory get {a + c - 'A'} <{System.Convert.ToHexString(glyph(a + shape - 'A'))}> put dup /CharStrings get /{c} {a + c - 'A'} put /Encoding get {(int)c} /{c} put\n");
+            show = "({0}) show\n";
+        }
+        else
+        {
+            string Hex(char shape) => "<" + System.Convert.ToHexString(PostScriptTestFonts.Glyphs.Single(g => g.Name == shape.ToString()).CharString) + ">";
+            string notdef = "<" + System.Convert.ToHexString(PostScriptTestFonts.Glyphs[0].CharString) + ">";
+            if (fontType == 1)
+            {
+                define = $"/F << /FontType 1 /FontName /F /FontMatrix [.001 0 0 .001 0 0] /PaintType 0 /FontBBox [0 0 0 0] /Encoding StandardEncoding /Private << /lenIV -1 >> /CharStrings 10 dict dup /.notdef {notdef} put >> definefont pop /F 50 selectfont\n";
+                add = (c, shape) => $"/F findfont /CharStrings get /{c} {Hex(shape)} put\n";
+                show = "({0}) show\n";
+            }
+            else
+            {
+                // An array: the CIDs come in another order than the glyphs were added in.
+                define = $"/F << /CIDFontType 0 /CIDFontName /F /FontMatrix [1 0 0 1 0 0] /FontBBox [0 0 0 0] /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /CIDCount 100 /FDBytes 0 /GDBytes 2\n"
+                    + $"/FDArray [<< /FontType 1 /FontMatrix [.001 0 0 .001 0 0] /PaintType 0 /Private << /lenIV -1 >> >>] /GlyphDirectory 100 array dup 0 {notdef} put >> /CIDFont defineresource pop /C /Identity-H [/F] composefont 50 scalefont setfont\n";
+                add = (c, shape) => string.Create(CultureInfo.InvariantCulture, $"/F /CIDFont findresource /GlyphDirectory get {100 - c} {Hex(shape)} put\n");
+                show = "<00{0}> show\n";
+            }
+        }
+
+        string Show(char c) => string.Format(CultureInfo.InvariantCulture, show, fontType == 9 ? (100 - c).ToString("X2", CultureInfo.InvariantCulture) : c);
+        string second = replace ? add('A', 'B') + Show('A') : add('B', 'B') + Show('B');
+        using PdfDocument pdf = Convert(define + "72 600 moveto\n" + add('A', 'A') + Show('A') + "72 500 moveto " + second + "72 400 moveto " + Show('A') + "showpage\n");
+        using MemoryStream saved = new();
+        pdf.Save(saved);
+        using PdfDocument opened = PdfDocument.Open(saved.ToArray());
+        Assert.Equal(fonts, opened.Pages[0].Resources!.Get<PdfDictionary>("Font")!.Count);
+        using PdfDocument whole = Convert(define + add('A', 'A') + add('B', 'B') + "72 600 moveto " + Show('A') + "72 500 moveto " + Show('B') + "72 400 moveto " + Show(replace ? 'B' : 'A') + "showpage\n");
+        using Raster<Rgba8> got = opened.Pages[0].Render(new PdfRenderOptions { Dpi = 72 }), want = whole.Pages[0].Render(new PdfRenderOptions { Dpi = 72 });
+        Assert.True(DarkPixels(whole, 72, 792 - 640, 200, 792 - 500) > 200);
+        for (int y = 0; y < want.Height; y++)
+        {
+            Assert.True(want.Row(y).SequenceEqual(got.Row(y)), $"row {y}");
+        }
+    }
+
+    [Theory]
+    [InlineData(0, 0, "")] // no metrics anywhere: only drawn
+    [InlineData(2, 0, "A 0")]
+    [InlineData(4, 0, "A 0")]
+    [InlineData(4, 1, "0 -900")]
+    public void MetricsInFrontOfAGlyphDirectorysGlyphs(int metricsCount, int wmode, string advance)
+    {
+        // Supplement 3010 and 3011, 5.1.3: MetricsCount 2 puts the width and left side bearing in front, 4 the vertical two before them.
+        (byte[] font, Func<int, byte[]> glyph, Func<int, byte[]> metrics) = PostScriptTestFonts.Incremental(metrics: false);
+        byte[] noto = PostScriptTestFonts.NotoSans;
+        int a = PostScriptTestFonts.GlyphOf(noto, 'A');
+        string prefix = (metricsCount == 4 ? "03840032" : "") + (metricsCount >= 2 ? System.Convert.ToHexString(metrics(a)) : "");
+        string program = "/C << /CIDFontType 2 /CIDFontName /C /FontMatrix [1 0 0 1 0 0] /FontBBox [0 0 0 0] /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /CIDCount 9999 /GDBytes 2\n"
+            + string.Create(CultureInfo.InvariantCulture, $"/CIDMap << 7 {a} >> /MetricsCount {metricsCount} /GlyphDirectory << {a} <{prefix}{System.Convert.ToHexString(glyph(a))}> >> /CharStrings << /.notdef 0 >> /Encoding []\n")
+            + $"/sfnts {PostScriptTestFonts.Sfnts(font)} >> /CIDFont defineresource pop /CH /Identity-{(wmode == 0 ? "H" : "V")} [/C] composefont pop /CH 1000 selectfont\n";
+        string width = Output(PostScriptTestFonts.Type42() + "/NotoT42 1000 selectfont (A) stringwidth pop round cvi =").Trim();
+        if (metricsCount > 0)
+        {
+            Assert.Equal(advance.Replace("A", width, StringComparison.Ordinal), Output(program + "<0007> stringwidth exch round cvi = round cvi =").Trim().Replace("\n", " ", StringComparison.Ordinal));
+        }
+
+        using PdfDocument pdf = Convert(program + "72 600 moveto <0007> show showpage\n");
+        using Raster<Rgba8> page = pdf.Pages[0].Render(new PdfRenderOptions { Dpi = 72 });
+        Assert.True(DarkPixels(pdf, 0, 0, 612, 792) > 20_000, "The glyph is not drawn.");
+    }
+
+    [Fact]
+    public void DamagedIncrementalFontsDoNotStopTheJob()
+    {
+        (byte[] font, Func<int, byte[]> glyph, _) = PostScriptTestFonts.Incremental();
+        int a = PostScriptTestFonts.GlyphOf(PostScriptTestFonts.NotoSans, 'A');
+        for (int cut = 0; cut < 60; cut++)
+        {
+            byte[] bad = (byte[])font.Clone();
+            bad[(cut * 7) % 140] ^= (byte)(0x80 | cut);
+            byte[] sent = cut % 3 == 0 ? bad[..(cut * font.Length / 60)] : bad;
+            string program = $"/F << /FontType 42 /FontName /F /FontMatrix [1 0 0 1 0 0] /PaintType 0 /FontBBox [0 0 0 0] /Encoding 256 array 0 1 255 {{1 index exch /A put}} for\n"
+                + string.Create(CultureInfo.InvariantCulture, $"/CharStrings << /.notdef 0 /A {a} >> /MetricsCount {cut % 5} /GlyphDirectory << {a} <{System.Convert.ToHexString(glyph(a)[..(cut % 20)])}> 0 7 -4 (x) >> /sfnts {PostScriptTestFonts.Sfnts(sent)} >> definefont pop\n")
+                + "/F 50 selectfont 72 600 moveto (A) show 0 0 5 5 rectfill showpage\n";
+            using PdfDocument pdf = Convert(program);
+            Assert.Single(pdf.Pages);
+            using MemoryStream saved = new();
+            pdf.Save(saved);
+        }
+    }
+
     // ----- CIDFonts and CMaps (5014; PLRM 5.11) -----
 
     [Theory]

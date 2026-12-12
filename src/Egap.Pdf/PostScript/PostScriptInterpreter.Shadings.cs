@@ -36,6 +36,12 @@ internal sealed class PsShading
     public PsFunction? Function { get; init; }
 
     public PsMesh? Mesh { get; init; }
+
+    /// <summary>The dictionary it was read from.</summary>
+    public required PsDictionary Source { get; init; }
+
+    /// <summary>For a CIE-based space: the transfer functions its colours, then read as Lab, are put through.</summary>
+    public PsTransfer? Transfer { get; init; }
 }
 
 /// <summary>
@@ -83,6 +89,7 @@ internal sealed partial class PostScriptInterpreter
 
     private PsError ReadShading(PsDictionary d, out PsShading? shading)
     {
+        shadingTransfer = PostScriptPdfDevice.TransferOf(this, graphics);
         shading = null;
         if (d.Access >= PsAccess.ExecuteOnly)
         {
@@ -186,9 +193,22 @@ internal sealed partial class PostScriptInterpreter
             Extend = extend,
             Function = function,
             Mesh = mesh,
+            Source = d,
+            Transfer = (space.Base ?? space).Cie is null ? null : shadingTransfer,
         };
         return PsError.None;
     }
+
+    /// <summary>
+    /// A shading pattern in a CIE-based space read again for the transfer functions in force where it is painted, when they are
+    /// not those it was made under; null when that fails, as it does for a mesh whose data came from a file.
+    /// </summary>
+    public PsShading? WithCurrentTransfer(PsShading shading)
+    {
+        return ReadShading(shading.Source, out PsShading? again) == PsError.None ? again : null;
+    }
+
+    private PsTransfer? shadingTransfer;
 
     private PsError ReadExtend(PsDictionary d, out bool[]? extend)
     {
@@ -234,6 +254,11 @@ internal sealed partial class PostScriptInterpreter
         }
 
         (double x, double y, double z) = CieToXyz(space, color);
+        if (shadingTransfer is not null)
+        {
+            (x, y, z) = PostScriptPdfDevice.Transferred(x, y, z, space.Cie.WhitePoint, shadingTransfer);
+        }
+
         (double l, double a, double b) = XyzToLab(x, y, z, space.Cie.WhitePoint);
         return [Within(l, 0, 100), Within(a, -128, 127), Within(b, -128, 127)];
     }

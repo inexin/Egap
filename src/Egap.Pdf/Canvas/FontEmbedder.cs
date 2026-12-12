@@ -15,8 +15,8 @@ namespace Egap.Pdf.Content;
 internal sealed class EmbeddedFont
 {
     private readonly PdfDocument document;
-    private readonly Typeface face;
-    private readonly Font reference;
+    private Typeface face;
+    private Font reference;
     private readonly SortedDictionary<ushort, string?> glyphs = [];
     private readonly PdfDictionary type0;
     private int written = -1;
@@ -58,6 +58,20 @@ internal sealed class EmbeddedFont
             document.WrittenResources.OnFinish(font.Write);
             return font;
         });
+    }
+
+    /// <summary>The glyphs shown so far.</summary>
+    public IReadOnlyCollection<ushort> Glyphs => glyphs.Keys;
+
+    /// <summary>
+    /// Goes on with a newer version of the same typeface, which a PostScript job added glyphs to. Its glyphs shown so far are
+    /// the same there, under the same glyph ids: the caller has checked.
+    /// </summary>
+    public void Continue(Typeface newer)
+    {
+        face = newer;
+        reference = new Font(newer, 1000);
+        written = -1;
     }
 
     /// <summary>The glyph's advance in thousandths of the em, as <c>/W</c> gives it.</summary>

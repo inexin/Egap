@@ -48,5 +48,5 @@ internal sealed class PageFill
 
     // Each picture is decoded once for the document, so a PDF embeds it once however many pages it fills.
     private BlipImage? Blip(string id) =>
-        Images.TryGetValue(id, out ImageData? image) ? blips.GetOrAdd(id, _ => new BlipImage(image.ContentType, image.Bytes.ToArray())) : null;
+        Images.TryGetValue(id, out ImageData? image) ? blips.GetOrAdd(id, _ => new BlipImage(image.ContentType, image.Bytes.ToArray(), this)) : null;
 }

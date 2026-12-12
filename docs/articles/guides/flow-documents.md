@@ -185,12 +185,17 @@ marked.Format.Emphasis = EmphasisMark.Comma;
 ## Pictures
 
 A `Picture` holds its image as bytes with a media type (`ImageData`; `ImageData.FromBytes` tells the type from the bytes).
-Layout, rendering and PDF export draw PNG, JPEG and the other raster formats Egami reads, EMF, WMF and SVG as vectors, and
-Encapsulated PostScript (EPS, `application/postscript`) by its preview, as Word does: Egap runs no PostScript. The preview
-is the best the file has: Photoshop's full image (`%ImageData`), else the TIFF preview, else the Windows metafile preview,
-drawn as vectors, else the EPSI bitmap. An EPS file with none is left as an empty box with a
-`LayoutWarningKind.PictureNotDrawn` warning. DOCX and ODT keep the EPS file as it is; RTF, which has no EPS, writes its
-preview as a PNG.
+Layout, rendering and PDF export draw PNG, JPEG and the other raster formats Egami reads, and EMF, WMF, SVG and
+Encapsulated PostScript (EPS, `application/postscript`) as vectors.
+
+An EPS picture is drawn by running its PostScript, so it is as sharp as the program that made it meant, and in a PDF its
+text stays text; Word shows only the small preview such a file carries. The program cannot reach files or the network, and
+it stops after 50 million steps, at 256 MB or after 30 seconds. One that fails, passes a limit or draws nothing is drawn
+by the file's preview, with a `LayoutWarningKind.EpsPictureFallback` warning: Photoshop's full image (`%ImageData`), else
+the TIFF preview, else the Windows metafile preview, drawn as vectors, else the EPSI bitmap. One without any of these that
+passes a limit or draws nothing
+is left as an empty box with a `LayoutWarningKind.PictureNotDrawn` warning. DOCX and ODT keep the EPS
+file as it is; RTF, HTML, EPUB and Markdown, which have no EPS, write the picture as a PNG.
 
 A picture can also show a page of a PDF file (`ImageData.FromPdf`, or `InsertPdfPage`, `AddPdfPage` and a report's
 `PdfPage`, which size it for you). Its natural size is the page's size in points, after the page's rotation. PDF export

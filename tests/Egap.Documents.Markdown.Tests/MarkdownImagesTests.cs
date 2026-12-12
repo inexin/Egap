@@ -59,6 +59,18 @@ public sealed class MarkdownImagesTests : IDisposable
     }
 
     [Fact]
+    public void AnEpsPictureIsWrittenAsWhatItsPostScriptDraws()
+    {
+        byte[] eps = System.Text.Encoding.ASCII.GetBytes("%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 40 30\n%%EndComments\n0 0 1 setrgbcolor 0 0 40 30 rectfill\n");
+        string path = Path.Combine(folder, "eps.md");
+        IReadOnlyList<ConversionWarning> warnings = MarkdownFormat.Save(WithPictures((eps, "image/x-eps")), path);
+        Assert.Empty(warnings);
+        string written = Assert.Single(Directory.GetFiles(folder, "*.png", SearchOption.AllDirectories));
+        using Egami.Raster<Rgba8> drawn = Egami.Raster.Load<Rgba8>(written);
+        Assert.Equal(new Rgba8(0, 0, 255, 255), drawn.Row(drawn.Height / 2)[drawn.Width / 2]);
+    }
+
+    [Fact]
     public void FilesGoBesideTheMarkdownInReadingOrderOnceEach()
     {
         byte[] png = Encoded("png", new Rgba8(255, 0, 0, 255));

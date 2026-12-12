@@ -764,6 +764,13 @@ internal sealed partial class PostScriptInterpreter
         double w1x = 0, w1y = -em;
         vx = w0 / 2;
         vy = em * 0.88;
+        if (fontType is 11 or 42 && face is { Tables: { } tables, Face: { } trueType } && tables.TryVertical(glyph, out int down, out int top))
+        {
+            // The font's own vertical metrics (supplement 3010 and 3011, table 5.1), which Metrics2 and CDevProc override.
+            w1y = -down / face.Scale;
+            vy = (top + trueType.GetGlyphExtents(glyph).YMax) / face.Scale;
+        }
+
         if (Lookup(leaf, "Metrics2") is { Type: PsType.Dictionary } metrics2 && metrics2.AsDictionary.Entries.TryGetValue(metricsKey, out PsObject m2)
             && m2.Type is PsType.Array or PsType.PackedArray && m2.Length == 4 && AllNumbers(m2))
         {
@@ -994,11 +1001,16 @@ internal sealed partial class PostScriptInterpreter
             return PsError.None;
         }
 
+        face.Embedded ??= face.Tables?.Embedded;
         if (face.Embedded is null && !face.CannotEmbed)
         {
             if (EmbeddedFont.CanEmbed(typeface) && Subsets(typeface))
             {
                 face.Embedded = EmbeddedFont.For(pdf.ParentDocument, typeface);
+                if (face.Tables is { } tables)
+                {
+                    tables.Embedded = face.Embedded;
+                }
             }
             else
             {

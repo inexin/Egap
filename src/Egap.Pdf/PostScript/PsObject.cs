@@ -273,6 +273,9 @@ internal abstract class PsComposite
 
     /// <summary>The save level of the newest snapshot of the contents, so a later change at that level needs no other.</summary>
     public int SnapshotLevel { get; set; }
+
+    /// <summary>Counts the writes to the object, so what was made from its contents can tell they changed.</summary>
+    public int Version { get; set; }
 }
 
 /// <summary>A string's bytes.</summary>

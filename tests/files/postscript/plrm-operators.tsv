@@ -225,7 +225,7 @@ counttomark	p.551	1 counttomark		E:unmatchedmark
 counttomark	p.551	0 counttomark		E:unmatchedmark
 counttomark	p.551	mark counttomark		S:marktype i:0
 currentdevparams	p.555	currentdevparams		E:stackunderflow
-currentdict	p.555	currentdict		S:dict:13
+currentdict	p.555	currentdict		S:dict:14
 currentdict	p.555	currentdict type		S:x:dicttype
 currentdict	p.555	<< /q 1 >> begin currentdict /q known end		S:b:true
 currentfile	p.556	currentfile		S:filetype
@@ -240,10 +240,10 @@ currentpacking	p.560	currentpacking		S:b:false
 currentpacking	p.560	true setpacking currentpacking false setpacking		S:b:true
 currentshared	p.562	currentshared		S:b:false
 currentshared	p.562	currentshared		S:b:false
-currentsystemparams	p.563	currentsystemparams		S:dict:32
+currentsystemparams	p.563	currentsystemparams		S:dict:34
 currentsystemparams	p.563	currentsystemparams type		S:x:dicttype
 currentsystemparams	p.563	currentsystemparams /FontResourceDir known currentsystemparams /StartJobPassword known currentsystemparams /MaxFontCache get type		S:b:true b:false x:integertype
-currentuserparams	p.564	currentuserparams		S:dict:17
+currentuserparams	p.564	currentuserparams		S:dict:19
 currentuserparams	p.564	currentuserparams type		S:x:dicttype
 currentuserparams	p.564	currentuserparams /MaxDictStack known		S:b:true
 cvi	p.566	cvi		E:stackunderflow
@@ -970,7 +970,7 @@ status	p.696	status		E:stackunderflow
 status	p.696	status		E:stackunderflow
 status	p.696	1 status		E:typecheck
 status	p.696	(%stdout) (w) file status		S:b:true
-statusdict	p.696	statusdict		S:dict:20
+statusdict	p.696	statusdict		S:dict:74
 statusdict	p.696	statusdict type		S:x:dicttype
 stop	p.697	stop		E:--nostringval--
 stop	p.697	stop		E:--nostringval--
@@ -1026,7 +1026,7 @@ sub	p.701	2 -2147483648 sub		S:r:2.14748e+09
 sub	p.701	32 -2147483648 sub		S:r:2.14748e+09
 sub	p.701	-31 2147483647 sub		S:r:-2.14748e+09
 sub	p.701	33 -2147483648 sub		S:r:2.14748e+09
-systemdict	p.702	systemdict		S:dict:349/ro
+systemdict	p.702	systemdict		S:dict:354/ro
 systemdict	p.702	systemdict type		S:x:dicttype
 systemdict	p.702	systemdict wcheck		S:b:false
 token	p.702	token		E:stackunderflow
@@ -1068,7 +1068,7 @@ undef	p.708	<< /a 1 >> 0 undef		S:
 undef	p.708	<< /a 1 >> 1 undef		S:
 undef	p.708	<< /a 1 >> (ab) executeonly undef		E:invalidaccess
 undef	p.708	<< /a 1 >> (ab) noaccess undef		E:invalidaccess
-userdict	p.713	userdict		S:dict:13
+userdict	p.713	userdict		S:dict:14
 userdict	p.713	userdict type		S:x:dicttype
 userdict	p.713	userdict gcheck		S:b:false
 usertime	p.714	usertime type		S:x:integertype
@@ -2355,7 +2355,7 @@ eexec	T1 p.64	currentfile eexec	d9d66f632a4812fbae89f8a58f2841fbf690cb2d5ad523d9
 eexec	T1 p.64	currentfile eexec	d9d66f636e3013de7083f2faed56b50dd8512bc21878db56f86e010435de5d48\n339f\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\nclear	S:i:7 i:3
 eexec	T1 p.64	currentfile eexec	d9d66f6332ce2af7e94e0587e400778354e5c9754219034b4b2ca777951e92f6\nad7d30\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\nclear	S:marktype i:1 i:2
 eexec	T1 p.64	countdictstack currentfile eexec	d9d66f633cd088920f822387d3413adc0b69774fc1eedf84460187bd36f28307\n520345ffc68f15aef3\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\nclear\ncountdictstack	S:i:3 i:4
-eexec	T1 p.64	currentfile eexec	d9d66f632ca103ede80c312afd5b90f08d9f8278e9eb78cd6a1bff83507a4922\n5bababf9aef34029870222e78758b70acc9075fd83f2eb37\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\nclear	S:i:3 dict:349/ro i:3
+eexec	T1 p.64	currentfile eexec	d9d66f632ca103ede80c312afd5b90f08d9f8278e9eb78cd6a1bff83507a4922\n5bababf9aef34029870222e78758b70acc9075fd83f2eb37\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\nclear	S:i:3 dict:354/ro i:3
 eexec	T1 p.64	currentfile eexec	d9d66f637733d3e109c54828ae74ff3a1d4657c69d52cca8a129613b92fe82af\n0b5134875723de063c9b4b0bb1a2a25f4fb4d7f9a87c5810\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\nclear	abcS:
 eexec	T1 p.64	currentfile eexec	d9d66f633cca5402f1966133a0577768306c4ae79ff64858b3e1b538dfada020\ncca37ee06c9a7bd2852afe17fbccaff9e0c9a417aa61a140339fafeb75c22cdc\n8d799bea6fc8\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\nclear	S:s:pop length b:true
 eexec	T1 p.64	currentfile eexec	d9d66f636c548f188e40c4c5cd7caefa90f4de57c3bf59c6f2adbe94dd53dfe6\nb3601261a976125f4d\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\nclear	S:i:1 i:1 i:1
@@ -3694,3 +3694,231 @@ writeobject	p.721	3 setobjectformat /s 4000 string def /f s /NullEncode filter d
 writeobject	p.721	4 setobjectformat /s 4000 string def /f s /NullEncode filter def f 5 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
 writeobject	p.721	4 setobjectformat /s 4000 string def /f s /NullEncode filter def f 1.5 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
 writeobject	p.721	4 setobjectformat /s 4000 string def /f s /NullEncode filter def f [1 (ab) /c [2 true] {add 3}] 7 writeobject f closefile s 0 32 getinterval /ASCIIHexEncode pop 65 string dup /ASCIIHexEncode filter dup 3 index writestring closefile exch pop		E:ioerror
+# Stage E: page devices (PLRM 6), the compatibility operators of the supplement for versions 3010 and 3011, chapter 6
+letter	sup. 6	statusdict /letter get exec currentpagedevice dup /PageSize get aload pop 3 -1 roll dup /ImagingBBox get exch /Policies get /PageSize get		S:i:612 i:792 nulltype i:7
+lettertray	sup. 6	statusdict /lettertray get exec currentpagedevice dup /PageSize get aload pop 3 -1 roll dup /ImagingBBox get exch /Policies get /PageSize get		S:i:612 i:792 nulltype i:0
+legal	sup. 6	statusdict /legal get exec currentpagedevice dup /PageSize get aload pop 3 -1 roll dup /ImagingBBox get exch /Policies get /PageSize get		S:i:612 i:1008 nulltype i:7
+legaltray	sup. 6	statusdict /legaltray get exec currentpagedevice dup /PageSize get aload pop 3 -1 roll dup /ImagingBBox get exch /Policies get /PageSize get		S:i:612 i:1008 nulltype i:0
+ledger	sup. 6	statusdict /ledger get exec currentpagedevice dup /PageSize get aload pop 3 -1 roll dup /ImagingBBox get exch /Policies get /PageSize get		S:i:1224 i:792 nulltype i:7
+ledgertray	sup. 6	statusdict /ledgertray get exec currentpagedevice dup /PageSize get aload pop 3 -1 roll dup /ImagingBBox get exch /Policies get /PageSize get		S:i:1224 i:792 nulltype i:0
+11x17	sup. 6	statusdict /11x17 get exec currentpagedevice dup /PageSize get aload pop 3 -1 roll dup /ImagingBBox get exch /Policies get /PageSize get		S:i:792 i:1224 nulltype i:7
+11x17tray	sup. 6	statusdict /11x17tray get exec currentpagedevice dup /PageSize get aload pop 3 -1 roll dup /ImagingBBox get exch /Policies get /PageSize get		S:i:792 i:1224 nulltype i:0
+a3	sup. 6	statusdict /a3 get exec currentpagedevice dup /PageSize get aload pop 3 -1 roll dup /ImagingBBox get exch /Policies get /PageSize get		S:i:842 i:1191 nulltype i:7
+a3tray	sup. 6	statusdict /a3tray get exec currentpagedevice dup /PageSize get aload pop 3 -1 roll dup /ImagingBBox get exch /Policies get /PageSize get		S:i:842 i:1191 nulltype i:0
+a4	sup. 6	statusdict /a4 get exec currentpagedevice dup /PageSize get aload pop 3 -1 roll dup /ImagingBBox get exch /Policies get /PageSize get		S:i:595 i:842 nulltype i:7
+a4tray	sup. 6	statusdict /a4tray get exec currentpagedevice dup /PageSize get aload pop 3 -1 roll dup /ImagingBBox get exch /Policies get /PageSize get		S:i:595 i:842 nulltype i:0
+b5	sup. 6	statusdict /b5 get exec currentpagedevice dup /PageSize get aload pop 3 -1 roll dup /ImagingBBox get exch /Policies get /PageSize get		S:i:499 i:709 nulltype i:7
+b5tray	sup. 6	statusdict /b5tray get exec currentpagedevice dup /PageSize get aload pop 3 -1 roll dup /ImagingBBox get exch /Policies get /PageSize get		S:i:499 i:709 nulltype i:0
+a5	sup. 6	a5 currentpagedevice dup /PageSize get aload pop 3 -1 roll pop		S:i:420 i:595
+lettersmall	sup. 6	lettersmall currentpagedevice dup /PageSize get aload pop 3 -1 roll /ImagingBBox get aload pop		S:i:612 i:792 i:25 i:25 i:587 i:767
+a4small	sup. 6	a4small currentpagedevice dup /PageSize get aload pop 3 -1 roll /ImagingBBox get aload pop		S:i:595 i:842 i:25 i:25 i:570 i:817
+note	sup. 6	<< /PageSize [300 400] >> setpagedevice note currentpagedevice dup /PageSize get aload pop 3 -1 roll /ImagingBBox get aload pop		S:i:300 i:400 i:25 i:25 i:275 i:375
+product	sup. 6	statusdict begin product type product wcheck end		S:x:stringtype b:false
+revision	sup. 6	statusdict begin revision type end		S:x:integertype
+revision	sup. 6	statusdict begin revision currentsystemparams /Revision get eq end		S:b:true
+buildtime	sup. 6	statusdict begin buildtime currentsystemparams /BuildTime get eq end		S:b:true
+byteorder	sup. 6	statusdict begin byteorder currentsystemparams /ByteOrder get eq end		S:b:true
+realformat	sup. 6	statusdict begin realformat currentsystemparams /RealFormat get eq end		S:b:true
+jobname	sup. 6	statusdict begin jobname end		S:s:
+jobname	sup. 6	statusdict begin /jobname (a job) def currentuserparams /JobName get end		S:s:a job
+jobname	sup. 6	statusdict begin << /JobName (other) >> setuserparams jobname end		S:s:other
+waittimeout	sup. 6	statusdict begin waittimeout end		S:i:0
+waittimeout	sup. 6	statusdict begin /waittimeout 30 def currentuserparams /WaitTimeout get end		S:i:30
+waittimeout	sup. 6	statusdict begin << /WaitTimeout 40 >> setuserparams waittimeout end		S:i:40
+manualfeed	sup. 6	statusdict begin manualfeed end		S:b:false
+duplexmode	sup. 6	statusdict begin duplexmode end		S:b:false
+duplexmode	sup. 6	statusdict begin << /Duplex true >> setpagedevice duplexmode end		S:b:true
+setduplexmode	sup. 6	statusdict begin setduplexmode end		E:stackunderflow
+setduplexmode	sup. 6	statusdict begin /bad setduplexmode end		E:typecheck
+setduplexmode	sup. 6	statusdict begin true setduplexmode currentpagedevice /Duplex get duplexmode end		S:b:true b:true
+setduplexmode	sup. 6	statusdict begin 5 setlinewidth true setduplexmode currentlinewidth end		S:r:1.0
+tumble	sup. 6	statusdict begin tumble end		S:b:false
+tumble	sup. 6	statusdict begin << /Tumble true >> setpagedevice tumble end		S:b:true
+settumble	sup. 6	statusdict begin settumble end		E:stackunderflow
+settumble	sup. 6	statusdict begin /bad settumble end		E:typecheck
+settumble	sup. 6	statusdict begin true settumble currentpagedevice /Tumble get tumble end		S:b:true b:true
+settumble	sup. 6	statusdict begin 5 setlinewidth true settumble currentlinewidth end		S:r:1.0
+setmirrorprint	sup. 6	statusdict begin setmirrorprint end		E:stackunderflow
+setmirrorprint	sup. 6	statusdict begin /bad setmirrorprint end		E:typecheck
+setmirrorprint	sup. 6	statusdict begin true setmirrorprint currentpagedevice /MirrorPrint known end		S:b:false
+setmirrorprint	sup. 6	statusdict begin << /Policies << /MirrorPrint 0 >> >> setpagedevice true setmirrorprint end		E:configurationerror
+setpagestackorder	sup. 6	statusdict begin setpagestackorder end		E:stackunderflow
+setpagestackorder	sup. 6	statusdict begin /bad setpagestackorder end		E:typecheck
+setpagestackorder	sup. 6	statusdict begin true setpagestackorder currentpagedevice /OutputFaceUp known end		S:b:false
+margins	sup. 6	statusdict begin margins end		S:i:0 i:0
+setmargins	sup. 6	statusdict begin 1 setmargins end		E:stackunderflow
+setmargins	sup. 6	statusdict begin /bad 1 setmargins end		E:typecheck
+setmargins	sup. 6	statusdict begin 1 /bad setmargins end		E:typecheck
+setmargins	sup. 6	statusdict begin 10 20 setmargins margins currentpagedevice /Margins get aload pop end		S:i:10 i:20 i:20 i:10
+pagemargin	sup. 6	statusdict begin pagemargin end		S:i:0
+setpagemargin	sup. 6	statusdict begin setpagemargin end		E:stackunderflow
+setpagemargin	sup. 6	statusdict begin /bad setpagemargin end		E:typecheck
+setpagemargin	sup. 6	statusdict begin 36 setpagemargin pagemargin currentpagedevice /PageOffset get aload pop end		S:i:36 i:36 i:0
+setpagemargin	sup. 6	statusdict begin 36 setpagemargin 0 0 transform matrix defaultmatrix pop 720 72 div div exch 720 72 div div exch end		S:r:36.0 r:0.0
+resolution	sup. 6	statusdict begin resolution end		S:r:720.0
+setresolution	sup. 6	statusdict begin setresolution end		E:stackunderflow
+setresolution	sup. 6	statusdict begin /bad setresolution end		E:typecheck
+setresolution	sup. 6	statusdict begin 300 setresolution resolution currentpagedevice /HWResolution get aload pop end		S:i:300 i:300 i:300
+setresolution	sup. 6	statusdict begin 0 setresolution end		E:rangecheck
+setpage	sup. 6	statusdict begin 1 1 setpage end		E:stackunderflow
+setpage	sup. 6	statusdict begin /bad 1 1 setpage end		E:typecheck
+setpage	sup. 6	statusdict begin 1 /bad 1 setpage end		E:typecheck
+setpage	sup. 6	statusdict begin 1 1 /bad setpage end		E:typecheck
+setpage	sup. 6	statusdict begin 200 300 0 setpage currentpagedevice /PageSize get aload pop end		S:i:300 i:200
+setpage	sup. 6	statusdict begin 200 300 1 setpage currentpagedevice /PageSize get aload pop end		S:i:200 i:300
+setpage	sup. 6	statusdict begin 200 300 2 setpage end		E:rangecheck
+setpage	sup. 6	statusdict begin 0 300 1 setpage end		E:rangecheck
+setpageparams	sup. 6	statusdict begin 1 1 1 setpageparams end		E:stackunderflow
+setpageparams	sup. 6	statusdict begin /bad 1 1 1 setpageparams end		E:typecheck
+setpageparams	sup. 6	statusdict begin 1 /bad 1 1 setpageparams end		E:typecheck
+setpageparams	sup. 6	statusdict begin 1 1 /bad 1 setpageparams end		E:typecheck
+setpageparams	sup. 6	statusdict begin 1 1 1 /bad setpageparams end		E:typecheck
+setpageparams	sup. 6	statusdict begin 200 300 10 0 setpageparams currentpagedevice dup /PageSize get aload pop 3 -1 roll /PageOffset get aload pop end		S:i:300 i:200 i:10 i:0
+setpageparams	sup. 6	statusdict begin 200 300 10 1 setpageparams currentpagedevice dup /PageSize get aload pop 3 -1 roll /PageOffset get aload pop end		S:i:200 i:300 i:10 i:0
+setpageparams	sup. 6	statusdict begin 200 300 10 -1 setpageparams end		E:rangecheck
+pageparams	sup. 6	statusdict begin 200 300 10 1 setpageparams pageparams end		S:i:200 i:300 i:10 i:1
+pageparams	sup. 6	statusdict begin pageparams 4 copy setpageparams pageparams 8 -1 roll 5 -1 roll eq end		S:r:792.0 i:0 i:1 r:792.0 i:0 i:1 b:true
+processcolors	sup. 6	statusdict begin processcolors end		S:i:4
+processcolors	sup. 6	statusdict begin << /ProcessColorModel /DeviceGray >> setpagedevice processcolors end		S:i:1
+processcolors	sup. 6	statusdict begin << /ProcessColorModel /DeviceRGB >> setpagedevice processcolors end		S:i:3
+processcolors	sup. 6	statusdict begin << /ProcessColorModel /DeviceCMY >> setpagedevice processcolors end		S:i:3
+processcolors	sup. 6	statusdict begin << /ProcessColorModel /DeviceRGBK >> setpagedevice processcolors end		S:i:4
+processcolors	sup. 6	statusdict begin << /ProcessColorModel /DeviceN /SeparationColorNames [/a /b] >> setpagedevice processcolors end		S:i:2
+firstside	sup. 6	statusdict begin firstside showpage firstside end		S:b:true b:true
+firstside	sup. 6	statusdict begin true setduplexmode firstside showpage firstside showpage firstside end		S:b:true b:false b:true
+newsheet	sup. 6	statusdict begin newsheet pagecount end		S:i:0
+newsheet	sup. 6	statusdict begin true setduplexmode newsheet pagecount showpage newsheet pagecount newsheet pagecount end		S:i:0 i:2 i:2
+pagecount	sup. 6	statusdict begin pagecount showpage showpage pagecount end		S:i:0 i:2
+checkscreen	sup. 6	statusdict begin 1 checkscreen end		E:stackunderflow
+checkscreen	sup. 6	statusdict begin /bad 1 checkscreen end		E:typecheck
+checkscreen	sup. 6	statusdict begin 1 /bad checkscreen end		E:typecheck
+checkscreen	sup. 6	statusdict begin 75 30 checkscreen type currentscreen pop pop 75 eq end		S:i:75 i:30 x:realtype b:false
+accuratescreens	sup. 6	statusdict begin accuratescreens end		S:b:false
+setaccuratescreens	sup. 6	statusdict begin setaccuratescreens end		E:stackunderflow
+setaccuratescreens	sup. 6	statusdict begin /bad setaccuratescreens end		E:typecheck
+setaccuratescreens	sup. 6	statusdict begin true setaccuratescreens accuratescreens currentuserparams /AccurateScreens get end		S:b:true b:true
+jobtimeout	sup. 6	statusdict begin jobtimeout end		S:i:0
+setjobtimeout	sup. 6	statusdict begin setjobtimeout end		E:stackunderflow
+setjobtimeout	sup. 6	statusdict begin /bad setjobtimeout end		E:typecheck
+setjobtimeout	sup. 6	statusdict begin 60 setjobtimeout jobtimeout currentuserparams /JobTimeout get end		S:i:60 i:60
+setjobtimeout	sup. 6	statusdict begin -1 setjobtimeout end		E:rangecheck
+defaulttimeouts	sup. 6	statusdict begin defaulttimeouts end		S:i:0 i:0 i:0
+setdefaulttimeouts	sup. 6	statusdict begin 1 1 setdefaulttimeouts end		E:stackunderflow
+setdefaulttimeouts	sup. 6	statusdict begin /bad 1 1 setdefaulttimeouts end		E:typecheck
+setdefaulttimeouts	sup. 6	statusdict begin 1 /bad 1 setdefaulttimeouts end		E:typecheck
+setdefaulttimeouts	sup. 6	statusdict begin 1 1 /bad setdefaulttimeouts end		E:typecheck
+setdefaulttimeouts	sup. 6	statusdict begin 60 0 30 setdefaulttimeouts defaulttimeouts currentsystemparams dup /JobTimeout get exch /WaitTimeout get end		S:i:60 i:0 i:30 i:60 i:30
+setdefaulttimeouts	sup. 6	statusdict begin 60 -1 30 setdefaulttimeouts end		E:rangecheck
+dosysstart	sup. 6	statusdict begin dosysstart end		S:b:false
+setdosysstart	sup. 6	statusdict begin setdosysstart end		E:stackunderflow
+setdosysstart	sup. 6	statusdict begin /bad setdosysstart end		E:typecheck
+setdosysstart	sup. 6	statusdict begin true setdosysstart dosysstart currentsystemparams /StartupMode get end		S:b:true i:1
+printername	sup. 6	statusdict begin printername end		E:stackunderflow
+printername	sup. 6	statusdict begin /bad printername end		E:typecheck
+printername	sup. 6	statusdict begin 20 string printername end		S:s:Egap
+printername	sup. 6	statusdict begin (abc) setprintername 20 string printername currentsystemparams /PrinterName get end		S:s:abc s:abc
+printername	sup. 6	statusdict begin (abc) setprintername 2 string printername end		E:rangecheck
+setprintername	sup. 6	statusdict begin setprintername end		E:stackunderflow
+setprintername	sup. 6	statusdict begin /bad setprintername end		E:typecheck
+setprintername	sup. 6	statusdict begin (abc) setprintername 10 string printername length end		S:i:3
+checkpassword	sup. 6	statusdict begin checkpassword end		E:stackunderflow
+checkpassword	sup. 6	statusdict begin /bad checkpassword end		E:typecheck
+checkpassword	sup. 6	statusdict begin (x) checkpassword 0 checkpassword end		S:b:true b:true
+setdoprinterrors	sup. 6	statusdict begin setdoprinterrors end		E:stackunderflow
+setdoprinterrors	sup. 6	statusdict begin /bad setdoprinterrors end		E:typecheck
+setdoprinterrors	sup. 6	statusdict begin 7 true setdoprinterrors end		S:i:7
+setdostartpage	sup. 6	statusdict begin setdostartpage end		E:stackunderflow
+setdostartpage	sup. 6	statusdict begin /bad setdostartpage end		E:typecheck
+setdostartpage	sup. 6	statusdict begin 7 true setdostartpage end		S:i:7
+setmanualfeed	sup. 6	statusdict begin setmanualfeed end		E:stackunderflow
+setmanualfeed	sup. 6	statusdict begin /bad setmanualfeed end		E:typecheck
+setmanualfeed	sup. 6	statusdict begin 7 true setmanualfeed end		S:i:7
+setpapertray	sup. 6	statusdict begin setpapertray end		E:stackunderflow
+setpapertray	sup. 6	statusdict begin /bad setpapertray end		E:typecheck
+setpapertray	sup. 6	statusdict begin 7 1 setpapertray end		S:i:7
+setuserdiskpercent	sup. 6	statusdict begin setuserdiskpercent end		E:stackunderflow
+setuserdiskpercent	sup. 6	statusdict begin /bad setuserdiskpercent end		E:typecheck
+setuserdiskpercent	sup. 6	statusdict begin 7 1 setuserdiskpercent end		S:i:7
+setsccinteractive	sup. 6	statusdict begin 1 1 setsccinteractive end		E:stackunderflow
+setsccinteractive	sup. 6	statusdict begin /bad 1 1 setsccinteractive end		E:typecheck
+setsccinteractive	sup. 6	statusdict begin 1 /bad 1 setsccinteractive end		E:typecheck
+setsccinteractive	sup. 6	statusdict begin 1 1 /bad setsccinteractive end		E:typecheck
+setsccinteractive	sup. 6	statusdict begin 7 1 1 1 setsccinteractive end		S:i:7
+setsccbatch	sup. 6	statusdict begin 1 1 setsccbatch end		E:stackunderflow
+setsccbatch	sup. 6	statusdict begin /bad 1 1 setsccbatch end		E:typecheck
+setsccbatch	sup. 6	statusdict begin 1 /bad 1 setsccbatch end		E:typecheck
+setsccbatch	sup. 6	statusdict begin 1 1 /bad setsccbatch end		E:typecheck
+setsccbatch	sup. 6	statusdict begin 7 1 1 1 setsccbatch end		S:i:7
+initializedisk	sup. 6	statusdict begin 1 initializedisk end		E:stackunderflow
+initializedisk	sup. 6	statusdict begin /bad 1 initializedisk end		E:typecheck
+initializedisk	sup. 6	statusdict begin 1 /bad initializedisk end		E:typecheck
+initializedisk	sup. 6	statusdict begin 7 1 1 initializedisk end		S:i:7
+setsoftwareiomode	sup. 6	statusdict begin setsoftwareiomode end		E:stackunderflow
+setsoftwareiomode	sup. 6	statusdict begin /bad setsoftwareiomode end		E:typecheck
+setsoftwareiomode	sup. 6	statusdict begin 7 1 setsoftwareiomode end		S:i:7
+sethardwareiomode	sup. 6	statusdict begin sethardwareiomode end		E:stackunderflow
+sethardwareiomode	sup. 6	statusdict begin /bad sethardwareiomode end		E:typecheck
+sethardwareiomode	sup. 6	statusdict begin 7 1 sethardwareiomode end		S:i:7
+userdiskpercent	sup. 6	statusdict begin userdiskpercent end		S:i:0
+hardwareiomode	sup. 6	statusdict begin hardwareiomode end		S:i:0
+softwareiomode	sup. 6	statusdict begin softwareiomode end		S:i:0
+diskonline	sup. 6	statusdict begin diskonline end		S:b:false
+diskstatus	sup. 6	statusdict begin diskstatus end		S:i:0 i:0
+sccinteractive	sup. 6	statusdict begin sccinteractive end		E:stackunderflow
+sccinteractive	sup. 6	statusdict begin /bad sccinteractive end		E:typecheck
+sccinteractive	sup. 6	statusdict begin 25 sccinteractive end		S:i:0 i:0
+sccbatch	sup. 6	statusdict begin sccbatch end		E:stackunderflow
+sccbatch	sup. 6	statusdict begin /bad sccbatch end		E:typecheck
+sccbatch	sup. 6	statusdict begin 25 sccbatch end		S:i:9600 i:0
+sccbatch	sup. 6	statusdict begin 10 sccbatch end		E:rangecheck
+appletalktype	sup. 6	statusdict begin /appletalktype where end		S:b:false
+#copies	p.691	#copies		S:i:1
+#copies	p.691	/#copies 3 def #copies showpage statusdict /pagecount get exec		S:i:3 i:1
+devstatus	sup. 6	devstatus		E:stackunderflow
+devstatus	sup. 6	1 devstatus		E:typecheck
+devstatus	sup. 6	(%disk0%) devstatus		S:b:false
+devmount	sup. 6	devmount		E:stackunderflow
+devmount	sup. 6	1 devmount		E:typecheck
+devmount	sup. 6	(%disk0%) devmount		E:undefinedfilename
+devdismount	sup. 6	devdismount		E:stackunderflow
+devdismount	sup. 6	1 devdismount		E:typecheck
+devdismount	sup. 6	(%disk0%) devdismount		E:undefinedfilename
+devformat	sup. 6	1 2 devformat		E:stackunderflow
+devformat	sup. 6	(%disk0%) /a 2 devformat		E:typecheck
+devformat	sup. 6	(%disk0%) 1 2 devformat		E:undefinedfilename
+devforall	sup. 6	{} devforall		E:stackunderflow
+devforall	sup. 6	{} 1 devforall		E:typecheck
+devforall	sup. 6	1 (x) devforall		E:typecheck
+devforall	sup. 6	{ pop 1 } 20 string devforall		S:
+setpagedevice	p.415	gsave << /PageSize [300 400] >> setpagedevice grestore currentpagedevice /PageSize get aload pop		S:r:612.0 r:792.0
+setpagedevice	p.415	save << /PageSize [300 400] >> setpagedevice restore currentpagedevice /PageSize get aload pop		S:r:612.0 r:792.0
+setpagedevice	p.415	gsave << /PageSize [300 400] >> setpagedevice grestoreall clippath pathbbox		S:r:0.0 r:0.0 r:612.0 r:792.0
+setpagedevice	p.415	gstate currentgstate << /PageSize [300 400] >> setpagedevice setgstate currentpagedevice /PageSize get aload pop		S:r:612.0 r:792.0
+setpagedevice	p.426	<< /Install { 2 2 scale } >> setpagedevice 0 0 moveto 1 0 dtransform pop matrix defaultmatrix pop initmatrix 1 0 dtransform pop eq showpage 10 0 dtransform pop 20 0 matrix defaultmatrix dtransform pop 2 div eq		S:b:true b:true
+setpagedevice	p.426	<< /Install { 10 20 translate 5 setlinewidth } >> setpagedevice currentlinewidth 0 0 transform 10 div exch 10 div exch		S:r:1.0 r:10.0 r:20.0
+setpagedevice	p.432	<< /NoSuchKey 1 >> setpagedevice currentpagedevice /NoSuchKey known		S:b:false
+setpagedevice	p.432	<< /NoSuchKey 1 /Policies << /NoSuchKey 0 >> >> setpagedevice		E:configurationerror
+setpagedevice	p.432	{ << /NoSuchKey 7 /Policies << /PolicyNotFound 0 >> >> setpagedevice } stopped exch pop $error /errorinfo get aload pop		S:b:true n:NoSuchKey i:7
+setpagedevice	p.434	<< /NoSuchKey 1 /Policies << /PolicyReport { } >> >> setpagedevice /NoSuchKey get		S:i:1
+setpagedevice	p.433	<< /Policies << /Duplex 1 >> >> setpagedevice currentpagedevice /Policies get dup /Duplex get exch /PolicyNotFound get		S:i:1 i:1
+setpagedevice	p.401	<< /InputAttributes << 3 << /MediaType (x) >> >> >> setpagedevice currentpagedevice /InputAttributes get length		S:i:2
+setpagedevice	p.679	<< /Duplex 1 >> setpagedevice		E:typecheck
+setpagedevice	p.679	<< /Orientation 4 >> setpagedevice		E:rangecheck
+setpagedevice	p.679	<< /Orientation true >> setpagedevice		E:typecheck
+setpagedevice	p.679	<< /Margins [1] >> setpagedevice		E:rangecheck
+setpagedevice	p.679	<< /PageOffset [/a 1] >> setpagedevice		E:typecheck
+setpagedevice	p.679	<< /NumCopies -1 >> setpagedevice		E:rangecheck
+setpagedevice	p.679	<< /BeginPage 1 >> setpagedevice		E:typecheck
+setpagedevice	p.679	<< /HWResolution [0 1] >> setpagedevice		E:rangecheck
+setpagedevice	p.679	<< /ImagingBBox [1 2 3] >> setpagedevice		E:rangecheck
+setpagedevice	p.679	<< /PageSize [0 10] >> setpagedevice		E:rangecheck
+setpagedevice	p.679	<< /Policies 1 >> setpagedevice		E:typecheck
+setpagedevice	p.409	<< /PageSize [300 400] /Orientation 1 >> setpagedevice clippath pathbbox		S:r:0.0 r:0.0 r:300.0 r:400.0
+setpagedevice	p.679	{1 exch sub} settransfer << >> setpagedevice currenttransfer length		S:i:0
+setpagedevice	p.679	/Helvetica 12 selectfont << >> setpagedevice currentfont /FontName get		S:n:Helvetica
+setpagedevice	p.426	<< /EndPage { pop pop showpage true } >> setpagedevice showpage		E:undefined
+setpagedevice	p.426	<< /EndPage { pop pop << >> setpagedevice true } >> setpagedevice showpage		E:undefined
+setpagedevice	p.427	/l () def << /EndPage { exch pop 2 eq { (two) } { (other) } ifelse false } >> setpagedevice showpage << /EndPage { pop pop false } >> setpagedevice		S:s:other s:two
+setpagedevice	p.679	<< /PageSize [300 400] >> setpagedevice nulldevice currentpagedevice /PageSize get aload pop		S:i:300 i:400
+currentpagedevice	p.419	currentpagedevice /PageCount get		S:i:0
+currentpagedevice	p.560	currentpagedevice /PageSize 1 put		E:invalidaccess

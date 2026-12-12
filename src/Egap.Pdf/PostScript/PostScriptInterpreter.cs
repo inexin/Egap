@@ -770,7 +770,8 @@ internal sealed partial class PostScriptInterpreter
         PutDictionaryValue(DollarError, "newerror", PsObject.Boolean(true));
         PutDictionaryValue(DollarError, "errorname", PsObject.Name(name));
         PutDictionaryValue(DollarError, "command", command);
-        PutDictionaryValue(DollarError, "errorinfo", PsObject.Null);
+        PutDictionaryValue(DollarError, "errorinfo", pendingErrorInfo);
+        pendingErrorInfo = PsObject.Null;
         if (GetDictionaryValue(DollarError, "recordstacks") is not { Type: PsType.Boolean, BooleanValue: false })
         {
             PutDictionaryValue(DollarError, "ostack", savedOperandStack ?? MakeArray(operands.AsSpan(0, operandCount)));
@@ -1216,6 +1217,7 @@ internal sealed partial class PostScriptInterpreter
     /// </summary>
     public void BeforeWrite(PsComposite composite)
     {
+        composite.Version++;
         if (composite.Global || composite.SnapshotLevel >= SaveLevel)
         {
             return;
@@ -1279,22 +1281,25 @@ internal sealed partial class PostScriptInterpreter
     /// </summary>
     public PsError Restore(PsSave save)
     {
-        if (!save.Valid || save.Level > SaveLevel || saves[save.Level - 1].Save != save)
+        PsError error = CanRestore(save);
+        if (error != PsError.None)
         {
-            return PsError.InvalidRestore;
+            return error;
         }
 
-        if (HoldsNewer(operands.AsSpan(0, operandCount), save.Level) || HoldsNewer(dictionaries.AsSpan(0, dictionaryCount), save.Level))
+        PsLeftDevice? left = null;
+        if (graphicsStack.FindLastIndex(e => e.SaveLevel == save.Level) is >= 0 and int kept)
         {
-            return PsError.InvalidRestore;
-        }
-
-        for (int i = 0; i < frameCount; i++)
-        {
-            ref ExecFrame f = ref frames[i];
-            if (IsNewer(f.Target, save.Level) || IsNewer(f.Proc, save.Level) || (f.Items is not null && HoldsNewer(f.Items, save.Level)))
+            error = LeaveDevice(graphicsStack[kept].State, out left);
+            if (error == PsError.None && left is not null)
             {
-                return PsError.InvalidRestore;
+                // Its EndPage procedure is the program's, and may have restored this save itself or left something new.
+                error = CanRestore(save);
+            }
+
+            if (error != PsError.None)
+            {
+                return error;
             }
         }
 
@@ -1319,6 +1324,7 @@ internal sealed partial class PostScriptInterpreter
                 }
 
                 snapshot.Composite.SnapshotLevel = snapshot.PreviousLevel;
+                snapshot.Composite.Version++;
             }
 
             record.Save.Valid = false;
@@ -1334,6 +1340,33 @@ internal sealed partial class PostScriptInterpreter
         CloseNewFilters(save.Level);
         SaveLevel = save.Level - 1;
         RestoreGraphics(save.Level);
+        return ReturnToDevice(left);
+    }
+
+    private PsError CanRestore(PsSave save)
+    {
+        if (!save.Valid || save.Level > SaveLevel || saves[save.Level - 1].Save != save)
+        {
+            return PsError.InvalidRestore;
+        }
+
+        // Everything the stacks hold is looked at, which a loop of saves over a deep stack would do without end.
+        Charge((operandCount + dictionaryCount) / 64);
+        if (HoldsNewer(operands.AsSpan(0, operandCount), save.Level) || HoldsNewer(dictionaries.AsSpan(0, dictionaryCount), save.Level))
+        {
+            return PsError.InvalidRestore;
+        }
+
+        for (int i = 0; i < frameCount; i++)
+        {
+            ref ExecFrame f = ref frames[i];
+            Charge((f.Items?.Length ?? 0) / 64);
+            if (IsNewer(f.Target, save.Level) || IsNewer(f.Proc, save.Level) || (f.Items is not null && HoldsNewer(f.Items, save.Level)))
+            {
+                return PsError.InvalidRestore;
+            }
+        }
+
         return PsError.None;
     }
 

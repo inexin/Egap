@@ -76,8 +76,8 @@ public sealed partial class PdfDocument
     /// <para>
     /// A program that stops with a PostScript error or passes a limit of <paramref name="options"/> keeps the pages it
     /// finished, and the page it was drawing; the reason is in <see cref="Warnings"/> as
-    /// <see cref="PdfWarningCode.PostScriptError"/> or <see cref="PdfWarningCode.PostScriptLimitReached"/>. Device settings a
-    /// PDF has no place for (halftone screens, transfer functions) are accepted and left out with a
+    /// <see cref="PdfWarningCode.PostScriptError"/> or <see cref="PdfWarningCode.PostScriptLimitReached"/>. Transfer
+    /// functions are applied to the colours; halftone screens, which a PDF has no place for, are accepted and left out with a
     /// <see cref="PdfWarningCode.PostScriptFeatureIgnored"/> warning. An image whose data is
     /// damaged is drawn as far as its data goes, with the same warning.
     /// </para>

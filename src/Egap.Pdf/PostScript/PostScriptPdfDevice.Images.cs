@@ -59,6 +59,15 @@ internal sealed partial class PostScriptPdfDevice
         int components = image.Components;
         bool converted = false;
         PsImage? stencil = image.Mask;
+
+        // A straight transfer function goes into the Decode array, another into the colour space or the palette.
+        PsTransfer? transfer = image.Space is null ? null : TransferOf(interpreter, state);
+        double[]? decoding = image.Decode;
+        if (transfer is not null && image.Space is { Cie: null, Family: not PsColorFamily.Indexed } direct && transfer.Decode(direct, decoding) is { } straight)
+        {
+            (decoding, transfer) = (straight, null);
+        }
+
         if (stencil is not null && (mask = MaskRows(interpreter, image, stencil)) is null)
         {
             NoRoom(interpreter);
@@ -67,7 +76,7 @@ internal sealed partial class PostScriptPdfDevice
 
         if (data is null)
         {
-            data = Samples(interpreter, image, parameters, out components, out converted);
+            data = Samples(interpreter, image, transfer, parameters, out components, out converted);
             if (data is not null && rows > image.Rows)
             {
                 data = Padded(interpreter, data, image.Rows, rows);
@@ -81,7 +90,7 @@ internal sealed partial class PostScriptPdfDevice
         }
         else
         {
-            parameters["ColorSpace"] = SpaceObject(interpreter, image.Space!);
+            parameters["ColorSpace"] = transfer is null ? SpaceObject(interpreter, image.Space!) : TransferSpace(interpreter, image.Space!, transfer);
             parameters["BitsPerComponent"] = 8;
         }
 
@@ -113,7 +122,7 @@ internal sealed partial class PostScriptPdfDevice
             parameters["Mask"] = new PdfArray(key.Select(v => (PdfObject)new PdfInteger(image.Bits == 12 ? (v << 4) | (v >> 8) : v)));
         }
 
-        if (image.Decode is { } decode && !converted && parameters["Decode"] is null && !IsUsualDecode(image, decode))
+        if (decoding is { } decode && !converted && parameters["Decode"] is null && !IsUsualDecode(image, decode))
         {
             parameters["Decode"] = new PdfArray(decode.Select(v => (PdfObject)new PdfReal(v)));
         }
@@ -199,7 +208,7 @@ internal sealed partial class PostScriptPdfDevice
     /// pixel; null when there is no room for them. They are <paramref name="converted"/> when they became other colours, with
     /// the image's Decode already in them.
     /// </summary>
-    private byte[]? Samples(PostScriptInterpreter interpreter, PsImage image, PdfDictionary parameters, out int components, out bool converted)
+    private byte[]? Samples(PostScriptInterpreter interpreter, PsImage image, PsTransfer? transfer, PdfDictionary parameters, out int components, out bool converted)
     {
         PsColorSpace? space = image.Space;
         components = image.Components;
@@ -224,16 +233,17 @@ internal sealed partial class PostScriptPdfDevice
             parameters["Decode"] = new PdfArray { 0, 100, -128, 127, -128, 127 };
             components = 3;
             converted = true;
-            return interpreter.CieSamples(image);
+            return interpreter.CieSamples(image) is { } lab ? Transferred(interpreter, lab, space, transfer) : null;
         }
 
         if (space.Cie is not null || (space.Family == PsColorFamily.Indexed && (space.HighValue > 255 || bits > 8)))
         {
             // Few enough values to look each one up: a table of the colours of every sample.
-            return Looked(interpreter, image, data, parameters, out components, out converted);
+            return Looked(interpreter, image, transfer, data, parameters, out components, out converted);
         }
 
-        parameters["ColorSpace"] = space.Family == PsColorFamily.Indexed ? IndexedSpace(interpreter, space) : SpaceObject(interpreter, space);
+        parameters["ColorSpace"] = space.Family == PsColorFamily.Indexed ? IndexedSpace(interpreter, space, transfer)
+            : transfer is null ? SpaceObject(interpreter, space) : TransferSpace(interpreter, space, transfer);
         parameters["BitsPerComponent"] = bits == 12 ? 16 : bits;
         if (bits != 12)
         {
@@ -264,7 +274,7 @@ internal sealed partial class PostScriptPdfDevice
     /// A one-component image whose samples select colours PDF has no space for: CIEBasedA, or an Indexed space with more than
     /// 256 entries. Up to 8 bits become a palette, more the colours themselves.
     /// </summary>
-    private byte[]? Looked(PostScriptInterpreter interpreter, PsImage image, byte[] data, PdfDictionary parameters, out int components, out bool converted)
+    private byte[]? Looked(PostScriptInterpreter interpreter, PsImage image, PsTransfer? transfer, byte[] data, PdfDictionary parameters, out int components, out bool converted)
     {
         components = 1;
         converted = false;
@@ -276,7 +286,7 @@ internal sealed partial class PostScriptPdfDevice
         for (int i = 0; i < count; i++)
         {
             double v = lo + (i * (hi - lo) / (count - 1));
-            WriteBytes(interpreter, target, space.Family == PsColorFamily.Indexed ? PostScriptInterpreter.IndexedColor(space, v) : [v], table.AsSpan(i * n, n));
+            WriteBytes(interpreter, target, space.Family == PsColorFamily.Indexed ? PostScriptInterpreter.IndexedColor(space, v) : [v], table.AsSpan(i * n, n), transfer);
         }
 
         // The table has the decoding in it.
@@ -318,14 +328,53 @@ internal sealed partial class PostScriptPdfDevice
         return colors;
     }
 
+    /// <summary>Lab samples through the transfer functions, in place.</summary>
+    private static byte[] Transferred(PostScriptInterpreter interpreter, byte[] lab, PsColorSpace space, PsTransfer? transfer)
+    {
+        if (transfer is null)
+        {
+            return lab;
+        }
+
+        interpreter.Charge(lab.Length / 8);
+        double[] white = space.Cie!.WhitePoint;
+        Dictionary<int, (byte, byte, byte)> seen = [];
+        for (int i = 0; i + 2 < lab.Length; i += 3)
+        {
+            int key = (lab[i] << 16) | (lab[i + 1] << 8) | lab[i + 2];
+            if (!seen.TryGetValue(key, out (byte L, byte A, byte B) color))
+            {
+                double fy = ((lab[i] / 2.55) + 16) / 116, fx = fy + ((lab[i + 1] - 128) / 500.0), fz = fy - ((lab[i + 2] - 128) / 200.0);
+                (double x, double y, double z) = Transferred(Cube(fx) * white[0], Cube(fy) * white[1], Cube(fz) * white[2], white, transfer);
+                (double l, double a, double b) = PostScriptInterpreter.XyzToLab(x, y, z, white);
+                color = (PsSamples.LabByte(l, 0, 100), PsSamples.LabByte(a, -128, 127), PsSamples.LabByte(b, -128, 127));
+                if (seen.Count < 1 << 16)
+                {
+                    seen[key] = color;
+                }
+            }
+
+            (lab[i], lab[i + 1], lab[i + 2]) = color;
+        }
+
+        return lab;
+
+        static double Cube(double f) => f > 6.0 / 29 ? f * f * f : ((116 * f) - 16) * 27 / 24389;
+    }
+
     /// <summary>A colour's components as bytes over their ranges, Lab for a CIE-based space.</summary>
-    private static void WriteBytes(PostScriptInterpreter interpreter, PsColorSpace space, double[] color, Span<byte> bytes)
+    private static void WriteBytes(PostScriptInterpreter interpreter, PsColorSpace space, double[] color, Span<byte> bytes, PsTransfer? transfer)
     {
         if (space.Cie is not null)
         {
-            (double l, double a, double b) = LabOf(interpreter, space, color);
+            (double l, double a, double b) = LabOf(interpreter, space, color, transfer);
             (bytes[0], bytes[1], bytes[2]) = (PsSamples.LabByte(l, 0, 100), PsSamples.LabByte(a, -128, 127), PsSamples.LabByte(b, -128, 127));
             return;
+        }
+
+        if (transfer is not null)
+        {
+            color = transfer.Apply(space, color);
         }
 
         for (int i = 0; i < bytes.Length; i++)
@@ -335,14 +384,14 @@ internal sealed partial class PostScriptPdfDevice
     }
 
     /// <summary>The PDF Indexed space for one with up to 256 entries.</summary>
-    private PdfArray IndexedSpace(PostScriptInterpreter interpreter, PsColorSpace space)
+    private PdfArray IndexedSpace(PostScriptInterpreter interpreter, PsColorSpace space, PsTransfer? transfer)
     {
         PsColorSpace target = space.Base!;
         int n = target.Cie is not null ? 3 : target.Components;
         byte[] table = new byte[(space.HighValue + 1) * n];
         for (int i = 0; i <= space.HighValue; i++)
         {
-            WriteBytes(interpreter, target, PostScriptInterpreter.IndexedColor(space, i), table.AsSpan(i * n, n));
+            WriteBytes(interpreter, target, PostScriptInterpreter.IndexedColor(space, i), table.AsSpan(i * n, n), transfer);
         }
 
         return [PdfName.Get("Indexed"), SpaceObject(interpreter, target), space.HighValue, PdfString.FromBytes(table)];

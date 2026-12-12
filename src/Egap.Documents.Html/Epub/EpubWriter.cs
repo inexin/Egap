@@ -466,7 +466,16 @@ internal sealed class EpubWriter
                 using Egami.Raster<Egami.Pixels.Rgba8> raster = Egami.Raster.Create(Math.Max(1, (int)Math.Ceiling(width * scale)), Math.Max(1, (int)Math.Ceiling(height * scale)), new Egami.Pixels.Rgba8(0, 0, 0, 0));
                 using (Egami.Drawing.RasterCanvas<Egami.Pixels.Rgba8> canvas = new(raster))
                 {
-                    drawer.Draw(image.Bytes, canvas, new Egami.Drawing.RectF(0, 0, raster.Width, raster.Height));
+                    object? outer = Layout.PictureDrawers.Owner;
+                    Layout.PictureDrawers.Owner = picture?.Document;
+                    try
+                    {
+                        drawer.Draw(image.Bytes, canvas, new Egami.Drawing.RectF(0, 0, raster.Width, raster.Height));
+                    }
+                    finally
+                    {
+                        Layout.PictureDrawers.Owner = outer;
+                    }
                 }
 
                 raster.Save(png, Egami.Formats.Png.PngFormat.Info);

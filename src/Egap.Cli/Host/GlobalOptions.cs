@@ -16,7 +16,7 @@ internal sealed class GlobalOptions
 
     public Option<string?> Limit { get; } = new("--limit")
     {
-        Description = "Safety limits, such as objects=2M,decoded=512MB,ratio=200 (names: objects, decoded, ratio, depth, xref). EGAP_LIMITS sets them too.",
+        Description = "Safety limits, such as objects=2M,decoded=512MB,ratio=200 (names: objects, decoded, ratio, depth, xref; for PostScript programs steps and memory, such as steps=1000M,memory=2GB). EGAP_LIMITS sets them too.",
         HelpName = "name=value,...",
         Recursive = true,
     };

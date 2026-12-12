@@ -242,6 +242,60 @@ internal static class PostScriptTestFonts
             + "/sfnts " + Sfnts(font) + " >> definefont pop\n";
     }
 
+    /// <summary>
+    /// NotoSans as a program that adds glyphs as it goes sends it (PLRM 5.9.4): the font without glyf and loca and with an
+    /// empty gdir, and each glyph's description. With <paramref name="metrics"/> false it has no hmtx either.
+    /// </summary>
+    public static (byte[] Font, Func<int, byte[]> Glyph, Func<int, byte[]> Metrics) Incremental(bool metrics = true)
+    {
+        byte[] font = NotoSans;
+        Dictionary<string, (int Offset, int Length)> tables = [];
+        int U16(int at) => (font[at] << 8) | font[at + 1];
+        int U32(int at) => (U16(at) << 16) | U16(at + 2);
+        for (int i = 0; i < U16(4); i++)
+        {
+            tables[System.Text.Encoding.ASCII.GetString(font, 12 + (i * 16), 4)] = (U32(20 + (i * 16)), U32(24 + (i * 16)));
+        }
+
+        bool wide = U16(tables["head"].Offset + 50) == 1;
+        int Loca(int g) => wide ? U32(tables["loca"].Offset + (g * 4)) : U16(tables["loca"].Offset + (g * 2)) * 2;
+        int longMetrics = U16(tables["hhea"].Offset + 34);
+        string[] kept = [.. tables.Keys.Where(t => t is "cvt " or "fpgm" or "head" or "hhea" or "maxp" or "prep" || (metrics && t == "hmtx")).Order(StringComparer.Ordinal)];
+        using MemoryStream made = new();
+        void Put(int value, int size)
+        {
+            for (int s = (size - 1) * 8; s >= 0; s -= 8)
+            {
+                made.WriteByte((byte)(value >> s));
+            }
+        }
+
+        Put(0x10000, 4);
+        Put(kept.Length + 1, 2);
+        Put(0, 6);
+        int at = 12 + ((kept.Length + 1) * 16);
+        foreach (string tag in kept)
+        {
+            made.Write(System.Text.Encoding.ASCII.GetBytes(tag));
+            Put(0, 4);
+            Put(at, 4);
+            Put(tables[tag].Length, 4);
+            at += (tables[tag].Length + 3) & ~3;
+        }
+
+        made.Write("gdir"u8);
+        Put(0, 12);
+        foreach (string tag in kept)
+        {
+            made.Write(font, tables[tag].Offset, tables[tag].Length);
+            Put(0, (4 - (tables[tag].Length % 4)) % 4);
+        }
+
+        return (made.ToArray(),
+            g => font[(tables["glyf"].Offset + Loca(g))..(tables["glyf"].Offset + Loca(g + 1))],
+            g => g < longMetrics ? font[(tables["hmtx"].Offset + (g * 4))..(tables["hmtx"].Offset + (g * 4) + 4)] : throw new InvalidOperationException());
+    }
+
     /// <summary>A CIDFontType 2 font of NotoSans whose CIDs are its glyph ids.</summary>
     public static string CidType2(string name = "NotoCID2")
     {

@@ -35,8 +35,17 @@ internal sealed class PsOutlineFace
     /// <summary>For a substitute of a standard 14 font: the font's own widths, in thousandths of the em.</summary>
     public Standard14Font? StandardMetrics { get; init; }
 
-    /// <summary>The size of the source the face was made from, to tell when a program added glyphs after it was made.</summary>
+    /// <summary>The size or version of the source the face was made from, to tell when a program added glyphs after it was made.</summary>
     public int SourceCount { get; init; }
+
+    /// <summary>For a font converted from charstrings: each glyph's name and converted charstring, by glyph id.</summary>
+    public (IReadOnlyList<string> Names, IReadOnlyList<byte[]> CharStrings)? Converted { get; init; }
+
+    /// <summary>The font's GlyphDirectory, and its <see cref="PsComposite.Version"/> when the face was made.</summary>
+    public (object? Directory, int Version) Directory { get; init; }
+
+    /// <summary>For a TrueType font: its tables, for the vertical metrics and the embedded font that faces of the same tables share.</summary>
+    public PsTrueType? Tables { get; init; }
 
     /// <summary>Whether this face stands in for a font the job does not have.</summary>
     public bool IsSubstitute { get; init; }
@@ -58,6 +67,29 @@ internal sealed class PsOutlineFace
 
     /// <summary>Names looked up that have no glyph.</summary>
     private readonly HashSet<string> missing = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Keeps the embedded font of the face this one replaces, when the program only added glyphs: a font filled while its
+    /// text is shown stays one font in the PDF, not one for every glyph added.
+    /// </summary>
+    public void Continue(PsOutlineFace older)
+    {
+        if (older.Embedded is not { } embedded || Face is null || Converted is not { } now || older.Converted is not { } then || now.Names.Count < then.Names.Count)
+        {
+            return;
+        }
+
+        for (int g = 0; g < then.Names.Count; g++)
+        {
+            if (now.Names[g] != then.Names[g] || !now.CharStrings[g].AsSpan().SequenceEqual(then.CharStrings[g]))
+            {
+                return;
+            }
+        }
+
+        embedded.Continue(Face);
+        Embedded = embedded;
+    }
 
     /// <summary>Adds a name the face's own tables do not have, such as the glyph names of a converted Type 1 font.</summary>
     public void AddName(string name, ushort glyph)

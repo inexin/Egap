@@ -89,9 +89,9 @@ internal sealed partial class Paginator
                     }
                 }
 
-                if (box is ObjectBox { Node: Picture picture } && !PictureDrawers.Draws(picture.Image))
+                if (box is ObjectBox { Node: Picture picture } && PictureDrawers.Warning(picture.Image, document, cancellation) is (LayoutWarningKind kind, string shown))
                 {
-                    warnings.Add(new LayoutWarning(LayoutWarningKind.PictureNotDrawn, "An EPS picture has no preview, which layout draws in place of its PostScript, so it is left as an empty box.", picture, page.Index));
+                    warnings.Add(new LayoutWarning(kind, shown, picture, page.Index));
                 }
                 else if (box is ObjectBox { Node: Island island } && Docx.DocxDrawings.DrawsAsList(island))
                 {

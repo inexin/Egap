@@ -88,7 +88,7 @@ internal static class McpCommand
             Name = "egap",
             Title = "Egap",
             WebsiteUrl = "https://github.com/inexin/Egap",
-            Instructions = "egap turns HTML, Markdown, DOCX, RTF, workbooks and images into PDF, reads workbook cells (cells), recalculates workbooks (calc), compares two documents of any of those formats into tracked changes or a redline (compare with output or redline), and inspects, merges, splits, stamps, redacts, fills and checks PDFs on this computer with Egap, a fully managed .NET PDF library. "
+            Instructions = "egap turns HTML, Markdown, DOCX, RTF, workbooks, images and PostScript into PDF, reads workbook cells (cells), recalculates workbooks (calc), compares two documents of any of those formats into tracked changes or a redline (compare with output or redline), and inspects, merges, splits, stamps, redacts, fills and checks PDFs on this computer with Egap, a fully managed .NET PDF library. "
                 + "Every tool is an egap command; paths are files, globs or folders inside the folders the user allowed, and outputs never replace inputs unless in_place is true. "
                 + "Start with info; run takes any chain of edit steps as a workflow object and needs a save step at the end (list_steps lists them). "
                 + "Pages are written as 1-3,z (z is the last page). Passwords come only from environment variables named with the *_env arguments. "
@@ -158,6 +158,9 @@ internal static class McpCommand
         ("epub", [".epub"], ""),
         ("md", [".md", ".markdown"], ""),
         ("txt", [".txt"], ""),
+        ("image", [".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tif", ".tiff", ".webp"], "Written as PDF, a page for each frame."),
+        ("djvu", [".djvu", ".djv"], "Written as PDF, in layers with its hidden text."),
+        ("ps", [".ps", ".eps", ".epsf", ".epsi"], "PostScript or EPS, run by egap with no other program: written as PDF, a page for each page it shows; pages chooses some. A program that stops early keeps the pages it finished, with a warning."),
         ("docling-json", [".json"], "A DoclingDocument JSON file."),
         ("xlsx", [".xlsx", ".xlsm", ".xltx", ".xltm"], "A workbook: written as PDF, XLSX, ODS, CSV or images."),
         ("csv", [".csv", ".tsv", ".tab"], "A workbook: written as PDF, XLSX, ODS, CSV or images."),
