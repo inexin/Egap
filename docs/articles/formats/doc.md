@@ -22,7 +22,8 @@ The reader follows [MS-DOC] and what Word writes. It reads:
 - The text through the piece table, fast-saved files included, in Unicode or in the file's code page.
 - Character and paragraph formatting, the style sheet, fonts, tab stops, borders and shading.
 - Lists from the list and list override tables, and the paragraph numbering of Word 6 and Word 95.
-- Tables, nested tables and merged cells.
+- Tables, nested tables and merged cells; a row that starts right of the table's leftmost edge, or ends left of its
+  rightmost, skips the grid columns there (`RowFormat.GridBefore` and `GridAfter`).
 - Sections with their page setup and columns, and their headers and footers.
 - Footnotes and endnotes, comments with their ranges, authors and initials, fields, bookmarks, and tracked insertions and
   deletions with their authors and dates.

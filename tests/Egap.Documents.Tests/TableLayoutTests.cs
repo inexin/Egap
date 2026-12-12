@@ -297,6 +297,34 @@ public class TableLayoutTests
     }
 
     [Fact]
+    public void ARowWithGridBeforeStartsAfterTheGridColumnsItSkips()
+    {
+        // Word starts such a row after the skipped columns' grid widths; columns that every row skips fall away.
+        Document document = new();
+        Table table = document.AddSection().Body.AddTable(2, 3);
+        table.Grid = [50, 75, 100];
+        table.Format.Layout = TableLayoutKind.Fixed;
+        table.Rows[0].Cells[0].Remove();
+        table.Rows[0].Format.GridBefore = 1;
+        Table skipped = document.Sections[0].Body.AddTable(2, 2);
+        skipped.Grid = [50, 75, 100];
+        skipped.Format.Layout = TableLayoutKind.Fixed;
+        foreach (Row row in skipped.Rows)
+        {
+            row.Format.GridBefore = 1;
+        }
+
+        DocumentLayout layout = document.Layout(Isolated);
+
+        RowBox[] rows = [.. Rows(layout, table)];
+        Assert.Equal(rows[1].Children[0].Bounds.X + 50, rows[0].Children[0].Bounds.X, 2);
+        Assert.Equal(75, rows[0].Children[0].Bounds.Width, 2);
+        RowBox[] skippedRows = [.. Rows(layout, skipped)];
+        Assert.Equal(72, skippedRows[0].Children[0].Bounds.X, 2);
+        Assert.Equal(175, skippedRows[0].Bounds.Width, 2);
+    }
+
+    [Fact]
     public void ATableFromDocxWithoutCellMarginsHasNone()
     {
         // Word gives no cell margin to a table that its file and styles give none; tables made in code keep Word's 0.08 in.

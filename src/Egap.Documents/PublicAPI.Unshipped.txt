@@ -366,3 +366,7 @@ Egap.Documents.Pdf.PdfConvertOptions.Stylesheet.get -> Egap.Documents.XslFoStyle
 Egap.Documents.Pdf.PdfConvertOptions.Stylesheet.init -> void
 Egap.Documents.Pdf.PdfConvertOptions.StylesheetParameters.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>?
 Egap.Documents.Pdf.PdfConvertOptions.StylesheetParameters.init -> void
+Egap.Documents.RowFormat.GridAfter.get -> int?
+Egap.Documents.RowFormat.GridAfter.set -> void
+Egap.Documents.RowFormat.GridBefore.get -> int?
+Egap.Documents.RowFormat.GridBefore.set -> void

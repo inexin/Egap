@@ -155,12 +155,12 @@ internal sealed partial class Paginator
     /// the position places the table from its first cell's text (left margin L in) to the end of its last cell's text (right
     /// margin R in), with its indent inside: placed at the left or by an offset the edge goes L left and the indent right,
     /// centred by (indent − L + R) / 2, at the right R right. From Word 2013 the position places the table's edge, a table at the
-    /// left or by an offset half its left border right.
+    /// left or by an offset half its left border right; a floating table in a cell is placed so in every mode.
     /// </summary>
     private double FloatShift(Table table, FloatingAlignment alignment)
     {
         TableFormat format = table.GetEffectiveFormat();
-        if (!document.Settings.WordCompatibility.TableIndentFromCellText)
+        if (!document.Settings.WordCompatibility.TableIndentFromCellText || table.Parent is Cell)
         {
             return alignment is FloatingAlignment.None or FloatingAlignment.Start or FloatingAlignment.Inside ? HalfLeftBorder(table, format) : 0;
         }
@@ -185,6 +185,22 @@ internal sealed partial class Paginator
         return available + LegacyTextLeft(table, format) + LegacyTextRight(table, format);
     }
 
+    /// <summary>How many grid columns every row of the table leaves empty before its first cell (its rows' least gridBefore).</summary>
+    private static int CommonGridBefore(Table table, int columns)
+    {
+        int common = int.MaxValue;
+        foreach (Row row in table.Rows)
+        {
+            common = Math.Min(common, row.Format.GridBefore ?? 0);
+            if (common == 0)
+            {
+                return 0;
+            }
+        }
+
+        return common == int.MaxValue ? 0 : Math.Min(common, columns);
+    }
+
     private double DefaultCellMargin => document.Settings.WordCompatibility.DefaultCellMargin;
 
     private TablePlan MakePlan(Table table, double x, double available)
@@ -196,7 +212,16 @@ internal sealed partial class Paginator
         }
 
         double[] grid = GridWidths(table, format, available);
+
+        // Grid columns that every row leaves empty before its first cell (gridBefore) fall away, as in Word: the table's edge
+        // is where its first used column starts.
+        int dropped = CommonGridBefore(table, grid.Length);
         double width = grid.Sum();
+        for (int i = 0; i < dropped; i++)
+        {
+            width -= grid[i];
+        }
+
         double left = x + (format.Indent ?? 0);
 
         if (format.Alignment == TableAlignment.Center)
@@ -224,9 +249,15 @@ internal sealed partial class Paginator
                 continue;
             }
 
+            // A row with gridBefore starts after those grid columns, their widths from the grid.
             List<CellPlan> cells = [];
-            int column = 0;
+            int column = Math.Clamp(row.Format.GridBefore ?? 0, dropped, grid.Length);
             double cx = left;
+            for (int i = dropped; i < column; i++)
+            {
+                cx += grid[i];
+            }
+
             for (int c = 0; c < row.Cells.Count; c++)
             {
                 Cell cell = row.Cells[c];
@@ -872,7 +903,8 @@ internal sealed partial class Paginator
     /// </summary>
     private double[] GridWidths(Table table, TableFormat format, double available)
     {
-        int columns = Math.Max(1, table.Rows.Count == 0 ? 1 : table.Rows.Max(r => r.Cells.Sum(c => Math.Max(1, c.Format.GridSpan ?? 1))));
+        int columns = Math.Max(1, table.Rows.Count == 0 ? 1
+            : table.Rows.Max(r => (r.Format.GridBefore ?? 0) + r.Cells.Sum(c => Math.Max(1, c.Format.GridSpan ?? 1)) + (r.Format.GridAfter ?? 0)));
         double? preferred = format.Width switch
         {
             { Unit: WidthUnit.Points, Value: > 0 } points => points.Value,
@@ -918,7 +950,7 @@ internal sealed partial class Paginator
         List<(int Column, int Span, double Min, double Max)> spanning = [];
         foreach (Row row in table.Rows)
         {
-            int column = 0;
+            int column = Math.Max(0, row.Format.GridBefore ?? 0);
             foreach (Cell cell in row.Cells)
             {
                 CellFormat cellFormat = cell.GetEffectiveFormat();

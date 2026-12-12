@@ -567,10 +567,10 @@ ends, unless `WordCompatibility.AllowTextAfterFloatingTableBreak` is on; `DoNotB
 and `AllowOverlap = false` moves it down until it clears the floating tables before it. A paragraph with a
 `ParagraphFormat.Frame` is an old-style Word frame: it and the paragraphs after it with the same frame are placed the same
 way and never split, and a frame with a `DropCap` is a large first letter that the next paragraph wraps beside. A
-floating table in a table cell floats in the cell, placed against it as a floating picture there is and kept whole. One
-in a header or footer floats on the page, whole: the body's text wraps around it, and in compatibility mode 15 the
-header's or footer's text does too, while the header does not grow to hold it. One inside another floating table, one
-in a note or text box, and frames in headers, footers, notes, text boxes and cells, are laid out in the text. DOCX reads and writes
+floating table in a table cell floats in the cell, placed against it as a floating picture there is and kept whole, a
+floating table's cell included; in every compatibility mode its position gives its edge, as Word 2013's layout places a
+table. One in a header or footer floats on the page, whole: the body's text wraps around it, and in compatibility mode 15
+the header's or footer's text does too, while the header does not grow to hold it. One in a note or text box, and frames in headers, footers, notes, text boxes and cells, are laid out in the text. DOCX reads and writes
 both (`w:tblpPr`, `w:tblOverlap`, `w:framePr`), HTML reads `float: left` and `float: right` on a table as a floating
 table and writes it back, and a report table floats with `Floating`.
 

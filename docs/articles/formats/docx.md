@@ -47,6 +47,11 @@ The page colour (`w:background`) reads into `Document.PageColor`, with its theme
 back as they were read until the page colour is set; a page colour set in the model is written as a plain `w:background`
 with `w:displayBackgroundShape` in the settings. See [Page colour](../guides/flow-documents.md#page-colour).
 
+A table row's `w:gridBefore` and `w:gridAfter`, the grid columns it leaves empty before its first cell and after its
+last, read and write as `RowFormat.GridBefore` and `GridAfter`. Layout starts such a row after the skipped columns, by
+their widths in the table's grid, and grid columns that every row skips fall away, as in Word; `w:wBefore` and `w:wAfter`
+are kept as they are and do not move the row, which Word also ignores.
+
 A document's comments and tracked changes print to PDF as Word prints markup: changes marked in the text or in balloons
 beside the page, comments in the same pane or as PDF annotations. See
 [Print markup as Word does](../guides/pdf-export-and-conversion.md#print-markup-as-word-does).
