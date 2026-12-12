@@ -40,6 +40,24 @@ public sealed record PdfPostScriptOptions
         get;
         init => field = value > 0 ? value : throw new ArgumentOutOfRangeException(nameof(value), value, "The memory budget must be positive.");
     } = PostScriptLimits.Default.MaxMemory;
+
+    /// <summary>
+    /// Gets what finds a font the program uses but does not include: called with the font's PostScript name (such as
+    /// <c>Palatino-Roman</c>), it returns the font's file, a Type 1 font (<c>.pfa</c> or <c>.pfb</c>), a TrueType font or an
+    /// OpenType font, or null when it has none. Null (the default) finds none. A font it does not find is drawn with a bundled
+    /// substitute: Times, Helvetica, Helvetica-Narrow, Courier, Symbol and ZapfDingbats with Adobe's widths; the rest of the
+    /// 35 standard PostScript fonts (Palatino, Bookman and others) with the bundled font's own widths; and other names the
+    /// same way with a <see cref="PdfWarningCode.PostScriptFontSubstituted"/> warning.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// PdfPostScriptOptions options = new()
+    /// {
+    ///     FontResolver = name => File.Exists($"fonts/{name}.pfb") ? File.ReadAllBytes($"fonts/{name}.pfb") : null,
+    /// };
+    /// </code>
+    /// </example>
+    public Func<string, byte[]?>? FontResolver { get; init; }
 }
 
 /// <summary>PostScript and EPS files as PDF documents.</summary>

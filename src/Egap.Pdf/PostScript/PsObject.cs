@@ -122,6 +122,12 @@ internal readonly struct PsObject
         return new(PsType.Integer, 0, i, null);
     }
 
+    /// <summary>A font identifier, the value of a font's FID entry.</summary>
+    public static PsObject FontId(int id)
+    {
+        return new(PsType.FontId, 0, id, null);
+    }
+
     /// <summary>A real, rounded to single precision as PostScript reals are.</summary>
     public static PsObject Real(double r)
     {
@@ -220,7 +226,7 @@ internal readonly struct PsObject
         return Type switch
         {
             PsType.Null or PsType.Mark => true,
-            PsType.Boolean => value == other.value,
+            PsType.Boolean or PsType.FontId => value == other.value,
             PsType.Array or PsType.PackedArray => ReferenceEquals(reference, other.reference) && value == other.value,
             _ => ReferenceEquals(reference, other.reference),
         };
@@ -339,6 +345,7 @@ internal sealed class PsKeyComparer : IEqualityComparer<PsObject>
             PsType.Boolean => obj.BooleanValue ? 1 : 2,
             PsType.Null => 3,
             PsType.Mark => 4,
+            PsType.FontId => obj.IntegerValue,
             PsType.String => HashBytes(obj.StringSpan),
             _ => obj.Reference is null ? 0 : RuntimeHelpers.GetHashCode(obj.Reference) ^ obj.Start,
         };
@@ -533,6 +540,18 @@ internal sealed class PsFile
     public StringBuilder? Output { get; }
 
     public int Available => Closed ? 0 : Data.Length - Position;
+
+    /// <summary>For the file <c>eexec</c> decrypts: the file the ciphertext is read from.</summary>
+    public PsFile? EexecSource { get; init; }
+
+    /// <summary>For the file <c>eexec</c> decrypts: where in the source each decrypted byte's ciphertext ends.</summary>
+    public int[]? EexecMap { get; init; }
+
+    /// <summary>For the file <c>eexec</c> decrypts: the dictionary stack depth below the <c>systemdict</c> it began.</summary>
+    public int EexecDictionaries { get; init; }
+
+    /// <summary>Whether the end of an <c>eexec</c> section was dealt with.</summary>
+    public bool EexecFinished { get; set; }
 
     /// <summary>The scanner reading tokens from this file, sharing its position.</summary>
     public PostScriptScanner Scanner(int maxString)

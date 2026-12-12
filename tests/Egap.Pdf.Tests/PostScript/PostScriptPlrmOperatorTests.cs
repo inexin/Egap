@@ -96,7 +96,7 @@ public sealed class PostScriptPlrmOperatorTests
     public void EveryOperatorHasCases()
     {
         HashSet<string> covered = [.. Cases.Value.Select(c => c.Operator)];
-        string names = PostScriptTestRunner.Output("systemdict { pop 100 string cvs print (\\n) print } forall");
+        string names = PostScriptTestRunner.Output("systemdict /CIDInit /ProcSet findresource 2 { { pop 100 string cvs print (\\n) print } forall } repeat");
         string[] missing = [.. names.Split('\n', StringSplitOptions.RemoveEmptyEntries).Where(n => n != "quit" && !covered.Contains(n)).Order(StringComparer.Ordinal)];
         Assert.True(missing.Length == 0, "No PLRM cases for: " + string.Join(' ', missing));
     }

@@ -1026,7 +1026,7 @@ sub	p.701	2 -2147483648 sub		S:r:2.14748e+09
 sub	p.701	32 -2147483648 sub		S:r:2.14748e+09
 sub	p.701	-31 2147483647 sub		S:r:-2.14748e+09
 sub	p.701	33 -2147483648 sub		S:r:2.14748e+09
-systemdict	p.702	systemdict		S:dict:327/ro
+systemdict	p.702	systemdict		S:dict:329/ro
 systemdict	p.702	systemdict type		S:x:dicttype
 systemdict	p.702	systemdict wcheck		S:b:false
 token	p.702	token		E:stackunderflow
@@ -1128,14 +1128,6 @@ xor	p.722	0 1.5 xor		E:typecheck
 xor	p.722	0 -2.5 xor		E:typecheck
 # Stage B: graphics state, coordinates, paths, painting, colour, device setup, resources, and the font, image
 # and pattern operators that stand in until stages C and D. Each case starts after grestoreall initgraphics newpath.
-FontDirectory	p.595	FontDirectory type		S:x:dicttype
-GlobalFontDirectory	p.601	GlobalFontDirectory type		S:x:dicttype
-ISOLatin1Encoding	p.618	ISOLatin1Encoding length		S:i:256
-ISOLatin1Encoding	p.618	ISOLatin1Encoding 97 get		S:n:a
-SharedFontDirectory	p.689	SharedFontDirectory type		S:x:dicttype
-StandardEncoding	p.693	StandardEncoding length		S:i:256
-StandardEncoding	p.693	StandardEncoding 65 get		S:n:A
-StandardEncoding	p.693	StandardEncoding wcheck		S:b:false
 arc	p.530	(a) 1 1 1 1 arc		E:typecheck
 arc	p.530	/n 1 1 1 1 arc		E:typecheck
 arc	p.530	true 1 1 1 1 arc		E:typecheck
@@ -1271,20 +1263,8 @@ arcto	p.534	0 0 moveto 10 0 10 10 5 arcto		S:r:5.0 r:0.0 r:10.0 r:5.0
 arcto	p.534	0 0 moveto 10 0 10 10 5 arcto pop pop pop pop currentpoint		S:r:10.0 r:5.0
 arcto	p.534	0 0 moveto 10 0 20 0 5 arcto		S:r:10.0 r:0.0 r:10.0 r:0.0
 arcto	p.534	0 0 moveto 10 0 10 10 -5 arcto		S:r:15.0 r:0.0 r:10.0 r:-5.0
-ashow	p.534	ashow		E:stackunderflow
-ashow	p.534	1 2 ashow		E:stackunderflow
-ashow	p.534	/Helvetica 10 selectfont 0 0 moveto 1 0 (ab) ashow count		S:i:0
-ashow	p.534	/Helvetica 10 selectfont 0 0 moveto 1 (a) (ab) ashow		E:typecheck
-awidthshow	p.536	awidthshow		E:stackunderflow
-awidthshow	p.536	/Helvetica 10 selectfont 0 0 moveto 1 0 32 1 0 (a b) awidthshow count		S:i:0
-awidthshow	p.536	/Helvetica 10 selectfont 0 0 moveto 1 0 32 1 (a) (a b) awidthshow		E:typecheck
 cachestatus	p.540	cachestatus count		S:i:0 i:1000000 i:0 i:1000 i:0 i:10000 i:12500 i:7
 cachestatus	p.540	cachestatus 7 { type /integertype eq 7 1 roll } repeat		S:b:true b:true b:true b:true b:true b:true b:true
-charpath	p.540	charpath		E:stackunderflow
-charpath	p.540	(a) charpath		E:stackunderflow
-charpath	p.540	(a) 1 charpath		E:typecheck
-charpath	p.540	(a) true charpath		E:nocurrentpoint
-charpath	p.540	/Helvetica 10 selectfont 0 0 moveto (a) true charpath currentpoint		S:r:0.0 r:0.0
 clip	p.542	clip clippath pathbbox		S:r:0.0 r:0.0 r:0.0 r:0.0
 clip	p.542	0 0 moveto 10 0 lineto 10 10 lineto clip clippath pathbbox		S:r:0.0 r:0.0 r:10.0 r:10.0
 clip	p.542	0 0 moveto 10 0 lineto 10 10 lineto clip currentpoint		S:r:10.0 r:10.0
@@ -1321,8 +1301,6 @@ concatmatrix	p.547	[1e30 0 0 1e30 0 0] [1e30 0 0 1e30 0 0] matrix concatmatrix		
 copypage	p.549	copypage count		S:i:0
 copypage	p.549	5 setlinewidth copypage currentlinewidth		S:r:5.0
 copypage	p.549	10 10 moveto copypage currentpoint		S:r:10.0 r:10.0
-cshow	p.551	cshow		E:stackunderflow
-cshow	p.551	/Helvetica 10 selectfont 0 0 moveto 1 (ab) cshow		E:typecheck
 currentblackgeneration	p.552	currentblackgeneration type		S:x:arraytype
 currentblackgeneration	p.552	currentblackgeneration xcheck		S:b:true
 currentcmykcolor	p.553	currentcmykcolor		S:r:0.0 r:0.0 r:0.0 r:1.0
@@ -1347,8 +1325,6 @@ currentdash	p.555	[5] 1 setdash currentdash exch aload pop		S:r:1.0 i:5
 currentdash	p.555	[1 2] 0 setdash currentdash pop wcheck		S:b:true
 currentflat	p.556	currentflat		S:r:1.0
 currentflat	p.556	2.5 setflat currentflat		S:r:2.5
-currentfont	p.557	currentfont type		S:x:dicttype
-currentfont	p.557	/Times-Roman findfont setfont currentfont /FontName get		S:n:Times-Roman
 currentgray	p.557	currentgray		S:r:0.0
 currentgray	p.557	1 0 0 setrgbcolor currentgray		S:r:0.3
 currentgray	p.557	0 0 0 1 setcmykcolor currentgray		S:r:0.0
@@ -1446,11 +1422,6 @@ defaultmatrix	p.569	matrix defaultmatrix aload pop		S:r:10.0 r:0.0 r:0.0 r:10.0 
 defaultmatrix	p.569	7 array defaultmatrix		E:rangecheck
 defaultmatrix	p.569	(abcdef) defaultmatrix		E:typecheck
 defaultmatrix	p.569	5 5 scale matrix defaultmatrix 0 get		S:r:10.0
-definefont	p.569	definefont		E:stackunderflow
-definefont	p.569	/F 1 definefont		E:typecheck
-definefont	p.569	/F << /FontType 3 /FontMatrix [1 0 0 1 0 0] /FontBBox [0 0 1 1] /Encoding StandardEncoding /BuildChar {} >> definefont /FID known		S:b:true
-definefont	p.569	/F << /FontType 3 /FontMatrix [1 0 0 1 0 0] /FontBBox [0 0 1 1] /Encoding StandardEncoding /BuildChar {} >> definefont pop /F findfont /FontType get		S:i:3
-definefont	p.569	/F << /FontType 3 /FontMatrix [1 0 0 1 0 0] /FontBBox [0 0 1 1] /Encoding StandardEncoding /BuildChar {} >> definefont wcheck		S:b:false
 defineresource	p.570	defineresource		E:stackunderflow
 defineresource	p.570	/k 1 /Generic defineresource		S:i:1
 defineresource	p.570	/k 1 /NoCategory defineresource		E:undefined
@@ -1492,15 +1463,6 @@ execform	p.582	<< /FormType 1 /BBox [0 0 10 10] /PaintProc { pop } >> execform		
 fill	p.589	fill count		S:i:0
 fill	p.589	0 0 moveto 10 0 lineto 10 10 lineto fill {currentpoint} stopped		S:b:true
 fill	p.589	0 0 moveto 10 0 lineto fill count		S:i:0
-findencoding	p.591	findencoding		E:stackunderflow
-findencoding	p.591	/StandardEncoding findencoding length		S:i:256
-findencoding	p.591	/ISOLatin1Encoding findencoding length		S:i:256
-findfont	p.592	findfont		E:stackunderflow
-findfont	p.592	/Helvetica findfont type		S:x:dicttype
-findfont	p.592	/Helvetica findfont /FontMatrix get aload pop		S:r:0.001 r:0.0 r:0.0 r:0.001 r:0.0 r:0.0
-findfont	p.592	/Helvetica findfont /Helvetica findfont eq		S:b:true
-findfont	p.592	(Helvetica) findfont /FontType get		S:i:1
-findfont	p.592	null findfont		E:typecheck
 findresource	p.592	findresource		E:stackunderflow
 findresource	p.592	/nosuch /Generic findresource		E:undefinedresource
 findresource	p.592	/k /NoCategory findresource		E:undefined
@@ -1514,9 +1476,6 @@ flattenpath	p.593	0 0 moveto 0 10 10 10 10 0 curveto flattenpath {pop pop (m)} {
 flattenpath	p.593	0 0 moveto 0 10 10 10 10 0 curveto flattenpath pathbbox		S:r:0.0 r:0.0 r:10.0 r:7.43802
 flattenpath	p.593	flattenpath count		S:i:0
 flattenpath	p.593	0 0 moveto 10 10 lineto flattenpath currentpoint		S:r:10.0 r:10.0
-glyphshow	p.602	glyphshow		E:stackunderflow
-glyphshow	p.602	1 glyphshow		E:typecheck
-glyphshow	p.602	/Helvetica 10 selectfont 0 0 moveto /a glyphshow count		S:i:0
 grestore	p.603	grestore currentlinewidth		S:r:1.0
 grestore	p.603	0.5 setgray gsave 0 setgray grestore currentgray		S:r:0.5
 grestore	p.603	3 setlinewidth save gsave 7 setlinewidth restore currentlinewidth		S:r:3.0
@@ -1657,9 +1616,6 @@ itransform	p.619	10 20 itransform		S:r:1.0 r:2.0
 itransform	p.619	6 11 [2 0 0 3 4 5] itransform		S:r:1.0 r:2.0
 itransform	p.619	1 1 [0 0 0 0 0 0] itransform		E:undefinedresult
 itransform	p.619	1 2 [1 2 3] itransform		E:rangecheck
-kshow	p.619	kshow		E:stackunderflow
-kshow	p.619	/Helvetica 10 selectfont 0 0 moveto {pop pop} (ab) kshow count		S:i:0
-kshow	p.619	/Helvetica 10 selectfont 0 0 moveto 1 (ab) kshow		E:typecheck
 lineto	p.622	0 0 moveto (a) 1 lineto		E:typecheck
 lineto	p.622	0 0 moveto /n 1 lineto		E:typecheck
 lineto	p.622	0 0 moveto true 1 lineto		E:typecheck
@@ -1676,10 +1632,6 @@ lineto	p.622	1 2 lineto		E:nocurrentpoint
 lineto	p.622	0 0 moveto 3 4 lineto currentpoint		S:r:3.0 r:4.0
 lineto	p.622	0 0 moveto 1 /a lineto		E:typecheck
 lineto	p.622	0 0 moveto 10 0 lineto 10 10 lineto pathbbox		S:r:0.0 r:0.0 r:10.0 r:10.0
-makefont	p.624	makefont		E:stackunderflow
-makefont	p.624	/Helvetica findfont [10 0 0 20 0 0] makefont /FontMatrix get aload pop		S:r:0.01 r:0.0 r:0.0 r:0.02 r:0.0 r:0.0
-makefont	p.624	/Helvetica findfont 10 makefont		E:typecheck
-makefont	p.624	1 [1 0 0 1 0 0] makefont		E:typecheck
 makepattern	p.625	makepattern		E:stackunderflow
 makepattern	p.625	<< /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc {pop} >> matrix makepattern type		S:x:dicttype
 makepattern	p.625	<< /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /PaintProc {pop} >> matrix makepattern wcheck		S:b:false
@@ -1895,8 +1847,6 @@ rmoveto	p.650	rmoveto		E:stackunderflow
 rmoveto	p.650	1 2 rmoveto		E:nocurrentpoint
 rmoveto	p.650	1 1 moveto 2 3 rmoveto currentpoint		S:r:3.0 r:4.0
 rmoveto	p.650	1 1 moveto (a) 3 rmoveto		E:typecheck
-rootfont	p.651	rootfont type		S:x:dicttype
-rootfont	p.651	/Courier findfont setfont rootfont /FontName get		S:n:Courier
 rotate	p.651	(a) rotate		E:typecheck
 rotate	p.651	/n rotate		E:typecheck
 rotate	p.651	true rotate		E:typecheck
@@ -1929,15 +1879,6 @@ scale	p.654	2 3 matrix scale aload pop		S:r:2.0 r:0.0 r:0.0 r:3.0 r:0.0 r:0.0
 scale	p.654	0 0 scale matrix currentmatrix aload pop		S:r:0.0 r:0.0 r:0.0 r:0.0 r:0.0 r:0.0
 scale	p.654	-1 1 scale matrix currentmatrix 0 get		S:r:-10.0
 scale	p.654	2 3 4 array scale		E:rangecheck
-scalefont	p.654	scalefont		E:stackunderflow
-scalefont	p.654	/Helvetica findfont scalefont		E:stackunderflow
-scalefont	p.654	/Helvetica findfont 10 scalefont /FontMatrix get aload pop		S:r:0.01 r:0.0 r:0.0 r:0.01 r:0.0 r:0.0
-scalefont	p.654	/Helvetica findfont (a) scalefont		E:typecheck
-selectfont	p.656	selectfont		E:stackunderflow
-selectfont	p.656	/Helvetica selectfont		E:stackunderflow
-selectfont	p.656	/Helvetica 10 selectfont currentfont /FontMatrix get 0 get		S:r:0.01
-selectfont	p.656	/Helvetica [10 0 0 10 0 0] selectfont currentfont /FontMatrix get 3 get		S:r:0.01
-selectfont	p.656	/Helvetica (a) selectfont		E:typecheck
 setbbox	p.657	(a) 1 1 1 setbbox		E:typecheck
 setbbox	p.657	/n 1 1 1 setbbox		E:typecheck
 setbbox	p.657	true 1 1 1 setbbox		E:typecheck
@@ -1970,60 +1911,10 @@ setbbox	p.657	0 0 10 10 setbbox 0 0 20 20 setbbox pathbbox		S:r:0.0 r:0.0 r:20.0
 setblackgeneration	p.658	setblackgeneration		E:stackunderflow
 setblackgeneration	p.658	1 setblackgeneration		E:typecheck
 setblackgeneration	p.658	{pop 0} setblackgeneration currentblackgeneration length		S:i:2
-setcachedevice	p.659	(a) 1 1 1 1 1 setcachedevice		E:typecheck
-setcachedevice	p.659	/n 1 1 1 1 1 setcachedevice		E:typecheck
-setcachedevice	p.659	true 1 1 1 1 1 setcachedevice		E:typecheck
-setcachedevice	p.659	null 1 1 1 1 1 setcachedevice		E:typecheck
-setcachedevice	p.659	[1] 1 1 1 1 1 setcachedevice		E:typecheck
-setcachedevice	p.659	1 (a) 1 1 1 1 setcachedevice		E:typecheck
-setcachedevice	p.659	1 /n 1 1 1 1 setcachedevice		E:typecheck
-setcachedevice	p.659	1 true 1 1 1 1 setcachedevice		E:typecheck
-setcachedevice	p.659	1 null 1 1 1 1 setcachedevice		E:typecheck
-setcachedevice	p.659	1 [1] 1 1 1 1 setcachedevice		E:typecheck
-setcachedevice	p.659	1 1 (a) 1 1 1 setcachedevice		E:typecheck
-setcachedevice	p.659	1 1 /n 1 1 1 setcachedevice		E:typecheck
-setcachedevice	p.659	1 1 true 1 1 1 setcachedevice		E:typecheck
-setcachedevice	p.659	1 1 null 1 1 1 setcachedevice		E:typecheck
-setcachedevice	p.659	1 1 [1] 1 1 1 setcachedevice		E:typecheck
-setcachedevice	p.659	1 1 1 (a) 1 1 setcachedevice		E:typecheck
-setcachedevice	p.659	1 1 1 /n 1 1 setcachedevice		E:typecheck
-setcachedevice	p.659	1 1 1 true 1 1 setcachedevice		E:typecheck
-setcachedevice	p.659	1 1 1 null 1 1 setcachedevice		E:typecheck
-setcachedevice	p.659	1 1 1 [1] 1 1 setcachedevice		E:typecheck
-setcachedevice	p.659	1 1 1 1 (a) 1 setcachedevice		E:typecheck
-setcachedevice	p.659	1 1 1 1 /n 1 setcachedevice		E:typecheck
-setcachedevice	p.659	1 1 1 1 true 1 setcachedevice		E:typecheck
-setcachedevice	p.659	1 1 1 1 null 1 setcachedevice		E:typecheck
-setcachedevice	p.659	1 1 1 1 [1] 1 setcachedevice		E:typecheck
-setcachedevice	p.659	1 1 1 1 1 (a) setcachedevice		E:typecheck
-setcachedevice	p.659	1 1 1 1 1 /n setcachedevice		E:typecheck
-setcachedevice	p.659	1 1 1 1 1 true setcachedevice		E:typecheck
-setcachedevice	p.659	1 1 1 1 1 null setcachedevice		E:typecheck
-setcachedevice	p.659	1 1 1 1 1 [1] setcachedevice		E:typecheck
-setcachedevice	p.659	1 1 1 1 1 setcachedevice		E:stackunderflow
-setcachedevice	p.659	setcachedevice		E:stackunderflow
-setcachedevice	p.659	1 2 3 4 5 setcachedevice		E:stackunderflow
-setcachedevice	p.659	1 2 3 4 5 (a) setcachedevice		E:typecheck
-setcachedevice2	p.659	setcachedevice2		E:stackunderflow
-setcachedevice2	p.659	1 2 3 4 5 6 7 8 9 setcachedevice2		E:stackunderflow
 setcachelimit	p.660	setcachelimit		E:stackunderflow
 setcachelimit	p.660	(a) setcachelimit		E:typecheck
 setcachelimit	p.660	-1 setcachelimit		E:rangecheck
 setcachelimit	p.660	1000 setcachelimit count		S:i:0
-setcharwidth	p.661	(a) 1 setcharwidth		E:typecheck
-setcharwidth	p.661	/n 1 setcharwidth		E:typecheck
-setcharwidth	p.661	true 1 setcharwidth		E:typecheck
-setcharwidth	p.661	null 1 setcharwidth		E:typecheck
-setcharwidth	p.661	[1] 1 setcharwidth		E:typecheck
-setcharwidth	p.661	1 (a) setcharwidth		E:typecheck
-setcharwidth	p.661	1 /n setcharwidth		E:typecheck
-setcharwidth	p.661	1 true setcharwidth		E:typecheck
-setcharwidth	p.661	1 null setcharwidth		E:typecheck
-setcharwidth	p.661	1 [1] setcharwidth		E:typecheck
-setcharwidth	p.661	1 setcharwidth		E:stackunderflow
-setcharwidth	p.661	setcharwidth		E:stackunderflow
-setcharwidth	p.661	1 setcharwidth		E:stackunderflow
-setcharwidth	p.661	1 (a) setcharwidth		E:typecheck
 setcmykcolor	p.662	(a) 1 1 1 setcmykcolor		E:typecheck
 setcmykcolor	p.662	/n 1 1 1 setcmykcolor		E:typecheck
 setcmykcolor	p.662	true 1 1 1 setcmykcolor		E:typecheck
@@ -2118,9 +2009,6 @@ setflat	p.669	5 setflat currentflat		S:r:5.0
 setflat	p.669	0 setflat currentflat		S:r:0.2
 setflat	p.669	1000 setflat currentflat		S:r:100.0
 setflat	p.669	-5 setflat currentflat		S:r:0.2
-setfont	p.670	setfont		E:stackunderflow
-setfont	p.670	1 setfont		E:typecheck
-setfont	p.670	/Helvetica findfont 12 scalefont setfont currentfont /FontMatrix get 0 get		S:r:0.012
 setgray	p.671	(a) setgray		E:typecheck
 setgray	p.671	/n setgray		E:typecheck
 setgray	p.671	true setgray		E:typecheck
@@ -2292,20 +2180,10 @@ setundercolorremoval	p.687	{pop 0} setundercolorremoval currentundercolorremoval
 shfill	p.689	shfill		E:stackunderflow
 shfill	p.689	1 shfill		E:typecheck
 shfill	p.689	<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 0] /Function << /FunctionType 2 /Domain [0 1] /C0 [0] /C1 [1] /N 1 >> >> shfill count		S:i:0
-show	p.690	show		E:stackunderflow
-show	p.690	1 show		E:typecheck
-show	p.690	/Helvetica 10 selectfont (abc) show		E:nocurrentpoint
-show	p.690	/Helvetica 10 selectfont 0 0 moveto (abc) show count		S:i:0
-show	p.690	/Helvetica 10 selectfont 0 0 moveto (ab) show currentpoint exch 0 gt exch		S:b:true r:0.0
-show	p.690	/Helvetica 10 selectfont 0 0 moveto () show currentpoint		S:r:0.0 r:0.0
 showpage	p.690	showpage count		S:i:0
 showpage	p.690	5 setlinewidth showpage currentlinewidth		S:r:1.0
 showpage	p.690	10 10 moveto showpage {currentpoint} stopped		S:b:true
 showpage	p.690	10 10 translate showpage matrix currentmatrix 4 get		S:r:0.0
-stringwidth	p.699	stringwidth		E:stackunderflow
-stringwidth	p.699	1 stringwidth		E:typecheck
-stringwidth	p.699	/Helvetica 10 selectfont () stringwidth		S:r:0.0 r:0.0
-stringwidth	p.699	/Helvetica 10 selectfont (abc) stringwidth exch 0 gt exch		S:b:true r:0.0
 stroke	p.700	stroke count		S:i:0
 stroke	p.700	0 0 moveto 10 10 lineto stroke {currentpoint} stopped		S:b:true
 stroke	p.700	0 0 moveto 10 10 lineto 0 0 scale stroke {currentpoint} stopped		S:b:true
@@ -2370,9 +2248,6 @@ ufill	p.708	1 ufill		E:typecheck
 ufill	p.708	{0 0 10 10 setbbox 0 0 moveto 10 0 lineto 10 10 lineto closepath} ufill count		S:i:0
 ufill	p.708	10 10 moveto {0 0 10 10 setbbox 0 0 moveto 10 0 lineto 10 10 lineto} ufill currentpoint		S:r:10.0 r:10.0
 ufill	p.708	{0 0 moveto} ufill		S:
-undefinefont	p.710	undefinefont		E:stackunderflow
-undefinefont	p.710	/NoSuchFont undefinefont count		S:i:0
-undefinefont	p.710	1 undefinefont		S:
 undefineresource	p.710	undefineresource		E:stackunderflow
 undefineresource	p.710	/k /Generic undefineresource count		S:i:0
 undefineresource	p.710	/k /NoCategory undefineresource		E:undefined
@@ -2394,13 +2269,402 @@ ustrokepath	p.715	1 ustrokepath		E:typecheck
 ustrokepath	p.715	{0 0 100 10 setbbox 0 0 moveto 100 0 lineto} 2 setlinewidth ustrokepath pathbbox		S:r:0.0 r:-1.0 r:100.0 r:1.0
 ustrokepath	p.715	{0 0 100 10 setbbox 0 0 moveto 100 0 lineto} [2 0 0 2 0 0] ustrokepath pathbbox		S:r:0.0 r:-1.0 r:100.0 r:1.0
 ustrokepath	p.715	{0 0 moveto 100 0 lineto} ustrokepath		S:
+# Stage C: fonts and text. Each case starts after grestoreall initgraphics newpath.
+ashow	p.534	ashow		E:stackunderflow
+ashow	p.534	1 2 ashow		E:stackunderflow
+ashow	p.534	/Helvetica 10 selectfont 0 0 moveto 1 0 (ab) ashow count		S:i:0
+ashow	p.534	/Helvetica 10 selectfont 0 0 moveto 1 (a) (ab) ashow		E:typecheck
+ashow	p.534	/Helvetica 10 selectfont 0 0 moveto 1 2 () ashow currentpoint		S:r:0.0 r:0.0
+ashow	p.534	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 10 selectfont 0 0 moveto 1 2 (AA) ashow currentpoint		S:r:14.0 r:4.0
+ashow	p.534	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 10 selectfont 0 0 moveto (a) 2 (AA) ashow		E:typecheck
+ashow	p.534	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 10 selectfont 1 2 (AA) ashow		E:nocurrentpoint
+awidthshow	p.536	awidthshow		E:stackunderflow
+awidthshow	p.536	/Helvetica 10 selectfont 0 0 moveto 1 0 32 1 0 (a b) awidthshow count		S:i:0
+awidthshow	p.536	/Helvetica 10 selectfont 0 0 moveto 1 0 32 1 (a) (a b) awidthshow		E:typecheck
+awidthshow	p.536	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 10 selectfont 0 0 moveto 10 0 65 1 1 (AB) awidthshow currentpoint		S:r:24.0 r:2.0
+awidthshow	p.536	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 10 selectfont 0 0 moveto 10 0 65 1 (AB) awidthshow		E:stackunderflow
+charpath	p.540	charpath		E:stackunderflow
+charpath	p.540	(a) charpath		E:stackunderflow
+charpath	p.540	(a) 1 charpath		E:typecheck
+charpath	p.540	(a) true charpath		E:nocurrentpoint
+charpath	p.540	/Helvetica 10 selectfont 0 0 moveto (a) true charpath currentpoint		S:r:5.56 r:0.0
+charpath	p.540	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 10 selectfont 0 0 moveto (A) false charpath pathbbox		S:r:0.0 r:0.0 r:5.0 r:7.0
+charpath	p.540	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 10 selectfont 0 0 moveto (A) true charpath currentpoint		S:r:6.0 r:0.0
+charpath	p.540	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 10 selectfont 0 0 moveto (AA) false charpath pathbbox		S:r:0.0 r:0.0 r:11.0 r:7.0
+charpath	p.540	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 10 selectfont 0 0 moveto (A) (b) charpath		E:typecheck
+charpath	p.540	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 10 selectfont 0 0 moveto (A) false charpath 0 0 moveto (A) false charpath pathbbox		S:r:0.0 r:0.0 r:5.0 r:7.0
+charpath	p.540	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 10 selectfont 0 0 moveto () false charpath currentpoint		S:r:0.0 r:0.0
+charpath	p.540	/T << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /Encoding StandardEncoding /BuildChar { pop pop 500 0 setcharwidth 0 0 moveto 300 0 lineto 1 setlinewidth stroke } >> definefont 10 scalefont setfont 0 0 moveto (A) false charpath pathbbox		S:r:0.0 r:0.0 r:3.0 r:0.0
+charpath	p.540	/T << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /Encoding StandardEncoding /BuildChar { pop pop 500 0 setcharwidth 100 100 200 300 rectfill } >> definefont 10 scalefont setfont 0 0 moveto (A) false charpath pathbbox		S:r:1.0 r:1.0 r:3.0 r:4.0
+charpath	p.540	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 10 selectfont 0 0 moveto (A) false charpath clip clippath pathbbox		S:r:0.0 r:0.0 r:5.0 r:7.0
+charpath	p.540	/Helvetica 10 selectfont 0 0 moveto (l) false charpath pathbbox 4 { 10 mul round 10 div 4 1 roll } repeat		S:r:0.7 r:0.0 r:1.6 r:7.2
+composefont	p.546	/C /Identity-H [/Helvetica findfont] composefont /FontType get		S:i:0
+composefont	p.546	/C /Identity-H [/Helvetica findfont] composefont /FMapType get		S:i:9
+composefont	p.546	/C /Identity-H [/Helvetica findfont] composefont pop /C findfont /FontType get		S:i:0
+composefont	p.546	/C /Identity-V [/Helvetica findfont] composefont /WMode get		S:i:1
+composefont	p.546	/C /NoSuchCMapQ [/Helvetica findfont] composefont		E:undefinedresource
+composefont	p.546	/C /Identity-H 5 composefont		E:typecheck
+composefont	p.546	/C /Identity-H [5] composefont		E:typecheck
+composefont	p.546	/C 5 [/Helvetica findfont] composefont		E:typecheck
+composefont	p.546	/C /Identity-H [/Helvetica findfont] composefont /FDepVector get length		S:i:1
+composefont	p.546	/C /Identity-H [/Helvetica] composefont /FontType get		S:i:0
+composefont	p.546	/C /Identity-H [/Helvetica findfont] composefont 10 scalefont setfont 0 0 moveto <0024> show currentpoint pop 0 ge		S:b:true
+composefont	p.546	/Identity-H [/Helvetica findfont] composefont		E:stackunderflow
+cshow	p.551	cshow		E:stackunderflow
+cshow	p.551	/Helvetica 10 selectfont 0 0 moveto 1 (ab) cshow		E:typecheck
+cshow	p.551	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 10 selectfont { } (AB) cshow count array astore		S:arraytype:6
+cshow	p.551	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 10 selectfont 0 0 moveto { pop pop pop } (AB) cshow currentpoint		S:r:0.0 r:0.0
+cshow	p.551	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 10 selectfont { pop pop pop currentfont /FontType get exit } (AB) cshow		E:invalidexit
+cshow	p.551	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 10 selectfont { pop pop pop rootfont /FontType get } (A) cshow		S:i:3
+cshow	p.551	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 10 selectfont (A) 5 cshow		E:typecheck
+currentfont	p.557	currentfont type		S:x:dicttype
+currentfont	p.557	/Times-Roman findfont setfont currentfont /FontName get		S:n:Times-Roman
+currentfont	p.557	currentfont type		S:x:dicttype
+currentfont	p.557	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 findfont setfont currentfont /FontType get		S:i:3
+currentfont	p.557	/Courier findfont 12 scalefont setfont currentfont /FontMatrix get 3 get		S:r:0.012
+definefont	p.569	definefont		E:stackunderflow
+definefont	p.569	/F 1 definefont		E:typecheck
+definefont	p.569	/F << /FontType 3 /FontMatrix [1 0 0 1 0 0] /FontBBox [0 0 1 1] /Encoding StandardEncoding /BuildChar {} >> definefont /FID known		S:b:true
+definefont	p.569	/F << /FontType 3 /FontMatrix [1 0 0 1 0 0] /FontBBox [0 0 1 1] /Encoding StandardEncoding /BuildChar {} >> definefont pop /F findfont /FontType get		S:i:3
+definefont	p.569	/F << /FontType 3 /FontMatrix [1 0 0 1 0 0] /FontBBox [0 0 1 1] /Encoding StandardEncoding /BuildChar {} >> definefont wcheck		S:b:false
+definefont	p.569	/F << /FontMatrix [1 0 0 1 0 0] /Encoding StandardEncoding >> definefont		E:invalidfont
+definefont	p.569	/F << /FontType 3 /Encoding StandardEncoding /BuildChar {} >> definefont		E:invalidfont
+definefont	p.569	/F << /FontType 3 /FontMatrix [1 0 0 1 0 0] /BuildChar {} >> definefont		E:invalidfont
+definefont	p.569	/F << /FontType 3 /FontMatrix [1 0 0 1 0 0] /Encoding StandardEncoding >> definefont		E:invalidfont
+definefont	p.569	/F << /FontType 3 /FontMatrix [1 0 0 1 0 0] /Encoding 5 /BuildChar {} >> definefont		E:invalidfont
+definefont	p.569	/F << /FontType 7 /FontMatrix [1 0 0 1 0 0] /Encoding StandardEncoding /BuildChar {} >> definefont		E:invalidfont
+definefont	p.569	/F << /FontType 3 /FontMatrix [1 0 0 1 0 0] /Encoding StandardEncoding /BuildGlyph {} >> definefont /FontType get		S:i:3
+definefont	p.569	/F << /FontType 3 /FontMatrix [1 0 0 1 0 0] /Encoding StandardEncoding /BuildChar {} >> dup /F exch definefont eq		S:n:F b:true
+definefont	p.569	/F << /FontType 3 /FontMatrix [1 0 0 1 0 0] /Encoding StandardEncoding /BuildChar {} >> definefont length		S:i:5
+definefont	p.569	/F << /FontType 3 /FontMatrix [1 0 0 1 0 0] /Encoding StandardEncoding /BuildChar {} >> definefont /FID get type		S:x:fonttype
+definefont	p.569	/F << /FontType 3 /FontMatrix [1 0 0 1 0 0] /Encoding StandardEncoding /BuildChar {} >> definefont pop FontDirectory /F known		S:b:true
+definefont	p.569	/F << /FontType 3 /FontMatrix [1 0 0 1 0 0] /Encoding StandardEncoding /BuildChar {} >> readonly definefont		E:invalidaccess
+definefont	p.569	/F 5 dict definefont		E:invalidfont
+definefont	p.569	(F) << /FontType 3 /FontMatrix [1 0 0 1 0 0] /Encoding StandardEncoding /BuildChar {} >> definefont pop (F) findfont /FontType get		S:i:3
+definefont	p.569	/F << /FontType 3 /FontMatrix [1 0 0] /Encoding StandardEncoding /BuildChar {} >> definefont		E:invalidfont
+definefont	p.569	/F << /FontType 1 /FontMatrix [.001 0 0 .001 0 0] /Encoding StandardEncoding /FontBBox [0 0 0 0] /PaintType 0 /CharStrings 1 dict dup /.notdef <> put /Private 1 dict >> definefont /FontType get		S:i:1
+definefont	p.569	/F << /FontType 1 /FontMatrix [.001 0 0 .001 0 0] /Encoding StandardEncoding /FontBBox [0 0 0 0] /PaintType 0 /Private 1 dict >> definefont		E:invalidfont
+definefont	p.569	/F << /FontType 0 /FontMatrix [1 0 0 1 0 0] /FMapType 2 /Encoding [0] /FDepVector [/Helvetica findfont] >> definefont /FontType get		S:i:0
+definefont	p.569	/F << /FontType 0 /FontMatrix [1 0 0 1 0 0] /FMapType 2 /Encoding [0] >> definefont		E:invalidfont
+definefont	p.569	/F << /FontType 0 /FontMatrix [1 0 0 1 0 0] /FMapType 2 /Encoding [0] /FDepVector [5] >> definefont		E:typecheck
+definefont	p.569	/F << /FontType 3 /FontMatrix [1 0 0 1 0 0] /Encoding StandardEncoding /BuildChar {} /FID 5 >> definefont		S:dict:5/ro
+definefont	p.569	/F << /FontType 3 /FontMatrix [1 0 0 1 0 0] /Encoding StandardEncoding /BuildChar {} >> definefont dup definefont pop /F findfont eq		E:stackunderflow
+eexec	T1 p.64	currentfile eexec	d9d66f63773b03f52a79f1ea389edaf525a7c44ed2228a1d078661f0105e3cc2\n2a009f113f\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\nclear	inS:
+eexec	T1 p.64	currentfile eexec	d9d66f633cd088920f822387d3413adc0b69774fc1eedf844601855ee953c014\nd2cee4a6dccd5aa19ee848a8729273cec4462aaf8e680dfae9538090187b7fd3\n43397d\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\nclear	S:i:4 b:true
+eexec	T1 p.64	currentfile eexec	d9d66f632a4812fbae89f8a58f2841fbf690cb2d5ad523d9d2d27a3a2c6204f4\nb2c3c326de7d942401fb7a4129919d1484\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\nclear\neexecK	S:
+eexec	T1 p.64	currentfile eexec	d9d66f636e3013de7083f2faed56b50dd8512bc21878db56f86e010435de5d48\n339f\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\nclear	S:i:7 i:3
+eexec	T1 p.64	currentfile eexec	d9d66f6332ce2af7e94e0587e400778354e5c9754219034b4b2ca777951e92f6\nad7d30\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\nclear	S:marktype i:1 i:2
+eexec	T1 p.64	countdictstack currentfile eexec	d9d66f633cd088920f822387d3413adc0b69774fc1eedf84460187bd36f28307\n520345ffc68f15aef3\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\nclear\ncountdictstack	S:i:3 i:4
+eexec	T1 p.64	currentfile eexec	d9d66f632ca103ede80c312afd5b90f08d9f8278e9eb78cd6a1bff83507a4922\n5bababf9aef34029870222e78758b70acc9075fd83f2eb37\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\nclear	S:i:3 dict:329/ro i:3
+eexec	T1 p.64	currentfile eexec	d9d66f637733d3e109c54828ae74ff3a1d4657c69d52cca8a129613b92fe82af\n0b5134875723de063c9b4b0bb1a2a25f4fb4d7f9a87c5810\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\nclear	abcS:
+eexec	T1 p.64	currentfile eexec	d9d66f633cca5402f1966133a0577768306c4ae79ff64858b3e1b538dfada020\ncca37ee06c9a7bd2852afe17fbccaff9e0c9a417aa61a140339fafeb75c22cdc\n8d799bea6fc8\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\nclear	S:s:pop length b:true
+eexec	T1 p.64	currentfile eexec	d9d66f636c548f188e40c4c5cd7caefa90f4de57c3bf59c6f2adbe94dd53dfe6\nb3601261a976125f4d\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\nclear	S:i:1 i:1 i:1
+eexec	T1 p.64	1 eexec		E:typecheck
+eexec	T1 p.64	eexec		E:stackunderflow
+eexec	T1 p.64	/a eexec		E:typecheck
+eexec	T1 p.64	<d9d66f636c54c09b82207df9> eexec		S:i:12
+eexec	T1 p.64	(\\331\\326\\157\\143\\167\\041\\002\\055\\051\\124\\240\\332\\161\\306\\146\\100) eexec		strS:
+eexec	T1 p.64	<d9d66f636c54c09b82207df9> noaccess eexec		E:invalidaccess
+eexec	T1 p.64	<d9d66f633cd088920f822387d3413adc0b6977> countdictstack exch eexec		S:i:3 i:4
+eexec	T1 p.64	() eexec count		S:i:0
+eexec	T1 p.64	<d9d66f63> eexec count		S:i:0
+eexec	T1 p.64	currentfile eexec	d9d66f63318f83514dca55b338b47aabf351047c763d8040abf241986f646d80\n582b5eff\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\nclear	E:undefined
+eexec	T1 p.64	currentfile eexec	d9d66f6370c882dfb886133eea90aae816f3ae5b0714eab9350b9ccc55066b9e\n8715bf8f023a1a9b\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\n0000000000000000000000000000000000000000000000000000000000000000\nclear	E:invalidaccess
+findencoding	p.591	findencoding		E:stackunderflow
+findencoding	p.591	/StandardEncoding findencoding length		S:i:256
+findencoding	p.591	/ISOLatin1Encoding findencoding length		S:i:256
+findencoding	p.591	/StandardEncoding findencoding StandardEncoding eq		S:b:true
+findencoding	p.591	/ISOLatin1Encoding findencoding 233 get		S:n:eacute
+findencoding	p.591	/NoSuchEncodingQ findencoding		E:undefinedresource
+findencoding	p.591	1 findencoding		E:undefinedresource
+findfont	p.592	findfont		E:stackunderflow
+findfont	p.592	/Helvetica findfont type		S:x:dicttype
+findfont	p.592	/Helvetica findfont /FontMatrix get aload pop		S:r:0.001 r:0.0 r:0.0 r:0.001 r:0.0 r:0.0
+findfont	p.592	/Helvetica findfont /Helvetica findfont eq		S:b:true
+findfont	p.592	(Helvetica) findfont /FontType get		S:i:1
+findfont	p.592	null findfont		E:typecheck
+findfont	p.592	/Times-Roman findfont /FontName get		S:n:Times-Roman
+findfont	p.592	/Courier findfont /FontType get		S:i:1
+findfont	p.592	/Helvetica findfont /Encoding get StandardEncoding eq		S:b:true
+findfont	p.592	/Symbol findfont /Encoding get 97 get		S:n:alpha
+findfont	p.592	/Helvetica findfont /FID known		S:b:true
+findfont	p.592	/Helvetica findfont wcheck		S:b:false
+findfont	p.592	1 findfont		S:dict:9/ro
+findfont	p.592	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 findfont /FontType get		S:i:3
+findfont	p.592	/Helvetica findfont /FontBBox get length		S:i:4
+findfont	p.592	/Helvetica findfont /PaintType get		S:i:0
+FontDirectory	p.595	FontDirectory type		S:x:dicttype
+FontDirectory	p.595	FontDirectory type FontDirectory wcheck		S:x:dicttype b:false
+FontDirectory	p.595	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop FontDirectory /T3 get /FontType get		S:i:3
+FontDirectory	p.595	true setglobal /G << /FontType 3 /FontMatrix [1 0 0 1 0 0] /Encoding StandardEncoding /BuildChar {} >> definefont pop false setglobal FontDirectory /G known GlobalFontDirectory /G known		E:invalidaccess
+GlobalFontDirectory	p.601	GlobalFontDirectory type		S:x:dicttype
+GlobalFontDirectory	p.601	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop GlobalFontDirectory /T3 known		S:b:false
+GlobalFontDirectory	p.601	GlobalFontDirectory type GlobalFontDirectory gcheck		S:x:dicttype b:true
+SharedFontDirectory	p.689	SharedFontDirectory type		S:x:dicttype
+SharedFontDirectory	p.689	SharedFontDirectory GlobalFontDirectory eq		S:b:true
+glyphshow	p.602	glyphshow		E:stackunderflow
+glyphshow	p.602	1 glyphshow		E:typecheck
+glyphshow	p.602	/Helvetica 10 selectfont 0 0 moveto /a glyphshow count		S:i:0
+glyphshow	p.602	/T3G << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildGlyph { exch pop /a eq { 400 } { 700 } ifelse 0 setcharwidth } /BuildChar { 1 index /Encoding get exch get 1 index /BuildGlyph get exec } >> definefont pop /T3G 10 selectfont 0 0 moveto /a glyphshow currentpoint		S:r:4.0 r:0.0
+glyphshow	p.602	/T3G << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildGlyph { exch pop /a eq { 400 } { 700 } ifelse 0 setcharwidth } /BuildChar { 1 index /Encoding get exch get 1 index /BuildGlyph get exec } >> definefont pop /T3G 10 selectfont 0 0 moveto /zzz glyphshow currentpoint		S:r:7.0 r:0.0
+glyphshow	p.602	/T3G << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildGlyph { exch pop /a eq { 400 } { 700 } ifelse 0 setcharwidth } /BuildChar { 1 index /Encoding get exch get 1 index /BuildGlyph get exec } >> definefont pop /T3G 10 selectfont /a glyphshow		E:nocurrentpoint
+glyphshow	p.602	/Helvetica 10 selectfont 0 0 moveto (a) glyphshow currentpoint pop 0 gt		E:typecheck
+glyphshow	p.602	/Helvetica 10 selectfont 0 0 moveto /nosuchglyph glyphshow currentpoint		S:r:2.78 r:0.0
+ISOLatin1Encoding	p.618	ISOLatin1Encoding length		S:i:256
+ISOLatin1Encoding	p.618	ISOLatin1Encoding 97 get		S:n:a
+ISOLatin1Encoding	p.618	ISOLatin1Encoding 39 get ISOLatin1Encoding 45 get ISOLatin1Encoding 96 get ISOLatin1Encoding 144 get		S:n:quoteright n:minus n:quoteleft n:dotlessi
+ISOLatin1Encoding	p.618	ISOLatin1Encoding 233 get ISOLatin1Encoding 255 get ISOLatin1Encoding 160 get		S:n:eacute n:ydieresis n:space
+ISOLatin1Encoding	p.618	ISOLatin1Encoding length ISOLatin1Encoding wcheck		S:i:256 b:false
+StandardEncoding	p.693	StandardEncoding length		S:i:256
+StandardEncoding	p.693	StandardEncoding 65 get		S:n:A
+StandardEncoding	p.693	StandardEncoding wcheck		S:b:false
+StandardEncoding	p.693	StandardEncoding 39 get StandardEncoding 96 get StandardEncoding 161 get		S:n:quoteright n:quoteleft n:exclamdown
+StandardEncoding	p.693	StandardEncoding length StandardEncoding wcheck		S:i:256 b:false
+kshow	p.619	kshow		E:stackunderflow
+kshow	p.619	/Helvetica 10 selectfont 0 0 moveto {pop pop} (ab) kshow count		S:i:0
+kshow	p.619	/Helvetica 10 selectfont 0 0 moveto 1 (ab) kshow		E:typecheck
+kshow	p.619	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 10 selectfont 0 0 moveto { 2 copy } (ABA) kshow count array astore		S:arraytype:8
+kshow	p.619	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 10 selectfont 0 0 moveto { pop pop 5 0 rmoveto } (AB) kshow currentpoint		S:r:17.0 r:0.0
+kshow	p.619	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 10 selectfont 0 0 moveto { pop pop newpath } (AB) kshow		E:nocurrentpoint
+kshow	p.619	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 10 selectfont 0 0 moveto { pop pop } (A) kshow currentpoint		S:r:6.0 r:0.0
+kshow	p.619	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 10 selectfont 0 0 moveto 5 (A) kshow		E:typecheck
+kshow	p.619	/C << /FontType 0 /FontMatrix [1 0 0 1 0 0] /FMapType 2 /Encoding [0] /FDepVector [/Helvetica findfont] >> definefont 10 scalefont setfont 0 0 moveto {} <0061> kshow		E:invalidfont
+makefont	p.624	makefont		E:stackunderflow
+makefont	p.624	/Helvetica findfont [10 0 0 20 0 0] makefont /FontMatrix get aload pop		S:r:0.01 r:0.0 r:0.0 r:0.02 r:0.0 r:0.0
+makefont	p.624	/Helvetica findfont 10 makefont		E:typecheck
+makefont	p.624	1 [1 0 0 1 0 0] makefont		E:typecheck
+makefont	p.624	/Helvetica findfont [1 0 0 1 0] makefont		E:rangecheck
+makefont	p.624	/Helvetica findfont [1 0 0 1 0 (a)] makefont		E:typecheck
+makefont	p.624	/Helvetica findfont [10 0 3 10 5 6] makefont /FontMatrix get aload pop		S:r:0.01 r:0.0 r:0.003 r:0.01 r:5.0 r:6.0
+makefont	p.624	/Helvetica findfont [0 0 0 0 0 0] makefont /FontMatrix get 0 get		S:r:0.0
+makefont	p.624	/Helvetica findfont matrix makefont /Helvetica findfont eq		S:b:false
+makefont	p.624	/Helvetica findfont [1 0 0 1 0 0] makefont length /Helvetica findfont length sub		S:i:0
+makefont	p.624	/Helvetica findfont 6 array makefont		E:typecheck
+rootfont	p.651	rootfont type		S:x:dicttype
+rootfont	p.651	/Courier findfont setfont rootfont /FontName get		S:n:Courier
+rootfont	p.651	/Courier findfont setfont rootfont /FontName get		S:n:Courier
+rootfont	p.651	rootfont type		S:x:dicttype
+rootfont	p.651	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /C << /FontType 0 /FontMatrix [1 0 0 1 0 0] /FMapType 2 /Encoding [0] /FDepVector [/T3 findfont] >> definefont 10 scalefont setfont { pop pop pop rootfont /FontType get currentfont /FontType get } <0041> cshow		S:i:0 i:3
+scalefont	p.654	scalefont		E:stackunderflow
+scalefont	p.654	/Helvetica findfont scalefont		E:stackunderflow
+scalefont	p.654	/Helvetica findfont 10 scalefont /FontMatrix get aload pop		S:r:0.01 r:0.0 r:0.0 r:0.01 r:0.0 r:0.0
+scalefont	p.654	/Helvetica findfont (a) scalefont		E:typecheck
+scalefont	p.654	/Helvetica findfont 10 scalefont /FID known		S:b:true
+scalefont	p.654	/Helvetica findfont 0 scalefont /FontMatrix get 0 get		S:r:0.0
+scalefont	p.654	/Helvetica findfont -2 scalefont /FontMatrix get aload pop		S:r:-0.002 r:0.0 r:0.0 r:-0.002 r:0.0 r:0.0
+scalefont	p.654	/Helvetica findfont 10 scalefont /Helvetica findfont 10 scalefont eq		S:b:true
+scalefont	p.654	/Helvetica findfont 10 scalefont /FontName get		S:n:Helvetica
+scalefont	p.654	5 dict 10 scalefont		E:invalidfont
+scalefont	p.654	/Helvetica findfont 10 scalefont wcheck		S:b:false
+scalefont	p.654	/Helvetica findfont 10 scalefont 2 scalefont /FontMatrix get 0 get		S:r:0.02
+scalefont	p.654	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 findfont 1000 scalefont /FontMatrix get aload pop		S:r:1.0 r:0.0 r:0.0 r:1.0 r:0.0 r:0.0
+selectfont	p.656	selectfont		E:stackunderflow
+selectfont	p.656	/Helvetica selectfont		E:stackunderflow
+selectfont	p.656	/Helvetica 10 selectfont currentfont /FontMatrix get 0 get		S:r:0.01
+selectfont	p.656	/Helvetica [10 0 0 10 0 0] selectfont currentfont /FontMatrix get 3 get		S:r:0.01
+selectfont	p.656	/Helvetica (a) selectfont		E:typecheck
+selectfont	p.656	/Helvetica [10 0 0 20 0 0] selectfont currentfont /FontMatrix get aload pop		S:r:0.01 r:0.0 r:0.0 r:0.02 r:0.0 r:0.0
+selectfont	p.656	/Helvetica (a) selectfont		E:typecheck
+selectfont	p.656	1 10 selectfont		S:
+selectfont	p.656	/Helvetica selectfont		E:stackunderflow
+selectfont	p.656	/Helvetica 10 selectfont /Helvetica 10 selectfont currentfont /FontMatrix get 0 get		S:r:0.01
+selectfont	p.656	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 12 selectfont currentfont /FontMatrix get 0 get		S:r:0.012
+setcachedevice	p.659	(a) 1 1 1 1 1 setcachedevice		E:undefined
+setcachedevice	p.659	/n 1 1 1 1 1 setcachedevice		E:undefined
+setcachedevice	p.659	true 1 1 1 1 1 setcachedevice		E:undefined
+setcachedevice	p.659	null 1 1 1 1 1 setcachedevice		E:undefined
+setcachedevice	p.659	[1] 1 1 1 1 1 setcachedevice		E:undefined
+setcachedevice	p.659	1 (a) 1 1 1 1 setcachedevice		E:undefined
+setcachedevice	p.659	1 /n 1 1 1 1 setcachedevice		E:undefined
+setcachedevice	p.659	1 true 1 1 1 1 setcachedevice		E:undefined
+setcachedevice	p.659	1 null 1 1 1 1 setcachedevice		E:undefined
+setcachedevice	p.659	1 [1] 1 1 1 1 setcachedevice		E:undefined
+setcachedevice	p.659	1 1 (a) 1 1 1 setcachedevice		E:undefined
+setcachedevice	p.659	1 1 /n 1 1 1 setcachedevice		E:undefined
+setcachedevice	p.659	1 1 true 1 1 1 setcachedevice		E:undefined
+setcachedevice	p.659	1 1 null 1 1 1 setcachedevice		E:undefined
+setcachedevice	p.659	1 1 [1] 1 1 1 setcachedevice		E:undefined
+setcachedevice	p.659	1 1 1 (a) 1 1 setcachedevice		E:undefined
+setcachedevice	p.659	1 1 1 /n 1 1 setcachedevice		E:undefined
+setcachedevice	p.659	1 1 1 true 1 1 setcachedevice		E:undefined
+setcachedevice	p.659	1 1 1 null 1 1 setcachedevice		E:undefined
+setcachedevice	p.659	1 1 1 [1] 1 1 setcachedevice		E:undefined
+setcachedevice	p.659	1 1 1 1 (a) 1 setcachedevice		E:undefined
+setcachedevice	p.659	1 1 1 1 /n 1 setcachedevice		E:undefined
+setcachedevice	p.659	1 1 1 1 true 1 setcachedevice		E:undefined
+setcachedevice	p.659	1 1 1 1 null 1 setcachedevice		E:undefined
+setcachedevice	p.659	1 1 1 1 [1] 1 setcachedevice		E:undefined
+setcachedevice	p.659	1 1 1 1 1 (a) setcachedevice		E:undefined
+setcachedevice	p.659	1 1 1 1 1 /n setcachedevice		E:undefined
+setcachedevice	p.659	1 1 1 1 1 true setcachedevice		E:undefined
+setcachedevice	p.659	1 1 1 1 1 null setcachedevice		E:undefined
+setcachedevice	p.659	1 1 1 1 1 [1] setcachedevice		E:undefined
+setcachedevice	p.659	1 1 1 1 1 setcachedevice		E:stackunderflow
+setcachedevice	p.659	setcachedevice		E:stackunderflow
+setcachedevice	p.659	1 2 3 4 5 setcachedevice		E:stackunderflow
+setcachedevice	p.659	1 2 3 4 5 (a) setcachedevice		E:undefined
+setcachedevice	p.659	/T << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /Encoding StandardEncoding /BuildChar { pop pop 500 0 0 0 100 100 setcachedevice } >> definefont 10 scalefont setfont 0 0 moveto (A) show currentpoint		S:r:5.0 r:0.0
+setcachedevice	p.659	/T << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /Encoding StandardEncoding /BuildChar { pop pop 500 0 0 0 100 setcachedevice } >> definefont 10 scalefont setfont 0 0 moveto (A) show		E:stackunderflow
+setcachedevice	p.659	/T << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /Encoding StandardEncoding /BuildChar { pop pop 500 0 0 0 100 (a) setcachedevice } >> definefont 10 scalefont setfont 0 0 moveto (A) show		E:typecheck
+setcachedevice	p.659	/T << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /Encoding StandardEncoding /BuildChar { pop pop 500 0 0 0 100 100 setcachedevice 1 0 0 setrgbcolor currentrgbcolor } >> definefont 10 scalefont setfont 0 0 moveto (A) show		S:r:1.0 r:0.0 r:0.0
+setcachedevice	p.659	/T << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /Encoding StandardEncoding /BuildChar { pop pop 500 300 0 0 100 100 setcachedevice } >> definefont 10 scalefont setfont 0 0 moveto (A) show currentpoint		S:r:5.0 r:3.0
+setcachedevice	p.659	1 2 3 4 5 6 setcachedevice		E:undefined
+setcachedevice2	p.659	setcachedevice2		E:stackunderflow
+setcachedevice2	p.659	1 2 3 4 5 6 7 8 9 setcachedevice2		E:stackunderflow
+setcachedevice2	p.659	/T << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /Encoding StandardEncoding /BuildChar { pop pop 500 0 0 0 100 100 0 -1000 250 880 setcachedevice2 } >> definefont 10 scalefont setfont 0 0 moveto (A) show currentpoint		S:r:5.0 r:0.0
+setcachedevice2	p.659	/T << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /Encoding StandardEncoding /BuildChar { pop pop 500 0 0 0 100 100 0 -1000 250 setcachedevice2 } >> definefont 10 scalefont setfont 0 0 moveto (A) show		E:stackunderflow
+setcachedevice2	p.659	1 2 3 4 5 6 7 8 9 10 setcachedevice2		E:undefined
+setcachedevice2	p.659	1 2 3 4 5 6 7 8 9 (a) setcachedevice2		E:undefined
+setcharwidth	p.661	(a) 1 setcharwidth		E:undefined
+setcharwidth	p.661	/n 1 setcharwidth		E:undefined
+setcharwidth	p.661	true 1 setcharwidth		E:undefined
+setcharwidth	p.661	null 1 setcharwidth		E:undefined
+setcharwidth	p.661	[1] 1 setcharwidth		E:undefined
+setcharwidth	p.661	1 (a) setcharwidth		E:undefined
+setcharwidth	p.661	1 /n setcharwidth		E:undefined
+setcharwidth	p.661	1 true setcharwidth		E:undefined
+setcharwidth	p.661	1 null setcharwidth		E:undefined
+setcharwidth	p.661	1 [1] setcharwidth		E:undefined
+setcharwidth	p.661	1 setcharwidth		E:stackunderflow
+setcharwidth	p.661	setcharwidth		E:stackunderflow
+setcharwidth	p.661	1 setcharwidth		E:stackunderflow
+setcharwidth	p.661	1 (a) setcharwidth		E:undefined
+setcharwidth	p.661	/T << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /Encoding StandardEncoding /BuildChar { pop pop 250 100 setcharwidth } >> definefont 10 scalefont setfont 0 0 moveto (A) show currentpoint		S:r:2.5 r:1.0
+setcharwidth	p.661	/T << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /Encoding StandardEncoding /BuildChar { pop pop 250 (a) setcharwidth } >> definefont 10 scalefont setfont 0 0 moveto (A) show		E:typecheck
+setcharwidth	p.661	/T << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /Encoding StandardEncoding /BuildChar { pop pop 250 setcharwidth } >> definefont 10 scalefont setfont 0 0 moveto (A) show		E:stackunderflow
+setcharwidth	p.661	1 2 setcharwidth		E:undefined
+setfont	p.670	setfont		E:stackunderflow
+setfont	p.670	1 setfont		E:typecheck
+setfont	p.670	/Helvetica findfont 12 scalefont setfont currentfont /FontMatrix get 0 get		S:r:0.012
+setfont	p.670	5 dict setfont		E:invalidfont
+setfont	p.670	/Helvetica findfont setfont currentfont /FontName get		S:n:Helvetica
+setfont	p.670	/Helvetica findfont setfont gsave /Courier findfont setfont grestore currentfont /FontName get		S:n:Helvetica
+show	p.690	show		E:stackunderflow
+show	p.690	1 show		E:typecheck
+show	p.690	/Helvetica 10 selectfont (abc) show		E:nocurrentpoint
+show	p.690	/Helvetica 10 selectfont 0 0 moveto (abc) show count		S:i:0
+show	p.690	/Helvetica 10 selectfont 0 0 moveto (ab) show currentpoint exch 0 gt exch		S:b:true r:0.0
+show	p.690	/Helvetica 10 selectfont 0 0 moveto () show currentpoint		S:r:0.0 r:0.0
+show	p.690	/Helvetica 10 selectfont 0 0 moveto (abc) show currentpoint pop 0 gt		S:b:true
+show	p.690	/Helvetica 10 selectfont 0 0 moveto (abc) noaccess show		E:invalidaccess
+show	p.690	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 10 selectfont 0 0 moveto (AB) show currentpoint		S:r:12.0 r:0.0
+show	p.690	/T3G << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildGlyph { exch pop /a eq { 400 } { 700 } ifelse 0 setcharwidth } /BuildChar { 1 index /Encoding get exch get 1 index /BuildGlyph get exec } >> definefont pop /T3G 10 selectfont 0 0 moveto (ab) show currentpoint		S:r:11.0 r:0.0
+show	p.690	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 10 selectfont 0 0 moveto 2 2 scale (A) show currentpoint		S:r:6.0 r:0.0
+show	p.690	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 10 selectfont 0 0 moveto 90 rotate (A) show currentpoint exch round exch		S:r:6.0 r:0.0
+show	p.690	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 [10 0 0 10 0 0] selectfont 5 5 moveto (A) show currentpoint		S:r:11.0 r:5.0
+show	p.690	/T3G << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildGlyph { exch pop /a eq { 400 } { 700 } ifelse 0 setcharwidth } /BuildChar { 1 index /Encoding get exch get 1 index /BuildGlyph get exec } >> definefont pop /T3G 10 selectfont 0 0 moveto 1000 { (a) show } repeat currentpoint		S:r:4000.0 r:0.0
+show	p.690	/T << /FontType 3 /FontMatrix [1 0 0 1 0 0] /Encoding StandardEncoding /BuildChar { pop pop } >> definefont 10 scalefont setfont 0 0 moveto (A) show currentpoint		S:r:0.0 r:0.0
+show	p.690	/T << /FontType 3 /FontMatrix [1 0 0 1 0 0] /Encoding StandardEncoding /BuildChar { pop pop 1 2 3 } >> definefont 10 scalefont setfont 0 0 moveto (A) show count		S:i:1 i:2 i:3 i:3
+show	p.690	/T << /FontType 3 /FontMatrix [1 0 0 1 0 0] /Encoding StandardEncoding /BuildChar { pop pop 1 0 setcharwidth nosuchop } >> definefont 10 scalefont setfont 0 0 moveto (A) show		E:undefined
+show	p.690	/T << /FontType 3 /FontMatrix [1 0 0 1 0 0] /Encoding StandardEncoding /BuildChar { pop pop 1 0 setcharwidth 2 0 setcharwidth } >> definefont 10 scalefont setfont 0 0 moveto (A) show		S:
+show	p.690	/T << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /Encoding StandardEncoding /BuildChar { pop pop 500 0 setcharwidth currentpoint } >> definefont 10 scalefont setfont 3 4 moveto (A) show		S:r:0.0 r:0.0
+show	p.690	/T << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /Encoding StandardEncoding /BuildChar { pop pop 500 0 setcharwidth 0 0 moveto currentpoint } >> definefont 10 scalefont setfont 3 4 moveto (A) show		S:r:0.0 r:0.0
+show	p.690	/T << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /Encoding StandardEncoding /BuildChar { pop pop 500 0 setcharwidth matrix currentmatrix aload pop } >> definefont 10 scalefont setfont 3 4 moveto (A) show		S:r:0.1 r:0.0 r:0.0 r:0.1 r:30.0 r:40.0
+show	p.690	/T << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /Encoding StandardEncoding /BuildChar { pop pop 500 0 setcharwidth currentfont /FontType get } >> definefont 10 scalefont setfont 3 4 moveto (A) show		S:i:3
+show	p.690	/T << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /Encoding StandardEncoding /BuildChar { pop 500 0 setcharwidth } >> definefont 10 scalefont setfont 0 0 moveto (A) show		S:dict:5/ro
+show	p.690	/T << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /Encoding StandardEncoding /BuildChar { 500 0 setcharwidth } >> definefont 10 scalefont setfont 0 0 moveto (A) show		S:dict:5/ro i:65
+show	p.690	/T << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /Encoding StandardEncoding /BuildChar { exch pop 500 0 setcharwidth } >> definefont 10 scalefont setfont 0 0 moveto (AB) show		S:i:65 i:66
+show	p.690	/T << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /Encoding StandardEncoding /BuildChar { pop /FontType get 500 0 setcharwidth } >> definefont 10 scalefont setfont 0 0 moveto (A) show		S:i:3
+show	p.690	/T << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /Encoding StandardEncoding /BuildChar { pop pop 500 0 setcharwidth (B) stringwidth pop pop } >> definefont 10 scalefont setfont 0 0 moveto (A) show currentpoint		E:limitcheck
+show	p.690	/T << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /Encoding StandardEncoding /BuildChar { pop pop 500 0 setcharwidth /Helvetica 10 selectfont 0 0 moveto (x) show } >> definefont 10 scalefont setfont 0 0 moveto (A) show currentpoint currentfont /FontType get		S:r:5.0 r:0.0 i:3
+show	p.690	/T << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /Encoding StandardEncoding /BuildChar { pop pop 500 0 setcharwidth } >> definefont 10 scalefont setfont 0 0 moveto (A) false charpath currentpoint		S:r:5.0 r:0.0
+show	p.690	/Helvetica 10 selectfont 0 0 moveto () show currentpoint		S:r:0.0 r:0.0
+show	p.690	/Helvetica 10 selectfont 0 0 moveto nulldevice (ab) show currentpoint pop 0 gt		E:nocurrentpoint
+show	p.690	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 10 selectfont 0 0 moveto ( ) show currentpoint		S:r:6.0 r:0.0
+show	p.690	/C << /FontType 0 /FontMatrix [1 0 0 1 0 0] /FMapType 2 /Encoding [0 1] /FDepVector [/Helvetica findfont /Courier findfont] >> definefont 10 scalefont setfont 0 0 moveto <0061 0161> show currentpoint pop 0 gt		S:b:true
+show	p.690	/C << /FontType 0 /FontMatrix [1 0 0 1 0 0] /FMapType 2 /Encoding [0] /FDepVector [/Helvetica findfont] >> definefont 10 scalefont setfont 0 0 moveto <00> show		E:rangecheck
+stringwidth	p.699	stringwidth		E:stackunderflow
+stringwidth	p.699	1 stringwidth		E:typecheck
+stringwidth	p.699	/Helvetica 10 selectfont () stringwidth		S:r:0.0 r:0.0
+stringwidth	p.699	/Helvetica 10 selectfont (abc) stringwidth exch 0 gt exch		S:b:true r:0.0
+stringwidth	p.699	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 10 selectfont (AAA) stringwidth		S:r:18.0 r:0.0
+stringwidth	p.699	/T3G << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildGlyph { exch pop /a eq { 400 } { 700 } ifelse 0 setcharwidth } /BuildChar { 1 index /Encoding get exch get 1 index /BuildGlyph get exec } >> definefont pop /T3G 10 selectfont (aba) stringwidth		S:r:15.0 r:0.0
+stringwidth	p.699	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 10 selectfont (A) noaccess stringwidth		E:invalidaccess
+stringwidth	p.699	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 [0 10 -10 0 0 0] selectfont (A) stringwidth		S:r:0.0 r:6.0
+stringwidth	p.699	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 10 selectfont 2 2 scale (A) stringwidth		S:r:6.0 r:0.0
+stringwidth	p.699	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 10 selectfont 0 0 moveto (A) stringwidth pop pop currentpoint		S:r:0.0 r:0.0
+stringwidth	p.699	/Helvetica 10 selectfont (a) stringwidth exch 100 mul round exch		S:r:556.0 r:0.0
+stringwidth	p.699	/Courier 10 selectfont (abc) stringwidth		S:r:18.0 r:0.0
+stringwidth	p.699	/T << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /Encoding StandardEncoding /BuildChar { pop pop 500 0 setcharwidth 0 0 1000 1000 rectfill } >> definefont 10 scalefont setfont (A) stringwidth		S:r:5.0 r:0.0
+undefinefont	p.710	undefinefont		E:stackunderflow
+undefinefont	p.710	/NoSuchFont undefinefont count		S:i:0
+undefinefont	p.710	1 undefinefont		S:
+undefinefont	p.710	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 undefinefont FontDirectory /T3 known		S:b:false
+undefinefont	p.710	/NoSuchFontQ undefinefont count		S:i:0
+undefinefont	p.710	1 undefinefont		S:
+undefinefont	p.710	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 findfont /T3 undefinefont /FontType get		S:i:3
 widthshow	p.718	widthshow		E:stackunderflow
 widthshow	p.718	/Helvetica 10 selectfont 0 0 moveto 1 0 32 (a b) widthshow count		S:i:0
 widthshow	p.718	/Helvetica 10 selectfont 0 0 moveto 1 0 1.5 (a b) widthshow		E:typecheck
+widthshow	p.718	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 10 selectfont 0 0 moveto 10 20 65 (AAB) widthshow currentpoint		S:r:38.0 r:40.0
+widthshow	p.718	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 10 selectfont 0 0 moveto 10 20 66 (AAB) widthshow currentpoint		S:r:28.0 r:20.0
+widthshow	p.718	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 10 selectfont 0 0 moveto 10 20 1.5 (AAB) widthshow		E:typecheck
+widthshow	p.718	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 10 selectfont 0 0 moveto 10 20 321 (AAB) widthshow currentpoint		E:rangecheck
 xshow	p.722	xshow		E:stackunderflow
 xshow	p.722	/Helvetica 10 selectfont 0 0 moveto (ab) [5 5] xshow count		S:i:0
 xshow	p.722	/Helvetica 10 selectfont 0 0 moveto (ab) 5 xshow		E:typecheck
+xshow	p.722	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 10 selectfont 0 0 moveto (AB) [10 20] xshow currentpoint		S:r:30.0 r:0.0
+xshow	p.722	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 10 selectfont 0 0 moveto (AB) [10] xshow		E:rangecheck
+xshow	p.722	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 10 selectfont 0 0 moveto (AB) [10 20 30] xshow currentpoint		S:r:30.0 r:0.0
+xshow	p.722	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 10 selectfont 0 0 moveto (AB) [10 (a)] xshow		E:typecheck
+xshow	p.722	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 10 selectfont 0 0 moveto (AB) <95200002000a0014> xshow currentpoint		S:r:30.0 r:0.0
+xshow	p.722	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 10 selectfont 0 0 moveto (AB) <9520000200> xshow		E:rangecheck
+xshow	p.722	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 10 selectfont 0 0 moveto (AB) 5 xshow		E:typecheck
 xyshow	p.722	xyshow		E:stackunderflow
 xyshow	p.722	/Helvetica 10 selectfont 0 0 moveto (ab) [5 0 5 0] xyshow count		S:i:0
+xyshow	p.722	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 10 selectfont 0 0 moveto (AB) [1 2 3 4] xyshow currentpoint		S:r:4.0 r:6.0
+xyshow	p.722	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 10 selectfont 0 0 moveto (AB) [1 2 3] xyshow		E:rangecheck
 yshow	p.723	yshow		E:stackunderflow
 yshow	p.723	/Helvetica 10 selectfont 0 0 moveto (ab) [5 5] yshow count		S:i:0
+yshow	p.723	/T3 << /FontType 3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 1000 1000] /Encoding StandardEncoding /BuildChar { pop pop 600 0 0 0 500 700 setcachedevice 0 0 moveto 500 0 lineto 250 700 lineto closepath fill } >> definefont pop /T3 10 selectfont 0 0 moveto (AB) [10 20] yshow currentpoint		S:r:0.0 r:30.0
+beginbfchar	p.537	/CIDInit /ProcSet findresource /beginbfchar get exec		E:stackunderflow
+beginbfchar	p.537	(a) /CIDInit /ProcSet findresource /beginbfchar get exec		E:typecheck
+endbfchar	p.577	/CIDInit /ProcSet findresource /endbfchar get exec		E:unmatchedmark
+endbfchar	p.577	12 dict begin /CIDInit /ProcSet findresource /begincmap get exec 1 /CIDInit /ProcSet findresource /beginbfchar get exec <41> /B /CIDInit /ProcSet findresource /endbfchar get exec /CIDInit /ProcSet findresource /endcmap get exec end		S:
+beginbfrange	p.537	/CIDInit /ProcSet findresource /beginbfrange get exec		E:stackunderflow
+beginbfrange	p.537	(a) /CIDInit /ProcSet findresource /beginbfrange get exec		E:typecheck
+endbfrange	p.577	/CIDInit /ProcSet findresource /endbfrange get exec		E:unmatchedmark
+endbfrange	p.577	12 dict begin /CIDInit /ProcSet findresource /begincmap get exec 1 /CIDInit /ProcSet findresource /beginbfrange get exec <41> <42> [/B /C] /CIDInit /ProcSet findresource /endbfrange get exec /CIDInit /ProcSet findresource /endcmap get exec end		S:
+begincidchar	p.537	/CIDInit /ProcSet findresource /begincidchar get exec		E:stackunderflow
+begincidchar	p.537	(a) /CIDInit /ProcSet findresource /begincidchar get exec		E:typecheck
+endcidchar	p.577	/CIDInit /ProcSet findresource /endcidchar get exec		E:unmatchedmark
+endcidchar	p.577	12 dict begin /CIDInit /ProcSet findresource /begincmap get exec 1 /CIDInit /ProcSet findresource /begincidchar get exec <41> 7 /CIDInit /ProcSet findresource /endcidchar get exec /CIDInit /ProcSet findresource /endcmap get exec end		S:
+begincidrange	p.537	/CIDInit /ProcSet findresource /begincidrange get exec		E:stackunderflow
+begincidrange	p.537	(a) /CIDInit /ProcSet findresource /begincidrange get exec		E:typecheck
+endcidrange	p.578	/CIDInit /ProcSet findresource /endcidrange get exec		E:unmatchedmark
+endcidrange	p.578	12 dict begin /CIDInit /ProcSet findresource /begincmap get exec 1 /CIDInit /ProcSet findresource /begincidrange get exec <41> <4F> 7 /CIDInit /ProcSet findresource /endcidrange get exec /CIDInit /ProcSet findresource /endcmap get exec end		S:
+begincodespacerange	p.537	/CIDInit /ProcSet findresource /begincodespacerange get exec		E:stackunderflow
+begincodespacerange	p.537	(a) /CIDInit /ProcSet findresource /begincodespacerange get exec		E:typecheck
+endcodespacerange	p.578	/CIDInit /ProcSet findresource /endcodespacerange get exec		E:unmatchedmark
+endcodespacerange	p.578	12 dict begin /CIDInit /ProcSet findresource /begincmap get exec 1 /CIDInit /ProcSet findresource /begincodespacerange get exec <00> <FF> /CIDInit /ProcSet findresource /endcodespacerange get exec /CIDInit /ProcSet findresource /endcmap get exec end		S:
+beginnotdefchar	p.538	/CIDInit /ProcSet findresource /beginnotdefchar get exec		E:stackunderflow
+beginnotdefchar	p.538	(a) /CIDInit /ProcSet findresource /beginnotdefchar get exec		E:typecheck
+endnotdefchar	p.578	/CIDInit /ProcSet findresource /endnotdefchar get exec		E:unmatchedmark
+endnotdefchar	p.578	12 dict begin /CIDInit /ProcSet findresource /begincmap get exec 1 /CIDInit /ProcSet findresource /beginnotdefchar get exec <41> 1 /CIDInit /ProcSet findresource /endnotdefchar get exec /CIDInit /ProcSet findresource /endcmap get exec end		S:
+beginnotdefrange	p.538	/CIDInit /ProcSet findresource /beginnotdefrange get exec		E:stackunderflow
+beginnotdefrange	p.538	(a) /CIDInit /ProcSet findresource /beginnotdefrange get exec		E:typecheck
+endnotdefrange	p.579	/CIDInit /ProcSet findresource /endnotdefrange get exec		E:unmatchedmark
+endnotdefrange	p.579	12 dict begin /CIDInit /ProcSet findresource /begincmap get exec 1 /CIDInit /ProcSet findresource /beginnotdefrange get exec <00> <1F> 1 /CIDInit /ProcSet findresource /endnotdefrange get exec /CIDInit /ProcSet findresource /endcmap get exec end		S:
+endbfchar	p.577	/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CIDSystemInfo [null null] def /CMapName /CM def /CMapType 1 def 1 begincodespacerange <00> <FF> endcodespacerange 0 usefont 1 beginbfchar <41> /i endbfchar endcmap currentdict end end /CM exch /CMap defineresource pop /CMF /CM [/Helvetica /Times-Roman] composefont 10 scalefont setfont <41> stringwidth exch 100 mul round 100 div exch 100 mul round 100 div		S:r:2.22 r:0.0
+endbfrange	p.577	/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CIDSystemInfo [null null] def /CMapName /CM def /CMapType 1 def 1 begincodespacerange <00> <FF> endcodespacerange 0 usefont 2 beginbfrange <41> <43> <69> <44> <45> [/i /l] endbfrange endcmap currentdict end end /CM exch /CMap defineresource pop /CMF /CM [/Helvetica /Times-Roman] composefont 10 scalefont setfont <4145> stringwidth exch 100 mul round 100 div exch 100 mul round 100 div		S:r:4.44 r:0.0
+beginnotdefrange	p.538	true /CIDInit /ProcSet findresource /beginnotdefrange get exec		E:typecheck
+begincmap	p.537	12 dict begin /CIDInit /ProcSet findresource /begincmap get exec /CIDInit /ProcSet findresource /endcmap get exec end		S:
+endcmap	p.578	12 dict begin /CMapName /Empty def /CIDInit /ProcSet findresource /begincmap get exec /CIDInit /ProcSet findresource /endcmap get exec currentdict /CMapName get end		S:n:Empty
+endcmap	p.578	/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CIDSystemInfo [null null] def /CMapName /CM def /CMapType 1 def 1 begincodespacerange <00> <FF> endcodespacerange 0 usefont 1 beginbfrange <00> <FF> <00> endbfrange endcmap currentdict end end /CM exch /CMap defineresource pop /CMF /CM [/Helvetica /Times-Roman] composefont 10 scalefont setfont (A) stringwidth exch 100 mul round 100 div exch 100 mul round 100 div		S:r:6.67 r:0.0
+usecmap	p.712	/CIDInit /ProcSet findresource /usecmap get exec		E:stackunderflow
+usecmap	p.712	/NoSuchCMap /CIDInit /ProcSet findresource /usecmap get exec		E:undefinedresource
+usecmap	p.712	/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CIDSystemInfo [null null] def /CMapName /CA def /CMapType 1 def 1 begincodespacerange <00> <FF> endcodespacerange 0 usefont 1 beginbfrange <00> <FF> <00> endbfrange endcmap currentdict end end /CA exch /CMap defineresource pop /CAF /CA [/Helvetica /Times-Roman] composefont 10 scalefont setfont /CIDInit /ProcSet findresource begin 12 dict begin begincmap /CIDSystemInfo [null null] def /CMapName /CB def /CMapType 1 def 1 begincodespacerange <00> <FF> endcodespacerange /CA usecmap 0 usefont 1 beginbfchar <42> /i endbfchar endcmap currentdict end end /CB exch /CMap defineresource pop /CBF /CB [/Helvetica /Times-Roman] composefont 10 scalefont setfont (AB) stringwidth exch 100 mul round 100 div exch 100 mul round 100 div		S:r:8.89 r:0.0
+usefont	p.713	/CIDInit /ProcSet findresource /usefont get exec		E:stackunderflow
+usefont	p.713	(a) /CIDInit /ProcSet findresource /usefont get exec		E:typecheck
+usefont	p.713	/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CIDSystemInfo [null null] def /CMapName /CM def /CMapType 1 def 1 begincodespacerange <00> <FF> endcodespacerange 1 usefont 1 beginbfchar <41> /A endbfchar endcmap currentdict end end /CM exch /CMap defineresource pop /CMF /CM [/Helvetica /Times-Roman] composefont 10 scalefont setfont (A) stringwidth exch 100 mul round 100 div exch 100 mul round 100 div		S:r:7.22 r:0.0
+beginusematrix	p.538	/CIDInit /ProcSet findresource /beginusematrix get exec		E:stackunderflow
+beginusematrix	p.538	(a) /CIDInit /ProcSet findresource /beginusematrix get exec		E:typecheck
+endusematrix	p.579	/CIDInit /ProcSet findresource /endusematrix get exec		E:stackunderflow
+endusematrix	p.579	/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CIDSystemInfo [null null] def /CMapName /CM def /CMapType 1 def 1 begincodespacerange <00> <FF> endcodespacerange 1 usefont 1 beginusematrix [0 1 -1 0 0 0] endusematrix 1 beginbfchar <41> /A endbfchar endcmap currentdict end end /CM exch /CMap defineresource pop /CMF /CM [/Helvetica /Times-Roman] composefont 10 scalefont setfont (A) stringwidth exch 100 mul round 100 div exch 100 mul round 100 div		S:r:0.0 r:7.22
+beginrearrangedfont	p.538	/CIDInit /ProcSet findresource /beginrearrangedfont get exec		E:stackunderflow
+beginrearrangedfont	p.538	/R 1 /CIDInit /ProcSet findresource /beginrearrangedfont get exec		E:typecheck
+beginrearrangedfont	p.538	/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CIDSystemInfo [null null] def /CMapName /CM def /CMapType 1 def 1 begincodespacerange <00> <FF> endcodespacerange 0 usefont 1 beginbfrange <00> <FF> <00> endbfrange endcmap currentdict end end /CM exch /CMap defineresource pop /CMF /CM [/Helvetica /Times-Roman] composefont 10 scalefont setfont /CIDInit /ProcSet findresource begin /RF [/CMF /Courier] beginrearrangedfont 1 beginusematrix [2 0 0 1 0 0] endusematrix 1 usefont 1 beginbfchar <42> /B endbfchar endrearrangedfont end /RF 10 selectfont (AB) stringwidth exch 100 mul round 100 div exch 100 mul round 100 div		S:r:18.67 r:0.0
+endrearrangedfont	p.579	/CIDInit /ProcSet findresource /endrearrangedfont get exec		E:syntaxerror
+StartData	p.694	/CIDInit /ProcSet findresource /StartData get exec		E:stackunderflow
+StartData	p.694	(Binary) (x) /CIDInit /ProcSet findresource /StartData get exec		E:typecheck
+StartData	p.694	(Binary) -1 /CIDInit /ProcSet findresource /StartData get exec		E:rangecheck

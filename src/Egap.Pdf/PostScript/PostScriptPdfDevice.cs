@@ -13,7 +13,7 @@ namespace Egap.Pdf.PostScript;
 /// the device spaces become resources, made once a job: CIE-based colours as Lab, Separation and DeviceN with their tint
 /// transform as a PostScript calculator function when it is one, else sampled.
 /// </summary>
-internal sealed class PostScriptPdfDevice(PdfDocument document) : PostScriptDevice
+internal sealed partial class PostScriptPdfDevice(PdfDocument document) : PostScriptDevice
 {
     /// <summary>The largest coordinate written, in device units; further points are drawn at this distance (off any page).</summary>
     private const double MaxCoordinate = 1e8;
@@ -29,6 +29,8 @@ internal sealed class PostScriptPdfDevice(PdfDocument document) : PostScriptDevi
     private PdfContentWriter content = new();
     private PdfDictionary colorSpaces = [];
     private PdfDictionary graphicsStates = [];
+    private PdfDictionary fonts = [];
+    private PdfDictionary xObjects = [];
     private Emitted emitted = Emitted.Initial;
     private bool marks;
 
@@ -49,9 +51,14 @@ internal sealed class PostScriptPdfDevice(PdfDocument document) : PostScriptDevi
 
     public override void ErasePage()
     {
+        inText = false;
+        pendingText.Clear();
+        pendingCodes.Clear();
         content = new PdfContentWriter();
         colorSpaces = [];
         graphicsStates = [];
+        fonts = [];
+        xObjects = [];
         appliedClips.Clear();
         savedEmitted.Clear();
         emitted = Emitted.Initial;
@@ -61,6 +68,7 @@ internal sealed class PostScriptPdfDevice(PdfDocument document) : PostScriptDevi
     public override void TransmitPage()
     {
         // The page so far, its clips closed, under the scale from device units to points.
+        EndText();
         PdfContentWriter page = new();
         double unit = 1 / PostScriptInterpreter.DeviceScale;
         page.Save().Transform(unit, 0, 0, unit, 0, 0);
@@ -78,6 +86,16 @@ internal sealed class PostScriptPdfDevice(PdfDocument document) : PostScriptDevi
             resources["ExtGState"] = graphicsStates.Clone();
         }
 
+        if (fonts.Count > 0)
+        {
+            resources["Font"] = fonts.Clone();
+        }
+
+        if (xObjects.Count > 0)
+        {
+            resources["XObject"] = xObjects.Clone();
+        }
+
         pages.Add(new PageRecord(PageWidth, PageHeight, marks ? page.ToArray() : [], resources));
         PageCount++;
     }
@@ -91,6 +109,7 @@ internal sealed class PostScriptPdfDevice(PdfDocument document) : PostScriptDevi
             return;
         }
 
+        EndText();
         ApplyClip(state.Clip);
         if (!SetColor(interpreter, state, stroke: false))
         {
@@ -98,7 +117,7 @@ internal sealed class PostScriptPdfDevice(PdfDocument document) : PostScriptDevi
         }
 
         SetGraphicsState(state);
-        WritePath(path, null);
+        WritePath(path, capture);
         content.Fill(evenOdd);
         marks = true;
         interpreter.Charge(path.PointCount);
@@ -111,13 +130,14 @@ internal sealed class PostScriptPdfDevice(PdfDocument document) : PostScriptDevi
             return;
         }
 
-        PsMatrix m = state.Matrix;
+        PsMatrix m = capture is { } toGlyph ? state.Matrix.Multiply(toGlyph) : state.Matrix;
         double scale = Math.Sqrt(Math.Abs(m.Determinant));
         if (!(scale > 0) || !double.IsFinite(scale))
         {
             return;
         }
 
+        EndText();
         ApplyClip(state.Clip);
         if (!SetColor(interpreter, state, stroke: true))
         {
@@ -132,10 +152,10 @@ internal sealed class PostScriptPdfDevice(PdfDocument document) : PostScriptDevi
         {
             // A rotation and uniform scale: the pen is a circle in device space too, so the path stays in device space.
             SetLineStyle(state.LineWidth * scale, state, dash, scale, state.Flatness);
-            WritePath(path, null);
+            WritePath(path, capture);
             content.Stroke();
         }
-        else if (m.TryInvert(out PsMatrix inverse))
+        else if (state.Matrix.TryInvert(out PsMatrix inverse))
         {
             // A skewed or stretched pen: the stroke is drawn in user space under the CTM.
             content.Save().Transform(m.A, m.B, m.C, m.D, m.E, m.F);
@@ -217,11 +237,13 @@ internal sealed class PostScriptPdfDevice(PdfDocument document) : PostScriptDevi
     /// <summary>Brings the content's clip to <paramref name="clip"/>: closes the clips it does not share, opens the ones it lacks.</summary>
     private void ApplyClip(PsClip? clip)
     {
-        int depth = clip?.Depth ?? 0;
+        // In a glyph being captured, only the clips the glyph's procedure set are its own.
+        int floor = captureClip?.Depth ?? 0;
+        int depth = Math.Max(0, (clip?.Depth ?? 0) - floor);
         PsClip[] chain = new PsClip[depth];
-        for (PsClip? c = clip; c is not null; c = c.Parent)
+        for (PsClip? c = clip; c is not null && c.Depth > floor; c = c.Parent)
         {
-            chain[c.Depth - 1] = c;
+            chain[c.Depth - floor - 1] = c;
         }
 
         int common = 0;
@@ -243,7 +265,7 @@ internal sealed class PostScriptPdfDevice(PdfDocument document) : PostScriptDevi
             content.Save();
             savedEmitted.Add(emitted);
             appliedClips.Add(chain[i]);
-            WritePath(chain[i].Path, null);
+            WritePath(chain[i].Path, capture);
             content.Clip(chain[i].EvenOdd).EndPath();
         }
     }
@@ -322,6 +344,12 @@ internal sealed class PostScriptPdfDevice(PdfDocument document) : PostScriptDevi
     /// <summary>Sets the fill or stroke colour; false when the colour paints nothing here (a pattern, until patterns come).</summary>
     private bool SetColor(PostScriptInterpreter interpreter, PsGraphicsState state, bool stroke)
     {
+        if (uncolored)
+        {
+            // A glyph cached without colour (setcachedevice): the colour comes from the text that shows it.
+            return true;
+        }
+
         PsColorSpace space = state.ColorSpace;
         double[] color = state.Color;
         if (space.Family == PsColorFamily.Pattern)

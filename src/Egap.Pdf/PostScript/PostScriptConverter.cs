@@ -18,7 +18,7 @@ internal static class PostScriptConverter
             PostScriptPdfDevice device = new(pdf);
             SizePage(device, info);
             PostScriptLimits limits = new() { MaxSteps = options.MaxSteps, MaxMemory = options.MaxMemory };
-            PostScriptInterpreter interpreter = new(limits, cancellationToken) { Device = device };
+            PostScriptInterpreter interpreter = new(limits, cancellationToken) { Device = device, FontResolver = options.FontResolver };
             interpreter.InitGraphics();
             Run(interpreter, program, pdf);
 
@@ -108,6 +108,43 @@ internal static class PostScriptConverter
     }
 
     private static void AddPages(PdfDocument pdf, IReadOnlyList<PostScriptPdfDevice.PageRecord> pages, PdfPageRange? range)
+    {
+        try
+        {
+            AddRecords(pdf, pages, range);
+        }
+        finally
+        {
+            // The embedded fonts' subsets, widths and ToUnicode maps, so the document's text reads before it is saved.
+            FinishFonts(pdf);
+        }
+    }
+
+    /// <summary>Writes the fonts' subsets. A font too damaged for one is left without its program, and the others still written.</summary>
+    private static void FinishFonts(PdfDocument pdf)
+    {
+        bool damaged = false;
+        for (int i = 0; i < 1000; i++)
+        {
+            try
+            {
+                pdf.WrittenResources.Finish();
+                break;
+            }
+            catch (Egami.EgamiException)
+            {
+                // A font is written once, so the next round goes past the one that failed.
+                damaged = true;
+            }
+        }
+
+        if (damaged)
+        {
+            pdf.Log.Add(PdfWarningCode.PostScriptError, "A font in the PostScript program is damaged and could not be embedded; its text may not show.");
+        }
+    }
+
+    private static void AddRecords(PdfDocument pdf, IReadOnlyList<PostScriptPdfDevice.PageRecord> pages, PdfPageRange? range)
     {
         IReadOnlyList<int> chosen = range is null ? [.. Enumerable.Range(0, pages.Count)] : range.Resolve(pages.Count);
         foreach (int index in chosen)

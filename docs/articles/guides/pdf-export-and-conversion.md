@@ -528,8 +528,37 @@ file's pages take the size `setpagedevice` gives them, else the `%%BoundingBox` 
 The program cannot reach the disk or the network. `MaxSteps` and `MaxMemory` stop one that loops or eats memory; a
 program that stops with an error or at a limit keeps the pages it finished, with a `PostScriptError` or
 `PostScriptLimitReached` warning. Halftone screens and transfer functions, which a PDF has no place for, are left out with
-a `PostScriptFeatureIgnored` warning. Text, images, shadings and patterns are not drawn yet: they are left out with the
-same warning, and the rest of the page is drawn.
+a `PostScriptFeatureIgnored` warning. Images, shadings and patterns are not drawn yet: they are left out with the same
+warning, and the rest of the page is drawn.
+
+#### Fonts and text
+
+Text stays text: a page made from PostScript can be searched and copied from. Type 1 fonts (`.pfa` and `.pfb`, the
+fonts TeX's `dvips` writes), CFF fonts, Type 42 (TrueType) fonts and CIDFonts in the program are embedded, their text
+read from the glyph names or from the CIDFont's character collection; Type 3 fonts, whose glyphs the program draws itself
+(as `dvips` draws bitmap fonts), become PDF Type 3 fonts, each glyph drawn once. Composite fonts with CMaps, vertical
+text, `charpath` outlines (which fill, stroke and clip like any path) and the whole `show` family work as the PostScript
+Language Reference says.
+
+A font the program uses but does not include is looked for with `FontResolver`, which gets the font's PostScript name
+and returns its file (Type 1, TrueType or OpenType) or null:
+
+```csharp
+using Egap.Pdf;
+
+PdfPostScriptOptions options = new()
+{
+    FontResolver = name => File.Exists($"fonts/{name}.pfb") ? File.ReadAllBytes($"fonts/{name}.pfb") : null,
+};
+using PdfDocument paper = PdfDocument.FromPostScript("paper.ps", options);
+paper.Save("paper.pdf");
+```
+
+A font it does not find is drawn with a bundled one. Times, Helvetica, Helvetica-Narrow, Courier, Symbol and ZapfDingbats
+keep Adobe's widths, so lines align where they did. The rest of the 35 standard PostScript fonts (Palatino, Bookman,
+AvantGarde, NewCenturySchlbk and ZapfChancery) take the bundled font's own widths, so their spacing can differ; give them
+through `FontResolver` when that matters. Any other name is drawn the same way, with a `PostScriptFontSubstituted`
+warning.
 
 ### Turn XML into PDF with an XSLT style sheet
 

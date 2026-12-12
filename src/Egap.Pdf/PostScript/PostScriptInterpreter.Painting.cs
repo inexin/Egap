@@ -112,6 +112,11 @@ internal sealed partial class PostScriptInterpreter
 
     private PsError FillOperator(bool evenOdd)
     {
+        if (Gather(graphics.Path, graphics, stroke: false))
+        {
+            return NewPath();
+        }
+
         if (Painting)
         {
             Device!.Fill(this, graphics, graphics.Path, evenOdd);
@@ -122,6 +127,11 @@ internal sealed partial class PostScriptInterpreter
 
     private PsError StrokeOperator()
     {
+        if (Gather(graphics.Path, graphics, stroke: true))
+        {
+            return NewPath();
+        }
+
         if (Painting)
         {
             Device!.Stroke(this, graphics, graphics.Path);
@@ -148,12 +158,35 @@ internal sealed partial class PostScriptInterpreter
         }
 
         Pop(used);
-        if (Painting)
+        if (!Gather(path, graphics, stroke: false) && Painting)
         {
             Device!.Fill(this, graphics, path, evenOdd: false);
         }
 
         return PsError.None;
+    }
+
+    /// <summary>
+    /// In charpath of a Type 3 glyph, what the glyph's procedure paints is gathered into the glyph's outline instead: a
+    /// filled path as it is, a stroked one as it is or, when charpath's operand is true, as its outline (PLRM 8.2, charpath).
+    /// </summary>
+    private bool Gather(PsPath path, PsGraphicsState state, bool stroke)
+    {
+        if (charPathTarget is null)
+        {
+            return false;
+        }
+
+        if (!stroke || !charPathStroke)
+        {
+            charPathTarget.Append(path);
+        }
+        else if (StrokeOutline(path, state) is { } outline)
+        {
+            charPathTarget.Append(outline);
+        }
+
+        return true;
     }
 
     private PsError RectStroke()
@@ -199,7 +232,7 @@ internal sealed partial class PostScriptInterpreter
         }
 
         Pop(used + above);
-        if (Painting)
+        if (Painting || charPathTarget is not null)
         {
             PsGraphicsState state = graphics;
             if (matrix is { } m)
@@ -208,7 +241,10 @@ internal sealed partial class PostScriptInterpreter
                 state.Matrix = m.Multiply(graphics.Matrix);
             }
 
-            Device!.Stroke(this, state, path);
+            if (!Gather(path, state, stroke: true))
+            {
+                Device!.Stroke(this, state, path);
+            }
         }
 
         return PsError.None;
@@ -281,6 +317,11 @@ internal sealed partial class PostScriptInterpreter
         }
 
         Pop(used);
+        if (Gather(state.Path, state, stroke: !fill))
+        {
+            return PsError.None;
+        }
+
         if (Painting)
         {
             if (fill)

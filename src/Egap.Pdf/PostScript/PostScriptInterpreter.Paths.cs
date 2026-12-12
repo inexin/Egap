@@ -547,31 +547,6 @@ internal sealed partial class PostScriptInterpreter
         return ReplacePath(outline ?? new PsPath());
     }
 
-    /// <summary>
-    /// <c>charpath</c> until fonts come: the operands are checked and the string's outlines are not added, with a warning.
-    /// </summary>
-    private PsError CharPath()
-    {
-        if (operandCount < 2)
-        {
-            return PsError.StackUnderflow;
-        }
-
-        if (Peek(1).Type != PsType.String || Peek().Type != PsType.Boolean)
-        {
-            return PsError.TypeCheck;
-        }
-
-        if (!graphics.Path.HasCurrentPoint)
-        {
-            return PsError.NoCurrentPoint;
-        }
-
-        Warn(PdfWarningCode.PostScriptFeatureIgnored, "charpath", "The program takes glyph outlines with charpath, which is not supported yet; they were left out.");
-        Pop(2);
-        return PsError.None;
-    }
-
     /// <summary>The clipping path as a path in device space: the page for none, else the intersection of every clip.</summary>
     public PsPath ClipAsPath(PsClip? clip)
     {

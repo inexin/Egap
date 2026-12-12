@@ -415,6 +415,7 @@ internal sealed partial class PostScriptInterpreter
         if (file.Closed)
         {
             frameCount--;
+            FinishEexec(file);
             return PsError.None;
         }
 
@@ -434,6 +435,7 @@ internal sealed partial class PostScriptInterpreter
         if (end)
         {
             frameCount--;
+            FinishEexec(file);
             return PsError.None;
         }
 

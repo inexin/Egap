@@ -181,7 +181,7 @@ internal sealed partial class PostScriptInterpreter
 
         if (category is "Font" or "CIDFont")
         {
-            error = AddFontId(instance.AsDictionary);
+            error = PrepareFont(instance.AsDictionary, category == "CIDFont");
             if (error != PsError.None)
             {
                 return error;
@@ -202,6 +202,11 @@ internal sealed partial class PostScriptInterpreter
         if (error != PsError.None)
         {
             return error;
+        }
+
+        if (category == "Font")
+        {
+            RegisterFont(key, instance);
         }
 
         Pop(3);
@@ -259,7 +264,7 @@ internal sealed partial class PostScriptInterpreter
 
         if (category == "Font")
         {
-            standInFonts.Remove(Key(key));
+            UnregisterFont(key);
         }
 
         Pop(2);
@@ -320,7 +325,12 @@ internal sealed partial class PostScriptInterpreter
         switch (category)
         {
             case "Encoding" when name is "StandardEncoding" or "ISOLatin1Encoding":
-                instance = standardEncoding;
+                instance = name == "StandardEncoding" ? standardEncoding : isoLatin1Encoding;
+                return true;
+            case "ProcSet" when FontProcSet(name, out instance):
+                return true;
+            case "CMap" when Egap.Pdf.Fonts.PredefinedCMaps.Get(name) is { } predefined:
+                instance = PredefinedCMapDictionary(name, predefined);
                 return true;
             case "Category" when RegularCategories.ContainsKey(name) || ImplicitCategories.ContainsKey(name):
                 instance = CategoryDictionary(name);
