@@ -52,8 +52,27 @@ internal sealed partial class PostScriptInterpreter
     /// <summary>The fonts <c>findfont</c> made for names the job lacks, by name, so a name finds the same font each time.</summary>
     private readonly Dictionary<PsObject, PsObject> standInFonts = new(PsKeyComparer.Instance);
 
+    /// <summary>
+    /// Every substitute made, also those the program has defined its own font over: jobs that re-encode a font under its own
+    /// name on every page find the substitute again after the page's <c>restore</c>.
+    /// </summary>
+    private readonly Dictionary<PsObject, PsObject> substitutes = new(PsKeyComparer.Instance);
+
     /// <summary>The outlines behind fonts, keyed by what their copies share: CharStrings, sfnts or FDArray.</summary>
     private readonly Dictionary<object, PsOutlineFace> outlineFaces = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>For the CharStrings dictionary last looked at: its version, and whether its values say themselves which glyph each is.</summary>
+    private (PsDictionary? CharStrings, GlyphValues? Values) lastGlyphValues;
+
+    /// <summary>What <see cref="HasOwnGlyphValues"/> found, by CharStrings dictionary.</summary>
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<PsDictionary, GlyphValues> glyphValues = [];
+
+    private sealed class GlyphValues
+    {
+        public int Version { get; set; } = -1;
+
+        public bool Own { get; set; }
+    }
 
     /// <summary>The TrueType fonts read from sfnts arrays.</summary>
     private readonly Dictionary<object, (Typeface? Face, PsTrueType Tables, (object? Directory, int Version) Version)> trueTypeFonts = new(ReferenceEqualityComparer.Instance);
@@ -208,7 +227,11 @@ internal sealed partial class PostScriptInterpreter
             PsType.String => Encoding.Latin1.GetString(key.StringSpan),
             _ => Describe(key),
         };
-        PsObject made = ResolveFont(name) ?? Substitute(name, key);
+        if (ResolveFont(name) is not { } made && !substitutes.TryGetValue(Key(key), out made))
+        {
+            substitutes[Key(key)] = made = Substitute(name, key);
+        }
+
         standInFonts[Key(key)] = made;
         Peek() = made;
         return PsError.None;
@@ -320,16 +343,36 @@ internal sealed partial class PostScriptInterpreter
         try
         {
             PsObject encoding = symbol ? symbolEncoding : dingbats ? dingbatsEncoding : standardEncoding;
-            PsObject charStrings = NewDictionary(256);
-            PsObject empty = MakeString("").WithAccess(PsAccess.ReadOnly);
-            charStrings.AsDictionary.Entries[NameObject(".notdef")] = empty;
-            foreach (PsObject glyph in encoding.ArraySpan)
+            PsObject charStrings = NewDictionary(320);
+            PsDictionary cs = charStrings.AsDictionary;
+            void Add(string glyphName)
             {
-                charStrings.AsDictionary.Entries.TryAdd(glyph, empty);
+                if (cs.Entries.TryAdd(NameObject(glyphName), PsObject.String(new PsStandInGlyph(outline, glyphName, cs, global: true, SaveLevel), 0, 0, access: PsAccess.ReadOnly)))
+                {
+                    Allocate(128);
+                }
             }
 
-            charStrings.AsDictionary.Access = PsAccess.ReadOnly;
-            outlineFaces[charStrings.AsDictionary] = outline;
+            // Every glyph the font it stands in for has, not only the encoded ones: a program looks here for eacute or Euro
+            // before it re-encodes the font or adds the glyph itself.
+            Add(".notdef");
+            foreach (PsObject glyph in encoding.ArraySpan)
+            {
+                Add(glyph.AsName.ToString());
+            }
+
+            IEnumerable<string?> others = symbol || dingbats ? [] : metrics?.GlyphNames ?? FontEncodings.ForName("WinAnsiEncoding")!.Concat(FontEncodings.ForName("MacRomanEncoding")!).Concat(isoLatin1Encoding.ArraySpan.ToArray().Select(n => n.AsName.ToString()));
+            foreach (string? glyphName in others)
+            {
+                if (glyphName is not null && outline.TryGlyph(glyphName, out _))
+                {
+                    Add(glyphName);
+                }
+            }
+
+            Charge(cs.Count);
+            cs.Access = PsAccess.ReadOnly;
+            outlineFaces[cs] = outline;
             PsObject made = NewDictionary(12);
             PsDictionary d = made.AsDictionary;
             d.Entries[NameObject("FontName")] = key.Type == PsType.String ? NameObject(key.StringSpan) : key;
@@ -345,7 +388,7 @@ internal sealed partial class PostScriptInterpreter
             PsObject priv = NewDictionary(2);
             priv.AsDictionary.Access = PsAccess.ReadOnly;
             d.Entries[NameObject("Private")] = priv;
-            d.Entries[NameObject("FID")] = PsObject.FontId(++nextFontId);
+            d.Entries[NameObject("FID")] = NewFontId(d);
             d.Access = PsAccess.ReadOnly;
             return made;
         }
@@ -396,7 +439,12 @@ internal sealed partial class PostScriptInterpreter
             d.Entries[NameObject("FontBBox")] = MakeNumbers(0, -Math.Abs(extents.Descent) / em, 1, extents.Ascent / em).WithAccess(PsAccess.ReadOnly);
             d.Entries[NameObject("Encoding")] = standardEncoding;
             d.Entries[NameObject("CharStrings")] = charStrings;
-            d.Entries[NameObject("FID")] = PsObject.FontId(++nextFontId);
+
+            // The tables themselves stay with the resolver's font; a copy with a changed CharStrings finds its outlines by this.
+            PsObject sfnts = NewArray(0).WithAccess(PsAccess.None);
+            d.Entries[NameObject("sfnts")] = sfnts;
+            outlineFaces[sfnts.AsArray] = outline;
+            d.Entries[NameObject("FID")] = NewFontId(d);
             d.Access = PsAccess.ReadOnly;
             return made;
         }
@@ -625,11 +673,45 @@ internal sealed partial class PostScriptInterpreter
         standInFonts.Remove(k);
     }
 
-    /// <summary>Adds the FID entry a font gets when it is defined, unless it has one.</summary>
+    /// <summary>The font each FID was given to, to tell a changed copy that still has the FID from the font itself.</summary>
+    private readonly Dictionary<int, WeakReference<PsDictionary>> fontIds = [];
+
+    private PsObject NewFontId(PsDictionary font)
+    {
+        Allocate(64);
+        fontIds[++nextFontId] = new WeakReference<PsDictionary>(font);
+        return PsObject.FontId(nextFontId);
+    }
+
+    /// <summary>Whether a font that has a FID already needs one of its own: a copy of another font that draws other glyphs (PLRM 5.9.1, step 1).</summary>
+    private bool IsChangedCopy(PsDictionary font, int id)
+    {
+        if (font.Access != PsAccess.Unlimited || FontTypeOf(font) is 0 or 9 or 10 or 11 or 32
+            || !fontIds.TryGetValue(id, out WeakReference<PsDictionary>? reference) || !reference.TryGetTarget(out PsDictionary? owner) || ReferenceEquals(owner, font))
+        {
+            return false;
+        }
+
+        Charge(font.Count / 4);
+        PsObject matrix = NameObject("FontMatrix"), name = NameObject("FontName"), encoding = NameObject("Encoding");
+        foreach (KeyValuePair<PsObject, PsObject> entry in font.Entries)
+        {
+            // A scaled, renamed or re-encoded copy has the same glyphs: they are cached by name.
+            if (!PsKeyComparer.Instance.Equals(entry.Key, matrix) && !PsKeyComparer.Instance.Equals(entry.Key, name) && !PsKeyComparer.Instance.Equals(entry.Key, encoding)
+                && !(owner.Entries.TryGetValue(entry.Key, out PsObject value) && value.PsEquals(entry.Value)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Adds the FID entry a font gets when it is defined, unless it has its own.</summary>
     private PsError AddFontId(PsDictionary font)
     {
         PsObject fid = NameObject("FID");
-        if (font.Entries.TryGetValue(fid, out PsObject existing) && existing.Type == PsType.FontId)
+        if (font.Entries.TryGetValue(fid, out PsObject existing) && existing.Type == PsType.FontId && !IsChangedCopy(font, existing.IntegerValue))
         {
             return PsError.None;
         }
@@ -640,7 +722,7 @@ internal sealed partial class PostScriptInterpreter
         }
 
         BeforeWrite(font);
-        font.Entries[fid] = PsObject.FontId(++nextFontId);
+        font.Entries[fid] = NewFontId(font);
         return PsError.None;
     }
 
@@ -1029,9 +1111,14 @@ internal sealed partial class PostScriptInterpreter
                     }
 
                     PsDictionary cs = charStrings.AsDictionary;
-                    if (outlineFaces.TryGetValue(cs, out PsOutlineFace? known) && (known.IsSubstitute || fontType == 2 || known.SourceCount == cs.Version))
+                    if (outlineFaces.TryGetValue(cs, out PsOutlineFace? known) && (known.IsSubstitute || known.SourceCount == cs.Version))
                     {
                         return known;
+                    }
+
+                    if (fontType == 2 && Lookup(font, "Private") is { Type: PsType.Dictionary } priv && outlineFaces.TryGetValue(priv.AsDictionary, out PsOutlineFace? fontSet))
+                    {
+                        return outlineFaces[cs] = Renamed(fontSet, cs);
                     }
 
                     PsOutlineFace made = ConvertType1(font, cs, known);
@@ -1046,9 +1133,14 @@ internal sealed partial class PostScriptInterpreter
                         return null;
                     }
 
-                    if (outlineFaces.TryGetValue(cs42.AsDictionary, out PsOutlineFace? fromResolver))
+                    if (outlineFaces.TryGetValue(cs42.AsDictionary, out PsOutlineFace? fromResolver) && (fromResolver.Original is null || fromResolver.SourceCount == cs42.AsDictionary.Version))
                     {
                         return fromResolver;
+                    }
+
+                    if (Lookup(font, "sfnts") is { Type: PsType.Array } own && outlineFaces.TryGetValue(own.AsArray, out PsOutlineFace? resolved))
+                    {
+                        return outlineFaces[cs42.AsDictionary] = Renamed(resolved, cs42.AsDictionary);
                     }
 
                     return Lookup(font, "sfnts") is { Type: PsType.Array or PsType.PackedArray } sfnts ? Type42Face(sfnts, cs42.AsDictionary, font) : null;
@@ -1086,6 +1178,110 @@ internal sealed partial class PostScriptInterpreter
         }
     }
 
+    /// <summary>The outlines of a face under the names a copy of its CharStrings gives their glyph indexes.</summary>
+    private PsOutlineFace Renamed(PsOutlineFace face, PsDictionary charStrings)
+    {
+        PsOutlineFace made = new(face.Face, face.Scale) { NamesOnly = true, SourceCount = charStrings.Version, Original = face.Original ?? face };
+        Charge(charStrings.Count);
+        Allocate(charStrings.Count * 48L);
+        AddNames(made, charStrings);
+        return made;
+    }
+
+    /// <summary>The names a CharStrings dictionary gives glyph indexes of a face.</summary>
+    private static void AddNames(PsOutlineFace face, PsDictionary charStrings)
+    {
+        int count = face.Face?.GlyphCount ?? 0;
+        foreach (KeyValuePair<PsObject, PsObject> entry in charStrings.Entries)
+        {
+            if (entry.Key.Type == PsType.Name && entry.Value.Type == PsType.Integer && entry.Value.IntegerValue >= 0 && entry.Value.IntegerValue < count)
+            {
+                face.AddName(entry.Key.AsName.ToString(), (ushort)entry.Value.IntegerValue);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Where a glyph of a base font comes from when its CharStrings was copied and altered (PLRM 5.9.3): a procedure, given in
+    /// <paramref name="procedure"/>; a glyph of the font the copy was made of, under the name it has there; or else the
+    /// font's own outlines.
+    /// </summary>
+    private PsOutlineFace? GlyphFace(PsDictionary font, ref string? name, out PsObject procedure)
+    {
+        procedure = PsObject.Null;
+        if (name is null || FontTypeOf(font) is not (1 or 2 or 4 or 42) || Lookup(font, "CharStrings") is not { Type: PsType.Dictionary } charStrings
+            || !HasOwnGlyphValues(charStrings.AsDictionary))
+        {
+            return OutlineFace(font);
+        }
+
+        PsDictionary cs = charStrings.AsDictionary;
+        PsObject key = NameObject(name);
+        if (!cs.Entries.TryGetValue(key, out PsObject value))
+        {
+            if (!cs.Entries.TryGetValue(NameObject(".notdef"), out value))
+            {
+                return OutlineFace(font);
+            }
+
+            // A glyph the substitute has that its own CharStrings does not list is not one the program took away.
+            if (value.Reference is PsStandInGlyph other && !other.CharStrings.Entries.ContainsKey(key) && other.Face.TryGlyph(name, out _))
+            {
+                return other.Face;
+            }
+
+            name = ".notdef";
+        }
+
+        if (IsProcedure(value))
+        {
+            procedure = value;
+            return null;
+        }
+
+        if (value.Reference is PsStandInGlyph glyph)
+        {
+            name = glyph.Name;
+            return glyph.Face;
+        }
+
+        return OutlineFace(font);
+    }
+
+    /// <summary>Whether a CharStrings dictionary other than a substitute's own has procedures or a substitute's glyphs among its values.</summary>
+    private bool HasOwnGlyphValues(PsDictionary charStrings)
+    {
+        (PsDictionary? last, GlyphValues? values) = lastGlyphValues;
+        if (!ReferenceEquals(last, charStrings) || values is null)
+        {
+            values = glyphValues.GetOrCreateValue(charStrings);
+            lastGlyphValues = (charStrings, values);
+        }
+
+        if (values.Version == charStrings.Version)
+        {
+            return values.Own;
+        }
+
+        bool own = false;
+        if (!outlineFaces.TryGetValue(charStrings, out PsOutlineFace? face) || !face.IsSubstitute)
+        {
+            Charge(charStrings.Count / 16);
+            foreach (PsObject value in charStrings.Entries.Values)
+            {
+                if (value.Reference is PsStandInGlyph || IsProcedure(value))
+                {
+                    own = true;
+                    break;
+                }
+            }
+        }
+
+        values.Version = charStrings.Version;
+        values.Own = own;
+        return own;
+    }
+
     /// <summary>
     /// A Type 1 font converted to CFF: each charstring decrypted with the font's lenIV and run with its Subrs, as many
     /// charstring operators as the job's step budget allows (charged at one step for eight).
@@ -1114,7 +1310,7 @@ internal sealed partial class PostScriptInterpreter
         List<(string Name, byte[] CharString, IReadOnlyList<byte[]?> Subrs)> glyphs = [];
         foreach (KeyValuePair<PsObject, PsObject> entry in charStrings.Entries)
         {
-            if (entry.Value.Type == PsType.String && entry.Key.Type == PsType.Name)
+            if (entry.Value.Type == PsType.String && entry.Key.Type == PsType.Name && entry.Value.Reference is not PsStandInGlyph)
             {
                 Reserve(ref copied, entry.Value.Length + 64L);
                 glyphs.Add((entry.Key.AsName.ToString(), Decrypt(entry.Value.StringSpan, lenIV), subrs));
@@ -1380,14 +1576,7 @@ internal sealed partial class PostScriptInterpreter
         PsOutlineFace made = new(face, face?.UnitsPerEm ?? 1) { NamesOnly = true, SourceCount = charStrings.Version, Directory = version, Tables = tables };
         Charge(charStrings.Count);
         Allocate(charStrings.Count * 48L);
-        foreach (KeyValuePair<PsObject, PsObject> entry in charStrings.Entries)
-        {
-            if (entry.Key.Type == PsType.Name && entry.Value.Type == PsType.Integer && entry.Value.IntegerValue >= 0 && entry.Value.IntegerValue < (face?.GlyphCount ?? 0))
-            {
-                made.AddName(entry.Key.AsName.ToString(), (ushort)entry.Value.IntegerValue);
-            }
-        }
-
+        AddNames(made, charStrings);
         sharedFaces[key] = made;
         return made;
     }

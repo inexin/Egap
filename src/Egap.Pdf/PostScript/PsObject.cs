@@ -279,9 +279,24 @@ internal abstract class PsComposite
 }
 
 /// <summary>A string's bytes.</summary>
-internal sealed class PsString(byte[] bytes, bool global, int saveLevel) : PsComposite(global, saveLevel)
+internal class PsString(byte[] bytes, bool global, int saveLevel) : PsComposite(global, saveLevel)
 {
     public byte[] Bytes { get; } = bytes;
+}
+
+/// <summary>
+/// The glyph description a font that stands in for one the job lacks has in its CharStrings: an empty string that says which
+/// glyph of which face it is. A program that copies the dictionary, to add a glyph or to give one another name, copies these
+/// with it (PLRM 5.9.3), so the copy still has its glyphs.
+/// </summary>
+internal sealed class PsStandInGlyph(PsOutlineFace face, string name, PsDictionary font, bool global, int saveLevel) : PsString([], global, saveLevel)
+{
+    public PsOutlineFace Face { get; } = face;
+
+    public string Name { get; } = name;
+
+    /// <summary>The CharStrings dictionary the description was made for.</summary>
+    public PsDictionary CharStrings { get; } = font;
 }
 
 /// <summary>An array's or packed array's elements.</summary>

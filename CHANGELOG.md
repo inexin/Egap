@@ -844,7 +844,9 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   (every FMapType, nested, `composefont` with predefined CMaps or the program's own, rearranged fonts),
   vertical writing, the whole `show` family,
   `stringwidth`, `glyphshow`, `charpath` and the font operators and dictionaries work as the PostScript Language
-  Reference says. `PdfPostScriptOptions.FontResolver` finds fonts the program uses but does not include; Times,
+  Reference says. Fonts derived from others keep their glyphs when a program replaces the encoding, copies `CharStrings`
+  to add, rename or remove glyphs, or gives a glyph as a procedure, as Acrobat does to add the euro to the standard fonts.
+  `PdfPostScriptOptions.FontResolver` finds fonts the program uses but does not include; Times,
   Helvetica, Courier, Symbol and ZapfDingbats are drawn with bundled substitutes that keep their widths, the other standard
   PostScript fonts with the bundled font's own widths, and other missing fonts the same way with a
   `PostScriptFontSubstituted` warning. Charstring runs and font parsing count against

@@ -88,6 +88,9 @@ internal sealed class Standard14Font
     /// <summary>The glyph names of the font's own encoding by code, from its metrics: StandardEncoding for the Latin fonts.</summary>
     public IReadOnlyList<string?> BuiltInEncoding { get; }
 
+    /// <summary>The names of every glyph the font's metrics list, encoded or not.</summary>
+    public IEnumerable<string> GlyphNames => widthsByName.Keys;
+
     /// <summary>The base font name, such as <c>Helvetica</c>.</summary>
     public string Name { get; }
 
