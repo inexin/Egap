@@ -89,19 +89,22 @@ public sealed class PostScriptInfo
     public static PostScriptInfo Read(ReadOnlyMemory<byte> data)
     {
         bool binary = HasDosHeader(data.Span);
-        ReadOnlyMemory<byte> program = binary ? PostScriptOf(data) : data;
+        ReadOnlyMemory<byte> program = PostScriptOf(data);
         return Parse(program.Span, binary);
     }
 
     /// <summary>Whether the data starts with the DOS EPS binary header's signature, C5 D0 D3 C6.</summary>
     internal static bool HasDosHeader(ReadOnlySpan<byte> data) => data.Length >= 30 && data[0] == 0xC5 && data[1] == 0xD0 && data[2] == 0xD3 && data[3] == 0xC6;
 
-    /// <summary>The PostScript part of a DOS EPS file (Egami's <see cref="EpsFile"/> reads the header), or the data when it has none.</summary>
+    /// <summary>
+    /// The PostScript part of a DOS EPS file (Egami's <see cref="EpsFile"/> reads the header) or of a print job wrapped in
+    /// PJL, or the data when it is neither.
+    /// </summary>
     internal static ReadOnlyMemory<byte> PostScriptOf(ReadOnlyMemory<byte> data)
     {
         if (!HasDosHeader(data.Span))
         {
-            return data;
+            return WithoutPjl(data);
         }
 
         try
@@ -112,6 +115,48 @@ public sealed class PostScriptInfo
         {
             return data;
         }
+    }
+
+    /// <summary>
+    /// A job without its PJL wrapper, as printer drivers send it: the Universal Exit Language sequence (ESC %-12345X) and
+    /// the <c>@PJL</c> command lines before the PostScript, and everything from the next such sequence on.
+    /// </summary>
+    private static ReadOnlyMemory<byte> WithoutPjl(ReadOnlyMemory<byte> data)
+    {
+        ReadOnlySpan<byte> uel = "\u001b%-12345X"u8;
+        ReadOnlySpan<byte> span = data.Span;
+        if (!span.StartsWith(uel))
+        {
+            return data;
+        }
+
+        int start = uel.Length;
+        while (start < span.Length)
+        {
+            ReadOnlySpan<byte> rest = span[start..];
+            if (rest.StartsWith(uel))
+            {
+                start += uel.Length;
+                continue;
+            }
+
+            if (rest[0] is (byte)'\r' or (byte)'\n')
+            {
+                start++;
+                continue;
+            }
+
+            if (!rest.StartsWith("@PJL"u8))
+            {
+                break;
+            }
+
+            int end = rest.IndexOfAny((byte)'\r', (byte)'\n');
+            start = end < 0 ? span.Length : start + end;
+        }
+
+        int stop = span[start..].IndexOf(uel);
+        return stop < 0 ? data[start..] : data.Slice(start, stop);
     }
 
     private static PostScriptInfo Parse(ReadOnlySpan<byte> data, bool binary)

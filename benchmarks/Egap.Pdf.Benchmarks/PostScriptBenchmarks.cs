@@ -8,14 +8,14 @@ namespace Egap.Pdf.Benchmarks;
 /// <summary>
 /// PostScript made into a PDF and written. <c>paths</c> is a program made here: 20,000 strokes and fills with arcs, curves,
 /// dashes, clips and colour changes over 10 pages. A file name runs that file from the PostScript corpus folder that the
-/// <c>EGAP_PS_CORPUS</c> environment variable names (here a 106-page government report); without the folder it runs <c>paths</c> again.
+/// <c>EGAP_PS_CORPUS</c> environment variable names (a 106-page report that dvips wrote with Type 3 bitmap fonts, and an 11-page one with Type 1 fonts); without the folder it runs <c>paths</c> again.
 /// </summary>
 [MemoryDiagnoser]
 public class PostScriptBenchmarks
 {
     private byte[] program = [];
 
-    [Params("paths", "govdocs/009358.ps")]
+    [Params("paths", "govdocs/009358.ps", "govdocs/008125.ps")]
     public string File { get; set; } = "paths";
 
     [GlobalSetup]

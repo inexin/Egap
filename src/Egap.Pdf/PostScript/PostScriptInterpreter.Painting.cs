@@ -112,6 +112,12 @@ internal sealed partial class PostScriptInterpreter
 
     private PsError FillOperator(bool evenOdd)
     {
+        if (charPathTarget is not null)
+        {
+            PsError error = Gather(graphics.Path, graphics, stroke: false);
+            return error == PsError.None ? NewPath() : error;
+        }
+
         if (Painting)
         {
             Device!.Fill(this, graphics, graphics.Path, evenOdd);
@@ -122,6 +128,12 @@ internal sealed partial class PostScriptInterpreter
 
     private PsError StrokeOperator()
     {
+        if (charPathTarget is not null)
+        {
+            PsError error = Gather(graphics.Path, graphics, stroke: true);
+            return error == PsError.None ? NewPath() : error;
+        }
+
         if (Painting)
         {
             Device!.Stroke(this, graphics, graphics.Path);
@@ -148,11 +160,39 @@ internal sealed partial class PostScriptInterpreter
         }
 
         Pop(used);
+        if (charPathTarget is not null)
+        {
+            return Gather(path, graphics, stroke: false);
+        }
+
         if (Painting)
         {
             Device!.Fill(this, graphics, path, evenOdd: false);
         }
 
+        return PsError.None;
+    }
+
+    /// <summary>
+    /// In charpath of a Type 3 glyph, what the glyph's procedure paints is gathered into the glyph's outline instead: a
+    /// filled path as it is, a stroked one as it is or, when charpath's operand is true, as its outline (PLRM 8.2, charpath).
+    /// </summary>
+    private PsError Gather(PsPath path, PsGraphicsState state, bool stroke)
+    {
+        PsPath? gathered = stroke && charPathStroke ? StrokeOutline(path, state) : path;
+        if (gathered is null)
+        {
+            return PsError.None;
+        }
+
+        // Counted before the copy: a procedure can paint the same long path again and again.
+        Charge(gathered.PointCount);
+        if (charPathTarget!.PointCount + gathered.PointCount > limits.MaxPathPoints)
+        {
+            return PsError.LimitCheck;
+        }
+
+        charPathTarget.Append(gathered);
         return PsError.None;
     }
 
@@ -199,13 +239,18 @@ internal sealed partial class PostScriptInterpreter
         }
 
         Pop(used + above);
-        if (Painting)
+        if (Painting || charPathTarget is not null)
         {
             PsGraphicsState state = graphics;
             if (matrix is { } m)
             {
                 state = graphics.Copy();
                 state.Matrix = m.Multiply(graphics.Matrix);
+            }
+
+            if (charPathTarget is not null)
+            {
+                return Gather(path, state, stroke: true);
             }
 
             Device!.Stroke(this, state, path);
@@ -281,6 +326,11 @@ internal sealed partial class PostScriptInterpreter
         }
 
         Pop(used);
+        if (charPathTarget is not null)
+        {
+            return Gather(state.Path, state, stroke: !fill);
+        }
+
         if (Painting)
         {
             if (fill)

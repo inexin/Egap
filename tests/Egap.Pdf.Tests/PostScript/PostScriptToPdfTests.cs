@@ -17,6 +17,17 @@ public sealed class PostScriptToPdfTests
     }
 
     [Fact]
+    public void PrintJobsWrappedInPjlRunTheirPostScript()
+    {
+        const string job = "\u001b%-12345X@PJL JOB\r\n@PJL SET RET=MEDIUM\r\n@PJL ENTER LANGUAGE=POSTSCRIPT\r\n"
+            + "%!PS-Adobe-3.0\r\n%%Title: Wrapped\r\n%%EndComments\r\n0 0 72 72 rectfill showpage\r\n\u001b%-12345X@PJL EOJ\r\n\u001b%-12345X";
+        using PdfDocument pdf = PdfDocument.FromPostScript(Bytes(job));
+        Assert.Single(pdf.Pages);
+        Assert.Empty(pdf.Warnings);
+        Assert.Equal("Wrapped", PostScriptInfo.Read(Bytes(job)).Title);
+    }
+
+    [Fact]
     public void MarksWithoutShowPageMakeAPage()
     {
         using PdfDocument pdf = PdfDocument.FromPostScript(Bytes("%!PS\n0 0 72 72 rectfill\n"));

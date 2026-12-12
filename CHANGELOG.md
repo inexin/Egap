@@ -822,9 +822,21 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   the size of its box, and DOS EPS files with a preview work too. The program reaches no file or network, and
   `MaxSteps` and `MaxMemory` stop one that loops or eats memory; a program that stops part way keeps its finished pages,
   with a `PostScriptError` or `PostScriptLimitReached` warning. Device settings a PDF has no place for (halftones,
-  transfer functions) are left out with a `PostScriptFeatureIgnored` warning, as are text, images, shadings and patterns,
+  transfer functions) are left out with a `PostScriptFeatureIgnored` warning, as are images, shadings and patterns,
   which later releases draw. `PostScriptInfo.Read` reads a file's page count, bounding box, title, creator and language
   level from its comments without running it.
+- PostScript and EPS to PDF, fonts and text: text stays text, with ToUnicode from glyph names or the CIDFont's character
+  collection. Type 1 fonts (hexadecimal or binary `eexec`, any `lenIV`, seac accents, flex and hint replacement), CFF
+  fonts (`StartData`), Type 42 fonts and CIDFonts (CIDFontType 0, 1 and 2, and CFF-based) are embedded; Type 3 fonts become
+  PDF Type 3 fonts, their glyphs cached without colour or not as `setcachedevice` or `setcharwidth` say. Composite fonts
+  (every FMapType, nested, `composefont` with predefined CMaps or the program's own, rearranged fonts),
+  vertical writing, the whole `show` family,
+  `stringwidth`, `glyphshow`, `charpath` and the font operators and dictionaries work as the PostScript Language
+  Reference says. `PdfPostScriptOptions.FontResolver` finds fonts the program uses but does not include; Times,
+  Helvetica, Courier, Symbol and ZapfDingbats are drawn with bundled substitutes that keep their widths, the other standard
+  PostScript fonts with the bundled font's own widths, and other missing fonts the same way with a
+  `PostScriptFontSubstituted` warning. Charstring runs and font parsing count against
+  `MaxSteps` and `MaxMemory`, so a hostile font stops instead of hanging.
 - Text drawn after a glyph that stood for other text keeps its ToUnicode mapping: the rest of the run was left out of the
   map and given only ActualText, which some extractors (Ghostscript's `txtwrite`) ignore, so Arial text after an empty
   line came out as glyph numbers. A glyph first drawn for a zero-width character (often the space) now maps to the real

@@ -23,11 +23,16 @@ internal sealed class Type1Font
     private static readonly System.Buffers.SearchValues<byte> HexDigits = System.Buffers.SearchValues.Create("0123456789abcdefABCDEF"u8);
 
     private readonly Dictionary<string, byte[]> charStrings = new(StringComparer.Ordinal);
-    private readonly List<byte[]?> subrs = [];
+    private readonly List<byte[]?> ownSubrs = [];
+    private readonly Dictionary<string, IReadOnlyList<byte[]?>>? glyphSubrs;
+    private IReadOnlyList<byte[]?> subrs;
     private int lenIV = 4;
+    private long operations;
+    private readonly long maxOperations = long.MaxValue;
 
     private Type1Font(ReadOnlySpan<byte> program)
     {
+        subrs = ownSubrs;
         byte[] data = StripPfb(program);
         int eexec = IndexOf(data, "eexec"u8);
         if (eexec < 0)
@@ -69,6 +74,15 @@ internal sealed class Type1Font
     /// <summary>The glyph names in CFF glyph order.</summary>
     public List<string> GlyphNames { get; } = [];
 
+    /// <summary>Each glyph's side bearing and advance from its <c>hsbw</c> or <c>sbw</c>, in charstring units, by glyph name.</summary>
+    public Dictionary<string, (double SideBearing, double Width)> Metrics { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>The charstring operators run to convert the font, subroutines and accent parts included.</summary>
+    public long Operations => operations;
+
+    /// <summary>Whether the operator budget ran out before every glyph was converted; the rest keep what they drew.</summary>
+    public bool BudgetExhausted { get; private set; }
+
     private double[] FontMatrix { get; set; } = [0.001, 0, 0, 0.001, 0, 0];
 
     private double[] FontBBox { get; set; } = [0, 0, 0, 0];
@@ -78,8 +92,46 @@ internal sealed class Type1Font
         return new Type1Font(program);
     }
 
+    /// <summary>
+    /// A font from charstrings already decrypted (their <c>lenIV</c> bytes dropped), as a PostScript interpreter holds them
+    /// after running the font's program: each glyph with the subroutines it calls, so CIDFonts whose glyphs use different
+    /// Private dictionaries convert too. The CFF keeps the 1000-unit matrix, its outlines in charstring units, whatever the
+    /// font's own matrix. At most <paramref name="maxOperations"/> charstring operators are run in all.
+    /// </summary>
+    public static Type1Font FromParts(string fontName, double[] fontBBox, IEnumerable<(string Name, byte[] CharString, IReadOnlyList<byte[]?> Subrs)> glyphs, long maxOperations)
+    {
+        return new Type1Font(fontName, fontBBox, glyphs, maxOperations);
+    }
+
+    private Type1Font(string fontName, double[] fontBBox, IEnumerable<(string Name, byte[] CharString, IReadOnlyList<byte[]?> Subrs)> glyphs, long maxOperations)
+    {
+        subrs = ownSubrs;
+        glyphSubrs = new Dictionary<string, IReadOnlyList<byte[]?>>(StringComparer.Ordinal);
+        this.maxOperations = maxOperations;
+        FontName = fontName.Length > 0 ? fontName : "Type1";
+        if (fontBBox.Length == 4 && fontBBox.All(double.IsFinite))
+        {
+            FontBBox = fontBBox;
+        }
+
+        foreach ((string name, byte[] charString, IReadOnlyList<byte[]?> glyphSubroutines) in glyphs)
+        {
+            if (charStrings.Count >= MaxGlyphs)
+            {
+                break;
+            }
+
+            if (charStrings.TryAdd(name, charString))
+            {
+                glyphSubrs[name] = glyphSubroutines;
+            }
+        }
+
+        Cff = WriteCff();
+    }
+
     /// <summary>A PFB file's segments joined: some producers embed the file as it is.</summary>
-    private static byte[] StripPfb(ReadOnlySpan<byte> data)
+    internal static byte[] StripPfb(ReadOnlySpan<byte> data)
     {
         if (data.Length < 6 || data[0] != 0x80)
         {
@@ -206,7 +258,7 @@ internal sealed class Type1Font
                 at = afterArray;
             }
 
-            while (subrs.Count <= MaxSubrs)
+            while (ownSubrs.Count <= MaxSubrs)
             {
                 if (Token(data, at, out int next) != "dup")
                 {
@@ -221,12 +273,12 @@ internal sealed class Type1Font
                 }
 
                 byte[] encrypted = data.AsSpan(next + 1, length).ToArray();
-                while (subrs.Count <= index)
+                while (ownSubrs.Count <= index)
                 {
-                    subrs.Add(null);
+                    ownSubrs.Add(null);
                 }
 
-                subrs[index] = Decrypt(encrypted, 4330, lenIV);
+                ownSubrs[index] = Decrypt(encrypted, 4330, lenIV);
                 at = next + 1 + length;
 
                 // NP or |, or the longhand "noaccess put" some fonts spell out, ends the entry.
@@ -366,7 +418,7 @@ internal sealed class Type1Font
     {
         GlyphNames.Add(".notdef");
         GlyphNames.AddRange(charStrings.Keys.Where(n => n != ".notdef"));
-        List<byte[]> type2 = [.. GlyphNames.Select(name => charStrings.TryGetValue(name, out byte[]? cs) ? Convert(cs) : [14])];
+        List<byte[]> type2 = [.. GlyphNames.Select(name => charStrings.TryGetValue(name, out byte[]? cs) ? Convert(name, cs) : [14])];
         List<string> custom = [];
         List<ushort> charset = [];
         foreach (string name in GlyphNames.Skip(1))
@@ -507,9 +559,14 @@ internal sealed class Type1Font
     }
 
     /// <summary>A glyph's Type 1 charstring run into an outline and written as a Type 2 charstring with its width.</summary>
-    private byte[] Convert(byte[] charString)
+    private byte[] Convert(string name, byte[] charString)
     {
         Outline outline = new();
+        if (glyphSubrs is not null && glyphSubrs.TryGetValue(name, out IReadOnlyList<byte[]?>? own))
+        {
+            subrs = own;
+        }
+
         try
         {
             Run(charString, outline, 0, 0, 0);
@@ -519,6 +576,7 @@ internal sealed class Type1Font
             // A broken charstring keeps what it drew before the fault.
         }
 
+        Metrics[name] = (outline.SideBearing, outline.Width);
         return outline.ToType2();
     }
 
@@ -545,6 +603,12 @@ internal sealed class Type1Font
         int i = 0;
         while (i < code.Length)
         {
+            if (++operations > maxOperations)
+            {
+                BudgetExhausted = true;
+                throw new InvalidDataException("The charstring operator budget ran out.");
+            }
+
             int v = code[i++];
             if (v >= 32)
             {
@@ -590,7 +654,7 @@ internal sealed class Type1Font
                     Need(stack, 2);
                     m.X = m.OriginX + stack[0];
                     m.Y = m.OriginY;
-                    m.Outline.SetWidth(stack[1], m.IsAccent);
+                    m.Outline.SetWidth(stack[1], m.IsAccent, stack[0]);
                     m.Sbx = stack[0];
                     stack.Clear();
                     break;
@@ -598,7 +662,7 @@ internal sealed class Type1Font
                     Need(stack, 4);
                     m.X = m.OriginX + stack[0];
                     m.Y = m.OriginY + stack[1];
-                    m.Outline.SetWidth(stack[2], m.IsAccent);
+                    m.Outline.SetWidth(stack[2], m.IsAccent, stack[0]);
                     m.Sbx = stack[0];
                     stack.Clear();
                     break;
@@ -855,10 +919,21 @@ internal sealed class Type1Font
         private double y;
         private bool started;
 
-        public void SetWidth(double value, bool accent)
+        /// <summary>The advance the charstring gave, 0 when it gave none.</summary>
+        public double Width => width ?? 0;
+
+        /// <summary>The left side bearing the charstring gave.</summary>
+        public double SideBearing { get; private set; }
+
+        public void SetWidth(double value, bool accent, double sideBearing)
         {
             if (!accent || width is null)
             {
+                if (width is null)
+                {
+                    SideBearing = sideBearing;
+                }
+
                 width ??= value;
             }
         }

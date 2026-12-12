@@ -210,7 +210,14 @@ public enum PdfWarningCode
 
     /// <summary>
     /// A PostScript program used something the PDF does not keep, such as a halftone screen or transfer function, or something
-    /// Egap does not draw yet, such as text, images or patterns; the pages are drawn without it.
+    /// Egap does not draw yet, such as images or patterns; the pages are drawn without it.
     /// </summary>
     PostScriptFeatureIgnored,
+
+    /// <summary>
+    /// A PostScript program used a font it does not include and that is not one of the 35 standard PostScript fonts, and
+    /// <see cref="PdfPostScriptOptions.FontResolver"/> gave none: a bundled font its name suggests was used instead. Text
+    /// takes the bundled font's own widths, so it looks different and its spacing can differ too.
+    /// </summary>
+    PostScriptFontSubstituted,
 }

@@ -322,6 +322,8 @@ Egap.Pdf.PdfGeoViewportCollection.Add(Egap.Pdf.PdfMatrix pixelToUser, Egami.Meta
 Egap.Pdf.PdfPostScriptOptions
 Egap.Pdf.PdfPostScriptOptions.<Clone>$() -> Egap.Pdf.PdfPostScriptOptions!
 Egap.Pdf.PdfPostScriptOptions.Equals(Egap.Pdf.PdfPostScriptOptions? other) -> bool
+Egap.Pdf.PdfPostScriptOptions.FontResolver.get -> System.Func<string!, byte[]?>?
+Egap.Pdf.PdfPostScriptOptions.FontResolver.init -> void
 Egap.Pdf.PdfPostScriptOptions.MaxMemory.get -> long
 Egap.Pdf.PdfPostScriptOptions.MaxMemory.init -> void
 Egap.Pdf.PdfPostScriptOptions.MaxSteps.get -> long
@@ -331,6 +333,7 @@ Egap.Pdf.PdfPostScriptOptions.Pages.init -> void
 Egap.Pdf.PdfPostScriptOptions.PdfPostScriptOptions() -> void
 Egap.Pdf.PdfWarningCode.PostScriptError = 47 -> Egap.Pdf.PdfWarningCode
 Egap.Pdf.PdfWarningCode.PostScriptFeatureIgnored = 49 -> Egap.Pdf.PdfWarningCode
+Egap.Pdf.PdfWarningCode.PostScriptFontSubstituted = 50 -> Egap.Pdf.PdfWarningCode
 Egap.Pdf.PdfWarningCode.PostScriptLimitReached = 48 -> Egap.Pdf.PdfWarningCode
 Egap.Pdf.PostScriptInfo
 Egap.Pdf.PostScriptInfo.BoundingBox.get -> Egap.Pdf.PdfRectangle?

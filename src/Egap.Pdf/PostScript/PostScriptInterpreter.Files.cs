@@ -51,7 +51,7 @@ internal sealed partial class PostScriptInterpreter
         InstallPathOperators();
         InstallColorOperators();
         InstallPaintingOperators();
-        InstallTextStubOperators();
+        InstallFontOperators();
         InstallResourceOperators();
         InstallImageStubOperators();
 

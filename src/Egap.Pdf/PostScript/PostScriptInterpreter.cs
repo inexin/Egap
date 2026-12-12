@@ -415,6 +415,7 @@ internal sealed partial class PostScriptInterpreter
         if (file.Closed)
         {
             frameCount--;
+            FinishEexec(file);
             return PsError.None;
         }
 
@@ -434,6 +435,7 @@ internal sealed partial class PostScriptInterpreter
         if (end)
         {
             frameCount--;
+            FinishEexec(file);
             return PsError.None;
         }
 
@@ -1070,8 +1072,10 @@ internal sealed partial class PostScriptInterpreter
     /// <summary>Counts <paramref name="units"/> steps of work against <see cref="PostScriptLimits.MaxSteps"/>.</summary>
     public void Charge(long units)
     {
-        steps += units;
-        if (steps > limits.MaxSteps)
+        // Compared before adding, so a job without a limit (long.MaxValue) does not wrap around.
+        bool tooMany = units > limits.MaxSteps - steps;
+        steps = tooMany ? limits.MaxSteps : steps + units;
+        if (tooMany)
         {
             throw new PdfLimitException(nameof(PostScriptLimits.MaxSteps), $"The PostScript program ran more than {limits.MaxSteps:N0} steps.");
         }
@@ -1080,6 +1084,24 @@ internal sealed partial class PostScriptInterpreter
         {
             nextCancelCheck = steps + CancelCheckInterval;
             cancellationToken.ThrowIfCancellationRequested();
+        }
+    }
+
+    /// <summary>The bytes <see cref="PostScriptLimits.MaxMemory"/> leaves for data made outside the VM for a while.</summary>
+    private long MemoryLeft => Math.Min(limits.MaxMemory - localMemory - globalMemory, Array.MaxLength);
+
+    /// <summary>
+    /// Before <paramref name="bytes"/> are copied for work that keeps them until it ends (a font being converted): counts
+    /// the work, and stops the job when the copies so far, <paramref name="total"/>, would pass the memory left. Objects of a
+    /// program share their strings, so a small program can ask for many copies of a large one.
+    /// </summary>
+    private void Reserve(ref long total, long bytes)
+    {
+        Charge(1 + (bytes / 16));
+        total += bytes;
+        if (total > MemoryLeft)
+        {
+            throw new PdfLimitException(nameof(PostScriptLimits.MaxMemory), $"The PostScript program made more than {limits.MaxMemory:N0} bytes.");
         }
     }
 

@@ -10,7 +10,7 @@ internal sealed partial class PostScriptInterpreter
     private void InstallImageStubOperators()
     {
         Define("image", static ip => ip.ImageOperator(mask: false, colorComponents: 0));
-        Define("imagemask", static ip => ip.ImageOperator(mask: true, colorComponents: 0));
+        Define("imagemask", static ip => ip.ImageMaskOperator());
         Define("colorimage", static ip => ip.ColorImage());
         Define("makepattern", static ip => ip.MakePattern());
         Define("setpattern", static ip => ip.SetPattern());
@@ -35,9 +35,6 @@ internal sealed partial class PostScriptInterpreter
             return PsError.None;
         });
         Define("execform", static ip => ip.ExecForm());
-        Define("setcharwidth", static ip => ip.PopNumbers(2));
-        Define("setcachedevice", static ip => ip.PopNumbers(6));
-        Define("setcachedevice2", static ip => ip.PopNumbers(10));
         Define("setcachelimit", static ip => ip.PopInteger(0, int.MaxValue));
     }
 
@@ -249,9 +246,10 @@ internal sealed partial class PostScriptInterpreter
     /// it has given them or returns an empty string, a string is read once. Each source gives
     /// <c>ceiling(width × bits × components / 8) × height</c> bytes.
     /// </summary>
-    private PsError ConsumeImageData(PsObject[] sources, int width, int height, int bits, int components)
+    private PsError ConsumeImageData(PsObject[] sources, int width, int height, int bits, int components, List<byte>? collect = null)
     {
-        long need = ((((long)width * bits * components) + 7) / 8) * height;
+        long row = (((long)width * bits * components) + 7) / 8;
+        long need = height > 0 && row > long.MaxValue / height ? long.MaxValue : row * height;
         Charge(need / 64);
         foreach (PsObject source in sources)
         {
@@ -263,7 +261,9 @@ internal sealed partial class PostScriptInterpreter
                     return error;
                 }
 
-                file.Position += (int)Math.Min(need, file.Available);
+                int take = (int)Math.Min(need, file.Available);
+                collect?.AddRange(file.Data.Span.Slice(file.Position, take));
+                file.Position += take;
             }
             else if (IsProcedure(source))
             {
@@ -282,6 +282,11 @@ internal sealed partial class PostScriptInterpreter
                     }
 
                     int length = Peek().Length;
+                    if (collect is not null && collect.Count < need)
+                    {
+                        collect.AddRange(Peek().StringSpan[..(int)Math.Min(length, need - collect.Count)]);
+                    }
+
                     Pop(1);
                     if (length == 0)
                     {
@@ -294,6 +299,11 @@ internal sealed partial class PostScriptInterpreter
             else if (source.Type != PsType.String)
             {
                 return PsError.TypeCheck;
+            }
+            else if (collect is not null)
+            {
+                ReadOnlySpan<byte> bytes = source.StringSpan;
+                collect.AddRange(bytes[..(int)Math.Min(bytes.Length, need)]);
             }
         }
 

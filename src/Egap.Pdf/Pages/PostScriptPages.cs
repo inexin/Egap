@@ -40,6 +40,24 @@ public sealed record PdfPostScriptOptions
         get;
         init => field = value > 0 ? value : throw new ArgumentOutOfRangeException(nameof(value), value, "The memory budget must be positive.");
     } = PostScriptLimits.Default.MaxMemory;
+
+    /// <summary>
+    /// Gets what finds a font the program uses but does not include: called with the font's PostScript name (such as
+    /// <c>Palatino-Roman</c>), it returns the font's file, a Type 1 font (<c>.pfa</c> or <c>.pfb</c>), a TrueType font or an
+    /// OpenType font, or null when it has none. Null (the default) finds none. A font it does not find is drawn with a bundled
+    /// substitute: Times, Helvetica, Helvetica-Narrow, Courier, Symbol and ZapfDingbats with Adobe's widths; the rest of the
+    /// 35 standard PostScript fonts (Palatino, Bookman and others) with the bundled font's own widths; and other names the
+    /// same way with a <see cref="PdfWarningCode.PostScriptFontSubstituted"/> warning.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// PdfPostScriptOptions options = new()
+    /// {
+    ///     FontResolver = name => File.Exists($"fonts/{name}.pfb") ? File.ReadAllBytes($"fonts/{name}.pfb") : null,
+    /// };
+    /// </code>
+    /// </example>
+    public Func<string, byte[]?>? FontResolver { get; init; }
 }
 
 /// <summary>PostScript and EPS files as PDF documents.</summary>
@@ -60,7 +78,7 @@ public sealed partial class PdfDocument
     /// finished, and the page it was drawing; the reason is in <see cref="Warnings"/> as
     /// <see cref="PdfWarningCode.PostScriptError"/> or <see cref="PdfWarningCode.PostScriptLimitReached"/>. Device settings a
     /// PDF has no place for (halftone screens, transfer functions) are accepted and left out with a
-    /// <see cref="PdfWarningCode.PostScriptFeatureIgnored"/> warning. Text, images and patterns are not drawn yet; they
+    /// <see cref="PdfWarningCode.PostScriptFeatureIgnored"/> warning. Images, shadings and patterns are not drawn yet; they
     /// are left out with the same warning.
     /// </para>
     /// <para>The program cannot reach files or the network: <c>file</c> and <c>run</c> read only the program itself.</para>
