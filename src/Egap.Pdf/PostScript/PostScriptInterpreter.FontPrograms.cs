@@ -80,7 +80,12 @@ internal sealed partial class PostScriptInterpreter
 
         int end = TrailerStart(span, start);
         bool hex = end - start >= 4 && IsHex(span[start]) && IsHex(span[start + 1]) && IsHex(span[start + 2]) && IsHex(span[start + 3]);
-        List<byte> cipher = new(Math.Max(0, (end - start) / (hex ? 2 : 1)));
+        int count = Math.Max(0, (end - start) / (hex ? 2 : 1));
+        Charge(count / 16);
+
+        // The plain bytes and, for each, where its ciphertext ends.
+        Allocate((count * 5L) + 64);
+        List<byte> cipher = new(count);
         List<int> ends = new(cipher.Capacity + 1);
         if (hex)
         {
@@ -114,8 +119,6 @@ internal sealed partial class PostScriptInterpreter
             }
         }
 
-        Charge(cipher.Count / 16);
-        Allocate(cipher.Count + 64L);
         byte[] plain = new byte[Math.Max(0, cipher.Count - 4)];
         ushort r = 55665;
         for (int i = 0; i < cipher.Count; i++)
@@ -352,11 +355,18 @@ internal sealed partial class PostScriptInterpreter
 
         if (Peek().Type == PsType.Dictionary && cmaps.TryGetValue(Peek().AsDictionary, out CMap? parent))
         {
-            cmapParent = parent;
-            if (selectors is not null && cmapSelectors.TryGetValue(Peek().AsDictionary, out CMapSelectors? used) && !ReferenceEquals(used, selectors))
+            if (selectors is null)
             {
-                selectors.Parent = used;
+                // Outside begincmap there is no CMap to put it under.
+                return PsError.Undefined;
             }
+
+            if (!selectors.TryUse(cmapSelectors.GetValueOrDefault(Peek().AsDictionary)))
+            {
+                return PsError.LimitCheck;
+            }
+
+            cmapParent = parent;
         }
 
         Pop(1);
@@ -412,13 +422,17 @@ internal sealed partial class PostScriptInterpreter
         return PsError.None;
     }
 
-    private static void AppendCMapToken(StringBuilder text, in PsObject o)
+    private void AppendCMapToken(StringBuilder text, in PsObject o, bool inArray = false)
     {
+        Charge(1);
         switch (o.Type)
         {
             case PsType.String:
+                // A code is at most 4 bytes and its Unicode text at most 512 (5014, bfchar).
+                ReadOnlySpan<byte> bytes = o.StringSpan[..Math.Min(o.Length, 512)];
+                Allocate((bytes.Length * 4) + 8);
                 text.Append('<');
-                foreach (byte b in o.StringSpan)
+                foreach (byte b in bytes)
                 {
                     text.Append(b.ToString("X2", CultureInfo.InvariantCulture));
                 }
@@ -434,11 +448,11 @@ internal sealed partial class PostScriptInterpreter
             case PsType.Name:
                 text.Append('/').Append(o.AsName.ToString());
                 break;
-            case PsType.Array or PsType.PackedArray:
+            case PsType.Array or PsType.PackedArray when !inArray:
                 text.Append('[');
                 foreach (PsObject item in o.ArraySpan)
                 {
-                    AppendCMapToken(text, item);
+                    AppendCMapToken(text, item, inArray: true);
                     text.Append(' ');
                 }
 
@@ -780,7 +794,13 @@ internal sealed partial class PostScriptInterpreter
         }
 
         bool draw = Painting && charPathTarget is null && Device is PostScriptPdfDevice && width > 0 && height > 0;
-        List<byte>? data = draw ? new List<byte>((int)Math.Min(((width + 7L) / 8) * height, 1 << 24)) : null;
+        long need = ((width + 7L) / 8) * height;
+        if (draw && need * 2 > MemoryLeft)
+        {
+            return PsError.LimitCheck;
+        }
+
+        List<byte>? data = draw ? new List<byte>((int)Math.Min(need, 1 << 16)) : null;
         PsError read = ConsumeImageData(sources, width, height, 1, 1, data);
         if (read != PsError.None)
         {
@@ -790,9 +810,8 @@ internal sealed partial class PostScriptInterpreter
         Pop(used);
         if (draw && imageMatrix.TryInvert(out PsMatrix imageToUser))
         {
-            int need = (int)(((width + 7L) / 8) * height);
             byte[] bytes = new byte[need];
-            data!.CopyTo(0, bytes, 0, Math.Min(need, data.Count));
+            data!.CopyTo(0, bytes, 0, (int)Math.Min(need, data.Count));
             PsMatrix unit = new PsMatrix(width, 0, 0, -height, 0, height).Multiply(imageToUser).Multiply(graphics.Matrix);
             ((PostScriptPdfDevice)Device!).ImageMask(this, graphics, width, height, unit, bytes, polarity);
         }

@@ -16,6 +16,10 @@ internal sealed partial class PostScriptInterpreter
     /// <summary>What each program CMap says beyond CIDs in descendant 0: other descendants, character codes and names, notdef.</summary>
     private readonly Dictionary<object, CMapSelectors> cmapSelectors = new(ReferenceEqualityComparer.Instance);
     private CMapSelectors? selectors;
+
+    /// <summary>How many CMaps may build on one another with <c>usecmap</c>: looking a code up goes through all of them.</summary>
+    private const int MaxCMapDepth = 32;
+
     private int selectedFont;
     private int matrixFont;
 
@@ -32,7 +36,23 @@ internal sealed partial class PostScriptInterpreter
         private readonly List<(int Length, int Low, int High, CMapSelector First)> ranges = [];
         private readonly List<(int Length, int Low, int High, int Font, int Cid)> notdef = [];
 
-        public CMapSelectors? Parent { get; set; }
+        public CMapSelectors? Parent { get; private set; }
+
+        /// <summary>How many CMaps this one builds on.</summary>
+        public int Depth { get; private set; }
+
+        /// <summary>Puts a CMap under this one; false when too many build on one another.</summary>
+        public bool TryUse(CMapSelectors? parent)
+        {
+            if (parent is not null && parent.Depth + 1 > MaxCMapDepth)
+            {
+                return false;
+            }
+
+            Parent = parent;
+            Depth = parent is null ? 0 : parent.Depth + 1;
+            return true;
+        }
 
         /// <summary>Where a rearranged font keeps the parent's descendants after the first; 0 when the numbers are the same.</summary>
         public int ParentFonts { get; set; }
@@ -252,7 +272,11 @@ internal sealed partial class PostScriptInterpreter
         // The template's descendants after the first come after the components, out of the way of their numbers.
         PsObject[] templateFonts = Lookup(template.AsDictionary, "FDepVector")!.Value.ArraySpan.ToArray();
         PsObject[] fonts = [PsObject.Dictionary(first), .. made.Fonts.ArraySpan[1..], .. templateFonts.AsSpan(1)];
-        mappings.Parent = cmapSelectors.GetValueOrDefault(cmap.AsDictionary);
+        if (!mappings.TryUse(cmapSelectors.GetValueOrDefault(cmap.AsDictionary)))
+        {
+            return PsError.LimitCheck;
+        }
+
         mappings.ParentFonts = made.Fonts.Length;
         cmaps[copy.AsDictionary] = map;
         cmapSelectors[copy.AsDictionary] = mappings;
@@ -303,6 +327,8 @@ internal sealed partial class PostScriptInterpreter
             else if (to.Type is PsType.Array or PsType.PackedArray)
             {
                 ReadOnlySpan<PsObject> items = to.ArraySpan;
+                Charge(items.Length);
+                Allocate(Math.Min(items.Length, (long)high - low + 1) * 64);
                 for (int i = 0; i < items.Length && low + i <= high; i++)
                 {
                     if (SelectorOf(items[i]) is { } item)
@@ -322,7 +348,7 @@ internal sealed partial class PostScriptInterpreter
     {
         return to.Type switch
         {
-            PsType.String => new CMapSelector(selectedFont, 0, to.StringSpan.ToArray()),
+            PsType.String when to.Length <= 8 => new CMapSelector(selectedFont, 0, to.StringSpan.ToArray()),
             PsType.Name => new CMapSelector(selectedFont, 0, null, to.AsName.ToString()),
             _ => null,
         };

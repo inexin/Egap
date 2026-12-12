@@ -268,6 +268,170 @@ public sealed class PostScriptFontTests
     }
 
     [Fact]
+    public void Type42CharStringsPickTheGlyphs()
+    {
+        // 5012 section 4.4: the glyph index is the CharStrings entry's, not what the post or cmap table gives the name.
+        byte[] noto = PostScriptTestFonts.NotoSans;
+        ushort i = PostScriptTestFonts.GlyphOf(noto, 'i'), m = PostScriptTestFonts.GlyphOf(noto, 'M');
+        static string font(string name, string charStrings) => $"/{name} << /FontType 42 /FontName /{name} /FontMatrix [1 0 0 1 0 0] /PaintType 0 /FontBBox [0 0 0 0] /Encoding 256 array 0 1 255 {{1 index exch /.notdef put}} for dup 65 /A put dup 66 /G12 put /CharStrings << /.notdef 0 {charStrings} >> /sfnts sf >> definefont pop\n";
+        string program = "/sf " + PostScriptTestFonts.Sfnts(noto) + " def\n"
+            + font("One", $"/A {i} /G12 {m}") + font("Two", $"/A {m} /G12 {i}") + font("Three", "/B 1")
+            + PostScriptTestFonts.Type42("Ref").Replace("/Encoding 256 array 0 1 255 {1 index exch /.notdef put} for dup 65 /A put dup 66 /B put", "/Encoding StandardEncoding", StringComparison.Ordinal).Replace("/.notdef 0 /A", $"/.notdef 0 /i {i} /M {m} /A", StringComparison.Ordinal)
+            + "/w { 1000 selectfont stringwidth pop } def\n"
+            + "(A) /One w (i) /Ref w eq = (B) /One w (M) /Ref w eq = (A) /Two w (M) /Ref w eq = (B) /Two w (i) /Ref w eq =\n"
+            + "(A) /Three w (\\001) /Ref w eq =\n";
+        Assert.Equal("true\ntrue\ntrue\ntrue\ntrue\n", Output(program));
+        using PdfDocument pdf = Convert(program + "/Two 50 selectfont 72 600 moveto (A) show showpage\n");
+        Assert.True(DarkPixels(pdf, 72, 792 - 640, 140, 792 - 600) > 300);
+    }
+
+    [Fact]
+    public void CidFontsSharingTheirTablesKeepTheirOwnMaps()
+    {
+        byte[] noto = PostScriptTestFonts.NotoSans;
+        ushort i = PostScriptTestFonts.GlyphOf(noto, 'i'), m = PostScriptTestFonts.GlyphOf(noto, 'M');
+        static string font(string name, int offset) => $"/{name} << /CIDFontType 2 /CIDFontName /{name} /FontMatrix [1 0 0 1 0 0] /FontBBox [0 0 0 0] /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /CIDCount 9 /GDBytes 2 /CIDMap {offset} /CharStrings << /.notdef 0 >> /Encoding [] /sfnts sf >> /CIDFont defineresource pop /{name}H /Identity-H [/{name}] composefont pop\n";
+        string program = "/sf " + PostScriptTestFonts.Sfnts(noto) + " def\n" + font("CI", i - 1) + font("CM", m - 1)
+            + "/CIH 10 selectfont <0001> stringwidth pop /CMH 10 selectfont <0001> stringwidth pop 2 mul lt =\n/CIH 10 selectfont <0001> stringwidth pop 2 mul /CMH 10 selectfont <0001> stringwidth pop lt =\n";
+        Assert.Equal("true\ntrue\n", Output(program));
+    }
+
+    // ----- limits on data a small program asks for many times -----
+
+    private static void StopsAtALimit(string program, string error, long maxSteps = 50_000_000)
+    {
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        string? stopped;
+        try
+        {
+            (_, PostScriptJobResult result, _, PdfDocument pdf) = Run(program, maxSteps);
+            pdf.Dispose();
+            stopped = result.ErrorName;
+        }
+        catch (PdfLimitException limit)
+        {
+            // The job's own limits end it, as PostScriptConverter expects.
+            stopped = limit.Limit;
+        }
+
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(error, stopped);
+        Assert.True(allocated < 1L << 30, $"The job made {allocated:N0} bytes.");
+    }
+
+    [Theory]
+    [InlineData("8 536870912")] // 512 MB
+    [InlineData("2147483647 12")] // more bytes than an int counts
+    [InlineData("2147483647 2147483647")]
+    public void HugeImageMasksStopBeforeTheirBufferIsMade(string size)
+    {
+        StopsAtALimit($"{size} true [1 0 0 1 0 0] (a) imagemask\n", "limitcheck");
+        using PdfDocument pdf = Convert($"{size} true [1 0 0 1 0 0] (a) imagemask showpage\n", new PdfPostScriptOptions { MaxMemory = 64 << 20 });
+        Assert.Contains(pdf.Warnings, w => w.Code is PdfWarningCode.PostScriptError or PdfWarningCode.PostScriptLimitReached);
+    }
+
+    [Fact]
+    public void ImageRowsTooLongToCountStop()
+    {
+        using PdfDocument pdf = Convert("/DeviceRGB setcolorspace << /ImageType 1 /Width 2147483647 /Height 2147483647 /BitsPerComponent 16 /ImageMatrix [1 0 0 1 0 0] /Decode [0 1 0 1 0 1] /DataSource (a) >> image showpage\n");
+        Assert.Contains(pdf.Warnings, w => w.Code is PdfWarningCode.PostScriptError or PdfWarningCode.PostScriptLimitReached);
+    }
+
+    // Fonts whose entries all share one 65,535-byte string: each entry is decrypted into a copy of its own.
+    [Theory]
+    [InlineData("/Big << /FontType 1 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 0 0] /Encoding StandardEncoding /Private << /lenIV 4 >> /CharStrings 20000 dict dup /.notdef s put 0 1 19999 { 1 index exch 10 string cvs cvn s put } for >> definefont pop /Big 10 selectfont (A) stringwidth")]
+    [InlineData("/Big << /FontType 1 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 0 0] /Encoding StandardEncoding /Private << /lenIV 4 /Subrs 20000 array 0 1 19999 { 1 index exch s put } for >> /CharStrings << /.notdef s >> >> definefont pop /Big 10 selectfont (A) stringwidth")]
+    [InlineData("/Big << /FontType 42 /FontMatrix [1 0 0 1 0 0] /FontBBox [0 0 0 0] /Encoding StandardEncoding /CharStrings << /.notdef 0 >> /sfnts 60000 array 0 1 59999 { 1 index exch s put } for >> definefont pop /Big 10 selectfont (A) stringwidth")]
+    public void FontsSharingOneLargeStringStopAtTheMemoryLimit(string font)
+    {
+        StopsAtALimit("/s 65535 string def\n" + font + "\n", "MaxMemory");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CidMapsWhoseEntriesOverlapStopAtTheMemoryLimit(bool subrs)
+    {
+        // Offsets alternating 0, N, 0, N: every other CID (or Subrs entry) is all of the glyph data.
+        const int Count = 20000, Width = 5;
+        byte[] data = new byte[(Count + 2) * Width];
+        for (int cid = 0; cid < Count + 2; cid++)
+        {
+            int offset = cid % 2 == 0 ? 0 : data.Length;
+            (data[(cid * Width) + 1], data[(cid * Width) + 2], data[(cid * Width) + 3], data[(cid * Width) + 4]) = ((byte)(offset >> 24), (byte)(offset >> 16), (byte)(offset >> 8), (byte)offset);
+        }
+
+        string priv = subrs ? $"/lenIV -1 /SubrMapOffset 0 /SDBytes {Width - 1} /SubrCount {Count}" : "/lenIV -1";
+        if (subrs)
+        {
+            for (int n = 0; n < Count; n++)
+            {
+                int offset = n % 2 == 0 ? 0 : data.Length;
+                (data[n * 4], data[(n * 4) + 1], data[(n * 4) + 2], data[(n * 4) + 3]) = ((byte)(offset >> 24), (byte)(offset >> 16), (byte)(offset >> 8), (byte)offset);
+            }
+        }
+
+        string program = "/CIDInit /ProcSet findresource begin 20 dict begin /CIDFontName /Over def /CIDFontType 0 def\n"
+            + "/CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> def /FontBBox [0 0 0 0] def /FontMatrix [1 0 0 1 0 0] def\n"
+            + $"/CIDMapOffset 0 def /FDBytes 1 def /GDBytes 4 def /CIDCount {Count} def\n"
+            + $"/FDArray [ << /FontType 1 /FontMatrix [.001 0 0 .001 0 0] /PaintType 0 /Private << {priv} >> >> ] def\n"
+            + $"(Binary) {data.Length} StartData " + Encoding.Latin1.GetString(data) + "\n/OverH /Identity-H [/Over] composefont 10 scalefont setfont <0001> stringwidth\n";
+        StopsAtALimit(program, "MaxMemory");
+    }
+
+    [Fact]
+    public void ANegativeCidMapOffsetLeavesGlyphsOut()
+    {
+        string program = PostScriptTestFonts.CidType0().Replace("/CIDMapOffset 0 def", "/CIDMapOffset -1 def", StringComparison.Ordinal);
+        Assert.Equal("done\n", Output(program + "/OffH /Identity-H [/EgapCID] composefont 10 scalefont setfont <0022> stringwidth pop pop (done) =\n"));
+    }
+
+    [Theory]
+    [InlineData("gsave fill grestore")]
+    [InlineData("gsave stroke grestore")]
+    [InlineData("0 0 9 9 rectfill")]
+    public void PathsPaintedAgainAndAgainUnderCharpathStop(string paint)
+    {
+        // The path has 400,001 points and is gathered 1,000 times; a rectangle has 4 and is gathered 600,000 times.
+        string program = "/Again << /FontType 3 /FontMatrix [1 0 0 1 0 0] /FontBBox [0 0 1 1] /Encoding StandardEncoding /BuildChar { pop pop 1 0 setcharwidth 0 0 moveto 400000 { 1 1 rlineto } repeat\n"
+            + (paint.Contains("rectfill", StringComparison.Ordinal) ? "600000 { " : "1000 { ") + paint + " } repeat } >> definefont pop\n/Again 10 selectfont 0 0 moveto (A) false charpath\n";
+        StopsAtALimit(program, "limitcheck");
+    }
+
+    private static string ChainOfCMaps(int count)
+    {
+        return "/name { 12 string dup 0 (M) putinterval dup 1 4 -1 roll 10 string cvs putinterval cvn } def\n/n 0 def\n/CIDInit /ProcSet findresource begin\n"
+            + $"0 1 {count} {{ 12 dict begin /n exch def begincmap /CIDSystemInfo [null] def /CMapType 1 def /CMapName n name def n 0 gt {{ n 1 sub name usecmap }} {{ 1 begincodespacerange <00> <FF> endcodespacerange 0 usefont 1 beginbfchar <41> /i endbfchar }} ifelse endcmap CMapName currentdict /CMap defineresource pop end }} for end\n"
+            + $"/Chain {count} /CIDInit /ProcSet findresource pop name [/Helvetica] composefont 10 scalefont setfont (A) stringwidth pop 100 mul round 100 div =\n";
+    }
+
+    [Fact]
+    public void CMapsBuildOnOneAnotherOnlySoDeep()
+    {
+        Assert.Equal("2.22\n", Output(ChainOfCMaps(32)));
+        StopsAtALimit(ChainOfCMaps(60_000), "limitcheck");
+    }
+
+    [Fact]
+    public void RearrangedFontsBuildOnOneAnotherOnlySoDeep()
+    {
+        StopsAtALimit(TwoFontCMap + """
+            /CIDInit /ProcSet findresource begin 10 dict begin /prev /EF def
+            1 1 1000 { 10 string cvs cvn /next exch def next [prev /Courier] beginrearrangedfont endrearrangedfont /prev next def } for
+
+            """, "limitcheck");
+    }
+
+    [Fact]
+    public void CMapEntriesThatHoldThemselvesOrLargeStringsAreBounded()
+    {
+        string start = "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Self def\n";
+        Assert.Equal("done\n", Output(start + "/a 1 array def a 0 a put 1 beginbfrange <00> <01> a endbfrange endcmap end end (done) =\n"));
+        Assert.Equal("done\n", Output(start + "/s 65535 string def 400 { 1 beginbfrange <00> <FF> [ 250 { s } repeat ] endbfrange } repeat endcmap end end (done) =\n"));
+        Assert.Equal("undefined\n", Output("/CIDInit /ProcSet findresource begin { /Identity-H usecmap } stopped { $error /errorname get = } if\n"));
+    }
+
+    [Fact]
     public void Type42AdvancesComeFromHmtx()
     {
         string output = Output(PostScriptTestFonts.Type42() + "/NotoT42 1000 selectfont (A) stringwidth pop round cvi =\n");

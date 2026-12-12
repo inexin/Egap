@@ -248,7 +248,8 @@ internal sealed partial class PostScriptInterpreter
     /// </summary>
     private PsError ConsumeImageData(PsObject[] sources, int width, int height, int bits, int components, List<byte>? collect = null)
     {
-        long need = ((((long)width * bits * components) + 7) / 8) * height;
+        long row = (((long)width * bits * components) + 7) / 8;
+        long need = height > 0 && row > long.MaxValue / height ? long.MaxValue : row * height;
         Charge(need / 64);
         foreach (PsObject source in sources)
         {

@@ -52,6 +52,15 @@ internal sealed partial class PostScriptInterpreter
     /// <summary>The outlines behind fonts, keyed by what their copies share: CharStrings, sfnts or FDArray.</summary>
     private readonly Dictionary<object, PsOutlineFace> outlineFaces = new(ReferenceEqualityComparer.Instance);
 
+    /// <summary>The TrueType fonts read from sfnts arrays.</summary>
+    private readonly Dictionary<object, Typeface?> trueTypeFonts = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    /// Faces made from data fonts may share, by that data and what else picks their glyphs: an sfnts array with a CharStrings
+    /// dictionary or a CIDMap (or offset) and its GDBytes, or an FDArray with the glyph data and its map's offset.
+    /// </summary>
+    private readonly Dictionary<(object Data, object? Glyphs, int Offset, int GdBytes), PsOutlineFace> sharedFaces = [];
+
     /// <summary>Type 3 fonts as PDF fonts, by FID.</summary>
     private readonly Dictionary<int, PsType3Face> type3Faces = [];
 
@@ -1029,12 +1038,17 @@ internal sealed partial class PostScriptInterpreter
 
             case 42:
                 {
-                    if (Lookup(font, "CharStrings") is { Type: PsType.Dictionary } cs42 && outlineFaces.TryGetValue(cs42.AsDictionary, out PsOutlineFace? fromResolver))
+                    if (Lookup(font, "CharStrings") is not { Type: PsType.Dictionary } cs42)
+                    {
+                        return null;
+                    }
+
+                    if (outlineFaces.TryGetValue(cs42.AsDictionary, out PsOutlineFace? fromResolver))
                     {
                         return fromResolver;
                     }
 
-                    return Lookup(font, "sfnts") is { Type: PsType.Array or PsType.PackedArray } sfnts ? TrueTypeFace(sfnts, null) : null;
+                    return Lookup(font, "sfnts") is { Type: PsType.Array or PsType.PackedArray } sfnts ? Type42Face(sfnts, cs42.AsDictionary) : null;
                 }
 
             case 9:
@@ -1049,18 +1063,21 @@ internal sealed partial class PostScriptInterpreter
                         return null;
                     }
 
-                    if (outlineFaces.TryGetValue(fdArray.AsArray, out PsOutlineFace? known) && known.SourceCount == GlyphSourceCount(font))
+                    // Two CIDFonts may share an FDArray and hold different glyphs.
+                    object? glyphSource = (Lookup(font, "GlyphDirectory") ?? Lookup(font, "GlyphData"))?.Reference;
+                    (object, object?, int, int) key = (fdArray.AsArray, glyphSource, CodeEntry(font, "CIDMapOffset", 0), 0);
+                    if (sharedFaces.TryGetValue(key, out PsOutlineFace? known) && known.SourceCount == GlyphSourceCount(font))
                     {
                         return known;
                     }
 
                     PsOutlineFace made = ConvertCidType0(font, fdArray);
-                    outlineFaces[fdArray.AsArray] = made;
+                    sharedFaces[key] = made;
                     return made;
                 }
 
             case 11:
-                return Lookup(font, "sfnts") is { Type: PsType.Array or PsType.PackedArray } cidSfnts ? TrueTypeFace(cidSfnts, font) : null;
+                return Lookup(font, "sfnts") is { Type: PsType.Array or PsType.PackedArray } cidSfnts ? CidTrueTypeFace(cidSfnts, font) : null;
             default:
                 return null;
         }
@@ -1073,6 +1090,7 @@ internal sealed partial class PostScriptInterpreter
     private PsOutlineFace ConvertType1(PsDictionary font, PsDictionary charStrings)
     {
         int lenIV = 4;
+        long copied = 0;
         List<byte[]?> subrs = [];
         if (Lookup(font, "Private") is { Type: PsType.Dictionary } priv)
         {
@@ -1085,24 +1103,21 @@ internal sealed partial class PostScriptInterpreter
             {
                 foreach (PsObject subr in subrArray.ArraySpan)
                 {
-                    subrs.Add(subr.Type == PsType.String ? Decrypt(subr.StringSpan, lenIV) : null);
+                    subrs.Add(DecryptSubr(subr, lenIV, ref copied));
                 }
             }
         }
 
         List<(string Name, byte[] CharString, IReadOnlyList<byte[]?> Subrs)> glyphs = [];
-        long bytes = 0;
         foreach (KeyValuePair<PsObject, PsObject> entry in charStrings.Entries)
         {
             if (entry.Value.Type == PsType.String && entry.Key.Type == PsType.Name)
             {
-                byte[] plain = Decrypt(entry.Value.StringSpan, lenIV);
-                glyphs.Add((entry.Key.AsName.ToString(), plain, subrs));
-                bytes += plain.Length;
+                Reserve(ref copied, entry.Value.Length + 64L);
+                glyphs.Add((entry.Key.AsName.ToString(), Decrypt(entry.Value.StringSpan, lenIV), subrs));
             }
         }
 
-        Charge(bytes / 16);
         string name = Lookup(font, "FontName") is { } fontName ? Describe(fontName).TrimStart('/') : "Type1";
         double[] box = Lookup(font, "FontBBox") is { Type: PsType.Array or PsType.PackedArray } fb && fb.Length == 4 && AllNumbers(fb)
             ? [.. fb.ArraySpan.ToArray().Select(o => o.NumberValue)]
@@ -1110,6 +1125,7 @@ internal sealed partial class PostScriptInterpreter
         long budget = Math.Clamp((limits.MaxSteps - steps) * 8, 0, MaxCharStringOperations);
         Type1Font converted = Type1Font.FromParts(PdfSafeName(name), box, glyphs, budget);
         Charge(converted.Operations / 8);
+        Allocate(converted.Cff.Length);
         if (converted.BudgetExhausted)
         {
             Warn(PdfWarningCode.PostScriptLimitReached, "charstrings:" + name, $"The font {name} runs more charstring operators than the job's budget allows; some glyphs are incomplete.");
@@ -1172,6 +1188,13 @@ internal sealed partial class PostScriptInterpreter
         return safe.Length > 0 ? safe.ToString() : "Font";
     }
 
+    /// <summary>A Subrs entry decrypted, its copy counted first; null when it is no string.</summary>
+    private byte[]? DecryptSubr(in PsObject subr, int lenIV, ref long copied)
+    {
+        Reserve(ref copied, subr.Type == PsType.String ? subr.Length + 32L : 8);
+        return subr.Type == PsType.String ? Decrypt(subr.StringSpan, lenIV) : null;
+    }
+
     /// <summary>Charstring decryption (Type 1 spec 7.2, key 4330), the first lenIV bytes dropped; lenIV -1 means not encrypted.</summary>
     internal static byte[] Decrypt(ReadOnlySpan<byte> data, int lenIV)
     {
@@ -1193,50 +1216,109 @@ internal sealed partial class PostScriptInterpreter
     }
 
     /// <summary>
-    /// A Type 42 or CIDFontType 2 font's TrueType tables, joined from its sfnts strings (each string's odd last byte is
-    /// padding, Type 42 spec 4), kept with the sfnts array; for a CIDFont with its CIDMap.
+    /// The TrueType tables of a Type 42 font or CIDFontType 2 CIDFont, joined from its sfnts strings (each string's odd last
+    /// byte is padding, Type 42 spec 4) and kept with the sfnts array; null when they do not read.
     /// </summary>
-    private PsOutlineFace? TrueTypeFace(in PsObject sfnts, PsDictionary? cidFont)
+    private Typeface? TrueTypeFont(in PsObject sfnts)
     {
         object key = sfnts.AsArray;
-        if (outlineFaces.TryGetValue(key, out PsOutlineFace? known))
+        if (trueTypeFonts.TryGetValue(key, out Typeface? known))
         {
             return known;
         }
 
-        using MemoryStream joined = new();
-        foreach (PsObject part in sfnts.ArraySpan)
-        {
-            if (part.Type != PsType.String)
-            {
-                continue;
-            }
-
-            ReadOnlySpan<byte> bytes = part.StringSpan;
-            joined.Write(bytes.Length % 2 == 1 ? bytes[..^1] : bytes);
-        }
-
-        Charge(joined.Length / 16);
+        byte[] tables = Join(sfnts, evenParts: true);
+        Allocate(tables.Length);
         Typeface? face = null;
         try
         {
-            face = Typeface.FromMemory(joined.ToArray());
+            face = Typeface.FromMemory(tables);
         }
         catch (Exception e) when (e is Egami.EgamiException or InvalidDataException or ArgumentException or IndexOutOfRangeException)
         {
             Warn(PdfWarningCode.PostScriptError, "sfnts", $"A TrueType font's tables could not be read: {e.Message}");
         }
 
-        Func<int, int>? cidMap = cidFont is null ? null : CidMap(cidFont);
-        PsOutlineFace made = new(face, face?.UnitsPerEm ?? 1) { CidToGlyph = cidMap ?? (cidFont is null ? null : static cid => cid) };
-        outlineFaces[key] = made;
+        trueTypeFonts[key] = face;
+        return face;
+    }
+
+    /// <summary>The strings of an array as one, counted before they are copied.</summary>
+    private byte[] Join(in PsObject parts, bool evenParts = false)
+    {
+        long total = 0;
+        foreach (PsObject part in parts.ArraySpan)
+        {
+            Reserve(ref total, part.Type == PsType.String ? part.Length : 0);
+        }
+
+        byte[] joined = new byte[total];
+        int at = 0;
+        foreach (PsObject part in parts.ArraySpan)
+        {
+            if (part.Type == PsType.String)
+            {
+                ReadOnlySpan<byte> bytes = part.StringSpan;
+                bytes = evenParts && bytes.Length % 2 == 1 ? bytes[..^1] : bytes;
+                bytes.CopyTo(joined.AsSpan(at));
+                at += bytes.Length;
+            }
+        }
+
+        return at == joined.Length ? joined : joined[..at];
+    }
+
+    /// <summary>A Type 42 font's glyphs: CharStrings gives each name's glyph index, whatever the font's post and cmap tables say (5012, 4.4).</summary>
+    private PsOutlineFace Type42Face(in PsObject sfnts, PsDictionary charStrings)
+    {
+        (object, object?, int, int) key = (sfnts.AsArray, charStrings, 0, 0);
+        if (sharedFaces.TryGetValue(key, out PsOutlineFace? known) && known.SourceCount == charStrings.Count)
+        {
+            return known;
+        }
+
+        Typeface? face = TrueTypeFont(sfnts);
+        PsOutlineFace made = new(face, face?.UnitsPerEm ?? 1) { NamesOnly = true, SourceCount = charStrings.Count };
+        Charge(charStrings.Count);
+        Allocate(charStrings.Count * 48L);
+        foreach (KeyValuePair<PsObject, PsObject> entry in charStrings.Entries)
+        {
+            if (entry.Key.Type == PsType.Name && entry.Value.Type == PsType.Integer && entry.Value.IntegerValue >= 0 && entry.Value.IntegerValue < (face?.GlyphCount ?? 0))
+            {
+                made.AddName(entry.Key.AsName.ToString(), (ushort)entry.Value.IntegerValue);
+            }
+        }
+
+        sharedFaces[key] = made;
         return made;
+    }
+
+    /// <summary>A CIDFontType 2 CIDFont's glyphs, through its CIDMap.</summary>
+    private PsOutlineFace CidTrueTypeFace(in PsObject sfnts, PsDictionary font)
+    {
+        PsObject? map = Lookup(font, "CIDMap");
+        (object, object?, int, int) key = (sfnts.AsArray, map?.Reference, map is { Type: PsType.Integer } offset ? offset.IntegerValue : 0, GdBytesOf(font));
+        if (sharedFaces.TryGetValue(key, out PsOutlineFace? known))
+        {
+            return known;
+        }
+
+        Typeface? face = TrueTypeFont(sfnts);
+        PsOutlineFace made = new(face, face?.UnitsPerEm ?? 1) { CidToGlyph = CidMap(font) ?? (static cid => cid) };
+        sharedFaces[key] = made;
+        return made;
+    }
+
+    private int GdBytesOf(PsDictionary font)
+    {
+        return Lookup(font, "GDBytes") is { Type: PsType.Integer } g ? Math.Clamp(g.IntegerValue, 1, 4) : 2;
     }
 
     /// <summary>A CIDFontType 2 font's CIDMap (5012 and PLRM 5.11.3): a string of GDBytes-wide glyph ids, a dictionary, or an offset.</summary>
     private Func<int, int>? CidMap(PsDictionary font)
     {
-        int gdBytes = Lookup(font, "GDBytes") is { Type: PsType.Integer } g ? Math.Clamp(g.IntegerValue, 1, 4) : 2;
+        int gdBytes = GdBytesOf(font);
+        long copied = 0;
         switch (Lookup(font, "CIDMap"))
         {
             case { Type: PsType.Integer } offset:
@@ -1244,27 +1326,23 @@ internal sealed partial class PostScriptInterpreter
                 return cid => cid + add;
             case { Type: PsType.String } map:
                 {
+                    Reserve(ref copied, map.Length);
                     byte[] bytes = map.StringSpan.ToArray();
+                    Allocate(bytes.Length);
                     return cid => ReadGlyphId(bytes, cid, gdBytes);
                 }
 
             case { Type: PsType.Array or PsType.PackedArray } parts:
                 {
-                    using MemoryStream joined = new();
-                    foreach (PsObject part in parts.ArraySpan)
-                    {
-                        if (part.Type == PsType.String)
-                        {
-                            joined.Write(part.StringSpan);
-                        }
-                    }
-
-                    byte[] bytes = joined.ToArray();
+                    byte[] bytes = Join(parts);
+                    Allocate(bytes.Length);
                     return cid => ReadGlyphId(bytes, cid, gdBytes);
                 }
 
             case { Type: PsType.Dictionary } dict:
                 {
+                    Reserve(ref copied, dict.AsDictionary.Count * 16L);
+                    Allocate(dict.AsDictionary.Count * 16L);
                     Dictionary<int, int> map = [];
                     foreach (KeyValuePair<PsObject, PsObject> entry in dict.AsDictionary.Entries)
                     {
@@ -1317,12 +1395,14 @@ internal sealed partial class PostScriptInterpreter
         int cidCount = Lookup(font, "CIDCount") is { Type: PsType.Integer } cc ? Math.Clamp(cc.IntegerValue, 0, 65536) : 0;
         int mapOffset = Lookup(font, "CIDMapOffset") is { Type: PsType.Integer } mo ? mo.IntegerValue : 0;
         byte[] data = GlyphData(font);
+        long copied = data.Length;
 
         // Each FDArray entry's lenIV and Subrs: from its Private's Subrs array, or from GlyphData by SubrMapOffset.
         List<(int LenIV, IReadOnlyList<byte[]?> Subrs)> fds = [];
         foreach (PsObject fd in fdArray.ArraySpan)
         {
             int lenIV = 4;
+            Reserve(ref copied, 64);
             List<byte[]?> subrs = [];
             if (fd.Type == PsType.Dictionary && Lookup(fd.AsDictionary, "Private") is { Type: PsType.Dictionary } priv)
             {
@@ -1336,7 +1416,7 @@ internal sealed partial class PostScriptInterpreter
                 {
                     foreach (PsObject subr in array.ArraySpan)
                     {
-                        subrs.Add(subr.Type == PsType.String ? Decrypt(subr.StringSpan, lenIV) : null);
+                        subrs.Add(DecryptSubr(subr, lenIV, ref copied));
                     }
                 }
                 else if (Lookup(p, "SubrMapOffset") is { Type: PsType.Integer } smo && Lookup(p, "SubrCount") is { Type: PsType.Integer } sc)
@@ -1347,7 +1427,9 @@ internal sealed partial class PostScriptInterpreter
                     {
                         long start = ReadOffset(data, smo.IntegerValue + ((long)i * sdBytes), sdBytes);
                         long end = ReadOffset(data, smo.IntegerValue + ((long)(i + 1) * sdBytes), sdBytes);
-                        subrs.Add(start >= 0 && end > start && end <= data.Length ? Decrypt(data.AsSpan((int)start, (int)(end - start)), lenIV) : null);
+                        bool inside = start >= 0 && end > start && end <= data.Length;
+                        Reserve(ref copied, inside ? end - start + 32 : 8);
+                        subrs.Add(inside ? Decrypt(data.AsSpan((int)start, (int)(end - start)), lenIV) : null);
                     }
                 }
             }
@@ -1356,17 +1438,12 @@ internal sealed partial class PostScriptInterpreter
         }
 
         List<(string Name, byte[] CharString, IReadOnlyList<byte[]?> Subrs)> glyphs = [];
-        void AddGlyph(int cid, ReadOnlySpan<byte> entry)
+        void AddGlyph(int cid, ReadOnlySpan<byte> fdIndex, ReadOnlySpan<byte> charString)
         {
-            if (entry.Length < fdBytes)
-            {
-                return;
-            }
-
             int fd = 0;
-            for (int i = 0; i < fdBytes; i++)
+            foreach (byte b in fdIndex)
             {
-                fd = (fd << 8) | entry[i];
+                fd = (fd << 8) | b;
             }
 
             if ((uint)fd >= (uint)fds.Count)
@@ -1374,7 +1451,17 @@ internal sealed partial class PostScriptInterpreter
                 return;
             }
 
-            glyphs.Add(("cid" + cid.ToString(CultureInfo.InvariantCulture), Decrypt(entry[fdBytes..], fds[fd].LenIV), fds[fd].Subrs));
+            // The map's entries may overlap, so each copy is counted before it is made.
+            Reserve(ref copied, charString.Length + 64L);
+            glyphs.Add(("cid" + cid.ToString(CultureInfo.InvariantCulture), Decrypt(charString, fds[fd].LenIV), fds[fd].Subrs));
+        }
+
+        void AddEntry(int cid, in PsObject entry)
+        {
+            if (entry.Type == PsType.String && entry.Length >= fdBytes)
+            {
+                AddGlyph(cid, entry.StringSpan[..fdBytes], entry.StringSpan[fdBytes..]);
+            }
         }
 
         if (Lookup(font, "GlyphDirectory") is { } directory)
@@ -1383,9 +1470,9 @@ internal sealed partial class PostScriptInterpreter
             {
                 foreach (KeyValuePair<PsObject, PsObject> entry in directory.AsDictionary.Entries)
                 {
-                    if (entry.Key.Type == PsType.Integer && entry.Value.Type == PsType.String)
+                    if (entry.Key.Type == PsType.Integer)
                     {
-                        AddGlyph(entry.Key.IntegerValue, entry.Value.StringSpan);
+                        AddEntry(entry.Key.IntegerValue, entry.Value);
                     }
                 }
             }
@@ -1394,10 +1481,7 @@ internal sealed partial class PostScriptInterpreter
                 ReadOnlySpan<PsObject> items = directory.ArraySpan;
                 for (int cid = 0; cid < items.Length; cid++)
                 {
-                    if (items[cid].Type == PsType.String)
-                    {
-                        AddGlyph(cid, items[cid].StringSpan);
-                    }
+                    AddEntry(cid, items[cid]);
                 }
             }
         }
@@ -1413,6 +1497,11 @@ internal sealed partial class PostScriptInterpreter
                     break;
                 }
 
+                if (at < 0)
+                {
+                    continue;
+                }
+
                 long start = ReadOffset(data, at + fdBytes, gdBytes);
                 long end = ReadOffset(data, next + fdBytes, gdBytes);
                 if (start < 0 || end <= start || end > data.Length)
@@ -1420,14 +1509,10 @@ internal sealed partial class PostScriptInterpreter
                     continue;
                 }
 
-                byte[] entry = new byte[fdBytes + (end - start)];
-                data.AsSpan((int)at, fdBytes).CopyTo(entry);
-                data.AsSpan((int)start, (int)(end - start)).CopyTo(entry.AsSpan(fdBytes));
-                AddGlyph(cid, entry);
+                AddGlyph(cid, data.AsSpan((int)at, fdBytes), data.AsSpan((int)start, (int)(end - start)));
             }
         }
 
-        Charge(glyphs.Sum(g => (long)g.CharString.Length) / 16);
         string name = Lookup(font, "CIDFontName") is { } cidName ? Describe(cidName).TrimStart('/') : "CIDFont";
         double[] box = Lookup(font, "FontBBox") is { Type: PsType.Array or PsType.PackedArray } fbb && fbb.Length == 4 && AllNumbers(fbb)
             ? [.. fbb.ArraySpan.ToArray().Select(o => o.NumberValue)]
@@ -1435,6 +1520,7 @@ internal sealed partial class PostScriptInterpreter
         long budget = Math.Clamp((limits.MaxSteps - steps) * 8, 0, MaxCharStringOperations);
         Type1Font converted = Type1Font.FromParts(PdfSafeName(name), box, glyphs, budget);
         Charge(converted.Operations / 8);
+        Allocate(converted.Cff.Length);
         Typeface? face = null;
         try
         {
@@ -1464,21 +1550,11 @@ internal sealed partial class PostScriptInterpreter
         switch (Lookup(font, "GlyphData"))
         {
             case { Type: PsType.String } s:
+                long copied = 0;
+                Reserve(ref copied, s.Length);
                 return s.StringSpan.ToArray();
             case { Type: PsType.Array or PsType.PackedArray } parts:
-                using (MemoryStream joined = new())
-                {
-                    foreach (PsObject part in parts.ArraySpan)
-                    {
-                        if (part.Type == PsType.String)
-                        {
-                            joined.Write(part.StringSpan);
-                        }
-                    }
-
-                    return joined.ToArray();
-                }
-
+                return Join(parts);
             default:
                 return [];
         }

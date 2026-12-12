@@ -44,6 +44,9 @@ internal sealed class PsOutlineFace
     /// <summary>Whether glyph names are read with ZapfDingbats' names (a4, a5, …).</summary>
     public bool Dingbats { get; init; }
 
+    /// <summary>Whether only the names given with <see cref="AddName"/> have glyphs: a Type 42 font's CharStrings say which glyph a name is (5012, 4.4).</summary>
+    public bool NamesOnly { get; init; }
+
     /// <summary>For CIDFontType 2: CID to glyph id, when the font maps them other than one to one.</summary>
     public Func<int, int>? CidToGlyph { get; init; }
 
@@ -68,7 +71,7 @@ internal sealed class PsOutlineFace
         }
 
         glyph = 0;
-        if (Face is null)
+        if (Face is null || NamesOnly)
         {
             return false;
         }

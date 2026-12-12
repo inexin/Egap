@@ -1254,6 +1254,11 @@ internal sealed partial class PostScriptInterpreter
         {
             Charge(gathered.PointCount);
             PsPath target = outerTarget ?? graphics.WritablePath();
+            if (target.PointCount + gathered.PointCount > limits.MaxPathPoints)
+            {
+                return PsError.LimitCheck;
+            }
+
             target.Append(gathered);
             if (outerTarget is null)
             {

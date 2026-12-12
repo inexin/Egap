@@ -112,9 +112,10 @@ internal sealed partial class PostScriptInterpreter
 
     private PsError FillOperator(bool evenOdd)
     {
-        if (Gather(graphics.Path, graphics, stroke: false))
+        if (charPathTarget is not null)
         {
-            return NewPath();
+            PsError error = Gather(graphics.Path, graphics, stroke: false);
+            return error == PsError.None ? NewPath() : error;
         }
 
         if (Painting)
@@ -127,9 +128,10 @@ internal sealed partial class PostScriptInterpreter
 
     private PsError StrokeOperator()
     {
-        if (Gather(graphics.Path, graphics, stroke: true))
+        if (charPathTarget is not null)
         {
-            return NewPath();
+            PsError error = Gather(graphics.Path, graphics, stroke: true);
+            return error == PsError.None ? NewPath() : error;
         }
 
         if (Painting)
@@ -158,7 +160,12 @@ internal sealed partial class PostScriptInterpreter
         }
 
         Pop(used);
-        if (!Gather(path, graphics, stroke: false) && Painting)
+        if (charPathTarget is not null)
+        {
+            return Gather(path, graphics, stroke: false);
+        }
+
+        if (Painting)
         {
             Device!.Fill(this, graphics, path, evenOdd: false);
         }
@@ -170,23 +177,23 @@ internal sealed partial class PostScriptInterpreter
     /// In charpath of a Type 3 glyph, what the glyph's procedure paints is gathered into the glyph's outline instead: a
     /// filled path as it is, a stroked one as it is or, when charpath's operand is true, as its outline (PLRM 8.2, charpath).
     /// </summary>
-    private bool Gather(PsPath path, PsGraphicsState state, bool stroke)
+    private PsError Gather(PsPath path, PsGraphicsState state, bool stroke)
     {
-        if (charPathTarget is null)
+        PsPath? gathered = stroke && charPathStroke ? StrokeOutline(path, state) : path;
+        if (gathered is null)
         {
-            return false;
+            return PsError.None;
         }
 
-        if (!stroke || !charPathStroke)
+        // Counted before the copy: a procedure can paint the same long path again and again.
+        Charge(gathered.PointCount);
+        if (charPathTarget!.PointCount + gathered.PointCount > limits.MaxPathPoints)
         {
-            charPathTarget.Append(path);
-        }
-        else if (StrokeOutline(path, state) is { } outline)
-        {
-            charPathTarget.Append(outline);
+            return PsError.LimitCheck;
         }
 
-        return true;
+        charPathTarget.Append(gathered);
+        return PsError.None;
     }
 
     private PsError RectStroke()
@@ -241,10 +248,12 @@ internal sealed partial class PostScriptInterpreter
                 state.Matrix = m.Multiply(graphics.Matrix);
             }
 
-            if (!Gather(path, state, stroke: true))
+            if (charPathTarget is not null)
             {
-                Device!.Stroke(this, state, path);
+                return Gather(path, state, stroke: true);
             }
+
+            Device!.Stroke(this, state, path);
         }
 
         return PsError.None;
@@ -317,9 +326,9 @@ internal sealed partial class PostScriptInterpreter
         }
 
         Pop(used);
-        if (Gather(state.Path, state, stroke: !fill))
+        if (charPathTarget is not null)
         {
-            return PsError.None;
+            return Gather(state.Path, state, stroke: !fill);
         }
 
         if (Painting)
