@@ -822,13 +822,13 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   the size of its box, and DOS EPS files with a preview work too. The program reaches no file or network, and
   `MaxSteps` and `MaxMemory` stop one that loops or eats memory; a program that stops part way keeps its finished pages,
   with a `PostScriptError` or `PostScriptLimitReached` warning. Device settings a PDF has no place for (halftones,
-  transfer functions) are left out with a `PostScriptFeatureIgnored` warning, as are text, images, shadings and patterns,
+  transfer functions) are left out with a `PostScriptFeatureIgnored` warning, as are images, shadings and patterns,
   which later releases draw. `PostScriptInfo.Read` reads a file's page count, bounding box, title, creator and language
   level from its comments without running it.
 - PostScript and EPS to PDF, fonts and text: text stays text, with ToUnicode from glyph names or the CIDFont's character
   collection. Type 1 fonts (hexadecimal or binary `eexec`, any `lenIV`, seac accents, flex and hint replacement), CFF
   fonts (`StartData`), Type 42 fonts and CIDFonts (CIDFontType 0, 1 and 2, and CFF-based) are embedded; Type 3 fonts become
-  PDF Type 3 fonts, each glyph drawn once, coloured or not as `setcharwidth` or `setcachedevice` say. Composite fonts
+  PDF Type 3 fonts, their glyphs cached without colour or not as `setcachedevice` or `setcharwidth` say. Composite fonts
   (every FMapType, nested, `composefont` with predefined CMaps or the program's own, rearranged fonts),
   vertical writing, the whole `show` family,
   `stringwidth`, `glyphshow`, `charpath` and the font operators and dictionaries work as the PostScript Language
