@@ -55,12 +55,25 @@ internal sealed partial class PostScriptPdfDevice
         }
 
         PdfDictionary parameters = [];
-        byte[]? data = image.Jpeg;
+        byte[]? data = image.Jpeg, mask = null;
+        int components = image.Components;
+        if (image.Mask is { } stencil && (mask = MaskRows(interpreter, image, stencil)) is null)
+        {
+            NoRoom(interpreter);
+            return;
+        }
+
         if (data is null)
         {
-            data = Samples(interpreter, image, parameters);
+            data = Samples(interpreter, image, parameters, out components);
+            if (data is not null && rows > image.Rows)
+            {
+                data = Padded(interpreter, data, image.Rows, rows);
+            }
+
             if (data is null)
             {
+                NoRoom(interpreter);
                 return;
             }
         }
@@ -106,7 +119,7 @@ internal sealed partial class PostScriptPdfDevice
         }
         else
         {
-            (string Name, PdfReference Image) drawn = ImageObject(interpreter, image, parameters, data);
+            (string Name, PdfReference Image) drawn = ImageObject(interpreter, image, parameters, data, components, mask);
             xObjects[drawn.Name] = drawn.Image;
             content.Draw(PdfName.Get(drawn.Name));
         }
@@ -114,6 +127,25 @@ internal sealed partial class PostScriptPdfDevice
         content.Restore();
         marks = true;
         interpreter.Charge(data.Length / 64);
+    }
+
+    private static void NoRoom(PostScriptInterpreter interpreter)
+    {
+        interpreter.Warn(PdfWarningCode.PostScriptLimitReached, "image:room", "An image needs more memory than the job's budget has left; it was left out.");
+    }
+
+    /// <summary>Samples of <paramref name="rows"/> rows with empty rows after them, <paramref name="height"/> in all; null when there is no room.</summary>
+    private static byte[]? Padded(PostScriptInterpreter interpreter, byte[] data, int rows, int height)
+    {
+        long size = (long)(data.Length / rows) * height;
+        if (interpreter.CheckRoom(size) != PsError.None)
+        {
+            return null;
+        }
+
+        byte[] padded = new byte[size];
+        data.CopyTo(padded, 0);
+        return padded;
     }
 
     /// <summary>Whether a Decode array is the one the space's samples have without any.</summary>
@@ -148,10 +180,14 @@ internal sealed partial class PostScriptPdfDevice
         return brief;
     }
 
-    /// <summary>The samples as a PDF image holds them, and what they mean in <paramref name="parameters"/>; null when there is no room for them.</summary>
-    private byte[]? Samples(PostScriptInterpreter interpreter, PsImage image, PdfDictionary parameters)
+    /// <summary>
+    /// The rows that came as a PDF image holds them, what they mean in <paramref name="parameters"/> and the components of a
+    /// pixel; null when there is no room for them.
+    /// </summary>
+    private byte[]? Samples(PostScriptInterpreter interpreter, PsImage image, PdfDictionary parameters, out int components)
     {
         PsColorSpace? space = image.Space;
+        components = image.Components;
         int rowBytes = (int)image.RowBytes(image.Components);
         byte[] data = image.Data;
         if (data.Length != (long)rowBytes * image.Rows)
@@ -170,13 +206,14 @@ internal sealed partial class PostScriptPdfDevice
             parameters["ColorSpace"] = SpaceObject(interpreter, space);
             parameters["BitsPerComponent"] = 8;
             parameters["Decode"] = new PdfArray { 0, 100, -128, 127, -128, 127 };
+            components = 3;
             return interpreter.CieSamples(image);
         }
 
         if (space.Cie is not null || (space.Family == PsColorFamily.Indexed && (space.HighValue > 255 || bits > 8)))
         {
             // Few enough values to look each one up: a table of the colours of every sample.
-            return Looked(interpreter, image, data, parameters);
+            return Looked(interpreter, image, data, parameters, out components);
         }
 
         parameters["ColorSpace"] = space.Family == PsColorFamily.Indexed ? IndexedSpace(interpreter, space) : SpaceObject(interpreter, space);
@@ -210,8 +247,9 @@ internal sealed partial class PostScriptPdfDevice
     /// A one-component image whose samples select colours PDF has no space for: CIEBasedA, or an Indexed space with more than
     /// 256 entries. Up to 8 bits become a palette, more the colours themselves.
     /// </summary>
-    private byte[]? Looked(PostScriptInterpreter interpreter, PsImage image, byte[] data, PdfDictionary parameters)
+    private byte[]? Looked(PostScriptInterpreter interpreter, PsImage image, byte[] data, PdfDictionary parameters, out int components)
     {
+        components = 1;
         PsColorSpace space = image.Space!;
         PsColorSpace target = space.Family == PsColorFamily.Indexed ? space.Base! : space;
         int count = 1 << image.Bits, n = target.Cie is not null ? 3 : target.Components;
@@ -239,6 +277,7 @@ internal sealed partial class PostScriptPdfDevice
             return null;
         }
 
+        components = n;
         parameters["ColorSpace"] = SpaceObject(interpreter, target);
         parameters["BitsPerComponent"] = 8;
         byte[] colors = new byte[size];
@@ -287,9 +326,8 @@ internal sealed partial class PostScriptPdfDevice
     }
 
     /// <summary>The image XObject for samples and their parameters, made the first time they are drawn.</summary>
-    private (string Name, PdfReference Image) ImageObject(PostScriptInterpreter interpreter, PsImage image, PdfDictionary parameters, byte[] data)
+    private (string Name, PdfReference Image) ImageObject(PostScriptInterpreter interpreter, PsImage image, PdfDictionary parameters, byte[] data, int components, byte[]? mask)
     {
-        byte[]? mask = image.Mask is { } stencil ? MaskRows(image, stencil) : null;
         StringBuilder key = new();
         key.Append(image.Jpeg is not null ? 'J' : 'S').Append(Convert.ToHexString(SHA256.HashData(data)));
         foreach (PdfName entry in parameters.Keys.OrderBy(k => k.Value, StringComparer.Ordinal))
@@ -310,7 +348,7 @@ internal sealed partial class PostScriptPdfDevice
 
         PdfStream stream = image.Jpeg is not null
             ? ImageEncoder.JpegStream(data, image.Width, image.Height, gray: true)
-            : SampleStream(data, image.Width, (int)((PdfInteger)parameters["Height"]!).Value, parameters["BitsPerComponent"] is PdfInteger b ? (int)b.Value : 1);
+            : SampleStream(data, image.Width, (int)((PdfInteger)parameters["Height"]!).Value, components, parameters["BitsPerComponent"] is PdfInteger b ? (int)b.Value : 1);
         foreach (PdfName entry in parameters.Keys)
         {
             stream.Dictionary[entry.Value] = parameters[entry.Value] is PdfArray array ? array.Clone() : parameters[entry.Value]!;
@@ -318,7 +356,7 @@ internal sealed partial class PostScriptPdfDevice
 
         if (mask is not null)
         {
-            PdfStream explicitMask = SampleStream(mask, image.Mask!.Width, image.Mask.Height, 1);
+            PdfStream explicitMask = SampleStream(mask, image.Mask!.Width, image.Mask.Height, 1, 1);
             explicitMask.Dictionary["ImageMask"] = true;
             explicitMask.Dictionary["Width"] = image.Mask.Width;
             explicitMask.Dictionary["Height"] = image.Mask.Height;
@@ -350,29 +388,35 @@ internal sealed partial class PostScriptPdfDevice
         return Encoding.Latin1.GetString(text.ToArray());
     }
 
-    /// <summary>The mask's rows, those that did not come and those over missing image rows masked out.</summary>
-    private static byte[] MaskRows(PsImage image, PsImage mask)
+    /// <summary>The mask's rows, those that did not come and those over missing image rows masked out; null when there is no room for them.</summary>
+    private static byte[]? MaskRows(PostScriptInterpreter interpreter, PsImage image, PsImage mask)
     {
-        int row = (int)mask.RowBytes(1);
+        // One bit a pixel, also when the program interleaved the mask with samples of more bits.
+        long row = (mask.Width + 7L) / 8;
         int whole = image.Rows == image.Height ? mask.Rows : (int)Math.Min(mask.Rows, (long)image.Rows * mask.Height / image.Height);
         if (whole == mask.Height && mask.Data.Length == row * mask.Height)
         {
             return mask.Data;
         }
 
+        if (row > int.MaxValue || interpreter.CheckRoom(row * mask.Height) != PsError.None)
+        {
+            return null;
+        }
+
         byte[] rows = new byte[row * mask.Height];
-        mask.Data.AsSpan(0, Math.Min(mask.Data.Length, row * whole)).CopyTo(rows);
-        rows.AsSpan(row * whole).Fill(mask.Polarity ? (byte)0 : (byte)0xFF);
+        int came = (int)(row * whole);
+        mask.Data.AsSpan(0, Math.Min(mask.Data.Length, came)).CopyTo(rows);
+        rows.AsSpan(came).Fill(mask.Polarity ? (byte)0 : (byte)0xFF);
         return rows;
     }
 
     /// <summary>An image stream of samples in rows of whole bytes: CCITT group 4 for one bit a pixel when that is smaller, else Flate with a predictor.</summary>
-    private static PdfStream SampleStream(byte[] data, int width, int height, int bits)
+    private static PdfStream SampleStream(byte[] data, int width, int height, int components, int bits)
     {
-        int row = height > 0 ? data.Length / height : 0;
-        if (bits >= 8 && row > 0)
+        // The predictor adds a byte to each row.
+        if (bits >= 8 && data.Length + (long)height <= Array.MaxLength)
         {
-            int components = row / width / (bits / 8);
             return ImageEncoder.ImageStream(data, width, height, components, PdfNull.Instance, bits);
         }
 
@@ -383,7 +427,7 @@ internal sealed partial class PostScriptPdfDevice
             ["Filter"] = PdfName.Get("FlateDecode"),
         });
         byte[] flate = FlateFilter.Encode(data);
-        if (bits == 1 && row == (width + 7) / 8)
+        if (bits == 1 && components == 1)
         {
             byte[] fax = CcittFax.Encode(data, new CcittFaxParameters { K = -1, Columns = width, Rows = height });
             if (fax.Length < flate.Length)

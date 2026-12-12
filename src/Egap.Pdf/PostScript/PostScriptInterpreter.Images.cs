@@ -623,10 +623,10 @@ internal sealed partial class PostScriptInterpreter
         };
     }
 
-    /// <summary>Fails when <paramref name="bytes"/> more could not be held for a while.</summary>
+    /// <summary>Fails when <paramref name="bytes"/> more could not be held for a while, in one array.</summary>
     public PsError CheckRoom(long bytes)
     {
-        if (bytes > MemoryLeft)
+        if (bytes > Math.Min(MemoryLeft, Array.MaxLength))
         {
             return PsError.LimitCheck;
         }

@@ -138,6 +138,97 @@ public sealed class PostScriptImagingTests
         Assert.Contains("/DCTDecode", Encoding.Latin1.GetString(saved.ToArray()), StringComparison.Ordinal);
     }
 
+    private static string HexFile(string hex) => $"({hex}>) /ASCIIHexDecode filter";
+
+    private static (PdfStream Image, PdfDocument Pdf) OnlyImage(string program)
+    {
+        PdfDocument pdf = Convert(program + " showpage\n");
+        Assert.DoesNotContain(pdf.Warnings, w => w.Code is PdfWarningCode.PostScriptError or PdfWarningCode.PostScriptLimitReached);
+        PdfDictionary images = pdf.Pages[0].Dictionary.Get<PdfDictionary>(PdfName.Get("Resources"))!.Get<PdfDictionary>(PdfName.Get("XObject"))!;
+        return (images.Get<PdfStream>(Assert.Single(images.Keys))!, pdf);
+    }
+
+    [Theory]
+    [InlineData("/DeviceRGB", 1, 3)]
+    [InlineData("/DeviceRGB", 2, 3)]
+    [InlineData("/DeviceRGB", 4, 3)]
+    [InlineData("/DeviceRGB", 8, 3)]
+    [InlineData("/DeviceRGB", 12, 3)]
+    [InlineData("/DeviceRGB", 16, 3)]
+    [InlineData("/DeviceGray", 1, 1)]
+    [InlineData("/DeviceGray", 8, 1)]
+    [InlineData("/DeviceCMYK", 8, 4)]
+    [InlineData("[/Indexed /DeviceRGB 1 <FFFFFF FF0000>]", 1, 1)]
+    [InlineData("[/Indexed /DeviceRGB 4095 { pop 1 0 0 }]", 12, 1)]
+    [InlineData("[/CIEBasedABC << /WhitePoint [.95 1 1.09] >>]", 8, 3)]
+    [InlineData("[/CIEBasedA << /WhitePoint [.95 1 1.09] >>]", 16, 1)]
+    public void MaskedImageWhoseDataEndsEarlyKeepsItsLayout(string space, int bits, int components)
+    {
+        // 10 by 10 with 5, then 1, of the rows: the rest is masked out, and the rows that came are what they are without a mask.
+        int row = ((10 * components * bits) + 7) / 8;
+        string decode = string.Concat(Enumerable.Repeat(space.Contains("Indexed", StringComparison.Ordinal) ? $"0 {(1 << bits) - 1} " : "0 1 ", components));
+        foreach (int rows in (int[])[5, 1])
+        {
+            string data = string.Concat(Enumerable.Range(0, row * rows).Select(i => ((i * 37) & 255).ToString("X2", CultureInfo.InvariantCulture)));
+            string plain = $"<< /ImageType 1 /Width 10 /Height 10 /BitsPerComponent {bits} /ImageMatrix [10 0 0 -10 0 10] /Decode [{decode}] /DataSource {HexFile(data)} >>";
+            string mask = "<< /ImageType 1 /Width 10 /Height 10 /BitsPerComponent 1 /ImageMatrix [10 0 0 -10 0 10] /Decode [0 1] /DataSource <0000> >>";
+            string setUp = $"100 100 scale {space} setcolorspace ";
+            using PdfDocument bare = Convert(setUp + plain + " image showpage\n"), masked = Convert(setUp + $"<< /ImageType 3 /InterleaveType 3 /DataDict {plain} /MaskDict {mask} >> image showpage\n");
+            Assert.Empty(masked.Warnings);
+            using Raster<Rgba8> expected = bare.Pages[0].Render(new PdfRenderOptions { Dpi = 72 }), page = masked.Pages[0].Render(new PdfRenderOptions { Dpi = 72 });
+            for (int i = 0; i < 100; i++)
+            {
+                int x = ((i % 10) * 10) + 5, y = ((i / 10) * 10) + 5;
+                Rgba8 want = expected.GetPixel(x, y), got = page.GetPixel(x, y);
+                Assert.True(Math.Abs(want.R - got.R) < 3 && Math.Abs(want.G - got.G) < 3 && Math.Abs(want.B - got.B) < 3, $"{rows} rows: ({x}, {y}) is {got}, not {want}.");
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(1, "/DataSource (00FF0000 00FF0000 00FF0000 00FF0000>) /ASCIIHexDecode filter", "/BitsPerComponent 8")]
+    [InlineData(2, "/DataSource (00 FF0000FF0000 00 FF0000FF0000>) /ASCIIHexDecode filter", "/BitsPerComponent 1")]
+    public void InterleavedMaskWhoseDataEndsEarlyKeepsItsLayout(int interleave, string source, string maskBits)
+    {
+        Check($"1 1 0 setrgbcolor 0 0 100 100 rectfill 100 100 scale /DeviceRGB setcolorspace << /ImageType 3 /InterleaveType {interleave}\n"
+            + $"/DataDict << /ImageType 1 /Width 2 /Height 4 /BitsPerComponent 8 /ImageMatrix [2 0 0 -4 0 4] /Decode [0 1 0 1 0 1] {source} >>\n"
+            + $"/MaskDict << /ImageType 1 /Width 2 /Height 4 {maskBits} /ImageMatrix [2 0 0 -4 0 4] /Decode [0 1] >> >> image", "25,90=ff0000 75,60=ff0000 25,40=ffff00 75,10=ffff00");
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void NarrowOneBitColourImageKeepsItsComponents(int width)
+    {
+        // A row of one byte holds the three components of each pixel; it is not a row of one-component pixels.
+        (PdfStream image, PdfDocument pdf) = OnlyImage($"100 100 scale /DeviceRGB setcolorspace << /ImageType 4 /Width {width} /Height 200 /BitsPerComponent 1 /ImageMatrix [{width} 0 0 -200 0 200]\n"
+            + "/Decode [0 1 0 1 0 1] /MaskColor [1 1 1] /DataSource <48> >> image");
+        using (pdf)
+        {
+            Assert.Equal(Enumerable.Repeat((byte)0x48, 200), image.GetDecodedBytes().ToArray());
+            using Raster<Rgba8> page = pdf.Pages[0].Render(new PdfRenderOptions { Dpi = 72 });
+            Assert.Equal(new Rgba8(0, 255, 0, 255), page.GetPixel(20, 50));
+        }
+    }
+
+    [Theory]
+    [InlineData("/Height 2147483647", "/Height 2147483647")]
+    [InlineData("/Height 4", "/Height 2147483647")]
+    [InlineData("/Height 2147483647", "/Height 4")]
+    public void MaskedImageOfHugeHeightWithLittleDataIsLeftOut(string height, string maskHeight)
+    {
+        foreach (long memory in (long[])[64 << 20, long.MaxValue])
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            using PdfDocument pdf = Convert("/DeviceRGB setcolorspace << /ImageType 3 /InterleaveType 3\n"
+                + $"/DataDict << /ImageType 1 /Width 100 {height} /BitsPerComponent 8 /ImageMatrix matrix /Decode [0 1 0 1 0 1] /DataSource {HexFile(new string('0', 2400))} >>\n"
+                + $"/MaskDict << /ImageType 1 /Width 100 {maskHeight} /BitsPerComponent 1 /ImageMatrix matrix /Decode [0 1] /DataSource {HexFile(new string('0', 104))} >> >> image 0 0 10 10 rectfill showpage\n",
+                new PdfPostScriptOptions { MaxMemory = memory });
+            Assert.Contains(pdf.Warnings, w => w.Code == PdfWarningCode.PostScriptLimitReached);
+            Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < 256L << 20);
+        }
+    }
+
     // ----- patterns and forms -----
 
     private const string Checks = "<< /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 20 20] /XStep 20 /YStep 20 /PaintProc { pop 1 0 0 setrgbcolor 0 0 10 20 rectfill 0 0 1 setrgbcolor 10 0 10 20 rectfill } >> matrix makepattern";
