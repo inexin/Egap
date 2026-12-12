@@ -1185,6 +1185,193 @@ public sealed class PostScriptFontTests
         Assert.Contains("\u2713", text, StringComparison.Ordinal);
     }
 
+    // ----- Fonts derived from others (PLRM 5.9) -----
+
+    /// <summary><c>put=</c> prints a value and a space.</summary>
+    private const string Prints = "/put= { 100 string cvs print ( ) print } def\n";
+
+    /// <summary>
+    /// What printing programs do to a standard font before they use it: copy its dictionary under another name, give it
+    /// another encoding, and copy its CharStrings to add a glyph as a procedure. DeriveFont takes the new name and the old.
+    /// </summary>
+    private const string AddsAGlyph = Prints + """
+        /Bar { 7 1 roll pop pop pop pop pop pop pop 700 0 100 0 600 700 setcachedevice 100 0 500 700 rectfill } def
+        /DeriveFont { findfont dup length 8 add dict begin { 1 index /FID ne { def } { pop pop } ifelse } forall
+          /FontName 1 index def
+          /Encoding Encoding 256 array copy dup 128 /Bar put dup 233 /eacute put def
+          CharStrings /Bar known not { /CharStrings CharStrings dup length 1 add dict begin { def } forall /Bar { 1 2 3 4 5 6 Bar } def currentdict end def } if
+          currentdict end definefont pop } def
+
+        """;
+
+    /// <summary>The same text in a font as it is and in a copy of it: the copy must draw it at the same place with the same ink.</summary>
+    private static void AssertDrawsAs(string define, string copy, string original, string text)
+    {
+        using PdfDocument want = Convert($"/{original} 40 selectfont 72 600 moveto ({text}) show showpage\n"), got = Convert($"{define}\n/{copy} 40 selectfont 72 600 moveto ({text}) show showpage\n");
+        Assert.DoesNotContain(got.Warnings, w => w.Code is PdfWarningCode.PostScriptError or PdfWarningCode.PostScriptLimitReached);
+        Assert.Equal(Text(want), Text(got));
+        Assert.True(DarkPixels(want, 0, 0, 612, 792) > 100);
+        using Raster<Rgba8> a = want.Pages[0].Render(new PdfRenderOptions { Dpi = 72 }), b = got.Pages[0].Render(new PdfRenderOptions { Dpi = 72 });
+        for (int y = 0; y < a.Height; y++)
+        {
+            Assert.True(a.Row(y).SequenceEqual(b.Row(y)), $"row {y}");
+        }
+    }
+
+    [Theory]
+    [InlineData("Times-Roman", "Body text")]
+    [InlineData("Helvetica-Bold", "Body text")]
+    [InlineData("Helvetica-Narrow", "Body text")]
+    [InlineData("Courier-Oblique", "Body text")]
+    [InlineData("Palatino-Roman", "Body text")] // no metrics of its own in Egap
+    [InlineData("Garamond-Light", "Body text")] // not a standard font
+    [InlineData("Symbol", "abg")]
+    [InlineData("ZapfDingbats", "34a")]
+    public void ACopiedFontWithAnAddedGlyphKeepsItsOthers(string font, string text)
+    {
+        AssertDrawsAs(AddsAGlyph + $"/Copy /{font} DeriveFont", "Copy", font, text);
+        AssertDrawsAs(AddsAGlyph + $"/{font} /{font} DeriveFont", font, font, text);
+
+        // A copy of the copy, which has the glyph already.
+        AssertDrawsAs(AddsAGlyph + $"/Copy /{font} DeriveFont /Again /Copy DeriveFont", "Again", font, text);
+    }
+
+    [Theory]
+    [InlineData("/Private 4 dict def")]
+    [InlineData("/Encoding Encoding 256 array copy def")]
+    [InlineData("/CharStrings CharStrings dup length dict copy def")]
+    [InlineData("/CharStrings CharStrings dup length dict copy dup /Extra <> put def")]
+    [InlineData("/CharStrings CharStrings dup length dict copy dup /space undef def")]
+    [InlineData("/UniqueID 5000000 def /XUID [1000000 1] def /FontInfo 1 dict def")]
+    [InlineData("/FontMatrix [.001 0 0 .001 0 0] def /FontBBox [0 0 0 0] def /PaintType 0 def /StrokeWidth 0 def")]
+    public void EveryWayOfCopyingAStandardFontKeepsItsGlyphs(string change)
+    {
+        string derive = $"/Copy /Times-Roman findfont dup length 8 add dict begin {{ 1 index /FID ne {{ def }} {{ pop pop }} ifelse }} forall {change} currentdict end definefont pop";
+        AssertDrawsAs(derive, "Copy", "Times-Roman", "Copied");
+
+        // Level 2 programs copy the FID with the rest.
+        AssertDrawsAs($"/Copy /Times-Roman findfont dup length 8 add dict copy begin {change} currentdict end definefont pop", "Copy", "Times-Roman", "Copied");
+        AssertDrawsAs($"true setglobal {derive} false setglobal save restore", "Copy", "Times-Roman", "Copied");
+    }
+
+    [Fact]
+    public void AnAddedGlyphIsDrawnByItsProcedure()
+    {
+        // The glyph is 700 units wide and fills 100 to 600; the letters around it stay text in the copied font.
+        using PdfDocument pdf = Convert(AddsAGlyph + "/Copy /Times-Roman DeriveFont /Copy 100 selectfont 72 600 moveto (\\200A\\351) show showpage\n");
+        Assert.Empty(pdf.Warnings);
+        Assert.Contains("A\u00e9", Text(pdf), StringComparison.Ordinal);
+        Assert.True(DarkPixels(pdf, 82, 792 - 670, 132, 792 - 600) > 48 * 68);
+        Assert.Equal("Type3 Type0", FontSubtypes(pdf));
+        Assert.Equal("70 72.2 44.4\n", Output(AddsAGlyph + "/Copy /Times-Roman DeriveFont /Copy 100 selectfont (\\200) stringwidth pop round cvi put= (A) stringwidth pop put= (\\351) stringwidth pop =\n"));
+    }
+
+    [Fact]
+    public void ACharStringsProcedureRunsWithItsFontOnTheDictionaryStack()
+    {
+        // PLRM 5.9.3: systemdict and the font are on the dictionary stack, the operand is the code for show and the name for
+        // glyphshow, Metrics does not count, and the dictionaries are taken off again.
+        const string Define = "/F /Helvetica findfont dup length 8 add dict copy begin /Mine 42 def /Metrics << /A 900 /B 900 >> def /CharStrings CharStrings dup length 1 add dict copy dup /A { == Mine == currentdict /FontType get == 500 0 setcharwidth } put def currentdict end definefont pop /F 10 selectfont 0 0 moveto countdictstack\n";
+        Assert.Equal("65\n42\n1\n5.0\ntrue\n", Output(Define + "(A) stringwidth pop = countdictstack eq =\n"));
+        Assert.Equal("/A\n42\n1\n5.0\ntrue\n", Output(Define + "/A glyphshow currentpoint pop = countdictstack eq =\n"));
+        Assert.Equal("9.0\ntrue\n", Output(Define + "(B) stringwidth pop = countdictstack eq =\n"));
+        Assert.Equal("65\n42\n1\n5.0\ntrue\n", Output(Define + "{ pop exch pop = } (A) cshow countdictstack eq =\n"));
+    }
+
+    [Fact]
+    public void CharpathTakesTheOutlineOfAnAddedGlyph()
+    {
+        Assert.Equal("10.0 0.0 60.0 70.0\n", Output(AddsAGlyph + "/Copy /Times-Roman DeriveFont /Copy 100 selectfont 0 0 moveto (\\200) true charpath pathbbox 4 -1 roll put= 3 -1 roll put= exch put= =\n"));
+    }
+
+    [Fact]
+    public void GlyphsCanBeRenamedRemovedAndMixed()
+    {
+        const string Copy = "/Copy /Times-Roman findfont dup length 8 add dict copy begin /CharStrings CharStrings dup length 4 add dict copy def CharStrings begin ";
+        const string Done = " end currentdict end definefont pop";
+
+        // A has B's outline and B Helvetica's; C is gone, so it shows the empty .notdef, and an eacute the program never mentions stays.
+        Assert.Equal("66.7 55.6 25.0 44.4\n", Output(Prints + Copy + "/A /B load def /B /Helvetica findfont /CharStrings get /a get def currentdict /C undef" + Done
+            + " /Copy dup findfont dup length dict copy dup /Encoding ISOLatin1Encoding put definefont pop /Copy 100 selectfont (A) stringwidth pop put= (B) stringwidth pop put= (C) stringwidth pop put= (\\351) stringwidth pop =\n"));
+        AssertDrawsAs(Copy + "/A /B load def /B /C load def" + Done + " /Swap { } def", "Copy", "Times-Roman", "xyz");
+        using PdfDocument pdf = Convert(Copy + "/A /B load def" + Done + " /Copy 40 selectfont 72 600 moveto (A) show /Times-Roman 40 selectfont 72 500 moveto (B) show showpage\n");
+        using Raster<Rgba8> page = pdf.Pages[0].Render(new PdfRenderOptions { Dpi = 72 });
+        for (int y = 792 - 635; y < 792 - 595; y++)
+        {
+            Assert.True(page.Row(y).SequenceEqual(page.Row(y + 100)), $"row {y}");
+        }
+
+        // Both show one embedded font.
+        Assert.Equal("Type0", FontSubtypes(pdf));
+    }
+
+    [Fact]
+    public void ACharstringAddedToAStandardFontIsDrawn()
+    {
+        string charString = System.Convert.ToHexString(PostScriptTestFonts.EncryptCharString(PostScriptTestFonts.Glyphs.Single(g => g.Name == "A").CharString, 4));
+        using PdfDocument pdf = Convert($"/Copy /Times-Roman findfont dup length 8 add dict copy begin /CharStrings CharStrings dup length 1 add dict copy dup /A <{charString}> put def currentdict end definefont pop /Copy 50 selectfont 72 600 moveto (AB) show showpage\n");
+        using PdfDocument own = Convert(PostScriptTestFonts.Type1() + "/EgapTest 50 selectfont 72 600 moveto (A) show showpage\n");
+        Assert.Equal("AB", Text(pdf));
+        Assert.True(DarkPixels(own, 72, 792 - 640, 100, 792 - 600) > 100);
+        Assert.Equal(DarkPixels(own, 72, 792 - 640, 100, 792 - 600), DarkPixels(pdf, 72, 792 - 640, 100, 792 - 600));
+    }
+
+    [Theory]
+    [InlineData("EgapTest")]
+    [InlineData("EgapCff")]
+    [InlineData("NotoT42")]
+    [InlineData("Resolved")]
+    public void CopiesOfTheJobsOwnFontsKeepTheirGlyphs(string font)
+    {
+        Func<string, byte[]?> resolver = name => name == "Resolved" ? PostScriptTestFonts.NotoSans : null;
+        string fonts = PostScriptTestFonts.Type1() + PostScriptTestFonts.CffFontSet("EgapCff") + PostScriptTestFonts.Type42() + AddsAGlyph;
+        PdfPostScriptOptions options = new() { FontResolver = resolver };
+        using PdfDocument want = Convert($"{fonts}/{font} 50 selectfont 72 600 moveto (AB) show showpage\n", options);
+
+        // TrueType glyph space is an em wide, not a thousand.
+        fonts += font is "NotoT42" or "Resolved" ? "/Bar { pop pop pop pop pop pop pop .7 0 .1 0 .6 .7 setcachedevice .1 0 .5 .7 rectfill } def\n" : "";
+        using PdfDocument got = Convert($"{fonts}/Copy /{font} DeriveFont /Copy 50 selectfont 72 600 moveto (AB) show (\\200) show showpage\n", options);
+        Assert.Empty(got.Warnings);
+        Assert.StartsWith("AB", Text(got), StringComparison.Ordinal);
+        int dark = DarkPixels(want, 0, 0, 612, 792);
+        Assert.True(dark > 100);
+        Assert.True(DarkPixels(got, 0, 0, 612, 792) > dark + 500, "the added glyph is drawn after them");
+    }
+
+    [Fact]
+    public void CopiesInACompositeFontKeepTheirGlyphs()
+    {
+        // FMapType 2: the byte before each character picks the font.
+        const string Composite = "/Comp << /FontType 0 /FMapType 2 /FontMatrix [1 0 0 1 0 0] /Encoding [0 1] /FDepVector [/Copy findfont /Symbol findfont] >> definefont pop\n";
+        using PdfDocument pdf = Convert(AddsAGlyph + "/Copy /Times-Roman DeriveFont " + Composite + "/Comp 40 selectfont 72 600 moveto <004100420161> show <0080> show showpage\n");
+        Assert.Empty(pdf.Warnings);
+        Assert.StartsWith("AB\u03b1", Text(pdf), StringComparison.Ordinal);
+        Assert.True(DarkPixels(pdf, 0, 0, 612, 792) > 900);
+    }
+
+    [Theory]
+    [InlineData("/T3 findfont dup length dict copy dup /BuildChar { pop pop 800 0 setcharwidth } put")]
+    [InlineData("/Times-Roman findfont dup length dict copy dup /CharStrings 2 dict dup /.notdef {} put dup /A { pop 800 0 setcharwidth } put put")]
+    public void AChangedCopyIsAnotherFontThoughItKeepsTheFid(string copy)
+    {
+        // Level 2 interpreters ignore the FID in a font being defined (PLRM 5.9.1), so the glyphs shown before are not its glyphs.
+        string first = Prints + Type3 + "/Other /Times-Roman findfont dup length dict copy dup /CharStrings 2 dict dup /.notdef {} put dup /A { pop 600 0 setcharwidth } put put definefont pop\n";
+        Assert.Equal("6.0 6.0 8.0\n", Output(first + $"/T3 10 selectfont 0 0 moveto (A) show currentpoint pop put= /Other 10 selectfont 0 0 moveto (A) show currentpoint pop put= /Copy {copy} definefont pop /Copy 10 selectfont 0 0 moveto (A) show currentpoint pop =\n"));
+    }
+
+    [Fact]
+    public void CshowGivesType3WidthsBeforeTheGlyphIsShown()
+    {
+        Assert.Equal("6.0\n5.0\n", Output(Type3 + "/T3 10 selectfont 0 0 moveto { pop = pop } (AB) cshow\n"));
+    }
+
+    [Fact]
+    public void StandardFontsListTheGlyphsThatTheirEncodingLacks()
+    {
+        Assert.Equal("true\ntrue\ntrue\nfalse\n", Output("/Times-Roman findfont /CharStrings get dup /eacute known = dup /Eth known = dup /Euro known = /nosuchglyph known =\n"));
+        Assert.Equal("true\ntrue\n", Output("/Palatino-Roman findfont /CharStrings get dup /eacute known = /Eth known =\n"));
+    }
+
     // ----- Missing fonts -----
 
     [Fact]

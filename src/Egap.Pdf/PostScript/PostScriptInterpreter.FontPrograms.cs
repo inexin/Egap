@@ -712,8 +712,12 @@ internal sealed partial class PostScriptInterpreter
             Allocate(charStrings.AsDictionary.Count * 48L);
             charStrings.AsDictionary.Access = PsAccess.ReadOnly;
             d.Entries[NameObject("CharStrings")] = charStrings;
-            d.Entries[NameObject("Private")] = NewDictionary(1);
+            PsObject priv = NewDictionary(1);
+            d.Entries[NameObject("Private")] = priv;
             outlineFaces[charStrings.AsDictionary] = outline;
+
+            // What a copy with a changed CharStrings finds the outlines by.
+            outlineFaces[priv.AsDictionary] = outline;
         }
 
         Push(NameObject(fontName));

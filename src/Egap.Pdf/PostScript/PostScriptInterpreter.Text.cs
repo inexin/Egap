@@ -233,8 +233,12 @@ internal sealed partial class PostScriptInterpreter
 
         foreach (Glyph g in glyphs)
         {
-            (double wx, double wy) = Advance(g, out _, out _);
-            (wx, wy) = g.Matrix.TransformDistance(wx, wy);
+            error = ShowGlyph(g, null, TextMode.Measure, out double wx, out double wy);
+            if (error != PsError.None)
+            {
+                return error;
+            }
+
             if (!HasRoom(3))
             {
                 return PsError.StackOverflow;
@@ -708,30 +712,17 @@ internal sealed partial class PostScriptInterpreter
     }
 
     /// <summary>
-    /// A glyph's advance in glyph space, and its vertical origin when it is written vertically: the font's Metrics or
-    /// Metrics2 entry, else the glyph's own; a Type 3 glyph's from its cache, or 0 until it is built.
+    /// An outline glyph's advance in glyph space, and its vertical origin when it is written vertically: the font's Metrics
+    /// or Metrics2 entry for <paramref name="name"/>, else that of the glyph <paramref name="faceName"/> in the face.
     /// </summary>
-    private (double X, double Y) Advance(Glyph g, out double vx, out double vy)
+    private (double X, double Y) Advance(Glyph g, string? name, PsOutlineFace? face, string? faceName, out double vx, out double vy)
     {
         vx = vy = 0;
         PsDictionary leaf = g.Leaf;
-        int fontType = Lookup(leaf, "FontType") is { Type: PsType.Integer } t ? t.IntegerValue : 1;
-        string? name = GlyphName(g, null);
-        if (fontType is 3 or 10 or 32)
-        {
-            int fid = Lookup(leaf, "FID") is { Type: PsType.FontId } f ? f.IntegerValue : 0;
-            if (type3Faces.TryGetValue(fid, out PsType3Face? t3) && t3.TryGet(Type3Key(g, name), out _, out _, out double cwx, out double cwy))
-            {
-                return (cwx, cwy);
-            }
-
-            return (0, 0);
-        }
-
-        PsOutlineFace? face = OutlineFace(leaf);
+        int fontType = FontTypeOf(leaf);
         ushort glyph = 0;
-        bool found = face is not null && (name is not null ? face.TryGlyph(name, out glyph) : face.TryGlyph(g.Selector, out glyph));
-        double w0 = face is null ? 0 : face.Advance(found ? glyph : (ushort)0, found ? name : ".notdef");
+        bool found = face is not null && (faceName is not null ? face.TryGlyph(faceName, out glyph) : face.TryGlyph(g.Selector, out glyph));
+        double w0 = face is null ? 0 : face.Advance(found ? glyph : (ushort)0, found ? faceName : ".notdef");
         double w0y = 0;
         double em = face is null ? 1000 : face.Face is null ? 1000 : face.Face.UnitsPerEm / face.Scale;
         PsObject metricsKey = name is not null ? NameObject(name) : PsObject.Integer(g.Selector);
@@ -853,13 +844,15 @@ internal sealed partial class PostScriptInterpreter
         ux = uy = 0;
         Charge(4);
         PsDictionary leaf = g.Leaf;
-        int fontType = Lookup(leaf, "FontType") is { Type: PsType.Integer } t ? t.IntegerValue : 1;
-        string? name = GlyphName(g, givenName);
+        int fontType = FontTypeOf(leaf);
+        string? name = GlyphName(g, givenName), faceName = name;
         double wx, wy, vx = 0, vy = 0;
         PsError error;
-        if (fontType is 3 or 10 or 32)
+        PsObject procedure = PsObject.Null;
+        PsOutlineFace? face = fontType is 0 or 3 or 10 or 32 ? null : GlyphFace(leaf, ref faceName, out procedure);
+        if (fontType is 3 or 10 or 32 || procedure.Type != PsType.Null)
         {
-            error = Type3Glyph(g, name, mode, out wx, out wy, out vx, out vy);
+            error = Type3Glyph(g, name, mode, procedure, out wx, out wy, out vx, out vy);
             if (error != PsError.None)
             {
                 return error;
@@ -871,10 +864,10 @@ internal sealed partial class PostScriptInterpreter
         }
         else
         {
-            (wx, wy) = Advance(g, out vx, out vy);
+            (wx, wy) = Advance(g, name, face, faceName, out vx, out vy);
             if (mode != TextMode.Measure && graphics.Path.HasCurrentPoint)
             {
-                error = OutlineGlyph(g, name, mode, vx, vy, strokePath);
+                error = OutlineGlyph(g, name, face, faceName, mode, vx, vy, strokePath);
                 if (error != PsError.None)
                 {
                     return error;
@@ -926,16 +919,15 @@ internal sealed partial class PostScriptInterpreter
     }
 
     /// <summary>An outline glyph: PDF text in the face's embedded font, or its outline for charpath (or when it cannot be embedded).</summary>
-    private PsError OutlineGlyph(Glyph g, string? name, TextMode mode, double vx, double vy, bool strokePath)
+    private PsError OutlineGlyph(Glyph g, string? name, PsOutlineFace? face, string? faceName, TextMode mode, double vx, double vy, bool strokePath)
     {
-        PsOutlineFace? face = OutlineFace(g.Leaf);
         if (face?.Face is not Typeface typeface)
         {
             return PsError.None;
         }
 
-        bool found = name is not null ? face.TryGlyph(name, out ushort glyph) : face.TryGlyph(g.Selector, out glyph);
-        if (face.IsSubstitute && (!found || name == ".notdef"))
+        bool found = faceName is not null ? face.TryGlyph(faceName, out ushort glyph) : face.TryGlyph(g.Selector, out glyph);
+        if (face.IsSubstitute && (!found || faceName == ".notdef"))
         {
             // The substitute's .notdef is a box; the font it stands in for shows nothing.
             return PsError.None;
@@ -943,7 +935,7 @@ internal sealed partial class PostScriptInterpreter
 
         if (!found)
         {
-            glyph = name is not null && face.TryGlyph(".notdef", out ushort notdef) ? notdef : (ushort)0;
+            glyph = faceName is not null && face.TryGlyph(".notdef", out ushort notdef) ? notdef : (ushort)0;
         }
 
         if (!face.Reads(glyph))
@@ -1117,12 +1109,13 @@ internal sealed partial class PostScriptInterpreter
     }
 
     /// <summary>
-    /// A Type 3 glyph (or CIDFontType 1): shown from the PDF Type 3 font when <c>setcachedevice</c> let it be cached (a
+    /// A Type 3 glyph (or CIDFontType 1), or a glyph whose CharStrings entry is a procedure, given in
+    /// <paramref name="charStringsProcedure"/> (PLRM 5.9.3): shown from the PDF Type 3 font when <c>setcachedevice</c> let it be cached (a
     /// <c>setcharwidth</c> glyph is built for every show, as it takes the colour in force then); else its procedure runs
     /// with the CTM at glyph space, captured into the glyph's content stream when painting, gathered into the path for
     /// charpath, or run with painting off to measure it.
     /// </summary>
-    private PsError Type3Glyph(Glyph g, string? name, TextMode mode, out double wx, out double wy, out double vx, out double vy)
+    private PsError Type3Glyph(Glyph g, string? name, TextMode mode, in PsObject charStringsProcedure, out double wx, out double wy, out double vx, out double vy)
     {
         wx = wy = vx = vy = 0;
         PsDictionary leaf = g.Leaf;
@@ -1151,7 +1144,14 @@ internal sealed partial class PostScriptInterpreter
 
         PsObject procedure;
         PsObject selector;
-        if (Lookup(leaf, "CIDFontType") is { Type: PsType.Integer, IntegerValue: 4 })
+        bool inFont = charStringsProcedure.Type != PsType.Null;
+        if (inFont)
+        {
+            // It takes the code when text is shown, or the name glyphshow was given.
+            procedure = charStringsProcedure;
+            selector = g.Selector >= 0 ? PsObject.Integer(g.Selector) : NameObject(name!);
+        }
+        else if (Lookup(leaf, "CIDFontType") is { Type: PsType.Integer, IntegerValue: 4 })
         {
             procedure = BitmapGlyphProcedure();
             selector = PsObject.Integer(g.Selector);
@@ -1223,7 +1223,12 @@ internal sealed partial class PostScriptInterpreter
             }
             else
             {
-                Push(PsObject.Dictionary(leaf));
+                int dictionariesBefore = dictionaryCount;
+                if (!inFont)
+                {
+                    Push(PsObject.Dictionary(leaf));
+                }
+
                 Push(selector);
                 PsObject savedRoot = rootFont;
                 if (g.Composite)
@@ -1232,7 +1237,21 @@ internal sealed partial class PostScriptInterpreter
                 }
 
                 graphics.Font = PsObject.Dictionary(leaf);
-                error = Call(procedure);
+                error = inFont ? Begin(dictionaries[0]) : PsError.None;
+                if (inFont && error == PsError.None)
+                {
+                    error = Begin(PsObject.Dictionary(leaf));
+                }
+
+                if (error == PsError.None)
+                {
+                    error = Call(procedure);
+                }
+
+                while (inFont && dictionaryCount > dictionariesBefore && End() == PsError.None)
+                {
+                }
+
                 rootFont = savedRoot;
             }
 

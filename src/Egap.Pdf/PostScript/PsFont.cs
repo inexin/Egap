@@ -59,11 +59,45 @@ internal sealed class PsOutlineFace
     /// <summary>For CIDFontType 2: CID to glyph id, when the font maps them other than one to one.</summary>
     public Func<int, int>? CidToGlyph { get; init; }
 
+    /// <summary>For a font whose copy has other names for the same outlines: the face both share their embedded font through.</summary>
+    public PsOutlineFace? Original { get; init; }
+
+    private EmbeddedFont? embedded;
+    private bool cannotEmbed;
+
     /// <summary>The embedded font in the job's document, made the first time a glyph is shown.</summary>
-    public EmbeddedFont? Embedded { get; set; }
+    public EmbeddedFont? Embedded
+    {
+        get => Original is { } original ? original.Embedded : embedded;
+        set
+        {
+            if (Original is { } original)
+            {
+                original.Embedded = value;
+            }
+            else
+            {
+                embedded = value;
+            }
+        }
+    }
 
     /// <summary>Whether <see cref="Embedded"/> could not be made, so glyphs are drawn as paths instead.</summary>
-    public bool CannotEmbed { get; set; }
+    public bool CannotEmbed
+    {
+        get => Original?.CannotEmbed ?? cannotEmbed;
+        set
+        {
+            if (Original is { } original)
+            {
+                original.CannotEmbed = value;
+            }
+            else
+            {
+                cannotEmbed = value;
+            }
+        }
+    }
 
     /// <summary>Names looked up that have no glyph.</summary>
     private readonly HashSet<string> missing = new(StringComparer.Ordinal);
