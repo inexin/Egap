@@ -72,7 +72,7 @@ internal sealed class PostScriptScanner
     }
 
     /// <summary>The bytes being scanned.</summary>
-    public ReadOnlyMemory<byte> Data { get; }
+    public ReadOnlyMemory<byte> Data { get; set; }
 
     /// <summary>The position of the next byte to read, which a caller may move (to read data through <c>currentfile</c>).</summary>
     public int Position { get; set; }

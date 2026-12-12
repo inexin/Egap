@@ -38,7 +38,7 @@ internal sealed partial class PostScriptInterpreter
     /// <summary>The implicit categories (PLRM table 3.9) and the instances this interpreter has.</summary>
     private static readonly Dictionary<string, string[]> ImplicitCategories = new(StringComparer.Ordinal)
     {
-        ["Filter"] = ["ASCIIHexDecode", "ASCIIHexEncode", "ASCII85Decode", "ASCII85Encode", "LZWDecode", "FlateDecode", "RunLengthDecode", "NullEncode", "SubFileDecode"],
+        ["Filter"] = [.. Filters.Names.Keys],
         ["ColorSpaceFamily"] = ["DeviceGray", "DeviceRGB", "DeviceCMYK", "CIEBasedA", "CIEBasedABC", "CIEBasedDEF", "CIEBasedDEFG", "Indexed", "Separation", "DeviceN", "Pattern"],
         ["Emulator"] = [],
         ["IODevice"] = ["%stdin", "%stdout", "%stderr", "%lineedit", "%statementedit"],

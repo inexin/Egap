@@ -54,6 +54,7 @@ internal sealed partial class PostScriptInterpreter
             }
 
             source = file;
+            file.FillAll();
             data = file.Data;
             start = Math.Min(file.Position, data.Length);
         }
@@ -535,6 +536,15 @@ internal sealed partial class PostScriptInterpreter
 
     private static byte[] ReadData(PsFile file, int length, bool hex)
     {
+        if (hex)
+        {
+            file.FillAll();
+        }
+        else
+        {
+            file.Ensure(length);
+        }
+
         ReadOnlySpan<byte> span = file.Data.Span;
         int at = Math.Min(file.Position, span.Length);
         if (!hex)
