@@ -270,7 +270,13 @@ are kept. The message names the error and the command that raised it.</p>
     <dt id="Egap_Pdf_PdfWarningCode_PostScriptFeatureIgnored"><code>PostScriptFeatureIgnored = 49</code></dt>
   
   <dd><p>A PostScript program used something the PDF does not keep, such as a halftone screen or transfer function, or something
-Egap does not draw yet, such as text, images or patterns; the pages are drawn without it.</p>
+Egap does not draw yet, such as images or patterns; the pages are drawn without it.</p>
+</dd>
+    <dt id="Egap_Pdf_PdfWarningCode_PostScriptFontSubstituted"><code>PostScriptFontSubstituted = 50</code></dt>
+  
+  <dd><p>A PostScript program used a font it does not include and that is not one of the 35 standard PostScript fonts, and
+<a class="xref" href="Egap.Pdf.PdfPostScriptOptions.html#Egap_Pdf_PdfPostScriptOptions_FontResolver">FontResolver</a> gave none: a bundled font its name suggests was used instead. Text
+takes the bundled font's own widths, so it looks different and its spacing can differ too.</p>
 </dd>
     <dt id="Egap_Pdf_PdfWarningCode_PostScriptLimitReached"><code>PostScriptLimitReached = 48</code></dt>
   

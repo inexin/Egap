@@ -506,8 +506,31 @@ file's pages take the size <code>setpagedevice</code> gives them, else the <code
 <p>The program cannot reach the disk or the network. <code>MaxSteps</code> and <code>MaxMemory</code> stop one that loops or eats memory; a
 program that stops with an error or at a limit keeps the pages it finished, with a <code>PostScriptError</code> or
 <code>PostScriptLimitReached</code> warning. Halftone screens and transfer functions, which a PDF has no place for, are left out with
-a <code>PostScriptFeatureIgnored</code> warning. Text, images, shadings and patterns are not drawn yet: they are left out with the
-same warning, and the rest of the page is drawn.</p>
+a <code>PostScriptFeatureIgnored</code> warning. Images, shadings and patterns are not drawn yet: they are left out with the same
+warning, and the rest of the page is drawn.</p>
+<h4 id="fonts-and-text">Fonts and text</h4>
+<p>Text stays text: a page made from PostScript can be searched and copied from. Type 1 fonts (<code>.pfa</code> and <code>.pfb</code>, the
+fonts TeX's <code>dvips</code> writes), CFF fonts, Type 42 (TrueType) fonts and CIDFonts in the program are embedded, their text
+read from the glyph names or from the CIDFont's character collection; Type 3 fonts, whose glyphs the program draws itself
+(as <code>dvips</code> draws bitmap fonts), become PDF Type 3 fonts, each glyph drawn once. Composite fonts with CMaps, vertical
+text, <code>charpath</code> outlines (which fill, stroke and clip like any path) and the whole <code>show</code> family work as the PostScript
+Language Reference says.</p>
+<p>A font the program uses but does not include is looked for with <code>FontResolver</code>, which gets the font's PostScript name
+and returns its file (Type 1, TrueType or OpenType) or null:</p>
+<pre><code class="lang-csharp">using Egap.Pdf;
+
+PdfPostScriptOptions options = new()
+{
+    FontResolver = name =&gt; File.Exists($&quot;fonts/{name}.pfb&quot;) ? File.ReadAllBytes($&quot;fonts/{name}.pfb&quot;) : null,
+};
+using PdfDocument paper = PdfDocument.FromPostScript(&quot;paper.ps&quot;, options);
+paper.Save(&quot;paper.pdf&quot;);
+</code></pre>
+<p>A font it does not find is drawn with a bundled one. Times, Helvetica, Helvetica-Narrow, Courier, Symbol and ZapfDingbats
+keep Adobe's widths, so lines align where they did. The rest of the 35 standard PostScript fonts (Palatino, Bookman,
+AvantGarde, NewCenturySchlbk and ZapfChancery) take the bundled font's own widths, so their spacing can differ; give them
+through <code>FontResolver</code> when that matters. Any other name is drawn the same way, with a <code>PostScriptFontSubstituted</code>
+warning.</p>
 <h3 id="turn-xml-into-pdf-with-an-xslt-style-sheet">Turn XML into PDF with an XSLT style sheet</h3>
 <pre><code class="lang-csharp">using Egap.Documents;
 using Egap.Documents.Pdf;

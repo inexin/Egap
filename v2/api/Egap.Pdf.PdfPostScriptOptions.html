@@ -188,6 +188,49 @@ Class PdfPostScriptOptions  <a class="header-action link-secondary" title="View 
 
 
 
+  <a id="Egap_Pdf_PdfPostScriptOptions_FontResolver_" data-uid="Egap.Pdf.PdfPostScriptOptions.FontResolver*"></a>
+
+  <h3 id="Egap_Pdf_PdfPostScriptOptions_FontResolver" data-uid="Egap.Pdf.PdfPostScriptOptions.FontResolver">
+  FontResolver
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/PostScriptPages.cs/#L60"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets what finds a font the program uses but does not include: called with the font's PostScript name (such as
+<code>Palatino-Roman</code>), it returns the font's file, a Type 1 font (<code>.pfa</code> or <code>.pfb</code>), a TrueType font or an
+OpenType font, or null when it has none. Null (the default) finds none. A font it does not find is drawn with a bundled
+substitute: Times, Helvetica, Helvetica-Narrow, Courier, Symbol and ZapfDingbats with Adobe's widths; the rest of the
+35 standard PostScript fonts (Palatino, Bookman and others) with the bundled font's own widths; and other names the
+same way with a <a class="xref" href="Egap.Pdf.PdfWarningCode.html#Egap_Pdf_PdfWarningCode_PostScriptFontSubstituted">PostScriptFontSubstituted</a> warning.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public Func&lt;string, byte[]?&gt;? FontResolver { get; init; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.func-2">Func</a>&lt;<a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a>, <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.byte">byte</a>[]&gt;</dt>
+    <dd></dd>
+  </dl>
+
+
+
+  <h4 class="section" id="Egap_Pdf_PdfPostScriptOptions_FontResolver_examples">Examples</h4>
+  <pre><code class="lang-csharp">PdfPostScriptOptions options = new()
+{
+    FontResolver = name =&gt; File.Exists($"fonts/{name}.pfb") ? File.ReadAllBytes($"fonts/{name}.pfb") : null,
+};</code></pre>
+
+
+
+
+
+
   <a id="Egap_Pdf_PdfPostScriptOptions_MaxMemory_" data-uid="Egap.Pdf.PdfPostScriptOptions.MaxMemory*"></a>
 
   <h3 id="Egap_Pdf_PdfPostScriptOptions_MaxMemory" data-uid="Egap.Pdf.PdfPostScriptOptions.MaxMemory">

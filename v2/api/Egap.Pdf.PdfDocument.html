@@ -2032,7 +2032,7 @@ scans.Save("scans.pdf");</code></pre>
 
   <h3 id="Egap_Pdf_PdfDocument_FromPostScript_System_IO_Stream_Egap_Pdf_PdfPostScriptOptions_System_Threading_CancellationToken_" data-uid="Egap.Pdf.PdfDocument.FromPostScript(System.IO.Stream,Egap.Pdf.PdfPostScriptOptions,System.Threading.CancellationToken)">
   FromPostScript(Stream, PdfPostScriptOptions?, CancellationToken)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/PostScriptPages.cs/#L98"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/PostScriptPages.cs/#L116"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>A new document from a PostScript or EPS file read from a stream, as
@@ -2090,7 +2090,7 @@ scans.Save("scans.pdf");</code></pre>
 
   <h3 id="Egap_Pdf_PdfDocument_FromPostScript_System_ReadOnlyMemory_System_Byte__Egap_Pdf_PdfPostScriptOptions_System_Threading_CancellationToken_" data-uid="Egap.Pdf.PdfDocument.FromPostScript(System.ReadOnlyMemory{System.Byte},Egap.Pdf.PdfPostScriptOptions,System.Threading.CancellationToken)">
   FromPostScript(ReadOnlyMemory&lt;byte&gt;, PdfPostScriptOptions?, CancellationToken)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/PostScriptPages.cs/#L116"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/PostScriptPages.cs/#L134"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>A new document from a PostScript or EPS file held in memory, as
@@ -2145,7 +2145,7 @@ scans.Save("scans.pdf");</code></pre>
 
   <h3 id="Egap_Pdf_PdfDocument_FromPostScript_System_String_Egap_Pdf_PdfPostScriptOptions_System_Threading_CancellationToken_" data-uid="Egap.Pdf.PdfDocument.FromPostScript(System.String,Egap.Pdf.PdfPostScriptOptions,System.Threading.CancellationToken)">
   FromPostScript(string, PdfPostScriptOptions?, CancellationToken)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/PostScriptPages.cs/#L81"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/PostScriptPages.cs/#L99"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>A new document from a PostScript or Encapsulated PostScript file: the program is run by Egap's PostScript interpreter
@@ -2198,7 +2198,7 @@ A program that stops with a PostScript error or passes a limit of <code class="p
 finished, and the page it was drawing; the reason is in <a class="xref" href="Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_Warnings">Warnings</a> as
 <a class="xref" href="Egap.Pdf.PdfWarningCode.html#Egap_Pdf_PdfWarningCode_PostScriptError">PostScriptError</a> or <a class="xref" href="Egap.Pdf.PdfWarningCode.html#Egap_Pdf_PdfWarningCode_PostScriptLimitReached">PostScriptLimitReached</a>. Device settings a
 PDF has no place for (halftone screens, transfer functions) are accepted and left out with a
-<a class="xref" href="Egap.Pdf.PdfWarningCode.html#Egap_Pdf_PdfWarningCode_PostScriptFeatureIgnored">PostScriptFeatureIgnored</a> warning. Text, images and patterns are not drawn yet; they
+<a class="xref" href="Egap.Pdf.PdfWarningCode.html#Egap_Pdf_PdfWarningCode_PostScriptFeatureIgnored">PostScriptFeatureIgnored</a> warning. Images, shadings and patterns are not drawn yet; they
 are left out with the same warning.
 </p>
 <p>The program cannot reach files or the network: <code>file</code> and <code>run</code> read only the program itself.</p>

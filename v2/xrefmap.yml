@@ -54509,6 +54509,19 @@ references:
   isSpec: "True"
   fullName: Egap.Pdf.PdfPostScriptOptions.Default
   nameWithType: PdfPostScriptOptions.Default
+- uid: Egap.Pdf.PdfPostScriptOptions.FontResolver
+  name: FontResolver
+  href: api/Egap.Pdf.PdfPostScriptOptions.html#Egap_Pdf_PdfPostScriptOptions_FontResolver
+  commentId: P:Egap.Pdf.PdfPostScriptOptions.FontResolver
+  fullName: Egap.Pdf.PdfPostScriptOptions.FontResolver
+  nameWithType: PdfPostScriptOptions.FontResolver
+- uid: Egap.Pdf.PdfPostScriptOptions.FontResolver*
+  name: FontResolver
+  href: api/Egap.Pdf.PdfPostScriptOptions.html#Egap_Pdf_PdfPostScriptOptions_FontResolver_
+  commentId: Overload:Egap.Pdf.PdfPostScriptOptions.FontResolver
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfPostScriptOptions.FontResolver
+  nameWithType: PdfPostScriptOptions.FontResolver
 - uid: Egap.Pdf.PdfPostScriptOptions.MaxMemory
   name: MaxMemory
   href: api/Egap.Pdf.PdfPostScriptOptions.html#Egap_Pdf_PdfPostScriptOptions_MaxMemory
@@ -62473,6 +62486,12 @@ references:
   commentId: F:Egap.Pdf.PdfWarningCode.PostScriptFeatureIgnored
   fullName: Egap.Pdf.PdfWarningCode.PostScriptFeatureIgnored
   nameWithType: PdfWarningCode.PostScriptFeatureIgnored
+- uid: Egap.Pdf.PdfWarningCode.PostScriptFontSubstituted
+  name: PostScriptFontSubstituted
+  href: api/Egap.Pdf.PdfWarningCode.html#Egap_Pdf_PdfWarningCode_PostScriptFontSubstituted
+  commentId: F:Egap.Pdf.PdfWarningCode.PostScriptFontSubstituted
+  fullName: Egap.Pdf.PdfWarningCode.PostScriptFontSubstituted
+  nameWithType: PdfWarningCode.PostScriptFontSubstituted
 - uid: Egap.Pdf.PdfWarningCode.PostScriptLimitReached
   name: PostScriptLimitReached
   href: api/Egap.Pdf.PdfWarningCode.html#Egap_Pdf_PdfWarningCode_PostScriptLimitReached
