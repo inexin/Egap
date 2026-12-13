@@ -4,6 +4,8 @@ using System.Text;
 
 using Egami.Fonts;
 
+using Egap.Pdf.PostScript;
+
 namespace Egap.Pdf.Fonts;
 
 /// <summary>
@@ -40,7 +42,7 @@ internal sealed class Type1Font
             throw new InvalidDataException("The Type 1 program has no eexec section.");
         }
 
-        ReadClearText(data.AsSpan(0, eexec));
+        ReadClearText(data.AsMemory(0, eexec));
         int start = eexec + 5;
         while (start < data.Length && data[start] is (byte)' ' or (byte)'\r' or (byte)'\n' or (byte)'\t')
         {
@@ -159,87 +161,145 @@ internal sealed class Type1Font
         return [.. joined];
     }
 
-    private void ReadClearText(ReadOnlySpan<byte> text)
+    /// <summary>
+    /// Reads the font dictionary's entries, each found by its key wherever it stands and scanned from there: what comes before
+    /// it, such as a notice with one parenthesis too many, does no harm.
+    /// </summary>
+    private void ReadClearText(ReadOnlyMemory<byte> text)
     {
-        string clear = Encoding.Latin1.GetString(text);
-        if (Between(clear, "/FontName", "def") is string name)
+        if (ScannerAt(text, "/FontName"u8) is { } name)
         {
-            FontName = name.Trim().TrimStart('/');
+            ReadFontName(name);
         }
 
-        if (Numbers(Between(clear, "/FontMatrix", "readonly") ?? Between(clear, "/FontMatrix", "def")) is { Length: 6 } matrix)
+        if (Numbers(ScannerAt(text, "/FontMatrix"u8), 6) is { } matrix)
         {
             FontMatrix = matrix;
         }
 
-        if (Numbers(Between(clear, "/FontBBox", "readonly") ?? Between(clear, "/FontBBox", "def")) is { Length: 4 } box)
+        if (Numbers(ScannerAt(text, "/FontBBox"u8), 4) is { } box)
         {
             FontBBox = box;
         }
 
-        int encoding = clear.IndexOf("/Encoding", StringComparison.Ordinal);
-        if (encoding >= 0 && !clear.AsSpan(encoding).StartsWith("/Encoding StandardEncoding", StringComparison.Ordinal))
+        if (ScannerAt(text, "/Encoding"u8) is { } encoding)
         {
-            // dup code /name put, for as many entries as the array has.
-            string?[] names = new string?[256];
-            int at = encoding;
-            while ((at = clear.IndexOf("dup ", at, StringComparison.Ordinal)) >= 0)
-            {
-                string[] parts = clear[at..Math.Min(clear.Length, at + 80)].Split((char[])[' ', '\r', '\n', '\t'], StringSplitOptions.RemoveEmptyEntries);
-                at += 4;
-                if (parts.Length >= 4 && parts[3] == "put" && int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int code)
-                    && code is >= 0 and < 256 && parts[2].StartsWith('/'))
-                {
-                    names[code] = parts[2][1..];
-                }
-                else if (parts.Length >= 1 && parts[0] != "dup")
-                {
-                    break;
-                }
-
-                if (clear.AsSpan(at).TrimStart().StartsWith("readonly def", StringComparison.Ordinal))
-                {
-                    break;
-                }
-            }
-
-            if (names.Any(n => n is not null))
-            {
-                BuiltInEncoding = names;
-            }
+            ReadEncoding(encoding);
         }
     }
 
-    private static string? Between(string text, string key, string end)
+    /// <summary>A scanner after the first <paramref name="key"/> in the clear text, or null without one.</summary>
+    private static PostScriptScanner? ScannerAt(ReadOnlyMemory<byte> text, ReadOnlySpan<byte> key)
     {
-        int start = text.IndexOf(key, StringComparison.Ordinal);
-        if (start < 0)
+        int at = text.Span.IndexOf(key);
+        return at < 0 ? null : new PostScriptScanner(text) { Position = at + key.Length, DoublePrecision = true };
+    }
+
+    private void ReadFontName(PostScriptScanner scanner)
+    {
+        if (scanner.Next() is not (PostScriptTokenKind.LiteralName or PostScriptTokenKind.ImmediateName or PostScriptTokenKind.Name or PostScriptTokenKind.String) || scanner.Bytes.IsEmpty || IsDef(scanner))
+        {
+            return;
+        }
+
+        // A name with spaces in it is no PostScript, but some fonts have one.
+        StringBuilder name = new(Encoding.Latin1.GetString(scanner.Bytes));
+        bool words = scanner.Kind != PostScriptTokenKind.String;
+        int one = name.Length;
+        while (words && name.Length < 200 && scanner.Next() is PostScriptTokenKind.Name or PostScriptTokenKind.Integer)
+        {
+            if (IsDef(scanner))
+            {
+                one = name.Length;
+                break;
+            }
+
+            name.Append(' ').Append(scanner.Kind == PostScriptTokenKind.Name ? Encoding.Latin1.GetString(scanner.Bytes) : scanner.Integer.ToString(CultureInfo.InvariantCulture));
+        }
+
+        FontName = name.ToString(0, one);
+    }
+
+    /// <summary>Whether the last token ends an entry: <c>def</c>, or what makes the value read-only before it.</summary>
+    private static bool IsDef(PostScriptScanner scanner)
+    {
+        return scanner.Kind == PostScriptTokenKind.Name
+            && (scanner.Bytes.SequenceEqual("def"u8) || scanner.Bytes.SequenceEqual("readonly"u8) || scanner.Bytes.SequenceEqual("noaccess"u8) || scanner.Bytes.SequenceEqual("executeonly"u8));
+    }
+
+    /// <summary>The numbers of an array or procedure when there are <paramref name="count"/>, else null.</summary>
+    private static double[]? Numbers(PostScriptScanner? scanner, int count)
+    {
+        if (scanner is null)
         {
             return null;
         }
 
-        start += key.Length;
-        int stop = text.IndexOf(end, start, StringComparison.Ordinal);
-        return stop < 0 || stop - start > 200 ? null : text[start..stop];
-    }
-
-    private static double[]? Numbers(string? text)
-    {
-        if (text is null)
+        double[] numbers = new double[count];
+        int found = 0;
+        while (true)
         {
-            return null;
-        }
-
-        List<double> numbers = [];
-        foreach (string part in text.Split((char[])[' ', '[', ']', '{', '}', '\r', '\n', '\t'], StringSplitOptions.RemoveEmptyEntries))
-        {
-            if (double.TryParse(part, NumberStyles.Float, CultureInfo.InvariantCulture, out double value))
+            switch (scanner.Next())
             {
-                numbers.Add(value);
+                case PostScriptTokenKind.Integer or PostScriptTokenKind.Real:
+                    if (found == count)
+                    {
+                        return null;
+                    }
+
+                    numbers[found++] = scanner.Kind == PostScriptTokenKind.Integer ? scanner.Integer : scanner.Real;
+                    break;
+                case PostScriptTokenKind.EndOfData or PostScriptTokenKind.LiteralName or PostScriptTokenKind.ProcedureEnd:
+                case PostScriptTokenKind.Name when IsDef(scanner) || scanner.Bytes.SequenceEqual("]"u8):
+                    return found == count ? numbers : null;
             }
         }
+    }
 
-        return [.. numbers];
+    /// <summary>The entries of the font's own encoding: <c>dup code /name put</c>, as many as there are.</summary>
+    private void ReadEncoding(PostScriptScanner scanner)
+    {
+        if (scanner.Next() == PostScriptTokenKind.Name && scanner.Bytes.SequenceEqual("StandardEncoding"u8))
+        {
+            return;
+        }
+
+        string?[] names = new string?[256];
+        bool any = false;
+        int state = 0, code = 0, endless = 0;
+        string? name = null;
+        for (; scanner.Kind != PostScriptTokenKind.EndOfData; scanner.Next())
+        {
+            switch (scanner.Kind)
+            {
+                case PostScriptTokenKind.Name when scanner.Bytes.SequenceEqual("dup"u8):
+                    state = 1;
+                    continue;
+                case PostScriptTokenKind.Integer when state == 1:
+                    code = scanner.Integer;
+                    state = 2;
+                    continue;
+                case PostScriptTokenKind.LiteralName when state == 2:
+                    name = Encoding.Latin1.GetString(scanner.Bytes);
+                    state = 3;
+                    continue;
+                case PostScriptTokenKind.Name when state == 3 && code is >= 0 and < 256 && scanner.Bytes.SequenceEqual("put"u8):
+                    names[code] = name;
+                    any = true;
+                    break;
+                case PostScriptTokenKind.Error when scanner.Position > scanner.TokenStart + 1 && endless++ < 16:
+                    // A string that does not end: what is in it may be entries. Not again and again, as each reads to the end.
+                    scanner.Position = scanner.TokenStart + 1;
+                    break;
+            }
+
+            state = 0;
+        }
+
+        if (any)
+        {
+            BuiltInEncoding = names;
+        }
     }
 
     /// <summary>Reads <c>/lenIV</c>, <c>/Subrs</c> and <c>/CharStrings</c> from the decrypted private part.</summary>

@@ -944,6 +944,12 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   of letters with no spaces, at the word boundaries of Egami's dictionaries.
 - `PdfCanvas` keeps its own copy of an image drawn inside a layer it draws as an image (a blur, shadow or other filter), so
   an image the caller disposes after the call, as Egami's bevels do, no longer fails when the layer ends.
+- Embedded Type 1 fonts whose encoding is written without a space before the glyph names (`dup 32/space put`) or with radix
+  numbers (`8#40`) keep that encoding; before, they fell back to StandardEncoding, so accented letters and symbols could
+  show or extract as the wrong characters. Type 4 functions may have comments and radix numbers, as the PDF specification
+  allows; before, such a function was an error.
+- CMaps, the clear text of Type 1 fonts and Type 4 functions are read by the scanner that also reads PostScript files, in
+  place of three readers of their own.
 - Built on Egami 1.6.0-preview.1 and Egami.Barcodes 1.1.0-preview.1.
 - The package carries `AGENTS.md`, a guide for AI coding assistants with the package's own names, entry points,
   samples and common mistakes. The docs site publishes the same guides under `agents/`, and `llms.txt`, a list of every

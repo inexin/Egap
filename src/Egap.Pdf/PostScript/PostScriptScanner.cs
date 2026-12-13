@@ -53,7 +53,7 @@ internal enum PostScriptTokenKind : byte
 /// Splits PostScript into tokens (PostScript Language Reference, third edition, 3.2): numbers with radix and real forms, names
 /// (literal <c>/name</c> and immediate <c>//name</c>), literal strings with escapes and balanced parentheses, hexadecimal and
 /// ASCII base-85 strings, procedure brackets and comments. One scanner serves every reader of PostScript syntax: the
-/// interpreter, the DSC reader and, later, CMap, Type 1 font and Type 4 function programs.
+/// interpreter, the DSC reader, and the CMaps, Type 1 fonts and Type 4 functions that PDF files carry.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -94,6 +94,19 @@ internal sealed class PostScriptScanner
 
     /// <summary>Whether a byte from 128 to 159 begins a binary token, and ends a name or number before it.</summary>
     public bool BinaryTokens { get; set; }
+
+    /// <summary>
+    /// Whether strings are read as PDF files get them wrong: a string the data ends in is what there is of it, a hexadecimal
+    /// string skips what is no digit (so there are no base-85 strings, which PDF files do not write there), and an end of line
+    /// in a literal string stays the bytes it is, as the string may be a character code.
+    /// </summary>
+    public bool Lenient { get; init; }
+
+    /// <summary>
+    /// Whether reals are double precision, as the numbers of PDF files are, and none is out of range. Else they are single
+    /// precision, as PostScript's are (3.3.1).
+    /// </summary>
+    public bool DoublePrecision { get; init; }
 
     /// <summary>The kind of the last token.</summary>
     public PostScriptTokenKind Kind { get; private set; }
@@ -187,7 +200,7 @@ internal sealed class PostScriptScanner
                     return Kind = PostScriptTokenKind.Name;
                 }
 
-                if (at + 1 < data.Length && data[at + 1] == '~')
+                if (!Lenient && at + 1 < data.Length && data[at + 1] == '~')
                 {
                     return Ascii85String(data, at + 2);
                 }
@@ -347,6 +360,12 @@ internal sealed class PostScriptScanner
             return PostScriptTokenKind.Name;
         }
 
+        if (DoublePrecision)
+        {
+            Real = value;
+            return PostScriptTokenKind.Real;
+        }
+
         // Reals are single precision (3.3.1): one that a float cannot hold is a limitcheck.
         float single = (float)value;
         if (float.IsInfinity(single))
@@ -443,7 +462,7 @@ internal sealed class PostScriptScanner
                     }
 
                     break;
-                case (byte)'\r':
+                case (byte)'\r' when !Lenient:
                     // An end of line inside a string is a newline, whatever its form (3.2.2).
                     if (at < data.Length && data[at] == '\n')
                     {
@@ -502,7 +521,7 @@ internal sealed class PostScriptScanner
         }
 
         Position = at;
-        return Error("syntaxerror", "a string that does not end");
+        return Lenient ? Kind = PostScriptTokenKind.String : Error("syntaxerror", "a string that does not end");
     }
 
     private PostScriptTokenKind HexString(ReadOnlySpan<byte> data, int at)
@@ -533,6 +552,11 @@ internal sealed class PostScriptScanner
             int nibble = HexValue(b);
             if (nibble < 0)
             {
+                if (Lenient)
+                {
+                    continue;
+                }
+
                 Position = at;
                 return Error("syntaxerror", "a hexadecimal string with a character that is not a hex digit");
             }
@@ -554,7 +578,12 @@ internal sealed class PostScriptScanner
         }
 
         Position = at;
-        return Error("syntaxerror", "a hexadecimal string that does not end");
+        if (!Lenient)
+        {
+            return Error("syntaxerror", "a hexadecimal string that does not end");
+        }
+
+        return high >= 0 && !Append((byte)(high << 4)) ? Error("limitcheck", "a string longer than the limit") : Kind = PostScriptTokenKind.String;
     }
 
     private PostScriptTokenKind Ascii85String(ReadOnlySpan<byte> data, int at)

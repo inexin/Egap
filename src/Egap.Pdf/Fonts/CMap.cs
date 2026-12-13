@@ -1,5 +1,7 @@
-using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text;
+
+using Egap.Pdf.PostScript;
 
 namespace Egap.Pdf.Fonts;
 
@@ -40,7 +42,7 @@ internal sealed class CMap
     private List<(byte[] Low, byte[] High)> Codespaces => codespaces.Count > 0 || parent is null ? codespaces : parent.Codespaces;
 
     /// <summary>Reads a CMap from its PostScript-like text; never throws.</summary>
-    public static CMap Parse(ReadOnlySpan<byte> data)
+    public static CMap Parse(ReadOnlyMemory<byte> data)
     {
         CMap map = new();
         map.Read(data);
@@ -266,396 +268,311 @@ internal sealed class CMap
         return true;
     }
 
-    private void Read(ReadOnlySpan<byte> data)
+    private void Read(ReadOnlyMemory<byte> data)
     {
-        Tokenizer tokens = new(data);
-        List<Token> operands = [];
+        PostScriptScanner scanner = new(data) { Lenient = true, DoublePrecision = true };
+        Operands operands = new();
         int mappings = 0;
-        while (tokens.Next() is Token token)
+        while (scanner.Next() is var kind && kind != PostScriptTokenKind.EndOfData)
         {
-            if (token.Kind != TokenKind.Keyword)
+            switch (kind)
             {
-                operands.Add(token);
-                if (operands.Count > 4096)
-                {
-                    operands.RemoveRange(0, 2048);
-                }
-
-                continue;
-            }
-
-            switch (token.Text)
-            {
-                case "def" when operands.Count >= 2 && operands[^2].Kind == TokenKind.Name:
-                    string key = operands[^2].Text;
-                    Token value = operands[^1];
-                    if (key == "CMapName" && value.Kind == TokenKind.Name)
-                    {
-                        Name = value.Text;
-                    }
-                    else if (key == "WMode" && value.Kind == TokenKind.Number)
-                    {
-                        IsVertical = value.Number == 1;
-                    }
-
+                case PostScriptTokenKind.Integer:
+                    operands.Add(new Operand(OperandKind.Number, 0, 0, scanner.Integer));
                     break;
-                case "usecmap" when operands.Count >= 1 && operands[^1].Kind == TokenKind.Name:
-                    UseCMap = operands[^1].Text;
+                case PostScriptTokenKind.Real:
+                    operands.Add(new Operand(OperandKind.Number, 0, 0, scanner.Real));
                     break;
-                case "begincodespacerange":
-                case "begincidrange":
-                case "begincidchar":
-                case "beginbfrange":
-                case "beginbfchar":
-                case "beginnotdefrange":
-                case "beginnotdefchar":
-                    operands.Clear();
+                case PostScriptTokenKind.String:
+                    operands.Add(OperandKind.String, scanner.Bytes);
                     break;
-                case "endcodespacerange":
-                    for (int i = 0; i + 1 < operands.Count; i += 2)
-                    {
-                        if (operands[i].Bytes is { Length: > 0 and <= 4 } low && operands[i + 1].Bytes is { } high && high.Length == low.Length)
-                        {
-                            codespaces.Add((low, high));
-                        }
-                    }
-
-                    operands.Clear();
+                case PostScriptTokenKind.LiteralName or PostScriptTokenKind.ImmediateName:
+                    operands.Add(OperandKind.Name, scanner.Bytes);
                     break;
-                case "endcidrange":
-                    for (int i = 0; i + 2 < operands.Count && mappings < MaxMappings; i += 3)
-                    {
-                        if (operands[i].Bytes is { Length: > 0 and <= 4 } low && operands[i + 1].Bytes is { } high && operands[i + 2].Kind == TokenKind.Number)
-                        {
-                            cidRanges.Add((low.Length, Value(low), Value(high), (int)operands[i + 2].Number));
-                            mappings++;
-                        }
-                    }
-
-                    operands.Clear();
-                    break;
-                case "endcidchar":
-                    for (int i = 0; i + 1 < operands.Count && mappings < MaxMappings; i += 2)
-                    {
-                        if (operands[i].Bytes is { Length: > 0 and <= 4 } code && operands[i + 1].Kind == TokenKind.Number)
-                        {
-                            cids[(code.Length, Value(code))] = (int)operands[i + 1].Number;
-                            mappings++;
-                        }
-                    }
-
-                    operands.Clear();
-                    break;
-                case "endbfchar":
-                    for (int i = 0; i + 1 < operands.Count && mappings < MaxMappings; i += 2)
-                    {
-                        if (operands[i].Bytes is { Length: > 0 and <= 4 } code && Text(operands[i + 1]) is string text)
-                        {
-                            unicode[(code.Length, Value(code))] = text;
-                            mappings++;
-                        }
-                    }
-
-                    operands.Clear();
-                    break;
-                case "endbfrange":
-                    ReadBfRanges(operands, ref mappings);
-                    operands.Clear();
-                    break;
-                case "endnotdefrange":
-                case "endnotdefchar":
-                    operands.Clear();
-                    break;
-                case "]":
-                    // An array closes: gather the tokens since its opening bracket into one array token.
-                    int open = operands.FindLastIndex(t => t.Kind == TokenKind.ArrayStart);
-                    if (open >= 0)
-                    {
-                        Token array = new(TokenKind.Array, string.Empty) { Items = operands[(open + 1)..] };
-                        operands.RemoveRange(open, operands.Count - open);
-                        operands.Add(array);
-                    }
-
-                    break;
-                case "[":
-                    operands.Add(new Token(TokenKind.ArrayStart, "["));
+                case PostScriptTokenKind.Name:
+                    Run(scanner.Bytes, operands, ref mappings);
                     break;
             }
         }
     }
 
-    private void ReadBfRanges(List<Token> operands, ref int mappings)
+    /// <summary>Runs one operator on the operands before it. The ones a CMap does not need leave them where they are.</summary>
+    private void Run(ReadOnlySpan<byte> name, Operands operands, ref int mappings)
+    {
+        if (name.SequenceEqual("["u8))
+        {
+            operands.Open();
+        }
+        else if (name.SequenceEqual("]"u8))
+        {
+            operands.Close();
+        }
+        else if (name.SequenceEqual("def"u8))
+        {
+            Define(operands);
+        }
+        else if (name.SequenceEqual("usecmap"u8))
+        {
+            if (operands.Count >= 1 && operands[^1].Kind == OperandKind.Name)
+            {
+                UseCMap = operands.Name(operands[^1]);
+            }
+        }
+        else if (name.StartsWith("begin"u8) || name.StartsWith("end"u8))
+        {
+            bool end = name[0] == 'e';
+            ReadOnlySpan<byte> block = name[(end ? 3 : 5)..];
+            if (block.SequenceEqual("bfchar"u8) || block.SequenceEqual("cidchar"u8))
+            {
+                if (end)
+                {
+                    ReadChars(operands, text: block[0] == 'b', ref mappings);
+                }
+            }
+            else if (block.SequenceEqual("bfrange"u8))
+            {
+                if (end)
+                {
+                    ReadBfRanges(operands, ref mappings);
+                }
+            }
+            else if (block.SequenceEqual("cidrange"u8))
+            {
+                if (end)
+                {
+                    ReadCidRanges(operands, ref mappings);
+                }
+            }
+            else if (block.SequenceEqual("codespacerange"u8))
+            {
+                if (end)
+                {
+                    ReadCodespaces(operands);
+                }
+            }
+            else if (!block.SequenceEqual("notdefrange"u8) && !block.SequenceEqual("notdefchar"u8))
+            {
+                // begin, begincmap and the like.
+                return;
+            }
+
+            operands.Clear();
+        }
+    }
+
+    private void Define(Operands operands)
+    {
+        if (operands.Count < 2 || operands[^2].Kind != OperandKind.Name)
+        {
+            return;
+        }
+
+        ReadOnlySpan<byte> key = operands.Bytes(operands[^2]);
+        Operand value = operands[^1];
+        if (value.Kind == OperandKind.Name && key.SequenceEqual("CMapName"u8))
+        {
+            Name = operands.Name(value);
+        }
+        else if (value.Kind == OperandKind.Number && key.SequenceEqual("WMode"u8))
+        {
+            IsVertical = value.Number == 1;
+        }
+    }
+
+    private void ReadCodespaces(Operands operands)
+    {
+        for (int i = 0; i + 1 < operands.Count; i += 2)
+        {
+            if (operands[i].IsCode && operands[i + 1].Kind == OperandKind.String && operands[i + 1].Length == operands[i].Length)
+            {
+                codespaces.Add((operands.Bytes(operands[i]).ToArray(), operands.Bytes(operands[i + 1]).ToArray()));
+            }
+        }
+    }
+
+    private void ReadCidRanges(Operands operands, ref int mappings)
     {
         for (int i = 0; i + 2 < operands.Count && mappings < MaxMappings; i += 3)
         {
-            if (operands[i].Bytes is not { Length: > 0 and <= 4 } low || operands[i + 1].Bytes is not { } high || high.Length != low.Length)
+            if (operands[i].IsCode && operands[i + 1].Kind == OperandKind.String && operands[i + 2].Kind == OperandKind.Number)
+            {
+                cidRanges.Add((operands[i].Length, operands.Value(operands[i]), operands.Value(operands[i + 1]), (int)operands[i + 2].Number));
+                mappings++;
+            }
+        }
+    }
+
+    /// <summary>The pairs of a <c>bfchar</c> block (<paramref name="text"/>) or a <c>cidchar</c> block.</summary>
+    private void ReadChars(Operands operands, bool text, ref int mappings)
+    {
+        for (int i = 0; i + 1 < operands.Count && mappings < MaxMappings; i += 2)
+        {
+            Operand code = operands[i], value = operands[i + 1];
+            if (!code.IsCode)
             {
                 continue;
             }
 
-            int from = Value(low), to = Value(high);
-            if (to < from)
+            if (!text && value.Kind == OperandKind.Number)
+            {
+                cids[(code.Length, operands.Value(code))] = (int)value.Number;
+                mappings++;
+            }
+            else if (text && operands.Text(value) is string characters)
+            {
+                unicode[(code.Length, operands.Value(code))] = characters;
+                mappings++;
+            }
+        }
+    }
+
+    private void ReadBfRanges(Operands operands, ref int mappings)
+    {
+        for (int i = 0; i + 2 < operands.Count && mappings < MaxMappings; i += 3)
+        {
+            Operand low = operands[i], high = operands[i + 1], to = operands[i + 2];
+            if (!low.IsCode || high.Kind != OperandKind.String || high.Length != low.Length)
             {
                 continue;
             }
 
-            if (operands[i + 2].Kind == TokenKind.Array)
+            int first = operands.Value(low), last = operands.Value(high);
+            if (last < first)
             {
-                List<Token> items = operands[i + 2].Items!;
-                for (int k = 0; k < items.Count && from + k <= to && mappings < MaxMappings; k++)
+                continue;
+            }
+
+            if (to.Kind == OperandKind.Array)
+            {
+                for (int k = 0; k < to.Length && first + k <= last && mappings < MaxMappings; k++)
                 {
-                    if (Text(items[k]) is string text)
+                    if (operands.Text(operands.ItemOf(to, k)) is string text)
                     {
-                        unicode[(low.Length, from + k)] = text;
+                        unicode[(low.Length, first + k)] = text;
                         mappings++;
                     }
                 }
             }
-            else if (Text(operands[i + 2]) is string start)
+            else if (operands.Text(to) is string start)
             {
-                unicodeRanges.Add((low.Length, from, to, start));
-                mappings += Math.Min(to - from + 1, 256);
+                unicodeRanges.Add((low.Length, first, last, start));
+                mappings += Math.Min(last - first + 1, 256);
             }
         }
     }
 
-    /// <summary>A destination as text: UTF-16BE bytes, or a glyph name (an old form some producers still write).</summary>
-    private static string? Text(Token token)
-    {
-        if (token.Bytes is byte[] bytes)
-        {
-            if (bytes.Length == 1)
-            {
-                return ((char)bytes[0]).ToString();
-            }
-
-            return Encoding.BigEndianUnicode.GetString(bytes, 0, bytes.Length & ~1);
-        }
-
-        return token.Kind == TokenKind.Name ? GlyphList.ToUnicode(token.Text) : null;
-    }
-
-    private static int Value(byte[] bytes)
-    {
-        int value = 0;
-        foreach (byte b in bytes)
-        {
-            value = (value << 8) | b;
-        }
-
-        return value;
-    }
-
-    private enum TokenKind
+    private enum OperandKind : byte
     {
         Number,
         Name,
         String,
-        Keyword,
         ArrayStart,
         Array,
     }
 
-    private sealed record Token(TokenKind Kind, string Text)
+    /// <summary>An operand: a number, or where its bytes (a name, a string) or its items (an array) start and how many there are.</summary>
+    private readonly record struct Operand(OperandKind Kind, int Start, int Length, double Number)
     {
-        public double Number { get; init; }
-
-        public byte[]? Bytes { get; init; }
-
-        public List<Token>? Items { get; init; }
+        /// <summary>Whether this is a string that can be a character code: one to four bytes.</summary>
+        public bool IsCode => Kind == OperandKind.String && Length is > 0 and <= 4;
     }
 
-    /// <summary>The PostScript tokens a CMap uses: numbers, names, hex and literal strings, brackets, dictionaries and keywords.</summary>
-    private ref struct Tokenizer(ReadOnlySpan<byte> data)
+    /// <summary>The operands before an operator. Their bytes lie one after the other in one buffer, which each block of mappings uses again.</summary>
+    private sealed class Operands
     {
-        private readonly ReadOnlySpan<byte> data = data;
-        private int at;
+        private readonly List<Operand> stack = [];
+        private readonly List<Operand> items = [];
+        private byte[] bytes = new byte[256];
+        private int used;
 
-        public Token? Next()
+        public int Count => stack.Count;
+
+        public Operand this[Index index] => stack[index];
+
+        public void Add(OperandKind kind, ReadOnlySpan<byte> value)
         {
-            while (at < data.Length)
+            if (value.Length > bytes.Length - used)
             {
-                byte b = data[at];
-                if (b is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n' or (byte)'\f' or 0)
-                {
-                    at++;
-                    continue;
-                }
-
-                if (b == '%')
-                {
-                    while (at < data.Length && data[at] is not ((byte)'\r' or (byte)'\n'))
-                    {
-                        at++;
-                    }
-
-                    continue;
-                }
-
-                if (b == '<' && at + 1 < data.Length && data[at + 1] == '<')
-                {
-                    at += 2;
-                    return new Token(TokenKind.Keyword, "<<");
-                }
-
-                if (b == '>' && at + 1 < data.Length && data[at + 1] == '>')
-                {
-                    at += 2;
-                    return new Token(TokenKind.Keyword, ">>");
-                }
-
-                if (b == '<')
-                {
-                    return Hex();
-                }
-
-                if (b == '(')
-                {
-                    return Literal();
-                }
-
-                if (b is (byte)'[' or (byte)']' or (byte)'{' or (byte)'}')
-                {
-                    at++;
-                    return new Token(TokenKind.Keyword, ((char)b).ToString());
-                }
-
-                if (b == '/')
-                {
-                    at++;
-                    return new Token(TokenKind.Name, Word());
-                }
-
-                string word = Word();
-                if (word.Length == 0)
-                {
-                    at++;
-                    continue;
-                }
-
-                return double.TryParse(word, NumberStyles.Float, CultureInfo.InvariantCulture, out double number)
-                    ? new Token(TokenKind.Number, word) { Number = number }
-                    : new Token(TokenKind.Keyword, word);
+                Array.Resize(ref bytes, (int)Math.Min(Math.Max((long)used + value.Length, bytes.Length * 2L), Array.MaxLength));
             }
 
-            return null;
+            value.CopyTo(bytes.AsSpan(used));
+            Add(new Operand(kind, used, value.Length, 0));
+            used += value.Length;
         }
 
-        private string Word()
+        public void Add(Operand operand)
         {
-            int start = at;
-            while (at < data.Length && data[at] is not ((byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n' or (byte)'\f' or 0 or (byte)'/'
-                or (byte)'<' or (byte)'>' or (byte)'[' or (byte)']' or (byte)'(' or (byte)')' or (byte)'{' or (byte)'}' or (byte)'%'))
+            stack.Add(operand);
+            if (stack.Count > 4096)
             {
-                at++;
+                stack.RemoveRange(0, 2048);
             }
-
-            return Encoding.Latin1.GetString(data[start..at]);
         }
 
-        private Token Hex()
+        public void Open()
         {
-            at++;
-            List<byte> bytes = [];
-            int high = -1;
-            while (at < data.Length && data[at] != '>')
-            {
-                int digit = HexDigit(data[at++]);
-                if (digit < 0)
-                {
-                    continue;
-                }
-
-                if (high < 0)
-                {
-                    high = digit;
-                }
-                else
-                {
-                    bytes.Add((byte)((high << 4) | digit));
-                    high = -1;
-                }
-            }
-
-            if (high >= 0)
-            {
-                bytes.Add((byte)(high << 4));
-            }
-
-            at++;
-            return new Token(TokenKind.String, string.Empty) { Bytes = [.. bytes] };
+            Add(new Operand(OperandKind.ArrayStart, 0, 0, 0));
         }
 
-        private Token Literal()
+        /// <summary>An array closes: the operands since its opening bracket become the items of one.</summary>
+        public void Close()
         {
-            at++;
-            List<byte> bytes = [];
-            int depth = 1;
-            while (at < data.Length)
+            int open = stack.FindLastIndex(o => o.Kind == OperandKind.ArrayStart);
+            if (open < 0)
             {
-                byte b = data[at++];
-                if (b == '\\' && at < data.Length)
-                {
-                    byte e = data[at++];
-                    switch (e)
-                    {
-                        case (byte)'n':
-                            bytes.Add((byte)'\n');
-                            break;
-                        case (byte)'r':
-                            bytes.Add((byte)'\r');
-                            break;
-                        case (byte)'t':
-                            bytes.Add((byte)'\t');
-                            break;
-                        case (byte)'b':
-                            bytes.Add(8);
-                            break;
-                        case (byte)'f':
-                            bytes.Add(12);
-                            break;
-                        case >= (byte)'0' and <= (byte)'7':
-                            int value = e - '0';
-                            for (int k = 0; k < 2 && at < data.Length && data[at] is >= (byte)'0' and <= (byte)'7'; k++)
-                            {
-                                value = (value * 8) + (data[at++] - '0');
-                            }
-
-                            bytes.Add((byte)value);
-                            break;
-                        case (byte)'\r' or (byte)'\n':
-                            break;
-                        default:
-                            bytes.Add(e);
-                            break;
-                    }
-
-                    continue;
-                }
-
-                if (b == '(')
-                {
-                    depth++;
-                }
-                else if (b == ')' && --depth == 0)
-                {
-                    break;
-                }
-
-                bytes.Add(b);
+                return;
             }
 
-            return new Token(TokenKind.String, string.Empty) { Bytes = [.. bytes] };
+            int start = items.Count, count = stack.Count - open - 1;
+            items.AddRange(CollectionsMarshal.AsSpan(stack)[(open + 1)..]);
+            stack.RemoveRange(open, count + 1);
+            stack.Add(new Operand(OperandKind.Array, start, count, 0));
         }
 
-        private static int HexDigit(byte b)
+        public void Clear()
         {
-            return b switch
+            stack.Clear();
+            items.Clear();
+            used = 0;
+        }
+
+        public ReadOnlySpan<byte> Bytes(Operand operand)
+        {
+            return bytes.AsSpan(operand.Start, operand.Length);
+        }
+
+        public Operand ItemOf(Operand array, int index)
+        {
+            return items[array.Start + index];
+        }
+
+        public string Name(Operand operand)
+        {
+            return Encoding.Latin1.GetString(Bytes(operand));
+        }
+
+        /// <summary>A string's bytes as one number, the last four when there are more.</summary>
+        public int Value(Operand operand)
+        {
+            int value = 0;
+            foreach (byte b in Bytes(operand))
             {
-                >= (byte)'0' and <= (byte)'9' => b - '0',
-                >= (byte)'a' and <= (byte)'f' => b - 'a' + 10,
-                >= (byte)'A' and <= (byte)'F' => b - 'A' + 10,
-                _ => -1,
+                value = (value << 8) | b;
+            }
+
+            return value;
+        }
+
+        /// <summary>A destination as text: UTF-16BE bytes, or a glyph name (an old form some producers still write).</summary>
+        public string? Text(Operand operand)
+        {
+            return operand.Kind switch
+            {
+                OperandKind.String when operand.Length == 1 => ((char)bytes[operand.Start]).ToString(),
+                OperandKind.String => Encoding.BigEndianUnicode.GetString(bytes, operand.Start, operand.Length & ~1),
+                OperandKind.Name => GlyphList.ToUnicode(Name(operand)),
+                _ => null,
             };
         }
     }
