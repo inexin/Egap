@@ -948,6 +948,10 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   numbers (`8#40`) keep that encoding; before, they fell back to StandardEncoding, so accented letters and symbols could
   show or extract as the wrong characters. Type 4 functions may have comments and radix numbers, as the PDF specification
   allows; before, such a function was an error.
+- A tiling pattern with an `/XStep` or `/YStep` near zero no longer uses memory until none is left when its page is drawn.
+  Steps so small that thousands of cells overlap are drawn with at most 4,096 copies of the cell in a tile, which run
+  together as all of them would, with a `MalformedContent` warning; before, such a pattern showed only a part of its cell.
+  Steps too large for a number to hold paint nothing, with the same warning, rather than fail the page.
 - CMaps, the clear text of Type 1 fonts and Type 4 functions are read by the scanner that also reads PostScript files, in
   place of three readers of their own.
 - Built on Egami 1.6.0-preview.1 and Egami.Barcodes 1.1.0-preview.1.

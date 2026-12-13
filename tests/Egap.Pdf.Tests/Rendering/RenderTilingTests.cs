@@ -67,6 +67,95 @@ public sealed class RenderTilingTests
         Assert.All(RenderCoreTests.Pixels(raster), p => Assert.Equal(White, p));
     }
 
+    /// <summary>
+    /// A step near zero under a 60 high box: it overflowed the count of copies, which were then drawn until memory ran out.
+    /// The copies run together into stripes, as they do at any small step: red from x 4 to 12, blue to 16, white to 20.
+    /// </summary>
+    [Theory]
+    [InlineData(1e-300)]
+    [InlineData(1.175e-38)]
+    [InlineData(-1.175e-38)]
+    [InlineData(1e-9)]
+    [InlineData(0.01)]
+    [InlineData(1)]
+    public async Task TinyStepsRunTheirCopiesTogether(double step)
+    {
+        PdfDictionary resources = Pattern("1 0 0 rg 4 30 8 8 re f 0 0 1 rg 12 10 4 4 re f", paintType: 1, step: 20, box: 20);
+        PdfDictionary cell = ((PdfStream)resources.Get<PdfDictionary>("Pattern")!.Get("P")!.Resolve()).Dictionary;
+        cell["BBox"] = new PdfArray { new PdfInteger(0), new PdfInteger(0), new PdfInteger(20), new PdfInteger(60) };
+        cell["YStep"] = new PdfReal(step);
+
+        using Raster<Rgba8> raster = await Bounded(() => RenderCoreTests.Render("/Pattern cs /P scn 0 0 40 40 re f", 40, 40, resources));
+
+        for (int y = 0; y < 40; y++)
+        {
+            Assert.Equal(new Rgba8(255, 0, 0, 255), raster.GetPixel(8, y));
+            Assert.Equal(new Rgba8(0, 0, 255, 255), raster.GetPixel(34, y));
+            Assert.Equal(White, raster.GetPixel(38, y));
+        }
+    }
+
+    [Theory]
+    [InlineData(1e-300, 1e-300)]
+    [InlineData(1e-3, -1e-38)]
+    [InlineData(1e-38, 20)]
+    public async Task TinyStepsBothWaysCoverThePath(double xStep, double yStep)
+    {
+        PdfDictionary resources = Pattern("1 0 0 rg 0 0 20 20 re f", paintType: 1, step: 20);
+        PdfDictionary cell = ((PdfStream)resources.Get<PdfDictionary>("Pattern")!.Get("P")!.Resolve()).Dictionary;
+        cell["XStep"] = new PdfReal(xStep);
+        cell["YStep"] = new PdfReal(yStep);
+
+        using Raster<Rgba8> raster = await Bounded(() => RenderCoreTests.Render("/Pattern cs /P scn 0 0 20 20 re f", resources: resources));
+
+        Assert.All(RenderCoreTests.Pixels(raster), p => Assert.Equal(new Rgba8(255, 0, 0, 255), p));
+    }
+
+    [Theory]
+    [InlineData(1e300, 20)]
+    [InlineData(20, 1e39)]
+    [InlineData(0, 20)]
+    public void StepsOutOfRangePaintNothing(double xStep, double yStep)
+    {
+        PdfDictionary resources = Pattern("1 0 0 rg 0 0 20 20 re f", paintType: 1, step: 20);
+        PdfDictionary cell = ((PdfStream)resources.Get<PdfDictionary>("Pattern")!.Get("P")!.Resolve()).Dictionary;
+        cell["XStep"] = new PdfReal(xStep);
+        cell["YStep"] = new PdfReal(yStep);
+
+        using Raster<Rgba8> raster = RenderCoreTests.Render("/Pattern cs /P scn 0 0 20 20 re f", resources: resources);
+
+        Assert.All(RenderCoreTests.Pixels(raster), p => Assert.Equal(White, p));
+    }
+
+    [Theory]
+    [InlineData("0.00000000000000000000000000000000000001175")]
+    [InlineData("-0.00000000000000000000000000000000000001175")]
+    [InlineData("0.001")]
+    public async Task TinyStepsEndOnPages(string step)
+    {
+        byte[] file = Print.PrintSamples.PlateGaps(step);
+        List<PdfWarning> warnings = [];
+        using PdfDocument pdf = PdfDocument.Open(file);
+        using Raster<Rgba8> page = await Bounded(() => pdf.Pages[0].Render<Rgba8>(new PdfRenderOptions { Dpi = 36, OnWarning = warnings.Add }));
+        using PdfSeparations plates = await Bounded(() => pdf.Pages[0].RenderSeparations(new PdfRenderOptions { Dpi = 36 }));
+
+        Assert.NotEqual(White, page.GetPixel(75, 196));
+        Assert.Contains(warnings, w => w.Message.Contains("steps too small", StringComparison.Ordinal));
+    }
+
+    /// <summary>Runs a render that must end soon and allocate little: at most 64 MB, where one without a limit took gigabytes.</summary>
+    private static async Task<T> Bounded<T>(Func<T> render)
+    {
+        (T result, long allocated) = await Task.Run(() =>
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            T drawn = render();
+            return (drawn, GC.GetAllocatedBytesForCurrentThread() - before);
+        }, TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+        Assert.InRange(allocated, 0, 64 << 20);
+        return result;
+    }
+
     private static PdfDictionary Pattern(string content, int paintType, double step, double? box = null)
     {
         PdfStream cell = new(new PdfDictionary

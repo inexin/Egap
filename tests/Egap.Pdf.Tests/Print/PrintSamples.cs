@@ -198,8 +198,9 @@ internal static class PrintSamples
     /// <summary>
     /// A spot ink where plates are easy to miss: a function-based shading in Gold (tint = x over 50 to 250 pt, y 600 to
     /// 700), and a tiling pattern whose cell is solid Gold, stroking a 20 pt line at y 400 and filling a 72 pt "H" at (50, 150).
+    /// <paramref name="yStep"/> is the pattern's /YStep.
     /// </summary>
-    public static byte[] PlateGaps()
+    public static byte[] PlateGaps(string yStep = "10")
     {
         const string content = "q 50 600 200 100 re W n /Sh0 sh Q\n"
             + "/Pattern CS /P0 SCN 20 w 50 400 m 250 400 l S\n"
@@ -208,7 +209,7 @@ internal static class PrintSamples
         Builder pdf = new();
         int catalog = pdf.Reserve(), pages = pdf.Reserve(), page = pdf.Reserve();
         int function = pdf.Stream("/FunctionType 4 /Domain [0 1 0 1] /Range [0 1]", Encoding.ASCII.GetBytes("{ pop }"));
-        int cell = pdf.Stream($"/PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /Resources << /ColorSpace << {gold} >> >>",
+        int cell = pdf.Stream($"/PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep {yStep} /Resources << /ColorSpace << {gold} >> >>",
             Encoding.ASCII.GetBytes("/CS0 cs 1 scn 0 0 10 10 re f"));
         int contents = pdf.Stream("", Encoding.ASCII.GetBytes(content));
         pdf.Set(catalog, $"<< /Type /Catalog /Pages {pages} 0 R >>");
