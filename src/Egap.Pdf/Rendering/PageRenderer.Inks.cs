@@ -415,12 +415,16 @@ internal sealed partial class PageRenderer
         Vector2[] corners = [new(bounds.Left, bounds.Top), new(bounds.Right, bounds.Top), new(bounds.Left, bounds.Bottom), new(bounds.Right, bounds.Bottom)];
         Vector2[] inPattern = [.. corners.Select(c => Vector2.Transform(c, toPattern))];
         double minX = inPattern.Min(p => p.X), maxX = inPattern.Max(p => p.X), minY = inPattern.Min(p => p.Y), maxY = inPattern.Max(p => p.Y);
-        long i0 = (long)Math.Floor((minX - cellBox.Right) / xStep), i1 = (long)Math.Ceiling((maxX - cellBox.Left) / xStep);
-        long j0 = (long)Math.Floor((minY - cellBox.Top) / yStep), j1 = (long)Math.Ceiling((maxY - cellBox.Bottom) / yStep);
-        if ((i1 - i0 + 1) * (j1 - j0 + 1) > MaxInkTiles || !double.IsFinite(minX + maxX + minY + maxY))
+        double west = Math.Floor((minX - cellBox.Right) / xStep), east = Math.Ceiling((maxX - cellBox.Left) / xStep);
+        double south = Math.Floor((minY - cellBox.Top) / yStep), north = Math.Ceiling((maxY - cellBox.Bottom) / yStep);
+
+        // Counted before the numbers become integers, which those of a step near zero do not fit; not a number is too many too.
+        if (!((east - west + 1) * (north - south + 1) <= MaxInkTiles) || !double.IsFinite(minX + maxX + minY + maxY))
         {
             return false;
         }
+
+        long i0 = (long)west, i1 = (long)east, j0 = (long)south, j1 = (long)north;
 
         int restore = canvas.Save();
         canvas.ClipPath(path, ClipOp.Intersect, smooth);

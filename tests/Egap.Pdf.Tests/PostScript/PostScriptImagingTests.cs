@@ -481,6 +481,7 @@ public sealed class PostScriptImagingTests
     [InlineData(Checks + " setpattern 1 1 true [.01 0 0 .01 0 0] <80> imagemask", "5,50=ff0000 15,50=0000ff")]
     [InlineData(Checks + " setpattern /Helvetica-Bold 130 selectfont 5 3 moveto (H) show", "22,50=ff0000 14,50=0000ff")]
     [InlineData("50 0 translate " + Checks + " -50 0 translate setpattern 0 0 100 100 rectfill", "55,50=ff0000 65,50=0000ff 45,50=0000ff")]
+    [InlineData("<< /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 20 20] /XStep 20 /YStep 1e-38 /PaintProc { pop 1 0 0 setrgbcolor 0 8 10 4 rectfill } >> matrix makepattern setpattern 0 0 100 100 rectfill", "5,5=ff0000 5,50=ff0000 15,50=ffffff 45,95=ff0000")]
     [InlineData("<< /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 50 /YStep 50 /PaintProc { pop 1 0 0 setrgbcolor -50 -50 200 200 rectfill } >> matrix makepattern setpattern 0 0 100 100 rectfill", "5,5=ff0000 25,25=ffffff 55,55=ff0000")]
     [InlineData("gsave " + Checks + " setpattern grestore 0 0 100 100 rectfill", "5,50=000000")]
     [InlineData("<< /PatternType 2 /Shading << /ShadingType 2 /ColorSpace /DeviceRGB /Coords [20 0 80 0] /Background [1 1 0] /Function " + RedToBlue + " >> >> matrix makepattern setpattern 0 0 100 50 rectfill", "10,25=ffff00 21,25=fa0004 50,25=7e0081 90,25=ffff00 50,75=ffffff")]
