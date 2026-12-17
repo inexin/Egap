@@ -3,7 +3,10 @@ using System.Numerics;
 using System.Text;
 
 using Egami.Drawing;
+using Egami.Fonts;
 using Egami.Fonts.Layout;
+using Egami.Fonts.Shaping;
+using Egami.Fonts.Unicode;
 using Egami.Pixels;
 
 
@@ -140,12 +143,18 @@ internal sealed partial class SheetPageRenderer
         int fill = text.IndexOf(NumberFormatCode.FillMark, StringComparison.Ordinal);
 
         string shown = Strip(text);
-        TextLayout layout = Layout(shown, textStyle, wrap ? innerWidth : 1e6, wrap ? Align(horizontal) : TextAlign.Left);
-        if (!wrap && layout.LongestLine > innerWidth + 0.01)
+
+        // A number that surely does not fit is replaced below, so it needs no layout of its own. Only one long enough to be
+        // too wide is measured for that, digits being about half an em: the others would pay for a second shaping.
+        bool replaced = !wrap && isNumber && merged is null && !(alignment.ShrinkToFit && innerWidth > 0)
+            && shown.Length * textStyle.Size > 2.2 * innerWidth
+            && TryMeasure(shown, textStyle, glyphs, out double quick) && quick > innerWidth + 0.01 + QuickMargin;
+        TextLayout? layout = replaced ? null : Layout(shown, textStyle, wrap ? innerWidth : 1e6, wrap ? Align(horizontal) : TextAlign.Left);
+        if (layout is null || (!wrap && layout.LongestLine > innerWidth + 0.01))
         {
             if (alignment.ShrinkToFit && innerWidth > 0)
             {
-                scale = innerWidth / layout.LongestLine;
+                scale = innerWidth / layout!.LongestLine;
                 textStyle = fonts.TextStyle(style.Font, color, scale);
                 layout = Layout(shown, textStyle, 1e6, TextAlign.Left);
             }
@@ -165,7 +174,7 @@ internal sealed partial class SheetPageRenderer
             horizontal = CellHorizontalAlignment.Left;
         }
 
-        if (horizontal == CellHorizontalAlignment.Fill && !wrap && layout.LongestLine > 0)
+        if (horizontal == CellHorizontalAlignment.Fill && !wrap && layout!.LongestLine > 0)
         {
             int copies = Math.Max(1, (int)(innerWidth / layout.LongestLine));
             shown = string.Concat(Enumerable.Repeat(shown, copies));
@@ -175,7 +184,7 @@ internal sealed partial class SheetPageRenderer
 
         // The room the text may take: the cell, or for unwrapped text the empty cells beside it, as far as the page goes.
         double clipLeft = cell.X, clipRight = cell.X + cell.Width;
-        double width = layout.LongestLine;
+        double width = layout!.LongestLine;
         double x;
         if (wrap)
         {
@@ -276,6 +285,47 @@ internal sealed partial class SheetPageRenderer
 
     private double Measure(string text, TextStyle style) => text.Length == 0 ? 0 : Layout(text, style, 1e6, TextAlign.Left).LongestLine;
 
+    /// <summary>Whether <paramref name="text"/> is no wider than <paramref name="width"/>.</summary>
+    private bool Fits(string text, TextStyle style, double width) =>
+        TryMeasure(text, style, glyphs, out double quick) && Math.Abs(quick - width) > QuickMargin ? quick < width : Measure(text, style) <= width;
+
+    /// <summary>
+    /// The width of a number's text from its shaped glyphs, without a paragraph: the same font and shaping as a paragraph's
+    /// one run, so it differs only by rounding, well within <see cref="QuickMargin"/>. False for text a paragraph might
+    /// split or draw in another font.
+    /// </summary>
+    internal static bool TryMeasure(string text, TextStyle style, GlyphBuffer glyphs, out double width)
+    {
+        width = 0;
+        if (text.Length == 0 || style.FontFamilies is not [var family, ..])
+        {
+            return false;
+        }
+
+        FontStyle fontStyle = style.FontStyle ?? FontStyle.Normal;
+        FontMatch match = family.Match(fontStyle);
+        Script? script = null;
+        foreach (char c in text)
+        {
+            if (!(char.IsAsciiDigit(c) || c is '.' or ',' or '-' or '+' or 'E' or '#' or '\u2212') || match.Typeface.GetGlyph(c) == 0)
+            {
+                return false;
+            }
+
+            // An exponent's E makes the whole run Latin.
+            if (c == 'E')
+            {
+                script = Script.Latin;
+            }
+        }
+
+        Font font = new(match.Typeface, style.Size!.Value) { Synthesis = match.Synthesis };
+        glyphs.Clear();
+        TextShaper.ShapeRun(text, 0, text.Length, font, new RunProperties { Script = script, Direction = TextDirection.LeftToRight }, glyphs);
+        width = glyphs.Advance;
+        return true;
+    }
+
     /// <summary>
     /// A General number with fewer digits that fits <paramref name="width"/>, as Excel shortens it to the column; null for
     /// another format or when no form fits.
@@ -309,7 +359,7 @@ internal sealed partial class SheetPageRenderer
             }
 
             text = text.Replace(".", numbers.NumberDecimalSeparator, StringComparison.Ordinal).Replace("-", numbers.NegativeSign, StringComparison.Ordinal);
-            if (Measure(text, style) <= width)
+            if (Fits(text, style, width))
             {
                 return text;
             }
@@ -320,7 +370,13 @@ internal sealed partial class SheetPageRenderer
 
     private string Hashes(TextStyle style, double width)
     {
-        double one = Measure("#", style);
+        // Every '#' cell of a style divides by the same width.
+        (IReadOnlyList<FontFamily>?, float?, FontStyle?) key = (style.FontFamilies, style.Size, style.FontStyle);
+        if (!hashWidths.TryGetValue(key, out double one))
+        {
+            hashWidths[key] = one = Measure("#", style);
+        }
+
         int count = one > 0 ? Math.Max(1, (int)(width / one)) : 1;
         return new string('#', count);
     }
