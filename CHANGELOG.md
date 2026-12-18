@@ -819,6 +819,7 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 - The package carries `AGENTS.md`, a guide for AI coding assistants with the package's own names, entry points,
   samples and common mistakes. The docs site publishes the same guides under `agents/`, and `llms.txt`, a list of every
   page for AI assistants.
+- Printing a sheet with numbers too wide for their columns is faster and uses less memory; the output is unchanged.
 
 ## Egap.Pdf 2.4.0 (unreleased)
 
