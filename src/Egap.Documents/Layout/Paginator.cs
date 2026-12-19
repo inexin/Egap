@@ -857,11 +857,22 @@ internal sealed partial class Paginator
     /// </summary>
     private static double GridStepOf(Paragraph paragraph, ResolvedParagraphFormat format)
     {
-        if (!format.SnapToGrid || format.LineSpacingRule == LineSpacingRule.Exactly)
+        if (!format.SnapToGrid || format.LineSpacingRule == LineSpacingRule.Exactly || GridSectionOf(paragraph)?.PageSetup is not { GridLinePitch: double pitch })
         {
             return 0;
         }
 
+        return format.LineSpacingRule is LineSpacingRule.AtLeast or LineSpacingRule.AtLeastCentered ? pitch
+            : pitch * (format.LineSpacing <= 0 ? 1 : format.LineSpacing);
+    }
+
+    /// <summary>
+    /// The section whose document grid <paramref name="paragraph"/> follows, or null where it follows none:
+    /// the section's grid has lines with a pitch, and the paragraph is in its body (in table cells only under Word's
+    /// adjustLineHeightInTable), or in a footnote, endnote or text box anchored there; headers and footers follow none.
+    /// </summary>
+    internal static Section? GridSectionOf(Paragraph paragraph)
+    {
         bool inCell = false;
         bool inStory = false;
         Node? node = paragraph.Parent;
@@ -878,20 +889,19 @@ internal sealed partial class Paginator
             }
             else if (!(inStory && node is Inline or Paragraph) && node is not (Row or Table or ContentControl))
             {
-                return 0;
+                return null;
             }
 
             node = node.Parent;
         }
 
-        if ((node as Body)?.Section?.PageSetup is not { DocumentGrid: DocumentGridType.Lines or DocumentGridType.LinesAndCharacters or DocumentGridType.SnapToCharacters, GridLinePitch: double pitch } setup
-            || pitch <= 0 || (inCell && !paragraph.Document.Settings.WordCompatibility.AdjustLineHeightInTable))
+        if ((node as Body)?.Section is not { PageSetup: { DocumentGrid: DocumentGridType.Lines or DocumentGridType.LinesAndCharacters or DocumentGridType.SnapToCharacters, GridLinePitch: > 0 } } section
+            || (inCell && !paragraph.Document.Settings.WordCompatibility.AdjustLineHeightInTable))
         {
-            return 0;
+            return null;
         }
 
-        return format.LineSpacingRule is LineSpacingRule.AtLeast or LineSpacingRule.AtLeastCentered ? pitch
-            : pitch * (format.LineSpacing <= 0 ? 1 : format.LineSpacing);
+        return section;
     }
 
     private static (double Height, double Ascent) SpacedLineHeight(TextLine line, ResolvedParagraphFormat format, bool typographic)
