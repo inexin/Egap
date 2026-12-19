@@ -217,7 +217,8 @@ contract.SaveAsPdf(&quot;contract-simple.pdf&quot;, new PdfExportOptions { Revis
 takes the presets of <a href="pdf-tools.html#optimize"><code>PdfDocument.Optimize</code></a> and applies them while the PDF is written. Each picture is
 written once, after the last page is drawn, at the size its largest placement needs: above 1.5 times the preset's
 resolution (Print 300, Ebook 150, Screen 96 dpi) it is downsampled with a bicubic filter, a photo is written as JPEG at
-the preset's quality, a chart or screenshot stays lossless, and a black and white scan becomes CCITT G4. A JPEG already at
+the preset's quality, a chart or screenshot stays lossless, and a black and white scan becomes JBIG2 or CCITT G4 (see
+<a href="pdf-tools.html#optimize">Optimize</a>). A JPEG already at
 or under the target size and quality goes in with its samples untouched, its Huffman tables optimized. The parts of a
 picture a crop hides are cut out of the samples, so they leave the file; a stored JPEG is cut only when the preset allows
 lossy changes, and otherwise kept whole and clipped. <code>Lossless</code> changes no pixel. Duplicates are merged, fonts subset and

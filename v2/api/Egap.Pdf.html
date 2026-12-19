@@ -713,7 +713,7 @@ them, and the operand objects (arrays and dictionaries included) should be treat
       <dt><a class="xref" href="Egap.Pdf.PdfOptimizeOptions.html">PdfOptimizeOptions</a></dt>
       <dd><p>What <a class="xref" href="Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_Optimize_Egap_Pdf_PdfOptimizeOptions_System_Threading_CancellationToken_">Optimize(PdfOptimizeOptions?, CancellationToken)</a> does (Phase 7 design Q2 to Q7). A preset fills in the switches; each can be changed
 with <code>with</code>. <a class="xref" href="Egap.Pdf.PdfOptimizeOptions.html#Egap_Pdf_PdfOptimizeOptions_Lossless">Lossless</a>, the default, never changes a pixel: it merges duplicates, subsets fonts, removes
-what nobody sees, codes bilevel images as CCITT G4, optimizes JPEG Huffman tables and writes object streams.
+what nobody sees, codes bilevel images as JBIG2 or CCITT G4, optimizes JPEG Huffman tables and writes object streams.
 <a class="xref" href="Egap.Pdf.PdfOptimizeOptions.html#Egap_Pdf_PdfOptimizeOptions_Print">Print</a>, <a class="xref" href="Egap.Pdf.PdfOptimizeOptions.html#Egap_Pdf_PdfOptimizeOptions_Ebook">Ebook</a> and <a class="xref" href="Egap.Pdf.PdfOptimizeOptions.html#Egap_Pdf_PdfOptimizeOptions_Screen">Screen</a> also downsample images above 1.5 times their resolution
 and write photos as JPEG at their quality.</p>
 </dd>

@@ -91,6 +91,9 @@
 <h2 id="optimize">Optimize</h2>
 <p><code>Optimize</code> makes a file smaller. The default, <code>Lossless</code>, keeps every pixel; the <code>Print</code>, <code>Ebook</code> and <code>Screen</code> presets
 downsample images and use JPEG. The report says what it saved.</p>
+<p>Black and white images are written as JBIG2 (one lossless generic region) or CCITT G4, whichever is smaller, in every
+preset; an image already in G4 is rewritten when JBIG2 is at least 5% smaller. A file that claims PDF/A keeps G4. Set
+<code>UseJbig2 = false</code> for readers or printers without <code>/JBIG2Decode</code>.</p>
 <pre><code class="lang-csharp">using Egap.Pdf;
 
 using PdfDocument scan = PdfDocument.Open(&quot;scan.pdf&quot;);

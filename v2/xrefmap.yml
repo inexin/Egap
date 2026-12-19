@@ -50809,6 +50809,19 @@ references:
   isSpec: "True"
   fullName: Egap.Pdf.PdfOptimizeOptions.SubsetFonts
   nameWithType: PdfOptimizeOptions.SubsetFonts
+- uid: Egap.Pdf.PdfOptimizeOptions.UseJbig2
+  name: UseJbig2
+  href: api/Egap.Pdf.PdfOptimizeOptions.html#Egap_Pdf_PdfOptimizeOptions_UseJbig2
+  commentId: P:Egap.Pdf.PdfOptimizeOptions.UseJbig2
+  fullName: Egap.Pdf.PdfOptimizeOptions.UseJbig2
+  nameWithType: PdfOptimizeOptions.UseJbig2
+- uid: Egap.Pdf.PdfOptimizeOptions.UseJbig2*
+  name: UseJbig2
+  href: api/Egap.Pdf.PdfOptimizeOptions.html#Egap_Pdf_PdfOptimizeOptions_UseJbig2_
+  commentId: Overload:Egap.Pdf.PdfOptimizeOptions.UseJbig2
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfOptimizeOptions.UseJbig2
+  nameWithType: PdfOptimizeOptions.UseJbig2
 - uid: Egap.Pdf.PdfOptimizeReport
   name: PdfOptimizeReport
   href: api/Egap.Pdf.PdfOptimizeReport.html

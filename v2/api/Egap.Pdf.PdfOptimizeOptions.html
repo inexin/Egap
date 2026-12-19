@@ -6,7 +6,7 @@
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
       <meta name="title" content="Class PdfOptimizeOptions | Egap ">
       
-      <meta name="description" content="What  does (Phase 7 design Q2 to Q7). A preset fills in the switches; each can be changed with with. , the default, never changes a pixel: it merges duplicates, subsets fonts, removes what nobody sees, codes bilevel images as CCITT G4, optimizes JPEG Huffman tables and writes object streams. ,  and  also downsample images above 1.5 times their resolution and write photos as JPEG at their quality.">
+      <meta name="description" content="What  does (Phase 7 design Q2 to Q7). A preset fills in the switches; each can be changed with with. , the default, never changes a pixel: it merges duplicates, subsets fonts, removes what nobody sees, codes bilevel images as JBIG2 or CCITT G4, optimizes JPEG Huffman tables and writes object streams. ,  and  also downsample images above 1.5 times their resolution and write photos as JPEG at their quality.">
       <link rel="icon" href="../images/favicon.ico">
       <link rel="stylesheet" href="../public/docfx.min.css">
       <link rel="stylesheet" href="../public/main.css">
@@ -99,7 +99,7 @@ Class PdfOptimizeOptions  <a class="header-action link-secondary" title="View so
 
   <div class="markdown summary"><p>What <a class="xref" href="Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_Optimize_Egap_Pdf_PdfOptimizeOptions_System_Threading_CancellationToken_">Optimize(PdfOptimizeOptions?, CancellationToken)</a> does (Phase 7 design Q2 to Q7). A preset fills in the switches; each can be changed
 with <code>with</code>. <a class="xref" href="Egap.Pdf.PdfOptimizeOptions.html#Egap_Pdf_PdfOptimizeOptions_Lossless">Lossless</a>, the default, never changes a pixel: it merges duplicates, subsets fonts, removes
-what nobody sees, codes bilevel images as CCITT G4, optimizes JPEG Huffman tables and writes object streams.
+what nobody sees, codes bilevel images as JBIG2 or CCITT G4, optimizes JPEG Huffman tables and writes object streams.
 <a class="xref" href="Egap.Pdf.PdfOptimizeOptions.html#Egap_Pdf_PdfOptimizeOptions_Print">Print</a>, <a class="xref" href="Egap.Pdf.PdfOptimizeOptions.html#Egap_Pdf_PdfOptimizeOptions_Ebook">Ebook</a> and <a class="xref" href="Egap.Pdf.PdfOptimizeOptions.html#Egap_Pdf_PdfOptimizeOptions_Screen">Screen</a> also downsample images above 1.5 times their resolution
 and write photos as JPEG at their quality.</p>
 </div>
@@ -168,7 +168,7 @@ pdf.Save("small.pdf");</code></pre>
 
   <h3 id="Egap_Pdf_PdfOptimizeOptions_AllowInvalidatingSignatures" data-uid="Egap.Pdf.PdfOptimizeOptions.AllowInvalidatingSignatures">
   AllowInvalidatingSignatures
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Optimizing/PdfOptimizeOptions.cs/#L82"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Optimizing/PdfOptimizeOptions.cs/#L89"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Gets whether a signed document is optimized, which breaks its signatures: optimizing ends in a full rewrite. False
@@ -396,7 +396,7 @@ false.</p>
 
   <h3 id="Egap_Pdf_PdfOptimizeOptions_MergeDuplicates" data-uid="Egap.Pdf.PdfOptimizeOptions.MergeDuplicates">
   MergeDuplicates
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Optimizing/PdfOptimizeOptions.cs/#L61"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Optimizing/PdfOptimizeOptions.cs/#L68"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Gets whether streams that hold the same data are written once. Defaults to true.</p>
@@ -431,7 +431,7 @@ false.</p>
   <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Optimizing/PdfOptimizeOptions.cs/#L58"><i class="bi bi-code-slash"></i></a>
   </h3>
 
-  <div class="markdown level1 summary"><p>Gets whether images are re-encoded at all: G4 for bilevel images, JPEG Huffman optimisation, and the lossy changes
+  <div class="markdown level1 summary"><p>Gets whether images are re-encoded at all: JBIG2 or G4 for bilevel images, JPEG Huffman optimisation, and the lossy changes
 <a class="xref" href="Egap.Pdf.PdfOptimizeOptions.html#Egap_Pdf_PdfOptimizeOptions_LossyImages">LossyImages</a> allows. Defaults to true.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
@@ -493,7 +493,7 @@ false.</p>
 
   <h3 id="Egap_Pdf_PdfOptimizeOptions_RemoveEmptyContent" data-uid="Egap.Pdf.PdfOptimizeOptions.RemoveEmptyContent">
   RemoveEmptyContent
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Optimizing/PdfOptimizeOptions.cs/#L76"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Optimizing/PdfOptimizeOptions.cs/#L83"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Gets whether content streams that draw nothing are removed. Defaults to true.</p>
@@ -525,7 +525,7 @@ false.</p>
 
   <h3 id="Egap_Pdf_PdfOptimizeOptions_RemovePrivateData" data-uid="Egap.Pdf.PdfOptimizeOptions.RemovePrivateData">
   RemovePrivateData
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Optimizing/PdfOptimizeOptions.cs/#L73"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Optimizing/PdfOptimizeOptions.cs/#L80"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Gets whether private application data (<code>/PieceInfo</code>) is removed. Defaults to true.</p>
@@ -557,7 +557,7 @@ false.</p>
 
   <h3 id="Egap_Pdf_PdfOptimizeOptions_RemoveThumbnails" data-uid="Egap.Pdf.PdfOptimizeOptions.RemoveThumbnails">
   RemoveThumbnails
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Optimizing/PdfOptimizeOptions.cs/#L70"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Optimizing/PdfOptimizeOptions.cs/#L77"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Gets whether page thumbnails (<code>/Thumb</code>) are removed. Defaults to true.</p>
@@ -622,7 +622,7 @@ pages becomes hard to read.)</p>
 
   <h3 id="Egap_Pdf_PdfOptimizeOptions_SubsetFonts" data-uid="Egap.Pdf.PdfOptimizeOptions.SubsetFonts">
   SubsetFonts
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Optimizing/PdfOptimizeOptions.cs/#L67"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Optimizing/PdfOptimizeOptions.cs/#L74"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Gets whether embedded TrueType and CFF fonts are cut to the glyphs used, fonts already tagged as subsets too, when that
@@ -632,6 +632,40 @@ saves 10% or more. Fonts a form may type with are kept whole. Defaults to true.<
 
   <div class="codewrapper">
     <pre><code class="lang-csharp hljs">public bool SubsetFonts { get; init; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="Egap_Pdf_PdfOptimizeOptions_UseJbig2_" data-uid="Egap.Pdf.PdfOptimizeOptions.UseJbig2*"></a>
+
+  <h3 id="Egap_Pdf_PdfOptimizeOptions_UseJbig2" data-uid="Egap.Pdf.PdfOptimizeOptions.UseJbig2">
+  UseJbig2
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Optimizing/PdfOptimizeOptions.cs/#L65"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets whether bilevel images are written as JBIG2 (one lossless generic region) where that is smaller than CCITT G4,
+images already in G4 included. A file that claims PDF/A keeps G4. Turn it off for readers or printers without
+<code>/JBIG2Decode</code>. Defaults to true.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public bool UseJbig2 { get; init; }</code></pre>
   </div>
 
 
