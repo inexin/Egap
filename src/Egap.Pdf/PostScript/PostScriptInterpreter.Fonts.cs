@@ -6,6 +6,9 @@ using Egami.Fonts;
 
 using Egap.Pdf.Fonts;
 
+// Egami.Fonts has its own Type1Font since 1.7.0; this file means Egap's.
+using Type1Font = Egap.Pdf.Fonts.Type1Font;
+
 namespace Egap.Pdf.PostScript;
 
 /// <summary>
