@@ -44,6 +44,13 @@ public sealed partial class FunctionOracleTests
 
             CellValue actual = sheet.Evaluate(formula, new CellAddress(20 * index, 11));
             compared++;
+            if (formula == "INFO(\"system\")" && OperatingSystem.IsMacOS())
+            {
+                // Excel on Windows answers pcdos; on a Mac, Egap (like Excel for Mac) answers mac.
+                Assert.Equal("mac", actual.ToString());
+                continue;
+            }
+
             double tolerance = Tolerance(formula, tolerances);
             bool same = Same(actual, kind, value, tolerance);
             if (accepted.ContainsKey(formula))
