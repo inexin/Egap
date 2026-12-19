@@ -34,6 +34,13 @@ public sealed partial class DjVuPagesTests
     }
 
     [Fact]
+    public void ABookWithoutAPageIsNotADocumentToConvert()
+    {
+        // Found by fuzzing: a bundle whose directory lists only a shared file.
+        Assert.Throws<UnsupportedFormatException>(() => PdfDocument.FromDjVu(File("no-pages.djvu"), cancellationToken: TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public void TheCcittCodingIsStillThere()
     {
         PdfDjVuOptions options = new() { MaskCoding = PdfDjVuMaskCoding.Ccitt };
