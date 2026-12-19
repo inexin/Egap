@@ -243,6 +243,40 @@ public sealed class DrawingTests
     }
 
     [Fact]
+    public void AHangingParagraphsTabAndWrappedLinesStartAtTheIndent()
+    {
+        // A label, a tab stop at the hanging indent and text that wraps: the tab reaches the indent, which is also where wrapped lines start.
+        string words = string.Join(" ", Enumerable.Repeat("word", 40));
+        using Raster<Rgba8> raster = Paragraph("1.\t" + words, "marL=\"457200\" indent=\"-457200\"", inner: "<a:buNone/><a:tabLst><a:tab pos=\"457200\" algn=\"l\"/></a:tabLst>").Slides[0].Render(Options);
+
+        (int Top, int Bottom)[] rows = [.. Rows(Paragraph("1.\t" + words, "marL=\"457200\" indent=\"-457200\"", inner: "<a:buNone/><a:tabLst><a:tab pos=\"457200\" algn=\"l\"/></a:tabLst>"))];
+
+        Assert.True(rows.Length > 2);
+        (int Left, int Top, int Right, int Bottom) label = Ink(raster, 0, rows[0].Top, 140, rows[0].Bottom + 1)!.Value;
+        Assert.InRange(label.Left, 105, 112);
+        Assert.Null(Ink(raster, label.Right + 6, rows[0].Top, 148, rows[0].Bottom + 1));
+        int first = Ink(raster, 148, rows[0].Top, raster.Width, rows[0].Bottom + 1)!.Value.Left;
+        int second = Ink(raster, 0, rows[1].Top, raster.Width, rows[1].Bottom + 1)!.Value.Left;
+        Assert.InRange(first, 150, 160);
+        Assert.InRange(Math.Abs(first - second), 0, 3);
+    }
+
+    [Fact]
+    public void AFirstLineIndentMovesOnlyTheFirstLineOfAWrappedParagraph()
+    {
+        string words = string.Join(" ", Enumerable.Repeat("word", 40));
+        using Raster<Rgba8> raster = Paragraph(words, "marL=\"0\" indent=\"457200\"", inner: "<a:buNone/>").Slides[0].Render(Options);
+
+        List<(int Top, int Bottom)> rows = Rows(Paragraph(words, "marL=\"0\" indent=\"457200\"", inner: "<a:buNone/>"));
+
+        Assert.True(rows.Count > 2);
+        int first = Ink(raster, 0, rows[0].Top, raster.Width, rows[0].Bottom + 1)!.Value.Left;
+        int second = Ink(raster, 0, rows[1].Top, raster.Width, rows[1].Bottom + 1)!.Value.Left;
+        Assert.InRange(second, 105, 112);
+        Assert.InRange(first - second, 44, 52);
+    }
+
+    [Fact]
     public void AutomaticNumbersCountTheParagraphs()
     {
         string pPr = "<a:pPr marL=\"457200\" indent=\"-457200\"><a:buAutoNum type=\"arabicPeriod\"/></a:pPr>";

@@ -108,46 +108,45 @@ internal static partial class TextEngine
         foreach (Block block in Lay(settings, settings.Inner.Width, null, TextOrientation.Mixed))
         {
             y += result.Count == 0 ? 0 : block.Before;
-            foreach (Segment segment in block.Segments)
+            Segment segment = block.Segment;
+            IReadOnlyList<TextLine> lines = segment.Layout.Lines;
+            int count = lines.Count;
+            for (int i = 0; i < count; i++)
             {
-                IReadOnlyList<TextLine> lines = segment.Layout.Lines;
-                int count = segment.FirstOnly ? Math.Min(1, lines.Count) : lines.Count;
-                for (int i = 0; i < count; i++)
+                TextLine line = lines[i];
+                Vector2 origin = new(segment.X, y - line.Top + segment.Shift);
+                List<(Path, RunLook)> runs = [];
+                foreach (LayoutRun run in line.Runs)
                 {
-                    TextLine line = lines[i];
-                    Vector2 origin = new(segment.X, y - line.Top + segment.Shift);
-                    List<(Path, RunLook)> runs = [];
-                    foreach (LayoutRun run in line.Runs)
+                    if (run.Glyphs is not { Count: > 0 } glyphs || AtomAt(segment, run.Start) is not { } atom)
                     {
-                        if (run.Glyphs is not { Count: > 0 } glyphs || AtomAt(segment, run.Start) is not { } atom)
-                        {
-                            continue;
-                        }
-
-                        PathSink sink = new(origin);
-                        float scale = glyphs.Font.Scale;
-                        ReadOnlySpan<Vector2> positions = glyphs.Positions;
-                        for (int g = 0; g < glyphs.Count; g++)
-                        {
-                            sink.Matrix = new Matrix3x2(scale, 0, 0, -scale, positions[g].X, positions[g].Y);
-                            glyphs.Font.Typeface.GetGlyphOutline(glyphs.Glyphs[g], sink);
-                        }
-
-                        Path path = sink.ToPath();
-                        if (!path.Bounds.IsEmpty)
-                        {
-                            runs.Add((path, atom.Look));
-                        }
+                        continue;
                     }
 
-                    if (runs.Count > 0)
+                    PathSink sink = new(origin);
+                    float scale = glyphs.Font.Scale;
+                    ReadOnlySpan<Vector2> positions = glyphs.Positions;
+                    for (int g = 0; g < glyphs.Count; g++)
                     {
-                        result.Add(new WarpLine(runs, origin.Y + line.Baseline, origin.X + line.Left, origin.X + line.Left + line.Width, line.Bottom - line.Baseline));
+                        sink.Matrix = new Matrix3x2(scale, 0, 0, -scale, positions[g].X, positions[g].Y);
+                        glyphs.Font.Typeface.GetGlyphOutline(glyphs.Glyphs[g], sink);
                     }
 
-                    y += line.Bottom - line.Top;
+                    Path path = sink.ToPath();
+                    if (!path.Bounds.IsEmpty)
+                    {
+                        runs.Add((path, atom.Look));
+                    }
                 }
+
+                if (runs.Count > 0)
+                {
+                    result.Add(new WarpLine(runs, origin.Y + line.Baseline, origin.X + line.Left, origin.X + line.Left + line.Width, line.Bottom - line.Baseline));
+                }
+
+                y += line.Bottom - line.Top;
             }
+
 
             y += block.After;
         }
