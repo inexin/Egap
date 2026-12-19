@@ -176,6 +176,11 @@ public sealed partial class PdfDocument
         public PdfDocument Convert(CancellationToken cancellationToken)
         {
             using DjVuBook book = path is null ? DjVuBook.Open(file, Context) : DjVuBook.Open(path, Context);
+            if (book.PageCount == 0)
+            {
+                throw new Egami.UnsupportedFormatException("The DjVu document has no page.");
+            }
+
             IReadOnlyList<int> pages = (options.Pages ?? PdfPageRange.All).Resolve(book.PageCount);
             if (pages.Count == 0)
             {

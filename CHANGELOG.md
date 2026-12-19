@@ -846,6 +846,8 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Pdf 2.4.0 (unreleased)
 
+- `PdfDocument.FromDjVu` refuses a book with no page with Egami's `UnsupportedFormatException`, as a damaged file, not
+  with an `ArgumentException` about the page range.
 - DjVu to PDF, second part (needs Egami 1.7.0): the text mask is written as JBIG2 (`/JBIG2Decode`) from the book's own
   JB2 shapes, so each shape is one symbol; a book's shared shape dictionary is written once as `/JBIG2Globals` and shared by
   its pages, and an MMR mask becomes a generic region. A JPEG or JPEG 2000 background the book stores is passed

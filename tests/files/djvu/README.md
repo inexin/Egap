@@ -17,4 +17,5 @@ fixed seeds) and encoded with DjVuLibre 3.5.28 (Debian trixie `djvulibre-bin`, G
 | `jpeg2000.djvu` | 201×147 at 100 dpi: a JPEG 2000 background (`BG2k`) alone | the same |
 | `text3-mmr.djvu` | 512×300 at 300 dpi: a text page whose mask is MMR (`Smmr`) | the same |
 | `book.djvu` | `bilevel`, `colour` and `photo` bundled | `djvm -c` |
+| `no-pages.djvu` | a bundle whose directory lists only a shared file, so the book has no page | found by fuzzing |
 | `indirect/` | `book.djvu` as an indirect book, `index.djvu` and a file per page | `djvmcvt -i book.djvu indirect index.djvu` |
