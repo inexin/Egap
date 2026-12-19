@@ -2,6 +2,8 @@ using System.Globalization;
 
 using Egami.Fonts.Layout;
 
+using EgamiParagraph = Egami.Fonts.Layout.Paragraph;
+
 namespace Egap.Documents.Layout;
 
 /// <summary>
@@ -766,7 +768,9 @@ internal sealed partial class Paginator
 
         // Every line gets the box's width: Egami takes a line's indent off it (the first line's, or with a hanging indent the
         // others') and puts it into the line's left. A right-to-left paragraph indents its lines here instead.
-        LineFlow flow = content.Text.CreateFlow();
+        EgamiParagraph text = content.TextFor(width);
+        double? tail = content.TailStop(width);
+        LineFlow flow = text.CreateFlow();
         if (!content.TextIndented && format.FirstLineIndent != 0 && content.Text.Style.LineFill == LineFill.Optimal)
         {
             // Optimal filling plans the whole paragraph from its first line: the lines after it lose the first-line indent.
@@ -778,10 +782,26 @@ internal sealed partial class Paginator
             bool firstLine = flow.Position == 0;
             double start = content.BoxStart(firstLine);
             double box = content.LineWidth(width, firstLine);
+            int from = flow.Position;
             TextLine? line = flow.NextLine((float)box);
             if (line is null)
             {
                 break;
+            }
+
+            if (tail is double wide && wide > box && !EndsAtBreak(line, text) && TabFollows(text.Text, from))
+            {
+                // The tail after a right tab past the box stays on the line, when the text before the tab is inside the box.
+                flow.Rewind(from);
+                if (flow.NextLine((float)wide) is { } longer && EndsAtBreak(longer, text) && LastTab(longer) is { } tab && tab.X <= box + 0.01)
+                {
+                    (line, box) = (longer, wide);
+                }
+                else
+                {
+                    flow.Rewind(from);
+                    line = flow.NextLine((float)box)!;
+                }
             }
 
             (double height, double ascent) = LineHeight(line, format, content);
@@ -790,6 +810,18 @@ internal sealed partial class Paginator
 
         return lines;
     }
+
+    /// <summary>Whether the line ends its paragraph or a forced break.</summary>
+    private static bool EndsAtBreak(TextLine line, EgamiParagraph text) => line.HardBreak || line.End >= text.Text.Length;
+
+    /// <summary>Whether a tab follows <paramref name="from"/> before the next forced break.</summary>
+    private static bool TabFollows(string text, int from)
+    {
+        int next = text.AsSpan(from).IndexOfAny("\t\n\u2028\u2029");
+        return next >= 0 && text[from + next] == '\t';
+    }
+
+    private static LayoutRun? LastTab(TextLine line) => line.Runs.LastOrDefault(r => r.Kind == LayoutRunKind.Tab);
 
     /// <summary>
     /// A line's ascent and descent as Word measures them: each font's hhea ascender with its line gap above, and its
@@ -1388,7 +1420,7 @@ internal sealed partial class Paginator
             return null;
         }
 
-        LineFlow flow = content.Text.CreateFlow();
+        LineFlow flow = (content.Broken is { } broken ? content.TextFor(broken.Width) : content.Text).CreateFlow();
         List<PlacedLine> result = new(lines.Count);
         for (int i = 0; i < index; i++)
         {

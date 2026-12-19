@@ -682,6 +682,11 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   `LineBox.Bounds` of an indented line now starts at the box start (the left indent, or the first line when it is further
   left) and spans the box's width, with `LineBox.Line.Left` the indent inside it. Right-to-left paragraphs keep their indents
   on the physical left, as before.
+- Text after a right tab past the right indent stays on its line, as in Word (a table of contents' page numbers beside a
+  right indent wrapped to a line of their own). In compatibility mode 15 a right, centred or decimal stop past the column
+  is taken at the right indent; earlier modes keep it where it is. In the Word corpus 8 of 2,683 files match more of
+  Word's lines (+71) and none fewer.
+- A tab's leader is chosen by the stop it goes to in indented paragraphs with more than one leader stop.
 
 ## Egap.Documents.Html 2.4.0 (unreleased)
 
@@ -851,6 +856,8 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   and `PdfOptimizeOptions.UseJbig2 = false` turns JBIG2 off.
 - Fixed: `Optimize` turned white into black in an 8-bit Indexed image of black and white whose indices are 0 and 255, by
   writing it as 1-bit; such an image is now left as it is.
+- `PdfDocument.FromDjVu` refuses a book with no page with Egami's `UnsupportedFormatException`, as a damaged file, not
+  with an `ArgumentException` about the page range.
 - DjVu to PDF, second part (needs Egami 1.7.0): the text mask is written as JBIG2 (`/JBIG2Decode`) from the book's own
   JB2 shapes, so each shape is one symbol; a book's shared shape dictionary is written once as `/JBIG2Globals` and shared by
   its pages, and an MMR mask becomes a generic region. A JPEG or JPEG 2000 background the book stores is passed

@@ -171,6 +171,66 @@ internal sealed class ParagraphContent
     /// <summary>The indent Egami puts on a first line or on the lines after it (<see cref="TextIndented"/>).</summary>
     internal double IndentOf(bool firstLine) =>
         !TextIndented ? 0 : firstLine ? Math.Max(0, Format.FirstLineIndent) : Math.Max(0, -Format.FirstLineIndent);
+
+    /// <summary>The text with its stops moved for the column width it was last asked for.</summary>
+    private (double Width, EgamiParagraph Text)? clamped;
+
+    /// <summary>
+    /// The text to break in a column <paramref name="columnWidth"/> wide. Word 2013 and later (compatibility mode 15) take a
+    /// right, centred or decimal tab stop past the column as a right stop at the right indent, so the text after the tab ends
+    /// there; earlier modes keep it where it is (see <see cref="TailStop"/>).
+    /// </summary>
+    internal EgamiParagraph TextFor(double columnWidth)
+    {
+        if (!TextIndented || Source.Document.Settings.CompatibilityMode < 15 || !Format.TabStops.Any(s => IsAligned(s) && s.Position > columnWidth + 0.01))
+        {
+            return Text;
+        }
+
+        if (clamped is not { } last || last.Width != columnWidth)
+        {
+            double lineStart = BoxStart(false);
+            float edge = (float)LineWidth(columnWidth, firstLine: false);
+            double past = columnWidth - lineStart;
+            List<Egami.Fonts.Layout.TabStop> stops = [.. Text.Style.TabStops!.Where(s => s.Position <= past + 0.01 && Math.Abs(s.Position - edge) >= 0.01f)];
+            stops.Add(new Egami.Fonts.Layout.TabStop(edge, Egami.Fonts.Layout.TabAlignment.End));
+            stops.Sort((a, b) => a.Position.CompareTo(b.Position));
+            last = (columnWidth, ParagraphBridge.CreateShaped(Text.RichText, Text.Style with { TabStops = stops }));
+            clamped = last;
+        }
+
+        return last.Text;
+    }
+
+    /// <summary>
+    /// The width a line needs to end at a right tab stop past the box: Word keeps the text after such a tab on the line, past
+    /// the right indent and, before compatibility mode 15, past the column. Null when no right stop is past the box, or the
+    /// paragraph is centred or right aligned.
+    /// </summary>
+    internal double? TailStop(double columnWidth)
+    {
+        if (!TextIndented || Format.Alignment is ParagraphAlignment.Center or ParagraphAlignment.Right or ParagraphAlignment.Distribute)
+        {
+            return null;
+        }
+
+        double box = LineWidth(columnWidth, firstLine: false);
+        double lineStart = BoxStart(false);
+        bool clamps = Source.Document.Settings.CompatibilityMode >= 15;
+        double? tail = null;
+        foreach (TabStop stop in Format.TabStops)
+        {
+            double position = stop.Position - lineStart;
+            if (stop.Alignment == TabAlignment.Right && position > box + 0.01 && !(clamps && stop.Position > columnWidth + 0.01))
+            {
+                tail = Math.Max(tail ?? 0, position);
+            }
+        }
+
+        return tail;
+    }
+
+    private static bool IsAligned(TabStop stop) => stop.Alignment is TabAlignment.Right or TabAlignment.Center or TabAlignment.Decimal;
 }
 
 /// <summary>Builds <see cref="ParagraphContent"/> from model paragraphs with one <see cref="FontProvider"/>.</summary>
@@ -1053,7 +1113,7 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
     /// LayoutLimitException. Shaping a text 1/200 of the length first raises the limit, and the second attempt goes through
     /// (an Egami follow-up: the limit should be reset before loading).
     /// </summary>
-    private static EgamiParagraph CreateShaped(RichText rich, EgamiParagraphStyle style)
+    internal static EgamiParagraph CreateShaped(RichText rich, EgamiParagraphStyle style)
     {
         try
         {
