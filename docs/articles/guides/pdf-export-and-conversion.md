@@ -496,11 +496,14 @@ using PdfDocument book = PdfDocument.FromDjVu("book.djvu", new PdfDjVuOptions { 
 book.Save("book.pdf");
 ```
 
-Each page keeps its size and stays in layers as DjVu stores them: the text as a CCITT G4 stencil in its colour, the paper
-or photo as a JPEG at the resolution the book stores it at, so the PDF stays a few times smaller than page images. The
-book's hidden text becomes invisible text, so the PDF can be searched and copied from without OCR, and its title and
-author go into the PDF's metadata. `Pages` picks pages and `Text = false` leaves the text out. An indirect book is read
-from its index file's path. From the command line: `egap convert book.djvu -o book.pdf`.
+Each page keeps its size and stays in layers as DjVu stores them: the text as JBIG2 symbols painted in their colour (a
+book's shared shape dictionary is written once and shared by its pages), the paper or photo as the JPEG or JPEG 2000 the
+book stores, so the PDF stays a few times smaller than page images. The book's hidden text becomes invisible text, so the
+PDF can be searched and copied from without OCR, its links become link annotations, its bookmarks the outline and its page
+titles page labels, and its title and author go into the PDF's metadata. `Pages` picks pages, `Text = false` leaves the
+text out, `Links = false` and `Outline = false` leave those out, and `MaskCoding = PdfDjVuMaskCoding.Ccitt` writes the
+text as CCITT G4 stencils instead. An indirect book is read from its index file's path. From the command line:
+`egap convert book.djvu -o book.pdf`.
 
 ### Turn PostScript or EPS into PDF
 

@@ -823,6 +823,13 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Pdf 2.4.0 (unreleased)
 
+- DjVu to PDF, second part (needs Egami 1.7.0): the text mask is written as JBIG2 (`/JBIG2Decode`) from the book's own
+  JB2 shapes, so each shape is one symbol; a book's shared shape dictionary is written once as `/JBIG2Globals` and shared by
+  its pages, and an MMR mask becomes a generic region. A JPEG or JPEG 2000 background or foreground the book stores is
+  passed through as it is when the page's gamma is 2.2. The pages' links become link annotations (web and mail addresses
+  and links to converted pages), the bookmarks the outline and the page titles page labels; `PdfDjVuOptions.Links` and
+  `Outline` turn these off. `PdfDjVuMaskCoding.Jbig2` names the new coding, which `Auto` now picks; `Ccitt` still writes
+  CCITT G4 stencils.
 - PostScript and EPS to PDF, first part: `PdfDocument.FromPostScript` (a path, a stream or bytes, with
   `PdfPostScriptOptions`) runs a PostScript program in Egap's own interpreter (PostScript Language Reference, third
   edition) and makes a PDF page of each page it shows. Paths, fills, strokes, clips and `strokepath` stay vectors; colours
