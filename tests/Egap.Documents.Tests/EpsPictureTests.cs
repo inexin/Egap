@@ -383,15 +383,15 @@ public sealed class EpsPictureTests
     }
 
     [Fact]
-    public void RtfWritesTheEpsAsAPng()
+    public void RtfWritesTheEpsAsAnEmfWithAPng()
     {
-        // RTF has no EPS: what it draws is written as a PNG.
+        // RTF has no EPS: its drawing is written as an EMF, with a PNG for readers without EMF.
         Document document = WithPicture(Eps("wmf"), out _);
         using MemoryStream rtf = new();
         IReadOnlyList<ConversionWarning> warnings = RtfFormat.Save(document, rtf);
         Assert.DoesNotContain(warnings, w => w.Kind == ConversionWarningKind.PictureDropped);
         string text = Encoding.ASCII.GetString(rtf.ToArray());
-        Assert.DoesNotContain(@"\emfblip", text, StringComparison.Ordinal);
+        Assert.Contains(@"\emfblip", text, StringComparison.Ordinal);
         Assert.Contains(@"\pngblip", text, StringComparison.Ordinal);
         rtf.Position = 0;
         using Raster<Rgba8> page = Drawn(RtfFormat.Load(rtf), []);
@@ -400,11 +400,11 @@ public sealed class EpsPictureTests
     }
 
     [Theory]
-    [InlineData("/Helvetica findfont 12 scalefont setfont 0 1 2000 { pop 0 5 moveto (Figure) show } for")]
-    [InlineData("0 1 5000 { pop 0 0 moveto 9 0 rlineto 0 9 9 9 5 5 rcurveto closepath } for fill")]
-    public async Task ThousandsOfMarksInOnePlaceAreWrittenQuickly(string program)
+    [InlineData("/Helvetica findfont 12 scalefont setfont 0 1 2000 { pop 0 5 moveto (Figure) show } for", false)]
+    [InlineData("0 1 5000 { pop 0 0 moveto 9 0 rlineto 0 9 9 9 5 5 rcurveto closepath } for fill", true)]
+    public async Task ThousandsOfMarksInOnePlaceAreWrittenQuickly(string program, bool small)
     {
-        // An EMF's writer resolves overlaps pair by pair: found by fuzzing, as an RTF save without end.
+        // Found by fuzzing, as an RTF save without end: the EMF writer resolved overlaps pair by pair. It now writes vectors.
         byte[] eps = Eps("none", program + "\n");
         Document document = WithPicture(eps, out _);
         using MemoryStream rtf = new(), emf = new();
@@ -418,7 +418,11 @@ public sealed class EpsPictureTests
         });
         await write.WaitAsync(TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken);
         Assert.True(emf.Length > 0);
-        Assert.Contains(@"\pngblip", Encoding.ASCII.GetString(rtf.ToArray()), StringComparison.Ordinal);
+
+        // One path of copies is a small EMF. 2,001 words, each its own glyph outlines, make an EMF of about 4 MB, at the limit
+        // past which the picture goes in as a PNG.
+        string text = Encoding.ASCII.GetString(rtf.ToArray());
+        Assert.True(text.Contains(@"\emfblip", StringComparison.Ordinal) || (!small && text.Contains(@"\pngblip", StringComparison.Ordinal)));
     }
 
     [Fact]
