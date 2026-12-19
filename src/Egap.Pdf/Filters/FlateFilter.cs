@@ -1,9 +1,12 @@
+using System.Buffers;
 using System.IO.Compression;
+
+using Egami.Compression;
 
 namespace Egap.Pdf.Filters;
 
 /// <summary>
-/// FlateDecode (ISO 32000-2, 7.4.4) with .NET's zlib. Data with a broken zlib header is read as raw Deflate, and data that
+/// FlateDecode (ISO 32000-2, 7.4.4): decoded with .NET's zlib and encoded with Egami's Deflate encoder (libdeflate's levels 0 to 12). Data with a broken zlib header is read as raw Deflate, and data that
 /// breaks off keeps what decoded before the break, with a warning, as other readers do.
 /// </summary>
 internal static class FlateFilter
@@ -39,22 +42,50 @@ internal static class FlateFilter
         return output.ToArray();
     }
 
-    /// <summary>Compresses with zlib (Flate) at the optimal level.</summary>
+    /// <summary>The Deflate level for <see cref="Encode(ReadOnlySpan{byte})"/>.</summary>
+    public const int DefaultLevel = DeflateCompressor.DefaultLevel;
+
+    /// <summary>The Deflate level the optimizer uses where it wants the smallest streams.</summary>
+    public const int SmallestLevel = 9;
+
+    // A compressor is not thread-safe and holds its working memory (several MB at levels 10 to 12), so each thread keeps one per level it used.
+    [ThreadStatic]
+    private static DeflateCompressor?[]? compressors;
+
+    /// <summary>Compresses with zlib (Flate) at <see cref="DefaultLevel"/>.</summary>
     public static byte[] Encode(ReadOnlySpan<byte> data)
     {
-        return Encode(data, CompressionLevel.Optimal);
+        return Encode(data, DefaultLevel);
     }
 
-    /// <summary>Compresses with zlib (Flate) at a level; <see cref="CompressionLevel.SmallestSize"/> is zlib's level 9.</summary>
+    /// <summary>Compresses with zlib (Flate) at a level; <see cref="CompressionLevel.SmallestSize"/> is <see cref="SmallestLevel"/>.</summary>
     public static byte[] Encode(ReadOnlySpan<byte> data, CompressionLevel level)
     {
-        using MemoryStream result = new();
-        using (ZLibStream zlib = new(result, level, leaveOpen: true))
+        return Encode(data, level switch
         {
-            zlib.Write(data);
-        }
+            CompressionLevel.NoCompression => 0,
+            CompressionLevel.Fastest => 1,
+            CompressionLevel.SmallestSize => SmallestLevel,
+            _ => DefaultLevel,
+        });
+    }
 
-        return result.ToArray();
+    /// <summary>Compresses with zlib (Flate) at a libdeflate level from 0 (stored) to 12 (near-optimal, slowest).</summary>
+    public static byte[] Encode(ReadOnlySpan<byte> data, int level)
+    {
+        compressors ??= new DeflateCompressor?[DeflateCompressor.MaxLevel + 1];
+        DeflateCompressor compressor = compressors[level] ??= new DeflateCompressor(level);
+        int bound = DeflateCompressor.GetMaxCompressedLength(data.Length);
+        byte[] rented = ArrayPool<byte>.Shared.Rent(bound);
+        try
+        {
+            int written = compressor.Compress(data, rented, DeflateFormat.ZLib);
+            return rented.AsSpan(0, written).ToArray();
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(rented);
+        }
     }
 
     private static bool HasZlibHeader(ReadOnlySpan<byte> data)

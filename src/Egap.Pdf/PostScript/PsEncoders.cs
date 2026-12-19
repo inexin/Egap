@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.IO.Compression;
 
 using Egami;
+using Egami.Compression;
 using Egami.Formats.Ccitt;
 using Egami.Formats.Jpeg;
 using Egami.Pixels;
@@ -445,22 +446,20 @@ internal sealed class LzwEncoder(PostScriptInterpreter interpreter, PsSink targe
 }
 
 #pragma warning disable CA1001 // A program may never close a filter: the runtime frees the deflater when the file is dropped.
-/// <summary>FlateEncode: zlib data, deflated by the runtime.</summary>
+/// <summary>FlateEncode: zlib data, deflated by Egami's Deflate encoder.</summary>
 internal sealed class FlateEncoder : PsEncoder
 {
     private readonly MemoryStream held = new();
-    private readonly ZLibStream deflater;
-    private bool wrote;
+    private readonly DeflateWriteStream deflater;
 
-    public FlateEncoder(PostScriptInterpreter interpreter, PsSink target, CompressionLevel level)
+    public FlateEncoder(PostScriptInterpreter interpreter, PsSink target, int level)
         : base(interpreter, target)
     {
-        deflater = new ZLibStream(held, level, leaveOpen: true);
+        deflater = new DeflateWriteStream(held, level, DeflateFormat.ZLib, leaveOpen: true);
     }
 
     public override PsError Write(ReadOnlySpan<byte> bytes)
     {
-        wrote |= bytes.Length > 0;
         deflater.Write(bytes);
         return Pass();
     }
@@ -486,13 +485,7 @@ internal sealed class FlateEncoder : PsEncoder
 
     protected override PsError Finish()
     {
-        // With no data at all the runtime writes nothing, not even the empty stream's header and check value.
         deflater.Dispose();
-        if (held.Length == 0 && !wrote)
-        {
-            return Target.Write([0x78, 0x9C, 0x03, 0, 0, 0, 0, 1]);
-        }
-
         return Pass();
     }
 
