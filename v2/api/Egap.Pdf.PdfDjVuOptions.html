@@ -89,7 +89,7 @@
 
 
   <h1 id="Egap_Pdf_PdfDjVuOptions" data-uid="Egap.Pdf.PdfDjVuOptions" class="text-break">
-Class PdfDjVuOptions  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/DjVuPages.cs/#L31"><i class="bi bi-code-slash"></i></a>
+Class PdfDjVuOptions  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/DjVuPages.cs/#L35"><i class="bi bi-code-slash"></i></a>
   </h1>
 
   <div class="facts text-secondary">
@@ -160,7 +160,7 @@ Class PdfDjVuOptions  <a class="header-action link-secondary" title="View source
 
   <h3 id="Egap_Pdf_PdfDjVuOptions_BackgroundQuality" data-uid="Egap.Pdf.PdfDjVuOptions.BackgroundQuality">
   BackgroundQuality
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/DjVuPages.cs/#L43"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/DjVuPages.cs/#L47"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Gets the JPEG quality, from 1 to 100, that background images (scanned paper, photos) and colour foregrounds are written
@@ -199,7 +199,7 @@ at. Defaults to 75.</p>
 
   <h3 id="Egap_Pdf_PdfDjVuOptions_Default" data-uid="Egap.Pdf.PdfDjVuOptions.Default">
   Default
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/DjVuPages.cs/#L36"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/DjVuPages.cs/#L40"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Gets the defaults: every page, backgrounds at JPEG quality 75, with the hidden text.</p>
@@ -227,14 +227,46 @@ at. Defaults to 75.</p>
 
 
 
+  <a id="Egap_Pdf_PdfDjVuOptions_Links_" data-uid="Egap.Pdf.PdfDjVuOptions.Links*"></a>
+
+  <h3 id="Egap_Pdf_PdfDjVuOptions_Links" data-uid="Egap.Pdf.PdfDjVuOptions.Links">
+  Links
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/DjVuPages.cs/#L63"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets whether the pages' hyperlinks become link annotations. Defaults to true.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public bool Links { get; init; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
   <a id="Egap_Pdf_PdfDjVuOptions_MaskCoding_" data-uid="Egap.Pdf.PdfDjVuOptions.MaskCoding*"></a>
 
   <h3 id="Egap_Pdf_PdfDjVuOptions_MaskCoding" data-uid="Egap.Pdf.PdfDjVuOptions.MaskCoding">
   MaskCoding
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/DjVuPages.cs/#L60"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/DjVuPages.cs/#L72"><i class="bi bi-code-slash"></i></a>
   </h3>
 
-  <div class="markdown level1 summary"><p>Gets how the text mask is coded. Defaults to <a class="xref" href="Egap.Pdf.PdfDjVuMaskCoding.html#Egap_Pdf_PdfDjVuMaskCoding_Auto">Auto</a>.</p>
+  <div class="markdown level1 summary"><p>Gets how the text mask is coded. Defaults to <a class="xref" href="Egap.Pdf.PdfDjVuMaskCoding.html#Egap_Pdf_PdfDjVuMaskCoding_Auto">Auto</a>, which is JBIG2.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -265,11 +297,43 @@ at. Defaults to 75.</p>
 
 
 
+  <a id="Egap_Pdf_PdfDjVuOptions_Outline_" data-uid="Egap.Pdf.PdfDjVuOptions.Outline*"></a>
+
+  <h3 id="Egap_Pdf_PdfDjVuOptions_Outline" data-uid="Egap.Pdf.PdfDjVuOptions.Outline">
+  Outline
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/DjVuPages.cs/#L68"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets whether the book's bookmarks become the PDF outline and the pages' titles become page labels. Defaults to true.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public bool Outline { get; init; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
   <a id="Egap_Pdf_PdfDjVuOptions_Pages_" data-uid="Egap.Pdf.PdfDjVuOptions.Pages*"></a>
 
   <h3 id="Egap_Pdf_PdfDjVuOptions_Pages" data-uid="Egap.Pdf.PdfDjVuOptions.Pages">
   Pages
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/DjVuPages.cs/#L56"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/DjVuPages.cs/#L60"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Gets the pages to convert, in the order given; null (the default) for every page.</p>
@@ -301,7 +365,7 @@ at. Defaults to 75.</p>
 
   <h3 id="Egap_Pdf_PdfDjVuOptions_Text" data-uid="Egap.Pdf.PdfDjVuOptions.Text">
   Text
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/DjVuPages.cs/#L53"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/DjVuPages.cs/#L57"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Gets whether the pages' hidden text (the text layer a DjVu book's OCR left in it) becomes invisible PDF text, so the
@@ -334,7 +398,7 @@ PDF can be searched, selected and read aloud. Defaults to true.</p>
 </article>
 
         <div class="contribution d-print-none">
-          <a href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/DjVuPages.cs/#L31" class="edit-link">Edit this page</a>
+          <a href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/DjVuPages.cs/#L35" class="edit-link">Edit this page</a>
         </div>
 
 

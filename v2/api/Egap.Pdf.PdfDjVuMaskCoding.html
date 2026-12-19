@@ -90,7 +90,7 @@
 
 
   <h1 id="Egap_Pdf_PdfDjVuMaskCoding" data-uid="Egap.Pdf.PdfDjVuMaskCoding" class="text-break">
-Enum PdfDjVuMaskCoding  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/DjVuPages.cs/#L21"><i class="bi bi-code-slash"></i></a>
+Enum PdfDjVuMaskCoding  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/DjVuPages.cs/#L22"><i class="bi bi-code-slash"></i></a>
   </h1>
 
   <div class="facts text-secondary">
@@ -119,11 +119,15 @@ Enum PdfDjVuMaskCoding  <a class="header-action link-secondary" title="View sour
   <dl class="parameters">
     <dt id="Egap_Pdf_PdfDjVuMaskCoding_Auto"><code>Auto = 0</code></dt>
   
-  <dd><p>The smallest coding Egap writes for the mask; today CCITT Group 4.</p>
+  <dd><p>The smallest coding Egap writes for the mask; today JBIG2.</p>
 </dd>
     <dt id="Egap_Pdf_PdfDjVuMaskCoding_Ccitt"><code>Ccitt = 1</code></dt>
   
   <dd><p>CCITT Group 4 (<code>/CCITTFaxDecode</code>), which every PDF reader decodes.</p>
+</dd>
+    <dt id="Egap_Pdf_PdfDjVuMaskCoding_Jbig2"><code>Jbig2 = 2</code></dt>
+  
+  <dd><p>JBIG2 (<code>/JBIG2Decode</code>): text as symbols (a shared dictionary where the book has one), other masks as generic regions.</p>
 </dd>
   </dl>
 
@@ -132,7 +136,7 @@ Enum PdfDjVuMaskCoding  <a class="header-action link-secondary" title="View sour
 </article>
 
         <div class="contribution d-print-none">
-          <a href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/DjVuPages.cs/#L21" class="edit-link">Edit this page</a>
+          <a href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/DjVuPages.cs/#L22" class="edit-link">Edit this page</a>
         </div>
 
 

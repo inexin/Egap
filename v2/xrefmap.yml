@@ -42328,6 +42328,12 @@ references:
   commentId: F:Egap.Pdf.PdfDjVuMaskCoding.Ccitt
   fullName: Egap.Pdf.PdfDjVuMaskCoding.Ccitt
   nameWithType: PdfDjVuMaskCoding.Ccitt
+- uid: Egap.Pdf.PdfDjVuMaskCoding.Jbig2
+  name: Jbig2
+  href: api/Egap.Pdf.PdfDjVuMaskCoding.html#Egap_Pdf_PdfDjVuMaskCoding_Jbig2
+  commentId: F:Egap.Pdf.PdfDjVuMaskCoding.Jbig2
+  fullName: Egap.Pdf.PdfDjVuMaskCoding.Jbig2
+  nameWithType: PdfDjVuMaskCoding.Jbig2
 - uid: Egap.Pdf.PdfDjVuOptions
   name: PdfDjVuOptions
   href: api/Egap.Pdf.PdfDjVuOptions.html
@@ -42360,6 +42366,19 @@ references:
   isSpec: "True"
   fullName: Egap.Pdf.PdfDjVuOptions.Default
   nameWithType: PdfDjVuOptions.Default
+- uid: Egap.Pdf.PdfDjVuOptions.Links
+  name: Links
+  href: api/Egap.Pdf.PdfDjVuOptions.html#Egap_Pdf_PdfDjVuOptions_Links
+  commentId: P:Egap.Pdf.PdfDjVuOptions.Links
+  fullName: Egap.Pdf.PdfDjVuOptions.Links
+  nameWithType: PdfDjVuOptions.Links
+- uid: Egap.Pdf.PdfDjVuOptions.Links*
+  name: Links
+  href: api/Egap.Pdf.PdfDjVuOptions.html#Egap_Pdf_PdfDjVuOptions_Links_
+  commentId: Overload:Egap.Pdf.PdfDjVuOptions.Links
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfDjVuOptions.Links
+  nameWithType: PdfDjVuOptions.Links
 - uid: Egap.Pdf.PdfDjVuOptions.MaskCoding
   name: MaskCoding
   href: api/Egap.Pdf.PdfDjVuOptions.html#Egap_Pdf_PdfDjVuOptions_MaskCoding
@@ -42373,6 +42392,19 @@ references:
   isSpec: "True"
   fullName: Egap.Pdf.PdfDjVuOptions.MaskCoding
   nameWithType: PdfDjVuOptions.MaskCoding
+- uid: Egap.Pdf.PdfDjVuOptions.Outline
+  name: Outline
+  href: api/Egap.Pdf.PdfDjVuOptions.html#Egap_Pdf_PdfDjVuOptions_Outline
+  commentId: P:Egap.Pdf.PdfDjVuOptions.Outline
+  fullName: Egap.Pdf.PdfDjVuOptions.Outline
+  nameWithType: PdfDjVuOptions.Outline
+- uid: Egap.Pdf.PdfDjVuOptions.Outline*
+  name: Outline
+  href: api/Egap.Pdf.PdfDjVuOptions.html#Egap_Pdf_PdfDjVuOptions_Outline_
+  commentId: Overload:Egap.Pdf.PdfDjVuOptions.Outline
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfDjVuOptions.Outline
+  nameWithType: PdfDjVuOptions.Outline
 - uid: Egap.Pdf.PdfDjVuOptions.Pages
   name: Pages
   href: api/Egap.Pdf.PdfDjVuOptions.html#Egap_Pdf_PdfDjVuOptions_Pages

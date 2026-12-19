@@ -479,11 +479,14 @@ page.SaveAsMhtml(&quot;offer.mhtml&quot;);
 using PdfDocument book = PdfDocument.FromDjVu(&quot;book.djvu&quot;, new PdfDjVuOptions { BackgroundQuality = 60 });
 book.Save(&quot;book.pdf&quot;);
 </code></pre>
-<p>Each page keeps its size and stays in layers as DjVu stores them: the text as a CCITT G4 stencil in its colour, the paper
-or photo as a JPEG at the resolution the book stores it at, so the PDF stays a few times smaller than page images. The
-book's hidden text becomes invisible text, so the PDF can be searched and copied from without OCR, and its title and
-author go into the PDF's metadata. <code>Pages</code> picks pages and <code>Text = false</code> leaves the text out. An indirect book is read
-from its index file's path. From the command line: <code>egap convert book.djvu -o book.pdf</code>.</p>
+<p>Each page keeps its size and stays in layers as DjVu stores them: the text as JBIG2 symbols painted in their colour (a
+book's shared shape dictionary is written once and shared by its pages), the paper or photo as the JPEG or JPEG 2000 the
+book stores, so the PDF stays a few times smaller than page images. The book's hidden text becomes invisible text, so the
+PDF can be searched and copied from without OCR, its links become link annotations, its bookmarks the outline and its page
+titles page labels, and its title and author go into the PDF's metadata. <code>Pages</code> picks pages, <code>Text = false</code> leaves the
+text out, <code>Links = false</code> and <code>Outline = false</code> leave those out, and <code>MaskCoding = PdfDjVuMaskCoding.Ccitt</code> writes the
+text as CCITT G4 stencils instead. An indirect book is read from its index file's path. From the command line:
+<code>egap convert book.djvu -o book.pdf</code>.</p>
 <h3 id="turn-postscript-or-eps-into-pdf">Turn PostScript or EPS into PDF</h3>
 <pre><code class="lang-csharp">using Egap.Pdf;
 
