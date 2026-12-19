@@ -45,6 +45,17 @@ Egap has its own names. Use them, not names from other PDF, Word or Excel librar
   pages. `PdfDocument.Merge(a, b)` and `ExtractPages(PdfPageRange.Parse("1-3,z"))` make new documents.
 - `PdfDocument.FromImages(paths)` makes a page per image; `PdfDocument.FromDjVu(path, PdfDjVuOptions)` a layered,
   searchable PDF of a DjVu book.
+- `PdfDocument.FromPostScript(path | stream | bytes, PdfPostScriptOptions)` runs PostScript or EPS in Egap's own
+  interpreter (internal, `src/Egap.Pdf/PostScript`) and makes a page per `showpage`; an EPS is one page its box's size.
+  `PostScriptInfo.Read` reads the DSC comments without running. Text stays text (Type 1, CFF, Type 42, CIDFonts
+  embedded; Type 3 as PDF Type 3); `PdfPostScriptOptions.FontResolver` supplies missing fonts, others are substituted
+  (`PostScriptFontSubstituted` for names outside the standard 35). Images, masks, tiling
+  patterns and the seven shading types become their PDF counterparts, through every filter of PLRM 3.13 (a JPEG stays a
+  JPEG); transfer functions are applied to the colours; halftones are left out (`PostScriptFeatureIgnored` warnings).
+  `setpagedevice` follows PLRM 6 (Install, BeginPage, EndPage, Orientation, PageOffset, Policies). Test fonts are made in
+  `tests/Egap.Pdf.Tests/PostScript/PostScriptTestFonts.cs`. Operator cases are in
+  `tests/files/postscript/plrm-operators.tsv`, one per line with its PLRM 8.2 page; `EveryOperatorHasCases` fails when a
+  name of systemdict or statusdict has none.
 - `pdf.Save(path, PdfSaveOptions)`: incremental by default; `Mode = PdfSaveMode.Rewrite`, `Compression`, `Linearize`,
   `Deterministic` and `Encryption = PdfEncryption.Aes256(user, owner)` for a whole new file.
 - `page.ExtractText()`, `page.GetImages()`, `pdf.FindText(...)`: text in reading order, placed images, matches with boxes.

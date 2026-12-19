@@ -39,6 +39,12 @@ internal sealed partial class Paginator
 
         /// <summary>Whether a cell merges down from or into this row.</summary>
         public bool HasMerges { get; set; }
+
+        /// <summary>
+        /// The room the horizontal border above the row takes (the table's top border on the first row), which Word adds to the
+        /// row's height and puts the content below; 0 in a row of exact height. A float, which fits beside the flag above.
+        /// </summary>
+        public float Above { get; set; }
     }
 
     private sealed class CellPlan
@@ -87,12 +93,115 @@ internal sealed partial class Paginator
     /// Before Word 2013's layout (compatibility mode 15), a left-aligned table's indent is measured to its first cell's text,
     /// so the table's edge sits the cell's left margin further left: that margin, or 0.
     /// </summary>
-    private double LegacyIndent(Table table, TableFormat format)
+    private double LegacyIndent(Table table, TableFormat format, CellFormat? first = null)
     {
-        return document.Settings.WordCompatibility.TableIndentFromCellText && format.Alignment is null or TableAlignment.Left
-            && table.Rows.Count > 0 && table.Rows[0].Cells.Count > 0 && table.Rows[0].Cells[0] is { } firstCell
-            ? firstCell.GetEffectiveFormat().MarginLeft ?? format.CellMarginLeft ?? 5.4 : 0;
+        return format.Alignment is null or TableAlignment.Left ? LegacyTextLeft(table, format, first) : 0;
     }
+
+    /// <summary>
+    /// Before Word 2013's layout, how far a table's first cell's text starts in from the table's edge (that cell's left margin),
+    /// which Word's older layout measures the table by; 0 from mode 15 and for a table in a cell, which Word lays out as mode 15
+    /// does.
+    /// </summary>
+    private double LegacyTextLeft(Table table, TableFormat format, CellFormat? first = null)
+    {
+        return document.Settings.WordCompatibility.TableIndentFromCellText && table.Parent is not Cell
+            && table.Rows.Count > 0 && table.Rows[0].Cells.Count > 0
+            ? (first ?? table.Rows[0].Cells[0].GetEffectiveFormat()).MarginLeft ?? format.CellMarginLeft ?? DefaultCellMargin : 0;
+    }
+
+    /// <summary>The same for the end of the last cell's text on the first row: its right margin, or 0 (<see cref="LegacyTextLeft"/>).</summary>
+    private double LegacyTextRight(Table table, TableFormat format)
+    {
+        return document.Settings.WordCompatibility.TableIndentFromCellText && table.Parent is not Cell
+            && table.Rows.Count > 0 && table.Rows[0].Cells.Count > 0
+            ? table.Rows[0].Cells[^1].GetEffectiveFormat().MarginRight ?? format.CellMarginRight ?? DefaultCellMargin : 0;
+    }
+
+    /// <summary>
+    /// How far a table in the flow moves from where its indent and alignment put it (left negative), before Word 2013's
+    /// layout: a left-aligned table left by its <see cref="LegacyIndent"/>, a right-aligned one right by its first cell's left
+    /// margin, a centred one not at all, and a table in a cell not at all. From Word 2013's layout, and for a table in a cell
+    /// in every mode, a left-aligned table moves right by half its first cell's left border instead (<see cref="HalfLeftBorder"/>).
+    /// </summary>
+    private double LegacyShift(Table table, TableFormat format, CellFormat? first)
+    {
+        return format.Alignment switch
+        {
+            TableAlignment.Center => 0,
+            TableAlignment.Right => LegacyTextLeft(table, format, first),
+            _ when !document.Settings.WordCompatibility.TableIndentFromCellText || table.Parent is Cell => HalfLeftBorder(table, format, first),
+            _ => -LegacyIndent(table, format, first),
+        };
+    }
+
+    /// <summary>
+    /// Half the drawn width of the first cell's left border, by which Word 2013's layout moves a left-aligned table right; 0
+    /// where borders take no room of their own (<see cref="WordCompatibility.BordersTakeRowRoom"/>).
+    /// </summary>
+    private double HalfLeftBorder(Table table, TableFormat format, CellFormat? first = null)
+    {
+        if (!document.Settings.WordCompatibility.BordersTakeRowRoom || table.Rows.Count == 0 || table.Rows[0].Cells.Count == 0)
+        {
+            return 0;
+        }
+
+        Border? border = (first ?? table.Rows[0].Cells[0].GetEffectiveFormat()).BorderLeft ?? format.BorderLeft;
+        return border is null || border.Style == BorderStyle.None || border.Width <= 0 ? 0 : border.Width / 2;
+    }
+
+    /// <summary>
+    /// How far a floating table's edge goes from the x its position gives the table (left negative). Before Word 2013's layout
+    /// the position places the table from its first cell's text (left margin L in) to the end of its last cell's text (right
+    /// margin R in), with its indent inside: placed at the left or by an offset the edge goes L left and the indent right,
+    /// centred by (indent − L + R) / 2, at the right R right. From Word 2013 the position places the table's edge, a table at the
+    /// left or by an offset half its left border right; a floating table in a cell is placed so in every mode.
+    /// </summary>
+    private double FloatShift(Table table, FloatingAlignment alignment)
+    {
+        TableFormat format = table.GetEffectiveFormat();
+        if (!document.Settings.WordCompatibility.TableIndentFromCellText || table.Parent is Cell)
+        {
+            return alignment is FloatingAlignment.None or FloatingAlignment.Start or FloatingAlignment.Inside ? HalfLeftBorder(table, format) : 0;
+        }
+
+        double left = LegacyTextLeft(table, format);
+        double right = LegacyTextRight(table, format);
+        double indent = format.Indent ?? 0;
+        return alignment switch
+        {
+            FloatingAlignment.Center => (indent - left + right) / 2,
+            FloatingAlignment.End or FloatingAlignment.Outside => right,
+            _ => indent - left,
+        };
+    }
+
+    /// <summary>
+    /// The width a percentage table width is a share of: the text width, and before Word 2013's layout also the first cell's
+    /// left and the last cell's right margins, since Word's older layout measures the table to its cells' text.
+    /// </summary>
+    private double PercentBase(Table table, TableFormat format, double available)
+    {
+        return available + LegacyTextLeft(table, format) + LegacyTextRight(table, format);
+    }
+
+    /// <summary>How many grid columns every row of the table leaves empty before its first cell (its rows' least gridBefore).</summary>
+    private static int CommonGridBefore(Table table, int columns)
+    {
+        int common = int.MaxValue;
+        foreach (Row row in table.Rows)
+        {
+            common = Math.Min(common, row.Format.GridBefore ?? 0);
+            if (common == 0)
+            {
+                return 0;
+            }
+        }
+
+        return common == int.MaxValue ? 0 : Math.Min(common, columns);
+    }
+
+    private double DefaultCellMargin => document.Settings.WordCompatibility.DefaultCellMargin;
 
     private TablePlan MakePlan(Table table, double x, double available)
     {
@@ -103,10 +212,17 @@ internal sealed partial class Paginator
         }
 
         double[] grid = GridWidths(table, format, available);
-        double width = grid.Sum();
-        double left = x + (format.Indent ?? 0);
 
-        left -= LegacyIndent(table, format);
+        // Grid columns that every row leaves empty before its first cell (gridBefore) fall away, as in Word: the table's edge
+        // is where its first used column starts.
+        int dropped = CommonGridBefore(table, grid.Length);
+        double width = grid.Sum();
+        for (int i = 0; i < dropped; i++)
+        {
+            width -= grid[i];
+        }
+
+        double left = x + (format.Indent ?? 0);
 
         if (format.Alignment == TableAlignment.Center)
         {
@@ -116,6 +232,10 @@ internal sealed partial class Paginator
         {
             left = x + available - width;
         }
+
+        // The first cell's format, which the shift and the cell's plan both read.
+        CellFormat? first = table.Rows.Count > 0 && table.Rows[0].Cells.Count > 0 ? table.Rows[0].Cells[0].GetEffectiveFormat() : null;
+        left += LegacyShift(table, format, first);
 
         List<RowPlan> rows = [];
         for (int r = 0; r < table.Rows.Count; r++)
@@ -129,13 +249,19 @@ internal sealed partial class Paginator
                 continue;
             }
 
+            // A row with gridBefore starts after those grid columns, their widths from the grid.
             List<CellPlan> cells = [];
-            int column = 0;
+            int column = Math.Clamp(row.Format.GridBefore ?? 0, dropped, grid.Length);
             double cx = left;
+            for (int i = dropped; i < column; i++)
+            {
+                cx += grid[i];
+            }
+
             for (int c = 0; c < row.Cells.Count; c++)
             {
                 Cell cell = row.Cells[c];
-                CellFormat cellFormat = cell.GetEffectiveFormat();
+                CellFormat cellFormat = r == 0 && c == 0 && first is not null ? first : cell.GetEffectiveFormat();
                 int span = Math.Max(1, cellFormat.GridSpan ?? 1);
                 double cellWidth = 0;
                 for (int i = column; i < Math.Min(grid.Length, column + span); i++)
@@ -158,8 +284,8 @@ internal sealed partial class Paginator
                     Column = column,
                     X = cx,
                     Width = cellWidth,
-                    Margins = (cellFormat.MarginTop ?? format.CellMarginTop ?? 0, cellFormat.MarginLeft ?? format.CellMarginLeft ?? 5.4,
-                        cellFormat.MarginBottom ?? format.CellMarginBottom ?? 0, cellFormat.MarginRight ?? format.CellMarginRight ?? 5.4),
+                    Margins = (cellFormat.MarginTop ?? format.CellMarginTop ?? 0, cellFormat.MarginLeft ?? format.CellMarginLeft ?? DefaultCellMargin,
+                        cellFormat.MarginBottom ?? format.CellMarginBottom ?? 0, cellFormat.MarginRight ?? format.CellMarginRight ?? DefaultCellMargin),
                     Borders = borders,
                     Fill = shading is { } s && s.Fill.Kind != DocumentColorKind.Auto ? s.Fill.Resolve(document.Theme, default) : null,
                 });
@@ -224,7 +350,8 @@ internal sealed partial class Paginator
                 }
             }
 
-            row.Height = RowHeight(row.Format, height);
+            row.Above = (float)AboveRoom(rows, r);
+            row.Height = RowHeight(row.Format, height) + row.Above + BelowRoom(rows, row);
         }
 
         for (int r = 0; r < rows.Count; r++)
@@ -237,10 +364,11 @@ internal sealed partial class Paginator
                     covered += rows[i].Height;
                 }
 
-                if (cell.ContentHeight > covered)
+                RowPlan last = rows[r + cell.RowSpan - 1];
+                double needed = cell.ContentHeight + rows[r].Above + BelowRoom(rows, last);
+                if (needed > covered)
                 {
-                    RowPlan last = rows[r + cell.RowSpan - 1];
-                    last.Height = RowHeight(last.Format, last.Height + (cell.ContentHeight - covered));
+                    last.Height = RowHeight(last.Format, last.Height + (needed - covered));
                 }
             }
         }
@@ -258,6 +386,59 @@ internal sealed partial class Paginator
         }
 
         return new TablePlan { Table = table, Left = left, Width = width, Rows = rows, HeaderRows = headerRows, FooterRows = footerRows };
+    }
+
+    /// <summary>
+    /// Word gives a horizontal border room of its own: the border between two rows (the wider of the upper row's bottom and the
+    /// lower row's top borders) adds its width to the lower row's height, above the content, and so do the table's top border
+    /// on the first row and its bottom border below the last. A row of exact height keeps its height.
+    /// </summary>
+    private double AboveRoom(List<RowPlan> rows, int r)
+    {
+        if (!TakesBorderRoom(rows[r]))
+        {
+            return 0;
+        }
+
+        double above = 0;
+        foreach (CellPlan cell in rows[r].Cells)
+        {
+            above = Math.Max(above, BorderRoom(cell.Borders.Top));
+        }
+
+        if (r > 0)
+        {
+            foreach (CellPlan cell in rows[r - 1].Cells)
+            {
+                above = Math.Max(above, BorderRoom(cell.Borders.Bottom));
+            }
+        }
+
+        return above;
+    }
+
+    /// <summary>The room the table's bottom border takes below the last row (<see cref="AboveRoom"/>); 0 for the other rows.</summary>
+    private double BelowRoom(List<RowPlan> rows, RowPlan row)
+    {
+        double below = 0;
+        if (row == rows[^1] && TakesBorderRoom(row))
+        {
+            foreach (CellPlan cell in row.Cells)
+            {
+                below = Math.Max(below, BorderRoom(cell.Borders.Bottom));
+            }
+        }
+
+        return below;
+    }
+
+    private bool TakesBorderRoom(RowPlan row) => row.Format.HeightRule != RowHeightRule.Exactly && document.Settings.WordCompatibility.BordersTakeRowRoom;
+
+    /// <summary>The height a horizontal border takes: its width, three times that for a double border (two lines and the gap).</summary>
+    private static double BorderRoom(Border? border)
+    {
+        return border is null || border.Style == BorderStyle.None || border.Width <= 0 ? 0
+            : border.Style == BorderStyle.Double ? border.Width * 3 : border.Width;
     }
 
     private static double RowHeight(RowFormat format, double content)
@@ -399,10 +580,9 @@ internal sealed partial class Paginator
             measuring++;
             (_, double content, _) = LayCell(cell, 0, 0, limit, resume[i]);
             measuring--;
-            height = Math.Max(height, content + cell.Margins.Top + cell.Margins.Bottom);
+            height = Math.Max(height, content + cell.Margins.Top + cell.Margins.Bottom + row.Above + BelowRoom(plan.Rows, row));
         }
 
-        _ = plan;
         return height;
     }
 
@@ -414,6 +594,7 @@ internal sealed partial class Paginator
     {
         List<LayoutBox> cells = [];
         (int, int)[] cursors = new (int, int)[row.Cells.Count];
+        double room = row.Above + BelowRoom(plan.Rows, row);
         bool unfinished = false;
         double used = 0;
         for (int i = 0; i < row.Cells.Count; i++)
@@ -425,11 +606,11 @@ internal sealed partial class Paginator
             }
 
             (int, int) start = resume?[i] ?? (0, 0);
-            double contentLimit = height - cell.Margins.Top - cell.Margins.Bottom;
-            (List<LayoutBox> blocks, double content, (int, int)? stop) = LayCell(cell, cell.X + cell.Margins.Left, top + cell.Margins.Top, resume is null ? double.PositiveInfinity : contentLimit, start);
+            double contentLimit = height - cell.Margins.Top - cell.Margins.Bottom - room;
+            (List<LayoutBox> blocks, double content, (int, int)? stop) = LayCell(cell, cell.X + cell.Margins.Left, top + row.Above + cell.Margins.Top, resume is null ? double.PositiveInfinity : contentLimit, start);
             cursors[i] = stop ?? (int.MaxValue, 0);
             unfinished |= stop is not null;
-            used = Math.Max(used, content + cell.Margins.Top + cell.Margins.Bottom);
+            used = Math.Max(used, content + cell.Margins.Top + cell.Margins.Bottom + room);
             double cellHeight = height;
             if (cell.RowSpan > 1)
             {
@@ -442,7 +623,7 @@ internal sealed partial class Paginator
             }
 
             // Vertical alignment moves the content down within the cell.
-            double free = cellHeight - content - cell.Margins.Top - cell.Margins.Bottom;
+            double free = cellHeight - content - cell.Margins.Top - cell.Margins.Bottom - room;
             double shift = cell.Format.VerticalAlignment switch
             {
                 VerticalAlignment.Center => Math.Max(0, free / 2),
@@ -722,11 +903,12 @@ internal sealed partial class Paginator
     /// </summary>
     private double[] GridWidths(Table table, TableFormat format, double available)
     {
-        int columns = Math.Max(1, table.Rows.Count == 0 ? 1 : table.Rows.Max(r => r.Cells.Sum(c => Math.Max(1, c.Format.GridSpan ?? 1))));
+        int columns = Math.Max(1, table.Rows.Count == 0 ? 1
+            : table.Rows.Max(r => (r.Format.GridBefore ?? 0) + r.Cells.Sum(c => Math.Max(1, c.Format.GridSpan ?? 1)) + (r.Format.GridAfter ?? 0)));
         double? preferred = format.Width switch
         {
             { Unit: WidthUnit.Points, Value: > 0 } points => points.Value,
-            { Unit: WidthUnit.Percent, Value: > 0 } percent => available * percent.Value / 100,
+            { Unit: WidthUnit.Percent, Value: > 0 } percent => PercentBase(table, format, available) * percent.Value / 100,
             _ => null,
         };
         if (table.Grid is { Count: > 0 } grid && grid.Sum() > 0)
@@ -768,12 +950,12 @@ internal sealed partial class Paginator
         List<(int Column, int Span, double Min, double Max)> spanning = [];
         foreach (Row row in table.Rows)
         {
-            int column = 0;
+            int column = Math.Max(0, row.Format.GridBefore ?? 0);
             foreach (Cell cell in row.Cells)
             {
                 CellFormat cellFormat = cell.GetEffectiveFormat();
                 int span = Math.Max(1, cellFormat.GridSpan ?? 1);
-                double margins = (cellFormat.MarginLeft ?? format.CellMarginLeft ?? 5.4) + (cellFormat.MarginRight ?? format.CellMarginRight ?? 5.4);
+                double margins = (cellFormat.MarginLeft ?? format.CellMarginLeft ?? DefaultCellMargin) + (cellFormat.MarginRight ?? format.CellMarginRight ?? DefaultCellMargin);
                 (double cellMin, double cellMax) = Intrinsic(cell);
                 if (cellFormat.Width is { Unit: WidthUnit.Points, Value: > 0 } given)
                 {

@@ -1,0 +1,18 @@
+%!PS
+% Fonts whose entries share one string, CMaps built on one another, and paths gathered again and again.
+/s 60 string def 0 1 59 { s exch 139 put } for
+/One << /FontType 1 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 0 0] /Encoding StandardEncoding
+  /Private << /lenIV 4 /Subrs 9 array 0 1 8 { 1 index exch s put } for >>
+  /CharStrings << /.notdef s /A s /B s >> >> definefont pop
+/One 20 selectfont 72 700 moveto (AB) show
+/CIDInit /ProcSet findresource begin
+12 dict begin begincmap /CMapName /M0 def 1 begincodespacerange <00> <FF> endcodespacerange
+0 usefont 2 beginbfrange <41> <42> /i <43> <44> [s /A] endbfrange endcmap CMapName currentdict /CMap defineresource pop end
+12 dict begin begincmap /CMapName /M1 def /M0 usecmap endcmap CMapName currentdict /CMap defineresource pop end
+/Chain /M1 [/Helvetica] composefont 20 scalefont setfont 72 650 moveto (ABCD) show
+end
+/T << /FontType 3 /FontMatrix [1 0 0 1 0 0] /FontBBox [0 0 1 1] /Encoding StandardEncoding
+  /BuildChar { pop pop 1 0 setcharwidth 0 0 moveto 1 1 lineto 1 0 lineto 5 { gsave fill grestore gsave stroke grestore 0 0 1 1 rectfill } repeat } >> definefont pop
+/T 20 selectfont 72 600 moveto (A) true charpath fill
+16 8 true [1 0 0 1 0 0] s imagemask
+showpage

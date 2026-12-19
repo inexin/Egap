@@ -682,9 +682,9 @@ internal sealed partial class HtmlWriter
         AddBorders(css, format.BorderTop ?? table.BorderInsideHorizontal ?? table.BorderTop, format.BorderRight ?? table.BorderInsideVertical ?? table.BorderRight,
             format.BorderBottom ?? table.BorderInsideHorizontal ?? table.BorderBottom, format.BorderLeft ?? table.BorderInsideVertical ?? table.BorderLeft);
         double top = format.MarginTop ?? table.CellMarginTop ?? 0;
-        double right = format.MarginRight ?? table.CellMarginRight ?? 5.4;
+        double right = format.MarginRight ?? table.CellMarginRight ?? document.Settings.WordCompatibility.DefaultCellMargin;
         double bottom = format.MarginBottom ?? table.CellMarginBottom ?? 0;
-        double left = format.MarginLeft ?? table.CellMarginLeft ?? 5.4;
+        double left = format.MarginLeft ?? table.CellMarginLeft ?? document.Settings.WordCompatibility.DefaultCellMargin;
         css.Add(("padding", $"{Points(top)} {Points(right)} {Points(bottom)} {Points(left)}"));
         if (format.Shading is { } shading && Color(shading.Fill) is { } fill)
         {
@@ -1012,7 +1012,7 @@ internal sealed partial class HtmlWriter
         string? url = options.ImageWriter?.Invoke(picture);
         if (url is null && options.EmbedImages && picture.Image.Bytes.Length > 0)
         {
-            ImageData image = Layout.PictureDrawers.Portable(picture.Image);
+            ImageData image = Layout.PictureDrawers.Viewable(picture.Image, picture.Document);
             url = $"data:{image.ContentType};base64,{Convert.ToBase64String(image.Bytes.Span)}";
         }
 

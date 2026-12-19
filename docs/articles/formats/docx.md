@@ -60,6 +60,11 @@ The page colour (`w:background`) reads into `Document.PageColor`, with its theme
 back as they were read until the page colour is set; a page colour set in the model is written as a plain `w:background`
 with `w:displayBackgroundShape` in the settings. See [Page colour](../guides/flow-documents.md#page-colour).
 
+A table row's `w:gridBefore` and `w:gridAfter`, the grid columns it leaves empty before its first cell and after its
+last, read and write as `RowFormat.GridBefore` and `GridAfter`. Layout starts such a row after the skipped columns, by
+their widths in the table's grid, and grid columns that every row skips fall away, as in Word; `w:wBefore` and `w:wAfter`
+are kept as they are and do not move the row, which Word also ignores.
+
 A document's comments and tracked changes print to PDF as Word prints markup: changes marked in the text or in balloons
 beside the page, comments in the same pane or as PDF annotations. See
 [Print markup as Word does](../guides/pdf-export-and-conversion.md#print-markup-as-word-does).
@@ -176,7 +181,7 @@ default for the compatibility mode, so changing the mode changes every flag nobo
 | `EnableOpenTypeFeatures` | Runs' ligatures, contextual alternates, stylistic sets and number forms are used. |
 | `DoNotBreakWrappedTables` | A floating table stays on one page. |
 | `AllowTextAfterFloatingTableBreak` | Text may follow a floating table on the page where it breaks. |
-| `TableIndentFromCellText` | A table's indent is measured to its first cell's text (Word before 2013; not saved to DOCX). |
+| `TableIndentFromCellText` | A table's indent is measured to its first cell's text, and a right-aligned table moves right by its first cell's left margin; a floating table's position places it by its cells' text, its indent inside, and a percentage width counts the cell margins; tables in cells do not move. Off (Word 2013), a left-aligned table moves right by half its left border (Word before 2013; not saved to DOCX). |
 | `DoNotExpandShiftReturn` | In a justified paragraph, the line before a manual line break (Shift+Enter) or a display equation stays at the start, like a last line, instead of stretching to the margins. |
 | `ShrinkJustifiedSpaces` | A justified line takes one more word when its spaces can shrink by up to a quarter to fit it (Word 2013 and later; not saved to DOCX). |
 | `DoNotUseHtmlParagraphAutoSpacing` | Space after and space before add up, and automatic spacing is a fixed 5 points before and 10 after. |

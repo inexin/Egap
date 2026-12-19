@@ -453,6 +453,26 @@ public class DocxWriterTests
         Assert.Empty(paragraphs[1].GetEffectiveFormat().TabStops);
     }
 
+    [Fact]
+    public void GridBeforeAndGridAfterRoundTrip()
+    {
+        Document document = new();
+        Table table = document.AddSection().Body.AddTable(2, 3);
+        table.Rows[0].Cells[0].Remove();
+        table.Rows[0].Cells[0].Remove();
+        table.Rows[0].Format.GridBefore = 1;
+        table.Rows[0].Format.GridAfter = 1;
+
+        byte[] package = Save(document);
+
+        XElement trPr = Part(package, "word/document.xml").Descendants(W + "trPr").First();
+        Assert.Equal(["gridBefore", "gridAfter"], trPr.Elements().Select(e => e.Name.LocalName));
+        Row row = DocxFormat.Load(new MemoryStream(package)).Sections[0].Body.Tables.Single().Rows[0];
+        Assert.Equal(1, row.Format.GridBefore);
+        Assert.Equal(1, row.Format.GridAfter);
+        Assert.Throws<ArgumentOutOfRangeException>(() => row.Format.GridBefore = -1);
+    }
+
     private static Document RoundTrip(Document document)
     {
         return DocxFormat.Load(new MemoryStream(Save(document)));

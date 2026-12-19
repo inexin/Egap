@@ -1,0 +1,18 @@
+%!PS
+/b 200 string def
+/s (some text some text some text) def
+/o 900 string def
+o /ASCIIHexEncode filter dup s writestring closefile o /ASCIIHexDecode filter b readstring pop pop
+o /ASCII85Encode filter dup s writestring closefile o /ASCII85Decode filter b readstring pop pop
+o /LZWEncode filter dup s writestring closefile o /LZWDecode filter b readstring pop pop
+o 5 /RunLengthEncode filter dup s writestring closefile o /RunLengthDecode filter b readstring pop pop
+o << /Columns 16 /K -1 >> /CCITTFaxEncode filter dup s writestring closefile o << /Columns 16 /K -1 /Rows 9 >> /CCITTFaxDecode filter b readstring pop pop
+o << /Columns 8 /Rows 2 /Colors 1 >> /DCTEncode filter dup <00112233445566778899AABBCCDDEEFF> writestring closefile o /DCTDecode filter b readstring pop pop
+o << /Predictor 12 /Columns 5 >> /FlateEncode filter dup s writestring closefile o << /Predictor 12 /Columns 5 >> /FlateDecode filter b readstring pop pop
+(87cURD]~>) << /Filter /ASCII85Decode /Intent 1 >> /ReusableStreamDecode filter dup 2 setfileposition b readstring pop pop
+currentfile 0 (%%End) /SubFileDecode filter cvx exec
+3 4 add pop 0 0 10 10 rectfill
+%%End
+currentfile /ASCII85Decode filter /RunLengthDecode filter b readstring
+!/gk~>
+pop pop showpage

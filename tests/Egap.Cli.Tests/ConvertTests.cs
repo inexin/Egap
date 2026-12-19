@@ -105,6 +105,65 @@ public sealed class ConvertTests : IDisposable
         Assert.Contains("hidden", pdf.Pages[0].ExtractText(), StringComparison.Ordinal);
     }
 
+    private const string PostScript = "%!PS-Adobe-3.0\n1 1 4 { 20 mul 700 moveto /Helvetica findfont 12 scalefont setfont (A page) show showpage } for\n";
+
+    [Fact]
+    public void PostScriptAndEpsBecomePdf()
+    {
+        _tool.Write("job.ps", Encoding.ASCII.GetBytes(PostScript));
+        _tool.Write("figure.eps", "%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 10 10 110 60\n%%EndComments\n1 0 0 setrgbcolor 10 10 100 50 rectfill\n"u8.ToArray());
+        _tool.Write("unnamed", Encoding.ASCII.GetBytes(PostScript));
+
+        ToolRun run = _tool.Run("convert", "*.ps", "figure.eps", "unnamed", "-o", "out/{name}.pdf");
+        Assert.Equal((ExitCodes.Success, string.Empty), (run.Code, run.Error));
+
+        using PdfDocument job = PdfDocument.Open(_tool.PathOf("out/job.pdf"));
+        Assert.Equal(4, job.Pages.Count);
+        Assert.Contains("A page", job.Pages[3].ExtractText(), StringComparison.Ordinal);
+        using PdfDocument figure = PdfDocument.Open(_tool.PathOf("out/figure.pdf"));
+        Assert.Equal((100.0, 50.0), (Assert.Single(figure.Pages).MediaBox.Width, figure.Pages[0].MediaBox.Height));
+        Assert.True(File.Exists(_tool.PathOf("out/unnamed.pdf")));
+
+        Assert.Equal(ExitCodes.Success, _tool.Run("convert", "job.ps", "-o", "some.pdf", "--pages", "2-3").Code);
+        using PdfDocument some = PdfDocument.Open(_tool.PathOf("some.pdf"));
+        Assert.Equal(2, some.Pages.Count);
+    }
+
+    [Fact]
+    public void PostScriptIsRunWithinTheLimitsGiven()
+    {
+        _tool.Write("loop.ps", Encoding.ASCII.GetBytes(PostScript + "{} loop\n"));
+        ToolRun run = _tool.Run("convert", "loop.ps", "-o", "loop.pdf", "--limit", "steps=100K,memory=64MB");
+        Assert.Equal(ExitCodes.Success, run.Code);
+        Assert.Contains("PostScriptLimitReached", run.Error, StringComparison.Ordinal);
+        using (PdfDocument kept = PdfDocument.Open(_tool.PathOf("loop.pdf")))
+        {
+            Assert.Equal(4, kept.Pages.Count);
+        }
+
+        Assert.Equal(ExitCodes.Limit, _tool.Run("convert", "loop.ps", "-o", "strict.pdf", "--limit", "steps=100K", "--strict").Code);
+        Assert.False(File.Exists(_tool.PathOf("strict.pdf")));
+
+        _tool.Write("endless.ps", "%!PS\n{} loop\n"u8.ToArray());
+        ToolRun none = _tool.Run("convert", "endless.ps", "-o", "endless.pdf", "--limit", "steps=100K");
+        Assert.Equal(ExitCodes.Limit, none.Code);
+        Assert.Contains("--limit", none.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PostScriptIsWrittenAsPdfOnlyAndKeepsItsOwnPages()
+    {
+        _tool.Write("job.ps", Encoding.ASCII.GetBytes(PostScript));
+        ToolRun docx = _tool.Run("convert", "job.ps", "-o", "job.docx");
+        Assert.Equal(ExitCodes.Usage, docx.Code);
+        Assert.Contains("convert writes PDF from it", docx.Error, StringComparison.Ordinal);
+
+        ToolRun sized = _tool.Run("convert", "job.ps", "-o", "job.pdf", "--page-size", "A4", "--pdfa", "2b");
+        Assert.Equal(ExitCodes.Success, sized.Code);
+        Assert.Contains("PostScript has its own pages", sized.Error, StringComparison.Ordinal);
+        Assert.Equal(ExitCodes.Success, _tool.Run("pdfa", "check", "job.pdf").Code);
+    }
+
     [Fact]
     public void ARemoteImageIsLeftOutWithoutAllowNetwork()
     {

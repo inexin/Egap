@@ -60,6 +60,22 @@ internal static class SubstituteFonts
     }
 
     /// <summary>
+    /// The bundled substitute for a font known only by its PostScript name, as a PostScript job's <c>findfont</c> asks for
+    /// it: the standard 14 families and their aliases by name, other names by the words in them, bold and italic as the name
+    /// says. Never a system font, so a job converts the same everywhere.
+    /// </summary>
+    public static SubstituteFont? ForName(string fontName)
+    {
+        string name = Clean(fontName);
+        string lower = name.ToLowerInvariant();
+        bool bold = lower.Contains("bold", StringComparison.Ordinal) || lower.Contains("black", StringComparison.Ordinal) || lower.Contains("heavy", StringComparison.Ordinal)
+            || lower.Contains("semibold", StringComparison.Ordinal) || lower.Contains("demi", StringComparison.Ordinal);
+        bool italic = lower.Contains("italic", StringComparison.Ordinal) || lower.Contains("oblique", StringComparison.Ordinal);
+        Family chosen = StandardFamily(lower) ?? Classify(lower, 0);
+        return Bundle(chosen, bold, italic);
+    }
+
+    /// <summary>
     /// The installed font a font names, by family then style, without the bundled stand-ins the standard 14 names get:
     /// what PDF/A conversion embeds as the same font (Phase 5 design Q12). Null when none is installed or styles must be
     /// synthesized.

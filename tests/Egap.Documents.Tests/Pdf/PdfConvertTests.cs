@@ -44,6 +44,45 @@ public sealed class PdfConvertTests : IDisposable
         Assert.Equal(144, byName.Pages[0].MediaBox.Right, 3);                      // the page's own size, not a page size
     }
 
+    [Theory]
+    [InlineData("job.ps", "")]
+    [InlineData("job.eps", "")]
+    [InlineData("job", "")]
+    [InlineData("job.prn", "\u001b%-12345X@PJL JOB\r\n@PJL ENTER LANGUAGE=POSTSCRIPT\r\n")]
+    [InlineData("job.bin", "\u0004")]
+    public void PostScriptConvertsByItsExtensionOrItsBytes(string name, string before)
+    {
+        string path = Path.Combine(folder, name);
+        File.WriteAllText(path, before + "%!PS-Adobe-3.0\n<< /PageSize [200 100] >> setpagedevice 1 1 3 { 10 mul 10 moveto /Helvetica findfont 12 scalefont setfont (Page) show showpage } for\n", System.Text.Encoding.Latin1);
+
+        using PdfDocument all = PdfConvert.FromFile(path);
+        Assert.Equal(3, all.Pages.Count);
+        Assert.Equal((200.0, 100.0), (all.Pages[0].MediaBox.Right, all.Pages[0].MediaBox.Top));
+        Assert.Contains("Page", all.Pages[2].ExtractText(), StringComparison.Ordinal);
+
+        using PdfDocument some = PdfConvert.FromFile(path, new PdfConvertOptions { PostScript = new PdfPostScriptOptions { Pages = PdfPageRange.Parse("2-3") } });
+        Assert.Equal(2, some.Pages.Count);
+        using PdfDocument exported = PdfConvert.FromFile(path, new PdfConvertOptions
+        {
+            Conformance = PdfAConformance.PdfA2b,
+            Export = Isolated.Export! with { Pages = PdfPageRange.Parse("1"), Stamps = [PdfStamp.Text("DRAFT")] },
+        });
+        Assert.Contains("DRAFT", Assert.Single(exported.Pages).ExtractText(), StringComparison.Ordinal);
+        Assert.True(PdfAConverter.Check(exported, PdfAConformance.PdfA2b).Succeeded);
+    }
+
+    [Fact]
+    public void PostScriptThatShowsNoPageIsAnError()
+    {
+        string path = Path.Combine(folder, "none.ps");
+        File.WriteAllText(path, "%!PS\nnosuchoperator\n");
+        Assert.Contains("undefined", Assert.Throws<DocumentException>(() => PdfConvert.FromFile(path)).Message, StringComparison.Ordinal);
+        File.WriteAllText(path, "%!PS\n{} loop\n");
+        Assert.Throws<DocumentLimitException>(() => PdfConvert.FromFile(path, new PdfConvertOptions { PostScript = new PdfPostScriptOptions { MaxSteps = 1000 } }));
+        File.WriteAllText(path, "%!PS\n1 pop\n");
+        Assert.Throws<DocumentException>(() => PdfConvert.FromFile(path));
+    }
+
     [Fact]
     public void DocxAndImageFilesConvert()
     {

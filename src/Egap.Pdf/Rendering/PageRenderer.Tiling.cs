@@ -69,10 +69,23 @@ internal sealed partial class PageRenderer
         }
 
         PdfMatrix local = patternSpace * fromUser;
-        RectF tile = new((float)box.Left, (float)box.Bottom, (float)xStep, (float)yStep);
+        int columns = 1, rows = 1;
+        if (Copies(box.Width, xStep) * Copies(box.Height, yStep) > MaxWrappedCopies)
+        {
+            Warn(PdfWarningCode.MalformedContent, $"The tiling pattern /{color.Pattern?.Value} has steps too small for its cell; only some of its copies are drawn.");
+            ((xStep, columns), (yStep, rows)) = Coarsen(box, xStep, yStep);
+        }
+
+        RectF tile = new((float)box.Left, (float)box.Bottom, (float)(xStep * columns), (float)(yStep * rows));
+        if (!tile.IsFinite || tile.IsEmpty)
+        {
+            Warn(PdfWarningCode.MalformedContent, $"The tiling pattern /{color.Pattern?.Value} has a cell or steps out of range.");
+            return null;
+        }
+
         if (box.Width > xStep || box.Height > yStep)
         {
-            cell = Wrap(cell, box, tile);
+            cell = Wrap(cell, box, tile, columns, rows);
         }
 
         return new PicturePaint(cell, TileMode.Repeat, TileMode.Repeat, tile)
@@ -87,25 +100,50 @@ internal sealed partial class PageRenderer
     /// <summary>The most copies of a cell <see cref="Wrap"/> draws into one tile, against tiny steps under a large box.</summary>
     private const int MaxWrappedCopies = 4096;
 
-    /// <summary>
-    /// A cell whose box is larger than its step, folded into one tile: cells overlap their neighbours (8.7.3.1), so each tile
-    /// shows the parts of every cell that reach into it. Past <see cref="MaxWrappedCopies"/> the cell is left as it is.
-    /// </summary>
-    private static Picture Wrap(Picture cell, PdfRectangle box, RectF tile)
+    /// <summary>How many copies of a cell <see cref="Wrap"/> draws along one axis; a double, as a step near zero makes it huge.</summary>
+    private static double Copies(double size, double step)
     {
-        int left = (int)Math.Ceiling(-box.Width / tile.Width), up = (int)Math.Ceiling(-box.Height / tile.Height);
-        if ((long)(2 - left) * (2 - up) > MaxWrappedCopies)
-        {
-            return cell;
-        }
+        return 2 - Math.Ceiling(-size / (float)step);
+    }
 
+    /// <summary>
+    /// Longer steps for a cell whose steps are so small under its box that more than <see cref="MaxWrappedCopies"/> copies
+    /// would overlap in a tile, with the number of steps that make a tile. A step is the smallest multiple that keeps to the
+    /// limit, so the copies left are some of those the pattern asks for, close enough to run together as all would; its tile
+    /// spans the box, since one much thinner than a pixel would blur the other way too.
+    /// </summary>
+    private static ((double Step, int Count) X, (double Step, int Count) Y) Coarsen(PdfRectangle box, double xStep, double yStep)
+    {
+        double side = Math.Sqrt(MaxWrappedCopies), across = Copies(box.Width, xStep), up = Copies(box.Height, yStep);
+        return across <= side ? ((xStep, 1), Longer(box.Height, yStep, MaxWrappedCopies / across))
+            : up <= side ? (Longer(box.Width, xStep, MaxWrappedCopies / up), (yStep, 1))
+            : (Longer(box.Width, xStep, side), Longer(box.Height, yStep, side));
+
+        // The box before the tile and the tile itself take count copies each, and one ends the tile; one more is for rounding.
+        static (double Step, int Count) Longer(double size, double step, double most)
+        {
+            int count = ((int)most - 2) / 2;
+            double least = size / count, times = Math.Ceiling(least / step);
+            return (double.IsFinite(times) ? Math.Max(step * times, least) : least, count);
+        }
+    }
+
+    /// <summary>
+    /// A cell whose box is larger than its step, folded into one tile of <paramref name="columns"/> by <paramref name="rows"/>
+    /// steps: cells overlap their neighbours (8.7.3.1), so each tile shows the parts of every cell that reach into it. The
+    /// caller keeps the copies to <see cref="MaxWrappedCopies"/>.
+    /// </summary>
+    private static Picture Wrap(Picture cell, PdfRectangle box, RectF tile, int columns, int rows)
+    {
+        float xStep = tile.Width / columns, yStep = tile.Height / rows;
+        int left = (int)Math.Ceiling(-box.Width / xStep), up = (int)Math.Ceiling(-box.Height / yStep);
         PictureRecorder recorder = new(tile);
         recorder.ClipRect(tile, antialias: false);
-        for (int i = left; i <= 1; i++)
+        for (int i = left; i <= columns; i++)
         {
-            for (int j = up; j <= 1; j++)
+            for (int j = up; j <= rows; j++)
             {
-                recorder.DrawPicture(cell, Matrix3x2.CreateTranslation(i * tile.Width, j * tile.Height));
+                recorder.DrawPicture(cell, Matrix3x2.CreateTranslation(i * xStep, j * yStep));
             }
         }
 

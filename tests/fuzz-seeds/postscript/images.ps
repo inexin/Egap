@@ -1,0 +1,12 @@
+%!PS
+gsave 40 40 scale 4 2 8 [4 0 0 -2 0 2] <0020406080A0C0E0> image grestore
+gsave 100 0 translate 40 40 scale 8 2 true [8 0 0 -2 0 2] { <F00F> } imagemask grestore
+gsave 0 100 translate 40 40 scale 2 1 8 [2 0 0 1 0 0] <FF00> <00FF> <0000> true 3 colorimage grestore
+gsave 0 200 translate 40 40 scale [/Indexed /DeviceRGB 1 <FF000000FF00>] setcolorspace
+<< /ImageType 1 /Width 8 /Height 1 /BitsPerComponent 1 /ImageMatrix [8 0 0 1 0 0] /Decode [0 1] /DataSource currentfile /ASCIIHexDecode filter >> image
+A5>
+grestore gsave 100 100 translate 40 40 scale /DeviceGray setcolorspace
+<< /ImageType 3 /InterleaveType 3 /DataDict << /ImageType 1 /Width 2 /Height 2 /BitsPerComponent 8 /ImageMatrix [2 0 0 -2 0 2] /Decode [0 1] /DataSource <004080FF> >>
+/MaskDict << /ImageType 1 /Width 2 /Height 2 /BitsPerComponent 1 /ImageMatrix [2 0 0 -2 0 2] /Decode [0 1] /DataSource <4080> >> >> image
+<< /ImageType 4 /Width 2 /Height 2 /BitsPerComponent 12 /ImageMatrix [2 0 0 -2 0 2] /Decode [0 1] /MaskColor [0 9] /DataSource <000FFF008FF0> >> image
+grestore showpage

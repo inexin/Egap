@@ -1,0 +1,78 @@
+%!PS
+/t2 { exch findfont 20 scalefont setfont 72 600 moveto { show } stopped { clear } if } def
+/H /Helvetica findfont def /C /Courier findfont def /Y /Symbol findfont def /T /Times-Roman findfont def
+/mk { 
+  dup /FontType 0 put dup /FontMatrix known not { dup /FontMatrix [1 0 0 1 0 0] put } if definefont } bind def
+/F3 << /FMapType 3 /Encoding [0 1 2] /FDepVector [H C Y] >> mk pop
+/F3e << /FMapType 3 /EscChar 65 /Encoding [0 1 2] /FDepVector [H C Y] >> mk pop
+/F4 << /FMapType 4 /Encoding [0 1] /FDepVector [H C] >> mk pop
+/F5 << /FMapType 5 /Encoding [0 1 2] /FDepVector [H C Y] >> mk pop
+/F6 << /FMapType 6 /SubsVector <00 41 10> /Encoding [0 1 2] /FDepVector [H C Y] >> mk pop
+/F62 << /FMapType 6 /SubsVector <01 0100 0040> /Encoding [0 1 2] /FDepVector [H C Y] >> mk pop
+/F7 << /FMapType 7 /Encoding 258 array 0 1 257 { 1 index exch 0 put } for dup 1 1 put dup 257 2 put /FDepVector [H C Y] >> mk pop
+/F8 << /FMapType 8 /Encoding [0 1] /FDepVector [H C] >> mk pop
+/F8s << /FMapType 8 /ShiftIn 60 /ShiftOut 62 /Encoding [0 1] /FDepVector [H C] >> mk pop
+/F2 << /FMapType 2 /Encoding [0 1] /FDepVector [H C] >> mk pop
+/F2in << /FMapType 2 /Encoding [0 1] /FDepVector [H C] >> mk pop
+/N22 << /FMapType 2 /Encoding [0 1] /FDepVector [Y /F2in findfont] >> mk pop
+/N24 << /FMapType 2 /Encoding [0 1] /FDepVector [Y /F4 findfont] >> mk pop
+/N33 << /FMapType 3 /Encoding [0 1 2] /FDepVector [T /F3 findfont C] >> mk pop
+/N32 << /FMapType 3 /Encoding [0 1] /FDepVector [T /F2in findfont] >> mk pop
+/N82 << /FMapType 8 /Encoding [0 1] /FDepVector [T /F2in findfont] >> mk pop
+/Nm << /FMapType 2 /FontMatrix [2 0 0 2 0 0] /Encoding [0 1] /FDepVector [Y /F2in findfont] >> mk pop
+/F3 (AA) t2
+/F3 <41 FF01 41 41 FF02 41> t2
+/F3 <FF01 41 FF FF 41> t2
+/F3 <FF03 41> t2
+/F3 <41 FF> t2
+/F3e <42 41 01 42> t2
+/F4 <41 C1 C2> t2
+/F5 <0041 00C1 0141> t2
+/F5 <0041 00> t2
+/F5 <0201> t2
+/F6 <40 41 50 51 61> t2
+/F62 <0041 0101 0181> t2
+/F62 <0041 01> t2
+/F7 <41 FF01 41 FFFF01 41> t2
+/F7 <FFFF> t2
+/F8 <41 0E 41 0F 41> t2
+/F8s <41 3E 41 3C 41> t2
+/F2 <0041 0141> t2
+/F2 <0241> t2
+/F2 <0341> t2
+/F2 <00> t2
+/N22 <0041 010041 010141> t2
+/N22 <0100> t2
+/N24 <0041 0141 01C1> t2
+/N33 <41 FF01 41> t2
+/N33 <41 FF01 FF01 41> t2
+/N33 <41 FF01 FF01 41 FFFF02 41> t2
+/N33 <FF01 41 FF02 61> t2
+/N32 <41 FF01 0041 0141> t2
+/N82 <41 0E 0041 0141 0F 41> t2
+/Nm <0041 010041 010141> t2
+/CIDInit /ProcSet findresource begin
+12 dict begin begincmap
+/CIDSystemInfo [null null] def /CMapName /EC def /CMapVersion 1 def /CMapType 1 def /WMode 0 def
+3 begincodespacerange <00> <80> <8140> <9FFC> <A0> <DF> endcodespacerange
+0 usefont 1 beginbfrange <20> <7e> <20> endbfrange
+1 usefont 1 beginusematrix [0 1 -1 0 0 0] endusematrix
+2 beginbfrange <C1> <C3> <63> <A1> <A3> [/A /B /C] endbfrange
+3 beginbfchar <CA> /j <CB> <6B> <CC> <6C> endbfchar
+endcmap currentdict CMapName exch /CMap defineresource pop end end
+/EF /EC [/Helvetica /Times-Roman] composefont pop
+/EF (A) t2
+/EF <C1> t2
+/EF <A1> t2
+/EF <CA> t2
+/EF <41 A2 41> t2
+/EF <C4> t2
+/CIDInit /ProcSet findresource begin
+/RF [/EF /Courier] beginrearrangedfont
+1 beginusematrix [2 0 0 1 0 0] endusematrix
+1 usefont 1 beginbfchar <41> /A endbfchar 1 beginbfrange <61> <7a> <61> endbfrange
+endrearrangedfont end
+/RF (A) t2
+/RF (B) t2
+/RF (aB) t2
+showpage

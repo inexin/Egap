@@ -195,4 +195,29 @@ public enum PdfWarningCode
     /// the image was placed at a higher resolution so the page fits.
     /// </summary>
     PageSizeReduced,
+
+    /// <summary>
+    /// A PostScript program stopped with an error, such as <c>undefined</c> or <c>typecheck</c>; the pages it finished before
+    /// are kept. The message names the error and the command that raised it.
+    /// </summary>
+    PostScriptError,
+
+    /// <summary>
+    /// A PostScript program reached a limit of <see cref="PdfPostScriptOptions"/>, such as its step or memory budget, and was
+    /// stopped; the pages it finished before are kept.
+    /// </summary>
+    PostScriptLimitReached,
+
+    /// <summary>
+    /// A PostScript program used something the PDF does not keep, such as a halftone screen, or an
+    /// image's data is damaged; the pages are drawn without it.
+    /// </summary>
+    PostScriptFeatureIgnored,
+
+    /// <summary>
+    /// A PostScript program used a font it does not include and that is not one of the 35 standard PostScript fonts, and
+    /// <see cref="PdfPostScriptOptions.FontResolver"/> gave none: a bundled font its name suggests was used instead. Text
+    /// takes the bundled font's own widths, so it looks different and its spacing can differ too.
+    /// </summary>
+    PostScriptFontSubstituted,
 }

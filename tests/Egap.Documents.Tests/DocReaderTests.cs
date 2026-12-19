@@ -194,6 +194,31 @@ public sealed class DocReaderTests
     }
 
     [Fact]
+    public void ARowStartingRightOfTheTablesEdgeSkipsGridColumns()
+    {
+        // The table's edge is its leftmost row's: a row starting further right leaves the grid columns before it empty.
+        DocBuilder builder = new();
+        foreach (int[] edges in new[] { new[] { 1440, 4320 }, [0, 1440, 4320], [0, 1440] })
+        {
+            for (int i = 1; i < edges.Length; i++)
+            {
+                builder.Run("x").End('\a', 0, Sprm(InTable, 1));
+            }
+
+            builder.End('\a', 0, Sprm(InTable, 1), Sprm(RowEnd, 1), DefineTable(edges));
+        }
+
+        builder.Run("After").Paragraph();
+
+        Table table = Assert.IsType<Table>(Read(builder).Sections[0].Body.Blocks[0]);
+
+        Assert.Equal([72.0, 144.0], table.Grid);
+        Assert.Equal(0, table.Format.Indent);
+        Assert.Equal([1, null, null], table.Rows.Select(r => r.Format.GridBefore));
+        Assert.Equal([null, null, 1], table.Rows.Select(r => r.Format.GridAfter));
+    }
+
+    [Fact]
     public void NestedTablesFollowTheirDepth()
     {
         const ushort itap = 0x6649;

@@ -68,6 +68,9 @@ internal sealed partial class DocxReader
         this.limits = limits;
         currentPart = main;
         document = new Document(blank: true);
+
+        // Word gives a table whose file sets no cell margins (no tblCellMar, no table style with one) none at all.
+        document.Settings.WordCompatibility.DefaultCellMargin = 0;
         data = new DocxPackageData { Package = package, MainPartName = main.Name, MainContentType = main.ContentType };
         document.Extensions.Set(DocxExtension.Format, data);
     }

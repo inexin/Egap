@@ -53,14 +53,19 @@ internal static class ImageSize
     }
 
     /// <summary>
-    /// A picture's size in points at 96 pixels an inch, from its header; the first page's size for a PDF file; 100 by 100
-    /// pixels when Egami cannot tell.
+    /// A picture's size in points at 96 pixels an inch, from its header; the first page's size for a PDF file and the bounding
+    /// box for an EPS file that gives it; 100 by 100 pixels when Egami cannot tell.
     /// </summary>
     public static (double Width, double Height) Intrinsic(ReadOnlyMemory<byte> bytes)
     {
         if (bytes.Span.StartsWith("%PDF-"u8))
         {
             return Layout.PictureDrawers.PdfPageSize(new ImageData(bytes, "application/pdf")) ?? (100 * PointsPerPixel, 100 * PointsPerPixel);
+        }
+
+        if (ImageData.GuessContentType(bytes.Span) == "application/postscript" && Layout.EpsPictures.Size(bytes) is { } box)
+        {
+            return box;
         }
 
         try

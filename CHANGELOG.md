@@ -220,6 +220,9 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 - `info` lists a PDF's maps (geospatial viewports): page, name, EPSG code, box and the latitude and longitude of its
   corners, also as `maps` in `--json` and in the MCP `info` tool. `render map.pdf -o map-{page}.tif` writes a GeoTIFF for
   a page with one map.
+- `convert` turns PostScript and EPS (`.ps`, `.eps`, `.epsf`, `.epsi`, globs too) into PDF, with `--pages`, the stamp
+  options, `--optimize` and `--pdfa`. `--limit` and `EGAP_LIMITS` take `steps` and `memory` for the program's work and
+  memory. The MCP `convert` tool and `egap://formats` do the same.
 - `convert` takes DjVu books (`.djvu`, `.djv`) and writes them as layered, searchable PDFs.
 - `convert --letterhead first.pdf[,others.pdf]` puts page 1 of a PDF file behind the text of every page, or one file's on
   the first page and the other's on the rest. `convert --append-pdf form.pdf[#pages]` adds a PDF file's pages after the
@@ -278,6 +281,16 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Documents 2.4.0 (unreleased)
 
+- Fixed: a floating table in a cell of another floating table, at any depth, was laid out in the text with a
+  `FloatLaidOutInline` warning. It now floats in that cell as Word places it: against the cell like a floating table in a
+  body table's cell (a page anchor counts from the cell's top), with the cell's text wrapping around it and the row
+  growing to hold it. A floating table in any cell is now placed, in every compatibility mode, half its left border right
+  of where its position puts its edge when aligned left or by an offset, as Word 2013's layout places a table.
+- `RowFormat.GridBefore` and `RowFormat.GridAfter`: the grid columns a table row leaves empty before its first cell and
+  after its last. They read and write as DOCX's `w:gridBefore` and `w:gridAfter`, and a DOC row that starts right of its
+  table's leftmost edge, or ends left of its rightmost, reads with them. Layout starts such a row after the skipped columns,
+  by the grid's widths, and columns that every row skips fall away, as Word lays them out; until now each row started at
+  the table's edge. RTF and ODT do not keep them yet.
 - More of Word's layout options: mirrored indents swap on the pages Word swaps them on (even pages, or odd pages in files
   from Word 2010 and older, with the new `WordCompatibility.DoNotFlipMirrorIndents`); in compatibility mode 15 the last
   line on a page no longer ends in an automatic hyphen unless `WordCompatibility.AllowHyphenationAtTrackBottom` says it may,
@@ -427,6 +440,28 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   to a short one no longer wraps in half the width, and the table is no longer taller than in Word, moving everything
   after it. A fixed layout, or a width on any cell, keeps the grid as before; tables without a grid still span the text
   width.
+- Fixed: horizontal table borders take room, as in Word. The border between two rows adds its width to the lower row
+  (three widths for a double border), with the text below it; the table's top border moves its first row down, and its
+  bottom border moves down what follows the table. Rows had come out short by their border, so a table with 0.5 pt rules
+  crept up 0.5 pt a row against Word. Rows of exact height keep their height. This holds in every compatibility mode.
+- Fixed: where tables sit in documents from Word 2010 and older (`WordCompatibility.TableIndentFromCellText`), as Word
+  places them. A table in a cell no longer moves left by its cell margin, and a right-aligned table moves right by its last
+  cell's right margin, so that cell's text ends at the right edge. Both had come out 5.4 pt from Word with Word's
+  default margins.
+- Fixed: where floating tables sit in documents from Word 2010 and older (`WordCompatibility.TableIndentFromCellText`),
+  as Word places them. The position places the table from its first cell's text to the end of its last cell's text, with
+  the table's indent inside: a centred table moves by (indent − left margin + right margin) / 2, one at the right edge
+  moves right by its last cell's right margin, and one at the left or by an offset moves right by its indent. Centred and
+  right-aligned floating tables had come out 5 to 18 pt to the left. A percentage table width is a share of the text
+  width and the first and last cells' margins, and a right-aligned table in the flow moves right by its first cell's
+  left margin (not its last cell's right margin).
+- Fixed: Word 2013's layout (compatibility mode 15) moves a left-aligned table right by half its first cell's left
+  border, and so does every mode for a table in a cell; tables had come out a quarter point to the left with 0.5 pt
+  borders, more at each level of nesting. A floating table aligned inside or outside changes sides on even pages, as in
+  Word.
+- Fixed: a table read from DOCX whose file sets no cell margins (no `w:tblCellMar`, and no table style with one) has
+  none, as in Word, instead of 5.4 pt on each side; HTML and ODT export write the same. Tables made in code keep
+  5.4 pt.
 - PDF export: `PdfExportOptions.Pages` writes only the pages a `PdfPageRange` chooses (`"1-3,z"`), counted as laid out;
   `PdfExportOptions.BlankPages = BlankPageMode.Omit` leaves out the blank pages the layout adds so a section starts on an
   odd or even page; and `PdfExportOptions.Stamps` draws `PdfStamp`s (a watermark, page numbers, Bates numbers, images) on
@@ -550,12 +585,17 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 - Needs Egami.Fonts 1.6.0 (`ParagraphStyle.JustifyLineBreaks`, `StretchNoBreakSpaces` and `SpaceShrink`).
 - Built on Egami 1.6.0-preview.1, Egami.Metafiles 1.1.0-preview.1 and Egami.Barcodes 1.1.0-preview.1;
   Egami.Fonts.Substitutes stays at 1.1.0.
-- EPS pictures: layout, rendering and PDF export draw an Encapsulated PostScript picture by its preview, through Egami's
-  `EpsFile` (Photoshop's image, else the TIFF preview, else the metafile preview as vectors, else the EPSI bitmap); one
-  without a preview is an empty box with the new `LayoutWarningKind.PictureNotDrawn` warning. `ImageData.FromBytes`
-  recognises EPS as `application/postscript`, DOCX and ODT keep EPS parts with an `.eps` name, and RTF writes the preview
-  as a PNG. Egap loads pictures with Egami.Metafiles' format registered, so a metafile preview loads wherever Egami
+- EPS pictures: layout, rendering and PDF export run an Encapsulated PostScript picture's program and draw what it draws as
+  vectors, its text staying text in a PDF. It runs without files or network and within 50 million steps, 256 MB and 30
+  seconds. One that fails, passes a limit or draws nothing is drawn by its preview, with the new
+  `LayoutWarningKind.EpsPictureFallback` warning: Photoshop's image, else the TIFF preview, else the metafile preview as
+  vectors, else the EPSI bitmap, through Egami's `EpsFile`. One that draws nothing or passes a limit and has no preview is an empty box with
+  the new `LayoutWarningKind.PictureNotDrawn` warning. Slides draw EPS pictures the same way. `ImageData.FromBytes`
+  recognises EPS as `application/postscript`, DOCX and ODT keep EPS parts with an `.eps` name, and RTF, HTML, EPUB and
+  Markdown write the picture as a PNG. Egap loads pictures with Egami.Metafiles' format registered, so a metafile preview loads wherever Egami
   decodes a picture.
+- `PdfConvert.FromFile` takes PostScript and EPS files (`.ps`, `.eps`, `.epsf`, `.epsi`, or told by content), with the new
+  `PdfConvertOptions.PostScript` for pages, limits and fonts; stamps, optimizing and PDF/A apply to them.
 - The RTF writer writes page margins a document leaves unset as the inch layout gives them, so readers no longer take
   RTF's default of 1.25 inches left and right; a later section without margins no longer takes the first section's.
 - Word's barcode fields: `FieldKind.DisplayBarcode` and `FieldKind.MergeBarcode`. Layout, PDF export and rendering draw a
@@ -788,9 +828,51 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 - The package carries `AGENTS.md`, a guide for AI coding assistants with the package's own names, entry points,
   samples and common mistakes. The docs site publishes the same guides under `agents/`, and `llms.txt`, a list of every
   page for AI assistants.
+- Printing a sheet with numbers too wide for their columns is faster and uses less memory; the output is unchanged.
 
 ## Egap.Pdf 2.4.0 (unreleased)
 
+- PostScript and EPS to PDF, first part: `PdfDocument.FromPostScript` (a path, a stream or bytes, with
+  `PdfPostScriptOptions`) runs a PostScript program in Egap's own interpreter (PostScript Language Reference, third
+  edition) and makes a PDF page of each page it shows. Paths, fills, strokes, clips and `strokepath` stay vectors; colours
+  keep their spaces (gray, RGB, CMYK, CIE-based as Lab, Indexed, Separation and DeviceN with their tint transforms as PDF
+  functions) and overprint. Page sizes come from `setpagedevice` or the `%%BoundingBox` comments; an EPS file is one page
+  the size of its box, and DOS EPS files with a preview work too. Marks left without `showpage` at the end make a last page,
+  unless they are only white paint that clears a sheet after the last one. The program reaches no file or network, and
+  `MaxSteps` and `MaxMemory` stop one that loops or eats memory; a program that stops part way keeps its finished pages,
+  with a `PostScriptError` or `PostScriptLimitReached` warning. Transfer functions are applied to the
+  colours, images and shadings; halftones, which a PDF has no place for, are left out with a `PostScriptFeatureIgnored`
+  warning. `setpagedevice` follows chapter 6 of the Reference: `Install`, `BeginPage`, `EndPage` (several pages to a sheet),
+  `Orientation`, `PageOffset` and `Policies`, and the device comes back with `grestore` and `restore`. The names older jobs
+  use in `statusdict` (paper trays, duplex, `setpageparams` and the like) work. `PostScriptInfo.Read` reads a file's
+  page count, bounding box, title, creator and language level from its comments without running it.
+- PostScript and EPS to PDF, fonts and text: text stays text, with ToUnicode from glyph names or the CIDFont's character
+  collection. Type 1 fonts (hexadecimal or binary `eexec`, any `lenIV`, seac accents, flex and hint replacement), CFF
+  fonts (`StartData`), Type 42 fonts and CIDFonts (CIDFontType 0, 1 and 2, and CFF-based) are embedded, TrueType fonts
+  whose glyphs a job adds as it goes (`GlyphDirectory`, as Windows' PostScript driver sends them) among them, and a font that
+  only gains glyphs is embedded once; Type 3 fonts become
+  PDF Type 3 fonts, their glyphs cached without colour or not as `setcachedevice` or `setcharwidth` say. Composite fonts
+  (every FMapType, nested, `composefont` with predefined CMaps or the program's own, rearranged fonts),
+  vertical writing, the whole `show` family,
+  `stringwidth`, `glyphshow`, `charpath` and the font operators and dictionaries work as the PostScript Language
+  Reference says. Fonts derived from others keep their glyphs when a program replaces the encoding, copies `CharStrings`
+  to add, rename or remove glyphs, or gives a glyph as a procedure, as Acrobat does to add the euro to the standard fonts.
+  Fonts whose glyphs have numbers for names, as Windows' printer drivers write them (`G41`, `c65`, `g36`), give searchable text
+  when the numbers are character codes or Windows' glyph indexes, and the `GlyphNames2Unicode` map of those drivers is used.
+  `PdfPostScriptOptions.FontResolver` finds fonts the program uses but does not include; Times,
+  Helvetica, Courier, Symbol and ZapfDingbats are drawn with bundled substitutes that keep their widths, the other standard
+  PostScript fonts with the bundled font's own widths, and other missing fonts the same way with a
+  `PostScriptFontSubstituted` warning. Charstring runs and font parsing count against
+  `MaxSteps` and `MaxMemory`, so a hostile font stops instead of hanging.
+- PostScript and EPS to PDF, images, patterns and shadings: `image`, `imagemask` and `colorimage` in all their forms, with
+  data from procedures, strings or files, 1 to 16 bits a component, `Decode` arrays, several data sources, explicit masks
+  and colour-key masks; tiling patterns (coloured and uncoloured), shading patterns, `shfill` with the seven shading types
+  and the three function types of PostScript, and forms (`execform`). Every filter of the PostScript Language Reference
+  works both ways, decoding and encoding (ASCIIHex, ASCII85, LZW, Flate with predictors, run length, CCITT fax, DCT,
+  `SubFileDecode`, `ReusableStreamDecode`, `NullEncode`), so files whose whole program is compressed, as `ps2write` makes
+  them, convert too. A JPEG is passed through as it is. Binary tokens and binary object sequences, encoded user paths,
+  bitmap CIDFonts (type 4), user objects, `startjob` and `exitserver` are read as well. Image sizes, filter chains and
+  meshes are checked against `MaxMemory` before anything is allocated.
 - Text drawn after a glyph that stood for other text keeps its ToUnicode mapping: the rest of the run was left out of the
   map and given only ActualText, which some extractors (Ghostscript's `txtwrite`) ignore, so Arial text after an empty
   line came out as glyph numbers. A glyph first drawn for a zero-width character (often the space) now maps to the real
@@ -872,6 +954,16 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   of letters with no spaces, at the word boundaries of Egami's dictionaries.
 - `PdfCanvas` keeps its own copy of an image drawn inside a layer it draws as an image (a blur, shadow or other filter), so
   an image the caller disposes after the call, as Egami's bevels do, no longer fails when the layer ends.
+- Embedded Type 1 fonts whose encoding is written without a space before the glyph names (`dup 32/space put`) or with radix
+  numbers (`8#40`) keep that encoding; before, they fell back to StandardEncoding, so accented letters and symbols could
+  show or extract as the wrong characters. Type 4 functions may have comments and radix numbers, as the PDF specification
+  allows; before, such a function was an error.
+- A tiling pattern with an `/XStep` or `/YStep` near zero no longer uses memory until none is left when its page is drawn.
+  Steps so small that thousands of cells overlap are drawn with at most 4,096 copies of the cell in a tile, which run
+  together as all of them would, with a `MalformedContent` warning; before, such a pattern showed only a part of its cell.
+  Steps too large for a number to hold paint nothing, with the same warning, rather than fail the page.
+- CMaps, the clear text of Type 1 fonts and Type 4 functions are read by the scanner that also reads PostScript files, in
+  place of three readers of their own.
 - Built on Egami 1.6.0-preview.1 and Egami.Barcodes 1.1.0-preview.1.
 - The package carries `AGENTS.md`, a guide for AI coding assistants with the package's own names, entry points,
   samples and common mistakes. The docs site publishes the same guides under `agents/`, and `llms.txt`, a list of every

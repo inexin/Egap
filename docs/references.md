@@ -21,3 +21,12 @@ into this repository.
 
 Egami's packages and .NET's own packages need no entry here. Egap.Pdf uses Microsoft's System.Security.Cryptography.Pkcs
 (MIT) for signatures.
+
+# Reference implementations
+
+Code in these permissively licensed projects may be read for its structure, and translated closely where that helps. A
+file translated closely carries the project's notice in THIRD-PARTY-NOTICES.md, added in the same change.
+
+| Project | Licence | Used for |
+| --- | --- | --- |
+| [craft-ps](https://github.com/storytold/craft-libs/tree/main/crates/ps) (`read` feature), from craft-libs | MIT (we take the MIT option of MIT OR Apache-2.0) | Egap.Pdf's PostScript interpreter: the structure of the execution loop, the step and memory accounting. It says it was written from the PostScript Language Reference, the EPS specification and Adobe's font specifications, with no GPL code. |

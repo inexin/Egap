@@ -153,7 +153,7 @@ internal sealed class RenderCache
     {
         lock (gate)
         {
-            return pictures.GetValue(part, p => new BlipImage(p.ContentType, p.Data));
+            return pictures.GetValue(part, p => new BlipImage(p.ContentType, p.Data, this));
         }
     }
 }

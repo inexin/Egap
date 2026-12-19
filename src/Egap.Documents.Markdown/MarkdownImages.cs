@@ -92,7 +92,7 @@ internal sealed class MarkdownImages(MarkdownSaveOptions options, string? folder
     /// <summary>The picture in a browser-ready format, or null when it cannot be decoded.</summary>
     private Prepared? Prepare(Picture picture)
     {
-        ImageData data = Layout.PictureDrawers.Portable(picture.Image);
+        ImageData data = Layout.PictureDrawers.Viewable(picture.Image, picture.Document);
         byte[] bytes = data.Bytes.ToArray();
         string type = data.ContentType == "application/octet-stream" ? ImageData.GuessContentType(bytes) : data.ContentType;
         try

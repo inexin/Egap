@@ -1,0 +1,9 @@
+%!PS
+/a [1 2] def save a 0 9 put /x 1 def restore
+true setglobal /g 1 array def false setglobal save g 0 5 put restore currentglobal
+vmstatus pop pop pop save /s exch def s restore
+currentfile 4 string readhexstring 41424344
+pop pop currentfile 5 string readstring hello
+pop pop currentfile 40 string readline a line of text
+pop pop (1 {2} [3] <</d 4>> rest) token pop pop pop
+(%stdout) (w) file (out) writestring 1 = (a) == 1 2 pstack stack clear

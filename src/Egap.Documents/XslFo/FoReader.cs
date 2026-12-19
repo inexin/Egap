@@ -38,6 +38,10 @@ internal sealed partial class FoReader
         document.Settings.WordCompatibility.JustifiesLikeWord = false;
         document.Settings.WordCompatibility.SpacesLikeWord = false;
         document.Settings.WordCompatibility.DecoratesLikeWord = false;
+
+        // Cell margins hold the borders' room (FoReader.Tables), so rows add none of their own.
+        document.Settings.WordCompatibility.BordersTakeRowRoom = false;
+
         // FOP shrinks a justified line's spaces to fit one more word, as Word 2013 does (word-spacing normal).
         document.Settings.WordCompatibility.ShrinkJustifiedSpaces = true;
         ParagraphFormat paragraph = document.Styles.DefaultParagraphFormat;

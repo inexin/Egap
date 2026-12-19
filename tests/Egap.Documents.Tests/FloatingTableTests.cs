@@ -15,6 +15,72 @@ public class FloatingTableTests
     private static readonly XNamespace W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
     private const double Margin = 72;
 
+    [Theory]
+    [InlineData(FloatingAlignment.Start, 0, Margin - 10.8)]
+    [InlineData(FloatingAlignment.Start, 36, Margin - 10.8 + 36)]
+    [InlineData(FloatingAlignment.Center, 0, 306 - 75 - 1.8)]
+    [InlineData(FloatingAlignment.Center, 36, 306 - 75 - 1.8 + 18)]
+    [InlineData(FloatingAlignment.End, 36, 540 - 150 + 7.2)]
+    public void BeforeMode15APositionPlacesAFloatingTableByItsCellsText(FloatingAlignment alignment, double indent, double edge)
+    {
+        // Word's older layout places the table from its first cell's text to its last cell's text end, the indent inside.
+        Document document = new();
+        document.Settings.CompatibilityMode = 14;
+        Body body = Body(document);
+        Table table = body.AddTable(1, 2);
+        table.Grid = [75, 75];
+        table.Format.Layout = TableLayoutKind.Fixed;
+        table.Format.CellMarginLeft = 10.8;
+        table.Format.CellMarginRight = 7.2;
+        table.Format.Indent = indent;
+        table.Format.Position = new TablePosition
+        {
+            HorizontalAnchor = HorizontalAnchor.Margin,
+            HorizontalAlignment = alignment,
+            VerticalAnchor = VerticalAnchor.Page,
+            VerticalOffset = 200,
+        };
+        body.AddParagraph("x");
+
+        LayoutRect bounds = document.Layout(Isolated).FindBoxes(table).Single().Box.Bounds;
+
+        Assert.Equal(edge, bounds.X, 2);
+    }
+
+    [Fact]
+    public void AFloatingTableInsideOrOutsideSwapsSidesOnEvenPages()
+    {
+        // Word puts a table aligned inside at the left of an odd page and the right of an even one, mirrored margins or not.
+        Document document = new();
+        Body body = Body(document);
+        Table[] tables = new Table[2];
+        for (int i = 0; i < 2; i++)
+        {
+            if (i == 1)
+            {
+                body.AddParagraph().AddBreak(BreakKind.Page);
+            }
+
+            Table table = body.AddTable(1, 1);
+            table.Grid = [100];
+            table.Format.Layout = TableLayoutKind.Fixed;
+            table.Format.Position = new TablePosition
+            {
+                HorizontalAnchor = HorizontalAnchor.Margin,
+                HorizontalAlignment = FloatingAlignment.Inside,
+                VerticalAnchor = VerticalAnchor.Page,
+                VerticalOffset = 200,
+            };
+            body.AddParagraph("x");
+            tables[i] = table;
+        }
+
+        DocumentLayout layout = document.Layout(Isolated);
+
+        Assert.Equal(Margin, layout.FindBoxes(tables[0]).Single().Box.Bounds.X, 1);
+        Assert.Equal(612 - Margin, layout.FindBoxes(tables[1]).Single().Box.Bounds.Right, 1);
+    }
+
     [Fact]
     public void DocxReadsAndWritesTablePositions()
     {
@@ -225,8 +291,9 @@ public class FloatingTableTests
     }
 
     [Fact]
-    public void AFloatingTableInAFloatingTableIsLaidOutInTheText()
+    public void AFloatingTableInAFloatingTablesCellFloatsInTheCell()
     {
+        // Word places it against the cell as a floating table in a body table's cell: a page anchor is the cell's top.
         Document document = new();
         Table outer = Body(document).AddTable(1, 1);
         outer.Format.Position = new TablePosition { VerticalAnchor = VerticalAnchor.Paragraph };
@@ -241,15 +308,41 @@ public class FloatingTableTests
 
         DocumentLayout layout = document.Layout(Isolated);
 
-        Assert.True(layout.FindBoxes(inner).Single().Box.Bounds.Y < 200);
-        LayoutWarning warning = Assert.Single(layout.Warnings);
-        Assert.Equal(LayoutWarningKind.FloatLaidOutInline, warning.Kind);
-        Assert.Same(inner, warning.Node);
-        Assert.Equal(0, warning.PageIndex);
-        Assert.Contains("in a floating table", warning.Message, StringComparison.Ordinal);
+        Assert.Empty(layout.Warnings);
+        LayoutRect cellBox = layout.FindBoxes(cell).Single().Box.Bounds;
+        LayoutRect innerBox = layout.FindBoxes(inner).Single().Box.Bounds;
+        Assert.Equal(cellBox.Y + 500, innerBox.Y, 1);
 
-        // A second layout reuses the paragraphs it laid out before and still warns.
-        Assert.Single(document.Layout(Isolated).Warnings);
+        // The cell grows to hold the float its text wraps around.
+        Assert.True(cellBox.Bottom >= innerBox.Bottom - 0.01);
+    }
+
+    [Theory]
+    [InlineData(12)]
+    [InlineData(15)]
+    public void AFloatingTableInACellIsPlacedAsWord2013PlacesItInEveryMode(int mode)
+    {
+        // In a cell the position gives the table's edge, half its left border further right, in old modes too (Word's PDFs).
+        Document document = new();
+        document.Settings.CompatibilityMode = mode;
+        Table outer = Body(document).AddTable(1, 1);
+        outer.Grid = [300];
+        outer.Format.Layout = TableLayoutKind.Fixed;
+        Cell cell = outer.Rows[0].Cells[0];
+        Table inner = new(document);
+        cell.Blocks.Insert(0, inner);
+        inner.Rows.Add(new Row(document));
+        inner.Rows[0].Cells.Add(new Cell(document));
+        inner.Rows[0].Cells[0].AddParagraph("inner");
+        inner.Grid = [60];
+        inner.Format.Layout = TableLayoutKind.Fixed;
+        inner.Format.BorderLeft = new Border(BorderStyle.Single, 1);
+        inner.Format.Position = new TablePosition { HorizontalAnchor = HorizontalAnchor.Margin, HorizontalOffset = 18, VerticalAnchor = VerticalAnchor.Paragraph };
+
+        DocumentLayout layout = document.Layout(Isolated);
+
+        double textLeft = layout.FindBoxes(cell).Single().Box.Bounds.X + 5.4;
+        Assert.Equal(textLeft + 18 + 0.5, layout.FindBoxes(inner).Single().Box.Bounds.X, 2);
     }
 
     [Fact]

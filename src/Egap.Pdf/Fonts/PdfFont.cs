@@ -706,7 +706,7 @@ public sealed class PdfFont
         }
         catch (Exception e) when (e is PdfException or InvalidDataException or IOException)
         {
-            return CMap.Parse([]);
+            return CMap.Parse(default);
         }
     }
 

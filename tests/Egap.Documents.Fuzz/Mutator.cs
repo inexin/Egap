@@ -38,6 +38,8 @@ internal static class Mutator
         {
             byte[] input = Mutate(seeds[random.Next(seeds.Count)], seeds, random);
             Stopwatch run = Stopwatch.StartNew();
+            string hang = Path.Combine(findingDirectory, $"hang-{runs}.bin");
+            using Timer watch = new(_ => File.WriteAllBytes(hang, input), null, TimeSpan.FromMinutes(1), Timeout.InfiniteTimeSpan);
             try
             {
                 target(new MemoryStream(input, writable: false));

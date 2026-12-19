@@ -1,4 +1,8 @@
+using System.Buffers;
 using System.Globalization;
+using System.Text;
+
+using Egap.Pdf.PostScript;
 
 namespace Egap.Pdf.Images;
 
@@ -325,6 +329,9 @@ internal abstract class PdfFunction
     {
         private const int MaxStack = 100;
 
+        /// <summary>What is space to other readers but not in PostScript: a vertical tab, a next line and a no-break space.</summary>
+        private static readonly SearchValues<byte> OtherSpaces = SearchValues.Create([0x0b, 0x85, 0xa0]);
+
         private readonly Instruction[] program;
         private readonly int outputs;
 
@@ -332,16 +339,26 @@ internal abstract class PdfFunction
             : base(stream.Dictionary)
         {
             outputs = (Range ?? throw new InvalidDataException("A PostScript function has no /Range.")).Length / 2;
-            string text = System.Text.Encoding.Latin1.GetString(stream.GetDecodedBytes());
-            int at = text.IndexOf('{', StringComparison.Ordinal);
-            if (at < 0)
+            byte[] text = stream.GetDecodedBytes();
+            if (text.AsSpan().ContainsAny(OtherSpaces))
             {
-                throw new InvalidDataException("A PostScript function has no program.");
+                text = [.. text.Select(b => OtherSpaces.Contains(b) ? (byte)' ' : b)];
             }
 
-            at++;
+            PostScriptScanner scanner = new(text) { DoublePrecision = true };
+            while (scanner.Next() != PostScriptTokenKind.ProcedureBegin)
+            {
+                if (scanner.Kind == PostScriptTokenKind.EndOfData)
+                {
+                    // Something before the program, such as a string without an end, hides it: any brace begins it then.
+                    int brace = text.AsSpan().IndexOf((byte)'{');
+                    scanner.Position = brace >= 0 ? brace + 1 : throw new InvalidDataException("A PostScript function has no program.");
+                    break;
+                }
+            }
+
             List<Instruction> code = [];
-            Compile(Parse(text, ref at, 0), code);
+            Compile(Parse(scanner, 0), code);
             program = [.. code];
         }
 
@@ -683,6 +700,8 @@ internal abstract class PdfFunction
                             "false" => new Instruction(Op.PushFalse, 0),
                             _ => word.All(char.IsAsciiLetterLower) && Enum.TryParse(word, ignoreCase: true, out Op op) && op > Op.Jump
                                 ? new Instruction(op, 0)
+                                : double.TryParse(word, NumberStyles.Float, CultureInfo.InvariantCulture, out double special) // NaN or Infinity, from a careless producer
+                                ? new Instruction(Op.Push, special)
                                 : throw new InvalidDataException($"A PostScript function uses the unknown operator {word}."),
                         });
                         break;
@@ -695,7 +714,7 @@ internal abstract class PdfFunction
             }
         }
 
-        private static List<object> Parse(string text, ref int at, int depth)
+        private static List<object> Parse(PostScriptScanner scanner, int depth)
         {
             if (depth > 32)
             {
@@ -703,37 +722,28 @@ internal abstract class PdfFunction
             }
 
             List<object> items = [];
-            while (at < text.Length)
+            while (true)
             {
-                char c = text[at];
-                if (char.IsWhiteSpace(c))
+                switch (scanner.Next())
                 {
-                    at++;
-                }
-                else if (c == '{')
-                {
-                    at++;
-                    items.Add(Parse(text, ref at, depth + 1));
-                }
-                else if (c == '}')
-                {
-                    at++;
-                    return items;
-                }
-                else
-                {
-                    int start = at;
-                    while (at < text.Length && !char.IsWhiteSpace(text[at]) && text[at] is not ('{' or '}'))
-                    {
-                        at++;
-                    }
-
-                    string word = text[start..at];
-                    items.Add(double.TryParse(word, NumberStyles.Float, CultureInfo.InvariantCulture, out double number) ? number : word);
+                    case PostScriptTokenKind.EndOfData or PostScriptTokenKind.ProcedureEnd:
+                        return items;
+                    case PostScriptTokenKind.ProcedureBegin:
+                        items.Add(Parse(scanner, depth + 1));
+                        break;
+                    case PostScriptTokenKind.Integer:
+                        items.Add((double)scanner.Integer);
+                        break;
+                    case PostScriptTokenKind.Real:
+                        items.Add(scanner.Real);
+                        break;
+                    case PostScriptTokenKind.Name:
+                        items.Add(Encoding.Latin1.GetString(scanner.Bytes));
+                        break;
+                    default:
+                        throw new InvalidDataException("A PostScript function has something other than numbers, operators and procedures in it.");
                 }
             }
-
-            return items;
         }
 
         private static double Atan(double num, double den)

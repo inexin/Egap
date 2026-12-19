@@ -587,7 +587,7 @@ internal sealed partial class RtfWriter
     /// <summary>
     /// A <c>\pict</c> group: the picture shown at <paramref name="width"/> by <paramref name="height"/> points after its crop.
     /// PNG, JPEG and EMF are written as they are, WMF without its placeable header, and SVG as an EMF of its vectors; other
-    /// images are converted to PNG.
+    /// images, EPS too, are converted to PNG.
     /// </summary>
     private void PictGroup(ImageData image, double width, double height, (double Left, double Top, double Right, double Bottom) crop, string? title, string? description, bool inShape)
     {
@@ -724,7 +724,7 @@ internal sealed partial class RtfWriter
     /// <summary>The bytes RTF stores for a picture, the blip word that says their format, and the size in pixels of a raster image.</summary>
     private (ReadOnlyMemory<byte> Bytes, string Word, (long, long)? Pixels)? Blip(ImageData image, double width, double height)
     {
-        image = Layout.PictureDrawers.Portable(image);
+        image = Layout.PictureDrawers.Viewable(image, document);
         ReadOnlyMemory<byte> bytes = image.Bytes;
         if (bytes.Length == 0)
         {

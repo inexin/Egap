@@ -13,7 +13,7 @@ internal sealed class EgapSession : CliHostSession
     /// <summary>The extensions egap reads: PDFs and everything <c>convert</c> takes.</summary>
     private static readonly HashSet<string> Readable = new(StringComparer.OrdinalIgnoreCase)
     {
-        "pdf", "html", "htm", "xhtml", "md", "markdown", "docx", "doc", "dot", "txt", "png", "jpg", "jpeg", "gif", "bmp", "tif", "tiff", "webp", "djvu", "djv",
+        "pdf", "html", "htm", "xhtml", "md", "markdown", "docx", "doc", "dot", "txt", "png", "jpg", "jpeg", "gif", "bmp", "tif", "tiff", "webp", "djvu", "djv", "ps", "eps", "epsf", "epsi",
     };
 
     public EgapSession(CliConsole console, string workingDirectory, Func<string, string?> environment)
@@ -23,6 +23,9 @@ internal sealed class EgapSession : CliHostSession
 
     /// <summary>Gets the options PDFs are opened with, without a password.</summary>
     public PdfReadOptions ReadOptions { get; private set; } = PdfReadOptions.Default;
+
+    /// <summary>Gets the options PostScript programs are run with: the limits on their work and memory.</summary>
+    public PdfPostScriptOptions PostScript { get; private set; } = PdfPostScriptOptions.Default;
 
     /// <summary>Gets or sets the shared options of the command tree.</summary>
     public GlobalOptions? Globals { get; set; }
@@ -37,8 +40,10 @@ internal sealed class EgapSession : CliHostSession
     public void Configure(Verbosity verbosity, string? limits, bool strict)
     {
         Verbosity = verbosity;
-        PdfReadOptions options = LimitSpec.Apply(PdfReadOptions.Default, Environment("EGAP_LIMITS"), "EGAP_LIMITS");
-        ReadOptions = LimitSpec.Apply(options, limits, "--limit") with { Strict = strict };
+        PdfPostScriptOptions postScript = PdfPostScriptOptions.Default;
+        PdfReadOptions options = LimitSpec.Apply(PdfReadOptions.Default, ref postScript, Environment("EGAP_LIMITS"), "EGAP_LIMITS");
+        ReadOptions = LimitSpec.Apply(options, ref postScript, limits, "--limit") with { Strict = strict };
+        PostScript = postScript;
     }
 
     /// <inheritdoc/>

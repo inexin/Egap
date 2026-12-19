@@ -1,0 +1,7 @@
+%!PS
+/N 0 def
+<< /PageSize [300 400] /Orientation 1 /PageOffset [5 6] /NoSuchKey 1 /Install { 2 2 scale } /BeginPage { 2 mod 100 mul 0 translate }
+/EndPage { exch pop 2 eq { true } { /N N 1 add def N 2 mod 0 eq } ifelse } /Policies << /NoSuchKey 1 /PolicyReport { pop } >> >> setpagedevice
+0 0 50 50 rectfill showpage gsave << /PageSize [200 200] /Duplex true >> setpagedevice 10 10 20 20 rectfill grestore
+save statusdict begin a4tray true setduplexmode 200 300 10 1 setpageparams 36 setpagemargin 300 setresolution newsheet firstside pop end restore
+{ 1 exch sub } settransfer .2 setgray 0 0 60 60 rectfill nulldevice showpage

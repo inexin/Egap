@@ -186,9 +186,9 @@ public class FloatInHeaderTests
     }
 
     [Fact]
-    public void OnlyFloatingTablesInNotesTextBoxesAndFloatingTablesWarn()
+    public void AFloatingTableInAHeadersFloatingTableFloatsInItsCell()
     {
-        // A header's floating table floats (no warning); one inside a header's floating table is laid out in its cell.
+        // A header's floating table floats, and so does one in its cell, against the cell: neither warns.
         (Document document, Table table, _) = WithHeaderTable(new TablePosition { VerticalAnchor = VerticalAnchor.Paragraph });
         Cell cell = table.Rows[0].Cells[0];
         Table inner = new(document);
@@ -200,10 +200,9 @@ public class FloatInHeaderTests
 
         DocumentLayout layout = document.Layout(Isolated);
 
-        LayoutWarning warning = Assert.Single(layout.Warnings);
-        Assert.Same(inner, warning.Node);
-        Assert.Contains("in a floating table", warning.Message, StringComparison.Ordinal);
-        Assert.Contains("headers and footers", warning.Message, StringComparison.Ordinal);
+        Assert.Empty(layout.Warnings);
+        LayoutRect cellBox = layout.FindBoxes(cell)[0].Box.Bounds;
+        Assert.Equal(cellBox.Y + 500, layout.FindBoxes(inner)[0].Box.Bounds.Y, 1);
     }
 
     private static (Document Document, Table Table, HeaderFooter Header) WithHeaderTable(TablePosition position, int pages = 1, int rows = 3, string? headerText = null, HeaderFooterKind kind = HeaderFooterKind.HeaderPrimary)

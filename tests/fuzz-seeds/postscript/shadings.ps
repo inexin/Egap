@@ -1,0 +1,12 @@
+%!PS
+/f << /FunctionType 2 /Domain [0 1] /C0 [1 0 0] /C1 [0 0 1] /N 1.5 >> def
+<< /ShadingType 2 /ColorSpace /DeviceRGB /Coords [0 0 100 0] /Extend [true false] /BBox [0 0 90 90] /Function << /FunctionType 3 /Domain [0 1] /Bounds [.3] /Encode [0 1 1 0] /Functions [f f] >> >> shfill
+<< /ShadingType 3 /ColorSpace /DeviceRGB /Coords [150 50 10 180 50 40] /Function f >> shfill
+<< /ShadingType 1 /ColorSpace /DeviceRGB /Domain [0 1 0 1] /Matrix [80 10 -10 80 200 0] /Function << /FunctionType 0 /Domain [0 1 0 1] /Range [0 1 0 1 0 1] /Size [2 2] /BitsPerSample 8 /DataSource <FF000000FF000000FFFFFF00> >> >> shfill
+<< /ShadingType 4 /ColorSpace /DeviceRGB /DataSource [0 0 100 1 0 0 0 90 100 0 1 0 0 0 190 0 0 1 1 90 190 1 1 0] >> shfill
+<< /ShadingType 4 /ColorSpace /DeviceGray /BitsPerFlag 8 /BitsPerCoordinate 12 /BitsPerComponent 8 /Decode [100 200 100 200 0 1] /DataSource <00100100800000F001008000800F00FF> >> shfill
+<< /ShadingType 5 /ColorSpace /DeviceGray /VerticesPerRow 2 /DataSource [200 100 0 290 100 1 200 190 1 290 190 0] >> shfill
+<< /ShadingType 6 /ColorSpace /DeviceRGB /Function f /DataSource [0 200 0 230 0 270 0 290 0 290 30 290 70 290 90 270 90 230 90 200 90 200 70 200 30 0 1 0 1] >> shfill
+<< /ShadingType 7 /ColorSpace /DeviceGray /DataSource [0 200 100 230 100 270 100 290 100 290 130 290 170 290 190 270 190 230 190 200 190 200 170 200 130 230 130 230 170 270 170 270 130 0 1 0 1] >> shfill
+<< /PatternType 2 /Shading << /ShadingType 2 /ColorSpace /DeviceRGB /Coords [0 0 300 0] /Background [1 1 0] /Function f >> >> matrix makepattern setpattern 0 300 300 50 rectfill
+showpage

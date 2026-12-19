@@ -2,7 +2,9 @@ using System.Globalization;
 using System.Numerics;
 
 using Egami.Drawing;
+using Egami.Fonts;
 using Egami.Fonts.Layout;
+using Egami.Fonts.Shaping;
 using Egami.Pixels;
 
 using Egap.Documents.Charts;
@@ -42,6 +44,9 @@ internal sealed partial class SheetPageRenderer
     /// <summary>The space between a cell's text and its edges: two pixels at 96 dpi.</summary>
     private const double Padding = 2 * SheetFonts.PointsPerPixel;
 
+    /// <summary>Widths this close to a limit are measured again with a paragraph, which may round them the other way.</summary>
+    private const double QuickMargin = 0.01;
+
     private static readonly Rgba8 Black = new(0, 0, 0, 255);
     private static readonly Rgba8 White = new(255, 255, 255, 255);
 
@@ -60,6 +65,9 @@ internal sealed partial class SheetPageRenderer
     private ConditionalDrawing? conditional;
     private PivotFormats? pivotFormats;
     private bool pivotsRead;
+
+    private readonly GlyphBuffer glyphs = new();
+    private readonly Dictionary<(IReadOnlyList<FontFamily>?, float?, FontStyle?), double> hashWidths = [];
 
     public SheetPageRenderer(SheetPage page, Canvas canvas, IPageTagger? tagger)
     {

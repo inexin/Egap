@@ -1,0 +1,8 @@
+%!PS
+/p << /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 12 /YStep 10 /PaintProc { pop 1 0 0 setrgbcolor 0 0 5 5 rectfill 2 2 8 [.2 0 0 .2 0 0] <00FF80C0> image } >> matrix makepattern def
+p setpattern 0 0 100 100 rectfill
+/q << /PatternType 1 /PaintType 2 /TilingType 2 /BBox [0 0 8 8] /XStep 8 /YStep 8 /PaintProc { pop 4 4 3 0 360 arc fill } >> [1 .2 0 1 0 0] makepattern def
+[/Pattern /DeviceRGB] setcolorspace 0 1 0 q setcolor 5 setlinewidth 100 0 moveto 200 100 lineto stroke
+.5 .5 .5 q setpattern /Helvetica 60 selectfont 0 120 moveto (Ab) show 8 1 true [.1 0 0 .1 0 0] <A5> imagemask
+/f << /FormType 1 /BBox [0 0 20 20] /Matrix [1 0 0 1 100 100] /PaintProc { pop p setpattern 0 0 50 50 rectfill } >> def f execform 10 10 translate f execform
+showpage

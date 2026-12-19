@@ -809,6 +809,11 @@ internal sealed partial class OdpReader
             return ("wmf", "image/x-wmf");
         }
 
+        if (ImageData.GuessContentType(head) == "application/postscript")
+        {
+            return ("eps", "image/x-eps");
+        }
+
         ReadOnlySpan<byte> text = head[..Math.Min(head.Length, 512)];
         if (text.IndexOf("<svg"u8) >= 0)
         {

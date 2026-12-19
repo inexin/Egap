@@ -10,7 +10,7 @@ using Egap.Documents.Pdf;
 
 namespace Egap.Documents.Tests;
 
-/// <summary>EPS pictures drawn by their previews, each made here: red on the left half, blue (or white) on the right.</summary>
+/// <summary>EPS pictures, each made here: drawn by their PostScript, red on the left half and blue on the right, else by their previews.</summary>
 public sealed class EpsPictureTests
 {
     private const string Header = "%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 40 20\n%%Creator: (Egap tests)\n%%EndComments\n";
@@ -20,9 +20,9 @@ public sealed class EpsPictureTests
     private static readonly Rgba8 Red = new(255, 0, 0, 255), Blue = new(0, 0, 255, 255);
 
     /// <summary>An EPS file with a DOS binary header pointing at a TIFF or WMF preview.</summary>
-    private static byte[] WithBinaryHeader(byte[]? tiff, byte[]? wmf)
+    private static byte[] WithBinaryHeader(byte[]? tiff, byte[]? wmf, string body = Body)
     {
-        byte[] postScript = Encoding.ASCII.GetBytes(Header + Body);
+        byte[] postScript = Encoding.ASCII.GetBytes(Header + body);
         using MemoryStream file = new();
         byte[] header = new byte[30];
         BinaryPrimitives.WriteUInt32BigEndian(header, 0xC5D0D3C6);
@@ -133,7 +133,7 @@ public sealed class EpsPictureTests
     }
 
     /// <summary>An EPSI bitmap preview: 8-bit, where 0 is white, black on the left and white on the right.</summary>
-    private static byte[] Epsi()
+    private static byte[] Epsi(string body = Body)
     {
         StringBuilder text = new(Header);
         text.Append("%%BeginPreview: 40 20 8 20\n");
@@ -148,19 +148,25 @@ public sealed class EpsPictureTests
             text.Append('\n');
         }
 
-        text.Append("%%EndPreview\n").Append(Body);
+        text.Append("%%EndPreview\n").Append(body);
         return Encoding.ASCII.GetBytes(text.ToString());
     }
 
+    /// <summary>A program that draws the left half green, then stops with an error.</summary>
+    private const string Broken = "0 1 0 setrgbcolor 0 0 20 20 rectfill nosuchoperator\n%%EOF\n";
+
+    private static readonly Rgba8 Green = new(0, 255, 0, 255);
+
     public static TheoryData<string> Kinds => ["tiff", "wmf", "photoshop", "epsi"];
 
-    private static byte[] Eps(string kind) => kind switch
+    /// <summary>An EPS file with a preview of the kind given, and a body: the photoshop kind has its own, which stops with an error.</summary>
+    private static byte[] Eps(string kind, string body = Body) => kind switch
     {
-        "tiff" => WithBinaryHeader(Tiff(), null),
-        "wmf" => WithBinaryHeader(null, Wmf()),
+        "tiff" => WithBinaryHeader(Tiff(), null, body),
+        "wmf" => WithBinaryHeader(null, Wmf(), body),
         "photoshop" => Photoshop(),
-        "epsi" => Epsi(),
-        _ => Encoding.ASCII.GetBytes(Header + Body),
+        "epsi" => Epsi(body),
+        _ => Encoding.ASCII.GetBytes(Header + body),
     };
 
     private static Document WithPicture(byte[] eps, out Picture picture)
@@ -187,31 +193,121 @@ public sealed class EpsPictureTests
         return false;
     }
 
+    private static Raster<Rgba8> Drawn(Document document, List<LayoutWarning> warnings) =>
+        document.Layout(new LayoutOptions { Fonts = FontSettings.Portable, OnWarning = warnings.Add }).Pages[0].Render(dpi: 72);
+
     [Theory]
     [MemberData(nameof(Kinds))]
-    public void EachPreviewIsDrawn(string kind)
+    public void ThePreviewIsDrawnWhenThePostScriptFails(string kind)
     {
-        Document document = WithPicture(Eps(kind), out Picture picture);
+        Document document = WithPicture(Eps(kind, Broken), out Picture picture);
         Assert.Equal("application/postscript", picture.Image.ContentType);
         List<LayoutWarning> warnings = [];
-        using Raster<Rgba8> page = document.Layout(new LayoutOptions { Fonts = FontSettings.Portable, OnWarning = warnings.Add }).Pages[0].Render(dpi: 72);
+        using Raster<Rgba8> page = Drawn(document, warnings);
+        LayoutWarning warning = Assert.Single(warnings, w => w.Kind == LayoutWarningKind.EpsPictureFallback);
+        Assert.Same(picture, warning.Node);
+        Assert.Contains("preview: its PostScript stopped with an error", warning.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(warnings, w => w.Kind == LayoutWarningKind.PictureNotDrawn);
 
         // The picture is 80 points wide from the left margin: its left and right quarters.
         (Rgba8 left, Rgba8 right) = kind == "epsi" ? (new Rgba8(0, 0, 0, 255), new Rgba8(255, 255, 255, 255)) : (Red, Blue);
         Assert.True(ColumnHas(page, 72 + 20, left), "left half");
         Assert.True(ColumnHas(page, 72 + 60, right) || kind == "epsi", "right half");
+        Assert.False(ColumnHas(page, 72 + 20, Green), "nothing of the PostScript's drawing");
+    }
+
+    [Theory]
+    [InlineData("none")]
+    [InlineData("tiff")]
+    [InlineData("wmf")]
+    [InlineData("epsi")]
+    public void ThePostScriptIsDrawnFirst(string kind)
+    {
+        // The EPSI preview is black and white, so its colours show which of the two is drawn.
+        Document document = WithPicture(Eps(kind), out _);
+        List<LayoutWarning> warnings = [];
+        using Raster<Rgba8> page = Drawn(document, warnings);
+        Assert.Empty(warnings);
+        Assert.True(ColumnHas(page, 72 + 20, Red), "left half");
+        Assert.True(ColumnHas(page, 72 + 60, Blue), "right half");
+    }
+
+    [Theory]
+    [InlineData("nosuchoperator\n", "its PostScript stopped with an error")]
+    [InlineData("1 0 0 setrgbcolor 100 100 20 20 rectfill\n", "its PostScript drew nothing")] // outside the bounding box
+    [InlineData("\n", "its PostScript drew nothing")]
+    [InlineData("{} loop\n", "its PostScript passed a limit")]
+    [InlineData("[ { 1000000 string } loop\n", "its PostScript passed a limit")]
+    public void AnEpsNothingShowsIsAnEmptyBoxWithAWarning(string body, string reason)
+    {
+        Document document = WithPicture(Eps("none", body), out Picture picture);
+        List<LayoutWarning> warnings = [];
+        using Raster<Rgba8> page = Drawn(document, warnings);
+        LayoutWarning warning = Assert.Single(warnings);
+        Assert.Equal(LayoutWarningKind.PictureNotDrawn, warning.Kind);
+        Assert.Same(picture, warning.Node);
+        Assert.Contains(reason, warning.Message, StringComparison.Ordinal);
+        Assert.False(ColumnHas(page, 72 + 20, Red));
     }
 
     [Fact]
-    public void AnEpsWithoutAPreviewIsAnEmptyBoxWithAWarning()
+    public void WithoutAPreviewABrokenEpsIsDrawnAsFarAsItCame()
     {
-        Document document = WithPicture(Eps("none"), out Picture picture);
+        Document document = WithPicture(Eps("none", Broken), out _);
         List<LayoutWarning> warnings = [];
-        using Raster<Rgba8> page = document.Layout(new LayoutOptions { Fonts = FontSettings.Portable, OnWarning = warnings.Add }).Pages[0].Render(dpi: 72);
-        LayoutWarning warning = Assert.Single(warnings, w => w.Kind == LayoutWarningKind.PictureNotDrawn);
-        Assert.Same(picture, warning.Node);
-        Assert.False(ColumnHas(page, 72 + 20, Red));
+        using Raster<Rgba8> page = Drawn(document, warnings);
+        Assert.Equal(LayoutWarningKind.EpsPictureFallback, Assert.Single(warnings).Kind);
+        Assert.Contains("only as far as its PostScript came", warnings[0].Message, StringComparison.Ordinal);
+        Assert.True(ColumnHas(page, 72 + 20, Green));
+    }
+
+    [Fact]
+    public void AFileNotMarkedAsEpsIsCutToItsBoundingBox()
+    {
+        // Many programs write an EPS file whose first line is a plain %!PS-Adobe.
+        const string Text = "%!PS-Adobe-2.0\n%%BoundingBox: 100 100 140 120\n%%EndComments\n1 0 0 setrgbcolor 100 100 20 20 rectfill 0 0 1 setrgbcolor 120 100 20 20 rectfill 0 1 0 setrgbcolor 0 0 90 90 rectfill showpage\n";
+        Document document = WithPicture(Encoding.ASCII.GetBytes(Text), out _);
+        List<LayoutWarning> warnings = [];
+        using Raster<Rgba8> page = Drawn(document, warnings);
+        Assert.Empty(warnings);
+        Assert.True(ColumnHas(page, 72 + 20, Red));
+        Assert.True(ColumnHas(page, 72 + 60, Blue));
+        Assert.Equal((40.0, 20.0), ImageSize.Intrinsic(Encoding.ASCII.GetBytes(Text)));
+    }
+
+    [Fact]
+    public void ManyEpsPicturesThatPassALimitAreNotAllRun()
+    {
+        Document document = new();
+        Section section = document.AddSection();
+        for (int i = 0; i < 6; i++)
+        {
+            section.Body.AddParagraph("").Inlines.Add(new Picture(document, ImageData.FromBytes(Eps("tiff", $"{{{i} pop}} loop\n")), 80, 40));
+        }
+
+        // One that would draw, after the others.
+        section.Body.AddParagraph("").Inlines.Add(new Picture(document, ImageData.FromBytes(Eps("epsi")), 80, 40));
+        List<LayoutWarning> warnings = [];
+        document.Layout(new LayoutOptions { Fonts = FontSettings.Portable, OnWarning = warnings.Add });
+        Assert.Equal(7, warnings.Count(w => w.Kind == LayoutWarningKind.EpsPictureFallback));
+        Assert.Equal(3, warnings.Count(w => w.Message.Contains("its PostScript passed a limit", StringComparison.Ordinal)));
+        Assert.Equal(4, warnings.Count(w => w.Message.Contains("so its PostScript was not run", StringComparison.Ordinal)));
+
+        // Another document still runs it.
+        warnings.Clear();
+        using Raster<Rgba8> page = Drawn(WithPicture([.. Eps("epsi")], out _), warnings);
+        Assert.Empty(warnings);
+    }
+
+    [Fact]
+    public void ACancelledLayoutStopsThePostScriptAndIsNotRemembered()
+    {
+        byte[] eps = Eps("tiff", "{} loop\n");
+        using CancellationTokenSource source = new();
+        source.Cancel();
+        Document document = WithPicture(eps, out Picture picture);
+        Assert.ThrowsAny<OperationCanceledException>(() => EpsPictures.Get(picture.Image.Bytes, document, source.Token));
+        Assert.True(EpsPictures.Get(picture.Image.Bytes, document, TestContext.Current.CancellationToken).PassedLimit);
     }
 
     [Theory]
@@ -256,18 +352,80 @@ public sealed class EpsPictureTests
         Assert.True(ColumnHas(page, 72 + 60, Blue));
     }
 
-    [Fact]
-    public void RtfWritesTheWmfPreviewAsAPicture()
+    [Theory]
+    [InlineData(Egap.Pdf.PdfAConformance.None)]
+    [InlineData(Egap.Pdf.PdfAConformance.PdfA2b)]
+    public void APdfHoldsTheEpsOnceAsVectors(Egap.Pdf.PdfAConformance conformance)
     {
-        // RTF has no EPS: the preview is written as a PNG, a metafile preview loaded through Egami.Metafiles.
+        const string Text = "/Helvetica findfont 12 scalefont setfont 2 5 moveto (Vector) show\n";
+        Document document = WithPicture(Eps("tiff", Text), out Picture picture);
+        document.Sections[0].Body.AddParagraph("").Inlines.Add(new Picture(document, picture.Image, 80, 40));
+        List<LayoutWarning> warnings = [];
+        using MemoryStream pdf = new();
+        document.SaveAsPdf(pdf, new PdfExportOptions { Conformance = conformance, Layout = new LayoutOptions { Fonts = FontSettings.Portable, OnWarning = warnings.Add } });
+        Assert.Empty(warnings);
+        using Egap.Pdf.PdfDocument opened = Egap.Pdf.PdfDocument.Open(pdf.ToArray());
+        Assert.Equal(2, opened.Pages[0].ExtractText().Split("Vector").Length - 1);
+        Assert.Empty(opened.Pages[0].GetImages());
+        Egap.Pdf.PdfDictionary forms = opened.Pages[0].Resources!.Get<Egap.Pdf.PdfDictionary>("XObject")!;
+        Assert.Single(forms.Keys);
+    }
+
+    [Fact]
+    public void ATransparentEpsShowsWhatIsBehindIt()
+    {
+        // The right half is not painted: the page's colour shows through it.
+        Document document = WithPicture(Eps("none", "1 0 0 setrgbcolor 0 0 20 20 rectfill\n"), out _);
+        document.PageColor = DocumentColor.FromRgb(Green);
+        using Raster<Rgba8> page = Drawn(document, []);
+        Assert.True(ColumnHas(page, 72 + 20, Red));
+        Assert.Equal(Green, page.Row(72 + 20)[72 + 60]);
+    }
+
+    [Fact]
+    public void RtfWritesTheEpsAsAPng()
+    {
+        // RTF has no EPS: what it draws is written as a PNG.
         Document document = WithPicture(Eps("wmf"), out _);
         using MemoryStream rtf = new();
         IReadOnlyList<ConversionWarning> warnings = RtfFormat.Save(document, rtf);
         Assert.DoesNotContain(warnings, w => w.Kind == ConversionWarningKind.PictureDropped);
-        Assert.Contains(@"\pngblip", Encoding.ASCII.GetString(rtf.ToArray()), StringComparison.Ordinal);
+        string text = Encoding.ASCII.GetString(rtf.ToArray());
+        Assert.DoesNotContain(@"\emfblip", text, StringComparison.Ordinal);
+        Assert.Contains(@"\pngblip", text, StringComparison.Ordinal);
+        rtf.Position = 0;
+        using Raster<Rgba8> page = Drawn(RtfFormat.Load(rtf), []);
+        Assert.True(ColumnHas(page, 72 + 20, Red));
+        Assert.True(ColumnHas(page, 72 + 60, Blue));
+    }
 
-        // A picture placed without a size takes its preview's: 40 by 20 pixels at 96 an inch.
-        Assert.Equal((30.0, 15.0), ImageSize.Intrinsic(Eps("tiff")));
+    [Theory]
+    [InlineData("/Helvetica findfont 12 scalefont setfont 0 1 2000 { pop 0 5 moveto (Figure) show } for")]
+    [InlineData("0 1 5000 { pop 0 0 moveto 9 0 rlineto 0 9 9 9 5 5 rcurveto closepath } for fill")]
+    public async Task ThousandsOfMarksInOnePlaceAreWrittenQuickly(string program)
+    {
+        // An EMF's writer resolves overlaps pair by pair: found by fuzzing, as an RTF save without end.
+        byte[] eps = Eps("none", program + "\n");
+        Document document = WithPicture(eps, out _);
+        using MemoryStream rtf = new(), emf = new();
+        Task write = Task.Run(() =>
+        {
+            RtfFormat.Save(document, rtf);
+
+            // As a drawing with the picture in it is written.
+            using Egami.Metafiles.EmfCanvas canvas = new(emf, 40, 20);
+            PictureDrawers.For("application/postscript")!.Draw(eps, canvas, new Egami.Drawing.RectF(0, 0, 40, 20));
+        });
+        await write.WaitAsync(TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken);
+        Assert.True(emf.Length > 0);
+        Assert.Contains(@"\pngblip", Encoding.ASCII.GetString(rtf.ToArray()), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void APictureWithoutASizeTakesTheBoundingBoxs()
+    {
+        Assert.Equal((40.0, 20.0), ImageSize.Intrinsic(Eps("tiff")));
+        Assert.Equal((40.0, 20.0), ImageSize.Intrinsic(Eps("none")));
     }
 
     [Fact]

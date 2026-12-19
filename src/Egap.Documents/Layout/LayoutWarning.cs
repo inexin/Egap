@@ -31,8 +31,8 @@ public enum LayoutWarningKind
     HyphenationDictionaryMissing,
 
     /// <summary>
-    /// A picture layout cannot draw, left as an empty box: an Encapsulated PostScript (EPS) picture with no preview, which would
-    /// need its PostScript run. One warning for each such picture.
+    /// A picture layout cannot draw, left as an empty box: an Encapsulated PostScript (EPS) picture whose PostScript draws
+    /// nothing and that has no preview. One warning for each such picture.
     /// </summary>
     PictureNotDrawn,
 
@@ -63,6 +63,13 @@ public enum LayoutWarningKind
     /// picture of the first page placed with fields.
     /// </summary>
     PdfPictureFieldsRenamed,
+
+    /// <summary>
+    /// An Encapsulated PostScript (EPS) picture not drawn whole from its PostScript, which stopped with an error, passed a
+    /// limit or drew nothing: it is drawn by the preview the file carries, or, without one, as far as its PostScript came. One
+    /// warning for each such picture; the message says which and why.
+    /// </summary>
+    EpsPictureFallback,
 }
 
 /// <summary>Something a layout laid out differently from what the document asks for, with the node and page it is on.</summary>

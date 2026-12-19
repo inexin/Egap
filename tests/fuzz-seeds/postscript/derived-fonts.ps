@@ -1,0 +1,17 @@
+%!PS-Adobe-3.0
+% Fonts copied from standard fonts and from the job's own, with glyphs added as procedures, renamed and removed.
+/Bar { 7 1 roll pop pop pop pop pop pop pop 700 0 100 0 600 700 setcachedevice 100 0 500 700 rectfill } def
+/DeriveFont { findfont dup length 8 add dict begin { 1 index /FID ne { def } { pop pop } ifelse } forall
+  /FontName 1 index def /Encoding Encoding 256 array copy dup 128 /Bar put dup 233 /eacute put def
+  CharStrings /Bar known not { /CharStrings CharStrings dup length 1 add dict begin { def } forall /Bar { 1 2 3 4 5 6 Bar } def currentdict end def } if
+  currentdict end definefont pop } def
+/Copy /Times-Bold DeriveFont /Sym /Symbol DeriveFont /Again /Copy DeriveFont
+/Copy 30 selectfont 72 700 moveto (Text \200 \351) show /Bar glyphshow (\200) stringwidth pop 0 rmoveto
+/Sym 30 selectfont (ab\200) show /Again 30 selectfont 72 600 moveto (A\200) true charpath stroke
+/Mix /Times-Roman findfont dup length 8 add dict copy begin /CharStrings CharStrings dup length 4 add dict copy def
+CharStrings begin /A /B load def /B /Helvetica findfont /CharStrings get /a get def currentdict /C undef end
+/Metrics << /A 900 >> def currentdict end definefont pop
+/Mix 30 selectfont 72 500 moveto (ABC) show { pop pop pop } (AB) cshow
+/Comp << /FontType 0 /FMapType 2 /FontMatrix [1 0 0 1 0 0] /Encoding [0 1] /FDepVector [/Copy findfont /Sym findfont] >> definefont pop
+/Comp 30 selectfont 72 400 moveto <0041008001610180> show
+showpage

@@ -3,7 +3,7 @@ import sys, pathlib
 
 out = pathlib.Path(sys.argv[1]) / "Formatting"
 
-# (name, type, kind, doc, flags). kind: bool, enum, len (>=0 points), slen (signed points), int, double, ref, struct
+# (name, type, kind, doc, flags). kind: bool, enum, len (>=0 points), slen (signed points), int, count (>=0), double, ref, struct
 RUN = [
     ("Bold", "bool", "bool", "Bold text (Latin and East Asian scripts).", "toggle"),
     ("Italic", "bool", "bool", "Italic text (Latin and East Asian scripts).", "toggle"),
@@ -130,6 +130,8 @@ ROW = [
     ("Alignment", "TableAlignment", "enum", "Where the row sits, overriding the table's alignment.", ""),
     ("CellSpacing", "double", "len", "Space between the row's cells in points.", ""),
     ("Hidden", "bool", "bool", "Hidden row.", ""),
+    ("GridBefore", "int", "count", "How many of the table's grid columns the row leaves empty before its first cell (Word's gridBefore); 0 when not set.", ""),
+    ("GridAfter", "int", "count", "How many grid columns the row leaves empty after its last cell (Word's gridAfter); 0 when not set.", ""),
 ]
 
 CELL = [
@@ -213,6 +215,8 @@ def prop_code(i, name, typ, kind, doc):
         setter = f"SetList({i}, value);"
     elif kind == "listlevel":
         setter = f"SetRaw({i}, value is null or (>= 0 and <= 8) ? value : throw new ArgumentOutOfRangeException(nameof(value)));"
+    elif kind == "count":
+        setter = f"SetRaw({i}, value is null or >= 0 ? value : throw new ArgumentOutOfRangeException(nameof(value)));"
     elif kind == "posint":
         setter = f"SetRaw({i}, value is null or > 0 ? value : throw new ArgumentOutOfRangeException(nameof(value)));"
     elif kind == "tabs":

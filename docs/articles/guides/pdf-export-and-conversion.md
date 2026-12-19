@@ -184,8 +184,8 @@ again, and it can cut cropped parts away, which the optimizer on a finished PDF 
 
 ## One-line conversions
 
-`PdfConvert` turns HTML, Markdown, DOCX, images and DjVu books into PDF in one call. A page size and margins in the options replace the
-input's own. Converting a file reads its images from the file's own folder; HTML or Markdown given as text reads them only
+`PdfConvert` turns HTML, Markdown, DOCX, images, DjVu books and PostScript (`.ps` and `.eps`) into PDF in one call. A page
+size and margins in the options replace the input's own, except for DjVu and PostScript, whose pages keep their size. Converting a file reads its images from the file's own folder; HTML or Markdown given as text reads them only
 from `BaseDirectory`, and never from the network. `FromFile` handles HTML and Markdown files once their add-on is
 registered with `HtmlFormat.Register()` or `MarkdownFormat.Register()`.
 
@@ -501,6 +501,93 @@ or photo as a JPEG at the resolution the book stores it at, so the PDF stays a f
 book's hidden text becomes invisible text, so the PDF can be searched and copied from without OCR, and its title and
 author go into the PDF's metadata. `Pages` picks pages and `Text = false` leaves the text out. An indirect book is read
 from its index file's path. From the command line: `egap convert book.djvu -o book.pdf`.
+
+### Turn PostScript or EPS into PDF
+
+```csharp
+using Egap.Pdf;
+
+PostScriptInfo info = PostScriptInfo.Read("figure.eps");
+Console.WriteLine($"{info.Pages ?? 1} page(s), box {info.BoundingBox}, made by {info.Creator}");
+
+using PdfDocument figure = PdfDocument.FromPostScript("figure.eps", new PdfPostScriptOptions { MaxSteps = 50_000_000 });
+figure.Save("figure.pdf");
+foreach (PdfWarning warning in figure.Warnings)
+{
+    Console.WriteLine(warning);
+}
+```
+
+Egap runs the PostScript program itself, with no printer driver or other program, and each page it shows becomes a PDF
+page: paths, fills, strokes and clips stay vectors, gray, RGB and CMYK colours stay in their spaces, CIE-based colours
+become Lab, spot colours become Separation and DeviceN colours with their tint functions, and overprint is kept. An EPS
+file is one page the size of its bounding box; a DOS EPS file with a TIFF or metafile preview works too. A PostScript
+file's pages take the size `setpagedevice` gives them, else the `%%BoundingBox` comment's, else US Letter.
+`PostScriptInfo.Read` reads the page count, box, title and creator from the comments without running the file. From the
+command line: `egap convert figure.eps -o figure.pdf`.
+
+The easiest way to turn a file into a finished PDF, with page numbers, a smaller size or PDF/A, is `PdfConvert`, which takes
+the same options in `PostScript`:
+
+```csharp
+using Egap.Documents.Pdf;
+using Egap.Pdf;
+
+PdfConvert.FromFile("paper.ps", "paper.pdf", new PdfConvertOptions
+{
+    PostScript = new PdfPostScriptOptions { Pages = PdfPageRange.Parse("1-10"), MaxSteps = 500_000_000 },
+    Export = new PdfExportOptions { Optimize = PdfOptimizeOptions.Ebook },
+});
+```
+
+The program cannot reach the disk or the network. `MaxSteps` and `MaxMemory` stop one that loops or eats memory; a
+program that stops with an error or at a limit keeps the pages it finished, with a `PostScriptError` or
+`PostScriptLimitReached` warning. Transfer functions are worked into the colours, images and shadings they change. Halftone
+screens, which a PDF has no place for, are left out with a `PostScriptFeatureIgnored` warning.
+
+`setpagedevice` works as on a printer: the page size, `Orientation`, `PageOffset`, the `Install`, `BeginPage` and `EndPage`
+procedures (so a job that puts several pages on a sheet does) and `Policies`. What only a printer can do, such as stapling
+or choosing a tray, is accepted and has no effect. The names older jobs use in `statusdict` (`a4tray`, `setduplexmode`,
+`setpageparams` and the like) are there as well.
+
+#### Images, patterns and shadings
+
+`image`, `imagemask` and `colorimage` become PDF images at their own resolution, whatever filters their data goes through:
+ASCIIHex, ASCII85, LZW, Flate, run length, CCITT fax, DCT and `SubFileDecode`, one inside another. A JPEG stays the JPEG it
+was when nothing else has to change it. Masked images (a stencil of their own, or a range of colours left out) keep their
+mask. Tiling patterns become PDF tiling patterns and shadings of all seven types PDF shadings, so gradients stay smooth at
+any zoom; forms (`execform`) are drawn where they are used. An image whose data is damaged is drawn as far as its data
+goes, with a `PostScriptFeatureIgnored` warning.
+
+#### Fonts and text
+
+Text stays text: a page made from PostScript can be searched and copied from. Type 1 fonts (`.pfa` and `.pfb`, the
+fonts TeX's `dvips` writes), CFF fonts, Type 42 (TrueType) fonts and CIDFonts in the program are embedded, their text
+read from the glyph names or from the CIDFont's character collection; Type 3 fonts, whose glyphs the program draws itself
+(as `dvips` draws bitmap fonts), become PDF Type 3 fonts, each glyph drawn once. TrueType fonts whose glyphs are added as
+the job goes, as Windows' PostScript driver sends them, are read too. Composite fonts with CMaps, vertical
+text, `charpath` outlines (which fill, stroke and clip like any path) and the whole `show` family work as the PostScript
+Language Reference says.
+
+A font the program uses but does not include is looked for with `FontResolver`, which gets the font's PostScript name
+and returns its file (Type 1, TrueType or OpenType) or null:
+
+```csharp
+using Egap.Pdf;
+
+PdfPostScriptOptions options = new()
+{
+    FontResolver = name => File.Exists($"fonts/{name}.pfb") ? File.ReadAllBytes($"fonts/{name}.pfb") : null,
+};
+using PdfDocument paper = PdfDocument.FromPostScript("paper.ps", options);
+paper.Save("paper.pdf");
+```
+
+A font it does not find is drawn with a bundled one. Times, Helvetica, Helvetica-Narrow, Courier, Symbol and ZapfDingbats
+keep Adobe's widths, so lines align where they did. The rest of the 35 standard PostScript fonts (Palatino, Bookman,
+AvantGarde, NewCenturySchlbk and ZapfChancery) take the bundled font's own widths, so their spacing can differ; give them
+through `FontResolver` when that matters. Any other name is drawn the same way, with a `PostScriptFontSubstituted`
+warning.
 
 ### Turn XML into PDF with an XSLT style sheet
 

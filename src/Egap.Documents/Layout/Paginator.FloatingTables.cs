@@ -4,10 +4,10 @@ namespace Egap.Documents.Layout;
 /// Floating tables (Word's <c>w:tblpPr</c>): placed by their anchors like floating pictures, kept clear of text by square
 /// wrap on both sides as Word wraps them (on the side with more room for HTML and report tables), and, when they do not fit, split between rows with the rest continuing as a float at the
 /// top of the next page's body, header rows repeated, as Word lays them out in every compatibility mode. Word's
-/// <c>doNotBreakWrappedTables</c> keeps a floating table whole. A floating table in a cell floats in the cell, whole (see
-/// <see cref="PlaceCellTable"/>), and one in a header or footer on the page (see <see cref="PlaceStoryTable"/>); those in
-/// notes and text boxes are laid out in the text, as Word lays them out (the table where it would be without a position), and
-/// so is one inside a floating table.
+/// <c>doNotBreakWrappedTables</c> keeps a floating table whole. A floating table in a cell floats in the cell, whole, a
+/// floating table's cell included (see <see cref="PlaceCellTable"/>), and one in a header or footer on the page (see
+/// <see cref="PlaceStoryTable"/>); those in notes and text boxes are laid out in the text, as Word lays them out (the table
+/// where it would be without a position).
 /// </summary>
 internal sealed partial class Paginator
 {
@@ -28,18 +28,13 @@ internal sealed partial class Paginator
     }
 
     /// <summary>
-    /// Whether a table with a position may float where it sits: in a section's body, header or footer, or in a cell there
-    /// that is not inside a floating table.
+    /// Whether a table with a position may float where it sits: in a section's body, header or footer, or in a cell there,
+    /// a floating table's cell included.
     /// </summary>
     private static bool MayFloat(Table table)
     {
         for (Node? node = table.Parent; node is not null; node = node.Parent)
         {
-            if (node is Table { } outer && outer.GetEffectiveFormat().Position is not null)
-            {
-                return false;
-            }
-
             if (node is Story)
             {
                 return node is Body or HeaderFooter;
@@ -71,7 +66,7 @@ internal sealed partial class Paginator
             if (layout.PageOf(block) is { } shown)
             {
                 string message = block is Table table
-                    ? $"A floating table in {(InFloatingTable(table) ? "a floating table" : PlaceOf(block))} is laid out in the text, not floating: only those in a section's body, headers and footers and their table cells float."
+                    ? $"A floating table in {PlaceOf(block)} is laid out in the text, not floating: only those in a section's body, headers and footers and their table cells float."
                     : $"A framed paragraph in {PlaceOf(block)} is laid out in the text, not floating: only those in a section's body float.";
                 warnings.Add(new LayoutWarning(LayoutWarningKind.FloatLaidOutInline, message, block, shown.Index));
             }
@@ -94,9 +89,9 @@ internal sealed partial class Paginator
                     }
                 }
 
-                if (box is ObjectBox { Node: Picture picture } && !PictureDrawers.Draws(picture.Image))
+                if (box is ObjectBox { Node: Picture picture } && PictureDrawers.Warning(picture.Image, document, cancellation) is (LayoutWarningKind kind, string shown))
                 {
-                    warnings.Add(new LayoutWarning(LayoutWarningKind.PictureNotDrawn, "An EPS picture has no preview, which layout draws in place of its PostScript, so it is left as an empty box.", picture, page.Index));
+                    warnings.Add(new LayoutWarning(kind, shown, picture, page.Index));
                 }
                 else if (box is ObjectBox { Node: Island island } && Docx.DocxDrawings.DrawsAsList(island))
                 {
@@ -116,34 +111,14 @@ internal sealed partial class Paginator
     /// <summary>
     /// Whether <paramref name="table"/>, a floating table that does not float, is laid out in the text as Word lays it out: in
     /// a note or a text box, where Word puts it in the text as a table without a position, its offsets and wrapping not used.
-    /// One inside a floating table still warns.
     /// </summary>
     private static bool InTextAsWord(Table table)
     {
-        if (InFloatingTable(table))
-        {
-            return false;
-        }
-
         for (Node? node = table.Parent; node is not null; node = node.Parent)
         {
             if (node is Story)
             {
                 return node is NoteStory or TextBoxStory;
-            }
-        }
-
-        return false;
-    }
-
-    /// <summary>Whether a table sits inside a floating table.</summary>
-    private static bool InFloatingTable(Table table)
-    {
-        for (Node? node = table.Parent; node is not null; node = node.Parent)
-        {
-            if (node is Table { } outer && outer.GetEffectiveFormat().Position is not null)
-            {
-                return true;
             }
         }
 
@@ -192,7 +167,7 @@ internal sealed partial class Paginator
     private void PlaceStoryTable(Table table, TablePosition position, double x, double paragraphTop, double width)
     {
         TablePlan probe = Plan(table, 0, width);
-        FloatingPlacement placement = PlacementOf(position);
+        FloatingPlacement placement = TablePlacement(position);
         if (placement.HorizontalAnchor is HorizontalAnchor.Column or HorizontalAnchor.Character)
         {
             placement = placement with { HorizontalAnchor = HorizontalAnchor.Margin };
@@ -212,8 +187,8 @@ internal sealed partial class Paginator
         }
         else
         {
-            // The position puts the table's edge, or its first cell's text below mode 15, as in the body.
-            box = PlaceWholeTable(Plan(table, bounds.X - probe.Left - LegacyIndent(table, table.GetEffectiveFormat()), width), bounds.Y);
+            // The position puts the table's edge, or its cells' text below mode 15, as in the body.
+            box = PlaceWholeTable(Plan(table, bounds.X - probe.Left + FloatShift(table, placement.HorizontalAlignment), width), bounds.Y);
             bounds = box.Bounds;
             page!.Floats.Add(new PlacedFloat(placement, bounds, box) { Table = position });
         }
@@ -230,12 +205,30 @@ internal sealed partial class Paginator
         }
     }
 
+    /// <summary>
+    /// A floating table's placement on the current page: Word puts a table aligned inside or outside at the left or right
+    /// edge of its anchor by the page, inside on the right of an even page, whether or not the margins are mirrored.
+    /// </summary>
+    private FloatingPlacement TablePlacement(TablePosition position)
+    {
+        FloatingPlacement placement = PlacementOf(position);
+        if (page is { Number: var number } && number % 2 == 0 && placement.HorizontalAlignment is FloatingAlignment.Inside or FloatingAlignment.Outside)
+        {
+            placement = placement with
+            {
+                HorizontalAlignment = placement.HorizontalAlignment == FloatingAlignment.Inside ? FloatingAlignment.Outside : FloatingAlignment.Inside,
+            };
+        }
+
+        return placement;
+    }
+
     private void FlowFloatingTable(Table table, TablePosition position)
     {
         // Planned once at x 0 to find the width and where the table's edge falls; planned again so that edge lands where the
         // position puts it.
         TablePlan probe = Plan(table, 0, Column.Width);
-        FloatingPlacement placement = PlacementOf(position);
+        FloatingPlacement placement = TablePlacement(position);
 
         // A table that may break is placed by its first row: the rest goes on on the next page instead of pushing it up.
         double height = probe.Rows.Sum(r => r.Height);
@@ -247,9 +240,8 @@ internal sealed partial class Paginator
         LayoutRect bounds = FloatBounds(placement, probe.Width, height, y);
         bounds = ClearOtherTables(bounds, position);
 
-        // The position puts the table's edge, or its first cell's text where Word measures the indent there (mode below 15).
-        double legacy = LegacyIndent(table, table.GetEffectiveFormat());
-        bool split = PlaceFloatingRows(table, position, bounds.X - probe.Left - legacy, bounds.Y, 0);
+        // The position puts the table's edge, or below mode 15 its cells' text (see FloatShift).
+        bool split = PlaceFloatingRows(table, position, bounds.X - probe.Left + FloatShift(table, placement.HorizontalAlignment), bounds.Y, 0);
 
         // Word 2013 moves the text after a table that breaks to the page where the table ends, unless
         // allowTextAfterFloatingTableBreak lets it follow the first part.

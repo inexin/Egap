@@ -13,7 +13,7 @@ Install: `dotnet tool install --global Egap.Cli`, or run it without installing w
 
 - Inspect: `info`, `text`, `render`, `metadata show`, `form list`, `attach list`, `portfolio list`, and for workbooks `cells`.
 - Convert: `convert` picks the direction from the output's extension (PDF, DOCX, RTF, ODT, HTML, Markdown, text, XLSX,
-  CSV, images); `calc` calculates a workbook; `merge-data` fills a mail-merge template.
+  CSV, images), DjVu, PostScript (`.ps`) and EPS coming in as PDF; `calc` calculates a workbook; `merge-data` fills a mail-merge template.
 - Pages: `merge`, `split`, `pages` (rotate, delete, select, labels), `impose`, `stamp`.
 - Edit and protect: `metadata set`, `metadata strip`, `optimize`, `encrypt`, `decrypt`, `redact`, `sanitize`, `form fill`,
   `form import`, `form export` (FDF, XFDF, XML, text), `comments export`, `comments import` (FDF, XFDF), `form flatten`, `attach add`, `attach extract`, `portfolio create`, `portfolio extract`, `invoice embed`.
