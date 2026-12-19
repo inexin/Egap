@@ -851,6 +851,11 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Pdf 2.4.0 (unreleased)
 
+- `Optimize` writes black and white images as JBIG2 (`/JBIG2Decode`) where that is smaller than CCITT G4, images
+  already in G4 included; so do the export options' `Optimize` and `OptimizeAsDrawn`. A file that claims PDF/A keeps G4,
+  and `PdfOptimizeOptions.UseJbig2 = false` turns JBIG2 off.
+- Fixed: `Optimize` turned white into black in an 8-bit Indexed image of black and white whose indices are 0 and 255, by
+  writing it as 1-bit; such an image is now left as it is.
 - `PdfDocument.FromDjVu` refuses a book with no page with Egami's `UnsupportedFormatException`, as a damaged file, not
   with an `ArgumentException` about the page range.
 - DjVu to PDF, second part (needs Egami 1.7.0): the text mask is written as JBIG2 (`/JBIG2Decode`) from the book's own

@@ -31,7 +31,7 @@ internal static class ImageRecompressor
     {
         if (BilevelEncoder.Applies(surveyed))
         {
-            return BilevelEncoder.Optimize(surveyed, settings.MinSaving);
+            return BilevelEncoder.Optimize(surveyed, settings.MinSaving, settings.Jbig2);
         }
 
         PdfImage image = surveyed.Image;
@@ -408,6 +408,9 @@ internal static class ImageRecompressor
 /// <summary>What the image pass aims for; a preset fills these in (design Q2).</summary>
 internal sealed record ImageSettings
 {
+    /// <summary>Whether bilevel images may be written as JBIG2 where that is smaller than G4.</summary>
+    public bool Jbig2 { get; init; }
+
     /// <summary>The resolution images are downsampled to, in samples per inch; null keeps every image's size.</summary>
     public double? TargetResolution { get; init; }
 

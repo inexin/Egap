@@ -77,7 +77,8 @@ internal static class Optimizer
         {
             ImageSettings settings = Images(options);
             IReadOnlyList<SurveyedImage> surveyed = ImageSurvey.Run(document, lossy: settings.Lossy);
-            settings = settings with { Prepared = JpegOptimizer.Prepare(surveyed, settings) };
+            // A file that claims PDF/A keeps its bilevel images in G4.
+            settings = settings with { Prepared = JpegOptimizer.Prepare(surveyed, settings), Jbig2 = options.UseJbig2 && PdfA.PdfAWriter.ClaimedPart(document) == 0 };
             foreach (SurveyedImage image in surveyed)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -86,6 +87,12 @@ internal static class Optimizer
                     images.Add(new PdfOptimizedImage(image.Pages.Count > 0 ? image.Pages[0] + 1 : 0, change.OldWidth, change.OldHeight, change.NewWidth,
                         change.NewHeight, change.OldBytes, change.NewBytes, change.OldResolution, change.NewResolution, change.Encoding));
                     imageBytes += change.OldBytes - change.NewBytes;
+
+                    // JBIG2Decode is PDF 1.4.
+                    if (change.Encoding == "JBIG2" && string.CompareOrdinal(document.Version, "1.4") < 0)
+                    {
+                        document.Catalog["Version"] = PdfName.Get("1.4");
+                    }
                 }
             }
         }

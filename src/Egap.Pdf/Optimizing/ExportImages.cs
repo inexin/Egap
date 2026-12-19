@@ -175,9 +175,10 @@ internal sealed class ExportImages(PdfDocument document, PdfOptimizeOptions opti
 
         PdfStream flate = ImageEncoder.Encode(document, raster);
         if (kind == SurveyedImageKind.Bilevel && flate.Dictionary.Get("SMask") is null
-            && BilevelEncoder.Optimize(new SurveyedImage(new PdfImage(flate, null, document)) { Kind = SurveyedImageKind.Bilevel }, 0) is not null)
+            && BilevelEncoder.Optimize(new SurveyedImage(new PdfImage(flate, null, document)) { Kind = SurveyedImageKind.Bilevel }, 0,
+                options.UseJbig2 && PdfA.PdfAWriter.ClaimedPart(document) == 0) is ImageChange change)
         {
-            return (flate, "CCITT G4");
+            return (flate, change.Encoding);
         }
 
         return (flate, cut || resample ? "Flate" : null);

@@ -159,7 +159,8 @@ Without options a picture goes into the PDF at its full size: a JPEG as it is st
 takes the presets of [`PdfDocument.Optimize`](pdf-tools.md#optimize) and applies them while the PDF is written. Each picture is
 written once, after the last page is drawn, at the size its largest placement needs: above 1.5 times the preset's
 resolution (Print 300, Ebook 150, Screen 96 dpi) it is downsampled with a bicubic filter, a photo is written as JPEG at
-the preset's quality, a chart or screenshot stays lossless, and a black and white scan becomes CCITT G4. A JPEG already at
+the preset's quality, a chart or screenshot stays lossless, and a black and white scan becomes JBIG2 or CCITT G4 (see
+[Optimize](pdf-tools.md#optimize)). A JPEG already at
 or under the target size and quality goes in with its samples untouched, its Huffman tables optimized. The parts of a
 picture a crop hides are cut out of the samples, so they leave the file; a stored JPEG is cut only when the preset allows
 lossy changes, and otherwise kept whole and clipped. `Lossless` changes no pixel. Duplicates are merged, fonts subset and

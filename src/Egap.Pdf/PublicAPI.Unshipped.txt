@@ -365,3 +365,5 @@ static Egap.Pdf.PdfPostScriptOptions.operator ==(Egap.Pdf.PdfPostScriptOptions? 
 static Egap.Pdf.PostScriptInfo.Read(string! path) -> Egap.Pdf.PostScriptInfo!
 static Egap.Pdf.PostScriptInfo.Read(System.IO.Stream! stream) -> Egap.Pdf.PostScriptInfo!
 static Egap.Pdf.PostScriptInfo.Read(System.ReadOnlyMemory<byte> data) -> Egap.Pdf.PostScriptInfo!
+Egap.Pdf.PdfOptimizeOptions.UseJbig2.get -> bool
+Egap.Pdf.PdfOptimizeOptions.UseJbig2.init -> void
