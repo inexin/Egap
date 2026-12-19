@@ -832,6 +832,11 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Pdf 2.4.0 (unreleased)
 
+- PDF streams are compressed with Egami's own Deflate encoder (a port of libdeflate, from Egami 1.7.0) instead of .NET's
+  zlib: content streams, object and cross-reference streams, images, and the PostScript `FlateEncode` filter. Streams are
+  about 0.2% smaller at the default level and the same speed or faster; the optimizer's smallest setting (level 9) is
+  about half a percent smaller and over twice as fast as before. `FlateEncode`'s `Effort` 0 to 9 is now the Deflate level
+  itself. Decoding still uses .NET's zlib.
 - PostScript and EPS to PDF, first part: `PdfDocument.FromPostScript` (a path, a stream or bytes, with
   `PdfPostScriptOptions`) runs a PostScript program in Egap's own interpreter (PostScript Language Reference, third
   edition) and makes a PDF page of each page it shows. Paths, fills, strokes, clips and `strokepath` stay vectors; colours

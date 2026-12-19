@@ -51,6 +51,51 @@ public sealed class FilterTests
         Assert.Equal(0, context.Log.Count);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(6)]
+    [InlineData(9)]
+    [InlineData(12)]
+    public void FlateEncodesEveryLevelAsZlibData(int level)
+    {
+        byte[] data = Text(60_000);
+        byte[] encoded = FlateFilter.Encode(data, level);
+
+        // RFC 1950: a zlib header (deflate, 32 KiB window) with valid check bits.
+        Assert.Equal(0x78, encoded[0]);
+        Assert.Equal(0, ((encoded[0] << 8) | encoded[1]) % 31);
+        using MemoryStream source = new(encoded);
+        using ZLibStream zlib = new(source, CompressionMode.Decompress);
+        using MemoryStream decoded = new();
+        zlib.CopyTo(decoded);
+        Assert.Equal(data, decoded.ToArray());
+        Assert.Equal(level == 0, encoded.Length > data.Length);
+    }
+
+    [Fact]
+    public void FlateEncodesNothingAsAnEmptyZlibStream()
+    {
+        DecodeContext context = Context();
+
+        byte[] encoded = FlateFilter.Encode([]);
+
+        Assert.Empty(FlateFilter.Decode(encoded, context));
+        Assert.Equal(0, context.Log.Count);
+    }
+
+    [Fact]
+    public void FlateEncodesTheSameBytesOnEveryThread()
+    {
+        byte[] data = Text(200_000);
+        byte[] expected = FlateFilter.Encode(data, 9);
+
+        byte[][] results = new byte[4][];
+        Parallel.For(0, results.Length, new ParallelOptions { MaxDegreeOfParallelism = results.Length }, i => results[i] = FlateFilter.Encode(data, 9));
+
+        Assert.All(results, result => Assert.Equal(expected, result));
+    }
+
     [Fact]
     public void FlateReadsRawDeflateWithAWarning()
     {
