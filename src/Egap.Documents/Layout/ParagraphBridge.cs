@@ -125,11 +125,52 @@ internal sealed class ParagraphContent
         {
             Egami.Fonts.Layout.TextLayout layout = Text.Layout(float.PositiveInfinity);
             widths = (layout.MinIntrinsicWidth, layout.MaxIntrinsicWidth);
+            if (Text.Style.TextIndent.Size != 0)
+            {
+                // Egami counts a line's indent in its intrinsic widths. Tables and boxes size by the text alone and add the
+                // paragraph's indents themselves: the widest line, and the widest piece between break opportunities (each
+                // alone on a line in a box with no room).
+                float piece = 0;
+                foreach (Egami.Fonts.Layout.TextLine line in Text.Layout(0).Lines)
+                {
+                    piece = Math.Max(piece, line.Width);
+                }
+
+                widths = (Math.Min(piece, layout.LongestLine), layout.LongestLine);
+            }
+
             IntrinsicWidths = widths;
         }
 
         return widths;
     }
+
+    /// <summary>
+    /// Whether Egami's text indent (<c>ParagraphStyle.TextIndent</c>) does the paragraph's first line or hanging indent. A
+    /// right-to-left paragraph's indents stay physical here: the left indent and the first line's are taken off the left
+    /// edge, where Egami's text indent sits at the start edge, which is the right one.
+    /// </summary>
+    internal bool TextIndented => !Format.Bidi;
+
+    /// <summary>
+    /// Where the box of a first line or of the lines after it starts, from the column's left edge: at the left indent, or where
+    /// a first line that hangs out past it starts. Every line of a paragraph with a text indent has the same box.
+    /// </summary>
+    internal double BoxStart(bool firstLine) =>
+        TextIndented ? Format.LeftIndent + Math.Min(0, Format.FirstLineIndent) : Format.LeftIndent + (firstLine ? Format.FirstLineIndent : 0);
+
+    /// <summary>
+    /// The width a line is given in a column <paramref name="columnWidth"/> wide: the width of the box, the indent of the line
+    /// (<see cref="IndentOf"/>) still in it. The first line of a hanging indent has the whole box, the others the box less the
+    /// hang; a first line indent takes the room off the first line alone.
+    /// </summary>
+    internal double LineWidth(double columnWidth, bool firstLine) => TextIndented
+        ? Math.Max(1, columnWidth - Format.LeftIndent - Format.RightIndent + Math.Max(0, -Format.FirstLineIndent))
+        : Math.Max(1, columnWidth - Format.LeftIndent - (firstLine ? Format.FirstLineIndent : 0) - Format.RightIndent);
+
+    /// <summary>The indent Egami puts on a first line or on the lines after it (<see cref="TextIndented"/>).</summary>
+    internal double IndentOf(bool firstLine) =>
+        !TextIndented ? 0 : firstLine ? Math.Max(0, Format.FirstLineIndent) : Math.Max(0, -Format.FirstLineIndent);
 }
 
 /// <summary>Builds <see cref="ParagraphContent"/> from model paragraphs with one <see cref="FontProvider"/>.</summary>
@@ -1182,7 +1223,7 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
             return null;
         }
 
-        double lineStart = format.LeftIndent + format.FirstLineIndent;
+        double lineStart = format.LeftIndent + (format.Bidi ? format.FirstLineIndent : Math.Min(0, format.FirstLineIndent));
         var leaders = new (float Position, TabLeader Leader)[stops.Count];
         for (int i = 0; i < stops.Count; i++)
         {
@@ -1223,7 +1264,9 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
 
     private EgamiParagraphStyle ParagraphStyleOf(ResolvedParagraphFormat format, TextStyle? defaultStyle, bool labelled = false, string? breakLanguage = null, float? spaceShrink = null)
     {
-        double lineStart = format.LeftIndent + format.FirstLineIndent;
+        // Tab stops are measured from the box's start edge, which is the left indent (less a first line that hangs out past it).
+        // A right-to-left paragraph has no text indent: its lines start at the first line's start.
+        double lineStart = format.LeftIndent + (format.Bidi ? format.FirstLineIndent : Math.Min(0, format.FirstLineIndent));
         List<EgamiTab> tabs = [];
         foreach (TabStop stop in format.TabStops)
         {
@@ -1309,6 +1352,13 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
             },
             TabSize = (float)document.Settings.DefaultTabStop,
             TabStops = stops,
+            // A first line indent indents the first line, a hanging one every line after it; Egami takes it off the line's room.
+            TextIndent = format.Bidi ? default : format.FirstLineIndent switch
+            {
+                > 0 => new TextIndent((float)format.FirstLineIndent),
+                < 0 => new TextIndent((float)-format.FirstLineIndent, Hanging: true),
+                _ => default,
+            },
             // An optional hyphen (U+00AD: Word's w:softHyphen, RTF's \-, DOC's 0x1F) that ends a line shows as a hyphen-minus, as
             // Word 16 draws it; LibreOffice and browsers draw one there too.
             Hyphen = format.HyphenCharacter ?? "-",

@@ -287,8 +287,7 @@ internal sealed partial class Paginator
         while (flow.Position < from && !flow.IsComplete)
         {
             // The lines already placed, broken again as they were at the column's width, to go on after them.
-            double indent = flow.Position == 0 ? format.LeftIndent + format.FirstLineIndent : format.LeftIndent;
-            if (flow.NextLine((float)Math.Max(1, Column.Width - indent - format.RightIndent)) is null)
+            if (flow.NextLine((float)content.LineWidth(Column.Width, flow.Position == 0)) is null)
             {
                 break;
             }
@@ -345,14 +344,17 @@ internal sealed partial class Paginator
                 if (content.Text.Style.LineFill == LineFill.Optimal)
                 {
                     // Optimal filling plans the rest of the paragraph: the lines after this one in the next gap, or beside
-                    // the same floats less a first-line indent. A width it did not expect plans again.
+                    // the same floats (the width of this line, which Egami takes the indents off). A width it did not expect
+                    // plans again.
                     int next = (g + 1) % gaps.Count;
-                    double following = gaps.Count > 1 ? gaps[format.Bidi ? gaps.Count - 1 - next : next].Width : firstLine ? room + format.FirstLineIndent : room;
-                    flow.FollowingWidth = (float)Math.Max(1, following);
+                    flow.FollowingWidth = gaps.Count > 1 ? (float)(Math.Max(1, gaps[format.Bidi ? gaps.Count - 1 - next : next].Width) + content.IndentOf(false))
+                        : content.TextIndented ? null : (float)Math.Max(1, firstLine ? room + format.FirstLineIndent : room);
                 }
 
+                // The room is the gap's; Egami takes the line's indent off the width it is given and puts it into the line.
                 int start = flow.Position;
-                TextLine? line = flow.NextLine((float)Math.Max(1, room));
+                double lineIndent = content.IndentOf(start == 0);
+                TextLine? line = flow.NextLine((float)(Math.Max(1, room) + lineIndent));
                 if (line is null)
                 {
                     break;
@@ -388,7 +390,7 @@ internal sealed partial class Paginator
                     break;
                 }
 
-                part.Add(new PlacedLine(line, x - Column.X, height, ascent, room, rowLines > 0));
+                part.Add(new PlacedLine(line, x - lineIndent - Column.X, height, ascent, Math.Max(1, room) + lineIndent, rowLines > 0));
                 rowLines++;
                 rowHeight = Math.Max(rowHeight, height);
                 guess = rowHeight;
@@ -452,7 +454,7 @@ internal sealed partial class Paginator
             if (part.Count > 1 && !part[^1].Beside)
             {
                 int at = flow.Position;
-                TextLine? rest = flow.NextLine((float)Math.Max(1, Column.Width - format.LeftIndent - format.RightIndent));
+                TextLine? rest = flow.NextLine((float)content.LineWidth(Column.Width, false));
                 bool last = rest is not null && flow.IsComplete;
                 flow.Rewind(at);
                 if (last)

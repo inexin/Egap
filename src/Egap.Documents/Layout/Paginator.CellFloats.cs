@@ -375,12 +375,14 @@ internal sealed partial class Paginator
                 if (content.Text.Style.LineFill == LineFill.Optimal)
                 {
                     int next = (g + 1) % gaps.Count;
-                    double following = gaps.Count > 1 ? gaps[format.Bidi ? gaps.Count - 1 - next : next].Width : firstLine ? room + format.FirstLineIndent : room;
-                    flow.FollowingWidth = (float)Math.Max(1, following);
+                    flow.FollowingWidth = gaps.Count > 1 ? (float)(Math.Max(1, gaps[format.Bidi ? gaps.Count - 1 - next : next].Width) + content.IndentOf(false))
+                        : content.TextIndented ? null : (float)Math.Max(1, firstLine ? room + format.FirstLineIndent : room);
                 }
 
+                // The room is the gap's; Egami takes the line's indent off the width it is given and puts it into the line.
                 int start = flow.Position;
-                TextLine? line = flow.NextLine((float)Math.Max(1, room));
+                double lineIndent = content.IndentOf(start == 0);
+                TextLine? line = flow.NextLine((float)(Math.Max(1, room) + lineIndent));
                 if (line is null)
                 {
                     break;
@@ -395,7 +397,7 @@ internal sealed partial class Paginator
                 }
 
                 (double height, double ascent) = LineHeight(line, format, content);
-                lines.Add(new PlacedLine(line, gapX - x, height, ascent, room, rowLines > 0));
+                lines.Add(new PlacedLine(line, gapX - lineIndent - x, height, ascent, Math.Max(1, room) + lineIndent, rowLines > 0));
                 tops.Add(rowTop - top);
                 rowLines++;
                 rowHeight = Math.Max(rowHeight, height);

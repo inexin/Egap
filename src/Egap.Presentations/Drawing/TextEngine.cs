@@ -130,14 +130,9 @@ internal static partial class TextEngine
         {
             Block block = blocks[i];
             used += i == 0 ? 0 : block.Before;
-            foreach (Segment segment in block.Segments)
+            foreach (TextLine line in block.Segment.Layout.Lines)
             {
-                IReadOnlyList<TextLine> lines = segment.Layout.Lines;
-                int count = segment.FirstOnly ? Math.Min(1, lines.Count) : lines.Count;
-                for (int l = 0; l < count; l++)
-                {
-                    used += lines[l].Bottom - lines[l].Top;
-                }
+                used += line.Bottom - line.Top;
             }
 
             used += i == blocks.Count - 1 ? 0 : block.After;
@@ -149,10 +144,10 @@ internal static partial class TextEngine
     /// <summary>The body-wide settings a paragraph is laid out with.</summary>
     private sealed record Settings(TextFrame Frame, RectF Inner, bool Wrap, float FontScale, float SpacingCut);
 
-    /// <summary>A paragraph's lines, as one or two layouts: the first line on its own when it starts somewhere the others do not.</summary>
+    /// <summary>A paragraph's lines, as one layout: its first line starts somewhere the others do not by a text indent.</summary>
     private sealed class Block
     {
-        public List<Segment> Segments { get; } = [];
+        public required Segment Segment { get; init; }
 
         public float Before { get; init; }
 
@@ -166,7 +161,7 @@ internal static partial class TextEngine
     }
 
     /// <summary>A layout and where it starts across the column, from the column's left edge.</summary>
-    private sealed record Segment(TextLayout Layout, float X, List<TextAtom> Atoms, bool FirstOnly)
+    private sealed record Segment(TextLayout Layout, float X, List<TextAtom> Atoms)
     {
         /// <summary>How far down the lines are drawn from where Egami sets their baselines, to sit where PowerPoint sets them.</summary>
         public float Shift { get; init; }
@@ -205,37 +200,35 @@ internal static partial class TextEngine
                 y += block.Before;
             }
 
-            foreach (Segment segment in block.Segments)
+            Segment segment = block.Segment;
+            IReadOnlyList<TextLine> lines = segment.Layout.Lines;
+            int count = lines.Count;
+            int start = 0;
+            for (int i = 0; i < count; i++)
             {
-                IReadOnlyList<TextLine> lines = segment.Layout.Lines;
-                int count = segment.FirstOnly ? Math.Min(1, lines.Count) : lines.Count;
-                int start = 0;
-                for (int i = 0; i < count; i++)
+                float height = lines[i].Bottom - lines[i].Top;
+                if (column < columns - 1 && !firstInColumn && y + height > inner.Height + 0.01f)
                 {
-                    float height = lines[i].Bottom - lines[i].Top;
-                    if (column < columns - 1 && !firstInColumn && y + height > inner.Height + 0.01f)
+                    if (i > start)
                     {
-                        if (i > start)
-                        {
-                            bands.Add(Place(block, segment, start, i - 1, column, y - (lines[i - 1].Bottom - lines[start].Top), firstOfBlock && start == 0));
-                            firstOfBlock = false;
-                        }
-
-                        used = Math.Max(used, y);
-                        column++;
-                        y = 0;
-                        start = i;
+                        bands.Add(Place(block, segment, start, i - 1, column, y - (lines[i - 1].Bottom - lines[start].Top), firstOfBlock && start == 0));
+                        firstOfBlock = false;
                     }
 
-                    y += height;
-                    firstInColumn = false;
+                    used = Math.Max(used, y);
+                    column++;
+                    y = 0;
+                    start = i;
                 }
 
-                if (count > start)
-                {
-                    bands.Add(Place(block, segment, start, count - 1, column, y - (lines[count - 1].Bottom - lines[start].Top), firstOfBlock && start == 0));
-                    firstOfBlock = false;
-                }
+                y += height;
+                firstInColumn = false;
+            }
+
+            if (count > start)
+            {
+                bands.Add(Place(block, segment, start, count - 1, column, y - (lines[count - 1].Bottom - lines[start].Top), firstOfBlock && start == 0));
+                firstOfBlock = false;
             }
 
             y += block.After;
@@ -423,7 +416,7 @@ internal static partial class TextEngine
             return;
         }
 
-        float total = blocks.Sum(b => b.Segments[0].Layout.Width + b.Before + b.After) - blocks[0].Before - blocks[^1].After;
+        float total = blocks.Sum(b => b.Segment.Layout.Width + b.Before + b.After) - blocks[0].Before - blocks[^1].After;
         string anchor = settings.Frame.BodyAttribute("anchor") ?? "t";
         float slack = inner.Width - total;
         float start = anchor switch
@@ -437,7 +430,7 @@ internal static partial class TextEngine
         for (int i = 0; i < blocks.Count; i++)
         {
             Block block = blocks[i];
-            Segment segment = block.Segments[0];
+            Segment segment = block.Segment;
             float before = i == 0 ? 0 : block.Before;
             float width = segment.Layout.Width;
             if (mode == WritingMode.VerticalRl)
@@ -581,10 +574,8 @@ internal static partial class TextEngine
             }
 
             float room = Math.Max(1, width - marL - marR);
-            TextLayout layout = Layout(atoms, 0, ParagraphStyleOf(chain, frame, mark, rtl, mode, orientation, 0, room, settings, LineHeightOf(mark, mark.Latin)), room, true);
-            Block vertical = new() { Before = before, After = after, Atoms = atoms };
-            vertical.Segments.Add(new Segment(layout, marL, atoms, false));
-            return vertical;
+            TextLayout layout = Layout(atoms, ParagraphStyleOf(chain, frame, mark, rtl, mode, orientation, 0, room, settings, LineHeightOf(mark, mark.Latin)), room, true);
+            return new Block { Segment = new Segment(layout, marL, atoms), Before = before, After = after, Atoms = atoms };
         }
 
         // Where the first line and the rest start, from the column's start edge: the bullet hangs in the indent when it fits.
@@ -596,31 +587,23 @@ internal static partial class TextEngine
             firstAt = indent < 0 && bulletEnd <= marL + 0.01f ? marL : bulletEnd;
         }
 
+        // One layout holds the whole paragraph: its box starts at the smaller of the two starts, and the other line start is a text
+        // indent on the first lines, or on all the others when the first line starts further out (a hanging indent).
         float restAt = marL;
-        Block block = new()
+        bool indented = Math.Abs(firstAt - restAt) > 0.01f;
+        float boxAt = indented ? Math.Min(firstAt, restAt) : firstAt;
+        TextIndent textIndent = !indented ? default : firstAt > restAt ? new TextIndent(firstAt - restAt) : new TextIndent(restAt - firstAt, Hanging: true);
+        float boxRoom = Math.Max(1 + Math.Abs(firstAt - restAt), width - boxAt - marR);
+        TextLayout whole = Layout(atoms, ParagraphStyleOf(chain, frame, mark, rtl, null, orientation, boxAt, boxRoom, settings, LineHeightOf(mark, mark.Latin)) with { TextIndent = textIndent }, boxRoom, settings.Wrap);
+        return new Block
         {
+            Segment = new Segment(whole, Across(whole, boxAt, boxRoom, rtl, width, settings.Wrap), atoms) { Shift = Shift(whole, atoms, mark, frame) },
             Before = before,
             After = after,
             Atoms = atoms,
             Outlined = atoms.Exists(a => a.Look.Outline is not null),
             Bullet = bullet is null ? null : bullet with { X = rtl ? width - bulletAt - BulletWidth(bullet) : bulletAt },
         };
-
-        float firstRoom = Math.Max(1, width - firstAt - marR);
-        TextLayout firstLayout = Layout(atoms, 0, ParagraphStyleOf(chain, frame, mark, rtl, null, orientation, firstAt, firstRoom, settings, LineHeightOf(mark, mark.Latin)), firstRoom, settings.Wrap);
-        block.Segments.Add(new Segment(firstLayout, Across(firstLayout, firstAt, firstRoom, rtl, width, settings.Wrap), atoms, false) { Shift = Shift(firstLayout, atoms, mark, frame) });
-        if (Math.Abs(firstAt - restAt) > 0.01f && firstLayout.Lines.Count > 1)
-        {
-            // The first line starts elsewhere than the rest: the rest of the text is laid out again from where it broke.
-            int offset = firstLayout.Lines[0].End;
-            float restRoom = Math.Max(1, width - restAt - marR);
-            TextLayout rest = Layout(atoms, offset, ParagraphStyleOf(chain, frame, mark, rtl, null, orientation, restAt, restRoom, settings, LineHeightOf(mark, mark.Latin)), restRoom, settings.Wrap);
-            block.Segments[0] = block.Segments[0] with { FirstOnly = true };
-            List<TextAtom> restAtoms = Slice(atoms, offset);
-            block.Segments.Add(new Segment(rest, Across(rest, restAt, restRoom, rtl, width, settings.Wrap), restAtoms, false) { Shift = Shift(rest, restAtoms, mark, frame) });
-        }
-
-        return block;
     }
 
     /// <summary>
@@ -758,25 +741,6 @@ internal static partial class TextEngine
         return stops;
     }
 
-    /// <summary>The atoms from character <paramref name="offset"/> on, the one it falls in cut there.</summary>
-    private static List<TextAtom> Slice(List<TextAtom> atoms, int offset)
-    {
-        List<TextAtom> slice = [];
-        foreach (TextAtom atom in atoms)
-        {
-            if (offset >= atom.Text.Length)
-            {
-                offset -= atom.Text.Length;
-                continue;
-            }
-
-            slice.Add(offset > 0 ? atom with { Text = atom.Text[offset..] } : atom);
-            offset = 0;
-        }
-
-        return slice;
-    }
-
     /// <summary>
     /// How far to move a segment's lines down so their baselines sit where PowerPoint puts them. PowerPoint sets a line's
     /// baseline its font's descent above the line's foot, where the line is no taller than a single line (1.2 times the size),
@@ -809,10 +773,10 @@ internal static partial class TextEngine
         return baseline - (line.Baseline - line.Top);
     }
 
-    private static TextLayout Layout(List<TextAtom> atoms, int offset, ParagraphStyle style, float room, bool wrap)
+    private static TextLayout Layout(List<TextAtom> atoms, ParagraphStyle style, float room, bool wrap)
     {
         RichTextBuilder builder = new();
-        foreach (TextAtom atom in offset == 0 ? atoms : Slice(atoms, offset))
+        foreach (TextAtom atom in atoms)
         {
             builder.Push(atom.Style);
             if (atom.Math is { } math)
@@ -843,7 +807,7 @@ internal static partial class TextEngine
         }
 
         TextLayout natural = paragraph.Layout(float.PositiveInfinity);
-        return style.Align == TextAlign.Left && style.Direction != TextDirection.RightToLeft ? natural : paragraph.Layout(Math.Max(natural.LongestLine, 0.01f));
+        return style.Align == TextAlign.Left && style.Direction != TextDirection.RightToLeft ? natural : paragraph.Layout(Math.Max(natural.Width, 0.01f));
     }
 
     /// <summary>Paragraph spacing before or after: <c>spcPts</c> in hundredths of a point, <c>spcPct</c> as a share of the first run's line.</summary>
