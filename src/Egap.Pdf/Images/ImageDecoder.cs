@@ -486,6 +486,23 @@ internal static class ImageDecoder
         }
     }
 
+    /// <summary>
+    /// A CCITT image's rows as packed one-bit samples, at its size, without widening them to bytes; null when the data gives
+    /// another size.
+    /// </summary>
+    internal static byte[]? ReadFaxRows(PdfImage image)
+    {
+        try
+        {
+            (Samples samples, _, _) = ReadSamples(image, image.Parameters, null);
+            return samples.Bits == 1 && samples.Components == 1 && samples.Width == image.Width && samples.Height == image.Height ? samples.Data : null;
+        }
+        catch (Exception e) when (e is InvalidDataException or EgamiException or ArgumentException or OverflowException or IndexOutOfRangeException)
+        {
+            throw new PdfException($"The image could not be decoded: {e.Message}", e);
+        }
+    }
+
     private static (Samples Samples, ImageColorSpace? Space, byte[]? Alpha) ReadSamples(PdfImage image, PdfDictionary d, Size? minimum)
     {
         (byte[] data, PdfName? codec) = image.DecodeFilters();

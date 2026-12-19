@@ -7,6 +7,10 @@ Everyday tools for whole documents: compress, combine pages onto sheets, stamp, 
 `Optimize` makes a file smaller. The default, `Lossless`, keeps every pixel; the `Print`, `Ebook` and `Screen` presets
 downsample images and use JPEG. The report says what it saved.
 
+Black and white images are written as JBIG2 (one lossless generic region) or CCITT G4, whichever is smaller, in every
+preset; an image already in G4 is rewritten when JBIG2 is at least 5% smaller. A file that claims PDF/A keeps G4. Set
+`UseJbig2 = false` for readers or printers without `/JBIG2Decode`.
+
 ```csharp
 using Egap.Pdf;
 

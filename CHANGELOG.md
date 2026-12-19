@@ -846,6 +846,11 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Pdf 2.4.0 (unreleased)
 
+- `Optimize` writes black and white images as JBIG2 (`/JBIG2Decode`) where that is smaller than CCITT G4, images
+  already in G4 included; so do the export options' `Optimize` and `OptimizeAsDrawn`. A file that claims PDF/A keeps G4,
+  and `PdfOptimizeOptions.UseJbig2 = false` turns JBIG2 off.
+- Fixed: `Optimize` turned white into black in an 8-bit Indexed image of black and white whose indices are 0 and 255, by
+  writing it as 1-bit; such an image is now left as it is.
 - DjVu to PDF, second part (needs Egami 1.7.0): the text mask is written as JBIG2 (`/JBIG2Decode`) from the book's own
   JB2 shapes, so each shape is one symbol; a book's shared shape dictionary is written once as `/JBIG2Globals` and shared by
   its pages, and an MMR mask becomes a generic region. A JPEG or JPEG 2000 background the book stores is passed

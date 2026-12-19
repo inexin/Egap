@@ -3,7 +3,7 @@ namespace Egap.Pdf;
 /// <summary>
 /// What <see cref="PdfDocument.Optimize"/> does (Phase 7 design Q2 to Q7). A preset fills in the switches; each can be changed
 /// with <c>with</c>. <see cref="Lossless"/>, the default, never changes a pixel: it merges duplicates, subsets fonts, removes
-/// what nobody sees, codes bilevel images as CCITT G4, optimizes JPEG Huffman tables and writes object streams.
+/// what nobody sees, codes bilevel images as JBIG2 or CCITT G4, optimizes JPEG Huffman tables and writes object streams.
 /// <see cref="Print"/>, <see cref="Ebook"/> and <see cref="Screen"/> also downsample images above 1.5 times their resolution
 /// and write photos as JPEG at their quality.
 /// </summary>
@@ -52,10 +52,17 @@ public sealed record PdfOptimizeOptions
     public int JpegQuality { get; init; } = 75;
 
     /// <summary>
-    /// Gets whether images are re-encoded at all: G4 for bilevel images, JPEG Huffman optimisation, and the lossy changes
+    /// Gets whether images are re-encoded at all: JBIG2 or G4 for bilevel images, JPEG Huffman optimisation, and the lossy changes
     /// <see cref="LossyImages"/> allows. Defaults to true.
     /// </summary>
     public bool OptimizeImages { get; init; } = true;
+
+    /// <summary>
+    /// Gets whether bilevel images are written as JBIG2 (one lossless generic region) where that is smaller than CCITT G4,
+    /// images already in G4 included. A file that claims PDF/A keeps G4. Turn it off for readers or printers without
+    /// <c>/JBIG2Decode</c>. Defaults to true.
+    /// </summary>
+    public bool UseJbig2 { get; init; } = true;
 
     /// <summary>Gets whether streams that hold the same data are written once. Defaults to true.</summary>
     public bool MergeDuplicates { get; init; } = true;
@@ -145,7 +152,7 @@ public sealed class PdfOptimizeReport
 /// <param name="NewBytes">The stored bytes after.</param>
 /// <param name="OldResolution">The effective resolution before, in samples per inch; null when its placement is not known, and always under lossless options, which do not look at placements.</param>
 /// <param name="NewResolution">The effective resolution after.</param>
-/// <param name="Encoding">How it is stored now: <c>JPEG</c>, <c>Flate</c>, <c>CCITT G4</c> or <c>JPEG (Huffman optimized)</c>.</param>
+/// <param name="Encoding">How it is stored now: <c>JPEG</c>, <c>Flate</c>, <c>CCITT G4</c>, <c>JBIG2</c> or <c>JPEG (Huffman optimized)</c>.</param>
 public sealed record PdfOptimizedImage(int Page, int OldWidth, int OldHeight, int NewWidth, int NewHeight, long OldBytes, long NewBytes,
     double? OldResolution, double? NewResolution, string Encoding);
 

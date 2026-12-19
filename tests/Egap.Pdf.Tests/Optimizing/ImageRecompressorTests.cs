@@ -242,6 +242,134 @@ public sealed class ImageRecompressorTests
         Assert.Equal(before.GetPixel(321, 210), after.GetPixel(321, 210));
     }
 
+    [Fact]
+    public void WritesBilevelScansAsJbig2WhereThatIsSmallerThanGroupFour()
+    {
+        using PdfDocument pdf = PdfDocument.Create();
+        byte[] scan = Scan(1700, 2200, out _);
+        PdfStream eight = Image(1700, 2200, 1, scan);
+        Draw(pdf, eight, 612);
+
+        ImageChange change = Assert.IsType<ImageChange>(ImageRecompressor.Optimize(pdf, Survey(pdf), new ImageSettings { Jbig2 = true }));
+
+        Assert.Equal("JBIG2", change.Encoding);
+        Assert.Equal("JBIG2Decode", eight.Dictionary.GetName("Filter")!.Value);
+        Assert.Null(eight.Dictionary.Get("DecodeParms"));
+        using Egami.Raster<Gray8> shown = new PdfImage(eight, null).ToRaster<Gray8>();
+        for (int i = 0; i < scan.Length; i++)
+        {
+            Assert.Equal(scan[i], shown.GetPixel(i % 1700, i / 1700).L);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AGroupFourImageBecomesJbig2WithTheSamePixels(bool stencil)
+    {
+        using PdfDocument pdf = PdfDocument.Create();
+        Scan(803, 601, out byte[] packed);
+        PdfStream image = new(new PdfDictionary
+        {
+            ["Type"] = PdfName.Get("XObject"),
+            ["Subtype"] = PdfName.Get("Image"),
+            ["Width"] = new PdfInteger(803),
+            ["Height"] = new PdfInteger(601),
+            ["BitsPerComponent"] = new PdfInteger(1),
+        });
+        if (stencil)
+        {
+            image.Dictionary["ImageMask"] = PdfBoolean.Get(true);
+            image.Dictionary["Decode"] = new PdfArray { new PdfInteger(1), new PdfInteger(0) };
+        }
+        else
+        {
+            image.Dictionary["ColorSpace"] = PdfName.Get("DeviceGray");
+        }
+
+        image.SetDecodedBytes(packed, compress: false);
+        Draw(pdf, image, 300);
+        Assert.Equal("CCITT G4", ImageRecompressor.Optimize(pdf, Survey(pdf), new ImageSettings())!.Encoding);
+        using Egami.Raster<Rgba8> before = new PdfImage(image, null).ToRaster<Rgba8>();
+
+        // Without JBIG2 a G4 image is left as it is.
+        Assert.Null(ImageRecompressor.Optimize(pdf, Survey(pdf), new ImageSettings()));
+        ImageChange change = Assert.IsType<ImageChange>(ImageRecompressor.Optimize(pdf, Survey(pdf), new ImageSettings { Jbig2 = true }));
+
+        Assert.Equal("JBIG2", change.Encoding);
+        using Egami.Raster<Rgba8> after = new PdfImage(image, null).ToRaster<Rgba8>();
+        for (int y = 0; y < 601; y++)
+        {
+            for (int x = 0; x < 803; x++)
+            {
+                Assert.Equal(before.GetPixel(x, y), after.GetPixel(x, y));
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(true, false, "JBIG2Decode")]
+    [InlineData(false, false, "CCITTFaxDecode")]
+    [InlineData(true, true, "CCITTFaxDecode")]
+    public void OptimizeWritesJbig2UnlessTurnedOffOrTheFileClaimsPdfA(bool useJbig2, bool pdfA, string filter)
+    {
+        using PdfDocument pdf = PdfDocument.Create();
+        PdfReference reference = Draw(pdf, Image(1700, 2200, 1, Scan(1700, 2200, out _)), 612);
+        if (pdfA)
+        {
+            pdf.Metadata.SetXmp(System.Xml.Linq.XDocument.Parse("""
+                <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+                <rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" pdfaid:part="2" pdfaid:conformance="B"/>
+                </rdf:RDF></x:xmpmeta>
+                """));
+        }
+
+        pdf.Optimize(PdfOptimizeOptions.Lossless with { UseJbig2 = useJbig2 });
+
+        Assert.Equal(filter, ((PdfStream)reference.Resolve()!).Dictionary.GetName("Filter")!.Value);
+    }
+
+    [Fact]
+    public void Jbig2RaisesAnOlderFilesVersion()
+    {
+        using PdfDocument made = PdfDocument.Create();
+        Draw(made, Image(1700, 2200, 1, Scan(1700, 2200, out _)), 612);
+        MemoryStream saved = new();
+        made.Save(saved);
+        byte[] bytes = saved.ToArray();
+        "%PDF-1.3"u8.CopyTo(bytes);
+        using PdfDocument pdf = PdfDocument.Open(bytes);
+        Assert.Equal("1.3", pdf.Version);
+
+        pdf.Optimize();
+
+        Assert.Equal("1.4", pdf.Version);
+    }
+
+    [Fact]
+    public void AnEightBitIndexedImageKeepsItsColours()
+    {
+        // Indices 0 and 255 of a black and white palette: as a 1-bit image, 255 would become 1, another palette entry.
+        using PdfDocument pdf = PdfDocument.Create();
+        byte[] palette = new byte[256 * 3];
+        palette.AsSpan(255 * 3, 3).Fill(255);
+        PdfStream indexed = Image(800, 600, 1, Scan(800, 600, out _));
+        indexed.Dictionary["ColorSpace"] = new PdfArray { PdfName.Get("Indexed"), PdfName.Get("DeviceRGB"), new PdfInteger(255), PdfString.FromBytes(palette, hex: true) };
+        Draw(pdf, indexed, 300);
+        using Egami.Raster<Rgba8> before = new PdfImage(indexed, null).ToRaster<Rgba8>();
+
+        ImageRecompressor.Optimize(pdf, Survey(pdf), new ImageSettings { Jbig2 = true });
+
+        using Egami.Raster<Rgba8> after = new PdfImage(indexed, null).ToRaster<Rgba8>();
+        for (int y = 0; y < 600; y++)
+        {
+            for (int x = 0; x < 800; x++)
+            {
+                Assert.Equal(before.GetPixel(x, y), after.GetPixel(x, y));
+            }
+        }
+    }
+
     private static SurveyedImage Survey(PdfDocument pdf) => Assert.Single(ImageSurvey.Run(pdf));
 
     private static PdfReference Draw(PdfDocument pdf, PdfStream image, int points)
