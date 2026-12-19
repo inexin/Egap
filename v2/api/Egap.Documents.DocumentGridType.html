@@ -90,7 +90,7 @@
 
 
   <h1 id="Egap_Documents_DocumentGridType" data-uid="Egap.Documents.DocumentGridType" class="text-break">
-Enum DocumentGridType  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Formatting/Values.cs/#L742"><i class="bi bi-code-slash"></i></a>
+Enum DocumentGridType  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Formatting/Values.cs/#L755"><i class="bi bi-code-slash"></i></a>
   </h1>
 
   <div class="facts text-secondary">
@@ -123,7 +123,7 @@ Enum DocumentGridType  <a class="header-action link-secondary" title="View sourc
 </dd>
     <dt id="Egap_Documents_DocumentGridType_LinesAndCharacters"><code>LinesAndCharacters = 2</code></dt>
   
-  <dd><p>Lines and characters snap to the grid (Word's <code>linesAndChars</code>).</p>
+  <dd><p>Lines snap, and every character is followed by <a class="xref" href="Egap.Documents.PageSetup.html#Egap_Documents_PageSetup_GridCharacterSpace">GridCharacterSpace</a> (Word's <code>linesAndChars</code>).</p>
 </dd>
     <dt id="Egap_Documents_DocumentGridType_None"><code>None = 0</code></dt>
   
@@ -131,7 +131,8 @@ Enum DocumentGridType  <a class="header-action link-secondary" title="View sourc
 </dd>
     <dt id="Egap_Documents_DocumentGridType_SnapToCharacters"><code>SnapToCharacters = 3</code></dt>
   
-  <dd><p>Lines and characters snap, characters to whole cells (Word's <code>snapToChars</code>).</p>
+  <dd><p>Lines snap, and characters take whole cells of the default font size plus <a class="xref" href="Egap.Documents.PageSetup.html#Egap_Documents_PageSetup_GridCharacterSpace">GridCharacterSpace</a>,
+stretched to fill the text width (Word's <code>snapToChars</code>).</p>
 </dd>
   </dl>
 
@@ -140,7 +141,7 @@ Enum DocumentGridType  <a class="header-action link-secondary" title="View sourc
 </article>
 
         <div class="contribution d-print-none">
-          <a href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Formatting/Values.cs/#L742" class="edit-link">Edit this page</a>
+          <a href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Formatting/Values.cs/#L755" class="edit-link">Edit this page</a>
         </div>
 
 

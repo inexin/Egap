@@ -4261,6 +4261,20 @@
     },
     {
       "type": "ManagedReference",
+      "source_relative_path": "api/Egap.Documents.PunctuationCompression.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Egap.Documents.PunctuationCompression.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "Egap.Documents.PunctuationCompression",
+      "Summary": "<p sourcefile=\"api/Egap.Documents.PunctuationCompression.yml\" sourcestartlinenumber=\"1\">How East Asian punctuation is compressed to fit justified lines (Word's <code>w:characterSpacingControl</code>).</p>\n"
+    },
+    {
+      "type": "ManagedReference",
       "source_relative_path": "api/Egap.Documents.Reports.ColumnBuilder.yml",
       "output": {
         ".html": {

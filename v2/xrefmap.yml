@@ -10640,6 +10640,71 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.DocumentSettings.MirrorMargins
   nameWithType: DocumentSettings.MirrorMargins
+- uid: Egap.Documents.DocumentSettings.NoLineBreaksAfter
+  name: NoLineBreaksAfter
+  href: api/Egap.Documents.DocumentSettings.html#Egap_Documents_DocumentSettings_NoLineBreaksAfter
+  commentId: P:Egap.Documents.DocumentSettings.NoLineBreaksAfter
+  fullName: Egap.Documents.DocumentSettings.NoLineBreaksAfter
+  nameWithType: DocumentSettings.NoLineBreaksAfter
+- uid: Egap.Documents.DocumentSettings.NoLineBreaksAfter*
+  name: NoLineBreaksAfter
+  href: api/Egap.Documents.DocumentSettings.html#Egap_Documents_DocumentSettings_NoLineBreaksAfter_
+  commentId: Overload:Egap.Documents.DocumentSettings.NoLineBreaksAfter
+  isSpec: "True"
+  fullName: Egap.Documents.DocumentSettings.NoLineBreaksAfter
+  nameWithType: DocumentSettings.NoLineBreaksAfter
+- uid: Egap.Documents.DocumentSettings.NoLineBreaksBefore
+  name: NoLineBreaksBefore
+  href: api/Egap.Documents.DocumentSettings.html#Egap_Documents_DocumentSettings_NoLineBreaksBefore
+  commentId: P:Egap.Documents.DocumentSettings.NoLineBreaksBefore
+  fullName: Egap.Documents.DocumentSettings.NoLineBreaksBefore
+  nameWithType: DocumentSettings.NoLineBreaksBefore
+- uid: Egap.Documents.DocumentSettings.NoLineBreaksBefore*
+  name: NoLineBreaksBefore
+  href: api/Egap.Documents.DocumentSettings.html#Egap_Documents_DocumentSettings_NoLineBreaksBefore_
+  commentId: Overload:Egap.Documents.DocumentSettings.NoLineBreaksBefore
+  isSpec: "True"
+  fullName: Egap.Documents.DocumentSettings.NoLineBreaksBefore
+  nameWithType: DocumentSettings.NoLineBreaksBefore
+- uid: Egap.Documents.DocumentSettings.NoLineBreaksLanguage
+  name: NoLineBreaksLanguage
+  href: api/Egap.Documents.DocumentSettings.html#Egap_Documents_DocumentSettings_NoLineBreaksLanguage
+  commentId: P:Egap.Documents.DocumentSettings.NoLineBreaksLanguage
+  fullName: Egap.Documents.DocumentSettings.NoLineBreaksLanguage
+  nameWithType: DocumentSettings.NoLineBreaksLanguage
+- uid: Egap.Documents.DocumentSettings.NoLineBreaksLanguage*
+  name: NoLineBreaksLanguage
+  href: api/Egap.Documents.DocumentSettings.html#Egap_Documents_DocumentSettings_NoLineBreaksLanguage_
+  commentId: Overload:Egap.Documents.DocumentSettings.NoLineBreaksLanguage
+  isSpec: "True"
+  fullName: Egap.Documents.DocumentSettings.NoLineBreaksLanguage
+  nameWithType: DocumentSettings.NoLineBreaksLanguage
+- uid: Egap.Documents.DocumentSettings.PunctuationCompression
+  name: PunctuationCompression
+  href: api/Egap.Documents.DocumentSettings.html#Egap_Documents_DocumentSettings_PunctuationCompression
+  commentId: P:Egap.Documents.DocumentSettings.PunctuationCompression
+  fullName: Egap.Documents.DocumentSettings.PunctuationCompression
+  nameWithType: DocumentSettings.PunctuationCompression
+- uid: Egap.Documents.DocumentSettings.PunctuationCompression*
+  name: PunctuationCompression
+  href: api/Egap.Documents.DocumentSettings.html#Egap_Documents_DocumentSettings_PunctuationCompression_
+  commentId: Overload:Egap.Documents.DocumentSettings.PunctuationCompression
+  isSpec: "True"
+  fullName: Egap.Documents.DocumentSettings.PunctuationCompression
+  nameWithType: DocumentSettings.PunctuationCompression
+- uid: Egap.Documents.DocumentSettings.StrictFirstAndLastCharacters
+  name: StrictFirstAndLastCharacters
+  href: api/Egap.Documents.DocumentSettings.html#Egap_Documents_DocumentSettings_StrictFirstAndLastCharacters
+  commentId: P:Egap.Documents.DocumentSettings.StrictFirstAndLastCharacters
+  fullName: Egap.Documents.DocumentSettings.StrictFirstAndLastCharacters
+  nameWithType: DocumentSettings.StrictFirstAndLastCharacters
+- uid: Egap.Documents.DocumentSettings.StrictFirstAndLastCharacters*
+  name: StrictFirstAndLastCharacters
+  href: api/Egap.Documents.DocumentSettings.html#Egap_Documents_DocumentSettings_StrictFirstAndLastCharacters_
+  commentId: Overload:Egap.Documents.DocumentSettings.StrictFirstAndLastCharacters
+  isSpec: "True"
+  fullName: Egap.Documents.DocumentSettings.StrictFirstAndLastCharacters
+  nameWithType: DocumentSettings.StrictFirstAndLastCharacters
 - uid: Egap.Documents.DocumentSettings.TrackRevisions
   name: TrackRevisions
   href: api/Egap.Documents.DocumentSettings.html#Egap_Documents_DocumentSettings_TrackRevisions
@@ -21836,6 +21901,32 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.ParagraphFormat.Alignment
   nameWithType: ParagraphFormat.Alignment
+- uid: Egap.Documents.ParagraphFormat.AutoSpaceEastAsianDigits
+  name: AutoSpaceEastAsianDigits
+  href: api/Egap.Documents.ParagraphFormat.html#Egap_Documents_ParagraphFormat_AutoSpaceEastAsianDigits
+  commentId: P:Egap.Documents.ParagraphFormat.AutoSpaceEastAsianDigits
+  fullName: Egap.Documents.ParagraphFormat.AutoSpaceEastAsianDigits
+  nameWithType: ParagraphFormat.AutoSpaceEastAsianDigits
+- uid: Egap.Documents.ParagraphFormat.AutoSpaceEastAsianDigits*
+  name: AutoSpaceEastAsianDigits
+  href: api/Egap.Documents.ParagraphFormat.html#Egap_Documents_ParagraphFormat_AutoSpaceEastAsianDigits_
+  commentId: Overload:Egap.Documents.ParagraphFormat.AutoSpaceEastAsianDigits
+  isSpec: "True"
+  fullName: Egap.Documents.ParagraphFormat.AutoSpaceEastAsianDigits
+  nameWithType: ParagraphFormat.AutoSpaceEastAsianDigits
+- uid: Egap.Documents.ParagraphFormat.AutoSpaceEastAsianText
+  name: AutoSpaceEastAsianText
+  href: api/Egap.Documents.ParagraphFormat.html#Egap_Documents_ParagraphFormat_AutoSpaceEastAsianText
+  commentId: P:Egap.Documents.ParagraphFormat.AutoSpaceEastAsianText
+  fullName: Egap.Documents.ParagraphFormat.AutoSpaceEastAsianText
+  nameWithType: ParagraphFormat.AutoSpaceEastAsianText
+- uid: Egap.Documents.ParagraphFormat.AutoSpaceEastAsianText*
+  name: AutoSpaceEastAsianText
+  href: api/Egap.Documents.ParagraphFormat.html#Egap_Documents_ParagraphFormat_AutoSpaceEastAsianText_
+  commentId: Overload:Egap.Documents.ParagraphFormat.AutoSpaceEastAsianText
+  isSpec: "True"
+  fullName: Egap.Documents.ParagraphFormat.AutoSpaceEastAsianText
+  nameWithType: ParagraphFormat.AutoSpaceEastAsianText
 - uid: Egap.Documents.ParagraphFormat.Bidi
   name: Bidi
   href: api/Egap.Documents.ParagraphFormat.html#Egap_Documents_ParagraphFormat_Bidi
@@ -22057,6 +22148,19 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.ParagraphFormat.KeepWithNext
   nameWithType: ParagraphFormat.KeepWithNext
+- uid: Egap.Documents.ParagraphFormat.Kinsoku
+  name: Kinsoku
+  href: api/Egap.Documents.ParagraphFormat.html#Egap_Documents_ParagraphFormat_Kinsoku
+  commentId: P:Egap.Documents.ParagraphFormat.Kinsoku
+  fullName: Egap.Documents.ParagraphFormat.Kinsoku
+  nameWithType: ParagraphFormat.Kinsoku
+- uid: Egap.Documents.ParagraphFormat.Kinsoku*
+  name: Kinsoku
+  href: api/Egap.Documents.ParagraphFormat.html#Egap_Documents_ParagraphFormat_Kinsoku_
+  commentId: Overload:Egap.Documents.ParagraphFormat.Kinsoku
+  isSpec: "True"
+  fullName: Egap.Documents.ParagraphFormat.Kinsoku
+  nameWithType: ParagraphFormat.Kinsoku
 - uid: Egap.Documents.ParagraphFormat.LeftIndent
   name: LeftIndent
   href: api/Egap.Documents.ParagraphFormat.html#Egap_Documents_ParagraphFormat_LeftIndent
@@ -22174,6 +22278,19 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.ParagraphFormat.OutlineLevel
   nameWithType: ParagraphFormat.OutlineLevel
+- uid: Egap.Documents.ParagraphFormat.OverflowPunctuation
+  name: OverflowPunctuation
+  href: api/Egap.Documents.ParagraphFormat.html#Egap_Documents_ParagraphFormat_OverflowPunctuation
+  commentId: P:Egap.Documents.ParagraphFormat.OverflowPunctuation
+  fullName: Egap.Documents.ParagraphFormat.OverflowPunctuation
+  nameWithType: ParagraphFormat.OverflowPunctuation
+- uid: Egap.Documents.ParagraphFormat.OverflowPunctuation*
+  name: OverflowPunctuation
+  href: api/Egap.Documents.ParagraphFormat.html#Egap_Documents_ParagraphFormat_OverflowPunctuation_
+  commentId: Overload:Egap.Documents.ParagraphFormat.OverflowPunctuation
+  isSpec: "True"
+  fullName: Egap.Documents.ParagraphFormat.OverflowPunctuation
+  nameWithType: ParagraphFormat.OverflowPunctuation
 - uid: Egap.Documents.ParagraphFormat.PageBreakBefore
   name: PageBreakBefore
   href: api/Egap.Documents.ParagraphFormat.html#Egap_Documents_ParagraphFormat_PageBreakBefore
@@ -22317,6 +22434,19 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.ParagraphFormat.TabStops
   nameWithType: ParagraphFormat.TabStops
+- uid: Egap.Documents.ParagraphFormat.TopLinePunctuation
+  name: TopLinePunctuation
+  href: api/Egap.Documents.ParagraphFormat.html#Egap_Documents_ParagraphFormat_TopLinePunctuation
+  commentId: P:Egap.Documents.ParagraphFormat.TopLinePunctuation
+  fullName: Egap.Documents.ParagraphFormat.TopLinePunctuation
+  nameWithType: ParagraphFormat.TopLinePunctuation
+- uid: Egap.Documents.ParagraphFormat.TopLinePunctuation*
+  name: TopLinePunctuation
+  href: api/Egap.Documents.ParagraphFormat.html#Egap_Documents_ParagraphFormat_TopLinePunctuation_
+  commentId: Overload:Egap.Documents.ParagraphFormat.TopLinePunctuation
+  isSpec: "True"
+  fullName: Egap.Documents.ParagraphFormat.TopLinePunctuation
+  nameWithType: ParagraphFormat.TopLinePunctuation
 - uid: Egap.Documents.ParagraphFormat.WidowControl
   name: WidowControl
   href: api/Egap.Documents.ParagraphFormat.html#Egap_Documents_ParagraphFormat_WidowControl
@@ -25966,6 +26096,30 @@ references:
   commentId: F:Egap.Documents.ProtectionKind.TrackedChanges
   fullName: Egap.Documents.ProtectionKind.TrackedChanges
   nameWithType: ProtectionKind.TrackedChanges
+- uid: Egap.Documents.PunctuationCompression
+  name: PunctuationCompression
+  href: api/Egap.Documents.PunctuationCompression.html
+  commentId: T:Egap.Documents.PunctuationCompression
+  fullName: Egap.Documents.PunctuationCompression
+  nameWithType: PunctuationCompression
+- uid: Egap.Documents.PunctuationCompression.None
+  name: None
+  href: api/Egap.Documents.PunctuationCompression.html#Egap_Documents_PunctuationCompression_None
+  commentId: F:Egap.Documents.PunctuationCompression.None
+  fullName: Egap.Documents.PunctuationCompression.None
+  nameWithType: PunctuationCompression.None
+- uid: Egap.Documents.PunctuationCompression.Punctuation
+  name: Punctuation
+  href: api/Egap.Documents.PunctuationCompression.html#Egap_Documents_PunctuationCompression_Punctuation
+  commentId: F:Egap.Documents.PunctuationCompression.Punctuation
+  fullName: Egap.Documents.PunctuationCompression.Punctuation
+  nameWithType: PunctuationCompression.Punctuation
+- uid: Egap.Documents.PunctuationCompression.PunctuationAndJapaneseKana
+  name: PunctuationAndJapaneseKana
+  href: api/Egap.Documents.PunctuationCompression.html#Egap_Documents_PunctuationCompression_PunctuationAndJapaneseKana
+  commentId: F:Egap.Documents.PunctuationCompression.PunctuationAndJapaneseKana
+  fullName: Egap.Documents.PunctuationCompression.PunctuationAndJapaneseKana
+  nameWithType: PunctuationCompression.PunctuationAndJapaneseKana
 - uid: Egap.Documents.Reports
   name: Egap.Documents.Reports
   href: api/Egap.Documents.Reports.html
@@ -27803,6 +27957,32 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.ResolvedParagraphFormat.Alignment
   nameWithType: ResolvedParagraphFormat.Alignment
+- uid: Egap.Documents.ResolvedParagraphFormat.AutoSpaceEastAsianDigits
+  name: AutoSpaceEastAsianDigits
+  href: api/Egap.Documents.ResolvedParagraphFormat.html#Egap_Documents_ResolvedParagraphFormat_AutoSpaceEastAsianDigits
+  commentId: P:Egap.Documents.ResolvedParagraphFormat.AutoSpaceEastAsianDigits
+  fullName: Egap.Documents.ResolvedParagraphFormat.AutoSpaceEastAsianDigits
+  nameWithType: ResolvedParagraphFormat.AutoSpaceEastAsianDigits
+- uid: Egap.Documents.ResolvedParagraphFormat.AutoSpaceEastAsianDigits*
+  name: AutoSpaceEastAsianDigits
+  href: api/Egap.Documents.ResolvedParagraphFormat.html#Egap_Documents_ResolvedParagraphFormat_AutoSpaceEastAsianDigits_
+  commentId: Overload:Egap.Documents.ResolvedParagraphFormat.AutoSpaceEastAsianDigits
+  isSpec: "True"
+  fullName: Egap.Documents.ResolvedParagraphFormat.AutoSpaceEastAsianDigits
+  nameWithType: ResolvedParagraphFormat.AutoSpaceEastAsianDigits
+- uid: Egap.Documents.ResolvedParagraphFormat.AutoSpaceEastAsianText
+  name: AutoSpaceEastAsianText
+  href: api/Egap.Documents.ResolvedParagraphFormat.html#Egap_Documents_ResolvedParagraphFormat_AutoSpaceEastAsianText
+  commentId: P:Egap.Documents.ResolvedParagraphFormat.AutoSpaceEastAsianText
+  fullName: Egap.Documents.ResolvedParagraphFormat.AutoSpaceEastAsianText
+  nameWithType: ResolvedParagraphFormat.AutoSpaceEastAsianText
+- uid: Egap.Documents.ResolvedParagraphFormat.AutoSpaceEastAsianText*
+  name: AutoSpaceEastAsianText
+  href: api/Egap.Documents.ResolvedParagraphFormat.html#Egap_Documents_ResolvedParagraphFormat_AutoSpaceEastAsianText_
+  commentId: Overload:Egap.Documents.ResolvedParagraphFormat.AutoSpaceEastAsianText
+  isSpec: "True"
+  fullName: Egap.Documents.ResolvedParagraphFormat.AutoSpaceEastAsianText
+  nameWithType: ResolvedParagraphFormat.AutoSpaceEastAsianText
 - uid: Egap.Documents.ResolvedParagraphFormat.Bidi
   name: Bidi
   href: api/Egap.Documents.ResolvedParagraphFormat.html#Egap_Documents_ResolvedParagraphFormat_Bidi
@@ -28024,6 +28204,19 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.ResolvedParagraphFormat.KeepWithNext
   nameWithType: ResolvedParagraphFormat.KeepWithNext
+- uid: Egap.Documents.ResolvedParagraphFormat.Kinsoku
+  name: Kinsoku
+  href: api/Egap.Documents.ResolvedParagraphFormat.html#Egap_Documents_ResolvedParagraphFormat_Kinsoku
+  commentId: P:Egap.Documents.ResolvedParagraphFormat.Kinsoku
+  fullName: Egap.Documents.ResolvedParagraphFormat.Kinsoku
+  nameWithType: ResolvedParagraphFormat.Kinsoku
+- uid: Egap.Documents.ResolvedParagraphFormat.Kinsoku*
+  name: Kinsoku
+  href: api/Egap.Documents.ResolvedParagraphFormat.html#Egap_Documents_ResolvedParagraphFormat_Kinsoku_
+  commentId: Overload:Egap.Documents.ResolvedParagraphFormat.Kinsoku
+  isSpec: "True"
+  fullName: Egap.Documents.ResolvedParagraphFormat.Kinsoku
+  nameWithType: ResolvedParagraphFormat.Kinsoku
 - uid: Egap.Documents.ResolvedParagraphFormat.LeftIndent
   name: LeftIndent
   href: api/Egap.Documents.ResolvedParagraphFormat.html#Egap_Documents_ResolvedParagraphFormat_LeftIndent
@@ -28141,6 +28334,19 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.ResolvedParagraphFormat.OutlineLevel
   nameWithType: ResolvedParagraphFormat.OutlineLevel
+- uid: Egap.Documents.ResolvedParagraphFormat.OverflowPunctuation
+  name: OverflowPunctuation
+  href: api/Egap.Documents.ResolvedParagraphFormat.html#Egap_Documents_ResolvedParagraphFormat_OverflowPunctuation
+  commentId: P:Egap.Documents.ResolvedParagraphFormat.OverflowPunctuation
+  fullName: Egap.Documents.ResolvedParagraphFormat.OverflowPunctuation
+  nameWithType: ResolvedParagraphFormat.OverflowPunctuation
+- uid: Egap.Documents.ResolvedParagraphFormat.OverflowPunctuation*
+  name: OverflowPunctuation
+  href: api/Egap.Documents.ResolvedParagraphFormat.html#Egap_Documents_ResolvedParagraphFormat_OverflowPunctuation_
+  commentId: Overload:Egap.Documents.ResolvedParagraphFormat.OverflowPunctuation
+  isSpec: "True"
+  fullName: Egap.Documents.ResolvedParagraphFormat.OverflowPunctuation
+  nameWithType: ResolvedParagraphFormat.OverflowPunctuation
 - uid: Egap.Documents.ResolvedParagraphFormat.PageBreakBefore
   name: PageBreakBefore
   href: api/Egap.Documents.ResolvedParagraphFormat.html#Egap_Documents_ResolvedParagraphFormat_PageBreakBefore
@@ -28297,6 +28503,19 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.ResolvedParagraphFormat.ToParagraphFormat
   nameWithType: ResolvedParagraphFormat.ToParagraphFormat
+- uid: Egap.Documents.ResolvedParagraphFormat.TopLinePunctuation
+  name: TopLinePunctuation
+  href: api/Egap.Documents.ResolvedParagraphFormat.html#Egap_Documents_ResolvedParagraphFormat_TopLinePunctuation
+  commentId: P:Egap.Documents.ResolvedParagraphFormat.TopLinePunctuation
+  fullName: Egap.Documents.ResolvedParagraphFormat.TopLinePunctuation
+  nameWithType: ResolvedParagraphFormat.TopLinePunctuation
+- uid: Egap.Documents.ResolvedParagraphFormat.TopLinePunctuation*
+  name: TopLinePunctuation
+  href: api/Egap.Documents.ResolvedParagraphFormat.html#Egap_Documents_ResolvedParagraphFormat_TopLinePunctuation_
+  commentId: Overload:Egap.Documents.ResolvedParagraphFormat.TopLinePunctuation
+  isSpec: "True"
+  fullName: Egap.Documents.ResolvedParagraphFormat.TopLinePunctuation
+  nameWithType: ResolvedParagraphFormat.TopLinePunctuation
 - uid: Egap.Documents.ResolvedParagraphFormat.WidowControl
   name: WidowControl
   href: api/Egap.Documents.ResolvedParagraphFormat.html#Egap_Documents_ResolvedParagraphFormat_WidowControl

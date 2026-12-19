@@ -114,6 +114,18 @@ two lines in one, is kept as it is.</p>
 <code>w:doNotHyphenateCaps</code>) reads into <code>DocumentSettings</code> and is saved from there. A missing zone is Word's 0.25 inch. A
 paragraph's <code>w:wordWrap</code> off, which lets Latin words break anywhere in East Asian text, is <code>ParagraphFormat.WordBreak</code>
 <code>BreakAll</code>, and lines with Chinese, Japanese or Korean text break by the rules of the run's East Asian language.</p>
+<p>Word's East Asian typography reads and writes too, and lays out in paragraphs with Chinese, Japanese or Korean text. A
+paragraph's <code>w:kinsoku</code> is <code>ParagraphFormat.Kinsoku</code>: on, closing punctuation and small kana keep off a line's start and
+opening punctuation off its end, by the settings' custom lists (<code>w:noLineBreaksBefore</code> and <code>w:noLineBreaksAfter</code>, as
+<code>DocumentSettings.NoLineBreaksBefore</code>, <code>NoLineBreaksAfter</code> and <code>NoLineBreaksLanguage</code>) or the strict rules
+(<code>w:strictFirstAndLastChars</code>, <code>StrictFirstAndLastCharacters</code>); off, any character may start or end a line.
+<code>OverflowPunctuation</code> (<code>w:overflowPunct</code>) lets ideographic commas, full stops and closing corner brackets hang past the end
+of justified lines, <code>TopLinePunctuation</code> (<code>w:topLinePunct</code>) trims opening punctuation at a line's start, and
+<code>AutoSpaceEastAsianText</code> and <code>AutoSpaceEastAsianDigits</code> (<code>w:autoSpaceDE</code>, <code>w:autoSpaceDN</code>) put a quarter em between East
+Asian characters and Latin letters or digits. All but <code>TopLinePunctuation</code> are on unless a paragraph turns them off, as in
+Word. <code>DocumentSettings.PunctuationCompression</code> (<code>w:characterSpacingControl</code>) lets the ideographic and fullwidth commas and
+full stops of a justified line give up to half their width so one more character fits, as Word 2013 and later compress them;
+files in older compatibility modes lay out uncompressed, and the kana part of <code>PunctuationAndJapaneseKana</code> is not laid out.</p>
 <p>Equations (Office Math, <code>m:oMath</code> and <code>m:oMathPara</code>) are islands that keep their markup, and they lay out and draw as
 Word sets them, with the OpenType MATH table of Cambria Math or, where it is missing, the bundled STIX Two Math:
 fractions, scripts, radicals, n-ary operators, delimiters, accents, matrices, equation arrays and the other Office Math
@@ -195,8 +207,11 @@ centres text in its rows. The step is the pitch times the line spacing for multi
 pitch and 1.5 lines one and a half, and the pitch for at-least spacing; exact spacing does not snap. Lines in table cells
 snap only under <code>WordCompatibility.AdjustLineHeightInTable</code> (Word's <code>adjustLineHeightInTable</code>). Lines in footnotes, endnotes
 and text boxes snap to the grid of the section they are anchored in, as Word snaps them; lines in headers and footers keep
-their own height. Characters are not set on the grid: <code>GridCharacterSpace</code> is kept, not laid
-out.</p>
+their own height.</p>
+<p>Characters follow the grid in the same paragraphs. A grid of lines and characters (<code>LinesAndCharacters</code>) adds
+<code>GridCharacterSpace</code> (in 4096ths of a point) after every character, Latin text included. A grid that snaps characters
+(<code>SnapToCharacters</code>) divides the text width into whole cells of the default font size plus that space, as Word does, and
+gives each East Asian character, and each run of other text, whole cells with the text centred in them.</p>
 <pre><code class="lang-csharp">using Egap.Documents;
 
 Document document = new();
