@@ -207,6 +207,10 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   their text is in text boxes over the scan, invisible, so it can be found and edited.
 - `PdfToPresentationOptions.EmbedFonts` embeds the TrueType and OpenType fonts of a PDF's text in the deck, as
   PowerPoint's Embed fonts does (Embedded OpenType parts listed in `p:embeddedFontLst`); off by default.
+- Each paragraph is laid out once, with the first line's start and the later lines' start as Egami's text indent (the
+  paragraph's `indent` and `marL`), instead of a first line laid out alone and the rest as a second paragraph. Lines break and
+  draw as before (the 156 slides of the generated decks render pixel for pixel as they did); carets and selections now run
+  across the whole paragraph.
 
 ## Egap.Cli 2.4.0 (unreleased)
 
@@ -298,6 +302,15 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   word; lines in footnotes, endnotes and text boxes snap to the document grid; DOCX's `w:wordWrap` reads and writes as
   `ParagraphFormat.WordBreak`; and lines with Chinese, Japanese or Korean text break by the rules of their East Asian
   language.
+- Word's East Asian typography (needs Egami.Fonts 1.7.0): `ParagraphFormat.Kinsoku`, `OverflowPunctuation`,
+  `TopLinePunctuation`, `AutoSpaceEastAsianText` and `AutoSpaceEastAsianDigits`, and `DocumentSettings.NoLineBreaksBefore`,
+  `NoLineBreaksAfter`, `NoLineBreaksLanguage` and `StrictFirstAndLastCharacters`, read from and written to DOCX and laid out
+  in paragraphs with Chinese, Japanese or Korean text: kinsoku on or off and custom kinsoku lists, punctuation hanging past
+  justified lines, opening punctuation trimmed at a line's start and a quarter em between East Asian and Latin text.
+- `DocumentSettings.PunctuationCompression` (`PunctuationCompression`) reads and writes Word's `w:characterSpacingControl`
+  and, in files from Word 2013 and later, compresses commas and full stops to fit justified East Asian lines.
+- The character grid lays out: a section's `LinesAndCharacters` grid spaces every character by `GridCharacterSpace`, and a
+  `SnapToCharacters` grid sets East Asian characters and runs of other text in whole cells, as Word does.
 - `PdfConvert` keeps a GeoTIFF's map coordinates in the PDF, as `PdfDocument.FromImages` does;
   `PdfConvertOptions.KeepGeoReference = false` leaves them out.
 - A GeoTIFF picture in a document (from DOCX, ODT, HTML, Markdown or built in code) keeps its map coordinates in the PDF
@@ -659,6 +672,16 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   stops are an empty list, such as one whose own tabs a tracked change took away; it leaves the element out, as Word does.
 - `DocumentCompare.Run` uses less memory and runs faster: a 300-page document with 1 % of its paragraphs edited allocates
   about 4 MB instead of 76 MB, and two rewritten 1,000-page documents 152 MB instead of 592 MB. The results are the same.
+- A paragraph clamped by `ParagraphFormat.MaxLines` keeps its first-line indent (it was dropped, so the first line of a
+  clamped paragraph started at the left indent).
+- Indents are laid out by Egami's text indent (`ParagraphStyle.TextIndent`, Egami 1.7.0): tab stops are measured from the
+  paragraph's box, the left indent or the first line when it is further left, so a tab after a line break or on a wrapped
+  line reaches the same stop as on the first line, and the default stops after a first-line indent count from the left
+  indent, as in Word. In the Word corpus 2,679 of 2,683 files lay out as before and two lay out closer to Word's PDFs (+47
+  matched lines); one document, in two copies, wraps a TOC page number Word keeps on its line (-3 matched lines of 3,482).
+  `LineBox.Bounds` of an indented line now starts at the box start (the left indent, or the first line when it is further
+  left) and spans the box's width, with `LineBox.Line.Left` the indent inside it. Right-to-left paragraphs keep their indents
+  on the physical left, as before.
 
 ## Egap.Documents.Html 2.4.0 (unreleased)
 
@@ -830,6 +853,11 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   and links to converted pages), the bookmarks the outline and the page titles page labels; `PdfDjVuOptions.Links` and
   `Outline` turn these off. `PdfDjVuMaskCoding.Jbig2` names the new coding, which `Auto` now picks; `Ccitt` still writes
   CCITT G4 stencils.
+- PDF streams are compressed with Egami's own Deflate encoder (a port of libdeflate, from Egami 1.7.0) instead of .NET's
+  zlib: content streams, object and cross-reference streams, images, and the PostScript `FlateEncode` filter. Streams are
+  about 0.2% smaller at the default level and the same speed or faster; the optimizer's smallest setting (level 9) is
+  about half a percent smaller and over twice as fast as before. `FlateEncode`'s `Effort` 0 to 9 is now the Deflate level
+  itself. Decoding still uses .NET's zlib.
 - PostScript and EPS to PDF, first part: `PdfDocument.FromPostScript` (a path, a stream or bytes, with
   `PdfPostScriptOptions`) runs a PostScript program in Egap's own interpreter (PostScript Language Reference, third
   edition) and makes a PDF page of each page it shows. Paths, fills, strokes, clips and `strokepath` stay vectors; colours

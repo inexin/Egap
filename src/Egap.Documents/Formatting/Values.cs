@@ -738,6 +738,19 @@ public enum VerticalAlignment
     Justify,
 }
 
+/// <summary>How East Asian punctuation is compressed to fit justified lines (Word's <c>w:characterSpacingControl</c>).</summary>
+public enum PunctuationCompression
+{
+    /// <summary>Punctuation keeps its width (Word's doNotCompress, the default).</summary>
+    None,
+
+    /// <summary>Fullwidth punctuation gives up to half its width so a justified line fits more (compressPunctuation).</summary>
+    Punctuation,
+
+    /// <summary>Punctuation and Japanese kana compress (compressPunctuationAndJapaneseKana); Egap lays out the punctuation part.</summary>
+    PunctuationAndJapaneseKana,
+}
+
 /// <summary>A section's document grid (Word's <c>w:docGrid</c> type), the grid East Asian layouts set lines and characters on.</summary>
 public enum DocumentGridType
 {
@@ -747,10 +760,11 @@ public enum DocumentGridType
     /// <summary>Lines snap to the grid's line pitch (Word's <c>lines</c>).</summary>
     Lines,
 
-    /// <summary>Lines and characters snap to the grid (Word's <c>linesAndChars</c>).</summary>
+    /// <summary>Lines snap, and every character is followed by <see cref="PageSetup.GridCharacterSpace"/> (Word's <c>linesAndChars</c>).</summary>
     LinesAndCharacters,
 
-    /// <summary>Lines and characters snap, characters to whole cells (Word's <c>snapToChars</c>).</summary>
+    /// <summary>Lines snap, and characters take whole cells of the default font size plus <see cref="PageSetup.GridCharacterSpace"/>,
+    /// stretched to fill the text width (Word's <c>snapToChars</c>).</summary>
     SnapToCharacters,
 }
 

@@ -26,6 +26,37 @@ internal static class DocxHyphenation
         }
 
         settings.HyphenateCapitals = root.Element(Ns.W + "doNotHyphenateCaps") is not { } caps || !DocxUnits.OnOff(caps);
+
+        // East Asian line breaking (17.15.1.60, 17.15.1.61, 17.15.1.86): custom kinsoku lists and the strict rules.
+        XElement? before = root.Element(Ns.W + "noLineBreaksBefore");
+        XElement? after = root.Element(Ns.W + "noLineBreaksAfter");
+        settings.NoLineBreaksBefore = before?.Val();
+        settings.NoLineBreaksAfter = after?.Val();
+        settings.NoLineBreaksLanguage = before?.W("lang") ?? after?.W("lang");
+        settings.StrictFirstAndLastCharacters = root.Element(Ns.W + "strictFirstAndLastChars") is { } strict && DocxUnits.OnOff(strict);
+        settings.PunctuationCompression = root.Element(Ns.W + "characterSpacingControl").Val() switch
+        {
+            "compressPunctuation" => PunctuationCompression.Punctuation,
+            "compressPunctuationAndJapaneseKana" => PunctuationCompression.PunctuationAndJapaneseKana,
+            _ => PunctuationCompression.None,
+        };
+    }
+
+    /// <summary>The <c>w:characterSpacingControl</c> element for a compression (17.15.1.18).</summary>
+    public static XElement Compression(PunctuationCompression compression)
+    {
+        return DocxPropertyWriter.Val("characterSpacingControl", compression switch
+        {
+            PunctuationCompression.Punctuation => "compressPunctuation",
+            PunctuationCompression.PunctuationAndJapaneseKana => "compressPunctuationAndJapaneseKana",
+            _ => "doNotCompress",
+        });
+    }
+
+    /// <summary>A <c>w:noLineBreaksBefore</c> or <c>w:noLineBreaksAfter</c> element, or null for none.</summary>
+    public static XElement? Kinsoku(string name, string? characters, string? language)
+    {
+        return characters is null ? null : new XElement(Ns.W + name, language is null ? null : new XAttribute(Ns.W + "lang", language), new XAttribute(Ns.W + "val", characters));
     }
 
     /// <summary>The <c>w:consecutiveHyphenLimit</c> element for a limit, or null for none.</summary>

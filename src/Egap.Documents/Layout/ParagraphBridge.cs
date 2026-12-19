@@ -125,11 +125,52 @@ internal sealed class ParagraphContent
         {
             Egami.Fonts.Layout.TextLayout layout = Text.Layout(float.PositiveInfinity);
             widths = (layout.MinIntrinsicWidth, layout.MaxIntrinsicWidth);
+            if (Text.Style.TextIndent.Size != 0)
+            {
+                // Egami counts a line's indent in its intrinsic widths. Tables and boxes size by the text alone and add the
+                // paragraph's indents themselves: the widest line, and the widest piece between break opportunities (each
+                // alone on a line in a box with no room).
+                float piece = 0;
+                foreach (Egami.Fonts.Layout.TextLine line in Text.Layout(0).Lines)
+                {
+                    piece = Math.Max(piece, line.Width);
+                }
+
+                widths = (Math.Min(piece, layout.LongestLine), layout.LongestLine);
+            }
+
             IntrinsicWidths = widths;
         }
 
         return widths;
     }
+
+    /// <summary>
+    /// Whether Egami's text indent (<c>ParagraphStyle.TextIndent</c>) does the paragraph's first line or hanging indent. A
+    /// right-to-left paragraph's indents stay physical here: the left indent and the first line's are taken off the left
+    /// edge, where Egami's text indent sits at the start edge, which is the right one.
+    /// </summary>
+    internal bool TextIndented => !Format.Bidi;
+
+    /// <summary>
+    /// Where the box of a first line or of the lines after it starts, from the column's left edge: at the left indent, or where
+    /// a first line that hangs out past it starts. Every line of a paragraph with a text indent has the same box.
+    /// </summary>
+    internal double BoxStart(bool firstLine) =>
+        TextIndented ? Format.LeftIndent + Math.Min(0, Format.FirstLineIndent) : Format.LeftIndent + (firstLine ? Format.FirstLineIndent : 0);
+
+    /// <summary>
+    /// The width a line is given in a column <paramref name="columnWidth"/> wide: the width of the box, the indent of the line
+    /// (<see cref="IndentOf"/>) still in it. The first line of a hanging indent has the whole box, the others the box less the
+    /// hang; a first line indent takes the room off the first line alone.
+    /// </summary>
+    internal double LineWidth(double columnWidth, bool firstLine) => TextIndented
+        ? Math.Max(1, columnWidth - Format.LeftIndent - Format.RightIndent + Math.Max(0, -Format.FirstLineIndent))
+        : Math.Max(1, columnWidth - Format.LeftIndent - (firstLine ? Format.FirstLineIndent : 0) - Format.RightIndent);
+
+    /// <summary>The indent Egami puts on a first line or on the lines after it (<see cref="TextIndented"/>).</summary>
+    internal double IndentOf(bool firstLine) =>
+        !TextIndented ? 0 : firstLine ? Math.Max(0, Format.FirstLineIndent) : Math.Max(0, -Format.FirstLineIndent);
 }
 
 /// <summary>Builds <see cref="ParagraphContent"/> from model paragraphs with one <see cref="FontProvider"/>.</summary>
@@ -183,6 +224,8 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
     public ParagraphContent Build(Paragraph paragraph, Func<Field, string?>? pageField = null, Footnote? noteMark = null)
     {
         ResolvedParagraphFormat format = paragraph.GetEffectiveFormat();
+        (float? characterStep, gridSpacing) = CharacterGrid(paragraph, format);
+        gridParagraph = paragraph;
         RichTextBuilder text = new();
         List<InlineSpan> spans = [];
         List<(int, BreakKind)> breaks = [];
@@ -341,6 +384,11 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
         // Text outside every span (a placeholder's character) takes the default style, which must name fonts.
         EgamiParagraphStyle paragraphStyle = ParagraphStyleOf(format, Mark(), labelLength > 0, BreakLanguage(paragraph, rich.Text),
             document.SpaceShrinks?.TryGetValue(paragraph, out float shrink) == true ? shrink : null);
+        if (characterStep is not null)
+        {
+            paragraphStyle = paragraphStyle with { CharacterStep = characterStep };
+        }
+
         IReadOnlyList<string>? unhyphenated = paragraphStyle.Hyphens == Hyphens.Auto ? MissingDictionaries(rich, labelLength) : null;
         (float Position, TabLeader Leader)[]? leaders = LeadersOf(format, paragraphStyle);
         return new ParagraphContent
@@ -776,6 +824,60 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
         return AuthorColors[index % AuthorColors.Length];
     }
 
+    /// <summary>The paragraph <see cref="gridSpacing"/> is for.</summary>
+    private Paragraph? gridParagraph;
+
+    /// <summary>The letter spacing a character grid adds to every character of <see cref="gridParagraph"/>, in points.</summary>
+    private float gridSpacing;
+
+    /// <summary>The letter spacing <paramref name="paragraph"/>'s character grid adds to every character (see
+    /// <see cref="CharacterGrid"/>).</summary>
+    private float GridSpacing(Paragraph? paragraph)
+    {
+        if (paragraph is null)
+        {
+            return 0;
+        }
+
+        if (!ReferenceEquals(paragraph, gridParagraph))
+        {
+            gridSpacing = CharacterGrid(paragraph, paragraph.GetEffectiveFormat()).Spacing;
+            gridParagraph = paragraph;
+        }
+
+        return gridSpacing;
+    }
+
+    /// <summary>
+    /// How Word's character grid sets a paragraph's characters, for a paragraph that snaps to its section's document grid
+    /// (<see cref="Paginator.GridSectionOf"/>): a grid of lines and characters adds its character space
+    /// (<see cref="PageSetup.GridCharacterSpace"/>, in 4096ths of a point) after every character, and a grid that snaps
+    /// characters gives each East Asian character, and each run of other text, whole cells: the default font size plus the
+    /// character space, stretched so a whole number of cells fills the text width.
+    /// </summary>
+    private (float? Step, float Spacing) CharacterGrid(Paragraph paragraph, ResolvedParagraphFormat format)
+    {
+        if (!format.SnapToGrid || Paginator.GridSectionOf(paragraph) is not { } section)
+        {
+            return (null, 0);
+        }
+
+        double space = (section.PageSetup.GridCharacterSpace ?? 0) / 4096.0;
+        switch (section.PageSetup.DocumentGrid)
+        {
+            case DocumentGridType.LinesAndCharacters:
+                return (null, (float)space);
+            case DocumentGridType.SnapToCharacters:
+                double pitch = (document.Styles.DefaultRunFormat.Size ?? 10) + space;
+                Geometry geometry = Geometry.Of(section, 1);
+                double width = geometry.Columns.Count > 0 ? geometry.Columns[0].Width : geometry.BodyRight - geometry.BodyLeft;
+                // A hair under the exact cell, so a line of whole cells still fits after the widths are summed in floats.
+                return pitch > 0 && width > 0 ? ((float)(width / Math.Max(1, Math.Floor((width / pitch) + 1e-6)) * (1 - 1e-5)), 0) : (null, 0);
+            default:
+                return (null, 0);
+        }
+    }
+
     /// <summary>The text style of a run (or, without one, of the paragraph's mark).</summary>
     public TextStyle Style(Paragraph? paragraph, ResolvedRunFormat? format)
     {
@@ -845,7 +947,7 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
                 Style = decorationStyle,
                 Color = format.UnderlineColor.Kind == DocumentColorKind.Auto ? null : format.UnderlineColor.Resolve(theme, format.TextColor),
             },
-            LetterSpacing = format.Spacing == 0 ? null : (float)format.Spacing,
+            LetterSpacing = format.Spacing + GridSpacing(paragraph) is var spacing && spacing != 0 ? (float)spacing : null,
             WordSpacing = format.WordSpacing == 0 ? null : (float)format.WordSpacing,
             BaselineShift = shift == 0 ? null : shift,
             Emphasis = format.Emphasis == EmphasisMark.None ? null : Emphasis(format.Emphasis),
@@ -1121,7 +1223,7 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
             return null;
         }
 
-        double lineStart = format.LeftIndent + format.FirstLineIndent;
+        double lineStart = format.LeftIndent + (format.Bidi ? format.FirstLineIndent : Math.Min(0, format.FirstLineIndent));
         var leaders = new (float Position, TabLeader Leader)[stops.Count];
         for (int i = 0; i < stops.Count; i++)
         {
@@ -1162,7 +1264,9 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
 
     private EgamiParagraphStyle ParagraphStyleOf(ResolvedParagraphFormat format, TextStyle? defaultStyle, bool labelled = false, string? breakLanguage = null, float? spaceShrink = null)
     {
-        double lineStart = format.LeftIndent + format.FirstLineIndent;
+        // Tab stops are measured from the box's start edge, which is the left indent (less a first line that hangs out past it).
+        // A right-to-left paragraph has no text indent: its lines start at the first line's start.
+        double lineStart = format.LeftIndent + (format.Bidi ? format.FirstLineIndent : Math.Min(0, format.FirstLineIndent));
         List<EgamiTab> tabs = [];
         foreach (TabStop stop in format.TabStops)
         {
@@ -1248,6 +1352,13 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
             },
             TabSize = (float)document.Settings.DefaultTabStop,
             TabStops = stops,
+            // A first line indent indents the first line, a hanging one every line after it; Egami takes it off the line's room.
+            TextIndent = format.Bidi ? default : format.FirstLineIndent switch
+            {
+                > 0 => new TextIndent((float)format.FirstLineIndent),
+                < 0 => new TextIndent((float)-format.FirstLineIndent, Hanging: true),
+                _ => default,
+            },
             // An optional hyphen (U+00AD: Word's w:softHyphen, RTF's \-, DOC's 0x1F) that ends a line shows as a hyphen-minus, as
             // Word 16 draws it; LibreOffice and browsers draw one there too.
             Hyphen = format.HyphenCharacter ?? "-",
@@ -1261,14 +1372,75 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
             Ruby = WordRuby,
             MaxLines = format.MaxLines > 0 ? format.MaxLines : null,
             Ellipsis = format.MaxLines > 0 ? "\u2026" : null,
-            LineBreaking = format.WordBreak switch
-            {
-                WordBreak.BreakAll => new LineBreakOptions(EgamiWordBreak.BreakAll, OverflowWrap.Normal, LineBreakStrictness.Auto, breakLanguage),
-                WordBreak.KeepAll => new LineBreakOptions(EgamiWordBreak.KeepAll, OverflowWrap.Normal, LineBreakStrictness.Auto, breakLanguage),
-                WordBreak.Anywhere => new LineBreakOptions(EgamiWordBreak.Normal, OverflowWrap.Anywhere, LineBreakStrictness.Auto, breakLanguage),
-                _ => breakLanguage is null ? default : new LineBreakOptions(Language: breakLanguage),
-            },
+            LineBreaking = LineBreakingOf(format, document.Settings, breakLanguage),
+
+            // Word's East Asian typography, in paragraphs with Chinese, Japanese or Korean text: punctuation hangs past justified
+            // lines (overflowPunct), opening punctuation is trimmed at a line's start (topLinePunct) and a quarter em goes
+            // between East Asian characters and Latin letters or digits (autoSpaceDE, autoSpaceDN).
+            HangingPunctuation = breakLanguage is not null && format.OverflowPunctuation && format.Alignment is ParagraphAlignment.Justify or ParagraphAlignment.Distribute
+                ? HangingPunctuation.AllowEnd : HangingPunctuation.None,
+            HangingCharacters = WordHangingCharacters,
+            SpacingTrim = breakLanguage is not null && format.TopLinePunctuation ? TextSpacingTrim.TrimStart : TextSpacingTrim.SpaceAll,
+            Autospace = breakLanguage is null ? TextAutospace.None
+                : (format.AutoSpaceEastAsianText ? TextAutospace.IdeographAlpha : TextAutospace.None) | (format.AutoSpaceEastAsianDigits ? TextAutospace.IdeographNumeric : TextAutospace.None),
+            AutospaceSize = 0.25f,
+            // Word 2013 and later compress ideographic and fullwidth commas and full stops by up to half to fit a justified line
+            // (characterSpacingControl); brackets keep their width. Files in older modes lay out as if uncompressed.
+            PunctuationShrink = breakLanguage is not null && document.Settings.PunctuationCompression != PunctuationCompression.None
+                && document.Settings.CompatibilityMode >= 15 ? 0.5f : 0,
+            PunctuationShrinkCharacters = WordCompressedCharacters,
         };
+    }
+
+    /// <summary>The punctuation Word compresses on justified lines: ideographic and fullwidth commas and full stops.</summary>
+    private const string WordCompressedCharacters = "\u3001\u3002\uFF0C\uFF0E";
+
+    /// <summary>The punctuation Word lets hang past a justified line's end: ideographic and fullwidth commas and full stops and
+    /// the closing corner brackets.</summary>
+    private const string WordHangingCharacters = "\u3001\u3002\uFF0C\uFF0E\u300D\u300F";
+
+    /// <summary>
+    /// How a paragraph's lines break: <see cref="ResolvedParagraphFormat.WordBreak"/>, and in East Asian text
+    /// (<paramref name="breakLanguage"/> set) Word's kinsoku: off, the document's custom lists for the language, or the strict
+    /// rules.
+    /// </summary>
+    private static LineBreakOptions LineBreakingOf(ResolvedParagraphFormat format, DocumentSettings settings, string? breakLanguage)
+    {
+        LineBreakOptions options = format.WordBreak switch
+        {
+            WordBreak.BreakAll => new LineBreakOptions(EgamiWordBreak.BreakAll, OverflowWrap.Normal, LineBreakStrictness.Auto, breakLanguage),
+            WordBreak.KeepAll => new LineBreakOptions(EgamiWordBreak.KeepAll, OverflowWrap.Normal, LineBreakStrictness.Auto, breakLanguage),
+            WordBreak.Anywhere => new LineBreakOptions(EgamiWordBreak.Normal, OverflowWrap.Anywhere, LineBreakStrictness.Auto, breakLanguage),
+            _ => breakLanguage is null ? default : new LineBreakOptions(Language: breakLanguage),
+        };
+        if (breakLanguage is null)
+        {
+            return options;
+        }
+
+        if (!format.Kinsoku)
+        {
+            return options with { NoBreakBefore = "", NoBreakAfter = "" };
+        }
+
+        if ((settings.NoLineBreaksBefore is not null || settings.NoLineBreaksAfter is not null) && SameLanguage(settings.NoLineBreaksLanguage, breakLanguage))
+        {
+            return options with { NoBreakBefore = settings.NoLineBreaksBefore, NoBreakAfter = settings.NoLineBreaksAfter };
+        }
+
+        return settings.StrictFirstAndLastCharacters ? options with { Strictness = LineBreakStrictness.Strict } : options;
+    }
+
+    /// <summary>Whether a kinsoku list's language (null for any) covers a paragraph's, by primary language subtag.</summary>
+    private static bool SameLanguage(string? list, string language)
+    {
+        if (list is null)
+        {
+            return true;
+        }
+
+        int a = list.IndexOf('-'), b = language.IndexOf('-');
+        return list.AsSpan(0, a < 0 ? list.Length : a).Equals(language.AsSpan(0, b < 0 ? language.Length : b), StringComparison.OrdinalIgnoreCase);
     }
 
     internal static Rgba8 HighlightRgb(HighlightColor color)

@@ -1,5 +1,6 @@
 using System.IO.Compression;
 
+using Egami.Compression;
 using Egami.Formats.Ccitt;
 using Egami.Formats.Jpeg;
 
@@ -586,13 +587,7 @@ internal sealed partial class PostScriptInterpreter
                     }
 
                     Allocate(256 << 10);
-                    encoder = name == "LZWEncode" ? new LzwEncoder(this, sink, early) : new FlateEncoder(this, sink, effort switch
-                    {
-                        0 => CompressionLevel.NoCompression,
-                        >= 1 and <= 3 => CompressionLevel.Fastest,
-                        9 => CompressionLevel.SmallestSize,
-                        _ => CompressionLevel.Optimal,
-                    });
+                    encoder = name == "LZWEncode" ? new LzwEncoder(this, sink, early) : new FlateEncoder(this, sink, effort < 0 ? DeflateCompressor.DefaultLevel : effort);
                     if (predictor > 1)
                     {
                         encoder = new PredictorEncoder(this, encoder, predictor, colors, bits, rowLength);

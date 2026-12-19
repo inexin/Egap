@@ -295,13 +295,13 @@ public class DocxReaderTests
     public void UnknownMarkupIsKeptOnTheNode()
     {
         Document document = Load("""
-            <w:p w14:paraId="12345678" w:rsidR="00AB"><w:pPr><w:kinsoku w:val="0"/><w:jc w:val="right"/></w:pPr><w:r><w:rPr><w:eastAsianLayout w:id="1"/><w:b/></w:rPr><w:t>x</w:t></w:r></w:p>
+            <w:p w14:paraId="12345678" w:rsidR="00AB"><w:pPr><w:adjustRightInd w:val="0"/><w:jc w:val="right"/></w:pPr><w:r><w:rPr><w:eastAsianLayout w:id="1"/><w:b/></w:rPr><w:t>x</w:t></w:r></w:p>
             <w:altChunk r:id="rIdA"/>
             """);
 
         Paragraph paragraph = Body(document).Paragraphs.Single();
         DocxExtension extension = DocxExtension.Of(paragraph);
-        Assert.Equal("kinsoku", Assert.Single(extension.UnknownProperties!["pPr"]).Name.LocalName);
+        Assert.Equal("adjustRightInd", Assert.Single(extension.UnknownProperties!["pPr"]).Name.LocalName);
         Assert.Contains(extension.Attributes!, a => a.Name.LocalName == "paraId");
         Assert.Equal("eastAsianLayout", Assert.Single(DocxExtension.Of(paragraph.Runs.Single()).UnknownProperties!["rPr"]).Name.LocalName);
         Assert.Equal("docx", Assert.Single(Body(document).Blocks.OfType<BlockIsland>()).Format);

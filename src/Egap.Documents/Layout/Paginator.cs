@@ -748,42 +748,44 @@ internal sealed partial class Paginator
     private static List<PlacedLine> BreakLines(ParagraphContent content, double width)
     {
         ResolvedParagraphFormat format = content.Format;
-        double first = format.FirstLineIndent;
-        double left = format.LeftIndent;
-        double right = format.RightIndent;
         List<PlacedLine> lines = [];
         if (format.MaxLines > 0)
         {
-            // A clamped paragraph is laid out whole at one width, which cuts it after its last line with an ellipsis.
-            double width1 = Math.Max(1, width - left - right);
-            foreach (TextLine clamped in content.Text.Layout((float)width1).Lines)
+            // A clamped paragraph is laid out whole at one width, which cuts it after its last line with an ellipsis. Egami keeps
+            // the first line's indent in it.
+            double start = content.BoxStart(false);
+            double box = content.LineWidth(width, false);
+            foreach (TextLine clamped in content.Text.Layout((float)box).Lines)
             {
                 (double h, double a) = LineHeight(clamped, format, content);
-                lines.Add(new PlacedLine(clamped, left, h, a, width1));
+                lines.Add(new PlacedLine(clamped, start, h, a, box));
             }
 
             return lines;
         }
 
+        // Every line gets the box's width: Egami takes a line's indent off it (the first line's, or with a hanging indent the
+        // others') and puts it into the line's left. A right-to-left paragraph indents its lines here instead.
         LineFlow flow = content.Text.CreateFlow();
-        if (first != 0 && content.Text.Style.LineFill == LineFill.Optimal)
+        if (!content.TextIndented && format.FirstLineIndent != 0 && content.Text.Style.LineFill == LineFill.Optimal)
         {
             // Optimal filling plans the whole paragraph from its first line: the lines after it lose the first-line indent.
-            flow.FollowingWidth = (float)Math.Max(1, width - left - right);
+            flow.FollowingWidth = (float)content.LineWidth(width, false);
         }
 
         while (true)
         {
-            double indent = lines.Count == 0 ? left + first : left;
-            double available = Math.Max(1, width - indent - right);
-            TextLine? line = flow.NextLine((float)available);
+            bool firstLine = flow.Position == 0;
+            double start = content.BoxStart(firstLine);
+            double box = content.LineWidth(width, firstLine);
+            TextLine? line = flow.NextLine((float)box);
             if (line is null)
             {
                 break;
             }
 
             (double height, double ascent) = LineHeight(line, format, content);
-            lines.Add(new PlacedLine(line, indent, height, ascent, available));
+            lines.Add(new PlacedLine(line, start, height, ascent, box));
         }
 
         return lines;
@@ -857,11 +859,22 @@ internal sealed partial class Paginator
     /// </summary>
     private static double GridStepOf(Paragraph paragraph, ResolvedParagraphFormat format)
     {
-        if (!format.SnapToGrid || format.LineSpacingRule == LineSpacingRule.Exactly)
+        if (!format.SnapToGrid || format.LineSpacingRule == LineSpacingRule.Exactly || GridSectionOf(paragraph)?.PageSetup is not { GridLinePitch: double pitch })
         {
             return 0;
         }
 
+        return format.LineSpacingRule is LineSpacingRule.AtLeast or LineSpacingRule.AtLeastCentered ? pitch
+            : pitch * (format.LineSpacing <= 0 ? 1 : format.LineSpacing);
+    }
+
+    /// <summary>
+    /// The section whose document grid <paramref name="paragraph"/> follows, or null where it follows none:
+    /// the section's grid has lines with a pitch, and the paragraph is in its body (in table cells only under Word's
+    /// adjustLineHeightInTable), or in a footnote, endnote or text box anchored there; headers and footers follow none.
+    /// </summary>
+    internal static Section? GridSectionOf(Paragraph paragraph)
+    {
         bool inCell = false;
         bool inStory = false;
         Node? node = paragraph.Parent;
@@ -878,20 +891,19 @@ internal sealed partial class Paginator
             }
             else if (!(inStory && node is Inline or Paragraph) && node is not (Row or Table or ContentControl))
             {
-                return 0;
+                return null;
             }
 
             node = node.Parent;
         }
 
-        if ((node as Body)?.Section?.PageSetup is not { DocumentGrid: DocumentGridType.Lines or DocumentGridType.LinesAndCharacters or DocumentGridType.SnapToCharacters, GridLinePitch: double pitch } setup
-            || pitch <= 0 || (inCell && !paragraph.Document.Settings.WordCompatibility.AdjustLineHeightInTable))
+        if ((node as Body)?.Section is not { PageSetup: { DocumentGrid: DocumentGridType.Lines or DocumentGridType.LinesAndCharacters or DocumentGridType.SnapToCharacters, GridLinePitch: > 0 } } section
+            || (inCell && !paragraph.Document.Settings.WordCompatibility.AdjustLineHeightInTable))
         {
-            return 0;
+            return null;
         }
 
-        return format.LineSpacingRule is LineSpacingRule.AtLeast or LineSpacingRule.AtLeastCentered ? pitch
-            : pitch * (format.LineSpacing <= 0 ? 1 : format.LineSpacing);
+        return section;
     }
 
     private static (double Height, double Ascent) SpacedLineHeight(TextLine line, ResolvedParagraphFormat format, bool typographic)
@@ -1413,7 +1425,7 @@ internal sealed partial class Paginator
         while (flow.NextLine((float)available) is { } line)
         {
             (height, ascent) = LineHeight(line, format, content);
-            result.Add(new PlacedLine(line, format.LeftIndent, height, ascent, available));
+            result.Add(new PlacedLine(line, content.BoxStart(false), height, ascent, available));
         }
 
         return result;
