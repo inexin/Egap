@@ -5,6 +5,8 @@ using Egami.Fonts;
 
 using Egap.Pdf.Fonts;
 
+using Type1Font = Egap.Pdf.Fonts.Type1Font;
+
 namespace Egap.Pdf.Tests.PostScript;
 
 /// <summary>
