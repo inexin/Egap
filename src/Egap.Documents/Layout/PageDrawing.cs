@@ -734,8 +734,9 @@ internal static class PageDrawing
             return;
         }
 
-        // The stop the tab went to: the first past where it started, as the text layout chooses it.
-        float pen = run.X - text.Left;
+        // The stop the tab went to: the first past where it started, as the text layout chooses it. Stops are measured from the
+        // box's start edge, which is the line's indent before the text.
+        float pen = run.X - text.Left + (float)line.Content.IndentOf(text.Start == 0);
         TabLeader leader = TabLeader.None;
         foreach ((float position, TabLeader stopLeader) in leaders)
         {

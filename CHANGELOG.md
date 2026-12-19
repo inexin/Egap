@@ -682,6 +682,11 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   `LineBox.Bounds` of an indented line now starts at the box start (the left indent, or the first line when it is further
   left) and spans the box's width, with `LineBox.Line.Left` the indent inside it. Right-to-left paragraphs keep their indents
   on the physical left, as before.
+- Text after a right tab past the right indent stays on its line, as in Word (a table of contents' page numbers beside a
+  right indent wrapped to a line of their own). In compatibility mode 15 a right, centred or decimal stop past the column
+  is taken at the right indent; earlier modes keep it where it is. In the Word corpus 8 of 2,683 files match more of
+  Word's lines (+71) and none fewer.
+- A tab's leader is chosen by the stop it goes to in indented paragraphs with more than one leader stop.
 
 ## Egap.Documents.Html 2.4.0 (unreleased)
 
