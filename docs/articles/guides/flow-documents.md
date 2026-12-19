@@ -195,7 +195,9 @@ by the file's preview, with a `LayoutWarningKind.EpsPictureFallback` warning: Ph
 the TIFF preview, else the Windows metafile preview, drawn as vectors, else the EPSI bitmap. One without any of these that
 passes a limit or draws nothing
 is left as an empty box with a `LayoutWarningKind.PictureNotDrawn` warning. DOCX and ODT keep the EPS
-file as it is; RTF, HTML, EPUB and Markdown, which have no EPS, write the picture as a PNG.
+file as it is. RTF, which has no EPS, writes the picture as an EMF of its vectors with a PNG beside it for readers
+without EMF; a drawing whose EMF would pass 4 MB, such as a plot of many thousands of marks, goes in as the PNG alone.
+HTML, EPUB and Markdown write the picture as a PNG.
 
 A picture can also show a page of a PDF file (`ImageData.FromPdf`, or `InsertPdfPage`, `AddPdfPage` and a report's
 `PdfPage`, which size it for you). Its natural size is the page's size in points, after the page's rotation. PDF export

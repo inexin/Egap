@@ -595,8 +595,9 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   `LayoutWarningKind.EpsPictureFallback` warning: Photoshop's image, else the TIFF preview, else the metafile preview as
   vectors, else the EPSI bitmap, through Egami's `EpsFile`. One that draws nothing or passes a limit and has no preview is an empty box with
   the new `LayoutWarningKind.PictureNotDrawn` warning. Slides draw EPS pictures the same way. `ImageData.FromBytes`
-  recognises EPS as `application/postscript`, DOCX and ODT keep EPS parts with an `.eps` name, and RTF, HTML, EPUB and
-  Markdown write the picture as a PNG. Egap loads pictures with Egami.Metafiles' format registered, so a metafile preview loads wherever Egami
+  recognises EPS as `application/postscript`, DOCX and ODT keep EPS parts with an `.eps` name, RTF writes the picture as an
+  EMF of its vectors with a PNG beside it (a PNG alone when the EMF would pass 4 MB), and HTML, EPUB and Markdown write it
+  as a PNG. Egap loads pictures with Egami.Metafiles' format registered, so a metafile preview loads wherever Egami
   decodes a picture.
 - `PdfConvert.FromFile` takes PostScript and EPS files (`.ps`, `.eps`, `.epsf`, `.epsi`, or told by content), with the new
   `PdfConvertOptions.PostScript` for pages, limits and fonts; stamps, optimizing and PDF/A apply to them.

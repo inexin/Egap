@@ -133,4 +133,43 @@ public sealed class RtfEmfPictureTests
         using Raster<Rgba8> actual = Render(back);
         Assert.True(MeanDifference(expected, actual) < 1.5, $"mean difference {MeanDifference(expected, actual)}");
     }
+
+    [Theory]
+    [InlineData("same-place")]
+    [InlineData("scatter")]
+    public void ADenseSvgIsWrittenAsAnEmfAndRendersAsTheSvgDoes(string scene)
+    {
+        // Thousands of overlapping marks: the EMF writer once resolved each path's overlaps pair by pair, without end.
+        StringBuilder svg = new("""<svg xmlns="http://www.w3.org/2000/svg" width="200" height="120" viewBox="0 0 200 120">""");
+        if (scene == "same-place")
+        {
+            svg.Append("<path fill=\"#d02020\" d=\"");
+            for (int i = 0; i < 3000; i++)
+            {
+                svg.Append("M20 100 L120 100 L70 20 Z ");
+            }
+
+            svg.Append("\"/>");
+        }
+        else
+        {
+            Random random = new(7);
+            for (int i = 0; i < 5000; i++)
+            {
+                svg.Append(System.Globalization.CultureInfo.InvariantCulture, $"""<circle cx="{random.Next(5, 195)}" cy="{random.Next(5, 115)}" r="3" fill="#2040c0" fill-opacity="0.5"/>""");
+            }
+        }
+
+        svg.Append("</svg>");
+        (Document document, Paragraph paragraph) = Empty();
+        paragraph.Inlines.Add(new Picture(document, new ImageData(Encoding.UTF8.GetBytes(svg.ToString()), "image/svg+xml"), 200, 120));
+
+        (string rtf, Document back, _) = RoundTrip(document);
+
+        Assert.Contains(@"\emfblip", rtf, StringComparison.Ordinal);
+        Assert.Equal("image/x-emf", back.Descendants<Picture>().Single().Image.ContentType);
+        using Raster<Rgba8> expected = Render(document);
+        using Raster<Rgba8> actual = Render(back);
+        Assert.True(MeanDifference(expected, actual) < 1.5, $"mean difference {MeanDifference(expected, actual)}");
+    }
 }
