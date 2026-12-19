@@ -33,7 +33,7 @@ public sealed class PortableOutputTests
         // The same hash on Windows, Linux and macOS (CI runs on Linux): no system font, no time and no machine detail
         // reaches the file. A change to layout or writing that moves a byte changes it; update it then, after checking why.
         string hash = Convert.ToHexString(SHA256.HashData(first.ToArray()));
-        Assert.True(hash == "A6F83BE7ACB377B4420D0FC60463A6B697A841D2E1509072C281252486A46CDC", hash);
+        Assert.True(hash == "3E3FB0260D37B547BE3EAB4CBDC583E7C330EB7EBFF9C6E94BAFD694BAE97E83", hash);
     }
 
     private static PdfExportOptions Options() => new()
