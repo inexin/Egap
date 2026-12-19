@@ -5,6 +5,7 @@ using Egami;
 using Egami.Formats.Ccitt;
 using Egami.Formats.Extended;
 using Egami.Formats.Extended.DjVu;
+using Egami.Formats.Jbig2;
 using Egami.Metadata;
 using Egami.Ocr;
 using Egami.Operations;
@@ -20,11 +21,14 @@ namespace Egap.Pdf;
 /// <summary>How a DjVu page's text mask is coded in the PDF, in <see cref="PdfDjVuOptions.MaskCoding"/>.</summary>
 public enum PdfDjVuMaskCoding
 {
-    /// <summary>The smallest coding Egap writes for the mask; today CCITT Group 4.</summary>
+    /// <summary>The smallest coding Egap writes for the mask; today JBIG2.</summary>
     Auto,
 
     /// <summary>CCITT Group 4 (<c>/CCITTFaxDecode</c>), which every PDF reader decodes.</summary>
     Ccitt,
+
+    /// <summary>JBIG2 (<c>/JBIG2Decode</c>): text as symbols (a shared dictionary where the book has one), other masks as generic regions.</summary>
+    Jbig2,
 }
 
 /// <summary>How a DjVu book becomes a PDF in <see cref="PdfDocument.FromDjVu(string, PdfDjVuOptions?, CancellationToken)"/>.</summary>
@@ -55,7 +59,15 @@ public sealed record PdfDjVuOptions
     /// <summary>Gets the pages to convert, in the order given; null (the default) for every page.</summary>
     public PdfPageRange? Pages { get; init; }
 
-    /// <summary>Gets how the text mask is coded. Defaults to <see cref="PdfDjVuMaskCoding.Auto"/>.</summary>
+    /// <summary>Gets whether the pages' hyperlinks become link annotations. Defaults to true.</summary>
+    public bool Links { get; init; } = true;
+
+    /// <summary>
+    /// Gets whether the book's bookmarks become the PDF outline and the pages' titles become page labels. Defaults to true.
+    /// </summary>
+    public bool Outline { get; init; } = true;
+
+    /// <summary>Gets how the text mask is coded. Defaults to <see cref="PdfDjVuMaskCoding.Auto"/>, which is JBIG2.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not a <see cref="PdfDjVuMaskCoding"/>.</exception>
     public PdfDjVuMaskCoding MaskCoding
     {
@@ -91,9 +103,7 @@ public sealed partial class PdfDocument
     public static PdfDocument FromDjVu(string path, PdfDjVuOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
-        byte[] file = File.ReadAllBytes(path);
-        string folder = Path.GetDirectoryName(Path.GetFullPath(path))!;
-        return new DjVuConverter(file, path, folder, options ?? PdfDjVuOptions.Default).Convert(cancellationToken);
+        return new DjVuConverter(default, path, options ?? PdfDjVuOptions.Default).Convert(cancellationToken);
     }
 
     /// <summary>
@@ -125,11 +135,11 @@ public sealed partial class PdfDocument
     /// <exception cref="Egami.EgamiException">The data is not a DjVu document, a page is damaged, or it passes Egami's safety limits.</exception>
     public static PdfDocument FromDjVu(ReadOnlyMemory<byte> data, PdfDjVuOptions? options = null, CancellationToken cancellationToken = default)
     {
-        return new DjVuConverter(data, null, null, options ?? PdfDjVuOptions.Default).Convert(cancellationToken);
+        return new DjVuConverter(data, null, options ?? PdfDjVuOptions.Default).Convert(cancellationToken);
     }
 
     /// <summary>Writes a DjVu book's pages as layered PDF pages.</summary>
-    private sealed class DjVuConverter(ReadOnlyMemory<byte> file, string? path, string? folder, PdfDjVuOptions options)
+    private sealed class DjVuConverter(ReadOnlyMemory<byte> file, string? path, PdfDjVuOptions options)
     {
         /// <summary>The most colours a foreground is drawn as stencils of; one with more is drawn as an image through the mask.</summary>
         private const int MaxStencilColours = 8;
@@ -137,36 +147,75 @@ public sealed partial class PdfDocument
         /// <summary>How far, in any channel, a foreground pixel may be from the colour of the stencil it is drawn in.</summary>
         private const int ColourTolerance = 40;
 
+        /// <summary>The most palette colours a page's shapes are drawn as one stencil each of; a page with more is drawn from its pixels.</summary>
+        private const int MaxShapeColours = 32;
+
+        /// <summary>How deep a book's bookmarks are followed.</summary>
+        private const int MaxBookmarkDepth = 64;
+
         private static readonly EgamiContext Context = EgamiContext.Default.WithDjVu();
+
+        private static readonly string[] LinkSchemes = ["http", "https", "mailto", "ftp"];
+
+        /// <summary>The shape dictionaries shared between pages, as JBIG2 symbols, by the id of the file that holds them.</summary>
+        private readonly Dictionary<string, SharedSymbols> dictionaries = [];
+
+        /// <summary>A shared shape dictionary as JBIG2 symbols.</summary>
+        private sealed class SharedSymbols
+        {
+            /// <summary>The dictionary's shapes that have a black pixel, in order.</summary>
+            public List<Jbig2Symbol> Symbols { get; } = [];
+
+            /// <summary>For each shape of the dictionary, its place in <see cref="Symbols"/>, or -1 for a shape with no black pixel.</summary>
+            public int[] Map { get; init; } = [];
+
+            /// <summary>The globals stream in the document, once a page needed it.</summary>
+            public PdfReference? Globals { get; set; }
+        }
 
         public PdfDocument Convert(CancellationToken cancellationToken)
         {
-            int count = (path is null ? Raster.Probe(file, Context) : Raster.Probe(path, Context)).ImageCount ?? 1;
-            IReadOnlyList<int> pages = (options.Pages ?? PdfPageRange.All).Resolve(count);
+            using DjVuBook book = path is null ? DjVuBook.Open(file, Context) : DjVuBook.Open(path, Context);
+            IReadOnlyList<int> pages = (options.Pages ?? PdfPageRange.All).Resolve(book.PageCount);
             if (pages.Count == 0)
             {
                 throw new ArgumentException("The options choose no page of the book.");
             }
 
-            IReadOnlyList<OcrResult>? text = null;
-            if (options.Text)
-            {
-                text = path is null ? DjVuFormat.ReadText(file, Context) : DjVuFormat.ReadText(path, Context);
-            }
-
             PdfDocument pdf = Create();
             try
             {
-                bool first = true;
-                foreach (int index in pages)
+                // Links and bookmarks name book pages; they wait until every page exists, then point at the ones converted.
+                Dictionary<int, int> converted = [];
+                List<(PdfPage Page, int Height, double Unit, IReadOnlyList<DjVuLink> Links)> linked = [];
+                string?[] titles = new string?[pages.Count];
+                for (int n = 0; n < pages.Count; n++)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    RasterMetadata metadata = AddPage(pdf, index, text is not null && index < text.Count ? text[index] : null);
-                    if (first)
+                    using DjVuPage part = book.ReadPage(pages[n], cancellationToken);
+                    PdfPage page = AddPage(pdf, part);
+                    converted.TryAdd(pages[n], n);
+                    titles[n] = part.Title;
+                    if (n == 0)
                     {
-                        CopyMetadata(pdf, metadata);
-                        first = false;
+                        CopyMetadata(pdf, part.Metadata);
                     }
+
+                    if (options.Links && part.Links.Count > 0)
+                    {
+                        linked.Add((page, part.Height, Unit(part), part.Links));
+                    }
+                }
+
+                foreach ((PdfPage page, int height, double unit, IReadOnlyList<DjVuLink> links) in linked)
+                {
+                    AddLinks(page, height, unit, links, converted);
+                }
+
+                if (options.Outline)
+                {
+                    AddBookmarks(pdf.Outline, book.Bookmarks, converted, 0);
+                    AddPageLabels(pdf, titles);
                 }
 
                 return pdf;
@@ -184,29 +233,18 @@ public sealed partial class PdfDocument
             return path is null ? Raster.Load(file, Context, read) : Raster.Load(path, Context, read);
         }
 
-        /// <summary>An indirect book's page file, by its id, from beside the index; null for a name that leaves the folder.</summary>
-        private byte[]? Component(string id)
+        /// <summary>The size of a page pixel in points.</summary>
+        private static double Unit(DjVuPage part)
         {
-            if (folder is null || id.Length == 0 || Path.GetFileName(id) != id)
-            {
-                return null;
-            }
-
-            string full = Path.Combine(folder, id);
-            return File.Exists(full) ? File.ReadAllBytes(full) : null;
+            return 72.0 / (part.Resolution > 0 ? part.Resolution : 300);
         }
 
-        /// <summary>Adds the page and returns its metadata, which holds the book's when the page has none of its own.</summary>
-        private RasterMetadata AddPage(PdfDocument pdf, int index, OcrResult? text)
+        private PdfPage AddPage(PdfDocument pdf, DjVuPage part)
         {
-            using Raster mask = Load(index, DjVuLayer.Mask);
-            RasterMetadata metadata = mask.Metadata;
-            DjVuDetails details = metadata.FormatDetails as DjVuDetails ?? new DjVuDetails();
-            int width = mask.Width, height = mask.Height;
-            double dpi = metadata.Resolution is { Unit: not ResolutionUnit.None } r && r.ToPerInch() is { X: > 0 } perInch ? perInch.X : 300;
-            double unit = 72 / dpi;
+            int width = part.Width, height = part.Height;
+            double unit = Unit(part);
             PdfPage page = pdf.Pages.AddBlank(new PdfRectangle(0, 0, width * unit, height * unit));
-            page.Rotate = metadata.Exif?.Orientation switch
+            page.Rotate = part.Orientation switch
             {
                 ImageOrientation.Rotate90 => 90,
                 ImageOrientation.Rotate180 => 180,
@@ -214,31 +252,21 @@ public sealed partial class PdfDocument
                 _ => 0,
             };
 
-            // A layer's details describe that layer alone, so which layers the page has comes from its chunks, or, where they
-            // cannot be read, from the whole page's details.
-            DjVuChunks.Layers layers = DjVuChunks.Read(file.Span, index, details.PageId, Component);
-            if (!layers.Found)
-            {
-                using Raster whole = Load(index, DjVuLayer.Page);
-                DjVuDetails all = whole.Metadata.FormatDetails as DjVuDetails ?? new DjVuDetails();
-                layers = layers with { Mask = all.Mask is not null, Background = all.Background is not null, Foreground = all.Foreground is not null };
-            }
-
+            byte[]? gamma = Gamma(part.Gamma);
             StringBuilder content = new();
-            if (layers.Background)
+            if (part.Background is { } background)
             {
-                DrawBackground(page, content, index, width, height, unit, layers);
+                DrawBackground(page, content, background, width, height, unit, gamma);
             }
 
-            if (layers.Mask)
+            if (part.MaskCoding is not null)
             {
-                DrawMask(page, content, index, mask, layers.Foreground, unit, layers);
+                DrawMask(page, content, part, unit, gamma);
             }
 
-
-            if (text is not null)
+            if (options.Text)
             {
-                DrawText(page, content, text, height, unit);
+                DrawText(page, content, part.Text, height, unit);
             }
 
             if (content.Length > 0)
@@ -246,52 +274,370 @@ public sealed partial class PdfDocument
                 PageDrawing.Add(page, Encoding.ASCII.GetBytes(content.ToString()), PdfCanvasPlacement.Over);
             }
 
-            return metadata;
+            return page;
         }
 
-        /// <summary>The background: nothing when plain white, a filled rectangle when one colour, else a JPEG at its stored size.</summary>
-        private void DrawBackground(PdfPage page, StringBuilder content, int index, int width, int height, double unit, DjVuChunks.Layers layers)
+        /// <summary>The page's gamma correction as a table, or null for none, which is a gamma of 2.2 (v' = 255 (v / 255)^(gamma / 2.2)).</summary>
+        private static byte[]? Gamma(double gamma)
         {
-            using Raster loaded = Load(index, DjVuLayer.Background);
-            using Raster<Rgb8>? copy = loaded is Raster<Rgb8> ? null : loaded.As<Rgb8>();
-            Raster<Rgb8> background = copy ?? (Raster<Rgb8>)loaded;
-            (byte r, byte g, byte b)? flat = FlatColour(background);
-            if (flat is ( >= 250, >= 250, >= 250))
+            if (Math.Abs(gamma - 2.2) < 1e-9)
             {
-                return;
+                return null;
             }
 
+            byte[] table = new byte[256];
+            for (int v = 0; v < 256; v++)
+            {
+                table[v] = (byte)Math.Round(255 * Math.Pow(v / 255.0, gamma / 2.2), MidpointRounding.AwayFromZero);
+            }
+
+            return table;
+        }
+
+        /// <summary>
+        /// The background: nothing when plain white, a filled rectangle when one colour, else the image at the size it is stored
+        /// at. A JPEG or JPEG 2000 background goes in as it is; an IW44 one becomes a JPEG at the options' quality.
+        /// </summary>
+        private void DrawBackground(PdfPage page, StringBuilder content, DjVuLayerImage layer, int width, int height, double unit, byte[]? gamma)
+        {
+            bool gray = layer.Image is Raster<Gray8>;
+            using Raster<Rgb8>? copy = layer.Image is Raster<Rgb8> ? null : layer.Image.As<Rgb8>();
+            Raster<Rgb8> stored = copy ?? (Raster<Rgb8>)layer.Image;
+            (byte r, byte g, byte b)? flat = FlatColour(stored);
             if (flat is (byte fr, byte fg, byte fb))
             {
+                if (gamma is not null)
+                {
+                    (fr, fg, fb) = (gamma[fr], gamma[fg], gamma[fb]);
+                }
+
+                if (fr >= 250 && fg >= 250 && fb >= 250)
+                {
+                    return;
+                }
+
                 content.Append(CultureInfo.InvariantCulture, $"{Colour(fr, fg, fb)} rg 0 0 {Number(width * unit)} {Number(height * unit)} re f\n");
                 return;
             }
 
-            (int w, int h) = layers.BackgroundWidth > 0 && layers.BackgroundWidth <= width && layers.BackgroundHeight <= height
-                ? (layers.BackgroundWidth, layers.BackgroundHeight)
-                : (width, height);
-            PdfStream jpeg;
-            if (w == width && h == height)
+            PdfStream? image = gamma is null ? Passed(layer) : null;
+            if (image is null)
             {
-                jpeg = Jpeg(background, loaded is Raster<Gray8>);
-            }
-            else
-            {
-                using Raster<Rgb8> small = Shrink(background, w, h);
-                jpeg = Jpeg(small, loaded is Raster<Gray8>);
+                using Raster<Rgb8>? corrected = gamma is null ? null : Corrected(stored, gamma);
+                image = Jpeg(corrected ?? stored, gray);
             }
 
-            string name = PageDrawing.AddResource(page, PdfName.Get("XObject"), page.Document.Objects.Add(jpeg)).Value;
+            string name = PageDrawing.AddResource(page, PdfName.Get("XObject"), page.Document.Objects.Add(image)).Value;
             content.Append(CultureInfo.InvariantCulture, $"q {Number(width * unit)} 0 0 {Number(height * unit)} 0 0 cm /{name} Do Q\n");
         }
 
-        /// <summary>
-        /// The mask: a black stencil without a foreground; one stencil per colour for a foreground of a few; else the foreground
-        /// as a small JPEG with the mask as its <c>/Mask</c>.
-        /// </summary>
-        private void DrawMask(PdfPage page, StringBuilder content, int index, Raster mask, bool coloured, double unit, DjVuChunks.Layers layers)
+        /// <summary>A layer that DjVu holds as a JPEG or a JPEG 2000 file, as an image with those bytes; null for any other layer.</summary>
+        private static PdfStream? Passed(DjVuLayerImage layer)
         {
+            if (layer.Encoded.IsEmpty)
+            {
+                return null;
+            }
+
+            switch (layer.Coding)
+            {
+                case "JPEG":
+                    try
+                    {
+                        return ImageEncoder.JpegStream(layer.Encoded.Span);
+                    }
+                    catch (ArgumentException)
+                    {
+                        return null;
+                    }
+
+                case "JPEG 2000":
+                    PdfStream stream = new(new PdfDictionary
+                    {
+                        ["Type"] = PdfName.Get("XObject"),
+                        ["Subtype"] = PdfName.Get("Image"),
+                        ["Width"] = new PdfInteger(layer.Image.Width),
+                        ["Height"] = new PdfInteger(layer.Image.Height),
+                        ["ColorSpace"] = PdfName.Get(layer.Image is Raster<Gray8> ? "DeviceGray" : "DeviceRGB"),
+                        ["Filter"] = PdfName.Get("JPXDecode"),
+                    });
+                    stream.SetEncodedBytes(layer.Encoded.Span);
+                    return stream;
+                default:
+                    return null;
+            }
+        }
+
+        /// <summary>The layer with the page's gamma table applied to every channel.</summary>
+        private static Raster<Rgb8> Corrected(Raster<Rgb8> layer, byte[] gamma)
+        {
+            Raster<Rgb8> result = Raster.Create<Rgb8>(layer.Width, layer.Height);
+            for (int y = 0; y < layer.Height; y++)
+            {
+                Span<Rgb8> source = layer.Row(y);
+                Span<Rgb8> target = result.Row(y);
+                for (int x = 0; x < source.Length; x++)
+                {
+                    target[x] = new Rgb8(gamma[source[x].R], gamma[source[x].G], gamma[source[x].B]);
+                }
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// The text mask. Where the mask is JB2 shapes (or Group 4) and the colours are the palette's or none, each colour is one
+        /// stencil coded from the shapes themselves: JBIG2 symbols, so a letter that occurs many times is stored once. Otherwise
+        /// the mask is read as pixels and drawn as <see cref="DrawMaskPixels"/> says.
+        /// </summary>
+        private void DrawMask(PdfPage page, StringBuilder content, DjVuPage part, double unit, byte[]? gamma)
+        {
+            if (options.MaskCoding != PdfDjVuMaskCoding.Ccitt && part.Foreground is null && DrawShapes(page, content, part, unit, gamma))
+            {
+                return;
+            }
+
+            DrawMaskPixels(page, content, part, unit);
+        }
+
+        /// <summary>
+        /// Draws the page's blits as one JBIG2 stencil per palette colour (one black stencil without a palette), each cut to the
+        /// bounds of its blits. False, with nothing drawn, when the palette has too many colours in use.
+        /// </summary>
+        private bool DrawShapes(PdfPage page, StringBuilder content, DjVuPage part, double unit, byte[]? gamma)
+        {
+            IReadOnlyList<Rgb8>? palette = part.Palette is { Count: > 0 } p ? p : null;
+            List<(Rgb8 Colour, List<DjVuBlit> Blits)> groups = [];
+            if (palette is null)
+            {
+                groups.Add((new Rgb8(0, 0, 0), [.. part.Blits]));
+            }
+            else
+            {
+                // A blit without a colour takes the palette's first. Colours that are painted last are drawn last, as DjVu lets the later blit win.
+                Dictionary<int, List<DjVuBlit>> byColour = [];
+                Dictionary<int, int> last = [];
+                for (int i = 0; i < part.Blits.Count; i++)
+                {
+                    DjVuBlit blit = part.Blits[i];
+                    int colour = blit.Color >= 0 && blit.Color < palette.Count ? blit.Color : 0;
+                    if (!byColour.TryGetValue(colour, out List<DjVuBlit>? list))
+                    {
+                        byColour[colour] = list = [];
+                    }
+
+                    list.Add(blit);
+                    last[colour] = i;
+                }
+
+                if (byColour.Count > MaxShapeColours)
+                {
+                    return false;
+                }
+
+                foreach (int colour in byColour.Keys.OrderBy(c => last[c]))
+                {
+                    groups.Add((palette[colour], byColour[colour]));
+                }
+            }
+
+            foreach ((Rgb8 colour, List<DjVuBlit> blits) in groups)
+            {
+                (byte r, byte g, byte b) = gamma is null ? (colour.R, colour.G, colour.B) : (gamma[colour.R], gamma[colour.G], gamma[colour.B]);
+                DrawGroup(page, content, part, blits, (r, g, b), unit);
+            }
+
+            return true;
+        }
+
+        /// <summary>One colour's blits as a stencil: JBIG2 symbols for JB2 shapes, one bitmap for a Group 4 page.</summary>
+        private void DrawGroup(PdfPage page, StringBuilder content, DjVuPage part, List<DjVuBlit> blits, (byte R, byte G, byte B) colour, double unit)
+        {
+            // The box of the pixels that land on the page.
+            long left = long.MaxValue, top = long.MaxValue, right = long.MinValue, bottom = long.MinValue;
+            List<DjVuBlit> visible = [];
+            foreach (DjVuBlit blit in blits)
+            {
+                DjVuShape shape = part.ShapeOf(blit);
+                if (shape.Width == 0 || shape.Height == 0)
+                {
+                    continue;
+                }
+
+                long x0 = Math.Max(0, blit.X), y0 = Math.Max(0, blit.Y);
+                long x1 = Math.Min(part.Width, (long)blit.X + shape.Width), y1 = Math.Min(part.Height, (long)blit.Y + shape.Height);
+                if (x1 <= x0 || y1 <= y0)
+                {
+                    continue;
+                }
+
+                (left, top, right, bottom) = (Math.Min(left, x0), Math.Min(top, y0), Math.Max(right, x1), Math.Max(bottom, y1));
+                visible.Add(blit);
+            }
+
+            if (visible.Count == 0)
+            {
+                return;
+            }
+
+            int w = (int)(right - left), h = (int)(bottom - top), x = (int)left, y = (int)top;
+            PdfStream stencil = part.MaskCoding == "MMR" ? Bitmap(part, visible, x, y, w, h) : Symbols(page.Document, part, visible, x, y, w, h);
+            string name = PageDrawing.AddResource(page, PdfName.Get("XObject"), page.Document.Objects.Add(stencil)).Value;
+            content.Append(CultureInfo.InvariantCulture,
+                $"q {Colour(colour.R, colour.G, colour.B)} rg {Number(w * unit)} 0 0 {Number(h * unit)} {Number(x * unit)} {Number((part.Height - y - h) * unit)} cm /{name} Do Q\n");
+        }
+
+        /// <summary>A Group 4 page's shape drawn into one bitmap, coded as a JBIG2 generic region.</summary>
+        private static PdfStream Bitmap(DjVuPage part, List<DjVuBlit> blits, int left, int top, int width, int height)
+        {
+            int stride = (width + 7) / 8;
+            byte[] rows = new byte[stride * height];
+            foreach (DjVuBlit blit in blits)
+            {
+                DjVuShape shape = part.ShapeOf(blit);
+                int shapeStride = (shape.Width + 7) / 8;
+                ReadOnlySpan<byte> source = shape.Rows.Span;
+                for (int sy = 0; sy < shape.Height; sy++)
+                {
+                    int ty = blit.Y + sy - top;
+                    if (ty < 0 || ty >= height)
+                    {
+                        continue;
+                    }
+
+                    for (int sx = 0; sx < shape.Width; sx++)
+                    {
+                        if ((source[(sy * shapeStride) + (sx >> 3)] & (0x80 >> (sx & 7))) == 0)
+                        {
+                            continue;
+                        }
+
+                        int tx = blit.X + sx - left;
+                        if (tx >= 0 && tx < width)
+                        {
+                            rows[(ty * stride) + (tx >> 3)] |= (byte)(0x80 >> (tx & 7));
+                        }
+                    }
+                }
+            }
+
+            return Jbig2Stream(Jbig2Encoder.Encode(rows, width, height), width, height, null);
+        }
+
+        /// <summary>
+        /// JB2 shapes as JBIG2 symbols drawn at their blits' places: shapes of a dictionary the pages share go in a globals stream
+        /// written once, the page's own shapes in the stream itself.
+        /// </summary>
+        private PdfStream Symbols(PdfDocument document, DjVuPage part, List<DjVuBlit> blits, int left, int top, int width, int height)
+        {
+            int sharedCount = part.SharedShapes?.Shapes.Count ?? 0;
+            SharedSymbols? shared = part.SharedShapes is null ? null : Shared(part.SharedShapes);
+            bool usesShared = shared is not null && blits.Any(b => b.Shape < sharedCount && shared.Map[b.Shape] >= 0);
+            int baseIndex = usesShared ? shared!.Symbols.Count : 0;
+
+            Jbig2Page page = new(width, height);
+            Dictionary<int, int> own = [];
+            foreach (DjVuBlit blit in blits)
+            {
+                int symbol;
+                if (blit.Shape < sharedCount)
+                {
+                    symbol = shared!.Map[blit.Shape];
+                    if (symbol < 0)
+                    {
+                        continue;
+                    }
+                }
+                else
+                {
+                    if (!own.TryGetValue(blit.Shape, out int at))
+                    {
+                        DjVuShape shape = part.ShapeOf(blit);
+                        at = page.Symbols.Count;
+                        page.Symbols.Add(new Jbig2Symbol(shape.Width, shape.Height, shape.Rows));
+                        own[blit.Shape] = at;
+                    }
+
+                    symbol = baseIndex + at;
+                }
+
+                page.Placements.Add(new Jbig2Placement(symbol, blit.X - left, blit.Y - top));
+            }
+
+            PdfReference? globals = null;
+            if (usesShared)
+            {
+                globals = shared!.Globals ??= document.Objects.Add(GlobalsStream(shared.Symbols));
+            }
+
+            return Jbig2Stream(Jbig2Encoder.Encode(page, usesShared ? shared!.Symbols : null), width, height, globals);
+        }
+
+        /// <summary>The JBIG2 symbols of a shared dictionary, made once for the book.</summary>
+        private SharedSymbols Shared(DjVuSharedShapes dictionary)
+        {
+            if (!dictionaries.TryGetValue(dictionary.Id, out SharedSymbols? symbols))
+            {
+                int[] map = new int[dictionary.Shapes.Count];
+                symbols = new SharedSymbols { Map = map };
+                for (int i = 0; i < map.Length; i++)
+                {
+                    DjVuShape shape = dictionary.Shapes[i];
+                    map[i] = shape.Width > 0 && shape.Height > 0 ? symbols.Symbols.Count : -1;
+                    if (map[i] >= 0)
+                    {
+                        symbols.Symbols.Add(new Jbig2Symbol(shape.Width, shape.Height, shape.Rows));
+                    }
+                }
+
+                dictionaries[dictionary.Id] = symbols;
+            }
+
+            return symbols;
+        }
+
+        /// <summary>A JBIG2Globals stream: the shared symbols as one dictionary.</summary>
+        private static PdfStream GlobalsStream(IReadOnlyList<Jbig2Symbol> symbols)
+        {
+            PdfStream stream = new(new PdfDictionary());
+            stream.SetEncodedBytes(Jbig2Encoder.EncodeGlobals(symbols));
+            return stream;
+        }
+
+        /// <summary>A JBIG2 stencil: an image mask whose set bits paint, with the globals it needs.</summary>
+        private static PdfStream Jbig2Stream(byte[] coded, int width, int height, PdfReference? globals)
+        {
+            PdfStream stream = new(new PdfDictionary
+            {
+                ["Type"] = PdfName.Get("XObject"),
+                ["Subtype"] = PdfName.Get("Image"),
+                ["Width"] = new PdfInteger(width),
+                ["Height"] = new PdfInteger(height),
+                ["ImageMask"] = PdfBoolean.True,
+                ["BitsPerComponent"] = new PdfInteger(1),
+                ["Filter"] = PdfName.Get("JBIG2Decode"),
+            });
+            if (globals is not null)
+            {
+                stream.Dictionary["DecodeParms"] = new PdfDictionary { ["JBIG2Globals"] = globals };
+            }
+
+            stream.SetEncodedBytes(coded);
+            return stream;
+        }
+
+        /// <summary>
+        /// The mask read as pixels, which a foreground of its own colours or a Group 4 request needs: a black stencil without a
+        /// foreground; one stencil per colour for a foreground of a few; else the foreground as a small JPEG with the mask as its
+        /// <c>/Mask</c>.
+        /// </summary>
+        private void DrawMaskPixels(PdfPage page, StringBuilder content, DjVuPage part, double unit)
+        {
+            int index = part.Index;
+            using Raster mask = Load(index, DjVuLayer.Mask);
             int width = mask.Width, height = mask.Height;
+            bool coloured = part.Foreground is not null || part.Palette is not null;
+            bool jbig2 = options.MaskCoding != PdfDjVuMaskCoding.Ccitt;
 
             // ink holds, for each pixel, 0 where the mask is white, else 1 and, once the colours are known, its colour's number.
             byte[] ink = new byte[width * height];
@@ -310,7 +656,7 @@ public sealed partial class PdfDocument
 
             if (!coloured)
             {
-                DrawStencil(page, content, ink, width, height, 1, (0, 0, 0), unit);
+                DrawStencil(page, content, ink, width, height, 1, (0, 0, 0), unit, jbig2);
                 return;
             }
 
@@ -318,7 +664,7 @@ public sealed partial class PdfDocument
             Raster<Rgb8>? rgb = loaded as Raster<Rgb8>;
             using Raster<Rgb8>? copy = rgb is null ? loaded.As<Rgb8>() : null;
             Raster<Rgb8> foreground = rgb ?? copy!;
-            List<(int R, int G, int B)>? colours = StencilColours(ink, foreground, layers.PaletteColors > 0);
+            List<(int R, int G, int B)>? colours = StencilColours(ink, foreground, part.Palette is not null);
             if (colours is { Count: > MaxStencilColours })
             {
                 // A palette of many colours in use: the foreground exactly, as an indexed image drawn through the mask.
@@ -336,7 +682,7 @@ public sealed partial class PdfDocument
 
                 PdfArray space = [PdfName.Get("Indexed"), PdfName.Get("DeviceRGB"), new PdfInteger(colours.Count - 1), PdfString.FromBytes(lookup, hex: true)];
                 PdfStream indexed = ImageEncoder.ImageStream(samples, width, height, 1, space, 8);
-                DrawThroughMask(page, content, indexed, ink, width, height, unit);
+                DrawThroughMask(page, content, indexed, ink, width, height, unit, jbig2);
                 return;
             }
 
@@ -345,7 +691,7 @@ public sealed partial class PdfDocument
                 for (int i = 0; i < colours.Count; i++)
                 {
                     (int r, int g, int b) = colours[i];
-                    DrawStencil(page, content, ink, width, height, (byte)(i + 1), ((byte)r, (byte)g, (byte)b), unit);
+                    DrawStencil(page, content, ink, width, height, (byte)(i + 1), ((byte)r, (byte)g, (byte)b), unit, jbig2);
                 }
 
                 return;
@@ -353,26 +699,26 @@ public sealed partial class PdfDocument
 
             // Many colours: the foreground at the size it is stored at (or a twelfth of the page), averaged over the mask's
             // pixels only so the paper does not pale it, drawn through the full mask.
-            int step = layers.ForegroundWidth > 0 ? Math.Max(1, (int)Math.Round((double)width / layers.ForegroundWidth)) : 12;
+            int step = part.Foreground is { Subsampling: > 0 } stored ? stored.Subsampling : 12;
             using Raster<Rgb8> small = MaskedAverage(ink, foreground, step);
-            DrawThroughMask(page, content, Jpeg(small, gray: false), ink, width, height, unit);
+            DrawThroughMask(page, content, Jpeg(small, gray: false), ink, width, height, unit, jbig2);
         }
 
         /// <summary>Draws an image over the whole page with the mask (every nonzero <paramref name="ink"/>) as its <c>/Mask</c>.</summary>
-        private static void DrawThroughMask(PdfPage page, StringBuilder content, PdfStream image, byte[] ink, int width, int height, double unit)
+        private static void DrawThroughMask(PdfPage page, StringBuilder content, PdfStream image, byte[] ink, int width, int height, double unit, bool jbig2)
         {
             for (int i = 0; i < ink.Length; i++)
             {
                 ink[i] = ink[i] == 0 ? (byte)0 : (byte)1;
             }
 
-            image.Dictionary["Mask"] = page.Document.Objects.Add(Stencil(ink, width, 0, 0, width, height, 1));
+            image.Dictionary["Mask"] = page.Document.Objects.Add(Stencil(ink, width, 0, 0, width, height, 1, jbig2));
             string name = PageDrawing.AddResource(page, PdfName.Get("XObject"), page.Document.Objects.Add(image)).Value;
             content.Append(CultureInfo.InvariantCulture, $"q {Number(width * unit)} 0 0 {Number(height * unit)} 0 0 cm /{name} Do Q\n");
         }
 
-        /// <summary>Draws the pixels of one colour number as a G4 stencil in that colour, cut to their bounds.</summary>
-        private static void DrawStencil(PdfPage page, StringBuilder content, byte[] ink, int width, int height, byte number, (byte R, byte G, byte B) colour, double unit)
+        /// <summary>Draws the pixels of one colour number as a stencil in that colour, cut to their bounds.</summary>
+        private static void DrawStencil(PdfPage page, StringBuilder content, byte[] ink, int width, int height, byte number, (byte R, byte G, byte B) colour, double unit, bool jbig2)
         {
             int left = width, top = -1, right = -1, bottom = -1;
             for (int y = 0; y < height; y++)
@@ -396,18 +742,17 @@ public sealed partial class PdfDocument
             }
 
             int w = right - left + 1, h = bottom - top + 1;
-            PdfStream stencil = Stencil(ink, width, left, top, w, h, number);
+            PdfStream stencil = Stencil(ink, width, left, top, w, h, number, jbig2);
             string name = PageDrawing.AddResource(page, PdfName.Get("XObject"), page.Document.Objects.Add(stencil)).Value;
             content.Append(CultureInfo.InvariantCulture,
                 $"q {Colour(colour.R, colour.G, colour.B)} rg {Number(w * unit)} 0 0 {Number(h * unit)} {Number(left * unit)} {Number((height - bottom - 1) * unit)} cm /{name} Do Q\n");
         }
 
-        /// <summary>An image mask of the pixels of one colour number in a rectangle, coded as CCITT G4: such a pixel is a 0 sample, which paints.</summary>
-        private static PdfStream Stencil(byte[] ink, int stride, int left, int top, int width, int height, byte number)
+        /// <summary>An image mask of the pixels of one colour number in a rectangle: a JBIG2 generic region, or CCITT G4 where such a pixel is a 0 sample, which paints.</summary>
+        private static PdfStream Stencil(byte[] ink, int stride, int left, int top, int width, int height, byte number, bool jbig2)
         {
             int rowBytes = (width + 7) / 8;
             byte[] rows = new byte[rowBytes * height];
-            rows.AsSpan().Fill(0xFF);
             for (int y = 0; y < height; y++)
             {
                 ReadOnlySpan<byte> source = ink.AsSpan(((top + y) * stride) + left, width);
@@ -415,27 +760,38 @@ public sealed partial class PdfDocument
                 int x = source.IndexOf(number);
                 while (x >= 0)
                 {
-                    // A run of the colour, cleared a byte at a time where it can be.
+                    // A run of the colour, set a byte at a time where it can be.
                     int end = source[x..].IndexOfAnyExcept(number);
                     end = end < 0 ? width : x + end;
                     for (; x < end && (x & 7) != 0; x++)
                     {
-                        target[x >> 3] &= (byte)~(0x80 >> (x & 7));
+                        target[x >> 3] |= (byte)(0x80 >> (x & 7));
                     }
 
                     for (; x + 8 <= end; x += 8)
                     {
-                        target[x >> 3] = 0;
+                        target[x >> 3] = 0xFF;
                     }
 
                     for (; x < end; x++)
                     {
-                        target[x >> 3] &= (byte)~(0x80 >> (x & 7));
+                        target[x >> 3] |= (byte)(0x80 >> (x & 7));
                     }
 
                     int next = end < width ? source[end..].IndexOf(number) : -1;
                     x = next < 0 ? -1 : end + next;
                 }
+            }
+
+            if (jbig2)
+            {
+                return Jbig2Stream(Jbig2Encoder.Encode(rows, width, height), width, height, null);
+            }
+
+            // CCITT's samples: the colour is 0, the rest, and the padding, 1.
+            for (int i = 0; i < rows.Length; i++)
+            {
+                rows[i] = (byte)~rows[i];
             }
 
             byte[] coded = CcittFax.Encode(rows, new CcittFaxParameters { K = -1, Columns = width, Rows = height });
@@ -645,57 +1001,6 @@ public sealed partial class PdfDocument
             return ImageEncoder.JpegStream(jpeg.GetBuffer().AsSpan(0, (int)jpeg.Length), layer.Width, layer.Height, gray);
         }
 
-        /// <summary>
-        /// A layer painted at the page's size shrunk back to the size it is stored at: by the mean of each whole block when
-        /// the page is a whole multiple of it, as DjVu's subsampling makes it (8.3.8), else by Egami's box filter.
-        /// </summary>
-        private static Raster<Rgb8> Shrink(Raster<Rgb8> layer, int width, int height)
-        {
-            int step = (int)Math.Round((double)layer.Width / width);
-            if (step < 2 || (layer.Width + step - 1) / step != width || (layer.Height + step - 1) / step != height)
-            {
-                using Raster resized = layer.Derive(ops => ops.Resize(width, height, ResampleFilter.Box));
-                return resized.As<Rgb8>();
-            }
-
-            Raster<Rgb8> small = Raster.Create<Rgb8>(width, height);
-            int[] sums = new int[width * 3];
-            int[] counts = new int[width];
-            for (int y = 0; y < height; y++)
-            {
-                Array.Clear(sums);
-                Array.Clear(counts);
-                int bottom = Math.Min(layer.Height, (y + 1) * step);
-                for (int sy = y * step; sy < bottom; sy++)
-                {
-                    Span<Rgb8> row = layer.Row(sy);
-                    for (int cell = 0, x = 0; cell < width; cell++)
-                    {
-                        int r = 0, g = 0, b = 0, end = Math.Min(row.Length, x + step);
-                        counts[cell] += end - x;
-                        for (; x < end; x++)
-                        {
-                            Rgb8 p = row[x];
-                            (r, g, b) = (r + p.R, g + p.G, b + p.B);
-                        }
-
-                        sums[cell * 3] += r;
-                        sums[(cell * 3) + 1] += g;
-                        sums[(cell * 3) + 2] += b;
-                    }
-                }
-
-                Span<Rgb8> target = small.Row(y);
-                for (int x = 0; x < width; x++)
-                {
-                    int n = counts[x], half = n / 2;
-                    target[x] = new Rgb8((byte)((sums[x * 3] + half) / n), (byte)((sums[(x * 3) + 1] + half) / n), (byte)((sums[(x * 3) + 2] + half) / n));
-                }
-            }
-
-            return small;
-        }
-
         /// <summary>The colour of a raster whose every pixel is within 2 of the first in each channel, or null.</summary>
         private static (byte R, byte G, byte B)? FlatColour(Raster<Rgb8> raster)
         {
@@ -745,20 +1050,88 @@ public sealed partial class PdfDocument
             content.Append("ET\n");
         }
 
-        /// <summary>The book's metadata annotation (title, author and the rest) as the document's information and XMP.</summary>
-        private static void CopyMetadata(PdfDocument pdf, RasterMetadata metadata)
+        /// <summary>The page's hyperlinks as link annotations: web and mail links, and links to pages that were converted.</summary>
+        private static void AddLinks(PdfPage page, int height, double unit, IReadOnlyList<DjVuLink> links, Dictionary<int, int> converted)
         {
-            if (metadata.Text.Count == 0)
+            foreach (DjVuLink link in links)
+            {
+                Rect bounds = link.Bounds;
+                if (bounds.Width <= 0 || bounds.Height <= 0 || link.Url.Length == 0)
+                {
+                    continue;
+                }
+
+                PdfRectangle area = new(bounds.X * unit, (height - bounds.Bottom) * unit, bounds.Right * unit, (height - bounds.Y) * unit);
+                if (link.Url[0] == '#')
+                {
+                    if (link.Page is int target && converted.TryGetValue(target, out int pdfIndex))
+                    {
+                        page.Annotations.Add(new PdfLinkAnnotation(area, PdfDestination.ToPageIndex(pdfIndex)));
+                    }
+                }
+                else if (WebAddress(link.Url) is string uri)
+                {
+                    page.Annotations.Add(new PdfLinkAnnotation(area, new PdfUriAction(uri)));
+                }
+            }
+        }
+
+        /// <summary>The address if it is a web, mail or file transfer one; a DjVu file's links never run scripts or open local files.</summary>
+        private static string? WebAddress(string url)
+        {
+            return Uri.TryCreate(url.Trim(), UriKind.Absolute, out Uri? uri) && LinkSchemes.Contains(uri.Scheme, StringComparer.OrdinalIgnoreCase) ? uri.OriginalString : null;
+        }
+
+        /// <summary>The book's bookmarks as the outline, each going to its page when that page was converted.</summary>
+        private static void AddBookmarks(PdfOutlineNode parent, IReadOnlyList<DjVuBookmark> bookmarks, Dictionary<int, int> converted, int depth)
+        {
+            if (depth >= MaxBookmarkDepth)
+            {
+                return;
+            }
+
+            foreach (DjVuBookmark bookmark in bookmarks)
+            {
+                PdfDestination? destination = bookmark.Page is int page && converted.TryGetValue(page, out int pdfIndex) ? PdfDestination.ToPageIndex(pdfIndex) : null;
+                PdfOutlineItem item = parent.Add(bookmark.Title, destination);
+                if (destination is null && bookmark.Page is null && WebAddress(bookmark.Url) is string uri)
+                {
+                    item.Action = new PdfUriAction(uri);
+                }
+
+                AddBookmarks(item, bookmark.Children, converted, depth + 1);
+            }
+        }
+
+        /// <summary>The titles the directory gives the pages as page labels; a page without one keeps its number.</summary>
+        private static void AddPageLabels(PdfDocument pdf, string?[] titles)
+        {
+            if (titles.All(string.IsNullOrEmpty))
+            {
+                return;
+            }
+
+            for (int i = 0; i < titles.Length; i++)
+            {
+                pdf.Pages.SetLabelRange(string.IsNullOrEmpty(titles[i])
+                    ? new PdfPageLabelRange(i, PdfPageLabelStyle.Arabic, Start: i + 1)
+                    : new PdfPageLabelRange(i, PdfPageLabelStyle.None, titles[i]));
+            }
+        }
+
+        /// <summary>The book's metadata annotation (title, author and the rest) as the document's information and XMP.</summary>
+        private static void CopyMetadata(PdfDocument pdf, IReadOnlyList<KeyValuePair<string, string>> metadata)
+        {
+            if (metadata.Count == 0)
             {
                 return;
             }
 
             PdfMetadata target = pdf.Metadata;
             target.CreateXmp();
-            foreach (TextEntry entry in metadata.Text)
+            foreach ((string key, string value) in metadata)
             {
-                string value = entry.Value;
-                switch (entry.Key.ToUpperInvariant())
+                switch (key.ToUpperInvariant())
                 {
                     case "TITLE":
                         target.Title = value;

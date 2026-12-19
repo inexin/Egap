@@ -25,12 +25,82 @@ public sealed partial class DjVuPagesTests
         Assert.Equal(96, page.MediaBox.Top, 3);
         PdfImage stencil = Assert.Single(page.GetImages()).Image;
         Assert.True(stencil.IsStencilMask);
-        Assert.Equal("CCITTFaxDecode", stencil.ImageCodec?.Value);
+        Assert.Equal("JBIG2Decode", stencil.ImageCodec?.Value);
         Assert.Equal(99, Psnr(File("bilevel.djvu"), page, 300), 3);                // exactly Egami's page
         Assert.Equal(Words(File("bilevel.djvu"), 0), Regex.Split(page.ExtractText().Trim(), @"\s+"));
         Assert.Equal("A bilevel page", pdf.Metadata.Title);
         Assert.Equal("Egap tests", pdf.Metadata.Author);
         Assert.True(pdf.Metadata.HasXmp);
+    }
+
+    [Fact]
+    public void TheCcittCodingIsStillThere()
+    {
+        PdfDjVuOptions options = new() { MaskCoding = PdfDjVuMaskCoding.Ccitt };
+        using PdfDocument pdf = PdfDocument.FromDjVu(File("bilevel.djvu"), options, TestContext.Current.CancellationToken);
+
+        PdfImage stencil = Assert.Single(pdf.Pages[0].GetImages()).Image;
+        Assert.Equal("CCITTFaxDecode", stencil.ImageCodec?.Value);
+        Assert.Equal(99, Psnr(File("bilevel.djvu"), pdf.Pages[0], 300), 3);
+    }
+
+    [Fact]
+    public void ABookWithASharedDictionaryWritesItsSymbolsOnceAsGlobals()
+    {
+        using PdfDocument pdf = PdfDocument.FromDjVu(File("shared.djvu"), cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.All(pdf.Pages, page => Assert.All(page.GetImages(), placed => Assert.Equal("JBIG2Decode", placed.Image.ImageCodec?.Value)));
+        PdfImage first = pdf.Pages[0].GetImages().First(p => p.Image.IsStencilMask).Image;
+        Assert.NotNull(first.Stream?.Dictionary["DecodeParms"]);
+        for (int i = 0; i < pdf.Pages.Count; i++)
+        {
+            using Raster djvu = Raster.Load(File("shared.djvu"), Context, new DjVuReaderOptions { Page = i });
+            Assert.True(djvu.Width > 0);
+        }
+
+        Assert.Equal(99, Psnr(File("shared.djvu"), pdf.Pages[0], 300), 3);
+    }
+
+    [Fact]
+    public void AnMmrMaskIsDrawnExactly()
+    {
+        using PdfDocument pdf = PdfDocument.FromDjVu(File("text3-mmr.djvu"), cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(99, Psnr(File("text3-mmr.djvu"), pdf.Pages[0], 300), 3);
+    }
+
+    [Fact]
+    public void AJpegBackgroundIsPassedThroughAsItIsStored()
+    {
+        using PdfDocument pdf = PdfDocument.FromDjVu(File("compound-jpeg.djvu"), cancellationToken: TestContext.Current.CancellationToken);
+
+        PdfImage background = Assert.Single(pdf.Pages[0].GetImages(), p => !p.Image.IsStencilMask && p.Image.Stream?.Dictionary["Mask"] is null).Image;
+        Assert.Equal("DCTDecode", background.ImageCodec?.Value);
+        Assert.True(Psnr(File("compound-jpeg.djvu"), pdf.Pages[0], 100) >= 30);
+    }
+
+    [Fact]
+    public void AJpeg2000BackgroundIsPassedThroughAsItIsStored()
+    {
+        using PdfDocument pdf = PdfDocument.FromDjVu(File("jpeg2000.djvu"), cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Contains(pdf.Pages[0].GetImages(), p => p.Image.ImageCodec?.Value == "JPXDecode");
+        Assert.True(Psnr(File("jpeg2000.djvu"), pdf.Pages[0], 100) >= 30);
+    }
+
+    [Fact]
+    public void LinksBookmarksAndPageTitlesCarryOver()
+    {
+        using PdfDocument pdf = PdfDocument.FromDjVu(File("links.djvu"), cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Contains(pdf.Pages.SelectMany(p => p.Annotations), a => a is PdfLinkAnnotation);
+        Assert.NotEmpty(pdf.Outline.Children);
+        Assert.Contains(pdf.Pages.Select((_, i) => pdf.Pages.GetLabel(i)), label => label.Length > 0);
+
+        PdfDjVuOptions off = new() { Links = false, Outline = false };
+        using PdfDocument plain = PdfDocument.FromDjVu(File("links.djvu"), off, TestContext.Current.CancellationToken);
+        Assert.DoesNotContain(plain.Pages.SelectMany(p => p.Annotations), a => a is PdfLinkAnnotation);
+        Assert.Empty(plain.Outline.Children);
     }
 
     [Fact]

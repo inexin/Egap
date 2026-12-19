@@ -10,7 +10,7 @@ which is managed too: no native binaries, no P/Invoke.
 - Images to pages, with GeoTIFF maps kept as geospatial PDF that map viewers show latitude and longitude for.
 - Rendering to rasters or onto any Egami canvas.
 - Signatures (PAdES B-B to B-LTA) and verification, true redaction, PDF/A, tagged PDF, linearization, and searchable scans through any OCR engine you plug in.
-- DjVu books to small, searchable PDFs: each page in layers (JPEG paper, G4 text) with its hidden text.
+- DjVu books to small, searchable PDFs: each page in layers (JPEG or JPEG 2000 paper, JBIG2 text) with its hidden text, links, outline and page labels.
 - PostScript and EPS to PDF, run by Egap's own interpreter: text stays text, drawings stay vectors, and no Ghostscript or
   printer driver is needed.
 - Find, redact and replace text by phrase or regular expression; Factur-X and ZUGFeRD e-invoices.

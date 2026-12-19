@@ -297,13 +297,18 @@ Egap.Pdf.PdfRenderOptions.KeepGeoReference.init -> void
 Egap.Pdf.PdfDjVuMaskCoding
 Egap.Pdf.PdfDjVuMaskCoding.Auto = 0 -> Egap.Pdf.PdfDjVuMaskCoding
 Egap.Pdf.PdfDjVuMaskCoding.Ccitt = 1 -> Egap.Pdf.PdfDjVuMaskCoding
+Egap.Pdf.PdfDjVuMaskCoding.Jbig2 = 2 -> Egap.Pdf.PdfDjVuMaskCoding
 Egap.Pdf.PdfDjVuOptions
 Egap.Pdf.PdfDjVuOptions.<Clone>$() -> Egap.Pdf.PdfDjVuOptions!
 Egap.Pdf.PdfDjVuOptions.BackgroundQuality.get -> int
 Egap.Pdf.PdfDjVuOptions.BackgroundQuality.init -> void
 Egap.Pdf.PdfDjVuOptions.Equals(Egap.Pdf.PdfDjVuOptions? other) -> bool
+Egap.Pdf.PdfDjVuOptions.Links.get -> bool
+Egap.Pdf.PdfDjVuOptions.Links.init -> void
 Egap.Pdf.PdfDjVuOptions.MaskCoding.get -> Egap.Pdf.PdfDjVuMaskCoding
 Egap.Pdf.PdfDjVuOptions.MaskCoding.init -> void
+Egap.Pdf.PdfDjVuOptions.Outline.get -> bool
+Egap.Pdf.PdfDjVuOptions.Outline.init -> void
 Egap.Pdf.PdfDjVuOptions.Pages.get -> Egap.Pdf.PdfPageRange?
 Egap.Pdf.PdfDjVuOptions.Pages.init -> void
 Egap.Pdf.PdfDjVuOptions.PdfDjVuOptions() -> void

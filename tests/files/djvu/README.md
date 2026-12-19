@@ -11,5 +11,10 @@ fixed seeds) and encoded with DjVuLibre 3.5.28 (Debian trixie `djvulibre-bin`, G
 | `rainbow.djvu` | 600×400 at 150 dpi, each word in one of ten colours | `cjb2 -dpi 150` mask; `djvumake ... Sjbz=mask PPM=page.ppm` |
 | `photo.djvu` | a 300×200 picture at 100 dpi, no mask | `c44 -dpi 100` |
 | `rotated.djvu` | `bilevel.djvu` turned a quarter anticlockwise | `djvused -e 'select 1; set-rotation 1' -s` |
+| `links.djvu` | three bundled pages (text, noise, compound with a palette foreground) with a link area, a bookmark outline (`NAVM`) and a page title | copied from Egami's `tests/images/djvu` (its `manifest.json` lists the chunks) |
+| `shared.djvu` | three text pages sharing one shape dictionary (`Djbz` in a `DJVI`) | the same; made with minidjvu 0.8 |
+| `compound-jpeg.djvu` | 320×240 at 100 dpi: JB2 mask, JPEG background and JPEG foreground (`BGjp`, `FGjp`) | the same |
+| `jpeg2000.djvu` | 201×147 at 100 dpi: a JPEG 2000 background (`BG2k`) alone | the same |
+| `text3-mmr.djvu` | 512×300 at 300 dpi: a text page whose mask is MMR (`Smmr`) | the same |
 | `book.djvu` | `bilevel`, `colour` and `photo` bundled | `djvm -c` |
 | `indirect/` | `book.djvu` as an indirect book, `index.djvu` and a file per page | `djvmcvt -i book.djvu indirect index.djvu` |
