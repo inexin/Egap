@@ -12,8 +12,8 @@ namespace Egap.Pdf.Images;
 /// Writes a picture whose file stores palette indices (PNG, GIF, BMP, TIFF, TGA, ICO and CUR, PSD) as an image XObject over
 /// <c>/Indexed</c> (ISO 32000-2, 8.6.6.3): the indices packed at the fewest bits the palette needs, the palette as the lookup
 /// table, no expansion to RGB. A palette of exactly black and white, or a full gray ramp, is written as <c>/DeviceGray</c>
-/// instead. One transparent entry becomes a colour key <c>/Mask</c>, several fully transparent ones a stencil mask, any
-/// partial alpha a soft mask. A picture that does not fit these (not stored as indices, turned by its orientation, an index past
+/// instead. Transparency is a soft mask made from the palette's alpha (one bit a pixel when every entry is clear or solid).
+/// Only the entries the pixels use are written. A picture that does not fit these (not stored as indices, turned by its orientation, an index past
 /// its palette, pixels the indices do not give) is left to the plain writer.
 /// </summary>
 internal static class IndexedEncoder
@@ -25,7 +25,7 @@ internal static class IndexedEncoder
     public static PdfStream? TryEncode(PdfDocument document, EncodedImage image)
     {
         RasterInfo info = image.Info;
-        if (info.BitsPerIndex is not (1 or 2 or 4 or 8) || info.Orientation != Egami.Metadata.ImageOrientation.Normal
+        if (info.BitsPerIndex is not (1 or 2 or 4 or 8) || info.Layout.BitsPerChannel > 8 || info.Orientation != Egami.Metadata.ImageOrientation.Normal
             || info.Format.Name is not ("PNG" or "GIF" or "BMP" or "TIFF" or "TGA" or "ICO" or "CUR" or "PSD" or "PCX"))
         {
             return null;
@@ -75,20 +75,44 @@ internal static class IndexedEncoder
             return null;
         }
 
+        // Only the entries the pixels use are written, so a 256-entry palette of a dozen colours is a 4-bit picture.
+        byte[] numbers = indices[..(width * height)].ToArray();
+        Span<bool> used = stackalloc bool[256];
+        foreach (byte index in numbers)
+        {
+            used[index] = true;
+        }
+
+        int usedCount = used.Count(true);
+        if (usedCount < count)
+        {
+            int[] renumber = new int[256];
+            Rgba8[] kept = new Rgba8[usedCount];
+            for (int i = 0, next = 0; i < count; i++)
+            {
+                if (used[i])
+                {
+                    renumber[i] = next;
+                    kept[next++] = colors[i];
+                }
+            }
+
+            for (int i = 0; i < numbers.Length; i++)
+            {
+                numbers[i] = (byte)renumber[numbers[i]];
+            }
+
+            colors = kept;
+            count = usedCount;
+        }
+
+        indices = numbers;
         int bits = count <= 2 ? 1 : count <= 4 ? 2 : count <= 16 ? 4 : 8;
-        // Alpha: what the palette says of its entries.
-        int transparent = 0, partial = 0, lastTransparent = -1;
+        bool transparent = false, partial = false;
         for (int i = 0; i < count; i++)
         {
-            if (colors[i].A == 0)
-            {
-                transparent++;
-                lastTransparent = i;
-            }
-            else if (colors[i].A != 255)
-            {
-                partial++;
-            }
+            transparent |= colors[i].A != 255;
+            partial |= colors[i].A is not (0 or 255);
         }
 
         PdfObject? profile = ImageEncoder.RgbProfile(document, indexed.Metadata.IccProfile, out bool unusable);
@@ -98,15 +122,20 @@ internal static class IndexedEncoder
         }
 
         PdfStream stream;
-        bool inverted = false;
-        bool grayRamp = profile is null && IsGray(colors, bits, out inverted);
-        if (grayRamp)
+        bool flip = false;
+        if (profile is null && IsGray(colors, bits, out flip))
         {
             // Gray samples: the indices are the gray levels (or, for black and white in the other order, their complement).
-            stream = ImageEncoder.PackedStream(Pack(indices, width, height, bits, inverted ? (byte)((1 << bits) - 1) : (byte)0), width, height, bits, PdfName.Get("DeviceGray"));
+            stream = ImageEncoder.PackedStream(Pack(indices, width, height, bits, flip ? (byte)((1 << bits) - 1) : (byte)0), width, height, bits, PdfName.Get("DeviceGray"));
         }
         else
         {
+            // The table costs more than it saves in a picture of a few pixels.
+            if ((long)width * height < 3L * count * 3)
+            {
+                return null;
+            }
+
             byte[] table = new byte[count * 3];
             for (int i = 0; i < count; i++)
             {
@@ -119,32 +148,33 @@ internal static class IndexedEncoder
             stream = ImageEncoder.PackedStream(Pack(indices, width, height, bits, 0), width, height, bits, space);
         }
 
-        if (partial > 0)
+        if (transparent)
         {
-            byte[] alpha = new byte[width * height];
-            for (int i = 0; i < alpha.Length; i++)
+            // Alpha as a soft mask, one bit a pixel when every entry is clear or solid. A colour key or stencil mask would show
+            // the same pixels where a viewer does not smooth them, but not where it resamples the picture.
+            PdfStream mask;
+            if (partial)
             {
-                alpha[i] = colors[indices[i]].A;
-            }
+                byte[] alpha = new byte[width * height];
+                for (int i = 0; i < alpha.Length; i++)
+                {
+                    alpha[i] = colors[indices[i]].A;
+                }
 
-            stream.Dictionary["SMask"] = document.Objects.Add(ImageEncoder.ImageStream(alpha, width, height, 1, PdfName.Get("DeviceGray"), 8));
-        }
-        else if (transparent == 1)
-        {
-            // A colour key over the index: the one transparent entry, if the picture uses it.
-            if (grayRamp)
-            {
-                int sample = inverted ? (1 << bits) - 1 - lastTransparent : lastTransparent;
-                stream.Dictionary["Mask"] = new PdfArray { new PdfInteger(sample), new PdfInteger(sample) };
+                mask = ImageEncoder.ImageStream(alpha, width, height, 1, PdfName.Get("DeviceGray"), 8);
             }
             else
             {
-                stream.Dictionary["Mask"] = new PdfArray { new PdfInteger(lastTransparent), new PdfInteger(lastTransparent) };
+                byte[] solid = new byte[width * height];
+                for (int i = 0; i < solid.Length; i++)
+                {
+                    solid[i] = (byte)(colors[indices[i]].A == 0 ? 0 : 1);
+                }
+
+                mask = ImageEncoder.PackedStream(Pack(solid, width, height, 1, 0), width, height, 1, PdfName.Get("DeviceGray"));
             }
-        }
-        else if (transparent > 1)
-        {
-            stream.Dictionary["Mask"] = document.Objects.Add(StencilMask(indices, colors, width, height));
+
+            stream.Dictionary["SMask"] = document.Objects.Add(mask);
         }
 
         return stream;
@@ -238,27 +268,5 @@ internal static class IndexedEncoder
         }
 
         return packed;
-    }
-
-    /// <summary>A one-bit stencil mask (the explicit mask of 8.9.6.3): a sample of 1 leaves the pixel out, for every pixel on a fully transparent entry.</summary>
-    private static PdfStream StencilMask(ReadOnlySpan<byte> indices, ReadOnlySpan<Rgba8> colors, int width, int height)
-    {
-        int stride = (width + 7) / 8;
-        byte[] bits = new byte[stride * height];
-        for (int y = 0; y < height; y++)
-        {
-            for (int x = 0; x < width; x++)
-            {
-                if (colors[indices[(y * width) + x]].A == 0)
-                {
-                    bits[(y * stride) + (x / 8)] |= (byte)(0x80 >> (x % 8));
-                }
-            }
-        }
-
-        PdfStream mask = ImageEncoder.PackedStream(bits, width, height, 1, PdfName.Get("DeviceGray"));
-        mask.Dictionary.Remove("ColorSpace");
-        mask.Dictionary["ImageMask"] = PdfBoolean.True;
-        return mask;
     }
 }

@@ -31,6 +31,27 @@ public sealed class PdfCanvasPngAsStoredTests
     }
 
     [Fact]
+    public void WeaklyCompressedDataIsDeflatedAgain()
+    {
+        using Raster<Rgb8> raster = Raster.Create<Rgb8>(64, 64, new Rgb8(40, 90, 200));
+        for (int i = 0; i < 64; i++)
+        {
+            raster.Row(i)[i] = new Rgb8(250, 10, 10);
+        }
+
+        using MemoryStream stored = new();
+        raster.Save(stored, Egami.Formats.Png.PngFormat.Info, new Egami.Formats.Png.PngWriterOptions { CompressionLevel = 0, Filter = Egami.Formats.Png.PngFilterMode.Adaptive });
+        byte[] file = stored.ToArray();
+        EncodedImage image = EncodedImage.Load(file);
+
+        PdfStream stream = Single(image);
+
+        Assert.True(stream.GetEncodedBytes().Length < Idat(file).Length / 2, $"{stream.GetEncodedBytes().Length} against {Idat(file).Length}");
+        Assert.Equal(15, stream.Dictionary.Get<PdfDictionary>("DecodeParms")!.GetInt("Predictor"));
+        SamePixels(image, stream);
+    }
+
+    [Fact]
     public void AGrayPictureKeepsItsStoredData()
     {
         EncodedImage image = EncodedImage.Load(Gray(30, 20));
@@ -90,22 +111,48 @@ public sealed class PdfCanvasPngAsStoredTests
     }
 
     [Fact]
-    public void ATransparentGrayOrColourIsAColourKey()
+    public void ATransparentColourIsLeftToTheOtherWriters()
     {
         byte[] file = Rgb(24, 16);
-        // A tRNS chunk before the data: the colour (1, 2, 3) is transparent.
+        // A tRNS chunk before the data: the colour (1, 2, 3) is transparent, which a soft mask shows.
         byte[] chunk = Chunk("tRNS", [0, 1, 0, 2, 0, 3]);
         int idat = IdatStart(file);
         byte[] withKey = [.. file[..idat], .. chunk, .. file[idat..]];
 
-        PdfStream stream = Single(EncodedImage.Load(withKey));
-
-        PdfArray mask = stream.Dictionary.Get<PdfArray>("Mask")!;
-        Assert.Equal([1, 1, 2, 2, 3, 3], Enumerable.Range(0, 6).Select(mask.GetInt));
+        Assert.Null(PngPassThrough.TryEncode(EncodedImage.Load(withKey)));
     }
 
     [Fact]
-    public void APaletteKeepsItsStoredIndices()
+    public void AStreamWithAPresetDictionaryOrJunkAfterItIsLeftToTheOtherWriters()
+    {
+        byte[] file = Rgb(24, 16);
+        int idat = IdatStart(file);
+        int length = (int)BinaryPrimitives.ReadUInt32BigEndian(file.AsSpan(idat));
+
+        // The preset dictionary bit of the zlib header (the header check fails whether or not the checksum could).
+        byte[] preset = (byte[])file.Clone();
+        preset[idat + 9] |= 0x20;
+        Assert.Null(PngPassThrough.TryEncode(EncodedImage.Load(preset)));
+
+        // Four more bytes in the data, as if the Adler-32 were damaged or the stream had junk after it.
+        byte[] junk = [.. file[..(idat + 8 + length)], 1, 2, 3, 4, .. file[(idat + 8 + length)..]];
+        BinaryPrimitives.WriteUInt32BigEndian(junk.AsSpan(idat), (uint)(length + 4));
+        Assert.Null(PngPassThrough.TryEncode(EncodedImage.Load(junk)));
+    }
+
+    [Fact]
+    public void BytesAfterTheEndChunkAreIgnored()
+    {
+        byte[] file = Rgb(24, 16);
+        byte[] more = [.. file, .. Chunk("IDAT", new byte[] { 1, 2, 3 }), 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00];
+
+        EncodedImage image = EncodedImage.Load(more);
+
+        Assert.NotNull(PngPassThrough.TryEncode(image));
+    }
+
+    [Fact]
+    public void APaletteIsWrittenOverIndexedAtItsBitDepth()
     {
         Rgba8[] colors = [.. Enumerable.Range(0, 16).Select(i => new Rgba8((byte)(i * 16), (byte)(255 - (i * 9)), (byte)(i * 5), 255))];
         byte[] indices = new byte[20 * 12];
@@ -123,7 +170,6 @@ public sealed class PdfCanvasPngAsStoredTests
 
         Assert.Equal("Indexed", stream.Dictionary.Get<PdfArray>("ColorSpace")!.GetName(0)!.Value);
         Assert.Equal(4, stream.Dictionary.GetInt("BitsPerComponent"));
-        Assert.Equal(15, stream.Dictionary.Get<PdfDictionary>("DecodeParms")!.GetInt("Predictor"));
         SamePixels(image, stream);
     }
 
