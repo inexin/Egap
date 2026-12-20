@@ -104,6 +104,34 @@ public sealed class PdfCanvasIndexedImageTests
     }
 
     [Fact]
+    public void EntriesThatDifferOnlyInAlphaShareOneColour()
+    {
+        // A black bullet with eight levels of transparency: one colour in the picture, the levels in the soft mask.
+        Rgba8[] levels = [.. Enumerable.Range(0, 8).Select(i => new Rgba8(0, 0, 0, (byte)(i * 36)))];
+        EncodedImage image = EncodedImage.Load(Indexed(20, 12, levels, (x, y) => (x + (y * 3)) % 8, "png"));
+
+        PdfStream stream = Single(c => c.DrawImage(image, new RectF(0, 0, 20, 12)));
+
+        Assert.Equal("DeviceGray", stream.Dictionary.GetName("ColorSpace")!.Value);
+        Assert.Equal(1, stream.Dictionary.GetInt("BitsPerComponent"));
+        Assert.Equal(8, stream.Dictionary.Get<PdfStream>("SMask")!.Dictionary.GetInt("BitsPerComponent"));
+        SamePixels(image, stream);
+    }
+
+    [Fact]
+    public void GraysWithAlphaLevelsKeepOneEntryPerGray()
+    {
+        Rgba8[] entries = [.. Enumerable.Range(0, 12).Select(i => new Rgba8((byte)((i % 3) * 100), (byte)((i % 3) * 100), (byte)((i % 3) * 100), (byte)(i * 20)))];
+        EncodedImage image = EncodedImage.Load(Indexed(24, 10, entries, (x, y) => (x + y) % 12, "png"));
+
+        PdfStream stream = Single(c => c.DrawImage(image, new RectF(0, 0, 24, 10)));
+
+        Assert.Equal(2, stream.Dictionary.GetInt("BitsPerComponent"));
+        Assert.Equal(2, stream.Dictionary.Get<PdfArray>("ColorSpace")!.GetInt(2));
+        SamePixels(image, stream);
+    }
+
+    [Fact]
     public void PartialAlphaIsASoftMask()
     {
         EncodedImage image = EncodedImage.Load(Indexed(10, 6, [Red, new(0, 0, 255, 128), Blue], (x, y) => (x + y) % 3, "png"));

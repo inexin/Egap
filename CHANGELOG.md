@@ -861,7 +861,8 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 - Pictures stored with a palette (PNG, GIF, BMP, TIFF, TGA, ICO, CUR and PSD) are drawn over `/Indexed` with their own
   indices at 1, 2, 4 or 8 bits, instead of as RGB, which makes the file smaller. Only the colours the picture uses are written;
-  black and white and gray ramps become 1 to 8 bit DeviceGray, and transparency becomes a soft mask.
+  black and white and gray ramps become 1 to 8 bit DeviceGray, and transparency becomes a soft mask (entries that
+  differ only in alpha share one colour).
   `Optimize` does the same for such pictures it keeps whole.
 - A palette PNG without transparency that is not interlaced and has row filters goes into the file with its pixel
   data as stored, behind the PNG predictors (deflated again where that is smaller), after one read that checks the zlib header,
