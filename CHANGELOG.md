@@ -287,6 +287,9 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 - Palette pictures and PNGs in an exported PDF are smaller: they keep their palette indices (`/Indexed`) or their stored PNG
   data instead of being expanded to RGB and compressed again (see Egap.Pdf).
+- Reports and other documents lay out and export to PDF with a third less allocation (a 560-row, 17-page invoice: 28.6 MB
+  to save instead of 42.6 MB): the cells of a table share their table style levels, runs and paragraphs that resolve to the
+  same formatting share one effective format, and a table's border lines are made once. The output is unchanged.
 - Fixed: a floating table in a cell of another floating table, at any depth, was laid out in the text with a
   `FloatLaidOutInline` warning. It now floats in that cell as Word places it: against the cell like a floating table in a
   body table's cell (a page anchor counts from the cell's top), with the cell's text wrapping around it and the row

@@ -1278,13 +1278,13 @@ internal static class PageDrawing
         }
 
         BorderPen pen = BorderPen.For(border, theme);
-        canvas.DrawLine(new Vector2((float)x1, (float)y1), new Vector2((float)x2, (float)y2), pen.Stroke, pen.Paint);
+        canvas.StrokePath(BorderPen.Line((float)x1, (float)y1, (float)x2, (float)y2), pen.Stroke, pen.Paint);
         if (border.Style == EgamiBorderStyle.Double)
         {
             // A double border: two lines of the width with a gap of the width between.
             bool horizontal = Math.Abs(y1 - y2) < 0.001;
             float d = pen.Stroke.Width * 2;
-            canvas.DrawLine(new Vector2((float)x1 + (horizontal ? 0 : d), (float)y1 + (horizontal ? d : 0)), new Vector2((float)x2 + (horizontal ? 0 : d), (float)y2 + (horizontal ? d : 0)), pen.Stroke, pen.Paint);
+            canvas.StrokePath(BorderPen.Line((float)x1 + (horizontal ? 0 : d), (float)y1 + (horizontal ? d : 0), (float)x2 + (horizontal ? 0 : d), (float)y2 + (horizontal ? d : 0)), pen.Stroke, pen.Paint);
         }
     }
 
@@ -1318,6 +1318,28 @@ internal static class PageDrawing
         public Stroke Stroke { get; }
 
         public Paint Paint { get; }
+
+        /// <summary>The straight line between two points as a path: the lines of a table's borders repeat from page to page, so they are made once.</summary>
+        public static Egami.Drawing.Path Line(float x1, float y1, float x2, float y2)
+        {
+            Dictionary<(float, float, float, float), Egami.Drawing.Path> lines = Lines ??= [];
+            (float, float, float, float) key = (x1, y1, x2, y2);
+            if (!lines.TryGetValue(key, out Egami.Drawing.Path? path))
+            {
+                if (lines.Count >= 4096)
+                {
+                    lines.Clear();
+                }
+
+                path = new PathBuilder().MoveTo(new Vector2(x1, y1)).LineTo(new Vector2(x2, y2)).ToPath();
+                lines[key] = path;
+            }
+
+            return path;
+        }
+
+        [ThreadStatic]
+        private static Dictionary<(float, float, float, float), Egami.Drawing.Path>? Lines;
 
         public static BorderPen For(Border border, Theme? theme)
         {
