@@ -153,8 +153,9 @@ public sealed partial class PdfCanvas : Canvas
     /// <inheritdoc/>
     protected override void OnSave()
     {
-        if (Forward(c => c.Save()))
+        if (recorder is not null)
         {
+            recorder.Save();
             return;
         }
 
@@ -165,8 +166,9 @@ public sealed partial class PdfCanvas : Canvas
     /// <inheritdoc/>
     protected override void OnRestore()
     {
-        if (Forward(c => c.Restore()))
+        if (recorder is not null)
         {
+            recorder.Restore();
             return;
         }
 
@@ -178,14 +180,15 @@ public sealed partial class PdfCanvas : Canvas
     protected override void OnSetMatrix(Matrix3x2 matrix)
     {
         // Written lazily, with the next drawing call that needs it.
-        Forward(c => c.SetMatrix(matrix));
+        recorder?.SetMatrix(matrix);
     }
 
     /// <inheritdoc/>
     protected override void OnClipRect(RectF rect, ClipOp op, bool antialias)
     {
-        if (Forward(c => c.ClipRect(rect, op, antialias)))
+        if (recorder is not null)
         {
+            recorder.ClipRect(rect, op, antialias);
             return;
         }
 
@@ -204,8 +207,9 @@ public sealed partial class PdfCanvas : Canvas
     /// <inheritdoc/>
     protected override void OnClipPath(DrawingPath path, ClipOp op, bool antialias)
     {
-        if (Forward(c => c.ClipPath(path, op, antialias)))
+        if (recorder is not null)
         {
+            recorder.ClipPath(path, op, antialias);
             return;
         }
 
@@ -231,8 +235,9 @@ public sealed partial class PdfCanvas : Canvas
     /// <inheritdoc/>
     protected override void OnDrawRect(RectF rect, Stroke? stroke, Paint paint)
     {
-        if (Forward(c => Draw(c, rect, stroke, paint)))
+        if (recorder is not null)
         {
+            Draw(recorder, rect, stroke, paint);
             return;
         }
 
@@ -244,7 +249,7 @@ public sealed partial class PdfCanvas : Canvas
 
         if (!Begin(paint, stroke))
         {
-            Unsupported(paint, (c, p) => Draw(c, rect, stroke, p));
+            UnsupportedRect(rect, stroke, paint);
             return;
         }
 
@@ -255,8 +260,9 @@ public sealed partial class PdfCanvas : Canvas
     /// <inheritdoc/>
     protected override void OnDrawPath(DrawingPath path, Stroke? stroke, Paint paint)
     {
-        if (Forward(c => Draw(c, path, stroke, paint)))
+        if (recorder is not null)
         {
+            Draw(recorder, path, stroke, paint);
             return;
         }
 
@@ -274,7 +280,7 @@ public sealed partial class PdfCanvas : Canvas
 
         if (!Begin(paint, stroke))
         {
-            Unsupported(paint, (c, p) => Draw(c, path, stroke, p));
+            UnsupportedPath(path, stroke, paint);
             return;
         }
 
@@ -298,11 +304,6 @@ public sealed partial class PdfCanvas : Canvas
             return;
         }
 
-        if (Forward(c => c.DrawImage(image, source, destination, sampling, paint)))
-        {
-            return;
-        }
-
         DrawRaster(image, source, destination, sampling, paint);
     }
 
@@ -322,6 +323,8 @@ public sealed partial class PdfCanvas : Canvas
             {
                 Page.AddContent(content.ToArray(), options.Placement);
             }
+
+            content.Release();
         }
 
         base.Dispose(disposing);
@@ -403,6 +406,11 @@ public sealed partial class PdfCanvas : Canvas
             return;
         }
 
+        SetAlphaState(g, rounded, mode);
+    }
+
+    private void SetAlphaState(GraphicsGroup g, double rounded, string mode)
+    {
         PdfReference state = Page.Document.WrittenResources.ForValue(("ExtGState", rounded, mode), () => Page.Document.Objects.Add(new PdfDictionary
         {
             ["Type"] = PdfName.Get("ExtGState"),
@@ -562,6 +570,11 @@ public sealed partial class PdfCanvas : Canvas
 
         Fallback(c => draw(c, paint), what, options.FallbackDpi / 72f);
     }
+
+    // The closures of a fallback draw are made here, not in the draw calls, so a call that needs none allocates none.
+    private void UnsupportedRect(RectF rect, Stroke? stroke, Paint paint) => Unsupported(paint, (c, p) => Draw(c, rect, stroke, p));
+
+    private void UnsupportedPath(DrawingPath path, Stroke? stroke, Paint paint) => Unsupported(paint, (c, p) => Draw(c, path, stroke, p));
 
     private static void Draw(Canvas canvas, RectF rect, Stroke? stroke, Paint paint)
     {
