@@ -78,9 +78,12 @@ internal sealed class ByteWriter(int capacity = 256, bool pooled = false)
 
     private void Grow(int size)
     {
-        // As ArrayBufferWriter grows: by the larger of what is asked and what it holds, with a little to spare, so a big write
+        // A pooled buffer doubles, as the pool's power-of-two sizes round any other request up to the next one. Any other grows as
+        // ArrayBufferWriter does: by the larger of what is asked and what it holds, with a little to spare, so a big write
         // followed by a small one does not double the buffer again.
-        int length = Math.Max(checked(buffer.Length + Math.Max(size, buffer.Length) + 256), Math.Max(capacity, 16));
+        int length = pooled
+            ? Math.Max(checked(count + size), Math.Max(buffer.Length * 2, Math.Max(capacity, 16)))
+            : Math.Max(checked(buffer.Length + Math.Max(size, buffer.Length) + 256), Math.Max(capacity, 16));
         byte[] larger;
         if (pooled)
         {
