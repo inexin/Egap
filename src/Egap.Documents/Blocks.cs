@@ -419,6 +419,9 @@ public sealed class Table : Block
     /// <summary>The <see cref="Document.Version"/> of the last change to this table's structure or formats, for format caches.</summary>
     internal long Stamp { get; set; }
 
+    /// <summary>What the cells share of the table style levels, with the formatting and stamp it was made for.</summary>
+    internal FormatResolver.TableShare? Share { get; set; }
+
     /// <summary>The rows in order.</summary>
     public NodeCollection<Row> Rows { get; }
 
@@ -565,9 +568,6 @@ public sealed class Row : Node
 /// </summary>
 public sealed class Cell : BlockContainer
 {
-    /// <summary>The table style levels that last applied to the cell, with what they depended on.</summary>
-    internal FormatResolver.LayerCache? LayerCache { get; set; }
-
     /// <summary>An empty cell of <paramref name="document"/>, not yet in a row.</summary>
     public Cell(Document document)
         : base(document)
