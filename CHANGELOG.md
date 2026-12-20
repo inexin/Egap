@@ -688,6 +688,11 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   is taken at the right indent; earlier modes keep it where it is. In the Word corpus 8 of 2,683 files match more of
   Word's lines (+71) and none fewer.
 - A tab's leader is chosen by the stop it goes to in indented paragraphs with more than one leader stop.
+- Laying out and exporting a long report allocates less, so it spends less time in garbage collection: the 560-row
+  invoice of the fluent report API allocates 35.4 MB in `SaveAsPdf` instead of 42.6 MB (-17%). Runs that look alike share
+  their text style, table borders reuse their stroke and paint, and the glyph text of a run, the font family cache and
+  the page content buffer no longer allocate per call. The PDF files are byte for byte the same. `ReportBenchmarks` in
+  `benchmarks/Egap.Documents.Benchmarks` measures the report, and an allocation budget test keeps it from growing.
 
 ## Egap.Documents.Html 2.4.0 (unreleased)
 
@@ -852,6 +857,9 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Pdf 2.4.0 (unreleased)
 
+- Drawing to a `PdfCanvas` allocates less: a draw call made no longer builds a closure that is only needed for the
+  fallbacks, the page content buffer comes from the array pool, and a glyph run's text is recorded without maps and
+  arrays. The files written are the same.
 - `Optimize` writes black and white images as JBIG2 (`/JBIG2Decode`) where that is smaller than CCITT G4, images
   already in G4 included; so do the export options' `Optimize` and `OptimizeAsDrawn`. A file that claims PDF/A keeps G4,
   and `PdfOptimizeOptions.UseJbig2 = false` turns JBIG2 off.

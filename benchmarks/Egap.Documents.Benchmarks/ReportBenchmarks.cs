@@ -20,6 +20,7 @@ public class ReportBenchmarks : IDisposable
 
     private readonly MemoryStream output = new();
     private Document report = null!;
+    private Document? built;
 
     [GlobalSetup]
     public void Setup() => report = Invoice(Rows);
@@ -31,7 +32,7 @@ public class ReportBenchmarks : IDisposable
     }
 
     [Benchmark]
-    public static Document Build() => Invoice(Rows);
+    public Document Build() => built = Invoice(Rows);
 
     [Benchmark]
     public long Save() => Write(report);
