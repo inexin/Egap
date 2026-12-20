@@ -75,8 +75,19 @@ internal static class IndexedEncoder
             return null;
         }
 
+        return Build(document, colors, indices[..(width * height)], width, height, indexed.Metadata.IccProfile);
+    }
+
+    /// <summary>
+    /// The picture as <c>/Indexed</c> or gray samples from a palette and one index per pixel (each below the palette's length,
+    /// and showing exactly the pixels); <see langword="null"/> when the ICC profile cannot be the base colour space or the
+    /// picture is too small to repay its table.
+    /// </summary>
+    public static PdfStream? Build(PdfDocument document, ReadOnlySpan<Rgba8> colors, ReadOnlySpan<byte> indices, int width, int height, ReadOnlyMemory<byte> icc)
+    {
+        int count = colors.Length;
         // Only the entries the pixels use are written, so a 256-entry palette of a dozen colours is a 4-bit picture.
-        byte[] numbers = indices[..(width * height)].ToArray();
+        byte[] numbers = indices.ToArray();
         Span<bool> used = stackalloc bool[256];
         foreach (byte index in numbers)
         {
@@ -133,7 +144,7 @@ internal static class IndexedEncoder
         indices = numbers;
         int bits = count <= 2 ? 1 : count <= 4 ? 2 : count <= 16 ? 4 : 8;
 
-        PdfObject? profile = ImageEncoder.RgbProfile(document, indexed.Metadata.IccProfile, out bool unusable);
+        PdfObject? profile = ImageEncoder.RgbProfile(document, icc, out bool unusable);
         if (unusable)
         {
             return null;
@@ -293,7 +304,7 @@ internal static class IndexedEncoder
     }
 
     /// <summary>Packs one-byte indices into rows of <paramref name="bits"/> bits, most significant first, each row ending on a byte; <paramref name="flip"/> is XORed into every index.</summary>
-    private static byte[] Pack(ReadOnlySpan<byte> indices, int width, int height, int bits, byte flip)
+    internal static byte[] Pack(ReadOnlySpan<byte> indices, int width, int height, int bits, byte flip)
     {
         int stride = ((width * bits) + 7) / 8;
         byte[] packed = new byte[stride * height];

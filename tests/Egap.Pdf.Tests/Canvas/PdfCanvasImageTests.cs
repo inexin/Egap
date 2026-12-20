@@ -26,7 +26,13 @@ public sealed class PdfCanvasImageTests
     [Fact]
     public void KeepsAnRgbProfileAsICCBased()
     {
-        using Raster<Rgba8> image = Raster.Create<Rgba8>(2, 2, new Rgba8(128, 128, 128, 255));
+        // Twenty gray levels: too many colours for /Indexed.
+        using Raster<Rgba8> image = Raster.Create<Rgba8>(5, 4, new Rgba8(128, 128, 128, 255));
+        for (int i = 0; i < 20; i++)
+        {
+            image.Row(i / 5)[i % 5] = new Rgba8((byte)(100 + i), (byte)(100 + i), (byte)(100 + i), 255);
+        }
+
         image.Metadata.IccProfile = ColorProfile.DisplayP3.ToIcc();
         PdfStream stream = Single(c => c.DrawImage(image, Vector2.Zero));
 
@@ -35,17 +41,39 @@ public sealed class PdfCanvasImageTests
         Assert.Equal(3, space.Get<PdfStream>(1)!.Dictionary.GetInt("N"));
 
         // Gray pixels keep their three components, since the profile describes three.
-        Assert.Equal(2 * 2 * 3, stream.GetDecodedBytes().Length);
+        Assert.Equal(5 * 4 * 3, stream.GetDecodedBytes().Length);
+    }
+
+    [Fact]
+    public void KeepsAnRgbProfileAsTheBaseOfAFewColourPicture()
+    {
+        using Raster<Rgba8> image = Raster.Create<Rgba8>(40, 40, new Rgba8(128, 128, 128, 255));
+        image.Row(0)[0] = new Rgba8(250, 10, 10, 255);
+        image.Metadata.IccProfile = ColorProfile.DisplayP3.ToIcc();
+        PdfStream stream = Single(c => c.DrawImage(image, Vector2.Zero));
+
+        PdfArray space = stream.Dictionary.Get<PdfArray>("ColorSpace")!;
+        Assert.Equal("Indexed", space.GetName(0)!.Value);
+        PdfArray baseSpace = space.Get<PdfArray>(1)!;
+        Assert.Equal("ICCBased", baseSpace.GetName(0)!.Value);
+        Assert.Equal(3, baseSpace.Get<PdfStream>(1)!.Dictionary.GetInt("N"));
+        Assert.Equal(1, space.GetInt(2));
     }
 
     [Fact]
     public void WritesGrayPixelsAsDeviceGray()
     {
-        using Raster<Gray8> image = Raster.Create<Gray8>(4, 1, new Gray8(77));
+        // Twenty levels: too many for /Indexed.
+        using Raster<Gray8> image = Raster.Create<Gray8>(20, 1, new Gray8(77));
+        for (int x = 0; x < 20; x++)
+        {
+            image.Row(0)[x] = new Gray8((byte)(60 + x));
+        }
+
         PdfStream stream = Single(c => c.DrawImage(image, Vector2.Zero));
 
         Assert.Equal("DeviceGray", stream.Dictionary.GetName("ColorSpace")!.Value);
-        Assert.Equal([77, 77, 77, 77], stream.GetDecodedBytes());
+        Assert.Equal(Enumerable.Range(60, 20).Select(v => (byte)v), stream.GetDecodedBytes());
         Assert.Null(stream.Dictionary.Get("SMask"));
     }
 

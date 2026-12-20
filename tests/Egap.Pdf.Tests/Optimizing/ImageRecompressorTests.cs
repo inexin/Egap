@@ -139,6 +139,63 @@ public sealed class ImageRecompressorTests
     }
 
     [Fact]
+    public void AnRgbImageOfFewColoursBecomesIndexedWithEveryPixelKept()
+    {
+        using PdfDocument pdf = PdfDocument.Create();
+        byte[] samples = Blocks(120, 90, 12);
+        PdfStream stream = Image(120, 90, 3, samples);
+        stream.Dictionary["Interpolate"] = PdfBoolean.Get(true);
+        PdfReference reference = Draw(pdf, stream, 72);
+        using Raster<Rgba8> before = new PdfImage(stream, null).ToRaster<Rgba8>();
+        long oldBytes = stream.EncodedLength;
+
+        ImageChange change = Assert.IsType<ImageChange>(ImageRecompressor.Optimize(pdf, Survey(pdf), new ImageSettings { Lossy = false }));
+
+        Assert.Equal(("Indexed", 120, 90), (change.Encoding, change.NewWidth, change.NewHeight));
+        Assert.Equal(oldBytes, change.OldBytes);
+        Assert.True(change.NewBytes < oldBytes * 0.95, $"{change.NewBytes} of {oldBytes} bytes");
+        PdfStream after = (PdfStream)pdf.Objects[reference];
+        Assert.Same(stream, after);
+        PdfArray space = after.Dictionary.Get<PdfArray>("ColorSpace")!;
+        Assert.Equal(("Indexed", "DeviceRGB", 11), (space.GetName(0)!.Value, space.GetName(1)!.Value, space.GetInt(2)));
+        Assert.Equal(4, after.Dictionary.GetInt("BitsPerComponent"));
+        Assert.True(after.Dictionary.GetBool("Interpolate"));
+        using Raster<Rgba8> shown = new PdfImage(after, null).ToRaster<Rgba8>();
+        for (int y = 0; y < before.Height; y++)
+        {
+            for (int x = 0; x < before.Width; x++)
+            {
+                Assert.Equal(before.GetPixel(x, y), shown.GetPixel(x, y));
+            }
+        }
+    }
+
+    [Fact]
+    public void AnImageOfManyColoursIsNotMadeIndexed()
+    {
+        using PdfDocument pdf = PdfDocument.Create();
+        Draw(pdf, Image(300, 300, 3, Photo(300, 300, 3)), 72);
+
+        Assert.Null(ImageRecompressor.Optimize(pdf, Survey(pdf), new ImageSettings { Lossy = false }));
+    }
+
+    [Fact]
+    public void AnImageWithADecodeArrayOrAColourKeyIsNotMadeIndexed()
+    {
+        using PdfDocument decoded = PdfDocument.Create();
+        PdfStream inverted = Image(120, 90, 3, Blocks(120, 90, 12));
+        inverted.Dictionary["Decode"] = new PdfArray { new PdfInteger(1), new PdfInteger(0), new PdfInteger(1), new PdfInteger(0), new PdfInteger(1), new PdfInteger(0) };
+        Draw(decoded, inverted, 72);
+        Assert.Null(ImageRecompressor.Optimize(decoded, Survey(decoded), new ImageSettings { Lossy = false }));
+
+        using PdfDocument keyed = PdfDocument.Create();
+        PdfStream key = Image(120, 90, 3, Blocks(120, 90, 12));
+        key.Dictionary["Mask"] = new PdfArray { new PdfInteger(0), new PdfInteger(0), new PdfInteger(0), new PdfInteger(0), new PdfInteger(0), new PdfInteger(0) };
+        Draw(keyed, key, 72);
+        Assert.Null(ImageRecompressor.Optimize(keyed, Survey(keyed), new ImageSettings { Lossy = false }));
+    }
+
+    [Fact]
     public void KeepsTheOriginalWhenTheSavingIsBelowFivePercent()
     {
         using PdfDocument pdf = PdfDocument.Create();
@@ -394,6 +451,22 @@ public sealed class ImageRecompressorTests
         });
         image.SetDecodedBytes(samples);
         return image;
+    }
+
+    /// <summary>RGB samples of <paramref name="colours"/> flat colours in blocks of 15 by 15, none of them black.</summary>
+    private static byte[] Blocks(int width, int height, int colours)
+    {
+        byte[] bytes = new byte[width * height * 3];
+        for (int y = 0, i = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x++, i += 3)
+            {
+                int c = (((x / 15) * 3) + (y / 15)) % colours;
+                (bytes[i], bytes[i + 1], bytes[i + 2]) = ((byte)(20 + (c * 17)), (byte)(240 - (c * 13)), (byte)(40 + (c * 9)));
+            }
+        }
+
+        return bytes;
     }
 
     /// <summary>Smooth gradients with a little noise: a photo by the survey's measure, which Flate cannot shrink much.</summary>

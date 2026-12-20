@@ -14,7 +14,8 @@ namespace Egap.Pdf.Optimizing;
 /// The optimizer's image pass (Phase 7 design 7.1, Q3 and Q4, Build Plan task 3): an image drawn above 1.5 times the target
 /// resolution at its largest placement is downsampled with Egami's bicubic (Catmull-Rom) filter in its stored, encoded
 /// components, with its soft mask resampled the same way; then it is written as JPEG when it is a photo and as Flate (level 9,
-/// PNG predictors) otherwise; bilevel images go to <see cref="BilevelEncoder"/> as CCITT G4. The result is kept only when it is
+/// PNG predictors) otherwise; bilevel images go to <see cref="BilevelEncoder"/> as CCITT G4; a gray or RGB image of few colours goes to
+/// <see cref="IndexedPass"/>. The result is kept only when it is
 /// at least 5% smaller than the image and soft mask it replaces.
 /// </summary>
 /// <remarks>
@@ -64,6 +65,11 @@ internal static class ImageRecompressor
 
         (int width, int height) = TargetSize(surveyed, settings);
         bool resample = width < image.Width || height < image.Height;
+        if (!resample && codec is null && IndexedPass.Optimize(document, surveyed, settings, space) is { } indexed)
+        {
+            return indexed;
+        }
+
         if (codec == "DCTDecode" && !resample)
         {
             return JpegOptimizer.Optimize(surveyed, settings, () => Encode(document, surveyed, settings, space, width, height, jpeg: true));
@@ -379,7 +385,7 @@ internal static class ImageRecompressor
     }
 
     /// <summary>Writes the new samples into the image's own stream, keeping its object and every other entry.</summary>
-    private static void Apply(PdfDocument document, PdfStream stream, PdfStream encoded, PdfStream? mask)
+    internal static void Apply(PdfDocument document, PdfStream stream, PdfStream encoded, PdfStream? mask)
     {
         PdfDictionary d = stream.Dictionary;
         foreach (string key in new[] { "Filter", "DecodeParms", "SMaskInData", "Length" })

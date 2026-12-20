@@ -19,6 +19,12 @@ internal static class ImageEncoder
         int width = image.Width, height = image.Height;
         bool wide = image.Layout.BitsPerChannel > 8;
         int bytes = wide ? 2 : 1;
+        using Raster<Rgba8>? narrow = wide ? null : image.As<Rgba8>();
+        if (narrow is not null && FewColours(document, image, narrow) is { } indexed)
+        {
+            return indexed;
+        }
+
         byte[] color = new byte[width * height * 3 * bytes];
         byte[] alpha = new byte[width * height * bytes];
         bool hasAlpha = false, gray = true;
@@ -43,7 +49,7 @@ internal static class ImageEncoder
         }
         else
         {
-            using Raster<Rgba8> pixels = image.As<Rgba8>();
+            Raster<Rgba8> pixels = narrow!;
             for (int y = 0; y < height; y++)
             {
                 Span<Rgba8> row = pixels.Row(y);
@@ -92,6 +98,34 @@ internal static class ImageEncoder
         }
 
         return stream;
+    }
+
+    /// <summary>The most colours (alpha counted) a picture may have to be written over <c>/Indexed</c> by <see cref="Encode"/>.</summary>
+    internal const int FewColourLimit = 16;
+
+    /// <summary>Pictures with fewer pixels than this are not written over <c>/Indexed</c> for their few colours.</summary>
+    private const int SmallPicture = 1024;
+
+    /// <summary>
+    /// A picture of at most <see cref="FewColourLimit"/> colours as <c>/Indexed</c> (or gray) samples at 1, 2 or 4 bits, where
+    /// the colours and their alpha become the palette; <see langword="null"/> for any other picture. A photograph is left after
+    /// its first few new colours.
+    /// </summary>
+    private static PdfStream? FewColours(PdfDocument document, Raster image, Raster<Rgba8> pixels)
+    {
+        // A picture of a few pixels compresses to a few bytes either way; the table and the dictionary would only add to it.
+        if (image.Width * image.Height < SmallPicture)
+        {
+            return null;
+        }
+
+        if (ColourCensus.Of(pixels, FewColourLimit) is not { } census)
+        {
+            return null;
+        }
+
+        Rgba8[] palette = [.. census.Colours.Select(key => new Rgba8((byte)(key >> 16), (byte)(key >> 8), (byte)key, (byte)(key >> 24)))];
+        return IndexedEncoder.Build(document, palette, census.Numbers(pixels), pixels.Width, pixels.Height, image.Metadata.IccProfile);
     }
 
     private static void Write16(byte[] target, int index, ushort value)
