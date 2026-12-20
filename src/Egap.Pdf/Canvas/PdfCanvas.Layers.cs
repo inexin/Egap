@@ -28,19 +28,11 @@ public sealed partial class PdfCanvas
     private Dictionary<string, PdfDictionary>? formResources;
 
     /// <summary>
-    /// When a call happens inside a layer that is being recorded, passes it on to the recording instead of writing it;
-    /// <see langword="false"/> when nothing is being recorded.
+    /// A call that happens inside a layer that is being recorded is passed on to <see cref="recorder"/> instead of being written.
+    /// The draw calls test it themselves and call the recorder directly: a lambda over their arguments would be allocated on
+    /// every call, recorded or not.
     /// </summary>
-    private bool Forward(Action<Canvas> call)
-    {
-        if (recorder is null)
-        {
-            return false;
-        }
-
-        call(recorder);
-        return true;
-    }
+    private void UnsupportedPicture(Picture picture, Matrix3x2 matrix, Paint paint) => Unsupported(paint, (c, p) => c.DrawPicture(picture, matrix, p));
 
     /// <summary>Records a layer PDF cannot express, from its start to the matching restore, to be drawn through Egami.</summary>
     private PictureRecorder? recorder;
@@ -294,8 +286,9 @@ public sealed partial class PdfCanvas
     /// <inheritdoc/>
     protected override void OnDrawPicture(Picture picture, Matrix3x2 matrix, Paint? paint, bool cacheAsImage)
     {
-        if (Forward(c => c.DrawPicture(picture, matrix, paint, cacheAsImage)))
+        if (recorder is not null)
         {
+            recorder.DrawPicture(picture, matrix, paint, cacheAsImage);
             return;
         }
 
@@ -307,7 +300,7 @@ public sealed partial class PdfCanvas
 
         if (paint is not null && (paint.Blur is not null || !PdfBlendModes.ContainsKey(paint.BlendMode)))
         {
-            Unsupported(paint, (c, p) => c.DrawPicture(picture, matrix, p));
+            UnsupportedPicture(picture, matrix, paint);
             return;
         }
 

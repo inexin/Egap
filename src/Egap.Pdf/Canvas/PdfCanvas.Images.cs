@@ -23,8 +23,9 @@ public sealed partial class PdfCanvas
     /// <inheritdoc/>
     protected override void OnDrawEncodedImage(EncodedImage image, RectF source, RectF destination, SamplingOptions sampling, Paint? paint)
     {
-        if (Forward(c => c.DrawImage(image, source, destination, sampling, paint)))
+        if (recorder is not null)
         {
+            recorder.DrawImage(image, source, destination, sampling, paint);
             return;
         }
 
@@ -52,12 +53,15 @@ public sealed partial class PdfCanvas
     {
         if (paint is not null && (paint.Blur is not null || !PdfBlendModes.ContainsKey(paint.BlendMode)))
         {
-            Unsupported(paint, (c, p) => c.DrawImage(image, source, destination, sampling, p));
+            UnsupportedImage(image, source, destination, sampling, paint);
             return;
         }
 
         PlaceImage(ImageXObject(image), image.Width, image.Height, source, destination, paint);
     }
+
+    private void UnsupportedImage(Raster image, RectF source, RectF destination, SamplingOptions sampling, Paint paint) =>
+        Unsupported(paint, (c, p) => c.DrawImage(image, source, destination, sampling, p));
 
     /// <summary>Places an image XObject so that its <paramref name="source"/> part fills <paramref name="destination"/>.</summary>
     private void PlaceImage(PdfReference xObject, int imageWidth, int imageHeight, RectF source, RectF destination, Paint? paint)
