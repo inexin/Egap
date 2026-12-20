@@ -199,27 +199,19 @@ internal static class IndexedEncoder
     }
 
     /// <summary>
-    /// The palette with entries of one colour merged whatever their alpha (a fully clear entry joins the first visible colour,
-    /// as it shows nothing), and the indices renumbered to match; every entry keeps full alpha, which the soft mask takes over.
-    /// The colours come out in the order of their first entry.
+    /// The palette with entries of one colour merged whatever their alpha, and the indices renumbered to match; every entry
+    /// keeps full alpha, which the soft mask takes over. A fully clear entry keeps its own colour: a viewer that smooths or
+    /// resamples the picture blends that colour into the edges of what shows, so it is left as the file has it. The colours
+    /// come out in the order of their first entry.
     /// </summary>
     private static (Rgba8[] Colors, byte[] Indices) MergeAlpha(ReadOnlySpan<Rgba8> colors, byte[] indices)
     {
-        int firstVisible = -1;
-        for (int i = 0; i < colors.Length && firstVisible < 0; i++)
-        {
-            if (colors[i].A != 0)
-            {
-                firstVisible = i;
-            }
-        }
-
         Dictionary<uint, int> seen = [];
         int[] map = new int[colors.Length];
         List<Rgba8> merged = [];
         for (int i = 0; i < colors.Length; i++)
         {
-            Rgba8 c = colors[i].A == 0 && firstVisible >= 0 ? colors[firstVisible] : colors[i];
+            Rgba8 c = colors[i];
             uint key = ((uint)c.R << 16) | ((uint)c.G << 8) | c.B;
             if (!seen.TryGetValue(key, out int at))
             {
