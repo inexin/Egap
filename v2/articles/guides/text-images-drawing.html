@@ -119,7 +119,8 @@ checksum, the size of every row); a PNG that fails the check is decoded and writ
 palette (PNG, GIF, BMP, TIFF, TGA, ICO, CUR and PSD) is written over <code>/Indexed</code> with 1, 2, 4 or 8 bits per pixel, counting only
 the colours it uses; black and white and gray ramps become gray samples, and transparency becomes a soft mask (one bit a pixel
 where every entry is clear or solid). The file is smaller than with the picture expanded to RGB. The same holds for pictures
-in a report exported to PDF and for <code>Optimize</code>.</p>
+in a report exported to PDF and for <code>Optimize</code>. A picture of RGB or gray pixels with at most 16 colours (screenshots,
+charts, logos) is written the same way, over <code>/Indexed</code> at 1, 2 or 4 bits, where that repays the table (not for a picture of fewer than 1,024 pixels).</p>
 <h2 id="find-text">Find text</h2>
 <p><code>FindText</code> finds a phrase or a regular expression on every page, or on the pages a range chooses. Each match has its page,
 its text, its glyphs and one quadrilateral per line, so it can be highlighted or redacted. A phrase is found where it wraps
