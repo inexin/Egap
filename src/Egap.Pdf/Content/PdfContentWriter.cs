@@ -15,7 +15,7 @@ namespace Egap.Pdf;
 /// </summary>
 public sealed class PdfContentWriter
 {
-    private readonly ByteWriter output = new(1024);
+    private readonly ByteWriter output = new(1024, pooled: true);
     private int saves;
     private bool inText;
     private int markedContent;
@@ -40,6 +40,9 @@ public sealed class PdfContentWriter
 
         return output.ToArray();
     }
+
+    /// <summary>Gives the buffer back to the pool and empties the writer, for a canvas that has taken the bytes with <see cref="ToArray"/>.</summary>
+    internal void Release() => output.Release();
 
     /// <summary><c>q</c>: saves the graphics state.</summary>
     public PdfContentWriter Save()

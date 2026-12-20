@@ -27,7 +27,13 @@ public sealed class ReportTests
         }
     }
 
-    internal static Document Invoice()
+    internal static Document Invoice() => Invoice(Lines);
+
+    /// <summary>The invoice with <paramref name="rows"/> table rows, for the speed and allocation checks.</summary>
+    internal static Document Invoice(int rows) =>
+        Invoice([.. Enumerable.Range(1, rows).Select(i => new Line("Item " + i, i % 4 + 1, 10m * i))]);
+
+    private static Document Invoice(Line[] lines)
     {
         return Report.Create(r => r
             .Title("Invoice 2026-118")
@@ -53,11 +59,11 @@ public sealed class ReportTests
                         .Lines(0.5)
                         .HeaderBackground(DocumentColor.FromHex("EEEEEE"))
                         .Header("Item", "Qty", "Price")
-                        .Rows(Lines, l => [l.Name, l.Qty, l.Price])
+                        .Rows(lines, l => [l.Name, l.Qty, l.Price])
                         .Footer(f => f.Cell(3).AlignRight().Text("continued")));
                     col.Item().KeepTogether().Background("F4F8FC").CornerRadius(6).Padding(8).Column(totals =>
                     {
-                        totals.Item().AlignRight().Text("Total: " + Lines.Sum(l => l.Qty * l.Price)).Style("Total");
+                        totals.Item().AlignRight().Text("Total: " + lines.Sum(l => l.Qty * l.Price)).Style("Total");
                         totals.Item().AlignRight().Text("Due within 14 days");
                     });
                     col.Item().Row(row =>

@@ -84,11 +84,17 @@ internal sealed class EmbeddedFont
     /// Records that a glyph is shown standing for <paramref name="text"/>; <see langword="false"/> when it already stood for
     /// other text, which ToUnicode cannot say, so the caller marks the run with its actual text.
     /// </summary>
-    public bool Use(ushort glyph, string? text)
+    public bool Use(ushort glyph, string? text) => text is null ? Use(glyph, default, false) : Use(glyph, text.AsSpan(), true);
+
+    /// <summary>
+    /// As <see cref="Use(ushort, string?)"/> for text given as characters, which allocates a string only for a glyph's first
+    /// text. <paramref name="hasText"/> is <see langword="false"/> for a glyph shown with no text of its own.
+    /// </summary>
+    public bool Use(ushort glyph, ReadOnlySpan<char> text, bool hasText)
     {
         if (glyphs.TryGetValue(glyph, out string? known))
         {
-            if (text is null || known == text)
+            if (!hasText || (known is not null && text.SequenceEqual(known)))
             {
                 return true;
             }
@@ -97,14 +103,14 @@ internal sealed class EmbeddedFont
             {
                 // Text wins over a zero-width character drawn with the same glyph (often the space), so extraction of the
                 // text that matters stays right.
-                glyphs[glyph] = text;
+                glyphs[glyph] = text.ToString();
                 return true;
             }
 
             return false;
         }
 
-        glyphs[glyph] = text;
+        glyphs[glyph] = hasText ? text.ToString() : null;
         return true;
     }
 

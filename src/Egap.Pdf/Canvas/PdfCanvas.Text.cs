@@ -27,8 +27,9 @@ public sealed partial class PdfCanvas
     /// <inheritdoc/>
     protected override void OnDrawGlyphRun(GlyphRun run, Vector2 origin, Paint paint)
     {
-        if (Forward(c => c.DrawGlyphRun(run, origin, paint)))
+        if (recorder is not null)
         {
+            recorder.DrawGlyphRun(run, origin, paint);
             return;
         }
 
@@ -37,7 +38,7 @@ public sealed partial class PdfCanvas
         if (font.ColorGlyphs && face.ColorFormats != ColorGlyphFormats.None && HasColorGlyph(run, face))
         {
             // Colour glyphs are drawn by Egami as paths, gradients and images on this canvas; the text they stand for stays.
-            MarkActualText(OwnText(run), () => base.OnDrawGlyphRun(run, origin, paint));
+            DrawGlyphsAsOutlines(run, origin, paint);
             return;
         }
 
@@ -49,24 +50,18 @@ public sealed partial class PdfCanvas
             }
 
             Warn(PdfWarningCode.RasterFallback, $"The licence of {face.FullName} does not allow embedding it; its glyphs were drawn as outlines.");
-            MarkActualText(OwnText(run), () => base.OnDrawGlyphRun(run, origin, paint));
+            DrawGlyphsAsOutlines(run, origin, paint);
             return;
         }
 
         if (paint.Blur is not null || !PdfBlendModes.ContainsKey(paint.BlendMode))
         {
-            Unsupported(paint, (c, p) => c.DrawGlyphRun(run, origin, p));
+            UnsupportedGlyphs(run, origin, paint);
             return;
         }
 
         EmbeddedFont embedded = EmbeddedFont.For(Page.Document, face);
-        string?[] texts = GlyphTexts(run);
-        bool actual = run.Text is not null && NeedsActualText(run, texts);
-        for (int i = 0; i < run.Count; i++)
-        {
-            actual |= !embedded.Use(run.Glyphs[i], texts[i]);
-        }
-
+        bool actual = UseGlyphs(run, embedded);
         if (actual)
         {
             CloseGroup();
@@ -109,7 +104,7 @@ public sealed partial class PdfCanvas
             content.Restore();
             if (!BeginShaded(paint, null))
             {
-                Unsupported(paint, (c, p) => c.DrawGlyphRun(run, origin, p));
+                UnsupportedGlyphs(run, origin, paint);
                 return;
             }
 
@@ -205,32 +200,92 @@ public sealed partial class PdfCanvas
         Flush();
     }
 
-    /// <summary>The text each glyph stands for, from the run's clusters: a cluster's text goes with its first glyph.</summary>
-    private static string?[] GlyphTexts(GlyphRun run)
+    /// <summary>
+    /// Records in the font the text each glyph of the run stands for, from the run's clusters (a cluster's text goes with its
+    /// first glyph), and says whether the run needs <c>/ActualText</c>: when its text cannot be told glyph by glyph (a cluster of
+    /// several glyphs, glyphs not in text order as in right-to-left runs, clusters that do not match the glyphs) or a glyph
+    /// already stands for other text.
+    /// </summary>
+    private static bool UseGlyphs(GlyphRun run, EmbeddedFont embedded)
     {
-        string?[] texts = new string?[run.Count];
+        int count = run.Count;
         string? text = run.Text;
         ReadOnlySpan<int> clusters = run.Clusters;
-        if (text is null || clusters.Length != run.Count)
+        if (text is null || clusters.Length != count)
         {
-            return texts;
-        }
-
-        int[] starts = [.. clusters.ToArray().Distinct().Order()];
-        HashSet<int> seen = [];
-        for (int i = 0; i < run.Count; i++)
-        {
-            int start = Math.Clamp(clusters[i], 0, text.Length);
-            if (!seen.Add(start))
+            // No text glyph by glyph: the glyphs are only recorded as shown.
+            for (int i = 0; i < count; i++)
             {
-                continue;
+                embedded.Use(run.Glyphs[i], default, false);
             }
 
-            int next = starts.FirstOrDefault(s => s > start, -1);
-            texts[i] = text[start..(next < 0 ? LastClusterEnd(run, text, start, i) : next)];
+            return text is not null;
         }
 
-        return texts;
+        // The sorted distinct starts tell where each cluster's text ends; one flag each tells the first glyph of a cluster from
+        // the glyphs after it. Small runs, the usual case, use the stack.
+        const int Stack = 128;
+        int[]? rentedStarts = null;
+        bool[]? rentedSeen = null;
+        Span<int> starts = count <= Stack ? stackalloc int[Stack] : (rentedStarts = System.Buffers.ArrayPool<int>.Shared.Rent(count));
+        Span<bool> seen = count <= Stack ? stackalloc bool[Stack] : (rentedSeen = System.Buffers.ArrayPool<bool>.Shared.Rent(count));
+        try
+        {
+            starts = starts[..count];
+            seen = seen[..count];
+            seen.Clear();
+            for (int i = 0; i < count; i++)
+            {
+                starts[i] = Math.Clamp(clusters[i], 0, text.Length);
+            }
+
+            starts.Sort();
+            int distinct = 0;
+            for (int i = 0; i < count; i++)
+            {
+                if (i == 0 || starts[i] != starts[i - 1])
+                {
+                    starts[distinct++] = starts[i];
+                }
+            }
+
+            starts = starts[..distinct];
+            bool actual = false;
+            for (int i = 0; i < count; i++)
+            {
+                int start = Math.Clamp(clusters[i], 0, text.Length);
+                int at = starts.BinarySearch(start);
+                if (i > 0 && clusters[i] < clusters[i - 1])
+                {
+                    actual = true;
+                }
+
+                if (seen[at])
+                {
+                    actual = true;
+                    embedded.Use(run.Glyphs[i], default, false);
+                    continue;
+                }
+
+                seen[at] = true;
+                int end = at + 1 < starts.Length ? starts[at + 1] : LastClusterEnd(run, text, start, i);
+                actual |= !embedded.Use(run.Glyphs[i], text.AsSpan(start, end - start), true);
+            }
+
+            return actual;
+        }
+        finally
+        {
+            if (rentedStarts is not null)
+            {
+                System.Buffers.ArrayPool<int>.Shared.Return(rentedStarts);
+            }
+
+            if (rentedSeen is not null)
+            {
+                System.Buffers.ArrayPool<bool>.Shared.Return(rentedSeen);
+            }
+        }
     }
 
     /// <summary>
@@ -305,29 +360,6 @@ public sealed partial class PdfCanvas
         return end;
     }
 
-    /// <summary>
-    /// Whether a run's text cannot be told glyph by glyph: a cluster of several glyphs (only the first can carry the text),
-    /// or glyphs not in text order, as in right-to-left runs.
-    /// </summary>
-    private static bool NeedsActualText(GlyphRun run, string?[] texts)
-    {
-        ReadOnlySpan<int> clusters = run.Clusters;
-        if (clusters.Length != run.Count)
-        {
-            return true;
-        }
-
-        for (int i = 0; i < run.Count; i++)
-        {
-            if (texts[i] is null || (i > 0 && clusters[i] < clusters[i - 1]))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     private static bool HasColorGlyph(GlyphRun run, Typeface face)
     {
         foreach (ushort glyph in run.Glyphs)
@@ -350,6 +382,10 @@ public sealed partial class PdfCanvas
     }
 
     /// <summary>Wraps drawing in marked content carrying its actual text, when it has text.</summary>
+    private void DrawGlyphsAsOutlines(GlyphRun run, Vector2 origin, Paint paint) => MarkActualText(OwnText(run), () => base.OnDrawGlyphRun(run, origin, paint));
+
+    private void UnsupportedGlyphs(GlyphRun run, Vector2 origin, Paint paint) => Unsupported(paint, (c, p) => c.DrawGlyphRun(run, origin, p));
+
     private void MarkActualText(string? text, Action draw)
     {
         if (text is null)
@@ -368,8 +404,9 @@ public sealed partial class PdfCanvas
     /// <inheritdoc/>
     protected override void OnBeginMarkedContent(MarkedContent content)
     {
-        if (Forward(c => c.BeginMarkedContent(content)))
+        if (recorder is not null)
         {
+            recorder.BeginMarkedContent(content);
             return;
         }
 
@@ -406,8 +443,9 @@ public sealed partial class PdfCanvas
     /// <inheritdoc/>
     protected override void OnEndMarkedContent()
     {
-        if (Forward(c => c.EndMarkedContent()))
+        if (recorder is not null)
         {
+            recorder.EndMarkedContent();
             return;
         }
 
@@ -422,8 +460,9 @@ public sealed partial class PdfCanvas
     /// <inheritdoc/>
     protected override void OnDrawAnnotation(RectF area, Annotation annotation)
     {
-        if (Forward(c => c.DrawAnnotation(area, annotation)))
+        if (recorder is not null)
         {
+            recorder.DrawAnnotation(area, annotation);
             return;
         }
 
