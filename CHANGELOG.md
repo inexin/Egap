@@ -867,7 +867,7 @@ internal milestones whose public API was frozen and reviewed, and they are liste
   that repays the table, instead of as 8-bit RGB. `Optimize` (and the export options' `Optimize`) rewrites an existing 8-bit
   RGB image of up to 256 colours, or gray image of up to 16 levels, the same way when that saves the usual minimum, with every
   pixel kept.
-- A PNG without an alpha channel or transparency that is not interlaced and has row filters goes into the file with its pixel
+- A palette PNG without transparency that is not interlaced and has row filters goes into the file with its pixel
   data as stored, behind the PNG predictors (deflated again where that is smaller), after one read that checks the zlib header,
   the checksum and the rows; a damaged PNG is decoded and written the usual way.
 - Drawing to a `PdfCanvas` allocates less: a draw call made no longer builds a closure that is only needed for the

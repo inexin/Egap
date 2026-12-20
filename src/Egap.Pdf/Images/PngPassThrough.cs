@@ -12,7 +12,8 @@ namespace Egap.Pdf.Images;
 /// <summary>
 /// Puts a PNG's pixel data into an image XObject as the PNG stores it, with the PNG predictors (ISO 32000-2, 7.4.4.4,
 /// <c>/Predictor 15</c>): nothing is decoded to pixels or filtered again. It takes PNGs that are not interlaced and have no
-/// alpha or transparency (gray, RGB or palette, 1 to 8 bits), without an embedded profile or animation. Before the data is
+/// alpha or transparency and a palette of 1 to 8 bits (the rows of an RGB or gray PNG can be far larger than what the other
+/// writers find, so those are left to them), without an embedded profile or animation. Before the data is
 /// used it is inflated once, which checks the zlib header, the Adler-32 checksum, that every row has a filter byte and the
 /// size the image needs, and that no data follows; a PNG that fails, or was stored with no row filter, is left to the other
 /// writers. The stored data is kept when our own Deflate does not make it smaller; else it is deflated again, the rows as they are.
@@ -99,13 +100,9 @@ internal static class PngPassThrough
             at += 12 + length;
         }
 
-        int channels = colorType switch { 0 or 3 => 1, 2 => 3, _ => 0 };
-        bool depthOk = colorType switch
-        {
-            0 or 3 => depth is 1 or 2 or 4 or 8,
-            2 => depth == 8,
-            _ => false,
-        };
+        // Only a palette picture: the rows of an RGB or gray PNG can be far larger than what the other writers find.
+        int channels = colorType == 3 ? 1 : 0;
+        bool depthOk = colorType == 3 && depth is 1 or 2 or 4 or 8;
         if (!header || !end || channels == 0 || !depthOk || width <= 0 || height <= 0 || width != image.Width || height != image.Height || dataLength < 6)
         {
             return null;
@@ -155,12 +152,7 @@ internal static class PngPassThrough
 
     private static PdfStream Stream(byte[] data, int width, int height, int depth, int channels, int colorType, ReadOnlySpan<byte> palette, int entries)
     {
-        PdfObject space = colorType switch
-        {
-            3 => new PdfArray { PdfName.Get("Indexed"), PdfName.Get("DeviceRGB"), new PdfInteger(entries - 1), PdfString.FromBytes(palette.ToArray()) },
-            2 => PdfName.Get("DeviceRGB"),
-            _ => PdfName.Get("DeviceGray"),
-        };
+        PdfObject space = new PdfArray { PdfName.Get("Indexed"), PdfName.Get("DeviceRGB"), new PdfInteger(entries - 1), PdfString.FromBytes(palette.ToArray()) };
         PdfStream stream = new(new PdfDictionary
         {
             ["Type"] = PdfName.Get("XObject"),
