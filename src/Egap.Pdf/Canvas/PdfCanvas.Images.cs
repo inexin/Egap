@@ -40,12 +40,34 @@ public sealed partial class PdfCanvas
 
         if (!Optimizing.ExportImages.StoredJpeg(image) || !expressible)
         {
+            // A PNG goes in as stored and a picture stored as palette indices keeps them, over /Indexed, where it can.
+            if (expressible && IndexedPicture(image) is { } indexed)
+            {
+                PlaceImage(indexed, image.Width, image.Height, source, destination, paint);
+                return;
+            }
+
             base.OnDrawEncodedImage(image, source, destination, sampling, paint);
             return;
         }
 
         PdfReference xObject = Page.Document.WrittenResources.ForInstance(image, () => Page.Document.Objects.Add(ImageEncoder.JpegStream(image.Data.Span, image.Width, image.Height, image.Info.Layout.ChannelOrder == PixelChannelOrder.Gray)));
         PlaceImage(xObject, image.Width, image.Height, source, destination, paint);
+    }
+
+    /// <summary>What was made of a picture stored as palette indices: its image XObject, or none when it is not written that way.</summary>
+    private sealed record IndexedResult(PdfReference? XObject);
+
+    /// <summary>The image XObject of a PNG as stored or a picture stored as palette indices, written the first time it is drawn; <see langword="null"/> for any other picture.</summary>
+    private PdfReference? IndexedPicture(EncodedImage image)
+    {
+        if (image.Info.BitsPerIndex is null && image.Info.Format.Name != "PNG")
+        {
+            return null;
+        }
+
+        return Page.Document.WrittenResources.ForValue(("Indexed", image), () =>
+            new IndexedResult((PngPassThrough.TryEncode(image) ?? IndexedEncoder.TryEncode(Page.Document, image)) is { } stream ? Page.Document.Objects.Add(stream) : null)).XObject;
     }
 
     /// <summary>Draws part of a raster into a local rectangle: the whole image is placed and clipped to the part.</summary>

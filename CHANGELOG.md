@@ -285,6 +285,8 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Documents 2.4.0 (unreleased)
 
+- Palette pictures and PNGs in an exported PDF are smaller: they keep their palette indices (`/Indexed`) or their stored PNG
+  data instead of being expanded to RGB and compressed again (see Egap.Pdf).
 - Reports and other documents lay out and export to PDF with a third less allocation (a 560-row, 17-page invoice: 28.6 MB
   to save instead of 42.6 MB): the cells of a table share their table style levels, runs and paragraphs that resolve to the
   same formatting share one effective format, and a table's border lines are made once. The output is unchanged.
@@ -860,6 +862,14 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Pdf 2.4.0 (unreleased)
 
+- Pictures stored with a palette (PNG, GIF, BMP, TIFF, TGA, ICO, CUR and PSD) are drawn over `/Indexed` with their own
+  indices at 1, 2, 4 or 8 bits, instead of as RGB, which makes the file smaller. Only the colours the picture uses are written;
+  black and white and gray ramps become 1 to 8 bit DeviceGray, and transparency becomes a soft mask (entries that
+  differ only in alpha share one colour).
+  `Optimize` does the same for such pictures it keeps whole.
+- A palette PNG without transparency that is not interlaced and has row filters goes into the file with its pixel
+  data as stored, behind the PNG predictors (deflated again where that is smaller), after one read that checks the zlib header,
+  the checksum and the rows; a damaged PNG is decoded and written the usual way.
 - Drawing to a `PdfCanvas` allocates less: a draw call made no longer builds a closure that is only needed for the
   fallbacks, the page content buffer comes from the array pool, and a glyph run's text is recorded without maps and
   arrays. The files written are the same.
