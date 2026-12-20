@@ -11,7 +11,11 @@ namespace Egap.Pdf.Images;
 /// </summary>
 internal sealed class ColourCensus
 {
+    /// <summary>The colours that have a number below this are found by comparing; the others through the dictionary.</summary>
+    private const int Linear = 16;
+
     private readonly Dictionary<uint, byte> numbers = [];
+    private readonly uint[] first = new uint[Linear];
     private readonly List<uint> colours = [];
     private readonly int limit;
 
@@ -91,7 +95,7 @@ internal sealed class ColourCensus
                 uint key = Key(p);
                 if (!any || key != last)
                 {
-                    lastNumber = numbers[key];
+                    lastNumber = Number(key);
                     (last, any) = (key, true);
                 }
 
@@ -114,7 +118,7 @@ internal sealed class ColourCensus
             uint key = Key(samples, i, components);
             if (!any || key != last)
             {
-                lastNumber = numbers[key];
+                lastNumber = Number(key);
                 (last, any) = (key, true);
             }
 
@@ -131,9 +135,35 @@ internal sealed class ColourCensus
         return components == 1 ? samples[at] : ((uint)samples[at] << 16) | ((uint)samples[at + 1] << 8) | samples[at + 2];
     }
 
+    /// <summary>The number of a colour the census has seen: a few comparisons for the first colours, else a lookup.</summary>
+    private byte Number(uint key)
+    {
+        int n = Math.Min(colours.Count, Linear);
+        uint[] known = first;
+        for (int i = 0; i < n; i++)
+        {
+            if (known[i] == key)
+            {
+                return (byte)i;
+            }
+        }
+
+        return numbers[key];
+    }
+
     private bool Add(uint key)
     {
-        if (numbers.ContainsKey(key))
+        int n = Math.Min(colours.Count, Linear);
+        uint[] known = first;
+        for (int i = 0; i < n; i++)
+        {
+            if (known[i] == key)
+            {
+                return true;
+            }
+        }
+
+        if (colours.Count > Linear && numbers.ContainsKey(key))
         {
             return true;
         }
@@ -143,7 +173,15 @@ internal sealed class ColourCensus
             return false;
         }
 
-        numbers[key] = (byte)colours.Count;
+        if (colours.Count < Linear)
+        {
+            first[colours.Count] = key;
+        }
+        else
+        {
+            numbers[key] = (byte)colours.Count;
+        }
+
         colours.Add(key);
         return true;
     }

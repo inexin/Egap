@@ -19,7 +19,8 @@ internal static class ImageEncoder
         int width = image.Width, height = image.Height;
         bool wide = image.Layout.BitsPerChannel > 8;
         int bytes = wide ? 2 : 1;
-        if (!wide && FewColours(document, image) is { } indexed)
+        using Raster<Rgba8>? narrow = wide ? null : image.As<Rgba8>();
+        if (narrow is not null && FewColours(document, image, narrow) is { } indexed)
         {
             return indexed;
         }
@@ -48,7 +49,7 @@ internal static class ImageEncoder
         }
         else
         {
-            using Raster<Rgba8> pixels = image.As<Rgba8>();
+            Raster<Rgba8> pixels = narrow!;
             for (int y = 0; y < height; y++)
             {
                 Span<Rgba8> row = pixels.Row(y);
@@ -110,7 +111,7 @@ internal static class ImageEncoder
     /// the colours and their alpha become the palette; <see langword="null"/> for any other picture. A photograph is left after
     /// its first few new colours.
     /// </summary>
-    private static PdfStream? FewColours(PdfDocument document, Raster image)
+    private static PdfStream? FewColours(PdfDocument document, Raster image, Raster<Rgba8> pixels)
     {
         // A picture of a few pixels compresses to a few bytes either way; the table and the dictionary would only add to it.
         if (image.Width * image.Height < SmallPicture)
@@ -118,7 +119,6 @@ internal static class ImageEncoder
             return null;
         }
 
-        using Raster<Rgba8> pixels = image.As<Rgba8>();
         if (ColourCensus.Of(pixels, FewColourLimit) is not { } census)
         {
             return null;
