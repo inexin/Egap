@@ -285,6 +285,8 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Documents 2.4.0 (unreleased)
 
+- Palette pictures and PNGs in an exported PDF are smaller: they keep their palette indices (`/Indexed`) or their stored PNG
+  data instead of being expanded to RGB and compressed again (see Egap.Pdf).
 - Fixed: a floating table in a cell of another floating table, at any depth, was laid out in the text with a
   `FloatLaidOutInline` warning. It now floats in that cell as Word places it: against the cell like a floating table in a
   body table's cell (a page anchor counts from the cell's top), with the cell's text wrapping around it and the row
@@ -852,6 +854,12 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Pdf 2.4.0 (unreleased)
 
+- Pictures stored with a palette (PNG, GIF, BMP, TIFF, TGA, ICO, CUR and PSD) are drawn over `/Indexed` with their own
+  indices at 1, 2, 4 or 8 bits, instead of as RGB, which makes the file smaller. Black and white
+  and gray ramps become 1 to 8 bit DeviceGray, and transparency becomes a colour key, a stencil mask or a soft mask.
+  `Optimize` does the same for such pictures it keeps whole.
+- A PNG without an alpha channel that is not interlaced goes into the file with its compressed data as stored, behind the PNG
+  predictors, after one read that checks the checksum and the rows; a damaged PNG is decoded and written the usual way.
 - `Optimize` writes black and white images as JBIG2 (`/JBIG2Decode`) where that is smaller than CCITT G4, images
   already in G4 included; so do the export options' `Optimize` and `OptimizeAsDrawn`. A file that claims PDF/A keeps G4,
   and `PdfOptimizeOptions.UseJbig2 = false` turns JBIG2 off.

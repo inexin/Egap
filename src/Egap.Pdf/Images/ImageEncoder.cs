@@ -131,6 +131,18 @@ internal static class ImageEncoder
     }
 
     /// <summary>
+    /// The RGB ICC profile of a picture as a colour space for its samples, or <see langword="null"/> for none (a profile of
+    /// another kind is left out, as <see cref="Encode"/> leaves it out). <paramref name="unusable"/> is set for a gray profile,
+    /// which a palette's colours cannot be written under.
+    /// </summary>
+    public static PdfArray? RgbProfile(PdfDocument document, ReadOnlyMemory<byte> icc, out bool unusable)
+    {
+        PdfArray? profile = Profile(document, icc, out int components);
+        unusable = components == 1;
+        return components == 3 ? profile : null;
+    }
+
+    /// <summary>
     /// A raster as a JPEG image XObject at a quality: gray when every pixel is, else RGB; alpha as a Flate soft mask. With
     /// <paramref name="keepProfile"/>, the raster's RGB or gray ICC profile goes with it as <see cref="Encode"/> writes it;
     /// with <paramref name="optimizeHuffman"/>, the JPEG gets Huffman tables made for its own data.
@@ -267,6 +279,63 @@ internal static class ImageEncoder
             ["Filter"] = PdfName.Get("DCTDecode"),
         });
         stream.SetEncodedBytes(jpeg);
+        return stream;
+    }
+
+    /// <summary>
+    /// An image XObject of samples of one component packed at 1, 2, 4 or 8 bits, rows ending on a byte, Flate-compressed: with
+    /// the PNG Up predictor when that is smaller (only tried for 8 bits, as index data usually compresses best as it is).
+    /// </summary>
+    public static PdfStream PackedStream(byte[] packed, int width, int height, int bits, PdfObject space)
+    {
+        byte[] plain = FlateFilter.Encode(packed);
+        byte[] best = plain;
+        bool predictor = false;
+        if (bits == 8 && height > 1)
+        {
+            int stride = width;
+            byte[] predicted = new byte[(stride + 1) * height];
+            for (int y = 0; y < height; y++)
+            {
+                int row = y * (stride + 1);
+                predicted[row] = 2;
+                for (int x = 0; x < stride; x++)
+                {
+                    byte above = y > 0 ? packed[((y - 1) * stride) + x] : (byte)0;
+                    predicted[row + 1 + x] = (byte)(packed[(y * stride) + x] - above);
+                }
+            }
+
+            byte[] up = FlateFilter.Encode(predicted);
+            if (up.Length < plain.Length)
+            {
+                best = up;
+                predictor = true;
+            }
+        }
+
+        PdfStream stream = new(new PdfDictionary
+        {
+            ["Type"] = PdfName.Get("XObject"),
+            ["Subtype"] = PdfName.Get("Image"),
+            ["Width"] = new PdfInteger(width),
+            ["Height"] = new PdfInteger(height),
+            ["ColorSpace"] = space,
+            ["BitsPerComponent"] = new PdfInteger(bits),
+            ["Filter"] = PdfName.Get("FlateDecode"),
+        });
+        if (predictor)
+        {
+            stream.Dictionary["DecodeParms"] = new PdfDictionary
+            {
+                ["Predictor"] = new PdfInteger(12),
+                ["Colors"] = new PdfInteger(1),
+                ["BitsPerComponent"] = new PdfInteger(bits),
+                ["Columns"] = new PdfInteger(width),
+            };
+        }
+
+        stream.SetEncodedBytes(best);
         return stream;
     }
 

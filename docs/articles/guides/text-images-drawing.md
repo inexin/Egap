@@ -29,6 +29,13 @@ pdf.Save("out.pdf");
 The canvas works in points from the top left of the page as a viewer shows it. Text drawn on it embeds a subset of the font.
 What PDF cannot express exactly is drawn as an image, and each such fallback is counted in a warning.
 
+Pictures keep how they are stored. A JPEG goes in as it is. A PNG without an alpha channel, not interlaced, goes in with its
+compressed data as stored (nothing is decoded or compressed again), after the data has been read once to check that it is
+whole; a PNG that fails the check is decoded and written the usual way. A picture stored with a palette (PNG, GIF, BMP, TIFF,
+TGA, ICO, CUR and PSD) is written over `/Indexed` with 1, 2, 4 or 8 bits per pixel, black and white and gray ramps as gray
+samples, and its transparency as a colour key, a stencil mask or a soft mask, so the file is smaller than with the
+picture expanded to RGB. The same holds for pictures in a report exported to PDF and for `Optimize`.
+
 ## Find text
 
 `FindText` finds a phrase or a regular expression on every page, or on the pages a range chooses. Each match has its page,

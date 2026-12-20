@@ -1,0 +1,253 @@
+using System.Buffers.Binary;
+
+using Egami;
+using Egami.Drawing;
+using Egami.Formats;
+using Egami.Pixels;
+using Egami.Quantization;
+
+using Egap.Pdf.Images;
+
+namespace Egap.Pdf.Tests.Canvas;
+
+/// <summary>A PNG goes into the PDF with its compressed data as stored, behind the PNG predictors.</summary>
+public sealed class PdfCanvasPngAsStoredTests
+{
+    [Fact]
+    public void AnRgbPictureKeepsItsStoredData()
+    {
+        byte[] file = Rgb(24, 16);
+        EncodedImage image = EncodedImage.Load(file);
+
+        PdfStream stream = Single(image);
+
+        Assert.Equal("DeviceRGB", stream.Dictionary.GetName("ColorSpace")!.Value);
+        PdfDictionary parms = stream.Dictionary.Get<PdfDictionary>("DecodeParms")!;
+        Assert.Equal(15, parms.GetInt("Predictor"));
+        Assert.Equal(3, parms.GetInt("Colors"));
+        Assert.Equal(24, parms.GetInt("Columns"));
+        Assert.True(stream.GetEncodedBytes().AsSpan().SequenceEqual(Idat(file)));
+        SamePixels(image, stream);
+    }
+
+    [Fact]
+    public void AGrayPictureKeepsItsStoredData()
+    {
+        EncodedImage image = EncodedImage.Load(Gray(30, 20));
+
+        PdfStream stream = Single(image);
+
+        Assert.Equal("DeviceGray", stream.Dictionary.GetName("ColorSpace")!.Value);
+        Assert.Equal(15, stream.Dictionary.Get<PdfDictionary>("DecodeParms")!.GetInt("Predictor"));
+        SamePixels(image, stream);
+    }
+
+    [Fact]
+    public void ADamagedPictureIsLeftToTheOtherWriters()
+    {
+        byte[] file = Rgb(24, 16);
+        int at = IdatStart(file) + 12;
+        file[at] ^= 0xFF;
+        file[at + 1] ^= 0x5A;
+
+        // The probe still reads the header, so the picture loads; the stored data is not used as it fails its check.
+        EncodedImage image = EncodedImage.Load(file);
+
+        Assert.Null(PngPassThrough.TryEncode(image));
+    }
+
+    [Fact]
+    public void ATruncatedStreamIsLeftToTheOtherWriters()
+    {
+        byte[] file = Rgb(24, 16);
+        int idat = IdatStart(file);
+        int length = (int)BinaryPrimitives.ReadUInt32BigEndian(file.AsSpan(idat));
+        // Cuts the one IDAT chunk's data short and fixes its length (the chunk checksum is not read).
+        byte[] cut = [.. file[..(idat + 8 + (length / 2))], .. file[(idat + 8 + length)..]];
+        BinaryPrimitives.WriteUInt32BigEndian(cut.AsSpan(idat), (uint)(length / 2));
+
+        Assert.Null(PngPassThrough.TryEncode(EncodedImage.Load(cut)));
+    }
+
+    [Fact]
+    public void AnInterlacedPictureIsLeftToTheOtherWriters()
+    {
+        byte[] file = Rgb(24, 16);
+        file[8 + 8 + 12] = 1;
+        BinaryPrimitives.WriteUInt32BigEndian(file.AsSpan(8 + 8 + 13), Crc(file.AsSpan(8 + 4, 4 + 13)));
+
+        Assert.Null(PngPassThrough.TryEncode(EncodedImage.Load(file)));
+    }
+
+    [Fact]
+    public void APictureWithAnAlphaChannelIsLeftToTheOtherWriters()
+    {
+        using Raster<Rgba8> raster = Raster.Create<Rgba8>(10, 10, new Rgba8(10, 20, 30, 128));
+        using MemoryStream file = new();
+        raster.Save(file, "png");
+
+        Assert.Null(PngPassThrough.TryEncode(EncodedImage.Load(file.ToArray())));
+    }
+
+    [Fact]
+    public void ATransparentGrayOrColourIsAColourKey()
+    {
+        byte[] file = Rgb(24, 16);
+        // A tRNS chunk before the data: the colour (1, 2, 3) is transparent.
+        byte[] chunk = Chunk("tRNS", [0, 1, 0, 2, 0, 3]);
+        int idat = IdatStart(file);
+        byte[] withKey = [.. file[..idat], .. chunk, .. file[idat..]];
+
+        PdfStream stream = Single(EncodedImage.Load(withKey));
+
+        PdfArray mask = stream.Dictionary.Get<PdfArray>("Mask")!;
+        Assert.Equal([1, 1, 2, 2, 3, 3], Enumerable.Range(0, 6).Select(mask.GetInt));
+    }
+
+    [Fact]
+    public void APaletteKeepsItsStoredIndices()
+    {
+        Rgba8[] colors = [.. Enumerable.Range(0, 16).Select(i => new Rgba8((byte)(i * 16), (byte)(255 - (i * 9)), (byte)(i * 5), 255))];
+        byte[] indices = new byte[20 * 12];
+        for (int i = 0; i < indices.Length; i++)
+        {
+            indices[i] = (byte)((i * 7) % 16);
+        }
+
+        using IndexedImage indexed = IndexedImage.Create(20, 12, Palette.FromColors(colors), indices, EgamiContext.Default);
+        using MemoryStream saved = new();
+        indexed.Save(saved, EgamiContext.Default.Formats.First(f => f.Extensions.Contains("png")));
+        EncodedImage image = EncodedImage.Load(saved.ToArray());
+
+        PdfStream stream = Single(image);
+
+        Assert.Equal("Indexed", stream.Dictionary.Get<PdfArray>("ColorSpace")!.GetName(0)!.Value);
+        Assert.Equal(4, stream.Dictionary.GetInt("BitsPerComponent"));
+        Assert.Equal(15, stream.Dictionary.Get<PdfDictionary>("DecodeParms")!.GetInt("Predictor"));
+        SamePixels(image, stream);
+    }
+
+    private static byte[] Rgb(int width, int height)
+    {
+        using Raster<Rgb8> raster = Raster.Create<Rgb8>(width, height);
+        for (int y = 0; y < height; y++)
+        {
+            Span<Rgb8> row = raster.Row(y);
+            for (int x = 0; x < width; x++)
+            {
+                row[x] = new Rgb8((byte)((x * 9) + y), (byte)((y * 13) ^ x), (byte)(x * y));
+            }
+        }
+
+        using MemoryStream file = new();
+        raster.Save(file, "png");
+        return file.ToArray();
+    }
+
+    private static byte[] Gray(int width, int height)
+    {
+        using Raster<Gray8> raster = Raster.Create<Gray8>(width, height);
+        for (int y = 0; y < height; y++)
+        {
+            Span<Gray8> row = raster.Row(y);
+            for (int x = 0; x < width; x++)
+            {
+                row[x] = new Gray8((byte)((x * 7) + (y * 3)));
+            }
+        }
+
+        using MemoryStream file = new();
+        raster.Save(file, "png");
+        return file.ToArray();
+    }
+
+    /// <summary>Where the first IDAT chunk starts (its length field).</summary>
+    private static int IdatStart(byte[] file)
+    {
+        int at = 8;
+        while (at + 12 <= file.Length)
+        {
+            int length = (int)BinaryPrimitives.ReadUInt32BigEndian(file.AsSpan(at));
+            if (file.AsSpan(at + 4, 4).SequenceEqual("IDAT"u8))
+            {
+                return at;
+            }
+
+            at += 12 + length;
+        }
+
+        throw new InvalidOperationException("No IDAT.");
+    }
+
+    /// <summary>The data of all IDAT chunks, joined.</summary>
+    private static byte[] Idat(byte[] file)
+    {
+        List<byte> data = [];
+        int at = 8;
+        while (at + 12 <= file.Length)
+        {
+            int length = (int)BinaryPrimitives.ReadUInt32BigEndian(file.AsSpan(at));
+            if (file.AsSpan(at + 4, 4).SequenceEqual("IDAT"u8))
+            {
+                data.AddRange(file.AsSpan(at + 8, length).ToArray());
+            }
+
+            at += 12 + length;
+        }
+
+        return [.. data];
+    }
+
+    /// <summary>The CRC-32 of a chunk's type and data (PNG specification, annex D).</summary>
+    private static uint Crc(ReadOnlySpan<byte> bytes)
+    {
+        uint crc = 0xFFFFFFFF;
+        foreach (byte b in bytes)
+        {
+            crc ^= b;
+            for (int bit = 0; bit < 8; bit++)
+            {
+                crc = (crc & 1) != 0 ? (crc >> 1) ^ 0xEDB88320 : crc >> 1;
+            }
+        }
+
+        return ~crc;
+    }
+
+    /// <summary>A chunk with a length and type; the checksum is left zero, which the writer does not read.</summary>
+    private static byte[] Chunk(string type, byte[] body)
+    {
+        byte[] chunk = new byte[12 + body.Length];
+        BinaryPrimitives.WriteUInt32BigEndian(chunk, (uint)body.Length);
+        System.Text.Encoding.ASCII.GetBytes(type, chunk.AsSpan(4));
+        body.CopyTo(chunk, 8);
+        return chunk;
+    }
+
+    private static void SamePixels(EncodedImage image, PdfStream stream)
+    {
+        using Raster<Rgba8> want = image.Decode().As<Rgba8>();
+        using Raster<Rgba8> got = new PdfImage(stream, null).ToRaster<Rgba8>();
+        Assert.Equal((want.Width, want.Height), (got.Width, got.Height));
+        for (int y = 0; y < want.Height; y++)
+        {
+            for (int x = 0; x < want.Width; x++)
+            {
+                Assert.Equal(want.GetPixel(x, y), got.GetPixel(x, y));
+            }
+        }
+    }
+
+    private static PdfStream Single(EncodedImage image)
+    {
+        PdfDocument pdf = PdfDocument.Create();
+        PdfPage page = pdf.Pages.AddBlank(new PdfRectangle(0, 0, 100, 100));
+        using (PdfCanvas canvas = new(page))
+        {
+            canvas.DrawImage(image, new RectF(0, 0, 50, 50));
+            Assert.Empty(canvas.Warnings);
+        }
+
+        return (PdfStream)Assert.Single(page.Resources!.Get<PdfDictionary>("XObject")!.Entries).Value.Resolve();
+    }
+}

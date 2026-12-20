@@ -1,0 +1,215 @@
+using Egami;
+using Egami.Drawing;
+using Egami.Formats;
+using Egami.Pixels;
+using Egami.Quantization;
+
+using Egap.Pdf.Images;
+
+namespace Egap.Pdf.Tests.Canvas;
+
+/// <summary>Pictures stored as palette indices go into the PDF as palette indices, over /Indexed or as gray samples.</summary>
+public sealed class PdfCanvasIndexedImageTests
+{
+    private static readonly Rgba8 Red = new(220, 20, 20, 255), Green = new(20, 200, 40, 255), Blue = new(30, 40, 230, 255), Yellow = new(240, 230, 30, 255);
+
+    [Theory]
+    [InlineData("png")]
+    [InlineData("gif")]
+    [InlineData("bmp")]
+    [InlineData("tiff")]
+    public void AFourColourPictureKeepsItsIndices(string format)
+    {
+        byte[] file = Indexed(16, 9, [Red, Green, Blue, Yellow], (x, y) => (x + (y * 2)) % 4, format);
+        EncodedImage image = EncodedImage.Load(file);
+
+        PdfStream stream = Single(c => c.DrawImage(image, new RectF(0, 0, 16, 9)));
+
+        PdfArray space = stream.Dictionary.Get<PdfArray>("ColorSpace")!;
+        Assert.Equal("Indexed", space.GetName(0)!.Value);
+        Assert.Equal("DeviceRGB", space.GetName(1)!.Value);
+        Assert.Equal(3, space.GetInt(2));
+        Assert.Equal(2, stream.Dictionary.GetInt("BitsPerComponent"));
+        Assert.Equal(4 * 9, stream.GetDecodedBytes().Length);
+        Assert.Null(stream.Dictionary.Get("Mask"));
+        Assert.Null(stream.Dictionary.Get("SMask"));
+        SamePixels(image, stream);
+    }
+
+    [Fact]
+    public void ALargePaletteKeepsEightBits()
+    {
+        Rgba8[] colors = [.. Enumerable.Range(0, 200).Select(i => new Rgba8((byte)i, (byte)(i * 3), (byte)(255 - i), 255))];
+        EncodedImage image = EncodedImage.Load(Indexed(40, 30, colors, (x, y) => ((x * 7) + y) % 200, "png"));
+
+        PdfStream stream = Single(c => c.DrawImage(image, new RectF(0, 0, 40, 30)));
+
+        Assert.Equal(8, stream.Dictionary.GetInt("BitsPerComponent"));
+        Assert.Equal("Indexed", stream.Dictionary.Get<PdfArray>("ColorSpace")!.GetName(0)!.Value);
+        SamePixels(image, stream);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void BlackAndWhiteIsOneBitGray(bool whiteFirst)
+    {
+        Rgba8 black = new(0, 0, 0, 255), white = new(255, 255, 255, 255);
+        EncodedImage image = EncodedImage.Load(Indexed(21, 10, whiteFirst ? [white, black] : [black, white], (x, y) => (x + y) % 3 == 0 ? 1 : 0, "png"));
+
+        PdfStream stream = Single(c => c.DrawImage(image, new RectF(0, 0, 21, 10)));
+
+        Assert.Equal("DeviceGray", stream.Dictionary.GetName("ColorSpace")!.Value);
+        Assert.Equal(1, stream.Dictionary.GetInt("BitsPerComponent"));
+        Assert.Equal(3 * 10, stream.GetDecodedBytes().Length);
+        SamePixels(image, stream);
+    }
+
+    [Fact]
+    public void AGrayRampIsGrayAtItsBitDepth()
+    {
+        EncodedImage image = EncodedImage.Load(Indexed(8, 8, [new(0, 0, 0, 255), new(85, 85, 85, 255), new(170, 170, 170, 255), new(255, 255, 255, 255)], (x, y) => (x + y) % 4, "png"));
+
+        PdfStream stream = Single(c => c.DrawImage(image, new RectF(0, 0, 8, 8)));
+
+        Assert.Equal("DeviceGray", stream.Dictionary.GetName("ColorSpace")!.Value);
+        Assert.Equal(2, stream.Dictionary.GetInt("BitsPerComponent"));
+        SamePixels(image, stream);
+    }
+
+    [Fact]
+    public void OneTransparentEntryIsAColourKeyMask()
+    {
+        EncodedImage image = EncodedImage.Load(Indexed(10, 6, [Red, new(0, 0, 0, 0), Blue], (x, y) => (x + y) % 3, "png"));
+
+        PdfStream stream = Single(c => c.DrawImage(image, new RectF(0, 0, 10, 6)));
+
+        PdfArray mask = stream.Dictionary.Get<PdfArray>("Mask")!;
+        Assert.Equal([1, 1], [mask.GetInt(0)!.Value, mask.GetInt(1)!.Value]);
+        Assert.Null(stream.Dictionary.Get("SMask"));
+        SamePixels(image, stream);
+    }
+
+    [Fact]
+    public void SeveralTransparentEntriesAreAStencilMask()
+    {
+        EncodedImage image = EncodedImage.Load(Indexed(10, 6, [Red, new(0, 0, 0, 0), Blue, new(9, 9, 9, 0)], (x, y) => (x + y) % 4, "png"));
+
+        PdfStream stream = Single(c => c.DrawImage(image, new RectF(0, 0, 10, 6)));
+
+        PdfStream mask = stream.Dictionary.Get<PdfStream>("Mask")!;
+        Assert.Equal(true, mask.Dictionary.GetBool("ImageMask"));
+        Assert.Equal(1, mask.Dictionary.GetInt("BitsPerComponent"));
+        SamePixels(image, stream);
+    }
+
+    [Fact]
+    public void PartialAlphaIsASoftMask()
+    {
+        EncodedImage image = EncodedImage.Load(Indexed(10, 6, [Red, new(0, 0, 255, 128), Blue], (x, y) => (x + y) % 3, "png"));
+
+        PdfStream stream = Single(c => c.DrawImage(image, new RectF(0, 0, 10, 6)));
+
+        PdfStream soft = stream.Dictionary.Get<PdfStream>("SMask")!;
+        Assert.Equal(8, soft.Dictionary.GetInt("BitsPerComponent"));
+        SamePixels(image, stream);
+    }
+
+    [Fact]
+    public void AnIndexedPictureIsSmallerThanItsExpandedPixels()
+    {
+        EncodedImage image = EncodedImage.Load(Indexed(256, 128, [Red, Green, Blue, Yellow], (x, y) => ((x / 16) + (y / 16)) % 4, "gif"));
+
+        PdfStream stream = Single(c => c.DrawImage(image, new RectF(0, 0, 256, 128)));
+
+        PdfStream expanded = ImageEncoder.Encode(PdfDocument.Create(), image.Decode());
+        Assert.True(stream.GetEncodedBytes().Length < expanded.GetEncodedBytes().Length, $"{stream.GetEncodedBytes().Length} against {expanded.GetEncodedBytes().Length}");
+    }
+
+    [Fact]
+    public void ADrawnPartKeepsTheWholePictureAndClips()
+    {
+        EncodedImage image = EncodedImage.Load(Indexed(16, 16, [Red, Green, Blue, Yellow], (x, y) => (x / 4) % 4, "png"));
+
+        PdfStream stream = Single(c => c.DrawImage(image, new RectF(4, 4, 8, 8), new RectF(10, 10, 40, 40)));
+
+        Assert.Equal((16, 16), (stream.Dictionary.GetInt("Width"), stream.Dictionary.GetInt("Height")));
+        Assert.Equal("Indexed", stream.Dictionary.Get<PdfArray>("ColorSpace")!.GetName(0)!.Value);
+    }
+
+    [Fact]
+    public void APictureNotStoredAsIndicesStaysAsItWas()
+    {
+        using Raster<Rgba8> raster = Raster.Create<Rgba8>(6, 6, new Rgba8(10, 200, 30, 255));
+        using MemoryStream png = new();
+        raster.Save(png, "png");
+
+        PdfStream stream = Single(c => c.DrawImage(EncodedImage.Load(png.ToArray()), new RectF(0, 0, 6, 6)));
+
+        Assert.Equal("DeviceRGB", stream.Dictionary.GetName("ColorSpace")!.Value);
+    }
+
+    /// <summary>The same picture drawn twice is written once.</summary>
+    [Fact]
+    public void ThePictureIsWrittenOnce()
+    {
+        EncodedImage image = EncodedImage.Load(Indexed(8, 8, [Red, Green], (x, y) => (x + y) % 2, "png"));
+        PdfDocument pdf = PdfDocument.Create();
+        PdfPage page = pdf.Pages.AddBlank(new PdfRectangle(0, 0, 100, 100));
+        using (PdfCanvas canvas = new(page))
+        {
+            canvas.DrawImage(image, new RectF(0, 0, 8, 8));
+            canvas.DrawImage(image, new RectF(0, 0, 8, 8), new RectF(30, 30, 20, 20));
+        }
+
+        Assert.Single(page.Resources!.Get<PdfDictionary>("XObject")!.Entries);
+    }
+
+    /// <summary>The picture as an image file: palette indices from <paramref name="index"/> and the palette, saved in <paramref name="format"/>.</summary>
+    private static byte[] Indexed(int width, int height, Rgba8[] colors, Func<int, int, int> index, string format)
+    {
+        byte[] indices = new byte[width * height];
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x++)
+            {
+                indices[(y * width) + x] = (byte)index(x, y);
+            }
+        }
+
+        using IndexedImage indexed = IndexedImage.Create(width, height, Palette.FromColors(colors), indices, EgamiContext.Default);
+        using MemoryStream file = new();
+        indexed.Save(file, EgamiContext.Default.Formats.First(f => f.Extensions.Contains(format)));
+        return file.ToArray();
+    }
+
+    /// <summary>The picture read back from the PDF, masks applied, is the picture the file decodes to.</summary>
+    private static void SamePixels(EncodedImage image, PdfStream stream)
+    {
+        using Raster<Rgba8> want = image.Decode().As<Rgba8>();
+        using Raster<Rgba8> got = new PdfImage(stream, null).ToRaster<Rgba8>();
+        Assert.Equal((want.Width, want.Height), (got.Width, got.Height));
+        for (int y = 0; y < want.Height; y++)
+        {
+            for (int x = 0; x < want.Width; x++)
+            {
+                Rgba8 a = want.GetPixel(x, y), b = got.GetPixel(x, y);
+                Assert.True(a.A == b.A && (a.A == 0 || (a.R == b.R && a.G == b.G && a.B == b.B)), $"({x},{y}) {a} against {b}");
+            }
+        }
+    }
+
+    /// <summary>Draws on a new page and returns the one image XObject the page uses.</summary>
+    private static PdfStream Single(Action<Egami.Drawing.Canvas> draw)
+    {
+        PdfDocument pdf = PdfDocument.Create();
+        PdfPage page = pdf.Pages.AddBlank(new PdfRectangle(0, 0, 100, 100));
+        using (PdfCanvas canvas = new(page))
+        {
+            draw(canvas);
+            Assert.Empty(canvas.Warnings);
+        }
+
+        return (PdfStream)Assert.Single(page.Resources!.Get<PdfDictionary>("XObject")!.Entries).Value.Resolve();
+    }
+}

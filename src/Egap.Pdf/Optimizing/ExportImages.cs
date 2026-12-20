@@ -173,7 +173,8 @@ internal sealed class ExportImages(PdfDocument document, PdfOptimizeOptions opti
             return (ImageEncoder.EncodeJpeg(document, raster, quality, optimizeHuffman: true, keepProfile: true), "JPEG");
         }
 
-        PdfStream flate = ImageEncoder.Encode(document, raster);
+        // A PNG drawn whole and not made smaller goes in as stored, a picture stored as palette indices keeps them; anything else is expanded.
+        PdfStream flate = (!cut && !resample ? PngPassThrough.TryEncode(image) ?? IndexedEncoder.TryEncode(document, image) : null) ?? ImageEncoder.Encode(document, raster);
         if (kind == SurveyedImageKind.Bilevel && flate.Dictionary.Get("SMask") is null
             && BilevelEncoder.Optimize(new SurveyedImage(new PdfImage(flate, null, document)) { Kind = SurveyedImageKind.Bilevel }, 0,
                 options.UseJbig2 && PdfA.PdfAWriter.ClaimedPart(document) == 0) is ImageChange change)
