@@ -83,7 +83,17 @@ public sealed class PageCleanupTests
 
         PdfImage image = Assert.Single(page.GetImages()).Image;
         Assert.Equal((850, 1100), (image.Width, image.Height));
-        Assert.Equal(bilevel ? "CCITTFaxDecode" : "FlateDecode", image.ImageCodec?.Value ?? image.Filters[0].Value);
+        if (bilevel)
+        {
+            // Back to black and white: G4, or one-bit Flate where that is smaller, as for these skewed bars.
+            Assert.Equal(1, image.BitsPerComponent);
+            Assert.True((image.ImageCodec?.Value ?? image.Filters[0].Value) is "CCITTFaxDecode" or "FlateDecode");
+        }
+        else
+        {
+            Assert.Equal("FlateDecode", image.ImageCodec?.Value ?? image.Filters[0].Value);
+        }
+
         using Raster<Rgba8> straight = image.ToRaster<Rgba8>();
         Assert.InRange(straight.DetectSkew(), -0.3, 0.3);
         Assert.Empty(pdf.DeskewScannedPages(cancellationToken: TestContext.Current.CancellationToken));

@@ -43,7 +43,7 @@ namespace Egap.Pdf.Cleanup
     /// once; a page with more than a few words of text never is, even when they do not show; any other is rendered in gray
     /// without annotations, and is blank when few enough pixels are darker than the white level. A page whose content is one image covering most of it, and nothing else that shows, is a scan: its skew is
     /// found and corrected with Egami's Deskew, the image keeping its size, a white background filling the corners, and its
-    /// encoding (JPEG stays JPEG, bilevel scans go back to bilevel as CCITT G4).
+    /// encoding (JPEG stays JPEG, bilevel scans go back to bilevel, as CCITT G4 or as 1-bit Flate where that is smaller).
     /// </summary>
     internal static class PageCleanup
     {

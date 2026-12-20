@@ -118,7 +118,7 @@ public sealed class PdfCanvasIndexedImageTests
     [Fact]
     public void AnIndexedPictureIsSmallerThanItsExpandedPixels()
     {
-        EncodedImage image = EncodedImage.Load(Indexed(256, 128, [Red, Green, Blue, Yellow], (x, y) => ((x / 16) + (y / 16)) % 4, "gif"));
+        EncodedImage image = EncodedImage.Load(Indexed(256, 128, [.. Enumerable.Range(0, 40).Select(i => new Rgba8((byte)(i * 6), (byte)(255 - (i * 5)), (byte)(i * 3), 255))], (x, y) => ((x * 7) + (y * 13)) % 40, "gif"));
 
         PdfStream stream = Single(c => c.DrawImage(image, new RectF(0, 0, 256, 128)));
 
@@ -140,13 +140,94 @@ public sealed class PdfCanvasIndexedImageTests
     [Fact]
     public void APictureNotStoredAsIndicesStaysAsItWas()
     {
+        // Thirty-six colours: a plain RGB PNG, stored as such, is not palette-based and has too many colours for /Indexed.
         using Raster<Rgba8> raster = Raster.Create<Rgba8>(6, 6, new Rgba8(10, 200, 30, 255));
+        for (int i = 0; i < 36; i++)
+        {
+            raster.Row(i / 6)[i % 6] = new Rgba8((byte)(i * 7), (byte)(200 - i), (byte)(30 + i), 255);
+        }
+
         using MemoryStream png = new();
         raster.Save(png, "png");
 
         PdfStream stream = Single(c => c.DrawImage(EncodedImage.Load(png.ToArray()), new RectF(0, 0, 6, 6)));
 
         Assert.Equal("DeviceRGB", stream.Dictionary.GetName("ColorSpace")!.Value);
+    }
+
+    [Theory]
+    [InlineData(2, 1)]
+    [InlineData(4, 2)]
+    [InlineData(5, 4)]
+    [InlineData(16, 4)]
+    public void AnRgbPictureOfFewColoursIsIndexedAtTheBitsItNeeds(int colours, int bits)
+    {
+        using Raster<Rgba8> raster = Raster.Create<Rgba8>(30, 20);
+        for (int y = 0; y < 20; y++)
+        {
+            for (int x = 0; x < 30; x++)
+            {
+                int c = ((x / 3) + y) % colours;
+                raster.Row(y)[x] = new Rgba8((byte)(30 + (c * 11)), (byte)(220 - (c * 9)), (byte)(c * 14), 255);
+            }
+        }
+
+        PdfStream stream = Single(c => c.DrawImage(raster, new RectF(0, 0, 30, 20)));
+
+        PdfArray space = stream.Dictionary.Get<PdfArray>("ColorSpace")!;
+        Assert.Equal("Indexed", space.GetName(0)!.Value);
+        Assert.Equal(colours - 1, space.GetInt(2));
+        Assert.Equal(bits, stream.Dictionary.GetInt("BitsPerComponent"));
+        using Raster<Rgba8> shown = new PdfImage(stream, null).ToRaster<Rgba8>();
+        for (int y = 0; y < 20; y++)
+        {
+            for (int x = 0; x < 30; x++)
+            {
+                Assert.Equal(raster.GetPixel(x, y), shown.GetPixel(x, y));
+            }
+        }
+    }
+
+    [Fact]
+    public void SeventeenColoursAreWrittenAsRgb()
+    {
+        using Raster<Rgba8> raster = Raster.Create<Rgba8>(34, 4);
+        for (int x = 0; x < 34; x++)
+        {
+            raster.Row(0)[x] = new Rgba8((byte)((x % 17) * 14), 10, 20, 255);
+        }
+
+        PdfStream stream = Single(c => c.DrawImage(raster, new RectF(0, 0, 34, 4)));
+
+        Assert.Equal("DeviceRGB", stream.Dictionary.GetName("ColorSpace")!.Value);
+    }
+
+    [Fact]
+    public void AnRgbaPictureOfFewColoursKeepsItsTransparency()
+    {
+        using Raster<Rgba8> raster = Raster.Create<Rgba8>(12, 12, new Rgba8(0, 0, 0, 0));
+        for (int y = 3; y < 9; y++)
+        {
+            for (int x = 3; x < 9; x++)
+            {
+                raster.Row(y)[x] = (x + y) % 2 == 0 ? Red : Blue;
+            }
+        }
+
+        raster.Row(0)[0] = new Rgba8(10, 20, 30, 128);
+        PdfStream stream = Single(c => c.DrawImage(raster, new RectF(0, 0, 12, 12)));
+
+        Assert.Equal("Indexed", stream.Dictionary.Get<PdfArray>("ColorSpace")!.GetName(0)!.Value);
+        Assert.NotNull(stream.Dictionary.Get("SMask"));
+        using Raster<Rgba8> shown = new PdfImage(stream, null).ToRaster<Rgba8>();
+        for (int y = 0; y < 12; y++)
+        {
+            for (int x = 0; x < 12; x++)
+            {
+                Rgba8 want = raster.GetPixel(x, y), got = shown.GetPixel(x, y);
+                Assert.True(want.A == got.A && (want.A == 0 || (want.R == got.R && want.G == got.G && want.B == got.B)), $"({x},{y}) {want} against {got}");
+            }
+        }
     }
 
     /// <summary>The same picture drawn twice is written once.</summary>
