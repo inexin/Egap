@@ -1264,18 +1264,46 @@ internal static class PageDrawing
 
     private static void DrawBorders(Canvas canvas, LayoutRect bounds, Border? top, Border? left, Border? bottom, Border? right, Theme? theme = null)
     {
-        Edge(top, bounds.X, bounds.Y, bounds.Right, bounds.Y);
-        Edge(bottom, bounds.X, bounds.Bottom, bounds.Right, bounds.Bottom);
-        Edge(left, bounds.X, bounds.Y, bounds.X, bounds.Bottom);
-        Edge(right, bounds.Right, bounds.Y, bounds.Right, bounds.Bottom);
+        DrawEdge(canvas, top, theme, bounds.X, bounds.Y, bounds.Right, bounds.Y);
+        DrawEdge(canvas, bottom, theme, bounds.X, bounds.Bottom, bounds.Right, bounds.Bottom);
+        DrawEdge(canvas, left, theme, bounds.X, bounds.Y, bounds.X, bounds.Bottom);
+        DrawEdge(canvas, right, theme, bounds.Right, bounds.Y, bounds.Right, bounds.Bottom);
+    }
 
-        void Edge(Border? border, double x1, double y1, double x2, double y2)
+    private static void DrawEdge(Canvas canvas, Border? border, Theme? theme, double x1, double y1, double x2, double y2)
+    {
+        if (border is null || border.Style == EgamiBorderStyle.None || border.Width <= 0)
         {
-            if (border is null || border.Style == EgamiBorderStyle.None || border.Width <= 0)
-            {
-                return;
-            }
+            return;
+        }
 
+        BorderPen pen = BorderPen.For(border, theme);
+        canvas.DrawLine(new Vector2((float)x1, (float)y1), new Vector2((float)x2, (float)y2), pen.Stroke, pen.Paint);
+        if (border.Style == EgamiBorderStyle.Double)
+        {
+            // A double border: two lines of the width with a gap of the width between.
+            bool horizontal = Math.Abs(y1 - y2) < 0.001;
+            float d = pen.Stroke.Width * 2;
+            canvas.DrawLine(new Vector2((float)x1 + (horizontal ? 0 : d), (float)y1 + (horizontal ? d : 0)), new Vector2((float)x2 + (horizontal ? 0 : d), (float)y2 + (horizontal ? d : 0)), pen.Stroke, pen.Paint);
+        }
+    }
+
+    /// <summary>
+    /// The stroke and paint of a border. The cells of a table share their borders, so the pen of the last border drawn is kept
+    /// and an edge that repeats it draws with the same stroke and paint instead of making new ones.
+    /// </summary>
+    private sealed class BorderPen
+    {
+        [ThreadStatic]
+        private static BorderPen? last;
+
+        private readonly Border border;
+        private readonly Theme? theme;
+
+        private BorderPen(Border border, Theme? theme)
+        {
+            this.border = border;
+            this.theme = theme;
             float width = (float)border.Width;
             Stroke stroke = new(width);
             if (border.Style is EgamiBorderStyle.Dotted or EgamiBorderStyle.Dashed or EgamiBorderStyle.DashSmallGap or EgamiBorderStyle.DotDash or EgamiBorderStyle.DotDotDash)
@@ -1283,15 +1311,23 @@ internal static class PageDrawing
                 stroke = stroke with { Dash = new DashPattern(border.Style == EgamiBorderStyle.Dotted ? [width, width * 2] : [width * 4, width * 2], 0) };
             }
 
-            Rgba8 color = border.Color.Kind == DocumentColorKind.Auto ? Black : border.Color.Resolve(theme, Black);
-            canvas.DrawLine(new Vector2((float)x1, (float)y1), new Vector2((float)x2, (float)y2), stroke, color);
-            if (border.Style == EgamiBorderStyle.Double)
+            Stroke = stroke;
+            Paint = new SolidPaint(border.Color.Kind == DocumentColorKind.Auto ? Black : border.Color.Resolve(theme, Black));
+        }
+
+        public Stroke Stroke { get; }
+
+        public Paint Paint { get; }
+
+        public static BorderPen For(Border border, Theme? theme)
+        {
+            BorderPen? pen = last;
+            if (pen is null || !ReferenceEquals(pen.border, border) || !ReferenceEquals(pen.theme, theme))
             {
-                // A double border: two lines of the width with a gap of the width between.
-                bool horizontal = Math.Abs(y1 - y2) < 0.001;
-                float d = width * 2;
-                canvas.DrawLine(new Vector2((float)x1 + (horizontal ? 0 : d), (float)y1 + (horizontal ? d : 0)), new Vector2((float)x2 + (horizontal ? 0 : d), (float)y2 + (horizontal ? d : 0)), stroke, color);
+                last = pen = new BorderPen(border, theme);
             }
+
+            return pen;
         }
     }
 

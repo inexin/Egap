@@ -21,6 +21,46 @@ public sealed class ResolvedRunFormat
     /// <summary>The value property <paramref name="id"/> resolved to, or null where nothing set it.</summary>
     internal object? GetRaw(int id) => values[id];
 
+    /// <summary>Compares resolved formats by what they resolved to, so two runs that look alike count as one.</summary>
+    internal static IEqualityComparer<ResolvedRunFormat> ContentComparer { get; } = new ContentEquality();
+
+    private sealed class ContentEquality : IEqualityComparer<ResolvedRunFormat>
+    {
+        public bool Equals(ResolvedRunFormat? x, ResolvedRunFormat? y)
+        {
+            if (ReferenceEquals(x, y))
+            {
+                return true;
+            }
+
+            if (x is null || y is null || !ReferenceEquals(x.theme, y.theme) || x.values.Length != y.values.Length)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < x.values.Length; i++)
+            {
+                if (!Equals(x.values[i], y.values[i]))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        public int GetHashCode(ResolvedRunFormat format)
+        {
+            HashCode hash = new();
+            foreach (object? value in format.values)
+            {
+                hash.Add(value);
+            }
+
+            return hash.ToHashCode();
+        }
+    }
+
     /// <summary>Bold (Latin and East Asian scripts).</summary>
     public bool Bold => Flag(RunFormat.BoldId);
 

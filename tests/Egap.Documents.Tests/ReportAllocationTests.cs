@@ -12,8 +12,8 @@ public sealed class ReportAllocationTests(ITestOutputHelper output)
 {
     private const int Rows = 560;
 
-    /// <summary>Bytes one <c>SaveAsPdf</c> of the 560-row invoice may allocate: 42.6 MB on main before the speed work, with a little room.</summary>
-    private const long Budget = 45L << 20;
+    /// <summary>Bytes one <c>SaveAsPdf</c> of the 560-row invoice may allocate: 42.6 MB on main before the speed work, 35.4 MB after round 1, with a little room.</summary>
+    private const long Budget = 37L << 20;
 
     [Fact]
     public void WritingTheLongInvoiceStaysInsideTheAllocationBudget()

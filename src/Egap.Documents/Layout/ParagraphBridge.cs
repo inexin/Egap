@@ -256,7 +256,8 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
     /// <summary>The colour of moved text, whoever moved it, as Word marks moves.</summary>
     internal static readonly Rgba8 MoveColor = new(0x2C, 0x62, 0x34, 255);
 
-    private readonly Dictionary<string, IReadOnlyList<FontFamily>> families = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<ResolvedRunFormat, SharedStyle> runStyles = new(ResolvedRunFormat.ContentComparer);
+    private readonly Dictionary<FamilyKey, IReadOnlyList<FontFamily>> families = new(FamilyKeyComparer.Instance);
     private Dictionary<string, int>? authors;
 
     /// <summary>The document's hyphenation settings as Egami's options, with the <see cref="DocumentSettings"/> version they
@@ -946,6 +947,38 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
             return paragraph is null ? new TextStyle() : MarkStyle(paragraph);
         }
 
+        // Runs whose resolved formatting is the same (the cells of a table column mostly are) share one style, unless a
+        // character grid spaces the letters of their paragraph. Egami joins neighbouring runs that hold the very same style, so
+        // a paragraph takes the shared style once and a copy for each further run: its text is laid out as it always was.
+        if (paragraph is null || GridSpacing(paragraph) != 0)
+        {
+            return BuildStyle(paragraph, format);
+        }
+
+        if (!runStyles.TryGetValue(format, out SharedStyle? shared))
+        {
+            runStyles[format] = shared = new SharedStyle(BuildStyle(paragraph, format));
+        }
+
+        if (ReferenceEquals(shared.Paragraph, paragraph))
+        {
+            return shared.Style with { };
+        }
+
+        shared.Paragraph = paragraph;
+        return shared.Style;
+    }
+
+    /// <summary>A text style kept for runs that resolve alike, and the paragraph that last took it.</summary>
+    private sealed class SharedStyle(TextStyle style)
+    {
+        public TextStyle Style { get; } = style;
+
+        public Paragraph? Paragraph { get; set; }
+    }
+
+    private TextStyle BuildStyle(Paragraph? paragraph, ResolvedRunFormat format)
+    {
         bool bold = format.Bold;
         FontStyle fontStyle = new(Weight: bold ? 700 : 400, Slant: format.Italic ? FontSlant.Italic : FontSlant.Upright);
         float size = (float)Math.Max(1, format.Size);
@@ -1165,9 +1198,34 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
         return Style(paragraph, FormatResolver.ResolveRunIn(probe, paragraph));
     }
 
+    /// <summary>What <see cref="Families"/> caches by: the three font names (compared without case) and the weight and slant.</summary>
+    private readonly record struct FamilyKey(string Ascii, string EastAsia, string Complex, int Weight, FontSlant Slant);
+
+    private sealed class FamilyKeyComparer : IEqualityComparer<FamilyKey>
+    {
+        public static FamilyKeyComparer Instance { get; } = new();
+
+        public bool Equals(FamilyKey x, FamilyKey y) =>
+            x.Weight == y.Weight && x.Slant == y.Slant
+            && string.Equals(x.Ascii, y.Ascii, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(x.EastAsia, y.EastAsia, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(x.Complex, y.Complex, StringComparison.OrdinalIgnoreCase);
+
+        public int GetHashCode(FamilyKey key)
+        {
+            HashCode hash = new();
+            hash.Add(key.Ascii, StringComparer.OrdinalIgnoreCase);
+            hash.Add(key.EastAsia, StringComparer.OrdinalIgnoreCase);
+            hash.Add(key.Complex, StringComparer.OrdinalIgnoreCase);
+            hash.Add(key.Weight);
+            hash.Add(key.Slant);
+            return hash.ToHashCode();
+        }
+    }
+
     private IReadOnlyList<FontFamily> Families(string ascii, string eastAsia, string complex, FontStyle style)
     {
-        string key = ascii + "|" + eastAsia + "|" + complex + "|" + style.Weight.ToString(CultureInfo.InvariantCulture) + style.Slant;
+        FamilyKey key = new(ascii, eastAsia, complex, style.Weight, style.Slant);
         if (!families.TryGetValue(key, out IReadOnlyList<FontFamily>? list))
         {
             List<FontFamily> result = [];

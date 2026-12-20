@@ -31,7 +31,7 @@ public class ReportBenchmarks : IDisposable
     }
 
     [Benchmark]
-    public Document Build() => Invoice(Rows);
+    public static Document Build() => Invoice(Rows);
 
     [Benchmark]
     public long Save() => Write(report);
