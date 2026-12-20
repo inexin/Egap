@@ -40,9 +40,9 @@ public sealed class PdfCanvasIndexedImageTests
     public void ALargePaletteKeepsEightBits()
     {
         Rgba8[] colors = [.. Enumerable.Range(0, 200).Select(i => new Rgba8((byte)i, (byte)(i * 3), (byte)(255 - i), 255))];
-        EncodedImage image = EncodedImage.Load(Indexed(40, 30, colors, (x, y) => ((x * 7) + y) % 200, "png"));
+        EncodedImage image = EncodedImage.Load(Indexed(100, 80, colors, (x, y) => ((x * 7) + y) % 200, "png"));
 
-        PdfStream stream = Single(c => c.DrawImage(image, new RectF(0, 0, 40, 30)));
+        PdfStream stream = Single(c => c.DrawImage(image, new RectF(0, 0, 100, 80)));
 
         Assert.Equal(8, stream.Dictionary.GetInt("BitsPerComponent"));
         Assert.Equal("Indexed", stream.Dictionary.Get<PdfArray>("ColorSpace")!.GetName(0)!.Value);
@@ -78,28 +78,28 @@ public sealed class PdfCanvasIndexedImageTests
     }
 
     [Fact]
-    public void OneTransparentEntryIsAColourKeyMask()
+    public void OneTransparentEntryIsAOneBitSoftMask()
     {
         EncodedImage image = EncodedImage.Load(Indexed(10, 6, [Red, new(0, 0, 0, 0), Blue], (x, y) => (x + y) % 3, "png"));
 
         PdfStream stream = Single(c => c.DrawImage(image, new RectF(0, 0, 10, 6)));
 
-        PdfArray mask = stream.Dictionary.Get<PdfArray>("Mask")!;
-        Assert.Equal([1, 1], [mask.GetInt(0)!.Value, mask.GetInt(1)!.Value]);
-        Assert.Null(stream.Dictionary.Get("SMask"));
+        PdfStream soft = stream.Dictionary.Get<PdfStream>("SMask")!;
+        Assert.Equal(1, soft.Dictionary.GetInt("BitsPerComponent"));
+        Assert.Null(stream.Dictionary.Get("Mask"));
         SamePixels(image, stream);
     }
 
     [Fact]
-    public void SeveralTransparentEntriesAreAStencilMask()
+    public void SeveralTransparentEntriesAreOneOneBitSoftMask()
     {
         EncodedImage image = EncodedImage.Load(Indexed(10, 6, [Red, new(0, 0, 0, 0), Blue, new(9, 9, 9, 0)], (x, y) => (x + y) % 4, "png"));
 
         PdfStream stream = Single(c => c.DrawImage(image, new RectF(0, 0, 10, 6)));
 
-        PdfStream mask = stream.Dictionary.Get<PdfStream>("Mask")!;
-        Assert.Equal(true, mask.Dictionary.GetBool("ImageMask"));
-        Assert.Equal(1, mask.Dictionary.GetInt("BitsPerComponent"));
+        PdfStream soft = stream.Dictionary.Get<PdfStream>("SMask")!;
+        Assert.Equal(1, soft.Dictionary.GetInt("BitsPerComponent"));
+        Assert.Null(stream.Dictionary.Get("Mask"));
         SamePixels(image, stream);
     }
 
@@ -112,6 +112,21 @@ public sealed class PdfCanvasIndexedImageTests
 
         PdfStream soft = stream.Dictionary.Get<PdfStream>("SMask")!;
         Assert.Equal(8, soft.Dictionary.GetInt("BitsPerComponent"));
+        SamePixels(image, stream);
+    }
+
+    [Fact]
+    public void OnlyTheEntriesTheSamplesUseAreWritten()
+    {
+        // A 256-entry palette of which three entries are used is a 2-bit picture over a three-entry table.
+        Rgba8[] colors = [.. Enumerable.Range(0, 256).Select(i => new Rgba8((byte)i, (byte)(255 - i), (byte)(i / 2), 255))];
+        EncodedImage image = EncodedImage.Load(Indexed(40, 30, colors, (x, y) => ((x / 5) + y) % 3 * 90, "png"));
+
+        PdfStream stream = Single(c => c.DrawImage(image, new RectF(0, 0, 40, 30)));
+
+        PdfArray space = stream.Dictionary.Get<PdfArray>("ColorSpace")!;
+        Assert.Equal(2, space.GetInt(2));
+        Assert.Equal(2, stream.Dictionary.GetInt("BitsPerComponent"));
         SamePixels(image, stream);
     }
 

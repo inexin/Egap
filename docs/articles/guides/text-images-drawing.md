@@ -29,12 +29,15 @@ pdf.Save("out.pdf");
 The canvas works in points from the top left of the page as a viewer shows it. Text drawn on it embeds a subset of the font.
 What PDF cannot express exactly is drawn as an image, and each such fallback is counted in a warning.
 
-Pictures keep how they are stored. A JPEG goes in as it is. A PNG without an alpha channel, not interlaced, goes in with its
-compressed data as stored (nothing is decoded or compressed again), after the data has been read once to check that it is
-whole; a PNG that fails the check is decoded and written the usual way. A picture stored with a palette (PNG, GIF, BMP, TIFF,
-TGA, ICO, CUR and PSD) is written over `/Indexed` with 1, 2, 4 or 8 bits per pixel, black and white and gray ramps as gray
-samples, and its transparency as a colour key, a stencil mask or a soft mask, so the file is smaller than with the
-picture expanded to RGB. The same holds for pictures in a report exported to PDF and for `Optimize`.
+Pictures keep how they are stored. A JPEG goes in as it is. A PNG without an alpha channel or transparency, not interlaced
+and stored with row filters, goes in with its pixel data as stored, behind the PNG predictors: nothing is decoded, and the
+data is deflated again only where that is smaller. It is read once first to check that it is whole (the zlib header, the
+checksum, the size of every row); a PNG that fails the check is decoded and written the usual way. A picture stored with a
+palette (PNG, GIF, BMP, TIFF, TGA, ICO, CUR and PSD) is written over `/Indexed` with 1, 2, 4 or 8 bits per pixel, counting only
+the colours it uses; black and white and gray ramps become gray samples, and transparency becomes a soft mask (one bit a pixel
+where every entry is clear or solid). The file is smaller than with the picture expanded to RGB. The same holds for pictures
+in a report exported to PDF and for `Optimize`. A picture of RGB or gray pixels with at most 16 colours (screenshots,
+charts, logos) is written the same way, over `/Indexed` at 1, 2 or 4 bits, where that repays the table.
 
 ## Find text
 

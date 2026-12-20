@@ -256,10 +256,8 @@ public sealed class PdfCanvasTests
         PdfDictionary xObjects = page.Resources!.Get<PdfDictionary>("XObject")!;
         PdfStream stream = (PdfStream)Assert.Single(xObjects.Entries).Value.Resolve();
         Assert.Null(stream.Dictionary.Get("SMask"));
-
-        // One colour: a one-colour palette, one bit a pixel, a byte for each of the two rows.
-        Assert.Equal("Indexed", stream.Dictionary.Get<PdfArray>("ColorSpace")!.GetName(0)!.Value);
-        Assert.Equal(2, stream.GetDecodedBytes().Length);
+        Assert.Equal("DeviceRGB", stream.Dictionary.GetName("ColorSpace")!.Value);
+        Assert.Equal(3 * 8, stream.GetDecodedBytes().Length);
         string text = Content(page);
         Assert.Contains("4 0 0 -2 0 2 cm\n/EgX0 Do\n", text, StringComparison.Ordinal);
         Assert.Contains("10 10 40 10 re\nW\nn\n40 0 0 -20 10 30 cm\n/EgX0 Do\n", text, StringComparison.Ordinal);

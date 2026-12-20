@@ -855,11 +855,16 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 ## Egap.Pdf 2.4.0 (unreleased)
 
 - Pictures stored with a palette (PNG, GIF, BMP, TIFF, TGA, ICO, CUR and PSD) are drawn over `/Indexed` with their own
-  indices at 1, 2, 4 or 8 bits, instead of as RGB, which makes the file smaller. Black and white
-  and gray ramps become 1 to 8 bit DeviceGray, and transparency becomes a colour key, a stencil mask or a soft mask.
+  indices at 1, 2, 4 or 8 bits, instead of as RGB, which makes the file smaller. Only the colours the picture uses are written;
+  black and white and gray ramps become 1 to 8 bit DeviceGray, and transparency becomes a soft mask.
   `Optimize` does the same for such pictures it keeps whole.
-- A PNG without an alpha channel that is not interlaced goes into the file with its compressed data as stored, behind the PNG
-  predictors, after one read that checks the checksum and the rows; a damaged PNG is decoded and written the usual way.
+- A picture of RGB or gray pixels with at most 16 colours (alpha counted) is drawn over `/Indexed` at 1, 2 or 4 bits where
+  that repays the table, instead of as 8-bit RGB. `Optimize` (and the export options' `Optimize`) rewrites an existing 8-bit
+  RGB image of up to 256 colours, or gray image of up to 16 levels, the same way when that saves the usual minimum, with every
+  pixel kept.
+- A PNG without an alpha channel or transparency that is not interlaced and has row filters goes into the file with its pixel
+  data as stored, behind the PNG predictors (deflated again where that is smaller), after one read that checks the zlib header,
+  the checksum and the rows; a damaged PNG is decoded and written the usual way.
 - `Optimize` writes black and white images as JBIG2 (`/JBIG2Decode`) where that is smaller than CCITT G4, images
   already in G4 included; so do the export options' `Optimize` and `OptimizeAsDrawn`. A file that claims PDF/A keeps G4,
   and `PdfOptimizeOptions.UseJbig2 = false` turns JBIG2 off.

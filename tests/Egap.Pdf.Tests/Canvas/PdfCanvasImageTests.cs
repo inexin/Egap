@@ -47,7 +47,7 @@ public sealed class PdfCanvasImageTests
     [Fact]
     public void KeepsAnRgbProfileAsTheBaseOfAFewColourPicture()
     {
-        using Raster<Rgba8> image = Raster.Create<Rgba8>(2, 2, new Rgba8(128, 128, 128, 255));
+        using Raster<Rgba8> image = Raster.Create<Rgba8>(20, 20, new Rgba8(128, 128, 128, 255));
         image.Row(0)[0] = new Rgba8(250, 10, 10, 255);
         image.Metadata.IccProfile = ColorProfile.DisplayP3.ToIcc();
         PdfStream stream = Single(c => c.DrawImage(image, Vector2.Zero));

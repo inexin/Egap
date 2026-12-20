@@ -75,7 +75,8 @@ internal static class IndexedPass
 
         PdfStream? mask = surveyed.SoftMask;
         long before = stream.EncodedLength + (mask?.EncodedLength ?? 0);
-        long after = encoded.EncodedLength + (mask?.EncodedLength ?? 0);
+        // The table is part of the colour space entry, not of the stream: counted at what a hex string takes.
+        long after = encoded.EncodedLength + (mask?.EncodedLength ?? 0) + (table.Length * 2L);
         if (after > before * (1 - settings.MinSaving))
         {
             return null;

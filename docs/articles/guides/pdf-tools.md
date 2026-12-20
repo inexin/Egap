@@ -11,6 +11,10 @@ Black and white images are written as JBIG2 (one lossless generic region) or CCI
 preset; an image already in G4 is rewritten when JBIG2 is at least 5% smaller. A file that claims PDF/A keeps G4. Set
 `UseJbig2 = false` for readers or printers without `/JBIG2Decode`.
 
+An 8-bit RGB or gray image of few colours (up to 256 for RGB, 16 for gray) with no Decode array or colour key is rewritten
+over `/Indexed` at the fewest bits its colours need, in every preset and with lossless options, when that saves the
+usual minimum; every pixel stays exactly as it was.
+
 ```csharp
 using Egap.Pdf;
 
