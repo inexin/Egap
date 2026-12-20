@@ -119,6 +119,22 @@ public sealed class PdfCanvasIndexedImageTests
     }
 
     [Fact]
+    public void AClearEntryKeepsItsColourBeneathTheMask()
+    {
+        // A viewer that smooths the picture blends the colour under clear pixels into the edges, so it stays as the file has it.
+        Rgba8 white = new(255, 255, 255, 0);
+        Rgba8[] entries = [Red, white, new(Red.R, Red.G, Red.B, 100), Blue];
+        EncodedImage image = EncodedImage.Load(Indexed(20, 12, entries, (x, y) => (x + y) % 4, "png"));
+
+        PdfStream stream = Single(c => c.DrawImage(image, new RectF(0, 0, 20, 12)));
+
+        byte[] table = stream.Dictionary.Get<PdfArray>("ColorSpace")!.Get<PdfString>(3)!.Bytes.ToArray();
+        Assert.Equal(9, table.Length);
+        Assert.Equal(new byte[] { Red.R, Red.G, Red.B, 255, 255, 255, Blue.R, Blue.G, Blue.B }, table);
+        SamePixels(image, stream);
+    }
+
+    [Fact]
     public void GraysWithAlphaLevelsKeepOneEntryPerGray()
     {
         Rgba8[] entries = [.. Enumerable.Range(0, 12).Select(i => new Rgba8((byte)((i % 3) * 100), (byte)((i % 3) * 100), (byte)((i % 3) * 100), (byte)(i * 20)))];
