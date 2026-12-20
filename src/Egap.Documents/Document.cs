@@ -258,6 +258,9 @@ public sealed partial class Document : Node
     /// </summary>
     public long FormattingVersion { get; private set; }
 
+    /// <summary>The resolved run and paragraph formats made for this document, by content (see <see cref="FormatResolver.Interned"/>).</summary>
+    internal FormatResolver.Interned ResolvedFormats { get; } = new();
+
     /// <summary>
     /// The kind of file <see cref="Load(string)"/> (or another <c>Document.Load</c> overload) read this document from;
     /// <see cref="DocumentFormatKind.Unknown"/> for a document built in code or read with a format's own <c>Load</c>. A copy

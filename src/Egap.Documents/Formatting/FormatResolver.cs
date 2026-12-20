@@ -21,15 +21,157 @@ internal static class FormatResolver
         public Dictionary<Run, ResolvedRunFormat> Runs { get; } = [];
     }
 
-    /// <summary>A cell's table style levels, with and without the regions about columns, and what they depend on.</summary>
-    internal sealed class LayerCache(CacheKey key)
+    /// <summary>
+    /// What the cells of a table share: its look flags and the lists of table style levels, one list for each combination of
+    /// regions that apply to a cell. Valid while the document's formatting and the table are unchanged.
+    /// </summary>
+    internal sealed class TableShare(long formatting, long stamp, List<TableStyle> chain, TableFormat look)
     {
-        public CacheKey Key { get; } = key;
+        public long Formatting { get; } = formatting;
 
-        public List<TableLayer>? All { get; set; }
+        public long Stamp { get; } = stamp;
 
-        public List<TableLayer>? RowOnly { get; set; }
+        public List<TableStyle> Chain { get; } = chain;
+
+        public TableFormat Look { get; } = look;
+
+        public Dictionary<int, List<TableLayer>> Lists { get; } = [];
     }
+
+    /// <summary>
+    /// The resolved formats made so far for a document, by what they resolved to: runs and paragraphs that look alike share one
+    /// result, and a lookup needs no array of its own (the values are built in a scratch array and copied only when new).
+    /// </summary>
+    internal sealed class Interned
+    {
+        private const int Limit = 4096;
+        private readonly Dictionary<object?[], ResolvedRunFormat> runs = new(ValuesComparer.Instance);
+        private readonly Dictionary<object?[], ResolvedParagraphFormat> paragraphs = new(ValuesComparer.Instance);
+        private Theme? theme;
+
+        public ResolvedRunFormat Run(object?[] scratch, Theme current)
+        {
+            if (!ReferenceEquals(theme, current) || runs.Count >= Limit)
+            {
+                runs.Clear();
+                theme = current;
+            }
+
+            if (!runs.TryGetValue(scratch, out ResolvedRunFormat? found))
+            {
+                object?[] values = (object?[])scratch.Clone();
+                found = new ResolvedRunFormat(values, current);
+                runs[values] = found;
+            }
+
+            return found;
+        }
+
+        public ResolvedParagraphFormat Paragraph(object?[] scratch)
+        {
+            if (paragraphs.Count >= Limit)
+            {
+                paragraphs.Clear();
+            }
+
+            if (!paragraphs.TryGetValue(scratch, out ResolvedParagraphFormat? found))
+            {
+                object?[] values = (object?[])scratch.Clone();
+                found = new ResolvedParagraphFormat(values);
+                paragraphs[values] = found;
+            }
+
+            return found;
+        }
+    }
+
+    /// <summary>Compares arrays of resolved values by content; an array inside (tab stops) by its items.</summary>
+    private sealed class ValuesComparer : IEqualityComparer<object?[]>
+    {
+        public static readonly ValuesComparer Instance = new();
+
+        public bool Equals(object?[]? x, object?[]? y)
+        {
+            if (ReferenceEquals(x, y))
+            {
+                return true;
+            }
+
+            if (x is null || y is null || x.Length != y.Length)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < x.Length; i++)
+            {
+                if (!SameValue(x[i], y[i]))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        public int GetHashCode(object?[] values)
+        {
+            HashCode hash = new();
+            foreach (object? value in values)
+            {
+                if (value is Array array)
+                {
+                    foreach (object? item in array)
+                    {
+                        hash.Add(item);
+                    }
+                }
+                else
+                {
+                    hash.Add(value);
+                }
+            }
+
+            return hash.ToHashCode();
+        }
+
+        private static bool SameValue(object? a, object? b)
+        {
+            if (ReferenceEquals(a, b))
+            {
+                return true;
+            }
+
+            if (a is Array left && b is Array right)
+            {
+                if (left.Length != right.Length)
+                {
+                    return false;
+                }
+
+                for (int i = 0; i < left.Length; i++)
+                {
+                    if (!Equals(left.GetValue(i), right.GetValue(i)))
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+
+            return Equals(a, b);
+        }
+    }
+
+    /// <summary>Scratch arrays for building one result, reused: a result is built and looked up before the next starts.</summary>
+    [ThreadStatic]
+    private static object?[]? runScratch;
+
+    [ThreadStatic]
+    private static object?[]? paragraphScratch;
+
+    [ThreadStatic]
+    private static List<ParagraphFormat>? levelsScratch;
 
     private static readonly List<TableLayer> NoLayers = [];
     private static readonly object True = true;
@@ -139,38 +281,69 @@ internal static class FormatResolver
     private static ResolvedParagraphFormat ResolveParagraph(Paragraph paragraph)
     {
         Document document = paragraph.Document;
-        List<ParagraphFormat> levels = [document.Styles.DefaultParagraphFormat];
+        List<ParagraphFormat> levels = levelsScratch ??= [];
+        levels.Clear();
+        levels.Add(document.Styles.DefaultParagraphFormat);
         ParagraphFormat? keepTableAlignment = null;
         if (paragraph.Parent is Cell cell)
         {
             List<TableLayer> layers = Layers(cell, rowOnly: false);
-            levels.AddRange(layers.Select(l => l.Paragraph));
+            bool setsAlignment = false;
+            foreach (TableLayer layer in layers)
+            {
+                levels.Add(layer.Paragraph);
+                setsAlignment |= layer.Paragraph.Alignment is not null;
+            }
 
             // Without Word's overrideTableStyleFontSizeAndJustification, a left-aligned default paragraph style leaves the
             // table style's alignment in place.
             if (!document.Settings.WordCompatibility.OverrideTableStyleFontSizeAndJustification
                 && document.Styles.DefaultParagraphStyle?.ParagraphFormat is { Alignment: ParagraphAlignment.Left } normal
-                && layers.Exists(l => l.Paragraph.Alignment is not null))
+                && setsAlignment)
             {
                 keepTableAlignment = normal;
             }
         }
 
-        levels.AddRange(Chain(StyleOf(paragraph)).Select(s => s.ParagraphFormat));
+        List<ParagraphStyle> styles = Chain(StyleOf(paragraph));
+        foreach (ParagraphStyle style in styles)
+        {
+            levels.Add(style.ParagraphFormat);
+        }
 
         // The list level's indents go between the styles and direct formatting (Word's order), once the list is known. A list
         // a style gives goes just below that style: its own indents (and its descendants') win over the level's, as in Word.
-        List? list = paragraph.Format.List ?? levels.Select(l => l.List).LastOrDefault(l => l is not null);
+        List? list = paragraph.Format.List;
+        int levelOfStyle = 0;
+        int listAt = -1;
+        for (int i = 0; i < levels.Count; i++)
+        {
+            if (levels[i].List is not null)
+            {
+                listAt = i;
+                if (paragraph.Format.List is null)
+                {
+                    list = levels[i].List;
+                }
+            }
+
+            if (levels[i].ListLevel is { } styled)
+            {
+                levelOfStyle = styled;
+            }
+        }
+
         if (list is not null && list != List.None && paragraph.Document.Lists.Contains(list))
         {
-            int level = paragraph.Format.ListLevel ?? levels.Select(l => l.ListLevel).LastOrDefault(l => l is not null) ?? 0;
-            int at = paragraph.Format.List is null ? levels.FindLastIndex(l => l.List is not null) : levels.Count;
+            int level = paragraph.Format.ListLevel ?? levelOfStyle;
+            int at = paragraph.Format.List is null ? listAt : levels.Count;
             levels.Insert(at < 0 ? levels.Count : at, list.GetLevel(level).ParagraphFormat);
         }
 
         levels.Add(paragraph.Format);
-        object?[] values = new object?[ParagraphFormat.Count];
-        List<TabStop> tabs = [];
+        object?[] values = paragraphScratch ??= new object?[ParagraphFormat.Count];
+        Array.Clear(values);
+        List<TabStop>? tabs = null;
         foreach (ParagraphFormat level in levels)
         {
             for (int i = 0; i < values.Length; i++)
@@ -186,6 +359,7 @@ internal static class FormatResolver
             {
                 foreach (TabStop stop in stops)
                 {
+                    tabs ??= [];
                     tabs.RemoveAll(t => Math.Abs(t.Position - stop.Position) < 0.01);
                     if (stop.Alignment != TabAlignment.Clear)
                     {
@@ -195,9 +369,17 @@ internal static class FormatResolver
             }
         }
 
-        tabs.Sort((a, b) => a.Position.CompareTo(b.Position));
-        values[ParagraphFormat.TabStopsId] = tabs.ToArray();
-        return new ResolvedParagraphFormat(values);
+        if (tabs is null)
+        {
+            values[ParagraphFormat.TabStopsId] = Array.Empty<TabStop>();
+        }
+        else
+        {
+            tabs.Sort((a, b) => a.Position.CompareTo(b.Position));
+            values[ParagraphFormat.TabStopsId] = tabs.ToArray();
+        }
+
+        return document.ResolvedFormats.Paragraph(values);
     }
 
     private static ResolvedRunFormat ResolveRun(Run run, Paragraph? paragraph)
@@ -213,7 +395,8 @@ internal static class FormatResolver
         RunFormat? keepTableSize = table.Count > 0 && !document.Settings.WordCompatibility.OverrideTableStyleFontSizeAndJustification
             && document.Styles.DefaultParagraphStyle?.RunFormat is { Size: 11 or 12 } normal && table.Exists(l => l.Run.Size is not null) ? normal : null;
 
-        object?[] values = new object?[RunFormat.Count];
+        object?[] values = runScratch ??= new object?[RunFormat.Count];
+        Array.Clear(values);
         Apply(defaults);
         foreach (TableLayer level in table)
         {
@@ -236,7 +419,7 @@ internal static class FormatResolver
             values[id] = Toggle(id, defaults, table, paragraphStyle, characterStyle, run.Format) ? True : False;
         }
 
-        return new ResolvedRunFormat(values, document.Theme);
+        return document.ResolvedFormats.Run(values, document.Theme);
 
         void Apply(RunFormat level)
         {
@@ -312,41 +495,23 @@ internal static class FormatResolver
     /// <summary>
     /// The table style levels that apply to <paramref name="cell"/>: the whole table for each style in the chain (base first),
     /// then each region that applies, in increasing precedence. With <paramref name="rowOnly"/>, only regions about rows.
+    /// The list is shared by every cell the same regions apply to and is not to be changed.
     /// </summary>
     private static List<TableLayer> Layers(Cell cell, bool rowOnly)
     {
         if (cell.Row is not { Table: { } table } row)
         {
-            return [];
+            return NoLayers;
         }
 
-        // Cached on the cell: every paragraph and run in it asks for the same levels.
-        CacheKey key = new(0, cell.Document.FormattingVersion, table.Stamp, row.IndexInParent, cell.IndexInParent, table.Rows.Count, row.Cells.Count);
-        if (cell.LayerCache is not { } cache || cache.Key != key)
+        // Cached on the table: every cell, paragraph and run in it asks for the same few lists.
+        TableShare share = ShareOf(table);
+        if (share.Chain.Count == 0)
         {
-            cache = new LayerCache(key);
-            cell.LayerCache = cache;
+            return NoLayers;
         }
 
-        return rowOnly ? cache.RowOnly ??= MakeLayers(cell, row, table, rowOnly) : cache.All ??= MakeLayers(cell, row, table, rowOnly);
-    }
-
-    private static List<TableLayer> MakeLayers(Cell cell, Row row, Table table, bool rowOnly)
-    {
-        List<TableLayer> layers = [];
-
-        List<TableStyle> chain = Chain(StyleOf(table));
-        if (chain.Count == 0)
-        {
-            return layers;
-        }
-
-        foreach (TableStyle style in chain)
-        {
-            layers.Add(new TableLayer(style.TableFormat, style.RowFormat, style.CellFormat, style.ParagraphFormat, style.RunFormat));
-        }
-
-        TableFormat look = Resolve(table);
+        TableFormat look = share.Look;
         bool firstRow = look.LookFirstRow ?? true;
         bool lastRow = look.LookLastRow ?? false;
         bool firstColumn = look.LookFirstColumn ?? true;
@@ -364,9 +529,11 @@ internal static class FormatResolver
         int rowBand = (rowIndex - (firstRow ? 1 : 0)) / Math.Max(1, look.RowBandSize ?? 1);
         int columnBand = (column - (firstColumn ? 1 : 0)) / Math.Max(1, look.ColumnBandSize ?? 1);
 
-        foreach (TableStyleRegion region in RegionOrder)
+        // One bit for each region in RegionOrder that applies.
+        int regions = 0;
+        for (int i = 0; i < RegionOrder.Length; i++)
         {
-            bool applies = region switch
+            bool applies = RegionOrder[i] switch
             {
                 TableStyleRegion.OddColumnBand => !rowOnly && columnBands && !isFirstColumn && !isLastColumn && columnBand >= 0 && columnBand % 2 == 0,
                 TableStyleRegion.EvenColumnBand => !rowOnly && columnBands && !isFirstColumn && !isLastColumn && columnBand >= 0 && columnBand % 2 == 1,
@@ -382,19 +549,50 @@ internal static class FormatResolver
                 TableStyleRegion.BottomLeftCell => isLastRow && isFirstColumn,
                 _ => false,
             };
-            if (!applies)
+            if (applies)
             {
-                continue;
-            }
-
-            foreach (TableStyle style in chain)
-            {
-                TableStyleConditional part = style[region];
-                layers.Add(new TableLayer(part.TableFormat, part.RowFormat, part.CellFormat, part.ParagraphFormat, part.RunFormat));
+                regions |= 1 << i;
             }
         }
 
+        if (!share.Lists.TryGetValue(regions, out List<TableLayer>? layers))
+        {
+            layers = new List<TableLayer>(share.Chain.Count * (1 + int.PopCount(regions)));
+            foreach (TableStyle style in share.Chain)
+            {
+                layers.Add(new TableLayer(style.TableFormat, style.RowFormat, style.CellFormat, style.ParagraphFormat, style.RunFormat));
+            }
+
+            for (int i = 0; i < RegionOrder.Length; i++)
+            {
+                if ((regions & (1 << i)) == 0)
+                {
+                    continue;
+                }
+
+                foreach (TableStyle style in share.Chain)
+                {
+                    TableStyleConditional part = style[RegionOrder[i]];
+                    layers.Add(new TableLayer(part.TableFormat, part.RowFormat, part.CellFormat, part.ParagraphFormat, part.RunFormat));
+                }
+            }
+
+            share.Lists[regions] = layers;
+        }
+
         return layers;
+    }
+
+    private static TableShare ShareOf(Table table)
+    {
+        long formatting = table.Document.FormattingVersion;
+        if (table.Share is not { } share || share.Formatting != formatting || share.Stamp != table.Stamp)
+        {
+            share = new TableShare(formatting, table.Stamp, Chain(StyleOf(table)), Resolve(table));
+            table.Share = share;
+        }
+
+        return share;
     }
 
     private static ParagraphStyle? StyleOf(Paragraph paragraph)
