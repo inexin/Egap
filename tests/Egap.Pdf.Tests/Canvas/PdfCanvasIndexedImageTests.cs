@@ -104,6 +104,34 @@ public sealed class PdfCanvasIndexedImageTests
     }
 
     [Fact]
+    public void EntriesThatDifferOnlyInAlphaShareOneColour()
+    {
+        // A black bullet with eight levels of transparency: one colour in the picture, the levels in the soft mask.
+        Rgba8[] levels = [.. Enumerable.Range(0, 8).Select(i => new Rgba8(0, 0, 0, (byte)(i * 36)))];
+        EncodedImage image = EncodedImage.Load(Indexed(20, 12, levels, (x, y) => (x + (y * 3)) % 8, "png"));
+
+        PdfStream stream = Single(c => c.DrawImage(image, new RectF(0, 0, 20, 12)));
+
+        Assert.Equal("DeviceGray", stream.Dictionary.GetName("ColorSpace")!.Value);
+        Assert.Equal(1, stream.Dictionary.GetInt("BitsPerComponent"));
+        Assert.Equal(8, stream.Dictionary.Get<PdfStream>("SMask")!.Dictionary.GetInt("BitsPerComponent"));
+        SamePixels(image, stream);
+    }
+
+    [Fact]
+    public void GraysWithAlphaLevelsKeepOneEntryPerGray()
+    {
+        Rgba8[] entries = [.. Enumerable.Range(0, 12).Select(i => new Rgba8((byte)((i % 3) * 100), (byte)((i % 3) * 100), (byte)((i % 3) * 100), (byte)(i * 20)))];
+        EncodedImage image = EncodedImage.Load(Indexed(24, 10, entries, (x, y) => (x + y) % 12, "png"));
+
+        PdfStream stream = Single(c => c.DrawImage(image, new RectF(0, 0, 24, 10)));
+
+        Assert.Equal(2, stream.Dictionary.GetInt("BitsPerComponent"));
+        Assert.Equal(2, stream.Dictionary.Get<PdfArray>("ColorSpace")!.GetInt(2));
+        SamePixels(image, stream);
+    }
+
+    [Fact]
     public void PartialAlphaIsASoftMask()
     {
         EncodedImage image = EncodedImage.Load(Indexed(10, 6, [Red, new(0, 0, 255, 128), Blue], (x, y) => (x + y) % 3, "png"));
@@ -177,30 +205,41 @@ public sealed class PdfCanvasIndexedImageTests
     [InlineData(16, 4)]
     public void AnRgbPictureOfFewColoursIsIndexedAtTheBitsItNeeds(int colours, int bits)
     {
-        using Raster<Rgba8> raster = Raster.Create<Rgba8>(30, 20);
-        for (int y = 0; y < 20; y++)
+        using Raster<Rgba8> raster = Raster.Create<Rgba8>(40, 30);
+        for (int y = 0; y < 30; y++)
         {
-            for (int x = 0; x < 30; x++)
+            for (int x = 0; x < 40; x++)
             {
                 int c = ((x / 3) + y) % colours;
                 raster.Row(y)[x] = new Rgba8((byte)(30 + (c * 11)), (byte)(220 - (c * 9)), (byte)(c * 14), 255);
             }
         }
 
-        PdfStream stream = Single(c => c.DrawImage(raster, new RectF(0, 0, 30, 20)));
+        PdfStream stream = Single(c => c.DrawImage(raster, new RectF(0, 0, 40, 30)));
 
         PdfArray space = stream.Dictionary.Get<PdfArray>("ColorSpace")!;
         Assert.Equal("Indexed", space.GetName(0)!.Value);
         Assert.Equal(colours - 1, space.GetInt(2));
         Assert.Equal(bits, stream.Dictionary.GetInt("BitsPerComponent"));
         using Raster<Rgba8> shown = new PdfImage(stream, null).ToRaster<Rgba8>();
-        for (int y = 0; y < 20; y++)
+        for (int y = 0; y < 30; y++)
         {
-            for (int x = 0; x < 30; x++)
+            for (int x = 0; x < 40; x++)
             {
                 Assert.Equal(raster.GetPixel(x, y), shown.GetPixel(x, y));
             }
         }
+    }
+
+    [Fact]
+    public void AFewPixelsOfFewColoursAreLeftAsRgb()
+    {
+        using Raster<Rgba8> raster = Raster.Create<Rgba8>(10, 10, new Rgba8(0, 0, 0, 255));
+
+        PdfStream stream = Single(c => c.DrawImage(raster, new RectF(0, 0, 10, 10)));
+
+        Assert.Equal("DeviceGray", stream.Dictionary.GetName("ColorSpace")!.Value);
+        Assert.Equal(8, stream.Dictionary.GetInt("BitsPerComponent"));
     }
 
     [Fact]
@@ -220,24 +259,24 @@ public sealed class PdfCanvasIndexedImageTests
     [Fact]
     public void AnRgbaPictureOfFewColoursKeepsItsTransparency()
     {
-        using Raster<Rgba8> raster = Raster.Create<Rgba8>(12, 12, new Rgba8(0, 0, 0, 0));
-        for (int y = 3; y < 9; y++)
+        using Raster<Rgba8> raster = Raster.Create<Rgba8>(40, 40, new Rgba8(0, 0, 0, 0));
+        for (int y = 3; y < 30; y++)
         {
-            for (int x = 3; x < 9; x++)
+            for (int x = 3; x < 30; x++)
             {
                 raster.Row(y)[x] = (x + y) % 2 == 0 ? Red : Blue;
             }
         }
 
         raster.Row(0)[0] = new Rgba8(10, 20, 30, 128);
-        PdfStream stream = Single(c => c.DrawImage(raster, new RectF(0, 0, 12, 12)));
+        PdfStream stream = Single(c => c.DrawImage(raster, new RectF(0, 0, 40, 40)));
 
         Assert.Equal("Indexed", stream.Dictionary.Get<PdfArray>("ColorSpace")!.GetName(0)!.Value);
         Assert.NotNull(stream.Dictionary.Get("SMask"));
         using Raster<Rgba8> shown = new PdfImage(stream, null).ToRaster<Rgba8>();
-        for (int y = 0; y < 12; y++)
+        for (int y = 0; y < 40; y++)
         {
-            for (int x = 0; x < 12; x++)
+            for (int x = 0; x < 40; x++)
             {
                 Rgba8 want = raster.GetPixel(x, y), got = shown.GetPixel(x, y);
                 Assert.True(want.A == got.A && (want.A == 0 || (want.R == got.R && want.G == got.G && want.B == got.B)), $"({x},{y}) {want} against {got}");

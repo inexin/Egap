@@ -117,14 +117,32 @@ internal static class IndexedEncoder
             count = usedCount;
         }
 
-        indices = numbers;
-        int bits = count <= 2 ? 1 : count <= 4 ? 2 : count <= 16 ? 4 : 8;
         bool transparent = false, partial = false;
         for (int i = 0; i < count; i++)
         {
             transparent |= colors[i].A != 255;
             partial |= colors[i].A is not (0 or 255);
         }
+
+        // The soft mask carries the alpha, so entries that differ only in alpha share one colour in the table: a black bullet
+        // with 200 levels of transparency is one colour and a mask, not 200 entries.
+        byte[]? maskIndices = null;
+        byte[]? entryAlpha = null;
+        if (transparent)
+        {
+            maskIndices = numbers;
+            entryAlpha = new byte[count];
+            for (int i = 0; i < count; i++)
+            {
+                entryAlpha[i] = colors[i].A;
+            }
+
+            (colors, numbers) = MergeAlpha(colors, numbers);
+            count = colors.Length;
+        }
+
+        indices = numbers;
+        int bits = count <= 2 ? 1 : count <= 4 ? 2 : count <= 16 ? 4 : 8;
 
         PdfObject? profile = ImageEncoder.RgbProfile(document, icc, out bool unusable);
         if (unusable)
@@ -169,7 +187,7 @@ internal static class IndexedEncoder
                 byte[] alpha = new byte[width * height];
                 for (int i = 0; i < alpha.Length; i++)
                 {
-                    alpha[i] = colors[indices[i]].A;
+                    alpha[i] = entryAlpha![maskIndices![i]];
                 }
 
                 mask = ImageEncoder.ImageStream(alpha, width, height, 1, PdfName.Get("DeviceGray"), 8);
@@ -179,7 +197,7 @@ internal static class IndexedEncoder
                 byte[] solid = new byte[width * height];
                 for (int i = 0; i < solid.Length; i++)
                 {
-                    solid[i] = (byte)(colors[indices[i]].A == 0 ? 0 : 1);
+                    solid[i] = (byte)(entryAlpha![maskIndices![i]] == 0 ? 0 : 1);
                 }
 
                 mask = ImageEncoder.PackedStream(Pack(solid, width, height, 1, 0), width, height, 1, PdfName.Get("DeviceGray"));
@@ -189,6 +207,48 @@ internal static class IndexedEncoder
         }
 
         return stream;
+    }
+
+    /// <summary>
+    /// The palette with entries of one colour merged whatever their alpha (a fully clear entry joins the first visible colour,
+    /// as it shows nothing), and the indices renumbered to match; every entry keeps full alpha, which the soft mask takes over.
+    /// The colours come out in the order of their first entry.
+    /// </summary>
+    private static (Rgba8[] Colors, byte[] Indices) MergeAlpha(ReadOnlySpan<Rgba8> colors, byte[] indices)
+    {
+        int firstVisible = -1;
+        for (int i = 0; i < colors.Length && firstVisible < 0; i++)
+        {
+            if (colors[i].A != 0)
+            {
+                firstVisible = i;
+            }
+        }
+
+        Dictionary<uint, int> seen = [];
+        int[] map = new int[colors.Length];
+        List<Rgba8> merged = [];
+        for (int i = 0; i < colors.Length; i++)
+        {
+            Rgba8 c = colors[i].A == 0 && firstVisible >= 0 ? colors[firstVisible] : colors[i];
+            uint key = ((uint)c.R << 16) | ((uint)c.G << 8) | c.B;
+            if (!seen.TryGetValue(key, out int at))
+            {
+                at = merged.Count;
+                seen[key] = at;
+                merged.Add(new Rgba8(c.R, c.G, c.B, 255));
+            }
+
+            map[i] = at;
+        }
+
+        byte[] mapped = new byte[indices.Length];
+        for (int i = 0; i < indices.Length; i++)
+        {
+            mapped[i] = (byte)map[indices[i]];
+        }
+
+        return ([.. merged], mapped);
     }
 
     /// <summary>

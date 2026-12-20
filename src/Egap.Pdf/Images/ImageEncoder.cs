@@ -102,6 +102,9 @@ internal static class ImageEncoder
     /// <summary>The most colours (alpha counted) a picture may have to be written over <c>/Indexed</c> by <see cref="Encode"/>.</summary>
     internal const int FewColourLimit = 16;
 
+    /// <summary>Pictures with fewer pixels than this are not written over <c>/Indexed</c> for their few colours.</summary>
+    private const int SmallPicture = 1024;
+
     /// <summary>
     /// A picture of at most <see cref="FewColourLimit"/> colours as <c>/Indexed</c> (or gray) samples at 1, 2 or 4 bits, where
     /// the colours and their alpha become the palette; <see langword="null"/> for any other picture. A photograph is left after
@@ -109,6 +112,12 @@ internal static class ImageEncoder
     /// </summary>
     private static PdfStream? FewColours(PdfDocument document, Raster image)
     {
+        // A picture of a few pixels compresses to a few bytes either way; the table and the dictionary would only add to it.
+        if (image.Width * image.Height < SmallPicture)
+        {
+            return null;
+        }
+
         using Raster<Rgba8> pixels = image.As<Rgba8>();
         if (ColourCensus.Of(pixels, FewColourLimit) is not { } census)
         {

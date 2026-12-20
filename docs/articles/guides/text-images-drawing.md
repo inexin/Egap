@@ -37,7 +37,7 @@ palette (PNG, GIF, BMP, TIFF, TGA, ICO, CUR and PSD) is written over `/Indexed` 
 the colours it uses; black and white and gray ramps become gray samples, and transparency becomes a soft mask (one bit a pixel
 where every entry is clear or solid). The file is smaller than with the picture expanded to RGB. The same holds for pictures
 in a report exported to PDF and for `Optimize`. A picture of RGB or gray pixels with at most 16 colours (screenshots,
-charts, logos) is written the same way, over `/Indexed` at 1, 2 or 4 bits, where that repays the table.
+charts, logos) is written the same way, over `/Indexed` at 1, 2 or 4 bits, where that repays the table (not for a picture of fewer than 1,024 pixels).
 
 ## Find text
 
