@@ -29,7 +29,7 @@ pdf.Save("out.pdf");
 The canvas works in points from the top left of the page as a viewer shows it. Text drawn on it embeds a subset of the font.
 What PDF cannot express exactly is drawn as an image, and each such fallback is counted in a warning.
 
-Pictures keep how they are stored. A JPEG goes in as it is. A PNG without an alpha channel or transparency, not interlaced
+Pictures keep how they are stored. A JPEG goes in as it is. A palette PNG without transparency, not interlaced
 and stored with row filters, goes in with its pixel data as stored, behind the PNG predictors: nothing is decoded, and the
 data is deflated again only where that is smaller. It is read once first to check that it is whole (the zlib header, the
 checksum, the size of every row); a PNG that fails the check is decoded and written the usual way. A picture stored with a
