@@ -309,6 +309,16 @@ public sealed partial class Document
         string? extension = fileName is null ? null : Path.GetExtension(fileName) is { Length: > 0 } e ? e : fileName;
         DocumentFormatKind kind = Identify(head.AsSpan(0, length), extension);
 
+        // A compound file in a MacBinary or AppleSingle wrapper (Word 6 and Word 98 for the Macintosh) is judged by the file inside.
+        if (stream.CanSeek && MacWord.MacWordContainer.CompoundOffset(head.AsSpan(0, length)) >= 0)
+        {
+            byte[] whole = new byte[stream.Length - start];
+            stream.ReadExactly(whole);
+            stream.Position = start;
+            byte[] inner = MacWord.MacWordContainer.UnwrapCompound(whole);
+            return CompoundKind(new MemoryStream(inner, writable: false), extension, out _, out encrypted);
+        }
+
         // A compound file is encrypted when its directory names the encrypted package, and a binary Word file when it has a
         // WordDocument stream; a stream that cannot seek is judged by the sectors among its first bytes.
         if (kind == DocumentFormatKind.Docx && Office.CompoundFile.IsCompoundFile(head.AsSpan(0, length)))
@@ -410,6 +420,8 @@ public sealed partial class Document
 
     private static Document Read(byte[] bytes, string? extension, out IReadOnlyList<ConversionWarning> warnings, DocumentLoadOptions? options, out DocumentFormatKind kind, string? folder = null)
     {
+        // A Word 6 or Word 98 file for the Macintosh comes wrapped in MacBinary or AppleSingle; its data fork is the compound file.
+        bytes = MacWord.MacWordContainer.UnwrapCompound(bytes);
         kind = Identify(bytes.AsSpan(0, Math.Min(bytes.Length, HeadLength)), extension);
         if (kind == DocumentFormatKind.Unknown)
         {
@@ -522,6 +534,13 @@ public sealed partial class Document
         if (head is [0x50, 0x4B, 0x03, 0x04, ..] or [0xD0, 0xCF, 0x11, 0xE0, ..])
         {
             return DocumentFormatKind.Docx;
+        }
+
+        // A Word 4 or 5 document for the Macintosh: its data fork, bare or in MacBinary, AppleSingle or AppleDouble, whatever the
+        // file is named.
+        if (MacWord.MacWordContainer.IsMacWord(head))
+        {
+            return DocumentFormatKind.MacWord;
         }
 
         if (head[..Math.Min(head.Length, 1024)].IndexOf("%PDF-"u8) >= 0)

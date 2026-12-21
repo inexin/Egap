@@ -71,6 +71,18 @@ internal sealed class DocFib
     private readonly int pairBase;
     private readonly int pairCount;
 
+    // The character counts of a Word 4 or 5 document for the Macintosh, which has no FIB: the text, then the footnotes.
+    private readonly int[]? macCounts;
+
+    private DocFib(int text, int footnotes)
+    {
+        stream = [];
+        macCounts = [0, 0, 0, text, footnotes];
+        lwBase = 0;
+        pairBase = 0;
+        pairCount = 0;
+    }
+
     private DocFib(byte[] stream, ushort nFib, ushort flags)
     {
         this.stream = stream;
@@ -95,6 +107,9 @@ internal sealed class DocFib
         pairCount = Word(at);
         pairBase = at + 2;
     }
+
+    /// <summary>A stand-in FIB for a Word 4 or 5 document for the Macintosh: Word 97's numbering of sprms, the given text and footnote lengths, no tables.</summary>
+    public static DocFib ForMacWord(int text, int footnotes) => new(text, footnotes);
 
     /// <summary>The FIB's version number.</summary>
     public ushort NFib { get; }
@@ -216,6 +231,11 @@ internal sealed class DocFib
     // The FibRgLw97 longs from cbMac (0): ccpText is the fourth. Word 6's counts start at $34.
     private int Ccp(int index)
     {
+        if (macCounts is not null)
+        {
+            return index < macCounts.Length ? macCounts[index] : 0;
+        }
+
         int at = lwBase + (4 * index);
         return at >= 0 && at + 4 <= stream.Length ? Math.Max(0, BinaryPrimitives.ReadInt32LittleEndian(stream.AsSpan(at))) : 0;
     }

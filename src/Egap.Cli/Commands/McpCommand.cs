@@ -148,6 +148,7 @@ internal static class McpCommand
         ("pdf", [".pdf"], "Read through layout analysis when written as another document format or as XLSX or ODS."),
         ("docx", [".docx", ".dotx", ".docm", ".dotm"], ""),
         ("doc", [".doc", ".dot"], "Word 97 to 2003, Word 6 and Word 95; read only."),
+        ("macword", [".mcw"], "Word 4 and 5 for the Macintosh, found by its first bytes whatever it is named, bare or in MacBinary; read only. Pictures (PICT) are kept but not drawn yet."),
         ("rtf", [".rtf"], ""),
         ("odt", [".odt", ".ott", ".fodt"], ""),
         ("fo", [".fo", ".xslfo", ".fob"], "XSL-FO (XSL 1.1 formatting objects), laid out by egap; graphics come from the file's own folder."),

@@ -95,4 +95,11 @@ public enum DocumentFormatKind
     /// Egap's own engine; there is no writer.
     /// </summary>
     XslFo = 20,
+
+    /// <summary>
+    /// A Word 4 or 5 document for the Macintosh (type <c>WDBN</c>, whose data fork starts $FE37), bare or wrapped in MacBinary,
+    /// AppleSingle or AppleDouble, whatever its extension. Egap reads it and does not write it; Word 1 and Word 3 documents
+    /// are this kind too, and loading one reports that they are not read.
+    /// </summary>
+    MacWord = 21,
 }

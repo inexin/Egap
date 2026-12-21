@@ -86,5 +86,7 @@
       href: formats/text.md
     - name: RTF
       href: formats/rtf.md
+    - name: Word 4 and 5 for the Macintosh
+      href: formats/word-mac.md
     - name: XSL-FO
       href: formats/xsl-fo.md

@@ -7,7 +7,9 @@ format Egap writes (RTF, which Word opens as readily, writes SVG pictures, chart
 ## Reading
 
 `Document.Load` reads a DOC file, and `Document.Identify` reports it as `DocumentFormatKind.Doc`. Both go by the file's
-bytes: a compound file ([MS-CFB]) with a `WordDocument` stream is a binary Word file, whatever its extension.
+bytes: a compound file ([MS-CFB]) with a `WordDocument` stream is a binary Word file, whatever its extension. A Word 6
+or Word 98 file from a Macintosh, wrapped in MacBinary or AppleSingle, is read too. Word 4 and 5 for the Macintosh are a
+format of their own: see [Word 4 and 5 for the Macintosh](word-mac.md).
 
 ```csharp
 using Egap.Documents;
@@ -70,7 +72,8 @@ egap convert report.doc -o report.docx --password-env REPORT_PASSWORD
 
 ## Known limits
 
-- Word 2 and earlier, and Word 4 and 5 for the Macintosh, are not read.
+- Word 2 and earlier are not read. Word 4 and 5 for the Macintosh have [their own reader](word-mac.md); Word 6 and Word 98
+  for the Macintosh are read here, with their MacBinary or AppleSingle wrapper taken off.
 - Formatting revisions (a tracked change of formatting) are not read; insertions and deletions are.
 - OLE objects come in as the picture the file keeps for them; their data is not read.
 - Theme colours and fonts are what Word saved for them: a binary file keeps the colour, not the theme slot.

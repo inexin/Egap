@@ -69,6 +69,9 @@ internal sealed class DocStyles
 
     public DocStyleEntry? this[int istd] => istd >= 0 && istd < entries.Count ? entries[istd] : null;
 
+    /// <summary>A style sheet made from entries built elsewhere (Word 4 and 5 for the Macintosh's), with the default font indexes.</summary>
+    public static DocStyles FromEntries(List<DocStyleEntry?> entries, int[] defaultFonts) => new(entries, defaultFonts);
+
     public static DocStyles Read(ReadOnlySpan<byte> stsh, bool word6, WarningCollector warnings)
     {
         List<DocStyleEntry?> entries = [];

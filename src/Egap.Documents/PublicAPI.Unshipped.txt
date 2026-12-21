@@ -402,3 +402,4 @@ Egap.Documents.RowFormat.GridAfter.get -> int?
 Egap.Documents.RowFormat.GridAfter.set -> void
 Egap.Documents.RowFormat.GridBefore.get -> int?
 Egap.Documents.RowFormat.GridBefore.set -> void
+Egap.Documents.DocumentFormatKind.MacWord = 21 -> Egap.Documents.DocumentFormatKind
