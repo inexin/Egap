@@ -56,4 +56,4 @@ registration.
 - Each format also reads as members of `Document`, such as `Document.LoadDocx`, `Document.LoadMarkdown`, `ToHtml` and
   `SaveAsDocx`; the format classes' methods still work.
 
-The [changelog](https://github.com/inexin/Egap/blob/main/CHANGELOG.md) lists every change under each package.
+The [changelog](https://github.com/inexin/Egap/blob/main/CHANGELOG.md) lists every change under each package up to December 2026; later versions are in the [release notes](https://github.com/inexin/Egap/releases).
