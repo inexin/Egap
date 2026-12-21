@@ -288,12 +288,6 @@ internal milestones whose public API was frozen and reviewed, and they are liste
 
 ## Egap.Documents 2.4.0 (unreleased)
 
-- Word 4.0 and 5.x documents for the Macintosh are read: `Document.Load` and `Document.Identify` find them by their bytes
-  (`DocumentFormatKind.MacWord`), bare or in MacBinary, AppleSingle or AppleDouble, whatever the file is named. Text in Mac
-  OS Roman (Fast Save files through the piece table), the style sheet, character and paragraph formats, tables, footnotes,
-  pictures (PICT, kept and not drawn yet) and the summary are read. Word 1 and 3 files are recognised and refused. Headers,
-  footers and page setup are not read yet. See [Word 4 and 5 for the Macintosh](docs/articles/formats/word-mac.md).
-- Word 6 and Word 98 files from a Macintosh, wrapped in MacBinary or AppleSingle, load as DOC files.
 - Palette pictures and PNGs in an exported PDF are smaller: they keep their palette indices (`/Indexed`) or their stored PNG
   data instead of being expanded to RGB and compressed again (see Egap.Pdf).
 - Reports and other documents lay out and export to PDF with a third less allocation (a 560-row, 17-page invoice: 28.6 MB
