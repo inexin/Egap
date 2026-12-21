@@ -85,13 +85,14 @@ jobs:
         run: |
           # Only build-time analyzers, Egami's packages (Phase 3 design Q2) and .NET's own CMS package (Phase 5 design Q2) are allowed,
           # plus the approved packages in docs/references.md for the format add-ons (Egap.Documents.<Format>) only, and for the egap
-          # tool (Egap.Cli, CLI design Q4, Q14, Q16): System.CommandLine, the MCP SDK with its abstractions, and Egami.Cli.Host.
+          # tool (Egap.Cli, CLI design Q4, Q14, Q16): System.CommandLine, the MCP SDK with its abstractions (and System.Diagnostics.DiagnosticSource, which 2.5.0 added), and Egami.Cli.Host.
           # Anything else would ship as a dependency.
           allowed='Microsoft.CodeAnalysis.PublicApiAnalyzers Egami Egami.Fonts Egami.Fonts.Substitutes Egami.Drawing Egami.Metafiles Egami.Css Egami.Svg Egami.Barcodes Egami.Formats.Extended
             System.Security.Cryptography.Pkcs'
           addon_allowed='AngleSharp Markdig MimeKit.Core'
           cli_allowed='System.CommandLine ModelContextProtocol.Core Microsoft.Extensions.AI.Abstractions
-            Microsoft.Extensions.DependencyInjection.Abstractions Microsoft.Extensions.Logging.Abstractions Egami.Cli.Host'
+            Microsoft.Extensions.DependencyInjection.Abstractions Microsoft.Extensions.Logging.Abstractions System.Diagnostics.DiagnosticSource
+            Egami.Cli.Host'
           status=0
           for proj in $(find src -name '*.csproj'); do
             for pkg in $(dotnet list "$proj" package --include-transitive --format json \
