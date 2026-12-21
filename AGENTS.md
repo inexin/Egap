@@ -52,8 +52,9 @@ docfx docs/docfx.json                             # the docs site, into docs/_si
 Every user-visible change updates, in the same commit, the XML docs, the package's `README.md` in `src/<package>/` where its
 summary changes, the guide in `docs/articles/guides/` for the area, or the format's page in `docs/articles/formats/` (new
 pages go into their package's group in `docs/articles/toc.yml` and into `docs/articles/guides/index.md`, alphabetically;
-a short task with its code goes under the guide's `## Recipes` heading, not a separate page), and
-`CHANGELOG.md` under the package's next version (`## Egap.Pdf 2.2.0 (unreleased)`; add that heading if it is not there yet).
+a short task with its code goes under the guide's `## Recipes` heading, not a separate page).
+Do not edit `CHANGELOG.md`: a release's notes are generated from the merged pull request titles (`.github/release.yml` groups
+them by label), so write the pull request title as one line that says what users get.
 All Egap packages share one version, `EgapVersion` in `Directory.Build.props`; never set a version in a project file.
 Write docs in plain, short sentences that say what the user gets. Describe behavior, not the planning history (no phase or
 task numbers in docs).

@@ -4,6 +4,9 @@ What each Egap package adds, newest first. From 2.1.0 all Egap packages share on
 may go out ahead of the others on its own tag, as Egap.Documents, Egap.Spreadsheets and Egap.Cli 2.3.0-preview.1 did. Nothing before the first release below was published; those versions were
 internal milestones whose public API was frozen and reviewed, and they are listed so the version numbers make sense.
 
+> From the first pull request after 21 December 2026 this file is no longer edited. The notes of a release are the GitHub
+> release notes, generated from the titles of the merged pull requests. What is listed here stays as history.
+
 ## Egap.Presentations 2.4.0 (unreleased)
 
 - A new package for PowerPoint files. `Presentation.Load` reads PPTX, PPTM, POTX, POTM, PPSX and PPSM files, transitional

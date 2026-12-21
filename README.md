@@ -57,7 +57,7 @@ The documentation is at [inexin.github.io/Egap](https://inexin.github.io/Egap/),
   its options.
 - **The API reference** on the site lists every type and member.
 
-Each package also has a short README with an example. What each version adds is in the [changelog](CHANGELOG.md).
+Each package also has a short README with an example. What each version adds is in the [release notes](https://github.com/inexin/Egap/releases). [CHANGELOG.md](CHANGELOG.md) keeps the history up to December 2026.
 
 For AI coding assistants, each package carries an `AGENTS.md` with its names, entry points, samples and common mistakes,
 and the site has [llms.txt](https://inexin.github.io/Egap/v2/llms.txt), a list of every page. Both are written by

@@ -52,6 +52,10 @@ Fuzzing: see [tests/Egap.Pdf.Fuzz/README.md](tests/Egap.Pdf.Fuzz/README.md).
 ## Pull requests
 
 - One topic per PR. Fill in the PR template, including the provenance section.
+- The PR title is the release note: write it as one line that says what users get (for example `Egap.Pdf: smaller files for
+  palette pictures`). Do not edit `CHANGELOG.md`: a release's notes are generated from the merged pull request titles, grouped
+  by label with `.github/release.yml`. Give a pull request the `enhancement`, `bug`, `documentation` or `dependencies` label
+  when it fits one.
 - Format with `dotnet format Egap.slnx` before committing; the build treats warnings as errors.
 - New public API needs XML docs and an entry in `PublicAPI.Unshipped.txt`. `PublicAPI.Shipped.txt` holds released API:
   changing or removing anything in it is a breaking change and needs a maintainer's agreement first.
