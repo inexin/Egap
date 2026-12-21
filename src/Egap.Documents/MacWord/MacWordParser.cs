@@ -200,6 +200,20 @@ internal sealed class MacWordParser
             return [new DocPiece(0, (int)length, fcMin, true, 0)];
         }
 
+        // The longest property block (kind 1). A property takes a code and an operand, so a block of two bytes or less, which is
+        // all the one real Fast Save file holds, is taken to change nothing.
+        int longestBlock = 0;
+        for (int scan = 0; scan + 3 <= zone.Length;)
+        {
+            int blockSize = BinaryPrimitives.ReadUInt16BigEndian(zone[(scan + 1)..]);
+            if (zone[scan] == 1)
+            {
+                longestBlock = Math.Max(longestBlock, blockSize);
+            }
+
+            scan += 3 + blockSize;
+        }
+
         int at = 0;
         while (at + 3 <= zone.Length)
         {
@@ -232,7 +246,7 @@ internal sealed class MacWordParser
                 long to = BinaryPrimitives.ReadUInt32BigEndian(table[(4 * (k + 1))..]);
                 int descriptor = (4 * (count + 1)) + (8 * k);
                 long fc = BinaryPrimitives.ReadUInt32BigEndian(table[(descriptor + 2)..]);
-                changes |= BinaryPrimitives.ReadUInt16BigEndian(table[(descriptor + 6)..]) != 0;
+                changes |= longestBlock > 2 && BinaryPrimitives.ReadUInt16BigEndian(table[(descriptor + 6)..]) != 0;
                 if (to < from || fc + (to - from) > data.Length)
                 {
                     throw new DocumentException("The Word document was saved with Fast Save, and its piece table (the list of where its text is) cannot be read.");

@@ -382,12 +382,54 @@ public sealed class MacWordTests
         byte[] bytes = File.ReadAllBytes(path);
         Assert.Equal(132608, bytes.Length);
 
+        // The file's own tables: 46 pieces over 25,562 characters, and 1347 character runs of which 218 are bold (the translated
+        // runs carry Word 97's toggle-bold sprm 0x0835 with the value 0x81).
+        MacWord.MacWordDocument parsed = MacWord.MacWordParser.Parse(bytes, new DocumentLimits(), new WarningCollector());
+        Assert.Equal(46, parsed.Text.Pieces.Count);
+        Assert.Equal(25562, parsed.MainLength);
+        Assert.Equal(1347, parsed.Chpx.Count);
+        int bold = 0;
+        for (int i = 0; i < parsed.Chpx.Count; i++)
+        {
+            bold += parsed.Chpx[i].Block.AsSpan().IndexOf(new byte[] { 0x35, 0x08, 0x81 }) >= 0 ? 1 : 0;
+        }
+
+        Assert.Equal(218, bold);
+
         Document document = Document.Load(new MemoryStream(bytes), out IReadOnlyList<ConversionWarning> warnings);
 
         Assert.Equal(DocumentFormatKind.MacWord, document.SourceFormat);
-        Assert.True(Text(document).Length >= 25000);
         Assert.Contains(document.Sections[0].Body.Descendants<Run>(), r => r.GetEffectiveFormat().Bold);
-        Assert.NotNull(warnings);
+        Assert.DoesNotContain(warnings, w => w.Kind == ConversionWarningKind.FormattingDropped);
+    }
+
+    [Theory]
+    [InlineData(2, false)]
+    [InlineData(4, true)]
+    public void WarnsOfAFastSavesPropertyChangeOnlyWhenItsBlockCanHoldOne(int blockLength, bool warns)
+    {
+        byte[] fork = MacWord.MacWordContainer.DataFork(File.ReadAllBytes(Bin("w51-plain")), out _, out _, out _).ToArray();
+        int fcMin = BinaryPrimitives.ReadInt32BigEndian(fork.AsSpan(0x14));
+        int fcMac = BinaryPrimitives.ReadInt32BigEndian(fork.AsSpan(0x18));
+        int text = BinaryPrimitives.ReadInt32BigEndian(fork.AsSpan(0x24));
+
+        // A piece table of one piece over the whole text whose property word points at a block, put after the document.
+        List<byte> zone = [1, (byte)(blockLength >> 8), (byte)blockLength, .. new byte[blockLength]];
+        byte[] table = new byte[4 + 4 + 8];
+        BinaryPrimitives.WriteInt32BigEndian(table.AsSpan(4), text);
+        BinaryPrimitives.WriteUInt16BigEndian(table.AsSpan(8), 2);
+        BinaryPrimitives.WriteInt32BigEndian(table.AsSpan(10), fcMin);
+        BinaryPrimitives.WriteUInt16BigEndian(table.AsSpan(14), 0x8000);
+        zone.AddRange([2, 0, (byte)table.Length, .. table]);
+        byte[] bytes = [.. fork, .. zone];
+        BinaryPrimitives.WriteUInt32BigEndian(bytes.AsSpan(0x40 + (6 * 18)), (uint)fork.Length);
+        BinaryPrimitives.WriteUInt16BigEndian(bytes.AsSpan(0x40 + (6 * 18) + 4), (ushort)zone.Count);
+
+        Document document = Doc.DocReader.ReadMacWord(bytes, new DocumentLimits(), out IReadOnlyList<ConversionWarning> warnings);
+
+        Assert.Equal(warns, warnings.Any(w => w.Kind == ConversionWarningKind.FormattingDropped));
+        Assert.Equal(Text(Load("w51-plain")), Text(document));
+        Assert.True(fcMac > fcMin);
     }
 
     [Fact]

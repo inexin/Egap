@@ -52,8 +52,15 @@ not drawn: Egap does not draw PICT yet, so a laid-out or exported page shows the
 ## What is read from a Fast Save file
 
 Word's Fast Save writes changes at the end of the file instead of rewriting it. The reader reads the text through the piece
-table. A change to the formatting of a piece that Fast Save recorded in the piece table is not applied, and a warning says
-so. The test files Word wrote in an emulator were full saves; Egap's tests have no Word 4 or 5 file with Fast Save changes.
+table. A piece can carry a property word that points at a block of property changes. Egap does not apply those changes: when
+a piece has one and the file holds a property block longer than two bytes, a `FormattingDropped` warning says some text has
+the formatting of the text it replaced.
+
+The one real Fast Save file Egap has been tried on (a Word 5 document from a CD-ROM, saved twice) has 46 pieces over its
+25,562 characters and a single property block of two bytes, pointed at by the last piece only. That block is too small to
+hold a property, so the file reads without the warning. It does not show what a property block that does hold changes looks
+like: the format of those blocks is still not fitted, and it needs a file whose blocks hold properties. The test files Word
+wrote in an emulator were full saves.
 
 ## What the format's rules rest on
 
@@ -89,6 +96,6 @@ egap convert letter -o letter.docx --to docx
 - Headers, footers, sections, page margins and columns are not read yet: the document is one section with the default page
   setup.
 - Pictures are kept but not drawn (see above).
-- Formatting changes that Fast Save recorded in the piece table are not applied.
+- Property changes that Fast Save recorded in blocks longer than two bytes are not applied.
 - `DocumentLoadOptions.Limits` applies as for [DOC](doc.md#limits). A damaged or cut file ends in a warning or a
   `DocumentException`.
