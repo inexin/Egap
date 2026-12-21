@@ -76,9 +76,9 @@ internal sealed class DocText
     /// byte offset), with one more paragraph mark after the last character, which no piece holds, so a text that does not end
     /// in a mark still ends its last paragraph.
     /// </summary>
-    public static DocText ReadMacWord(byte[] document, List<DocPiece> pieces, int length, WarningCollector warnings)
+    public static DocText ReadMacWord(byte[] document, List<DocPiece> pieces, List<byte[]> prcs, int length, WarningCollector warnings)
     {
-        return Make(document, pieces, [], length, MacRoman, sentinel: true, warnings);
+        return Make(document, pieces, prcs, length, MacRoman, sentinel: true, warnings);
     }
 
     private static DocText Make(byte[] document, List<DocPiece> pieces, List<byte[]> prcs, int length, char[] bytes, bool sentinel, WarningCollector warnings)

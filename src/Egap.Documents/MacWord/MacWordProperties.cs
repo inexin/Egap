@@ -97,6 +97,73 @@ internal static class MacWordProperties
     }
 
     /// <summary>
+    /// A Fast Save's property change (a <c>$01</c> block, or a property word that holds one sprm) as a grpprl of Word 97
+    /// sprms. [Fitted to Word 5.0 files that Fast Save wrote; not verified against Word.] The block is a list of sprms, a code
+    /// byte and its operand each, in the numbering Word 2 for Windows and Word 6 share with a shift of 25 for character sprms:
+    /// <c>$3C</c> bold (one byte, <c>$81</c> toggles as in a style), <c>$44</c> the font (a big-endian family ID),
+    /// <c>$45</c> underline (one byte), <c>$4A</c> the size (one byte, in half points); <c>$4F</c> has three bytes, which the
+    /// files show as <c>02 00</c> and the size again, and is skipped. The other codes are paragraph sprms (§1.6).
+    /// </summary>
+    /// <param name="block">The sprms.</param>
+    /// <param name="fontIndex">A font family ID's place in the font table.</param>
+    /// <param name="unreadable">Whether a sprm this reader does not know, or one cut short, ended the list.</param>
+    public static byte[] Change(ReadOnlySpan<byte> block, Func<short, int> fontIndex, out bool unreadable)
+    {
+        unreadable = false;
+        List<byte> output = new(16);
+        int i = 0;
+        while (i < block.Length && block[i] != 0)
+        {
+            byte code = block[i];
+            ReadOnlySpan<byte> rest = block[(i + 1)..];
+            int size = code switch
+            {
+                0x3C or 0x45 or 0x4A => 1,
+                0x44 => 2,
+                0x4F => 3,
+                _ => ArgumentSize(code, rest),
+            };
+            if (size < 0 || size > rest.Length)
+            {
+                unreadable = true;
+                break;
+            }
+
+            ReadOnlySpan<byte> argument = rest[..size];
+            i += 1 + size;
+            switch (code)
+            {
+                case 0x3C:
+                    Byte(output, CFBold, argument[0]);
+                    break;
+                case 0x44:
+                    ushort font = (ushort)fontIndex(BinaryPrimitives.ReadInt16BigEndian(argument));
+                    Word(output, CFtc, font);
+                    Word(output, CFtcHighAnsi, font);
+                    break;
+                case 0x45:
+                    Byte(output, CKul, argument[0]);
+                    break;
+                case 0x4A:
+                    if (argument[0] > 0)
+                    {
+                        Word(output, CHps, argument[0]);
+                    }
+
+                    break;
+                case 0x4F:
+                    break;
+                default:
+                    output.AddRange(Paragraph(block.Slice(i - 1 - size, 1 + size), out int unknown));
+                    unreadable |= unknown >= 0;
+                    break;
+            }
+        }
+
+        return [.. output];
+    }
+
+    /// <summary>
     /// A paragraph block's sprms (§1.6, after its style number and 6 bytes of line-height data) as a grpprl; a sprm it does not
     /// know ends the list (<paramref name="unknown"/> says so).
     /// </summary>

@@ -426,7 +426,7 @@ public sealed class MacWordTests
     [Theory]
     [InlineData(2, false)]
     [InlineData(4, true)]
-    public void WarnsOfAFastSavesPropertyChangeOnlyWhenItsBlockCanHoldOne(int blockLength, bool warns)
+    public void WarnsOfAFastSavesUnreadablePropertyChangeOnlyWhenItsBlockCanHoldOne(int blockLength, bool warns)
     {
         byte[] fork = MacWord.MacWordContainer.DataFork(File.ReadAllBytes(Bin("w51-plain")), out _, out _, out _).ToArray();
         int fcMin = BinaryPrimitives.ReadInt32BigEndian(fork.AsSpan(0x14));
@@ -434,7 +434,7 @@ public sealed class MacWordTests
         int text = BinaryPrimitives.ReadInt32BigEndian(fork.AsSpan(0x24));
 
         // A piece table of one piece over the whole text whose property word points at a block, put after the document.
-        List<byte> zone = [1, (byte)(blockLength >> 8), (byte)blockLength, .. new byte[blockLength]];
+        List<byte> zone = [1, (byte)(blockLength >> 8), (byte)blockLength, .. Enumerable.Repeat((byte)0x7E, blockLength)];
         byte[] table = new byte[4 + 4 + 8];
         BinaryPrimitives.WriteInt32BigEndian(table.AsSpan(4), text);
         BinaryPrimitives.WriteUInt16BigEndian(table.AsSpan(8), 2);
@@ -450,6 +450,135 @@ public sealed class MacWordTests
         Assert.Equal(warns, warnings.Any(w => w.Kind == ConversionWarningKind.FormattingDropped));
         Assert.Equal(Text(Load("w51-plain")), Text(document));
         Assert.True(fcMac > fcMin);
+    }
+
+    // Fast Save property changes. The layout is fitted to real Word 5.0 files; these files are made here, with nothing from them.
+
+    // A Word 5.1 fork saved with Fast Save: the pieces cover the text in the given lengths (the last takes what is left), each with
+    // a property word, and the $01 blocks come first.
+    private static byte[] FastSaved(byte[] blocks0, byte[][] blocks, params (int Length, ushort Prm)[] pieces)
+    {
+        byte[] fork = blocks0;
+        int fcMin = BinaryPrimitives.ReadInt32BigEndian(fork.AsSpan(0x14));
+        int text = BinaryPrimitives.ReadInt32BigEndian(fork.AsSpan(0x24));
+        List<byte> zone = [];
+        foreach (byte[] block in blocks)
+        {
+            zone.AddRange([1, (byte)(block.Length >> 8), (byte)block.Length, .. block]);
+        }
+
+        byte[] table = new byte[4 * (pieces.Length + 1) + (8 * pieces.Length)];
+        int at = 0;
+        for (int i = 0; i < pieces.Length; i++)
+        {
+            BinaryPrimitives.WriteInt32BigEndian(table.AsSpan(4 * i), at);
+            int length = i == pieces.Length - 1 ? text - at : pieces[i].Length;
+            int descriptor = (4 * (pieces.Length + 1)) + (8 * i);
+            BinaryPrimitives.WriteUInt16BigEndian(table.AsSpan(descriptor), 2);
+            BinaryPrimitives.WriteInt32BigEndian(table.AsSpan(descriptor + 2), fcMin + at);
+            BinaryPrimitives.WriteUInt16BigEndian(table.AsSpan(descriptor + 6), pieces[i].Prm);
+            at += length;
+        }
+
+        BinaryPrimitives.WriteInt32BigEndian(table.AsSpan(4 * pieces.Length), text);
+        zone.AddRange([2, (byte)(table.Length >> 8), (byte)table.Length, .. table]);
+        byte[] bytes = [.. fork, .. zone];
+        BinaryPrimitives.WriteUInt32BigEndian(bytes.AsSpan(0x40 + (6 * 18)), (uint)fork.Length);
+        BinaryPrimitives.WriteUInt16BigEndian(bytes.AsSpan(0x40 + (6 * 18) + 4), (ushort)zone.Count);
+        return bytes;
+    }
+
+    private static Document ReadFastSaved(byte[][] blocks, out IReadOnlyList<ConversionWarning> warnings, params (int Length, ushort Prm)[] pieces)
+    {
+        byte[] fork = MacWord.MacWordContainer.DataFork(File.ReadAllBytes(Bin("w51-plain")), out _, out _, out _).ToArray();
+        return Doc.DocReader.ReadMacWord(FastSaved(fork, blocks, pieces), new DocumentLimits(), out warnings);
+    }
+
+    // The format of the run that holds the character at the given offset of the document's first paragraph.
+    private static ResolvedRunFormat FormatAt(Document document, int offset)
+    {
+        int at = 0;
+        foreach (Run run in document.Sections[0].Body.Descendants<Paragraph>().First().Inlines.OfType<Run>())
+        {
+            at += run.Text.Length;
+            if (offset < at)
+            {
+                return run.GetEffectiveFormat();
+            }
+        }
+
+        throw new InvalidOperationException("The offset is past the paragraph.");
+    }
+
+    [Fact]
+    public void AppliesAFastSavesPropertyBlockToThePiecesThatNameIt()
+    {
+        // Bold toggled against the style, Times, 20 points, and the field $4F holds, which is skipped.
+        byte[] block = [0x3C, 0x81, 0x44, 0x00, 0x14, 0x4A, 0x28, 0x4F, 0x02, 0x00, 0x28];
+        byte[] other = [0x4A, 0x18, 0x4F, 0x02, 0x00, 0x18];
+        Document plain = Load("w51-plain");
+
+        Document document = ReadFastSaved([block, other], out IReadOnlyList<ConversionWarning> warnings, (3, 0x8000), (3, 0x8001), (0, 0));
+
+        Assert.DoesNotContain(warnings, w => w.Kind == ConversionWarningKind.FormattingDropped);
+        Assert.Equal(Text(plain), Text(document));
+        ResolvedRunFormat first = FormatAt(document, 1);
+        Assert.True(first.Bold);
+        Assert.Equal("Times", first.FontAscii);
+        Assert.Equal(20, first.Size);
+        Assert.Equal(12, FormatAt(document, 4).Size);
+        Assert.Equal(FormatAt(plain, 8).Size, FormatAt(document, 8).Size);
+        Assert.False(FormatAt(document, 8).Bold);
+    }
+
+    [Fact]
+    public void AppliesAFastSavesInlinePropertyWord()
+    {
+        // The sprm in the high byte and its operand in the low: underline $45 with 1.
+        Document plain = Load("w51-plain");
+        Document document = ReadFastSaved([], out IReadOnlyList<ConversionWarning> warnings, (4, 0x4501), (0, 0));
+
+        Assert.DoesNotContain(warnings, w => w.Kind == ConversionWarningKind.FormattingDropped);
+        Assert.NotEqual(FormatAt(plain, 1).Underline, FormatAt(document, 1).Underline);
+        Assert.Equal(FormatAt(plain, 6).Underline, FormatAt(document, 6).Underline);
+    }
+
+    [Fact]
+    public void AppliesAFastSavesParagraphSprmToTheParagraphTheMarkEnds()
+    {
+        // $10 is the right indent, 640 twips (32 points); the piece is the whole text, so every paragraph mark is in it.
+        Document document = ReadFastSaved([[0x10, 0x02, 0x80]], out IReadOnlyList<ConversionWarning> warnings, (0, 0x8000));
+
+        Assert.DoesNotContain(warnings, w => w.Kind == ConversionWarningKind.FormattingDropped);
+        Assert.All(document.Sections[0].Body.Descendants<Paragraph>(), p => Assert.Equal(32, p.GetEffectiveFormat().RightIndent));
+    }
+
+    [Theory]
+    [InlineData(new byte[] { 0x80, 0x00 }, 0x8000, false)]          // two bytes: taken to change nothing
+    [InlineData(new byte[] { 0x7E, 0x00, 0x00, 0x00 }, 0x8000, true)] // a sprm no reader knows
+    [InlineData(new byte[] { 0x3C, 0x81, 0x4A }, 0x8000, true)]       // a sprm with no operand
+    [InlineData(new byte[] { 0x3C, 0x81, 0x44, 0x00 }, 0x8000, true)] // a font with half its operand
+    [InlineData(new byte[] { 0x4A, 0x18 }, 0x8003, true)]             // a block the file does not have
+    [InlineData(new byte[] { 0x4A, 0x18 }, 0x7E01, true)]             // an inline sprm no reader knows
+    public void WarnsOfAFastSavePropertyChangeItCannotRead(byte[] block, int prm, bool warns)
+    {
+        Document plain = Load("w51-plain");
+
+        Document document = ReadFastSaved([block], out IReadOnlyList<ConversionWarning> warnings, (0, (ushort)prm));
+
+        Assert.Equal(warns, warnings.Any(w => w.Kind == ConversionWarningKind.FormattingDropped));
+        Assert.Equal(Text(plain), Text(document));
+        Assert.Equal(FormatAt(plain, 2).Size, FormatAt(document, 2).Size);
+    }
+
+    [Fact]
+    public void ReadsAsMuchOfAPropertyBlockAsIsReadable()
+    {
+        // The size comes first and is applied; the unknown sprm after it ends the block with a warning.
+        Document document = ReadFastSaved([[0x4A, 0x28, 0x7E, 0x00]], out IReadOnlyList<ConversionWarning> warnings, (0, 0x8000));
+
+        Assert.Contains(warnings, w => w.Kind == ConversionWarningKind.FormattingDropped);
+        Assert.Equal(20, FormatAt(document, 2).Size);
     }
 
     [Fact]

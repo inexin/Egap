@@ -126,10 +126,11 @@ internal sealed class MacWordParser
             throw new DocumentLimitException($"The Word document's text is longer than {limits.MaxPartSize} characters.");
         }
 
-        List<DocPiece> pieces = ReadPieces(textLength + noteLength, fcMin);
         ReadFontNames();
+        List<byte[]> changes = [];
+        List<DocPiece> pieces = ReadPieces(textLength + noteLength, fcMin, changes);
         (List<DocStyleEntry?> entries, Dictionary<int, int> stcToIstd) = ReadStyles();
-        DocText text = DocText.ReadMacWord(data, pieces, (int)(textLength + noteLength), warnings);
+        DocText text = DocText.ReadMacWord(data, pieces, changes, (int)(textLength + noteLength), warnings);
         List<(long From, long To, byte[] Block)> characters = Characters(Bins(CharacterBins, words: false));
         List<(long From, long To, byte[] Block)> paragraphs = Paragraphs(Bins(ParagraphBins, words: true), stcToIstd);
         return new MacWordDocument
@@ -191,8 +192,14 @@ internal sealed class MacWordParser
     // The text's pieces: one run from the text's start, or, for a document saved with Fast Save (zone 18 not empty), its piece
     // table, which matches [MS-DOC]'s Clx but for its 2-byte lengths: $01 blocks (a length word, then property changes the pieces'
     // property words name), then $02, a length word and the PlcPcd: n + 1 character positions (u32) and n descriptors (flags u16,
-    // FC u32, property word u16). The property changes are not applied.
-    private List<DocPiece> ReadPieces(long length, long fcMin)
+    // FC u32, property word u16).
+    //
+    // [Fitted to 19 blocks and 7 inline words in 8 Word 5.0 files, and not verified against Word; see word-mac.md.] A block is a list of sprms in Word's
+    // earlier numbering (see MacWordProperties.Change). A property word with its top bit set names the block of that number,
+    // counting the blocks in the order they come; any other is one sprm, its code in the high byte and its operand in the low.
+    // Each piece's change goes out as a Prm1 of the Prcs list, as Word 97's Fast Save writes them, so the DOC reader applies
+    // it to the piece's characters and to the paragraph its last character ends.
+    private List<DocPiece> ReadPieces(long length, long fcMin, List<byte[]> changes)
     {
         ReadOnlySpan<byte> zone = Zone(PieceTable);
         if (zone.IsEmpty)
@@ -200,21 +207,8 @@ internal sealed class MacWordParser
             return [new DocPiece(0, (int)length, fcMin, true, 0)];
         }
 
-        // The longest property block (kind 1). A property takes a code and an operand, so a block of two bytes or less, which is
-        // all the one real Fast Save file holds, is taken to change nothing.
-        int longestBlock = 0;
-        for (int scan = 0; scan + 3 <= zone.Length;)
-        {
-            int blockSize = BinaryPrimitives.ReadUInt16BigEndian(zone[(scan + 1)..]);
-            if (zone[scan] == 1)
-            {
-                longestBlock = Math.Max(longestBlock, blockSize);
-            }
-
-            scan += 3 + blockSize;
-        }
-
         int at = 0;
+        List<byte[]> blocks = [];
         while (at + 3 <= zone.Length)
         {
             byte kind = zone[at];
@@ -227,6 +221,8 @@ internal sealed class MacWordParser
 
             if (kind == 1)
             {
+                // The zone holds at most 65535 bytes, so the blocks together are small.
+                blocks.Add(zone.Slice(at, size).ToArray());
                 at += size;
                 continue;
             }
@@ -239,35 +235,77 @@ internal sealed class MacWordParser
             ReadOnlySpan<byte> table = zone.Slice(at, size);
             int count = (size - 4) / 12;
             List<DocPiece> pieces = new(count);
-            bool changes = false;
+            Dictionary<ushort, ushort> prms = [];
+            bool dropped = false;
             for (int k = 0; k < count; k++)
             {
                 long from = BinaryPrimitives.ReadUInt32BigEndian(table[(4 * k)..]);
                 long to = BinaryPrimitives.ReadUInt32BigEndian(table[(4 * (k + 1))..]);
                 int descriptor = (4 * (count + 1)) + (8 * k);
                 long fc = BinaryPrimitives.ReadUInt32BigEndian(table[(descriptor + 2)..]);
-                changes |= longestBlock > 2 && BinaryPrimitives.ReadUInt16BigEndian(table[(descriptor + 6)..]) != 0;
+                ushort word = BinaryPrimitives.ReadUInt16BigEndian(table[(descriptor + 6)..]);
                 if (to < from || fc + (to - from) > data.Length)
                 {
                     throw new DocumentException("The Word document was saved with Fast Save, and its piece table (the list of where its text is) cannot be read.");
                 }
 
+                ushort prm = 0;
+                if (word != 0 && !prms.TryGetValue(word, out prm))
+                {
+                    prm = PropertyChange(word, blocks, changes, ref dropped);
+                    prms[word] = prm;
+                }
+
                 long piece = Math.Min(to - from, Math.Max(0, length - from));
                 if (piece > 0)
                 {
-                    pieces.Add(new DocPiece((int)from, (int)(from + piece), fc, true, 0));
+                    pieces.Add(new DocPiece((int)from, (int)(from + piece), fc, true, prm));
                 }
             }
 
-            if (changes)
+            if (dropped)
             {
-                warnings.Add(ConversionWarningKind.FormattingDropped, "Some text of the Word document was formatted by a Fast Save's property changes, which Egap does not apply: it has the formatting of the text it replaced.");
+                warnings.Add(ConversionWarningKind.FormattingDropped, "Some text of the Word document was formatted by a Fast Save's property changes that Egap cannot read: it has the formatting of the text it replaced.");
             }
 
             return pieces;
         }
 
         throw new DocumentException("The Word document was saved with Fast Save, and its piece table (the list of where its text is) cannot be read.");
+    }
+
+    // One property word as a Prm1 (an index into the changes, shifted, and bit 0 set), or 0 when it changes nothing Egap reads.
+    private ushort PropertyChange(ushort word, List<byte[]> blocks, List<byte[]> changes, ref bool dropped)
+    {
+        byte[] block;
+        bool indexed = (word & 0x8000) != 0;
+        if (indexed)
+        {
+            if ((word & 0x7FFF) >= blocks.Count)
+            {
+                dropped = true;
+                return 0;
+            }
+
+            block = blocks[word & 0x7FFF];
+        }
+        else
+        {
+            block = [(byte)(word >> 8), (byte)word];
+        }
+
+        byte[] grpprl = MacWordProperties.Change(block, id => FontPlace((short)id), out bool unreadable);
+        // A block of two bytes or fewer holds no sprm with an operand that a reader knows; the one real file with a block like
+        // that has its two bytes in the last piece and is taken to change nothing.
+        dropped |= unreadable && (!indexed || block.Length > 2);
+        if (grpprl.Length == 0 || changes.Count >= 0x7FFF)
+        {
+            dropped |= grpprl.Length > 0;
+            return 0;
+        }
+
+        changes.Add(grpprl);
+        return (ushort)(((changes.Count - 1) << 1) | 1);
     }
 
     // ---- Fonts ----
