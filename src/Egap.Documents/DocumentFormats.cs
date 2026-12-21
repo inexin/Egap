@@ -294,6 +294,35 @@ public sealed partial class Document
         return IsEncrypted(stream, path);
     }
 
+    // Whether the bytes are a MacBinary or AppleSingle file whose data fork is a compound file; the fork may start past the head.
+    private static bool IsWrappedCompound(Stream stream, long start, ReadOnlySpan<byte> head)
+    {
+        long offset = MacWord.MacWordContainer.ForkOffset(head);
+        if (offset < 0)
+        {
+            return false;
+        }
+
+        Span<byte> magic = stackalloc byte[4];
+        if (offset + 4 <= head.Length)
+        {
+            head.Slice((int)offset, 4).CopyTo(magic);
+        }
+        else
+        {
+            if (start + offset + 4 > stream.Length)
+            {
+                return false;
+            }
+
+            stream.Position = start + offset;
+            stream.ReadExactly(magic);
+            stream.Position = start;
+        }
+
+        return magic is [0xD0, 0xCF, 0x11, 0xE0];
+    }
+
     private static DocumentFormatKind Identify(Stream stream, string? fileName, out bool encrypted)
     {
         ArgumentNullException.ThrowIfNull(stream);
@@ -310,7 +339,7 @@ public sealed partial class Document
         DocumentFormatKind kind = Identify(head.AsSpan(0, length), extension);
 
         // A compound file in a MacBinary or AppleSingle wrapper (Word 6 and Word 98 for the Macintosh) is judged by the file inside.
-        if (stream.CanSeek && MacWord.MacWordContainer.CompoundOffset(head.AsSpan(0, length)) >= 0)
+        if (stream.CanSeek && IsWrappedCompound(stream, start, head.AsSpan(0, length)))
         {
             byte[] whole = new byte[stream.Length - start];
             stream.ReadExactly(whole);

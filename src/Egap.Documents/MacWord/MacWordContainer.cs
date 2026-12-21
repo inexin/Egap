@@ -110,24 +110,35 @@ internal static class MacWordContainer
     }
 
     /// <summary>
-    /// Where the data fork of a MacBinary or AppleSingle file starts when that fork is a compound file (Word 6 and Word 98 for
-    /// the Macintosh keep their document in one), or -1 when the bytes are anything else.
+    /// Where the data fork of a MacBinary or AppleSingle file starts, or -1 when the bytes (which may be only a file's first
+    /// ones) are anything else or the wrapper names no data fork. The fork may lie past the bytes given.
     /// </summary>
-    public static int CompoundOffset(ReadOnlySpan<byte> head)
+    public static long ForkOffset(ReadOnlySpan<byte> head, bool complete = false)
     {
-        if (head.Length < HeaderLength || IsDataFork(head) || !Find(head, head.Length, complete: false, out Wrapper wrapper, out long offset, out _)
-            || wrapper is not (Wrapper.MacBinary or Wrapper.AppleSingle) || offset < 0 || offset + 4 > head.Length)
+        if (head.Length < HeaderLength || IsDataFork(head) || !Find(head, head.Length, complete, out Wrapper wrapper, out long offset, out _)
+            || wrapper is not (Wrapper.MacBinary or Wrapper.AppleSingle))
         {
             return -1;
         }
 
-        return head.Slice((int)offset, 4) is [0xD0, 0xCF, 0x11, 0xE0] ? (int)offset : -1;
+        return offset;
+    }
+
+    /// <summary>
+    /// Where the data fork of a MacBinary or AppleSingle file starts when that fork is a compound file (Word 6 and Word 98 for
+    /// the Macintosh keep their document in one), or -1 when the bytes are anything else. <paramref name="bytes"/> must be
+    /// the whole file, or reach the fork's first four bytes.
+    /// </summary>
+    public static long CompoundOffset(ReadOnlySpan<byte> bytes, bool complete = false)
+    {
+        long offset = ForkOffset(bytes, complete);
+        return offset >= 0 && offset + 4 <= bytes.Length && bytes.Slice((int)offset, 4) is [0xD0, 0xCF, 0x11, 0xE0] ? offset : -1;
     }
 
     /// <summary>The compound file inside a MacBinary or AppleSingle wrapper, or the bytes as they are when they hold none.</summary>
     public static byte[] UnwrapCompound(byte[] bytes)
     {
-        if (CompoundOffset(bytes.AsSpan(0, Math.Min(bytes.Length, 1024))) < 0)
+        if (CompoundOffset(bytes, complete: true) < 0)
         {
             return bytes;
         }

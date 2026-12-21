@@ -236,6 +236,26 @@ public sealed class MacWordTests
         }
     }
 
+    [Theory]
+    [InlineData("w6-plain", 2000, DocumentFormatKind.Doc)]
+    [InlineData("w6-plain", 5000, DocumentFormatKind.Doc)]
+    [InlineData("w98-plain", 2000, DocumentFormatKind.Doc)]
+    [InlineData("w98-plain", 5000, DocumentFormatKind.Doc)]
+    [InlineData("w51-plain", 2000, DocumentFormatKind.MacWord)]
+    [InlineData("w51-plain", 5000, DocumentFormatKind.MacWord)]
+    public void ReadsAnAppleSingleFileWhoseDataForkComesAfterAResourceFork(string name, int resourceLength, DocumentFormatKind kind)
+    {
+        Document expected = Load(name);
+        byte[] fork = MacWord.MacWordContainer.DataFork(File.ReadAllBytes(Bin(name)), out _, out _, out _).ToArray();
+        byte[] bytes = AppleSingleAfterResource(fork, resourceLength);
+
+        using MemoryStream stream = new(bytes);
+        Assert.Equal(kind, Document.Identify(stream));
+        Document read = Document.Load(new MemoryStream(bytes), out _);
+        Assert.Equal(kind, read.SourceFormat);
+        Assert.Equal(Flatten(expected, false), Flatten(read, false));
+    }
+
     [Fact]
     public void RefusesAnAppleDoubleHeaderFile()
     {
@@ -501,6 +521,30 @@ public sealed class MacWordTests
         }
 
         return least;
+    }
+
+    // An AppleSingle with the data fork after a resource fork of the given length, as writers that put the resource fork first make.
+    private static byte[] AppleSingleAfterResource(byte[] fork, int resourceLength)
+    {
+        int finderAt = 26 + (12 * 3);
+        int resourceAt = finderAt + 32;
+        int dataAt = resourceAt + resourceLength;
+        byte[] bytes = new byte[dataAt + fork.Length];
+        BinaryPrimitives.WriteUInt32BigEndian(bytes, 0x00051600);
+        BinaryPrimitives.WriteUInt32BigEndian(bytes.AsSpan(4), 0x00020000);
+        BinaryPrimitives.WriteUInt16BigEndian(bytes.AsSpan(24), 3);
+        uint[,] entries = { { 9, (uint)finderAt, 32 }, { 2, (uint)resourceAt, (uint)resourceLength }, { 1, (uint)dataAt, (uint)fork.Length } };
+        for (int i = 0; i < 3; i++)
+        {
+            for (int k = 0; k < 3; k++)
+            {
+                BinaryPrimitives.WriteUInt32BigEndian(bytes.AsSpan(26 + (12 * i) + (4 * k)), entries[i, k]);
+            }
+        }
+
+        "WDBNMSWD"u8.CopyTo(bytes.AsSpan(finderAt));
+        fork.CopyTo(bytes.AsSpan(dataAt));
+        return bytes;
     }
 
     private static byte[] AppleSingle(byte[] fork) => AppleHeader(0x00051600, fork, withFork: true);
