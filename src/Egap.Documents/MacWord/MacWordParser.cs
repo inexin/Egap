@@ -483,6 +483,9 @@ internal sealed class MacWordParser
     // The runs a bin table's pages give: a bin table is n + 1 FCs then n page numbers; each page (512 bytes, page n at n x 512)
     // is crun + 1 FCs, crun offsets (the property block at twice the byte, or 0 for none), the blocks from the page's end down,
     // and crun in the last byte. A character block is a length byte and that many bytes; a paragraph block counts words.
+    // The runs are cut to the file (a Fast Save keeps text past the main text's end) and must follow one another without overlap:
+    // a run that starts before the end of the one before is left out, so that a damaged file cannot make the later scans of the
+    // text cover it once for each run.
     private List<(long From, long To, byte[] Block)> Bins(int zone, bool words)
     {
         List<(long, long, byte[])> runs = [];
@@ -494,6 +497,9 @@ internal sealed class MacWordParser
 
         int count = (table.Length - 4) / 6;
         HashSet<int> seen = [];
+        long lastEnd = 0;
+        long high = data.Length;
+        bool overlap = false;
         for (int i = 0; i < count; i++)
         {
             int pn = BinaryPrimitives.ReadUInt16BigEndian(table[((4 * (count + 1)) + (2 * i))..]);
@@ -519,11 +525,19 @@ internal sealed class MacWordParser
             for (int r = 0; r < crun; r++)
             {
                 long from = BinaryPrimitives.ReadUInt32BigEndian(page[(4 * r)..]);
-                long to = BinaryPrimitives.ReadUInt32BigEndian(page[(4 * (r + 1))..]);
+                long to = Math.Min(BinaryPrimitives.ReadUInt32BigEndian(page[(4 * (r + 1))..]), high);
                 if (to <= from)
                 {
                     continue;
                 }
+
+                if (from < lastEnd)
+                {
+                    overlap = true;
+                    continue;
+                }
+
+                lastEnd = to;
 
                 int at = page[(4 * (crun + 1)) + r] * 2;
                 byte[] block = [];
@@ -535,6 +549,11 @@ internal sealed class MacWordParser
 
                 runs.Add((from, to, block));
             }
+        }
+
+        if (overlap)
+        {
+            Warn("Some formatting runs of the Word document overlap those before them; they are left out.");
         }
 
         return runs;

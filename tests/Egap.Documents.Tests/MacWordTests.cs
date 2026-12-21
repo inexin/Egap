@@ -433,6 +433,47 @@ public sealed class MacWordTests
     }
 
     [Fact]
+    public void FormattingPagesThatOverlapGiveNoMoreRunsThanTheFileHasBytes()
+    {
+        byte[] fork = MacWord.MacWordContainer.DataFork(File.ReadAllBytes(Bin("w51-plain")), out _, out _, out _).ToArray();
+
+        // Many distinct pages whose runs all span the whole file, each over a filler of paragraph marks: read as they stand, every
+        // run would be scanned over the whole file and give a run for each mark.
+        const int Pages = 8;
+        int first = (fork.Length + 511) / 512;
+        byte[] bytes = new byte[(first + Pages) * 512];
+        fork.CopyTo(bytes, 0);
+        for (int p = 0; p < Pages; p++)
+        {
+            Span<byte> page = bytes.AsSpan((first + p) * 512, 512);
+            page.Fill(0x0D);
+            for (int i = 0; i < 101; i++)
+            {
+                BinaryPrimitives.WriteUInt32BigEndian(page[(4 * i)..], i % 2 == 0 ? 0u : 0xFFFFFFFFu);
+            }
+
+            page[(4 * 101)..510].Clear();
+            page[511] = 100;
+        }
+
+        byte[] table = new byte[(4 * (Pages + 1)) + (2 * Pages)];
+        for (int p = 0; p < Pages; p++)
+        {
+            BinaryPrimitives.WriteUInt32BigEndian(table.AsSpan(4 * p), (uint)(p * 512));
+            BinaryPrimitives.WriteUInt16BigEndian(table.AsSpan((4 * (Pages + 1)) + (2 * p)), (ushort)(first + p));
+        }
+
+        BinaryPrimitives.WriteUInt32BigEndian(table.AsSpan(4 * Pages), (uint)(Pages * 512));
+        table.CopyTo(bytes, fork.Length);
+        BinaryPrimitives.WriteUInt32BigEndian(bytes.AsSpan(0x40 + (6 * 10)), (uint)fork.Length);
+        BinaryPrimitives.WriteUInt16BigEndian(bytes.AsSpan(0x40 + (6 * 10) + 4), (ushort)table.Length);
+
+        MacWord.MacWordDocument parsed = MacWord.MacWordParser.Parse(bytes, new DocumentLimits(), new WarningCollector());
+
+        Assert.True(parsed.Papx.Count <= bytes.Length, $"{parsed.Papx.Count} paragraph runs from {bytes.Length} bytes");
+    }
+
+    [Fact]
     public void AllocatesNoMorePerParagraphThanTheBinaryWordReader()
     {
         byte[] mac = File.ReadAllBytes(Bin("w51-paragraphs"));
