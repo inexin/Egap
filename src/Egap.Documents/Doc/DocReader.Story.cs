@@ -108,6 +108,13 @@ internal sealed partial class DocReader
             paragraph = new Paragraph(document);
             ApplyParagraph(paragraph, pap, mark);
             ReadRuns(start, mark, pap.Style);
+            if (last == '\f' && reader.mac is not null && !reader.macSectionMarks.Contains(mark))
+            {
+                // A page break of a Word 4 or 5 document ends its paragraph; only a section's last mark is a section mark.
+                Flush();
+                Add(new Break(document, BreakKind.Page));
+            }
+
             container.AddTrusted(paragraph);
             paragraph = null;
             if (level > 0 && last == '\a' && (level == 1 || pap.InnerCell))
@@ -221,6 +228,15 @@ internal sealed partial class DocReader
                 case '\f':
                     Flush();
                     Add(new Break(document, BreakKind.Page), chp);
+                    return;
+                case '\u0002' when kind == StoryKind.Header && reader.mac is not null:
+                    // A page number in a header or footer of a Word 4 or 5 document.
+                    Flush();
+                    Add(new FieldStart(document), chp);
+                    Add(new Run(document, "PAGE"), chp);
+                    Add(new FieldSeparator(document), chp);
+                    Add(new Run(document, "1"), chp);
+                    Add(new FieldEnd(document), chp);
                     return;
                 case '\u000E':
                     Flush();

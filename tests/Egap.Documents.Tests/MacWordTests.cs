@@ -702,4 +702,317 @@ public sealed class MacWordTests
 
         return bytes;
     }
+
+    // ---- Page layout ----
+    // The layout rules are fitted to the corpus of Word 4 and 5 documents (word-mac.md); the files here are made in this class.
+
+    private static byte[] PlainFork() => MacWord.MacWordContainer.DataFork(File.ReadAllBytes(Bin("w51-plain")), out _, out _, out _).ToArray();
+
+    private static void SetZone(byte[] bytes, int index, int fc, int size)
+    {
+        int at = index < 20 ? 0x40 + (6 * index) : 0xBC + (6 * (index - 20));
+        BinaryPrimitives.WriteUInt32BigEndian(bytes.AsSpan(at), (uint)fc);
+        BinaryPrimitives.WriteUInt16BigEndian(bytes.AsSpan(at + 4), (ushort)size);
+    }
+
+    // The characters of the plain document's first paragraph, with its mark.
+    private static int FirstParagraphLength(byte[] fork)
+    {
+        int fcMin = BinaryPrimitives.ReadInt32BigEndian(fork.AsSpan(0x14));
+        return Array.IndexOf(fork, (byte)'\r', fcMin) - fcMin + 1;
+    }
+
+    // The plain document with its page setup words (height, width, top, left, bottom, right, gutter and tab), its sections
+    // (the end of each and its properties' sprms), the header text and the places of its stories.
+    private static byte[] WithLayout(byte[] fork, ushort[]? page, (int End, byte[] Sprms)[]? sections, byte[]? header = null, int[]? stories = null)
+    {
+        int fcMin = BinaryPrimitives.ReadInt32BigEndian(fork.AsSpan(0x14));
+        int text = BinaryPrimitives.ReadInt32BigEndian(fork.AsSpan(0x24));
+        List<byte> tail = [];
+        int baseAt = fork.Length;
+        byte[] bytes = [.. fork];
+        if (page is not null)
+        {
+            int zone15 = BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(0x40 + (6 * 15)));
+            for (int i = 0; i < page.Length; i++)
+            {
+                BinaryPrimitives.WriteUInt16BigEndian(bytes.AsSpan(zone15 + (2 * i)), page[i]);
+            }
+        }
+
+        int headerAt = baseAt;
+        if (header is not null)
+        {
+            tail.AddRange(header);
+            BinaryPrimitives.WriteInt32BigEndian(bytes.AsSpan(0x2C), Math.Max(0, header.Length - 2));
+        }
+
+        List<(int Zone, int At, int Size)> zones = [];
+        if (sections is not null)
+        {
+            int[] places = new int[sections.Length];
+            for (int i = 0; i < sections.Length; i++)
+            {
+                places[i] = baseAt + tail.Count;
+                tail.Add((byte)sections[i].Sprms.Length);
+                tail.AddRange(sections[i].Sprms);
+            }
+
+            byte[] plc = new byte[(4 * (sections.Length + 1)) + (6 * sections.Length)];
+            for (int i = 0; i < sections.Length; i++)
+            {
+                BinaryPrimitives.WriteInt32BigEndian(plc.AsSpan(4 * (i + 1)), sections[i].End);
+                BinaryPrimitives.WriteUInt32BigEndian(plc.AsSpan((4 * (sections.Length + 1)) + (6 * i) + 2), (uint)places[i]);
+            }
+
+            zones.Add((4, baseAt + tail.Count, plc.Length));
+            tail.AddRange(plc);
+        }
+
+        if (stories is not null)
+        {
+            byte[] plc = new byte[4 * stories.Length];
+            for (int i = 0; i < stories.Length; i++)
+            {
+                BinaryPrimitives.WriteInt32BigEndian(plc.AsSpan(4 * i), stories[i]);
+            }
+
+            zones.Add((8, baseAt + tail.Count, plc.Length));
+            tail.AddRange(plc);
+        }
+
+        if (header is not null)
+        {
+            // A Fast Save's piece table puts the header text, which lies past the end of the file's text, after the notes.
+            byte[] table = new byte[(4 * 3) + (8 * 2)];
+            BinaryPrimitives.WriteInt32BigEndian(table.AsSpan(4), text);
+            BinaryPrimitives.WriteInt32BigEndian(table.AsSpan(8), text + header.Length);
+            BinaryPrimitives.WriteUInt16BigEndian(table.AsSpan(12), 2);
+            BinaryPrimitives.WriteInt32BigEndian(table.AsSpan(14), fcMin);
+            BinaryPrimitives.WriteUInt16BigEndian(table.AsSpan(20), 2);
+            BinaryPrimitives.WriteInt32BigEndian(table.AsSpan(22), headerAt);
+            byte[] zone18 = [2, 0, (byte)table.Length, .. table];
+            zones.Add((18, baseAt + tail.Count, zone18.Length));
+            tail.AddRange(zone18);
+        }
+
+        bytes = [.. bytes, .. tail];
+        foreach ((int zone, int at, int size) in zones)
+        {
+            SetZone(bytes, zone, at, size);
+        }
+
+        return bytes;
+    }
+
+    private static Document ReadLayout(byte[] bytes, out IReadOnlyList<ConversionWarning> warnings) => Doc.DocReader.ReadMacWord(bytes, new DocumentLimits(), out warnings);
+
+    private static string StoryText(HeaderFooter story) => string.Concat(story.Descendants<Run>().Select(r => r.Text));
+
+    [Fact]
+    public void ThePageSetupComesFromTheDocumentProperties()
+    {
+        byte[] fork = WithLayout(PlainFork(), [11880, 16820, 1000, 900, 1100, 800, 100, 360], null);
+
+        Document document = ReadLayout(fork, out IReadOnlyList<ConversionWarning> warnings);
+
+        PageSetup setup = document.Sections[0].PageSetup;
+        Assert.Empty(warnings);
+        Assert.Equal(841, setup.PageWidth);
+        Assert.Equal(594, setup.PageHeight);
+        Assert.Equal(PageOrientation.Landscape, setup.Orientation);
+        Assert.Equal((50, 55, 45, 40, 5), (setup.MarginTop, setup.MarginBottom, setup.MarginLeft, setup.MarginRight, setup.Gutter));
+        Assert.Equal(18, document.Settings.DefaultTabStop);
+    }
+
+    [Fact]
+    public void TheWordsOfAPlainDocumentGiveALetterPageWithTheDefaultMargins()
+    {
+        PageSetup setup = Load("w51-plain").Sections[0].PageSetup;
+
+        Assert.Equal((612, 792), (setup.PageWidth, setup.PageHeight));
+        Assert.Equal((72, 72, 90, 90), (setup.MarginTop, setup.MarginBottom, setup.MarginLeft, setup.MarginRight));
+    }
+
+    [Fact]
+    public void SectionsTakeTheirOwnColumnsAndBreaks()
+    {
+        byte[] plain = PlainFork();
+        int first = FirstParagraphLength(plain);
+        int text = BinaryPrimitives.ReadInt32BigEndian(plain.AsSpan(0x24));
+        byte[] fork = WithLayout(plain, null,
+        [
+            (first, [0x75, 0x00, 0x77, 0x00, 0x02, 0x78, 0x01, 0x68]),
+            (text, [0x75, 0x01, 0x76, 0x01, 0x83, 0x02, 0xD0]),
+        ]);
+
+        Document document = ReadLayout(fork, out IReadOnlyList<ConversionWarning> warnings);
+
+        Assert.Empty(warnings);
+        Assert.Equal(2, document.Sections.Count);
+        PageSetup one = document.Sections[0].PageSetup;
+        PageSetup two = document.Sections[1].PageSetup;
+        Assert.Equal((SectionStart.Continuous, 3, 18), (one.SectionStart, one.ColumnCount, one.ColumnSpacing));
+        Assert.Equal((SectionStart.NewColumn, true, 36), (two.SectionStart, two.DifferentFirstPage, two.HeaderDistance));
+        Assert.Equal("Plain text test document.", document.Sections[0].Body.Descendants<Paragraph>().Single().GetText());
+    }
+
+    [Fact]
+    public void HeadersAndFootersAreTheStoriesTheSectionFlagsName()
+    {
+        byte[] plain = PlainFork();
+        int text = BinaryPrimitives.ReadInt32BigEndian(plain.AsSpan(0x24));
+        // An odd header and an odd footer (bits 1 and 3), each with its paragraph mark and one that ends the story, then the
+        // story that no section uses; the page number is $02.
+        byte[] header = [.. "Head\r\r"u8, .. "Page \x02\r\r"u8, .. "\r\r\r"u8];
+        byte[] fork = WithLayout(plain, null, [(text, [0x80, 0x0A])], header, [0, 6, 13, 16]);
+
+        Document document = ReadLayout(fork, out IReadOnlyList<ConversionWarning> warnings);
+
+        Assert.Empty(warnings);
+        Section section = document.Sections.Single();
+        HeaderFooter head = section.HeadersFooters.Single(h => h.Kind == HeaderFooterKind.HeaderPrimary);
+        HeaderFooter foot = section.HeadersFooters.Single(h => h.Kind == HeaderFooterKind.FooterPrimary);
+        Assert.Equal(2, section.HeadersFooters.Count);
+        Assert.Equal("Head", StoryText(head));
+        Assert.Equal("Page PAGE1", StoryText(foot));
+        Assert.Single(foot.Descendants<FieldStart>());
+        Assert.Equal(FieldKind.Page, foot.Descendants<FieldStart>().Single().GetField()!.Kind);
+        Assert.False(document.Settings.EvenAndOddHeaders);
+    }
+
+    [Fact]
+    public void AllSixKindsOfHeaderAndFooterAreRead()
+    {
+        byte[] plain = PlainFork();
+        int text = BinaryPrimitives.ReadInt32BigEndian(plain.AsSpan(0x24));
+        byte[] header = [.. "a\r\rb\r\rc\r\rd\r\re\r\rf\r\r"u8, .. "\r\r\r"u8];
+        byte[] fork = WithLayout(plain, null, [(text, [0x76, 0x01, 0x80, 0x3F])], header, [0, 3, 6, 9, 12, 15, 18, 21]);
+
+        Document document = ReadLayout(fork, out IReadOnlyList<ConversionWarning> warnings);
+
+        Assert.Empty(warnings);
+        Section section = document.Sections.Single();
+        Assert.Equal(
+            "HeaderEven=a HeaderPrimary=b FooterEven=c FooterPrimary=d HeaderFirst=e FooterFirst=f",
+            string.Join(' ', new[] { HeaderFooterKind.HeaderEven, HeaderFooterKind.HeaderPrimary, HeaderFooterKind.FooterEven, HeaderFooterKind.FooterPrimary, HeaderFooterKind.HeaderFirst, HeaderFooterKind.FooterFirst }
+                .Select(k => $"{k}={StoryText(section.HeadersFooters.Single(h => h.Kind == k))}")));
+        Assert.True(document.Settings.EvenAndOddHeaders);
+        Assert.True(section.PageSetup.DifferentFirstPage);
+    }
+
+    [Fact]
+    public void AutomaticPageNumbersGoWhereTheSectionPutsThem()
+    {
+        byte[] plain = PlainFork();
+        int text = BinaryPrimitives.ReadInt32BigEndian(plain.AsSpan(0x24));
+        byte[] fork = WithLayout(plain, null, [(text, [0x79, 0x01, 0x7B, 0x39, 0xA8, 0x7C, 0x18, 0xF6])]);
+
+        Document document = ReadLayout(fork, out IReadOnlyList<ConversionWarning> warnings);
+
+        Assert.Empty(warnings);
+        HeaderFooter footer = document.Sections[0].HeadersFooters.Single();
+        Assert.Equal(HeaderFooterKind.FooterPrimary, footer.Kind);
+        Assert.Equal(FieldKind.Page, footer.Descendants<FieldStart>().Single().GetField()!.Kind);
+        Assert.Equal((6390 - 1800) / 20.0, footer.Descendants<Paragraph>().Single().Format.LeftIndent);
+    }
+
+    [Fact]
+    public void AHeaderTableThatDoesNotFitTheSectionsLeavesTheHeadersOutWithAWarning()
+    {
+        byte[] plain = PlainFork();
+        int text = BinaryPrimitives.ReadInt32BigEndian(plain.AsSpan(0x24));
+        byte[] header = [.. "Head\r\r"u8, .. "\r\r\r"u8];
+        byte[] fork = WithLayout(plain, null, [(text, [0x80, 0x0A])], header, [0, 6, 9]);
+
+        Document document = ReadLayout(fork, out IReadOnlyList<ConversionWarning> warnings);
+
+        Assert.Empty(document.Sections[0].HeadersFooters);
+        Assert.Contains(warnings, w => w.Kind == ConversionWarningKind.FormattingDropped && w.Message.Contains("headers and footers", StringComparison.Ordinal));
+        Assert.Equal(Text(Load("w51-plain")), Text(document));
+    }
+
+    [Fact]
+    public void ADamagedPageSetupGivesAWarningAndTheDefault()
+    {
+        byte[] fork = WithLayout(PlainFork(), [0, 0, 0, 0, 0, 0, 0, 0], null);
+
+        Document document = ReadLayout(fork, out IReadOnlyList<ConversionWarning> warnings);
+
+        Assert.Contains(warnings, w => w.Message.Contains("page size", StringComparison.Ordinal));
+        Assert.Equal(612, document.Sections[0].PageSetup.PageWidth);
+    }
+
+    [Fact]
+    public void ASectionPropertyThatIsNotKnownKeepsTheOnesBeforeIt()
+    {
+        byte[] plain = PlainFork();
+        int text = BinaryPrimitives.ReadInt32BigEndian(plain.AsSpan(0x24));
+        byte[] fork = WithLayout(plain, null, [(text, [0x77, 0x00, 0x01, 0x6E, 0x00])]);
+
+        Document document = ReadLayout(fork, out IReadOnlyList<ConversionWarning> warnings);
+
+        Assert.Equal(2, document.Sections[0].PageSetup.ColumnCount);
+        Assert.Contains(warnings, w => w.Message.Contains("section", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void APageBreakInsideTheTextBreaksThePage()
+    {
+        byte[] fork = PlainFork();
+        int fcMin = BinaryPrimitives.ReadInt32BigEndian(fork.AsSpan(0x14));
+        fork[Array.IndexOf(fork, (byte)'\r', fcMin)] = 0x0C;
+
+        Document document = ReadLayout(fork, out _);
+
+        Assert.Single(document.Sections);
+        Assert.Single(document.Sections[0].Body.Descendants<Break>(), b => b.Kind == BreakKind.Page);
+    }
+
+    [Fact]
+    public void ALayoutThatIsDamagedInAnyByteNeverThrowsAnythingButADocumentException()
+    {
+        byte[] plain = PlainFork();
+        int text = BinaryPrimitives.ReadInt32BigEndian(plain.AsSpan(0x24));
+        byte[] header = [.. "Head\r\r"u8, .. "Page \x02\r\r"u8, .. "\r\r\r"u8];
+        byte[] good = WithLayout(plain, [15840, 12240, 1440, 1800, 1440, 1800, 0, 720], [(text / 2, [0x75, 0x00, 0x77, 0x00, 0x01]), (text, [0x80, 0x0A, 0x79, 0x01, 0x7B, 0x01, 0x02, 0x7C, 0x03, 0x04])], header, [0, 6, 13, 16]);
+
+        Random random = new(7);
+        for (int i = good.Length - 260; i < good.Length; i++)
+        {
+            byte[] damaged = [.. good];
+            damaged[i] ^= (byte)random.Next(1, 256);
+            try
+            {
+                ReadLayout(damaged, out _);
+            }
+            catch (DocumentException)
+            {
+            }
+        }
+
+        // And the zones' own places, which are the first bytes of each.
+        for (int at = 0x40; at < 0xC0; at++)
+        {
+            byte[] damaged = [.. good];
+            damaged[at] ^= 0xFF;
+            try
+            {
+                ReadLayout(damaged, out _);
+            }
+            catch (DocumentException)
+            {
+            }
+        }
+    }
+
+    [Fact]
+    public void CharacterSpacingIsInSixteenthsOfAPoint()
+    {
+        // Flags, the byte that says which properties follow (spacing), the font, the size, the position and the spacing.
+        byte[] grpprl = MacWord.MacWordProperties.Character([0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 48], _ => 0, picture: false);
+
+        Assert.Equal(60, BinaryPrimitives.ReadInt16LittleEndian(grpprl.AsSpan(grpprl.Length - 2)));
+        Assert.Equal(0x8840, BinaryPrimitives.ReadUInt16LittleEndian(grpprl.AsSpan(grpprl.Length - 4)));
+    }
 }

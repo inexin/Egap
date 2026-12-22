@@ -76,8 +76,9 @@ internal static class MacWordProperties
 
         if ((what & 0x01) != 0 && block.Length >= 7)
         {
-            // The spacing's unit is taken as half points, as Word's raised and lowered text is; a block's value is a signed byte.
-            Word(output, CDxaSpace, (ushort)(short)((sbyte)block[6] * 10));
+            // The spacing is a signed byte of sixteenths of a point, which gives the whole and quarter points that Word's dialog
+            // takes (16, 32, 48, 64 and 96 are 1, 2, 3, 4 and 6 points) and is 5/4 twips.
+            Word(output, CDxaSpace, (ushort)(short)((sbyte)block[6] * 5 / 4));
         }
 
         if ((what & 0x40) != 0)

@@ -38,6 +38,18 @@ internal sealed class MacWordDocument
     /// <summary>The footnotes by the position of their reference: the text's first character and the one after its last.</summary>
     public required Dictionary<int, (NoteKind Kind, int Start, int End)> Notes { get; init; }
 
+    /// <summary>The characters in the headers' and footers' text, which follows the footnotes' text.</summary>
+    public int HeaderLength { get; init; }
+
+    /// <summary>The page setup every section starts from, or null for the default.</summary>
+    public MacWordPage? Page { get; init; }
+
+    /// <summary>The sections in order; the last runs to the end of the main text. Empty when the document gives none.</summary>
+    public required List<MacWordSection> Sections { get; init; }
+
+    /// <summary>Odd and even pages have their own headers and footers.</summary>
+    public bool FacingPages { get; init; }
+
     /// <summary>The document summary's strings (zone 24), each null when absent.</summary>
     public (string? Title, string? Subject, string? Author, string? Keywords) Summary { get; init; }
 }
@@ -48,7 +60,7 @@ internal sealed class MacWordDocument
 /// sheet, the character and paragraph runs of the two bin tables' formatted disk pages and the footnotes' places. The property
 /// blocks go out as Word 97 sprms (<see cref="MacWordProperties"/>), so the DOC reader's shared code builds the model.
 /// </summary>
-internal sealed class MacWordParser
+internal sealed partial class MacWordParser
 {
     private const int HeaderSize = 0x100;
     private const int Page = 512;
@@ -118,21 +130,26 @@ internal sealed class MacWordParser
             fcMac = data.Length;
         }
 
+        // The text runs from the text's start to its end, but a Fast Save's text lies in pieces, which are checked one by one.
+        long room = Zone(PieceTable).IsEmpty ? fcMac - fcMin : data.Length;
         long ccpText = U32(0x24);
-        long textLength = Math.Min(ccpText == 0 ? fcMac - fcMin : ccpText, fcMac - fcMin);
-        long noteLength = Math.Min(U32(0x28), Math.Max(0, fcMac - fcMin - textLength));
-        if (textLength + noteLength > limits.MaxPartSize)
+        long textLength = Math.Min(ccpText == 0 ? fcMac - fcMin : ccpText, room);
+        long noteLength = Math.Min(U32(0x28), Math.Max(0, room - textLength));
+        long headerLength = Math.Min(U32(0x2C), Math.Max(0, room - textLength - noteLength));
+        if (textLength + noteLength + headerLength > limits.MaxPartSize)
         {
             throw new DocumentLimitException($"The Word document's text is longer than {limits.MaxPartSize} characters.");
         }
 
         ReadFontNames();
         List<byte[]> changes = [];
-        List<DocPiece> pieces = ReadPieces(textLength + noteLength, fcMin, changes);
+        List<DocPiece> pieces = ReadPieces(textLength + noteLength + headerLength, fcMin, changes);
         (List<DocStyleEntry?> entries, Dictionary<int, int> stcToIstd) = ReadStyles();
-        DocText text = DocText.ReadMacWord(data, pieces, changes, (int)(textLength + noteLength), warnings);
+        DocText text = DocText.ReadMacWord(data, pieces, changes, (int)(textLength + noteLength + headerLength), warnings);
         List<(long From, long To, byte[] Block)> characters = Characters(Bins(CharacterBins, words: false));
         List<(long From, long To, byte[] Block)> paragraphs = Paragraphs(Bins(ParagraphBins, words: true), stcToIstd);
+        MacWordPage? page = ReadPage();
+        List<MacWordSection> sections = ReadSections((int)textLength, (int)headerLength, out bool facing);
         return new MacWordDocument
         {
             Data = data,
@@ -143,6 +160,10 @@ internal sealed class MacWordParser
             Styles = DocStyles.FromEntries(entries, [0, 0, 0]),
             Fonts = fonts,
             MainLength = (int)textLength,
+            HeaderLength = (int)headerLength,
+            Page = page,
+            Sections = sections,
+            FacingPages = facing || (page?.FacingPages ?? false),
             NoteLength = (int)noteLength,
             Notes = ReadNotes((int)textLength, (int)noteLength, text),
             Summary = ReadSummary(),
