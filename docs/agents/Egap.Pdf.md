@@ -45,6 +45,8 @@ Egap has its own names. Use them, not names from other PDF, Word or Excel librar
   pages. `PdfDocument.Merge(a, b)` and `ExtractPages(PdfPageRange.Parse("1-3,z"))` make new documents.
 - `PdfDocument.FromImages(paths)` makes a page per image; `PdfDocument.FromDjVu(path, PdfDjVuOptions)` a layered,
   searchable PDF of a DjVu book.
+- `PdfDocument.FromXps(path | stream | bytes, PdfXpsOptions)` makes a page per XPS or OpenXPS fixed page (readers and
+  drawing are internal, `src/Egap.Pdf/Xps`); what it leaves out or approximates is in `Warnings`.
 - `PdfDocument.FromPostScript(path | stream | bytes, PdfPostScriptOptions)` runs PostScript or EPS in Egap's own
   interpreter (internal, `src/Egap.Pdf/PostScript`) and makes a page per `showpage`; an EPS is one page its box's size.
   `PostScriptInfo.Read` reads the DSC comments without running. Text stays text (Type 1, CFF, Type 42, CIDFonts
@@ -166,6 +168,17 @@ using Egap.Pdf;
 
 using PdfDocument book = PdfDocument.FromDjVu("book.djvu", new PdfDjVuOptions { BackgroundQuality = 60 });
 book.Save("book.pdf");
+```
+
+An XPS or OpenXPS file as PDF:
+
+```csharp
+using PdfDocument pdf = PdfDocument.FromXps("report.oxps", new PdfXpsOptions { Pages = PdfPageRange.Parse("1-3") });
+pdf.Save("report.pdf");
+foreach (PdfWarning warning in pdf.Warnings)
+{
+    Console.WriteLine(warning.Message);
+}
 ```
 
 Sign with a PFX certificate:

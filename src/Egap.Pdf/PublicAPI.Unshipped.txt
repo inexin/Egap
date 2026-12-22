@@ -96,13 +96,30 @@ Egap.Pdf.PdfPortfolioView.Hidden = 2 -> Egap.Pdf.PdfPortfolioView
 Egap.Pdf.PdfPortfolioView.Tile = 1 -> Egap.Pdf.PdfPortfolioView
 Egap.Pdf.PdfStamp.Tile.get -> Egap.Pdf.PdfPoint?
 Egap.Pdf.PdfStamp.Tile.init -> void
+Egap.Pdf.PdfWarningCode.XpsContentSkipped = 51 -> Egap.Pdf.PdfWarningCode
+Egap.Pdf.PdfWarningCode.XpsFeatureIgnored = 52 -> Egap.Pdf.PdfWarningCode
+Egap.Pdf.PdfXpsOptions
+Egap.Pdf.PdfXpsOptions.<Clone>$() -> Egap.Pdf.PdfXpsOptions!
+Egap.Pdf.PdfXpsOptions.Equals(Egap.Pdf.PdfXpsOptions? other) -> bool
+Egap.Pdf.PdfXpsOptions.Pages.get -> Egap.Pdf.PdfPageRange?
+Egap.Pdf.PdfXpsOptions.Pages.init -> void
+Egap.Pdf.PdfXpsOptions.PdfXpsOptions() -> void
 override Egap.Pdf.PdfPortfolioField.ToString() -> string!
 override Egap.Pdf.PdfPortfolioFolder.Equals(object? obj) -> bool
 override Egap.Pdf.PdfPortfolioFolder.GetHashCode() -> int
 override Egap.Pdf.PdfPortfolioFolder.ToString() -> string!
 override Egap.Pdf.PdfPortfolioSortKey.GetHashCode() -> int
+override Egap.Pdf.PdfXpsOptions.Equals(object? obj) -> bool
+override Egap.Pdf.PdfXpsOptions.GetHashCode() -> int
+override Egap.Pdf.PdfXpsOptions.ToString() -> string!
+static Egap.Pdf.PdfDocument.FromXps(string! path, Egap.Pdf.PdfXpsOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Egap.Pdf.PdfDocument!
+static Egap.Pdf.PdfDocument.FromXps(System.IO.Stream! stream, Egap.Pdf.PdfXpsOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Egap.Pdf.PdfDocument!
+static Egap.Pdf.PdfDocument.FromXps(System.ReadOnlyMemory<byte> data, Egap.Pdf.PdfXpsOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Egap.Pdf.PdfDocument!
 static Egap.Pdf.PdfPortfolioSortKey.operator !=(Egap.Pdf.PdfPortfolioSortKey left, Egap.Pdf.PdfPortfolioSortKey right) -> bool
 static Egap.Pdf.PdfPortfolioSortKey.operator ==(Egap.Pdf.PdfPortfolioSortKey left, Egap.Pdf.PdfPortfolioSortKey right) -> bool
+static Egap.Pdf.PdfXpsOptions.Default.get -> Egap.Pdf.PdfXpsOptions!
+static Egap.Pdf.PdfXpsOptions.operator !=(Egap.Pdf.PdfXpsOptions? left, Egap.Pdf.PdfXpsOptions? right) -> bool
+static Egap.Pdf.PdfXpsOptions.operator ==(Egap.Pdf.PdfXpsOptions? left, Egap.Pdf.PdfXpsOptions? right) -> bool
 ~override Egap.Pdf.PdfPortfolioSortKey.Equals(object obj) -> bool
 ~override Egap.Pdf.PdfPortfolioSortKey.ToString() -> string
 Egap.Pdf.PdfForm.ExportData(System.Collections.Generic.IEnumerable<Egap.Pdf.PdfField!>? fields = null) -> Egap.Pdf.PdfFormData!

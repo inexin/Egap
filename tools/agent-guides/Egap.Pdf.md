@@ -17,6 +17,8 @@ Namespaces: `Egap.Pdf`, with `Egap.Pdf.Ocr` for searchable scans, and `Egami` an
   pages. `PdfDocument.Merge(a, b)` and `ExtractPages(PdfPageRange.Parse("1-3,z"))` make new documents.
 - `PdfDocument.FromImages(paths)` makes a page per image; `PdfDocument.FromDjVu(path, PdfDjVuOptions)` a layered,
   searchable PDF of a DjVu book.
+- `PdfDocument.FromXps(path | stream | bytes, PdfXpsOptions)` makes a page per XPS or OpenXPS fixed page (readers and
+  drawing are internal, `src/Egap.Pdf/Xps`); what it leaves out or approximates is in `Warnings`.
 - `PdfDocument.FromPostScript(path | stream | bytes, PdfPostScriptOptions)` runs PostScript or EPS in Egap's own
   interpreter (internal, `src/Egap.Pdf/PostScript`) and makes a page per `showpage`; an EPS is one page its box's size.
   `PostScriptInfo.Read` reads the DSC comments without running. Text stays text (Type 1, CFF, Type 42, CIDFonts
@@ -71,6 +73,10 @@ Page numbers on every page but the cover:
 A DjVu book as a searchable PDF:
 
 {{snippet guides/pdf-export-and-conversion.md#Turn a DjVu book into a searchable PDF}}
+
+An XPS or OpenXPS file as PDF:
+
+{{snippet guides/pdf-export-and-conversion.md#Turn XPS or OpenXPS into PDF}}
 
 Sign with a PFX certificate:
 

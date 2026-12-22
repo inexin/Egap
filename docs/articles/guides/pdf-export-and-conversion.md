@@ -506,6 +506,27 @@ text out, `Links = false` and `Outline = false` leave those out, and `MaskCoding
 text as CCITT G4 stencils instead. An indirect book is read from its index file's path. From the command line:
 `egap convert book.djvu -o book.pdf`.
 
+### Turn XPS or OpenXPS into PDF
+
+```csharp
+using PdfDocument pdf = PdfDocument.FromXps("report.oxps", new PdfXpsOptions { Pages = PdfPageRange.Parse("1-3") });
+pdf.Save("report.pdf");
+foreach (PdfWarning warning in pdf.Warnings)
+{
+    Console.WriteLine(warning.Message);
+}
+```
+
+Each page of each document in the file (`.xps` from Windows, `.oxps` to ECMA-388) becomes a PDF page of its size. Paths
+stay vectors, text stays text that can be searched and copied, in subsets of the file's own fonts, and pictures are kept
+without loss. A bleed box becomes the page's bleed and a content box its art box.
+
+Not yet carried over: gradients are drawn as one colour; tiled and visual brushes and opacity masks are not drawn as they
+should be; colours with ICC profiles are converted without them; and links, bookmarks and document structure are left out.
+Each of the drawing limits gives an `XpsFeatureIgnored` warning. A broken page, font or picture is left out with an
+`XpsContentSkipped` warning. Digital signatures are not checked or carried over, and print settings and 3D content are left
+out.
+
 ### Turn PostScript or EPS into PDF
 
 ```csharp
