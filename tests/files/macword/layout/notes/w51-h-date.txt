@@ -1,0 +1,11 @@
+h-date (Word 5.1a)
+Document: left 1.25in, right 1.25in, top 1in (At Least), bottom 1in (At Least), gutter 0; tabs 0.5in; footnotes End of Section, from 1.
+Section: New Page; 1 column, 0.5in; header 0.5in / footer 0.5in; Different First Page off; page numbers 1 2 3, no restart.
+Page Setup: US Letter, 100%, portrait.
+Print Preview: 1 page. Header: "DATE December 22, 2026 TIME 9:31 AM PAGE 1" (opened at 9:31 AM, 2026-12-22 Mac clock).
+Header pane (View > Header, h-date-header.png): "DATE December 22, 2026 TIME 9:32 AM PAGE 1" - the values are live
+  (the time had moved on a minute), so Word converted the RTF date/time/page fields into its own date, time and page-number
+  glyphs (the header pane's date, time and page icons insert the same). Word 5.1a has no Show Field Codes; the date is
+  shown in long form "Month D, YYYY", the time as "H:MM AM".
+Body: "Header holds a date field, a time field and a page number."
+Differences from EXPECTED.md: none.

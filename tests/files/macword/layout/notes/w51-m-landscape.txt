@@ -1,0 +1,7 @@
+m-landscape (Word 5.1a)
+Document: margins left 1in, right 1in, top 1in (At Least), bottom 1in (At Least), gutter 0in, Mirror off.
+  Footnotes End of Section, Number From 1. Default Tab Stops 0.5in.
+Section: New Page; 1 column, 0.5in; header 0.5in / footer 0.5in; page numbers 1 2 3, no restart.
+Page Setup: US Letter, 100%, orientation shown PORTRAIT (the printer record is not switched by the RTF's \landscape).
+Print Preview: 1 page drawn wide (about 11 x 8.5in), margin lines 1in all round.
+Differences from EXPECTED.md: Page Setup shows portrait although Word lays out and previews the page as 11 x 8.5in landscape.

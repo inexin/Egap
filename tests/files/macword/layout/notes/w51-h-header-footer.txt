@@ -1,0 +1,11 @@
+h-header-footer (Word 5.1a)
+Document: left 1.25in, right 1.25in, top 1in (At Least), bottom 1in (At Least), gutter 0, Mirror off; Even/Odd Headers off;
+  footnotes End of Section, from 1; tabs 0.5in.
+Section: New Page; 1 column, 0.5in; header from top 0.5in, footer from bottom 0.5in; Different First Page off;
+  page numbers 1 2 3, no restart, no margin page numbers.
+Page Setup: US Letter, 100%, portrait.
+Print Preview: 3 pages.
+  p1: header "HEADER-ALL", footer "FOOTER-ALL page 1"
+  p2: header "HEADER-ALL", footer "FOOTER-ALL page 2"
+  p3: header "HEADER-ALL", footer "FOOTER-ALL page 3"
+Differences from EXPECTED.md: none.

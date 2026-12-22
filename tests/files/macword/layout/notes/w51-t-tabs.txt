@@ -1,0 +1,14 @@
+t-tabs (Word 5.1a)
+Document: left 1.25in, right 1.25in, top 1in (At Least), bottom 1in (At Least), gutter 0; default tab stops 0.5in.
+Section: New Page, 1 column 0.5in, header/footer 0.5in, page numbers 1 2 3.
+Page Setup: US Letter, 100%, portrait.
+Paragraph "L / C / R / 1234.56" (t-tabs-paragraph.png): spacing before 0pt, after 0pt, line Auto; indents 0/0/0.
+  Ruler: left tab 1in, centre tab 3in, right tab 5in, a tab at 6in (decimal; sits on the right-indent mark at 6in).
+  The Tabs dialog (t-tabs-tabs.png) opens with no tab selected, so it shows only the default Left / None; it lists no positions.
+  The tabs' leaders can't be read from the dialog without clicking a ruler mark (not done, to avoid moving a tab).
+Leader paragraphs (hyphen / dot / underscore): ruler shows one right tab at 5in.
+  Text view shows "hyphen ----- 1", "dot ...... 2", "underscore ______ 3", so the three leader kinds are kept.
+Print Preview: 1 page. "1234.56" and "7.5" line up on their decimal points under the 6in stop. No dot leader is visible before
+  1234.56 in the preview or the text view.
+Differences from EXPECTED.md: the decimal tab at 6in shows no dot leader (EXPECTED: decimal 6in with dot leader). Everything else
+  matches.

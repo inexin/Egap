@@ -1,0 +1,10 @@
+Fast Save test (Word 5.1a)
+1. With Preferences > Allow Fast Saves off (as set for step 3), Save As shows Fast Save greyed (fastsave-1-saveas-greyed.png).
+2. Preferences: Allow Fast Saves is a checkbox, on by default in a fresh Word 5.1a (fastsave-2-prefs-off.png shows it off).
+3. Allow Fast Saves turned back on: Save As shows Fast Save enabled and ticked (fastsave-3-saveas-enabled.png).
+4. out:w51:m-margins opened, "qq" typed, Save As m-margins-fast with Fast Save ticked; closed; reopened; typed more and made "Body"
+   bold; Cmd-S saved without a dialog. Save As afterwards still showed Fast Save ticked (fastsave-4-saveas-after-cmds.png).
+Result (from the extracted m-margins-fast.bin, data fork 3072 bytes): header flags byte +$0A = $24 (bits 4-7 = 2 fast saves);
+  zone 18 (piece table) 79 bytes at FC 2840, no $01 property blocks; several pieces carry property word $3C81, others $0000.
+  m-margins.bin (full save): flags $04, zone 18 empty.
+Answer: Word 5.1a does fast-save, when Allow Fast Saves is on; it is on by default.

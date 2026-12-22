@@ -1,0 +1,9 @@
+n-footnotes (Word 4.0)
+Document: Top 1in, Bottom 1in, Left 1.25in, Right 1.25in; Default Tab Stops 0.5in.
+  Footnotes: Position Bottom of Page; Number From 3; Restart Each Page NOT ticked.
+Section: New Page; 1 column; Header/Footer 0.5in / 0.5in; Include Endnotes greyed.
+Page Setup: US Letter, 100%, portrait.
+Print Preview: 1 page. Body "Footnote one3 and two4." then three body lines; at the page bottom a separator line, then
+  "3 First note." and "4 Second note.".
+Differences from EXPECTED.md: "restart each page" is lost (the RTF's \ftnrstpg; the box is unticked). Start 3 and bottom of page
+  are as expected. Same as Word 5.1a.

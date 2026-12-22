@@ -1,0 +1,12 @@
+p-autonum (Word 5.1a)
+Document: left 1.25in, right 1.25in, top 1in (At Least), bottom 1in (At Least), gutter 0; tabs 0.5in; footnotes End of Section, from 1.
+Section: New Page; 1 column, 0.5in; header 0.5in / footer 0.5in; Different First Page off;
+  page numbers format 1 2 3, Restart at 1 off, Margin Page Numbers ON, From Top 10.25in, From RIGHT 4.44in.
+Page Setup: US Letter, 100%, portrait.
+Print Preview: 2 pages, no header or footer text.
+  p1: page number "1" in a small box near the bottom; p2: "2".
+  Measured on p2 (60.7 px/in): number box top 10.25in from the top edge; box left edge 3.94in from the left edge,
+  box right edge 4.32in from the right edge.
+Differences from EXPECTED.md: Word 5.1a's dialog labels the horizontal position "From Right", not "from left": the RTF value
+  4.44in is shown as From Right 4.44in and the number is drawn about 4.3-4.4in from the RIGHT edge (about 3.9-4.1in from the
+  left), not 4.44in from the left edge. Vertical 10.25in from the top matches.

@@ -1,0 +1,7 @@
+h-date (Word 4.0)
+Document: Top 1in, Bottom 1in, Left 1.25in, Right 1.25in; Mirror off; Footnotes End of Section, from 1.
+Section: Start New Page; 1 column; Header 0.5in, Footer 0.5in; First Page Special off.
+Page Setup: US Letter, 100%, portrait.
+Print Preview: 1 page, header "DATE12/22/26 TIME 10:19 AM PAGE1" (emulator clock). The header window (h-date-header.png) shows the
+  three as live Word fields (the date, time and page icons in the header bar): "DATE 12/22/26 TIME 10:20 AM PAGE 1".
+Differences from EXPECTED.md: none; date/time/page are fields, not fixed text.

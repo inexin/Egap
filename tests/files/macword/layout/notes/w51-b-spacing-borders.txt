@@ -1,0 +1,23 @@
+b-spacing-borders (Word 5.1a)
+Document: left 1.25in, right 1.25in, top 1in (At Least), bottom 1in (At Least), gutter 0; tabs 0.5in; footnotes End of Section, from 1.
+Section: New Page, 1 column 0.5in, header/footer 0.5in, page numbers 1 2 3.
+Page Setup: US Letter, 100%, portrait.
+Paragraph dialogs (all: before 0pt, after 0pt, indents 0/0/0, no pagination options):
+  "single"        Line: At Least 12pt   (b-spacing-borders-paragraph.png)
+  "double"        Line: At Least 24pt   (-paragraph-double.png)
+  "exactly 24pt"  Line: Exactly 24pt    (-paragraph-exactly.png)
+  "at least 24pt" Line: At Least 24pt   (-paragraph-atleast.png)
+  "1.5 lines"     Line: At Least 18pt   (-paragraph-15.png)
+  Word 5.1a's Line popup has Auto / At Least / Exactly with a point value; it has no Single / Double / 1.5 Lines entries, so the RTF's
+  multiple-of-line spacing comes in as At Least N pt (12 = single, 24 = double, 18 = 1.5 for 12pt text).
+Tabs dialog (single paragraph, -tabs.png): no tab stops; default Left / None.
+Border dialogs:
+  "box, single, 1pt"            Line Single, box on all four sides, From Text 3pt, Shading None   (-border-box.png)
+  "top single, bottom double"   top and bottom lines, From Text 0pt, Shading None                 (-border-topbottom.png)
+  "left thick"                  Line Thick, left side only, From Text 0pt, Shading None          (-border-left.png)
+  "box with 20% shading"        box, Line Single, From Text 0pt, Shading 20%                      (-border-shaded.png)
+  The per-side line styles are drawn in the dialog's border sample; read them from the PNGs.
+Print Preview: 1 page. Single / double / exactly 24 / at least 24 / 1.5 lines show the expected gaps; borders: box, top+bottom
+  (double bottom), thick left, shaded box.
+Differences from EXPECTED.md: spacing kinds come in as At Least 12/24/18pt instead of Single/Double/1.5 lines (Word 5.1a has no such
+  choices). The box's From Text is 3pt (others 0pt). Otherwise matches.

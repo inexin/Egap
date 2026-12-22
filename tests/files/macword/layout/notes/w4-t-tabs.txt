@@ -1,0 +1,13 @@
+t-tabs (Word 4.0)
+Document: Top 1in, Bottom 1in, Left 1.25in, Right 1.25in; Default Tab Stops 0.5in; Footnotes End of Section, from 1.
+Section: Start New Page; 1 column; Header/Footer 0.5in / 0.5in.
+Paragraph (cursor in the "L C R 1234.56" line; t-tabs-paragraph.png): Indents empty (0), Line Auto, Before/After empty.
+  The ruler shown with the dialog has tab marks at 1in (left), 3in (centre), 5in (right) and 6in (decimal).
+Tabs dialog (t-tabs-tabs.png): opens with no position filled in and Type Left / Leader None selected (it does not list the
+  paragraph's stops).
+Page Setup: US Letter, 100%, portrait.
+Print Preview: 1 page. "L", "C", "R" and "aa", "bb", "cc" at 1in / 3in / 5in; "1234.56" and "7.5" aligned on the decimal point
+  near 6in; no dot leader is drawn before them. The leader lines: "hyphen ----- 1", "dot ..... 2", "underscore _____ 3" run to a
+  right tab at 5in.
+Differences from EXPECTED.md: the dot leader on the 6in decimal tab is not visible (the hyphen, dot and underscore leaders on the
+  5in tab are). Same as Word 5.1a.

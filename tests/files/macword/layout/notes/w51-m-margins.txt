@@ -1,0 +1,9 @@
+m-margins (Word 5.1a, RTF opened with Always Interpret RTF on; printer LaserWriter 300/LS)
+Document: margins left 1.5in, right 1.25in, top 0.75in (At Least), bottom 1in (At Least), gutter 0in, Mirror Even/Odd off.
+  Footnotes: position End of Section, Number From 1, Restart Each Section off. Widow Control off, Print Hidden Text off,
+  Even/Odd Headers off. Default Tab Stops 0.5in.
+Section: start New Page; columns 1, spacing 0.5in; header from top 0.5in, footer from bottom 0.5in; Different First Page off;
+  Include Endnotes off; page numbers format 1 2 3, Restart at 1 off, Margin Page Numbers off (from top 0.5in, from right 0.5in, greyed).
+Page Setup: US Letter, 100%, portrait.
+Print Preview: 1 page. Measured from the preview: left 1.50in, right 1.25in, top 0.74in, bottom 0.99in (margin lines).
+Differences from EXPECTED.md: none.

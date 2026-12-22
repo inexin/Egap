@@ -1,0 +1,10 @@
+h-first-page (Word 5.1a)
+Document: left 1.25in, right 1.25in, top 1in (At Least), bottom 1in (At Least), gutter 0; Even/Odd Headers off; tabs 0.5in;
+  footnotes End of Section, from 1.
+Section: New Page; 1 column, 0.5in; header 0.5in / footer 0.5in; Different First Page ON ("Title Page");
+  page numbers 1 2 3, no restart, no margin page numbers.
+Page Setup: US Letter, 100%, portrait.
+Print Preview: 2 pages.
+  p1: header "HEADER-FIRST", footer "FOOTER-FIRST"
+  p2: header "HEADER-REST", footer "FOOTER-REST page 2"
+Differences from EXPECTED.md: none.

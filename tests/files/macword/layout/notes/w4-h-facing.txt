@@ -1,0 +1,10 @@
+h-facing (Word 4.0)
+Document: Top 1in, Bottom 1in, Left 1.25in, Right 1.25in; Mirror Even/Odd Margins OFF, Even/Odd Headers ON;
+  Footnotes End of Section, from 1; tabs 0.5in.
+Section: Start New Page; 1 column; Header 0.5in, Footer 0.5in; First Page Special off.
+Page Setup: US Letter, 100%, portrait.
+Print Preview: 4 pages shown as spreads (with Even/Odd Headers on, Word 4 previews page 1 alone on the right, then 2-3, then 4):
+  page 1 "HEADER-ODD (right page)" / "FOOTER-ODD page1"; page 2 "HEADER-EVEN (left page)" / "FOOTER-EVEN page2";
+  page 3 odd; page 4 even. Odd headers/footers are right-aligned, even ones left-aligned.
+  PNGs: p1 = page 1, p2 = pages 2-3, p4 = page 4 (no separate p3: the arrow steps one spread).
+Differences from EXPECTED.md: none for headers. Mirror margins are off (the RTF's \facingp sets Even/Odd Headers only).

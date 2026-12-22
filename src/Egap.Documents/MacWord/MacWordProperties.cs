@@ -17,6 +17,7 @@ internal static class MacWordProperties
     private const ushort PJc = 0x2403, PFKeep = 0x2405, PFKeepFollow = 0x2406, PFPageBreakBefore = 0x2407, PFInTable = 0x2416, PFTtp = 0x2417;
     private const ushort PDxaRight = 0x840E, PDxaLeft = 0x840F, PDxaLeft1 = 0x8411, PDyaLine = 0x6412, PDyaBefore = 0xA413, PDyaAfter = 0xA414;
     private const ushort PChgTabsPapx = 0xC60D, PChgTabs = 0xC615;
+    private const ushort PShd80 = 0x442D;
     private const ushort PBrcTop = 0x6424, PBrcLeft = 0x6425, PBrcBottom = 0x6426, PBrcRight = 0x6427, PBrcBetween = 0x6428;
     private const ushort TDxaGapHalf = 0x9602, TDefTable = 0xD608;
 
@@ -235,6 +236,9 @@ internal static class MacWordProperties
                 case >= 0x1E and <= 0x22:
                     Border(output, (ushort)(PBrcTop + (sprm - 0x1E)), BinaryPrimitives.ReadUInt16BigEndian(arg));
                     break;
+                case 0x38:
+                    Shading(output, arg);
+                    break;
                 case 0x94:
                     Word(output, TDxaGapHalf, (ushort)BinaryPrimitives.ReadInt16BigEndian(arg));
                     break;
@@ -264,14 +268,15 @@ internal static class MacWordProperties
     {
         0x02 or 0x05 or 0x07 or 0x08 or 0x09 or 0x0A or 0x0B or 0x18 or 0x19 => 1,
         0x10 or 0x11 or 0x13 or 0x14 or 0x15 or 0x16 or >= 0x1E and <= 0x22 or 0x94 or 0x99 => 2,
-        0x0F or 0x17 => rest.Length >= 1 ? 1 + rest[0] : -1,
+        0x0F or 0x17 or 0x38 => rest.Length >= 1 ? 1 + rest[0] : -1,
         // The cell definitions' length is even and counts a pad byte, which the block may end before.
         0x98 => rest.Length >= 2 ? Math.Min(2 + BinaryPrimitives.ReadUInt16BigEndian(rest), Math.Max(rest.Length, 3)) : -1,
         _ => -1,
     };
 
-    // Line spacing, a signed word of twips: negative is exactly, positive is a multiple of a line (240 is single), as
-    // Word's LSPD says them.
+    // Line spacing, a signed word of twips: 0 is Auto, a positive value is At Least that many twips (240 is 12 points), a negative
+    // one Exactly. Word 4 and 5 have no multiples of a line: the dialogs show a single, double or one and a half line spacing
+    // of the RTF as At Least 12, 24 or 18 points. [Verified: b-spacing-borders in Word 4.0 and 5.1a.]
     private static void LineSpacing(List<byte> output, short value)
     {
         if (value == 0)
@@ -283,7 +288,7 @@ internal static class MacWordProperties
         output.Add(PDyaLine >> 8);
         output.Add((byte)value);
         output.Add((byte)(value >> 8));
-        output.Add(value > 0 ? (byte)1 : (byte)0);
+        output.Add(0);
         output.Add(0);
     }
 
@@ -326,9 +331,12 @@ internal static class MacWordProperties
             SwapWord(operand, body[(at + 1 + (2 * i))..]);
         }
 
+        // A tab's descriptor holds its alignment in bits 5-7 (left, centre, right, decimal, bar) and its leader in bits 2-4
+        // (none, dot, hyphen, underscore), which Word 6 has the other way round. [Verified: t-tabs in Word 4.0 and 5.1a.]
         for (int i = 0; i < added; i++)
         {
-            operand.Add(body[at + 1 + (2 * added) + i]);
+            byte descriptor = body[at + 1 + (2 * added) + i];
+            operand.Add((byte)(((descriptor >> 5) & 7) | (((descriptor >> 2) & 7) << 3)));
         }
 
         output.Add((byte)(sprm & 0xFF));
@@ -337,26 +345,68 @@ internal static class MacWordProperties
         output.AddRange(operand);
     }
 
-    // A border as a 2-byte BRC as Word 6 lays it out: the line's width in 0.75-point units less one (bits 0-2), the type (3-4:
-    // none, single, thick, double), a shadow (5), the colour (6-10) and the space to the text in 0.75-point units (11-15),
-    // as Word 97's 4-byte BRC80 (width in eighths of a point, type, colour, space and shadow).
+    // A border as a 2-byte BRC: its line in bits 0-8 and the space to the text in points in bits 9-13. The lines that Word 4.0
+    // and 5.1a wrote are $40 single, $80 thick and $49 double, and the space of a box of 3 points is $600. Files made by Word 5.0
+    // also have $1C0 and others; any other line is read as a thin single line, and the colour is left out.
+    // [Single, thick, double and the space are verified: b-spacing-borders in Word 4.0 and 5.1a.]
+    // Word 97's BRC80 is the width in eighths of a point, the type, the colour, and the space (bits 0-4) with the shadow (5).
     private static void Border(List<byte> output, ushort sprm, ushort brc)
     {
-        int type = (brc >> 3) & 3;
-        if (type == 0)
+        int line = brc & 0x1FF;
+        if (line == 0)
         {
             return;
         }
 
-        int width = 6 * ((brc & 7) + 1);
-        int ico = (brc >> 6) & 0x1F;
-        int space = Math.Min(31, ((brc >> 11) & 0x1F) * 3 / 4);
+        (int type, int width) = line switch
+        {
+            0x80 => (2, 18),
+            0x49 => (3, 6),
+            _ => (1, 6),
+        };
+        int space = Math.Min(31, (brc >> 9) & 0x1F);
         output.Add((byte)(sprm & 0xFF));
         output.Add((byte)(sprm >> 8));
-        output.Add((byte)Math.Min(width, 255));
+        output.Add((byte)width);
         output.Add((byte)type);
-        output.Add((byte)ico);
-        output.Add((byte)(space | ((brc & 0x20) != 0 ? 0x20 : 0)));
+        output.Add(0);
+        output.Add((byte)space);
+    }
+
+    // A paragraph's shading: a length byte and a word, the percentage of the pattern in hundredths of a percent (2000 is 20%).
+    // [Verified: b-spacing-borders in Word 5.1a, which has 20% as $07D0; Word 4.0 has no paragraph shading.]
+    private static void Shading(List<byte> output, ReadOnlySpan<byte> arg)
+    {
+        if (arg.Length < 3)
+        {
+            return;
+        }
+
+        int percent = BinaryPrimitives.ReadUInt16BigEndian(arg[1..]) / 100;
+        int pattern = percent switch
+        {
+            <= 0 => 0,
+            <= 7 => 2,
+            <= 15 => 3,
+            <= 22 => 4,
+            <= 27 => 5,
+            <= 35 => 6,
+            <= 45 => 7,
+            <= 55 => 8,
+            <= 65 => 9,
+            <= 72 => 10,
+            <= 77 => 11,
+            <= 85 => 12,
+            <= 95 => 13,
+            _ => 1,
+        };
+        if (pattern == 0)
+        {
+            return;
+        }
+
+        // Black on the automatic background.
+        Word(output, PShd80, (ushort)(1 | (pattern << 10)));
     }
 
     // The row's cell definitions: a length word (even), the cell count, then the row's left edge and each cell's right edge, as

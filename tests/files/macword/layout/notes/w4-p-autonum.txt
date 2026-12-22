@@ -1,0 +1,9 @@
+p-autonum (Word 4.0)
+Document: Top 1in, Bottom 1in, Left 1.25in, Right 1.25in; Mirror off; Footnotes End of Section, from 1; tabs 0.5in.
+Section: Start New Page; Page Number Auto ON, Restart at 1 off, format 1 2 3, From Top 10.25in, From Right 4.444in;
+  1 column, 0.5in; Header/Footer 0.5in / 0.5in; First Page Special off.
+Page Setup: US Letter, 100%, portrait.
+Print Preview: 2 pages, no header or footer text; page number "1" / "2" near the bottom. Measured on p1 (about 32.8 preview px/in):
+  number about 3.96in from the left edge, top of the number about 10.25-10.37in from the top.
+Differences from EXPECTED.md: as in Word 5.1a, the horizontal value is labelled "From Right" (4.444in), not from left; the number
+  is drawn about 4in from the left edge, not 4.44in. Vertical 10.25in matches.

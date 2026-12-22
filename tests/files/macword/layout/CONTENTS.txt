@@ -1,0 +1,41 @@
+Word 4.0 and Word 5.1a for the Macintosh: page layout test documents (our own synthetic content; redistributable)
+=============================================================================================================
+
+Made in SheepShaver (Mac OS 9) on 2026-12-22 with Microsoft Word 4.0 and Microsoft Word 5.1a, both taken from Microsoft's
+own installer archives. Word's user name was "Fixture", so the files hold no personal name.
+
+HOW THEY WERE MADE
+- rtf/*.rtf (written by rtf/gen_stage_b.py) are the 17 sources. Each says in its text what it is set up to be.
+- Word opened each RTF ("Interpret RTF" = yes) and saved it with Save As, format Normal, so every byte of the .bin files was
+  written by Word's own writer: w4-<name>.bin from Word 4.0 and w51-<name>.bin from Word 5.1a (MacBinary, type WDBN).
+- The printer was a LaserWriter 300/LS, so neither version could pick A4 and Page Setup shows portrait for the landscape file;
+  see notes/LOG.md.
+- notes/<version>-<name>.txt: what Word's dialogs (Format > Document, Section, Paragraph, Character, Border, File > Page Setup)
+  and Print Preview showed for each file, in numbers, and how that differs from EXPECTED.md (what the RTF asked for).
+- shots/: five Print Preview screenshots of Word 5.1a, the basis of the layout tests (0.84 pixel to the point).
+
+THE DOCUMENTS
+m-margins, m-a4, m-landscape      page size, margins, gutter, orientation
+s-margins                         a section asking for its own page size and margins (Word keeps the document's)
+s-breaks, s-breaks-oddeven        section starts: No Break, New Page, New Column, Odd Page, Even Page
+s-columns                         1, 2 and 3 columns with their spacing
+h-header-footer, h-first-page, h-facing, h-date
+                                  headers and footers: every page, Title Page, Even/Odd Headers, date, time and page fields
+p-autonum, p-numfmt               automatic (margin) page numbers; page number format and restart
+t-tabs                            tab stops of every alignment and leader
+b-spacing-borders                 line spacing, paragraph borders and shading
+c-strike-raised                   strike-through, raised and lowered text, expanded and condensed spacing
+n-footnotes                       footnote numbering from 3, at the bottom of the page
+m-margins-fast                    m-margins edited and saved again under its own name: a real Fast Save (notes/*-fastsave.txt)
+
+FAST SAVE (m-margins-fast)
+- Word 4.0 (data fork 2,560 bytes): "qq" typed, Save As m-margins-fast (a full save, as the name changed), reopened, "zz" typed,
+  Cmd-S, the first line made bold through Format > Character, Cmd-S. Header flags byte $0A = $20 (two Fast Saves).
+- Word 5.1a (3,072 bytes): "qq" typed, Save As m-margins-fast with Fast Save ticked, reopened, more typed, "Body" made bold,
+  Cmd-S. $0A = $24. Allow Fast Saves is on by default in Word 5.1a; Word 4.0 has no such preference and fast-saves when a
+  document is saved again under its own name.
+- Piece tables (CP range, flags, FC, property word):
+  Word 4.0:   0-2 $0002 $2A7 $3C81 | 2-73 $0002 $100 $3C81 | 73-418 $0002 $147 $0000 | 418-419 $0002 $2A0 $0000
+  Word 5.1a:  0-2 $8002 $2A8 $0000 | 2-71 $8002 $100 $0000 | 71-72 $0002 $145 $3C81 | 72-76 $0002 $146 $3C81
+              | 76-419 $0002 $14A $0000 | 419-420 $0002 $2A1 $0000
+- Neither has a $01 property block. m-margins (the full save beside it) has an empty zone 18.

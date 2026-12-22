@@ -83,6 +83,7 @@ internal sealed partial class DocReader
         if (parsed.Page is { } page)
         {
             document.Settings.DefaultTabStop = page.DefaultTab / 20.0;
+            document.Settings.FootnoteStartAt = page.FootnoteStart;
         }
 
         List<MacWordSection> sections = parsed.Sections;
@@ -107,7 +108,13 @@ internal sealed partial class DocReader
             }
 
             Section section = document.Sections.AddTrusted(new Section(document));
-            section.PageSetup.CopyRaw(MacSep(parsed.Page, info).Setup);
+            DocSep sep = MacSep(parsed.Page, info);
+            section.PageSetup.CopyRaw(sep.Setup);
+            if (sep.PageRestart)
+            {
+                section.PageSetup.PageNumberStart = sep.PageStart;
+            }
+
             ReadMacHeaders(section, info, parsed, parsed.Page);
             StoryBuilder story = new(this, section.Body.Blocks, StoryKind.Main);
             story.Read(start, end);
@@ -149,11 +156,11 @@ internal sealed partial class DocReader
     /// </summary>
     private void ReadMacHeaders(Section section, MacWordSection info, MacWordDocument parsed, MacWordPage? page)
     {
-        // The automatic number is at a distance from the page's top and left edge; one with no place is left out.
+        // The automatic number is at a distance from the page's top edge and from its right edge; one with no place is left out.
         HeaderFooterKind? numberKind = null;
         if (info.AutoPageNumber)
         {
-            if (info.PageNumberTop == 0 && info.PageNumberLeft == 0)
+            if (info.PageNumberTop == 0 && info.PageNumberRight == 0)
             {
                 warnings.Add(ConversionWarningKind.FormattingDropped, "A section of the Word document has automatic page numbers with no place given for them; they are left out.");
             }
@@ -194,7 +201,8 @@ internal sealed partial class DocReader
             Leave();
             if (number)
             {
-                story.Blocks.AddTrusted(AutomaticPageNumber(info, page));
+                // The number goes first, above a footer's text and over a header's.
+                story.Blocks.Insert(0, AutomaticPageNumber(info, page, kind, story.Blocks.Count == 0));
             }
 
             if (story.Blocks.Count > 0)
@@ -219,11 +227,30 @@ internal sealed partial class DocReader
         return true;
     }
 
-    // The page number's left edge is at its distance from the page's left edge: an indent from the margin.
-    private Paragraph AutomaticPageNumber(MacWordSection info, MacWordPage? page)
+    // The number's right edge is at its distance from the page's right edge, so the paragraph is right-aligned with an indent that
+    // puts its end there. Its top is at its distance from the page's top, which a header or footer of nothing else holds by
+    // the space before a header's line, or after a footer's, on the 14 points a line of the 12-point text takes; where the story
+    // has text of its own Word draws the two over each other, and here the number is a line above.
+    private Paragraph AutomaticPageNumber(MacWordSection info, MacWordPage? page, HeaderFooterKind kind, bool alone)
     {
         Paragraph paragraph = new(document);
-        paragraph.Format.LeftIndent = Math.Max(0, info.PageNumberLeft - (page?.Left ?? 1800)) / 20.0;
+        int right = page?.Right ?? 1800;
+        paragraph.Format.Alignment = ParagraphAlignment.Right;
+        paragraph.Format.RightIndent = Math.Max(-right, info.PageNumberRight - right) / 20.0;
+        if (alone)
+        {
+            int height = page?.Height ?? 15840;
+            const int Line = 280;
+            if (kind is HeaderFooterKind.FooterPrimary or HeaderFooterKind.FooterEven)
+            {
+                paragraph.Format.SpaceAfter = Math.Max(0, height - info.PageNumberTop - Line - info.FooterDistance) / 20.0;
+            }
+            else
+            {
+                paragraph.Format.SpaceBefore = Math.Max(0, info.PageNumberTop - info.HeaderDistance) / 20.0;
+            }
+        }
+
         AddPageField(paragraph.Inlines);
         return paragraph;
     }

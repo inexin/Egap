@@ -4,7 +4,7 @@ using System.Numerics;
 namespace Egap.Documents.MacWord;
 
 /// <summary>The page setup of a Word 4 or 5 document (zone 15), in twips; every section starts from it.</summary>
-internal sealed record MacWordPage(int Width, int Height, int Top, int Left, int Bottom, int Right, int Gutter, int DefaultTab, bool FacingPages);
+internal sealed record MacWordPage(int Width, int Height, int Top, int Left, int Bottom, int Right, int Gutter, int DefaultTab, bool FacingPages, int FootnoteStart);
 
 /// <summary>One header or footer of a section: its kind and its characters' places in the header part of the text.</summary>
 internal readonly record struct MacWordStory(HeaderFooterKind Kind, int Start, int End);
@@ -24,23 +24,29 @@ internal sealed class MacWordSection
     /// <summary>The section prints a page number of its own at a place on the page (automatic page numbers).</summary>
     public bool AutoPageNumber { get; init; }
 
-    /// <summary>The automatic page number's distance from the page's top and left edge in twips.</summary>
+    /// <summary>The automatic page number's distance from the page's top edge and from its right edge in twips.</summary>
     public int PageNumberTop { get; init; }
 
-    public int PageNumberLeft { get; init; }
+    public int PageNumberRight { get; init; }
+
+    /// <summary>The distance of the header from the page's top edge and of the footer from its bottom edge in twips.</summary>
+    public int HeaderDistance { get; init; } = 720;
+
+    public int FooterDistance { get; init; } = 720;
 }
 
 /// <summary>
 /// The page layout of a Word 4 or 5 document: the page setup in zone 15, the sections in zone 4 and the headers and footers
-/// in zone 8 ([Fitted] to the 215 Word 4 and 5 documents of the corpus, not verified against Word; see word-mac.md).
+/// in zone 8. word-mac.md says which rules are verified against documents Word 4.0 and 5.1a wrote and which are fitted to
+/// the 215 older documents of the corpus.
 /// </summary>
 internal sealed partial class MacWordParser
 {
     private const int SectionZone = 4, HeaderZone = 8, PropertyZone = 15;
     private const int MaxTwips = 31680;
 
-    // The size in bytes of the operand of each section sprm, by its code. Word 6's numbering fits, every section of the corpus
-    // reads through to its end with these sizes.
+    // The size in bytes of the operand of each section sprm, by its code. Word 6's numbering fits; every section of the corpus
+    // and of the documents Word 4.0 and 5.1a wrote reads through to its end with these sizes.
     private static int SepOperandSize(byte code) => code switch
     {
         0x75 or 0x76 or 0x79 or 0x7A or 0x7D or 0x7E or 0x7F or 0x80 => 1,
@@ -73,9 +79,11 @@ internal sealed partial class MacWordParser
             return null;
         }
 
-        // Facing pages: bit 7 of the byte at 16, which agrees with the even and odd headers of the one document that has them.
+        // The byte at 16: bit 7 is facing pages (Even/Odd Headers), bit 0 landscape and bit 1 footnotes at the bottom of the page.
+        // The byte at 19 is the number of the first footnote. [Verified: h-facing, m-landscape and n-footnotes in Word 4.0 and 5.1a.]
         bool facing = zone.Length > 16 && (zone[16] & 0x80) != 0;
-        return new MacWordPage(width, height, top, left, bottom, right, gutter, tab is > 0 and <= MaxTwips ? tab : 720, facing);
+        int footnoteStart = zone.Length > 19 && zone[19] > 0 ? zone[19] : 1;
+        return new MacWordPage(width, height, top, left, bottom, right, gutter, tab is > 0 and <= MaxTwips ? tab : 720, facing, footnoteStart);
     }
 
     // Zone 4: n + 1 character positions, then a 6-byte descriptor (a word, then the u32 place of the section's properties, which
@@ -120,7 +128,7 @@ internal sealed partial class MacWordParser
         mask = 0;
         List<byte> grpprl = [];
         bool autoNumber = false;
-        int top = 0, left = 0;
+        int top = 0, right = 0, headerDistance = 720, footerDistance = 720;
         if (place < data.Length && place != 0xFFFFFFFF)
         {
             int size = data[place];
@@ -158,16 +166,26 @@ internal sealed partial class MacWordParser
                         top = BinaryPrimitives.ReadUInt16BigEndian(operand);
                         break;
                     case 0x7C:
-                        left = BinaryPrimitives.ReadUInt16BigEndian(operand);
+                        right = BinaryPrimitives.ReadUInt16BigEndian(operand);
+                        break;
+                    case 0x7A:
+                        // The page number's format: 0 is 1 2 3 and 2 is i ii iii. [Verified: p-numfmt in Word 4.0 and 5.1a.]
+                        Sprm(grpprl, 0x300E, operand[0]);
+                        break;
+                    case 0x7D:
+                        // Restart the numbering at 1.
+                        Sprm(grpprl, 0x3011, operand[0]);
                         break;
                     case 0x80:
                         mask = operand[0] & 0x3F;
                         break;
                     case 0x83:
                         Sprm(grpprl, 0xB017, operand[1], operand[0]);
+                        headerDistance = BinaryPrimitives.ReadUInt16BigEndian(operand);
                         break;
                     case 0x84:
                         Sprm(grpprl, 0xB018, operand[1], operand[0]);
+                        footerDistance = BinaryPrimitives.ReadUInt16BigEndian(operand);
                         break;
                 }
 
@@ -181,7 +199,9 @@ internal sealed partial class MacWordParser
             Sprms = [.. grpprl],
             AutoPageNumber = autoNumber,
             PageNumberTop = Math.Min(top, MaxTwips),
-            PageNumberLeft = Math.Min(left, MaxTwips),
+            PageNumberRight = Math.Min(right, MaxTwips),
+            HeaderDistance = headerDistance,
+            FooterDistance = footerDistance,
         };
     }
 

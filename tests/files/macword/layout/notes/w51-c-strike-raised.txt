@@ -1,0 +1,17 @@
+c-strike-raised (Word 5.1a)
+Document: left 1.25in, right 1.25in, top 1in (At Least), bottom 1in (At Least), gutter 0; tabs 0.5in.
+Section: New Page, 1 column 0.5in, header/footer 0.5in, page numbers 1 2 3.
+Page Setup: US Letter, 100%, portrait.
+Character dialogs (all New York 12pt, underline None, colour Black):
+  "struck"     Style Strikethru; Position Normal; Spacing Normal          (c-strike-raised-character.png)
+  "2" of x2    Position Normal (not Superscript); Spacing Normal          (-character-super.png)
+  "2" of H2O   Position Normal (not Subscript); Spacing Normal            (-character-sub.png)
+  "raised"     Position Superscript By 6pt                                (-character-raised.png)
+  "lowered"    Position Subscript By 4pt                                  (-character-lowered.png)
+  "x" of e x p a n d e d   Spacing Expanded By 3pt                       (-character-expanded.png)
+  "n" of condensed         Spacing Condensed By 1.5pt                    (-character-condensed.png)
+  "double" (double strike): plain text, no strike drawn (Word 5.1a has no double strikethrough); dialog not captured.
+Print Preview: 1 page, as above: strike drawn; "raised" up, "lowered" down; expanded and condensed spacing visible; x2 and H2O
+  drawn on the baseline at full size.
+Differences from EXPECTED.md: the plain superscript and subscript (RTF \super / \sub, "Word's own raise and lower") are lost: both
+  "2"s are Normal position, full size. Raised 6pt, lowered 4pt, expanded 3pt, condensed 1.5pt and strike-through match.

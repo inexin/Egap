@@ -1,0 +1,20 @@
+b-spacing-borders (Word 4.0)
+Document: Top 1in, Bottom 1in, Left 1.25in, Right 1.25in; Default Tab Stops 0.5in.
+Section: New Page; 1 column; Header/Footer 0.5in / 0.5in.
+Page Setup: US Letter, 100%, portrait.
+Paragraph dialogs (Spacing "Line" field; Before/After empty in all):
+  single     -> 12 pt   (-paragraph)
+  double     -> 24 pt   (-paragraph-double)
+  exactly 24 -> -24 pt  (-paragraph-exactly; Word 4 shows "exactly" as a negative value)
+  at least 24-> 24 pt   (-paragraph-atleast; same display as double)
+  1.5 lines  -> 18 pt   (-paragraph-15)
+Paragraph Borders dialogs:
+  box single 1pt        -> Plain Box, top line style (single) selected, Spacing 3 pt   (-border-box)
+  top single/bottom dbl -> Custom; preview shows top and bottom lines; Spacing empty   (-border-topbottom)
+  left thick            -> Custom; thick line style selected; preview shows a left bar (-border-left)
+  box with 20% shading  -> Plain Box, Spacing empty; Word 4 has no shading setting    (-border-shaded)
+Tabs dialog (-tabs): no stops listed; Left / None defaults.
+Print Preview: 1 page. Single spacing tight; double, exactly 24 and at least 24 lines visibly spaced; 1.5 between. Box,
+  top+double-bottom, thick left bar and a plain box drawn.
+Differences from EXPECTED.md: the 20% shading is lost (Word 4 has no paragraph shading); the shaded paragraph keeps only its box.
+  Double and at-least 24pt are stored alike (24 pt). Otherwise as expected. Same as Word 5.1a except 5.1a's dialogs differ.

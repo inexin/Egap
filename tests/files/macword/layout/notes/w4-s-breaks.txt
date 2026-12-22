@@ -1,0 +1,9 @@
+s-breaks (Word 4.0)
+Document: Top 1in, Bottom 1in, Left 1.25in, Right 1.25in; Mirror off; Footnotes End of Section, from 1.
+Sections (cursor clicked inside each section's text): S1 Start No Break; S2 New Page; S3 No Break; S4 New Column. All 1 column,
+  0.5in spacing, Header/Footer 0.5in / 0.5in, page numbers off.
+  (With the cursor on the empty paragraph after S4 the dialog shows No Break: that is the document's trailing section.)
+Page Setup: US Letter, 100%, portrait.
+Print Preview: 3 pages. Page 1 = S1; page 2 = S2 then S3 straight after it; page 3 = S4 (New Column in a one-column section
+  starts a new page). p1 = pages 1-2, p2 = pages 2-3, p3 = page 3.
+Differences from EXPECTED.md: none. Same as Word 5.1a.

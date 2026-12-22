@@ -1,0 +1,9 @@
+h-header-footer (Word 4.0)
+Document: Top 1in, Bottom 1in, Left 1.25in, Right 1.25in, Gutter empty; Mirror off, Even/Odd Headers off;
+  Footnotes End of Section, Number From 1; tabs 0.5in.
+Section: Start New Page; Page Number Auto off, Restart off, 1 2 3; 1 column, 0.5in; Header 0.5in from top, Footer 0.5in from bottom;
+  First Page Special off.
+Page Setup: US Letter, 100%, portrait.
+Print Preview: 3 pages, each "HEADER-ALL" at top and "FOOTER-ALL page1/2/3" at bottom. Word 4 shows two pages per view; each
+  -pN.png is the view that starts at page N (p1 = pages 1-2, p2 = pages 2-3, p3 = page 3).
+Differences from EXPECTED.md: none.

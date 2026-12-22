@@ -1,0 +1,12 @@
+s-margins (Word 5.1a)
+Document (one set for the whole document): left 1.25in, right 1.25in, top 1in (At Least), bottom 1in (At Least), gutter 0.
+Sections (all: Start New Page, 1 column 0.5in, page numbers 1 2 3, no restart):
+  S1 header 0.5in / footer 0.5in
+  S2 header 0.25in / footer 0.25in   (kept from the RTF)
+  S3 header 0.5in / footer 0.5in
+Page Setup: US Letter, 100%, portrait.
+Print Preview: 3 pages (P1 S1, P2 S2, P3 S3), all Letter portrait with the document's 1.25/1.25/1/1 margins.
+Differences from EXPECTED.md:
+  - Word 5.1a keeps page size, orientation and margins per document only. S2's landscape 11x8.5 and 0.5/0.75 margins and S3's A4
+    and 2in/1in margins are dropped; every page is Letter portrait with the document margins.
+  - Only S2's header/footer distance (0.25in) survives, because that is a section property in Word 5.1a.

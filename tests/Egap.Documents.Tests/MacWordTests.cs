@@ -914,7 +914,9 @@ public sealed class MacWordTests
         HeaderFooter footer = document.Sections[0].HeadersFooters.Single();
         Assert.Equal(HeaderFooterKind.FooterPrimary, footer.Kind);
         Assert.Equal(FieldKind.Page, footer.Descendants<FieldStart>().Single().GetField()!.Kind);
-        Assert.Equal((6390 - 1800) / 20.0, footer.Descendants<Paragraph>().Single().Format.LeftIndent);
+        Paragraph number = footer.Descendants<Paragraph>().Single();
+        Assert.Equal(ParagraphAlignment.Right, number.Format.Alignment);
+        Assert.Equal((10440 - (12240 - 6390)) / 20.0, number.Format.RightIndent);
     }
 
     [Fact]

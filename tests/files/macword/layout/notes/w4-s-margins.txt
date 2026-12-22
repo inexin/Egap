@@ -1,0 +1,8 @@
+s-margins (Word 4.0)
+Document: Top 1in, Bottom 1in, Left 1.25in, Right 1.25in (one set for the whole document); Mirror off; Footnotes End of Section.
+Sections: S1 New Page, Header/Footer 0.5in / 0.5in; S2 New Page, Header/Footer 0.25in / 0.25in; S3 New Page, 0.5in / 0.5in.
+  All 1 column. Word 4's Section dialog has no margins or page size.
+Page Setup: US Letter, 100%, portrait.
+Print Preview: 3 pages, all Letter portrait with the same 1.25in / 1in margins. p1 = pages 1-2, p2 = pages 2-3, p3 = page 3.
+Differences from EXPECTED.md: per-section page size and margins are lost (S2 is not landscape with 0.5in / 0.75in margins; S3 is not
+  A4 with 2in / 1in margins). Only S2's 0.25in header/footer distance is kept. Same as Word 5.1a.
