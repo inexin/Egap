@@ -1,3 +1,5 @@
+using System.Xml.Linq;
+
 using Egami;
 using Egami.Drawing;
 using Egami.Fonts;
@@ -9,8 +11,8 @@ namespace Egap.Pdf.Xps;
 internal sealed record XpsPicture(EncodedImage Image, double Width, double Height);
 
 /// <summary>
-/// The fonts and pictures pages refer to, each read once, so that the PDF holds each once. A part that cannot be read is
-/// reported once and is null after that.
+/// The fonts, pictures and remote resource dictionaries pages refer to, each read once however often it is referred to,
+/// so that the PDF holds each font and picture once. A part that cannot be read is reported once and is null after that.
 /// </summary>
 internal sealed class XpsAssets(XpsConverter converter)
 {
@@ -18,6 +20,23 @@ internal sealed class XpsAssets(XpsConverter converter)
 
     private readonly Dictionary<(string Part, int Face), Typeface?> fonts = [];
     private readonly Dictionary<string, XpsPicture?> pictures = new(StringComparer.OrdinalIgnoreCase);
+
+    private readonly Dictionary<string, Dictionary<string, (XElement Element, int Index, string Part)>?> dictionaries = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>A remote resource dictionary's definitions (ECMA-388 14.2.3).</summary>
+    public Dictionary<string, (XElement Element, int Index, string Part)>? Resources(string source, string reference)
+    {
+        string part = XpsPackage.Resolve(source, reference);
+        if (!dictionaries.TryGetValue(part, out var entries))
+        {
+            entries = converter.Markup(part, "ResourceDictionary") is { } root
+                ? XpsResources.Read(root, XName.Get("Key", converter.Dialect.ResourceKey), part)
+                : null;
+            dictionaries[part] = entries;
+        }
+
+        return entries;
+    }
 
     /// <summary>The typeface a font reference names; <c>#n</c> picks a face of a collection (ECMA-388 12.1.2).</summary>
     public Typeface? Font(string source, string reference)

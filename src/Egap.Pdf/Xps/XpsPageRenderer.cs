@@ -278,15 +278,10 @@ internal sealed partial class XpsPageRenderer(XpsConverter converter, PdfCanvas 
         if ((string?)dictionary.Attribute("Source") is { } source)
         {
             // A remote dictionary's references resolve against its own part (14.2.3.1).
-            part = XpsPackage.Resolve(part, source);
-            dictionary = converter.Markup(part, "ResourceDictionary");
-            if (dictionary is null)
-            {
-                return outer;
-            }
+            return converter.Assets.Resources(part, source) is { } remote ? outer.With(remote) : outer;
         }
 
-        return outer.With(dictionary, XName.Get("Key", converter.Dialect.ResourceKey), part);
+        return outer.With(XpsResources.Read(dictionary, XName.Get("Key", converter.Dialect.ResourceKey), part));
     }
 
     /// <summary>A property given as an attribute, a resource reference or a property element; null when not given.</summary>

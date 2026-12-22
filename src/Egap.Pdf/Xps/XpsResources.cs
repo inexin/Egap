@@ -22,24 +22,29 @@ internal sealed class XpsResources
     /// <summary>No resources.</summary>
     public static XpsResources None { get; } = new(null, [], 0);
 
-    /// <summary>These resources with a dictionary's inside them.</summary>
+    /// <summary>A dictionary's definitions by key; where a key is repeated, the first stands.</summary>
     /// <param name="dictionary">The <c>ResourceDictionary</c> element.</param>
     /// <param name="keyName">The dialect's <c>x:Key</c>.</param>
     /// <param name="part">The part the dictionary is in, which its relative references resolve against.</param>
-    public XpsResources With(XElement dictionary, XName keyName, string part)
+    public static Dictionary<string, (XElement Element, int Index, string Part)> Read(XElement dictionary, XName keyName, string part)
     {
-        Dictionary<string, (XElement, int, string)> added = new(StringComparer.Ordinal);
+        Dictionary<string, (XElement, int, string)> entries = new(StringComparer.Ordinal);
         int index = 0;
         foreach (XElement element in dictionary.Elements())
         {
-            if ((string?)element.Attribute(keyName) is { } key)
+            if ((string?)element.Attribute(keyName) is { } key && entries.TryAdd(key, (element, index, part)))
             {
-                added.TryAdd(key, (element, index++, part));
+                index++;
             }
         }
 
-        return added.Count == 0 ? this : new XpsResources(this, added, index);
+        return entries;
     }
+
+    /// <summary>These resources with a dictionary's inside them.</summary>
+    /// <param name="dictionary">What <see cref="Read"/> made of the dictionary; one read serves every reference to it.</param>
+    public XpsResources With(Dictionary<string, (XElement Element, int Index, string Part)> dictionary) =>
+        dictionary.Count == 0 ? this : new XpsResources(this, dictionary, dictionary.Count);
 
     /// <summary>The resource a key names, with the resources its own references see; null when there is none.</summary>
     public (XElement Element, XpsResources Scope, string Part)? Find(string key)

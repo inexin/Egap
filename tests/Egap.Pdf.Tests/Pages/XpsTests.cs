@@ -353,6 +353,43 @@ public sealed class XpsTests
         Assert.Contains(pdf.Warnings, w => w.Code == PdfWarningCode.XpsContentSkipped && w.Message.Contains("green", StringComparison.Ordinal));
     }
 
+    // 14.2.3 a remote dictionary is read once however many elements refer to it, and so is one that is missing
+    [Fact]
+    public void ReadsARemoteDictionaryOnce()
+    {
+        static (long Allocated, int Warnings) Draw(int references)
+        {
+            string brushes = string.Concat(Enumerable.Range(0, 2000).Select(i => $"<SolidColorBrush x:Key=\"b{i}\" Color=\"#FF0000\"/>"));
+            XpsFile xps = new();
+            xps.Add(
+                "/Resources/shared.dict",
+                "application/vnd.ms-package.xps-resourcedictionary+xml",
+                $"""<ResourceDictionary xmlns="{Microsoft}" xmlns:x="{Microsoft}/resourcedictionary-key">{brushes}</ResourceDictionary>""");
+            string canvases = string.Concat(Enumerable.Repeat(
+                """
+                <Canvas><Canvas.Resources><ResourceDictionary Source="/Resources/shared.dict"/></Canvas.Resources>
+                  <Path Fill="{StaticResource b1999}" Data="M0,0 H96 V96 H0 Z"/></Canvas>
+                <Canvas><Canvas.Resources><ResourceDictionary Source="/Resources/none.dict"/></Canvas.Resources></Canvas>
+                """,
+                references));
+            xps.Document(Page(canvases, 96, 96));
+            byte[] bytes = xps.Bytes();
+
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            using PdfDocument pdf = PdfDocument.FromXps(bytes);
+            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert.Equal(new Rgba8(255, 0, 0, 255), Pixel(pdf, 48, 48));
+            return (allocated, pdf.Warnings.Count);
+        }
+
+        (long once, int warned) = Draw(1);
+        (long often, int warnedOften) = Draw(200);
+
+        // Reading the dictionary again for each reference would take some hundreds of megabytes.
+        Assert.InRange(often - once, long.MinValue, 20_000_000);
+        Assert.Equal((1, 1), (warned, warnedOften));
+    }
+
     // 12.1 Glyphs: text from UnicodeString, searchable, in an embedded subset
     [Fact]
     public void KeepsTextAsText()
