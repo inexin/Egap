@@ -1,0 +1,232 @@
+using System.Globalization;
+using System.Numerics;
+using System.Xml;
+using System.Xml.Linq;
+
+using Egami;
+using Egami.Drawing;
+
+namespace Egap.Pdf.Xps;
+
+/// <summary>
+/// An XPS or OpenXPS document as a PDF document: the fixed document sequence's documents and pages (ECMA-388 10), each page
+/// drawn onto a PDF page by <see cref="XpsPageRenderer"/>.
+/// </summary>
+internal sealed class XpsConverter : IDisposable
+{
+    /// <summary>PDF points in one XPS unit, 1/96 inch.</summary>
+    private const float Points = 72f / 96;
+
+    private readonly XpsPackage package;
+    private readonly HashSet<(PdfWarningCode, string)> reported = [];
+
+    private XpsConverter(XpsPackage package, PdfDocument pdf, XpsDialect dialect)
+    {
+        this.package = package;
+        Pdf = pdf;
+        Dialect = dialect;
+    }
+
+    public PdfDocument Pdf { get; }
+
+    public XpsDialect Dialect { get; }
+
+    public XpsPackage Package => package;
+
+    /// <summary>What pages share: fonts, pictures and remote resource dictionaries, by part.</summary>
+    public XpsAssets Assets { get; private set; } = null!;
+
+    public static PdfDocument Convert(ReadOnlyMemory<byte> data, PdfXpsOptions options, CancellationToken cancellationToken)
+    {
+        XpsPackage package = XpsPackage.Open(data);
+        PdfDocument? pdf = null;
+        try
+        {
+            (XpsDialect dialect, string start) = Start(package);
+            pdf = PdfDocument.Create();
+            using XpsConverter converter = new(package, pdf, dialect);
+            converter.Assets = new XpsAssets(converter);
+            converter.Run(start, options, cancellationToken);
+            converter.FinishFonts();
+            return pdf;
+        }
+        catch
+        {
+            pdf?.Dispose();
+            package.Dispose();
+            throw;
+        }
+    }
+
+    public void Dispose() => package.Dispose();
+
+    /// <summary>Records a warning, each message once.</summary>
+    public void Warn(PdfWarningCode code, string message)
+    {
+        if (reported.Add((code, message)))
+        {
+            Pdf.Log.Add(code, message);
+        }
+    }
+
+    /// <summary>A part's markup, with markup compatibility applied; null, with a warning, when it cannot be read.</summary>
+    public XElement? Markup(string part, string rootName)
+    {
+        if (package.Read(part) is not { } data)
+        {
+            Warn(PdfWarningCode.XpsContentSkipped, $"The part {part} is missing or damaged.");
+            return null;
+        }
+
+        try
+        {
+            XElement root = XpsMarkup.Load(data, Dialect.Understood);
+            if (root.Name == XName.Get(rootName, Dialect.Markup))
+            {
+                return root;
+            }
+
+            Warn(PdfWarningCode.XpsContentSkipped, $"The part {part} is not a {rootName}.");
+        }
+        catch (XmlException e)
+        {
+            Warn(PdfWarningCode.XpsContentSkipped, $"The part {part} is not well-formed XML: {e.Message}");
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Writes the fonts' subsets, so that the text reads before the document is saved. A font too damaged for one is left
+    /// without its program, and the others still written.
+    /// </summary>
+    private void FinishFonts()
+    {
+        // A font is written once, so each round goes past the one that failed before it.
+        for (int i = 0; i < 1000; i++)
+        {
+            try
+            {
+                Pdf.WrittenResources.Finish();
+                return;
+            }
+            catch (EgamiException)
+            {
+                Warn(PdfWarningCode.XpsContentSkipped, "A font is damaged and could not be embedded; its text may not show.");
+            }
+        }
+    }
+
+    /// <summary>The dialect and the fixed document sequence, from the package's StartPart relationship (ECMA-388 9.1.1).</summary>
+    private static (XpsDialect Dialect, string Start) Start(XpsPackage package)
+    {
+        foreach (XpsRelationship relationship in package.Relationships("/"))
+        {
+            foreach (XpsDialect dialect in (XpsDialect[])[XpsDialect.Microsoft, XpsDialect.OpenXps])
+            {
+                if (relationship.Type == dialect.StartPart)
+                {
+                    return (dialect, relationship.Target);
+                }
+            }
+        }
+
+        throw XpsPackage.NotXps("the package has no fixed document sequence.");
+    }
+
+    private void Run(string start, PdfXpsOptions options, CancellationToken cancellationToken)
+    {
+        List<string> pages = Pages(start, cancellationToken);
+        if (package.Relationships("/").Any(r => r.Type == "http://schemas.openxmlformats.org/package/2006/relationships/digital-signature/origin"))
+        {
+            Warn(PdfWarningCode.XpsFeatureIgnored, "The document has digital signatures; they were not checked and the PDF does not carry them.");
+        }
+
+        foreach (int index in (options.Pages ?? PdfPageRange.All).Resolve(pages.Count))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Page(pages[index], cancellationToken);
+        }
+    }
+
+    /// <summary>The page parts, in the order of the documents and their pages.</summary>
+    private List<string> Pages(string start, CancellationToken cancellationToken)
+    {
+        XElement sequence = Markup(start, "FixedDocumentSequence") ?? throw XpsPackage.NotXps("its fixed document sequence cannot be read.");
+        List<string> pages = [];
+        HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+        foreach (XElement reference in sequence.Elements(sequence.Name.Namespace + "DocumentReference"))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            string name = XpsPackage.Resolve(start, (string?)reference.Attribute("Source") ?? "");
+
+            // A document or page may be referred to once only (M10.3, M10.4).
+            if (!seen.Add(name) || Markup(name, "FixedDocument") is not { } document)
+            {
+                continue;
+            }
+
+            foreach (XElement content in document.Elements(document.Name.Namespace + "PageContent"))
+            {
+                string page = XpsPackage.Resolve(name, (string?)content.Attribute("Source") ?? "");
+                if (seen.Add(page))
+                {
+                    pages.Add(page);
+                }
+            }
+        }
+
+        return pages;
+    }
+
+    private void Page(string part, CancellationToken cancellationToken)
+    {
+        XElement? root = Markup(part, "FixedPage");
+        double width = XpsValues.Number((string?)root?.Attribute("Width"), 0);
+        double height = XpsValues.Number((string?)root?.Attribute("Height"), 0);
+        if (width < 1 || height < 1)
+        {
+            if (root is not null)
+            {
+                Warn(PdfWarningCode.XpsContentSkipped, string.Create(CultureInfo.InvariantCulture, $"The page {part} has no valid size; US Letter was used."));
+            }
+
+            (width, height) = (816, 1056);
+        }
+
+        // The bleed box holds the whole page and may reach past it; anything else is ignored (10.3).
+        double[] bleed = XpsValues.Numbers((string?)root?.Attribute("BleedBox"), 4) is [<= 0, <= 0, _, _] b
+            && b[2] >= width - b[0] && b[3] >= height - b[1] ? b : [0, 0, width, height];
+        double left = -bleed[0] * Points, top = -bleed[1] * Points;
+        double mediaWidth = bleed[2] * Points, mediaHeight = bleed[3] * Points;
+        PdfRectangle media = new(0, 0, mediaWidth, mediaHeight);
+        PdfRectangle trim = new(left, mediaHeight - top - (height * Points), left + (width * Points), mediaHeight - top);
+        PdfPage page = Pdf.Pages.AddBlank(media);
+        if (trim != media)
+        {
+            page.BleedBox = media;
+            page.TrimBox = trim;
+            page.CropBox = trim;
+        }
+
+        if (XpsValues.Numbers((string?)root?.Attribute("ContentBox"), 4) is [>= 0, >= 0, >= 0, >= 0] c
+            && c[0] < width && c[1] < height && c[2] <= width - c[0] && c[3] <= height - c[1])
+        {
+            page.ArtBox = new PdfRectangle(trim.Left + (c[0] * Points), trim.Top - ((c[1] + c[3]) * Points), trim.Left + ((c[0] + c[2]) * Points), trim.Top - (c[1] * Points));
+        }
+
+        if (root is null)
+        {
+            return;
+        }
+
+        using PdfCanvas canvas = new(page);
+        canvas.RunsCarryOwnText = true;
+        canvas.Concat(Matrix3x2.CreateScale(Points));
+        new XpsPageRenderer(this, canvas, cancellationToken).Page(root, part);
+        foreach (PdfWarning warning in canvas.Warnings)
+        {
+            Warn(warning.Code, warning.Message);
+        }
+    }
+}
