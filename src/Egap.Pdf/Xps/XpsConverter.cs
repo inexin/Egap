@@ -20,6 +20,9 @@ internal sealed class XpsConverter : IDisposable
     private readonly XpsPackage package;
     private readonly HashSet<(PdfWarningCode, string)> reported = [];
 
+    // What drawing may still cost, roughly in bytes: see Spend.
+    private long allowance = 8_000_000;
+
     private XpsConverter(XpsPackage package, PdfDocument pdf, XpsDialect dialect)
     {
         this.package = package;
@@ -69,6 +72,23 @@ internal sealed class XpsConverter : IDisposable
         }
     }
 
+    /// <summary>
+    /// Takes the cost of drawing something, roughly in bytes of output, from what the document may cost: eight million and
+    /// four for each byte of markup read. Markup that is drawn once stays far within it; a small file that has the same
+    /// content drawn over and over, through references to resources, runs out, and what is left is not drawn.
+    /// </summary>
+    public bool Spend(long cost)
+    {
+        allowance -= cost;
+        if (allowance >= 0)
+        {
+            return true;
+        }
+
+        Warn(PdfWarningCode.XpsContentSkipped, "The document repeats its content too many times over; the rest of the repeats were left out.");
+        return false;
+    }
+
     /// <summary>A part's markup, with markup compatibility applied; null, with a warning, when it cannot be read.</summary>
     public XElement? Markup(string part, string rootName)
     {
@@ -80,6 +100,7 @@ internal sealed class XpsConverter : IDisposable
 
         try
         {
+            allowance += 4L * data.Length;
             XElement root = XpsMarkup.Load(data, Dialect.Understood);
             if (root.Name == XName.Get(rootName, Dialect.Markup))
             {
@@ -224,6 +245,7 @@ internal sealed class XpsConverter : IDisposable
         canvas.RunsCarryOwnText = true;
         canvas.Concat(Matrix3x2.CreateScale(Points));
         new XpsPageRenderer(this, canvas, cancellationToken).Page(root, part);
+        Assets.Release(root);
         foreach (PdfWarning warning in canvas.Warnings)
         {
             Warn(warning.Code, warning.Message);

@@ -13,6 +13,9 @@ namespace Egap.Pdf.Xps;
 /// <summary>Draws one fixed page's markup on a canvas in XPS units: canvases, paths and their brushes (ECMA-388 10 to 15).</summary>
 internal sealed partial class XpsPageRenderer(XpsConverter converter, PdfCanvas canvas, CancellationToken cancellationToken)
 {
+    /// <summary>How many visual brushes this renderer's content is inside.</summary>
+    private int depth;
+
     public void Page(XElement page, string part)
     {
         Children(page, Resources(page, XpsResources.None, part), part);
@@ -22,24 +25,35 @@ internal sealed partial class XpsPageRenderer(XpsConverter converter, PdfCanvas 
     {
         foreach (XElement element in parent.Elements())
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            string name = element.Name.LocalName;
-            if (element.Name.NamespaceName != converter.Dialect.Markup)
-            {
-                Unknown(element);
-            }
-            else if (name is "Path" or "Glyphs")
+            Element(element, resources, part);
+        }
+    }
+
+    private void Element(XElement element, XpsResources resources, string part)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        string name = element.Name.LocalName;
+        if (element.Name.NamespaceName != converter.Dialect.Markup)
+        {
+            Unknown(element);
+        }
+        else if (name is "Path" or "Glyphs")
+        {
+            if (converter.Spend(16))
             {
                 Leaf(element, resources, part);
             }
-            else if (name == "Canvas")
+        }
+        else if (name == "Canvas")
+        {
+            if (converter.Spend(16))
             {
                 Group(element, resources, part);
             }
-            else if (!name.Contains('.', StringComparison.Ordinal))
-            {
-                Unknown(element);
-            }
+        }
+        else if (!name.Contains('.', StringComparison.Ordinal))
+        {
+            Unknown(element);
         }
     }
 
@@ -79,13 +93,9 @@ internal sealed partial class XpsPageRenderer(XpsConverter converter, PdfCanvas 
         }
 
         float opacity = Opacity(element);
-        if (opacity < 1)
-        {
-            canvas.SaveLayer(opacity);
-        }
-
+        bool layer = Layer(element, resources, part, ref opacity, true);
         Children(element, resources, part);
-        if (opacity < 1)
+        if (layer)
         {
             canvas.Restore();
         }
@@ -103,7 +113,13 @@ internal sealed partial class XpsPageRenderer(XpsConverter converter, PdfCanvas 
         XpsBrush? fill = Brush(element, "Fill", resources, part);
         XpsBrush? stroke = Brush(element, "Stroke", resources, part);
         Stroke? pen = stroke is null ? null : Pen(element);
-        if (fill is null && pen is null)
+        if (pen is null)
+        {
+            // A stroke of no width draws nothing, whatever its brush.
+            stroke = null;
+        }
+
+        if (fill is null && stroke is null)
         {
             return;
         }
@@ -113,23 +129,30 @@ internal sealed partial class XpsPageRenderer(XpsConverter converter, PdfCanvas 
             return;
         }
 
+        // A stroke PDF's pen cannot draw is filled as its outline. Only that writes the dashes out, so only that pays for them.
+        DrawingPath stroked = geometry.Stroke;
+        if (pen is not null)
+        {
+            XpsCap start = Cap(element, "StrokeStartLineCap"), end = Cap(element, "StrokeEndLineCap"), between = Cap(element, "StrokeDashCap");
+            if (XpsStroke.NeedsOutline(stroked, pen, start, end, between) && converter.Spend(XpsStroke.Cost(stroked, pen)))
+            {
+                stroked = XpsStroke.Outline(stroked, pen, start, end, between, Scale());
+                pen = null;
+            }
+        }
+
         // An element drawn twice over, filled and stroked, fades as one.
         float opacity = Opacity(element);
-        bool layer = opacity < 1 && fill is not null && pen is not null;
-        if (layer)
-        {
-            canvas.SaveLayer(opacity);
-            opacity = 1;
-        }
+        bool layer = Layer(element, resources, part, ref opacity, fill is not null && stroke is not null);
 
         if (fill is not null && !geometry.Fill.IsEmpty)
         {
             Paint(fill, geometry.Fill, null, opacity);
         }
 
-        if (pen is not null && !geometry.Stroke.IsEmpty)
+        if (stroke is not null && !stroked.IsEmpty)
         {
-            Paint(stroke!, geometry.Stroke, pen, opacity);
+            Paint(stroke, stroked, pen, opacity);
         }
 
         if (layer)
@@ -140,33 +163,8 @@ internal sealed partial class XpsPageRenderer(XpsConverter converter, PdfCanvas 
         canvas.Restore();
     }
 
-    private void Paint(XpsBrush brush, DrawingPath path, Stroke? pen, float opacity)
-    {
-        if (brush is XpsSolidBrush solid)
-        {
-            SolidPaint paint = new(solid.Color) { Opacity = opacity };
-            if (pen is null)
-            {
-                canvas.FillPath(path, paint);
-            }
-            else
-            {
-                canvas.StrokePath(path, pen, paint);
-            }
-        }
-        else if (brush is XpsImageBrush image)
-        {
-            canvas.Save();
-            canvas.ClipPath(pen is null ? path : pen.ToPath(path, 4));
-            canvas.Concat(image.Transform);
-            canvas.ClipRect(image.Viewport);
-            canvas.DrawImage(image.Picture.Image, image.Destination, new SamplingOptions { Filter = ResampleFilter.Bilinear }, new SolidPaint(new RgbaF32(1, 1, 1, 1)) { Opacity = opacity * image.Opacity });
-            canvas.Restore();
-        }
-    }
-
     /// <summary>The pen of a path's stroke (ECMA-388 18.6); null when it draws nothing.</summary>
-    private Stroke? Pen(XElement element)
+    private static Stroke? Pen(XElement element)
     {
         float width = (float)XpsValues.Number((string?)element.Attribute("StrokeThickness"), 1);
         if (width <= 0)
@@ -174,24 +172,14 @@ internal sealed partial class XpsPageRenderer(XpsConverter converter, PdfCanvas 
             return null;
         }
 
+        // PDF's pen has one cap for a line's ends and its dashes; where they differ, or are triangles, XpsStroke draws.
         DashPattern? dash = Dashes(element, width);
-        string start = (string?)element.Attribute("StrokeStartLineCap") ?? "Flat";
-        string end = (string?)element.Attribute("StrokeEndLineCap") ?? "Flat";
-        string between = (string?)element.Attribute("StrokeDashCap") ?? "Flat";
-
-        // PDF has one cap for a line's ends and its dashes, and no triangle.
-        string cap = dash is null ? start : between;
-        if (start != end || (dash is not null && between != start) || cap == "Triangle")
-        {
-            converter.Warn(PdfWarningCode.XpsFeatureIgnored, "Line caps that differ between a line's ends and dashes, or are triangles, are drawn approximately.");
-        }
-
         return new Stroke(width)
         {
-            Cap = cap switch
+            Cap = Cap(element, "StrokeStartLineCap") switch
             {
-                "Round" or "Triangle" => LineCap.Round,
-                "Square" => LineCap.Square,
+                XpsCap.Round => LineCap.Round,
+                XpsCap.Square => LineCap.Square,
                 _ => LineCap.Butt,
             },
             Join = (string?)element.Attribute("StrokeLineJoin") switch
@@ -204,6 +192,17 @@ internal sealed partial class XpsPageRenderer(XpsConverter converter, PdfCanvas 
             Dash = dash,
         };
     }
+
+    private static XpsCap Cap(XElement element, string name) => (string?)element.Attribute(name) switch
+    {
+        "Square" => XpsCap.Square,
+        "Round" => XpsCap.Round,
+        "Triangle" => XpsCap.Triangle,
+        _ => XpsCap.Flat,
+    };
+
+    /// <summary>How much larger than the canvas's units things are drawn, and then some, for how finely curves are cut.</summary>
+    private float Scale() => Math.Clamp(MathF.Sqrt(MathF.Abs(canvas.Matrix.GetDeterminant())), 1, 16) * 4;
 
     /// <summary>The dash pattern, its lengths given in multiples of the thickness.</summary>
     private static DashPattern? Dashes(XElement element, float width)
@@ -253,11 +252,6 @@ internal sealed partial class XpsPageRenderer(XpsConverter converter, PdfCanvas 
         if (Property(element, "Clip", resources, part) is { } clip && Geometry(clip) is { } geometry)
         {
             canvas.ClipPath(geometry.Fill);
-        }
-
-        if (element.Attribute("OpacityMask") is not null || element.Element(element.Name.Namespace + (element.Name.LocalName + ".OpacityMask")) is not null)
-        {
-            converter.Warn(PdfWarningCode.XpsFeatureIgnored, "Opacity masks are not applied yet.");
         }
 
         return true;
@@ -347,119 +341,10 @@ internal sealed partial class XpsPageRenderer(XpsConverter converter, PdfCanvas 
             converter.Warn(PdfWarningCode.XpsContentSkipped, "A path's geometry is not valid; it was drawn as far as it could be read.");
         }
 
-        return geometry;
-    }
-
-    /// <summary>The brush of a property; null when it has none or it cannot be drawn.</summary>
-    private XpsBrush? Brush(XElement element, string name, XpsResources resources, string part)
-    {
-        if (Property(element, name, resources, part) is not { } value)
-        {
-            return null;
-        }
-
-        if (value.Text is { } text)
-        {
-            return Color(text) is { } color ? new XpsSolidBrush(color) : null;
-        }
-
-        XElement brush = value.Element!;
-        float opacity = Opacity(brush);
-        switch (brush.Name.LocalName)
-        {
-            case "SolidColorBrush":
-                return Color((string?)brush.Attribute("Color") ?? "") is { } color
-                    ? new XpsSolidBrush(new RgbaF32(color.R, color.G, color.B, color.A * opacity))
-                    : null;
-            case "ImageBrush":
-                return ImageBrush(brush, opacity, value.Resources, value.Part);
-            case "LinearGradientBrush" or "RadialGradientBrush":
-                converter.Warn(PdfWarningCode.XpsFeatureIgnored, "Gradients are drawn as one colour for now.");
-                return Average(brush, opacity);
-            default:
-                converter.Warn(PdfWarningCode.XpsFeatureIgnored, $"The brush {brush.Name.LocalName} is not drawn yet.");
-                return null;
-        }
-    }
-
-    private RgbaF32? Color(string text)
-    {
-        RgbaF32? color = XpsColors.Parse(text, out bool approximate);
-        if (color is null)
-        {
-            converter.Warn(PdfWarningCode.XpsContentSkipped, "A colour is not valid; what it paints was left out.");
-        }
-        else if (approximate)
-        {
-            converter.Warn(PdfWarningCode.XpsFeatureIgnored, "ContextColor colours are converted without their ICC profiles for now.");
-        }
-
-        return color;
-    }
-
-    private XpsSolidBrush? Average(XElement gradient, float opacity)
-    {
-        Vector4 sum = default;
-        int count = 0;
-        foreach (XElement stop in gradient.Descendants(gradient.Name.Namespace + "GradientStop"))
-        {
-            if (Color((string?)stop.Attribute("Color") ?? "") is { } c)
-            {
-                sum += new Vector4(c.R, c.G, c.B, c.A);
-                count++;
-            }
-        }
-
-        if (count == 0)
-        {
-            return null;
-        }
-
-        sum /= count;
-        return new XpsSolidBrush(new RgbaF32(sum.X, sum.Y, sum.Z, sum.W * opacity));
-    }
-
-    private XpsImageBrush? ImageBrush(XElement brush, float opacity, XpsResources resources, string part)
-    {
-        if ((string?)brush.Attribute("ImageSource") is not { } source
-            || XpsValues.Numbers((string?)brush.Attribute("Viewbox"), 4) is not [_, _, > 0, > 0] viewbox
-            || XpsValues.Numbers((string?)brush.Attribute("Viewport"), 4) is not [_, _, > 0, > 0] viewport)
-        {
-            converter.Warn(PdfWarningCode.XpsContentSkipped, "An image brush lacks its picture, viewbox or viewport.");
-            return null;
-        }
-
-        if (source.StartsWith("{ColorConvertedBitmap ", StringComparison.Ordinal))
-        {
-            // {ColorConvertedBitmap image profile}
-            source = source.TrimEnd('}').Split(' ', StringSplitOptions.RemoveEmptyEntries).ElementAtOrDefault(1) ?? "";
-            converter.Warn(PdfWarningCode.XpsFeatureIgnored, "A picture's separate ICC profile is not applied yet.");
-        }
-
-        if (((string?)brush.Attribute("TileMode") ?? "None") != "None")
-        {
-            converter.Warn(PdfWarningCode.XpsFeatureIgnored, "Tiled brushes are drawn once for now.");
-        }
-
-        if (converter.Assets.Picture(part, source) is not { } picture)
-        {
-            return null;
-        }
-
-        Matrix3x2 transform = Transform(brush, "Transform", resources, part);
-        double sx = viewport[2] / viewbox[2], sy = viewport[3] / viewbox[3];
-        RectF destination = new(
-            (float)(viewport[0] - (viewbox[0] * sx)), (float)(viewport[1] - (viewbox[1] * sy)), (float)(picture.Width * sx), (float)(picture.Height * sy));
-        RectF clip = new((float)viewport[0], (float)viewport[1], (float)viewport[2], (float)viewport[3]);
-        return transform.GetDeterminant() == 0 ? null : new XpsImageBrush(picture, transform, clip, destination, opacity);
+        // A geometry many elements refer to is read and written for each of them.
+        return converter.Spend(8L * (geometry.Fill.Verbs.Length + geometry.Stroke.Verbs.Length)) ? geometry : null;
     }
 
     /// <summary>A property's text, or its element with what that element's references see.</summary>
     private readonly record struct XpsProperty(string? Text, XElement? Element, XpsResources Resources, string Part);
-
-    private abstract record XpsBrush;
-
-    private sealed record XpsSolidBrush(RgbaF32 Color) : XpsBrush;
-
-    private sealed record XpsImageBrush(XpsPicture Picture, Matrix3x2 Transform, RectF Viewport, RectF Destination, float Opacity) : XpsBrush;
 }

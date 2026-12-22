@@ -79,7 +79,7 @@ public sealed partial class PdfCanvas
 
                 break;
             case ImagePaint image when stroke is null:
-                pattern = ImagePattern(image, Pdf(paint.LocalMatrix * Matrix) * baseMatrix);
+                pattern = ImagePattern(image, Pdf(paint.LocalMatrix * Matrix) * PatternBase);
                 if (pattern is null)
                 {
                     return false;
@@ -87,7 +87,7 @@ public sealed partial class PdfCanvas
 
                 break;
             case PicturePaint picture when stroke is null:
-                pattern = PicturePattern(picture, Pdf(paint.LocalMatrix * Matrix) * baseMatrix);
+                pattern = PicturePattern(picture, Pdf(paint.LocalMatrix * Matrix) * PatternBase);
                 if (pattern is null)
                 {
                     return false;
@@ -266,15 +266,21 @@ public sealed partial class PdfCanvas
                     (Vector2 a, Vector2 b) = reversed ? (to, from) : (from, to);
                     coords = [Real(a.X), Real(a.Y), Real(b.X), Real(b.Y)];
                     break;
-                case RadialGradient r:
-                    float inner = r.Radius * k, outer = r.Radius * (k + 1);
-                    DrawingPath outside = overlap ? DrawingPath.Circle(r.Center, r.Radius * k1) : DrawingPath.Circle(r.Center, outer);
-                    clip = overlap && k == k0 ? null : k == 0 ? outside : outside.Op(DrawingPath.Circle(r.Center, inner), PathOp.Difference);
-                    (float ra, float rb) = reversed ? (outer, inner) : (inner, outer);
-                    coords = [Real(r.Center.X), Real(r.Center.Y), Real(ra), Real(r.Center.X), Real(r.Center.Y), Real(rb)];
-                    break;
                 default:
-                    return null;
+                    // A radial gradient's periods are rings; a focal one's circles also move towards the end circle's centre.
+                    if (Rings(gradient) is not { } rings)
+                    {
+                        return null;
+                    }
+
+                    float inner = rings.Radius * k, outer = rings.Radius * (k + 1);
+                    Vector2 innerCentre = rings.Start + (rings.Step * k), outerCentre = rings.Start + (rings.Step * (k + 1));
+                    DrawingPath outside = overlap ? DrawingPath.Circle(rings.Start + (rings.Step * k1), rings.Radius * k1) : DrawingPath.Circle(outerCentre, outer);
+                    clip = overlap && k == k0 ? null : k == 0 ? outside : outside.Op(DrawingPath.Circle(innerCentre, inner), PathOp.Difference);
+                    (float ra, float rb) = reversed ? (outer, inner) : (inner, outer);
+                    (Vector2 ca, Vector2 cb) = reversed ? (outerCentre, innerCentre) : (innerCentre, outerCentre);
+                    coords = [Real(ca.X), Real(ca.Y), Real(ra), Real(cb.X), Real(cb.Y), Real(rb)];
+                    break;
             }
 
             pieces.Add(new ShadingPiece(document.Objects.Add(Axial(gradient is LinearGradient ? 2 : 3, space, coords, function, true, true)), local, clip));
@@ -317,16 +323,56 @@ public sealed partial class PdfCanvas
                 double[] ts = [.. corners.Select(c => (double)Vector2.Dot(c - l.Start, axis) / length)];
                 (min, max) = (ts.Min(), ts.Max());
                 break;
-            case RadialGradient r when r.Radius > 0:
-                min = 0;
-                max = corners.Max(c => Vector2.Distance(c, r.Center)) / r.Radius;
-                break;
             default:
-                return null;
+                if (Rings(gradient) is not { } rings)
+                {
+                    return null;
+                }
+
+                // The smallest t whose circle, at Start + t Step with radius t Radius, holds the point: the larger root of
+                // t²(Radius² - |Step|²) + 2t q·Step - |q|² = 0. It grows convexly, so the area's corners give its most.
+                double a = ((double)rings.Radius * rings.Radius) - rings.Step.LengthSquared();
+                min = 0;
+                max = corners.Max(c =>
+                {
+                    Vector2 q = c - rings.Start;
+                    double b = Vector2.Dot(q, rings.Step);
+                    return (-b + Math.Sqrt((b * b) + (a * q.LengthSquared()))) / a;
+                });
+                break;
         }
 
         double k0 = Math.Floor(min), k1 = Math.Ceiling(max);
         return !double.IsFinite(k0) || !double.IsFinite(k1) || k1 - k0 > MaxPeriods ? null : ((int)k0, (int)Math.Max(k1, k0 + 1));
+    }
+
+    /// <summary>
+    /// The circles of a radial gradient, or of a conical one that starts at a point inside its end circle, so that they nest:
+    /// circle t is at Start + t Step with radius t Radius. <see langword="null"/> for other gradients.
+    /// </summary>
+    private static (Vector2 Start, Vector2 Step, float Radius)? Rings(Gradient gradient)
+    {
+        return gradient switch
+        {
+            RadialGradient r when r.Radius > 0 => (r.Center, default, r.Radius),
+            ConicalGradient c when c.StartRadius == 0 && c.EndRadius > 0 && Vector2.DistanceSquared(c.Start, c.End) < c.EndRadius * c.EndRadius
+                => (c.Start, c.End - c.Start, c.EndRadius),
+            _ => null,
+        };
+    }
+
+    /// <summary>
+    /// How many periods a repeating gradient would be written as if drawn now, over what the clip leaves to draw;
+    /// <see langword="null"/> when PDF cannot draw it as shadings, so that the caller can draw something else.
+    /// </summary>
+    internal int? GradientPeriods(Gradient gradient)
+    {
+        if (!Matrix3x2.Invert(gradient.LocalMatrix * Matrix, out Matrix3x2 toPaint))
+        {
+            return null;
+        }
+
+        return Periods(gradient, Map(DeviceClipBounds, toPaint)) is (int first, int end) ? end - first : null;
     }
 
     /// <summary>
@@ -480,6 +526,12 @@ public sealed partial class PdfCanvas
         data.AddRange(bytes);
     }
 
+    /// <summary>
+    /// The matrix from the canvas's device space to the default space of the content being written, which a pattern's matrix
+    /// is relative to: the page's, or a form's own while a layer, mask or picture is being written.
+    /// </summary>
+    private PdfMatrix PatternBase => frames.Count == 0 ? baseMatrix : PdfMatrix.Identity;
+
     /// <summary>A tiling pattern for an image paint that repeats or mirrors on both axes, or decals; <see langword="null"/> for clamping.</summary>
     private PdfReference? ImagePattern(ImagePaint paint, PdfMatrix toPage)
     {
@@ -513,9 +565,10 @@ public sealed partial class PdfCanvas
         Vector2 offset = default;
         if (linear.TryInvert(out PdfMatrix inverse))
         {
-            (double ox, double oy) = inverse.Transform(new PdfPoint(toPage.E - baseMatrix.E, toPage.F - baseMatrix.F));
+            PdfMatrix origin = PatternBase;
+            (double ox, double oy) = inverse.Transform(new PdfPoint(toPage.E - origin.E, toPage.F - origin.F));
             offset = new Vector2((float)ox, (float)oy);
-            toPage = new PdfMatrix(toPage.A, toPage.B, toPage.C, toPage.D, baseMatrix.E, baseMatrix.F);
+            toPage = new PdfMatrix(toPage.A, toPage.B, toPage.C, toPage.D, origin.E, origin.F);
         }
 
         PdfContentWriter tile = new();

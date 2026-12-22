@@ -20,14 +20,13 @@ public sealed partial class PdfDocument
     /// <summary>
     /// A new document from an XPS (<c>.xps</c>) or OpenXPS (<c>.oxps</c>, ECMA-388) file: each fixed page of each fixed
     /// document becomes a PDF page of its size, with its paths as vectors, its text as selectable and searchable text in
-    /// subsets of its fonts, and its pictures without loss. The bleed box becomes the page's bleed, the content box its art
-    /// box.
+    /// subsets of its fonts, and its pictures without loss. Gradients, picture and visual brushes with their tile modes,
+    /// opacity masks and line caps are drawn as vectors. The bleed box becomes the page's bleed, the content box its art box.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Gradients are drawn as one colour, tiled and visual brushes and opacity masks are not drawn yet, and colours with ICC
-    /// profiles are converted without them; links, bookmarks and document structure are not carried over. Digital signatures
-    /// are not checked or carried over, and print settings and 3D content are left out.
+    /// Colours with ICC profiles are converted without them; links, bookmarks and document structure are not carried over.
+    /// Digital signatures are not checked or carried over, and print settings and 3D content are left out.
     /// </para>
     /// <para>
     /// What is broken is left out, and what is left out or approximated is said in <see cref="Warnings"/> as

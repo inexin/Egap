@@ -31,4 +31,59 @@ public sealed partial class PdfCanvas
         double sx = destination.Width / form.Width, sy = destination.Height / form.Height;
         content.Save().Transform(sx, 0, 0, -sy, destination.X, destination.Y + destination.Height).Draw(name).Restore();
     }
+
+    /// <summary>
+    /// Fills what the clip leaves with tiles of a form, as a tiling pattern: the first tile fills <paramref name="tile"/> in
+    /// the canvas's space and the others repeat it, every other column or row mirrored when flipped. Each tile is drawn at
+    /// <paramref name="opacity"/>; the form must be a transparency group for that to fade it as one.
+    /// </summary>
+    internal void DrawTiledForm(PdfFormXObject form, RectF tile, bool flipX, bool flipY, float opacity)
+    {
+        CloseGroup();
+        PdfDictionary resources = new() { ["XObject"] = new PdfDictionary { ["Fm0"] = form.Reference } };
+        double alpha = Math.Round(opacity, 4);
+        if (alpha < 1)
+        {
+            resources["ExtGState"] = new PdfDictionary { ["GS0"] = new PdfDictionary { ["ca"] = new PdfReal(alpha), ["CA"] = new PdfReal(alpha) } };
+        }
+
+        double sx = tile.Width / form.Width, sy = tile.Height / form.Height;
+        PdfContentWriter cells = new();
+        for (int i = 0; i < (flipX ? 2 : 1); i++)
+        {
+            for (int j = 0; j < (flipY ? 2 : 1); j++)
+            {
+                // The form is y up; a mirrored cell flips about the edge it shares with the first.
+                cells.Save();
+                if (alpha < 1)
+                {
+                    cells.GraphicsState("GS0");
+                }
+
+                cells.Transform(
+                    i == 1 ? -sx : sx, 0, 0, j == 1 ? sy : -sy,
+                    i == 1 ? tile.X + (2 * tile.Width) : tile.X,
+                    j == 1 ? tile.Y + tile.Height : tile.Y + tile.Height).Draw("Fm0").Restore();
+            }
+        }
+
+        float width = (flipX ? 2 : 1) * tile.Width, height = (flipY ? 2 : 1) * tile.Height;
+        PdfStream pattern = new(new PdfDictionary
+        {
+            ["Type"] = PdfName.Get("Pattern"),
+            ["PatternType"] = new PdfInteger(1),
+            ["PaintType"] = new PdfInteger(1),
+            ["TilingType"] = new PdfInteger(1),
+            ["BBox"] = new PdfArray { Real(tile.X), Real(tile.Y), Real(tile.X + width), Real(tile.Y + height) },
+            ["XStep"] = Real(width),
+            ["YStep"] = Real(height),
+            ["Matrix"] = MatrixArray(Pdf(Matrix) * PatternBase),
+            ["Resources"] = resources,
+        });
+        pattern.SetDecodedBytes(cells.ToArray());
+        PdfName name = AddResource("Pattern", Page.Document.Objects.Add(pattern));
+        RectF bounds = DeviceClipBounds;
+        content.Save().ColorSpace("Pattern").Color([], name);
+        content.Rectangle(bounds.X, bounds.Y, bounds.Width, bounds.Height).Fill(false).Restore();
+    }
 }
