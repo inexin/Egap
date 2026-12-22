@@ -826,6 +826,37 @@ public sealed class XpsTests
         Assert.InRange(saved.Length, 0, 20_000_000);
     }
 
+    // 18.6: a stroke of no width draws nothing, whatever its brush
+    [Fact]
+    public void LeavesOutAStrokeOfNoWidth()
+    {
+        using PdfDocument pdf = Convert("""<Path Fill="#FF0000" Stroke="#0000FF" StrokeThickness="0" Data="M0,0 H96 V96 H0 Z"/>""");
+
+        Assert.Equal(new Rgba8(255, 0, 0, 255), Pixel(pdf, 48, 48));
+        Assert.Empty(pdf.Warnings);
+    }
+
+    [Fact]
+    public void ChargesForDashesOnlyWhenItWritesThemOut()
+    {
+        // 48,000 dashes a line: written as PDF's own dash pattern they cost nothing, however many lines there are.
+        string lines = string.Concat(Enumerable.Repeat("""<Path Stroke="#000000" StrokeThickness="0.001" StrokeDashArray="1 1" Data="M0,10 H96"/>""", 4));
+        string square = """<Path Fill="#000000" Data="M40,40 H56 V56 H40 Z"/>""";
+
+        using PdfDocument native = Convert(lines + square);
+
+        Assert.Equal(0, Pixel(native, 48, 48).R);
+        Assert.Empty(native.Warnings);
+
+        // A dash cap PDF's pen lacks has every dash written out, and that is bounded: far too many are left to the pen.
+        using PdfDocument outlined = Convert("""<Path Stroke="#000000" StrokeThickness="0.000001" StrokeDashArray="1 1" StrokeDashCap="Triangle" Data="M0,10 H96"/>""");
+
+        Assert.Contains(outlined.Warnings, w => w.Message.Contains("too many times", StringComparison.Ordinal));
+        using MemoryStream saved = new();
+        outlined.Save(saved);
+        Assert.InRange(saved.Length, 0, 100_000);
+    }
+
     // The test font with a character map whose variation subtable claims far more records than it holds.
     private static byte[] DamagedCharacterMap()
     {

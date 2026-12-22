@@ -28,7 +28,7 @@ internal static class XpsStroke
     /// <summary>Which way Egami winds a stroke's outline, which the added pieces must follow.</summary>
     private static readonly bool Positive = Area(new Stroke(1).ToPath(DrawingPath.Line(Vector2.Zero, new Vector2(10, 0)), 1).Points) > 0;
 
-    /// <summary>What stroking a path costs: its segments and, as a PDF's outline of them would have them, its dashes.</summary>
+    /// <summary>What writing a stroke's outline costs: the path's segments and each of its dashes.</summary>
     public static long Cost(DrawingPath path, Stroke pen)
     {
         double dashes = 0;
@@ -52,24 +52,20 @@ internal static class XpsStroke
         return (8L * path.Verbs.Length) + (64 * (long)dashes);
     }
 
-    /// <summary>
-    /// The outline to fill for a stroke; <see langword="null"/> when PDF's own pen draws it as XPS does.
-    /// </summary>
+    /// <summary>Whether the stroke's outline has to be filled, because PDF's own pen would not draw it as XPS does.</summary>
+    public static bool NeedsOutline(DrawingPath path, Stroke pen, XpsCap start, XpsCap end, XpsCap between) =>
+        start != end || start == XpsCap.Triangle || (pen.Dash is not null && between != start) || (pen.Join == LineJoin.Miter && Exceeds(path, pen.MiterLimit));
+
+    /// <summary>The outline to fill for a stroke.</summary>
     /// <param name="path">What is stroked.</param>
     /// <param name="pen">The width, join, miter limit and dashes; its cap is not used.</param>
     /// <param name="start">The cap at the start of an open figure.</param>
     /// <param name="end">The cap at its end.</param>
     /// <param name="between">The cap at the ends of dashes.</param>
     /// <param name="scale">How much larger than its units the outline is drawn, for how finely curves are cut.</param>
-    public static DrawingPath? Outline(DrawingPath path, Stroke pen, XpsCap start, XpsCap end, XpsCap between, float scale)
+    public static DrawingPath Outline(DrawingPath path, Stroke pen, XpsCap start, XpsCap end, XpsCap between, float scale)
     {
-        bool caps = start != end || start == XpsCap.Triangle || (pen.Dash is not null && between != start);
         bool miters = pen.Join == LineJoin.Miter && Exceeds(path, pen.MiterLimit);
-        if (!caps && !miters)
-        {
-            return null;
-        }
-
         float half = pen.Width / 2;
         Stroke body = new(pen.Width) { Cap = LineCap.Butt, Join = miters ? LineJoin.Bevel : pen.Join, MiterLimit = pen.MiterLimit };
         PathBuilder outline = new();

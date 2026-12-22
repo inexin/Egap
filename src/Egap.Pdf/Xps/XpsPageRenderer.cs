@@ -113,7 +113,13 @@ internal sealed partial class XpsPageRenderer(XpsConverter converter, PdfCanvas 
         XpsBrush? fill = Brush(element, "Fill", resources, part);
         XpsBrush? stroke = Brush(element, "Stroke", resources, part);
         Stroke? pen = stroke is null ? null : Pen(element);
-        if (fill is null && pen is null)
+        if (pen is null)
+        {
+            // A stroke of no width draws nothing, whatever its brush.
+            stroke = null;
+        }
+
+        if (fill is null && stroke is null)
         {
             return;
         }
@@ -123,13 +129,16 @@ internal sealed partial class XpsPageRenderer(XpsConverter converter, PdfCanvas 
             return;
         }
 
-        // A stroke PDF's pen cannot draw is filled as its outline.
+        // A stroke PDF's pen cannot draw is filled as its outline. Only that writes the dashes out, so only that pays for them.
         DrawingPath stroked = geometry.Stroke;
-        if (pen is not null && converter.Spend(XpsStroke.Cost(stroked, pen))
-            && XpsStroke.Outline(stroked, pen, Cap(element, "StrokeStartLineCap"), Cap(element, "StrokeEndLineCap"), Cap(element, "StrokeDashCap"), Scale()) is { } outline)
+        if (pen is not null)
         {
-            stroked = outline;
-            pen = null;
+            XpsCap start = Cap(element, "StrokeStartLineCap"), end = Cap(element, "StrokeEndLineCap"), between = Cap(element, "StrokeDashCap");
+            if (XpsStroke.NeedsOutline(stroked, pen, start, end, between) && converter.Spend(XpsStroke.Cost(stroked, pen)))
+            {
+                stroked = XpsStroke.Outline(stroked, pen, start, end, between, Scale());
+                pen = null;
+            }
         }
 
         // An element drawn twice over, filled and stroked, fades as one.
