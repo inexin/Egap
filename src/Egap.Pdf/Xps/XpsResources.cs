@@ -46,6 +46,13 @@ internal sealed class XpsResources
     public XpsResources With(Dictionary<string, (XElement Element, int Index, string Part)> dictionary) =>
         dictionary.Count == 0 ? this : new XpsResources(this, dictionary, dictionary.Count);
 
+    /// <inheritdoc/>
+    public override bool Equals(object? obj) =>
+        obj is XpsResources other && ReferenceEquals(outer, other.outer) && ReferenceEquals(entries, other.entries) && before == other.before;
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => HashCode.Combine(outer, entries, before);
+
     /// <summary>The resource a key names, with the resources its own references see; null when there is none.</summary>
     public (XElement Element, XpsResources Scope, string Part)? Find(string key)
     {

@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
@@ -554,11 +555,13 @@ public sealed class XpsTests
     {
         XpsFile xps = new();
         xps.Add("/Resources/bad.ttf", "application/vnd.ms-opentype", "not a font"u8.ToArray());
+        xps.Add("/Resources/cmap.ttf", "application/vnd.ms-opentype", DamagedCharacterMap());
         xps.Document(
             Page(
                 """
                 <Glyphs Fill="#000000" FontUri="/Resources/bad.ttf" FontRenderingEmSize="16" OriginX="8" OriginY="48" UnicodeString="x"/>
                 <Glyphs Fill="#000000" FontUri="/Resources/none.ttf" FontRenderingEmSize="16" OriginX="8" OriginY="48" UnicodeString="x"/>
+                <Glyphs Fill="#000000" FontUri="/Resources/cmap.ttf" FontRenderingEmSize="16" OriginX="8" OriginY="48" UnicodeString="x"/>
                 <Path Data="M0,0 H96 V96 H0 Z"><Path.Fill><ImageBrush ImageSource="file:///c:/windows/win.ini" Viewbox="0,0,1,1" Viewport="0,0,1,1"/></Path.Fill></Path>
                 <Path Fill="#000000" Data="M0,0 H48 V48 H0 Z nonsense"/>
                 """,
@@ -571,7 +574,7 @@ public sealed class XpsTests
         Assert.Equal(2, pdf.Pages.Count);
         Assert.Equal(0, Pixel(pdf, 24, 24).R);
         Assert.All(pdf.Warnings, w => Assert.Equal(PdfWarningCode.XpsContentSkipped, w.Code));
-        Assert.Equal(5, pdf.Warnings.Count);
+        Assert.Equal(6, pdf.Warnings.Count);
     }
 
     // 9.3: a DTD is an error
@@ -597,6 +600,267 @@ public sealed class XpsTests
         using PdfDocument pdf = PdfDocument.FromXps(xps.Bytes());
 
         Assert.Equal(PdfWarningCode.XpsFeatureIgnored, Assert.Single(pdf.Warnings).Code);
+    }
+
+    // 13.5 and 13.7 linear gradients, 13.5.1 SpreadMethod, 18.3.2
+    [Theory]
+    [InlineData("Pad", 0, 255)]
+    [InlineData("Repeat", 191, 64)]
+    [InlineData("Reflect", 64, 191)]
+    public void PaintsALinearGradient(string spread, int before, int after)
+    {
+        // Black at 24 to white at 72: at 12 and at 84 the three spread methods differ.
+        using PdfDocument pdf = Convert(Filled($"""<LinearGradientBrush MappingMode="Absolute" StartPoint="24,0" EndPoint="72,0" SpreadMethod="{spread}">{Stops("LinearGradientBrush", ("#000000", "0"), ("#FFFFFF", "1"))}</LinearGradientBrush>"""));
+
+        Assert.InRange(Pixel(pdf, 48, 48).R, 124, 135);
+        Assert.InRange(Pixel(pdf, 12, 48).R, before - 6, before + 6);
+        Assert.InRange(Pixel(pdf, 84, 48).R, after - 6, after + 6);
+        Assert.Empty(pdf.Warnings);
+    }
+
+    // 18.3.1.1 stops out of order, beyond the ends and more than two at one offset
+    [Fact]
+    public void PreparesGradientStops()
+    {
+        using PdfDocument pdf = Convert(Filled($"""<LinearGradientBrush MappingMode="Absolute" StartPoint="0,0" EndPoint="96,0">{Stops("LinearGradientBrush", ("#0000FF", "1.5"), ("#000000", "-0.5"), ("#FF0000", "0.5"), ("#00FF00", "0.5"), ("#0000FF", "0.5"))}</LinearGradientBrush>"""));
+
+        // Halfway to the first stop at 0.5, red: -0.5 to 0.5 gives 0.5 to 1 of the red at offset 0.25.
+        Assert.InRange(Pixel(pdf, 24, 48).R, 180, 200);
+        Assert.InRange(Pixel(pdf, 72, 48).B, 250, 255);
+        Assert.InRange(Pixel(pdf, 72, 48).R, 0, 5);
+    }
+
+    // 13.6 radial gradients: the origin, the ellipse, SpreadMethod, an origin outside it; 13.7 alpha
+    [Fact]
+    public void PaintsARadialGradient()
+    {
+        static string Radial(string attributes, string last = "#FFFFFF") => Filled(
+            $"""<RadialGradientBrush MappingMode="Absolute" Center="48,48" RadiusX="40" RadiusY="20" {attributes}>{Stops("RadialGradientBrush", ("#000000", "0"), (last, "1"))}</RadialGradientBrush>""");
+
+        using PdfDocument pad = Convert(Radial("""GradientOrigin="48,48" """));
+        Assert.InRange(Pixel(pad, 48, 48).R, 0, 12);
+        Assert.InRange(Pixel(pad, 68, 48).R, 118, 140);
+        Assert.InRange(Pixel(pad, 48, 58).R, 118, 140);
+        Assert.InRange(Pixel(pad, 48, 80).R, 250, 255);
+
+        // An origin off centre: the rings repeat around it, here reflected.
+        using PdfDocument reflect = Convert(Radial("""GradientOrigin="28,48" SpreadMethod="Reflect" """));
+        Assert.InRange(Pixel(reflect, 28, 48).R, 0, 16);
+        Assert.InRange(Pixel(reflect, 58, 48).R, 110, 145);
+        Assert.Empty(reflect.Warnings);
+
+        // Beyond the cone of an origin outside the ellipse is the last colour.
+        using PdfDocument cone = Convert(Radial("""GradientOrigin="4,48" """, "#FF0000"));
+        Assert.Equal(new Rgba8(255, 0, 0, 255), Pixel(cone, 1, 4));
+
+        using PdfDocument faded = Convert(Radial("""GradientOrigin="48,48" """, "#00000000"));
+        Assert.InRange(Pixel(faded, 48, 48).R, 0, 16);
+        Assert.InRange(Pixel(faded, 48, 80).R, 250, 255);
+    }
+
+    // 13.4.2 TileMode, for pictures
+    [Theory]
+    [InlineData("None", 255, 255)]
+    [InlineData("Tile", 0, 255)]
+    [InlineData("FlipX", 255, 0)]
+    [InlineData("FlipXY", 255, 0)]
+    public void TilesAPicture(string mode, int at4, int at20)
+    {
+        // Tiles 32 wide from x 32: the picture's left half black, its right half white. Look at the tile to the left.
+        XpsFile xps = new();
+        xps.Add("/Resources/half.png", "image/png", HalfPicture());
+        string page = $"""<Canvas Opacity="0.999"><Path Data="M0,0 H96 V96 H0 Z"><Path.Fill><ImageBrush ImageSource="/Resources/half.png" Viewbox="0,0,16,16" Viewport="32,32,32,32" TileMode="{mode}"/></Path.Fill></Path></Canvas>""";
+        xps.Document(Page(page, 96, 96));
+
+        using PdfDocument pdf = PdfDocument.FromXps(xps.Bytes());
+
+        Assert.InRange(Pixel(pdf, 40, 40).R, 0, 8);
+        Assert.InRange(Pixel(pdf, 4, 40).R, at4 - 8, at4);
+        Assert.InRange(Pixel(pdf, 20, 40).R, at20 - 8 < 0 ? 0 : at20 - 8, at20 + 8);
+    }
+
+    // 13.3 visual brushes: the visual drawn once in the viewport, or repeated; text in it stays text
+    [Fact]
+    public void PaintsAVisualBrush()
+    {
+        const string Visual = """<VisualBrush.Visual><Canvas><Path Fill="#000000" Data="M0,0 H5 V10 H0 Z"/><Glyphs FontUri="FONT" FontRenderingEmSize="3" OriginX="5" OriginY="5" UnicodeString="Hi" Fill="#000000"/></Canvas></VisualBrush.Visual>""";
+        static string Brush(string mode) => Filled($"""<VisualBrush Viewbox="0,0,10,10" Viewport="0,0,48,48" TileMode="{mode}">{Visual.Replace("FONT", FontName, StringComparison.Ordinal)}</VisualBrush>""");
+
+        using PdfDocument once = Convert(Brush("None"));
+        Assert.Equal(0, Pixel(once, 12, 12).R);
+        Assert.Equal(255, Pixel(once, 60, 60).R);
+        Assert.Contains("Hi", once.Pages[0].ExtractText(), StringComparison.Ordinal);
+
+        using PdfDocument tiled = Convert(Brush("Tile"));
+        Assert.Equal(0, Pixel(tiled, 60, 60).R);
+        Assert.Equal(255, Pixel(tiled, 84, 60).R);
+
+        using PdfDocument flipped = Convert(Brush("FlipX"));
+        Assert.Equal(255, Pixel(flipped, 60, 60).R);
+        Assert.Equal(0, Pixel(flipped, 84, 60).R);
+        Assert.Empty(flipped.Warnings);
+    }
+
+    // 14.5 and 13.8 opacity masks on paths, canvases and glyphs
+    [Theory]
+    [InlineData("Path")]
+    [InlineData("Canvas")]
+    [InlineData("Glyphs")]
+    public void AppliesAnOpacityMask(string element)
+    {
+        string mask = $"""<{element}.OpacityMask><LinearGradientBrush MappingMode="Absolute" StartPoint="0,0" EndPoint="96,0">{Stops("LinearGradientBrush", ("#FF000000", "0"), ("#00000000", "1"))}</LinearGradientBrush></{element}.OpacityMask>""";
+        string content = element switch
+        {
+            "Path" => $"""<Path Fill="#000000" Data="M0,0 H96 V96 H0 Z">{mask}</Path>""",
+            "Canvas" => $"""<Canvas>{mask}<Path Fill="#000000" Data="M0,0 H96 V96 H0 Z"/></Canvas>""",
+            _ => $"""<Glyphs FontUri="{FontName}" FontRenderingEmSize="90" OriginX="0" OriginY="80" UnicodeString="MM" Fill="#000000">{mask}</Glyphs>""",
+        };
+        using PdfDocument pdf = Convert(content);
+
+        (int left, _, int right, _) = Ink(pdf, 0, 96);
+        Assert.InRange(left, 0, 12);
+        Assert.InRange(right, 40, 52);
+        Assert.Empty(pdf.Warnings);
+    }
+
+    // 14.5 a mask of one colour, and a mask drawn by a visual brush
+    [Fact]
+    public void MasksByAColourOrATile()
+    {
+        using PdfDocument half = Convert("""<Path Fill="#000000" OpacityMask="#80FF0000" Data="M0,0 H96 V96 H0 Z"/>""");
+        Assert.InRange(Pixel(half, 48, 48).R, 124, 130);
+
+        using PdfDocument tiles = Convert("""<Path Fill="#000000" Data="M0,0 H96 V96 H0 Z"><Path.OpacityMask><VisualBrush Viewbox="0,0,2,2" Viewport="0,0,32,32" TileMode="Tile"><VisualBrush.Visual><Path Fill="#FF000000" Data="M0,0 H1 V2 H0 Z"/></VisualBrush.Visual></VisualBrush></Path.OpacityMask></Path>""");
+        Assert.Equal(0, Pixel(tiles, 40, 48).R);
+        Assert.Equal(255, Pixel(tiles, 56, 48).R);
+    }
+
+    // 12 and 13: text painted with a brush that is not a colour keeps its text
+    [Fact]
+    public void PaintsTextWithAGradient()
+    {
+        using PdfDocument pdf = Convert($"""<Glyphs FontUri="{FontName}" FontRenderingEmSize="60" OriginX="0" OriginY="70" UnicodeString="MM"><Glyphs.Fill><LinearGradientBrush MappingMode="Absolute" StartPoint="0,0" EndPoint="96,0">{Stops("LinearGradientBrush", ("#000000", "0"), ("#000000", "1"))}</LinearGradientBrush></Glyphs.Fill></Glyphs>""");
+
+        (int left, _, int right, _) = Ink(pdf, 0, 96);
+        Assert.InRange(right - left, 80, 96);
+        Assert.Contains("MM", pdf.Pages[0].ExtractText(), StringComparison.Ordinal);
+        Assert.Empty(pdf.Warnings);
+    }
+
+    // 18.6.4 and 18.6.5: line caps that differ, triangles, dash caps
+    [Fact]
+    public void DrawsEachLineCap()
+    {
+        using PdfDocument pdf = Convert("""<Path Stroke="#000000" StrokeThickness="40" StrokeStartLineCap="Triangle" StrokeEndLineCap="Square" Data="M30,48 H60"/>""");
+
+        // The triangle reaches 20 back from the start, pointed; the square fills the corners past the end.
+        Assert.InRange(Pixel(pdf, 13, 48).R, 0, 8);
+        Assert.Equal(255, Pixel(pdf, 13, 32).R);
+        Assert.Equal(0, Pixel(pdf, 78, 30).R);
+        Assert.Equal(255, Pixel(pdf, 82, 30).R);
+        Assert.Empty(pdf.Warnings);
+
+        using PdfDocument dashed = Convert("""<Path Stroke="#000000" StrokeThickness="16" StrokeDashArray="1 2" StrokeDashCap="Round" Data="M16,48 H80"/>""");
+        Assert.Equal(255, Pixel(dashed, 9, 48).R);
+        Assert.Equal(0, Pixel(dashed, 36, 48).R);
+        Assert.Equal(255, Pixel(dashed, 39, 41).R);
+    }
+
+    // 18.6.7.3 a miter past the limit is cut off, not bevelled
+    [Fact]
+    public void ClipsALongMiter()
+    {
+        // A right angle's miter is 1.41 half widths long; a limit of 1.2 cuts its tip.
+        using PdfDocument pdf = Convert("""<Path Stroke="#000000" StrokeThickness="40" StrokeMiterLimit="1.2" Data="M30,90 V30 H90"/>""");
+
+        Assert.Equal(0, Pixel(pdf, 16, 16).R);
+        Assert.Equal(255, Pixel(pdf, 11, 11).R);
+    }
+
+    // 14.2: brushes and visuals from a dictionary, and markup compatibility inside one (14.2.6)
+    [Fact]
+    public void TakesBrushesAndVisualsFromADictionary()
+    {
+        using PdfDocument pdf = Convert(
+            """
+            <FixedPage.Resources><ResourceDictionary>
+              <Canvas x:Key="v"><Path Fill="#000000" Data="M0,0 H1 V1 H0 Z"/></Canvas>
+              <mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:n="urn:newer">
+                <mc:Choice Requires="n"><n:Brush x:Key="b"/></mc:Choice>
+                <mc:Fallback><VisualBrush x:Key="b" Viewbox="0,0,1,1" Viewport="0,0,48,96" Visual="{StaticResource v}"/></mc:Fallback>
+              </mc:AlternateContent>
+            </ResourceDictionary></FixedPage.Resources>
+            <Path Fill="{StaticResource b}" Data="M0,0 H96 V96 H0 Z"/>
+            """);
+
+        Assert.Equal(0, Pixel(pdf, 24, 48).R);
+        Assert.Equal(255, Pixel(pdf, 72, 48).R);
+        Assert.Empty(pdf.Warnings);
+    }
+
+    // Visual brushes that use each other twice each would draw 2^40 squares.
+    [Fact]
+    public void BoundsVisualBrushesThatUseEachOther()
+    {
+        static string Brush(int i, string fill) => $"""<VisualBrush x:Key="b{i}" Viewbox="0,0,96,96" Viewport="0,0,96,96"><VisualBrush.Visual><Canvas><Path Fill="{fill}" Data="M0,0 H96 V96 H0 Z"/><Path Fill="{fill}" Data="M0,0 H96 V96 H0 Z"/></Canvas></VisualBrush.Visual></VisualBrush>""";
+        string dictionary = Brush(0, "#000000") + string.Concat(Enumerable.Range(1, 40).Select(i => Brush(i, $"{{StaticResource b{i - 1}}}")));
+
+        using PdfDocument pdf = Convert($$"""<FixedPage.Resources><ResourceDictionary>{{dictionary}}</ResourceDictionary></FixedPage.Resources><Path Fill="{StaticResource b40}" Data="M0,0 H96 V96 H0 Z"/>""");
+
+        Assert.Single(pdf.Pages);
+        Assert.Contains(pdf.Warnings, w => w.Message.Contains("nested too deeply", StringComparison.Ordinal));
+    }
+
+    // One large visual that thousands of brushes show would be written thousands of times.
+    [Fact]
+    public void BoundsContentDrawnOverAndOver()
+    {
+        string squares = string.Concat(Enumerable.Repeat("""<Path Fill="#000000" Data="M0,0 H1 V1 H0 Z"/>""", 2000));
+        string brushes = string.Concat(Enumerable.Repeat("""<Path Data="M0,0 H96 V96 H0 Z"><Path.Fill><VisualBrush Viewbox="0,0,1,1" Viewport="0,0,96,96" Visual="{StaticResource v}"/></Path.Fill></Path>""", 2000));
+
+        using PdfDocument pdf = Convert($"""<FixedPage.Resources><ResourceDictionary><Canvas x:Key="v">{squares}</Canvas></ResourceDictionary></FixedPage.Resources>{brushes}""");
+
+        Assert.Contains(pdf.Warnings, w => w.Message.Contains("too many times", StringComparison.Ordinal));
+        using MemoryStream saved = new();
+        pdf.Save(saved);
+        Assert.InRange(saved.Length, 0, 20_000_000);
+    }
+
+    // The test font with a character map whose variation subtable claims far more records than it holds.
+    private static byte[] DamagedCharacterMap()
+    {
+        byte[] font = [.. NotoBytes];
+        int tables = BinaryPrimitives.ReadUInt16BigEndian(font.AsSpan(4));
+        for (int i = 0; i < tables; i++)
+        {
+            Span<byte> record = font.AsSpan(12 + (16 * i), 16);
+            if (record[..4].SequenceEqual("cmap"u8))
+            {
+                ReadOnlySpan<byte> map = [0, 0, 0, 1, 0, 0, 0, 5, 0, 0, 0, 12, 0, 14, 0, 0, 0, 10, 255, 255, 255, 255];
+                map.CopyTo(font.AsSpan((int)BinaryPrimitives.ReadUInt32BigEndian(record[8..])));
+            }
+        }
+
+        return font;
+    }
+
+    private static string Filled(string brush) => $"""<Path Data="M0,0 H96 V96 H0 Z"><Path.Fill>{brush}</Path.Fill></Path>""";
+
+    private static string Stops(string brush, params (string Color, string Offset)[] stops) =>
+        $"<{brush}.GradientStops>{string.Concat(stops.Select(s => $"<GradientStop Color=\"{s.Color}\" Offset=\"{s.Offset}\"/>"))}</{brush}.GradientStops>";
+
+    private static byte[] HalfPicture()
+    {
+        using Raster<Rgb8> raster = Raster.Create<Rgb8>(16, 16);
+        for (int y = 0; y < 16; y++)
+        {
+            raster.Row(y)[..8].Fill(new Rgb8(0, 0, 0));
+            raster.Row(y)[8..].Fill(new Rgb8(255, 255, 255));
+        }
+
+        using MemoryStream file = new();
+        raster.Save(file, "png");
+        return file.ToArray();
     }
 
     private static string Page(string content, int width, int height, string attributes = "") =>

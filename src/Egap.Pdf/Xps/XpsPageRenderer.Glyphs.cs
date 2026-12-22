@@ -7,6 +7,8 @@ using Egami.Drawing;
 using Egami.Fonts;
 using Egami.Pixels;
 
+using DrawingPath = Egami.Drawing.Path;
+
 namespace Egap.Pdf.Xps;
 
 /// <summary>Glyphs elements (ECMA-388 12).</summary>
@@ -55,19 +57,20 @@ internal sealed partial class XpsPageRenderer
 
         // Text with nothing to paint it is invisible but still text, as a scanned page's recognised words are.
         XpsBrush? brush = Brush(element, "Fill", resources, part);
-        if (brush is XpsImageBrush)
-        {
-            converter.Warn(PdfWarningCode.XpsFeatureIgnored, "Text filled with a picture is left invisible for now.");
-        }
-
-        float opacity = Opacity(element);
-        SolidPaint paint = brush is XpsSolidBrush solid
-            ? new SolidPaint(solid.Color) { Opacity = opacity }
-            : new SolidPaint(new RgbaF32(0, 0, 0, 0));
-        if (!Enter(element, resources, part))
+        if (!converter.Spend(8L * glyphs.Count) || !Enter(element, resources, part))
         {
             return;
         }
+
+        float opacity = Opacity(element);
+        bool layer = Layer(element, resources, part, ref opacity, false);
+        SolidPaint paint = brush is XpsSolidBrush solid
+            ? new SolidPaint(solid.Color) { Opacity = opacity }
+            : new SolidPaint(new RgbaF32(0, 0, 0, 0));
+
+        // Any other brush paints the glyphs' shapes, over the text written invisibly for searching and copying.
+        PathBuilder? shapes = brush is null or XpsSolidBrush ? null : new PathBuilder();
+        Matrix3x2 space = canvas.Matrix;
 
         Font font = new(face, size) { ColorGlyphs = false, AllowSynthesis = false };
         Vector2 origin = new((float)x, (float)y);
@@ -115,15 +118,49 @@ internal sealed partial class XpsPageRenderer
         }
 
         canvas.GlyphOutlineWidth = 0;
+        if (shapes is not null)
+        {
+            if (italic && !sideways)
+            {
+                // The brush is in the element's own space, not the slanted one.
+                canvas.Concat(new Matrix3x2(1, 0, ItalicSlant, 1, -ItalicSlant * origin.Y, 0));
+            }
+
+            DrawingPath shape = shapes.ToPath(FillRule.NonZero);
+            if (converter.Spend(8L * shape.Verbs.Length))
+            {
+                Paint(brush!, shape, null, opacity);
+            }
+        }
+
+        if (layer)
+        {
+            canvas.Restore();
+        }
+
         canvas.Restore();
+
+        void Draw(GlyphRun run, Vector2 at, SolidPaint ink)
+        {
+            canvas.DrawGlyphRun(run, at, ink);
+            if (shapes is not null && Matrix3x2.Invert(space, out Matrix3x2 back))
+            {
+                Matrix3x2 here = canvas.Matrix * back;
+                for (int i = 0; i < run.Glyphs.Length; i++)
+                {
+                    Matrix3x2 glyph = run.Transforms.IsEmpty
+                        ? Matrix3x2.CreateTranslation(at + run.Positions[i])
+                        : run.Transforms[i].ToMatrix() * Matrix3x2.CreateTranslation(at);
+                    shapes.AddPath(run.Font.GetGlyphPath(run.Glyphs[i]), glyph * here);
+                }
+            }
+        }
     }
 
     private static ushort[] Ids(List<Glyph> glyphs) => [.. glyphs.Select(g => g.Id)];
 
     // A run with no text, given by glyph indices alone, has no clusters either.
     private static int[] Clusters(List<Glyph> glyphs, string? text) => text is null ? [] : [.. glyphs.Select(g => g.Cluster)];
-
-    private void Draw(GlyphRun run, Vector2 origin, SolidPaint paint) => canvas.DrawGlyphRun(run, origin, paint);
 
     /// <summary>
     /// The glyphs of a run with their places relative to its origin, from UnicodeString and Indices (ECMA-388 12.1.3):

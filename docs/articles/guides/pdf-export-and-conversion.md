@@ -519,13 +519,13 @@ foreach (PdfWarning warning in pdf.Warnings)
 
 Each page of each document in the file (`.xps` from Windows, `.oxps` to ECMA-388) becomes a PDF page of its size. Paths
 stay vectors, text stays text that can be searched and copied, in subsets of the file's own fonts, and pictures are kept
-without loss. A bleed box becomes the page's bleed and a content box its art box.
+without loss. Gradients, picture and drawing fills in all their tile modes, opacity masks and every line cap stay vectors.
+A bleed box becomes the page's bleed and a content box its art box.
 
-Not yet carried over: gradients are drawn as one colour; tiled and visual brushes and opacity masks are not drawn as they
-should be; colours with ICC profiles are converted without them; and links, bookmarks and document structure are left out.
-Each of the drawing limits gives an `XpsFeatureIgnored` warning. A broken page, font or picture is left out with an
-`XpsContentSkipped` warning. Digital signatures are not checked or carried over, and print settings and 3D content are left
-out.
+Not yet carried over: colours with ICC profiles are converted without them, with an `XpsFeatureIgnored` warning; and links,
+bookmarks and document structure are left out. A broken page, font or picture is left out with an `XpsContentSkipped`
+warning, and so is what a file built to repeat its content without end would draw past a limit. Digital signatures are not
+checked or carried over, and print settings and 3D content are left out.
 
 ### Turn PostScript or EPS into PDF
 

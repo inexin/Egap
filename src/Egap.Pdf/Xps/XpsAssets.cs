@@ -23,6 +23,21 @@ internal sealed class XpsAssets(XpsConverter converter)
 
     private readonly Dictionary<string, Dictionary<string, (XElement Element, int Index, string Part)>?> dictionaries = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// The brushes read so far, each by its element and the resources it sees: a brush many elements refer to is read, and
+    /// its tile drawn, once.
+    /// </summary>
+    public Dictionary<(XElement Brush, XpsResources Resources), XpsBrush?> Brushes { get; } = [];
+
+    /// <summary>Forgets the brushes of a page that is done, so that its markup is not kept.</summary>
+    public void Release(XElement page)
+    {
+        foreach ((XElement, XpsResources) key in Brushes.Keys.Where(k => k.Brush.Document == page.Document).ToList())
+        {
+            Brushes.Remove(key);
+        }
+    }
+
     /// <summary>A remote resource dictionary's definitions (ECMA-388 14.2.3).</summary>
     public Dictionary<string, (XElement Element, int Index, string Part)>? Resources(string source, string reference)
     {
@@ -69,9 +84,13 @@ internal sealed class XpsAssets(XpsConverter converter)
             try
             {
                 typeface = Typeface.FromMemory(data, Math.Max(face, 0));
+
+                // The character map is read when first used: a damaged one has to show here.
+                _ = typeface.GetGlyph(32);
             }
             catch (Exception e) when (e is EgamiException or ArgumentException)
             {
+                typeface = null;
                 converter.Warn(PdfWarningCode.XpsContentSkipped, $"The font {part} cannot be read, so its text was left out: {e.Message}");
             }
         }
