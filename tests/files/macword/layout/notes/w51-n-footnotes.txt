@@ -1,0 +1,9 @@
+n-footnotes (Word 5.1a)
+Document: left 1.25in, right 1.25in, top 1in (At Least), bottom 1in (At Least), gutter 0; tabs 0.5in.
+  Footnotes: Position Bottom of Page; "Number From: 3" selected (the "Restart Each Page" radio button is off).
+Section: New Page, 1 column 0.5in, header/footer 0.5in, page numbers 1 2 3; Include Endnotes greyed.
+Page Setup: US Letter, 100%, portrait.
+Print Preview: 1 page. Reference marks after "one" and "two" are 3 and 4; at the foot of the page, under a short separator line:
+  "3 First note." and "4 Second note.". Arabic numbers.
+Differences from EXPECTED.md: Restart Each Page is not set. In Word 5.1a "Restart Each Page" and "Number From" are one radio choice, so
+  a document can't have both; Word kept Number From 3. (With one page the visible numbers are the same.)

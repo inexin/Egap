@@ -1,0 +1,10 @@
+m-a4 (Word 5.1a)
+Document: margins left 1in, right 1in, top 1in (At Least), bottom 1in (At Least), gutter 0.5in, Mirror Even/Odd off.
+  Footnotes End of Section, Number From 1. Default Tab Stops 0.5in. Widow Control, Print Hidden Text, Even/Odd Headers off.
+Section: New Page; 1 column, spacing 0.5in; header 0.5in / footer 0.5in; page numbers 1 2 3, no restart, no margin page numbers.
+Page Setup (LaserWriter 300/LS driver): Page Size shows US Letter, 100%, portrait.
+  The Page Size list offers: US Letter, US Legal, Executive, #10 Envelope, Monarch Envelope, "Custom 8.27 by 11.69 in"
+  (the custom entry comes from the document; there is no A4 entry in this driver). See m-a4-pagesizes.png.
+Print Preview: 1 page; the page drawn is A4-shaped (width/height about 0.705), with the 0.5in gutter shaded at the left,
+  even though Page Setup's popup shows US Letter.
+Differences from EXPECTED.md: printer offers no A4; Word keeps the RTF's 8.27 x 11.69in as a custom size.

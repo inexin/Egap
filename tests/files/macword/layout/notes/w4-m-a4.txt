@@ -1,0 +1,10 @@
+m-a4 (Word 4.0)
+Document: Top 1in, Bottom 1in, Left 1in, Right 1in, Gutter 0.5in; Mirror Even/Odd off, Even/Odd Headers off, Widow Control off;
+  Number Pages From 1, Number Lines From 1, Default Tab Stops 0.5in; Footnotes End of Section, Number From 1, Restart Each Section off.
+Section: Start New Page; Page Number Auto off, Restart at 1 off, 1 2 3; Columns 1, 0.5in; Line Numbers Off;
+  Header/Footer From Top 0.5in, From Bottom 0.5in; First Page Special off.
+Page Setup: LaserWriter 300, Page Size US Letter (selected), 100%, portrait. The list (m-a4-pagesizes.png) is US Letter, US Legal,
+  Executive, #10 Envelope, Monarch Envelope, Custom 8.264 by 11.694in. No A4 entry; the custom size is offered but not selected.
+Print Preview: 1 page. Word 4 shows page 1 as a right-hand page with the 0.5in gutter drawn as a grey band on its inner (left) edge.
+Differences from EXPECTED.md: paper is US Letter, not A4 (the RTF's \paperw11906 \paperh16838 only appears as the unselected
+  Custom 8.264 x 11.694in entry). Margins and gutter match.

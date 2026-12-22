@@ -1,0 +1,8 @@
+s-breaks-oddeven (Word 4.0)
+Document: Top 1in, Bottom 1in, Left 1.25in, Right 1.25in; Mirror off, Even/Odd Headers off; Footnotes End of Section, from 1.
+Sections: S1 Start New Page; S2 Odd Page; S3 Even Page; S4 New Page (no type given in the RTF = Word's default). All 1 column,
+  Header/Footer 0.5in / 0.5in, page numbers off.
+Page Setup: US Letter, 100%, portrait.
+Print Preview: 5 pages: page 1 = S1, page 2 blank (inserted so S2 starts on an odd page), page 3 = S2, page 4 = S3, page 5 = S4.
+  PNGs: p1 = page 1 (title "P1 S1"), p2 = blank page 2 + page 3, p3 = pages 3-4, p4 = pages 4-5, p5 = page 5.
+Differences from EXPECTED.md: none (sections on pages 1, 3, 4, 5). Same as Word 5.1a.

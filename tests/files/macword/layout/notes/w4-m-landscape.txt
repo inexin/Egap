@@ -1,0 +1,7 @@
+m-landscape (Word 4.0)
+Document: Top 1in, Bottom 1in, Left 1in, Right 1in, Gutter empty; Mirror off; Footnotes End of Section, Number From 1; tabs 0.5in.
+Section: Start New Page; 1 column, 0.5in; Header/Footer 0.5in / 0.5in; page numbers 1 2 3, no restart.
+Page Setup: US Letter, 100%, orientation shown PORTRAIT.
+Print Preview: 1 page drawn wide (11 x 8.5in), text at 1in from top and left.
+Differences from EXPECTED.md: as in Word 5.1a, Page Setup shows portrait although Word lays out and previews the page as
+  11 x 8.5in landscape (the RTF's paper size is kept in the document, the print record is not switched).

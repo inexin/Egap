@@ -1,0 +1,15 @@
+s-columns (Word 5.1a)
+Document: left 1.25in, right 1.25in, top 1in (At Least), bottom 1in (At Least), gutter 0; tabs 0.5in; footnotes End of Section, from 1.
+Sections (all: header 0.5in / footer 0.5in, page numbers 1 2 3, no restart):
+  S1 Start: No Break; columns 1, spacing 0.5in
+  S2 Start: No Break; columns 2, spacing 0.25in
+  S3 Start: No Break; columns 3, spacing 0.5in
+  Word 5.1a's Section dialog has no "line between columns" control; whether the RTF's \linebetcol survived can't be seen in the
+  dialog, and Print Preview draws no line between S2's columns.
+Page Setup: US Letter, 100%, portrait.
+Print Preview: 1 page (P1 S1).
+  S1 full width; S2 in 2 balanced columns (C2 lines 1-7 left, 8-14 right);
+  S3 is drawn in only 2 of its 3 column positions and not balanced: column 1 runs to the bottom margin (C3 lines 1-9), column 2 holds
+  lines 9-14, column 3 is empty. The text column width matches 3 columns (narrow), so the 3-column setting is applied.
+Differences from EXPECTED.md: no visible line between S2's columns; S3 not balanced (EXPECTED says columns balance; the last section
+  of a document is not balanced in Word 5.1a's preview, S2 is).

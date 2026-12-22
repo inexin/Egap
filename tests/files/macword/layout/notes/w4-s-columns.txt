@@ -1,0 +1,9 @@
+s-columns (Word 4.0)
+Document: Top 1in, Bottom 1in, Left 1.25in, Right 1.25in; Mirror off; Footnotes End of Section, from 1.
+Sections: S1 No Break, 1 column, 0.5in; S2 No Break, 2 columns, spacing 0.25in; S3 No Break, 3 columns, spacing 0.5in.
+  Header/Footer 0.5in / 0.5in. Word 4's Section dialog has no "line between" setting.
+Page Setup: US Letter, 100%, portrait.
+Print Preview: 1 page. S1 full width; S2 in two balanced columns (C2 lines 1-7 left, 8-14 right); S3 laid out in only two of its
+  three narrow columns (C3 lines 1-9 in column 1, 9-14 in column 2, column 3 empty). No rule between columns.
+Differences from EXPECTED.md: no line between the S2 columns (the RTF's \linebetcol is lost); S3 is not balanced across three
+  columns. Same as Word 5.1a.

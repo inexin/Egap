@@ -1,0 +1,11 @@
+p-numfmt (Word 4.0)
+Document: Top 1in, Bottom 1in, Left 1.25in, Right 1.25in; Mirror off; Number Pages From 1; Footnotes End of Section, from 1.
+Section 1 (p-numfmt-section1.png): Start New Page; Page Number Auto ON, Restart at 1 ON, format i ii iii, From Top 10.25in,
+  From Right 4.444in; 1 column; Header/Footer 0.5in / 0.5in.
+Section 2 (p-numfmt-section2.png): Start New Page; Auto off, Restart off, format 1 2 3; 1 column; Header/Footer 0.5in / 0.5in.
+Page Setup: US Letter, 100%, portrait.
+Print Preview: 3 pages. Page 1 "FOOTER pagei" + automatic "i"; page 2 "FOOTER pageii" + "ii"; page 3 (section 2)
+  "FOOTER page3", no automatic number. The preview title shows "Pi-ii S1", "PiiS1-P3S2", "P3 S2".
+  p1 = pages 1-2, p2 = pages 2-3, p3 = page 3.
+Differences from EXPECTED.md: section 1 restarts at 1 (i), not 5 (v): Word 4 has no start-at number, only "Restart at 1", so the
+  RTF's \pgnstarts5 is lost. Section 2 is arabic and continues (3) as expected. Same as Word 5.1a.

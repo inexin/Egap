@@ -1,0 +1,13 @@
+s-breaks (Word 5.1a)
+Document: left 1.25in, right 1.25in, top 1in (At Least), bottom 1in (At Least), gutter 0; tabs 0.5in; footnotes End of Section, from 1.
+Sections (all: 1 column 0.5in, header 0.5in / footer 0.5in, page numbers 1 2 3, no restart):
+  S1 Start: No Break
+  S2 Start: New Page
+  S3 Start: No Break
+  S4 Start: New Column
+Page Setup: US Letter, 100%, portrait.
+Print Preview: 3 pages.
+  p1 (P1 S1): section 1 text only.
+  p2 (P2 S2): section 2 text, then section 3 directly under it on the same page.
+  p3 (P3 S4): section 4 - the New Column break in a one-column section starts a new page.
+Differences from EXPECTED.md: none (S4 New Column -> start of page 3).

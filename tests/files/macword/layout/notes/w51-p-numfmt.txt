@@ -1,0 +1,17 @@
+p-numfmt (Word 5.1a)
+Document: left 1.25in, right 1.25in, top 1in (At Least), bottom 1in (At Least), gutter 0; tabs 0.5in; footnotes End of Section, from 1.
+Section 1 (p-numfmt-section1.png): New Page; 1 column; header 0.5in / footer 0.5in; page numbers format "i ii iii",
+  Restart at 1 ON, Margin Page Numbers ON, From Top 10.25in, From Right 4.44in.
+  Word 5.1a's Section dialog has no "start at" number field: only "Restart at 1". The RTF's \pgnstarts5 is lost.
+Section 2 (p-numfmt-section2.png): New Page; 1 column; page numbers format "1 2 3", Restart at 1 off, Margin Page Numbers off.
+Page Setup: US Letter, 100%, portrait.
+Print Preview: 3 pages (status "Pi S1", "Pii S1", "P3 S2").
+  p1: footer "FOOTER page i"; the automatic (margin) page number box is drawn near the footer line but shows nothing readable at
+      preview size (looks empty).
+  p2: footer "FOOTER page ii"; automatic number "ii" beside it.
+  p3 (section 2): footer "FOOTER page 3", no automatic number.
+Differences from EXPECTED.md: numbering starts at i, not v (p1 i, p2 ii, not v, vi); section 2 continues as 3, not 7.
+  An automatic margin page number appeared in section 1 (From Top 10.25in, From Right 4.44in, presumably the RTF's defaults or
+  inherited \pgnx/\pgny), not asked for by EXPECTED.md.
+Note: with the cursor at the very end of the document the Section dialog showed section 1's values (first screenshot taken that
+  way was replaced); clicking inside the section-2 paragraph shows section 2's values.

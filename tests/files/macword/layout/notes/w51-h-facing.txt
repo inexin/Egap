@@ -1,0 +1,12 @@
+h-facing (Word 5.1a)
+Document: left 1.25in, right 1.25in, top 1in (At Least), bottom 1in (At Least), gutter 0; Mirror Even/Odd OFF;
+  Even/Odd Headers ON; footnotes End of Section, from 1; tabs 0.5in.
+  (Word 5.1a has no "Facing Pages" checkbox; the RTF's \facingp shows as Even/Odd Headers. Mirror Even/Odd = \margmirror, not set.)
+Section: New Page; 1 column, 0.5in; header 0.5in / footer 0.5in; Different First Page off; page numbers 1 2 3, no restart.
+Page Setup: US Letter, 100%, portrait.
+Print Preview: 4 pages.
+  p1: header "HEADER-ODD (right page)" right-aligned; footer "FOOTER-ODD page 1" right-aligned
+  p2: header "HEADER-EVEN (left page)" left; footer "FOOTER-EVEN page 2" left
+  p3: header "HEADER-ODD (right page)" right; footer "FOOTER-ODD page 3" right
+  p4: header "HEADER-EVEN (left page)" left; footer "FOOTER-EVEN page 4" left
+Differences from EXPECTED.md: none (dialog name is Even/Odd Headers, not Facing Pages).

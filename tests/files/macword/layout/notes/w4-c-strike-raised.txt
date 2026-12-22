@@ -1,0 +1,17 @@
+c-strike-raised (Word 4.0)
+Document: Top 1in, Bottom 1in, Left 1.25in, Right 1.25in. Section: New Page, 1 column, Header/Footer 0.5in / 0.5in.
+Page Setup: US Letter, 100%, portrait.
+Character dialogs (New York 12, Underline None, Color Black in all):
+  "struck through"  Strikethru ticked; Position Normal; Spacing Normal            (-character.png)
+  "2" of x2         Position Normal (not Superscript); Spacing Normal             (-character-super.png)
+  "2" of H2O        Position Normal (not Subscript); Spacing Normal               (-character-sub.png)
+  "raised"          Position Superscript By 6 pt                                  (-character-raised.png)
+  "lowered"         Position Subscript By 4 pt                                    (-character-lowered.png)
+  "e x p a n d e d" Spacing Expanded By 3 pt                                      (-character-expanded.png)
+  "condensed"       Spacing Condensed By 1.5pt                                    (-character-condensed.png)
+  "double" (double strike): plain text, no strike drawn (Word 4 has no double strikethrough); dialog not captured.
+Print Preview: 1 page; strike drawn; "raised" above and "lowered" below the line; expanded text spread; condensed tight.
+  x2 and H2O print on the baseline.
+Differences from EXPECTED.md: the plain superscript and subscript (RTF \super / \sub, "Word's own raise and lower") are lost: both
+  characters are Normal. Raised 6, lowered 4, expanded 3, condensed 1.5 and strike are as expected. Double strike is not
+  supported. Same as Word 5.1a.

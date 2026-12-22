@@ -1,0 +1,12 @@
+Fast Save test (Word 4.0)
+1. Word 4's Preferences have no fast-save option (preferences.png).
+2. Save As of a new (RTF-opened, never saved) document shows Fast Save and Make Backup greyed.
+3. out:w4:m-margins opened, "qq" typed, File > Save As: Fast Save is enabled and ticked by default (fastsave-1-saveas-enabled.png).
+   Changing the name greys it again (fastsave-2-saveas-newname-greyed.png): a save to a new name is always a full save.
+4. Saved as m-margins-fast; closed; reopened; typed "zz"; Cmd-S (no dialog); then made the first line bold via Format > Character
+   and Cmd-S again. Save As afterwards shows Fast Save ticked (fastsave-3-saveas-after-cmds.png).
+Result (from the extracted m-margins-fast.bin, data fork 2560 bytes): header flags byte +$0A = $20 (bits 4-7 = 2 fast saves);
+  zone 18 (piece table) 55 bytes at FC 2439, no $01 property blocks; pieces carry property word $3C81 or $0000.
+  m-margins.bin (full save): flags $00, zone 18 empty.
+Answer: Word 4.0 fast-saves by default whenever it re-saves an existing Word document under the same name (no preference to turn
+  it off; untick Fast Save in Save As for a full save).

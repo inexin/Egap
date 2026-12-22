@@ -108,6 +108,13 @@ internal sealed partial class DocReader
             paragraph = new Paragraph(document);
             ApplyParagraph(paragraph, pap, mark);
             ReadRuns(start, mark, pap.Style);
+            if (last == '\f' && reader.mac is not null && !reader.macSectionMarks.Contains(mark))
+            {
+                // A page break of a Word 4 or 5 document ends its paragraph; only a section's last mark is a section mark.
+                Flush();
+                Add(new Break(document, BreakKind.Page));
+            }
+
             container.AddTrusted(paragraph);
             paragraph = null;
             if (level > 0 && last == '\a' && (level == 1 || pap.InnerCell))
@@ -221,6 +228,25 @@ internal sealed partial class DocReader
                 case '\f':
                     Flush();
                     Add(new Break(document, BreakKind.Page), chp);
+                    return;
+                case '\u0002' or '\u0003' or '\u0004' or '\u001D' when kind == StoryKind.Header && reader.mac is not null:
+                    // The page number, the date and the time in a header or footer of a Word 4 or 5 document: $02 is the page, $03
+                    // the date as 12/22/26 (Word 4.0), $1D the date as December 22, 2026 (Word 5.1a) and $04 the time as 9:31 AM.
+                    // The fields show the day and time when they are updated, which is when the document is laid out.
+                    // [Verified: h-date in Word 4.0 and 5.1a.]
+                    (string code, string result) = c switch
+                    {
+                        '\u0002' => ("PAGE", "1"),
+                        '\u0003' => ("DATE \\@ \"M/d/yy\"", "1/1/00"),
+                        '\u0004' => ("TIME \\@ \"h:mm AM/PM\"", "12:00 AM"),
+                        _ => ("DATE \\@ \"MMMM d, yyyy\"", "January 1, 2000"),
+                    };
+                    Flush();
+                    Add(new FieldStart(document), chp);
+                    Add(new Run(document, code), chp);
+                    Add(new FieldSeparator(document), chp);
+                    Add(new Run(document, result), chp);
+                    Add(new FieldEnd(document), chp);
                     return;
                 case '\u000E':
                     Flush();

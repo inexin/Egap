@@ -74,10 +74,10 @@ internal sealed class DocFib
     // The character counts of a Word 4 or 5 document for the Macintosh, which has no FIB: the text, then the footnotes.
     private readonly int[]? macCounts;
 
-    private DocFib(int text, int footnotes)
+    private DocFib(int text, int footnotes, int headers)
     {
         stream = [];
-        macCounts = [0, 0, 0, text, footnotes];
+        macCounts = [0, 0, 0, text, footnotes, headers];
         lwBase = 0;
         pairBase = 0;
         pairCount = 0;
@@ -109,7 +109,7 @@ internal sealed class DocFib
     }
 
     /// <summary>A stand-in FIB for a Word 4 or 5 document for the Macintosh: Word 97's numbering of sprms, the given text and footnote lengths, no tables.</summary>
-    public static DocFib ForMacWord(int text, int footnotes) => new(text, footnotes);
+    public static DocFib ForMacWord(int text, int footnotes, int headers) => new(text, footnotes, headers);
 
     /// <summary>The FIB's version number.</summary>
     public ushort NFib { get; }
