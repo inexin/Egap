@@ -17,7 +17,7 @@ namespace Egap.Documents.Doc;
 internal sealed partial class DocReader
 {
     private readonly Document document = new(blank: true);
-    private readonly WarningCollector warnings = new();
+    private readonly WarningCollector warnings;
     private readonly DocumentLimits limits;
     private readonly byte[] word;
     private readonly byte[] table;
@@ -34,6 +34,7 @@ internal sealed partial class DocReader
 
     private DocReader(byte[] word, byte[] table, byte[]? data, DocFib fib, DocumentLimits limits)
     {
+        warnings = new WarningCollector();
         this.word = word;
         this.table = table;
         this.data = data;
@@ -244,6 +245,11 @@ internal sealed partial class DocReader
     /// </summary>
     private int ParagraphEnd(int cp, int limit)
     {
+        if (mac is not null)
+        {
+            return MacParagraphEnd(cp, limit);
+        }
+
         int at = cp;
         for (int guard = 0; at < limit && guard < 1 << 16; guard++)
         {

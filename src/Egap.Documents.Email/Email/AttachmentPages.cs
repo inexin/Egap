@@ -193,7 +193,7 @@ internal static class AttachmentPages
 
         switch (kind)
         {
-            case DocumentFormatKind.Docx or DocumentFormatKind.Doc or DocumentFormatKind.Rtf or DocumentFormatKind.Odt or DocumentFormatKind.Epub
+            case DocumentFormatKind.Docx or DocumentFormatKind.Doc or DocumentFormatKind.MacWord or DocumentFormatKind.Rtf or DocumentFormatKind.Odt or DocumentFormatKind.Epub
                 or DocumentFormatKind.Mhtml or DocumentFormatKind.Xlsx or DocumentFormatKind.Pptx or DocumentFormatKind.Ppt or DocumentFormatKind.Odp:
                 {
                     using MemoryStream stream = new(data, writable: false);

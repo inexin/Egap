@@ -8,6 +8,8 @@ back into documents. Fully managed and MIT-licensed.
   encrypted with a password open with it and save with one.
 - Word's binary DOC files read (Word 97 to 2003, Word 6 and Word 95): formatting, lists, tables, sections, notes,
   comments, fields, tracked changes, pictures, shapes and text boxes; password-protected ones open with their password.
+- Word 4 and 5 for the Macintosh read: styles, character and paragraph formats, tables, footnotes and pictures (PICT kept, not
+  drawn), bare or in a MacBinary or AppleSingle wrapper.
 - RTF read and written as Word writes it: styles, lists, tables, sections, headers and footers, notes, fields, comments,
   tracked changes and pictures.
 - XSL-FO read and laid out: page masters, static content, lists, tables, footnotes, floats, leaders, graphics, links,

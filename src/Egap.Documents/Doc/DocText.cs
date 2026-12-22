@@ -68,6 +68,21 @@ internal sealed class DocText
             throw new DocumentException("The Word document has no piece table, so its text cannot be found.");
         }
 
+        return Make(document, pieces, prcs, length, fib.IsMac ? MacRoman : Windows1252, sentinel: false, warnings);
+    }
+
+    /// <summary>
+    /// The text of a Word 4 or 5 document for the Macintosh: its pieces (one 8-bit Mac OS Roman character each, from a plain
+    /// byte offset), with one more paragraph mark after the last character, which no piece holds, so a text that does not end
+    /// in a mark still ends its last paragraph.
+    /// </summary>
+    public static DocText ReadMacWord(byte[] document, List<DocPiece> pieces, List<byte[]> prcs, int length, WarningCollector warnings)
+    {
+        return Make(document, pieces, prcs, length, MacRoman, sentinel: true, warnings);
+    }
+
+    private static DocText Make(byte[] document, List<DocPiece> pieces, List<byte[]> prcs, int length, char[] bytes, bool sentinel, WarningCollector warnings)
+    {
         // Pieces in CP order without overlaps: a damaged table's out-of-order or overlapping pieces are cut.
         pieces.Sort((a, b) => a.Cp.CompareTo(b.Cp));
         List<DocPiece> clean = new(pieces.Count);
@@ -98,8 +113,12 @@ internal sealed class DocText
         }
 
         int total = clean.Count == 0 ? 0 : clean[^1].CpEnd;
-        char[] chars = new char[total];
-        char[] bytes = fib.IsMac ? MacRoman : Windows1252;
+        char[] chars = new char[total + (sentinel ? 1 : 0)];
+        if (sentinel)
+        {
+            chars[total] = '\r';
+        }
+
         foreach (DocPiece piece in clean)
         {
             ReadOnlySpan<byte> data = document.AsSpan((int)piece.Fc, (int)(piece.FcEnd - piece.Fc));

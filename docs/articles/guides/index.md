@@ -65,4 +65,5 @@ per format, with its options:
 - [OpenDocument Text](../formats/odt.md)
 - [Plain text](../formats/text.md)
 - [RTF](../formats/rtf.md)
+- [Word 4 and 5 for the Macintosh](../formats/word-mac.md), read only
 - [XSL-FO](../formats/xsl-fo.md), read only

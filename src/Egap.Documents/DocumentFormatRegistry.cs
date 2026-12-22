@@ -67,6 +67,9 @@ internal static class DocumentFormatRegistry
         // Binary Word files are read, not written.
         [DocumentFormatKind.Doc] = new(DocumentFormatKind.Doc, ReadDoc, null),
 
+        // Word 4 and 5 for the Macintosh are read, not written.
+        [DocumentFormatKind.MacWord] = new(DocumentFormatKind.MacWord, ReadMacWord, null, ReadWithOptions: ReadMacWord),
+
         // Docling JSON holds page layouts, which a document is read from; a document is not written back as one.
         [DocumentFormatKind.DoclingJson] = new(DocumentFormatKind.DoclingJson, ReadDocling, null),
     };
@@ -148,6 +151,16 @@ internal static class DocumentFormatRegistry
         return Doc.DocReader.Read(bytes, new DocumentLimits(), out warnings);
     }
 
+    private static Document ReadMacWord(byte[] bytes, out IReadOnlyList<ConversionWarning> warnings)
+    {
+        return Doc.DocReader.ReadMacWord(bytes, new DocumentLimits(), out warnings);
+    }
+
+    private static Document ReadMacWord(byte[] bytes, DocumentLoadOptions options, out IReadOnlyList<ConversionWarning> warnings)
+    {
+        return Doc.DocReader.ReadMacWord(bytes, options.Limits, out warnings);
+    }
+
     private static Document ReadOdt(byte[] bytes, out IReadOnlyList<ConversionWarning> warnings)
     {
         return OdtFormat.Read(bytes, out warnings, null);
@@ -201,6 +214,7 @@ internal static class DocumentFormatRegistry
         DocumentFormatKind.XslFo => "XSL-FO",
         DocumentFormatKind.Odt => "ODT",
         DocumentFormatKind.Doc => "DOC",
+        DocumentFormatKind.MacWord => "Word for the Macintosh",
         DocumentFormatKind.Xlsx => "XLSX",
         DocumentFormatKind.Csv => "CSV",
         DocumentFormatKind.Pptx => "PPTX",
@@ -220,6 +234,7 @@ internal static class DocumentFormatRegistry
         DocumentFormatKind.Xlsx or DocumentFormatKind.Csv => "needs the Egap.Spreadsheets package: add it and call SpreadsheetFormat.Register() once at startup.",
         DocumentFormatKind.Pptx or DocumentFormatKind.Odp or DocumentFormatKind.Ppt => "needs the Egap.Presentations package: add it and call PresentationDocument.Register() once at startup.",
         DocumentFormatKind.Doc => "is not supported: Egap reads binary Word files but writes Word's DOCX; save as .docx.",
+        DocumentFormatKind.MacWord => "is not supported: Egap reads Word 4 and 5 for the Macintosh but writes Word's DOCX; save as .docx.",
         _ => "is not supported.",
     };
 

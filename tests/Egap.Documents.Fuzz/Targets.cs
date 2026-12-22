@@ -15,6 +15,7 @@ internal static class Targets
         ["rtf"] = RtfFile,
         ["xslfo"] = XslFoFile,
         ["doc"] = DocFile,
+        ["macword"] = MacWordFile,
         ["odt"] = OdtFile,
         ["odfcrypt"] = EncryptedOdtFile,
         ["cfb"] = CompoundFileTarget,
@@ -653,6 +654,35 @@ internal static class Targets
         try
         {
             document = Egap.Documents.Doc.DocReader.Read(bytes.ToArray(), new DocumentLimits { MaxPartSize = 64 * 1024 * 1024 }, "pw", null, out _);
+        }
+        catch (DocumentException)
+        {
+            return;
+        }
+
+        Exercise(document);
+        _ = document.Clone();
+        using MemoryStream written = new();
+        Egap.Documents.Docx.DocxWriter.Write(document, written, true);
+        written.Position = 0;
+        _ = Egap.Documents.DocxFormat.Load(written).GetText();
+    }
+
+    /// <summary>
+    /// Any bytes read as a Word 4 or 5 document for the Macintosh, bare or in a MacBinary, AppleSingle or AppleDouble wrapper;
+    /// may throw only <see cref="DocumentException"/>. The model must answer its text, list labels and effective formats and
+    /// clone, and the DOCX writer must write it as DOCX that reads again.
+    /// </summary>
+    private static void MacWordFile(Stream input)
+    {
+        using MemoryStream bytes = new();
+        input.CopyTo(bytes);
+        bytes.Position = 0;
+        _ = Document.Identify(bytes);
+        Document document;
+        try
+        {
+            document = Egap.Documents.Doc.DocReader.ReadMacWord(bytes.ToArray(), new DocumentLimits { MaxPartSize = 64 * 1024 * 1024 }, out _);
         }
         catch (DocumentException)
         {

@@ -84,6 +84,11 @@ internal sealed partial class DocReader
     /// </summary>
     private Inline? InlinePicture(int location)
     {
+        if (mac is not null)
+        {
+            return MacPicture(location);
+        }
+
         // PICF: lcb, cbHeader, the mfpf (mm at +6), ..., dxaGoal and dyaGoal at +28, mx and my (thousandths) at +32.
         byte[] source = data ?? word;
         if (location < 0 || location > source.Length - 0x24)

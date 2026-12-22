@@ -23,6 +23,7 @@ without naming the format, how a file's format is found, warnings and limits.
 | [OpenDocument Text](odt.md) | Egap.Documents | ODT, OTT and flat FODT from ODF 1.2 to 1.4, with styles, lists, tables, page styles, notes, fields and tracked changes | ODF 1.3 (1.2 and 1.4 as options) as ODT, OTT, FODT and FOTT, encrypted with a password if asked; ODT to ODT keeps what the model does not name |
 | [PowerPoint 97-2003](ppt.md) | Egap.Presentations | PPT, PPS and POT decks from PowerPoint 97 to 2003 and later, with the PresentationML newer PowerPoint keeps beside the binary records, as presentations that draw, export and convert like PPTX; `Document.Load` reads them after `PresentationDocument.Register()` | Not written: save as PPTX |
 | [RTF](rtf.md) | Egap.Documents | RTF as Word 2007 and later write it, with tables, lists, notes, comments, tracked changes and pictures | RTF 1.9.1 as Word writes it, 7-bit with Unicode escapes |
+| [Word 4 and 5 for the Macintosh](word-mac.md) | Egap.Documents | Word 4.0 and 5.x documents, in their data fork or in a MacBinary or AppleSingle wrapper, with styles, character and paragraph formats, tables, footnotes and PICT pictures kept | Not written: save as DOCX |
 | [XSL-FO](xsl-fo.md) | Egap.Documents | XSL 1.1 formatting objects, laid out by Egap's own engine: page masters, static content, lists, tables, footnotes, floats, leaders, graphics, links and bookmarks | Not written: save as PDF or DOCX |
 | [Plain text](text.md) | Egap.Documents | One paragraph per line | The text in reading order, for search and indexing |
 | [Docling JSON](docling-json.md) | Egap.Documents | DoclingDocument JSON, from Docling or from Egap | Page layouts of a PDF, through `DoclingJson.Write` |
@@ -62,17 +63,20 @@ Document notes = TextFormat.Load("notes.txt");                    // one paragra
    `Document.IsEncrypted` tells that it needs a password; it loads with its password (see
    [DOCX passwords](docx.md#passwords) and [DOC passwords](doc.md#passwords)). Another compound file is `Docx`, and
    reading it fails with an error that says so.
-5. `%PDF-` in the first 1024 bytes is `Pdf`.
-6. `{\rtf` at the start, after a byte order mark or white space, is `Rtf`.
-7. Text whose extension names HTML (`.html`, `.htm`, `.xhtml`), MHTML (`.mht`, `.mhtml`), e-mail (`.eml`, `.emlx`),
+5. A Word 4 or 5 data fork for the Macintosh, bare or in a MacBinary, AppleSingle or AppleDouble wrapper, is `MacWord` (see
+   [Word 4 and 5 for the Macintosh](word-mac.md)). A MacBinary or AppleSingle file whose fork is a compound file (Word 6 and
+   Word 98 for the Macintosh) is judged by that compound file.
+6. `%PDF-` in the first 1024 bytes is `Pdf`.
+7. `{\rtf` at the start, after a byte order mark or white space, is `Rtf`.
+8. Text whose extension names HTML (`.html`, `.htm`, `.xhtml`), MHTML (`.mht`, `.mhtml`), e-mail (`.eml`, `.emlx`),
    Markdown (`.md`, `.markdown`, `.mdown`, `.mkd`) or plain text (`.txt`, `.text`) is that format.
-8. Text that starts with mail header lines, a sender and a recipient, date, message ID or route (after an EMLX length
+9. Text that starts with mail header lines, a sender and a recipient, date, message ID or route (after an EMLX length
    line), is `Eml` (see [E-mail](email.md#telling-a-message-apart)); other text that starts with MIME header lines naming
    `multipart/related` is `Mhtml`.
-9. A JSON object that names the `DoclingDocument` schema is `DoclingJson`.
-10. XML whose root is an OpenDocument Text `office:document` is `Odt`.
-11. Text that starts with a tag is `Html`, and other text is `Markdown`.
-12. Binary data no format knows is `Unknown`.
+10. A JSON object that names the `DoclingDocument` schema is `DoclingJson`.
+11. XML whose root is an OpenDocument Text `office:document` is `Odt`.
+12. Text that starts with a tag is `Html`, and other text is `Markdown`.
+13. Binary data no format knows is `Unknown`.
 
 `Save` writes `.docx`, `.dotx`, `.docm` and `.dotm` as Word's, `.rtf` as RTF, `.odt`, `.ott`, `.fodt` and `.fott` as
 OpenDocument Text, `.pdf` as PDF, `.txt` as plain text, and, once their add-on is registered, `.html` and `.htm` as HTML,

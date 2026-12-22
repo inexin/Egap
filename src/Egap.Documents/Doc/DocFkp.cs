@@ -61,6 +61,16 @@ internal sealed class DocFkp
         return new DocFkp(runs);
     }
 
+    /// <summary>
+    /// Runs made elsewhere, as Word 4 and 5 for the Macintosh's formatted disk pages give them once their blocks are put in
+    /// Word 97's form: a character run's grpprl, or a paragraph run's istd (2 bytes) then its grpprl.
+    /// </summary>
+    public static DocFkp FromRuns(List<(long From, long To, byte[] Block)> runs)
+    {
+        runs.Sort((a, b) => a.From.CompareTo(b.From));
+        return new DocFkp(runs);
+    }
+
     /// <summary>The index of the run holding the byte at <paramref name="fc"/>, or -1.</summary>
     public int Find(long fc)
     {
