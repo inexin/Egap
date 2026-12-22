@@ -92,7 +92,9 @@ and Word 95. It needs no add-on package. Egap does not write DOC: save a documen
 format Egap writes (RTF, which Word opens as readily, writes SVG pictures, charts and shapes as EMF vectors).</p>
 <h2 id="reading">Reading</h2>
 <p><code>Document.Load</code> reads a DOC file, and <code>Document.Identify</code> reports it as <code>DocumentFormatKind.Doc</code>. Both go by the file's
-bytes: a compound file ([MS-CFB]) with a <code>WordDocument</code> stream is a binary Word file, whatever its extension.</p>
+bytes: a compound file ([MS-CFB]) with a <code>WordDocument</code> stream is a binary Word file, whatever its extension. A Word 6
+or Word 98 file from a Macintosh, wrapped in MacBinary or AppleSingle, is read too. Word 4 and 5 for the Macintosh are a
+format of their own: see <a href="word-mac.html">Word 4 and 5 for the Macintosh</a>.</p>
 <pre><code class="lang-csharp">using Egap.Documents;
 
 Document letter = Document.Load(&quot;letter.doc&quot;, out IReadOnlyList&lt;ConversionWarning&gt; warnings);
@@ -142,7 +144,8 @@ egap convert report.doc -o report.docx --password-env REPORT_PASSWORD
 </code></pre>
 <h2 id="known-limits">Known limits</h2>
 <ul>
-<li>Word 2 and earlier, and Word 4 and 5 for the Macintosh, are not read.</li>
+<li>Word 2 and earlier are not read. Word 4 and 5 for the Macintosh have <a href="word-mac.html">their own reader</a>; Word 6 and Word 98
+for the Macintosh are read here, with their MacBinary or AppleSingle wrapper taken off.</li>
 <li>Formatting revisions (a tracked change of formatting) are not read; insertions and deletions are.</li>
 <li>OLE objects come in as the picture the file keeps for them; their data is not read.</li>
 <li>Theme colours and fonts are what Word saved for them: a binary file keeps the colour, not the theme slot.</li>

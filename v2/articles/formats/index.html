@@ -171,6 +171,12 @@ without naming the format, how a file's format is found, warnings and limits.</p
 <td>RTF 1.9.1 as Word writes it, 7-bit with Unicode escapes</td>
 </tr>
 <tr>
+<td><a href="word-mac.html">Word 4 and 5 for the Macintosh</a></td>
+<td>Egap.Documents</td>
+<td>Word 4.0 and 5.x documents, in their data fork or in a MacBinary or AppleSingle wrapper, with styles, character and paragraph formats, tables, footnotes and PICT pictures kept</td>
+<td>Not written: save as DOCX</td>
+</tr>
+<tr>
 <td><a href="xsl-fo.html">XSL-FO</a></td>
 <td>Egap.Documents</td>
 <td>XSL 1.1 formatting objects, laid out by Egap's own engine: page masters, static content, lists, tables, footnotes, floats, leaders, graphics, links and bookmarks</td>
@@ -225,6 +231,9 @@ workbook, which Egap.Documents does not load as a document.</li>
 <code>Document.IsEncrypted</code> tells that it needs a password; it loads with its password (see
 <a href="docx.html#passwords">DOCX passwords</a> and <a href="doc.html#passwords">DOC passwords</a>). Another compound file is <code>Docx</code>, and
 reading it fails with an error that says so.</li>
+<li>A Word 4 or 5 data fork for the Macintosh, bare or in a MacBinary, AppleSingle or AppleDouble wrapper, is <code>MacWord</code> (see
+<a href="word-mac.html">Word 4 and 5 for the Macintosh</a>). A MacBinary or AppleSingle file whose fork is a compound file (Word 6 and
+Word 98 for the Macintosh) is judged by that compound file.</li>
 <li><code>%PDF-</code> in the first 1024 bytes is <code>Pdf</code>.</li>
 <li><code>{\rtf</code> at the start, after a byte order mark or white space, is <code>Rtf</code>.</li>
 <li>Text whose extension names HTML (<code>.html</code>, <code>.htm</code>, <code>.xhtml</code>), MHTML (<code>.mht</code>, <code>.mhtml</code>), e-mail (<code>.eml</code>, <code>.emlx</code>),

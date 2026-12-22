@@ -12064,6 +12064,16 @@
     },
     {
       "type": "Conceptual",
+      "source_relative_path": "articles/formats/word-mac.md",
+      "output": {
+        ".html": {
+          "relative_path": "articles/formats/word-mac.html"
+        }
+      },
+      "version": ""
+    },
+    {
+      "type": "Conceptual",
       "source_relative_path": "articles/formats/xsl-fo.md",
       "output": {
         ".html": {

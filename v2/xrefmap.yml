@@ -9786,6 +9786,12 @@ references:
   commentId: F:Egap.Documents.DocumentFormatKind.Html
   fullName: Egap.Documents.DocumentFormatKind.Html
   nameWithType: DocumentFormatKind.Html
+- uid: Egap.Documents.DocumentFormatKind.MacWord
+  name: MacWord
+  href: api/Egap.Documents.DocumentFormatKind.html#Egap_Documents_DocumentFormatKind_MacWord
+  commentId: F:Egap.Documents.DocumentFormatKind.MacWord
+  fullName: Egap.Documents.DocumentFormatKind.MacWord
+  nameWithType: DocumentFormatKind.MacWord
 - uid: Egap.Documents.DocumentFormatKind.Markdown
   name: Markdown
   href: api/Egap.Documents.DocumentFormatKind.html#Egap_Documents_DocumentFormatKind_Markdown

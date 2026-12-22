@@ -149,6 +149,12 @@ package.</p>
   
   <dd><p>An HTML or XHTML page; reading it needs the Egap.Documents.Html package.</p>
 </dd>
+    <dt id="Egap_Documents_DocumentFormatKind_MacWord"><code>MacWord = 21</code></dt>
+  
+  <dd><p>A Word 4 or 5 document for the Macintosh (type <code>WDBN</code>, whose data fork starts $FE37), bare or wrapped in MacBinary,
+AppleSingle or AppleDouble, whatever its extension. Egap reads it and does not write it; Word 1 and Word 3 documents
+are this kind too, and loading one reports that they are not read.</p>
+</dd>
     <dt id="Egap_Documents_DocumentFormatKind_Markdown"><code>Markdown = 4</code></dt>
   
   <dd><p>A Markdown file; reading it needs the Egap.Documents.Markdown package.</p>
