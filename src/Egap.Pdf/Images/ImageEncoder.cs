@@ -148,12 +148,12 @@ internal static class ImageEncoder
 
         ReadOnlySpan<byte> signature = icc.Span.Slice(16, 4);
         components = signature.SequenceEqual("RGB "u8) ? 3 : signature.SequenceEqual("GRAY"u8) ? 1 : 0;
-        if (components == 0)
-        {
-            return null;
-        }
+        return components == 0 ? null : IccBased(document, icc, components);
+    }
 
-        int n = components;
+    /// <summary>An <c>/ICCBased</c> colour space of a profile, its stream written once however often it is asked for.</summary>
+    internal static PdfArray IccBased(PdfDocument document, ReadOnlyMemory<byte> icc, int n)
+    {
         string key = Convert.ToHexString(SHA256.HashData(icc.Span));
         PdfReference stream = document.WrittenResources.ForValue(("ICCBased", key), () =>
         {

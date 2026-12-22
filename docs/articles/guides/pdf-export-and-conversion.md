@@ -522,10 +522,19 @@ stay vectors, text stays text that can be searched and copied, in subsets of the
 without loss. Gradients, picture and drawing fills in all their tile modes, opacity masks and every line cap stay vectors.
 A bleed box becomes the page's bleed and a content box its art box.
 
-Not yet carried over: colours with ICC profiles are converted without them, with an `XpsFeatureIgnored` warning; and links,
-bookmarks and document structure are left out. A broken page, font or picture is left out with an `XpsContentSkipped`
-warning, and so is what a file built to repeat its content without end would draw past a limit. Digital signatures are not
-checked or carried over, and print settings and 3D content are left out.
+Colours stay as the file has them: CMYK stays CMYK, colours and pictures of ICC profiles keep their profiles, spot and
+named colours keep their names for their own plates, and colours of five to eight inks stay in inks. A gradient between
+colours of different spaces is blended in sRGB.
+
+Hyperlinks become link annotations and named places destinations, the document outline becomes bookmarks, and the title,
+author and dates go into the PDF's metadata. Where the file says what its sections, paragraphs, lists, tables and figures
+are and in which order they are read, the PDF is tagged so. `Links = false`, `Outline = false` and `Structure = false`
+leave those out. Links to files and scripts are not carried over.
+
+A broken page, font or picture is left out with an `XpsContentSkipped` warning, and so is what a file built to repeat its
+content without end would draw past a limit. A colour whose profile cannot be used is read by its number of channels, with
+an `XpsFeatureIgnored` warning. Digital signatures are not checked or carried over, and print settings and 3D content are
+left out.
 
 ### Turn PostScript or EPS into PDF
 

@@ -4,11 +4,14 @@ using Egami;
 using Egami.Drawing;
 using Egami.Fonts;
 using Egami.Metadata;
+using Egami.Pixels;
+
+using Egap.Pdf.Images;
 
 namespace Egap.Pdf.Xps;
 
 /// <summary>A picture part, ready to draw, with its size in XPS units (1/96 inch) as its density gives it.</summary>
-internal sealed record XpsPicture(EncodedImage Image, double Width, double Height);
+internal sealed record XpsPicture(EncodedImage Image, double Width, double Height, PdfReference? XObject = null);
 
 /// <summary>
 /// The fonts, pictures and remote resource dictionaries pages refer to, each read once however often it is referred to,
@@ -100,10 +103,11 @@ internal sealed class XpsAssets(XpsConverter converter)
     }
 
     /// <summary>A picture part.</summary>
-    public XpsPicture? Picture(string source, string reference)
+    public XpsPicture? Picture(string source, string reference, string? profile)
     {
         string part = XpsPackage.Resolve(source, reference);
-        if (pictures.TryGetValue(part, out XpsPicture? known))
+        string key = profile is null ? part : part + " " + XpsPackage.Resolve(source, profile);
+        if (pictures.TryGetValue(key, out XpsPicture? known))
         {
             return known;
         }
@@ -119,21 +123,131 @@ internal sealed class XpsAssets(XpsConverter converter)
             {
                 EncodedImage image = EncodedImage.Load(data, EgamiContext.Default);
                 (double x, double y) = (96, 96);
-                if (image.Decode().Metadata.Resolution is { Unit: not ResolutionUnit.None } resolution && resolution.ToPerInch() is { X: > 0, Y: > 0 } perInch)
+                Raster raster = image.Decode();
+                if (raster.Metadata.Resolution is { Unit: not ResolutionUnit.None } resolution && resolution.ToPerInch() is { X: > 0, Y: > 0 } perInch)
                 {
                     (x, y) = (perInch.X, perInch.Y);
                 }
 
-                picture = new XpsPicture(image, image.Width * 96 / x, image.Height * 96 / y);
+                picture = new XpsPicture(image, image.Width * 96 / x, image.Height * 96 / y, InColour(image, raster, data, source, profile));
             }
-            catch (EgamiException e)
+            catch (Exception e) when (e is EgamiException or ArgumentException)
             {
                 converter.Warn(PdfWarningCode.XpsContentSkipped, $"The picture {part} cannot be read, so it was left out: {e.Message}");
             }
         }
 
-        pictures[part] = picture;
+        pictures[key] = picture;
         return picture;
+    }
+
+    /// <summary>
+    /// The image XObject of a picture whose colours drawing would not keep (ECMA-388 15.2 and 15.3): CMYK, a picture with a
+    /// profile of its own beside it, or a JPEG kept as stored whose embedded profile would be lost. Null for any other.
+    /// </summary>
+    private PdfReference? InColour(EncodedImage image, Raster raster, byte[] data, string source, string? profile)
+    {
+        PixelChannelOrder order = raster.Layout.ChannelOrder;
+        int components = order == PixelChannelOrder.Cmyk ? 4 : order == PixelChannelOrder.Gray ? 1 : 3;
+        PdfObject? space = null;
+        if (profile is not null)
+        {
+            space = converter.Inks.PictureSpace(source, profile, components);
+            if (space is null)
+            {
+                converter.Warn(PdfWarningCode.XpsFeatureIgnored, "A picture's ICC profile is missing or does not fit it; its own colours were used.");
+            }
+        }
+
+        bool jpeg = image.Info.Format.Name == "JPEG" && image.Info.Orientation == ImageOrientation.Normal && image.Info.Layout.BitsPerChannel == 8
+            && image.Info.Layout.ChannelOrder == order;
+        ReadOnlyMemory<byte> embedded = raster.Metadata.IccProfile;
+        space ??= embedded.Length > 0 && (components == 4 || jpeg) ? converter.Inks.EmbeddedSpace(embedded, components) : null;
+        if (space is null && components != 4)
+        {
+            return null;
+        }
+
+        space ??= PdfName.Get("DeviceCMYK");
+        PdfStream stream;
+        if (jpeg)
+        {
+            stream = ImageEncoder.JpegStream(data);
+            stream.Dictionary["ColorSpace"] = space;
+        }
+        else
+        {
+            stream = Samples(converter.Pdf, raster, components, space);
+        }
+
+        return converter.Pdf.Objects.Add(stream);
+    }
+
+    /// <summary>A picture's samples, 8 or 16 bits as it has them, in a colour space, with its transparency as a soft mask.</summary>
+    private static PdfStream Samples(PdfDocument document, Raster raster, int components, PdfObject space)
+    {
+        int width = raster.Width, height = raster.Height, bytes = raster.Layout.BitsPerChannel > 8 ? 2 : 1;
+        byte[] color = new byte[width * height * components * bytes];
+        byte[] alpha = new byte[width * height * bytes];
+        bool transparent = false;
+
+        // Each channel as 16 bits; an 8-bit sample is the high byte of its 16-bit value.
+        void Put(byte[] to, int index, ushort value)
+        {
+            to[index * bytes] = (byte)(value >> 8);
+            if (bytes == 2)
+            {
+                to[(index * 2) + 1] = (byte)value;
+            }
+        }
+
+        if (components == 4)
+        {
+            using Raster<Cmyk16> pixels = raster.As<Cmyk16>();
+            for (int y = 0; y < height; y++)
+            {
+                Span<Cmyk16> row = pixels.Row(y);
+                for (int x = 0; x < width; x++)
+                {
+                    Cmyk16 p = row[x];
+                    int i = ((y * width) + x) * 4;
+                    Put(color, i, p.C);
+                    Put(color, i + 1, p.M);
+                    Put(color, i + 2, p.Y);
+                    Put(color, i + 3, p.K);
+                }
+            }
+        }
+        else
+        {
+            using Raster<Rgba16> pixels = raster.As<Rgba16>();
+            for (int y = 0; y < height; y++)
+            {
+                Span<Rgba16> row = pixels.Row(y);
+                for (int x = 0; x < width; x++)
+                {
+                    Rgba16 p = row[x];
+                    int i = (y * width) + x;
+                    Put(color, i * components, p.R);
+                    if (components == 3)
+                    {
+                        Put(color, (i * 3) + 1, p.G);
+                        Put(color, (i * 3) + 2, p.B);
+                    }
+
+                    Put(alpha, i, p.A);
+                    transparent |= p.A != ushort.MaxValue;
+                }
+            }
+        }
+
+        PdfStream stream = ImageEncoder.ImageStream(color, width, height, components, space, bytes * 8);
+        if (transparent)
+        {
+            stream.Dictionary["SMask"] = document.Objects.Add(ImageEncoder.ImageStream(alpha, width, height, 1, PdfName.Get("DeviceGray"), bytes * 8));
+        }
+
+        return stream;
     }
 
     /// <summary>

@@ -98,10 +98,21 @@ public sealed partial class PdfCanvas
         if (paint is SolidPaint solid)
         {
             RgbaF32 c = solid.Color;
-            content.Rgb(Math.Clamp(c.R, 0, 1), Math.Clamp(c.G, 0, 1), Math.Clamp(c.B, 0, 1));
-            if (bold)
+            if (Ink is { } ink)
             {
-                content.Rgb(Math.Clamp(c.R, 0, 1), Math.Clamp(c.G, 0, 1), Math.Clamp(c.B, 0, 1), stroke: true);
+                WriteInk(ink, stroke: false);
+                if (bold)
+                {
+                    WriteInk(ink, stroke: true);
+                }
+            }
+            else
+            {
+                content.Rgb(Math.Clamp(c.R, 0, 1), Math.Clamp(c.G, 0, 1), Math.Clamp(c.B, 0, 1));
+                if (bold)
+                {
+                    content.Rgb(Math.Clamp(c.R, 0, 1), Math.Clamp(c.G, 0, 1), Math.Clamp(c.B, 0, 1), stroke: true);
+                }
             }
 
             SetAlpha(new GraphicsGroup(g.Matrix) { Alpha = g.Alpha, Blend = g.Blend }, Math.Clamp(c.A, 0, 1) * paint.Opacity, paint.BlendMode);

@@ -11,7 +11,7 @@ which is managed too: no native binaries, no P/Invoke.
 - Rendering to rasters or onto any Egami canvas.
 - Signatures (PAdES B-B to B-LTA) and verification, true redaction, PDF/A, tagged PDF, linearization, and searchable scans through any OCR engine you plug in.
 - DjVu books to small, searchable PDFs: each page in layers (JPEG or JPEG 2000 paper, JBIG2 text) with its hidden text, links, outline and page labels.
-- XPS and OpenXPS to PDF: paths stay vectors and text stays text.
+- XPS and OpenXPS to PDF: paths stay vectors and text stays text, with colour spaces, links, bookmarks and tags kept.
 - PostScript and EPS to PDF, run by Egap's own interpreter: text stays text, drawings stay vectors, and no Ghostscript or
   printer driver is needed.
 - Find, redact and replace text by phrase or regular expression; Factur-X and ZUGFeRD e-invoices.

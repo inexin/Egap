@@ -10,7 +10,7 @@ using Egami.Pixels;
 namespace Egap.Pdf.Tests.Pages;
 
 /// <summary>XPS and OpenXPS to PDF. Each test names the ECMA-388 (OpenXPS, first edition) clause it checks.</summary>
-public sealed class XpsTests
+public sealed partial class XpsTests
 {
     private const string Microsoft = "http://schemas.microsoft.com/xps/2005/06";
     private const string OpenXps = "http://schemas.openxps.org/oxps/v1.0";
@@ -944,6 +944,9 @@ public sealed class XpsTests
 
         public List<(string Type, string Target)> PackageRelationships { get; } = [];
 
+        /// <summary>The names each page's PageContent lists as link targets, by page part.</summary>
+        public Dictionary<string, string[]> Targets { get; } = [];
+
         public void Add(string name, string type, byte[] data)
         {
             Parts[name] = data;
@@ -966,6 +969,19 @@ public sealed class XpsTests
             documents.Add(names);
         }
 
+        private string LinkTargets(string page) => Targets.TryGetValue(page, out string[]? names)
+            ? $"<PageContent.LinkTargets>{string.Concat(names.Select(n => $"<LinkTarget Name=\"{n}\"/>"))}</PageContent.LinkTargets>"
+            : "";
+
+        /// <summary>A part's relationships.</summary>
+        public void Relate(string part, params (string Kind, string Target)[] relationships)
+        {
+            int slash = part.LastIndexOf('/');
+            string xml = string.Concat(relationships.Select((r, i) => $"<Relationship Id=\"R{i}\" Type=\"{ns}/{r.Kind}\" Target=\"{r.Target}\"/>"));
+            Add($"{part[..slash]}/_rels{part[slash..]}.rels", "application/vnd.openxmlformats-package.relationships+xml",
+                Encoding.UTF8.GetBytes($"<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">{xml}</Relationships>"));
+        }
+
         public byte[] Bytes()
         {
             if (!Parts.ContainsKey(FontName))
@@ -977,7 +993,7 @@ public sealed class XpsTests
             for (int d = 0; d < documents.Count; d++)
             {
                 sequence.Append(CultureInfo.InvariantCulture, $"<DocumentReference Source=\"/Documents/{d + 1}/FixedDocument.fdoc\"/>");
-                string pages = string.Concat(documents[d].Select((_, i) => $"<PageContent Source=\"Pages/{i + 1}.fpage\"/>"));
+                string pages = string.Concat(documents[d].Select((name, i) => $"<PageContent Source=\"Pages/{i + 1}.fpage\">{LinkTargets(name)}</PageContent>"));
                 Add($"/Documents/{d + 1}/FixedDocument.fdoc", "application/vnd.ms-package.xps-fixeddocument+xml", $"<FixedDocument xmlns=\"{ns}\">{pages}</FixedDocument>");
             }
 

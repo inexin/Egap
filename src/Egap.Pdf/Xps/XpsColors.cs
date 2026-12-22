@@ -4,40 +4,32 @@ using Egami.Pixels;
 
 namespace Egap.Pdf.Xps;
 
-/// <summary>Colour syntax (ECMA-388 15.2): sRGB and scRGB, and ContextColor shown approximately for now.</summary>
+/// <summary>Colour syntax (ECMA-388 15.2) for sRGB and scRGB; <see cref="XpsInks"/> reads ContextColor.</summary>
 internal static class XpsColors
 {
-    /// <summary>A colour as sRGB with alpha; null when the text is not a colour.</summary>
+    /// <summary>An sRGB or scRGB colour with alpha; null when the text is neither.</summary>
     /// <param name="text">The text.</param>
-    /// <param name="approximate">Whether the colour is a ContextColor, converted without its profile.</param>
-    public static RgbaF32? Parse(string text, out bool approximate)
+    public static RgbaF32? Parse(ReadOnlySpan<char> text)
     {
-        approximate = false;
-        ReadOnlySpan<char> value = text.AsSpan().Trim();
+        ReadOnlySpan<char> value = text.Trim();
         if (value.StartsWith("sc#", StringComparison.Ordinal))
         {
             return ScRgb(value[3..].ToString());
         }
 
-        if (value.StartsWith("#", StringComparison.Ordinal))
+        if (!value.StartsWith("#", StringComparison.Ordinal))
         {
-            value = value[1..];
-            if (value.Length is not (6 or 8) || !uint.TryParse(value, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out uint argb))
-            {
-                return null;
-            }
-
-            float alpha = value.Length == 8 ? (argb >> 24) / 255f : 1;
-            return new RgbaF32(((argb >> 16) & 255) / 255f, ((argb >> 8) & 255) / 255f, (argb & 255) / 255f, alpha);
+            return null;
         }
 
-        if (value.StartsWith("ContextColor ", StringComparison.Ordinal))
+        value = value[1..];
+        if (value.Length is not (6 or 8) || !uint.TryParse(value, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out uint argb))
         {
-            approximate = true;
-            return ContextColor(value["ContextColor ".Length..].ToString());
+            return null;
         }
 
-        return null;
+        float alpha = value.Length == 8 ? (argb >> 24) / 255f : 1;
+        return new RgbaF32(((argb >> 16) & 255) / 255f, ((argb >> 8) & 255) / 255f, (argb & 255) / 255f, alpha);
     }
 
     private static RgbaF32? ScRgb(string list)
@@ -53,41 +45,9 @@ internal static class XpsColors
     }
 
     /// <summary>A linear component with sRGB's transfer curve, out of range values clamped.</summary>
-    private static float Gamma(double linear)
+    public static float Gamma(double linear)
     {
         double v = Math.Clamp(linear, 0, 1);
         return (float)(v <= 0.0031308 ? 12.92 * v : (1.055 * Math.Pow(v, 1 / 2.4)) - 0.055);
-    }
-
-    /// <summary>"profile alpha,c1,...": by the number of components, gray, RGB or CMYK without the profile.</summary>
-    private static RgbaF32? ContextColor(string rest)
-    {
-        int space = rest.Trim().IndexOf(' ', StringComparison.Ordinal);
-        if (space < 0)
-        {
-            return null;
-        }
-
-        string[] tokens = rest.Trim()[space..].Split([' ', ','], StringSplitOptions.RemoveEmptyEntries);
-        float[] c = new float[tokens.Length];
-        for (int i = 0; i < tokens.Length; i++)
-        {
-            if (!XpsValues.TryNumber(tokens[i], out double v))
-            {
-                return null;
-            }
-
-            c[i] = (float)Math.Clamp(v, 0, 1);
-        }
-
-        float alpha = c.Length > 0 ? c[0] : 1;
-        return (c.Length - 1) switch
-        {
-            3 => new RgbaF32(c[1], c[2], c[3], alpha),
-            4 => new RgbaF32((1 - c[1]) * (1 - c[4]), (1 - c[2]) * (1 - c[4]), (1 - c[3]) * (1 - c[4]), alpha),
-            1 or 2 => new RgbaF32(c[1], c[1], c[1], alpha),
-            > 4 => new RgbaF32(1 - c[4], 1 - c[4], 1 - c[4], alpha),
-            _ => null,
-        };
     }
 }

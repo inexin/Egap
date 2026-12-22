@@ -55,6 +55,23 @@ internal sealed partial class XpsPageRenderer
             return;
         }
 
+        if (marks is { Wants: true })
+        {
+            // A line's height about the baseline, and each glyph's advance along it.
+            float units = face.UnitsPerEm;
+            float low = float.MaxValue, high = float.MinValue, top = float.MaxValue, bottom = float.MinValue;
+            foreach (Glyph g in glyphs)
+            {
+                float advance = sideways ? size : face.GetAdvance(g.Id) * size / units;
+                low = Math.Min(low, g.Position.X - (sideways ? size : 0));
+                high = Math.Max(high, g.Position.X + (sideways ? size * 0.25f : advance));
+                top = Math.Min(top, g.Position.Y - (sideways ? size / 2 : 0.9f * size));
+                bottom = Math.Max(bottom, g.Position.Y + (sideways ? size / 2 : 0.25f * size));
+            }
+
+            marks.Cover(new RectF((float)x + low, (float)y + top, high - low, bottom - top), Transform(element, "RenderTransform", resources, part) * canvas.Matrix);
+        }
+
         // Text with nothing to paint it is invisible but still text, as a scanned page's recognised words are.
         XpsBrush? brush = Brush(element, "Fill", resources, part);
         if (!converter.Spend(8L * glyphs.Count) || !Enter(element, resources, part))
@@ -67,6 +84,7 @@ internal sealed partial class XpsPageRenderer
         SolidPaint paint = brush is XpsSolidBrush solid
             ? new SolidPaint(solid.Color) { Opacity = opacity }
             : new SolidPaint(new RgbaF32(0, 0, 0, 0));
+        canvas.Ink = (brush as XpsSolidBrush)?.Ink;
 
         // Any other brush paints the glyphs' shapes, over the text written invisibly for searching and copying.
         PathBuilder? shapes = brush is null or XpsSolidBrush ? null : new PathBuilder();
@@ -118,6 +136,7 @@ internal sealed partial class XpsPageRenderer
         }
 
         canvas.GlyphOutlineWidth = 0;
+        canvas.Ink = null;
         if (shapes is not null)
         {
             if (italic && !sideways)

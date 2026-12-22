@@ -369,7 +369,19 @@ public sealed partial class PdfCanvas : Canvas
         bool isStroke = stroke is not null;
         RgbaF32 color = solid.Color;
         (double r, double gr, double b) = (Math.Clamp(color.R, 0, 1), Math.Clamp(color.G, 0, 1), Math.Clamp(color.B, 0, 1));
-        if (isStroke ? g.Stroke != (r, gr, b) : g.Fill != (r, gr, b))
+        if (Ink is { } ink)
+        {
+            WriteInk(ink, isStroke);
+            if (isStroke)
+            {
+                g.Stroke = null;
+            }
+            else
+            {
+                g.Fill = null;
+            }
+        }
+        else if (isStroke ? g.Stroke != (r, gr, b) : g.Fill != (r, gr, b))
         {
             content.Rgb(r, gr, b, isStroke);
             if (isStroke)
