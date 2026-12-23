@@ -88,9 +88,11 @@ internal sealed partial class XpsPageRenderer(XpsConverter converter, PdfCanvas 
         // A canvas with a layer is marked as one: what is inside a layer cannot be marked apart.
         bool group = element.Name.LocalName == "Canvas";
         bool open = false;
-        if (marks.Tagging && !marks.Open && (!group || Fades(element)))
+        string? alternate = (string?)element.Attribute("AutomationProperties.Name") ?? (string?)element.Attribute("AutomationProperties.HelpText");
+
+        // So is a picture of its own with a text for it, when the structure refers to nothing inside it (16.4).
+        if (marks.Tagging && !marks.Open && (!group || Fades(element) || (alternate is not null && (marks.Named(name) is not null || ReferredTo(element) is null))))
         {
-            string? alternate = (string?)element.Attribute("AutomationProperties.Name") ?? (string?)element.Attribute("AutomationProperties.HelpText");
             bool text = element.Name.LocalName == "Glyphs" || (group && element.Descendants(element.Name.Namespace + "Glyphs").Any());
             bool figure = !text && (alternate is not null || Pictured(element, resources, part));
             marks.Begin(group ? name ?? ReferredTo(element) : name, text, figure, alternate);
@@ -179,11 +181,11 @@ internal sealed partial class XpsPageRenderer(XpsConverter converter, PdfCanvas 
             stroke = null;
         }
 
-        // An area that draws nothing can still be a link's.
-        if (marks is { Wants: true })
+        // An area that draws nothing can still be a link's; its clip bounds it.
+        if (marks is { Wants: true } && Enter(element, resources, part))
         {
             float half = (float)XpsValues.Number((string?)element.Attribute("StrokeThickness"), 1) / 2;
-            Matrix3x2 total = Transform(element, "RenderTransform", resources, part) * canvas.Matrix;
+            Matrix3x2 total = canvas.Matrix;
             if (!geometry.Fill.IsEmpty)
             {
                 marks.Cover(geometry.Fill.Bounds, total);
@@ -194,6 +196,8 @@ internal sealed partial class XpsPageRenderer(XpsConverter converter, PdfCanvas 
                 RectF line = geometry.Stroke.Bounds;
                 marks.Cover(new RectF(line.X - half, line.Y - half, line.Width + (2 * half), line.Height + (2 * half)), total);
             }
+
+            canvas.Restore();
         }
 
         if (fill is null && stroke is null)
@@ -208,12 +212,14 @@ internal sealed partial class XpsPageRenderer(XpsConverter converter, PdfCanvas 
 
         // A stroke PDF's pen cannot draw is filled as its outline. Only that writes the dashes out, so only that pays for them.
         DrawingPath stroked = geometry.Stroke;
+        DrawingPath? dots = null;
         if (pen is not null)
         {
             XpsCap start = Cap(element, "StrokeStartLineCap"), end = Cap(element, "StrokeEndLineCap"), between = Cap(element, "StrokeDashCap");
-            if (XpsStroke.NeedsOutline(stroked, pen, start, end, between) && converter.Spend(XpsStroke.Cost(stroked, pen)))
+            dots = XpsStroke.Dots(geometry.Dots, pen.Width, start, end);
+            if (XpsStroke.NeedsOutline(geometry, pen, start, end, between) && converter.Spend(XpsStroke.Cost(stroked, pen)))
             {
-                stroked = XpsStroke.Outline(stroked, pen, start, end, between, Scale());
+                stroked = XpsStroke.Outline(geometry, pen, start, end, between, Scale());
                 pen = null;
             }
         }
@@ -230,6 +236,11 @@ internal sealed partial class XpsPageRenderer(XpsConverter converter, PdfCanvas 
         if (stroke is not null && !stroked.IsEmpty)
         {
             Paint(stroke, stroked, pen, opacity);
+        }
+
+        if (stroke is not null && dots is { IsEmpty: false })
+        {
+            Paint(stroke, dots, null, opacity);
         }
 
         if (layer)
@@ -281,6 +292,9 @@ internal sealed partial class XpsPageRenderer(XpsConverter converter, PdfCanvas 
     /// <summary>How much larger than the canvas's units things are drawn, and then some, for how finely curves are cut.</summary>
     private float Scale() => Math.Clamp(MathF.Sqrt(MathF.Abs(canvas.Matrix.GetDeterminant())), 1, 16) * 4;
 
+    /// <summary>The most numbers of a StrokeDashArray that are read.</summary>
+    private const int MaxDashes = 1000;
+
     /// <summary>The dash pattern, its lengths given in multiples of the thickness.</summary>
     private static DashPattern? Dashes(XElement element, float width)
     {
@@ -290,7 +304,7 @@ internal sealed partial class XpsPageRenderer(XpsConverter converter, PdfCanvas 
         }
 
         string[] tokens = text.Split([' ', ',', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
-        if (tokens.Length == 0 || tokens.Length % 2 != 0 || tokens.Length > 1000)
+        if (tokens.Length == 0 || tokens.Length % 2 != 0 || tokens.Length > MaxDashes)
         {
             return null;
         }
@@ -307,7 +321,17 @@ internal sealed partial class XpsPageRenderer(XpsConverter converter, PdfCanvas 
         }
 
         float phase = (float)XpsValues.Number((string?)element.Attribute("StrokeDashOffset"), 0) * width;
-        return lengths.All(float.IsFinite) && float.IsFinite(phase) ? new DashPattern(lengths, phase) : null;
+        float period = lengths.Sum();
+
+        // Dashes and gaps of no length are a solid line (18.6.4.6), which PDF cannot say as a dash pattern.
+        if (!float.IsFinite(period) || !float.IsFinite(phase) || period <= 0)
+        {
+            return null;
+        }
+
+        // PDF's phase is not negative.
+        phase %= period;
+        return new DashPattern(lengths, phase < 0 ? phase + period : phase);
     }
 
     /// <summary>
@@ -360,6 +384,12 @@ internal sealed partial class XpsPageRenderer(XpsConverter converter, PdfCanvas 
     {
         if ((string?)element.Attribute(name) is { } text)
         {
+            if (element.Element(element.Name.Namespace + (element.Name.LocalName + "." + name)) is not null)
+            {
+                converter.Warn(PdfWarningCode.XpsContentSkipped, $"{element.Name.LocalName}.{name} is given twice; the attribute was used.");
+            }
+
+            text = text.TrimEnd();
             if (!text.StartsWith("{StaticResource ", StringComparison.Ordinal) || !text.EndsWith('}'))
             {
                 return new XpsProperty(text, null, resources, part);
@@ -410,6 +440,7 @@ internal sealed partial class XpsPageRenderer(XpsConverter converter, PdfCanvas 
         }
         else
         {
+            converter.Warn(PdfWarningCode.XpsContentSkipped, $"A {value.Element.Name.LocalName} is used where a geometry is needed; it was left out.");
             return null;
         }
 

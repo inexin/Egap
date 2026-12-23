@@ -19,11 +19,12 @@ internal sealed partial class XpsPageRenderer
 
     private void Glyphs(XElement element, XpsResources resources, string part)
     {
-        float size = (float)XpsValues.Number((string?)element.Attribute("FontRenderingEmSize"), 0);
+        float size = (float)XpsValues.Number((string?)element.Attribute("FontRenderingEmSize"), -1);
         if (size <= 0 || !XpsValues.TryNumber((string?)element.Attribute("OriginX"), out double x)
             || !XpsValues.TryNumber((string?)element.Attribute("OriginY"), out double y)
             || (string?)element.Attribute("FontUri") is not { } uri)
         {
+            // A size of zero shows nothing, and is allowed.
             if (size != 0)
             {
                 converter.Warn(PdfWarningCode.XpsContentSkipped, "A Glyphs element lacks its font, size or origin; it was left out.");
@@ -52,6 +53,14 @@ internal sealed partial class XpsPageRenderer
         List<Glyph> glyphs = Layout(face, size, text, (string?)element.Attribute("Indices") ?? "", bold, sideways, rightToLeft);
         if (glyphs.Count == 0)
         {
+            converter.Warn(PdfWarningCode.XpsContentSkipped, "A Glyphs element has no text and no glyphs; it was left out.");
+            return;
+        }
+
+        // Text with nothing to paint it is invisible but still text, as a scanned page's recognised words are.
+        XpsBrush? brush = Brush(element, "Fill", resources, part);
+        if (!converter.Spend(8L * glyphs.Count) || !Enter(element, resources, part))
+        {
             return;
         }
 
@@ -65,18 +74,12 @@ internal sealed partial class XpsPageRenderer
                 float advance = sideways ? size : face.GetAdvance(g.Id) * size / units;
                 low = Math.Min(low, g.Position.X - (sideways ? size : 0));
                 high = Math.Max(high, g.Position.X + (sideways ? size * 0.25f : advance));
-                top = Math.Min(top, g.Position.Y - (sideways ? size / 2 : 0.9f * size));
-                bottom = Math.Max(bottom, g.Position.Y + (sideways ? size / 2 : 0.25f * size));
+                // A turned glyph's width goes up from its origin.
+                top = Math.Min(top, g.Position.Y - (sideways ? face.GetAdvance(g.Id) * size / units : 0.9f * size));
+                bottom = Math.Max(bottom, g.Position.Y + (sideways ? 0 : 0.25f * size));
             }
 
-            marks.Cover(new RectF((float)x + low, (float)y + top, high - low, bottom - top), Transform(element, "RenderTransform", resources, part) * canvas.Matrix);
-        }
-
-        // Text with nothing to paint it is invisible but still text, as a scanned page's recognised words are.
-        XpsBrush? brush = Brush(element, "Fill", resources, part);
-        if (!converter.Spend(8L * glyphs.Count) || !Enter(element, resources, part))
-        {
-            return;
+            marks.Cover(new RectF((float)x + low, (float)y + top, high - low, bottom - top), canvas.Matrix);
         }
 
         float opacity = Opacity(element);
@@ -115,34 +118,35 @@ internal sealed partial class XpsPageRenderer
 
             Draw(GlyphRun.Create(font, Ids(glyphs), [.. glyphs.Select(g => g.Position)], text, Clusters(glyphs, text)), origin, paint);
         }
-        else if (!italic)
+        else
         {
+            if (italic)
+            {
+                // Each turned glyph leans about its own origin, its right edge going down: one shear about the run's origin,
+                // and each glyph moved back up by what the shear moves its origin down, so the run stays one piece of text.
+                canvas.Concat(new Matrix3x2(1, ItalicSlant, 0, 1, 0, -ItalicSlant * origin.X));
+                for (int i = 0; i < glyphs.Count; i++)
+                {
+                    Glyph g = glyphs[i];
+                    glyphs[i] = g with { Position = new Vector2(g.Position.X, g.Position.Y - (ItalicSlant * g.Position.X)) };
+                }
+            }
+
             // Turned 90 degrees counter-clockwise: (x, y) goes to (y, -x).
             GlyphTransform[] turned = [.. glyphs.Select(g => new GlyphTransform(0, -1, g.Position.X, g.Position.Y))];
             Draw(GlyphRun.CreateTransformed(font, Ids(glyphs), turned, text, Clusters(glyphs, text)), origin, paint);
-        }
-        else
-        {
-            foreach (Glyph g in glyphs)
-            {
-                // Each turned glyph leans about its own origin: its right edge goes down.
-                float left = origin.X + g.Position.X;
-                canvas.Save();
-                canvas.Concat(new Matrix3x2(1, ItalicSlant, 0, 1, 0, -ItalicSlant * left));
-                GlyphTransform[] turned = [new GlyphTransform(0, -1, g.Position.X, g.Position.Y)];
-                Draw(GlyphRun.CreateTransformed(font, [g.Id], turned, null, []), origin, paint);
-                canvas.Restore();
-            }
         }
 
         canvas.GlyphOutlineWidth = 0;
         canvas.Ink = null;
         if (shapes is not null)
         {
-            if (italic && !sideways)
+            if (italic)
             {
                 // The brush is in the element's own space, not the slanted one.
-                canvas.Concat(new Matrix3x2(1, 0, ItalicSlant, 1, -ItalicSlant * origin.Y, 0));
+                canvas.Concat(sideways
+                    ? new Matrix3x2(1, -ItalicSlant, 0, 1, 0, ItalicSlant * origin.X)
+                    : new Matrix3x2(1, 0, ItalicSlant, 1, -ItalicSlant * origin.Y, 0));
             }
 
             DrawingPath shape = shapes.ToPath(FillRule.NonZero);
@@ -170,10 +174,25 @@ internal sealed partial class XpsPageRenderer
                     Matrix3x2 glyph = run.Transforms.IsEmpty
                         ? Matrix3x2.CreateTranslation(at + run.Positions[i])
                         : run.Transforms[i].ToMatrix() * Matrix3x2.CreateTranslation(at);
-                    shapes.AddPath(run.Font.GetGlyphPath(run.Glyphs[i]), glyph * here);
+                    DrawingPath outline = run.Font.GetGlyphPath(run.Glyphs[i]);
+                    if (bold)
+                    {
+                        XpsStroke.AddGrown(shapes, outline, 0.02f * size, glyph * here, 1);
+                    }
+                    else
+                    {
+                        shapes.AddPath(outline, glyph * here);
+                    }
                 }
             }
         }
+    }
+
+    /// <summary>The character's glyph; a symbol font's characters are read in the private use area (ECMA-388 9.1.7).</summary>
+    private static int Mapped(Typeface face, int character)
+    {
+        int glyph = face.GetGlyph(character);
+        return glyph == 0 && character is >= 0x20 and <= 0xFF ? face.GetGlyph(0xF000 + character) : glyph;
     }
 
     private static ushort[] Ids(List<Glyph> glyphs) => [.. glyphs.Select(g => g.Id)];
@@ -215,7 +234,7 @@ internal sealed partial class XpsPageRenderer
             {
                 Index each = i == 0 ? index : Index.Parse(entry < entries.Length ? entries[entry] : "");
                 entry++;
-                int id = each.Glyph ?? (i == 0 && text is not null && at < text.Length ? face.GetGlyph(pair ? char.ConvertToUtf32(text[at], text[at + 1]) : text[at]) : 0);
+                int id = each.Glyph ?? (i == 0 && text is not null && at < text.Length ? Mapped(face, pair ? char.ConvertToUtf32(text[at], text[at + 1]) : text[at]) : 0);
                 if (id >= face.GlyphCount)
                 {
                     converter.Warn(PdfWarningCode.XpsContentSkipped, "A glyph index is beyond the font's glyphs; its missing-glyph box is shown.");
@@ -240,7 +259,7 @@ internal sealed partial class XpsPageRenderer
                 }
                 else if (rightToLeft)
                 {
-                    position = new Vector2(-pen - nominal - u + shift, -v - shift);
+                    position = new Vector2(-pen - nominal - u - shift, -v - shift);
                 }
                 else
                 {

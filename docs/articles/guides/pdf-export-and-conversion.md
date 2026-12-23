@@ -537,8 +537,8 @@ leave those out. Links to files and scripts are not carried over.
 
 A broken page, font or picture is left out with an `XpsContentSkipped` warning, and so is what a file built to repeat its
 content without end would draw past a limit. A colour whose profile cannot be used is read by its number of channels, with
-an `XpsFeatureIgnored` warning. Digital signatures are not checked or carried over, and print settings and 3D content are
-left out.
+an `XpsFeatureIgnored` warning. Digital signatures are not checked or carried over. Print settings, signature requests and 3D
+content are left out without a warning.
 
 ### Turn PostScript or EPS into PDF
 

@@ -36,24 +36,24 @@ internal static class XpsMarkup
 
         // Depth first: LINQ to XML builds any depth, but walking it recursively would not survive it.
         bool compatibility = false;
-        using (XmlReader check = XmlReader.Create(new MemoryStream(data, writable: false), settings))
-        {
-            while (check.Read())
-            {
-                if (check.Depth > MaxDepth)
-                {
-                    throw new XmlException($"The markup nests more than {MaxDepth} elements deep.");
-                }
-
-                compatibility |= check.NodeType == XmlNodeType.Element
-                    && (check.NamespaceURI == Compatibility || check.GetAttribute("Ignorable", Compatibility) is not null || check.GetAttribute("MustUnderstand", Compatibility) is not null);
-            }
-        }
-
-        using XmlReader reader = XmlReader.Create(new MemoryStream(data, writable: false), settings);
         XElement root;
         try
         {
+            using (XmlReader check = XmlReader.Create(new MemoryStream(data, writable: false), settings))
+            {
+                while (check.Read())
+                {
+                    if (check.Depth > MaxDepth)
+                    {
+                        throw new XmlException($"The markup nests more than {MaxDepth} elements deep.");
+                    }
+
+                    compatibility |= check.NodeType == XmlNodeType.Element
+                        && (check.NamespaceURI == Compatibility || check.GetAttribute("Ignorable", Compatibility) is not null || check.GetAttribute("MustUnderstand", Compatibility) is not null);
+                }
+            }
+
+            using XmlReader reader = XmlReader.Create(new MemoryStream(data, writable: false), settings);
             root = XDocument.Load(reader).Root!;
         }
         catch (ArgumentOutOfRangeException e)
@@ -73,34 +73,8 @@ internal static class XpsMarkup
     /// <summary>Applies markup compatibility to an element's attributes and children (ECMA-376 Part 3, 9).</summary>
     private static void Apply(XElement element, IReadOnlyCollection<string> understood, HashSet<string> ignorable, HashSet<(string Namespace, string Name)> process)
     {
-        foreach (XAttribute attribute in element.Attributes().Where(a => a.Name.NamespaceName == Compatibility).ToList())
-        {
-            string[] tokens = attribute.Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-            if (attribute.Name.LocalName == "Ignorable")
-            {
-                ignorable = [.. ignorable];
-                ignorable.UnionWith(tokens.Select(t => element.GetNamespaceOfPrefix(t)?.NamespaceName).Where(n => n is not null)!);
-            }
-            else if (attribute.Name.LocalName == "MustUnderstand")
-            {
-                if (tokens.Any(t => element.GetNamespaceOfPrefix(t)?.NamespaceName is not { } n || !understood.Contains(n)))
-                {
-                    throw new XmlException("The markup requires a namespace that is not understood.");
-                }
-            }
-            else if (attribute.Name.LocalName == "ProcessContent")
-            {
-                process = [.. process];
-                foreach (string token in tokens)
-                {
-                    if (token.Split(':', 2) is [var prefix, var name] && element.GetNamespaceOfPrefix(prefix) is { } ns)
-                    {
-                        process.Add((ns.NamespaceName, name));
-                    }
-                }
-            }
-        }
-
+        Demand(element, understood);
+        Declare(element, ref ignorable, ref process);
         foreach (XAttribute attribute in element.Attributes().Where(a => !a.IsNamespaceDeclaration).ToList())
         {
             string ns = attribute.Name.NamespaceName;
@@ -115,6 +89,10 @@ internal static class XpsMarkup
             string ns = child.Name.NamespaceName;
             if (child.Name == XName.Get("AlternateContent", Compatibility))
             {
+                // Its own attributes hold for the branch chosen.
+                Demand(child, understood);
+                (HashSet<string> within, HashSet<(string, string)> processed) = (ignorable, process);
+                Declare(child, ref within, ref processed);
                 XElement? chosen = Choose(child, understood);
                 if (chosen is null)
                 {
@@ -123,14 +101,19 @@ internal static class XpsMarkup
                 }
 
                 // The branch is processed where it stands, so its own declarations are in scope, then takes the element's place.
-                Apply(chosen, understood, ignorable, process);
-                List<XElement> content = [.. chosen.Elements()];
+                Apply(chosen, understood, within, processed);
+                List<XElement> content = [.. chosen.Elements().Where(e => !within.Contains(e.Name.NamespaceName) || understood.Contains(e.Name.NamespaceName))];
                 content.ForEach(e => e.Remove());
                 child.ReplaceWith(content);
+                continue;
             }
-            else if (ignorable.Contains(ns) && !understood.Contains(ns))
+
+            // An element may declare itself ignorable.
+            (HashSet<string> own, HashSet<(string, string)> unwrapped) = (ignorable, process);
+            Declare(child, ref own, ref unwrapped);
+            if (own.Contains(ns) && !understood.Contains(ns))
             {
-                if (process.Contains((ns, child.Name.LocalName)) || process.Contains((ns, "*")))
+                if (unwrapped.Contains((ns, child.Name.LocalName)) || unwrapped.Contains((ns, "*")))
                 {
                     Apply(child, understood, ignorable, process);
                     List<XElement> content = [.. child.Elements()];
@@ -145,6 +128,38 @@ internal static class XpsMarkup
             else
             {
                 Apply(child, understood, ignorable, process);
+            }
+        }
+    }
+
+    /// <summary>Fails when an element requires a namespace that is not understood.</summary>
+    private static void Demand(XElement element, IReadOnlyCollection<string> understood)
+    {
+        if (element.Attribute(XName.Get("MustUnderstand", Compatibility)) is { } demanded
+            && demanded.Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Any(t => element.GetNamespaceOfPrefix(t)?.NamespaceName is not { } n || !understood.Contains(n)))
+        {
+            throw new XmlException("The markup requires a namespace that is not understood.");
+        }
+    }
+
+    /// <summary>Adds what an element declares ignorable, and what of it keeps its content, to what holds around it.</summary>
+    private static void Declare(XElement element, ref HashSet<string> ignorable, ref HashSet<(string Namespace, string Name)> process)
+    {
+        if (element.Attribute(XName.Get("Ignorable", Compatibility)) is { } ignored)
+        {
+            ignorable = [.. ignorable];
+            ignorable.UnionWith(ignored.Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(t => element.GetNamespaceOfPrefix(t)?.NamespaceName).Where(n => n is not null)!);
+        }
+
+        if (element.Attribute(XName.Get("ProcessContent", Compatibility)) is { } content)
+        {
+            process = [.. process];
+            foreach (string token in content.Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (token.Split(':', 2) is [var prefix, var name] && element.GetNamespaceOfPrefix(prefix) is { } ns)
+                {
+                    process.Add((ns.NamespaceName, name));
+                }
             }
         }
     }

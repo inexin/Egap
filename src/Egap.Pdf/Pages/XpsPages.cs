@@ -39,7 +39,8 @@ public sealed partial class PdfDocument
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Digital signatures are not checked or carried over, and print settings and 3D content are left out.
+    /// Digital signatures are not checked or carried over. Print settings, signature requests and 3D content are left out
+    /// without a warning.
     /// </para>
     /// <para>
     /// What is broken is left out, and what is left out or approximated is said in <see cref="Warnings"/> as

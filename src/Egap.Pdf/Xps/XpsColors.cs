@@ -50,4 +50,7 @@ internal static class XpsColors
         double v = Math.Clamp(linear, 0, 1);
         return (float)(v <= 0.0031308 ? 12.92 * v : (1.055 * Math.Pow(v, 1 / 2.4)) - 0.055);
     }
+
+    /// <summary>A gamma-encoded sRGB value in linear light.</summary>
+    public static float Linear(float value) => value <= 0.04045f ? value / 12.92f : MathF.Pow((value + 0.055f) / 1.055f, 2.4f);
 }

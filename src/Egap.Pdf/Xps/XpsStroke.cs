@@ -53,24 +53,65 @@ internal static class XpsStroke
     }
 
     /// <summary>Whether the stroke's outline has to be filled, because PDF's own pen would not draw it as XPS does.</summary>
-    public static bool NeedsOutline(DrawingPath path, Stroke pen, XpsCap start, XpsCap end, XpsCap between) =>
-        start != end || start == XpsCap.Triangle || (pen.Dash is not null && between != start) || (pen.Join == LineJoin.Miter && Exceeds(path, pen.MiterLimit));
+    public static bool NeedsOutline(XpsGeometry geometry, Stroke pen, XpsCap start, XpsCap end, XpsCap between) =>
+        start != end || start == XpsCap.Triangle || (pen.Dash is not null && between != start)
+        // PDF caps every end of a line; beside a segment that is not stroked XPS does not.
+        || (pen.Dash is null && geometry.Gaps.Any(g => (g.Start && start != XpsCap.Flat) || (g.End && end != XpsCap.Flat)))
+        || (pen.Join == LineJoin.Miter && (Exceeds(geometry.Stroke, pen.MiterLimit, []) || (geometry.Blunt.Count > 0 && Exceeds(geometry.Stroke, pen.MiterLimit, geometry.Blunt))));
+
+    /// <summary>The outline of the caps of figures of no length, and of the dots of closed ones (ECMA-388 18.6.8).</summary>
+    public static DrawingPath Dots(IEnumerable<(Vector2 At, bool Closed)> dots, float width, XpsCap start, XpsCap end)
+    {
+        PathBuilder outline = new();
+        foreach ((Vector2 at, bool closed) in dots)
+        {
+            Cap(outline, at, -Vector2.UnitX, width / 2, closed ? XpsCap.Round : start);
+            Cap(outline, at, Vector2.UnitX, width / 2, closed ? XpsCap.Round : end);
+        }
+
+        return outline.ToPath(FillRule.NonZero);
+    }
+
+    /// <summary>
+    /// Adds a filled path grown by half of <paramref name="width"/> all round, for the nonzero rule: the path, and its
+    /// stroke's outline wound the same way, so that where they overlap leaves no hole.
+    /// </summary>
+    public static void AddGrown(PathBuilder to, DrawingPath path, float width, Matrix3x2 transform, float scale)
+    {
+        to.AddPath(path, transform);
+        float area = 0;
+        foreach (Figure figure in Figures(path))
+        {
+            area += Area(figure.ToPath().Points);
+        }
+
+        // The outline of a mirrored path, mirrored back, winds the other way.
+        Matrix3x2 mirror = (area > 0) == Positive ? Matrix3x2.Identity : Matrix3x2.CreateScale(-1, 1);
+        PathBuilder mirrored = new();
+        mirrored.AddPath(path, mirror);
+        to.AddPath(new Stroke(width) { Join = LineJoin.Round }.ToPath(mirrored.ToPath(FillRule.NonZero), scale), mirror * transform);
+    }
 
     /// <summary>The outline to fill for a stroke.</summary>
-    /// <param name="path">What is stroked.</param>
+    /// <param name="geometry">What is stroked.</param>
     /// <param name="pen">The width, join, miter limit and dashes; its cap is not used.</param>
     /// <param name="start">The cap at the start of an open figure.</param>
     /// <param name="end">The cap at its end.</param>
     /// <param name="between">The cap at the ends of dashes.</param>
     /// <param name="scale">How much larger than its units the outline is drawn, for how finely curves are cut.</param>
-    public static DrawingPath Outline(DrawingPath path, Stroke pen, XpsCap start, XpsCap end, XpsCap between, float scale)
+    public static DrawingPath Outline(XpsGeometry geometry, Stroke pen, XpsCap start, XpsCap end, XpsCap between, float scale)
     {
-        bool miters = pen.Join == LineJoin.Miter && Exceeds(path, pen.MiterLimit);
+        DrawingPath path = geometry.Stroke;
+        IReadOnlyList<Vector2> blunt = geometry.Blunt;
+        bool miters = pen.Join == LineJoin.Miter && (Exceeds(path, pen.MiterLimit, []) || (blunt.Count > 0 && Exceeds(path, pen.MiterLimit, blunt)));
+        int at = 0;
         float half = pen.Width / 2;
         Stroke body = new(pen.Width) { Cap = LineCap.Butt, Join = miters ? LineJoin.Bevel : pen.Join, MiterLimit = pen.MiterLimit };
         PathBuilder outline = new();
         foreach (Figure figure in Figures(path))
         {
+            (bool gapStart, bool gapEnd) = at < geometry.Gaps.Count ? geometry.Gaps[at] : default;
+            at++;
             DrawingPath whole = figure.ToPath();
             DrawingPath pieces = pen.Dash is { } dash ? whole.Apply(PathEffect.Dash(dash)) : whole;
             bool dashed = !ReferenceEquals(pieces, whole);
@@ -80,13 +121,16 @@ internal static class XpsStroke
                 outline.AddPath(body.ToPath(line, scale));
                 if (miters)
                 {
-                    Miters(outline, piece, half, pen.MiterLimit);
+                    Miters(outline, piece, half, pen.MiterLimit, blunt);
                 }
 
                 if (!piece.Closed)
                 {
-                    XpsCap first = !dashed || (!figure.Closed && Vector2.DistanceSquared(piece.Start, figure.Start) < 1e-6f) ? start : between;
-                    XpsCap last = !dashed || (!figure.Closed && Vector2.DistanceSquared(piece.End, figure.End) < 1e-6f) ? end : between;
+                    // The line's own caps go on its true ends; a dash cut short, by the pattern or a gap, gets the dash cap.
+                    bool fromStart = !dashed || (!figure.Closed && Vector2.DistanceSquared(piece.Start, figure.Start) < 1e-6f);
+                    bool toEnd = !dashed || (!figure.Closed && Vector2.DistanceSquared(piece.End, figure.End) < 1e-6f);
+                    XpsCap first = !fromStart ? between : !gapStart ? start : dashed ? between : XpsCap.Flat;
+                    XpsCap last = !toEnd ? between : !gapEnd ? end : dashed ? between : XpsCap.Flat;
                     Cap(outline, piece.Start, -piece.StartDirection(), half, first);
                     Cap(outline, piece.End, piece.EndDirection(), half, last);
                 }
@@ -126,14 +170,15 @@ internal static class XpsStroke
     }
 
     /// <summary>Whether any corner's miter is longer than the limit times half the width.</summary>
-    private static bool Exceeds(DrawingPath path, float limit)
+    private static bool Exceeds(DrawingPath path, float limit, IReadOnlyList<Vector2> blunt)
     {
         foreach (Figure figure in Figures(path))
         {
-            foreach ((_, Vector2 into, Vector2 outOf) in figure.Joins())
+            foreach ((Vector2 corner, Vector2 into, Vector2 outOf) in figure.Joins())
             {
                 // The miter is 1 / cos(turn / 2) half widths long, and cos²(turn / 2) = (1 + cos turn) / 2.
-                if ((1 + Vector2.Dot(into, outOf)) / 2 * limit * limit < 1)
+                float most = blunt.Count > 0 && blunt.Contains(corner) ? 1 : limit;
+                if ((1 + Vector2.Dot(into, outOf)) / 2 * most * most < 0.9999f)
                 {
                     return true;
                 }
@@ -147,7 +192,7 @@ internal static class XpsStroke
     /// The outer corner of each join: the two edges run on until they meet, cut off square to the bisector at the miter limit
     /// times half the width (ECMA-388 18.6.7.3).
     /// </summary>
-    private static void Miters(PathBuilder outline, Figure figure, float half, float limit)
+    private static void Miters(PathBuilder outline, Figure figure, float half, float limit, IReadOnlyList<Vector2> blunt)
     {
         foreach ((Vector2 at, Vector2 into, Vector2 outOf) in figure.Joins())
         {
@@ -161,14 +206,15 @@ internal static class XpsStroke
             float side = cross > 0 ? -1 : 1;
             Vector2 a = at + (new Vector2(-into.Y, into.X) * side * half), b = at + (new Vector2(-outOf.Y, outOf.X) * side * half);
             (float sin, float cos) = MathF.SinCos(turn / 2);
-            if (cos * limit >= 1)
+            float most = blunt.Count > 0 && blunt.Contains(at) ? 1 : limit;
+            if (cos * most >= 1)
             {
                 // The edges meet within the limit: the corner is half / cos along the bisector.
                 Polygon(outline, [at, a, a + (into * (half * sin / cos)), b]);
             }
             else
             {
-                float run = half * (limit - cos) / sin;
+                float run = half * (most - cos) / sin;
                 Polygon(outline, [at, a, a + (into * run), b - (outOf * run), b]);
             }
         }

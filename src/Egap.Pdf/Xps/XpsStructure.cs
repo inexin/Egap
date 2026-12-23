@@ -17,6 +17,12 @@ internal sealed class XpsStructure
     private readonly PdfStructureElement root;
     private readonly Dictionary<(int Document, string Name), Story> stories = [];
 
+    /// <summary>The place of each fragment in its story, as the document structure lists them.</summary>
+    private readonly Dictionary<(int Document, string Story, int Page, string Fragment), int> listed = [];
+
+    private readonly List<(XElement Fragment, int Page, int Document, int Number)> fragments = [];
+    private readonly Dictionary<int, Dictionary<string, XpsTag>> pageNames = [];
+
     /// <summary>The elements made for fragments, in the order made, so that empty ones can be taken away.</summary>
     private readonly List<PdfStructureElement> made = [];
 
@@ -39,17 +45,65 @@ internal sealed class XpsStructure
             if ((string?)story.Attribute("StoryName") is { } name && converter.Spend(64))
             {
                 Find(document, name);
+                int place = 0;
+                foreach (XElement reference in story.Elements(ns + "StoryFragmentReference"))
+                {
+                    if (int.TryParse((string?)reference.Attribute("Page"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int page) && converter.Spend(16))
+                    {
+                        listed.TryAdd((document, name, page, (string?)reference.Attribute("FragmentName") ?? ""), place++);
+                    }
+                }
             }
         }
     }
 
-    /// <summary>Makes the elements of a page's story fragments, and says which named element of the page goes in which.</summary>
-    public Dictionary<string, XpsTag> Page(XElement fragments, int document)
+    /// <summary>Takes in the story fragments of a page, the <paramref name="number"/>th of its document.</summary>
+    public void Fragments(XElement part, int page, int document, int number)
     {
-        Dictionary<string, XpsTag> names = new(StringComparer.Ordinal);
-        XNamespace ns = fragments.Name.Namespace;
-        foreach (XElement fragment in fragments.Elements(ns + "StoryFragment"))
+        foreach (XElement fragment in part.Elements(part.Name.Namespace + "StoryFragment"))
         {
+            if (converter.Spend(16))
+            {
+                fragments.Add((fragment, page, document, number));
+            }
+        }
+    }
+
+    /// <summary>Which element each named element of a page goes in.</summary>
+    public Dictionary<string, XpsTag>? Names(int page) => pageNames.GetValueOrDefault(page);
+
+    /// <summary>
+    /// Makes the elements of the fragments, those of a story in the order the document structure lists them and any it does
+    /// not list in page order after them (16.1.1).
+    /// </summary>
+    public void Build()
+    {
+        Dictionary<(int, string), int> first = [];
+        List<(XElement Fragment, int Page, int Document, int Story, int Place)> ordered = [];
+        foreach ((XElement fragment, int page, int document, int number) in fragments)
+        {
+            int order = -1, place = 0;
+            if ((string?)fragment.Attribute("StoryName") is { } story)
+            {
+                if (!first.TryGetValue((document, story), out order))
+                {
+                    first[(document, story)] = order = first.Count;
+                }
+
+                place = listed.GetValueOrDefault((document, story, number, (string?)fragment.Attribute("FragmentName") ?? ""), int.MaxValue);
+            }
+
+            ordered.Add((fragment, page, document, order, place));
+        }
+
+        foreach ((XElement fragment, int page, int document, _, _) in ordered.OrderBy(f => f.Story).ThenBy(f => f.Place))
+        {
+            if (!pageNames.TryGetValue(page, out Dictionary<string, XpsTag>? names))
+            {
+                pageNames[page] = names = new(StringComparer.Ordinal);
+            }
+
+            XNamespace ns = fragment.Name.Namespace;
             List<XElement> blocks = [.. fragment.Elements().Where(e => e.Name.Namespace == ns)];
             if ((string?)fragment.Attribute("FragmentType") is "Header" or "Footer")
             {
@@ -83,8 +137,6 @@ internal sealed class XpsStructure
                 story.Last = null;
             }
         }
-
-        return names;
     }
 
     /// <summary>Takes away the elements no content came to; a table's cells stay, empty ones too (16.1.5).</summary>

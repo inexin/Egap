@@ -73,7 +73,8 @@ public sealed partial class PdfCanvas
             ["Type"] = PdfName.Get("Pattern"),
             ["PatternType"] = new PdfInteger(1),
             ["PaintType"] = new PdfInteger(1),
-            ["TilingType"] = new PdfInteger(1),
+            // Spacing kept exactly, so that many small tiles do not drift.
+            ["TilingType"] = new PdfInteger(2),
             ["BBox"] = new PdfArray { Real(tile.X), Real(tile.Y), Real(tile.X + width), Real(tile.Y + height) },
             ["XStep"] = Real(width),
             ["YStep"] = Real(height),
