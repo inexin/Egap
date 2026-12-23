@@ -91,7 +91,7 @@ internal sealed class XpsAssets(XpsConverter converter)
                 // The character map is read when first used: a damaged one has to show here.
                 _ = typeface.GetGlyph(32);
             }
-            catch (Exception e) when (e is EgamiException or ArgumentException)
+            catch (Exception e) when (e is EgamiException or ArgumentException or NotSupportedException or InvalidDataException)
             {
                 typeface = null;
                 converter.Warn(PdfWarningCode.XpsContentSkipped, $"The font {part} cannot be read, so its text was left out: {e.Message}");
@@ -131,7 +131,7 @@ internal sealed class XpsAssets(XpsConverter converter)
 
                 picture = new XpsPicture(image, image.Width * 96 / x, image.Height * 96 / y, InColour(image, raster, data, source, profile));
             }
-            catch (Exception e) when (e is EgamiException or ArgumentException)
+            catch (Exception e) when (e is EgamiException or ArgumentException or NotSupportedException or InvalidDataException)
             {
                 converter.Warn(PdfWarningCode.XpsContentSkipped, $"The picture {part} cannot be read, so it was left out: {e.Message}");
             }
