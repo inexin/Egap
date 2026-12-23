@@ -293,23 +293,35 @@ internal sealed partial class RtfWriter
         }
     }
 
+    /// <summary>The language ids looked up so far.</summary>
+    private readonly Dictionary<string, int?> lcids = new(StringComparer.Ordinal);
+
     /// <summary>A language tag's Windows language id, or null when it has none.</summary>
-    private static int? Lcid(string? language)
+    private int? Lcid(string? language)
     {
         if (string.IsNullOrEmpty(language))
         {
             return null;
         }
 
+        // Nearly every run names a language, most of them the same few, and the framework's lookup locks and allocates.
+        if (lcids.TryGetValue(language, out int? known))
+        {
+            return known;
+        }
+
+        int? found = null;
         try
         {
             int lcid = CultureInfo.GetCultureInfo(language).LCID;
-            return lcid is > 0 and not 0x1000 and not 0x0C00 and not 0x007F and < 0x10000 ? lcid : null;
+            found = lcid is > 0 and not 0x1000 and not 0x0C00 and not 0x007F and < 0x10000 ? lcid : null;
         }
         catch (CultureNotFoundException)
         {
-            return null;
         }
+
+        lcids.Add(language, found);
+        return found;
     }
 
     private static Rgba8 HighlightRgb(HighlightColor color)

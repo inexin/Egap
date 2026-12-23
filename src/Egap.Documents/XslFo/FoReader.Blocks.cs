@@ -1401,6 +1401,7 @@ internal sealed partial class FoReader
         }
 
         RunFormat format = new();
+        format.ReserveShareSlot();
         string family = FontFamily(style);
         format.FontAscii = family;
         format.FontHighAnsi = family;
