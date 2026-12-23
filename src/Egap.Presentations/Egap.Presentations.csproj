@@ -4,7 +4,7 @@
     <RootNamespace>Egap.Presentations</RootNamespace>
     <PackageId>Egap.Presentations</PackageId>
     <VersionPrefix>$(EgapVersion)</VersionPrefix>
-    <Description>Presentations for .NET: PowerPoint files (PPTX, PPTM, POTX, PPSX) loaded and saved with what they hold kept, OpenDocument presentations (ODP) read, and their slides, layouts, masters and shapes read and edited from code.</Description>
+    <Description>Presentations for .NET: PowerPoint (PPTX, PPTM, POTX, PPSX) and OpenDocument (ODP) presentations read, edited, drawn and saved with what they hold kept, PowerPoint 97-2003 files read, and export to PDF, SVG and pictures.</Description>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <IsTrimmable>true</IsTrimmable>
     <IsAotCompatible>true</IsAotCompatible>

@@ -22,5 +22,5 @@ foreach (EmailAttachment attachment in mail.Attachments)
 }
 ```
 
-Guide: [E-mail (EML)](https://github.com/inexin/Egap/blob/main/docs/articles/formats/email.md). Source and changelog:
+Guide: [E-mail (EML)](https://github.com/inexin/Egap/blob/main/docs/articles/formats/email.md). Source and release notes:
 [github.com/inexin/Egap](https://github.com/inexin/Egap).
