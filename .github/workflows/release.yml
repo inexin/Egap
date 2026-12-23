@@ -1,10 +1,11 @@
 name: Release
 
-# A tag v<version>, the shared Egap version (EgapVersion in Directory.Build.props), publishes the seven packages: Egap.Pdf,
-# Egap.Documents, Egap.Documents.Html, Egap.Documents.Markdown, Egap.Preview, Egap.Cli and Egap.Spreadsheets, all at that version; a package whose
-# version is already on nuget.org is skipped. Egap.Pdf.Conversion is retired (its code is in Egap.Documents) and is never
-# published again. A tag <package>-v<version>, for example Egap.Pdf-v2.1.0, publishes that one package, which must be at
-# that version. Before packing, a tag builds and runs only the tests of the packages it publishes.
+# A tag v<version>, the shared Egap version (EgapVersion in Directory.Build.props), publishes the nine packages: Egap.Pdf,
+# Egap.Documents, Egap.Documents.Html, Egap.Documents.Markdown, Egap.Documents.Email, Egap.Spreadsheets, Egap.Presentations,
+# Egap.Preview and Egap.Cli, all at that version; a package whose version is already on nuget.org is skipped.
+# Egap.Pdf.Conversion is retired (its code is in Egap.Documents) and is never published again. A tag <package>-v<version>,
+# for example Egap.Pdf-v2.1.0, publishes that one package, which must be at that version. Before packing, a tag builds and
+# runs only the tests of the packages it publishes. A v<version> tag then makes a GitHub release with the release notes.
 # The push uses nuget.org trusted publishing: NuGet/login trades the job's OIDC token for a short-lived API key, so the
 # repository keeps no NuGet key. The trusted publishing policy on nuget.org names this repository, this workflow file and the
 # nuget environment, and the nuget environment requires Lars's approval before the job starts. The secret NUGET_USER is the
@@ -37,7 +38,7 @@ jobs:
       - name: Pick the packages from the tag
         run: |
           case "$GITHUB_REF_NAME" in
-            v*) project=Egap.Documents; packages="Egap.Pdf Egap.Documents Egap.Documents.Html Egap.Documents.Markdown Egap.Preview Egap.Cli Egap.Spreadsheets"; tag_version=${GITHUB_REF_NAME#v} ;;
+            v*) project=Egap.Documents; packages="Egap.Pdf Egap.Documents Egap.Documents.Html Egap.Documents.Markdown Egap.Documents.Email Egap.Spreadsheets Egap.Presentations Egap.Preview Egap.Cli"; tag_version=${GITHUB_REF_NAME#v} ;;
             *-v*) project=${GITHUB_REF_NAME%-v*}; packages=$project; tag_version=${GITHUB_REF_NAME##*-v} ;;
           esac
           if [ ! -f "src/$project/$project.csproj" ]; then
@@ -101,3 +102,30 @@ jobs:
         run: dotnet nuget push "artifacts/nuget/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
         env:
           NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+
+  # A release-train tag (v*) also gets a GitHub release: its notes are the titles of the pull requests merged since the last
+  # release, grouped by label (.github/release.yml). It runs only after the NuGet job, so Lars's approval of that job covers it.
+  github-release:
+    name: GitHub release
+    needs: publish
+    if: startsWith(github.ref_name, 'v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # The notes start at the v<version> tag before this one, since a repository with no earlier GitHub release would
+        # otherwise list every pull request ever merged. A preview tag (v2.5.0-preview.1) makes a prerelease.
+        run: |
+          previous=$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude '*-*' "$GITHUB_REF_NAME^")
+          prerelease=
+          case "$GITHUB_REF_NAME" in *-*) prerelease=--prerelease ;; esac
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Egap ${GITHUB_REF_NAME#v}" $prerelease \
+            --notes "The Egap ${GITHUB_REF_NAME#v} packages are on [NuGet](https://www.nuget.org/packages?q=Egap)." \
+            --generate-notes --notes-start-tag "$previous"
