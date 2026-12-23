@@ -24494,6 +24494,19 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.Pdf.PdfConvertOptions.Tagged
   nameWithType: PdfConvertOptions.Tagged
+- uid: Egap.Documents.Pdf.PdfConvertOptions.Xps
+  name: Xps
+  href: api/Egap.Documents.Pdf.PdfConvertOptions.html#Egap_Documents_Pdf_PdfConvertOptions_Xps
+  commentId: P:Egap.Documents.Pdf.PdfConvertOptions.Xps
+  fullName: Egap.Documents.Pdf.PdfConvertOptions.Xps
+  nameWithType: PdfConvertOptions.Xps
+- uid: Egap.Documents.Pdf.PdfConvertOptions.Xps*
+  name: Xps
+  href: api/Egap.Documents.Pdf.PdfConvertOptions.html#Egap_Documents_Pdf_PdfConvertOptions_Xps_
+  commentId: Overload:Egap.Documents.Pdf.PdfConvertOptions.Xps
+  isSpec: "True"
+  fullName: Egap.Documents.Pdf.PdfConvertOptions.Xps
+  nameWithType: PdfConvertOptions.Xps
 - uid: Egap.Documents.Pdf.PdfExport
   name: PdfExport
   href: api/Egap.Documents.Pdf.PdfExport.html
@@ -42801,6 +42814,40 @@ references:
   isSpec: "True"
   fullName: Egap.Pdf.PdfDocument.FromPostScript
   nameWithType: PdfDocument.FromPostScript
+- uid: Egap.Pdf.PdfDocument.FromXps(System.IO.Stream,Egap.Pdf.PdfXpsOptions,System.Threading.CancellationToken)
+  name: FromXps(Stream, PdfXpsOptions?, CancellationToken)
+  href: api/Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_FromXps_System_IO_Stream_Egap_Pdf_PdfXpsOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Pdf.PdfDocument.FromXps(System.IO.Stream,Egap.Pdf.PdfXpsOptions,System.Threading.CancellationToken)
+  name.vb: FromXps(Stream, PdfXpsOptions, CancellationToken)
+  fullName: Egap.Pdf.PdfDocument.FromXps(System.IO.Stream, Egap.Pdf.PdfXpsOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Pdf.PdfDocument.FromXps(System.IO.Stream, Egap.Pdf.PdfXpsOptions, System.Threading.CancellationToken)
+  nameWithType: PdfDocument.FromXps(Stream, PdfXpsOptions?, CancellationToken)
+  nameWithType.vb: PdfDocument.FromXps(Stream, PdfXpsOptions, CancellationToken)
+- uid: Egap.Pdf.PdfDocument.FromXps(System.ReadOnlyMemory{System.Byte},Egap.Pdf.PdfXpsOptions,System.Threading.CancellationToken)
+  name: FromXps(ReadOnlyMemory<byte>, PdfXpsOptions?, CancellationToken)
+  href: api/Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_FromXps_System_ReadOnlyMemory_System_Byte__Egap_Pdf_PdfXpsOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Pdf.PdfDocument.FromXps(System.ReadOnlyMemory{System.Byte},Egap.Pdf.PdfXpsOptions,System.Threading.CancellationToken)
+  name.vb: FromXps(ReadOnlyMemory(Of Byte), PdfXpsOptions, CancellationToken)
+  fullName: Egap.Pdf.PdfDocument.FromXps(System.ReadOnlyMemory<byte>, Egap.Pdf.PdfXpsOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Pdf.PdfDocument.FromXps(System.ReadOnlyMemory(Of Byte), Egap.Pdf.PdfXpsOptions, System.Threading.CancellationToken)
+  nameWithType: PdfDocument.FromXps(ReadOnlyMemory<byte>, PdfXpsOptions?, CancellationToken)
+  nameWithType.vb: PdfDocument.FromXps(ReadOnlyMemory(Of Byte), PdfXpsOptions, CancellationToken)
+- uid: Egap.Pdf.PdfDocument.FromXps(System.String,Egap.Pdf.PdfXpsOptions,System.Threading.CancellationToken)
+  name: FromXps(string, PdfXpsOptions?, CancellationToken)
+  href: api/Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_FromXps_System_String_Egap_Pdf_PdfXpsOptions_System_Threading_CancellationToken_
+  commentId: M:Egap.Pdf.PdfDocument.FromXps(System.String,Egap.Pdf.PdfXpsOptions,System.Threading.CancellationToken)
+  name.vb: FromXps(String, PdfXpsOptions, CancellationToken)
+  fullName: Egap.Pdf.PdfDocument.FromXps(string, Egap.Pdf.PdfXpsOptions?, System.Threading.CancellationToken)
+  fullName.vb: Egap.Pdf.PdfDocument.FromXps(String, Egap.Pdf.PdfXpsOptions, System.Threading.CancellationToken)
+  nameWithType: PdfDocument.FromXps(string, PdfXpsOptions?, CancellationToken)
+  nameWithType.vb: PdfDocument.FromXps(String, PdfXpsOptions, CancellationToken)
+- uid: Egap.Pdf.PdfDocument.FromXps*
+  name: FromXps
+  href: api/Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_FromXps_
+  commentId: Overload:Egap.Pdf.PdfDocument.FromXps
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfDocument.FromXps
+  nameWithType: PdfDocument.FromXps
 - uid: Egap.Pdf.PdfDocument.ImportComments(Egap.Pdf.PdfFormData)
   name: ImportComments(PdfFormData)
   href: api/Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_ImportComments_Egap_Pdf_PdfFormData_
@@ -62859,6 +62906,18 @@ references:
   commentId: F:Egap.Pdf.PdfWarningCode.WrongStreamLength
   fullName: Egap.Pdf.PdfWarningCode.WrongStreamLength
   nameWithType: PdfWarningCode.WrongStreamLength
+- uid: Egap.Pdf.PdfWarningCode.XpsContentSkipped
+  name: XpsContentSkipped
+  href: api/Egap.Pdf.PdfWarningCode.html#Egap_Pdf_PdfWarningCode_XpsContentSkipped
+  commentId: F:Egap.Pdf.PdfWarningCode.XpsContentSkipped
+  fullName: Egap.Pdf.PdfWarningCode.XpsContentSkipped
+  nameWithType: PdfWarningCode.XpsContentSkipped
+- uid: Egap.Pdf.PdfWarningCode.XpsFeatureIgnored
+  name: XpsFeatureIgnored
+  href: api/Egap.Pdf.PdfWarningCode.html#Egap_Pdf_PdfWarningCode_XpsFeatureIgnored
+  commentId: F:Egap.Pdf.PdfWarningCode.XpsFeatureIgnored
+  fullName: Egap.Pdf.PdfWarningCode.XpsFeatureIgnored
+  nameWithType: PdfWarningCode.XpsFeatureIgnored
 - uid: Egap.Pdf.PdfWarningCode.XrefRebuilt
   name: XrefRebuilt
   href: api/Egap.Pdf.PdfWarningCode.html#Egap_Pdf_PdfWarningCode_XrefRebuilt
@@ -63220,6 +63279,77 @@ references:
   isSpec: "True"
   fullName: Egap.Pdf.PdfXfa.SetDataValue
   nameWithType: PdfXfa.SetDataValue
+- uid: Egap.Pdf.PdfXpsOptions
+  name: PdfXpsOptions
+  href: api/Egap.Pdf.PdfXpsOptions.html
+  commentId: T:Egap.Pdf.PdfXpsOptions
+  fullName: Egap.Pdf.PdfXpsOptions
+  nameWithType: PdfXpsOptions
+- uid: Egap.Pdf.PdfXpsOptions.Default
+  name: Default
+  href: api/Egap.Pdf.PdfXpsOptions.html#Egap_Pdf_PdfXpsOptions_Default
+  commentId: P:Egap.Pdf.PdfXpsOptions.Default
+  fullName: Egap.Pdf.PdfXpsOptions.Default
+  nameWithType: PdfXpsOptions.Default
+- uid: Egap.Pdf.PdfXpsOptions.Default*
+  name: Default
+  href: api/Egap.Pdf.PdfXpsOptions.html#Egap_Pdf_PdfXpsOptions_Default_
+  commentId: Overload:Egap.Pdf.PdfXpsOptions.Default
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfXpsOptions.Default
+  nameWithType: PdfXpsOptions.Default
+- uid: Egap.Pdf.PdfXpsOptions.Links
+  name: Links
+  href: api/Egap.Pdf.PdfXpsOptions.html#Egap_Pdf_PdfXpsOptions_Links
+  commentId: P:Egap.Pdf.PdfXpsOptions.Links
+  fullName: Egap.Pdf.PdfXpsOptions.Links
+  nameWithType: PdfXpsOptions.Links
+- uid: Egap.Pdf.PdfXpsOptions.Links*
+  name: Links
+  href: api/Egap.Pdf.PdfXpsOptions.html#Egap_Pdf_PdfXpsOptions_Links_
+  commentId: Overload:Egap.Pdf.PdfXpsOptions.Links
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfXpsOptions.Links
+  nameWithType: PdfXpsOptions.Links
+- uid: Egap.Pdf.PdfXpsOptions.Outline
+  name: Outline
+  href: api/Egap.Pdf.PdfXpsOptions.html#Egap_Pdf_PdfXpsOptions_Outline
+  commentId: P:Egap.Pdf.PdfXpsOptions.Outline
+  fullName: Egap.Pdf.PdfXpsOptions.Outline
+  nameWithType: PdfXpsOptions.Outline
+- uid: Egap.Pdf.PdfXpsOptions.Outline*
+  name: Outline
+  href: api/Egap.Pdf.PdfXpsOptions.html#Egap_Pdf_PdfXpsOptions_Outline_
+  commentId: Overload:Egap.Pdf.PdfXpsOptions.Outline
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfXpsOptions.Outline
+  nameWithType: PdfXpsOptions.Outline
+- uid: Egap.Pdf.PdfXpsOptions.Pages
+  name: Pages
+  href: api/Egap.Pdf.PdfXpsOptions.html#Egap_Pdf_PdfXpsOptions_Pages
+  commentId: P:Egap.Pdf.PdfXpsOptions.Pages
+  fullName: Egap.Pdf.PdfXpsOptions.Pages
+  nameWithType: PdfXpsOptions.Pages
+- uid: Egap.Pdf.PdfXpsOptions.Pages*
+  name: Pages
+  href: api/Egap.Pdf.PdfXpsOptions.html#Egap_Pdf_PdfXpsOptions_Pages_
+  commentId: Overload:Egap.Pdf.PdfXpsOptions.Pages
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfXpsOptions.Pages
+  nameWithType: PdfXpsOptions.Pages
+- uid: Egap.Pdf.PdfXpsOptions.Structure
+  name: Structure
+  href: api/Egap.Pdf.PdfXpsOptions.html#Egap_Pdf_PdfXpsOptions_Structure
+  commentId: P:Egap.Pdf.PdfXpsOptions.Structure
+  fullName: Egap.Pdf.PdfXpsOptions.Structure
+  nameWithType: PdfXpsOptions.Structure
+- uid: Egap.Pdf.PdfXpsOptions.Structure*
+  name: Structure
+  href: api/Egap.Pdf.PdfXpsOptions.html#Egap_Pdf_PdfXpsOptions_Structure_
+  commentId: Overload:Egap.Pdf.PdfXpsOptions.Structure
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfXpsOptions.Structure
+  nameWithType: PdfXpsOptions.Structure
 - uid: Egap.Pdf.PostScriptInfo
   name: PostScriptInfo
   href: api/Egap.Pdf.PostScriptInfo.html

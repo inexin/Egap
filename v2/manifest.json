@@ -3949,7 +3949,7 @@
       "Uid": null,
       "IsMRef": true,
       "Title": "Egap.Documents.Pdf.PdfConvert",
-      "Summary": "<p sourcefile=\"api/Egap.Documents.Pdf.PdfConvert.yml\" sourcestartlinenumber=\"1\">One-line conversions to PDF: HTML, Markdown, DOCX, images, DjVu books and PostScript in, a PDF file or an open <xref href=\"Egap.Pdf.PdfDocument\" data-throw-if-not-resolved=\"false\"></xref> out.\nEach reads the input with Egap.Documents, lays it out and exports it as <xref href=\"Egap.Documents.Pdf.PdfExport\" data-throw-if-not-resolved=\"false\"></xref> does.</p>\n"
+      "Summary": "<p sourcefile=\"api/Egap.Documents.Pdf.PdfConvert.yml\" sourcestartlinenumber=\"1\">One-line conversions to PDF: HTML, Markdown, DOCX, images, DjVu books, PostScript and XPS in, a PDF file or an open <xref href=\"Egap.Pdf.PdfDocument\" data-throw-if-not-resolved=\"false\"></xref> out.\nEach reads the input with Egap.Documents, lays it out and exports it as <xref href=\"Egap.Documents.Pdf.PdfExport\" data-throw-if-not-resolved=\"false\"></xref> does.</p>\n"
     },
     {
       "type": "ManagedReference",
@@ -3963,7 +3963,7 @@
       "Uid": null,
       "IsMRef": true,
       "Title": "Egap.Documents.Pdf.PdfConvertOptions",
-      "Summary": "<p sourcefile=\"api/Egap.Documents.Pdf.PdfConvertOptions.yml\" sourcestartlinenumber=\"1\">How <xref href=\"Egap.Documents.Pdf.PdfConvert\" data-throw-if-not-resolved=\"false\"></xref> turns HTML, Markdown, DOCX, images, DjVu books and PostScript into PDF.</p>\n"
+      "Summary": "<p sourcefile=\"api/Egap.Documents.Pdf.PdfConvertOptions.yml\" sourcestartlinenumber=\"1\">How <xref href=\"Egap.Documents.Pdf.PdfConvert\" data-throw-if-not-resolved=\"false\"></xref> turns HTML, Markdown, DOCX, images, DjVu books, PostScript and XPS into PDF.</p>\n"
     },
     {
       "type": "ManagedReference",
@@ -9312,6 +9312,20 @@
       "IsMRef": true,
       "Title": "Egap.Pdf.PdfXfa",
       "Summary": "<p sourcefile=\"api/Egap.Pdf.PdfXfa.yml\" sourcestartlinenumber=\"1\">The XFA form of a document (12.7.8, hub Q7): the form's <code>/XFA</code>, one XDP stream or an array of named packets. Egap\nkeeps it on save as it is, reads its packets, and keeps the <code>datasets</code> packet in step with the AcroForm field\nvalues: setting a field's value writes it into the data too. A static XFA form converts to a plain AcroForm with\n<xref href=\"Egap.Pdf.PdfXfa.ConvertToAcroForm\" data-throw-if-not-resolved=\"false\"></xref>; a dynamic one, which has no AcroForm fields of its own to fall back on, is reported by\n<xref href=\"Egap.Pdf.PdfXfa.IsDynamic\" data-throw-if-not-resolved=\"false\"></xref> and not converted.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/Egap.Pdf.PdfXpsOptions.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Egap.Pdf.PdfXpsOptions.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "Egap.Pdf.PdfXpsOptions",
+      "Summary": "<p sourcefile=\"api/Egap.Pdf.PdfXpsOptions.yml\" sourcestartlinenumber=\"1\">How an XPS or OpenXPS document becomes a PDF in <xref href=\"Egap.Pdf.PdfDocument.FromXps(System.String%2cEgap.Pdf.PdfXpsOptions%2cSystem.Threading.CancellationToken)\" data-throw-if-not-resolved=\"false\"></xref>.</p>\n"
     },
     {
       "type": "ManagedReference",

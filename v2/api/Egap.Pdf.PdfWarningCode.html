@@ -337,6 +337,16 @@ Glyph List knows); they were given private-use characters (Phase 3 design Q10).<
   
   <dd><p>A stream's <code>/Length</code> was missing or wrong; its data was found by searching for <code>endstream</code>.</p>
 </dd>
+    <dt id="Egap_Pdf_PdfWarningCode_XpsContentSkipped"><code>XpsContentSkipped = 51</code></dt>
+  
+  <dd><p>Part of an XPS document is broken or cannot be read, such as a missing page, a damaged picture or font, or markup
+that is not valid; it was left out and the rest was converted.</p>
+</dd>
+    <dt id="Egap_Pdf_PdfWarningCode_XpsFeatureIgnored"><code>XpsFeatureIgnored = 52</code></dt>
+  
+  <dd><p>An XPS document uses something the PDF does not keep, such as a digital signature, or something this version draws
+only approximately; the message says which.</p>
+</dd>
     <dt id="Egap_Pdf_PdfWarningCode_XrefRebuilt"><code>XrefRebuilt = 26</code></dt>
   
   <dd><p>The cross-reference could not be used, or named no catalog; it was rebuilt by scanning the file for objects.</p>
