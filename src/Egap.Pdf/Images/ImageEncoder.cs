@@ -69,8 +69,9 @@ internal static class ImageEncoder
 
         // An ICC profile stays with the colours it describes: gray samples keep an RGB profile's three components.
         PdfObject? profile = Profile(document, image.Metadata.IccProfile, out int profileComponents);
-        int components = profileComponents == 3 ? 3 : profileComponents == 1 || gray ? 1 : 3;
-        if (components == 1 && profileComponents != 1)
+        // A gray profile cannot describe colours that are not gray.
+        int components = profileComponents == 3 ? 3 : gray ? 1 : 3;
+        if (components != (profileComponents == 1 ? 1 : 3))
         {
             profile = null;
         }
@@ -148,12 +149,12 @@ internal static class ImageEncoder
 
         ReadOnlySpan<byte> signature = icc.Span.Slice(16, 4);
         components = signature.SequenceEqual("RGB "u8) ? 3 : signature.SequenceEqual("GRAY"u8) ? 1 : 0;
-        if (components == 0)
-        {
-            return null;
-        }
+        return components == 0 ? null : IccBased(document, icc, components);
+    }
 
-        int n = components;
+    /// <summary>An <c>/ICCBased</c> colour space of a profile, its stream written once however often it is asked for.</summary>
+    internal static PdfArray IccBased(PdfDocument document, ReadOnlyMemory<byte> icc, int n)
+    {
         string key = Convert.ToHexString(SHA256.HashData(icc.Span));
         PdfReference stream = document.WrittenResources.ForValue(("ICCBased", key), () =>
         {

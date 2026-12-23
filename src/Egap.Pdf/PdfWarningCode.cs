@@ -220,4 +220,16 @@ public enum PdfWarningCode
     /// takes the bundled font's own widths, so it looks different and its spacing can differ too.
     /// </summary>
     PostScriptFontSubstituted,
+
+    /// <summary>
+    /// Part of an XPS document is broken or cannot be read, such as a missing page, a damaged picture or font, or markup
+    /// that is not valid; it was left out and the rest was converted.
+    /// </summary>
+    XpsContentSkipped,
+
+    /// <summary>
+    /// An XPS document uses something the PDF does not keep, such as a digital signature, or something this version draws
+    /// only approximately; the message says which.
+    /// </summary>
+    XpsFeatureIgnored,
 }

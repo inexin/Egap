@@ -1,1 +1,24 @@
 #nullable enable
+Egap.Pdf.PdfWarningCode.XpsContentSkipped = 51 -> Egap.Pdf.PdfWarningCode
+Egap.Pdf.PdfWarningCode.XpsFeatureIgnored = 52 -> Egap.Pdf.PdfWarningCode
+Egap.Pdf.PdfXpsOptions
+Egap.Pdf.PdfXpsOptions.<Clone>$() -> Egap.Pdf.PdfXpsOptions!
+Egap.Pdf.PdfXpsOptions.Equals(Egap.Pdf.PdfXpsOptions? other) -> bool
+Egap.Pdf.PdfXpsOptions.Pages.get -> Egap.Pdf.PdfPageRange?
+Egap.Pdf.PdfXpsOptions.Pages.init -> void
+Egap.Pdf.PdfXpsOptions.PdfXpsOptions() -> void
+override Egap.Pdf.PdfXpsOptions.Equals(object? obj) -> bool
+override Egap.Pdf.PdfXpsOptions.GetHashCode() -> int
+override Egap.Pdf.PdfXpsOptions.ToString() -> string!
+static Egap.Pdf.PdfDocument.FromXps(string! path, Egap.Pdf.PdfXpsOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Egap.Pdf.PdfDocument!
+static Egap.Pdf.PdfDocument.FromXps(System.IO.Stream! stream, Egap.Pdf.PdfXpsOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Egap.Pdf.PdfDocument!
+static Egap.Pdf.PdfDocument.FromXps(System.ReadOnlyMemory<byte> data, Egap.Pdf.PdfXpsOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Egap.Pdf.PdfDocument!
+static Egap.Pdf.PdfXpsOptions.Default.get -> Egap.Pdf.PdfXpsOptions!
+static Egap.Pdf.PdfXpsOptions.operator !=(Egap.Pdf.PdfXpsOptions? left, Egap.Pdf.PdfXpsOptions? right) -> bool
+static Egap.Pdf.PdfXpsOptions.operator ==(Egap.Pdf.PdfXpsOptions? left, Egap.Pdf.PdfXpsOptions? right) -> bool
+Egap.Pdf.PdfXpsOptions.Links.get -> bool
+Egap.Pdf.PdfXpsOptions.Links.init -> void
+Egap.Pdf.PdfXpsOptions.Outline.get -> bool
+Egap.Pdf.PdfXpsOptions.Outline.init -> void
+Egap.Pdf.PdfXpsOptions.Structure.get -> bool
+Egap.Pdf.PdfXpsOptions.Structure.init -> void

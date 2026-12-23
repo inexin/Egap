@@ -185,8 +185,9 @@ again, and it can cut cropped parts away, which the optimizer on a finished PDF 
 
 ## One-line conversions
 
-`PdfConvert` turns HTML, Markdown, DOCX, images, DjVu books and PostScript (`.ps` and `.eps`) into PDF in one call. A page
-size and margins in the options replace the input's own, except for DjVu and PostScript, whose pages keep their size. Converting a file reads its images from the file's own folder; HTML or Markdown given as text reads them only
+`PdfConvert` turns HTML, Markdown, DOCX, images, DjVu books, PostScript (`.ps` and `.eps`) and XPS (`.xps` and `.oxps`) into
+PDF in one call. A page size and margins in the options replace the input's own, except for DjVu, PostScript and XPS, whose
+pages keep their size. Converting a file reads its images from the file's own folder; HTML or Markdown given as text reads them only
 from `BaseDirectory`, and never from the network. `FromFile` handles HTML and Markdown files once their add-on is
 registered with `HtmlFormat.Register()` or `MarkdownFormat.Register()`.
 
@@ -505,6 +506,39 @@ titles page labels, and its title and author go into the PDF's metadata. `Pages`
 text out, `Links = false` and `Outline = false` leave those out, and `MaskCoding = PdfDjVuMaskCoding.Ccitt` writes the
 text as CCITT G4 stencils instead. An indirect book is read from its index file's path. From the command line:
 `egap convert book.djvu -o book.pdf`.
+
+### Turn XPS or OpenXPS into PDF
+
+```csharp
+using PdfDocument pdf = PdfDocument.FromXps("report.oxps", new PdfXpsOptions { Pages = PdfPageRange.Parse("1-3") });
+pdf.Save("report.pdf");
+foreach (PdfWarning warning in pdf.Warnings)
+{
+    Console.WriteLine(warning.Message);
+}
+```
+
+Each page of each document in the file (`.xps` from Windows, `.oxps` to ECMA-388) becomes a PDF page of its size. Paths
+stay vectors, text stays text that can be searched and copied, in subsets of the file's own fonts, and pictures are kept
+without loss. Gradients, picture and drawing fills in all their tile modes, opacity masks and every line cap stay vectors.
+A bleed box becomes the page's bleed and a content box its art box.
+
+Colours stay as the file has them: CMYK stays CMYK, colours and pictures of ICC profiles keep their profiles, spot and
+named colours keep their names for their own plates, and colours of five to eight inks stay in inks. A gradient between
+colours of different spaces is blended in sRGB.
+
+Hyperlinks become link annotations and named places destinations, the document outline becomes bookmarks, and the title,
+author and dates go into the PDF's metadata. Where the file says what its sections, paragraphs, lists, tables and figures
+are and in which order they are read, the PDF is tagged so. `Links = false`, `Outline = false` and `Structure = false`
+leave those out. Links to files and scripts are not carried over.
+
+`PdfConvert.FromFile` and `egap convert` take XPS files too, and know them by what they hold, whatever they are named.
+`PdfConvertOptions.Xps` takes the options above. From the command line: `egap convert report.oxps -o report.pdf`.
+
+A broken page, font or picture is left out with an `XpsContentSkipped` warning, and so is what a file built to repeat its
+content without end would draw past a limit. A colour whose profile cannot be used is read by its number of channels, with
+an `XpsFeatureIgnored` warning. Digital signatures are not checked or carried over. Print settings, signature requests and 3D
+content are left out without a warning.
 
 ### Turn PostScript or EPS into PDF
 

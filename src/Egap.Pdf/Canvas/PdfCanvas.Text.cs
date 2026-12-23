@@ -24,6 +24,15 @@ public sealed partial class PdfCanvas
 
     private int markedContent;
 
+    /// <summary>
+    /// The width, in the run's units, of an outline stroked around glyphs in their fill colour: the emboldening a page
+    /// description asks for by its own rule (XPS StyleSimulations). Zero for none.
+    /// </summary>
+    internal float GlyphOutlineWidth { get; set; }
+
+    /// <summary>Whether a run's text is its own, so that its last cluster ends where the text does, rather than a paragraph's.</summary>
+    internal bool RunsCarryOwnText { get; set; }
+
     /// <inheritdoc/>
     protected override void OnDrawGlyphRun(GlyphRun run, Vector2 origin, Paint paint)
     {
@@ -81,7 +90,7 @@ public sealed partial class PdfCanvas
     {
         Font font = run.Font;
         FontSynthesis synthesis = font.AllowSynthesis ? font.Synthesis : FontSynthesis.None;
-        bool bold = (synthesis & FontSynthesis.Bold) != 0;
+        bool bold = (synthesis & FontSynthesis.Bold) != 0 || GlyphOutlineWidth > 0;
         float skew = (synthesis & FontSynthesis.Italic) != 0 ? SyntheticSkew : 0;
         GraphicsGroup g = OpenGroup();
         List<ShadingPiece>? shadings = null;
@@ -89,10 +98,21 @@ public sealed partial class PdfCanvas
         if (paint is SolidPaint solid)
         {
             RgbaF32 c = solid.Color;
-            content.Rgb(Math.Clamp(c.R, 0, 1), Math.Clamp(c.G, 0, 1), Math.Clamp(c.B, 0, 1));
-            if (bold)
+            if (Ink is { } ink)
             {
-                content.Rgb(Math.Clamp(c.R, 0, 1), Math.Clamp(c.G, 0, 1), Math.Clamp(c.B, 0, 1), stroke: true);
+                WriteInk(ink, stroke: false);
+                if (bold)
+                {
+                    WriteInk(ink, stroke: true);
+                }
+            }
+            else
+            {
+                content.Rgb(Math.Clamp(c.R, 0, 1), Math.Clamp(c.G, 0, 1), Math.Clamp(c.B, 0, 1));
+                if (bold)
+                {
+                    content.Rgb(Math.Clamp(c.R, 0, 1), Math.Clamp(c.G, 0, 1), Math.Clamp(c.B, 0, 1), stroke: true);
+                }
             }
 
             SetAlpha(new GraphicsGroup(g.Matrix) { Alpha = g.Alpha, Blend = g.Blend }, Math.Clamp(c.A, 0, 1) * paint.Opacity, paint.BlendMode);
@@ -113,7 +133,7 @@ public sealed partial class PdfCanvas
             pendingShadings = null;
         }
 
-        float outset = bold ? BoldOutset(font.Size) : 0;
+        float outset = GlyphOutlineWidth > 0 ? GlyphOutlineWidth / 2 : bold ? BoldOutset(font.Size) : 0;
         if (bold)
         {
             content.LineWidth(2 * outset).LineJoin(1);
@@ -206,7 +226,7 @@ public sealed partial class PdfCanvas
     /// several glyphs, glyphs not in text order as in right-to-left runs, clusters that do not match the glyphs) or a glyph
     /// already stands for other text.
     /// </summary>
-    private static bool UseGlyphs(GlyphRun run, EmbeddedFont embedded)
+    private bool UseGlyphs(GlyphRun run, EmbeddedFont embedded)
     {
         int count = run.Count;
         string? text = run.Text;
@@ -292,7 +312,7 @@ public sealed partial class PdfCanvas
     /// The text a run stands for: from its first cluster to the end of its last. A run laid out by a text layout carries its
     /// whole paragraph's text, so this is the run's own part of it.
     /// </summary>
-    private static string? OwnText(GlyphRun run)
+    private string? OwnText(GlyphRun run)
     {
         string? text = run.Text;
         ReadOnlySpan<int> clusters = run.Clusters;
@@ -320,9 +340,9 @@ public sealed partial class PdfCanvas
     /// Where the run's last cluster ends, which the run does not say: past the characters its glyphs are the font's own glyphs
     /// for, in order, or for a ligature or other substitute the letters after it, at most three (as in <c>ffi</c>).
     /// </summary>
-    private static int LastClusterEnd(GlyphRun run, string text, int start, int glyph)
+    private int LastClusterEnd(GlyphRun run, string text, int start, int glyph)
     {
-        if (start >= text.Length)
+        if (RunsCarryOwnText || start >= text.Length)
         {
             return text.Length;
         }
