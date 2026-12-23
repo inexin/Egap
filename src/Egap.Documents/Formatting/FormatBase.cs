@@ -17,20 +17,20 @@ internal interface IFormatOwner
 public abstract class FormatBase
 {
     /// <summary>
-    /// The values: this format's own array, a <see cref="Shared"/> one that <see cref="ShareRaw"/> made it share with other
-    /// formats (the first change copies it: copy on write, so a copied format costs no array until it differs), or null.
+    /// The values, one slot for each property, or null when none was set. <see cref="ShareRaw"/> makes formats share an
+    /// array, and the first change to one of them copies it (copy on write, so a copied format costs no array until it
+    /// differs). An array that can be shared has one slot more, which holds <see cref="Shared"/> once it is.
     /// </summary>
-    private object? store;
+    private object?[]? values;
 
-    /// <summary>The values to read, owned or shared; null when none is set.</summary>
-    private object?[]? Current => store as object?[] ?? (store as Shared)?.Values;
+    private static readonly object Shared = new();
 
     private protected FormatBase()
     {
     }
 
     /// <summary>Whether no property is set.</summary>
-    public bool IsEmpty => Current is null || Array.TrueForAll(Current, v => v is null);
+    public bool IsEmpty => values is null || values.AsSpan(0, PropertyCount).IndexOfAnyExcept((object?)null) < 0;
 
     /// <summary>The node or style this format belongs to, or null for a format that stands alone.</summary>
     internal IFormatOwner? Owner { get; set; }
@@ -41,14 +41,14 @@ public abstract class FormatBase
     /// <summary>Clears every property, so all values come from styles and defaults again.</summary>
     public void ClearFormatting()
     {
-        if (Current is null)
+        if (values is null)
         {
             return;
         }
 
-        for (int i = 0; i < Current.Length; i++)
+        for (int i = 0; i < PropertyCount; i++)
         {
-            if (Current[i] is not null)
+            if (values[i] is not null)
             {
                 Own()[i] = null;
                 Owner?.FormatChanged(this, PropertyName(i));
@@ -66,14 +66,14 @@ public abstract class FormatBase
             throw new ArgumentException($"A {source.GetType().Name} cannot be applied to a {GetType().Name}.", nameof(source));
         }
 
-        if (source.Current is null)
+        if (source.values is null)
         {
             return;
         }
 
-        for (int i = 0; i < source.Current.Length; i++)
+        for (int i = 0; i < PropertyCount; i++)
         {
-            if (source.Current[i] is { } value)
+            if (source.values[i] is { } value)
             {
                 SetRaw(i, value);
             }
@@ -83,23 +83,23 @@ public abstract class FormatBase
     /// <summary>The value of property <paramref name="id"/>, or null.</summary>
     internal object? GetRaw(int id)
     {
-        return Current?[id];
+        return values?[id];
     }
 
     /// <summary>Sets property <paramref name="id"/>, reporting the change to the owner when the value is new.</summary>
     internal void SetRaw(int id, object? value)
     {
-        if (Current is null)
+        if (values is null)
         {
             if (value is null)
             {
                 return;
             }
 
-            store = new object?[PropertyCount];
+            values = new object?[PropertyCount];
         }
 
-        if (Equals(Current![id], value))
+        if (Equals(values[id], value))
         {
             return;
         }
@@ -111,14 +111,23 @@ public abstract class FormatBase
     /// <summary>Sets property <paramref name="id"/> without notifying, for clones being built.</summary>
     internal void SetRawSilently(int id, object? value)
     {
-        store ??= new object?[PropertyCount];
+        values ??= new object?[PropertyCount];
         Own()[id] = value;
     }
 
     /// <summary>Copies every value from <paramref name="source"/> (the same kind), set or not, without notifying: for clones.</summary>
     internal void CopyRaw(FormatBase source)
     {
-        store = source.Current is { } array ? array.Clone() : null;
+        values = source.values?[..PropertyCount];
+    }
+
+    /// <summary>
+    /// Makes room for the mark in a format that will be shared, before its values are set, so that sharing it does not
+    /// copy its array.
+    /// </summary>
+    internal void ReserveShareSlot()
+    {
+        values ??= new object?[PropertyCount + 1];
     }
 
     /// <summary>
@@ -127,32 +136,28 @@ public abstract class FormatBase
     /// </summary>
     internal void ShareRaw(FormatBase source)
     {
-        switch (source.store)
+        if (source.values is not null)
         {
-            case object?[] array:
-                source.store = store = new Shared(array);
-                break;
-            default:
-                store = source.store;
-                break;
+            if (source.values.Length == PropertyCount)
+            {
+                Array.Resize(ref source.values, PropertyCount + 1);
+            }
+
+            source.values[^1] = Shared;
         }
+
+        values = source.values;
     }
 
     /// <summary>The values to change: this format's own array, copied first when it is shared.</summary>
     private object?[] Own()
     {
-        if (store is Shared shared)
+        if (values!.Length > PropertyCount && values[^1] is not null)
         {
-            store = shared.Values.Clone();
+            values = values[..PropertyCount];
         }
 
-        return (object?[])store!;
-    }
-
-    /// <summary>An array of values formats share until one of them changes.</summary>
-    private sealed class Shared(object?[] values)
-    {
-        public object?[] Values { get; } = values;
+        return values;
     }
 
     /// <summary>The name of property <paramref name="id"/>, for change notifications.</summary>
@@ -185,13 +190,13 @@ public abstract class FormatBase
     private protected T? Get<T>(int id)
         where T : struct
     {
-        return Current?[id] is T value ? value : null;
+        return values?[id] is T value ? value : null;
     }
 
     private protected T? GetRef<T>(int id)
         where T : class
     {
-        return Current?[id] as T;
+        return values?[id] as T;
     }
 
     private protected void SetEnum<T>(int id, T? value)
