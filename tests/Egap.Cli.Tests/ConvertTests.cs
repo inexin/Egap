@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
 
@@ -162,6 +163,76 @@ public sealed class ConvertTests : IDisposable
         Assert.Equal(ExitCodes.Success, sized.Code);
         Assert.Contains("PostScript has its own pages", sized.Error, StringComparison.Ordinal);
         Assert.Equal(ExitCodes.Success, _tool.Run("pdfa", "check", "job.pdf").Code);
+    }
+
+    /// <summary>A package of two 2 by 1 inch pages, each a red square; OpenXPS when asked.</summary>
+    private static byte[] Xps(bool openXps = false, string fill = "#FF0000")
+    {
+        string ns = openXps ? "http://schemas.openxps.org/oxps/v1.0" : "http://schemas.microsoft.com/xps/2005/06";
+        string page = $"<FixedPage xmlns=\"{ns}\" Width=\"192\" Height=\"96\" xml:lang=\"und\"><Path Fill=\"{fill}\" Data=\"M0,0 H48 V48 H0 Z\"/></FixedPage>";
+        using MemoryStream bytes = new();
+        using (ZipArchive zip = new(bytes, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            void Add(string name, string text)
+            {
+                using Stream entry = zip.CreateEntry(name).Open();
+                entry.Write(Encoding.UTF8.GetBytes(text));
+            }
+
+            Add("[Content_Types].xml", "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/></Types>");
+            Add("_rels/.rels", $"<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"R0\" Type=\"{ns}/fixedrepresentation\" Target=\"/seq.fdseq\"/></Relationships>");
+            Add("seq.fdseq", $"<FixedDocumentSequence xmlns=\"{ns}\"><DocumentReference Source=\"/doc.fdoc\"/></FixedDocumentSequence>");
+            Add("doc.fdoc", $"<FixedDocument xmlns=\"{ns}\"><PageContent Source=\"/1.fpage\"/><PageContent Source=\"/2.fpage\"/></FixedDocument>");
+            Add("1.fpage", page);
+            Add("2.fpage", page);
+        }
+
+        return bytes.ToArray();
+    }
+
+    [Fact]
+    public void XpsAndOpenXpsBecomePdfWhateverTheyAreNamed()
+    {
+        _tool.Write("a.xps", Xps());
+        _tool.Write("b.oxps", Xps(openXps: true));
+        _tool.Write("unnamed", Xps());
+        _tool.Write("folder/c.oxps", Xps(openXps: true));
+
+        ToolRun run = _tool.Run("convert", "*.xps", "b.oxps", "unnamed", "-o", "out/{name}.pdf");
+        Assert.Equal((ExitCodes.Success, string.Empty), (run.Code, run.Error));
+        foreach (string name in (string[])["a", "b", "unnamed"])
+        {
+            using PdfDocument pdf = PdfDocument.Open(_tool.PathOf($"out/{name}.pdf"));
+            Assert.Equal(2, pdf.Pages.Count);
+        }
+
+        Assert.Equal(ExitCodes.Success, _tool.Run("convert", "folder", "--recursive", "-o", "found/{name}.pdf").Code);
+        Assert.True(File.Exists(_tool.PathOf("found/c.pdf")));
+
+        Assert.Equal(ExitCodes.Success, _tool.Run("convert", "a.xps", "-o", "some.pdf", "--pages", "2").Code);
+        using PdfDocument some = PdfDocument.Open(_tool.PathOf("some.pdf"));
+        Assert.Single(some.Pages);
+    }
+
+    [Fact]
+    public void XpsIsWrittenAsPdfOnlyKeepsItsOwnPagesAndFailsWhenStrictAndBroken()
+    {
+        _tool.Write("a.xps", Xps());
+        ToolRun docx = _tool.Run("convert", "a.xps", "-o", "a.docx");
+        Assert.Equal(ExitCodes.Usage, docx.Code);
+        Assert.Contains("convert writes PDF from it", docx.Error, StringComparison.Ordinal);
+
+        ToolRun sized = _tool.Run("convert", "a.xps", "-o", "a.pdf", "--page-size", "A4", "--pdfa", "2b");
+        Assert.Equal(ExitCodes.Success, sized.Code);
+        Assert.Contains("XPS has its own pages", sized.Error, StringComparison.Ordinal);
+        Assert.Equal(ExitCodes.Success, _tool.Run("pdfa", "check", "a.pdf").Code);
+
+        _tool.Write("broken.xps", Xps(fill: "not a colour"));
+        ToolRun lenient = _tool.Run("convert", "broken.xps", "-o", "broken.pdf");
+        Assert.Equal(ExitCodes.Success, lenient.Code);
+        Assert.Contains("XpsContentSkipped", lenient.Error, StringComparison.Ordinal);
+        Assert.NotEqual(ExitCodes.Success, _tool.Run("convert", "broken.xps", "-o", "strict.pdf", "--strict").Code);
+        Assert.False(File.Exists(_tool.PathOf("strict.pdf")));
     }
 
     [Fact]

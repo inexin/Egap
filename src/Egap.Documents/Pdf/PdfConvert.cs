@@ -1,4 +1,7 @@
+using System.IO.Compression;
 using System.Text.RegularExpressions;
+using System.Xml;
+using System.Xml.Linq;
 
 using Egap.Pdf;
 
@@ -19,7 +22,7 @@ public readonly record struct PageMargins(Length Top, Length Right, Length Botto
     public static PageMargins Symmetric(Length vertical, Length horizontal) => new(vertical, horizontal, vertical, horizontal);
 }
 
-/// <summary>How <see cref="PdfConvert"/> turns HTML, Markdown, DOCX, images, DjVu books and PostScript into PDF.</summary>
+/// <summary>How <see cref="PdfConvert"/> turns HTML, Markdown, DOCX, images, DjVu books, PostScript and XPS into PDF.</summary>
 public sealed record PdfConvertOptions
 {
     /// <summary>Gets the defaults: the input's own page size and margins, or A4 with 2 cm margins where it has none.</summary>
@@ -61,6 +64,13 @@ public sealed record PdfConvertOptions
     /// PDF/A do.
     /// </summary>
     public PdfPostScriptOptions? PostScript { get; init; }
+
+    /// <summary>
+    /// Gets how an XPS or OpenXPS file is converted: the pages to keep and whether links, the outline and the structure are
+    /// carried over; null (the default) for <see cref="PdfXpsOptions.Default"/>. Its pages keep their own sizes, so the page
+    /// size, margins, bands and table of contents do not apply; <see cref="Export"/>'s pages, stamps, optimizing and PDF/A do.
+    /// </summary>
+    public PdfXpsOptions? Xps { get; init; }
 
     /// <summary>
     /// Gets the header put in the top margin of every page, in place of the input's own headers and top margin boxes;
@@ -128,7 +138,7 @@ public sealed record PdfConvertOptions
 }
 
 /// <summary>
-/// One-line conversions to PDF: HTML, Markdown, DOCX, images, DjVu books and PostScript in, a PDF file or an open <see cref="PdfDocument"/> out.
+/// One-line conversions to PDF: HTML, Markdown, DOCX, images, DjVu books, PostScript and XPS in, a PDF file or an open <see cref="PdfDocument"/> out.
 /// Each reads the input with Egap.Documents, lays it out and exports it as <see cref="PdfExport"/> does.
 /// </summary>
 /// <example>
@@ -147,7 +157,9 @@ public static partial class PdfConvert
     /// makes them, at their own sizes; a PostScript or EPS file is run as <see cref="PdfConvertOptions.PostScript"/> says and
     /// becomes the pages it shows, as
     /// <see cref="PdfDocument.FromPostScript(string, PdfPostScriptOptions?, CancellationToken)"/> makes them, with what it did not
-    /// keep in <see cref="PdfDocument.Warnings"/>. HTML and Markdown read their images from the file's own folder. HTML needs the
+    /// keep in <see cref="PdfDocument.Warnings"/>; an XPS or OpenXPS file, told by its content whatever it is named, becomes
+    /// its pages as <see cref="PdfDocument.FromXps(string, PdfXpsOptions?, CancellationToken)"/> makes them, as
+    /// <see cref="PdfConvertOptions.Xps"/> says. HTML and Markdown read their images from the file's own folder. HTML needs the
     /// Egap.Documents.Html package and <c>HtmlFormat.Register()</c>, Markdown the Egap.Documents.Markdown package and
     /// <c>MarkdownFormat.Register()</c>.
     /// </summary>
@@ -175,6 +187,12 @@ public static partial class PdfConvert
                 ApplyStylesheetInstruction = true,
             });
             return ToPdf(document, options, bands);
+        }
+
+        if (extension is ".XPS" or ".OXPS" || IsXps(path))
+        {
+            // Before the extensions: an XPS file under another name is still a package of fixed pages.
+            return FromXps(path, options);
         }
 
         switch (extension)
@@ -360,24 +378,100 @@ public static partial class PdfConvert
                 throw stopped?.Code == PdfWarningCode.PostScriptLimitReached ? new DocumentLimitException(message) : new DocumentException(message);
             }
 
-            ExportPages.Stamp(pdf, export.Stamps, export.Conformance, export.UniversalAccessibility,
-                () => new Layout.FontProvider(new Document(), export.Layout?.Fonts).Resolve(null, default).Typeface, null);
-            if (export.Optimize is { } optimize)
-            {
-                pdf.Optimize(optimize);
-            }
-
-            if (export.Conformance != PdfAConformance.None && PdfAConverter.Convert(pdf, export.Conformance) is { Succeeded: false } report)
-            {
-                throw new DocumentException($"The PostScript file's pages cannot meet PDF/A-{export.Conformance.ToString()[4..]}: {string.Join("; ", report.Unmet.Take(3).Select(i => i.Description))}");
-            }
-
+            Finish(pdf, export, "PostScript file's");
             return pdf;
         }
         catch
         {
             pdf.Dispose();
             throw;
+        }
+    }
+
+    /// <summary>An XPS document's pages, then what the export options ask of a finished PDF.</summary>
+    private static PdfDocument FromXps(string path, PdfConvertOptions options)
+    {
+        PdfExportOptions export = options.ExportOptions();
+        PdfXpsOptions convert = options.Xps ?? PdfXpsOptions.Default;
+        PdfDocument pdf = PdfDocument.FromXps(path, convert.Pages is null && export.Pages is { } pages ? convert with { Pages = pages } : convert);
+        try
+        {
+            Finish(pdf, export, "XPS document's");
+            return pdf;
+        }
+        catch
+        {
+            pdf.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>The stamps, optimizing and PDF/A the export options ask of pages that were not laid out here.</summary>
+    private static void Finish(PdfDocument pdf, PdfExportOptions export, string whose)
+    {
+        ExportPages.Stamp(pdf, export.Stamps, export.Conformance, export.UniversalAccessibility,
+            () => new Layout.FontProvider(new Document(), export.Layout?.Fonts).Resolve(null, default).Typeface, null);
+        if (export.Optimize is { } optimize)
+        {
+            pdf.Optimize(optimize);
+        }
+
+        if (export.Conformance != PdfAConformance.None && PdfAConverter.Convert(pdf, export.Conformance) is { Succeeded: false } report)
+        {
+            throw new DocumentException($"The {whose} pages cannot meet PDF/A-{export.Conformance.ToString()[4..]}: {string.Join("; ", report.Unmet.Take(3).Select(i => i.Description))}");
+        }
+    }
+
+    /// <summary>
+    /// Whether a file is an XPS or OpenXPS document by what it holds: a ZIP package whose relationships name a fixed document
+    /// sequence (ECMA-388 9.1.1).
+    /// </summary>
+    internal static bool IsXps(string path)
+    {
+        if (!File.Exists(path))
+        {
+            return false;
+        }
+
+        using FileStream file = File.OpenRead(path);
+        Span<byte> magic = stackalloc byte[4];
+        if (file.ReadAtLeast(magic, 4, throwOnEndOfStream: false) < 4 || !magic.SequenceEqual("PK\u0003\u0004"u8))
+        {
+            return false;
+        }
+
+        try
+        {
+            file.Position = 0;
+            using ZipArchive zip = new(file, ZipArchiveMode.Read);
+
+            // The package's relationships, whole or in interleaved pieces; a few kilobytes at most.
+            using MemoryStream relationships = new();
+            byte[] buffer = new byte[4096];
+            foreach (ZipArchiveEntry entry in zip.Entries
+                .Where(e => e.FullName.Equals("_rels/.rels", StringComparison.OrdinalIgnoreCase) || e.FullName.StartsWith("_rels/.rels/[", StringComparison.OrdinalIgnoreCase))
+                .OrderBy(e => e.FullName.Length).ThenBy(e => e.FullName, StringComparer.OrdinalIgnoreCase))
+            {
+                using Stream part = entry.Open();
+                int read;
+                while ((read = part.Read(buffer)) > 0 && relationships.Length < 1 << 20)
+                {
+                    relationships.Write(buffer, 0, read);
+                }
+            }
+
+            if (relationships.Length == 0)
+            {
+                return false;
+            }
+
+            relationships.Position = 0;
+            return XDocument.Load(relationships).Root!.Elements()
+                .Any(r => (string?)r.Attribute("Type") is "http://schemas.microsoft.com/xps/2005/06/fixedrepresentation" or "http://schemas.openxps.org/oxps/v1.0/fixedrepresentation");
+        }
+        catch (Exception e) when (e is InvalidDataException or XmlException or NotSupportedException)
+        {
+            return false;
         }
     }
 
