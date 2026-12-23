@@ -117,13 +117,18 @@
 <td>Egap.Documents, Markdig</td>
 </tr>
 <tr>
+<td>Egap.Documents.Email</td>
+<td>E-mail (EML, EMLX and Outlook MSG) read into a message model and the document model, with attachments, and e-mail to PDF (<a href="formats/email.html">guide</a>)</td>
+<td>Egap.Documents, Egap.Documents.Html, MimeKit.Core</td>
+</tr>
+<tr>
 <td>Egap.Spreadsheets</td>
 <td>Workbooks built and edited from code: sparse sheets of up to 1,048,576 rows by 16,384 columns, values, formulas, cell styles, shared strings (<a href="guides/spreadsheets.html">guide</a>)</td>
 <td>Egap.Documents</td>
 </tr>
 <tr>
 <td>Egap.Presentations</td>
-<td>PowerPoint files (PPTX, PPTM, POTX, PPSX) loaded and saved with what they hold kept: masters, layouts, themes, slides and shapes read and edited from code; not released yet (<a href="guides/presentations.html">guide</a>)</td>
+<td>PowerPoint files (PPTX, PPTM, POTX, PPSX) loaded and saved with what they hold kept: masters, layouts, themes, slides and shapes read and edited from code (<a href="guides/presentations.html">guide</a>)</td>
 <td>Egap.Documents</td>
 </tr>
 <tr>
@@ -134,7 +139,7 @@
 <tr>
 <td>Egap.Cli</td>
 <td>The <code>egap</code> dotnet tool: convert, inspect, merge, split, stamp, redact, fill, sign and check PDFs from a shell, in pipelines and batches, and as an MCP server (<a href="cli/index.html">guide</a>)</td>
-<td>Egap.Pdf, Egap.Documents, the HTML and Markdown add-ons, System.CommandLine, ModelContextProtocol.Core</td>
+<td>Egap.Pdf, Egap.Documents, the HTML, e-mail and Markdown add-ons, Egap.Spreadsheets, Egap.Presentations, System.CommandLine, ModelContextProtocol.Core</td>
 </tr>
 </tbody>
 </table>
@@ -153,8 +158,8 @@ which package it needs and what it reads and writes.</p>
 <p>The add-ons start at 2.0.0 and move in step with Egap.Documents. Egap.Pdf.Conversion is retired: its code is in
 Egap.Documents 2.0 (see <a href="guides/migrating-to-2.0.html">Moving to Egap.Documents 2.0</a>).</p>
 <p>Egami.Drawing brings in Egami and Egami.Fonts. Every package is fully managed, MIT-licensed, and targets .NET 10; the
-add-ons' parsers, AngleSharp (MIT) and Markdig (BSD-2-Clause), are managed too. The substitute fonts for missing fonts come
-from Egami.Fonts.Substitutes, under the SIL Open Font License 1.1. All four packages are trimmable and work with Native AOT.</p>
+add-ons' parsers, AngleSharp (MIT), Markdig (BSD-2-Clause) and MimeKit (MIT), are managed too. The substitute fonts for missing fonts come
+from Egami.Fonts.Substitutes, under the SIL Open Font License 1.1. The library packages are marked trimmable and compatible with Native AOT.</p>
 
 </article>
 
