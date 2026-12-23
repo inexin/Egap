@@ -334,6 +334,41 @@ public class FormattingTests
         Assert.Equal("auto", DocumentColor.Auto.ToString());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SharedValuesAreCopiedOnTheFirstChange(bool reserved)
+    {
+        RunFormat source = new(), first = new(), second = new(), copy = new();
+        if (reserved)
+        {
+            source.ReserveShareSlot();
+        }
+
+        source.Bold = true;
+        source.Size = 12;
+        first.ShareRaw(source);
+        second.ShareRaw(source);
+
+        first.Size = 20;
+        source.Italic = true;
+        copy.CopyRaw(second);
+        copy.Bold = false;
+
+        Assert.Equal((true, 12d, true), (source.Bold, source.Size, source.Italic));
+        Assert.Equal((true, 20d, null), (first.Bold, first.Size, first.Italic));
+        Assert.Equal((true, 12d, null), (second.Bold, second.Size, second.Italic));
+        Assert.Equal((false, 12d, null), (copy.Bold, copy.Size, copy.Italic));
+
+        second.ClearFormatting();
+        Assert.True(second.IsEmpty);
+        Assert.False(source.IsEmpty);
+
+        RunFormat cleared = new();
+        cleared.ShareRaw(second);
+        Assert.True(cleared.IsEmpty);
+    }
+
     /// <summary>Word's own tint and shade results, within one step per channel (Word rounds in its own HSL scale).</summary>
     private static void AssertClose(Rgba8 expected, Rgba8 actual)
     {
