@@ -159,11 +159,20 @@ internal sealed partial class XpsPageRenderer
 
         // Outside the cone of an origin that lies beyond the ellipse is the last stop's colour (18.3.3).
         RgbaF32 last = gradient.Stops[^1].Color;
-        if (gradient.Cone && last.A * gradient.Opacity * opacity >= 1)
+        if (gradient.Cone && converter.Spend(64))
         {
+            canvas.Save();
+
+            // A colour that hides what is under it may lie under the cone too, and then there is no seam between them.
+            if (last.A * gradient.Opacity * opacity < 1)
+            {
+                canvas.ClipPath(Outside(gradient, area.Bounds));
+            }
+
             canvas.Ink = gradient.Ink is { } flat ? new PdfInk(flat.Space, flat.Stops[^1]) : null;
-            canvas.FillPath(area, new SolidPaint(last));
+            canvas.FillPath(area, new SolidPaint(last) { Opacity = gradient.Opacity * opacity });
             canvas.Ink = null;
+            canvas.Restore();
         }
 
         Gradient paint = gradient.Paint(opacity);
@@ -192,6 +201,32 @@ internal sealed partial class XpsPageRenderer
         canvas.GradientInk = null;
     }
 
+    /// <summary>
+    /// The part of <paramref name="bounds"/> outside the cone from a radial gradient's origin round its ellipse: everything,
+    /// less a wedge from the origin, taken out by the even-odd rule.
+    /// </summary>
+    private static DrawingPath Outside(XpsGradient gradient, RectF bounds)
+    {
+        _ = Matrix3x2.Invert(gradient.Transform, out Matrix3x2 back);
+        Vector2 origin = gradient.From, toward = gradient.To - origin;
+        float distance = toward.Length();
+        float middle = MathF.Atan2(toward.Y, toward.X), half = MathF.Asin(Math.Min(1, gradient.Radius / distance));
+        Vector2[] corners = [new(bounds.Left, bounds.Top), new(bounds.Right, bounds.Top), new(bounds.Right, bounds.Bottom), new(bounds.Left, bounds.Bottom)];
+
+        // Far enough in the gradient's own space to pass everything the area can show.
+        float far = distance + gradient.Radius;
+        foreach (Vector2 corner in corners)
+        {
+            far = Math.Max(far, 2 * (Vector2.Distance(origin, Vector2.Transform(corner, back)) + distance + gradient.Radius));
+        }
+
+        Vector2 At(float angle) => Vector2.Transform(origin + (far * new Vector2(MathF.Cos(angle), MathF.Sin(angle))), gradient.Transform);
+        PathBuilder outside = new();
+        outside.AddPolygon(corners, true);
+        outside.AddPolygon([Vector2.Transform(origin, gradient.Transform), At(middle - half), At(middle), At(middle + half)], true);
+        return outside.ToPath(FillRule.EvenOdd);
+    }
+
     private XpsBrush? GradientBrush(XElement brush, float opacity, XpsResources resources, string part)
     {
         List<(float Offset, XpsColor Color)> stops = [];
@@ -217,7 +252,8 @@ internal sealed partial class XpsPageRenderer
             return null;
         }
 
-        (GradientStop[] prepared, PdfGradientInk? inks) = XpsGradient.Prepare(stops);
+        bool linear = (string?)brush.Attribute("ColorInterpolationMode") == "ScRgbLinearInterpolation";
+        (GradientStop[] prepared, PdfGradientInk? inks) = XpsGradient.Prepare(stops, linear);
         RgbaF32 last = prepared[^1].Color;
         XpsSolidBrush flat = new(new RgbaF32(last.R, last.G, last.B, last.A * opacity), inks is null ? null : new PdfInk(inks.Space, inks.Stops[^1]));
         TileMode spread = (string?)brush.Attribute("SpreadMethod") switch
@@ -226,11 +262,12 @@ internal sealed partial class XpsPageRenderer
             "Repeat" => TileMode.Repeat,
             _ => TileMode.Clamp,
         };
-        bool linear = (string?)brush.Attribute("ColorInterpolationMode") == "ScRgbLinearInterpolation";
         Matrix3x2 transform = Transform(brush, "Transform", resources, part);
         if (transform.GetDeterminant() == 0)
         {
-            return null;
+            // A brush with no area to lay out is its average colour (18.1.3 and 18.7.1).
+            RgbaF32 mean = new XpsGradient(false, default, default, 0, prepared, spread, linear, transform, opacity).Average();
+            return new XpsSolidBrush(new RgbaF32(mean.R, mean.G, mean.B, mean.A * opacity), null);
         }
 
         if (brush.Name.LocalName == "LinearGradientBrush")
@@ -352,7 +389,7 @@ internal sealed partial class XpsPageRenderer
         if (source.StartsWith("{ColorConvertedBitmap ", StringComparison.Ordinal))
         {
             // {ColorConvertedBitmap image profile} (15.3.7)
-            string[] uris = source.TrimEnd('}').Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            string[] uris = source.Trim().TrimEnd('}').Split(' ', StringSplitOptions.RemoveEmptyEntries);
             (source, profile) = (uris.ElementAtOrDefault(1) ?? "", uris.ElementAtOrDefault(2));
         }
 

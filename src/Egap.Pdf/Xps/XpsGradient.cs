@@ -71,17 +71,18 @@ internal sealed record XpsGradient(
     /// The stops in order within 0 to 1 (ECMA-388 18.3.1.1): sorted keeping the order of equal offsets, only the first and
     /// last of more than two at one offset, and an end that no stop has taken or interpolated from what lies around it.
     /// </summary>
-    public static (GradientStop[] Stops, PdfGradientInk? Ink) Prepare(List<(float Offset, XpsColor Color)> stops)
+    public static (GradientStop[] Stops, PdfGradientInk? Ink) Prepare(List<(float Offset, XpsColor Color)> stops, bool linear = false)
     {
-        // Inks are kept when every stop is in one colour space; a mixture is blended in sRGB (15.5).
+        // Inks are kept when every stop is in one colour space; a mixture is blended in sRGB (15.5), and so is a blend in
+        // linear light, which inks have no such thing as.
         PdfInk? first = stops[0].Color.Ink;
-        bool inks = first is not null && stops.TrueForAll(s => s.Color.Ink is { } ink && ink.Space.Equals(first.Space));
+        bool inks = !linear && first is not null && stops.TrueForAll(s => s.Color.Ink is { } ink && ink.Space.Equals(first.Space));
 
         List<(float Offset, XpsColor Color)> sorted = [.. stops.OrderBy(s => s.Offset)];
         List<(float Offset, XpsColor Color)> kept = [];
         if (!sorted.Exists(s => s.Offset == 0))
         {
-            kept.Add((0, At(sorted, 0, inks)));
+            kept.Add((0, At(sorted, 0, inks, linear)));
         }
 
         for (int i = 0; i < sorted.Count; i++)
@@ -97,7 +98,7 @@ internal sealed record XpsGradient(
 
         if (!sorted.Exists(s => s.Offset == 1))
         {
-            kept.Add((1, At(sorted, 1, inks)));
+            kept.Add((1, At(sorted, 1, inks, linear)));
         }
 
         return (
@@ -106,7 +107,7 @@ internal sealed record XpsGradient(
     }
 
     /// <summary>The colour at an offset that no stop has, between the stops around it or that of the nearest.</summary>
-    private static XpsColor At(List<(float Offset, XpsColor Color)> sorted, float offset, bool inks)
+    private static XpsColor At(List<(float Offset, XpsColor Color)> sorted, float offset, bool inks, bool linear)
     {
         int above = sorted.FindIndex(s => s.Offset > offset);
         if (above <= 0)
@@ -118,8 +119,9 @@ internal sealed record XpsGradient(
         (float high, XpsColor to) = sorted[above];
         float f = (offset - low) / (high - low);
         RgbaF32 a = from.Shown, b = to.Shown;
+        float Blend(float x, float y) => linear ? XpsColors.Gamma(XpsColors.Linear(x) + ((XpsColors.Linear(y) - XpsColors.Linear(x)) * f)) : x + ((y - x) * f);
         return new XpsColor(
-            new RgbaF32(a.R + ((b.R - a.R) * f), a.G + ((b.G - a.G) * f), a.B + ((b.B - a.B) * f), a.A + ((b.A - a.A) * f)),
+            new RgbaF32(Blend(a.R, b.R), Blend(a.G, b.G), Blend(a.B, b.B), a.A + ((b.A - a.A) * f)),
             inks ? from.Ink! with { Components = [.. from.Ink!.Components.Select((v, i) => v + ((to.Ink!.Components[i] - v) * f))] } : null);
     }
 }

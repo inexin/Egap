@@ -116,6 +116,9 @@ internal sealed class XpsPackage : IDisposable
         }
     }
 
+    /// <summary>The XML parts of the package's own that are there and could not be read.</summary>
+    public List<string> Damaged { get; } = [];
+
     /// <summary>A part's content type, as <c>[Content_Types].xml</c> gives it.</summary>
     public string ContentType(string name)
     {
@@ -338,6 +341,7 @@ internal sealed class XpsPackage : IDisposable
         }
         catch (XmlException)
         {
+            Damaged.Add(name);
             return null;
         }
     }

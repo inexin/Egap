@@ -13,7 +13,7 @@ internal static partial class Targets
     /// <summary>Counts kept by the streams target, which replay prints, to see what a corpus run did.</summary>
     public static Dictionary<string, int> Counts { get; } = [];
 
-    public static IEnumerable<string> Names => ["lexer", "parser", "filters", "streams", "xref", "document", "rewrite", "incremental", "trees", "pages", "pageedits", "navigation", "outlines", "xmp", "metadata", "attachments", "layers", "annotations", "forms", "formdata", "flatten", "merge", "content", "walker", "fonts", "images", "functions", "shadings", "render", "signatures", "cms", "revocation", "djvu", "geo", "postscript"];
+    public static IEnumerable<string> Names => ["lexer", "parser", "filters", "streams", "xref", "document", "rewrite", "incremental", "trees", "pages", "pageedits", "navigation", "outlines", "xmp", "metadata", "attachments", "layers", "annotations", "forms", "formdata", "flatten", "merge", "content", "walker", "fonts", "images", "functions", "shadings", "render", "signatures", "cms", "revocation", "djvu", "geo", "postscript", "xps"];
 
     public static Action<Stream> Get(string name)
     {
@@ -72,6 +72,7 @@ internal static partial class Targets
             "pdflayout" => Layout,
             "geo" => Geo,
             "postscript" => PostScript,
+            "xps" => Xps,
             _ => throw new ArgumentException($"Unknown fuzz target '{name}'.", nameof(name)),
         };
     }

@@ -26,8 +26,8 @@ Namespaces: `Egap.Documents` (the model and formats), `Egap.Documents.Pdf` (`Sav
 - `doc.SaveAsPdf(path, new PdfExportOptions { Tagged = true, Conformance = ... })` and `doc.ToPdf()`: PDF export.
 - Pictures: `new ImageData(bytes, type)` or `ImageData.FromBytes`; EMF, WMF, SVG and EPS are drawn as vectors (an EPS by
   running its PostScript, its preview being the fallback with an `EpsPictureFallback` warning).
-- `PdfConvert.FromFile`, `FromImages`: one-call conversions to PDF, from DjVu, PostScript and EPS too
-  (`PdfConvertOptions.PostScript`); `PdfToDocument.Convert(pdf)` and `Document.LoadPdf`:
+- `PdfConvert.FromFile`, `FromImages`: one-call conversions to PDF, from DjVu, PostScript, EPS and XPS too
+  (`PdfConvertOptions.PostScript` and `Xps`); `PdfToDocument.Convert(pdf)` and `Document.LoadPdf`:
   PDF to a document.
 - `doc.Layout(LayoutOptions)` gives a `DocumentLayout`; each page `Render(dpi)`s to a raster or `Draw`s on a canvas.
 - `doc.FillMergeFields`, `MailMerge`, `MailMergeAll` with `MergeData.From(...)`; `DocumentCompare.Run(original, revised)`;

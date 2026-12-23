@@ -61,9 +61,10 @@ internal sealed class XpsAssets(XpsConverter converter)
     {
         int hash = reference.LastIndexOf('#');
         int face = 0;
-        if (hash >= 0)
+        if (hash >= 0 && !int.TryParse(reference.AsSpan(hash + 1), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out face))
         {
-            _ = int.TryParse(reference.AsSpan(hash + 1), out face);
+            converter.Warn(PdfWarningCode.XpsContentSkipped, $"The font reference {reference} does not name a face by number; its text was left out.");
+            return null;
         }
 
         string part = XpsPackage.Resolve(source, reference);
@@ -79,19 +80,19 @@ internal sealed class XpsAssets(XpsConverter converter)
         }
         else
         {
-            if (string.Equals(converter.Package.ContentType(part), Obfuscated, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(converter.Package.ContentType(part).Split(';')[0].Trim(), Obfuscated, StringComparison.OrdinalIgnoreCase))
             {
                 data = Deobfuscate(data, part);
             }
 
             try
             {
-                typeface = Typeface.FromMemory(data, Math.Max(face, 0));
+                typeface = Typeface.FromMemory(data, face);
 
                 // The character map is read when first used: a damaged one has to show here.
                 _ = typeface.GetGlyph(32);
             }
-            catch (Exception e) when (e is EgamiException or ArgumentException)
+            catch (Exception e) when (e is EgamiException or ArgumentException or NotSupportedException or InvalidDataException)
             {
                 typeface = null;
                 converter.Warn(PdfWarningCode.XpsContentSkipped, $"The font {part} cannot be read, so its text was left out: {e.Message}");
@@ -128,10 +129,15 @@ internal sealed class XpsAssets(XpsConverter converter)
                 {
                     (x, y) = (perInch.X, perInch.Y);
                 }
+                else if (image.Info.Format.Name == "TIFF" && raster.Metadata.Resolution is { X: > 1, Y: > 1 } bare)
+                {
+                    // A TIFF resolution without a unit is read as per inch (9.1.5.3).
+                    (x, y) = (bare.X, bare.Y);
+                }
 
                 picture = new XpsPicture(image, image.Width * 96 / x, image.Height * 96 / y, InColour(image, raster, data, source, profile));
             }
-            catch (Exception e) when (e is EgamiException or ArgumentException)
+            catch (Exception e) when (e is EgamiException or ArgumentException or NotSupportedException or InvalidDataException)
             {
                 converter.Warn(PdfWarningCode.XpsContentSkipped, $"The picture {part} cannot be read, so it was left out: {e.Message}");
             }
@@ -148,7 +154,7 @@ internal sealed class XpsAssets(XpsConverter converter)
     private PdfReference? InColour(EncodedImage image, Raster raster, byte[] data, string source, string? profile)
     {
         PixelChannelOrder order = raster.Layout.ChannelOrder;
-        int components = order == PixelChannelOrder.Cmyk ? 4 : order == PixelChannelOrder.Gray ? 1 : 3;
+        int components = order == PixelChannelOrder.Cmyk ? 4 : order is PixelChannelOrder.Gray or PixelChannelOrder.GrayAlpha ? 1 : 3;
         PdfObject? space = null;
         if (profile is not null)
         {

@@ -36,9 +36,9 @@ public sealed partial class XpsTests
         Assert.Empty(pdf.Warnings);
     }
 
-    // 16.2.3 a name that is listed but missing goes to the top of its page; one that is unknown goes nowhere
+    // ECMA-388 16.2.3: a listed name that no element has goes to the top of its page; an unknown one is ignored
     [Fact]
-    public void AMissingNameGoesToItsPageAndAnUnknownOneNowhere()
+    public void AMissingNameGoesToItsPageAndAnUnknownOneToTheStart()
     {
         XpsFile xps = new();
         xps.Document(
@@ -48,8 +48,9 @@ public sealed partial class XpsTests
 
         using PdfDocument pdf = PdfDocument.FromXps(xps.Bytes());
 
-        PdfDestination destination = Assert.Single(pdf.Pages[0].Annotations.OfType<PdfLinkAnnotation>()).Destination!;
-        Assert.Equal((1, 72.0), (destination.GetPageIndex(pdf), destination.Top));
+        PdfDestination[] destinations = [.. pdf.Pages[0].Annotations.OfType<PdfLinkAnnotation>().Select(l => l.Destination!)];
+        Assert.Equal((1, 72.0), (destinations[0].GetPageIndex(pdf), destinations[0].Top));
+        Assert.Equal((0, 72.0), (destinations[1].GetPageIndex(pdf), destinations[1].Top));
     }
 
     // 16.2 a script address is not carried over, and the option leaves links out

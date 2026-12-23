@@ -185,8 +185,9 @@ again, and it can cut cropped parts away, which the optimizer on a finished PDF 
 
 ## One-line conversions
 
-`PdfConvert` turns HTML, Markdown, DOCX, images, DjVu books and PostScript (`.ps` and `.eps`) into PDF in one call. A page
-size and margins in the options replace the input's own, except for DjVu and PostScript, whose pages keep their size. Converting a file reads its images from the file's own folder; HTML or Markdown given as text reads them only
+`PdfConvert` turns HTML, Markdown, DOCX, images, DjVu books, PostScript (`.ps` and `.eps`) and XPS (`.xps` and `.oxps`) into
+PDF in one call. A page size and margins in the options replace the input's own, except for DjVu, PostScript and XPS, whose
+pages keep their size. Converting a file reads its images from the file's own folder; HTML or Markdown given as text reads them only
 from `BaseDirectory`, and never from the network. `FromFile` handles HTML and Markdown files once their add-on is
 registered with `HtmlFormat.Register()` or `MarkdownFormat.Register()`.
 
@@ -531,10 +532,13 @@ author and dates go into the PDF's metadata. Where the file says what its sectio
 are and in which order they are read, the PDF is tagged so. `Links = false`, `Outline = false` and `Structure = false`
 leave those out. Links to files and scripts are not carried over.
 
+`PdfConvert.FromFile` and `egap convert` take XPS files too, and know them by what they hold, whatever they are named.
+`PdfConvertOptions.Xps` takes the options above. From the command line: `egap convert report.oxps -o report.pdf`.
+
 A broken page, font or picture is left out with an `XpsContentSkipped` warning, and so is what a file built to repeat its
 content without end would draw past a limit. A colour whose profile cannot be used is read by its number of channels, with
-an `XpsFeatureIgnored` warning. Digital signatures are not checked or carried over, and print settings and 3D content are
-left out.
+an `XpsFeatureIgnored` warning. Digital signatures are not checked or carried over. Print settings, signature requests and 3D
+content are left out without a warning.
 
 ### Turn PostScript or EPS into PDF
 

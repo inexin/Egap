@@ -1,3 +1,6 @@
+using System.IO.Compression;
+using System.Text;
+
 using Egami;
 using Egami.Metadata;
 using Egami.Pixels;
@@ -81,6 +84,73 @@ public sealed class PdfConvertTests : IDisposable
         Assert.Throws<DocumentLimitException>(() => PdfConvert.FromFile(path, new PdfConvertOptions { PostScript = new PdfPostScriptOptions { MaxSteps = 1000 } }));
         File.WriteAllText(path, "%!PS\n1 pop\n");
         Assert.Throws<DocumentException>(() => PdfConvert.FromFile(path));
+    }
+
+    /// <summary>A package of two 2 by 1 inch pages, each a red square; OpenXPS when asked.</summary>
+    private static byte[] Xps(bool openXps = false, string fill = "#FF0000")
+    {
+        string ns = openXps ? "http://schemas.openxps.org/oxps/v1.0" : "http://schemas.microsoft.com/xps/2005/06";
+        string page = $"<FixedPage xmlns=\"{ns}\" Width=\"192\" Height=\"96\" xml:lang=\"und\"><Path Fill=\"{fill}\" Data=\"M0,0 H48 V48 H0 Z\"/></FixedPage>";
+        using MemoryStream bytes = new();
+        using (ZipArchive zip = new(bytes, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            void Add(string name, string text)
+            {
+                using Stream entry = zip.CreateEntry(name).Open();
+                entry.Write(Encoding.UTF8.GetBytes(text));
+            }
+
+            Add("[Content_Types].xml", "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/></Types>");
+            Add("_rels/.rels", $"<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"R0\" Type=\"{ns}/fixedrepresentation\" Target=\"/seq.fdseq\"/></Relationships>");
+            Add("seq.fdseq", $"<FixedDocumentSequence xmlns=\"{ns}\"><DocumentReference Source=\"/doc.fdoc\"/></FixedDocumentSequence>");
+            Add("doc.fdoc", $"<FixedDocument xmlns=\"{ns}\"><PageContent Source=\"/1.fpage\"/><PageContent Source=\"/2.fpage\"/></FixedDocument>");
+            Add("1.fpage", page);
+            Add("2.fpage", page);
+        }
+
+        return bytes.ToArray();
+    }
+
+    [Theory]
+    [InlineData("pages.xps", false)]
+    [InlineData("pages.oxps", true)]
+    [InlineData("pages", true)]
+    [InlineData("pages.docx", false)]
+    [InlineData("pages.zip", true)]
+    public void XpsConvertsByItsExtensionOrItsContent(string name, bool openXps)
+    {
+        string path = Path.Combine(folder, name);
+        File.WriteAllBytes(path, Xps(openXps));
+
+        using PdfDocument all = PdfConvert.FromFile(path);
+        Assert.Equal(2, all.Pages.Count);
+        Assert.Equal((144.0, 72.0), (all.Pages[0].MediaBox.Right, all.Pages[0].MediaBox.Top));
+
+        using PdfDocument some = PdfConvert.FromFile(path, new PdfConvertOptions { Xps = new PdfXpsOptions { Pages = PdfPageRange.Parse("2") } });
+        Assert.Single(some.Pages);
+        using PdfDocument exported = PdfConvert.FromFile(path, new PdfConvertOptions
+        {
+            PageSize = PdfPageSize.A4,                                             // an XPS page keeps its own size
+            Conformance = PdfAConformance.PdfA2b,
+            Export = Isolated.Export! with { Pages = PdfPageRange.Parse("1"), Stamps = [PdfStamp.Text("DRAFT")] },
+        });
+        Assert.Equal(144, Assert.Single(exported.Pages).MediaBox.Right);
+        Assert.Contains("DRAFT", exported.Pages[0].ExtractText(), StringComparison.Ordinal);
+        Assert.True(PdfAConverter.Check(exported, PdfAConformance.PdfA2b).Succeeded);
+    }
+
+    [Fact]
+    public void APackageWithoutAFixedDocumentSequenceIsNotTakenForXps()
+    {
+        string path = Path.Combine(folder, "letter.bin");
+        Document word = new();
+        word.AddSection().Body.AddParagraph("From Word");
+        DocxFormat.Save(word, path);
+
+        Assert.False(PdfConvert.IsXps(path));
+        File.WriteAllText(path, "PK\u0003\u0004 and then nothing of a package");
+        Assert.False(PdfConvert.IsXps(path));
+        Assert.False(PdfConvert.IsXps(Path.Combine(folder, "missing")));
     }
 
     [Fact]

@@ -69,8 +69,9 @@ internal static class ImageEncoder
 
         // An ICC profile stays with the colours it describes: gray samples keep an RGB profile's three components.
         PdfObject? profile = Profile(document, image.Metadata.IccProfile, out int profileComponents);
-        int components = profileComponents == 3 ? 3 : profileComponents == 1 || gray ? 1 : 3;
-        if (components == 1 && profileComponents != 1)
+        // A gray profile cannot describe colours that are not gray.
+        int components = profileComponents == 3 ? 3 : gray ? 1 : 3;
+        if (components != (profileComponents == 1 ? 1 : 3))
         {
             profile = null;
         }

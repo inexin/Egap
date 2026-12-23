@@ -41,6 +41,7 @@ crash, and AFL++ also reports hangs.
 | `geo` | PDF bytes: geospatial viewports and image GEO measures on the first 50 pages, every property read, positions converted both ways at corners and centre, a render's reference worked out at two resolutions; then each page's first viewport removed, which must leave one fewer | `tests/fuzz-seeds/geo/*`, `tests/fuzz-seeds/pages/*` |
 | `djvu` | DjVu bytes made into a PDF by `PdfDocument.FromDjVu`, which may fail only with an Egami exception; written whole, the PDF must open strictly with as many pages, each page's content and images read | `tests/fuzz-seeds/djvu/*` |
 | `postscript` | Any bytes scanned as PostScript tokens, then run as a PostScript job with small step and memory limits; only a limit may stop it, and the scanner must move on with every token. Then the same bytes go through `PdfDocument.FromPostScript` (the PDF device), and the PDF must save and open with the same page count | `tests/fuzz-seeds/postscript/*` |
+| `xps` | An XPS package, or its parts as text, each after a line `%%part name`: converted by `PdfDocument.FromXps`, which may fail only with `PdfException`; the PDF must open strictly with as many pages, each page's content, images and text read | `tests/fuzz-seeds/xps/*` |
 | `invoice` | PDF bytes: the Factur-X or ZUGFeRD invoice read back and every attachment's relationship read | `tests/fuzz-seeds/invoice/*`, `tests/fuzz-seeds/attachments/*` |
 
 Daytime runs are 10 minutes per target; long runs only when the maintainer asks.

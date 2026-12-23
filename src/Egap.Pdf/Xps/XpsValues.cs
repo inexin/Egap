@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using System.Xml.Linq;
 
 namespace Egap.Pdf.Xps;
 
@@ -46,4 +47,12 @@ internal static class XpsValues
     {
         return Numbers(text, 6) is { } m ? new Matrix3x2((float)m[0], (float)m[1], (float)m[2], (float)m[3], (float)m[4], (float)m[5]) : null;
     }
+
+    /// <summary>A boolean attribute, whose value may have white space about it (ECMA-388 9.3.4).</summary>
+    public static bool Boolean(XElement element, string name, bool otherwise) => ((string?)element.Attribute(name))?.Trim() switch
+    {
+        "true" or "1" => true,
+        "false" or "0" => false,
+        _ => otherwise,
+    };
 }

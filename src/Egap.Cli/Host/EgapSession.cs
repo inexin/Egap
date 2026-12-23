@@ -13,7 +13,7 @@ internal sealed class EgapSession : CliHostSession
     /// <summary>The extensions egap reads: PDFs and everything <c>convert</c> takes.</summary>
     private static readonly HashSet<string> Readable = new(StringComparer.OrdinalIgnoreCase)
     {
-        "pdf", "html", "htm", "xhtml", "md", "markdown", "docx", "doc", "dot", "mcw", "txt", "png", "jpg", "jpeg", "gif", "bmp", "tif", "tiff", "webp", "djvu", "djv", "ps", "eps", "epsf", "epsi",
+        "pdf", "html", "htm", "xhtml", "md", "markdown", "docx", "doc", "dot", "mcw", "txt", "png", "jpg", "jpeg", "gif", "bmp", "tif", "tiff", "webp", "djvu", "djv", "ps", "eps", "epsf", "epsi", "xps", "oxps",
     };
 
     public EgapSession(CliConsole console, string workingDirectory, Func<string, string?> environment)

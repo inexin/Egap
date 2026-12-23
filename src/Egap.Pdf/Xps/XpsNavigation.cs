@@ -89,8 +89,15 @@ internal sealed class XpsNavigation
         named.TryAdd((DocumentOf(index), name), index);
     }
 
-    public void Link(PdfPage page, PdfRectangle area, XpsTarget target, PdfStructureElement? element) =>
-        links.Add((page, area, target, element));
+    /// <summary>How many link areas there are so far.</summary>
+    public int Links => links.Count;
+
+    /// <summary>
+    /// Adds a link's area where <paramref name="at"/> says: before the links inside it, which then lie on top of it and are
+    /// the ones followed (ECMA-388 16.2.1).
+    /// </summary>
+    public void Link(int at, PdfPage page, PdfRectangle area, XpsTarget target, PdfStructureElement? element) =>
+        links.Insert(at, (page, area, target, element));
 
     /// <summary>Reads a fixed document's outline from its document structure part (16.1.1).</summary>
     public void Outline(XElement structure, string part)
@@ -134,6 +141,7 @@ internal sealed class XpsNavigation
                 }
                 else
                 {
+                    converter.Warn(PdfWarningCode.XpsContentSkipped, "A link goes to nothing in the document; it was left out.");
                     continue;
                 }
 
@@ -251,20 +259,21 @@ internal sealed class XpsNavigation
             }
 
             // A number is a page of the whole sequence (16.2.3).
-            if (number > 0)
+            if (number > 0 && number <= pages.Length)
             {
                 return At(number - 1, null);
             }
 
             for (int i = 0; i < documents.Count; i++)
             {
-                if (Find(i, target.Fragment) is { } found)
+                if (Knows(i, target.Fragment))
                 {
-                    return found;
+                    return Find(i, target.Fragment);
                 }
             }
 
-            return null;
+            // A fragment that names nothing is as if it were not there (16.2.3).
+            return At(0, null);
         }
 
         int at = documents.FindIndex(d => string.Equals(d.Part, target.Part, StringComparison.OrdinalIgnoreCase));
@@ -276,11 +285,19 @@ internal sealed class XpsNavigation
                 return At(document.First, null);
             }
 
-            return Find(at, target.Fragment) ?? (number > 0 && number <= document.Count ? At(document.First + number - 1, null) : null);
+            if (Knows(at, target.Fragment))
+            {
+                return Find(at, target.Fragment);
+            }
+
+            // A number counts the pages of the whole sequence.
+            return number > 0 && number <= pages.Length ? At(number - 1, null) : At(document.First, null);
         }
 
         return pageParts.TryGetValue(target.Part, out int page) ? At(page, target.Fragment) : null;
     }
+
+    private bool Knows(int document, string name) => documents[document].LinkTargets.ContainsKey(name) || named.ContainsKey((document, name));
 
     /// <summary>A name of a document: the page its link targets list it on, else the first page that has it.</summary>
     private PdfDestination? Find(int document, string name) =>
@@ -352,7 +369,11 @@ internal sealed class XpsNavigation
             metadata.Subject = subject;
         }
 
-        if (Text(cp + "keywords") is { } keywords)
+        // Keywords are text, or each a value element of their own (ECMA-376 Part 2, 8.3).
+        string? each = root.Element(cp + "keywords") is { HasElements: true } list
+            ? new string([.. string.Join(", ", list.Elements(cp + "value").Select(v => v.Value.Trim()).Where(v => v.Length > 0)).Where(c => !char.IsControl(c)).Take(4000)])
+            : null;
+        if ((each is { Length: > 0 } ? each : Text(cp + "keywords")) is { } keywords)
         {
             metadata.Keywords = keywords;
         }

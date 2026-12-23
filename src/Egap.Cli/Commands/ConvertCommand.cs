@@ -15,7 +15,7 @@ namespace Egap.Cli.Commands;
 
 /// <summary>
 /// <c>egap convert</c>: every direction Egap.Documents supports, chosen by the output's extension (CLI design Q6). HTML,
-/// Markdown, DOCX, DOC, RTF, text, images, DjVu books and PostScript become PDF through <see cref="PdfConvert"/>, with its options as flags; PDF
+/// Markdown, DOCX, DOC, RTF, text, images, DjVu books, PostScript and XPS become PDF through <see cref="PdfConvert"/>, with its options as flags; PDF
 /// becomes DOCX, RTF, HTML, Markdown or text through layout analysis; and the flow formats convert to each other. HTML reads its images
 /// and style sheets from its own folder only, unless <c>--allow-path</c> or <c>--allow-network</c> says otherwise (Q7).
 /// </summary>
@@ -32,7 +32,7 @@ internal static class ConvertCommand
 
     public static Command Create(EgapSession session)
     {
-        InputOptions inputs = new("HTML, Markdown, DOCX, DOC, RTF, XSL-FO, text, image, DjVu, PostScript, EPS, PDF, workbook or PowerPoint files, globs (*, ?, **), or folders with --recursive.");
+        InputOptions inputs = new("HTML, Markdown, DOCX, DOC, RTF, XSL-FO, text, image, DjVu, PostScript, EPS, XPS, PDF, workbook or PowerPoint files, globs (*, ?, **), or folders with --recursive.");
         OutputOptions output = new(inPlace: false);
         SaveOptions save = new();
         SecretOptions password = new("password", "password that opens encrypted PDF, DOCX, DOC and ODT inputs");
@@ -80,7 +80,7 @@ internal static class ConvertCommand
         Option<bool> ignoreSource = new("--ignore-embedded-source") { Description = "From PDF: analyse the pages even when the PDF carries an embedded source document Egap can use." };
         Option<string?> letterhead = new("--letterhead") { Description = "To PDF: a letterhead behind the text of every page, page 1 of a PDF file; give two files separated by a comma for one on the first page and another on the rest.", HelpName = "first.pdf[,others.pdf]" };
         Option<string[]> appendPdf = new("--append-pdf") { Description = "To PDF: append the pages of a PDF file after the document, each at its own size, its form fields fillable and its links working; file.pdf#1-3 chooses pages. Give it once per file.", HelpName = "file.pdf[#pages]", AllowMultipleArgumentsPerToken = false };
-        Command command = new("convert", "Convert between formats by the output's extension: HTML, Markdown, DOCX, DOC, RTF, XSL-FO (or XML with --xsl), text, images, DjVu, PostScript and EPS to PDF; PDF to DOCX, RTF, HTML, Markdown or text; decks to PDF, images, SVG, the flow formats and other deck formats (PPTX, ODP, OTP, FODP); and the flow formats to each other.");
+        Command command = new("convert", "Convert between formats by the output's extension: HTML, Markdown, DOCX, DOC, RTF, XSL-FO (or XML with --xsl), text, images, DjVu, PostScript, EPS, XPS and OpenXPS to PDF; PDF to DOCX, RTF, HTML, Markdown or text; decks to PDF, images, SVG, the flow formats and other deck formats (PPTX, ODP, OTP, FODP); and the flow formats to each other.");
         inputs.AddTo(command);
         output.AddTo(command);
         command.Options.Add(to);
@@ -266,6 +266,20 @@ internal static class ConvertCommand
                 }
 
                 string path = OutputOptions.PathFor(session, template, file, target);
+
+                // Before the extensions: an XPS file under another name is still a package of fixed pages.
+                if (XpsFiles.IsXps(file.Path))
+                {
+                    if (target != "pdf" || deckOptions)
+                    {
+                        throw new UsageException($"{file.Display} is XPS; convert writes PDF from it" + (deckOptions ? ", and --slides, --hidden, --print and --no-notes apply to decks." : $", and {target.ToUpperInvariant()} from that PDF."));
+                    }
+
+                    using PdfDocument fixedPages = XpsFiles.ToPdf(session, file, options);
+                    SaveOptions.Save(session, fixedPages, path, saveOptions);
+                    return [path];
+                }
+
                 bool isPdf = Document.Identify(file.Path) == DocumentFormatKind.Pdf;
                 bool isWorkbook = WorkbookFiles.IsWorkbook(file.Path);
                 if (pageRange is not null && target == "pptx" && !isPdf)
@@ -361,7 +375,7 @@ internal static class ConvertCommand
                 {
                     if (isPdf)
                     {
-                        throw new UsageException($"{file.Display} is a PDF already; egap convert writes PDF from HTML, Markdown, DOCX, DOC, RTF, XSL-FO, text, images, DjVu, PostScript and EPS.");
+                        throw new UsageException($"{file.Display} is a PDF already; egap convert writes PDF from HTML, Markdown, DOCX, DOC, RTF, XSL-FO, text, images, DjVu, PostScript, EPS and XPS.");
                     }
 
                     if (PostScriptFiles.IsPostScript(file.Path))

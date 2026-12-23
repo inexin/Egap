@@ -15,6 +15,9 @@ namespace Egap.Pdf.Xps;
 internal sealed class XpsConverter : IDisposable
 {
     /// <summary>PDF points in one XPS unit, 1/96 inch.</summary>
+    /// <summary>How far past the page a box may be and still count: what adding its numbers may be off by.</summary>
+    private const double BoxTolerance = 1e-6;
+
     private const float Points = 72f / 96;
 
     private readonly XpsPackage package;
@@ -58,6 +61,10 @@ internal sealed class XpsConverter : IDisposable
             converter.Inks = new XpsInks(converter);
             converter.Run(start, options, cancellationToken);
             converter.FinishFonts();
+            foreach (string part in package.Damaged)
+            {
+                converter.Warn(PdfWarningCode.XpsContentSkipped, $"The part {part} is not well-formed XML, or has a DTD; what it says was left out.");
+            }
             return pdf;
         }
         catch
@@ -168,6 +175,10 @@ internal sealed class XpsConverter : IDisposable
     private void Run(string start, PdfXpsOptions options, CancellationToken cancellationToken)
     {
         (List<string> pages, List<XpsDocumentPart> documents) = Pages(start, cancellationToken);
+        if (pages.Count == 0)
+        {
+            throw XpsPackage.NotXps("it has no pages.");
+        }
         if (package.Relationships("/").Any(r => r.Type == "http://schemas.openxmlformats.org/package/2006/relationships/digital-signature/origin"))
         {
             Warn(PdfWarningCode.XpsFeatureIgnored, "The document has digital signatures; they were not checked and the PDF does not carry them.");
@@ -200,13 +211,27 @@ internal sealed class XpsConverter : IDisposable
             {
                 structure.Stories(found, document);
             }
+
+            // The fragments are read first, so that each story goes on in the order it says (16.1.1).
+            XNamespace ns = Dialect.Markup + "/documentstructure";
+            foreach (int index in wanted)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                int document = documents.FindLastIndex(d => d.First <= index);
+                if (Related(pages[index], "storyfragments") is { } fragments
+                    && Xml(fragments, ns + "StoryFragments", [ns.NamespaceName, XNamespace.Xml.NamespaceName]) is { } stories)
+                {
+                    structure.Fragments(stories, index, document, index - documents[document].First + 1);
+                }
+            }
+
+            structure.Build();
         }
 
         foreach (int index in wanted)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            int document = documents.FindLastIndex(d => d.First <= index);
-            Page(pages[index], index, document, cancellationToken);
+            Page(pages[index], index, cancellationToken);
         }
 
         structure?.Finish();
@@ -243,8 +268,14 @@ internal sealed class XpsConverter : IDisposable
             cancellationToken.ThrowIfCancellationRequested();
             string name = XpsPackage.Resolve(start, (string?)reference.Attribute("Source") ?? "");
 
-            // A document or page may be referred to once only (M10.3, M10.4).
-            if (!seen.Add(name) || Markup(name, "FixedDocument") is not { } document)
+            // A document or page may be referred to once only (M3.3, M3.6).
+            if (!seen.Add(name))
+            {
+                Warn(PdfWarningCode.XpsContentSkipped, $"The document {name} is referred to twice; it was used once.");
+                continue;
+            }
+
+            if (Markup(name, "FixedDocument") is not { } document)
             {
                 continue;
             }
@@ -256,6 +287,7 @@ internal sealed class XpsConverter : IDisposable
                 string page = XpsPackage.Resolve(name, (string?)content.Attribute("Source") ?? "");
                 if (!seen.Add(page))
                 {
+                    Warn(PdfWarningCode.XpsContentSkipped, $"The page {page} is referred to twice; it was used once.");
                     continue;
                 }
 
@@ -277,7 +309,7 @@ internal sealed class XpsConverter : IDisposable
         return (pages, documents);
     }
 
-    private void Page(string part, int index, int document, CancellationToken cancellationToken)
+    private void Page(string part, int index, CancellationToken cancellationToken)
     {
         XElement? root = Markup(part, "FixedPage");
         double width = XpsValues.Number((string?)root?.Attribute("Width"), 0);
@@ -294,7 +326,7 @@ internal sealed class XpsConverter : IDisposable
 
         // The bleed box holds the whole page and may reach past it; anything else is ignored (10.3).
         double[] bleed = XpsValues.Numbers((string?)root?.Attribute("BleedBox"), 4) is [<= 0, <= 0, _, _] b
-            && b[2] >= width - b[0] && b[3] >= height - b[1] ? b : [0, 0, width, height];
+            && b[2] >= width - b[0] - BoxTolerance && b[3] >= height - b[1] - BoxTolerance ? b : [0, 0, width, height];
         double left = -bleed[0] * Points, top = -bleed[1] * Points;
         double mediaWidth = bleed[2] * Points, mediaHeight = bleed[3] * Points;
         PdfRectangle media = new(0, 0, mediaWidth, mediaHeight);
@@ -308,7 +340,7 @@ internal sealed class XpsConverter : IDisposable
         }
 
         if (XpsValues.Numbers((string?)root?.Attribute("ContentBox"), 4) is [>= 0, >= 0, >= 0, >= 0] c
-            && c[0] < width && c[1] < height && c[2] <= width - c[0] && c[3] <= height - c[1])
+            && c[0] < width && c[1] < height && c[2] <= width - c[0] + BoxTolerance && c[3] <= height - c[1] + BoxTolerance)
         {
             page.ArtBox = new PdfRectangle(trim.Left + (c[0] * Points), trim.Top - ((c[1] + c[3]) * Points), trim.Left + ((c[0] + c[2]) * Points), trim.Top - (c[1] * Points));
         }
@@ -319,21 +351,21 @@ internal sealed class XpsConverter : IDisposable
             return;
         }
 
-        Dictionary<string, XpsTag>? names = null;
-        if (structure is not null)
+        // The document's language is the first one a page gives.
+        if ((string?)root.Attribute(XNamespace.Xml + "lang") is { Length: > 0 and < 64 } language && language != "und")
         {
-            if ((string?)root.Attribute(XNamespace.Xml + "lang") is { Length: > 0 and < 64 } language && language != "und")
+            if (!Pdf.Catalog.ContainsKey("Lang"))
+            {
+                Pdf.Catalog["Lang"] = PdfString.FromText(language);
+            }
+
+            if (structure is not null)
             {
                 structure.Root.Language ??= language;
             }
-
-            XNamespace ns = Dialect.Markup + "/documentstructure";
-            if (Related(part, "storyfragments") is { } fragments
-                && Xml(fragments, ns + "StoryFragments", [ns.NamespaceName, XNamespace.Xml.NamespaceName]) is { } stories)
-            {
-                names = structure.Page(stories, document);
-            }
         }
+
+        Dictionary<string, XpsTag>? names = structure?.Names(index);
 
         using PdfCanvas canvas = new(page);
         canvas.RunsCarryOwnText = true;

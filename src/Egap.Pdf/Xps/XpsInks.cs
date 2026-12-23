@@ -67,6 +67,14 @@ internal sealed class XpsInks(XpsConverter converter)
         }
 
         converter.Warn(PdfWarningCode.XpsFeatureIgnored, "A colour profile is missing or cannot be used; its colours are read by their number of channels.");
+
+        // Of named colours and of two or three n-channel ones, the first alone is read, as gray (15.2).
+        if (channels.Length > 1 && converter.Package.Read(XpsPackage.Resolve(part, rest[..space])) is { Length: >= 132 } data
+            && (Signature(data, 12) == "nmcl" || Signature(data, 16) is "2CLR" or "3CLR"))
+        {
+            channels = channels[..1];
+        }
+
         return Fallback(channels, alpha);
     }
 
@@ -130,7 +138,9 @@ internal sealed class XpsInks(XpsConverter converter)
     private Profile? Device(byte[] data)
     {
         ColorProfile icc = ColorProfile.FromIcc(data);
-        ColorTransform transform = ColorTransform.Create(icc, ColorProfile.Srgb, ColorTransformOptions.Default, EgamiContext.Default);
+        // Relative colorimetric, the intent of profile colours that name none (ECMA-388 15.6).
+        ColorTransformOptions intent = new() { Intent = RenderingIntent.RelativeColorimetric };
+        ColorTransform transform = ColorTransform.Create(icc, ColorProfile.Srgb, intent, EgamiContext.Default);
         int channels = transform.InputChannels;
         if (channels is < 1 or > 8 || transform.OutputChannels != 3)
         {
@@ -172,7 +182,15 @@ internal sealed class XpsInks(XpsConverter converter)
         HashSet<string> used = new(StringComparer.Ordinal);
         for (int i = 0; i < channels; i++)
         {
-            PdfName colorant = Colorant(icc.ColorantNames is { } given && i < given.Count ? given[i] : null, i);
+            // A side given an empty name among named ones is one that is not used (MS XPS 8.1.16).
+            string? given = icc.ColorantNames is { } all && i < all.Count ? all[i] : null;
+            if (given is { Length: 0 } && icc.ColorantNames!.Any(n => n.Length > 0))
+            {
+                names.Add(PdfName.Get("None"));
+                continue;
+            }
+
+            PdfName colorant = Colorant(given, i);
             names.Add(used.Add(colorant.Value) ? colorant : Colorant(null, i));
         }
 

@@ -56,7 +56,7 @@ internal sealed class XpsPageMarks(PdfCanvas canvas, PdfPage page, int index, Xp
     /// <summary>Starts an element with a name or a hyperlink of its own.</summary>
     public State Enter(string? name, XpsTarget? target)
     {
-        State before = new(link, covered, placing, Inherited);
+        State before = new(link, covered, placing, Inherited, navigation?.Links ?? 0);
         if (target is not null)
         {
             link = new XpsLinkScope(target);
@@ -80,11 +80,12 @@ internal sealed class XpsPageMarks(PdfCanvas canvas, PdfPage page, int index, Xp
             navigation?.Place(index, name, there.Left, there.Top);
         }
 
-        if (link != before.Link && link is not null)
+        if (link != before.Link && link is not null && navigation is not null)
         {
+            int at = before.Links;
             foreach (RectF each in link.Areas)
             {
-                navigation?.Link(page, canvas.ToPage(each), link.Target, link.Element);
+                navigation.Link(at++, page, canvas.ToPage(each), link.Target, link.Element);
             }
         }
 
@@ -200,5 +201,5 @@ internal sealed class XpsPageMarks(PdfCanvas canvas, PdfPage page, int index, Xp
     }
 
     /// <summary>What an element's start changed, to be put back at its end.</summary>
-    internal readonly record struct State(XpsLinkScope? Link, RectF? Covered, bool Placing, XpsTag? Inherited);
+    internal readonly record struct State(XpsLinkScope? Link, RectF? Covered, bool Placing, XpsTag? Inherited, int Links);
 }

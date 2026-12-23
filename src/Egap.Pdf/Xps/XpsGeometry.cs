@@ -16,18 +16,39 @@ internal sealed class XpsGeometry
     private readonly PathBuilder fill = new();
     private readonly PathBuilder stroke = new();
 
-    // The figure being built.
+    // The figure being built: its stretches of stroked segments, and whether its first and last segments are among them.
+    private readonly List<PathBuilder> runs = [];
+    private PathBuilder? run;
     private Vector2 start;
     private Vector2 current;
     private bool filled = true;
-    private bool penDown;
     private bool whole = true;
+    private bool segments;
+    private bool startStroked;
+    private bool length;
+
+    private readonly List<(bool Start, bool End)> gaps = [];
+    private List<Vector2>? dots;
+    private List<bool>? closedDots;
+    private List<Vector2>? blunt;
 
     /// <summary>What is filled.</summary>
     public DrawingPath Fill { get; private set; } = null!;
 
     /// <summary>What is stroked.</summary>
     public DrawingPath Stroke { get; private set; } = null!;
+
+    /// <summary>
+    /// For each figure of <see cref="Stroke"/>, whether it starts and whether it ends beside a segment that is not stroked,
+    /// where no line cap goes (ECMA-388 18.6.5).
+    /// </summary>
+    public IReadOnlyList<(bool Start, bool End)> Gaps => gaps;
+
+    /// <summary>The figures of no length, which show as their caps, or a dot when closed (ECMA-388 18.6.8).</summary>
+    public IEnumerable<(Vector2 At, bool Closed)> Dots => dots is null ? [] : dots.Zip(closedDots!);
+
+    /// <summary>The corners with a segment of no length in them, whose miters are cut at 1 (ECMA-388 18.6.7.3).</summary>
+    public IReadOnlyList<Vector2> Blunt => blunt ?? [];
 
     /// <summary>
     /// A geometry in abbreviated syntax (ECMA-388 11.2.3). Parsing stops at the first thing that is not in the syntax, and
@@ -65,6 +86,17 @@ internal sealed class XpsGeometry
 
     private void Finish(FillRule rule, Matrix3x2 transform)
     {
+        EndFigure(closed: false);
+        for (int i = 0; i < (dots?.Count ?? 0); i++)
+        {
+            dots![i] = Vector2.Transform(dots[i], transform);
+        }
+
+        for (int i = 0; i < (blunt?.Count ?? 0); i++)
+        {
+            blunt![i] = Vector2.Transform(blunt[i], transform);
+        }
+
         Fill = fill.ToPath(rule);
         Stroke = stroke.ToPath(rule);
         if (!transform.IsIdentity)
@@ -82,10 +114,10 @@ internal sealed class XpsGeometry
             return false;
         }
 
-        Move(at, (string?)figure.Attribute("IsFilled") != "false");
+        Move(at, XpsValues.Boolean(figure, "IsFilled", true));
         foreach (XElement segment in figure.Elements())
         {
-            bool stroked = (string?)segment.Attribute("IsStroked") != "false";
+            bool stroked = XpsValues.Boolean(segment, "IsStroked", true);
             if (segment.Name.LocalName == "ArcSegment")
             {
                 double[]? size = XpsValues.Numbers((string?)segment.Attribute("Size"), 2);
@@ -95,7 +127,7 @@ internal sealed class XpsGeometry
                     return false;
                 }
 
-                Arc(new Vector2((float)size[0], (float)size[1]), (float)(angle % 360), (string?)segment.Attribute("IsLargeArc") == "true",
+                Arc(new Vector2((float)size[0], (float)size[1]), (float)(angle % 360), XpsValues.Boolean(segment, "IsLargeArc", false),
                     (string?)segment.Attribute("SweepDirection") == "Clockwise", end, stroked);
                 continue;
             }
@@ -133,7 +165,7 @@ internal sealed class XpsGeometry
             }
         }
 
-        if ((string?)figure.Attribute("IsClosed") == "true")
+        if (XpsValues.Boolean(figure, "IsClosed", false))
         {
             Close();
         }
@@ -167,10 +199,9 @@ internal sealed class XpsGeometry
 
     private void Move(Vector2 to, bool isFilled)
     {
+        EndFigure(closed: false);
         start = current = to;
         filled = isFilled;
-        penDown = false;
-        whole = true;
         if (filled)
         {
             fill.MoveTo(to);
@@ -180,28 +211,51 @@ internal sealed class XpsGeometry
     /// <summary>Puts the stroke's pen at the current point before a stroked segment, or lifts it over one that is not.</summary>
     private bool Pen(bool stroked)
     {
+        if (!segments)
+        {
+            segments = true;
+            startStroked = stroked;
+        }
+
         if (!stroked)
         {
-            penDown = false;
+            run = null;
             whole = false;
             return false;
         }
 
-        if (!penDown)
+        if (run is null)
         {
-            stroke.MoveTo(current);
-            penDown = true;
+            run = new PathBuilder();
+            run.MoveTo(current);
+            runs.Add(run);
         }
 
         return true;
     }
 
+    /// <summary>A segment of no length is not drawn, and blunts the corner it sits in (18.6.8, 18.6.7.3).</summary>
+    private void Nothing(bool stroked)
+    {
+        if (stroked && blunt is not { Count: >= 1000 })
+        {
+            (blunt ??= []).Add(current);
+        }
+    }
+
     private void Line(Vector2 to, bool stroked)
     {
-        // A segment from a point to itself is not drawn (18.6.8).
-        if (Pen(stroked) && to != current)
+        if (Pen(stroked))
         {
-            stroke.LineTo(to);
+            if (to != current)
+            {
+                run!.LineTo(to);
+                length = true;
+            }
+            else
+            {
+                Nothing(stroked);
+            }
         }
 
         if (filled)
@@ -216,7 +270,15 @@ internal sealed class XpsGeometry
     {
         if (Pen(stroked))
         {
-            stroke.CubicTo(c1, c2, to);
+            if (to != current || c1 != current || c2 != current)
+            {
+                run!.CubicTo(c1, c2, to);
+                length = true;
+            }
+            else
+            {
+                Nothing(stroked);
+            }
         }
 
         if (filled)
@@ -231,7 +293,15 @@ internal sealed class XpsGeometry
     {
         if (Pen(stroked))
         {
-            stroke.QuadTo(control, to);
+            if (to != current || control != current)
+            {
+                run!.QuadTo(control, to);
+                length = true;
+            }
+            else
+            {
+                Nothing(stroked);
+            }
         }
 
         if (filled)
@@ -258,7 +328,8 @@ internal sealed class XpsGeometry
 
         if (Pen(stroked))
         {
-            stroke.ArcTo(radii, rotation, large, clockwise, to);
+            run!.ArcTo(radii, rotation, large, clockwise, to);
+            length = true;
         }
 
         if (filled)
@@ -276,20 +347,95 @@ internal sealed class XpsGeometry
             fill.Close();
         }
 
-        if (whole && penDown)
+        EndFigure(closed: true);
+        current = start;
+    }
+
+    /// <summary>Writes the figure's stroked stretches to the stroke, and starts over.</summary>
+    private void EndFigure(bool closed)
+    {
+        bool endStroked = run is not null;
+        if (closed)
         {
-            stroke.Close();
-        }
-        else if (current != start)
-        {
-            // With a gap in the figure, the closing segment is one more stroked line.
-            Pen(true);
-            stroke.LineTo(start);
+            if (whole && run is not null)
+            {
+                run.Close();
+                endStroked = false;
+            }
+            else if (current != start)
+            {
+                // With a gap in the figure, the closing segment is one more stroked line.
+                Pen(true);
+                run!.LineTo(start);
+                length = true;
+                endStroked = true;
+            }
+            else
+            {
+                endStroked = run is not null;
+            }
         }
 
-        current = start;
-        penDown = false;
+        if (runs.Count > 0 && !length)
+        {
+            (dots ??= []).Add(start);
+            (closedDots ??= []).Add(closed);
+        }
+        else if (runs.Count > 0)
+        {
+            // A closed figure goes on round through its start, so what ends there and what begins there are one stretch.
+            bool round = closed && !whole && startStroked && endStroked;
+            if (round && runs.Count > 1)
+            {
+                Continue(runs[^1], runs[0].ToPath(FillRule.NonZero));
+                runs.RemoveAt(0);
+            }
+
+            for (int i = 0; i < runs.Count; i++)
+            {
+                DrawingPath stretch = runs[i].ToPath(FillRule.NonZero);
+                if (stretch.Verbs.Length < 2)
+                {
+                    continue;
+                }
+
+                stroke.AddPath(stretch);
+                gaps.Add(closed
+                    ? (!whole, !whole)
+                    : (i > 0 || !startStroked, i < runs.Count - 1 || !endStroked));
+            }
+        }
+
+        runs.Clear();
+        run = null;
         whole = true;
+        segments = false;
+        startStroked = false;
+        length = false;
+    }
+
+    /// <summary>Adds a figure's segments to the end of another that stops where it starts.</summary>
+    private static void Continue(PathBuilder to, DrawingPath from)
+    {
+        ReadOnlySpan<Vector2> points = from.Points;
+        int p = 1;
+        foreach (PathVerb verb in from.Verbs)
+        {
+            switch (verb)
+            {
+                case PathVerb.Line:
+                    to.LineTo(points[p++]);
+                    break;
+                case PathVerb.Quad:
+                    to.QuadTo(points[p], points[p + 1]);
+                    p += 2;
+                    break;
+                case PathVerb.Cubic:
+                    to.CubicTo(points[p], points[p + 1], points[p + 2]);
+                    p += 3;
+                    break;
+            }
+        }
     }
 
     private FillRule Read(string data, out bool valid)
