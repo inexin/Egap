@@ -1,6 +1,6 @@
 using System.Globalization;
-using System.Xml.Linq;
 using System.Numerics;
+using System.Xml.Linq;
 
 namespace Egap.Pdf.Xps;
 
