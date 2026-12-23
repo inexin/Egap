@@ -162,7 +162,13 @@ internal sealed partial class XpsPageRenderer
         if (gradient.Cone && converter.Spend(64))
         {
             canvas.Save();
-            canvas.ClipPath(Outside(gradient, area.Bounds));
+
+            // A colour that hides what is under it may lie under the cone too, and then there is no seam between them.
+            if (last.A * gradient.Opacity * opacity < 1)
+            {
+                canvas.ClipPath(Outside(gradient, area.Bounds));
+            }
+
             canvas.Ink = gradient.Ink is { } flat ? new PdfInk(flat.Space, flat.Stops[^1]) : null;
             canvas.FillPath(area, new SolidPaint(last) { Opacity = gradient.Opacity * opacity });
             canvas.Ink = null;

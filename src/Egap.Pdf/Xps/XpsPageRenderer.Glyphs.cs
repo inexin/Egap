@@ -96,20 +96,29 @@ internal sealed partial class XpsPageRenderer
         Font font = new(face, size) { ColorGlyphs = false, AllowSynthesis = false };
         Vector2 origin = new((float)x, (float)y);
         canvas.GlyphOutlineWidth = bold ? 0.02f * size : 0;
-        if (!sideways)
+        if (italic)
         {
-            if (italic)
+            // The top leans right about the baseline the run sits on. Sideways text too: its glyphs' right edges, at the
+            // top once turned, go down about their nominal origins (12.1.6), which on the page is the same shear.
+            canvas.Concat(new Matrix3x2(1, 0, -ItalicSlant, 1, ItalicSlant * origin.Y, 0));
+            for (int i = 0; i < glyphs.Count; i++)
             {
-                // The top leans right about the baseline the run sits on.
-                canvas.Concat(new Matrix3x2(1, 0, -ItalicSlant, 1, ItalicSlant * origin.Y, 0));
-                for (int i = 0; i < glyphs.Count; i++)
-                {
-                    // A glyph off the baseline is slanted about its own, not the run's.
-                    Glyph g = glyphs[i];
-                    glyphs[i] = g with { Position = new Vector2(g.Position.X + (ItalicSlant * g.Position.Y), g.Position.Y) };
-                }
+                // A glyph off the baseline is slanted about its own, not the run's. A sideways one sits half its width
+                // below its nominal origin.
+                Glyph g = glyphs[i];
+                float below = sideways ? face.GetAdvance(g.Id) * size / face.UnitsPerEm / 2 : 0;
+                glyphs[i] = g with { Position = new Vector2(g.Position.X + (ItalicSlant * (g.Position.Y - below)), g.Position.Y) };
             }
+        }
 
+        if (sideways)
+        {
+            // Turned 90 degrees counter-clockwise: (x, y) goes to (y, -x).
+            GlyphTransform[] turned = [.. glyphs.Select(g => new GlyphTransform(0, -1, g.Position.X, g.Position.Y))];
+            Draw(GlyphRun.CreateTransformed(font, Ids(glyphs), turned, text, Clusters(glyphs, text)), origin, paint);
+        }
+        else
+        {
             if (rightToLeft)
             {
                 // Shown left to right, as PDF text is read; the run's text stays in reading order.
@@ -117,24 +126,6 @@ internal sealed partial class XpsPageRenderer
             }
 
             Draw(GlyphRun.Create(font, Ids(glyphs), [.. glyphs.Select(g => g.Position)], text, Clusters(glyphs, text)), origin, paint);
-        }
-        else
-        {
-            if (italic)
-            {
-                // Each turned glyph leans about its own origin, its right edge going down: one shear about the run's origin,
-                // and each glyph moved back up by what the shear moves its origin down, so the run stays one piece of text.
-                canvas.Concat(new Matrix3x2(1, ItalicSlant, 0, 1, 0, -ItalicSlant * origin.X));
-                for (int i = 0; i < glyphs.Count; i++)
-                {
-                    Glyph g = glyphs[i];
-                    glyphs[i] = g with { Position = new Vector2(g.Position.X, g.Position.Y - (ItalicSlant * g.Position.X)) };
-                }
-            }
-
-            // Turned 90 degrees counter-clockwise: (x, y) goes to (y, -x).
-            GlyphTransform[] turned = [.. glyphs.Select(g => new GlyphTransform(0, -1, g.Position.X, g.Position.Y))];
-            Draw(GlyphRun.CreateTransformed(font, Ids(glyphs), turned, text, Clusters(glyphs, text)), origin, paint);
         }
 
         canvas.GlyphOutlineWidth = 0;
@@ -144,9 +135,7 @@ internal sealed partial class XpsPageRenderer
             if (italic)
             {
                 // The brush is in the element's own space, not the slanted one.
-                canvas.Concat(sideways
-                    ? new Matrix3x2(1, -ItalicSlant, 0, 1, 0, ItalicSlant * origin.X)
-                    : new Matrix3x2(1, 0, ItalicSlant, 1, -ItalicSlant * origin.Y, 0));
+                canvas.Concat(new Matrix3x2(1, 0, ItalicSlant, 1, -ItalicSlant * origin.Y, 0));
             }
 
             DrawingPath shape = shapes.ToPath(FillRule.NonZero);

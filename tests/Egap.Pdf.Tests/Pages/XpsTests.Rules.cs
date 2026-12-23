@@ -46,6 +46,28 @@ public sealed partial class XpsTests
         Assert.Empty(pdf.Warnings);
     }
 
+    // ECMA-388 12.1.6: sideways italic skews the character's right edge down, which leans the page's verticals to the right
+    [Fact]
+    public void SidewaysItalicLeansAsUprightItalicDoes()
+    {
+        using PdfDocument pdf = ConvertText("<Glyphs Fill=\"#000000\" FontRenderingEmSize=\"64\" OriginX=\"4\" OriginY=\"48\" IsSideways=\"true\" StyleSimulations=\"ItalicSimulation\" UnicodeString=\"I\"/>");
+
+        // A sideways I is a bar lying flat, whose ends now slant.
+        (_, int top, _, int bottom) = Ink(pdf, 0, 96);
+        Assert.True(FirstDark(pdf, top + 1) > FirstDark(pdf, bottom - 1) + 1);
+    }
+
+    private static int FirstDark(PdfDocument pdf, int y)
+    {
+        int x = 0;
+        while (x < 95 && Pixel(pdf, x, y).R >= 128)
+        {
+            x++;
+        }
+
+        return x;
+    }
+
     // ECMA-388 12.1.1: the FontUri fragment is a face number
     [Fact]
     public void AFaceThatIsNotANumberIsSaid()
