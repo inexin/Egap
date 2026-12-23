@@ -18,7 +18,8 @@ Namespaces: `Egap.Pdf`, with `Egap.Pdf.Ocr` for searchable scans, and `Egami` an
 - `PdfDocument.FromImages(paths)` makes a page per image; `PdfDocument.FromDjVu(path, PdfDjVuOptions)` a layered,
   searchable PDF of a DjVu book.
 - `PdfDocument.FromXps(path | stream | bytes, PdfXpsOptions)` makes a page per XPS or OpenXPS fixed page (readers and
-  drawing are internal, `src/Egap.Pdf/Xps`); what it leaves out or approximates is in `Warnings`.
+  drawing are internal, `src/Egap.Pdf/Xps`); colour spaces, links, outline, tags and metadata are carried over
+  (`Links`, `Outline`, `Structure` turn them off); what it leaves out or approximates is in `Warnings`.
 - `PdfDocument.FromPostScript(path | stream | bytes, PdfPostScriptOptions)` runs PostScript or EPS in Egap's own
   interpreter (internal, `src/Egap.Pdf/PostScript`) and makes a page per `showpage`; an EPS is one page its box's size.
   `PostScriptInfo.Read` reads the DSC comments without running. Text stays text (Type 1, CFF, Type 42, CIDFonts

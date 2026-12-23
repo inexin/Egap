@@ -178,7 +178,8 @@ public sealed partial class PdfCanvas
         }
 
         RectF area = Map(DeviceClipBounds, toPaint);
-        Ramp ramp = Ramp.For(gradient);
+        PdfGradientInk? ink = GradientInk is { } given && given.Stops.Length == gradient.Stops.Count ? given : null;
+        Ramp ramp = ink is null ? Ramp.For(gradient) : Ramp.Of(gradient, ink);
         PdfDocument document = Page.Document;
         PdfMatrix local = Pdf(gradient.LocalMatrix);
         List<ShadingPiece>? colors = Pieces(document, gradient, ramp, area, local, alpha: false, overlap: solid && !ramp.HasAlpha);
@@ -223,8 +224,8 @@ public sealed partial class PdfCanvas
     /// </summary>
     private static List<ShadingPiece>? Pieces(PdfDocument document, Gradient gradient, Ramp ramp, RectF area, PdfMatrix local, bool alpha, bool overlap)
     {
-        string space = alpha ? "DeviceGray" : "DeviceRGB";
-        int channels = alpha ? 1 : 3;
+        PdfObject space = alpha ? PdfName.Get("DeviceGray") : ramp.Ink?.Space ?? PdfName.Get("DeviceRGB");
+        int channels = alpha ? 1 : ramp.Ink?.Stops[0].Length ?? 3;
         if (gradient is SweepGradient sweep)
         {
             return [new ShadingPiece(document.Objects.Add(SweepMesh(sweep, ramp, area, alpha)), local, null)];
@@ -289,12 +290,12 @@ public sealed partial class PdfCanvas
         return pieces;
     }
 
-    private static PdfDictionary Axial(int type, string space, PdfArray coords, PdfObject function, bool extendStart, bool extendEnd)
+    private static PdfDictionary Axial(int type, PdfObject space, PdfArray coords, PdfObject function, bool extendStart, bool extendEnd)
     {
         return new PdfDictionary
         {
             ["ShadingType"] = new PdfInteger(type),
-            ["ColorSpace"] = PdfName.Get(space),
+            ["ColorSpace"] = space,
             ["Coords"] = coords,
             ["Domain"] = new PdfArray { new PdfInteger(0), new PdfInteger(1) },
             ["Function"] = function is PdfDictionary dictionary ? dictionary.Clone() : function,
@@ -741,6 +742,9 @@ public sealed partial class PdfCanvas
             HasAlpha = colors.Any(c => c.A < 1);
         }
 
+        /// <summary>The colours in a space of the caller's own, one for each offset; null when they are RGB.</summary>
+        public PdfGradientInk? Ink { get; private init; }
+
         public double[] Offsets { get; }
 
         public RgbaF32[] Colors { get; }
@@ -782,6 +786,12 @@ public sealed partial class PdfCanvas
             }
 
             return Sample(gradient);
+        }
+
+        /// <summary>A gradient in a colour space of the caller's own, whose stops run in order from 0 to 1.</summary>
+        public static Ramp Of(Gradient gradient, PdfGradientInk ink)
+        {
+            return new Ramp([.. gradient.Stops.Select(s => (double)s.Offset)], [.. gradient.Stops.Select(s => Clamp(s.Color))], sampled: false) { Ink = ink };
         }
 
         /// <summary>The colour at a parameter in [0, 1], straight between the knots around it.</summary>
@@ -862,7 +872,7 @@ public sealed partial class PdfCanvas
                 {
                     for (int c = 0; c < channels; c++)
                     {
-                        samples[(i * channels) + c] = (byte)Math.Round(Channel(Colors[i], alpha, c) * 255);
+                        samples[(i * channels) + c] = (byte)Math.Round(Channel(i, alpha, c) * 255);
                     }
                 }
 
@@ -885,8 +895,8 @@ public sealed partial class PdfCanvas
                 {
                     ["FunctionType"] = new PdfInteger(2),
                     ["Domain"] = new PdfArray { new PdfInteger(0), new PdfInteger(1) },
-                    ["C0"] = new PdfArray(Enumerable.Range(0, channels).Select(c => (PdfObject)Real(Channel(Colors[i], alpha, c)))),
-                    ["C1"] = new PdfArray(Enumerable.Range(0, channels).Select(c => (PdfObject)Real(Channel(Colors[i + 1], alpha, c)))),
+                    ["C0"] = new PdfArray(Enumerable.Range(0, channels).Select(c => (PdfObject)Real(Channel(i, alpha, c)))),
+                    ["C1"] = new PdfArray(Enumerable.Range(0, channels).Select(c => (PdfObject)Real(Channel(i + 1, alpha, c)))),
                     ["N"] = new PdfInteger(1),
                 });
                 if (i > 0)
@@ -908,8 +918,14 @@ public sealed partial class PdfCanvas
             };
         }
 
-        private static double Channel(RgbaF32 color, bool alpha, int channel)
+        private double Channel(int stop, bool alpha, int channel)
         {
+            RgbaF32 color = Colors[stop];
+            if (!alpha && Ink is not null)
+            {
+                return Ink.Stops[stop][channel];
+            }
+
             return alpha ? color.A : channel switch { 0 => color.R, 1 => color.G, _ => color.B };
         }
     }

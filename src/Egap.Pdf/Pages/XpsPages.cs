@@ -7,11 +7,23 @@ namespace Egap.Pdf;
 /// </summary>
 public sealed record PdfXpsOptions
 {
-    /// <summary>Gets the defaults: every page.</summary>
+    /// <summary>Gets the defaults: every page, with links, outline and structure.</summary>
     public static PdfXpsOptions Default { get; } = new();
 
     /// <summary>Gets the pages to keep, in the order given; null (the default) for every page.</summary>
     public PdfPageRange? Pages { get; init; }
+
+    /// <summary>Gets whether hyperlinks become link annotations and named places destinations; true by default.</summary>
+    public bool Links { get; init; } = true;
+
+    /// <summary>Gets whether the document outline becomes bookmarks; true by default.</summary>
+    public bool Outline { get; init; } = true;
+
+    /// <summary>
+    /// Gets whether sections, paragraphs, lists, tables, figures and reading order become PDF tags; true by default. A
+    /// document that does not describe its structure is not tagged.
+    /// </summary>
+    public bool Structure { get; init; } = true;
 }
 
 /// <summary>XPS and OpenXPS documents as PDF documents.</summary>
@@ -22,10 +34,11 @@ public sealed partial class PdfDocument
     /// document becomes a PDF page of its size, with its paths as vectors, its text as selectable and searchable text in
     /// subsets of its fonts, and its pictures without loss. Gradients, picture and visual brushes with their tile modes,
     /// opacity masks and line caps are drawn as vectors. The bleed box becomes the page's bleed, the content box its art box.
+    /// Colours of ICC profiles, CMYK, spot and named colours stay in colour spaces of their own. Hyperlinks, the outline,
+    /// the document structure and the title, author and dates are carried over.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Colours with ICC profiles are converted without them; links, bookmarks and document structure are not carried over.
     /// Digital signatures are not checked or carried over, and print settings and 3D content are left out.
     /// </para>
     /// <para>

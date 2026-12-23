@@ -11,13 +11,20 @@ using DrawingPath = Egami.Drawing.Path;
 namespace Egap.Pdf.Xps;
 
 /// <summary>Draws one fixed page's markup on a canvas in XPS units: canvases, paths and their brushes (ECMA-388 10 to 15).</summary>
-internal sealed partial class XpsPageRenderer(XpsConverter converter, PdfCanvas canvas, CancellationToken cancellationToken)
+internal sealed partial class XpsPageRenderer(XpsConverter converter, PdfCanvas canvas, CancellationToken cancellationToken, XpsPageMarks? marks = null)
 {
     /// <summary>How many visual brushes this renderer's content is inside.</summary>
     private int depth;
 
     public void Page(XElement page, string part)
     {
+        if ((string?)page.Attribute("Name") is { Length: > 0 } name && marks?.Navigation is { } navigation)
+        {
+            // The page's own name is its top.
+            PdfRectangle top = canvas.ToPage(canvas.DeviceClipBounds);
+            navigation.Place(marks.Index, name, top.Left, top.Top);
+        }
+
         Children(page, Resources(page, XpsResources.None, part), part);
     }
 
@@ -37,18 +44,20 @@ internal sealed partial class XpsPageRenderer(XpsConverter converter, PdfCanvas 
         {
             Unknown(element);
         }
-        else if (name is "Path" or "Glyphs")
+        else if (name is "Path" or "Glyphs" or "Canvas")
         {
-            if (converter.Spend(16))
+            if (!converter.Spend(16))
             {
-                Leaf(element, resources, part);
+                return;
             }
-        }
-        else if (name == "Canvas")
-        {
-            if (converter.Spend(16))
+
+            if (marks is null)
             {
-                Group(element, resources, part);
+                Draw(element, resources, part);
+            }
+            else
+            {
+                Marked(element, resources, part);
             }
         }
         else if (!name.Contains('.', StringComparison.Ordinal))
@@ -56,6 +65,56 @@ internal sealed partial class XpsPageRenderer(XpsConverter converter, PdfCanvas 
             Unknown(element);
         }
     }
+
+    private void Draw(XElement element, XpsResources resources, string part)
+    {
+        if (element.Name.LocalName == "Canvas")
+        {
+            Group(element, resources, part);
+        }
+        else
+        {
+            Leaf(element, resources, part);
+        }
+    }
+
+    /// <summary>An element of the page itself, with its name, its hyperlink and its place in the structure (ECMA-388 16).</summary>
+    private void Marked(XElement element, XpsResources resources, string part)
+    {
+        string? name = (string?)element.Attribute("Name") is { Length: > 0 } given ? given : null;
+        XpsTarget? target = (string?)element.Attribute("FixedPage.NavigateUri") is { } uri ? marks!.Navigation?.Target(part, uri) : null;
+        XpsPageMarks.State before = marks!.Enter(name, target);
+
+        // A canvas with a layer is marked as one: what is inside a layer cannot be marked apart.
+        bool group = element.Name.LocalName == "Canvas";
+        bool open = false;
+        if (marks.Tagging && !marks.Open && (!group || Fades(element)))
+        {
+            string? alternate = (string?)element.Attribute("AutomationProperties.Name") ?? (string?)element.Attribute("AutomationProperties.HelpText");
+            bool text = element.Name.LocalName == "Glyphs" || (group && element.Descendants(element.Name.Namespace + "Glyphs").Any());
+            bool figure = !text && (alternate is not null || Pictured(element, resources, part));
+            marks.Begin(group ? name ?? ReferredTo(element) : name, text, figure, alternate);
+            open = true;
+        }
+
+        Draw(element, resources, part);
+        if (open)
+        {
+            marks.End();
+        }
+
+        marks.Leave(before, name);
+    }
+
+    private static bool Fades(XElement element) =>
+        Opacity(element) < 1 || element.Attribute("OpacityMask") is not null || element.Element(element.Name.Namespace + "Canvas.OpacityMask") is not null;
+
+    /// <summary>The first name inside a canvas that the structure refers to.</summary>
+    private string? ReferredTo(XElement canvasElement) =>
+        canvasElement.Descendants().Select(e => (string?)e.Attribute("Name")).FirstOrDefault(n => marks!.Named(n) is not null);
+
+    private bool Pictured(XElement element, XpsResources resources, string part) =>
+        element.Name.LocalName == "Path" && Property(element, "Fill", resources, part) is { Element.Name.LocalName: "ImageBrush" };
 
     /// <summary>A Path or Glyphs element. One that turns out damaged, a font's table read late, takes nothing else with it.</summary>
     private void Leaf(XElement element, XpsResources resources, string part)
@@ -76,6 +135,7 @@ internal sealed partial class XpsPageRenderer(XpsConverter converter, PdfCanvas 
         {
             canvas.RestoreToCount(saves);
             canvas.GlyphOutlineWidth = 0;
+            (canvas.Ink, canvas.GradientInk) = (null, null);
             converter.Warn(PdfWarningCode.XpsContentSkipped, $"A {element.Name.LocalName} element cannot be drawn, so it was left out: {e.Message}");
         }
     }
@@ -117,6 +177,23 @@ internal sealed partial class XpsPageRenderer(XpsConverter converter, PdfCanvas 
         {
             // A stroke of no width draws nothing, whatever its brush.
             stroke = null;
+        }
+
+        // An area that draws nothing can still be a link's.
+        if (marks is { Wants: true })
+        {
+            float half = (float)XpsValues.Number((string?)element.Attribute("StrokeThickness"), 1) / 2;
+            Matrix3x2 total = Transform(element, "RenderTransform", resources, part) * canvas.Matrix;
+            if (!geometry.Fill.IsEmpty)
+            {
+                marks.Cover(geometry.Fill.Bounds, total);
+            }
+
+            if (stroke is not null && !geometry.Stroke.IsEmpty)
+            {
+                RectF line = geometry.Stroke.Bounds;
+                marks.Cover(new RectF(line.X - half, line.Y - half, line.Width + (2 * half), line.Height + (2 * half)), total);
+            }
         }
 
         if (fill is null && stroke is null)

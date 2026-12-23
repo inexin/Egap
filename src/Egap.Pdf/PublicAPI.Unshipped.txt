@@ -384,3 +384,9 @@ static Egap.Pdf.PostScriptInfo.Read(System.IO.Stream! stream) -> Egap.Pdf.PostSc
 static Egap.Pdf.PostScriptInfo.Read(System.ReadOnlyMemory<byte> data) -> Egap.Pdf.PostScriptInfo!
 Egap.Pdf.PdfOptimizeOptions.UseJbig2.get -> bool
 Egap.Pdf.PdfOptimizeOptions.UseJbig2.init -> void
+Egap.Pdf.PdfXpsOptions.Links.get -> bool
+Egap.Pdf.PdfXpsOptions.Links.init -> void
+Egap.Pdf.PdfXpsOptions.Outline.get -> bool
+Egap.Pdf.PdfXpsOptions.Outline.init -> void
+Egap.Pdf.PdfXpsOptions.Structure.get -> bool
+Egap.Pdf.PdfXpsOptions.Structure.init -> void

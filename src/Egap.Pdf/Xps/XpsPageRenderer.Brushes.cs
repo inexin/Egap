@@ -14,7 +14,7 @@ namespace Egap.Pdf.Xps;
 internal abstract record XpsBrush;
 
 /// <summary>One colour, its alpha the brush's opacity too.</summary>
-internal sealed record XpsSolidBrush(RgbaF32 Color) : XpsBrush;
+internal sealed record XpsSolidBrush(RgbaF32 Color, PdfInk? Ink = null) : XpsBrush;
 
 /// <summary>A linear or radial gradient.</summary>
 internal sealed record XpsGradientBrush(XpsGradient Gradient) : XpsBrush;
@@ -47,7 +47,7 @@ internal sealed partial class XpsPageRenderer
 
         if (value.Text is { } text)
         {
-            return Color(text) is { } color ? new XpsSolidBrush(color) : null;
+            return Color(value.Part, text) is { } color ? new XpsSolidBrush(color.Shown, color.Ink) : null;
         }
 
         XElement brush = value.Element!;
@@ -61,8 +61,8 @@ internal sealed partial class XpsPageRenderer
         switch (brush.Name.LocalName)
         {
             case "SolidColorBrush":
-                read = Color((string?)brush.Attribute("Color") ?? "") is { } color
-                    ? new XpsSolidBrush(new RgbaF32(color.R, color.G, color.B, color.A * opacity))
+                read = Color(value.Part, (string?)brush.Attribute("Color") ?? "") is { } color
+                    ? new XpsSolidBrush(new RgbaF32(color.Shown.R, color.Shown.G, color.Shown.B, color.Shown.A * opacity), color.Ink)
                     : null;
                 break;
             case "LinearGradientBrush" or "RadialGradientBrush":
@@ -80,16 +80,12 @@ internal sealed partial class XpsPageRenderer
         return read;
     }
 
-    private RgbaF32? Color(string text)
+    private XpsColor? Color(string part, string text)
     {
-        RgbaF32? color = XpsColors.Parse(text, out bool approximate);
+        XpsColor? color = converter.Inks.Read(part, text);
         if (color is null)
         {
             converter.Warn(PdfWarningCode.XpsContentSkipped, "A colour is not valid; what it paints was left out.");
-        }
-        else if (approximate)
-        {
-            converter.Warn(PdfWarningCode.XpsFeatureIgnored, "ContextColor colours are converted without their ICC profiles for now.");
         }
 
         return color;
@@ -101,6 +97,7 @@ internal sealed partial class XpsPageRenderer
         if (brush is XpsSolidBrush solid)
         {
             SolidPaint paint = new(solid.Color) { Opacity = opacity };
+            canvas.Ink = solid.Ink;
             if (pen is null)
             {
                 canvas.FillPath(path, paint);
@@ -110,6 +107,7 @@ internal sealed partial class XpsPageRenderer
                 canvas.StrokePath(path, pen, paint);
             }
 
+            canvas.Ink = null;
             return;
         }
 
@@ -134,7 +132,7 @@ internal sealed partial class XpsPageRenderer
                 canvas.ClipPath(area);
                 canvas.Concat(image.Transform);
                 canvas.ClipRect(image.Viewport);
-                canvas.DrawImage(image.Picture.Image, image.Destination, new SamplingOptions { Filter = ResampleFilter.Bilinear }, new SolidPaint(new RgbaF32(1, 1, 1, 1)) { Opacity = opacity * image.Opacity });
+                DrawPicture(image.Picture, image.Destination, opacity * image.Opacity);
                 break;
             case XpsTileBrush tile:
                 canvas.ClipPath(area);
@@ -163,7 +161,9 @@ internal sealed partial class XpsPageRenderer
         RgbaF32 last = gradient.Stops[^1].Color;
         if (gradient.Cone && last.A * gradient.Opacity * opacity >= 1)
         {
+            canvas.Ink = gradient.Ink is { } flat ? new PdfInk(flat.Space, flat.Stops[^1]) : null;
             canvas.FillPath(area, new SolidPaint(last));
+            canvas.Ink = null;
         }
 
         Gradient paint = gradient.Paint(opacity);
@@ -187,12 +187,14 @@ internal sealed partial class XpsPageRenderer
             return;
         }
 
+        canvas.GradientInk = gradient.PaintInk;
         canvas.FillPath(area, paint);
+        canvas.GradientInk = null;
     }
 
     private XpsBrush? GradientBrush(XElement brush, float opacity, XpsResources resources, string part)
     {
-        List<(float Offset, RgbaF32 Color)> stops = [];
+        List<(float Offset, XpsColor Color)> stops = [];
         XNamespace ns = brush.Name.Namespace;
         foreach (XElement stop in brush.Elements(ns + (brush.Name.LocalName + ".GradientStops")).Elements(ns + "GradientStop"))
         {
@@ -203,7 +205,7 @@ internal sealed partial class XpsPageRenderer
             }
 
             if (XpsValues.TryNumber((string?)stop.Attribute("Offset"), out double offset) && float.IsFinite((float)offset)
-                && Color((string?)stop.Attribute("Color") ?? "") is { } color)
+                && Color(part, (string?)stop.Attribute("Color") ?? "") is { } color)
             {
                 stops.Add(((float)offset, color));
             }
@@ -215,9 +217,9 @@ internal sealed partial class XpsPageRenderer
             return null;
         }
 
-        GradientStop[] prepared = XpsGradient.Prepare(stops);
+        (GradientStop[] prepared, PdfGradientInk? inks) = XpsGradient.Prepare(stops);
         RgbaF32 last = prepared[^1].Color;
-        XpsSolidBrush flat = new(new RgbaF32(last.R, last.G, last.B, last.A * opacity));
+        XpsSolidBrush flat = new(new RgbaF32(last.R, last.G, last.B, last.A * opacity), inks is null ? null : new PdfInk(inks.Space, inks.Stops[^1]));
         TileMode spread = (string?)brush.Attribute("SpreadMethod") switch
         {
             "Reflect" => TileMode.Mirror,
@@ -239,7 +241,7 @@ internal sealed partial class XpsPageRenderer
                 return null;
             }
 
-            return start == end ? flat : new XpsGradientBrush(new XpsGradient(false, start, end, 0, prepared, spread, linear, transform, opacity));
+            return start == end ? flat : new XpsGradientBrush(new XpsGradient(false, start, end, 0, prepared, spread, linear, transform, opacity, inks));
         }
 
         if (Point(brush, "Center") is not { } center || Point(brush, "GradientOrigin") is not { } origin
@@ -267,7 +269,7 @@ internal sealed partial class XpsPageRenderer
             origin = center + ((origin - center) * (radius * 0.99f / distance));
         }
 
-        return new XpsGradientBrush(new XpsGradient(true, origin, center, radius, prepared, spread, linear, ellipse, opacity));
+        return new XpsGradientBrush(new XpsGradient(true, origin, center, radius, prepared, spread, linear, ellipse, opacity, inks));
     }
 
     private static Vector2? Point(XElement element, string name) =>
@@ -315,8 +317,8 @@ internal sealed partial class XpsPageRenderer
                 return new XpsImageBrush(picture, transform, viewport, destination, opacity);
             }
 
-            PdfFormXObject image = Tile(viewbox, viewport, renderer => renderer.DrawImage(
-                picture.Image, new RectF(0, 0, (float)picture.Width, (float)picture.Height), new SamplingOptions { Filter = ResampleFilter.Bilinear }));
+            PdfFormXObject image = Tile(viewbox, viewport, renderer => renderer.DrawPicture(
+                picture, new RectF(0, 0, (float)picture.Width, (float)picture.Height), 1));
             return new XpsTileBrush(image, transform, viewport, mode, opacity);
         }
 
@@ -346,17 +348,28 @@ internal sealed partial class XpsPageRenderer
             return null;
         }
 
+        string? profile = null;
         if (source.StartsWith("{ColorConvertedBitmap ", StringComparison.Ordinal))
         {
-            // {ColorConvertedBitmap image profile}
-            source = source.TrimEnd('}').Split(' ', StringSplitOptions.RemoveEmptyEntries).ElementAtOrDefault(1) ?? "";
-            converter.Warn(PdfWarningCode.XpsFeatureIgnored, "A picture's separate ICC profile is not applied yet.");
+            // {ColorConvertedBitmap image profile} (15.3.7)
+            string[] uris = source.TrimEnd('}').Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            (source, profile) = (uris.ElementAtOrDefault(1) ?? "", uris.ElementAtOrDefault(2));
         }
 
-        return converter.Assets.Picture(part, source);
+        return converter.Assets.Picture(part, source, profile);
     }
 
-    private void DrawImage(EncodedImage image, RectF destination, SamplingOptions sampling) => canvas.DrawImage(image, destination, sampling);
+    private void DrawPicture(XpsPicture picture, RectF destination, float opacity)
+    {
+        if (picture.XObject is { } written)
+        {
+            canvas.DrawImageObject(written, destination, opacity);
+        }
+        else
+        {
+            canvas.DrawImage(picture.Image, destination, new SamplingOptions { Filter = ResampleFilter.Bilinear }, new SolidPaint(new RgbaF32(1, 1, 1, 1)) { Opacity = opacity });
+        }
+    }
 
     /// <summary>
     /// A form the size of the viewport showing what is in the viewbox, drawn once by <paramref name="draw"/> in the viewbox's

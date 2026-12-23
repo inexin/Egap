@@ -39,6 +39,12 @@ internal sealed class XpsConverter : IDisposable
     /// <summary>What pages share: fonts, pictures and remote resource dictionaries, by part.</summary>
     public XpsAssets Assets { get; private set; } = null!;
 
+    /// <summary>The colours and colour profiles.</summary>
+    public XpsInks Inks { get; private set; } = null!;
+
+    private XpsNavigation? navigation;
+    private XpsStructure? structure;
+
     public static PdfDocument Convert(ReadOnlyMemory<byte> data, PdfXpsOptions options, CancellationToken cancellationToken)
     {
         XpsPackage package = XpsPackage.Open(data);
@@ -49,6 +55,7 @@ internal sealed class XpsConverter : IDisposable
             pdf = PdfDocument.Create();
             using XpsConverter converter = new(package, pdf, dialect);
             converter.Assets = new XpsAssets(converter);
+            converter.Inks = new XpsInks(converter);
             converter.Run(start, options, cancellationToken);
             converter.FinishFonts();
             return pdf;
@@ -89,8 +96,11 @@ internal sealed class XpsConverter : IDisposable
         return false;
     }
 
-    /// <summary>A part's markup, with markup compatibility applied; null, with a warning, when it cannot be read.</summary>
-    public XElement? Markup(string part, string rootName)
+    /// <summary>A part of pages' markup; null, with a warning, when it cannot be read.</summary>
+    public XElement? Markup(string part, string rootName) => Xml(part, XName.Get(rootName, Dialect.Markup), Dialect.Understood);
+
+    /// <summary>A part's XML, with markup compatibility applied; null, with a warning, when it cannot be read.</summary>
+    public XElement? Xml(string part, XName rootName, IReadOnlyCollection<string> understood)
     {
         if (package.Read(part) is not { } data)
         {
@@ -101,13 +111,13 @@ internal sealed class XpsConverter : IDisposable
         try
         {
             allowance += 4L * data.Length;
-            XElement root = XpsMarkup.Load(data, Dialect.Understood);
-            if (root.Name == XName.Get(rootName, Dialect.Markup))
+            XElement root = XpsMarkup.Load(data, understood);
+            if (root.Name == rootName)
             {
                 return root;
             }
 
-            Warn(PdfWarningCode.XpsContentSkipped, $"The part {part} is not a {rootName}.");
+            Warn(PdfWarningCode.XpsContentSkipped, $"The part {part} is not a {rootName.LocalName}.");
         }
         catch (XmlException e)
         {
@@ -157,22 +167,74 @@ internal sealed class XpsConverter : IDisposable
 
     private void Run(string start, PdfXpsOptions options, CancellationToken cancellationToken)
     {
-        List<string> pages = Pages(start, cancellationToken);
+        (List<string> pages, List<XpsDocumentPart> documents) = Pages(start, cancellationToken);
         if (package.Relationships("/").Any(r => r.Type == "http://schemas.openxmlformats.org/package/2006/relationships/digital-signature/origin"))
         {
             Warn(PdfWarningCode.XpsFeatureIgnored, "The document has digital signatures; they were not checked and the PDF does not carry them.");
         }
 
-        foreach (int index in (options.Pages ?? PdfPageRange.All).Resolve(pages.Count))
+        IReadOnlyList<int> wanted = (options.Pages ?? PdfPageRange.All).Resolve(pages.Count);
+        if (options.Links || options.Outline)
+        {
+            navigation = new XpsNavigation(this, start, pages, documents);
+        }
+
+        Dictionary<int, XElement> structures = [];
+        for (int i = 0; i < documents.Count && (options.Outline || options.Structure); i++)
+        {
+            if (DocumentStructure(documents[i].Part) is { } found)
+            {
+                structures[i] = found;
+                if (options.Outline)
+                {
+                    navigation!.Outline(found, found.Annotation<string>()!);
+                }
+            }
+        }
+
+        // A document is tagged when any of its pages says what its content is.
+        if (options.Structure && wanted.Any(i => Related(pages[i], "storyfragments") is not null))
+        {
+            structure = new XpsStructure(this);
+            foreach ((int document, XElement found) in structures)
+            {
+                structure.Stories(found, document);
+            }
+        }
+
+        foreach (int index in wanted)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            Page(pages[index], cancellationToken);
+            int document = documents.FindLastIndex(d => d.First <= index);
+            Page(pages[index], index, document, cancellationToken);
         }
+
+        structure?.Finish();
+        navigation?.Finish(options.Links, options.Outline);
+        XpsNavigation.Metadata(this);
+    }
+
+    /// <summary>The part a relationship of a kind in the document's dialect leads to (ECMA-388 16.1).</summary>
+    private string? Related(string part, string kind) =>
+        package.Relationships(part).FirstOrDefault(r => r.Type == Dialect.Markup + "/" + kind).Target;
+
+    private XElement? DocumentStructure(string document)
+    {
+        if (Related(document, "documentstructure") is not { } part
+            || Xml(part, XName.Get("DocumentStructure", Dialect.Markup + "/documentstructure"), [Dialect.Markup + "/documentstructure", "http://www.w3.org/XML/1998/namespace"]) is not { } root)
+        {
+            return null;
+        }
+
+        // What its references are relative to.
+        root.AddAnnotation(part);
+        return root;
     }
 
     /// <summary>The page parts, in the order of the documents and their pages.</summary>
-    private List<string> Pages(string start, CancellationToken cancellationToken)
+    private (List<string> Pages, List<XpsDocumentPart> Documents) Pages(string start, CancellationToken cancellationToken)
     {
+        List<XpsDocumentPart> documents = [];
         XElement sequence = Markup(start, "FixedDocumentSequence") ?? throw XpsPackage.NotXps("its fixed document sequence cannot be read.");
         List<string> pages = [];
         HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
@@ -187,20 +249,35 @@ internal sealed class XpsConverter : IDisposable
                 continue;
             }
 
-            foreach (XElement content in document.Elements(document.Name.Namespace + "PageContent"))
+            XpsDocumentPart part = new(name, pages.Count);
+            XNamespace ns = document.Name.Namespace;
+            foreach (XElement content in document.Elements(ns + "PageContent"))
             {
                 string page = XpsPackage.Resolve(name, (string?)content.Attribute("Source") ?? "");
-                if (seen.Add(page))
+                if (!seen.Add(page))
                 {
-                    pages.Add(page);
+                    continue;
                 }
+
+                foreach (XElement target in content.Elements(ns + "PageContent.LinkTargets").Elements(ns + "LinkTarget"))
+                {
+                    if ((string?)target.Attribute("Name") is { Length: > 0 } listed)
+                    {
+                        part.LinkTargets.TryAdd(listed, pages.Count);
+                    }
+                }
+
+                pages.Add(page);
             }
+
+            part.Count = pages.Count - part.First;
+            documents.Add(part);
         }
 
-        return pages;
+        return (pages, documents);
     }
 
-    private void Page(string part, CancellationToken cancellationToken)
+    private void Page(string part, int index, int document, CancellationToken cancellationToken)
     {
         XElement? root = Markup(part, "FixedPage");
         double width = XpsValues.Number((string?)root?.Attribute("Width"), 0);
@@ -236,15 +313,33 @@ internal sealed class XpsConverter : IDisposable
             page.ArtBox = new PdfRectangle(trim.Left + (c[0] * Points), trim.Top - ((c[1] + c[3]) * Points), trim.Left + ((c[0] + c[2]) * Points), trim.Top - (c[1] * Points));
         }
 
+        navigation?.Drawn(index, page);
         if (root is null)
         {
             return;
         }
 
+        Dictionary<string, XpsTag>? names = null;
+        if (structure is not null)
+        {
+            if ((string?)root.Attribute(XNamespace.Xml + "lang") is { Length: > 0 and < 64 } language && language != "und")
+            {
+                structure.Root.Language ??= language;
+            }
+
+            XNamespace ns = Dialect.Markup + "/documentstructure";
+            if (Related(part, "storyfragments") is { } fragments
+                && Xml(fragments, ns + "StoryFragments", [ns.NamespaceName, XNamespace.Xml.NamespaceName]) is { } stories)
+            {
+                names = structure.Page(stories, document);
+            }
+        }
+
         using PdfCanvas canvas = new(page);
         canvas.RunsCarryOwnText = true;
         canvas.Concat(Matrix3x2.CreateScale(Points));
-        new XpsPageRenderer(this, canvas, cancellationToken).Page(root, part);
+        XpsPageMarks? marks = navigation is null && structure is null ? null : new(canvas, page, index, navigation, structure, names);
+        new XpsPageRenderer(this, canvas, cancellationToken, marks).Page(root, part);
         Assets.Release(root);
         foreach (PdfWarning warning in canvas.Warnings)
         {
