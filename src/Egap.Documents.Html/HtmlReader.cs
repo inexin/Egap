@@ -62,6 +62,7 @@ internal sealed partial class HtmlReader
     private readonly Dictionary<HtmlElement, HtmlStyle> styles = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<ConversionWarningKind, (string Message, int Count)> warnings = [];
     private readonly Dictionary<HtmlStyle, RunFormat> runFormats = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<string, List<(string, int)>> featureSettings = new(StringComparer.Ordinal);
     private double rootSize = HtmlStyle.MediumSize;
 
     private HtmlReader(HtmlLoadOptions options, CssCascade cascade, Document? into)

@@ -65,7 +65,7 @@ internal sealed class EgapSession : CliHostSession
         {
             PdfLimitException or DocumentLimitException => $"exceeds a safety limit: {error.Message} Raise it with --limit if you trust the file.",
             LimitExceededException => $"exceeds a safety limit: {error.Message}",
-            PdfPasswordException => $"{error.Message} Give the password with --password-env, --password-file or --password.",
+            PdfPasswordException or DocumentPasswordException => $"{error.Message} Give the password with --password-env, --password-file or --password.",
             HttpRequestException => $"a network request failed: {error.Message}",
             TaskCanceledException => $"a network request timed out: {error.Message}",
             _ => error.Message,

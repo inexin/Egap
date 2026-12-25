@@ -1115,6 +1115,8 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
     /// <summary>How far default tab stops are laid out: past the widest page Word allows (22 inches).</summary>
     private const double DefaultStopsReach = 1584;
 
+    private const double LeastDefaultTabStop = 1;
+
     /// <summary>The default tab stops alone, at the interval they were made for, shared by paragraphs with no stops of their own.</summary>
     private (double Interval, List<EgamiTab> Stops)? defaultTabs;
 
@@ -1417,7 +1419,8 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
 
         // Word's default stops every DefaultTabStop points after the last explicit one. Egami's TabSize counts spaces of the
         // default font (CSS tab-size), so the stops are given explicitly, as far as any page reaches.
-        double interval = document.Settings.DefaultTabStop > 0 ? document.Settings.DefaultTabStop : 36;
+        // At least a point apart, however small the file says: finer stops add nothing to see and there is one for each.
+        double interval = document.Settings.DefaultTabStop > 0 ? Math.Max(document.Settings.DefaultTabStop, LeastDefaultTabStop) : 36;
         IReadOnlyList<EgamiTab> stops = tabs;
         if (tabs.Count == 0 && defaultTabs is { } shared && shared.Interval == interval)
         {
@@ -1468,7 +1471,7 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
                 KashidaLevel.High => EgamiKashidaLevel.High,
                 _ => EgamiKashidaLevel.Medium,
             },
-            TabSize = (float)document.Settings.DefaultTabStop,
+            TabSize = (float)interval,
             TabStops = stops,
             // A first line indent indents the first line, a hanging one every line after it; Egami takes it off the line's room.
             TextIndent = format.Bidi ? default : format.FirstLineIndent switch
