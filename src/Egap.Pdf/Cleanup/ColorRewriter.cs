@@ -44,6 +44,18 @@ internal sealed class ColorRewriter
 
     public Counts Changed { get; } = new();
 
+    /// <summary>The deepest resources are visited by nesting calls; resources past it wait their turn in a queue.</summary>
+    public const int MaxRecursion = 64;
+
+    /// <summary>The deepest Colorants dictionaries, and Indexed bases, are followed for alternates.</summary>
+    private const int MaxSpaceNesting = 8;
+
+    private readonly Queue<PdfDictionary> waiting = new();
+    private int nesting;
+
+    /// <summary>How deep visiting resources has nested.</summary>
+    public int DeepestNesting { get; private set; }
+
     public IReadOnlyList<PdfWarning> Warnings => warnings;
 
     /// <summary>Converts the whole document.</summary>
@@ -83,6 +95,7 @@ internal sealed class ColorRewriter
 
         Group(page.Dictionary, page.Resources);
         Resources(page.Resources);
+        Drain();
         foreach (PdfAnnotation annotation in page.Annotations)
         {
             Array(annotation.Dictionary, "C", annotation: true);
@@ -100,6 +113,7 @@ internal sealed class ColorRewriter
                     foreach (PdfStream stream in streams)
                     {
                         Form(stream);
+                        Drain();
                     }
                 }
             }
@@ -146,6 +160,28 @@ internal sealed class ColorRewriter
         {
             return;
         }
+
+        if (nesting >= MaxRecursion)
+        {
+            waiting.Enqueue(resources);
+            return;
+        }
+
+        Visit(resources);
+    }
+
+    /// <summary>Visits the resources that were too deep to nest into.</summary>
+    private void Drain()
+    {
+        while (waiting.TryDequeue(out PdfDictionary? resources))
+        {
+            Visit(resources);
+        }
+    }
+
+    private void Visit(PdfDictionary resources)
+    {
+        DeepestNesting = Math.Max(DeepestNesting, ++nesting);
 
         foreach (PdfObject value in (resources.Get<PdfDictionary>("XObject")?.Entries ?? []).Select(e => e.Value.Resolve()).ToList())
         {
@@ -216,6 +252,8 @@ internal sealed class ColorRewriter
                 Resources(font.Get<PdfDictionary>("Resources"));
             }
         }
+
+        nesting--;
     }
 
     /// <summary>A form XObject, tiling pattern or appearance: its content, its group's colour space and its resources.</summary>
@@ -268,7 +306,22 @@ internal sealed class ColorRewriter
 
     private static double[] Numbers(PdfOperation op)
     {
-        return [.. op.Operands.Select(o => o switch { PdfInteger i => (double)i.Value, PdfReal r => r.Value, _ => 0 })];
+        return Numbers(op, op.Operands.Count);
+    }
+
+    /// <summary>
+    /// The first <paramref name="count"/> operands as numbers: an operator short of them is filled with 0, and what it has
+    /// too many of is left out.
+    /// </summary>
+    private static double[] Numbers(PdfOperation op, int count)
+    {
+        double[] values = new double[count];
+        for (int i = 0; i < Math.Min(count, op.Operands.Count); i++)
+        {
+            values[i] = op.Operands[i] switch { PdfInteger n => n.Value, PdfReal r => r.Value, _ => 0 };
+        }
+
+        return values;
     }
 
     private PdfOperation SetColor(bool fill, double[] values)
@@ -343,7 +396,7 @@ internal sealed class ColorRewriter
 
                     break;
                 case "w" when op.Operands.Count > 0:
-                    state = state with { LineWidth = Numbers(op)[0] };
+                    state = state with { LineWidth = Numbers(op, 1)[0] };
                     break;
                 case "cm" when op.Operands.Count == 6:
                     double[] m = Numbers(op);
@@ -379,7 +432,7 @@ internal sealed class ColorRewriter
                     {
                         bool fill = op.Operator is "g" or "rg" or "k";
                         ImageColorSpace space = Device(op.Operator is "g" or "G" ? 1 : op.Operator is "rg" or "RG" ? 3 : 4);
-                        double[] values = Numbers(op);
+                        double[] values = Numbers(op, space.Components);
                         state = fill
                             ? state with { Fill = space, FillPattern = null, FillValues = values, FillPure = false }
                             : state with { Stroke = space, StrokePattern = null, StrokeValues = values, StrokePure = false };
@@ -464,7 +517,7 @@ internal sealed class ColorRewriter
                         {
                             if (target.Converts(pattern) && op.Operands.Count > 1 && op.Operands[^1] is PdfName patternName)
                             {
-                                double[] tint = [.. op.Operands.Take(op.Operands.Count - 1).Select(o => o is PdfInteger i ? i.Value : o is PdfReal r ? r.Value : 0)];
+                                double[] tint = Numbers(op, Math.Min(op.Operands.Count - 1, pattern.Components));
                                 result.Add(new PdfOperation(op.Operator, [.. target.Convert(pattern, tint).Select(v => (PdfObject)new PdfReal(v)), patternName]));
                                 changed = true;
                                 continue;
@@ -473,7 +526,7 @@ internal sealed class ColorRewriter
                             break;
                         }
 
-                        double[] values = Numbers(op);
+                        double[] values = Numbers(op, space.Components);
                         state = fill ? state with { FillValues = values, FillPure = false } : state with { StrokeValues = values, StrokePure = false };
                         if (!target.Converts(space))
                         {
@@ -513,8 +566,14 @@ internal sealed class ColorRewriter
     /// target's device space and the tint transform a sampled function giving the converted alternate colour, so the spot
     /// prints on its plate as before and looks the same where it has none. A DeviceN space's own Separation spaces too.
     /// </summary>
-    private void Alternate(PdfObject value, PdfDictionary? resources)
+    private void Alternate(PdfObject value, PdfDictionary? resources, int depth = 0)
     {
+        if (depth > MaxSpaceNesting)
+        {
+            warnings.Add(new PdfWarning(PdfWarningCode.MalformedContent, "Colour spaces nest too deep; the deepest keep their alternates."));
+            return;
+        }
+
         if (!target.RetargetsAlternates || value.Resolve() is not PdfArray { Count: >= 4 } array || !done.Add(array))
         {
             return;
@@ -523,7 +582,7 @@ internal sealed class ColorRewriter
         string family = array.GetName(0)?.Value ?? "";
         if (family is "Indexed" or "I")
         {
-            Alternate(array[1], resources);
+            Alternate(array[1], resources, depth + 1);
             return;
         }
 
@@ -537,7 +596,7 @@ internal sealed class ColorRewriter
         {
             foreach (PdfObject own in colorants.Entries.Select(e => e.Value).ToList())
             {
-                Alternate(own, resources);
+                Alternate(own, resources, depth + 1);
             }
         }
 
@@ -625,9 +684,16 @@ internal sealed class ColorRewriter
 
         try
         {
-            bool colorKey = stream.Dictionary.Get("Mask") is PdfArray;
+            bool colorKey = stream.Dictionary.Get("Mask")?.Resolve() is PdfArray;
+
+            // A JPEG 2000 image's own alpha would go with its data: it becomes a soft mask when nothing else masks it.
+            bool ownAlpha = !colorKey && image.ImageCodec?.Value == "JPXDecode" && stream.Dictionary.Get("SMask") is null && stream.Dictionary.Get("Mask") is null;
             PdfImageOptions options = new() { ApplyMasks = colorKey };
-            byte[] alpha = colorKey ? Alpha(image) : [];
+            byte[] alpha = colorKey || ownAlpha ? Alpha(image) : [];
+            if (ownAlpha && alpha.AsSpan().IndexOfAnyExcept((byte)255) < 0)
+            {
+                alpha = [];
+            }
             byte[]? samples = target.ConvertImage(image, space, options, out int width, out int height);
             if (samples is null)
             {
@@ -635,9 +701,15 @@ internal sealed class ColorRewriter
             }
 
             PdfStream encoded = Encode(image, samples, width, height);
-            foreach (string key in new[] { "Filter", "DecodeParms", "Decode", "Mask", "SMaskInData", "Length" })
+            foreach (string key in new[] { "Filter", "DecodeParms", "Decode", "SMaskInData", "Length" })
             {
                 stream.Dictionary.Remove(key);
+            }
+
+            // A colour key is in the old colours and becomes a soft mask; a mask of its own stays.
+            if (colorKey)
+            {
+                stream.Dictionary.Remove("Mask");
             }
 
             foreach (PdfName key in encoded.Dictionary.Entries.Select(e => e.Key).ToList())
@@ -649,7 +721,7 @@ internal sealed class ColorRewriter
 
             stream.Dictionary["ColorSpace"] = target.Space;
             stream.SetEncodedBytes(encoded.GetEncodedBytes());
-            if (colorKey && alpha.Length == width * height)
+            if (alpha.Length > 0 && alpha.Length == width * height)
             {
                 PdfStream mask = ImageRecompressor.FlateStream(alpha, width, height, 1);
                 mask.Dictionary["Type"] = PdfName.Get("XObject");
@@ -715,7 +787,7 @@ internal sealed class ColorRewriter
     /// <summary>An Indexed space's palette in the target: <c>[/Indexed target hival lookup]</c>.</summary>
     private PdfArray? Palette(PdfArray indexed, ImageColorSpace baseSpace)
     {
-        int hival = (int)(indexed.GetInt(2) ?? -1);
+        int hival = (int)Math.Clamp(indexed.GetInt(2) ?? -1, -1, 255);
         byte[]? lookup = indexed[3].Resolve() switch
         {
             PdfString s => s.Bytes.ToArray(),
@@ -848,7 +920,7 @@ internal sealed class ColorRewriter
         PdfFunction[] parts;
         try
         {
-            parts = function.Resolve() is PdfArray array ? [.. array.Select(PdfFunction.Read)] : [PdfFunction.Read(function)];
+            parts = PdfFunction.ReadParts(function);
         }
         catch (Exception e) when (e is PdfException or InvalidDataException)
         {
@@ -859,6 +931,11 @@ internal sealed class ColorRewriter
         PdfArray? given = shading.Get<PdfArray>("Domain") ?? (shading.GetInt("ShadingType") >= 4 && shading.Get<PdfArray>("Decode") is { Count: >= 6 } meshDecode
             ? [new PdfReal(meshDecode.GetNumber(4) ?? 0), new PdfReal(meshDecode.GetNumber(5) ?? 1)]
             : null);
+        if (given is not null && given.Count < 2 * inputs)
+        {
+            given = null;
+        }
+
         double[] domain = new double[2 * inputs];
         for (int k = 0; k < inputs; k++)
         {
