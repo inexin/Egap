@@ -174,9 +174,11 @@ internal sealed partial class OdtWriter
         try
         {
             using XmlReader reader = XmlReader.Create(new MemoryStream(data), new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
-            return XElement.Load(reader);
+            XElement root = XElement.Load(reader);
+            Docx.StrictNamespaces.CheckDepth(root, new DocumentLimits().MaxDepth);
+            return root;
         }
-        catch (XmlException)
+        catch (Exception e) when (e is XmlException or ArgumentOutOfRangeException or DocumentLimitException)
         {
             return null;
         }

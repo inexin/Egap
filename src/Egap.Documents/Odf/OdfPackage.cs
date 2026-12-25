@@ -198,7 +198,7 @@ internal sealed class OdfPackage
 
             return false;
         }
-        catch (Exception e) when (e is InvalidDataException or XmlException or IOException)
+        catch (Exception e) when (e is InvalidDataException or XmlException or IOException or ArgumentOutOfRangeException)
         {
             return false;
         }
@@ -373,9 +373,13 @@ internal sealed class OdfPackage
         {
             using XmlReader reader = XmlReader.Create(new MemoryStream(data, writable: false), settings);
             XDocument xml = XDocument.Load(reader, LoadOptions.PreserveWhitespace);
-            return xml.Root ?? throw new DocumentException($"{name} has no root element.");
+            XElement root = xml.Root ?? throw new DocumentException($"{name} has no root element.");
+
+            // The readers and writers walk and copy elements by recursion.
+            StrictNamespaces.CheckDepth(root, limits.MaxDepth);
+            return root;
         }
-        catch (XmlException e)
+        catch (Exception e) when (e is XmlException or ArgumentOutOfRangeException)
         {
             throw new DocumentException($"{name} is not well-formed XML: {e.Message}", e);
         }
