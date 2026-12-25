@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -18,7 +19,8 @@ public sealed class FindOptions
 
 /// <summary>
 /// A match <see cref="Node.Find(string, FindOptions?)"/> found: where it is in its paragraph's text as Find sees it (runs
-/// joined, a tab as \t, a line break as \v, deleted text left out unless the options keep it) and the text it matched.
+/// joined, a tab as \t, a line break as \v, field codes left out, deleted text left out unless the options keep it) and the
+/// text it matched.
 /// </summary>
 /// <param name="Paragraph">The paragraph the match is in; matches never span paragraphs.</param>
 /// <param name="Start">Where the match starts in the paragraph's text as Find sees it.</param>
@@ -29,11 +31,27 @@ public sealed record TextMatch(Paragraph Paragraph, int Start, int Length, strin
 /// <summary>
 /// Find and Replace over text that crosses run boundaries (Phase 6 design Q3): each paragraph's text is matched as one
 /// string, with tabs and line breaks as their control characters; a replacement takes the formatting of the first run the
-/// match touches, as Aspose.Words and GemBox.Document do. Matches never span paragraphs.
+/// match touches, as Aspose.Words and GemBox.Document do. Matches never span paragraphs. A field's code is not text: only
+/// its result is matched and changed, as in Word.
 /// </summary>
 internal static class FindReplace
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// Per story, the open fields at the start of each paragraph that starts inside one, from one walk of the story. A
+    /// replacement changes no field character, so the walk stays good while only Find and Replace change the story.
+    /// </summary>
+    private static readonly ConditionalWeakTable<Story, FieldStates> States = new();
+
+    /// <summary>The open fields at a point, innermost first: whether its code is being read, and how many codes are open.</summary>
+    private sealed record Open(bool InCode, Open? Outer)
+    {
+        public int Codes { get; } = (Outer?.Codes ?? 0) + (InCode ? 1 : 0);
+    }
+
+    /// <summary>Never changed once made, so that threads reading one document can share it.</summary>
+    private sealed record FieldStates(long Version, Dictionary<Paragraph, Open> Starts);
 
     /// <summary>The regular expression that finds <paramref name="find"/> as the options say.</summary>
     public static Regex RegexFor(string find, FindOptions options)
@@ -114,12 +132,24 @@ internal static class FindReplace
         }
 
         List<Match> matches = [.. MatchesIn(regex, text).Where(m => m.Length > 0)];
+        if (matches.Count == 0)
+        {
+            return 0;
+        }
+
+        Story? story = paragraph.OwnerStory;
+        FieldStates? states = story is not null && States.TryGetValue(story, out FieldStates? cached) && cached.Version == story.Version ? cached : null;
 
         // From the last match back, so earlier offsets stay right while later text changes.
         for (int i = matches.Count - 1; i >= 0; i--)
         {
             Match match = matches[i];
             Apply(paragraph, pieces, match.Index, match.Length, replacement(match));
+        }
+
+        if (states is not null)
+        {
+            States.AddOrUpdate(story!, states with { Version = story!.Version });
         }
 
         return matches.Count;
@@ -130,9 +160,21 @@ internal static class FindReplace
     {
         StringBuilder text = new();
         List<(Inline, int)> pieces = [];
+        Open? open = OpenAtStart(paragraph);
         foreach (Node node in paragraph.Descendants())
         {
             if (node.OwnerStory != paragraph.OwnerStory || node is not Inline inline)
+            {
+                continue;
+            }
+
+            if (inline is FieldStart or FieldSeparator or FieldEnd)
+            {
+                open = Step(open, inline);
+                continue;
+            }
+
+            if (open is { Codes: > 0 })
             {
                 continue;
             }
@@ -157,6 +199,49 @@ internal static class FindReplace
         }
 
         return (text.ToString(), pieces);
+    }
+
+    private static Open? Step(Open? open, Node node) => node switch
+    {
+        FieldStart => new Open(true, open),
+        FieldSeparator when open is not null => new Open(false, open.Outer),
+        FieldEnd when open is not null => open.Outer,
+        _ => open,
+    };
+
+    /// <summary>The fields begun in earlier paragraphs of the story that are still open where this one starts.</summary>
+    private static Open? OpenAtStart(Paragraph paragraph)
+    {
+        if (paragraph.OwnerStory is not { } story)
+        {
+            return null;
+        }
+
+        if (!States.TryGetValue(story, out FieldStates? states) || states.Version != story.Version)
+        {
+            Dictionary<Paragraph, Open> starts = [];
+            long version = story.Version;
+            Open? open = null;
+            foreach (Node node in story.Descendants())
+            {
+                if (node is FieldStart or FieldSeparator or FieldEnd)
+                {
+                    if (node.OwnerStory == story)
+                    {
+                        open = Step(open, node);
+                    }
+                }
+                else if (open is not null && node is Paragraph inside && inside.OwnerStory == story)
+                {
+                    starts[inside] = open;
+                }
+            }
+
+            states = new FieldStates(version, starts);
+            States.AddOrUpdate(story, states);
+        }
+
+        return states.Starts.GetValueOrDefault(paragraph);
     }
 
     private static void Apply(Paragraph paragraph, List<(Inline Node, int Start)> pieces, int start, int length, string replacement)

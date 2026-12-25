@@ -214,7 +214,7 @@ public abstract class Node : IFormatOwner
     /// <summary>
     /// Replaces every occurrence of <paramref name="find"/> in the paragraphs under this node (or in this paragraph) with
     /// <paramref name="replacement"/>, also where the text crosses run boundaries; the replacement takes the formatting of
-    /// the first run a match touches.
+    /// the first run a match touches. Field codes are left alone; field results are matched.
     /// </summary>
     /// <returns>How many occurrences were replaced.</returns>
     public int Replace(string find, string replacement, FindOptions? options = null)
@@ -224,7 +224,7 @@ public abstract class Node : IFormatOwner
 
     /// <summary>
     /// Finds every occurrence of <paramref name="find"/> under this node, also where the text crosses run boundaries, in
-    /// document order.
+    /// document order. Field codes are not searched; field results are.
     /// </summary>
     public IReadOnlyList<TextMatch> Find(string find, FindOptions? options = null)
     {

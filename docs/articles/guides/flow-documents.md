@@ -46,7 +46,8 @@ options and what it keeps.
 `Replace` and `Find` on a document cover every story in it: the body, tables (nested ones too), the headers and footers
 of each section, and the text in text boxes and shapes. Called on a node, such as a table or a paragraph, they cover what
 is under that node. Each paragraph is matched as one string, so a placeholder that Word split over several runs is still
-found, and the replacement takes the formatting of the first run the match touches. Matches never cross paragraphs.
+found, and the replacement takes the formatting of the first run the match touches. Matches never cross paragraphs. As in
+Word, field codes are not text: a field's result is matched and changed, its code is left alone.
 `FindOptions` sets `MatchCase`, `WholeWord` and whether text with a tracked deletion is skipped (`SkipDeletedText`, on by
 default).
 
