@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Text;
 using System.Text.RegularExpressions;
 
+using Egami;
 using Egami.Drawing;
 using Egami.Fonts;
 using Egami.Pixels;
@@ -75,6 +76,59 @@ public sealed class RedactTextTests
         pdf.ReplaceText(new Regex(@"(\d\d)\.(\d\d)\.(\d{4})"), "$3-$2-$1");
 
         Assert.Contains("2026-10-19", Reopen(pdf).Pages[0].ExtractText(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AReplacementPhraseIsWrittenAsItIs()
+    {
+        using PdfDocument pdf = Helvetica("BT /F1 12 Tf 72 700 Td (Now $5.00 today) Tj ET");
+
+        pdf.ReplaceText("$5.00", "$0.99 $$ $& $_");
+
+        Assert.Contains("$0.99 $$ $& $_", Reopen(pdf).Pages[0].ExtractText(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void InvisibleTextStaysInvisibleInTheFallbackFont()
+    {
+        using PdfDocument pdf = Helvetica("BT 3 Tr /F1 36 Tf 72 700 Td (scanned 2025) Tj ET");
+        Typeface noto = Typeface.FromFile(Path.Combine(Fonts, "NotoSans-Latin.ttf"));
+
+        // Helvetica in WinAnsi has no \u0151.
+        Assert.Single(pdf.ReplaceText("2025", "\u0151\u0151", options: new PdfReplaceOptions { FallbackFont = noto }).Replaced);
+
+        using PdfDocument saved = Reopen(pdf);
+        Assert.Contains("\u0151\u0151", saved.Pages[0].ExtractText(), StringComparison.Ordinal);
+        using Raster<Rgba8> render = saved.Pages[0].Render(new PdfRenderOptions { Dpi = 36 }, TestContext.Current.CancellationToken);
+        for (int y = 0; y < render.Height; y++)
+        {
+            for (int x = 0; x < render.Width; x++)
+            {
+                Assert.InRange(render.GetPixel(x, y).R, 250, 255);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("[/ICCBased 100 0 R]")]
+    [InlineData("[/Separation /Spot /DeviceGray << /FunctionType 2 /Domain [0 1] /N 1 >>]")]
+    public void ReplacesTextInAColourSpaceWrittenAsAnArray(string space)
+    {
+        using PdfDocument pdf = Helvetica(space.StartsWith("[/ICC", StringComparison.Ordinal)
+            ? "/Cs1 cs 0 0 0 sc BT /F1 12 Tf 72 700 Td (Total 2025) Tj ET"
+            : "/Cs1 cs 1 sc BT /F1 12 Tf 72 700 Td (Total 2025) Tj ET");
+        PdfArray array = space.StartsWith("[/ICC", StringComparison.Ordinal)
+            ? new PdfArray { PdfName.Get("ICCBased"), pdf.Objects.Add(new PdfStream(new PdfDictionary { ["N"] = 3L })) }
+            : new PdfArray
+            {
+                PdfName.Get("Separation"), PdfName.Get("Spot"), PdfName.Get("DeviceGray"),
+                new PdfDictionary { ["FunctionType"] = 2L, ["Domain"] = new PdfArray { 0L, 1L }, ["N"] = 1L },
+            };
+        pdf.Pages[0].Resources!["ColorSpace"] = new PdfDictionary { ["Cs1"] = array };
+
+        Assert.Single(pdf.ReplaceText("2025", "2026").Replaced);
+
+        Assert.Contains("Total 2026", Reopen(pdf).Pages[0].ExtractText(), StringComparison.Ordinal);
     }
 
     [Fact]

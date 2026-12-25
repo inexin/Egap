@@ -102,7 +102,10 @@ public sealed partial class PdfDocument
     /// <exception cref="ArgumentNullException"><paramref name="replacement"/> is null.</exception>
     public PdfReplaceResult ReplaceText(string text, string replacement, PdfFindOptions? find = null, PdfReplaceOptions? options = null)
     {
-        return ReplaceText(TextSearch.Pattern(text, find ?? PdfFindOptions.Default), replacement, find, options);
+        ArgumentNullException.ThrowIfNull(replacement);
+
+        // The regex overload reads $ as naming a group; here the replacement is the text itself.
+        return ReplaceText(TextSearch.Pattern(text, find ?? PdfFindOptions.Default), replacement.Replace("$", "$$", StringComparison.Ordinal), find, options);
     }
 
     /// <summary>
@@ -161,9 +164,15 @@ internal static class TextReplacer
                 {
                     planned.Add((match, p => WriteInFont(p, first, detail, codes)));
                 }
-                else if (options.FallbackFont is { } fallback)
+                else if (options.FallbackFont is { } fallback && (!Unseen(detail) || Content.EmbeddedFont.CanEmbed(fallback)))
                 {
                     planned.Add((match, p => WriteInFallback(p, first, detail, newText, fallback)));
+                }
+                else if (options.FallbackFont is not null)
+                {
+                    // A font that cannot be embedded is drawn as outlines, which would show.
+                    skipped.Add(match);
+                    warnings.Add(new PdfWarning(PdfWarningCode.TextNotReplaced, $"\"{match.Text}\" on page {index + 1} was left as it was: it is invisible text, and the fallback font's licence does not allow embedding it."));
                 }
                 else
                 {
@@ -299,10 +308,14 @@ internal static class TextReplacer
         page.AddContent(content.ToArray());
     }
 
+    /// <summary>Whether the render mode paints nothing, as the text layer over a scan is written.</summary>
+    private static bool Unseen(GlyphDetails detail) => detail.RenderMode is 3 or 7;
+
     private static void WriteInFallback(PdfPage page, PdfTextGlyph glyph, GlyphDetails detail, string text, Typeface face)
     {
         PdfMatrix m = detail.Matrix;
         using PdfCanvas canvas = new(page, new PdfCanvasOptions { Coordinates = PdfCanvasCoordinates.Pdf });
+        canvas.InvisibleText = Unseen(detail);
 
         // Glyph space is y down on the canvas and y up in PDF text space: flip, then the match's own text matrix.
         canvas.Concat(new Matrix3x2((float)m.A, (float)m.B, (float)-m.C, (float)-m.D, (float)m.E, (float)m.F));
@@ -329,7 +342,7 @@ internal static class TextReplacer
             default:
                 if (color.Pattern is null && c.Count > 0)
                 {
-                    content.ColorSpace(page.AddResource("ColorSpace", color.Space)).Color([.. c]);
+                    content.ColorSpace(ColorSpaceName(page, color.Space)).Color([.. c]);
                 }
                 else
                 {
@@ -338,6 +351,26 @@ internal static class TextReplacer
 
                 break;
         }
+    }
+
+    /// <summary>
+    /// The name of a colour space in the page's resources: the one that has it, or else a copy added under a new name, as the
+    /// array belongs where it was written.
+    /// </summary>
+    private static PdfName ColorSpaceName(PdfPage page, PdfObject space)
+    {
+        if (page.Resources?.Get<PdfDictionary>("ColorSpace") is PdfDictionary spaces)
+        {
+            foreach ((PdfName name, PdfObject value) in spaces.Entries)
+            {
+                if (ReferenceEquals(value.Resolve(), space))
+                {
+                    return name;
+                }
+            }
+        }
+
+        return page.AddResource("ColorSpace", space is PdfArray array ? array.Clone() : space);
     }
 
     private static RgbaF32 ToRgba(PdfColor color)

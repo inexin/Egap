@@ -33,6 +33,12 @@ public sealed partial class PdfCanvas
     /// <summary>Whether a run's text is its own, so that its last cluster ends where the text does, rather than a paragraph's.</summary>
     internal bool RunsCarryOwnText { get; set; }
 
+    /// <summary>
+    /// Whether text is written to be selected and searched but not seen (render mode 3), as replacements of the invisible
+    /// text layer over a scan are.
+    /// </summary>
+    internal bool InvisibleText { get; set; }
+
     /// <inheritdoc/>
     protected override void OnDrawGlyphRun(GlyphRun run, Vector2 origin, Paint paint)
     {
@@ -44,7 +50,7 @@ public sealed partial class PdfCanvas
 
         Font font = run.Font;
         Typeface face = font.EffectiveTypeface;
-        if (font.ColorGlyphs && face.ColorFormats != ColorGlyphFormats.None && HasColorGlyph(run, face))
+        if (!InvisibleText && font.ColorGlyphs && face.ColorFormats != ColorGlyphFormats.None && HasColorGlyph(run, face))
         {
             // Colour glyphs are drawn by Egami as paths, gradients and images on this canvas; the text they stand for stays.
             DrawGlyphsAsOutlines(run, origin, paint);
@@ -141,7 +147,7 @@ public sealed partial class PdfCanvas
 
         PdfName name = AddResource("Font", embedded.Reference);
         content.BeginText().Font(name, 1);
-        int mode = shadings is not null ? 7 : bold ? 2 : 0;
+        int mode = InvisibleText ? 3 : shadings is not null ? 7 : bold ? 2 : 0;
         if (mode != 0)
         {
             content.TextRenderMode(mode);
