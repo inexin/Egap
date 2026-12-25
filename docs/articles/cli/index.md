@@ -235,6 +235,9 @@ egap portfolio extract portfolio.pdf -o files/
 egap invoice embed invoice.pdf --xml factur-x.xml -o e-invoice.pdf
 ```
 
+The lengths of `redact --rect` are measured on the page as a viewer shows it: from the lower left corner of its crop box,
+after its rotation.
+
 ## Signing and checking
 
 `sign` always appends its signature as an incremental update. The certificate comes from a PFX file, a PEM certificate
