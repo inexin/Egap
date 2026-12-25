@@ -4,6 +4,7 @@ using System.Text;
 using System.Xml.Linq;
 
 using Egap.Documents;
+using Egap.Documents.Docx;
 using Egap.Spreadsheets.Xlsx;
 
 namespace Egap.Spreadsheets.Xls;
@@ -27,6 +28,48 @@ internal static class XlsDrawing
 
     /// <summary>A picture of the blip store, with its file type; null where the store's entry has none.</summary>
     internal sealed record Blip(byte[] Data, string ContentType);
+
+    /// <summary>
+    /// What the shapes of one workbook may unpack of the XML newer versions of Excel keep in them: a 64th of
+    /// <see cref="DocumentLimits.MaxTotalSize"/> together. A shape past that is read from its older records.
+    /// </summary>
+    internal sealed class MetroParts(DocumentLimits limits)
+    {
+        private const int MaxPart = 4 * 1024 * 1024;
+
+        private long left = limits.MaxTotalSize / 64;
+
+        /// <summary>The root of an entry's XML; null when there is none, it is too large or it is past the total.</summary>
+        /// <exception cref="DocumentLimitException">The XML nests too deep.</exception>
+        public XElement? Read(ZipArchive zip, string name)
+        {
+            ZipArchiveEntry? entry = zip.GetEntry(name);
+            if (entry is null || entry.Length > Math.Min(MaxPart, limits.MaxPartSize) || entry.Length > left)
+            {
+                return null;
+            }
+
+            left -= entry.Length;
+            byte[] data = new byte[entry.Length];
+            using (Stream stream = entry.Open())
+            {
+                // No more than the entry's own length, which is what was counted.
+                if (stream.ReadAtLeast(data, data.Length, throwOnEndOfStream: false) < data.Length || stream.ReadByte() >= 0)
+                {
+                    return null;
+                }
+            }
+
+            XElement? root = SafeXml.Load(data, limits).Root;
+            if (root is not null)
+            {
+                // Copying the tree and writing it walk it by recursion.
+                StrictNamespaces.CheckDepth(root, limits.MaxDepth);
+            }
+
+            return root;
+        }
+    }
 
     /// <summary>A shape of a sheet's drawing: its type, flags, properties, anchor and whether it has client data.</summary>
     internal sealed class Shape
@@ -57,9 +100,12 @@ internal static class XlsDrawing
     }
 
     /// <summary>The blips of the globals' MSODRAWINGGROUP records: the BStore container's FBSE records, each maybe with its blip.</summary>
-    public static List<Blip?> ReadBlips(byte[] group)
+    public static List<Blip?> ReadBlips(byte[] group, DocumentLimits limits)
     {
         List<Blip?> blips = [];
+
+        // What the metafiles of the store may still inflate to.
+        long left = limits.MaxTotalSize;
         foreach ((int type, int instance, int start, int length) in Records(group, 0, group.Length))
         {
             if (type != 0xF000)
@@ -92,7 +138,7 @@ internal static class XlsDrawing
                         {
                             foreach ((int blipType, int blipInstance, int blipStart, int blipLength) in Records(group, at, end - at))
                             {
-                                blip = ReadBlip(group.AsSpan(blipStart, blipLength), blipType, blipInstance);
+                                blip = ReadBlip(group.AsSpan(blipStart, blipLength), blipType, blipInstance, limits, ref left);
                                 break;
                             }
                         }
@@ -109,7 +155,7 @@ internal static class XlsDrawing
     }
 
     /// <summary>A blip record's picture ([MS-ODRAW] 2.2.23): its ids, then the file, deflated for a metafile.</summary>
-    private static Blip? ReadBlip(ReadOnlySpan<byte> data, int type, int instance)
+    private static Blip? ReadBlip(ReadOnlySpan<byte> data, int type, int instance, DocumentLimits limits, ref long left)
     {
         // Each kind has an instance for one id and one for two.
         (int single, string contentType, bool metafile) = type switch
@@ -148,10 +194,7 @@ internal static class XlsDrawing
             {
                 try
                 {
-                    using ZLibStream inflate = new(new MemoryStream(body.ToArray(), writable: false), CompressionMode.Decompress);
-                    using MemoryStream plain = new();
-                    inflate.CopyTo(plain);
-                    body = plain.ToArray();
+                    body = Inflate(body, size, limits, ref left);
                 }
                 catch (InvalidDataException)
                 {
@@ -181,6 +224,44 @@ internal static class XlsDrawing
         }
 
         return new Blip(body.ToArray(), contentType);
+    }
+
+    /// <summary>
+    /// A metafile's bytes from its deflated form: as many as its header says there are, or all when it says none, held to
+    /// the load's limits.
+    /// </summary>
+    /// <exception cref="DocumentLimitException">The metafile, or the workbook's metafiles together, are too large.</exception>
+    private static byte[] Inflate(ReadOnlySpan<byte> packed, int size, DocumentLimits limits, ref long left)
+    {
+        long wanted = size > 0 ? size : long.MaxValue;
+        long most = Math.Min(Math.Min(limits.MaxPartSize, left), Array.MaxLength);
+        using ZLibStream inflate = new(new MemoryStream(packed.ToArray(), writable: false), CompressionMode.Decompress);
+        using MemoryStream plain = new();
+        byte[] buffer = new byte[(int)Math.Min(wanted, 81920)];
+        while (plain.Length < wanted)
+        {
+            int read = inflate.Read(buffer, 0, (int)Math.Min(buffer.Length, wanted - plain.Length));
+            if (read == 0)
+            {
+                break;
+            }
+
+            long length = plain.Length + read;
+            if (length > most)
+            {
+                throw new DocumentLimitException($"The workbook's pictures inflate to more than the limit of {most} bytes.");
+            }
+
+            if (length > 1024 * 1024 && (double)length / packed.Length > limits.MaxCompressionRatio)
+            {
+                throw new DocumentLimitException($"A picture of the workbook expands past the limit of {limits.MaxCompressionRatio} times.");
+            }
+
+            plain.Write(buffer, 0, read);
+        }
+
+        left -= plain.Length;
+        return plain.ToArray();
     }
 
     /// <summary>
@@ -264,7 +345,7 @@ internal static class XlsDrawing
     }
 
     /// <summary>Puts a sheet's pictures and shapes on it.</summary>
-    public static void Add(Worksheet sheet, XlsObjects objects, IReadOnlyList<Blip?> blips, int digit)
+    public static void Add(Worksheet sheet, XlsObjects objects, IReadOnlyList<Blip?> blips, int digit, XlsStyles styles, MetroParts parts)
     {
         byte[] drawing = objects.Drawing.ToArray();
         if (drawing.Length < 8)
@@ -300,7 +381,7 @@ internal static class XlsDrawing
                 continue;
             }
 
-            SheetDrawing? metro = kind is Picture or Chart ? null : FromMetro(sheet, shape, anchor, digit, objects.Texts.GetValueOrDefault(id));
+            SheetDrawing? metro = kind is Picture or Chart ? null : FromMetro(sheet, shape, anchor, digit, objects.Texts.GetValueOrDefault(id), parts);
             if (metro is not null)
             {
                 sheet.Drawings.AddRead(metro);
@@ -311,9 +392,9 @@ internal static class XlsDrawing
             {
                 Picture => MakePicture(shape, blips),
                 // WordArt keeps its text in the shape's own gtextUNICODE property, with no TXO record.
-                Line or Rectangle or Oval or Arc or TextBox or Polygon or OfficeArt => MakeShape(shape, kind, objects.Texts.GetValueOrDefault(id) ?? Text(shape, 0x00C0)),
+                Line or Rectangle or Oval or Arc or TextBox or Polygon or OfficeArt => MakeShape(shape, kind, objects.Texts.GetValueOrDefault(id) ?? Text(shape, 0x00C0), styles),
                 Chart when objects.Charts.TryGetValue(id, out Documents.Charts.Chart? chart) => MakeChart(shape, chart),
-                Group when shape.Children is { Count: > 0 } => MakeGroup(sheet, shape, anchor, objects, blips, digit),
+                Group when shape.Children is { Count: > 0 } => MakeGroup(sheet, shape, anchor, objects, blips, digit, styles),
                 _ => null,
             };
             if (made is null)
@@ -335,7 +416,7 @@ internal static class XlsDrawing
     /// a small package with the shape's DrawingML anchor, which Excel uses when the down-level anchor beside it still matches
     /// the XLS anchor, as it does when no older Excel moved the shape. Null when there is none or it no longer matches.
     /// </summary>
-    private static SheetDrawing? FromMetro(Worksheet sheet, Shape shape, ushort[] anchor, int digit, string? text)
+    private static SheetDrawing? FromMetro(Worksheet sheet, Shape shape, ushort[] anchor, int digit, string? text, MetroParts parts)
     {
         if (!shape.Properties.TryGetValue(0x03A9, out var blob) || blob.Complex is not { Length: > 22 } package)
         {
@@ -349,10 +430,11 @@ internal static class XlsDrawing
             using ZipArchive zip = new(new MemoryStream(package, writable: false), ZipArchiveMode.Read);
             // The shape's part is shapexml.xml, connectorxml.xml or the like, beside downrev.xml.
             ZipArchiveEntry? main = zip.Entries.FirstOrDefault(e => e.FullName.StartsWith("drs/", StringComparison.Ordinal) && e.FullName.EndsWith(".xml", StringComparison.Ordinal) && e.FullName != "drs/downrev.xml");
-            drawing = main is null ? null : Part(zip, main.FullName);
-            downLevel = Part(zip, "drs/downrev.xml");
+            drawing = main is null ? null : parts.Read(zip, main.FullName);
+            downLevel = parts.Read(zip, "drs/downrev.xml");
         }
-        catch (Exception e) when (e is InvalidDataException or IOException or System.Xml.XmlException or DocumentException)
+        // ArgumentException and NotSupportedException: the XML reader's for an encoding it cannot read.
+        catch (Exception e) when (e is InvalidDataException or IOException or System.Xml.XmlException or DocumentException or ArgumentException or NotSupportedException)
         {
             return null;
         }
@@ -389,23 +471,13 @@ internal static class XlsDrawing
         return made;
     }
 
-    private static XElement? Part(ZipArchive zip, string name)
+    // A number that does not read makes the anchor not the same.
+    private static bool Same(XElement marker, DrawingPosition position)
     {
-        ZipArchiveEntry? entry = zip.GetEntry(name);
-        if (entry is null || entry.Length > 4 * 1024 * 1024)
-        {
-            return null;
-        }
-
-        using Stream stream = entry.Open();
-        using MemoryStream copy = new();
-        stream.CopyTo(copy);
-        return Xlsx.SafeXml.Load(copy.ToArray(), new DocumentLimits()).Root;
+        bool Is(string name, long value) =>
+            long.TryParse((string?)marker.Attribute(name), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out long read) && read == value;
+        return Is("row", position.Cell.Row) && Is("col", position.Cell.Column) && Is("rowOffset", position.OffsetY) && Is("colOffset", position.OffsetX);
     }
-
-    private static bool Same(XElement marker, DrawingPosition position) =>
-        (int?)marker.Attribute("row") == position.Cell.Row && (int?)marker.Attribute("col") == position.Cell.Column
-        && (long?)marker.Attribute("rowOffset") == position.OffsetY && (long?)marker.Attribute("colOffset") == position.OffsetX;
 
     private static DrawingPosition Marker(XElement? marker)
     {
@@ -424,7 +496,7 @@ internal static class XlsDrawing
     /// A group as DrawingML: an <c>xdr:grpSp</c> whose own coordinates are the group's (OfficeArtFSPGR) and whose shapes keep
     /// their child anchors, as Excel writes it. A picture in a group takes the drawing's image, so a group keeps one picture.
     /// </summary>
-    private static SheetDrawing MakeGroup(Worksheet sheet, Shape shape, ushort[] anchor, XlsObjects objects, IReadOnlyList<Blip?> blips, int digit)
+    private static SheetDrawing MakeGroup(Worksheet sheet, Shape shape, ushort[] anchor, XlsObjects objects, IReadOnlyList<Blip?> blips, int digit, XlsStyles styles)
     {
         SheetDrawing made = new(SheetDrawingKind.Group)
         {
@@ -435,12 +507,12 @@ internal static class XlsDrawing
         long top = Offset(sheet, anchor[3], anchor[4], digit, columns: false);
         long right = Offset(sheet, anchor[5], anchor[6], digit, columns: true);
         long bottom = Offset(sheet, anchor[7], anchor[8], digit, columns: false);
-        XElement group = GroupElement(shape, made.Name, made.Description, (left, top, Math.Max(0, right - left), Math.Max(0, bottom - top)), made, objects, blips, 0);
+        XElement group = GroupElement(shape, made.Name, made.Description, (left, top, Math.Max(0, right - left), Math.Max(0, bottom - top)), made, objects, blips, styles, 0);
         made.Source = new XElement(Xdr + "twoCellAnchor", group, new XElement(Xdr + "clientData"));
         return made;
     }
 
-    private static XElement GroupElement(Shape shape, string? name, string? description, (long X, long Y, long Width, long Height) box, SheetDrawing made, XlsObjects objects, IReadOnlyList<Blip?> blips, int depth)
+    private static XElement GroupElement(Shape shape, string? name, string? description, (long X, long Y, long Width, long Height) box, SheetDrawing made, XlsObjects objects, IReadOnlyList<Blip?> blips, XlsStyles styles, int depth)
     {
         int[] rect = shape.GroupRect ?? [0, 0, 0, 0];
         XElement group = new(Xdr + "grpSp",
@@ -466,12 +538,12 @@ internal static class XlsDrawing
             {
                 if (depth < 16)
                 {
-                    group.Add(GroupElement(child, Name(child), Text(child, 0x0381), at, made, objects, blips, depth + 1));
+                    group.Add(GroupElement(child, Name(child), Text(child, 0x0381), at, made, objects, blips, styles, depth + 1));
                 }
             }
             else if (kind is Line or Rectangle or Oval or Arc or TextBox or Polygon or OfficeArt)
             {
-                XElement element = MakeShape(child, kind, objects.Texts.GetValueOrDefault(id) ?? Text(child, 0x00C0)).Source!.Element(Xdr + "sp")!;
+                XElement element = MakeShape(child, kind, objects.Texts.GetValueOrDefault(id) ?? Text(child, 0x00C0), styles).Source!.Element(Xdr + "sp")!;
                 element.Element(Xdr + "spPr")?.AddFirst(Transform());
                 group.Add(element);
             }
@@ -578,7 +650,7 @@ internal static class XlsDrawing
         return picture;
     }
 
-    private static SheetDrawing MakeShape(Shape shape, int kind, string? text)
+    private static SheetDrawing MakeShape(Shape shape, int kind, string? text, XlsStyles styles)
     {
         string geometry = kind switch
         {
@@ -602,12 +674,12 @@ internal static class XlsDrawing
         XElement properties = new(Xdr + "spPr", new XElement(A + "prstGeom", new XAttribute("prst", geometry), new XElement(A + "avLst")));
         uint fillStyle = shape.Properties.TryGetValue(0x01BF, out var fs) ? fs.Value : 0x00100010;
         bool filled = kind is not (Line or Arc) && Flag(fillStyle, 4);
-        properties.Add(filled ? new XElement(A + "solidFill", Color(shape.Properties.TryGetValue(0x0181, out var fill) ? fill.Value : 0xFFFFFF)) : new XElement(A + "noFill"));
+        properties.Add(filled ? new XElement(A + "solidFill", Color(shape.Properties.TryGetValue(0x0181, out var fill) ? fill.Value : 0xFFFFFF, styles, fill: true)) : new XElement(A + "noFill"));
         uint lineStyle = shape.Properties.TryGetValue(0x01FF, out var ls) ? ls.Value : 0x00080008;
         if (Flag(lineStyle, 3))
         {
             long width = shape.Properties.TryGetValue(0x01CB, out var w) ? w.Value : 9525;
-            properties.Add(new XElement(A + "ln", new XAttribute("w", width), new XElement(A + "solidFill", Color(shape.Properties.TryGetValue(0x01C0, out var line) ? line.Value : 0))));
+            properties.Add(new XElement(A + "ln", new XAttribute("w", width), new XElement(A + "solidFill", Color(shape.Properties.TryGetValue(0x01C0, out var line) ? line.Value : 0, styles, fill: false))));
         }
         else
         {
@@ -637,17 +709,33 @@ internal static class XlsDrawing
     // shape's fill and line are on by default.
     private static bool Flag(uint style, int bit) => ((style >> 16) & (1u << bit)) == 0 || (style & (1u << bit)) != 0;
 
-    /// <summary>An OfficeArtCOLORREF as DrawingML: an RGB colour, or the indexed colours' defaults as black.</summary>
-    private static XElement Color(uint color)
+    /// <summary>
+    /// An OfficeArtCOLORREF ([MS-ODRAW] 2.2.2) as DrawingML: an RGB value, a colour of the workbook's palette by its index,
+    /// or the window's and its text's colours. Any other is the window's colour for a fill and the text's for a line.
+    /// </summary>
+    private static XElement Color(uint color, XlsStyles styles, bool fill)
     {
-        byte flags = (byte)(color >> 24);
-        if (flags != 0)
+        const uint PaletteIndex = 0x01, SchemeIndex = 0x08, SystemIndex = 0x10;
+        uint flags = color >> 24;
+        if ((flags & SystemIndex) != 0)
         {
-            // Palette, scheme and system colours: Excel's defaults, the window's fill and the text's line.
-            return new XElement(A + "sysClr", new XAttribute("val", "windowText"), new XAttribute("lastClr", "000000"));
+            // Windows' COLOR_WINDOW and COLOR_WINDOWTEXT.
+            return System((color & 0xFFFF) switch { 5 => true, 8 => false, _ => fill });
         }
 
-        return new XElement(A + "srgbClr", new XAttribute("val", $"{color & 0xFF:X2}{(color >> 8) & 0xFF:X2}{(color >> 16) & 0xFF:X2}"));
+        if ((flags & (PaletteIndex | SchemeIndex)) != 0)
+        {
+            // In an XLS file both count in the workbook's colour indexes: the palette, then 64 the window's text and 65 the window.
+            int index = (int)(color & ((flags & PaletteIndex) != 0 ? 0xFFFFu : 0xFFu));
+            return styles.Rgb(index) is { } rgb ? Rgb(rgb) : System(index switch { 64 => false, 65 => true, _ => fill });
+        }
+
+        // Red, green, blue from the lowest byte up: plain, or flagged as the palette's or the system's RGB.
+        return Rgb(((color & 0xFF) << 16) | (color & 0xFF00) | ((color >> 16) & 0xFF));
+
+        static XElement Rgb(uint rgb) => new(A + "srgbClr", new XAttribute("val", $"{rgb & 0xFFFFFF:X6}"));
+        static XElement System(bool window) =>
+            new(A + "sysClr", new XAttribute("val", window ? "window" : "windowText"), new XAttribute("lastClr", window ? "FFFFFF" : "000000"));
     }
 
     /// <summary>The DrawingML preset geometry of an AutoShape type ([MS-ODRAW] 2.4.24), a rectangle for the rest.</summary>
