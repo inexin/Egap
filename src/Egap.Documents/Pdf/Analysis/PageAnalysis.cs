@@ -71,7 +71,7 @@ internal static class PageAnalysis
                         found.Add((figure, inside.Count == 0 ? int.MaxValue / 2 : inside.Min(g => place[g])));
                         break;
                     default:
-                        foreach ((BlockDraft block, _) in BlockBuilder.Build(inside, content.Paths, thresholds))
+                        foreach ((BlockDraft block, _) in BlockBuilder.Build(inside, content.Paths, thresholds, cancellationToken))
                         {
                             block.Role = hint.Role;
                             block.Confidence = hint.Confidence;
@@ -146,13 +146,13 @@ internal static class PageAnalysis
         }
 
         // Blocks from the glyphs left; artifact glyphs make blocks too, kept only when they turn out to be page furniture.
-        foreach ((BlockDraft block, _) in BlockBuilder.Build(pool, content.Paths, thresholds))
+        foreach ((BlockDraft block, _) in BlockBuilder.Build(pool, content.Paths, thresholds, cancellationToken))
         {
             draft.Blocks.Add(block);
             found.Add((block, Place(block, place)));
         }
 
-        foreach ((BlockDraft block, _) in BlockBuilder.Build(draft.Artifacts, [], thresholds))
+        foreach ((BlockDraft block, _) in BlockBuilder.Build(draft.Artifacts, [], thresholds, cancellationToken))
         {
             block.Artifact = true;
             draft.Blocks.Add(block);
