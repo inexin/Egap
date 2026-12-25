@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 
 using Egami.Pixels;
 
@@ -80,6 +81,18 @@ internal sealed class FoExpression
     private int pos;
     private int depth;
 
+    /// <summary>
+    /// The most brackets and function calls open at once, counting those of the expressions a property function makes
+    /// Egap evaluate on the way.
+    /// </summary>
+    private const int MaxNesting = 512;
+
+    /// <summary>The largest number or length an expression gives, in either direction: about 3.5 kilometres in points.</summary>
+    private const double Largest = 1e7;
+
+    [ThreadStatic]
+    private static int nesting;
+
     private FoExpression(string text, IFoExpressionContext context, string property)
     {
         this.text = text;
@@ -91,7 +104,15 @@ internal sealed class FoExpression
     public static List<FoValue> Evaluate(string text, IFoExpressionContext context, string property)
     {
         FoExpression parser = new(text, context, property);
-        return parser.List();
+        int outside = nesting;
+        try
+        {
+            return parser.List();
+        }
+        finally
+        {
+            nesting = outside;
+        }
     }
 
     /// <summary>One numeric value in points, from text in a length's own syntax (no functions), or null.</summary>
@@ -260,6 +281,7 @@ internal sealed class FoExpression
                 return null;
             }
 
+            Enter();
             pos++;
             SkipSpace();
             FoValue? inner = Additive();
@@ -270,6 +292,7 @@ internal sealed class FoExpression
             }
 
             depth--;
+            nesting--;
             return inner;
         }
 
@@ -328,6 +351,7 @@ internal sealed class FoExpression
             return null;
         }
 
+        number = Held(number);
         if (pos < text.Length && text[pos] == '%')
         {
             pos++;
@@ -364,7 +388,7 @@ internal sealed class FoExpression
             return new FoValue(FoValueKind.Number, number);
         }
 
-        return FoValue.Points(number * scale.Value);
+        return FoValue.Points(Held(number * scale.Value));
     }
 
     private FoValue? HexColor()
@@ -401,6 +425,7 @@ internal sealed class FoExpression
             return null;
         }
 
+        Enter();
         List<FoValue> arguments = [];
         SkipSpace();
         while (pos < text.Length && text[pos] != ')')
@@ -429,8 +454,24 @@ internal sealed class FoExpression
         }
 
         depth--;
-        return Function(name, arguments);
+        FoValue? value = Function(name, arguments);
+        nesting--;
+        return value;
     }
+
+    /// <summary>Counts an opened bracket or call, refusing what would nest past the limit or the thread's stack.</summary>
+    private static void Enter()
+    {
+        if (++nesting > MaxNesting || !RuntimeHelpers.TryEnsureSufficientExecutionStack())
+        {
+            throw new DocumentLimitException($"Property expressions nest deeper than the limit of {MaxNesting}.");
+        }
+    }
+
+    /// <summary>A number kept finite and within <see cref="Largest"/>, so no length can grow past what the model holds.</summary>
+    private static double Held(double value) => double.IsNaN(value) ? 0 : Math.Clamp(value, -Largest, Largest);
+
+    private static FoValue Held(FoValue value) => value with { Number = Held(value.Number), Percent = Held(value.Percent), Proportional = Held(value.Proportional) };
 
     private FoValue? Function(string name, List<FoValue> arguments)
     {
@@ -482,13 +523,13 @@ internal sealed class FoExpression
     {
         if (a.Kind == FoValueKind.Number && b.Kind == FoValueKind.Number)
         {
-            return a with { Number = a.Number + (sign * b.Number) };
+            return Held(a with { Number = a.Number + (sign * b.Number) });
         }
 
         if (a.IsNumeric && b.IsNumeric)
         {
             // A bare 0 stands for a length (XSL 1.1, 5.9.11, where a unitless zero is accepted as a length).
-            return new FoValue(FoValueKind.Length, a.Number + (sign * b.Number), a.Percent + (sign * b.Percent), a.Proportional + (sign * b.Proportional));
+            return Held(new FoValue(FoValueKind.Length, a.Number + (sign * b.Number), a.Percent + (sign * b.Percent), a.Proportional + (sign * b.Proportional)));
         }
 
         return a;
@@ -506,7 +547,7 @@ internal sealed class FoExpression
             return a;
         }
 
-        return a with { Number = a.Number * b.Number, Percent = a.Percent * b.Number, Proportional = a.Proportional * b.Number };
+        return Held(a with { Number = a.Number * b.Number, Percent = a.Percent * b.Number, Proportional = a.Proportional * b.Number });
     }
 
     private static FoValue? Divide(FoValue a, FoValue b)
@@ -518,11 +559,11 @@ internal sealed class FoExpression
 
         if (b.Kind == FoValueKind.Number)
         {
-            return a with { Number = a.Number / b.Number, Percent = a.Percent / b.Number, Proportional = a.Proportional / b.Number };
+            return Held(a with { Number = a.Number / b.Number, Percent = a.Percent / b.Number, Proportional = a.Proportional / b.Number });
         }
 
         // A length divided by a length is a number.
-        return a.Kind == FoValueKind.Length ? new FoValue(FoValueKind.Number, a.Number / b.Number) : a;
+        return a.Kind == FoValueKind.Length ? Held(new FoValue(FoValueKind.Number, a.Number / b.Number)) : a;
     }
 
     private static FoValue? Modulo(FoValue a, FoValue b)
