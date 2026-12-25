@@ -655,7 +655,7 @@ internal sealed partial class HtmlReader
         Border? borderRight = BorderOf(style, "right");
 
         // The user agent sheet indents lists and descriptions from the left; right to left they indent from the right.
-        if (style.Keyword("direction") == "rtl" && element.LocalName is "ol" or "ul" or "menu" or "dir" or "dd")
+        if (element.LocalName is "ol" or "ul" or "menu" or "dir" or "dd" && style.Keyword("direction") == "rtl")
         {
             if (element.LocalName == "dd" && style.FromUserAgent("margin-left") && marginRight == 0)
             {

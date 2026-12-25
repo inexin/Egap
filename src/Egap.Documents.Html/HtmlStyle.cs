@@ -35,6 +35,9 @@ internal sealed class HtmlStyle
 
     public CssComputedStyle Computed { get; }
 
+    /// <summary>The element the style is of; null for a page margin box's.</summary>
+    public HtmlElement? Element { get; init; }
+
     /// <summary>The cascaded style, for where a value came from (the quirks look for the user agent's own margins).</summary>
     public CssCascadedStyle? Cascaded { get; }
 

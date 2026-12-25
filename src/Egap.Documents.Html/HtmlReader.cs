@@ -272,7 +272,7 @@ internal sealed partial class HtmlReader
         IReadOnlyList<CssDeclaration>? inline = element.GetAttribute("style", null) is { } css ? CssDeclaration.ParseList(css) : null;
         CssCascadedStyle cascaded = cascade.Cascade(element, PresentationHints(element), inline);
         CssComputedStyle computed = cascade.Compute(cascaded, parent?.Computed);
-        style = new HtmlStyle(computed, parent, rootSize, cascaded);
+        style = new HtmlStyle(computed, parent, rootSize, cascaded) { Element = element };
         if (parent is null)
         {
             rootSize = style.FontSize;

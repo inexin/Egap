@@ -583,18 +583,7 @@ internal sealed partial class HtmlReader
     /// <summary>The element around an inline one, or null when the element is a box of its own.</summary>
     private static HtmlStyle? InlineParent(HtmlStyle style) => IsInline(style) ? style.Parent : null;
 
-    private string? LanguageOf(HtmlStyle style)
-    {
-        foreach ((HtmlElement element, HtmlStyle elementStyle) in styles)
-        {
-            if (ReferenceEquals(elementStyle, style))
-            {
-                return ((ICssElement)element).Language;
-            }
-        }
-
-        return null;
-    }
+    private static string? LanguageOf(HtmlStyle style) => style.Element is ICssElement element ? element.Language : null;
 
     // ---- Pictures -----------------------------------------------------------------------------------------------------
 
