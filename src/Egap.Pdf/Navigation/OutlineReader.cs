@@ -6,10 +6,15 @@ namespace Egap.Pdf;
 /// the outline, or reaches something that is not a dictionary or is the catalog, a page or a page tree node; each item's <c>/Parent</c> and <c>/Prev</c>, and each node's
 /// <c>/Last</c>, are set to what the chain says, and each <c>/Count</c> to the number of items shown, keeping an item closed
 /// when its count is negative (a leaf's <c>/Count 0</c> is left alone).
+/// Items nested more than <see cref="MaxDepth"/> levels deep are cut off too, so that what walks an outline never nests
+/// further.
 /// Repairs change the dictionaries without marking them changed, like any repair made while reading.
 /// </summary>
 internal static class OutlineReader
 {
+    /// <summary>The most levels of items an outline keeps when it is read; real outlines have a handful.</summary>
+    internal const int MaxDepth = 256;
+
     private static readonly PdfName First = "First";
     private static readonly PdfName Last = "Last";
     private static readonly PdfName Next = "Next";
@@ -51,14 +56,21 @@ internal static class OutlineReader
 
         List<PdfDictionary> order = [];
         HashSet<PdfDictionary> seen = new(ReferenceEqualityComparer.Instance) { root };
-        Stack<(PdfDictionary Node, PdfReference? Reference)> pending = new([(root, rootReference)]);
-        while (pending.TryPop(out (PdfDictionary Node, PdfReference? Reference) at))
+        Stack<(PdfDictionary Node, PdfReference? Reference, int Depth)> pending = new([(root, rootReference, 0)]);
+        while (pending.TryPop(out (PdfDictionary Node, PdfReference? Reference, int Depth) at))
         {
-            (PdfDictionary node, PdfReference? nodeReference) = at;
+            (PdfDictionary node, PdfReference? nodeReference, int depth) = at;
             order.Add(node);
             PdfDictionary? previous = null;
             PdfReference? previousReference = null;
             PdfObject? link = node[First];
+            if (link is not null && depth >= MaxDepth)
+            {
+                document.Log.Add(PdfWarningCode.MalformedOutline, $"An outline is nested more than {MaxDepth} levels deep; the items further down were cut off.", objectNumber: nodeReference?.ObjectNumber);
+                node.RemoveParsed(First);
+                link = null;
+            }
+
             while (link is not null)
             {
                 string? problem = link is not PdfReference ? "is not a reference to an item"
@@ -88,7 +100,7 @@ internal static class OutlineReader
                     Fix(document, item, Prev, previousReference, reference, "/Prev");
                 }
 
-                pending.Push((item, reference));
+                pending.Push((item, reference, depth + 1));
                 previous = item;
                 previousReference = reference;
                 link = item[Next];
