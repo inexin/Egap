@@ -291,7 +291,7 @@ public sealed class PdfToDocumentCasesTests
 
         Convert(pdf);
 
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"{watch.Elapsed}");
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(8), $"{watch.Elapsed}");
     }
 
     [Theory]
