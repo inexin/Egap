@@ -22,7 +22,7 @@ public enum PdfRedactPaths
     /// <summary>A path is removed when the area touches it at all.</summary>
     Touched,
 
-    /// <summary>Paths are left as they are.</summary>
+    /// <summary>Paths, shadings and pattern fills are left as they are.</summary>
     None,
 }
 

@@ -344,6 +344,8 @@ public sealed partial class PdfDocument : IDisposable
     /// Applies the redaction annotations of every page (Phase 5 design Q9): the text, line art and images each one covers are
     /// removed for real, not hidden, and the annotations are deleted. Afterwards every save rewrites the file whole with unused
     /// objects dropped, so nothing redacted survives in an earlier revision; that also breaks any signature.
+    /// The words that repeat removed content (<c>/ActualText</c>, <c>/Alt</c>, <c>/E</c>), a covered form field's value and each
+    /// redacted page's thumbnail and private application data go too. A covered form that cannot be read is removed whole.
     /// </summary>
     /// <example>
     /// <code>

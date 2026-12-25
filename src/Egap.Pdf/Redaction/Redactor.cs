@@ -1,3 +1,5 @@
+using Egap.Pdf.Objects;
+
 namespace Egap.Pdf.Redaction;
 
 /// <summary>
@@ -14,6 +16,9 @@ internal static class Redactor
         document.WrittenResources.Finish();
         RedactionCounters counters = new();
         int applied = 0;
+
+        // Before anything changes, so a document left part way through is still saved whole.
+        document.MarkRedacted();
         for (int i = 0; i < document.Pages.Count; i++)
         {
             PdfPage page = document.Pages[i];
@@ -25,25 +30,24 @@ internal static class Redactor
 
             List<(PdfRectangle Area, PdfRgbColor? Fill)> marked = [.. redactions.SelectMany(r => Areas(r).Select(a => (a, r.InteriorColor))).Where(m => m.a.Width > 0 && m.a.Height > 0)];
             List<PdfRectangle> areas = [.. marked.Select(m => m.Area)];
+            HashSet<PdfObject> used = new(ReferenceEqualityComparer.Instance);
             if (areas.Count > 0)
             {
-                PdfDictionary resources = Pages.PageDrawing.OwnResources(page);
-                ContentRedactor redactor = new(document, areas, [.. marked.Select(m => m.Fill)], options, counters);
-                if (redactor.Redact(page.GetContent(), resources, PdfMatrix.Identity, 0) is PdfContent redacted)
-                {
-                    page.SetContent(redacted);
-                }
+                Redact(document, page, new ContentRedactor(document, areas, [.. marked.Select(m => m.Fill)], options, counters), used);
 
                 // Annotations under an area go with what they cover.
                 foreach (PdfAnnotation annotation in page.Annotations.Where(a => a is not PdfRedactAnnotation && areas.Any(area => ContentRedactor.Overlaps(area, a.Rectangle))).ToList())
                 {
-                    page.Annotations.Remove(annotation);
-                    counters.Annotations++;
+                    if (AnnotationRemoval.Remove(page, annotation, counters))
+                    {
+                        counters.Annotations++;
+                    }
                 }
             }
 
             foreach (PdfRedactAnnotation redaction in redactions)
             {
+                counters.Removed.Add(redaction.Dictionary);
                 page.Annotations.Remove(redaction);
                 applied++;
             }
@@ -53,9 +57,11 @@ internal static class Redactor
             {
                 Rasterize(page, dpi);
             }
+
+            Prune(page, used, counters);
         }
 
-        document.MarkRedacted();
+        Finish(document, counters);
         return new PdfRedactionResult(applied, counters.Glyphs, counters.Paths, counters.Images, counters.Forms, counters.Annotations);
     }
 
@@ -71,14 +77,47 @@ internal static class Redactor
         }
 
         document.WrittenResources.Finish();
+        document.MarkRedacted();
+        RedactionCounters counters = new();
+        HashSet<PdfObject> used = new(ReferenceEqualityComparer.Instance);
+        Redact(document, page, new ContentRedactor(document, areas, [.. areas.Select(_ => (PdfRgbColor?)null)], options, counters), used);
+        Prune(page, used, counters);
+        Finish(document, counters);
+    }
+
+    /// <summary>Redacts one page's content, noting in <paramref name="used"/> what it used before.</summary>
+    private static void Redact(PdfDocument document, PdfPage page, ContentRedactor redactor, HashSet<PdfObject> used)
+    {
         PdfDictionary resources = Pages.PageDrawing.OwnResources(page);
-        ContentRedactor redactor = new(document, areas, [.. areas.Select(_ => (PdfRgbColor?)null)], options, new RedactionCounters());
-        if (redactor.Redact(page.GetContent(), resources, PdfMatrix.Identity, 0) is PdfContent redacted)
+        PdfContent content = page.GetContent();
+        ContentGraph.Use(content, resources, used);
+        if (redactor.Redact(content, resources, new PdfGraphicsState(PdfMatrix.Identity), page.Dictionary, 0) is PdfContent redacted)
         {
             page.SetContent(redacted);
         }
 
-        document.MarkRedacted();
+        // Both show the page as it was.
+        page.Dictionary.Remove("Thumb");
+        page.Dictionary.Remove("PieceInfo");
+    }
+
+    /// <summary>Takes out of the page's resources what its content used and no longer does.</summary>
+    private static void Prune(PdfPage page, HashSet<PdfObject> used, RedactionCounters counters)
+    {
+        if (used.Count == 0)
+        {
+            return;
+        }
+
+        ContentGraph.Prune(Pages.PageDrawing.OwnResources(page), page.GetContent(), used, counters.Candidates);
+    }
+
+    /// <summary>What reaches across pages once they are all redacted: the structure tree, removed annotations and resources.</summary>
+    private static void Finish(PdfDocument document, RedactionCounters counters)
+    {
+        StructureCleanup.Apply(document, counters);
+        AnnotationRemoval.Empty(document, counters);
+        ContentGraph.Sweep(document, counters.Candidates);
     }
 
     /// <summary>

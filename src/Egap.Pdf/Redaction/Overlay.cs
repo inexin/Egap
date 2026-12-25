@@ -15,6 +15,12 @@ namespace Egap.Pdf.Redaction;
 /// </summary>
 internal static partial class Overlay
 {
+    /// <summary>The smallest overlay text, in points, and the largest.</summary>
+    private const float MinSize = 1, MaxSize = 10_000;
+
+    /// <summary>The most characters repeated overlay text draws in one area.</summary>
+    private const int MaxRepeatedCharacters = 200_000;
+
     public static void Draw(PdfPage page, IReadOnlyList<PdfRedactAnnotation> redactions)
     {
         List<PdfRedactAnnotation> shown = [.. redactions.Where(r => r.InteriorColor is not null || !string.IsNullOrEmpty(r.OverlayText))];
@@ -42,7 +48,7 @@ internal static partial class Overlay
                     canvas.FillRect(rect, new SolidPaint(new RgbaF32((float)fill.Red, (float)fill.Green, (float)fill.Blue, 1)));
                 }
 
-                if (!string.IsNullOrEmpty(redaction.OverlayText))
+                if (!string.IsNullOrEmpty(redaction.OverlayText) && rect.Width > 0 && rect.Height > 0)
                 {
                     DrawText(canvas, face, redaction, rect);
                 }
@@ -54,12 +60,12 @@ internal static partial class Overlay
     {
         string text = redaction.OverlayText!;
         (double? size, RgbaF32 color) = Appearance(redaction.Dictionary.GetText("DA"));
-        float fontSize = (float)(size is > 0 ? size.Value : Math.Min(rect.Height * 0.7, 12));
+        float fontSize = Math.Clamp((float)(size is > 0 ? size.Value : Math.Min(rect.Height * 0.7, 12)), MinSize, MaxSize);
         Font font = new(face, fontSize);
         float advance = font.MeasureText(text).Advance;
         if (advance > rect.Width && advance > 0)
         {
-            fontSize *= rect.Width / advance;
+            fontSize = Math.Max(MinSize, fontSize * (rect.Width / advance));
             font = new Font(face, fontSize);
             advance = font.MeasureText(text).Advance;
         }
@@ -70,6 +76,7 @@ internal static partial class Overlay
         float line = fontSize * 1.2f;
         canvas.Save();
         canvas.ClipRect(rect);
+        int repeats = Math.Max(1, MaxRepeatedCharacters / text.Length);
         for (float y = rect.Y + fontSize; y <= rect.Y + rect.Height + 0.01f || y == rect.Y + fontSize; y += line)
         {
             if (!repeat)
@@ -84,8 +91,14 @@ internal static partial class Overlay
                 break;
             }
 
-            for (float x = rect.X; x < rect.X + rect.Width; x += advance + (fontSize / 3))
+            if (repeats <= 0)
             {
+                break;
+            }
+
+            for (float x = rect.X; x < rect.X + rect.Width && repeats > 0; x += advance + (fontSize / 3))
+            {
+                repeats--;
                 canvas.DrawText(text, new Vector2(x, y), font, paint);
                 if (advance <= 0)
                 {
@@ -107,9 +120,10 @@ internal static partial class Overlay
             return (size, color);
         }
 
-        if (FontSize().Match(da) is { Success: true } font)
+        // A number that cannot be read leaves the default.
+        if (FontSize().Match(da) is { Success: true } font && double.TryParse(font.Groups[1].Value, CultureInfo.InvariantCulture, out double given))
         {
-            size = double.Parse(font.Groups[1].Value, CultureInfo.InvariantCulture);
+            size = given;
         }
 
         if (Rgb().Match(da) is { Success: true } rgb)
@@ -127,7 +141,7 @@ internal static partial class Overlay
 
     private static float Number(string text)
     {
-        return Math.Clamp(float.Parse(text, CultureInfo.InvariantCulture), 0, 1);
+        return float.TryParse(text, CultureInfo.InvariantCulture, out float value) ? Math.Clamp(value, 0, 1) : 0;
     }
 
     [GeneratedRegex(@"([0-9.]+)\s+Tf")]

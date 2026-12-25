@@ -80,6 +80,15 @@ public class PdfContentWalker
     public void Walk(PdfContent content, PdfDictionary? resources, PdfMatrix matrix, PdfReadOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(content);
+        Walk(content, resources, new PdfGraphicsState(matrix), options);
+    }
+
+    /// <summary>
+    /// Walks content starting from a whole graphics state, as a form XObject inherits it (8.10.1). The walk changes the
+    /// state given.
+    /// </summary>
+    internal void Walk(PdfContent content, PdfDictionary? resources, PdfGraphicsState initial, PdfReadOptions? options)
+    {
         this.options = options ?? PdfReadOptions.Default;
         log = new WarningLog(this.options.Strict);
         saved.Clear();
@@ -87,7 +96,7 @@ public class PdfContentWalker
         resourceStack.Clear();
         open.Clear();
         markedBase = 0;
-        State = new PdfGraphicsState(matrix);
+        State = initial;
         TextMatrix = TextLineMatrix = PdfMatrix.Identity;
         path = new PdfPath();
         pendingClip = 0;
