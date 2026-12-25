@@ -98,7 +98,7 @@ internal static class PageDrawing
         }
 
         // The note separator: a third of the body's width, as Word draws it, where the section has none of its own.
-        if (page.Boxes.OfType<AreaBox>().FirstOrDefault(a => a.Area == PageArea.Notes) is { Node: null } notes)
+        foreach (AreaBox notes in page.Boxes.OfType<AreaBox>().Where(a => a.Area == PageArea.Notes && a.Node is null))
         {
             observer?.BeginDecoration();
             canvas.DrawLine(new Vector2((float)notes.Bounds.X, (float)notes.Bounds.Y + 6), new Vector2((float)(notes.Bounds.X + (notes.Bounds.Width / 3)), (float)notes.Bounds.Y + 6), new Stroke(0.5f), Black);

@@ -419,7 +419,11 @@ internal sealed partial class Paginator
         {
             // At the top of a column every item places something; elsewhere an item may wait for the next part.
             bool atTop = AtColumnTop && placed().Count == 0;
-            double room = ColumnBottom - at;
+            // Footnotes of what the items have left take room at the column's foot.
+            double reserved = HasFootnotes ? NotesRoomOf(items.Where(i => !i.Done).SelectMany(i => i.Item.Blocks)) : 0;
+            double foot0 = Math.Max(Math.Min(at + MinSplitRoom, ColumnBottom), ColumnBottom - reserved);
+            double room = foot0 - at;
+            (int, double) notes = page!.MarkNotes(column);
             List<(SplitItem Item, List<LayoutBox> Blocks, double Top, double Height)> parts = [];
 
             // The highest last row of the items not done, which rows below wait for; and the items done in this part, taken
@@ -456,10 +460,10 @@ internal sealed partial class Paginator
                 BoxStyle? box = split.Box;
                 double insetTop = split.Started ? 0 : box?.InsetTop ?? 0;
                 double inner = Math.Max(1, split.Width - (box?.Horizontal ?? 0));
-                (List<LayoutBox> blocks, double used, Cursor? stop) = below && ColumnBottom - itemTop <= 0.01
+                (List<LayoutBox> blocks, double used, Cursor? stop) = below && foot0 - itemTop <= 0.01
                     ? ([], 0, split.Cursor)
                     : LayBlocksFrom(split.Item.Blocks, split.X + (box?.InsetLeft ?? 0), itemTop + insetTop, inner,
-                        Math.Max(1, ColumnBottom - itemTop - insetTop - (box?.InsetBottom ?? 0)), split.Cursor, mayPlaceNothing: !atTop || below, splitTables: true);
+                        Math.Max(1, foot0 - itemTop - insetTop - (box?.InsetBottom ?? 0)), split.Cursor, mayPlaceNothing: !atTop || below, splitTables: true);
                 if (below && blocks.Count == 0 && stop is not null)
                 {
                     // No room for any of it under the rows above: it starts in the next part.
@@ -489,6 +493,7 @@ internal sealed partial class Paginator
                     split.Done = false;
                 }
 
+                page.RestoreNotes(column, notes);
                 endPart();
                 at = y;
                 columnX = FollowColumn(items, columnX);

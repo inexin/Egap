@@ -595,7 +595,7 @@ internal sealed partial class Paginator
     /// </summary>
     private bool ScaleGroup(ContentControl group)
     {
-        double width = Column.Width, room = ColumnBottom - y;
+        double width = Column.Width, room = ColumnBottom - y - NotesRoomOf(group.Blocks);
         if (MeasureBlocks(group.Blocks, width) <= room + 0.01)
         {
             return false;
@@ -1362,7 +1362,7 @@ internal sealed partial class Paginator
         {
             // A line with footnote references fits only with its notes at the foot of the page.
             notes += NotesRoom(content, lines[i].Line.Start, lines[i].Line.End);
-            double separator = notes > 0 && page!.Notes.Count == 0 ? SeparatorHeightOf(page.Section, page.Geometry.BodyRight - page.Geometry.BodyLeft) : 0;
+            double separator = notes > 0 && page!.NoNotes(column) ? SeparatorHeightOf(page.Section, NoteWidth) : 0;
             if (at + lines[i].Height > bottom - notes - separator + 0.01)
             {
                 break;

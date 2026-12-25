@@ -730,7 +730,8 @@ internal sealed partial class Paginator
             (int first, int last) = bands[index];
             double bandHeight = plan.RowY[last] + plan.RowHeight[last] - plan.RowY[first];
             double before = first == 0 || (items.Count == 0 && continued) ? 0 : gap;
-            bool overflows = at + before + bandHeight > ColumnBottom + 0.01;
+            double notes = HasFootnotes ? NotesRoomOf(plan.Slots.Where(s => s.Row >= first && s.Row <= last).SelectMany(s => s.Item.Blocks)) : 0;
+            bool overflows = at + before + bandHeight > ColumnBottom - notes + 0.01;
 
             // A row of items one row tall that does not fit splits where the room ends, its items going on in the next part;
             // so do rows an item ties together, when they are taller than a whole column.

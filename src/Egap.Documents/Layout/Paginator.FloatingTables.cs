@@ -263,7 +263,7 @@ internal sealed partial class Paginator
     private bool PlaceFloatingRows(Table table, TablePosition position, double planX, double top, int first, Cursor[]? resume = null, List<Merge>? carried = null)
     {
         TablePlan plan = Plan(table, planX, Column.Width);
-        double bottom = page!.Geometry.BodyBottom;
+        double bottom = page!.Geometry.BodyBottom - page.NotesReach;
         bool maySplit = MaySplit(position);
         bool mayMove = position.VerticalAnchor == VerticalAnchor.Paragraph && top > page.Geometry.BodyTop + 0.01;
         List<LayoutBox> rows = [];
@@ -285,7 +285,7 @@ internal sealed partial class Paginator
             RowPlan row = plan.Rows[r];
             double needed = resume is null ? row.Height : PartHeight(plan, row, resume, double.PositiveInfinity);
             bool mayBreak = row.Format.CantSplit != true && !row.HasMerges && row.Format.HeightRule != RowHeightRule.Exactly;
-            if (!maySplit || at + needed <= bottom + 0.01 || (placed == 0 && !mayMove && !mayBreak))
+            if (!maySplit || at + needed <= bottom - NotesRoomOf(row) + 0.01 || (placed == 0 && !mayMove && !mayBreak))
             {
                 rows.Add(PlaceRow(plan, row, at, needed, resume, out _, repeated: false, merges: part));
                 at += needed;
@@ -299,6 +299,7 @@ internal sealed partial class Paginator
             {
                 Cursor[] start = resume ?? new Cursor[row.Cells.Count];
                 bool forced = placed == 0 && !mayMove;
+                (int, double) notes = page.MarkNotes(column);
                 RowBox piece = PlaceRow(plan, row, at, bottom - at, start, out Cursor[]? next, repeated: false, mayPlaceNothing: !forced, merges: part);
                 if (next is not null && piece.Bounds.Height > 0.01 && Progressed(start, next) && (forced || EachProgressed(row, start, next)))
                 {
@@ -306,6 +307,10 @@ internal sealed partial class Paginator
                     at += piece.Bounds.Height;
                     resume = next;
                     placed++;
+                }
+                else
+                {
+                    page.RestoreNotes(column, notes);
                 }
             }
 
