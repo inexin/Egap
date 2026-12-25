@@ -1067,6 +1067,12 @@ internal sealed partial class OdtReader
         where T : Inline
     {
         Flush(context);
+        if (format is not null && inline is Tab tab)
+        {
+            tab.Formatting = new Run(document) { Style = characterStyle };
+            tab.Formatting.Format.CopyRaw(format);
+        }
+
         if (format is not null && inline is Run run)
         {
             run.Format.CopyRaw(format);

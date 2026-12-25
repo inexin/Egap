@@ -22,6 +22,19 @@ internal sealed partial class Paginator
                 yield return note;
             }
         }
+
+        if (content.UnmarkedNotes is { } unmarked)
+        {
+            // One at the end of the text goes with the last line.
+            int length = content.Text.Text.Length;
+            foreach ((int index, Footnote note) in unmarked)
+            {
+                if (note.Kind == NoteKind.Footnote && ((index >= start && index < end) || (index >= length && end >= length)))
+                {
+                    yield return note;
+                }
+            }
+        }
     }
 
     /// <summary>A footnote's height at the note area's width.</summary>

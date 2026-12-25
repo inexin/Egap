@@ -594,6 +594,11 @@ internal sealed partial class RtfReader
         where T : Inline
     {
         FlushText();
+        if (inline is Tab tab)
+        {
+            tab.Formatting = NewRun("");
+        }
+
         if (RevisionOf(state) is { } revision)
         {
             inline.Revision = revision;

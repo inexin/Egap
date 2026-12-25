@@ -538,6 +538,12 @@ internal static class PageDrawing
                 DrawLeader(line, leaders, run, canvas, origin);
             }
 
+            // A tab has no glyphs; its underline or strikethrough runs its whole width, as a form's blank line.
+            if (run.Kind == LayoutRunKind.Tab && run.Advance > 0 && paragraph.GetStyle(run.StyleIndex) is { Decoration: { } under } tabStyle)
+            {
+                DrawDecoration(canvas, under, tabStyle, origin.X + run.X, run.Advance, (float)line.Baseline - (tabStyle.BaselineShift ?? 0));
+            }
+
             if (run.Glyphs is not GlyphRun glyphs || glyphs.Count == 0)
             {
                 continue;

@@ -132,6 +132,12 @@ public sealed class Tab : Inline
     {
     }
 
+    /// <summary>
+    /// A run of no text holding the formatting the tab has in the file it was read from, for layout; null for a tab made
+    /// without it, which is drawn with its paragraph mark's.
+    /// </summary>
+    internal Run? Formatting { get; set; }
+
     /// <inheritdoc/>
     public override Tab Clone(bool deep = true)
     {
@@ -145,7 +151,14 @@ public sealed class Tab : Inline
 
     private protected override Node CloneShallow(CloneContext context)
     {
-        return CopyInline(new Tab(context.Target));
+        Tab copy = CopyInline(new Tab(context.Target));
+        if (Formatting is { } formatting)
+        {
+            copy.Formatting = new Run(context.Target) { Style = context.Map(formatting.Style) };
+            copy.Formatting.Format.CopyRaw(formatting.Format);
+        }
+
+        return copy;
     }
 }
 
