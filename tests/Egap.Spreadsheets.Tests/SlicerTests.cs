@@ -240,9 +240,9 @@ public sealed class SlicerTests
         report.Drawings.AddSlicer(RangeAddress.Parse("E2:G12"), table, "Region").Slicer!.Select(["East"]);
         book = RoundTrip(book);
 
-        // South moves to the top of the source, so the items are numbered in another order.
+        // East moves to the top of the source, so the items are numbered in another order.
         Worksheet data = book.Worksheets["Data"];
-        data["A2"].Value = "South";
+        data["A2"].Value = "East";
         Assert.Equal(1, book.RefreshPivotTables());
 
         using MemoryStream stream = new();
