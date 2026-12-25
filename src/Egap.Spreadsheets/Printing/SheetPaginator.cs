@@ -2,6 +2,8 @@ using Egami.Fonts.Layout;
 
 using Egap.Spreadsheets.Storage;
 
+using DocumentLimitException = Egap.Documents.DocumentLimitException;
+
 namespace Egap.Spreadsheets.Printing;
 
 /// <summary>A run of rows or columns that prints on one page, first to last.</summary>
@@ -39,12 +41,32 @@ internal sealed class SheetPaginator
     /// <summary>The room Excel leaves between a cell's edge and its text, in points.</summary>
     private const double TextPadding = 1.5;
 
+    /// <summary>The most pages one print lays out, all sheets together: every page is held in memory until the print ends.</summary>
+    internal const int MaxPages = 200_000;
+
+    /// <summary>Pages past the limit that may still be empty ones at the end, which are left out.</summary>
+    private const int MaxPagesBeforeTrimming = 4 * MaxPages;
+
+    /// <summary>A column wider than the page is split only where a part has at least this room, in sheet points.</summary>
+    private const double MinColumnPart = 6;
+
+    /// <summary>The most empty columns a text centred across a selection takes into its box.</summary>
+    private const int MaxCenteredColumns = 1024;
+
+    private readonly int pagesBefore;
+
     private readonly Dictionary<int, bool> showing = [];
     private readonly List<(int Row, int First, int Last)> runningText = [];
     private List<RangeAddress>? drawingCells;
 
-    public SheetPaginator(Worksheet sheet, SheetGrid grid, bool ignorePrintAreas)
+    /// <param name="sheet">The sheet to lay out.</param>
+    /// <param name="grid">Its row heights and column widths.</param>
+    /// <param name="ignorePrintAreas">Whether to print the used cells where there is a print area.</param>
+    /// <param name="pagesBefore">The pages of the sheets before this one in the same print.</param>
+    /// <exception cref="DocumentLimitException">The print has more than <see cref="MaxPages"/> pages.</exception>
+    public SheetPaginator(Worksheet sheet, SheetGrid grid, bool ignorePrintAreas, int pagesBefore = 0)
     {
+        this.pagesBefore = pagesBefore;
         Sheet = sheet;
         Grid = grid;
         PageSetup setup = sheet.PageSetup;
@@ -160,7 +182,16 @@ internal sealed class SheetPaginator
         // cells that hold text matter. Each row's entry is its last cell's column plus one, 0 when a number ends the row and there
         // is nothing to measure, and -1 until found.
         int reach = used.Last.Column;
-        if (sheet.Store.OnlyNumbers(used.First.Row, used.Last.Row, reach))
+        // A number centred across a selection reaches past its column, as a text does.
+        Workbook book = sheet.Workbook;
+        StyleTable styles = book.Styles;
+        bool centers = false;
+        for (int i = 0; i < styles.Count && !centers; i++)
+        {
+            centers = styles[i].Alignment.Horizontal == CellHorizontalAlignment.CenterContinuous;
+        }
+
+        if (!centers && sheet.Store.OnlyNumbers(used.First.Row, used.Last.Row, reach))
         {
             return reach;
         }
@@ -172,7 +203,7 @@ internal sealed class SheetPaginator
         for (int i = 0; i < rows; i++)
         {
             CellKind kind = sheet.Store.Get(used.First.Row + i, lastColumn).Kind;
-            if (kind is CellKind.Number or CellKind.Boolean)
+            if (kind is CellKind.Number or CellKind.Boolean && !centers)
             {
                 continue;
             }
@@ -201,8 +232,6 @@ internal sealed class SheetPaginator
         }
 
         double reachEdge = grid.Columns(0, reach);
-        Workbook book = sheet.Workbook;
-        StyleTable styles = book.Styles;
         for (int i = 0; i < lastInRow.Length; i++)
         {
             int row = used.First.Row + i, column = lastInRow[i] - 1;
@@ -212,16 +241,33 @@ internal sealed class SheetPaginator
             }
 
             CellValue value = sheet.GetValue(row, column);
-            if (value.Kind != CellValueKind.Text || value.Text.Length == 0 || grid.Column(column) <= 0 || grid.Row(row) <= 0)
+            if (value.IsEmpty || grid.Column(column) <= 0 || grid.Row(row) <= 0)
             {
                 continue;
             }
 
             CellStyle style = sheet.Store.Get(row, column).Style is var s && s < styles.Count ? styles[s] : CellStyle.Default;
             CellAlignment alignment = style.Alignment;
-            double start = grid.Columns(0, column - 1);
-            if (value.Text.Length * style.Font.Size <= grid.Column(column) || alignment.WrapText || alignment.ShrinkToFit || alignment.TextRotation != 0
+            bool across = alignment.Horizontal == CellHorizontalAlignment.CenterContinuous && !InMerge(sheet, row, column);
+            if (value.Kind != CellValueKind.Text && !across)
+            {
+                continue;
+            }
+
+            string text = value.Kind == CellValueKind.Text ? value.Text : NumberFormatCode.Get(style.NumberFormat).FormatWithFill(value, book.Culture, book.Date1904);
+            int rotation = alignment.TextRotation;
+            bool angled = rotation is not (0 or 90 or 180 or 255);
+            // The box of a text centred across a selection; its own column for any other.
+            double box = grid.Column(column);
+            if (across && rotation == 0 && !alignment.WrapText)
+            {
+                box += grid.Columns(column + 1, CenteredThrough(sheet, row, column));
+            }
+
+            if (text.Length == 0 || (!angled && box <= grid.Column(column) && text.Length * style.Font.Size <= box) || alignment.WrapText || alignment.ShrinkToFit
+                || (rotation != 0 && !angled)
                 || alignment.Horizontal is not (CellHorizontalAlignment.General or CellHorizontalAlignment.Left or CellHorizontalAlignment.Center or CellHorizontalAlignment.CenterContinuous)
+                || (angled && rotation > 90 && alignment.Horizontal == CellHorizontalAlignment.General)
                 || alignment.Vertical is CellVerticalAlignment.Justify or CellVerticalAlignment.Distributed || InMerge(sheet, row, column))
             {
                 continue;
@@ -229,10 +275,16 @@ internal sealed class SheetPaginator
 
             // A character is at most its font's size wide, so text that fits by that isn't measured. A cell shows its first 1,024
             // characters.
-            double width = TextWidth(grid, value.Text, style) + TextPadding;
+            double start = grid.Columns(0, column - 1);
+            double width = TextWidth(grid, text, style) + TextPadding;
+            if (angled)
+            {
+                width = AngledWidth(width, style.Font.Size * 1.25, rotation, grid.Row(row));
+            }
+
             if (alignment.Horizontal is CellHorizontalAlignment.Center or CellHorizontalAlignment.CenterContinuous)
             {
-                width = (width + grid.Column(column)) / 2;
+                width = (width + box) / 2;
             }
 
             double edge = start + width;
@@ -255,6 +307,59 @@ internal sealed class SheetPaginator
         }
 
         return reach;
+    }
+
+    /// <summary>How far right of its start a line turned by an angle shows within a row's height.</summary>
+    private static double AngledWidth(double length, double height, int rotation, double row)
+    {
+        (double sin, double cos) = Math.SinCos((rotation <= 90 ? rotation : rotation - 90) * Math.PI / 180);
+        return Math.Min((length * cos) + (height * sin), (row * cos / sin) + (height / sin));
+    }
+
+    /// <summary>The style index of a cell: its own, else its row's, else its column's.</summary>
+    internal static int StyleIndex(Worksheet sheet, int row, int column)
+    {
+        ref readonly CellRecord record = ref sheet.Store.Get(row, column);
+        if (record.IsVacant)
+        {
+            if (sheet.RowRecords.TryGetValue(row, out RowRecord? rowRecord) && rowRecord.Style >= 0)
+            {
+                return rowRecord.Style;
+            }
+
+            if (sheet.ColumnSpans.Find(column) is { Style: >= 0 } span)
+            {
+                return span.Style;
+            }
+        }
+
+        return record.Style;
+    }
+
+    /// <summary>
+    /// The last column of the box a cell's text is centred across: the empty cells right of it that are also set to centre
+    /// across the selection.
+    /// </summary>
+    public int CenteredThrough(int row, int column) => CenteredThrough(Sheet, row, column);
+
+    private static int CenteredThrough(Worksheet sheet, int row, int column)
+    {
+        StyleTable styles = sheet.Workbook.Styles;
+        int last = column;
+        while (last < CellAddress.MaxColumns - 1 && last - column < MaxCenteredColumns)
+        {
+            int next = last + 1;
+            int style = StyleIndex(sheet, row, next);
+            if (style < 0 || style >= styles.Count || styles[style].Alignment.Horizontal != CellHorizontalAlignment.CenterContinuous
+                || !sheet.GetValue(row, next).IsEmpty || sheet.HasFormula(row, next) || InMerge(sheet, row, next))
+            {
+                break;
+            }
+
+            last = next;
+        }
+
+        return last;
     }
 
     private static bool InMerge(Worksheet sheet, int row, int column)
@@ -383,7 +488,7 @@ internal sealed class SheetPaginator
             Grid.Scale = scale;
             foreach (RangeAddress area in Areas)
             {
-                if ((wide > 0 && ColumnBands(area, scale, useBreaks: false, FitSlack).Count > wide) || (tall > 0 && RowBands(area, scale, useBreaks: false).Count > tall))
+                if ((wide > 0 && ColumnBands(area, scale, useBreaks: false, FitSlack, wide).Count > wide) || (tall > 0 && RowBands(area, scale, useBreaks: false, tall).Count > tall))
                 {
                     return false;
                 }
@@ -404,15 +509,26 @@ internal sealed class SheetPaginator
         bool keepAll = setup.PrintArea.Count > 0 || setup.PrintGridLines || setup.PrintHeadings;
         foreach (RangeAddress area in Areas)
         {
-            List<Band> rows = RowBands(area, scale, useBreaks);
-            List<Band> columns = ColumnBands(area, scale, useBreaks);
+            List<Band> rows = RowBands(area, scale, useBreaks, MaxPagesBeforeTrimming);
+            List<Band> columns = ColumnBands(area, scale, useBreaks, most: MaxPagesBeforeTrimming);
             Band RowOf(int page) => overThenDown ? rows[page / columns.Count] : rows[page % rows.Count];
             Band ColumnOf(int page) => overThenDown ? columns[page % columns.Count] : columns[page / rows.Count];
 
-            int count = rows.Count * columns.Count;
+            long product = (long)rows.Count * columns.Count;
+            if (product > MaxPagesBeforeTrimming)
+            {
+                throw TooManyPages();
+            }
+
+            int count = (int)product;
             while (!keepAll && count > 1 && !HasContent(RowOf(count - 1), ColumnOf(count - 1)))
             {
                 count--;
+            }
+
+            if (count > MaxPages - pagesBefore - pages.Count)
+            {
+                throw TooManyPages();
             }
 
             pages.EnsureCapacity(pages.Count + count);
@@ -424,6 +540,9 @@ internal sealed class SheetPaginator
 
         return pages;
     }
+
+    private static DocumentLimitException TooManyPages() =>
+        new(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"The print has more than {MaxPages:N0} pages."));
 
     /// <summary>Whether a cell shows past a point in its own column, on a later page of a column wider than the page.</summary>
     private bool ReachesOffset(int row, int column, double offset)
@@ -494,24 +613,25 @@ internal sealed class SheetPaginator
     private PagePlan Plan(RangeAddress area, Band rows, Band columns) =>
         new(area, rows, columns, TitleRows is { } r && rows.First > r.Last, TitleColumns is { } c && columns.First > c.Last);
 
-    private List<Band> RowBands(RangeAddress area, double scale, bool useBreaks) =>
+    private List<Band> RowBands(RangeAddress area, double scale, bool useBreaks, int most) =>
         Bands(area.First.Row, area.Last.Row, ((PrintableHeight - PageBottomSlack) / scale) - HeadingHeight, Grid.Row, TitleRowsHeight,
-            useBreaks ? Sheet.PageSetup.RowBreaks : null, every: Grid.EveryRow);
+            useBreaks ? Sheet.PageSetup.RowBreaks : null, every: Grid.EveryRow, most: most);
 
-    private List<Band> ColumnBands(RangeAddress area, double scale, bool useBreaks, double slack = 0) =>
+    private List<Band> ColumnBands(RangeAddress area, double scale, bool useBreaks, double slack = 0, int most = int.MaxValue) =>
         Bands(area.First.Column, area.Last.Column, ((PrintableWidth - slack) / scale) - HeadingWidth, Grid.Column, TitleColumnsWidth,
-            useBreaks ? Sheet.PageSetup.ColumnBreaks : null, splitWide: true);
+            useBreaks ? Sheet.PageSetup.ColumnBreaks : null, splitWide: true, most: most);
 
     /// <summary>
     /// The runs of <paramref name="first"/> to <paramref name="last"/> that fit <paramref name="available"/> points each, less
     /// the titles a run starting there repeats; each run holds at least one row or column, and a manual break starts a new one.
+    /// It stops once there are more than <paramref name="most"/> runs.
     /// </summary>
-    private static List<Band> Bands(int first, int last, double available, Func<int, double> size, Func<int, double> titles, PageBreakCollection? breaks, bool splitWide = false, double every = -1)
+    private static List<Band> Bands(int first, int last, double available, Func<int, double> size, Func<int, double> titles, PageBreakCollection? breaks, bool splitWide = false, double every = -1, int most = int.MaxValue)
     {
         List<Band> bands = [];
         int start = first;
         double skip = 0;
-        while (start <= last)
+        while (start <= last && bands.Count <= most)
         {
             double room = available - titles(start);
             double used = 0;
@@ -538,7 +658,7 @@ internal sealed class SheetPaginator
                 // Hidden rows or columns at the end belong to the page before.
                 bands[^1] = bands[^1] with { Last = i - 1 };
             }
-            else if (splitWide && i - 1 == start && used > room + Epsilon && room > 0)
+            else if (splitWide && i - 1 == start && used > room + Epsilon && room >= MinColumnPart)
             {
                 // A column wider than the page fills it and goes on over: its last part shares a page with the next columns.
                 bands.Add(new Band(start, start, new WidePart(skip, room)));

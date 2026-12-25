@@ -646,10 +646,12 @@ public sealed partial class Workbook
     /// The visible sheets laid out on pages as Excel prints the entire workbook, sheet after sheet; see
     /// <see cref="Worksheet.Paginate(SheetPrintOptions?)"/>.
     /// </summary>
+    /// <exception cref="Egap.Documents.DocumentLimitException">The print has more than 200,000 pages.</exception>
     public SheetPrintLayout Paginate(SheetPrintOptions? options = null) => SheetPrintLayout.Create(this, VisibleSheets, options, chartSheets: true);
 
     /// <summary>Writes the visible sheets' printed pages to a PDF file, as Excel's export of the entire workbook does.</summary>
     /// <exception cref="ArgumentException">The path is null or empty.</exception>
+    /// <exception cref="Egap.Documents.DocumentLimitException">The print has more than 200,000 pages.</exception>
     public void SaveAsPdf(string path, SheetPdfOptions? options = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
@@ -660,10 +662,12 @@ public sealed partial class Workbook
     /// Makes a new PDF of the visible sheets' printed pages, open for more changes before it is saved; with
     /// <see cref="SheetPdfOptions.Optimize"/>, its <see cref="Egap.Pdf.PdfDocument.LastOptimizeReport"/> says what was made smaller.
     /// </summary>
+    /// <exception cref="Egap.Documents.DocumentLimitException">The print has more than 200,000 pages.</exception>
     public Egap.Pdf.PdfDocument ToPdf(SheetPdfOptions? options = null) => Printing.SheetPdf.ToPdf(this, VisibleSheets, options, chartSheets: true);
 
     /// <summary>Writes the visible sheets' printed pages as a PDF to a stream, which is left open.</summary>
     /// <exception cref="ArgumentNullException">The stream is null.</exception>
+    /// <exception cref="Egap.Documents.DocumentLimitException">The print has more than 200,000 pages.</exception>
     public void SaveAsPdf(Stream stream, SheetPdfOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(stream);

@@ -143,7 +143,7 @@ public sealed class SheetPrintLayout
         List<SheetPage> pages = [];
         foreach (Worksheet sheet in sheets)
         {
-            SheetPaginator paginator = new(sheet, new SheetGrid(sheet, fonts), options.IgnorePrintAreas);
+            SheetPaginator paginator = new(sheet, new SheetGrid(sheet, fonts), options.IgnorePrintAreas, pages.Count);
             int first = sheet.PageSetup.FirstPageNumber ?? 1;
             for (int i = 0; i < paginator.Pages.Count; i++)
             {
