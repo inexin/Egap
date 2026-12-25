@@ -32,7 +32,7 @@ internal sealed class PageReader : PdfContentWalker
     private readonly ClipMap clipMap;
 
     /// <summary>The bounds of each list of clips met, by its last path: a list is the one before it and one path more.</summary>
-    private readonly Dictionary<PdfClipPath, PageBox> clipped = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<PdfClipPath, (PageBox Box, bool Shaped)> clipped = new(ReferenceEqualityComparer.Instance);
     private Dictionary<object, int>? operations;
     private int painted;
     private int operation = -1;
@@ -282,8 +282,24 @@ internal sealed class PageReader : PdfContentWalker
         // Image space has (0, 0) at the stored image's bottom left and (0, 1) at its top left.
         PdfPoint[] corners = [m.Transform(new PdfPoint(0, 1)), m.Transform(new PdfPoint(1, 1)), m.Transform(new PdfPoint(1, 0)), m.Transform(new PdfPoint(0, 0))];
         (int mcid, string? artifact) = Marked();
-        PageImage item = new(corners, PageBox.Around(corners), image, inlineImage, name?.Value, m, mcid, artifact)
+        PageBox box = PageBox.Around(corners), shown = box;
+        (PageBox clip, bool shaped) = Clipping();
+        if (State.Clips.Count > 0)
         {
+            // A clip that leaves the image whole, give or take a point, leaves its bounds as they are.
+            PageBox onPage = box.Intersect(bounds), left = box.Intersect(clip);
+            if (left.IsEmpty || left.Left > onPage.Left + 1 || left.Top > onPage.Top + 1 || left.Right < onPage.Right - 1 || left.Bottom < onPage.Bottom - 1)
+            {
+                shown = left;
+            }
+        }
+
+        PageImage item = new(corners, box, image, inlineImage, name?.Value, m, mcid, artifact)
+        {
+            Shown = shown,
+            Changed = shown != box || shaped || State.FillAlpha < 0.999 || State.SoftMask is not null || State.BlendMode.Value is not ("Normal" or "Compatible"),
+            PathsBefore = paths.Count,
+            ShadingsBefore = shadings.Count,
             Paint = operations is null ? null : Paint(1, false, true, false),
         };
         operations?.Add(item, operation);
@@ -292,7 +308,7 @@ internal sealed class PageReader : PdfContentWalker
 
     protected override void OnShading(PdfObject? shading, PdfName name)
     {
-        PageBox clip = ClipBounds();
+        PageBox clip = Clipping().Box;
 
         (int mcid, string? artifact) = Marked();
         PageShading item = new(clip, mcid, artifact);
@@ -305,30 +321,71 @@ internal sealed class PageReader : PdfContentWalker
         shadings.Add(item);
     }
 
-    /// <summary>The part of the page the clipping paths in force leave, by their bounds.</summary>
-    private PageBox ClipBounds()
+    /// <summary>
+    /// The part of the page the clipping paths in force leave, by their bounds, and whether one of them is no rectangle.
+    /// </summary>
+    private (PageBox Box, bool Shaped) Clipping()
     {
         IReadOnlyList<PdfClipPath> list = State.Clips;
-        PageBox box = bounds;
+        (PageBox Box, bool Shaped) all = (bounds, false);
         int known = list.Count - 1;
-        while (known >= 0 && !clipped.TryGetValue(list[known], out box))
+        while (known >= 0 && !clipped.TryGetValue(list[known], out all))
         {
             known--;
         }
 
-        box = known < 0 ? bounds : box;
+        if (known < 0)
+        {
+            all = (bounds, false);
+        }
+
         for (int i = known + 1; i < list.Count; i++)
         {
             PdfClipPath c = list[i];
             if (c.Path.GetBounds(c.Matrix * toDisplayed) is PdfRectangle r)
             {
-                box = box.Intersect(new PageBox(r.Left, r.Bottom, r.Right, r.Top));
+                all.Box = all.Box.Intersect(new PageBox(r.Left, r.Bottom, r.Right, r.Top));
             }
 
-            clipped[c] = box;
+            all.Shaped = all.Shaped || !IsRectangle(c);
+            clipped[c] = all;
         }
 
-        return box;
+        return all;
+    }
+
+    /// <summary>Whether a clipping path is a rectangle level with the displayed page.</summary>
+    private bool IsRectangle(PdfClipPath clip)
+    {
+        IReadOnlyList<PdfPathSegment> segments = clip.Path.Segments;
+        if (segments.Count is < 4 or > 6)
+        {
+            return false;
+        }
+
+        PdfMatrix m = clip.Matrix * toDisplayed;
+        PdfPoint last = m.Transform(segments[0].Point);
+        foreach (PdfPathSegment segment in segments)
+        {
+            if (segment.Verb == PdfPathVerb.CurveTo)
+            {
+                return false;
+            }
+
+            if (segment.Verb == PdfPathVerb.LineTo)
+            {
+                // Each side runs level or upright.
+                PdfPoint next = m.Transform(segment.Point);
+                if (Math.Abs(next.X - last.X) > 0.01 && Math.Abs(next.Y - last.Y) > 0.01)
+                {
+                    return false;
+                }
+
+                last = next;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>Clipping paths in the displayed page's space, each mapped once.</summary>

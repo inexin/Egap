@@ -46,9 +46,10 @@ internal static class FigureFinder
         List<(PageBox Box, PageImage? Image, PagePath? Path)> parts = [];
         foreach (PageImage image in content.Images.Where(i => !usedImages.Contains(i)))
         {
-            if (image.Bounds.Width >= 4 && image.Bounds.Height >= 4 && !Background(image.Bounds, content, heights, ref looks))
+            PageBox shown = image.Shown;
+            if (shown.Width >= 4 && shown.Height >= 4 && !Background(shown, content, heights, ref looks))
             {
-                parts.Add((image.Bounds.Intersect(content.Bounds), image, null));
+                parts.Add((shown.Intersect(content.Bounds), image, null));
             }
         }
 

@@ -424,7 +424,7 @@ internal static class RuledTables
         }
 
         // A picture inside makes the grid a figure's frame or panels.
-        return images?.Any(i => i.Bounds.Overlap(box) > box.Area * 0.1) == true ? "picture" : null;
+        return images?.Any(i => i.Shown.Overlap(box) > box.Area * 0.1) == true ? "picture" : null;
     }
 
     /// <summary>The grid row or column a coordinate falls in, given the sorted rule positions (clamped to the grid).</summary>

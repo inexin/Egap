@@ -64,7 +64,7 @@ internal static class PageAnalysis
                         break;
                     case LayoutRole.Figure:
                         FigureDraft figure = new(box) { Order = int.MaxValue };
-                        figure.Images.AddRange(content.Images.Where(i => box.Contains(i.Bounds.CenterX, i.Bounds.CenterY)));
+                        figure.Images.AddRange(content.Images.Where(i => !i.Shown.IsEmpty && box.Contains(i.Shown.CenterX, i.Shown.CenterY)));
                         figure.Paths.AddRange(content.Paths.Where(p => box.Contains(p.Bounds.CenterX, p.Bounds.CenterY)));
                         figure.Lines.AddRange(PageReader.Lines(inside));
                         draft.Figures.Add(figure);

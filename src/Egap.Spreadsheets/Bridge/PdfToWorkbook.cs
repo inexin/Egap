@@ -784,7 +784,7 @@ internal static partial class PdfToWorkbook
                 }
             }
 
-            if (scene.Scan is PageImage scan && scan.Bounds.Intersect(scene.Bounds) is { Width: >= 1, Height: >= 1 } scanned)
+            if (scene.Scan is PageImage scan && scan.Shown.Intersect(scene.Bounds) is { Width: >= 1, Height: >= 1 } scanned)
             {
                 pictures.Add(new Picture(page, scene, scanned, null));
                 bands.Add((scanned.Top, scanned.Bottom, null, -1, []));

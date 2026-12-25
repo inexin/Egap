@@ -153,7 +153,7 @@ public static class PdfLayoutAnalyzer
                     placed ??= f.Images.Count > 0 ? Placed(page) : null;
                     List<PageLine> text = [.. draft.Content.Lines];
                     elements.Add(new LayoutFigure(PageAnalysis.Rect(f.Box), order, f.Tag is null ? 0.7 : 1, page,
-                        [.. f.Images.Select(i => new LayoutImage(Match(i, placed, draft.Content), PageAnalysis.Rect(i.Bounds), [.. i.Corners.Select(PageAnalysis.Point)]))],
+                        [.. f.Images.Select(i => new LayoutImage(Match(i, placed, draft.Content), PageAnalysis.Rect(i.Bounds), [.. i.Corners.Select(PageAnalysis.Point)], i.Changed))],
                         [.. f.Lines.Select(Line)], f.AltText, f.Decorative, FigureFinder.InLine(f, text), FigureFinder.Wrapped(f, text)));
                     break;
             }
