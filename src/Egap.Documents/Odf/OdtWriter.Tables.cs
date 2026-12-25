@@ -226,8 +226,9 @@ internal sealed partial class OdtWriter
     {
         List<(Cell, int, int)> cells = [];
         int column = 0;
-        int after = row.Cells.Count;
-        foreach (Cell cell in row.Cells)
+        NodeCollection<Cell> each = row.Cells;
+        int after = each.Count;
+        foreach (Cell cell in each)
         {
             // Every cell after this one keeps a column of its own.
             after--;
@@ -270,8 +271,9 @@ internal sealed partial class OdtWriter
         int columns = 1;
         foreach (Row row in table.Rows)
         {
-            int spanned = row.Cells.Sum(Span);
-            int written = Math.Min(spanned, Math.Max(MaxColumns, row.Cells.Count));
+            NodeCollection<Cell> cells = row.Cells;
+            int spanned = cells.Sum(Span);
+            int written = Math.Min(spanned, Math.Max(MaxColumns, cells.Count));
             if (written < spanned)
             {
                 warnings.Add(ConversionWarningKind.LayoutApproximated, "Table cells spanning past 1,024 columns were narrowed.");

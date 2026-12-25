@@ -861,7 +861,7 @@ internal sealed partial class OdtWriter
             return;
         }
 
-        if (samePara && field.ResultNodes.All(n => n is Run or Tab) && OneValue(start, field) && SimpleField(code, ResultText(field)) is { } element)
+        if (samePara && field.ResultNodes.All(n => n is Run or Tab) && ResultText(start, field) is { } value && SimpleField(code, value) is { } element)
         {
             string? style = field.ResultNodes.OfType<Run>().FirstOrDefault() is { } first ? RunStyle(first) : null;
             if (start.IsLocked)
@@ -895,24 +895,29 @@ internal sealed partial class OdtWriter
     }
 
     /// <summary>
-    /// Whether a field's result is one value: where changes are tracked, a result holding changes the field itself is not
-    /// part of (a value deleted and another inserted) is written as text, which keeps them.
+    /// A field's result as one value. Null where changes are tracked and the result holds changes the field itself is not
+    /// part of (a value deleted and another inserted): such a result is written as text, which keeps them.
     /// </summary>
-    private bool OneValue(FieldStart start, Field field)
-    {
-        return !allowChanges || field.ResultNodes.All(n => n is Inline { Revision: null }) || field.ResultNodes.All(n => n is Inline i && i.Revision == start.Revision);
-    }
-
-    private string ResultText(Field field)
+    private string? ResultText(FieldStart start, Field field)
     {
         StringBuilder text = new();
+        bool untracked = true, own = true;
         foreach (Node node in field.ResultNodes)
         {
+            Revision? revision = (node as Inline)?.Revision;
+            untracked &= revision is null;
+            own &= revision == start.Revision;
+
             // Where changes are not tracked they are accepted: deleted text is gone.
-            if (allowChanges || node is not Inline { Revision.Removes: true })
+            if (allowChanges || revision is not { Removes: true })
             {
                 text.Append(node is Run run ? run.Text : "\t");
             }
+        }
+
+        if (allowChanges && !untracked && !own)
+        {
+            return null;
         }
 
         return text.ToString();
