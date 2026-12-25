@@ -236,6 +236,72 @@ public sealed class FieldTextTests
         return start.GetField()!;
     }
 
+    [Fact]
+    public void AListOfFiguresListsTheCaptions()
+    {
+        Document document = new();
+        Body body = document.AddSection().Body;
+        Field list = body.AddParagraph().AddField("TOC \\h \\z \\n \\c \"Figure\"", "old");
+        foreach (string name in (string[])["Map", "Plan"])
+        {
+            Paragraph caption = body.AddParagraph("Figure ");
+            caption.AddField("SEQ Figure", "9");
+            caption.AddRun($": {name}");
+        }
+
+        body.AddParagraph("Table ").AddField("SEQ Table", "9");
+
+        document.UpdateFields();
+
+        Assert.Equal(["Figure 1: Map", "Figure 2: Plan"], Entries(document, list));
+    }
+
+    [Theory]
+    [InlineData("TOC", "Heading")]
+    [InlineData("TOC \\h", "Heading")]
+    [InlineData("TOC \\c \"Figure\"", "No table of figures entries found.")]
+    [InlineData("TOC \\f", "old")]
+    [InlineData("TOC \\a \"Figure\"", "old")]
+    public void ATableOfContentsListsWhatItsSwitchesName(string code, string expected)
+    {
+        Document document = new();
+        Body body = document.AddSection().Body;
+        Field toc = body.AddParagraph().AddField(code + " \\n", "old");
+        body.AddParagraph("Heading").Format.OutlineLevel = 2;
+
+        document.UpdateFields();
+
+        Assert.Equal([expected], Entries(document, toc));
+    }
+
+    [Fact]
+    public void TableOfContentsEntriesHaveTheirHeadingsNumbers()
+    {
+        Document document = new();
+        List list = document.Lists.AddNumbered();
+        Body body = document.AddSection().Body;
+        Field toc = body.AddParagraph().AddField("TOC \\o \"1-3\" \\n", "old");
+        foreach ((string text, int level) in (ValueTuple<string, int>[])[("Introduction", 0), ("Scope", 1)])
+        {
+            Paragraph heading = body.AddParagraph(text);
+            heading.Format.OutlineLevel = level;
+            heading.Format.List = list;
+            heading.Format.ListLevel = level;
+        }
+
+        string[] labels = [.. body.Paragraphs.Skip(1).Select(p => p.ListLabel!.Text)];
+
+        document.UpdateFields();
+
+        Assert.Equal([$"{labels[0]}\tIntroduction", $"{labels[1]}\tScope"], Entries(document, toc));
+    }
+
+    private static List<string> Entries(Document document, Field field)
+    {
+        Field current = field.Start.GetField()!;
+        return [.. current.Result.Split(ControlChar.ParagraphBreak, StringSplitOptions.RemoveEmptyEntries)];
+    }
+
     private static string Updated(string code)
     {
         Document document = new();

@@ -612,6 +612,10 @@ body.AddParagraph("nce upon a time, the first letter of this paragraph sat three
 `InsertTableOfContents` writes a TOC field and builds its entries from the headings, each linked to its heading. Layout
 fills in the page numbers, as it does for every PAGEREF field. HTML's `<nav data-toc>` is read as such a field.
 
+An entry of a numbered heading starts with its number. A TOC field without `\o`, `\u`, `\t` or `\c` lists the headings of
+every level, and one with `\c "Figure"` (Word's table of figures) the captions that `SEQ Figure` fields number. A TOC
+field whose entries only `\a`, `\b`, `\f` or `\l` choose keeps its result.
+
 ```csharp
 using Egap.Documents;
 
