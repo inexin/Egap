@@ -1274,13 +1274,14 @@ and gaps, Unicode from ToUnicode maps, then glyph names, then a private-use char
 
   <h3 id="Egap_Pdf_PdfPage_RenderSeparations_Egap_Pdf_PdfRenderOptions_Egap_Pdf_PdfSeparationOptions_System_Threading_CancellationToken_" data-uid="Egap.Pdf.PdfPage.RenderSeparations(Egap.Pdf.PdfRenderOptions,Egap.Pdf.PdfSeparationOptions,System.Threading.CancellationToken)">
   RenderSeparations(PdfRenderOptions?, PdfSeparationOptions?, CancellationToken)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Rendering/PdfPage.Separations.cs/#L23"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Rendering/PdfPage.Separations.cs/#L24"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Renders the page as ink plates (Phase 8 design Q4): one per process ink of the press profile and one per spot ink the
 page uses, drawn by a multi-ink renderer, so overprint, knockout and blend modes act on the inks as printed. CMYK and
 gray content goes straight onto the process plates, Separation and DeviceN colourants onto their own; RGB, Lab and
-calibrated colours convert through the press profile.</p>
+calibrated colours convert through the press profile. Pattern tiles are drawn again for every fill, at most 50,000,000
+operators in all; a fill past that is left out with a warning (a <a class="xref" href="Egap.Pdf.PdfLimitException.html">PdfLimitException</a> in strict mode).</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 

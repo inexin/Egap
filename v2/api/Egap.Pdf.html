@@ -599,8 +599,9 @@ the order listed. Removing a layer takes it out of the configurations; the conte
     </dl>
     <dl class="jumplist">
       <dt><a class="xref" href="Egap.Pdf.PdfLimitException.html">PdfLimitException</a></dt>
-      <dd><p>The exception thrown when a file goes past one of the limits in <a class="xref" href="Egap.Pdf.PdfReadOptions.html">PdfReadOptions</a>. It is never a warning, even
-outside strict mode: going on could exhaust memory or time.</p>
+      <dd><p>The exception thrown when a file goes past one of the limits in <a class="xref" href="Egap.Pdf.PdfReadOptions.html">PdfReadOptions</a>, or a limit on repeated or
+generated work. Outside strict mode drawing leaves some of these out with a warning instead; the others are always
+thrown: going on could exhaust memory or time.</p>
 </dd>
     </dl>
     <dl class="jumplist">
@@ -1262,7 +1263,7 @@ converted; X-1a and X-3 too when the file has no transparency, which conversion 
 X-6p are checked only; X-5n and X-6n are checked, with an n-colorant output intent. Conversion fixes in place what it
 can (output intent, trim and bleed boxes, identification and metadata, trapping key, fonts, colours through
 <a class="xref" href="Egap.Pdf.PdfColorConverter.html">PdfColorConverter</a>, transfer functions, annotations in the print area, actions) and reports every fix; when
-a rule cannot be met nothing is changed. Issues are <a class="xref" href="Egap.Pdf.PdfAIssue.html">PdfAIssue</a>s, as for PDF/A. No open validator judges
+a rule is known not to be met nothing is changed. Issues are <a class="xref" href="Egap.Pdf.PdfAIssue.html">PdfAIssue</a>s, as for PDF/A. No open validator judges
 PDF/X: Acrobat Preflight or PackzView is the full judge.</p>
 </dd>
     </dl>

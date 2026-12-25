@@ -7239,7 +7239,7 @@
       "Uid": null,
       "IsMRef": true,
       "Title": "Egap.Pdf.PdfLimitException",
-      "Summary": "<p sourcefile=\"api/Egap.Pdf.PdfLimitException.yml\" sourcestartlinenumber=\"1\">The exception thrown when a file goes past one of the limits in <xref href=\"Egap.Pdf.PdfReadOptions\" data-throw-if-not-resolved=\"false\"></xref>. It is never a warning, even\noutside strict mode: going on could exhaust memory or time.</p>\n"
+      "Summary": "<p sourcefile=\"api/Egap.Pdf.PdfLimitException.yml\" sourcestartlinenumber=\"1\">The exception thrown when a file goes past one of the limits in <xref href=\"Egap.Pdf.PdfReadOptions\" data-throw-if-not-resolved=\"false\"></xref>, or a limit on repeated or\ngenerated work. Outside strict mode drawing leaves some of these out with a warning instead; the others are always\nthrown: going on could exhaust memory or time.</p>\n"
     },
     {
       "type": "ManagedReference",
@@ -9297,7 +9297,7 @@
       "Uid": null,
       "IsMRef": true,
       "Title": "Egap.Pdf.PdfXConverter",
-      "Summary": "<p sourcefile=\"api/Egap.Pdf.PdfXConverter.yml\" sourcestartlinenumber=\"1\">Checks documents against PDF/X and converts them to it (Phase 8 design Q9, Q10). PDF/X-4 and X-6 are checked and\nconverted; X-1a and X-3 too when the file has no transparency, which conversion does not flatten; X-4p, X-5g, X-5pg and\nX-6p are checked only; X-5n and X-6n are checked, with an n-colorant output intent. Conversion fixes in place what it\ncan (output intent, trim and bleed boxes, identification and metadata, trapping key, fonts, colours through\n<xref href=\"Egap.Pdf.PdfColorConverter\" data-throw-if-not-resolved=\"false\"></xref>, transfer functions, annotations in the print area, actions) and reports every fix; when\na rule cannot be met nothing is changed. Issues are <xref href=\"Egap.Pdf.PdfAIssue\" data-throw-if-not-resolved=\"false\"></xref>s, as for PDF/A. No open validator judges\nPDF/X: Acrobat Preflight or PackzView is the full judge.</p>\n"
+      "Summary": "<p sourcefile=\"api/Egap.Pdf.PdfXConverter.yml\" sourcestartlinenumber=\"1\">Checks documents against PDF/X and converts them to it (Phase 8 design Q9, Q10). PDF/X-4 and X-6 are checked and\nconverted; X-1a and X-3 too when the file has no transparency, which conversion does not flatten; X-4p, X-5g, X-5pg and\nX-6p are checked only; X-5n and X-6n are checked, with an n-colorant output intent. Conversion fixes in place what it\ncan (output intent, trim and bleed boxes, identification and metadata, trapping key, fonts, colours through\n<xref href=\"Egap.Pdf.PdfColorConverter\" data-throw-if-not-resolved=\"false\"></xref>, transfer functions, annotations in the print area, actions) and reports every fix; when\na rule is known not to be met nothing is changed. Issues are <xref href=\"Egap.Pdf.PdfAIssue\" data-throw-if-not-resolved=\"false\"></xref>s, as for PDF/A. No open validator judges\nPDF/X: Acrobat Preflight or PackzView is the full judge.</p>\n"
     },
     {
       "type": "ManagedReference",

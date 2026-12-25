@@ -189,7 +189,8 @@ heat.Save(&quot;coverage.png&quot;);
 </code></pre>
 <p><code>PdfSeparationOptions</code> picks another press profile, leaves some spot inks without a plate (<code>DisabledSpots</code>) or converts
 every spot to process (<code>SpotsToProcess</code>); a spot without a plate prints through its alternate colour. <code>plates.Inks</code> is the
-Egami <code>InkRaster</code> behind the plates, which saves a separated TIFF and makes a soft proof.</p>
+Egami <code>InkRaster</code> behind the plates, which saves a separated TIFF and makes a soft proof. A pattern fill that would take
+the page past 50 million tile operators is left out with a warning, or throws <code>PdfLimitException</code> in strict mode.</p>
 <p>When a print profile sets <code>MaxInkCoverage</code>, preflight separates every page at <code>InkCoverageDpi</code> (36 by default) and reports
 its most total ink and the share over the limit. Coverage is only reported: preflight does not change any colour.</p>
 <h2 id="colour-conversion">Colour conversion</h2>
@@ -252,8 +253,9 @@ pdf.Save(&quot;cmyk.pdf&quot;);
 over a print profile's <code>MaxInkCoverage</code>.</p>
 <h2 id="pdfx">PDF/X</h2>
 <p><code>PdfXConverter.Check</code> checks a document against a PDF/X version and changes nothing; <code>PdfXConverter.Convert</code> fixes what it
-can in place and reports each fix. When a rule cannot be met, conversion changes nothing and the report says why. The
-reports are the same <code>PdfAReport</code> as for PDF/A.</p>
+can in place and reports each fix. When a rule is known not to be met, conversion changes nothing and the report says why.
+When a fix turns out not to work, such as for an image that cannot be decoded, <code>Succeeded</code> is false and the document has
+been partly converted: do not save it as PDF/X. The reports are the same <code>PdfAReport</code> as for PDF/A.</p>
 <pre><code class="lang-csharp">using Egap.Pdf;
 
 using PdfDocument pdf = PdfDocument.Open(&quot;brochure.pdf&quot;);

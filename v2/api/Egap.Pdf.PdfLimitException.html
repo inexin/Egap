@@ -6,7 +6,7 @@
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
       <meta name="title" content="Class PdfLimitException | Egap ">
       
-      <meta name="description" content="The exception thrown when a file goes past one of the limits in . It is never a warning, even outside strict mode: going on could exhaust memory or time.">
+      <meta name="description" content="The exception thrown when a file goes past one of the limits in , or a limit on repeated or generated work. Outside strict mode drawing leaves some of these out with a warning instead; the others are always thrown: going on could exhaust memory or time.">
       <link rel="icon" href="../images/favicon.ico">
       <link rel="stylesheet" href="../public/docfx.min.css">
       <link rel="stylesheet" href="../public/main.css">
@@ -89,7 +89,7 @@
 
 
   <h1 id="Egap_Pdf_PdfLimitException" data-uid="Egap.Pdf.PdfLimitException" class="text-break">
-Class PdfLimitException  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/PdfLimitException.cs/#L7"><i class="bi bi-code-slash"></i></a>
+Class PdfLimitException  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/PdfLimitException.cs/#L8"><i class="bi bi-code-slash"></i></a>
   </h1>
 
   <div class="facts text-secondary">
@@ -97,8 +97,9 @@ Class PdfLimitException  <a class="header-action link-secondary" title="View sou
   <dl><dt>Assembly</dt><dd>Egap.Pdf.dll</dd></dl>
   </div>
 
-  <div class="markdown summary"><p>The exception thrown when a file goes past one of the limits in <a class="xref" href="Egap.Pdf.PdfReadOptions.html">PdfReadOptions</a>. It is never a warning, even
-outside strict mode: going on could exhaust memory or time.</p>
+  <div class="markdown summary"><p>The exception thrown when a file goes past one of the limits in <a class="xref" href="Egap.Pdf.PdfReadOptions.html">PdfReadOptions</a>, or a limit on repeated or
+generated work. Outside strict mode drawing leaves some of these out with a warning instead; the others are always
+thrown: going on could exhaust memory or time.</p>
 </div>
   <div class="markdown conceptual"></div>
 
@@ -199,7 +200,7 @@ outside strict mode: going on could exhaust memory or time.</p>
 
   <h3 id="Egap_Pdf_PdfLimitException__ctor_System_String_System_String_" data-uid="Egap.Pdf.PdfLimitException.#ctor(System.String,System.String)">
   PdfLimitException(string, string)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/PdfLimitException.cs/#L12"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/PdfLimitException.cs/#L13"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Creates an exception for the named limit.</p>
@@ -239,7 +240,7 @@ outside strict mode: going on could exhaust memory or time.</p>
 
   <h3 id="Egap_Pdf_PdfLimitException_Limit" data-uid="Egap.Pdf.PdfLimitException.Limit">
   Limit
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/PdfLimitException.cs/#L19"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/PdfLimitException.cs/#L20"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The name of the <a class="xref" href="Egap.Pdf.PdfReadOptions.html">PdfReadOptions</a> property that was exceeded, such as <code>MaxNestingDepth</code>.</p>
@@ -271,7 +272,7 @@ outside strict mode: going on could exhaust memory or time.</p>
 </article>
 
         <div class="contribution d-print-none">
-          <a href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/PdfLimitException.cs/#L7" class="edit-link">Edit this page</a>
+          <a href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/PdfLimitException.cs/#L8" class="edit-link">Edit this page</a>
         </div>
 
 
