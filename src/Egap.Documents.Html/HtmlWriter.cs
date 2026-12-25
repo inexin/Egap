@@ -583,8 +583,8 @@ internal sealed partial class HtmlWriter
 
             open.Push(current with { Next = number + 1 });
             List<(string, string)> direct = ParagraphCss(item.Format, format.Bidi);
-            string indent = format.Bidi ? "margin-right" : "margin-left";
-            direct.RemoveAll(d => d.Item1 == indent || d.Item1 == "text-indent");
+            // The list indents its items itself, from the side they start on.
+            direct.RemoveAll(format.Bidi ? d => d.Item1 is "margin-right" or "text-indent" : d => d.Item1 is "margin-left" or "text-indent");
             KeepSpaces(item, direct);
             Attributes(item, direct, item.Style ?? document.Styles.GetDefault(StyleType.Paragraph), format.Bidi);
             body.Append('>');
@@ -1177,10 +1177,22 @@ internal sealed partial class HtmlWriter
     /// </summary>
     private static string CssEscape(string text)
     {
-        StringBuilder escaped = new(text.Length);
-        foreach (char c in text)
+        int first = 0;
+        while (first < text.Length && !MustEscape(text[first]))
         {
-            if (c is '"' or '\'' or '\\' or '<' or '>' or '&' || char.IsControl(c))
+            first++;
+        }
+
+        // Most text needs none, and stays the string it is.
+        if (first == text.Length)
+        {
+            return text;
+        }
+
+        StringBuilder escaped = new StringBuilder(text.Length).Append(text, 0, first);
+        foreach (char c in text.AsSpan(first))
+        {
+            if (MustEscape(c))
             {
                 AppendCssEscape(escaped, c);
             }
@@ -1191,6 +1203,8 @@ internal sealed partial class HtmlWriter
         }
 
         return escaped.ToString();
+
+        static bool MustEscape(char c) => c is '"' or '\'' or '\\' or '<' or '>' or '&' || char.IsControl(c);
     }
 
     /// <summary>A name from the document as a CSS identifier; a plain name is written as it is.</summary>
@@ -1406,7 +1420,9 @@ internal sealed partial class HtmlWriter
     /// </summary>
     private List<(string, string)> ParagraphCss(ParagraphFormat format, bool rightToLeft)
     {
-        string start = rightToLeft ? "right" : "left", end = rightToLeft ? "left" : "right";
+        (string start, string end, string startMargin, string endMargin) = rightToLeft
+            ? ("right", "left", "margin-right", "margin-left")
+            : ("left", "right", "margin-left", "margin-right");
         List<(string, string)> css = [];
         if (format.Bidi is { } bidi)
         {
@@ -1426,12 +1442,12 @@ internal sealed partial class HtmlWriter
 
         if (format.LeftIndent is { } left)
         {
-            css.Add(("margin-" + start, Points(left)));
+            css.Add((startMargin, Points(left)));
         }
 
         if (format.RightIndent is { } right)
         {
-            css.Add(("margin-" + end, Points(right)));
+            css.Add((endMargin, Points(right)));
         }
 
         if (format.FirstLineIndent is { } first)

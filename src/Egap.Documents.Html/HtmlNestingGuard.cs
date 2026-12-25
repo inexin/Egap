@@ -100,7 +100,7 @@ internal static class HtmlNestingGuard
 
         // The formatting elements not yet closed by an end tag of their own, as the tree builder lists them; a null name
         // marks where a cell or the like began.
-        List<(string? Name, string Tag, bool Kept)> formatting = [];
+        List<(string? Name, int Start, int Length, bool Kept)> formatting = [];
         int foreign = 0;
         int copied = 0;
         int i = 0;
@@ -157,7 +157,7 @@ internal static class HtmlNestingGuard
                 }
 
                 // Only near the top: an end tag for nothing open must not cost the whole stack.
-                int at = open.FindLastIndex(open.Count - 1, Math.Min(open.Count, Window), o => string.Equals(o.Name, name, StringComparison.OrdinalIgnoreCase));
+                int at = LastOpen(name);
                 if (at >= 0)
                 {
                     keep = open[at].Kept;
@@ -207,7 +207,7 @@ internal static class HtmlNestingGuard
                 // A link or a nobr in another of its kind closes that one.
                 if (name.Equals("a", StringComparison.OrdinalIgnoreCase) || name.Equals("nobr", StringComparison.OrdinalIgnoreCase))
                 {
-                    int same = open.FindLastIndex(open.Count - 1, Math.Min(open.Count, Window), o => string.Equals(o.Name, name, StringComparison.OrdinalIgnoreCase));
+                    int same = LastOpen(name);
                     if (same >= 0)
                     {
                         kept -= open[same].Kept ? 1 : 0;
@@ -224,7 +224,7 @@ internal static class HtmlNestingGuard
                 keep = kept < MaxDepth;
                 if (Formatting.Contains(name) && foreign == 0)
                 {
-                    keep = ListFormatting(name, html[lt..tagEnd]) && keep;
+                    keep = ListFormatting(name, lt, tagEnd - lt) && keep;
                 }
 
                 over |= !keep;
@@ -232,7 +232,7 @@ internal static class HtmlNestingGuard
                 kept += keep ? 1 : 0;
                 if (Markers.Contains(name))
                 {
-                    formatting.Add((null, name, true));
+                    formatting.Add((null, 0, 0, true));
                 }
             }
 
@@ -273,6 +273,20 @@ internal static class HtmlNestingGuard
             open.RemoveRange(at, open.Count - at);
         }
 
+        // Where the last element of a name is open near the top, or -1.
+        int LastOpen(string name)
+        {
+            for (int k = open.Count - 1; k >= 0 && k >= open.Count - Window; k--)
+            {
+                if (string.Equals(open[k].Name, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    return k;
+                }
+            }
+
+            return -1;
+        }
+
         // Where the last of a name is listed since the last marker, or -1.
         int LastListed(string name)
         {
@@ -289,7 +303,7 @@ internal static class HtmlNestingGuard
 
         // Lists a formatting start tag; false when it is one too many. Of equal tags the builder keeps three (WHATWG
         // 13.2.4.3, the Noah's Ark clause).
-        bool ListFormatting(string name, string tag)
+        bool ListFormatting(string name, int start, int length)
         {
             int count = 0, equal = 0, earliest = -1;
             for (int k = formatting.Count - 1; k >= 0 && formatting[k].Name is not null; k--)
@@ -297,7 +311,7 @@ internal static class HtmlNestingGuard
                 if (formatting[k].Kept)
                 {
                     count++;
-                    if (formatting[k].Tag == tag)
+                    if (html.AsSpan(formatting[k].Start, formatting[k].Length).SequenceEqual(html.AsSpan(start, length)))
                     {
                         equal++;
                         earliest = k;
@@ -312,7 +326,7 @@ internal static class HtmlNestingGuard
             }
 
             bool fits = count < MaxUnclosedFormatting;
-            formatting.Add((name, tag, fits));
+            formatting.Add((name, start, length, fits));
             return fits;
         }
 

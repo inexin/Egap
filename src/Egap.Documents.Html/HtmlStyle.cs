@@ -287,8 +287,14 @@ internal sealed class HtmlStyle
                 }
             }
 
-            bool isolated = Keyword("display") is "inline-block" or "inline-table" || Keyword("float") is "left" or "right" || Keyword("position") is "absolute" or "fixed";
-            Decorations result = isolated || Parent is null ? default : Parent.TextDecorations;
+            // Only an element with lines around it need ask whether it starts afresh.
+            Decorations result = Parent?.TextDecorations ?? default;
+            if (result != default
+                && (Keyword("display") is "inline-block" or "inline-table" || Keyword("float") is "left" or "right" || Keyword("position") is "absolute" or "fixed"))
+            {
+                result = default;
+            }
+
             IReadOnlyList<string> lines = Keywords("text-decoration-line") is { Count: > 0 } longhand ? longhand : Keywords("text-decoration");
             if (lines.Contains("underline"))
             {
