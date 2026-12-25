@@ -242,7 +242,8 @@ and <code>ruby-align</code>. <code>text-emphasis</code> (with its longhands and 
 <code>&lt;rp&gt;</code> parentheses for readers without ruby.</li>
 <li><code>&lt;nav data-toc&gt;</code> is read as a table of contents field.</li>
 <li>A MathML <code>&lt;math&gt;</code> element is an equation: it lays out as math, its <code>Island.Text</code> is its linear form, and the HTML writer
-writes it back, without event handler attributes.</li>
+writes it back, without event handler attributes. Fences that pair in a flat row become delimiters up to 62 deep, and a
+table whose short rows would need more than 1,000 made-up cells, and more than it has, keeps them short.</li>
 <li><code>dir</code> and <code>direction</code> make right-to-left paragraphs.</li>
 <li>Underlines and lines through text reach the elements inside, and a translucent colour is mixed with the background it
 shows over.</li>
@@ -296,7 +297,9 @@ first line; a fixed box goes in the header, so it shows on every page. <code>pos
 lines and <code>inline-flex</code> and <code>inline-grid</code> boxes are not laid out as such; the last two read as inline content.</p>
 <h2 id="writing">Writing</h2>
 <p>The model is written as HTML in UTF-8, with what HTML cannot hold returned as warnings. Equations, from Word, RTF,
-OpenDocument or HTML, are written as MathML Core, which browsers draw.</p>
+OpenDocument or HTML, are written as MathML Core, which browsers draw. An alignment point (<code>&amp;</code>) of an equation array is
+written as <code>maligngroup</code>, which draws nothing and reads back as the alignment point, and characters XML does not allow are
+left out.</p>
 <table>
 <thead>
 <tr>

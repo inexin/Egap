@@ -131,8 +131,9 @@ Word sets them, with the OpenType MATH table of Cambria Math or, where it is mis
 fractions, scripts, radicals, n-ary operators, delimiters, accents, matrices, equation arrays and the other Office Math
 objects. Display equations sit on lines of their own, justified as the document's math settings (<code>m:mathPr</code>) say. A
 display equation wider than its line breaks at its operators as those settings say, and a manual break (<code>m:brk</code>) starts
-a new line. An equation's <code>Island.Text</code> is its linear form (UnicodeMath, such as <code>(a+b)/2</code>), which text output and
-search use.</p>
+a new line. Math inside a tracked insertion or move, a hyperlink, a smart tag or a content control is part of its
+equation; deleted math is not shown. An equation's <code>Island.Text</code> is its linear form (UnicodeMath, such as <code>(a+b)/2</code>),
+which text output and search use. It keeps what is nested in what with parentheses, as in <code>x^(1/2)</code> or <code>(x^2)^3</code>.</p>
 <p>The page colour (<code>w:background</code>) reads into <code>Document.PageColor</code>, with its theme colour, tint and shade. Its fill effects
 (VML gradients, textures, patterns and pictures) draw over the page, repeated as Word's PDFs repeat them, and are written
 back as they were read until the page colour is set; a page colour set in the model is written as a plain <code>w:background</code>
