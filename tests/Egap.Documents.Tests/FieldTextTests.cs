@@ -96,7 +96,7 @@ public sealed class FieldTextTests
         string Nested(int levels) => "= " + string.Concat(Enumerable.Repeat(open, levels)) + "1" + string.Concat(Enumerable.Repeat(close, levels));
 
         Assert.Equal("1", Updated(Nested(200)));
-        Assert.StartsWith("!Syntax Error", Updated(Nested(1000)), StringComparison.Ordinal);
+        Assert.StartsWith("!Syntax Error", Updated(Nested(300)), StringComparison.Ordinal);
     }
 
     [Fact]
