@@ -64,6 +64,7 @@ public sealed class McpTests : IAsyncDisposable
         Assert.True(convert.TryGetProperty("letterhead", out _));
         Assert.True(convert.TryGetProperty("append_pdf", out _));
         Assert.True(convert.TryGetProperty("xsl", out _));
+        Assert.False(convert.TryGetProperty("apply_stylesheet_instruction", out _));
         Assert.True(convert.TryGetProperty("param", out _));
 
         McpClient signing = await Connect("--allow-sign");

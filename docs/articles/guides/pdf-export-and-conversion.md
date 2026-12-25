@@ -643,7 +643,9 @@ document.SaveAsPdf("manual.pdf", new PdfExportOptions { Tagged = true });
 The style sheet turns the XML into XSL-FO, which is laid out as any FO file is; compile it once and use it for every file.
 Only XSLT 1.0 runs, with `document()`, scripts and DTDs off; [XSL-FO](../formats/xsl-fo.md#xml-through-xslt) has the
 rest. From the command line: `egap convert manual.xml -o manual.pdf --xsl manual.xsl --param edition=2`. XML that names
-its style sheet in an `xml-stylesheet` instruction converts without `--xsl`.
+its style sheet in an `xml-stylesheet` instruction runs it only when asked: set
+`PdfConvertOptions.ApplyStylesheetInstruction`, or pass `--apply-stylesheet-instruction`. A style sheet is a program, so
+do this only for files you trust.
 
 ### Smaller PDFs with images
 

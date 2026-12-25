@@ -82,6 +82,7 @@ internal sealed partial class FoReader
         Close(flow);
         bool span = SpanAll(style, flow);
         BreakBefore(style, flow);
+        bool broke = BreakHere(flow, style);
         bool rtl = style.RightToLeft;
         double startEdge = style.StartIndent - style.Padding(FoEdge.Start) - style.BorderWidth(FoEdge.Start);
         double endEdge = style.EndIndent - style.Padding(FoEdge.End) - style.BorderWidth(FoEdge.End);
@@ -127,6 +128,8 @@ internal sealed partial class FoReader
             allGiven = false;
         }
 
+        // Columns past what an ordinary table has count against what the file may make of a few elements.
+        TakeTableContent(Math.Max(0, widths.Count - 64));
         Table table = new(document);
         if (StructureRole(style) is { } role)
         {
@@ -167,7 +170,7 @@ internal sealed partial class FoReader
         }
 
         // Space before the table goes after the paragraph before it, as tables have no space of their own.
-        double before = Collapse(flow.PendingSpace, style.Space(FoEdge.Before));
+        double before = broke && !KeepsSpaceBefore(style) ? 0 : Collapse(flow.PendingSpace, style.Space(FoEdge.Before));
         flow.PendingSpace = 0;
         if (before > 0 && flow.Container.Blocks.Count > 0 && flow.Container.Blocks[^1] is Paragraph previous)
         {
@@ -308,6 +311,7 @@ internal sealed partial class FoReader
         foreach (FoElement cell in cells)
         {
             count += int.TryParse(cell.Attribute("number-columns-spanned"), out int span) ? Math.Clamp(span, 1, 1000) : 1;
+            CheckColumns(count);
             if (cell.Attribute("ends-row") == "true")
             {
                 break;
@@ -315,6 +319,35 @@ internal sealed partial class FoReader
         }
 
         return count;
+    }
+
+    /// <summary>The most columns a table has.</summary>
+    private const int MaxTableColumns = 2000;
+
+    /// <summary>
+    /// The most that the file's tables may hold beyond what its elements write out: the cells that cells spanning rows
+    /// continue into, and columns past the first 64 of each table.
+    /// </summary>
+    private const int MaxImpliedTableContent = 250_000;
+
+    private int impliedTableContent;
+
+    private static void CheckColumns(int count)
+    {
+        if (count > MaxTableColumns)
+        {
+            throw new DocumentLimitException($"A table has more than {MaxTableColumns} columns.");
+        }
+    }
+
+    private void TakeTableContent(int count)
+    {
+        if (count > MaxImpliedTableContent - impliedTableContent)
+        {
+            throw new DocumentLimitException($"The tables' spanned cells and repeated columns come to more than the limit of {MaxImpliedTableContent}.");
+        }
+
+        impliedTableContent += count;
     }
 
     private enum RowKind
@@ -462,6 +495,7 @@ internal sealed partial class FoReader
 
             int columns = (int)Math.Clamp(cellStyle.Number("number-columns-spanned") ?? 1, 1, 1000);
             int rows = (int)Math.Clamp(cellStyle.Number("number-rows-spanned") ?? 1, 1, 10000);
+            CheckColumns(column + columns);
             Cell cell = Cell(cellElement, cellStyle, context, column, columns, depth);
             CellSlot slot = new(cell, column, columns, rows);
             if (rows > 1)
@@ -487,6 +521,7 @@ internal sealed partial class FoReader
         }
 
         // Cells spanning down from rows above take their place in this row as continuations.
+        TakeTableContent(context.Spanning.Count);
         foreach ((int start, (CellSlot slot, int left)) in context.Spanning.ToList())
         {
             Cell continuation = new(document);
@@ -609,11 +644,17 @@ internal sealed partial class FoReader
         BreakBefore(style, flow);
         flow.PendingSpace = Collapse(flow.PendingSpace, style.Space(FoEdge.Before));
         AddId(element, flow, false);
+        BlockContainer started = flow.Container;
         int firstBlock = flow.Container.Blocks.Count;
         Paragraph? before = firstBlock > 0 ? flow.Container.Blocks[firstBlock - 1] as Paragraph : null;
         foreach (FoElement item in element.Fo("list-item"))
         {
             ListItem(item, style, flow, state, depth + 1);
+        }
+
+        if (flow.Container != started)
+        {
+            firstBlock = 0;
         }
 
         if (style.Keeps("keep-together") && flow.Container.Blocks.Count - firstBlock > 1)
@@ -668,6 +709,7 @@ internal sealed partial class FoReader
 
         flow.PendingIds.AddRange(scratch.PendingIds);
         flow.PendingFloats.AddRange(scratch.PendingFloats);
+        BlockContainer started = flow.Container;
         int firstBlock = flow.Container.Blocks.Count;
         Paragraph? before = firstBlock > 0 ? flow.Container.Blocks[firstBlock - 1] as Paragraph : null;
         if (bodyElement is not null)
@@ -676,6 +718,18 @@ internal sealed partial class FoReader
             AddId(bodyElement, flow, false);
             Content(bodyElement, bodyStyle, flow, null, state, depth + 1);
             Close(flow);
+        }
+
+        if (flow.Container != started)
+        {
+            // A page break in the body started a section with other columns: the item starts at its top.
+            firstBlock = 0;
+        }
+
+        // The label goes after the break before the body, not into the paragraph that makes it.
+        while (firstBlock < flow.Container.Blocks.Count && flow.Container.Blocks[firstBlock] is Paragraph anchor && breakAnchors.Contains(anchor))
+        {
+            firstBlock++;
         }
 
         List<Block> label = [.. scratch.Container.Blocks];

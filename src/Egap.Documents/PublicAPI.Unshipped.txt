@@ -1,3 +1,5 @@
 #nullable enable
+Egap.Documents.Pdf.PdfConvertOptions.ApplyStylesheetInstruction.get -> bool
+Egap.Documents.Pdf.PdfConvertOptions.ApplyStylesheetInstruction.init -> void
 Egap.Documents.Pdf.PdfConvertOptions.Xps.get -> Egap.Pdf.PdfXpsOptions?
 Egap.Documents.Pdf.PdfConvertOptions.Xps.init -> void

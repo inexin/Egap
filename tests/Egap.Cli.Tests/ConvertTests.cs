@@ -296,9 +296,13 @@ public sealed class ConvertTests : IDisposable
         Assert.Equal(3, pdf.Pages.Count);
         Assert.Contains("Minutes", _tool.Run("text", "notes.pdf").Text, StringComparison.Ordinal);
 
-        // XML naming its style sheet converts without --xsl.
+        // XML naming its style sheet runs it only when asked to.
         File.WriteAllText(_tool.PathOf("named.xml"), """<?xml-stylesheet type="text/xsl" href="xsl/notes.xsl"?><notes><note>One</note></notes>""");
-        Assert.Equal(ExitCodes.Success, _tool.Run("convert", "named.xml", "-o", "named.pdf").Code);
+        ToolRun refused = _tool.Run("convert", "named.xml", "-o", "named.pdf");
+        Assert.Equal(ExitCodes.Failed, refused.Code);
+        Assert.Contains("--apply-stylesheet-instruction", refused.Error, StringComparison.Ordinal);
+        Assert.False(File.Exists(_tool.PathOf("named.pdf")));
+        Assert.Equal(ExitCodes.Success, _tool.Run("convert", "named.xml", "-o", "named.pdf", "--apply-stylesheet-instruction").Code);
         using PdfDocument named = PdfDocument.Open(_tool.PathOf("named.pdf"));
         Assert.Equal(2, named.Pages.Count);
 

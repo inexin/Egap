@@ -420,8 +420,10 @@ internal sealed class FoStyle : IFoExpressionContext
         switch (function)
         {
             case "from-parent" or "inherited-property-value" or "from-table-column" or "merge-property-values":
-                return Parent is null ? null : Parent.Computed(property);
+                Prime(property);
+                return Parent?.Computed(property);
             case "from-nearest-specified-value":
+                Prime(property);
                 for (FoStyle? style = Parent; style is not null; style = style.Parent)
                 {
                     if (style.Has(property))
@@ -446,6 +448,55 @@ internal sealed class FoStyle : IFoExpressionContext
                 return null;
         }
     }
+
+    /// <summary>
+    /// Computes the property on the ancestors that have not yet, the outermost first, so that a chain of
+    /// <c>from-parent()</c> as long as the file is deep does not recurse through every one of them.
+    /// </summary>
+    private void Prime(string property)
+    {
+        Stack<FoStyle>? pending = null;
+        for (FoStyle? style = Parent; style is not null && !style.Knows(property); style = style.Parent)
+        {
+            (pending ??= new()).Push(style);
+        }
+
+        while (pending is not null && pending.TryPop(out FoStyle? style))
+        {
+            switch (property)
+            {
+                case "start-indent":
+                    _ = style.StartIndent;
+                    break;
+                case "end-indent":
+                    _ = style.EndIndent;
+                    break;
+                case "font-size":
+                    _ = style.FontSize;
+                    break;
+                case "line-height":
+                    _ = style.LineHeight;
+                    break;
+                default:
+                    if (style.Has(property))
+                    {
+                        _ = style.Get(property);
+                    }
+
+                    break;
+            }
+        }
+    }
+
+    /// <summary>Whether the property's computed value is already kept here.</summary>
+    private bool Knows(string property) => property switch
+    {
+        "start-indent" => startIndent is not null,
+        "end-indent" => endIndent is not null,
+        "font-size" => fontSize is not null,
+        "line-height" => lineHeight is not null,
+        _ => evaluated?.ContainsKey(property) == true,
+    };
 
     /// <summary>The nearest list-block, from the parent up.</summary>
     private FoStyle? ListBlock()

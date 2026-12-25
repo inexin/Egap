@@ -726,15 +726,23 @@ internal static class PictureDrawers
             Egap.Pdf.PdfDocument source = Open(bytes);
             lock (source)
             {
-                if (index >= source.Pages.Count)
+                // The page tree is read only now, so what cannot be read in it shows here.
+                try
                 {
-                    throw new InvalidDataException($"The PDF has no page {index + 1}.");
-                }
+                    if (index >= source.Pages.Count)
+                    {
+                        throw new InvalidDataException($"The PDF has no page {index + 1}.");
+                    }
 
-                Egap.Pdf.PdfPage page = source.Pages[index];
-                Egap.Pdf.PdfRectangle shown = Shown(page, box);
-                double width = Math.Abs(shown.Width) * page.UserUnit, height = Math.Abs(shown.Height) * page.UserUnit;
-                return page.Rotate % 180 == 0 ? (width, height) : (height, width);
+                    Egap.Pdf.PdfPage page = source.Pages[index];
+                    Egap.Pdf.PdfRectangle shown = Shown(page, box);
+                    double width = Math.Abs(shown.Width) * page.UserUnit, height = Math.Abs(shown.Height) * page.UserUnit;
+                    return page.Rotate % 180 == 0 ? (width, height) : (height, width);
+                }
+                catch (Egap.Pdf.PdfException e)
+                {
+                    throw new InvalidDataException("The PDF picture cannot be read: " + e.Message, e);
+                }
             }
         }
 
@@ -744,7 +752,14 @@ internal static class PictureDrawers
             Egap.Pdf.PdfDocument source = Open(bytes);
             lock (source)
             {
-                return source.Pages.Count;
+                try
+                {
+                    return source.Pages.Count;
+                }
+                catch (Egap.Pdf.PdfException e)
+                {
+                    throw new InvalidDataException("The PDF picture cannot be read: " + e.Message, e);
+                }
             }
         }
 
