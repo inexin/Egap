@@ -159,7 +159,7 @@ internal static class RtfStyleFormats
     }
 
     /// <summary>
-    /// <see cref="Subtract"/> for text, which RTF formats in full: a property the styles give and the text leaves out has
+    /// <see cref="Subtract(FormatBase, FormatBase)"/> for text, which RTF formats in full: a property the styles give and the text leaves out has
     /// its default (after <c>\pard</c> and <c>\plain</c>), so that default becomes direct formatting. The default is the
     /// document's own (<paramref name="defaults"/>, from <c>\defpap</c> or <c>\defchp</c>), else RTF's.
     /// </summary>
