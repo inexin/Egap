@@ -330,7 +330,7 @@ internal static class FormatParser
     /// </summary>
     private static void JoinLiterals(List<FormatToken> tokens)
     {
-        StringBuilder run = new();
+        StringBuilder? run = null;
         int kept = 0;
         for (int i = 0; i < tokens.Count; kept++)
         {
@@ -349,7 +349,7 @@ internal static class FormatParser
             }
             else
             {
-                run.Clear();
+                (run ??= new StringBuilder()).Clear();
                 for (int k = i; k < end; k++)
                 {
                     run.Append(tokens[k].Text);
@@ -531,15 +531,9 @@ internal static class FormatParser
         List<FormatToken> tokens = section.Tokens;
         section.TwelveHour = tokens.Any(t => t.Kind == TokenKind.AmPm);
 
-        // The nearest date or time token after each place and, as the walk goes, before it.
-        TokenKind?[] next = new TokenKind?[tokens.Count];
-        for (int i = tokens.Count - 2; i >= 0; i--)
-        {
-            next[i] = Dates(tokens[i + 1].Kind) ? tokens[i + 1].Kind : next[i + 1];
-        }
-
+        // The nearest date or time token before the walk, and where the nearest one after it is. Both only move forward.
         TokenKind? before = null;
-        int removed = 0;
+        int ahead = 0;
         for (int i = 0; i < tokens.Count; i++)
         {
             FormatToken token = tokens[i];
@@ -547,7 +541,14 @@ internal static class FormatParser
             {
                 case TokenKind.MonthOrMinute:
                     // m is minutes right after hours or right before seconds, and months anywhere else.
-                    TokenKind? after = next[i + removed];
+                    if (ahead <= i)
+                    {
+                        for (ahead = i + 1; ahead < tokens.Count && !Dates(tokens[ahead].Kind); ahead++)
+                        {
+                        }
+                    }
+
+                    TokenKind? after = ahead < tokens.Count ? tokens[ahead].Kind : null;
                     bool minutes = token.Count <= 2 && (before is TokenKind.Hour or TokenKind.ElapsedHours || after is TokenKind.Second or TokenKind.ElapsedSeconds);
                     token.Kind = minutes ? TokenKind.Minute : TokenKind.Month;
                     break;
@@ -562,7 +563,10 @@ internal static class FormatParser
                     {
                         tokens[i] = new FormatToken(TokenKind.SubSecond, count: Math.Min(digits, 3));
                         tokens.RemoveRange(i + 1, digits);
-                        removed += digits;
+                        if (ahead > i)
+                        {
+                            ahead -= digits;
+                        }
                         section.SubSecondDigits = Math.Min(digits, 3);
                     }
                     else

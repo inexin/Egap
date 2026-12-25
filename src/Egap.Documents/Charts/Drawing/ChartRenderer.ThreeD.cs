@@ -1300,7 +1300,7 @@ internal sealed partial class ChartRenderer
         foreach ((double from, double sweep, Rgba8 color, ChartFormat format, Vector2 push, int point) in slices)
         {
             Vector2 at = center + push;
-            marks[(s, point)] = new Mark(MarkKind.Slice, at, Radius: rx, Middle: (float)((from + (sweep / 2)) * Math.PI / 180), Sweep: (float)(sweep * Math.PI / 180), Squash: ry / rx, Drop: rim);
+            marks[(s, point)] = new Mark(MarkKind.Slice, at, Radius: rx, Middle: (float)((from + (sweep / 2)) * Math.PI / 180), Sweep: (float)(sweep * Math.PI / 180), Squash: squash, Drop: rim);
             int steps = Math.Max((int)Math.Ceiling(sweep / 2), 1);
             List<Vector2> edge = [at];
             for (int i = 0; i <= steps; i++)

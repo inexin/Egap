@@ -721,16 +721,16 @@ internal sealed partial class ChartRenderer
             }
         }
 
-        // Only the groups that hold values, not every series against every category.
-        List<(int Column, BoxStats Stats)>[] stats = [.. all.Select(_ => new List<(int, BoxStats)>())];
+        // Only the groups that hold values, not every series against every category. They were added series by series.
+        List<(int Series, int Column, BoxStats Stats)> stats = new(groups.Count);
         bool[] exclusive = [.. all.Select(s => s.QuartileMethod != ChartQuartileMethod.Inclusive)];
         double low = double.PositiveInfinity;
         double high = double.NegativeInfinity;
-        foreach (((int s, int column), List<double> list) in groups.OrderBy(g => g.Key.Series).ThenBy(g => g.Key.Column))
+        foreach (((int s, int column), List<double> list) in groups)
         {
             if (StatsOf(list, exclusive[s]) is { } st)
             {
-                stats[s].Add((column, st));
+                stats.Add((s, column, st));
                 low = Math.Min(low, list.Min());
                 high = Math.Max(high, list.Max());
             }
@@ -753,6 +753,7 @@ internal sealed partial class ChartRenderer
             float wide = Math.Max(pitch - BoxShrink, 1);
             canvas.Save();
             canvas.ClipRect(box);
+            int next = 0;
             for (int s = 0; s < all.Count; s++)
             {
                 ChartSeries series = all[s];
@@ -760,8 +761,9 @@ internal sealed partial class ChartRenderer
                 Rgba8 ink = LineOf(series.Format, Darker(color), ExtendedLine)?.Color ?? Darker(color);
                 Stroke stroke = LineOf(series.Format, Darker(color), ExtendedLine)?.Stroke ?? new Stroke(ExtendedLine);
                 List<Vector2> means = [];
-                foreach ((int c, BoxStats st) in stats[s])
+                for (; next < stats.Count && stats[next].Series == s; next++)
                 {
+                    (_, int c, BoxStats st) = stats[next];
                     float middle = box.Left + (c * band) + ((band - cluster) / 2) + ((s + 0.5f) * pitch);
                     RectF rect = new(middle - (wide / 2), Y(st.Q3), wide, Math.Max(Y(st.Q1) - Y(st.Q3), 0));
                     canvas.DrawLine(new Vector2(middle, Y(st.High)), new Vector2(middle, rect.Top), stroke, ink);
@@ -825,7 +827,7 @@ internal sealed partial class ChartRenderer
         public List<TreeNode> Children { get; } = [];
 
         /// <summary><see cref="Children"/> by name.</summary>
-        public Dictionary<string, TreeNode> Named { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, TreeNode>? Named { get; set; }
     }
 
     /// <summary>
@@ -897,10 +899,11 @@ internal sealed partial class ChartRenderer
                     }
                 }
 
-                if (!here.Named.TryGetValue(name, out TreeNode? found))
+                Dictionary<string, TreeNode> named = here.Named ??= new(StringComparer.Ordinal);
+                if (!named.TryGetValue(name, out TreeNode? found))
                 {
                     found = new TreeNode(name);
-                    here.Named[name] = found;
+                    named[name] = found;
                     here.Children.Add(found);
                 }
 

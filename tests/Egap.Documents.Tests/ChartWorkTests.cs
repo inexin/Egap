@@ -280,6 +280,17 @@ public sealed class ChartWorkTests
     }
 
     [Fact]
+    public void AThreeDPieWithLabelsDrawsInAnyRoom()
+    {
+        Chart chart = Chart.Create(ChartType.Pie, threeD: true);
+        chart.Plots[0].Series.Add([1, 2], ["a", "b"], "S").DataLabels.ShowValue = true;
+        for (int height = 1; height <= 60; height++)
+        {
+            Draw(chart, 100, height);
+        }
+    }
+
+    [Fact]
     public void AFormatCodeLongerThanExcelTakesIsGeneral()
     {
         Chart chart = Made(ChartType.Column, 3, 1);
