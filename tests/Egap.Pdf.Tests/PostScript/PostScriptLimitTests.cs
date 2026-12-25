@@ -318,7 +318,14 @@ public sealed class PostScriptLimitTests
     [Fact]
     public void ImageSourcesShareTheMemoryLeft()
     {
-        Assert.Equal("limitcheck", ErrorOf("2000 2000 8 [2000 0 0 2000 0 0] (a) (b) (c) (d) true 4 colorimage", Limits(memory: 10 << 20)));
+        // Four sources of 4 MB each where 10 MB is left: refused at the third, not after all four are held.
+        using PdfDocument pdf = PdfDocument.Create();
+        PostScriptInterpreter interpreter = Interpreter(pdf, Limits(memory: 10 << 20));
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        PostScriptJobResult result = interpreter.Run("2000 2000 8 [2000 0 0 2000 0 0] (a) (b) (c) (d) true 4 colorimage"u8.ToArray());
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal("limitcheck", result.ErrorName);
+        Assert.True(allocated < 12 << 20, $"{allocated:N0} bytes were allocated.");
     }
 
     [Fact]
