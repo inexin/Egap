@@ -134,8 +134,20 @@ internal static class FormulaPrinter
 
     private readonly struct Writer(StringBuilder output, ReferenceStyle style, CellAddress origin, int rowDelta, int columnDelta, Stored stored, Locals? locals = null, Func<ReferenceNode, Area?>? moved = null, Func<FormulaNode, bool>? gone = null, Func<ReferenceNode, string?>? prefixed = null)
     {
+        private void NodeOnLargeStack(FormulaNode node)
+        {
+            Writer writer = this;
+            DeepFormula.Continue(() => writer.Node(node));
+        }
+
         public void Node(FormulaNode node)
         {
+            if (!DeepFormula.HasStack)
+            {
+                NodeOnLargeStack(node);
+                return;
+            }
+
             output.Append(node.Lead);
             if (gone is not null && node is StructuredNode or NameNode && gone(node))
             {

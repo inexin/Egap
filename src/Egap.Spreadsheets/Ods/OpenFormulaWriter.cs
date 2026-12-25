@@ -149,8 +149,16 @@ internal static class OpenFormulaWriter
         /// <summary>A part had no OpenFormula form.</summary>
         public bool Failed { get; private set; }
 
+        private void NodeOnLargeStack(FormulaNode node) => DeepFormula.Continue(() => Node(node));
+
         public void Node(FormulaNode node)
         {
+            if (!DeepFormula.HasStack)
+            {
+                NodeOnLargeStack(node);
+                return;
+            }
+
             output.Append(node.Lead);
             switch (node)
             {

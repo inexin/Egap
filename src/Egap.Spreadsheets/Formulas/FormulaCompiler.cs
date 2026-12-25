@@ -226,8 +226,16 @@ internal sealed class FormulaCompiler
         return operands.Count - 1;
     }
 
+    private void EmitOnLargeStack(FormulaNode node) => DeepFormula.Continue(() => Emit(node));
+
     private void Emit(FormulaNode node)
     {
+        if (!DeepFormula.HasStack)
+        {
+            EmitOnLargeStack(node);
+            return;
+        }
+
         switch (node)
         {
             case NumberNode number:

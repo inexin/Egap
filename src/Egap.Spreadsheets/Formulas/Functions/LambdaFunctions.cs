@@ -175,6 +175,11 @@ internal static partial class FormulaFunctions
                 {
                     return EvalValue.FromError(CellError.Calc);
                 }
+
+                if (!context.CountArrayText(items[(r * columns) + c]))
+                {
+                    return EvalValue.FromError(CellError.Value);
+                }
             }
         }
 
@@ -254,6 +259,10 @@ internal static partial class FormulaFunctions
                 }
 
                 items[(r * parts.Columns) + c] = total;
+                if (!context.CountArrayText(total))
+                {
+                    return EvalValue.FromError(CellError.Value);
+                }
             }
         }
 
@@ -278,6 +287,11 @@ internal static partial class FormulaFunctions
             if (!Single(Lambdas.Apply(function, call, context), out items[i]))
             {
                 return EvalValue.FromError(CellError.Calc);
+            }
+
+            if (!context.CountArrayText(items[i]))
+            {
+                return EvalValue.FromError(CellError.Value);
             }
         }
 
@@ -314,6 +328,11 @@ internal static partial class FormulaFunctions
                 if (!Single(Lambdas.Apply(function, call, context), out items[(r * width) + c]))
                 {
                     return EvalValue.FromError(CellError.Calc);
+                }
+
+                if (!context.CountArrayText(items[(r * width) + c]))
+                {
+                    return EvalValue.FromError(CellError.Value);
                 }
             }
         }

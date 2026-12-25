@@ -33,8 +33,21 @@ internal static class ArrayAnalysis
         return Walk(formula.Root, ref lifted, arrayArgument: false) != Shape.Scalar || lifted;
     }
 
+    private static Shape WalkOnLargeStack(FormulaNode node, ref bool lifted, bool arrayArgument, Dictionary<string, Shape>? locals)
+    {
+        (Shape shape, bool found) = (Shape.Scalar, lifted);
+        DeepFormula.Continue(() => shape = Walk(node, ref found, arrayArgument, locals));
+        lifted = found;
+        return shape;
+    }
+
     private static Shape Walk(FormulaNode node, ref bool lifted, bool arrayArgument, Dictionary<string, Shape>? locals = null)
     {
+        if (!DeepFormula.HasStack)
+        {
+            return WalkOnLargeStack(node, ref lifted, arrayArgument, locals);
+        }
+
         switch (node)
         {
             case ArrayNode array:
@@ -164,6 +177,11 @@ internal static class ArrayAnalysis
             }
         }
 
+        if (name is "ROW" or "COLUMN" && function.Arguments.Length == 1 && SeveralLines(function.Arguments[0].Node, rows: name == "ROW"))
+        {
+            result = Shape.Array;
+        }
+
         if (name == "INDEX" && function.Arguments.Length > 1 && function.Arguments.Skip(1).Any(a => a.Node is MissingNode or NumberNode { Value: 0 }))
         {
             result = Shape.Range;
@@ -171,6 +189,17 @@ internal static class ArrayAnalysis
 
         return result;
     }
+
+    /// <summary>Whether a reference as written covers more than one row (or column), so ROW (or COLUMN) of it gives several numbers.</summary>
+    private static bool SeveralLines(FormulaNode node, bool rows) => node switch
+    {
+        ReferenceNode { Area: { Kind: not AreaKind.Error } area } => rows
+            ? area.Kind == AreaKind.Columns || area.FirstRow != area.LastRow
+            : area.Kind == AreaKind.Rows || area.FirstColumn != area.LastColumn,
+        BinaryNode { Operator: BinaryOperator.Range } => true,
+        ParenthesesNode { Items: [{ Node: var only }] } => SeveralLines(only, rows),
+        _ => false,
+    };
 
     /// <summary>What an operator or a function taking a single value makes of an operand: a range would meet the formula's cell in an ordinary formula.</summary>
     private static Shape Operated(Shape shape, ref bool lifted, bool arrayArgument)
