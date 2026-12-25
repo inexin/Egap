@@ -113,7 +113,7 @@ drawn whole and re-encoded. The export options <code>Optimize</code> of Egap.Doc
 <h2 id="stamps-and-imposition">Stamps and imposition</h2>
 <p>Stamps are page numbers, headers and footers, Bates numbers, watermarks, text, images or whole pages. They are written as
 pagination artifacts, so a viewer or a later pass can tell them from the content. <code>PdfImpose</code> places pages onto sheets:
-N-up, booklets, posters, grids and fit to a page size.</p>
+N-up, booklets, posters, grids and fit to a page size. A poster takes at most 10,000 sheets for one page and 100,000 in all.</p>
 <p>Text stamps fill placeholders per page: <code>{page}</code>, <code>{total-pages}</code> (or <code>{pages}</code>), <code>{label}</code>, <code>{date}</code>, <code>{time}</code>, <code>{title}</code>
 and <code>{file}</code>, with an optional format such as <code>{page:000}</code> or <code>{date:yyyy-MM-dd}</code>. <code>PdfPlaceholders.Fill</code> fills the same
 names in your own text.</p>
@@ -151,7 +151,8 @@ IReadOnlyList&lt;int&gt; evenPages = PdfPageRange.Parse(&quot;1-z:even&quot;).Re
 </code></pre>
 <h2 id="compare">Compare</h2>
 <p><code>PdfCompare</code> finds what changed between two versions, word by word with pages aligned, and also compares the rendered pages
-pixel by pixel. It can write a copy of the new document with each change marked.</p>
+pixel by pixel. It can write a copy of the new document with each change marked. Where long texts differ in thousands of
+words, the changes are still complete but may not be the fewest possible.</p>
 <pre><code class="lang-csharp">using Egap.Pdf;
 
 using PdfDocument before = PdfDocument.Open(&quot;contract-v1.pdf&quot;), after = PdfDocument.Open(&quot;contract-v2.pdf&quot;);
@@ -179,7 +180,8 @@ pdf.Save(&quot;report-numbered.pdf&quot;);
 <h3 id="tiled-watermark">Tiled watermark</h3>
 <p><code>Tile</code> repeats a stamp in a grid over each page, with the gaps between copies in points. Each copy is turned about its own
 centre; the grid runs through the place the anchor gives, so a centred stamp is centred on the page. The stamp is written
-once per page and placed for each copy, so the file stays small, and <code>RemoveStamps</code> takes the whole grid off.</p>
+once per page and placed for each copy, so the file stays small, and <code>RemoveStamps</code> takes the whole grid off. A page takes
+at most 10,000 copies.</p>
 <pre><code class="lang-csharp">using Egap.Pdf;
 
 using PdfDocument pdf = PdfDocument.Open(&quot;report.pdf&quot;);

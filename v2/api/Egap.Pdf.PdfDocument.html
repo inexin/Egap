@@ -3274,7 +3274,7 @@ IReadOnlyList&lt;string&gt; files = pdf.RenderPagesToFiles("thumbs/page-{page:00
 
   <h3 id="Egap_Pdf_PdfDocument_ReplaceText_System_String_System_String_Egap_Pdf_PdfFindOptions_Egap_Pdf_PdfReplaceOptions_" data-uid="Egap.Pdf.PdfDocument.ReplaceText(System.String,System.String,Egap.Pdf.PdfFindOptions,Egap.Pdf.PdfReplaceOptions)">
   ReplaceText(string, string, PdfFindOptions?, PdfReplaceOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Text/PdfTextEditing.cs/#L103"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Text/PdfTextEditing.cs/#L105"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Replaces a phrase with other text wherever it is shown. Each match's glyphs are removed from the content for real,
@@ -3335,7 +3335,7 @@ pdf.Save("price-list-2026.pdf");</code></pre>
 
   <h3 id="Egap_Pdf_PdfDocument_ReplaceText_System_Text_RegularExpressions_Regex_System_String_Egap_Pdf_PdfFindOptions_Egap_Pdf_PdfReplaceOptions_" data-uid="Egap.Pdf.PdfDocument.ReplaceText(System.Text.RegularExpressions.Regex,System.String,Egap.Pdf.PdfFindOptions,Egap.Pdf.PdfReplaceOptions)">
   ReplaceText(Regex, string, PdfFindOptions?, PdfReplaceOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Text/PdfTextEditing.cs/#L113"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Text/PdfTextEditing.cs/#L118"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Replaces every match of a regular expression, as <a class="xref" href="Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_ReplaceText_System_String_System_String_Egap_Pdf_PdfFindOptions_Egap_Pdf_PdfReplaceOptions_">ReplaceText(string, string, PdfFindOptions?, PdfReplaceOptions?)</a>
@@ -3647,7 +3647,7 @@ pdf.Stamp(PdfStamp.Watermark("DRAFT") with { Layer = "Watermark" });</code></pre
     <dd><p>An option is outside what it can mean.</p>
 </dd>
     <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.invalidoperationexception">InvalidOperationException</a></dt>
-    <dd><p>The document is PDF/A and the stamp would break it: text without an embedded font, transparency in PDF/A-1, or an image without an RGB output intent. Text colours take the output intent's device space; a PDF/A file without an output intent gets an sRGB one.</p>
+    <dd><p>A tiled stamp would put more than 10,000 copies on a page, or the document is PDF/A and the stamp would break it: text without an embedded font, transparency in PDF/A-1, or an image without an RGB output intent. Text colours take the output intent's device space; a PDF/A file without an output intent gets an sRGB one.</p>
 </dd>
   </dl>
 

@@ -7589,7 +7589,7 @@
       "Uid": null,
       "IsMRef": true,
       "Title": "Egap.Pdf.PdfOutline",
-      "Summary": "<p sourcefile=\"api/Egap.Pdf.PdfOutline.yml\" sourcestartlinenumber=\"1\">The document outline (bookmarks, 12.3.3), from the catalog's <code>/Outlines</code>. A broken outline (chains that loop, wrong\n<code>/Prev</code>, <code>/Parent</code> or <code>/Last</code>, kids that are not dictionaries) is repaired in memory on first use with\n<xref href=\"Egap.Pdf.PdfWarningCode.MalformedOutline\" data-throw-if-not-resolved=\"false\"></xref> warnings, as pdf.js and qpdf read it. The outline dictionary is created by\nthe first item added.</p>\n"
+      "Summary": "<p sourcefile=\"api/Egap.Pdf.PdfOutline.yml\" sourcestartlinenumber=\"1\">The document outline (bookmarks, 12.3.3), from the catalog's <code>/Outlines</code>. A broken outline (chains that loop, wrong\n<code>/Prev</code>, <code>/Parent</code> or <code>/Last</code>, kids that are not dictionaries) is repaired in memory on first use with\n<xref href=\"Egap.Pdf.PdfWarningCode.MalformedOutline\" data-throw-if-not-resolved=\"false\"></xref> warnings, as pdf.js and qpdf read it; items more than 256 levels deep are\ncut off the same way. The outline dictionary is created by the first item added.</p>\n"
     },
     {
       "type": "ManagedReference",

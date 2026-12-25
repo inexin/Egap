@@ -6,7 +6,7 @@
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
       <meta name="title" content="Class PdfOutline | Egap ">
       
-      <meta name="description" content="The document outline (bookmarks, 12.3.3), from the catalog&#39;s /Outlines. A broken outline (chains that loop, wrong /Prev, /Parent or /Last, kids that are not dictionaries) is repaired in memory on first use with  warnings, as pdf.js and qpdf read it. The outline dictionary is created by the first item added.">
+      <meta name="description" content="The document outline (bookmarks, 12.3.3), from the catalog&#39;s /Outlines. A broken outline (chains that loop, wrong /Prev, /Parent or /Last, kids that are not dictionaries) is repaired in memory on first use with  warnings, as pdf.js and qpdf read it; items more than 256 levels deep are cut off the same way. The outline dictionary is created by the first item added.">
       <link rel="icon" href="../images/favicon.ico">
       <link rel="stylesheet" href="../public/docfx.min.css">
       <link rel="stylesheet" href="../public/main.css">
@@ -99,8 +99,8 @@ Class PdfOutline  <a class="header-action link-secondary" title="View source" hr
 
   <div class="markdown summary"><p>The document outline (bookmarks, 12.3.3), from the catalog's <code>/Outlines</code>. A broken outline (chains that loop, wrong
 <code>/Prev</code>, <code>/Parent</code> or <code>/Last</code>, kids that are not dictionaries) is repaired in memory on first use with
-<a class="xref" href="Egap.Pdf.PdfWarningCode.html#Egap_Pdf_PdfWarningCode_MalformedOutline">MalformedOutline</a> warnings, as pdf.js and qpdf read it. The outline dictionary is created by
-the first item added.</p>
+<a class="xref" href="Egap.Pdf.PdfWarningCode.html#Egap_Pdf_PdfWarningCode_MalformedOutline">MalformedOutline</a> warnings, as pdf.js and qpdf read it; items more than 256 levels deep are
+cut off the same way. The outline dictionary is created by the first item added.</p>
 </div>
   <div class="markdown conceptual"></div>
 

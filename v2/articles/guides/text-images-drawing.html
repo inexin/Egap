@@ -123,8 +123,10 @@ in a report exported to PDF and for <code>Optimize</code>. A picture of RGB or g
 charts, logos) is written the same way, over <code>/Indexed</code> at 1, 2 or 4 bits, where that repays the table (not for a picture of fewer than 1,024 pixels).</p>
 <h2 id="find-text">Find text</h2>
 <p><code>FindText</code> finds a phrase or a regular expression on every page, or on the pages a range chooses. Each match has its page,
-its text, its glyphs and one quadrilateral per line, so it can be highlighted or redacted. A phrase is found where it wraps
-onto the next line of a paragraph, and any white space in it matches any white space on the page.</p>
+its text, its glyphs and one quadrilateral per line, so it can be highlighted or redacted; on slanted text the
+quadrilateral is turned with the line, and redaction marks such a match glyph by glyph. A phrase is found where it wraps
+onto the next line of a paragraph, and any white space in it matches any white space on the page. In Hebrew and Arabic
+text, numbers and Latin phrases are read in their own order.</p>
 <pre><code class="lang-csharp">using System.Text.RegularExpressions;
 using Egap.Pdf;
 

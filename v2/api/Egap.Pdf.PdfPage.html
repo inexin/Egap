@@ -766,7 +766,7 @@ counter, clear of every name already there.</p>
 
   <h3 id="Egap_Pdf_PdfPage_ConvertTextToOutlines" data-uid="Egap.Pdf.PdfPage.ConvertTextToOutlines">
   ConvertTextToOutlines()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/PdfPage.Forms.cs/#L216"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/PdfPage.Forms.cs/#L223"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Draws every glyph the page shows as its outline (Phase 7 design 7.5), filled, stroked or clipped as the text was, with
@@ -1113,7 +1113,7 @@ array as one sequence (Phase 3 design Q3). Each call reads the content again; re
 
   <h3 id="Egap_Pdf_PdfPage_GetImageGeoViewports" data-uid="Egap.Pdf.PdfPage.GetImageGeoViewports">
   GetImageGeoViewports()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/PdfPage.Geo.cs/#L15"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/PdfPage.Geo.cs/#L17"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Returns the geospatial registrations images on the page carry themselves (an image XObject's GEO <code>/Measure</code>,
@@ -1154,7 +1154,7 @@ own viewports are <a class="xref" href="Egap.Pdf.PdfPage.html#Egap_Pdf_PdfPage_G
 
   <div class="markdown level1 summary"><p>The images the page draws, in content order, with where each is drawn (Phase 3 design Q11): image XObjects and
 inline images, those inside form XObjects and tiling patterns included. An image drawn twice is listed twice; an image
-in a tiling pattern is listed once where the pattern is used, placed for the pattern's first tile.</p>
+in a tiling pattern is listed once for each space the pattern is painted in, placed for the pattern's first tile.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
