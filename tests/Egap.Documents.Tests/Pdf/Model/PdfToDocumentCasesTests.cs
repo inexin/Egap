@@ -156,15 +156,15 @@ public sealed class PdfToDocumentCasesTests
     {
         using PdfDocument pdf = Pages(4, (canvas, page) =>
         {
-            Draw(canvas, "Acme Corporation", 72, 30);
-            Draw(canvas, "12 Main Street, Springfield", 72, 42);
+            Draw(canvas, "Acme Corporation, the makers of all things", 72, 30);
+            Draw(canvas, "12 main street, springfield, the north", 72, 41);
             Draw(canvas, page.ToString(CultureInfo.InvariantCulture), 520, 30);
             BodyText(canvas, page);
         });
 
         Section section = Convert(pdf).Sections[0];
 
-        Assert.Contains("12 Main Street", section.HeadersFooters[HeaderFooterKind.HeaderPrimary]!.GetText(), StringComparison.Ordinal);
+        Assert.Contains("springfield", section.HeadersFooters[HeaderFooterKind.HeaderPrimary]!.GetText(), StringComparison.Ordinal);
     }
 
     [Theory]
@@ -274,14 +274,14 @@ public sealed class PdfToDocumentCasesTests
     [Trait("Category", "Timing")]
     public void ManyBarsDoNotSlowEveryGlyph()
     {
-        // 40,000 different thin bars along one line, and 20,000 characters.
+        // 120,000 different thin bars along one line, and 40,000 characters.
         System.Text.StringBuilder content = new();
-        for (int i = 0; i < 40000; i++)
+        for (int i = 0; i < 120000; i++)
         {
             content.Append(CultureInfo.InvariantCulture, $"{9 + (i % 997 * 0.01)} 697 {3 + (i / 997 * 0.01)} 1 re f\n");
         }
 
-        for (int i = 0; i < 200; i++)
+        for (int i = 0; i < 400; i++)
         {
             content.Append(CultureInfo.InvariantCulture, $"BT /F1 4 Tf 9 {700 - (i % 2 * 0.001)} Td ({new string('a', 100)}) Tj ET\n");
         }
