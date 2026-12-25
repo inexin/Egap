@@ -459,6 +459,9 @@ internal sealed class SlideDocumentWriter
         }
     }
 
+    /// <summary>The most cells a chart's table takes: its rows stop there.</summary>
+    private const int MaxChartCells = 1_000_000;
+
     /// <summary>A chart as its title and a table of its data: a row per category, a column per series.</summary>
     private void WriteChart(BlockContainer body, GraphicFrame frame)
     {
@@ -488,8 +491,16 @@ internal sealed class SlideDocumentWriter
             return;
         }
 
+        // A table of more series than Excel charts, or of far more cells than the file has points, stops short.
+        if (series.Count > ChartRenderer.MaxDrawnSeries)
+        {
+            series = [.. series.Take(ChartRenderer.MaxDrawnSeries)];
+        }
+
         IReadOnlyList<string?> categories = series.Select(s => Labels(s.Categories)).FirstOrDefault(l => l.Count > 0) ?? [];
-        int rows = Math.Max(categories.Count, series.Max(s => s.Values.Count));
+        List<IReadOnlyList<string>> columns = [.. series.Select(s => Values(s.Values))];
+        int rows = Math.Max(categories.Count, columns.Max(c => c.Count));
+        rows = Math.Min(rows, Math.Max(MaxChartCells / (series.Count + 1), 1));
         Table table = body.AddTable(0, 0);
         Row header = table.AddRow();
         header.Format.IsHeader = true;
@@ -503,36 +514,32 @@ internal sealed class SlideDocumentWriter
         {
             Row row = table.AddRow();
             row.AddCell().AddParagraph(r < categories.Count ? Clean(categories[r] ?? "") : (r + 1).ToString(CultureInfo.InvariantCulture));
-            foreach (ChartSeries one in series)
+            foreach (IReadOnlyList<string> column in columns)
             {
-                row.AddCell().AddParagraph(Value(one.Values, r));
+                row.AddCell().AddParagraph(r < column.Count ? column[r] : "");
             }
         }
     }
 
     private static IReadOnlyList<string?> Labels(ChartData data)
     {
-        if (data.Count == 0)
-        {
-            return [];
-        }
-
-        return data.IsNumeric ? [.. data.Numbers.Select(n => n?.ToString(CultureInfo.InvariantCulture))] : data.Text;
-    }
-
-    private static string Value(ChartData data, int index)
-    {
-        if (index >= data.Count)
-        {
-            return "";
-        }
-
         if (data.IsNumeric)
         {
-            return data.Numbers[index] is { } number ? number.ToString(CultureInfo.InvariantCulture) : "";
+            return [.. data.PlottedNumbers().Select(n => n?.ToString(CultureInfo.InvariantCulture))];
         }
 
-        return Clean(data.Text[index] ?? "");
+        return data.PlottedTextLevels() is [var innermost, ..] ? innermost : [];
+    }
+
+    /// <summary>A series's values as the table's cells, read once.</summary>
+    private static IReadOnlyList<string> Values(ChartData data)
+    {
+        if (data.IsNumeric)
+        {
+            return [.. data.PlottedNumbers().Select(n => n?.ToString(CultureInfo.InvariantCulture) ?? "")];
+        }
+
+        return [.. Labels(data).Select(t => Clean(t ?? ""))];
     }
 
     /// <summary>
