@@ -74,9 +74,9 @@ internal sealed class FontProvider
                         embedded.Add(face);
                     }
                 }
-                catch (Exception e) when (e is InvalidDataException or ArgumentException or NotSupportedException or IndexOutOfRangeException)
+                catch (Exception e) when (e is InvalidDataException or ArgumentException or NotSupportedException or IndexOutOfRangeException or Egami.EgamiException)
                 {
-                    // A damaged embedded font is skipped; the chain goes on to the next source.
+                    // A damaged or oversized embedded font is skipped; the chain goes on to the next source.
                 }
             }
 
