@@ -113,6 +113,9 @@ internal sealed class DecryptedData(StreamData encrypted, StandardSecurityHandle
 {
     private long? length;
 
+    /// <summary>The data as the file holds it.</summary>
+    public StreamData Encrypted => encrypted;
+
     /// <summary>The decrypted length; AES padding makes it known only after decrypting, so this decrypts once.</summary>
     public override long Length => length ??= Read().Length;
 
