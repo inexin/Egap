@@ -1031,6 +1031,20 @@ public class RtfWriterTests
 
     private static string Number(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
 
+    [Fact]
+    public void TextOfADocumentWithNoSizeSaysItIsTenPoints()
+    {
+        Document document = new();
+        document.Styles.DefaultRunFormat.Size = null;
+        Body(document).AddParagraph("text");
+
+        byte[] rtf = Save(document);
+
+        Assert.Contains(@"\fs20", Encoding.Latin1.GetString(rtf).Split(@"\sectd")[1], StringComparison.Ordinal);
+        Run run = RtfFormat.Load(new MemoryStream(rtf)).Sections[0].Body.Paragraphs.First().Inlines.OfType<Run>().First();
+        Assert.Equal(10, run.GetEffectiveFormat().Size);
+    }
+
     [Theory]
     [InlineData(null, @"\qj")]
     [InlineData(KashidaLevel.None, @"\qj")]

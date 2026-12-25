@@ -40,6 +40,9 @@ internal static class RtfStyleFormats
         List<ParagraphStyle> paragraph = Chain(paragraphStyle);
         List<CharacterStyle> character = Chain(characterStyle);
         Merge(given, document.Styles.DefaultRunFormat);
+
+        // Text says its size: RTF's is 12 points where nothing says, the model's 10. (A document being read has a size.)
+        given.Size ??= 10;
         foreach (ParagraphStyle s in paragraph)
         {
             Merge(given, s.RunFormat);
@@ -160,10 +163,10 @@ internal static class RtfStyleFormats
 
     /// <summary>
     /// <see cref="Subtract(FormatBase, FormatBase)"/> for text, which RTF formats in full: a property the styles give and the text leaves out has
-    /// its default (after <c>\pard</c> and <c>\plain</c>), so that default becomes direct formatting. The default is the
-    /// document's own (<paramref name="defaults"/>, from <c>\defpap</c> or <c>\defchp</c>), else RTF's.
+    /// RTF's default (after <c>\pard</c> and <c>\plain</c>), so that default becomes direct formatting. As in Word, this
+    /// is RTF's own default even where <c>\defpap</c> or <c>\defchp</c> says otherwise.
     /// </summary>
-    public static void SubtractFromText(FormatBase direct, FormatBase given, FormatBase defaults)
+    public static void SubtractFromText(FormatBase direct, FormatBase given)
     {
         // Every run and paragraph read comes through here: one pass, and a bit test rules most properties out.
         long defaulted = direct is RunFormat ? RunDefaults : ParagraphDefaults;
@@ -175,8 +178,8 @@ internal static class RtfStyleFormats
             {
                 Subtract(direct, given, i, value);
             }
-            else if ((defaulted & (1L << i)) != 0 && given.GetRaw(i) is { } styled && Default(direct, given, i) is { } rtf
-                && (defaults.GetRaw(i) ?? rtf) is { } fallback && !fallback.Equals(styled))
+            else if ((defaulted & (1L << i)) != 0 && given.GetRaw(i) is { } styled && Default(direct, given, i) is { } fallback
+                && !fallback.Equals(styled))
             {
                 direct.SetRawSilently(i, fallback);
             }

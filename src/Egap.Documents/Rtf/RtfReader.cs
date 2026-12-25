@@ -528,7 +528,7 @@ internal sealed partial class RtfReader
         }
 
         // The run repeats what its styles give (RTF has no inheritance in the text); only what differs is its own.
-        RtfStyleFormats.SubtractFromText(run.Format, Given.Run(ParagraphStyleAt(state.ParagraphStyle), run.Style), document.Styles.DefaultRunFormat);
+        RtfStyleFormats.SubtractFromText(run.Format, Given.Run(ParagraphStyleAt(state.ParagraphStyle), run.Style));
 
         if (state.CharChange is { } change)
         {
@@ -660,8 +660,8 @@ internal sealed partial class RtfReader
 
         // The paragraph repeats what its style and list give; only what differs is its own.
         FinishHeader();
-        RtfStyleFormats.SubtractFromText(paragraph.Format, Given.Paragraph(paragraph.Style, paragraph.Format), document.Styles.DefaultParagraphFormat);
-        RtfStyleFormats.SubtractFromText(paragraph.MarkFormat, Given.Run(paragraph.Style, null, mark: true), document.Styles.DefaultRunFormat);
+        RtfStyleFormats.SubtractFromText(paragraph.Format, Given.Paragraph(paragraph.Style, paragraph.Format));
+        RtfStyleFormats.SubtractFromText(paragraph.MarkFormat, Given.Run(paragraph.Style, null, mark: true));
         if (RevisionOf(state) is { } revision)
         {
             paragraph.MarkRevision = revision;

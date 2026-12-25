@@ -933,6 +933,11 @@ public class RtfReaderTests
         Assert.Null(paragraphs[0].Format.KeepWithNext);
         Assert.False(paragraphs[2].Format.KeepWithNext);
 
+        // Word takes RTF's defaults for what the text leaves out, not the document's (\defchp, \defpap).
+        Document defaulted = Read(@"\pard\plain tight\par", @"{\*\defchp\fs28}{\*\defpap\sa100}");
+        Assert.Equal(12, Runs(defaulted)[0].Format.Size);
+        Assert.Equal(0, Paragraphs(defaulted)[0].Format.SpaceAfter);
+
         using MemoryStream stream = new();
         RtfFormat.Save(document, stream);
         stream.Position = 0;
