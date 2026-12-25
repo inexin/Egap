@@ -187,6 +187,66 @@ internal sealed partial class OdtReader
         }
     }
 
+    // What repeated cells and rows, a master page's headers and footers and a deletion's text have cost to read again, and
+    // what each element costs (roughly its bytes of XML).
+    private long repeated;
+    private readonly Dictionary<XElement, long> costs = [];
+    private readonly HashSet<XElement> storiesRead = [];
+
+    /// <summary>
+    /// Counts content about to be read again: a few bytes of XML can name it any number of times, and each reading copies it,
+    /// so all of them together keep to a sixteenth of <see cref="DocumentLimits.MaxTotalSize"/>.
+    /// </summary>
+    private void Repeat(XElement content)
+    {
+        limits.Cancellation.ThrowIfCancellationRequested();
+        if (!costs.TryGetValue(content, out long cost))
+        {
+            foreach (XNode node in content.DescendantNodesAndSelf())
+            {
+                if (node is XText text)
+                {
+                    cost += text.Value.Length;
+                    continue;
+                }
+
+                cost += 32;
+                if (node is XElement element)
+                {
+                    foreach (XAttribute attribute in element.Attributes())
+                    {
+                        cost += attribute.Value.Length;
+                    }
+
+                    // text:s stands for as many spaces as it says.
+                    if (element.Name == TextNs + "s")
+                    {
+                        cost += Math.Clamp(OdfUnits.Int(element.Attr(TextNs, "c")) ?? 1, 1, 1000);
+                    }
+                }
+            }
+
+            costs[content] = cost;
+        }
+
+        repeated += cost;
+        if (repeated > limits.MaxTotalSize / 16)
+        {
+            throw new DocumentLimitException($"Repeated cells, headers, footers and deletions add up to more than the limit of {limits.MaxTotalSize / 16} bytes.");
+        }
+    }
+
+    /// <summary>Reads a master page's header or footer, which each section that takes it reads again.</summary>
+    private void ReadMasterStory(XElement content, NodeCollection<Block> blocks)
+    {
+        if (!storiesRead.Add(content))
+        {
+            Repeat(content);
+        }
+
+        ReadStory(content, blocks);
+    }
+
     private void Warn(ConversionWarningKind kind, string message)
     {
         warnings[(kind, message)] = warnings.GetValueOrDefault((kind, message)) + 1;
