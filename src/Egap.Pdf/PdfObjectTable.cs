@@ -412,7 +412,7 @@ internal sealed class IndirectEntry(PdfObjectTable table, int number, int genera
 
     public void MarkChanged()
     {
-        table.CountChange();
+        (Reference.Resolver as PdfObjectTable)?.CountChange();
         if (State == EntryState.Unchanged)
         {
             State = EntryState.Changed;

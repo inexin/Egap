@@ -26,15 +26,17 @@ internal static class XrefRebuilder
         List<PdfDictionary> xrefStreams = [];
         int? catalog = null;
         Look look = new(source, options, quiet, references);
-        KeyValuePair<int, (long Offset, int Generation)>[] found = [.. scanner.Objects.OrderBy(o => o.Value.Offset)];
-        for (int i = 0; i < found.Length; i++)
+        using IEnumerator<KeyValuePair<int, (long Offset, int Generation)>> found = scanner.Objects.OrderBy(o => o.Value.Offset).GetEnumerator();
+        bool more = found.MoveNext();
+        while (more)
         {
-            (int number, (long offset, _)) = found[i];
-            long next = i + 1 < found.Length ? found[i + 1].Value.Offset : source.Length;
+            (int number, (long offset, _)) = found.Current;
+            more = found.MoveNext();
+            long next = more ? found.Current.Value.Offset : source.Length;
             PdfObject value;
             try
             {
-                value = look.At(offset, next, parser => parser.ParseIndirectObject(offset).Value);
+                value = look.Object(offset, next);
             }
             catch (PdfException e) when (e is not PdfLimitException)
             {
@@ -61,11 +63,7 @@ internal static class XrefRebuilder
         {
             long start = scanner.Trailers[i] + "trailer"u8.Length;
             long next = i + 1 < scanner.Trailers.Count ? scanner.Trailers[i + 1] : source.Length;
-            PdfObject value = look.At(start, next, parser =>
-            {
-                parser.Lexer.Position = start;
-                return parser.ParseObject();
-            });
+            PdfObject value = look.Trailer(start, next);
             if (value is PdfDictionary trailer)
             {
                 Merge(trailer, table.Trailer);
@@ -139,17 +137,42 @@ internal static class XrefRebuilder
     {
         private long budget = (4 * source.Length) + (1024 * 1024);
 
-        public PdfObject At(long start, long next, Func<ObjectParser, PdfObject> parse)
+        /// <summary>The indirect object at <paramref name="start"/>.</summary>
+        public PdfObject Object(long start, long next)
         {
-            SourceReader reader = new(budget > 0 ? source : new PrefixSource(source, next), start);
+            SourceReader reader = Reader(start, next);
             try
             {
-                return parse(new ObjectParser(new Lexer(reader, quiet), options, references));
+                return Parser(reader).ParseIndirectObject(start).Value;
             }
             finally
             {
                 budget -= reader.Furthest - start;
             }
+        }
+
+        /// <summary>The object after the <c>trailer</c> keyword, at <paramref name="start"/>.</summary>
+        public PdfObject Trailer(long start, long next)
+        {
+            SourceReader reader = Reader(start, next);
+            try
+            {
+                return Parser(reader).ParseObject();
+            }
+            finally
+            {
+                budget -= reader.Furthest - start;
+            }
+        }
+
+        private SourceReader Reader(long start, long next)
+        {
+            return new SourceReader(budget > 0 ? source : new PrefixSource(source, next), start);
+        }
+
+        private ObjectParser Parser(SourceReader reader)
+        {
+            return new ObjectParser(new Lexer(reader, quiet), options, references);
         }
     }
 
