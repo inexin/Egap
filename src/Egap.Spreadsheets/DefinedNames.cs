@@ -41,7 +41,7 @@ public sealed class DefinedName
     internal bool Typed { get; set; }
 
     /// <summary>The sheet the name is local to, or null for a name of the whole workbook.</summary>
-    public Worksheet? Sheet { get; internal set; }
+    public Worksheet? Sheet { get; }
 
     /// <summary>Whether the name is hidden from Excel's name manager.</summary>
     public bool Hidden { get; set; }
@@ -62,7 +62,11 @@ public sealed class DefinedName
 /// <summary>A workbook's defined names. A name is unique among the workbook's names, or among one sheet's, case ignored.</summary>
 public sealed class DefinedNameCollection : IReadOnlyCollection<DefinedName>
 {
+    /// <summary>Up to this many names a lookup goes through them all; past it, through an index by scope and name.</summary>
+    private const int Unindexed = 16;
+
     private readonly List<DefinedName> names = [];
+    private Dictionary<(Worksheet? Sheet, string Name), DefinedName>? byName;
 
     internal DefinedNameCollection()
     {
@@ -93,19 +97,45 @@ public sealed class DefinedNameCollection : IReadOnlyCollection<DefinedName>
         }
 
         DefinedName added = new(name, "x", sheet) { Formula = formula };
-        names.Add(added);
+        Insert(added);
         return added;
     }
 
     /// <summary>Removes a name.</summary>
     /// <returns>Whether the name was in the workbook.</returns>
-    public bool Remove(DefinedName name) => names.Remove(name);
+    public bool Remove(DefinedName name)
+    {
+        if (!names.Remove(name))
+        {
+            return false;
+        }
+
+        if (byName is not null && byName.GetValueOrDefault((name.Sheet, name.Name)) == name)
+        {
+            byName.Remove((name.Sheet, name.Name));
+            if (Scan(name.Name, name.Sheet) is { } other)
+            {
+                byName.Add((name.Sheet, name.Name), other);
+            }
+        }
+
+        return true;
+    }
 
     /// <summary>Finds a name in a scope: the workbook's when <paramref name="sheet"/> is null, else that sheet's.</summary>
     public bool TryGet(string name, Worksheet? sheet, [NotNullWhen(true)] out DefinedName? found)
     {
         ArgumentNullException.ThrowIfNull(name);
-        found = names.Find(n => n.Sheet == sheet && n.KeptScope < 0 && string.Equals(n.Name, name, StringComparison.OrdinalIgnoreCase));
+        if (byName is null && names.Count > Unindexed)
+        {
+            byName = new(names.Count, ScopedName.Instance);
+            foreach (DefinedName defined in names)
+            {
+                Index(defined);
+            }
+        }
+
+        found = byName is null ? Scan(name, sheet) : byName.GetValueOrDefault((sheet, name));
         return found is not null;
     }
 
@@ -117,11 +147,45 @@ public sealed class DefinedNameCollection : IReadOnlyCollection<DefinedName>
     internal void AddRead(DefinedName name)
     {
         name.Typed = false;
-        names.Add(name);
+        Insert(name);
     }
 
     /// <summary>Takes out the names local to a sheet that is being removed.</summary>
-    internal void RemoveLocalTo(Worksheet sheet) => names.RemoveAll(n => n.Sheet == sheet);
+    internal void RemoveLocalTo(Worksheet sheet)
+    {
+        names.RemoveAll(n => n.Sheet == sheet);
+        byName = null;
+    }
+
+    private void Insert(DefinedName name)
+    {
+        names.Add(name);
+        Index(name);
+    }
+
+    private void Index(DefinedName name)
+    {
+        // A name kept for a sheet that is no worksheet is in no scope a lookup asks for.
+        if (name.KeptScope < 0)
+        {
+            byName?.TryAdd((name.Sheet, name.Name), name);
+        }
+    }
+
+    private DefinedName? Scan(string name, Worksheet? sheet) =>
+        names.Find(n => n.Sheet == sheet && n.KeptScope < 0 && string.Equals(n.Name, name, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Compares a scope and a name, the name's case ignored.</summary>
+    private sealed class ScopedName : IEqualityComparer<(Worksheet? Sheet, string Name)>
+    {
+        public static readonly ScopedName Instance = new();
+
+        public bool Equals((Worksheet? Sheet, string Name) x, (Worksheet? Sheet, string Name) y) =>
+            x.Sheet == y.Sheet && string.Equals(x.Name, y.Name, StringComparison.OrdinalIgnoreCase);
+
+        public int GetHashCode((Worksheet? Sheet, string Name) key) =>
+            HashCode.Combine(key.Sheet, StringComparer.OrdinalIgnoreCase.GetHashCode(key.Name));
+    }
 
     private static void CheckName(string name)
     {

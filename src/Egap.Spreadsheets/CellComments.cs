@@ -16,7 +16,18 @@ public sealed class CellComment
     private string text;
 
     /// <summary>The cell the note is on.</summary>
-    public CellAddress Cell { get; internal set; }
+    public CellAddress Cell
+    {
+        get;
+        internal set
+        {
+            field = value;
+            Owner?.Moved();
+        }
+    }
+
+    /// <summary>The collection that last took the note in, to tell it the note moved.</summary>
+    internal CellCommentCollection? Owner { get; set; }
 
     /// <summary>The note's author; empty for none.</summary>
     public string Author { get; set; }
@@ -49,7 +60,11 @@ public sealed class CellComment
 /// <summary>A sheet's notes, at most one a cell.</summary>
 public sealed class CellCommentCollection : IReadOnlyCollection<CellComment>
 {
+    /// <summary>Up to this many notes a lookup goes through them all; past it, through an index by cell.</summary>
+    private const int Unindexed = 16;
+
     private readonly List<CellComment> comments = [];
+    private Dictionary<CellAddress, CellComment>? byCell;
 
     internal CellCommentCollection()
     {
@@ -62,7 +77,24 @@ public sealed class CellCommentCollection : IReadOnlyCollection<CellComment>
     internal bool Changed { get; set; }
 
     /// <summary>The note on a cell, or null when it has none.</summary>
-    public CellComment? Find(CellAddress cell) => comments.Find(c => c.Cell == cell);
+    public CellComment? Find(CellAddress cell)
+    {
+        if (byCell is null)
+        {
+            if (comments.Count <= Unindexed)
+            {
+                return comments.Find(c => c.Cell == cell);
+            }
+
+            byCell = new(comments.Count);
+            foreach (CellComment comment in comments)
+            {
+                byCell.TryAdd(comment.Cell, comment);
+            }
+        }
+
+        return byCell.GetValueOrDefault(cell);
+    }
 
     /// <summary>Adds a note to a cell.</summary>
     /// <exception cref="ArgumentException">The cell has a note already.</exception>
@@ -76,7 +108,7 @@ public sealed class CellCommentCollection : IReadOnlyCollection<CellComment>
         }
 
         CellComment comment = new(cell, text, author);
-        comments.Add(comment);
+        AddRead(comment);
         Changed = true;
         return comment;
     }
@@ -92,6 +124,15 @@ public sealed class CellCommentCollection : IReadOnlyCollection<CellComment>
     {
         bool removed = comments.Remove(comment);
         Changed |= removed;
+        if (removed && byCell is not null && byCell.GetValueOrDefault(comment.Cell) == comment)
+        {
+            byCell.Remove(comment.Cell);
+            if (comments.Find(c => c.Cell == comment.Cell) is { } other)
+            {
+                byCell.Add(comment.Cell, other);
+            }
+        }
+
         return removed;
     }
 
@@ -100,6 +141,7 @@ public sealed class CellCommentCollection : IReadOnlyCollection<CellComment>
     {
         Changed |= comments.Count > 0;
         comments.Clear();
+        byCell = null;
     }
 
     /// <inheritdoc/>
@@ -107,5 +149,13 @@ public sealed class CellCommentCollection : IReadOnlyCollection<CellComment>
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
-    internal void AddRead(CellComment comment) => comments.Add(comment);
+    internal void AddRead(CellComment comment)
+    {
+        comment.Owner = this;
+        comments.Add(comment);
+        byCell?.TryAdd(comment.Cell, comment);
+    }
+
+    /// <summary>A note's cell changed: the index is made anew when next asked for.</summary>
+    internal void Moved() => byCell = null;
 }
