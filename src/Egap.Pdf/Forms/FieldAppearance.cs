@@ -70,8 +70,7 @@ internal static class FieldAppearance
     {
         foreach (PdfWidgetAnnotation widget in field.Widgets)
         {
-            bool stored = widget.GetAppearance() is not null;
-            if (stored && onlyMissing)
+            if (onlyMissing && widget.GetAppearance() is not null)
             {
                 continue;
             }
@@ -82,7 +81,7 @@ internal static class FieldAppearance
             }
             else
             {
-                string outcome = stored ? "its stored appearance was kept" : "nothing was drawn for it";
+                string outcome = widget.GetAppearance() is not null ? "its stored appearance was kept" : "nothing was drawn for it";
                 field.Document.Log.Add(PdfWarningCode.AppearanceNotDrawn, $"Field {field.FullName} could not be drawn anew; {outcome}.");
             }
         }

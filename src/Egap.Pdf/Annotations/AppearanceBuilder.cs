@@ -64,13 +64,12 @@ internal static class AppearanceBuilder
             return null;
         }
 
-        if (!CanDraw(annotation))
+        if (!InRange(annotation) || !GrowRectangle(annotation))
         {
-            document.Log.Add(PdfWarningCode.AppearanceNotDrawn, $"A {annotation.Subtype} annotation has numbers too large to draw; its appearance was not drawn.", annotation.Reference?.ObjectNumber);
+            TooLarge(annotation, document);
             return null;
         }
 
-        GrowRectangle(annotation);
         PdfRectangle box = annotation.Rectangle;
         PdfDictionary resources = [];
         PdfContentWriter content = new();
@@ -101,7 +100,7 @@ internal static class AppearanceBuilder
             PdfPolyLineAnnotation polyLine => Line(content, polyLine, polyLine.Vertices, polyLine.StartEnding, polyLine.EndEnding, polyLine.InteriorColor, close: false, null),
             PdfPolygonAnnotation polygon => Line(content, polygon, polygon.Vertices, PdfLineEnding.None, PdfLineEnding.None, null, close: true, polygon.InteriorColor),
             PdfInkAnnotation ink => Ink(content, ink),
-            PdfTextMarkupAnnotation markup => TextMarkup(content, markup),
+            PdfTextMarkupAnnotation markup => TextMarkup(content, markup) || TooLarge(markup, document),
             PdfCaretAnnotation caret => Caret(content, caret, box),
             PdfTextAnnotation note => Note(content, note, box),
             PdfFreeTextAnnotation freeText => FreeText(content, freeText, box, resources, document),
@@ -139,19 +138,11 @@ internal static class AppearanceBuilder
             && (annotation.BorderStyle != PdfBorderStyle.Dashed || annotation.BorderDash.All(InRange));
     }
 
-    private static bool CanDraw(PdfAnnotation annotation)
+    /// <summary>Warns that an annotation's numbers are too large to draw, and says it was not drawn.</summary>
+    private static bool TooLarge(PdfAnnotation annotation, PdfDocument document)
     {
-        static bool All(IEnumerable<PdfPoint> points) => points.All(p => InRange(p.X) && InRange(p.Y));
-        return InRange(annotation) && annotation switch
-        {
-            PdfLineAnnotation line => All([line.Start, line.End]),
-            PdfPolyLineAnnotation polyLine => All(polyLine.Vertices),
-            PdfPolygonAnnotation polygon => All(polygon.Vertices),
-            PdfInkAnnotation ink => ink.Strokes.Distinct().All(All),
-            PdfTextMarkupAnnotation markup => All(markup.QuadPoints),
-            PdfFreeTextAnnotation freeText => InRange(DefaultAppearance.Parse(freeText.DefaultAppearance).Size ?? 0),
-            _ => true,
-        };
+        document.Log.Add(PdfWarningCode.AppearanceNotDrawn, $"A {annotation.Subtype} annotation has numbers too large to draw; its appearance was not drawn.", annotation.Reference?.ObjectNumber);
+        return false;
     }
 
     private static double Width(PdfAnnotation annotation)
@@ -353,7 +344,7 @@ internal static class AppearanceBuilder
 
         content.LineCap(1).LineJoin(1);
         // A stroke the list names again and again is drawn once.
-        foreach (IReadOnlyList<PdfPoint> stroke in ink.Strokes.Distinct().Where(s => s.Count > 0))
+        foreach (IReadOnlyList<PdfPoint> stroke in ink.DistinctStrokes().Where(s => s.Count > 0))
         {
             content.MoveTo(stroke[0].X, stroke[0].Y);
             if (stroke.Count == 1)
@@ -380,6 +371,14 @@ internal static class AppearanceBuilder
     {
         PdfRgbColor color = markup.Color ?? (markup is PdfHighlightAnnotation ? NoteYellow : PdfRgbColor.Black);
         IReadOnlyList<PdfPoint> points = markup.QuadPoints;
+        for (int i = 0; i < points.Count; i++)
+        {
+            if (!InRange(points[i].X) || !InRange(points[i].Y))
+            {
+                return false;
+            }
+        }
+
         content.Rgb(color.Red, color.Green, color.Blue).Rgb(color.Red, color.Green, color.Blue, stroke: true);
         double squiggleScale = markup is PdfSquigglyAnnotation ? SquiggleScale(points) : 1;
         for (int i = 0; i + 3 < points.Count; i += 4)
@@ -547,6 +546,11 @@ internal static class AppearanceBuilder
     private static bool FreeText(PdfContentWriter content, PdfFreeTextAnnotation freeText, PdfRectangle box, PdfDictionary resources, PdfDocument document)
     {
         DefaultAppearance appearance = DefaultAppearance.Parse(freeText.DefaultAppearance);
+        if (!InRange(appearance.Size ?? 0))
+        {
+            return TooLarge(freeText, document);
+        }
+
         PdfDictionary? formFont = appearance.Font is PdfName name ? document.Catalog.Get<PdfDictionary>("AcroForm")?.Get<PdfDictionary>("DR")?.Get<PdfDictionary>("Font")?.Get<PdfDictionary>(name) : null;
         Standard14Font font = Standard14Font.Get(formFont?.GetName("BaseFont")?.Value) is { IsSymbolic: false } named ? named : Standard14Font.Get("Helvetica")!;
         string text = freeText.Contents ?? "";
@@ -728,28 +732,35 @@ internal static class AppearanceBuilder
     }
 
     /// <summary>
-    /// Grows the rectangle of a line, polyline, polygon or ink annotation to hold its points, the stroke and the endings.
+    /// Grows the rectangle of a line, polyline, polygon or ink annotation to hold its points, the stroke and the endings;
+    /// false, leaving it, when a point is too far off to draw.
     /// </summary>
-    private static void GrowRectangle(PdfAnnotation annotation)
+    private static bool GrowRectangle(PdfAnnotation annotation)
     {
         IEnumerable<PdfPoint>? points = annotation switch
         {
             PdfLineAnnotation line => [line.Start, line.End],
             PdfPolyLineAnnotation polyLine => polyLine.Vertices,
             PdfPolygonAnnotation polygon => polygon.Vertices,
-            PdfInkAnnotation ink => ink.Strokes.Distinct().SelectMany(s => s),
+            PdfInkAnnotation ink => ink.DistinctStrokes().SelectMany(s => s),
             _ => null,
         };
         List<PdfPoint>? list = points?.ToList();
         if (list is not { Count: > 0 })
         {
-            return;
+            return true;
         }
 
         double width = annotation.BorderWidth;
         double margin = (width / 2) + (annotation is PdfLineAnnotation or PdfPolyLineAnnotation ? EndingSize(width) : 0) + 1;
         PdfRectangle bounds = new(list.Min(p => p.X) - margin, list.Min(p => p.Y) - margin, list.Max(p => p.X) + margin, list.Max(p => p.Y) + margin);
+        if (!InRange(bounds.Left) || !InRange(bounds.Bottom) || !InRange(bounds.Right) || !InRange(bounds.Top))
+        {
+            return false;
+        }
+
         annotation.Dictionary["Rect"] = bounds.ToArray();
+        return true;
     }
 
     private static double Distance(PdfPoint a, PdfPoint b)

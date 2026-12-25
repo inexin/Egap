@@ -329,9 +329,14 @@ internal static class FdfFormat
     /// <summary>A field's values: <c>/V</c> as a string, name, text stream or array of them, else <c>/RV</c> as plain text.</summary>
     private static List<string>? Value(PdfDictionary field, Dictionary<PdfObject, string> texts, out bool isName)
     {
-        // A string or stream that several fields share is turned into text once.
-        string Cached(PdfObject value, Func<PdfObject, string> read)
+        // A string or stream that several entries can name, as an indirect object, is turned into text once.
+        string Cached(PdfObject? stored, PdfObject value, Func<PdfObject, string> read)
         {
+            if (stored is not PdfReference)
+            {
+                return read(value);
+            }
+
             if (!texts.TryGetValue(value, out string? text))
             {
                 texts[value] = text = read(value);
@@ -344,12 +349,12 @@ internal static class FdfFormat
         switch (field.Get("V"))
         {
             case PdfString text:
-                return [Cached(text, v => ((PdfString)v).ToText())];
+                return [Cached(field["V"], text, v => ((PdfString)v).ToText())];
             case PdfName name:
                 isName = true;
                 return [name.Value];
             case PdfStream stream:
-                return [Cached(stream, v => PdfTextField.Text(v)!)];
+                return [Cached(field["V"], stream, v => PdfTextField.Text(v)!)];
             case PdfArray array:
                 List<string> values = [];
                 for (int i = 0; i < array.Count; i++)
@@ -357,7 +362,7 @@ internal static class FdfFormat
                     switch (array.Get(i))
                     {
                         case PdfString item:
-                            values.Add(Cached(item, v => ((PdfString)v).ToText()));
+                            values.Add(Cached(array[i], item, v => ((PdfString)v).ToText()));
                             break;
                         case PdfName item:
                             values.Add(item.Value);
@@ -369,7 +374,7 @@ internal static class FdfFormat
         }
 
         return field.Get("RV") is PdfObject rich and (PdfString or PdfStream)
-            ? [Cached(rich, v => RichText.ToPlain(PdfTextField.Text(v)!))]
+            ? [Cached(field["RV"], rich, v => RichText.ToPlain(PdfTextField.Text(v)!))]
             : null;
     }
 

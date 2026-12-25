@@ -606,37 +606,58 @@ public sealed class PdfInkAnnotation : PdfMarkupAnnotation
     /// <summary>The strokes (<c>/InkList</c>), each a list of points; entries that are not arrays are left out.</summary>
     public IReadOnlyList<IReadOnlyList<PdfPoint>> Strokes
     {
-        get
-        {
-            if (Dictionary.Get<PdfArray>("InkList") is not PdfArray list)
-            {
-                return [];
-            }
-
-            // An array the list names more than once is read once and shares its points.
-            Dictionary<PdfArray, IReadOnlyList<PdfPoint>> read = new(ReferenceEqualityComparer.Instance);
-            List<IReadOnlyList<PdfPoint>> strokes = new(list.Count);
-            for (int i = 0; i < list.Count; i++)
-            {
-                if (list.Get<PdfArray>(i) is PdfArray stroke)
-                {
-                    if (!read.TryGetValue(stroke, out IReadOnlyList<PdfPoint>? points))
-                    {
-                        read[stroke] = points = PdfPoint.FromArray(stroke);
-                    }
-
-                    strokes.Add(points);
-                }
-            }
-
-            return strokes;
-        }
+        get => ReadStrokes(repeats: true);
         set
         {
             ArgumentNullException.ThrowIfNull(value);
             Dictionary["InkList"] = new PdfArray(value.Select(stroke => (PdfObject)PdfPoint.ToArray(stroke)));
             Changed();
         }
+    }
+
+    /// <summary>The strokes with each array the list names more than once given once, as they are drawn.</summary>
+    internal List<IReadOnlyList<PdfPoint>> DistinctStrokes()
+    {
+        return ReadStrokes(repeats: false);
+    }
+
+    private List<IReadOnlyList<PdfPoint>> ReadStrokes(bool repeats)
+    {
+        if (Dictionary.Get<PdfArray>("InkList") is not PdfArray list)
+        {
+            return [];
+        }
+
+        // An array the list names more than once is read once and shares its points.
+        Dictionary<PdfArray, IReadOnlyList<PdfPoint>>? read = null;
+        List<IReadOnlyList<PdfPoint>> strokes = new(list.Count);
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (list.Get<PdfArray>(i) is not PdfArray stroke)
+            {
+                continue;
+            }
+
+            if (list[i] is not PdfReference)
+            {
+                strokes.Add(PdfPoint.FromArray(stroke));
+                continue;
+            }
+
+            read ??= new(ReferenceEqualityComparer.Instance);
+            if (!read.TryGetValue(stroke, out IReadOnlyList<PdfPoint>? points))
+            {
+                read[stroke] = points = PdfPoint.FromArray(stroke);
+            }
+            else if (!repeats)
+            {
+                continue;
+            }
+
+            strokes.Add(points);
+        }
+
+        return strokes;
     }
 }
 

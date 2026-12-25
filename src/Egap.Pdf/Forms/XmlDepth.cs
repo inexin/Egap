@@ -13,20 +13,39 @@ internal static class XmlDepth
     /// <summary>Whether elements nest deeper than <see cref="Max"/>, the root being the first level.</summary>
     public static bool TooDeep(XElement root)
     {
-        Stack<(XElement Element, int Depth)> pending = new([(root, 1)]);
-        while (pending.TryPop(out (XElement Element, int Depth) next))
+        // Walked through the nodes' own links, so that a check of ordinary XML allocates nothing.
+        XNode node = root;
+        int depth = 1;
+        while (true)
         {
-            if (next.Depth > Max)
+            if (node is XElement element)
             {
-                return true;
+                if (depth > Max)
+                {
+                    return true;
+                }
+
+                // FirstNode makes an object for an element's text, so it is asked for only where there are elements.
+                if (element.HasElements)
+                {
+                    node = element.FirstNode!;
+                    depth++;
+                    continue;
+                }
             }
 
-            foreach (XElement child in next.Element.Elements())
+            while (node != root && node.NextNode is null)
             {
-                pending.Push((child, next.Depth + 1));
+                node = node.Parent!;
+                depth--;
             }
+
+            if (node == root)
+            {
+                return false;
+            }
+
+            node = node.NextNode!;
         }
-
-        return false;
     }
 }

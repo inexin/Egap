@@ -222,9 +222,9 @@ public sealed class PdfFormData
     {
         int count = Math.Max(1, value.Values.Count);
         long length = value.Name.Length;
-        foreach (string text in value.Values)
+        for (int i = 0; i < value.Values.Count; i++)
         {
-            length += text.Length;
+            length += value.Values[i].Length;
         }
 
         if (IsFull || count > MaxFields - read || length > characters)

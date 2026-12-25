@@ -64,6 +64,8 @@ public sealed partial class PdfDocument
             return false;
         }
 
+        Stack<PdfFormComment> chain = new();
+
         void Import(PdfFormComment comment)
         {
             if (Settled(comment, out _))
@@ -73,7 +75,6 @@ public sealed partial class PdfDocument
 
             // The parents go in first so each reply can point at its own; a loop of replies is broken where it closes. A
             // chain is walked in a loop, however long it is.
-            Stack<PdfFormComment> chain = new();
             PdfMarkupAnnotation? parent;
             PdfFormComment at = comment;
             while (true)
