@@ -96,7 +96,10 @@ public sealed class LayoutBlock : LayoutElement
     /// <summary>What the block is.</summary>
     public LayoutRole Role { get; }
 
-    /// <summary>The block's text: its lines joined, words broken at a line end with a hyphen joined again.</summary>
+    /// <summary>
+    /// The block's text: its lines joined with a space (none between Chinese or Japanese characters), words broken at a line
+    /// end with a hyphen joined again.
+    /// </summary>
     public string Text { get; }
 
     /// <summary>A heading's level (1 for the top) or a list item's nesting (1 for the outermost list); 0 otherwise.</summary>
@@ -264,7 +267,7 @@ public sealed class LayoutTableCell
     /// <summary>Whether the cell is a header cell.</summary>
     public bool IsHeader { get; }
 
-    /// <summary>The cell's text: its lines joined.</summary>
+    /// <summary>The cell's text: its lines joined with a space (none between Chinese or Japanese characters).</summary>
     public string Text { get; }
 
     /// <summary>The cell's area on the displayed page, in points.</summary>

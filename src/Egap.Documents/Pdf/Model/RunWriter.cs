@@ -198,7 +198,7 @@ internal sealed class RunWriter(Document document, Func<PageGlyph, BlockDraft?> 
                     double space = Math.Max(line.Words[0].Glyphs[0].SpaceWidth, line.Size * 0.5);
                     Append(runs, new string(' ', (int)Math.Round((line.Box.Left - left) / space)), Plain(word.Glyphs[0], line));
                 }
-                else
+                else if (!first || !Paragraphs.Unspaced(lines[i - 1].Words[^1].Text, word.Text))
                 {
                     PageAnnotation? within = runs.Count > 0 && runs[^1].Link is PageAnnotation open && word.Glyphs.Count(g => LinkAt(g) == open) * 2 > word.Glyphs.Count ? open : null;
                     Append(runs, " ", Space(runs, word, line), within);
@@ -255,6 +255,12 @@ internal sealed class RunWriter(Document document, Func<PageGlyph, BlockDraft?> 
             && char.IsLetter(last.Text[^2]) && char.IsLower(next.Text[0]))
         {
             last.Text = last.Text[..^1];
+            return;
+        }
+
+        Run? before = paragraph.Inlines.Count == 0 ? null : paragraph.Inlines[^1] is Hyperlink { Inlines: [.., Run linked] } ? linked : paragraph.Inlines[^1] as Run;
+        if (before is not null && Paragraphs.Unspaced(before.Text, next.Text))
+        {
             return;
         }
 

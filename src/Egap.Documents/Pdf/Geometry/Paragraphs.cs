@@ -141,8 +141,9 @@ internal static class Paragraphs
     }
 
     /// <summary>
-    /// The text of lines as one paragraph: lines joined by spaces, and a word broken at a line end with a hyphen (U+002D) or a
-    /// soft hyphen, when the next line goes on in lower case in the same font, joined without it.
+    /// The text of lines as one paragraph: lines joined by spaces (none between Chinese or Japanese characters, see
+    /// <see cref="Unspaced"/>), and a word broken at a line end with a hyphen (U+002D) or a soft hyphen, when the next line
+    /// goes on in lower case in the same font, joined without it.
     /// </summary>
     public static string Text(IReadOnlyList<PageLine> lines)
     {
@@ -157,13 +158,45 @@ internal static class Paragraphs
             }
 
             text.Append(line);
-            if (i + 1 < lines.Count)
+            if (i + 1 < lines.Count && !Unspaced(line, lines[i + 1].Text))
             {
                 text.Append(' ');
             }
         }
 
         return text.ToString();
+    }
+
+    /// <summary>The text of lines side by side, as a table cell reads: as <see cref="Text"/>, but broken words stay broken.</summary>
+    public static string Spaced(IReadOnlyList<PageLine> lines)
+    {
+        StringBuilder text = new();
+        for (int i = 0; i < lines.Count; i++)
+        {
+            if (i > 0 && !Unspaced(lines[i - 1].Text, lines[i].Text))
+            {
+                text.Append(' ');
+            }
+
+            text.Append(lines[i].Text);
+        }
+
+        return text.ToString();
+    }
+
+    /// <summary>
+    /// Whether two stretches of text, such as two lines, join with no space between them: Chinese and Japanese are written
+    /// without spaces between words, so none goes in where the characters on both sides are Han, kana, Bopomofo, Yi or
+    /// full-width punctuation. Korean is written with spaces.
+    /// </summary>
+    public static bool Unspaced(string before, string after)
+    {
+        return before.Length > 0 && after.Length > 0 && Rune.DecodeLastFromUtf16(before, out Rune last, out _) == System.Buffers.OperationStatus.Done
+            && Rune.DecodeFromUtf16(after, out Rune first, out _) == System.Buffers.OperationStatus.Done && Wide(last.Value) && Wide(first.Value);
+
+        static bool Wide(int c) => c is >= 0x2E80 and <= 0x2FDF or >= 0x3000 and <= 0x312F or >= 0x3190 and <= 0x31FF or >= 0x3300 and <= 0x4DBF
+            or >= 0x4E00 and <= 0xA4CF or >= 0xF900 and <= 0xFAFF or >= 0xFE30 and <= 0xFE4F or >= 0xFF01 and <= 0xFF9F or >= 0xFFE0 and <= 0xFFE6
+            or >= 0x20000 and <= 0x3FFFD;
     }
 
     /// <summary>Joins the text of a paragraph and the one that carries it on, the hyphen of a broken word dropped.</summary>
@@ -174,7 +207,7 @@ internal static class Paragraphs
             return first[..^1] + second;
         }
 
-        return first.Length == 0 ? second : first + " " + second;
+        return first.Length == 0 ? second : Unspaced(first, second) ? first + second : first + " " + second;
     }
 
     private static bool Indented(BlockDraft paragraph)
