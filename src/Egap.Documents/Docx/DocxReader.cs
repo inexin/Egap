@@ -1062,7 +1062,7 @@ internal sealed partial class DocxReader
                     break;
                 case "tab" or "ptab":
                     Flush();
-                    Add(inlines, new Tab(document), state, child.Name.LocalName == "ptab" ? child : null);
+                    Add(inlines, new Tab(document), state, child.Name.LocalName == "ptab" ? child : null).Formatting = TabFormatting();
                     break;
                 case "cr":
                     Flush();
@@ -1141,6 +1141,22 @@ internal sealed partial class DocxReader
 
             NewRun(text.ToString());
             text.Clear();
+        }
+
+        Run TabFormatting()
+        {
+            Run formatting = new(document);
+            if (rPr is not null)
+            {
+                if (rPr.Element(Ns.W + "rStyle").Val() is { } styleId && document.Styles[styleId] is CharacterStyle style)
+                {
+                    formatting.Style = style;
+                }
+
+                DocxProperties.ReadRun(rPr, formatting.Format);
+            }
+
+            return formatting;
         }
 
         Run NewRun(string value)

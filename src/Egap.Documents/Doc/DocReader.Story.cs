@@ -378,6 +378,12 @@ internal sealed partial class DocReader
 
         private void ApplyRun(Inline inline, DocChp chp)
         {
+            if (inline is Tab tab)
+            {
+                tab.Formatting = new Run(document);
+                ApplyRun(tab.Formatting, chp);
+            }
+
             if (inline is Run run)
             {
                 run.Format.CopyRaw(chp.Format);

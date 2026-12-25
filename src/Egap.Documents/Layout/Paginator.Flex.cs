@@ -337,7 +337,7 @@ internal sealed partial class Paginator
         ColumnGeometry geometry = Shifted(Column, marginLeft);
         bool continued = false;
         double partTop = y;
-        bool partAtTop = AtColumnTop;
+        bool partAtTop = NothingBetter;
         List<LayoutBox> items = [];
         double at = y + (box?.InsetTop ?? 0);
         void EndPart()
@@ -354,7 +354,8 @@ internal sealed partial class Paginator
         {
             FlexLine line = plan.Lines[index];
             double before = items.Count == 0 && continued ? 0 : line.Before;
-            bool overflows = at + before + line.Height > ColumnBottom + 0.01;
+            double notes = hasFootnotes ? NotesRoomOf(line.Items.SelectMany(p => p.Item.Blocks)) : 0;
+            bool overflows = at + before + line.Height > ColumnBottom - notes + 0.01;
 
             // A line that does not fit splits where the room ends, its items going on in the next part.
             if (overflows && (ColumnBottom - at - before >= MinSplitRoom || (items.Count == 0 && partAtTop)))
@@ -379,7 +380,7 @@ internal sealed partial class Paginator
                     NextColumn();
                     geometry = Shifted(Column, marginLeft);
                     partTop = y;
-                    partAtTop = true;
+                    partAtTop = NothingBetter;
                     at = y + (box?.InsetTop ?? 0);
 
                     // At the top of a column the line may still be too tall: it is looked at again there, to split.
@@ -388,11 +389,13 @@ internal sealed partial class Paginator
                 }
                 else
                 {
-                    // The line starts the container's next part, in the next column or on the next page.
+                    // The line starts the container's next part, in the next column or on the next page, where it is looked
+                    // at again, to split if it is still too tall.
                     EndPart();
-                    partAtTop = true;
+                    partAtTop = NothingBetter;
                     at = y;
-                    before = 0;
+                    index--;
+                    continue;
                 }
             }
 
