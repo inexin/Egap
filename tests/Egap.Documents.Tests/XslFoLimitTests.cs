@@ -73,8 +73,20 @@ public sealed class XslFoLimitTests
     public void AnExternalPdfPastAReadLimitIsLeftOutWithAWarning()
     {
         string deep = new string('[', 200) + new string(']', 200);
-        string pdf = $"%PDF-1.7\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Count 1/Kids[5 0 R]>>endobj\n5 0 obj{deep}endobj\ntrailer<</Root 1 0 R>>\n%%EOF";
-        string source = "data:application/pdf;base64," + Convert.ToBase64String(Encoding.ASCII.GetBytes(pdf));
+        // A sound cross-reference table, so the file opens and the page is only read when the pages are counted.
+        StringBuilder pdf = new("%PDF-1.7\n");
+        List<int> offsets = [];
+        foreach (string body in (string[])["<</Type/Catalog/Pages 2 0 R>>", "<</Type/Pages/Count 1/Kids[3 0 R]>>", deep])
+        {
+            offsets.Add(pdf.Length);
+            pdf.Append(offsets.Count).Append(" 0 obj\n").Append(body).Append("\nendobj\n");
+        }
+
+        int xref = pdf.Length;
+        pdf.Append("xref\n0 4\n0000000000 65535 f \n");
+        offsets.ForEach(o => pdf.Append(o.ToString("D10", System.Globalization.CultureInfo.InvariantCulture)).Append(" 00000 n \n"));
+        pdf.Append("trailer\n<</Size 4/Root 1 0 R>>\nstartxref\n").Append(xref).Append("\n%%EOF");
+        string source = "data:application/pdf;base64," + Convert.ToBase64String(Encoding.ASCII.GetBytes(pdf.ToString()));
         XslFoFormat.Parse(Root($"""<fox:external-document src="{source}"/>"""), out IReadOnlyList<ConversionWarning> warnings);
         Assert.Contains(warnings, w => w.Kind == ConversionWarningKind.PictureDropped);
     }
