@@ -10,8 +10,7 @@ internal sealed class CloneContext(Document target, bool wholeDocument = false)
     public bool WholeDocument => wholeDocument;
 
     private Dictionary<object, object>? imported;
-    private Dictionary<int, Comment>? comments;
-    private List<Inline>? commentRanges;
+    private Pending? pending;
 
     public Document Target { get; } = target;
 
@@ -54,13 +53,13 @@ internal sealed class CloneContext(Document target, bool wholeDocument = false)
     /// <summary>Notes that a comment with <paramref name="oldId"/> was copied as <paramref name="copy"/>, with a new id.</summary>
     public void TrackComment(int oldId, Comment copy)
     {
-        (comments ??= [])[oldId] = copy;
+        ((pending ??= new()).Comments ??= [])[oldId] = copy;
     }
 
     /// <summary>Notes a copied comment range mark, to point at the copied comment once the clone is done.</summary>
     public void TrackCommentRange(Inline mark)
     {
-        (commentRanges ??= []).Add(mark);
+        ((pending ??= new()).CommentRanges ??= []).Add(mark);
     }
 
     /// <summary>
@@ -69,12 +68,12 @@ internal sealed class CloneContext(Document target, bool wholeDocument = false)
     /// </summary>
     public void Finish()
     {
-        if (comments is null)
+        if (pending?.Comments is not { } comments)
         {
             return;
         }
 
-        foreach (Inline mark in commentRanges ?? [])
+        foreach (Inline mark in pending.CommentRanges ?? [])
         {
             switch (mark)
             {
@@ -96,25 +95,23 @@ internal sealed class CloneContext(Document target, bool wholeDocument = false)
         }
     }
 
-    private Queue<(Style Source, Style Copy)>? unlinked;
-    private bool linking;
-
     /// <summary>
     /// Brings over what a just copied style points at: the styles it links to and the lists it numbers with. Each of those
     /// may copy more styles, which join the queue, so a long chain of them takes no stack.
     /// </summary>
     public void Link(Style source, Style copy)
     {
-        (unlinked ??= new()).Enqueue((source, copy));
-        if (linking)
+        Pending waiting = pending ??= new();
+        (waiting.Unlinked ??= new()).Enqueue((source, copy));
+        if (waiting.Linking)
         {
             return;
         }
 
-        linking = true;
+        waiting.Linking = true;
         try
         {
-            while (unlinked.TryDequeue(out (Style Source, Style Copy) style))
+            while (waiting.Unlinked.TryDequeue(out (Style Source, Style Copy) style))
             {
                 style.Source.CopyLinks(style.Copy, s => Target.Styles.Import(s, this));
                 FixStyleLists(style.Copy);
@@ -122,7 +119,7 @@ internal sealed class CloneContext(Document target, bool wholeDocument = false)
         }
         finally
         {
-            linking = false;
+            waiting.Linking = false;
         }
     }
 
@@ -147,5 +144,14 @@ internal sealed class CloneContext(Document target, bool wholeDocument = false)
         {
             paragraph.SetRawSilently(ParagraphFormat.ListId, Map(list));
         }
+    }
+
+    // What only some clones need, apart, so an import of a few paragraphs stays small.
+    private sealed class Pending
+    {
+        public Dictionary<int, Comment>? Comments;
+        public List<Inline>? CommentRanges;
+        public Queue<(Style Source, Style Copy)>? Unlinked;
+        public bool Linking;
     }
 }
