@@ -121,6 +121,9 @@ public enum RevisionKind
 /// <param name="Date">When, if known.</param>
 public sealed record Revision(RevisionKind Kind, string Author, DateTimeOffset? Date = null)
 {
+    // The move's name, or a Nested with it and the change under a deletion: one field, so that an ordinary change is no larger.
+    private readonly object? detail;
+
     /// <summary>Whether the change removes the content (a deletion or the source of a move).</summary>
     public bool Removes => Kind is RevisionKind.Deletion or RevisionKind.MoveFrom;
 
@@ -129,13 +132,23 @@ public sealed record Revision(RevisionKind Kind, string Author, DateTimeOffset? 
     /// share, so a word processor shows them as one move; null when unknown. DOCX keeps it in the move's range markup
     /// (<c>w:moveFromRangeStart</c> and <c>w:moveToRangeStart</c>).
     /// </summary>
-    public string? MoveName { get; init; }
+    public string? MoveName
+    {
+        get => detail is Nested nested ? nested.MoveName : (string?)detail;
+        init => detail = Insertion is { } insertion ? new Nested(value, insertion) : value;
+    }
 
     /// <summary>
     /// For a deletion of content that was itself inserted (or moved there) as a tracked change: that change, which stays
     /// when the deletion is rejected.
     /// </summary>
-    internal Revision? Insertion { get; init; }
+    internal Revision? Insertion
+    {
+        get => (detail as Nested)?.Insertion;
+        init => detail = value is null ? MoveName : new Nested(MoveName, value);
+    }
+
+    private sealed record Nested(string? MoveName, Revision Insertion);
 }
 
 /// <summary>A tracked formatting change: who changed the formatting, when, and what it was before.</summary>

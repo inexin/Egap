@@ -150,7 +150,7 @@ internal static class DocxUnits
 /// the end of loading, so an unchanged node is written back exactly; the attributes and children the model does not map,
 /// with their place, for a changed one.
 /// </summary>
-internal sealed class DocxExtension
+internal class DocxExtension
 {
     public const string Format = "docx";
 
@@ -165,9 +165,6 @@ internal sealed class DocxExtension
 
     /// <summary>For a block read from an mc:AlternateContent: that element, written back while the block is unchanged.</summary>
     public XElement? Wrapper { get; set; }
-
-    /// <summary>For a table row or cell read from inside content controls (or w:customXml): those elements, outermost first.</summary>
-    public XElement[]? Controls { get; set; }
 
     /// <summary>The reading this came from, so a node imported from another document is written from the model.</summary>
     public DocxPackageData? Source { get; set; }
@@ -211,6 +208,19 @@ internal sealed class DocxExtension
         return extension;
     }
 
+    /// <summary>The data of a new row or cell read from inside <paramref name="controls"/>.</summary>
+    public static DocxExtension Of(Node node, XElement[]? controls)
+    {
+        if (controls is null)
+        {
+            return Of(node);
+        }
+
+        DocxWrappedExtension extension = new() { Controls = controls };
+        node.Extensions.Set(Format, extension);
+        return extension;
+    }
+
     public void AddUnknownProperty(string container, XElement element)
     {
         UnknownProperties ??= [];
@@ -222,6 +232,16 @@ internal sealed class DocxExtension
 
         list.Add(element);
     }
+}
+
+/// <summary>
+/// The data of a table row or cell read from inside content controls (or w:customXml). A type of its own, so that the other
+/// nodes carry no field for it.
+/// </summary>
+internal sealed class DocxWrappedExtension : DocxExtension
+{
+    /// <summary>Those elements, outermost first.</summary>
+    public required XElement[] Controls { get; init; }
 }
 
 /// <summary>

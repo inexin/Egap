@@ -306,15 +306,25 @@ internal sealed partial class DocxWriter
             return;
         }
 
-        HashSet<string?> named = [.. root.Descendants().Where(e => e.Name == Ns.W + "headerReference" || e.Name == Ns.W + "footerReference").Select(e => (string?)e.Attribute(Ns.R + "id"))];
         List<OpcRelationship> stories = [.. package.RelationshipsOf(mainName).Where(r => !r.External
-            && (OpcRelationshipTypes.Same(r.Type, OpcRelationshipTypes.Header) || OpcRelationshipTypes.Same(r.Type, OpcRelationshipTypes.Footer)))];
-        HashSet<string> kept = new(stories.Where(r => named.Contains(r.Id)).Select(r => OpcPackage.ResolveTarget(mainName, r.Target)), StringComparer.OrdinalIgnoreCase);
+            && (OpcRelationshipTypes.Same(r.Type, OpcRelationshipTypes.Header) || OpcRelationshipTypes.Same(r.Type, OpcRelationshipTypes.Footer))
+            && data.MappedParts.Contains(OpcPackage.ResolveTarget(mainName, r.Target)) && !writtenParts.Contains(OpcPackage.ResolveTarget(mainName, r.Target)))];
+        if (stories.Count == 0)
+        {
+            return;
+        }
+
+        // The names are made once: making one for each element costs more than the rest of the walk.
+        XName header = Ns.W + "headerReference";
+        XName footer = Ns.W + "footerReference";
+        XName id = Ns.R + "id";
+        HashSet<string?> named = [.. root.Descendants().Where(e => e.Name == header || e.Name == footer).Select(e => (string?)e.Attribute(id))];
+        HashSet<string> kept = new(package.RelationshipsOf(mainName).Where(r => !r.External && named.Contains(r.Id)).Select(r => OpcPackage.ResolveTarget(mainName, r.Target)), StringComparer.OrdinalIgnoreCase);
         HashSet<string> dropped = new(StringComparer.Ordinal);
         foreach (OpcRelationship relationship in stories)
         {
             string part = OpcPackage.ResolveTarget(mainName, relationship.Target);
-            if (data.MappedParts.Contains(part) && !kept.Contains(part) && !writtenParts.Contains(part))
+            if (!kept.Contains(part))
             {
                 package.RemovePart(part);
                 dropped.Add(relationship.Id);
@@ -979,7 +989,7 @@ internal sealed partial class DocxWriter
         HashSet<XElement> written = [];
         foreach ((XElement element, DocxExtension? kept) in items)
         {
-            XElement[] controls = kept?.Controls ?? [];
+            XElement[] controls = (kept as DocxWrappedExtension)?.Controls ?? [];
             XElement? original = kept?.Original;
 
             // A copy of a row or cell already inside starts a control of its own.

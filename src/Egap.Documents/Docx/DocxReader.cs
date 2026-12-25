@@ -580,9 +580,8 @@ internal sealed partial class DocxReader
     private void ReadRow(XElement element, Table table, XElement[]? controls)
     {
         Row row = table.Rows.AddTrusted(new Row(document));
-        DocxExtension extension = DocxExtension.Of(row);
+        DocxExtension extension = DocxExtension.Of(row, controls);
         extension.Original = element;
-        extension.Controls = controls;
         extension.PartName = currentPart.Name;
         if (element.HasAttributes)
         {
@@ -613,9 +612,8 @@ internal sealed partial class DocxReader
             if (element.Name == Ns.W + "tc")
             {
                 Cell cell = row.Cells.AddTrusted(new Cell(document));
-                DocxExtension extension = DocxExtension.Of(cell);
+                DocxExtension extension = DocxExtension.Of(cell, controls);
                 extension.Original = element;
-                extension.Controls = controls;
                 extension.PartName = currentPart.Name;
                 if (element.HasAttributes)
                 {
