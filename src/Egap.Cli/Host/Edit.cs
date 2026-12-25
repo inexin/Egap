@@ -18,6 +18,12 @@ internal sealed class EditContext(EgapSession session, InputFile file) : IDispos
     /// <summary>Gets or sets the encryption later saves write: the file's own unless an encrypt or decrypt said otherwise.</summary>
     public PdfEncryption Encryption { get; set; } = PdfEncryption.Keep;
 
+    /// <summary>
+    /// Gets or sets a value indicating whether content came from an encrypted file: the input, or a file whose pages were
+    /// added to it (<see cref="EncryptionRule"/>).
+    /// </summary>
+    public bool FromEncrypted { get; set; }
+
     /// <summary>Gets or sets a value indicating whether edits may break signatures (<c>--allow-invalidating-signatures</c>).</summary>
     public bool AllowInvalidatingSignatures { get; set; }
 
@@ -44,9 +50,18 @@ internal sealed class EditContext(EgapSession session, InputFile file) : IDispos
         _open.Clear();
     }
 
-    /// <summary>The save options with what the edits decided.</summary>
-    public PdfSaveOptions Apply(PdfSaveOptions options)
+    /// <summary>
+    /// The save options with what the edits decided, for saving <paramref name="document"/>. Refuses when content of an
+    /// encrypted file would be written without encryption and no encrypt or decrypt said so.
+    /// </summary>
+    public PdfSaveOptions Apply(PdfDocument document, PdfSaveOptions options)
     {
+        // A document that replaced the opened one, such as an imposed one, has none of its encryption.
+        if (FromEncrypted && !document.IsEncrypted && Encryption.Kind == PdfEncryptionKind.Keep && options.Encryption.Kind == PdfEncryptionKind.Keep)
+        {
+            throw EncryptionRule.Refusal("The input is encrypted and the output would not be. To remove the encryption, decrypt the file first (egap decrypt, or a decrypt step in egap run); to encrypt the output, add an encrypt step in egap run.");
+        }
+
         return options with
         {
             Encryption = Encryption.Kind == PdfEncryptionKind.Keep ? options.Encryption : Encryption,
@@ -114,10 +129,11 @@ internal abstract class Edit
                 string path = template is null ? file.Path ?? throw new UsageException("--in-place needs files, not standard input.") : OutputOptions.PathFor(session, template, file, "pdf");
                 using EditContext context = new(session, file) { AllowInvalidatingSignatures = saveOptions.AllowInvalidatingSignatures };
                 PdfDocument document = PdfInput.Open(session, file, secret, inMemory: template is null);
+                context.FromEncrypted = document.IsEncrypted;
                 try
                 {
                     document = action(document, context);
-                    SaveOptions.Save(session, document, path, context.Apply(saveOptions));
+                    SaveOptions.Save(session, document, path, context.Apply(document, saveOptions));
                     return [path];
                 }
                 finally
