@@ -1,3 +1,5 @@
+using System.IO.Compression;
+
 namespace Egap.Documents.Tests;
 
 /// <summary>Lists and numbering (Phase 6 Build Plan task 4, design Q6): definitions, lists, overrides, restarts and labels.</summary>
@@ -257,5 +259,61 @@ public class ListTests
         Assert.Equal(
             ["ListDefinitions.0.Levels[0].StartAt", "ListDefinitions.0.Levels[0].ParagraphFormat.LeftIndent", "Lists.1.Overrides[1].StartAt", "Lists.1.Overrides[2].Level", "Lists.1.Overrides[2].Level.LevelText"],
             changes);
+    }
+
+    [Theory]
+    [InlineData(-1, "0", new[] { "1.", "1.", "2.", "2.", "3." })]
+    [InlineData(0, "1", new[] { "1.", "1.", "2.", "2.", "1." })]
+    public void ARestartLimitSurvivesDocx(int restart, string written, string[] labels)
+    {
+        Document document = TwoLevels(restart);
+        using MemoryStream stream = new();
+        DocxFormat.Save(document, stream);
+        using (ZipArchive zip = new(stream, ZipArchiveMode.Read, leaveOpen: true))
+        using (StreamReader reader = new(zip.GetEntry("word/numbering.xml")!.Open()))
+        {
+            Assert.Contains("lvlRestart w:val=\"" + written + "\"", reader.ReadToEnd(), StringComparison.Ordinal);
+        }
+
+        stream.Position = 0;
+        AssertRestart(Document.Load(stream), restart, labels);
+    }
+
+    [Fact]
+    public void ALevelThatNeverRestartsSurvivesRtf()
+    {
+        string[] labels = ["1.", "1.", "2.", "2.", "3."];
+        Document document = TwoLevels(-1);
+        AssertRestart(document, -1, labels);
+        using MemoryStream stream = new();
+        RtfFormat.Save(document, stream);
+        stream.Position = 0;
+
+        AssertRestart(Document.Load(stream), -1, labels);
+    }
+
+    private static Document TwoLevels(int restart)
+    {
+        Document document = new();
+        List list = document.Lists.AddNumbered();
+        Body body = document.AddSection().Body;
+        list.Definition.Levels[1].RestartAfterLevel = restart;
+        list.Definition.Levels[1].LevelText = "%2.";
+        list.Definition.Levels[1].NumberStyle = NumberStyle.Decimal;
+        foreach (int level in (int[])[0, 1, 1, 0, 1])
+        {
+            Paragraph paragraph = body.AddParagraph("item");
+            paragraph.Format.List = list;
+            paragraph.Format.ListLevel = level;
+        }
+
+        return document;
+    }
+
+    private static void AssertRestart(Document document, int restart, string[] labels)
+    {
+        List<Paragraph> items = [.. document.Sections[0].Body.Paragraphs.Where(p => p.ListLabel is not null)];
+        Assert.Equal(restart, items[1].ListLabel!.List.Definition.Levels[1].RestartAfterLevel);
+        Assert.Equal(labels, items.Select(p => p.ListLabel!.Text));
     }
 }

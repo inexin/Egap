@@ -841,4 +841,110 @@ public class RtfReaderTests
         Assert.True(Read(@"Text\par", @"\hyphauto ").Settings.AutoHyphenation);
         Assert.False(Read(@"Text\par", @"\hyphauto0 ").Settings.AutoHyphenation);
     }
+
+    [Fact]
+    public void ATextBoxInAHeaderKeepsItsText()
+    {
+        const string box = @"{\shp{\*\shpinst\shpleft0\shptop0\shpright2880\shpbottom720{\sp{\sn shapeType}{\sv 202}}{\shptxt\pard Company Ltd\par}}}";
+        Document document = Read(@"{\header\pard " + box + @"\par}Body\par", out IReadOnlyList<ConversionWarning> warnings);
+
+        Assert.Contains("Company Ltd", document.Descendants<Shape>().Single().TextBox!.Blocks.OfType<Paragraph>().First().GetText(), StringComparison.Ordinal);
+        Assert.Empty(warnings);
+
+        Read(@"Body{\footnote\pard Note " + box + @"\par}\par", out warnings);
+
+        Assert.Contains(warnings, w => w.Kind == ConversionWarningKind.DrawingDropped && w.Message.Contains("text box", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void RepeatedStyleSheetsDoNotGoOverEarlierStylesAgain()
+    {
+        StringBuilder header = new(@"{\stylesheet{\s0 Normal;}");
+        for (int i = 1; i <= 2000; i++)
+        {
+            header.Append(@"{\s").Append(i).Append(" s").Append(i).Append(";}");
+        }
+
+        header.Append('}').Insert(header.Length, @"{\stylesheet}", 2000);
+        string rtf = header.ToString();
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        Document document = Read(@"\pard\s2000 A\par", rtf);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal("s2000", Paragraphs(document)[0].Style!.Name);
+        Assert.InRange(allocated, 0, 40L << 20);
+    }
+
+    [Fact]
+    public void ListIdsAboveThirtyBitsKeepTheirListsApart()
+    {
+        const string lists = @"{\*\listtable{\list{\listlevel\levelnfc0{\leveltext\'02\'00.;}{\levelnumbers\'01;}}\listid1423456789}"
+            + @"{\list{\listlevel\levelnfc23{\leveltext\'01-;}{\levelnumbers;}}\listid1987654321}}"
+            + @"{\*\listoverridetable{\listoverride\listid1423456789\ls1}{\listoverride\listid1987654321\ls2}}";
+
+        List<Paragraph> paragraphs = Paragraphs(Read(@"\pard\ls1 A\par\pard\ls2 B\par", lists));
+
+        Assert.Equal(["1.", "-"], paragraphs.Select(p => p.ListLabel!.Text));
+    }
+
+    [Fact]
+    public void OldStyleNumberingStartsOverWhereTheFileShowsItsFirstNumberAgain()
+    {
+        static string Item(int number, string text) =>
+            @"{\pntext " + number + @".\tab}{\*\pn\pnlvlbody\pndec\pnstart1\pnindent0{\pntxta.}}\fi-360\li720 " + text + @"\par";
+
+        Document document = Read(@"\pard" + Item(1, "A") + Item(2, "B") + @"\pard Between\par" + Item(3, "C")
+            + @"\pard Between\par" + Item(1, "D") + Item(2, "E"));
+
+        Assert.Equal(["1.", "2.", "3.", "1.", "2."], Paragraphs(document).Where(p => p.ListLabel is not null).Select(p => p.ListLabel!.Text));
+    }
+
+    [Theory]
+    [InlineData(1204105672)]
+    [InlineData(-2017119800)]
+    public void TrackedChangeDatesKeepTheirWeekdayBits(int dttm)
+    {
+        const string Authors = @"{\*\revtbl{Unknown;}{Editor;}}";
+        static DateTimeOffset? Date(string body) => Runs(Read(body, Authors))[0] is { } run
+            ? run.Revision?.Date ?? run.FormatRevision?.Date
+            : null;
+
+        DateTimeOffset? expected = Date(@"{\revised\revauth1\revdttm130363848 x}");
+        Assert.NotNull(expected);
+        Assert.Equal(expected, Date(@"{\revised\revauth1\revdttm" + dttm + " x}"));
+        Assert.Equal(expected, Date(@"{\deleted\revauthdel1\revdttmdel" + dttm + " x}"));
+        Assert.Equal(expected, Date(@"{\crauth1\crdate" + dttm + @"\b x}"));
+        Assert.Equal(expected, Paragraphs(Read(@"\pard\prauth1\prdate" + dttm + @" x\par", Authors))[0].FormatRevision!.Date);
+    }
+
+    [Fact]
+    public void FormattingTheTextLeavesOutIsRtfsDefaultNotTheStyles()
+    {
+        const string sheet = @"{\stylesheet{\sa200\sl276\slmult1\fs22 Normal;}{\s1\sb480\keepn\b\fs28\sbasedon0 heading 1;}}";
+        Document document = Read(@"\pard\plain\s1\sb480\keepn\b\fs28 Title {\plain\fs20 not bold}\par"
+            + @"\pard\plain\fs22 tight\par\pard\plain\s1\sb480\b\fs28 loose\par", sheet);
+
+        List<Paragraph> paragraphs = Paragraphs(document);
+        Assert.False(Runs(document).Single(r => r.Text == "not bold").Format.Bold);
+        Assert.Null(Runs(document)[0].Format.Bold);
+        Assert.Equal(0, paragraphs[1].Format.SpaceAfter);
+        Assert.Equal(1, paragraphs[1].Format.LineSpacing);
+        Assert.Null(paragraphs[0].Format.KeepWithNext);
+        Assert.False(paragraphs[2].Format.KeepWithNext);
+
+        // Word takes RTF's defaults for what the text leaves out, not the document's (\defchp, \defpap).
+        Document defaulted = Read(@"\pard\plain tight\par", @"{\*\defchp\fs28}{\*\defpap\sa100}");
+        Assert.Equal(12, Runs(defaulted)[0].Format.Size);
+        Assert.Equal(0, Paragraphs(defaulted)[0].Format.SpaceAfter);
+
+        using MemoryStream stream = new();
+        RtfFormat.Save(document, stream);
+        stream.Position = 0;
+        Document again = RtfFormat.Load(stream);
+
+        Assert.False(Runs(again).Single(r => r.Text == "not bold").Format.Bold);
+        Assert.Equal(0, Paragraphs(again)[1].Format.SpaceAfter);
+        Assert.False(Paragraphs(again)[2].Format.KeepWithNext);
+    }
 }

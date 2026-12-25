@@ -71,6 +71,9 @@ internal sealed class DocBuilder
     /// <summary>Bytes at the start of the table stream before the tables (an encryption header), and the FIB's lKey.</summary>
     public byte[] TableHeader { get; init; } = [];
 
+    /// <summary>The pairs a Word 97 FIB has room for (cbRgFcLcb); Word 2002's has $88.</summary>
+    public int Pairs { get; init; } = 0x5D;
+
     /// <summary>The FIB's lKey: an XOR password verifier or the size of the encryption header.</summary>
     public uint LKey { get; init; }
 
@@ -555,7 +558,7 @@ internal sealed class DocBuilder
     {
         const int csw = 14;
         const int cslw = 22;
-        const int cbRgFcLcb = 0x5D;
+        int cbRgFcLcb = Pairs;
         byte[] fib = new byte[32 + 2 + (2 * csw) + 2 + (4 * cslw) + 2 + (8 * cbRgFcLcb) + 2];
         BinaryPrimitives.WriteUInt16LittleEndian(fib, 0xA5EC);
         BinaryPrimitives.WriteUInt16LittleEndian(fib.AsSpan(2), 0x00C1);
@@ -574,7 +577,7 @@ internal sealed class DocBuilder
         }
 
         at = lw + (4 * cslw);
-        BinaryPrimitives.WriteUInt16LittleEndian(fib.AsSpan(at), cbRgFcLcb);
+        BinaryPrimitives.WriteUInt16LittleEndian(fib.AsSpan(at), (ushort)cbRgFcLcb);
         at += 2;
         foreach ((int index, (long fc, long lcb)) in pairs)
         {

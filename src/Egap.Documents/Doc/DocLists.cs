@@ -93,6 +93,7 @@ internal sealed class DocLists
         WordProperties.Set(level, WordListLevelProperty.Alignment, lvlf[5] & 3);
         WordProperties.Set(level, WordListLevelProperty.Legal, (lvlf[5] >> 2) & 1);
         WordProperties.Set(level, WordListLevelProperty.NoRestart, (lvlf[5] >> 3) & 1);
+        level.RestartLimit = lvlf[26];
         WordProperties.Set(level, WordListLevelProperty.Follow, lvlf[15]);
         ReadOnlySpan<byte> places = lvlf.Slice(6, 9);
         int cbChpx = lvlf[24];

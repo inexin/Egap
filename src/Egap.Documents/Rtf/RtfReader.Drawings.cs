@@ -544,6 +544,11 @@ internal sealed partial class RtfReader
                         }
                         else
                         {
+                            if (first == RtfTokenKind.ControlWord && tokens.Word == "shptxt" && !isGroup && info.TextBoxShape is null)
+                            {
+                                Warn(ConversionWarningKind.DrawingDropped, "The text of an RTF text box in a note, a comment or another text box was left out.");
+                            }
+
                             SkipRest(first);
                         }
 

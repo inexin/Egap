@@ -71,14 +71,9 @@ internal sealed partial class DocReader
                 cp++;
             }
 
-            int guard = 0;
+            // Each turn moves past the paragraph's mark, so the text's length, which is limited, bounds the loop.
             while (cp < end)
             {
-                if (++guard > reader.limits.MaxEntries * 4)
-                {
-                    throw new DocumentLimitException($"The Word document has more than {reader.limits.MaxEntries} paragraphs in a part.");
-                }
-
                 reader.limits.Cancellation.ThrowIfCancellationRequested();
                 int mark = reader.ParagraphEnd(cp, end);
                 ReadParagraph(cp, mark);

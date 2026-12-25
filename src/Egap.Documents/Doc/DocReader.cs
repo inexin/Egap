@@ -16,6 +16,12 @@ namespace Egap.Documents.Doc;
 /// <remarks>Ported from ClassicMac's Word reader (the maintainer's own MIT code) and extended to the whole model.</remarks>
 internal sealed partial class DocReader
 {
+    // How many pieces one paragraph may run over, how many shared paragraph properties are kept, and the property bytes
+    // any document may apply beyond a multiple of its streams' size.
+    private const int MaxParagraphPieces = 1 << 16;
+    private const int MaxSharedPaps = 4096;
+    private const long PropertyRoom = 32L << 20;
+
     private readonly Document document = new(blank: true);
     private readonly WarningCollector warnings;
     private readonly DocumentLimits limits;
@@ -31,6 +37,9 @@ internal sealed partial class DocReader
     private DocLists lists = null!;
     private readonly Dictionary<(int Run, ushort Prm, int Style), DocChp> chpCache = [];
     private int nesting;
+    private int[]? paragraphStops;
+    private Dictionary<(byte[] Block, ushort Prm), (DocPap Pap, DocRow Row)>? sharedPaps;
+    private long propertyBytes;
 
     private DocReader(byte[] word, byte[] table, byte[]? data, DocFib fib, DocumentLimits limits)
     {
@@ -102,7 +111,7 @@ internal sealed partial class DocReader
                 fib = DocFib.Read(word);
             }
 
-            DocReader reader = new(word, table, data, fib, limits);
+            DocReader reader = new(word, table, data, fib, limits) { fileLength = bytes.Length };
             reader.ReadDocument();
             warnings = reader.warnings.ToList();
             return reader.document;
@@ -250,31 +259,24 @@ internal sealed partial class DocReader
             return MacParagraphEnd(cp, limit);
         }
 
-        int at = cp;
-        for (int guard = 0; at < limit && guard < 1 << 16; guard++)
+        int index = cp < limit ? text.PieceAt(cp) : -1;
+        if (index >= 0)
         {
-            int index = text.PieceAt(at);
-            if (index < 0)
-            {
-                break;
-            }
-
             DocPiece piece = text.Pieces[index];
-            long fc = piece.Fc + ((long)(at - piece.Cp) * piece.Width);
-            int run = papx.Find(fc);
-            if (run < 0)
+            int run = papx.Find(piece.Fc + ((long)(cp - piece.Cp) * piece.Width));
+            if (run >= 0 && papx[run].To > piece.FcEnd && FollowedByPiece(index))
             {
-                break;
+                // The paragraph goes on in the pieces after this one, from their starts.
+                int stop = ParagraphStop(index + 1);
+                piece = text.Pieces[stop];
+                run = stop - index < MaxParagraphPieces && piece.Cp < limit ? papx.Find(piece.Fc) : -1;
             }
 
-            long fcEnd = papx[run].To;
-            if (fcEnd <= piece.FcEnd)
+            if (run >= 0 && papx[run].To <= piece.FcEnd)
             {
-                int end = piece.Cp + (int)((fcEnd - piece.Fc + piece.Width - 1) / piece.Width) - 1;
+                int end = piece.Cp + (int)((papx[run].To - piece.Fc + piece.Width - 1) / piece.Width) - 1;
                 return Math.Clamp(end, cp, limit - 1);
             }
-
-            at = piece.CpEnd;
         }
 
         // The formatting pages do not cover the text: the next paragraph or cell mark.
@@ -290,34 +292,75 @@ internal sealed partial class DocReader
         return limit - 1;
     }
 
+    private bool FollowedByPiece(int index)
+    {
+        return index + 1 < text.Pieces.Count && text.Pieces[index + 1].Cp == text.Pieces[index].CpEnd;
+    }
+
+    /// <summary>
+    /// The first piece from <paramref name="first"/> on where a walk for a paragraph's end stops: the run at its start ends
+    /// in it or there is none, or no piece follows it. Each piece's answer is kept, so a piece is walked over once.
+    /// </summary>
+    private int ParagraphStop(int first)
+    {
+        // Each entry is the stopping piece's index plus one, or 0 while not known.
+        int[] stops = paragraphStops ??= new int[text.Pieces.Count];
+        int index = first;
+        while (stops[index] == 0)
+        {
+            DocPiece piece = text.Pieces[index];
+            int run = papx.Find(piece.Fc);
+            if (run < 0 || papx[run].To <= piece.FcEnd || !FollowedByPiece(index))
+            {
+                stops[index] = index + 1;
+                break;
+            }
+
+            index++;
+        }
+
+        int found = stops[index];
+        for (int i = first; i < index; i++)
+        {
+            stops[i] = found;
+        }
+
+        return found - 1;
+    }
+
     /// <summary>The properties of the paragraph whose mark is at <paramref name="mark"/>, and its row's table sprms.</summary>
     private (DocPap Pap, DocRow Row) ParagraphProperties(int mark)
     {
-        DocPap pap = new();
-        DocRow row = new(fib.IsWord6);
         long fc = text.FcAt(mark);
         int run = fc < 0 ? -1 : papx.Find(fc);
-        if (run >= 0)
+        byte[] block = run >= 0 ? papx[run].Block : [];
+        int piece = text.PieceAt(mark);
+        ushort prm = piece >= 0 ? text.Pieces[piece].Prm : (ushort)0;
+        if (sharedPaps is not null && sharedPaps.TryGetValue((block, prm), out (DocPap Pap, DocRow Row) known))
         {
-            byte[] block = papx[run].Block;
-            if (block.Length >= 2)
-            {
-                pap.Style = BinaryPrimitives.ReadUInt16LittleEndian(block);
-                DocProperties.ApplyPap(pap, block.AsSpan(2), context, row);
-            }
+            return known;
+        }
+
+        DocPap pap = new();
+        DocRow row = new(fib.IsWord6);
+        if (block.Length >= 2)
+        {
+            pap.Style = BinaryPrimitives.ReadUInt16LittleEndian(block);
+            DocProperties.ApplyPap(pap, block.AsSpan(2), context, row);
         }
 
         if (pap.HugePapx >= 0 && data is not null && pap.HugePapx + 2 <= data.Length)
         {
             // sprmPHugePapx: the grpprl is too big for a page, so it lies in the Data stream, after its size.
             int cb = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan((int)pap.HugePapx));
-            DocProperties.ApplyPap(pap, data.AsSpan((int)pap.HugePapx + 2, (int)Math.Min(cb, data.Length - pap.HugePapx - 2)), context, row);
+            int length = (int)Math.Min(cb, data.Length - pap.HugePapx - 2);
+            CountPropertyBytes(length);
+            DocProperties.ApplyPap(pap, data.AsSpan((int)pap.HugePapx + 2, length), context, row);
         }
 
-        int piece = text.PieceAt(mark);
-        if (piece >= 0 && text.Pieces[piece].Prm != 0)
+        if (prm != 0)
         {
-            foreach ((ushort sprm, byte[] operand) in PrmSprms(text.Pieces[piece].Prm))
+            foreach ((ushort sprm, byte[] operand) in PrmSprms(prm))
             {
                 if ((sprm & 0x1C00) == 0x1400)
                 {
@@ -330,7 +373,46 @@ internal sealed partial class DocReader
             }
         }
 
+        // Many paragraphs may name one large block; what it gives is kept rather than applied again for each.
+        if ((pap.HugePapx >= 0 || (prm & 1) != 0) && (sharedPaps ??= new(PapKeys.Instance)).Count < MaxSharedPaps)
+        {
+            sharedPaps[(block, prm)] = (pap, row);
+        }
+
         return (pap, row);
+    }
+
+    /// <summary>
+    /// Counts the bytes of the property changes stored outside the formatting pages (in the Data stream or the Clx), which
+    /// any number of paragraphs and runs may name.
+    /// </summary>
+    private void CountPropertyBytes(int length)
+    {
+        propertyBytes += length;
+        long most = PropertyRoom + (4L * ((long)word.Length + table.Length + (data?.Length ?? 0)));
+        if (propertyBytes > most)
+        {
+            throw new DocumentLimitException($"The Word document applies more than {most} bytes of property changes to its text.");
+        }
+    }
+
+    // A paragraph's formatting page block and its piece's Prm, compared by the block's bytes.
+    private sealed class PapKeys : IEqualityComparer<(byte[] Block, ushort Prm)>
+    {
+        public static readonly PapKeys Instance = new();
+
+        public bool Equals((byte[] Block, ushort Prm) x, (byte[] Block, ushort Prm) y)
+        {
+            return x.Prm == y.Prm && x.Block.AsSpan().SequenceEqual(y.Block);
+        }
+
+        public int GetHashCode((byte[] Block, ushort Prm) obj)
+        {
+            HashCode hash = default;
+            hash.Add(obj.Prm);
+            hash.AddBytes(obj.Block);
+            return hash.ToHashCode();
+        }
     }
 
     /// <summary>The character properties at <paramref name="cp"/> in a paragraph of style <paramref name="paragraphStyle"/>.</summary>
@@ -396,6 +478,7 @@ internal sealed partial class DocReader
                 return [];
             }
 
+            CountPropertyBytes(text.Prcs[index].Length);
             List<(ushort Sprm, byte[] Operand)> found = [];
             DocSprms sprms = new(text.Prcs[index], fib.IsWord6);
             foreach (DocSprms prl in sprms)
