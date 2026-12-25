@@ -9,6 +9,9 @@ namespace Egap.Documents.Pdf;
 /// <summary>A list marker read apart: bullet or numbering, the number's value and the text around it ("(" and ")" in "(a)").</summary>
 internal readonly record struct Marker(NumberStyle Style, int Value, string Prefix, string Suffix, string Bullet, int Depth)
 {
+    /// <summary>Every number of a multi-part marker ("2", "3", "1" of "2.3.1"); null for any other.</summary>
+    public int[]? Parts { get; init; }
+
     /// <summary>The level text the marker stands for at level <paramref name="level"/>: "%1." for "3.", "(%2)" for "(b)", the bullet itself.</summary>
     public string LevelText(int level)
     {
@@ -58,8 +61,16 @@ internal sealed partial class ListBuilder(Document document)
         Match legal = Legal().Match(marker);
         if (legal.Success)
         {
-            string[] parts = legal.Groups[1].Value.Split('.');
-            return new Marker(NumberStyle.Decimal, int.Parse(parts[^1], CultureInfo.InvariantCulture), "", legal.Groups[2].Value, "", parts.Length);
+            string[] texts = legal.Groups[1].Value.Split('.');
+
+            // A list has nine levels; a marker with more parts stays text.
+            if (texts.Length > 9)
+            {
+                return null;
+            }
+
+            int[] parts = [.. texts.Select(p => int.Parse(p, CultureInfo.InvariantCulture))];
+            return new Marker(NumberStyle.Decimal, parts[^1], "", legal.Groups[2].Value, "", parts.Length) { Parts = parts };
         }
 
         Match match = Numbered().Match(marker);
@@ -103,26 +114,22 @@ internal sealed partial class ListBuilder(Document document)
         }
 
         (List list0, Dictionary<int, Marker> levels, Dictionary<int, int> last) = (target.List, target.Levels, target.Last);
+
+        // The levels above a clause number ("3" of "3.1") count from its parts, so its label reads as written.
+        for (int above = 0; marker.Parts is int[] parts && above < level; above++)
+        {
+            if (!levels.ContainsKey(above))
+            {
+                Marker parent = new(NumberStyle.Decimal, parts[above], "", "", "", above + 1) { Parts = parts[..(above + 1)] };
+                Define(target, above, parent, markerLeft, textLeft);
+                target.Unwritten.Add(above);
+                last[above] = parts[above];
+            }
+        }
+
         if (!levels.ContainsKey(level))
         {
-            levels[level] = marker;
-            ListLevel format = list0.GetLevel(level);
-            format.NumberStyle = marker.Style;
-            format.LevelText = marker.LevelText(level);
-            format.StartAt = marker.Style == NumberStyle.Bullet ? 1 : Math.Max(marker.Value, 0);
-            format.IsLegal = marker.Depth > 1;
-            format.Suffix = ListLabelSuffix.Tab;
-            format.ParagraphFormat.LeftIndent = StyleSheet.Indent(textLeft);
-            format.ParagraphFormat.FirstLineIndent = StyleSheet.Indent(markerLeft - textLeft);
-            if (marker.Style == NumberStyle.Bullet && marker.Bullet.Length == 1 && marker.Bullet[0] is '\uF0B7' or '\u2022' or '\u25CF')
-            {
-                format.LevelText = "\u2022";
-            }
-
-            if (levels.Count > 1)
-            {
-                list0.Definition.Kind = ListKind.Multilevel;
-            }
+            Define(target, level, marker, markerLeft, textLeft);
         }
 
         last[level] = marker.Value;
@@ -141,9 +148,48 @@ internal sealed partial class ListBuilder(Document document)
         current = null;
     }
 
+    /// <summary>Sets a level up from its first marker.</summary>
+    private static void Define(State state, int level, Marker marker, double markerLeft, double textLeft)
+    {
+        List list0 = state.List;
+        state.Levels[level] = marker;
+        ListLevel format = list0.GetLevel(level);
+        format.NumberStyle = marker.Style;
+        format.LevelText = marker.LevelText(level);
+        format.StartAt = marker.Style == NumberStyle.Bullet ? 1 : Math.Max(marker.Value, 0);
+        format.IsLegal = marker.Depth > 1;
+        format.Suffix = ListLabelSuffix.Tab;
+        format.ParagraphFormat.LeftIndent = StyleSheet.Indent(textLeft);
+        format.ParagraphFormat.FirstLineIndent = StyleSheet.Indent(markerLeft - textLeft);
+        if (marker.Style == NumberStyle.Bullet && marker.Bullet.Length == 1 && marker.Bullet[0] is '\uF0B7' or '\u2022' or '\u25CF')
+        {
+            format.LevelText = "\u2022";
+        }
+
+        if (state.Levels.Count > 1)
+        {
+            list0.Definition.Kind = ListKind.Multilevel;
+        }
+    }
+
+    /// <summary>Whether the parent numbers of a multi-part marker are the ones the list's upper levels stand at.</summary>
+    private static bool Under(State l, Marker marker)
+    {
+        for (int i = 0; marker.Parts is int[] parts && i < parts.Length - 1; i++)
+        {
+            if (l.Levels.TryGetValue(i, out Marker above) && above.Style != NumberStyle.Bullet
+                && (l.Last.TryGetValue(i, out int value) ? value : l.List.GetLevel(i).StartAt) != parts[i])
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private static bool Fits(State? l, Marker marker, int level)
     {
-        if (l is null)
+        if (l is null || !Under(l, marker))
         {
             return false;
         }
@@ -153,18 +199,25 @@ internal sealed partial class ListBuilder(Document document)
             return l.Levels.Keys.Any(k => k < level) || l.Levels.Count == 0;
         }
 
-        if (!known.SameKind(marker))
+        // A level that only counted for the levels below has no item to count on from: its first item would repeat its number.
+        if (l.Unwritten.Contains(level) || !known.SameKind(marker))
         {
             return false;
         }
 
-        return marker.Style == NumberStyle.Bullet || !l.Last.TryGetValue(level, out int last) || marker.Value == last + 1;
+        if (marker.Style == NumberStyle.Bullet)
+        {
+            return true;
+        }
+
+        // A clause level that restarts under its parent starts at its start number.
+        return l.Last.TryGetValue(level, out int last) ? marker.Value == last + 1 : marker.Depth == 1 || marker.Value == l.List.GetLevel(level).StartAt;
     }
 
     private static bool Continues(State list, Marker marker, int level)
     {
-        return marker.Style != NumberStyle.Bullet && marker.Value > 1 && list.Levels.TryGetValue(level, out Marker known) && known.SameKind(marker)
-            && list.Last.TryGetValue(level, out int last) && marker.Value == last + 1;
+        return marker.Style != NumberStyle.Bullet && marker.Value > 1 && list.Levels.TryGetValue(level, out Marker known) && known.SameKind(marker) && !list.Unwritten.Contains(level)
+            && list.Last.TryGetValue(level, out int last) && marker.Value == last + 1 && Under(list, marker);
     }
 
     /// <summary>A list being built: the model's list, the marker each level was first written with, and each level's last number.</summary>
@@ -175,6 +228,9 @@ internal sealed partial class ListBuilder(Document document)
         public Dictionary<int, Marker> Levels { get; } = [];
 
         public Dictionary<int, int> Last { get; } = [];
+
+        /// <summary>Levels no item has been written at yet, set up from a deeper item's marker.</summary>
+        public HashSet<int> Unwritten { get; } = [];
     }
 
     private static int? Roman(string text)
@@ -206,7 +262,8 @@ internal sealed partial class ListBuilder(Document document)
         return total;
     }
 
-    [GeneratedRegex(@"^(\d+(?:\.\d+)+)(\.?)$")]
+    // ASCII digits only, and no more than an int holds.
+    [GeneratedRegex(@"^([0-9]{1,9}(?:\.[0-9]{1,9})+)(\.?)$")]
     private static partial Regex Legal();
 
     [GeneratedRegex(@"^([(\[]?)([0-9]+|[A-Za-z]+)([.):\]]?)$")]

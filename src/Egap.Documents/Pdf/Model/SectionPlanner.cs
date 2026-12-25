@@ -60,6 +60,14 @@ internal static class SectionPlanner
     /// <summary>Margins documents use, in points: whole and half inches, centimetres from 1.5 to 3.</summary>
     private static readonly double[] CommonMargins = [36, 54, 72, 90, 108, 42.52, 56.69, 70.87, 85.04];
 
+    /// <summary>The widest right or bottom margin taken from text that does not reach it.</summary>
+    private const double MaxUnreached = 108;
+
+    /// <summary>How close to a margin text counts as reaching it, and how many lines must for the right one.</summary>
+    private const double Near = 6;
+
+    private const int LinesToReach = 5;
+
     public static List<SectionPlan> Plan(IReadOnlyList<PageDraft> pages, Func<PageDraft, IReadOnlyList<object>> items)
     {
         List<SectionPlan> sections = [];
@@ -171,7 +179,11 @@ internal static class SectionPlanner
         return [.. bands.Select(b => b.Frame)];
     }
 
-    /// <summary>The margins of a run of same-sized pages: the middle of where each page's body starts and ends, snapped to a common value when near one.</summary>
+    /// <summary>
+    /// The margins of a run of same-sized pages: where the body of the fuller half of the pages starts and ends, snapped to a
+    /// common value when near one. A page of a few lines says nothing of the right and bottom margins: unless the text of the
+    /// run reaches them they are no wider than the margin opposite, or an inch and a half. At least half the page is for text.
+    /// </summary>
     private static void Margins(List<PageDraft> run, Func<PageDraft, IReadOnlyList<object>> items, out double left, out double right, out double top, out double bottom)
     {
         List<double> lefts = [], rights = [], tops = [], bottoms = [];
@@ -189,13 +201,61 @@ internal static class SectionPlanner
             bottoms.Add(page.Content.Height - boxes.Max(b => b.Bottom));
         }
 
-        left = Snap(Median(lefts));
-        right = Snap(Median(rights));
-        top = Snap(Median(tops));
-        bottom = Snap(Median(bottoms));
+        left = Snap(Low(lefts));
+        right = Snap(Low(rights));
+        top = Snap(Low(tops));
+        bottom = Snap(Low(bottoms));
+        double width = run[0].Content.Width, height = run[0].Content.Height;
+
+        double rightCap = Math.Min(left, MaxUnreached);
+        if (right > rightCap && LinesReaching(run, items, width - right - Near) < LinesToReach)
+        {
+            right = rightCap;
+        }
+
+        double bottomCap = Math.Min(top, MaxUnreached), edge = bottom + Near;
+        if (bottom > bottomCap && bottoms.Count(b => b <= edge) < 2)
+        {
+            bottom = bottomCap;
+        }
+
+        (left, right) = Room(left, right, width);
+        (top, bottom) = Room(top, bottom, height);
     }
 
-    private static double Median(List<double> values)
+    /// <summary>How many lines of body text end at or past <paramref name="x"/>; a table's rows count as lines, a figure as enough.</summary>
+    private static int LinesReaching(List<PageDraft> run, Func<PageDraft, IReadOnlyList<object>> items, double x)
+    {
+        int count = 0;
+        foreach (object item in run.SelectMany(items))
+        {
+            count += item switch
+            {
+                BlockDraft b => b.Lines.Count(l => l.Box.Right >= x),
+                TableDraft t => t.Box.Right >= x ? t.Rows : 0,
+                FigureDraft f => f.Box.Right >= x ? LinesToReach : 0,
+                _ => 0,
+            };
+        }
+
+        return count;
+    }
+
+    /// <summary>Two opposite margins narrowed, the second first, until half of <paramref name="size"/> is left for text.</summary>
+    private static (double First, double Second) Room(double first, double second, double size)
+    {
+        double most = size / 2;
+        if (first + second > most)
+        {
+            second = Math.Max(0, most - first);
+            first = Math.Min(first, most);
+        }
+
+        return (first, second);
+    }
+
+    /// <summary>The middle value, the smaller one of two; a short page's wide margin does not set it for a full one.</summary>
+    private static double Low(List<double> values)
     {
         if (values.Count == 0)
         {
@@ -203,7 +263,7 @@ internal static class SectionPlanner
         }
 
         values.Sort();
-        return Math.Max(0, values[values.Count / 2]);
+        return Math.Max(0, values[(values.Count - 1) / 2]);
     }
 
     /// <summary>A margin rounded to the half point, or a common margin within two points of it.</summary>

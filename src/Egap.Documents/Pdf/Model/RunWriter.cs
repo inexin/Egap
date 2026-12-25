@@ -77,10 +77,30 @@ internal readonly record struct GlyphStyle(string Family, double Size, bool Bold
 /// words broken at a line end with a hyphen are joined, raised and lowered glyphs become superscript and subscript, drawn
 /// lines under or through text become underline and strikethrough, and a footnote's marker becomes the footnote.
 /// </summary>
-internal sealed class RunWriter(Document document, Func<PageGlyph, BlockDraft?> noteAt, Action<Paragraph, BlockDraft> writeNote, Func<PageGlyph, bool>? swallowed = null)
+internal sealed class RunWriter(Document document, Func<PageGlyph, BlockDraft?> noteAt, Func<Paragraph, BlockDraft, bool> writeNote, Func<PageGlyph, bool>? swallowed = null)
 {
+    /// <summary>
+    /// How many tests of bars and links against lines and glyphs one page gets: far more than a page of text needs, and a
+    /// bound on the time a page with very many of both takes. Text past it has no underlines, strikes or links.
+    /// </summary>
+    private const int PageWork = 20_000_000;
+
+    /// <summary>The most spaces a code line's indent becomes.</summary>
+    private const int MaxIndent = 200;
+
+    /// <summary>The largest font size Word takes, in points.</summary>
+    private const double MaxSize = 1638;
+
+    /// <summary>The page's bars, from the top down.</summary>
     private List<Decoration> decorations = [];
     private List<PageAnnotation> links = [];
+    private int work = PageWork;
+
+    // What lies by the line being written: the stretches its underlines and strikes cover, and the links over it.
+    private PageLine? indexed;
+    private readonly List<(double Left, double Right)> under = [];
+    private readonly List<(double Left, double Right)> struck = [];
+    private readonly List<PageAnnotation> near = [];
 
     /// <summary>A stretch of text in one style, inside one link or none.</summary>
     private sealed class Piece(string text, GlyphStyle style, PageAnnotation? link)
@@ -115,13 +135,129 @@ internal sealed class RunWriter(Document document, Func<PageGlyph, BlockDraft?> 
             }
         }
 
+        decorations = [.. decorations.Distinct().OrderBy(d => d.Y)];
         links = [.. scene.Content.Annotations.Where(SceneLink.GoesSomewhere)];
+        work = PageWork;
+        indexed = null;
+    }
+
+    /// <summary>Gathers the bars and links by a line, once for all its glyphs.</summary>
+    private void Index(PageLine line)
+    {
+        if (ReferenceEquals(line, indexed))
+        {
+            return;
+        }
+
+        indexed = line;
+        under.Clear();
+        struck.Clear();
+        near.Clear();
+        double size = line.Size, widest = line.Box.Width + size;
+        int from = 0, to = decorations.Count;
+        while (from < to)
+        {
+            int middle = (from + to) / 2;
+            if (decorations[middle].Y - line.Baseline < -0.5 * size)
+            {
+                from = middle + 1;
+            }
+            else
+            {
+                to = middle;
+            }
+        }
+
+        for (int i = from; i < decorations.Count && work > 0; i++, work--)
+        {
+            Decoration d = decorations[i];
+            double below = d.Y - line.Baseline;
+            if (below > 0.35 * size)
+            {
+                break;
+            }
+
+            if (d.Right - d.Left > widest || d.Right < line.Box.Left || d.Left > line.Box.Right)
+            {
+                continue;
+            }
+
+            if (below >= -0.05 * size)
+            {
+                under.Add((d.Left, d.Right));
+            }
+
+            if (below <= -0.15 * size && below >= -0.5 * size)
+            {
+                struck.Add((d.Left, d.Right));
+            }
+        }
+
+        Merge(under);
+        Merge(struck);
+        for (int i = 0; i < links.Count && work > 0; i++, work--)
+        {
+            PageBox box = links[i].Box;
+            if (box.Left <= line.Box.Right + size && box.Right >= line.Box.Left - size && box.Top <= line.Box.Bottom + size && box.Bottom >= line.Box.Top - size)
+            {
+                near.Add(links[i]);
+            }
+        }
+    }
+
+    /// <summary>Sorts stretches and joins those that touch.</summary>
+    private static void Merge(List<(double Left, double Right)> stretches)
+    {
+        if (stretches.Count < 2)
+        {
+            return;
+        }
+
+        stretches.Sort();
+        int kept = 0;
+        for (int i = 1; i < stretches.Count; i++)
+        {
+            if (stretches[i].Left <= stretches[kept].Right)
+            {
+                stretches[kept] = (stretches[kept].Left, Math.Max(stretches[kept].Right, stretches[i].Right));
+            }
+            else
+            {
+                stretches[++kept] = stretches[i];
+            }
+        }
+
+        stretches.RemoveRange(kept + 1, stretches.Count - kept - 1);
+    }
+
+    private static bool Covers(List<(double Left, double Right)> stretches, double x)
+    {
+        int from = 0, to = stretches.Count;
+        while (from < to)
+        {
+            int middle = (from + to) / 2;
+            if (stretches[middle].Right < x)
+            {
+                from = middle + 1;
+            }
+            else
+            {
+                to = middle;
+            }
+        }
+
+        return from < stretches.Count && stretches[from].Left <= x;
     }
 
     private PageAnnotation? LinkAt(PageGlyph glyph)
     {
-        foreach (PageAnnotation link in links)
+        foreach (PageAnnotation link in near)
         {
+            if (--work < 0)
+            {
+                break;
+            }
+
             if (link.Box.Contains(glyph.Box.CenterX, glyph.Box.CenterY))
             {
                 return link;
@@ -152,7 +288,7 @@ internal sealed class RunWriter(Document document, Func<PageGlyph, BlockDraft?> 
     {
         double size = Raised(glyph, line) != VerticalTextPosition.Baseline ? line.Size : glyph.Size;
         SceneTextStyle style = SceneTextStyle.Of(glyph);
-        return new GlyphStyle(style.Family, Math.Round(size * 2) / 2, style.Bold, style.Italic, style.ModelColor, VerticalTextPosition.Baseline, false, false);
+        return new GlyphStyle(style.Family, Math.Min(Math.Round(size * 2) / 2, MaxSize), style.Bold, style.Italic, style.ModelColor, VerticalTextPosition.Baseline, false, false);
     }
 
     /// <summary>
@@ -168,6 +304,7 @@ internal sealed class RunWriter(Document document, Func<PageGlyph, BlockDraft?> 
         for (int i = 0; i < lines.Count; i++)
         {
             PageLine line = lines[i];
+            Index(line);
             if (i > 0 && breaks)
             {
                 Flush(paragraph, runs, based);
@@ -195,8 +332,9 @@ internal sealed class RunWriter(Document document, Func<PageGlyph, BlockDraft?> 
                 }
                 else if (first && breaks)
                 {
-                    double space = Math.Max(line.Words[0].Glyphs[0].SpaceWidth, line.Size * 0.5);
-                    Append(runs, new string(' ', (int)Math.Round((line.Box.Left - left) / space)), Plain(word.Glyphs[0], line));
+                    double space = Math.Max(Math.Max(line.Words[0].Glyphs[0].SpaceWidth, line.Size * 0.5), 1);
+                    int indent = (int)Math.Clamp(Math.Round((line.Box.Left - left) / space), 0, MaxIndent);
+                    Append(runs, new string(' ', indent), Plain(word.Glyphs[0], line));
                 }
                 else if (!first || !Paragraphs.Unspaced(lines[i - 1].Words[^1].Text, word.Text))
                 {
@@ -230,8 +368,14 @@ internal sealed class RunWriter(Document document, Func<PageGlyph, BlockDraft?> 
                     if (noteAt(glyph) is BlockDraft note)
                     {
                         Flush(paragraph, runs, based);
-                        writeNote(paragraph, note);
-                        continue;
+                        bool taken = writeNote(paragraph, note);
+
+                        // Writing the note's text moved to its own lines.
+                        Index(line);
+                        if (taken)
+                        {
+                            continue;
+                        }
                     }
 
                     // The rest of a marker of several glyphs ("12") went with its first.
@@ -290,22 +434,9 @@ internal sealed class RunWriter(Document document, Func<PageGlyph, BlockDraft?> 
     {
         GlyphStyle plain = Plain(glyph, line);
         VerticalTextPosition position = Raised(glyph, line);
-        double size = line.Size;
         double x = (glyph.Box.Left + glyph.Box.Right) / 2;
-        bool under = false, strike = false;
-        foreach (Decoration d in decorations)
-        {
-            if (x < d.Left || x > d.Right || d.Right - d.Left > line.Box.Width + size)
-            {
-                continue;
-            }
-
-            double below = d.Y - line.Baseline;
-            under |= below >= -0.05 * size && below <= 0.35 * size;
-            strike |= below <= -0.15 * size && below >= -0.5 * size;
-        }
-
-        return plain with { Position = position, Underline = under, Strike = strike };
+        Index(line);
+        return plain with { Position = position, Underline = Covers(under, x), Strike = Covers(struck, x) };
     }
 
     /// <summary>Superscript for a smaller glyph set above the line's baseline, subscript for one below it.</summary>

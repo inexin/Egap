@@ -127,7 +127,18 @@ internal static class TagReader
         foreach (TagNode table in here.Select(n => n.Ancestors().FirstOrDefault(a => a.Type is "TD" or "TH")).OfType<TagNode>()
             .Select(TableOf).OfType<TagNode>().Distinct().OrderBy(t => t.Order))
         {
-            if (!tables.ContainsKey(table) && BuildTable(table, owned, here, index, cellOf) is TableDraft built)
+            if (tables.ContainsKey(table))
+            {
+                continue;
+            }
+
+            TableDraft? built = BuildTable(table, owned, here, index, cellOf, out bool tooLarge);
+            if (tooLarge)
+            {
+                return new(null, "a table's cells span too many rows and columns", coverage);
+            }
+
+            if (built is not null)
             {
                 tables[table] = built;
                 draft.Tables.Add(built);
@@ -273,16 +284,19 @@ internal static class TagReader
     /// give, keeping only the rows that have marked content on this page; rows count from 0 on each page.
     /// </summary>
     private static TableDraft? BuildTable(TagNode table, Dictionary<TagNode, List<PageGlyph>> owned, HashSet<TagNode> here, TagIndex index,
-        Dictionary<TagNode, CellDraft> cellOf)
+        Dictionary<TagNode, CellDraft> cellOf, out bool tooLarge)
     {
+        tooLarge = false;
+        long allowed = index.SpanAllowance, spanned = 0;
         List<TagNode> rows = [.. table.DescendantsAndSelf().Where(n => n.Type == "TR" && TableOf(n) == table)];
         List<CellDraft> cells = [];
         List<TagNode?> rowTags = [];
         HashSet<int> pieces = [];
         HashSet<(int, int)> taken = [];
         int row = 0, columns = 0;
-        foreach (TagNode tr in rows)
+        for (int at = 0; at < rows.Count; at++)
         {
+            TagNode tr = rows[at];
             List<TagNode> rowCells = [.. tr.Children.Where(c => c.Type is "TD" or "TH")];
             if (!rowCells.Any(c => c.DescendantsAndSelf().Any(n => owned.ContainsKey(n) || here.Contains(n))))
             {
@@ -298,6 +312,15 @@ internal static class TagReader
                 }
 
                 (int rowSpan, int colSpan) = Spans(cell.Element);
+
+                // A cell reaches no further down than the table's rows do.
+                rowSpan = Math.Min(rowSpan, rows.Count - at);
+                spanned += ((long)rowSpan * colSpan) - 1;
+                if (column + colSpan > MaxColumns || spanned > allowed)
+                {
+                    tooLarge = true;
+                    return null;
+                }
                 List<PageGlyph> glyphs = owned.TryGetValue(cell, out List<PageGlyph>? g) ? g : [];
                 CellDraft draft = new(row, column, rowSpan, colSpan, cell.Type == "TH", PageReader.Lines(glyphs));
                 cellOf[cell] = draft;
@@ -326,8 +349,21 @@ internal static class TagReader
         }
 
         int rowCount = taken.Count == 0 ? 0 : Math.Max(row, taken.Max(t => t.Item1) + 1);
+
+        // Every position without a cell of its own gets one in the document.
+        long extra = ((long)rowCount * columns) - cells.Count;
+        if (extra > allowed)
+        {
+            tooLarge = true;
+            return null;
+        }
+
+        index.SpanAllowance -= (int)Math.Max(extra, 0);
         return cells.Count == 0 ? null : new TableDraft(cells, rowCount, columns) { Order = table.Order, Tag = table, RowTags = rowTags, Pieces = pieces };
     }
+
+    /// <summary>The most columns a tagged table is read with (Word writes 63).</summary>
+    private const int MaxColumns = 1000;
 
     private static (int RowSpan, int ColSpan) Spans(PdfStructureElement element)
     {

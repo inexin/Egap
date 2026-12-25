@@ -18,7 +18,17 @@ internal sealed partial class ModelBuilder
     /// <summary>Markup annotations that become comments when they carry text.</summary>
     private static readonly HashSet<string> NoteKinds = ["Text", "Highlight", "Underline", "StrikeOut", "Squiggly", "Caret", "Square", "Circle", "Polygon", "PolyLine", "Ink", "Stamp"];
 
-    private readonly List<(int Page, PageBox Box, Paragraph Paragraph)> written = [];
+    /// <summary>
+    /// A paragraph written from a page, where it was on it, and whether text added for an annotation goes into it (a table
+    /// cell, or a paragraph added for a page with none) rather than into a frame anchored to it.
+    /// </summary>
+    private readonly record struct Written(int Page, PageBox Box, Paragraph Paragraph, bool Inline = false);
+
+    /// <summary>How many paragraphs the annotations of one page are matched against in all, before the rest take the first.</summary>
+    private const int NearestWork = 20_000_000;
+
+    private readonly List<Written> written = [];
+    private int currentPage;
     private readonly List<(Hyperlink Link, int Page, double? Top)> internalLinks = [];
 
     /// <summary>
@@ -28,12 +38,11 @@ internal sealed partial class ModelBuilder
     private void WriteScan(BlockContainer body, ScannedPage scan, PlacedItem placed)
     {
         int index = placed.Page.Content.Index;
-        PdfPage pdfPage = pdf.Pages[index];
         options.OnWarning?.Invoke(new PdfToDocumentWarning(PdfToDocumentWarningKind.ScannedPage, index,
             $"Page {index + 1} is a scanned picture with no text; it is kept as a picture."));
 
         PageBox box = scan.Image.Shown.Intersect(placed.Page.Content.Bounds);
-        ImageData image = ScanPicture(pdfPage, placed.Page.Content, scan.Image, box);
+        ImageData image = ScenePictures.Scan(pdf, placed.Page, scan.Image, options.FigureResolution);
         double scale = Math.Min(1, placed.Frame.Width / Math.Max(box.Width, 1));
         Paragraph paragraph = new(document) { Style = styles.Normal.Style };
         paragraph.Format.SpaceBefore = 0;
@@ -44,16 +53,9 @@ internal sealed partial class ModelBuilder
         paragraph.Inlines.Add(new Picture(document, image, Math.Round(box.Width * scale, 2), Math.Round(box.Height * scale, 2)));
         body.Blocks.Add(paragraph);
         TakeFloats(paragraph);
-        written.Add((index, box, paragraph));
+        written.Add(new(index, box, paragraph));
         last = null;
         lastTable = null;
-    }
-
-    /// <summary>A scan's stored picture when that is what the page shows, else the page drawn over <paramref name="box"/>.</summary>
-    private ImageData ScanPicture(PdfPage page, PageContent content, PageImage scan, PageBox box)
-    {
-        ImageData? stored = ScenePictures.AsStored(content, scan) ? ScenePictures.Stored(PdfLayoutAnalyzer.Match(scan, PdfLayoutAnalyzer.Placed(page), content)) : null;
-        return stored ?? Rendered(page, box);
     }
 
     /// <summary>The words a highlight or other text markup covers: the glyphs whose centres lie in its quadrilaterals, in reading order.</summary>
@@ -153,38 +155,42 @@ internal sealed partial class ModelBuilder
         }
     }
 
-    private ImageData Rendered(PdfPage page, PageBox box)
-    {
-        double scale = options.FigureResolution / 72;
-        using Raster<Rgba8> raster = page.Render(new PdfRenderOptions
-        {
-            Dpi = options.FigureResolution,
-            Region = new Egami.Drawing.RectF((float)(box.Left * scale), (float)(box.Top * scale), (float)(box.Width * scale), (float)(box.Height * scale)),
-            Annotations = PdfAnnotationRendering.None,
-        });
-        return ScenePictures.Png(raster);
-    }
-
     /// <summary>
     /// What annotations carry (design Q9), once the body is written: links inside the document point at a bookmark on the
     /// paragraph at their target; notes and markup with text become comments on the paragraph they sit on (replies as
-    /// replies); filled form fields show their values as text where the field is.
+    /// replies); filled form fields and text typed on the page show their text where they are. A page that has any of these
+    /// and no paragraph gets one.
     /// </summary>
     private void Annotations()
     {
-        ResolveLinks();
+        AnchorEmptyPages();
+        ILookup<int, Written> byPage = written.Where(w => w.Paragraph.Parent is not null).ToLookup(w => w.Page);
+        ResolveLinks(byPage);
         Dictionary<PdfDictionary, Comment> comments = new(ReferenceEqualityComparer.Instance);
+        HashSet<Paragraph> filled = new(ReferenceEqualityComparer.Instance);
         foreach (PageDraft page in pages)
         {
             int index = page.Content.Index;
-            List<(PageBox Box, Paragraph Paragraph)> onPage = [.. written.Where(w => w.Page == index).Select(w => (w.Box, w.Paragraph))];
+            List<Written> onPage = [.. byPage[index]];
             if (onPage.Count == 0)
             {
                 continue;
             }
 
+            int work = NearestWork;
+            Written Near(List<Written> among, PageBox box)
+            {
+                if (work < among.Count)
+                {
+                    return among[0];
+                }
+
+                work -= among.Count;
+                return Nearest(among, box);
+            }
+
             // Notes first, replies after the note they answer; a review state reply marks its note resolved.
-            foreach (PageAnnotation note in page.Content.Annotations.Where(a => NoteKinds.Contains(a.Subtype) && a.Contents is { Length: > 0 })
+            foreach (PageAnnotation note in page.Content.Annotations.Where(IsNote)
                 .OrderBy(a => a.Annotation.Dictionary.Get("IRT") is null ? 0 : 1))
             {
                 Comment comment;
@@ -200,15 +206,25 @@ internal sealed partial class ModelBuilder
                     continue;
                 }
 
+                string[] lines = TextLines(note.Contents!);
                 if (parent is not null && comments.TryGetValue(parent, out Comment? to))
                 {
-                    comment = to.AddReply(author, Clean(note.Contents!), note.Annotation.ModificationDate);
+                    comment = to.AddReply(author, "", note.Annotation.ModificationDate);
+                    AddLine(comment.Story.Blocks.OfType<Paragraph>().Last(), lines[0]);
+                    foreach (string line in lines.Skip(1))
+                    {
+                        AddLine(comment.AddParagraph(), line);
+                    }
                 }
                 else
                 {
                     comment = new Comment(document, author, note.Annotation.ModificationDate);
-                    comment.AddParagraph(Clean(note.Contents!));
-                    Paragraph target = Nearest(onPage, note.Box);
+                    foreach (string line in lines)
+                    {
+                        AddLine(comment.AddParagraph(), line);
+                    }
+
+                    Paragraph target = Near(onPage, note.Box).Paragraph;
                     if (!MarkRange(target, comment, Marked(page.Content, note)))
                     {
                         target.Inlines.Insert(0, new CommentRangeStart(document, comment));
@@ -220,34 +236,121 @@ internal sealed partial class ModelBuilder
                 comments[note.Annotation.Dictionary] = comment;
             }
 
-            foreach (PageAnnotation widget in page.Content.Annotations.Where(a => a.Subtype == "Widget"))
+            List<Written> anchors = [.. onPage.Where(w => !w.Inline)];
+            foreach (PageAnnotation shown in page.Content.Annotations)
             {
-                if (FieldText(widget) is not { Length: > 0 } value || !Placeable(widget.Box))
+                if (ShownText(shown) is not { Length: > 0 } value || !Placeable(shown.Box))
                 {
                     continue;
                 }
 
-                Shape frame = Frame(widget.Box, WrapMode.InFrontOfText);
-                Paragraph text = Framed(styles.Normal);
-                text.AddRun(Clean(value));
-                frame.TextBox!.Blocks.Add(text);
-                Nearest(onPage, widget.Box).Inlines.Insert(0, frame);
+                Shape? frame = null;
+                Paragraph text;
+                if (anchors.Count > 0)
+                {
+                    frame = Frame(shown.Box, WrapMode.InFrontOfText);
+                    text = Framed(styles.Normal);
+                    frame.TextBox!.Blocks.Add(text);
+                }
+                else
+                {
+                    // A frame placed on the page cannot be anchored in a table cell, so the text goes into the paragraph.
+                    Written holder = onPage.FirstOrDefault(w => w.Box.Contains(shown.Box.CenterX, shown.Box.CenterY));
+                    text = holder.Paragraph ?? Near(onPage, shown.Box).Paragraph;
+                    if (!filled.Add(text) || text.Inlines.Any(i => i is Run or Tab))
+                    {
+                        text.AddBreak();
+                    }
+                }
+
+                string[] lines = TextLines(value);
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    if (i > 0)
+                    {
+                        text.AddBreak();
+                    }
+
+                    AddLine(text, lines[i]);
+                }
+
+                if (frame is not null)
+                {
+                    Near(anchors, shown.Box).Paragraph.Inlines.Insert(0, frame);
+                }
             }
         }
     }
 
-    /// <summary>The paragraph an annotation belongs to: one it overlaps, else the last above it, else the first on the page.</summary>
-    private static Paragraph Nearest(List<(PageBox Box, Paragraph Paragraph)> onPage, PageBox box)
+    private static bool IsNote(PageAnnotation annotation)
     {
-        foreach ((PageBox b, Paragraph p) in onPage)
+        return NoteKinds.Contains(annotation.Subtype) && annotation.Contents is { Length: > 0 };
+    }
+
+    /// <summary>The text an annotation shows on the page: a filled field's value, or the text typed with a free text annotation.</summary>
+    private static string? ShownText(PageAnnotation annotation)
+    {
+        return annotation.Subtype switch
         {
-            if (!b.Intersect(box).IsEmpty)
+            "Widget" => FieldText(annotation),
+            "FreeText" => annotation.Contents,
+            _ => null,
+        };
+    }
+
+    /// <summary>
+    /// Adds a paragraph for each page that wrote none and has comments, shown text or a link to it, before the next page's
+    /// content.
+    /// </summary>
+    private void AnchorEmptyPages()
+    {
+        HashSet<int> have = [.. written.Where(w => w.Paragraph.Parent is not null).Select(w => w.Page)];
+        HashSet<int> linkedTo = [.. internalLinks.Select(l => l.Page)];
+        foreach (PageDraft page in pages)
+        {
+            int index = page.Content.Index;
+            if (have.Contains(index) || (!linkedTo.Contains(index) && !page.Content.Annotations.Any(a => IsNote(a) || ShownText(a) is { Length: > 0 })))
             {
-                return p;
+                continue;
+            }
+
+            Paragraph anchor = new(document) { Style = styles.Normal.Style };
+            Node? next = written.FirstOrDefault(w => w.Page > index && w.Paragraph.Parent is not null).Paragraph;
+            while (next is not null && next.Parent is not Documents.Body)
+            {
+                next = next.Parent;
+            }
+
+            if (next is Block block && next.Parent is Documents.Body body)
+            {
+                body.Blocks.Insert(body.Blocks.IndexOf(block), anchor);
+            }
+            else if (document.Sections.Count > 0)
+            {
+                document.Sections[^1].Body.Blocks.Add(anchor);
+            }
+            else
+            {
+                continue;
+            }
+
+            written.Add(new(index, page.Content.Bounds, anchor, Inline: true));
+        }
+    }
+
+    /// <summary>The paragraph an annotation belongs to: one it overlaps, else the last above it, else the first on the page.</summary>
+    private static Written Nearest(List<Written> onPage, PageBox box)
+    {
+        foreach (Written w in onPage)
+        {
+            if (!w.Box.Intersect(box).IsEmpty)
+            {
+                return w;
             }
         }
 
-        return onPage.Where(p => p.Box.Top <= box.Top).Select(p => p.Paragraph).LastOrDefault() ?? onPage[0].Paragraph;
+        int above = onPage.FindLastIndex(w => w.Box.Top <= box.Top);
+        return onPage[Math.Max(above, 0)];
     }
 
     /// <summary>A form field's value as text: the text, the choice, a ticked or empty box for a check box or radio button.</summary>
@@ -270,18 +373,17 @@ internal sealed partial class ModelBuilder
     }
 
     /// <summary>Gives each link inside the document a bookmark to go to: on the first paragraph at or below its target on the target page.</summary>
-    private void ResolveLinks()
+    private void ResolveLinks(ILookup<int, Written> byPage)
     {
         Dictionary<Paragraph, string> marks = new(ReferenceEqualityComparer.Instance);
         foreach ((Hyperlink link, int page, double? top) in internalLinks)
         {
-            List<(int Page, PageBox Box, Paragraph Paragraph)> candidates = [.. written.Where(w => w.Page == page)];
-            if (candidates.Count == 0)
+            if (!byPage.Contains(page))
             {
                 continue;
             }
 
-            Paragraph target = (top is double y ? candidates.FirstOrDefault(c => c.Box.Bottom >= y - 2).Paragraph : null) ?? candidates[0].Paragraph;
+            Paragraph target = (top is double y ? byPage[page].FirstOrDefault(c => c.Box.Bottom >= y - 2).Paragraph : null) ?? byPage[page].First().Paragraph;
             if (!marks.TryGetValue(target, out string? name))
             {
                 name = "_Page" + (page + 1).ToString(CultureInfo.InvariantCulture) + "_" + marks.Count.ToString(CultureInfo.InvariantCulture);
