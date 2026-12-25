@@ -879,11 +879,51 @@ internal static partial class FormulaFunctions
 
         double total = 0;
         bool any = false;
+
         // Two shapes of one size pair up cell by cell, row by row. A range may be billions of cells, so a large one is
         // walked by the cells in use: only those can make a pair or hold an error.
-        foreach (long place in x.Count <= MaxPlacesInTurn ? PlacesInTurn(x.Count) : PlacesInUse(x, y))
+        if (x.Count <= MaxPlacesInTurn)
         {
-            EvalValue a = x[(int)(place / x.Columns), (int)(place % x.Columns)], b = y[(int)(place / y.Columns), (int)(place % y.Columns)];
+            for (int row = 0; row < x.Rows; row++)
+            {
+                for (int column = 0; column < x.Columns; column++)
+                {
+                    int place = (row * x.Columns) + column;
+                    EvalValue a = x[row, column], b = y[place / y.Columns, place % y.Columns];
+                    if (a.IsError)
+                    {
+                        return a;
+                    }
+
+                    if (b.IsError)
+                    {
+                        return b;
+                    }
+
+                    if (a.Kind == EvalKind.Number && b.Kind == EvalKind.Number)
+                    {
+                        total += term(a.Number, b.Number);
+                        any = true;
+                    }
+                }
+            }
+        }
+        else
+        {
+            foreach (long place in PlacesInUse(x, y))
+            {
+                if (Add(x[(int)(place / x.Columns), (int)(place % x.Columns)], y[(int)(place / y.Columns), (int)(place % y.Columns)]) is { } error)
+                {
+                    return error;
+                }
+            }
+        }
+
+        return any ? Number(total) : Error(CellError.DivisionByZero);
+
+        // Adds one pair to the total, or gives the error one of the two holds.
+        EvalValue? Add(EvalValue a, EvalValue b)
+        {
             if (a.IsError)
             {
                 return a;
@@ -899,19 +939,12 @@ internal static partial class FormulaFunctions
                 total += term(a.Number, b.Number);
                 any = true;
             }
-        }
 
-        return any ? Number(total) : Error(CellError.DivisionByZero);
+            return null;
+        }
     }
+
     private const int MaxPlacesInTurn = 1 << 16;
-
-    private static IEnumerable<long> PlacesInTurn(long count)
-    {
-        for (long place = 0; place < count; place++)
-        {
-            yield return place;
-        }
-    }
 
     /// <summary>The places, counted row by row, where either grid has a cell in use, in order.</summary>
     private static IEnumerable<long> PlacesInUse(Grid x, Grid y)

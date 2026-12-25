@@ -579,7 +579,7 @@ internal static partial class FormulaFunctions
                 foreach ((int row, int column) in area.Sheet.Store.Occupied(area.Range))
                 {
                     if ((everyHidden || filtered is not null) && area.Sheet.Rows[row].Hidden
-                        && (everyHidden || filtered!.Exists(t => row > t.First.Row && row <= t.Last.Row)))
+                        && (everyHidden || Within(filtered!, row)))
                     {
                         continue;
                     }
@@ -617,5 +617,19 @@ internal static partial class FormulaFunctions
         }
 
         return ranges;
+    }
+
+    /// <summary>Whether a row is one of a range's below its header. No lambda: one would allocate for every cell.</summary>
+    private static bool Within(List<RangeAddress> ranges, int row)
+    {
+        foreach (RangeAddress range in ranges)
+        {
+            if (row > range.First.Row && row <= range.Last.Row)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

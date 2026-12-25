@@ -34,7 +34,7 @@ public sealed class FunctionLimitTests
     {
         int calls = 0;
 
-        // Recursion that never ended would end the process, so the criterion stops asking after a hundred times.
+        // The function answers FALSE from the hundredth call, so the test ends whatever the criterion does.
         FunctionRegistry.Add("EGAPTEST.AGAIN", 0, 0, _ => ++calls < 100);
         try
         {
@@ -314,7 +314,7 @@ public sealed class FunctionLimitTests
     [Fact]
     public void ALongSymmetricDifferenceIsWrittenOnce()
     {
-        // Sixteen operators first: written twice over at each, a thousand would take all the memory there is.
+        // Each operand is written once, so the .NET form grows with the number of operators.
         PcreRegex regex = PcreRegex.Translate("[a" + string.Concat(Enumerable.Repeat("~~b", 16)) + "]", ignoreCase: false)!;
         Assert.InRange(regex.Regex.ToString().Length, 1, 4_000);
 
@@ -326,7 +326,7 @@ public sealed class FunctionLimitTests
     [Fact]
     public void APatternThatWouldGrowPastItsLimitIsNotValid()
     {
-        // The right side of ~~ is written twice, so each class nested on that side doubles it.
+        // Fourteen classes, each on the right of ~~ in the one around it: the .NET form is past the limit.
         string pattern = string.Concat(Enumerable.Repeat("[a~~", 14)) + "[" + new string('b', 200) + "]" + new string(']', 14);
 
         Assert.Null(PcreRegex.Get(pattern, ignoreCase: false));

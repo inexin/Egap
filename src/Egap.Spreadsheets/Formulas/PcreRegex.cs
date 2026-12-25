@@ -1709,8 +1709,7 @@ internal sealed partial class PcreRegex
 
         /// <summary>
         /// A class as .NET pattern text that matches one character: a plain class where it can be, lookarounds for the
-        /// operators. Null when the text would be longer than <see cref="MaxTranslated"/>: <c>~~</c> writes its right side
-        /// twice, so classes nested on that side double at each level.
+        /// operators. Null when the text would be longer than <see cref="MaxTranslated"/>.
         /// </summary>
         private static string? Render(ClassNode node)
         {

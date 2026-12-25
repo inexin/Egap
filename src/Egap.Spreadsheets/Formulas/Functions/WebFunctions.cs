@@ -380,6 +380,13 @@ internal static partial class FormulaFunctions
                     return value;
                 }
 
+                // One text node is the value as it stands.
+                if (container is XElement { FirstNode: XText only } element && only == element.LastNode)
+                {
+                    work.Take(1 + (only.Value.Length / 64));
+                    return only.Value;
+                }
+
                 StringBuilder text = new();
                 foreach (XNode node in container.DescendantNodes())
                 {
