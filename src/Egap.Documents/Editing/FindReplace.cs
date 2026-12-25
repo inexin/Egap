@@ -50,8 +50,16 @@ internal static class FindReplace
         public int Codes { get; } = (Outer?.Codes ?? 0) + (InCode ? 1 : 0);
     }
 
-    /// <summary>Never changed once made, so that threads reading one document can share it.</summary>
-    private sealed record FieldStates(long Version, Dictionary<Paragraph, Open> Starts);
+    /// <summary>
+    /// The paragraphs are never changed once made, so that threads reading one document can share them; only a
+    /// replacement, which changes the document anyway, moves the version on.
+    /// </summary>
+    private sealed class FieldStates(long version, Dictionary<Paragraph, Open> starts)
+    {
+        public long Version { get; set; } = version;
+
+        public Dictionary<Paragraph, Open> Starts { get; } = starts;
+    }
 
     /// <summary>The regular expression that finds <paramref name="find"/> as the options say.</summary>
     public static Regex RegexFor(string find, FindOptions options)
@@ -149,7 +157,7 @@ internal static class FindReplace
 
         if (states is not null)
         {
-            States.AddOrUpdate(story!, states with { Version = story!.Version });
+            states.Version = story!.Version;
         }
 
         return matches.Count;

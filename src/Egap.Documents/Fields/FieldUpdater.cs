@@ -38,6 +38,10 @@ internal sealed partial class FieldUpdater
     // The INDEX fields met, built after every other field from layout; null in updates without one.
     private List<FieldStart>? indexes;
 
+    // Lists of captions met while updating in order, built after the captions they copy, which mostly follow them.
+    private List<FieldStart>? captionLists;
+    private bool deferCaptionLists;
+
     private FieldUpdater(Document document, DateTimeOffset now, FieldUpdateOptions? options = null, FieldInclude? including = null, int[]? includes = null, FieldUpdater? total = null)
     {
         this.total = total ?? this;
@@ -132,8 +136,7 @@ internal sealed partial class FieldUpdater
         }
 
         fields.Sort((a, b) => order.GetValueOrDefault(a.End).CompareTo(order.GetValueOrDefault(b.End)));
-        // Lists of captions, built after the captions they copy, which mostly follow them, have their new numbers.
-        List<FieldStart>? captionLists = null;
+        deferCaptionLists = true;
         for (int i = 0; i < fields.Count; i++)
         {
             Field field = fields[i].Start.GetField() ?? fields[i];
@@ -142,17 +145,14 @@ internal sealed partial class FieldUpdater
                 continue;
             }
 
-            if (field.Kind == FieldKind.Toc && FieldCode.Parse(field.Code).Has("\\C"))
-            {
-                (captionLists ??= []).Add(field.Start);
-            }
-            else if (Update(field))
+            if (Update(field))
             {
                 field.Start.IsDirty = false;
                 updated++;
             }
         }
 
+        deferCaptionLists = false;
         foreach (FieldStart start in captionLists ?? [])
         {
             if (start.Parent is not null && start.GetField() is { } field && Update(field))
@@ -176,6 +176,9 @@ internal sealed partial class FieldUpdater
         FieldCode code = FieldCode.Parse(field.Code);
         switch (kind)
         {
+            case FieldKind.Toc when deferCaptionLists && code.Has("\\C"):
+                (captionLists ??= []).Add(field.Start);
+                return false;
             case FieldKind.Toc:
                 return TableOfContents.Build(field, code);
             case FieldKind.Index:
