@@ -542,7 +542,8 @@ internal sealed partial class OdtWriter
             {
                 element.Add(new XAttribute(TextNs + "outline-level", Int(outline!.Value + 1)));
                 // The outline style numbers every heading that does not say it is unnumbered.
-                if (list is null && outlineList is not null)
+                // Asked here again, so the closure holds no more for every paragraph.
+                if (outlineList is not null && ListOf(paragraph).List is null)
                 {
                     element.Add(new XAttribute(TextNs + "is-list-header", "true"));
                 }
