@@ -43,7 +43,7 @@ internal static class TableImporter
     /// A workbook of one sheet per table on the pages; a table carried on from the page before joins the sheet it carries on,
     /// without its repeated header.
     /// </summary>
-    public static Workbook FromLayouts(IEnumerable<PdfPageLayout> pages, TableImportOptions? options)
+    public static Workbook FromLayouts(IEnumerable<PdfPageLayout> pages, TableImportOptions? options, PdfValues? values = null)
     {
         ArgumentNullException.ThrowIfNull(pages);
         List<TableGrid> grids = [];
@@ -67,7 +67,7 @@ internal static class TableImporter
             }
         }
 
-        return Build(grids, options);
+        return Build(grids, options, values);
     }
 
     private static void AddNested(LayoutTable table, List<TableGrid> grids)
@@ -113,7 +113,7 @@ internal static class TableImporter
                 else
                 {
                     open[column] = grid.Cells.Count;
-                    string text = string.Join('\n', cell.Blocks.OfType<Paragraph>().Select(paragraph => paragraph.GetText())).Trim('\n');
+                    string text = string.Join('\n', Paragraphs(cell.Blocks).Select(paragraph => paragraph.GetText())).Trim('\n');
                     grid.Cells.Add(new GridCell(rowIndex, column, 1, span, text, row.Format.IsHeader == true));
                 }
 
@@ -127,14 +127,41 @@ internal static class TableImporter
         return grid;
     }
 
-    private static Workbook Build(IEnumerable<TableGrid> grids, TableImportOptions? options)
+    /// <summary>A cell's paragraphs in order, those in content controls and layout boxes too; a nested table has its own sheet.</summary>
+    private static IEnumerable<Paragraph> Paragraphs(IEnumerable<Block> blocks)
+    {
+        Stack<Block> open = new(blocks.Reverse());
+        while (open.TryPop(out Block? block))
+        {
+            IEnumerable<Block> inside = block switch
+            {
+                ContentControl control => control.Blocks,
+                FlexContainer flex => flex.Items.SelectMany(item => item.Blocks),
+                GridContainer grid => grid.Items.SelectMany(item => item.Blocks),
+                _ => [],
+            };
+
+            foreach (Block child in inside.Reverse())
+            {
+                open.Push(child);
+            }
+
+            if (block is Paragraph paragraph)
+            {
+                yield return paragraph;
+            }
+        }
+    }
+
+    private static Workbook Build(IEnumerable<TableGrid> grids, TableImportOptions? options, PdfValues? values = null)
     {
         options ??= new TableImportOptions();
         Workbook book = Workbook.CreateEmpty();
-        TypeDetector? detector = options.DetectTypes ? new TypeDetector(options.Culture, book) : null;
+        PdfValues? reader = options.DetectTypes ? values?.For(book) : null;
+        TypeDetector? detector = options.DetectTypes && values is null ? new TypeDetector(options.Culture, book) : null;
         foreach (TableGrid grid in grids)
         {
-            Fill(book.Worksheets.Add($"Table {book.Worksheets.Count + 1}"), grid, detector);
+            Fill(book.Worksheets.Add($"Table {book.Worksheets.Count + 1}"), grid, detector, reader);
         }
 
         if (book.Worksheets.Count == 0)
@@ -145,7 +172,7 @@ internal static class TableImporter
         return book;
     }
 
-    private static void Fill(Worksheet sheet, TableGrid grid, TypeDetector? detector)
+    private static void Fill(Worksheet sheet, TableGrid grid, TypeDetector? detector, PdfValues? reader)
     {
         Dictionary<int, int> widths = [];
         foreach (GridCell source in grid.Cells)
@@ -158,7 +185,15 @@ internal static class TableImporter
             string text = source.Text.Length <= CellValue.MaxTextLength ? source.Text : source.Text[..CellValue.MaxTextLength];
             if (text.Length > 0)
             {
-                if (detector?.Detect(text) is ({ } value, int style))
+                if (reader?.Read(text) is (CellValue read, var format))
+                {
+                    sheet.SetValue(source.Row, source.Column, read);
+                    if (format is not null)
+                    {
+                        sheet[source.Row, source.Column].UpdateStyle(style => style with { NumberFormat = format });
+                    }
+                }
+                else if (detector?.Detect(text) is ({ } value, int style))
                 {
                     sheet.SetValue(source.Row, source.Column, value);
                     if (style != 0)

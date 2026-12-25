@@ -40,7 +40,8 @@ public sealed record PdfToWorkbookOptions
     /// <summary>
     /// Whether text becomes numbers, percentages, amounts of money, dates, times, TRUE and FALSE, with a number format that
     /// shows them as written; when false, every cell is text. Negative amounts in brackets, <c>(1,234.50)</c>, and with a
-    /// minus after them, <c>1,234.50-</c>, are read as numbers too. Default true.
+    /// minus after them, <c>1,234.50-</c>, are read as numbers too. A number of more than 15 significant digits stays text, so
+    /// that none of its digits is lost, and a whole number of 12 to 15 digits shows all of them. Default true.
     /// </summary>
     public bool DetectTypes { get; init; } = true;
 
