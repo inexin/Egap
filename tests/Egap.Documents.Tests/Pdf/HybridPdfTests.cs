@@ -272,13 +272,20 @@ public sealed class HybridPdfTests
     }
 
     [Fact]
-    public void TextRedactedBeforeTheFirstSaveLeavesTheSourceUnused()
+    public void TextRedactedBeforeTheFirstSaveLeavesNoSourceToUse()
     {
         using PdfDocument pdf = TwoPages().ToPdf(new PdfExportOptions { EmbedSource = true, Layout = Isolated });
         pdf.Pages[1].Annotations.Add(new PdfRedactAnnotation(pdf.Pages[1].CropBox));
         pdf.ApplyRedactions();
 
-        AssertSkipped(pdf);
+        using MemoryStream saved = new();
+        pdf.Save(saved);
+        List<PdfToDocumentWarning> warnings = [];
+        Document back = Document.LoadPdf(new MemoryStream(saved.ToArray()), new PdfToDocumentOptions { OnWarning = warnings.Add });
+
+        // The redaction took the copy out, so there is none to warn about.
+        Assert.Empty(warnings);
+        Assert.Null(back.Properties.GetCustom("Origin"));
     }
 
     [Theory]
