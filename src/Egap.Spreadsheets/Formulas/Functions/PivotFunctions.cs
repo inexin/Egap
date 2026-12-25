@@ -101,13 +101,13 @@ internal static partial class FormulaFunctions
         XElement? location = definition.Location;
         int firstDataRow = XlsxNames.Int((string?)location?.Attribute("firstDataRow"), 0);
         int firstDataColumn = XlsxNames.Int((string?)location?.Attribute("firstDataCol"), 0);
-        int at = definition.Range.First.Row + firstDataRow + row, across = definition.Range.First.Column + firstDataColumn + column;
-        if (at > definition.Range.Last.Row || across > definition.Range.Last.Column)
+        long at = (long)definition.Range.First.Row + firstDataRow + row, across = (long)definition.Range.First.Column + firstDataColumn + column;
+        if (at < definition.Range.First.Row || at > definition.Range.Last.Row || across < definition.Range.First.Column || across > definition.Range.Last.Column)
         {
             return Error(CellError.Reference);
         }
 
-        CellValue value = table.Worksheet[at, across].Value;
+        CellValue value = table.Worksheet[(int)at, (int)across].Value;
         return value.IsEmpty ? Number(0) : EvalValue.FromCell(value);
     }
 
@@ -140,6 +140,13 @@ internal static partial class FormulaFunctions
     /// </summary>
     private static int PivotLine(PivotDefinition definition, PivotCache cache, XElement? items, List<int> fields, Dictionary<int, EvalValue> wanted, int data, EvalContext context)
     {
+        // A file may name a field the table does not have.
+        int known = Math.Min(definition.Fields.Count, cache.Fields.Count);
+        if (fields.Exists(f => f != PivotDefinition.DataField && (uint)f >= (uint)known))
+        {
+            return -1;
+        }
+
         // The fields asked for on this axis must come first, in the axis's order, with the data field anywhere.
         List<int> named = [.. fields.Where(wanted.ContainsKey)];
         List<int> order = [.. fields.Where(f => f != PivotDefinition.DataField)];
@@ -159,7 +166,7 @@ internal static partial class FormulaFunctions
         foreach (XElement item in items.Elements(ns + "i"))
         {
             string type = (string?)item.Attribute("t") ?? "data";
-            int repeat = XlsxNames.Int((string?)item.Attribute("r"), 0);
+            int repeat = Math.Max(0, XlsxNames.Int((string?)item.Attribute("r"), 0));
             int dataIndex = XlsxNames.Int((string?)item.Attribute("i"), 0);
             if (members.Count > repeat)
             {

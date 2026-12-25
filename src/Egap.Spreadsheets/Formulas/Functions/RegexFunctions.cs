@@ -10,6 +10,9 @@ namespace Egap.Spreadsheets.Formulas;
 /// </summary>
 internal static partial class FormulaFunctions
 {
+    /// <summary>How deep <c>${n:-...}</c> and <c>${n:+...}</c> may nest in a replacement; Excel refuses a deeper one.</summary>
+    private const int MaxReplacementNesting = 10;
+
     private static IEnumerable<FormulaFunction> RegexFunctions() =>
     [
         new("REGEXTEST", 2, 3, Kinds.Value, RegexTest),
@@ -209,7 +212,7 @@ internal static partial class FormulaFunctions
         return Expand(regex, match, text, replacement, 0, replacement.Length, result, ref forcing);
     }
 
-    /// <summary>The case changes in force while a replacement is written.</summary>
+    /// <summary>The case changes in force while a replacement is written, and how deep in <c>${...}</c> the writing is.</summary>
     private struct CaseForcing
     {
         /// <summary>'U' or 'L' until <c>\E</c>, or none.</summary>
@@ -217,6 +220,8 @@ internal static partial class FormulaFunctions
 
         /// <summary>'u' or 'l' for the next character only, or none.</summary>
         public char Next;
+
+        public int Depth;
 
         public readonly void Append(StringBuilder result, string text) => AppendForced(result, text, Run, Next);
 
@@ -246,9 +251,21 @@ internal static partial class FormulaFunctions
 
     private static bool Expand(PcreRegex regex, Match match, string text, string replacement, int from, int to, StringBuilder result, ref CaseForcing forcing)
     {
+        if (forcing.Depth > MaxReplacementNesting)
+        {
+            return false;
+        }
+
+        forcing.Depth++;
         int i = from;
         while (i < to)
         {
+            // Too long for a cell already: stop before writing the rest.
+            if (result.Length > CellValue.MaxTextLength)
+            {
+                return false;
+            }
+
             char c = replacement[i];
             if (c == '$')
             {
@@ -321,6 +338,7 @@ internal static partial class FormulaFunctions
             i++;
         }
 
+        forcing.Depth--;
         return true;
     }
 

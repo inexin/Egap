@@ -203,7 +203,13 @@ internal static partial class FormulaFunctions
                 return Error(CellError.Number);
             }
 
-            List<double> flowList = new((int)count), dayList = new((int)count);
+            // Every cell of the ranges is read, so ranges of more cells than an array may hold are refused.
+            if (count > EvalContext.MaxArrayCells)
+            {
+                return Error(CellError.Value);
+            }
+
+            List<double> flowList = new((int)Math.Min(count, 1024)), dayList = new((int)Math.Min(count, 1024));
             EvalValue notNumber = Error(forRate ? CellError.Value : CellError.Number);
             for (int i = 0; i < count; i++)
             {

@@ -23,6 +23,15 @@ internal sealed partial class PcreRegex
 
     private const string KeepGroup = "egapKeep";
 
+    /// <summary>How deep classes may be nested in a class; Excel refuses a deeper one.</summary>
+    private const int MaxClassDepth = 15;
+
+    /// <summary>The most <c>~~</c> operators in one class; each nests the .NET expression a level.</summary>
+    private const int MaxSymmetricDifferences = 1024;
+
+    /// <summary>The longest .NET expression a pattern may turn into; a longer one is not valid.</summary>
+    private const int MaxTranslated = 1 << 21;
+
     private static readonly ConcurrentDictionary<(string Pattern, bool IgnoreCase), PcreRegex?> Cache = new();
 
     private readonly string translated;
@@ -240,6 +249,7 @@ internal sealed partial class PcreRegex
         private int index;
         private Flags flags;
         private int lookbehinds;
+        private int classDepth;
 
         /// <summary>The flags PCRE2 has that this translator works out itself; <c>i</c> is left to .NET.</summary>
         [Flags]
@@ -271,6 +281,11 @@ internal sealed partial class PcreRegex
             int atom = -1;
             while (!AtEnd)
             {
+                if (output.Length > MaxTranslated)
+                {
+                    return false;
+                }
+
                 if (flags.HasFlag(Flags.Extended) && SkipExtended())
                 {
                     continue;
@@ -412,7 +427,7 @@ internal sealed partial class PcreRegex
                 }
             }
 
-            return open.Count == 0;
+            return open.Count == 0 && output.Length <= MaxTranslated;
         }
 
         /// <summary>The verbs that can start a pattern and set how it is compiled; Excel's settings already are UTF and Unicode properties.</summary>
@@ -1332,18 +1347,24 @@ internal sealed partial class PcreRegex
                 return false;
             }
 
-            output.Append(Render(node!));
+            if (Render(node!) is not { } rendered)
+            {
+                return false;
+            }
+
+            output.Append(rendered);
             return true;
         }
 
-        /// <summary>What a class matches: items, a class it negates, a union, or an operator on two.</summary>
+        /// <summary>What a class matches: items, a class it negates, a union, or an operator on several.</summary>
         private abstract class ClassNode;
 
         private sealed class ItemsNode : ClassNode
         {
             public StringBuilder Items { get; } = new();
 
-            public List<string> Wide { get; } = [];
+            /// <summary>The characters beyond U+FFFF, as ranges of code points.</summary>
+            public List<(int Low, int High)> Wide { get; } = [];
         }
 
         private sealed class NotNode(ClassNode inner) : ClassNode
@@ -1356,13 +1377,12 @@ internal sealed partial class PcreRegex
             public List<ClassNode> Parts { get; } = parts;
         }
 
-        private sealed class OperatorNode(char op, ClassNode left, ClassNode right) : ClassNode
+        /// <summary><c>&amp;&amp;</c>, <c>--</c> or <c>~~</c> between two or more operands, taken from the left.</summary>
+        private sealed class OperatorNode(char op, List<ClassNode> operands) : ClassNode
         {
             public char Operator { get; } = op;
 
-            public ClassNode Left { get; } = left;
-
-            public ClassNode Right { get; } = right;
+            public List<ClassNode> Operands { get; } = operands;
         }
 
         private const string AnyCharacter = "(?:" + HighLow + "|[^" + Highs + "])";
@@ -1372,6 +1392,11 @@ internal sealed partial class PcreRegex
         {
             node = null;
             bool negated = false;
+            if (++classDepth > MaxClassDepth)
+            {
+                return false;
+            }
+
             if (!AtEnd && Current == '^')
             {
                 negated = true;
@@ -1384,6 +1409,7 @@ internal sealed partial class PcreRegex
             }
 
             char op = '\0';
+            List<ClassNode>? operands = null;
             while (true)
             {
                 if (AtEnd)
@@ -1410,9 +1436,19 @@ internal sealed partial class PcreRegex
                     return false;
                 }
 
-                left = new OperatorNode(op, left!, right!);
+                (operands ??= [left!]).Add(right!);
+                if (op == '~' && operands.Count > MaxSymmetricDifferences + 1)
+                {
+                    return false;
+                }
             }
 
+            if (operands is not null)
+            {
+                left = op == '|' ? new UnionNode(operands) : new OperatorNode(op, operands);
+            }
+
+            classDepth--;
             node = negated ? new NotNode(left!) : left;
             return true;
         }
@@ -1667,61 +1703,114 @@ internal sealed partial class PcreRegex
 
             if (high >= low)
             {
-                items.Wide.Add(WideRange(low, high));
+                items.Wide.Add((low, high));
             }
         }
 
-        /// <summary>A class as .NET pattern text that matches one character: a plain class where it can be, lookarounds for the operators.</summary>
-        private static string Render(ClassNode node)
+        /// <summary>
+        /// A class as .NET pattern text that matches one character: a plain class where it can be, lookarounds for the
+        /// operators. Null when the text would be longer than <see cref="MaxTranslated"/>: <c>~~</c> writes its right side
+        /// twice, so classes nested on that side double at each level.
+        /// </summary>
+        private static string? Render(ClassNode node)
         {
-            switch (node)
+            string? text = node switch
             {
-                case ItemsNode items:
-                    return RenderItems(items, negated: false);
-                case NotNode { Inner: ItemsNode items }:
-                    return RenderItems(items, negated: true);
-                case NotNode not:
-                    return "(?:(?!" + Render(not.Inner) + ")" + AnyCharacter + ")";
-                case UnionNode union:
+                ItemsNode items => RenderItems(items, negated: false),
+                NotNode { Inner: ItemsNode items } => RenderItems(items, negated: true),
+                NotNode not => Render(not.Inner) is { } inner ? "(?:(?!" + inner + ")" + AnyCharacter + ")" : null,
+                UnionNode union => RenderUnion(union),
+                OperatorNode op => RenderOperator(op),
+                _ => "(?!)",
+            };
+            return text?.Length <= MaxTranslated ? text : null;
+        }
+
+        private static string? RenderUnion(UnionNode union)
+        {
+            ItemsNode merged = new();
+            List<string> others = [];
+            long length = 0;
+            foreach (ClassNode part in union.Parts)
+            {
+                if (part is ItemsNode simple)
+                {
+                    merged.Items.Append(simple.Items);
+                    merged.Wide.AddRange(simple.Wide);
+                }
+                else
+                {
+                    if (Render(part) is not { } other || (length += other.Length) > MaxTranslated)
                     {
-                        ItemsNode merged = new();
-                        List<string> others = [];
-                        foreach (ClassNode part in union.Parts)
-                        {
-                            if (part is ItemsNode simple)
-                            {
-                                merged.Items.Append(simple.Items);
-                                merged.Wide.AddRange(simple.Wide);
-                            }
-                            else
-                            {
-                                others.Add(Render(part));
-                            }
-                        }
-
-                        if (merged.Items.Length > 0 || merged.Wide.Count > 0)
-                        {
-                            others.Insert(0, RenderItems(merged, negated: false));
-                        }
-
-                        return others.Count == 1 ? others[0] : "(?:" + string.Join("|", others) + ")";
+                        return null;
                     }
 
-                case OperatorNode op:
-                    {
-                        string left = Render(op.Left), right = Render(op.Right);
-                        return op.Operator switch
-                        {
-                            '&' => "(?:(?=" + left + ")" + right + ")",
-                            '|' => "(?:" + left + "|" + right + ")",
-                            '-' => "(?:(?!" + right + ")" + left + ")",
-                            _ => "(?:(?!" + right + ")" + left + "|(?!" + left + ")" + right + ")",
-                        };
-                    }
-
-                default:
-                    return "(?!)";
+                    others.Add(other);
+                }
             }
+
+            if (merged.Items.Length > 0 || merged.Wide.Count > 0)
+            {
+                others.Insert(0, RenderItems(merged, negated: false));
+            }
+
+            return others.Count == 1 ? others[0] : "(?:" + string.Join("|", others) + ")";
+        }
+
+        /// <summary>
+        /// The operands of <c>&amp;&amp;</c> and <c>--</c> as lookaheads in a row, so a long chain nests nothing;
+        /// <c>~~</c> as conditions, which writes the chain so far once.
+        /// </summary>
+        private static string? RenderOperator(OperatorNode node)
+        {
+            string[] operands = new string[node.Operands.Count];
+            long length = 0;
+            for (int i = 0; i < operands.Length; i++)
+            {
+                if (Render(node.Operands[i]) is not { } operand || (length += (long)operand.Length * (node.Operator == '~' ? 2 : 1)) > MaxTranslated)
+                {
+                    return null;
+                }
+
+                operands[i] = operand;
+            }
+
+            StringBuilder text = new("(?:");
+            switch (node.Operator)
+            {
+                case '&':
+                    for (int i = 0; i < operands.Length - 1; i++)
+                    {
+                        text.Append("(?=").Append(operands[i]).Append(')');
+                    }
+
+                    text.Append(operands[^1]);
+                    break;
+                case '-':
+                    for (int i = operands.Length - 1; i > 0; i--)
+                    {
+                        text.Append("(?!").Append(operands[i]).Append(')');
+                    }
+
+                    text.Append(operands[0]);
+                    break;
+                default:
+                    // Where the chain so far matches, the next operand must not; elsewhere the next operand decides.
+                    for (int i = 1; i < operands.Length; i++)
+                    {
+                        text.Append("(?(?=");
+                    }
+
+                    text.Append(operands[0]);
+                    for (int i = 1; i < operands.Length; i++)
+                    {
+                        text.Append(")(?!").Append(operands[i]).Append(')').Append(AnyCharacter).Append('|').Append(operands[i]).Append(')');
+                    }
+
+                    break;
+            }
+
+            return text.Append(')').ToString();
         }
 
         /// <summary>
@@ -1731,7 +1820,7 @@ internal sealed partial class PcreRegex
         private static string RenderItems(ItemsNode node, bool negated)
         {
             string items = node.Items.ToString();
-            string pairs = string.Join("|", node.Wide);
+            string pairs = WidePairs(node.Wide);
             if (!negated)
             {
                 if (node.Wide.Count == 0)
@@ -1748,11 +1837,11 @@ internal sealed partial class PcreRegex
                 : "(?:(?!" + pairs + ")" + HighLow + "|" + bmp + ")";
         }
 
-        private static void ClassLiteral(int code, StringBuilder items, List<string> wide)
+        private static void ClassLiteral(int code, StringBuilder items, List<(int Low, int High)> wide)
         {
             if (code > 0xFFFF)
             {
-                wide.Add(Pair(code));
+                wide.Add((code, code));
                 return;
             }
 
@@ -1761,24 +1850,85 @@ internal sealed partial class PcreRegex
 
         private static string ClassChar(int code) => code < 128 && char.IsAsciiLetterOrDigit((char)code) ? ((char)code).ToString() : U(code);
 
+        /// <summary>
+        /// Ranges of characters beyond U+FFFF as alternatives of surrogate pairs. Ranges that overlap or touch become one,
+        /// and each is at most three alternatives: its first lead surrogate, the whole leads between, and its last.
+        /// </summary>
+        private static string WidePairs(List<(int Low, int High)> ranges)
+        {
+            if (ranges.Count == 0)
+            {
+                return "";
+            }
+
+            List<string> parts = [];
+            (int low, int high) = (-1, -1);
+            foreach ((int nextLow, int nextHigh) in ranges.Order())
+            {
+                if (low >= 0 && nextLow <= high + 1)
+                {
+                    high = Math.Max(high, nextHigh);
+                    continue;
+                }
+
+                if (low >= 0)
+                {
+                    AddPairs(low, high, parts);
+                }
+
+                (low, high) = (nextLow, nextHigh);
+            }
+
+            AddPairs(low, high, parts);
+            return string.Join("|", parts);
+        }
+
+        private static void AddPairs(int low, int high, List<string> parts)
+        {
+            string first = char.ConvertFromUtf32(low), last = char.ConvertFromUtf32(high);
+            if (low == high)
+            {
+                parts.Add(U(first[0]) + U(first[1]));
+                return;
+            }
+
+            int lead = first[0], lastLead = last[0];
+            if (lead == lastLead)
+            {
+                parts.Add(U(lead) + Units(first[1], last[1]));
+                return;
+            }
+
+            if (first[1] != '\uDC00')
+            {
+                parts.Add(U(lead) + Units(first[1], 0xDFFF));
+                lead++;
+            }
+
+            string? tail = null;
+            if (last[1] != '\uDFFF')
+            {
+                tail = U(lastLead) + Units(0xDC00, last[1]);
+                lastLead--;
+            }
+
+            if (lead <= lastLead)
+            {
+                parts.Add((lead == lastLead ? U(lead) : Units(lead, lastLead)) + Units(0xDC00, 0xDFFF));
+            }
+
+            if (tail is not null)
+            {
+                parts.Add(tail);
+            }
+        }
+
+        private static string Units(int from, int to) => "[" + U(from) + "-" + U(to) + "]";
+
         private static string Pair(int code)
         {
             string s = char.ConvertFromUtf32(code);
             return U(s[0]) + U(s[1]);
-        }
-
-        /// <summary>A range of characters beyond U+FFFF, as surrogate pairs.</summary>
-        private static string WideRange(int low, int high)
-        {
-            List<string> parts = [];
-            for (int lead = 0xD800 + ((low - 0x10000) >> 10); lead <= 0xD800 + ((high - 0x10000) >> 10); lead++)
-            {
-                int from = lead == 0xD800 + ((low - 0x10000) >> 10) ? 0xDC00 + ((low - 0x10000) & 0x3FF) : 0xDC00;
-                int to = lead == 0xD800 + ((high - 0x10000) >> 10) ? 0xDC00 + ((high - 0x10000) & 0x3FF) : 0xDFFF;
-                parts.Add(U(lead) + "[" + U(from) + "-" + U(to) + "]");
-            }
-
-            return string.Join("|", parts);
         }
 
         /// <summary>A POSIX class inside a class, with Unicode properties as PCRE2 gives them in UCP mode.</summary>
@@ -1835,7 +1985,7 @@ internal sealed partial class PcreRegex
         }
 
         /// <summary><c>\p{...}</c> or <c>\P{...}</c>: a general category, one of PCRE2's special properties, or a script.</summary>
-        private bool Property(bool negated, bool inClass, List<string>? wide = null)
+        private bool Property(bool negated, bool inClass, List<(int Low, int High)>? wide = null)
         {
             if (AtEnd)
             {
@@ -1893,7 +2043,7 @@ internal sealed partial class PcreRegex
                     output.Append(negated ? others : script);
                     if (negated)
                     {
-                        wide?.Add(HighLow);
+                        wide?.Add((0x10000, 0x10FFFF));
                     }
                 }
                 else if (negated)

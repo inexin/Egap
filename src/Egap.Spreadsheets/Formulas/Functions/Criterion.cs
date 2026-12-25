@@ -198,7 +198,7 @@ internal static class Wildcard
     public static bool Has(string pattern) => pattern.AsSpan().IndexOfAny('*', '?', '~') >= 0;
 
     /// <summary>Whether the whole of <paramref name="text"/> matches the pattern, without case.</summary>
-    public static bool IsMatch(string pattern, string text) => Match(pattern, text, 0) == text.Length;
+    public static bool IsMatch(string pattern, string text) => Match(pattern, text, 0, out _) == text.Length;
 
     /// <summary>
     /// Finds the pattern in text from a start, as SEARCH does: the index of the first match and its length, or -1 when there
@@ -208,10 +208,16 @@ internal static class Wildcard
     {
         for (int i = start; i <= text.Length; i++)
         {
-            int end = Match(pattern, text, i, anchored: false);
+            int end = Match(pattern, text, i, out bool starred, anchored: false);
             if (end >= 0)
             {
                 return (i, end - i);
+            }
+
+            // What follows a * was looked for to the end of the text, so no later start can find it either.
+            if (starred)
+            {
+                break;
             }
         }
 
@@ -222,16 +228,18 @@ internal static class Wildcard
     /// Matches the pattern against text from a position: where the match ends (the whole text when anchored), or -1. A
     /// <c>*</c> takes as little as it can when not anchored, as SEARCH finds the shortest match.
     /// </summary>
-    private static int Match(string pattern, string text, int from, bool anchored = true)
+    private static int Match(string pattern, string text, int from, out bool starred, bool anchored = true)
     {
         // Backtracking over the last star, the usual linear-time method for * and ?.
         int p = 0, t = from, starP = -1, starT = -1;
+        starred = false;
         while (true)
         {
             if (p < pattern.Length && pattern[p] == '*')
             {
                 starP = ++p;
                 starT = t;
+                starred = true;
                 if (!anchored && p == pattern.Length)
                 {
                     return t;

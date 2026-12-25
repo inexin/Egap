@@ -879,31 +879,52 @@ internal static partial class FormulaFunctions
 
         double total = 0;
         bool any = false;
-        for (int row = 0; row < x.Rows; row++)
+        // Two shapes of one size pair up cell by cell, row by row. A range may be billions of cells, so a large one is
+        // walked by the cells in use: only those can make a pair or hold an error.
+        foreach (long place in x.Count <= MaxPlacesInTurn ? PlacesInTurn(x.Count) : PlacesInUse(x, y))
         {
-            for (int column = 0; column < x.Columns; column++)
+            EvalValue a = x[(int)(place / x.Columns), (int)(place % x.Columns)], b = y[(int)(place / y.Columns), (int)(place % y.Columns)];
+            if (a.IsError)
             {
-                // Two shapes of one size pair up cell by cell, row by row.
-                int place = (row * x.Columns) + column;
-                EvalValue a = x[row, column], b = y[place / y.Columns, place % y.Columns];
-                if (a.IsError)
-                {
-                    return a;
-                }
+                return a;
+            }
 
-                if (b.IsError)
-                {
-                    return b;
-                }
+            if (b.IsError)
+            {
+                return b;
+            }
 
-                if (a.Kind == EvalKind.Number && b.Kind == EvalKind.Number)
-                {
-                    total += term(a.Number, b.Number);
-                    any = true;
-                }
+            if (a.Kind == EvalKind.Number && b.Kind == EvalKind.Number)
+            {
+                total += term(a.Number, b.Number);
+                any = true;
             }
         }
 
         return any ? Number(total) : Error(CellError.DivisionByZero);
+    }
+    private const int MaxPlacesInTurn = 1 << 16;
+
+    private static IEnumerable<long> PlacesInTurn(long count)
+    {
+        for (long place = 0; place < count; place++)
+        {
+            yield return place;
+        }
+    }
+
+    /// <summary>The places, counted row by row, where either grid has a cell in use, in order.</summary>
+    private static IEnumerable<long> PlacesInUse(Grid x, Grid y)
+    {
+        using IEnumerator<long> first = x.Occupied().Select(c => ((long)c.Row * x.Columns) + c.Column).GetEnumerator();
+        using IEnumerator<long> second = y.Occupied().Select(c => ((long)c.Row * y.Columns) + c.Column).GetEnumerator();
+        bool more = first.MoveNext(), other = second.MoveNext();
+        while (more || other)
+        {
+            long place = !other || (more && first.Current <= second.Current) ? first.Current : second.Current;
+            yield return place;
+            more = more && (first.Current != place || first.MoveNext());
+            other = other && (second.Current != place || second.MoveNext());
+        }
     }
 }
