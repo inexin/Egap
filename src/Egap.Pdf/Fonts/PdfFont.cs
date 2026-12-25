@@ -73,6 +73,9 @@ public enum PdfFontFlags
 /// </summary>
 public sealed class PdfFont
 {
+    /// <summary>The most entries a /W or /W2 array writes, repeats included.</summary>
+    private const int MaxWidthEntries = 1 << 20;
+
     private static readonly ConditionalWeakTable<PdfDictionary, PdfFont> Cache = [];
 
     private readonly PdfDictionary? descriptor;
@@ -85,6 +88,7 @@ public sealed class PdfFont
     private readonly string? unicodeCodes;
     private readonly string? ordering;
     private Dictionary<ushort, int>? programUnicode;
+    private CidToGidBytes? cidToGid;
     private readonly CMap? codes;
     private readonly Standard14Font? standard;
 
@@ -417,8 +421,8 @@ public sealed class PdfFont
 
             if (descendant?.Get("CIDToGIDMap")?.Resolve() is PdfStream map)
             {
-                byte[] bytes = map.GetDecodedBytes();
-                return 2 * cid + 1 < bytes.Length ? (ushort)((bytes[2 * cid] << 8) | bytes[(2 * cid) + 1]) : (ushort)0;
+                byte[] bytes = CidToGid(map);
+                return cid >= 0 && cid < bytes.Length / 2 ? (ushort)((bytes[2 * cid] << 8) | bytes[(2 * cid) + 1]) : (ushort)0;
             }
 
             return (ushort)Math.Clamp(cid, 0, ushort.MaxValue);
@@ -440,6 +444,20 @@ public sealed class PdfFont
         return (name is not null ? font.GlyphByName(name) : null)
             ?? (font.BuiltInEncoding is string?[] own && (uint)code < 256 && own[code] is string ownName ? font.GlyphByName(ownName) : null)
             ?? 0;
+    }
+
+    private sealed record CidToGidBytes(PdfStream Stream, StreamData Stored, byte[] Bytes);
+
+    /// <summary>The /CIDToGIDMap stream's bytes, decoded once: every glyph looks into them.</summary>
+    private byte[] CidToGid(PdfStream map)
+    {
+        if (cidToGid is not { } read || !ReferenceEquals(read.Stream, map) || !ReferenceEquals(read.Stored, map.Data))
+        {
+            // Read again when the map or its data has been replaced.
+            cidToGid = read = new CidToGidBytes(map, map.Data, map.GetDecodedBytes());
+        }
+
+        return read.Bytes;
     }
 
     /// <summary>A simple TrueType font's glyph for a code (9.6.5.4, with pdf.js's allowances for fonts that break the rules).</summary>
@@ -719,9 +737,9 @@ public sealed class PdfFont
         }
 
         Dictionary<int, (double, double, double)> result = [];
-        const int MaxEntries = 1 << 20;
         int i = 0;
-        while (i < w.Count && result.Count < MaxEntries)
+        int written = 0;
+        while (i < w.Count && written < MaxWidthEntries)
         {
             if (w.GetInt(i) is not long first)
             {
@@ -730,18 +748,21 @@ public sealed class PdfFont
 
             if (i + 1 < w.Count && w.Get(i + 1).Resolve() is PdfArray list)
             {
-                for (int k = 0; k + 2 < list.Count && result.Count < MaxEntries; k += 3)
+                for (int k = 0; k + 2 < list.Count && written < MaxWidthEntries; k += 3, written++)
                 {
-                    result[(int)Math.Clamp(first + (k / 3), 0, int.MaxValue)] = (list.GetNumber(k) ?? -1000, list.GetNumber(k + 1) ?? 0, list.GetNumber(k + 2) ?? 880);
+                    if (first + (k / 3) is long cid and >= 0 and <= ushort.MaxValue)
+                    {
+                        result[(int)cid] = (list.GetNumber(k) ?? -1000, list.GetNumber(k + 1) ?? 0, list.GetNumber(k + 2) ?? 880);
+                    }
                 }
 
                 i += 2;
             }
             else if (i + 4 < w.Count && w.GetInt(i + 1) is long last && w.GetNumber(i + 2) is double w1 && w.GetNumber(i + 3) is double vx && w.GetNumber(i + 4) is double vy)
             {
-                for (long c = Math.Max(first, 0); c <= last && result.Count < MaxEntries; c++)
+                for (long c = Math.Max(first, 0); c <= Math.Min(last, ushort.MaxValue) && written < MaxWidthEntries; c++, written++)
                 {
-                    result[(int)Math.Min(c, int.MaxValue)] = (w1, vx, vy);
+                    result[(int)c] = (w1, vx, vy);
                 }
 
                 i += 5;
@@ -764,9 +785,9 @@ public sealed class PdfFont
         }
 
         Dictionary<int, double> result = [];
-        const int MaxEntries = 1 << 20;
         int i = 0;
-        while (i < w.Count && result.Count < MaxEntries)
+        int written = 0;
+        while (i < w.Count && written < MaxWidthEntries)
         {
             if (w.GetInt(i) is not long first)
             {
@@ -775,18 +796,21 @@ public sealed class PdfFont
 
             if (i + 1 < w.Count && w.Get(i + 1).Resolve() is PdfArray list)
             {
-                for (int k = 0; k < list.Count && result.Count < MaxEntries; k++)
+                for (int k = 0; k < list.Count && written < MaxWidthEntries; k++, written++)
                 {
-                    result[(int)Math.Clamp(first + k, 0, int.MaxValue)] = list.GetNumber(k) ?? 0;
+                    if (first + k is long cid and >= 0 and <= ushort.MaxValue)
+                    {
+                        result[(int)cid] = list.GetNumber(k) ?? 0;
+                    }
                 }
 
                 i += 2;
             }
             else if (i + 2 < w.Count && w.GetInt(i + 1) is long last && w.GetNumber(i + 2) is double width)
             {
-                for (long c = Math.Max(first, 0); c <= last && result.Count < MaxEntries; c++)
+                for (long c = Math.Max(first, 0); c <= Math.Min(last, ushort.MaxValue) && written < MaxWidthEntries; c++, written++)
                 {
-                    result[(int)Math.Min(c, int.MaxValue)] = width;
+                    result[(int)c] = width;
                 }
 
                 i += 3;

@@ -15,13 +15,23 @@ internal sealed class CMap
     /// <summary>The most mappings one CMap may hold, against files that declare huge ranges.</summary>
     private const int MaxMappings = 1 << 20;
 
+    /// <summary>
+    /// The most codespace ranges one CMap may hold: each code is tried against all of them, and Adobe's own hold a handful.
+    /// </summary>
+    private const int MaxCodespaces = 256;
+
+    private const int MaxCid = ushort.MaxValue;
+
     private readonly List<(byte[] Low, byte[] High)> codespaces = [];
     private readonly Dictionary<(int Length, int Code), int> cids = [];
     private readonly List<(int Length, int Low, int High, int Cid)> cidRanges = [];
     private readonly Dictionary<(int Length, int Code), string> unicode = [];
-    private readonly List<(int Length, int Low, int High, string Start)> unicodeRanges = [];
+    private readonly List<(int Length, uint Low, uint High, string Start)> unicodeRanges = [];
     private CMap? parent;
     private (int Length, int Low, int High, int Cid)[]? sortedRanges;
+
+    /// <summary>The bfranges of one code length (0 for every length) cut into pieces that do not overlap, made when first asked.</summary>
+    private readonly (uint Low, uint High, int Range)[]?[] segments = new (uint, uint, int)[]?[5];
 
     /// <summary>The CMap's name, from <c>/CMapName</c>, when it gives one.</summary>
     public string? Name { get; private set; }
@@ -171,6 +181,7 @@ internal sealed class CMap
             return cid;
         }
 
+
         // Ranges sorted by length and start, searched by halves: a predefined Unicode CMap holds thousands.
         (int Length, int Low, int High, int Cid)[] ranges = sortedRanges ??= [.. cidRanges.OrderBy(r => r.Length).ThenBy(r => r.Low)];
         int lo = 0, hi = ranges.Length - 1;
@@ -181,7 +192,13 @@ internal sealed class CMap
             int order = l != length ? l.CompareTo(length) : code < low ? 1 : code > high ? -1 : 0;
             if (order == 0)
             {
-                return start + (code - low);
+                long found = (long)start + code - low;
+                if (found is >= 0 and <= MaxCid)
+                {
+                    return (int)found;
+                }
+
+                break;
             }
 
             if (order > 0)
@@ -224,20 +241,88 @@ internal sealed class CMap
             }
         }
 
-        for (int i = unicodeRanges.Count - 1; i >= 0; i--)
+        // The later of two ranges over a code wins.
+        (uint Low, uint High, int Range)[] pieces = segments[length] ??= Segments(length);
+        int lo = 0, hi = pieces.Length - 1;
+        uint value = (uint)code;
+        while (lo <= hi)
         {
-            (int l, int low, int high, string start) = unicodeRanges[i];
-            if ((length == 0 || l == length) && code >= low && code <= high)
+            int mid = (lo + hi) >> 1;
+            (uint low, uint high, int range) = pieces[mid];
+            if (value < low)
             {
-                return Increment(start, code - low);
+                hi = mid - 1;
+            }
+            else if (value > high)
+            {
+                lo = mid + 1;
+            }
+            else
+            {
+                return Increment(unicodeRanges[range].Start, value - unicodeRanges[range].Low);
             }
         }
 
         return null;
     }
 
+    /// <summary>The bfranges of a code length as pieces in code order that do not overlap, each naming the last range over it.</summary>
+    private (uint Low, uint High, int Range)[] Segments(int length)
+    {
+        int[] byStart = [.. Enumerable.Range(0, unicodeRanges.Count)
+            .Where(i => length == 0 || unicodeRanges[i].Length == length)
+            .OrderBy(i => unicodeRanges[i].Low)];
+        List<(uint Low, uint High, int Range)> pieces = [];
+        PriorityQueue<int, int> open = new();
+        int next = 0;
+        long at = 0;
+        while (next < byStart.Length || open.Count > 0)
+        {
+            if (open.Count == 0)
+            {
+                at = Math.Max(at, unicodeRanges[byStart[next]].Low);
+            }
+
+            while (next < byStart.Length && unicodeRanges[byStart[next]].Low <= at)
+            {
+                open.Enqueue(byStart[next], -byStart[next]);
+                next++;
+            }
+
+            // The last defined range that still reaches here holds until it ends or another begins.
+            while (open.TryPeek(out int ended, out _) && unicodeRanges[ended].High < at)
+            {
+                open.Dequeue();
+            }
+
+            if (!open.TryPeek(out int top, out _))
+            {
+                continue;
+            }
+
+            long end = unicodeRanges[top].High;
+            if (next < byStart.Length)
+            {
+                end = Math.Min(end, unicodeRanges[byStart[next]].Low - 1L);
+            }
+
+            if (pieces.Count > 0 && pieces[^1].Range == top && pieces[^1].High + 1L == at)
+            {
+                pieces[^1] = (pieces[^1].Low, (uint)end, top);
+            }
+            else
+            {
+                pieces.Add(((uint)at, (uint)end, top));
+            }
+
+            at = end + 1;
+        }
+
+        return [.. pieces];
+    }
+
     /// <summary>A bfrange's text for the n-th code: the start with its last UTF-16 unit raised by n (9.10.3).</summary>
-    private static string Increment(string start, int n)
+    private static string Increment(string start, uint n)
     {
         if (n == 0 || start.Length == 0)
         {
@@ -247,11 +332,11 @@ internal sealed class CMap
         // A start ending in a surrogate pair counts in code points, as pdf.js does.
         if (start.Length >= 2 && char.IsSurrogatePair(start[^2], start[^1]))
         {
-            int cp = char.ConvertToUtf32(start[^2], start[^1]) + n;
-            return cp <= 0x10FFFF ? start[..^2] + char.ConvertFromUtf32(cp) : start;
+            long cp = (long)char.ConvertToUtf32(start[^2], start[^1]) + n;
+            return cp <= 0x10FFFF ? start[..^2] + char.ConvertFromUtf32((int)cp) : start;
         }
 
-        int last = start[^1] + n;
+        long last = start[^1] + (long)n;
         return last <= 0xFFFF ? start[..^1] + (char)last : start;
     }
 
@@ -381,7 +466,7 @@ internal sealed class CMap
 
     private void ReadCodespaces(Operands operands)
     {
-        for (int i = 0; i + 1 < operands.Count; i += 2)
+        for (int i = 0; i + 1 < operands.Count && codespaces.Count < MaxCodespaces; i += 2)
         {
             if (operands[i].IsCode && operands[i + 1].Kind == OperandKind.String && operands[i + 1].Length == operands[i].Length)
             {
@@ -415,6 +500,11 @@ internal sealed class CMap
 
             if (!text && value.Kind == OperandKind.Number)
             {
+                if (value.Number is not (>= 0 and <= MaxCid))
+                {
+                    continue;
+                }
+
                 cids[(code.Length, operands.Value(code))] = (int)value.Number;
                 mappings++;
             }
@@ -436,7 +526,7 @@ internal sealed class CMap
                 continue;
             }
 
-            int first = operands.Value(low), last = operands.Value(high);
+            uint first = (uint)operands.Value(low), last = (uint)operands.Value(high);
             if (last < first)
             {
                 continue;
@@ -444,11 +534,11 @@ internal sealed class CMap
 
             if (to.Kind == OperandKind.Array)
             {
-                for (int k = 0; k < to.Length && first + k <= last && mappings < MaxMappings; k++)
+                for (int k = 0; k < to.Length && first + (long)k <= last && mappings < MaxMappings; k++)
                 {
                     if (operands.Text(operands.ItemOf(to, k)) is string text)
                     {
-                        unicode[(low.Length, first + k)] = text;
+                        unicode[(low.Length, (int)(first + (uint)k))] = text;
                         mappings++;
                     }
                 }
@@ -456,7 +546,7 @@ internal sealed class CMap
             else if (operands.Text(to) is string start)
             {
                 unicodeRanges.Add((low.Length, first, last, start));
-                mappings += Math.Min(last - first + 1, 256);
+                mappings += (int)Math.Min(last - first + 1L, 256);
             }
         }
     }
