@@ -404,7 +404,9 @@ internal sealed partial class MacWordParser
 
     // The style sheet: a word, then the names, the character blocks and the paragraph blocks, each part a length word (counting
     // itself) and an entry per style ($FF for none), then the links: a count and each style's next and based-on style, by number.
-    // A style's number is the first byte of its paragraph block (Normal is 0, heading 1 $FF), else its place in the sheet.
+    // A style's number is the first byte of its paragraph block (Normal is 0, heading 1 $FF), else its place in the sheet
+    // counted from the first word, which is the number of standard styles before Normal. A slot with no name and no blocks
+    // is not a style.
     private (List<DocStyleEntry?> Entries, Dictionary<int, int> StcToIstd) ReadStyles()
     {
         ReadOnlySpan<byte> zone = Zone(StyleZone);
@@ -412,10 +414,12 @@ internal sealed partial class MacWordParser
         List<byte[]?> chps = [];
         List<byte[]?> paps = [];
         List<(int Next, int Based)> links = [];
+        int standard = 0;
         try
         {
             if (zone.Length >= 4)
             {
+                standard = BinaryPrimitives.ReadUInt16BigEndian(zone);
                 int at = 2;
                 int namesSize = BinaryPrimitives.ReadUInt16BigEndian(zone[at..]);
                 ReadOnlySpan<byte> part = Part(zone, ref at, namesSize);
@@ -455,7 +459,13 @@ internal sealed partial class MacWordParser
             byte[]? chp = i < chps.Count ? chps[i] : null;
             byte[]? pap = i < paps.Count ? paps[i] : null;
             (int next, int based) = i < links.Count ? links[i] : (NoStyle, NoStyle);
-            styles.Add((pap is { Length: >= 1 } ? pap[0] : i, i < names.Count ? names[i] : "", chp, pap, next, based));
+            string name = i < names.Count ? names[i] : "";
+            if (chp is null && pap is null && name.Length == 0)
+            {
+                continue;
+            }
+
+            styles.Add((pap is { Length: >= 1 } ? pap[0] : (i - standard) & 0xFF, name, chp, pap, next, based));
         }
 
         // Normal (number 0) goes first, as the DOC reader's default style; one the sheet does not hold is made.
@@ -730,11 +740,14 @@ internal sealed partial class MacWordParser
         }
 
         int count = (references.Length - 4) / 6;
+        // A damaged list's positions may go back; each text starts no earlier than the one before ends, so none is read twice.
+        long floor = 0;
         for (int k = 0; k < count && (4 * (k + 2)) <= texts.Length && k < limits.MaxEntries; k++)
         {
             long reference = BinaryPrimitives.ReadUInt32BigEndian(references[(4 * k)..]);
-            long start = Math.Min(BinaryPrimitives.ReadUInt32BigEndian(texts[(4 * k)..]), noteLength);
-            long end = Math.Min(BinaryPrimitives.ReadUInt32BigEndian(texts[(4 * (k + 1))..]), noteLength);
+            long start = Math.Clamp(BinaryPrimitives.ReadUInt32BigEndian(texts[(4 * k)..]), floor, noteLength);
+            long end = Math.Clamp(BinaryPrimitives.ReadUInt32BigEndian(texts[(4 * (k + 1))..]), start, noteLength);
+            floor = end;
             if (reference >= mainLength || start >= end || reference >= text.Chars.Length || mainLength + start >= text.Chars.Length)
             {
                 Warn($"Footnote {k + 1} of the Word document cannot be found; it is left out.");

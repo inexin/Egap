@@ -27,6 +27,8 @@ internal readonly record struct DocPiece(int Cp, int CpEnd, long Fc, bool Compre
 /// </summary>
 internal sealed class DocText
 {
+    private const int TextPerByte = 4;
+    private const int MinTextRoom = 1 << 16;
     private static readonly char[] Windows1252 = Table(1252);
     private static char[]? macRoman;
 
@@ -113,6 +115,14 @@ internal sealed class DocText
         }
 
         int total = clean.Count == 0 ? 0 : clean[^1].CpEnd;
+
+        // A piece table may leave CPs out or name the same bytes again, but a document's text is not much longer than its stream.
+        long most = Math.Max(MinTextRoom, (long)document.Length * TextPerByte);
+        if (total > most)
+        {
+            throw new DocumentLimitException($"The Word document's piece table gives {total} characters, more than the limit of {most} for a stream of {document.Length} bytes.");
+        }
+
         char[] chars = new char[total + (sentinel ? 1 : 0)];
         if (sentinel)
         {

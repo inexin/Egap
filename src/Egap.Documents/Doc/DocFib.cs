@@ -42,8 +42,8 @@ internal enum DocTable
     DggInfo = 50,
     PlfLst = 73,
     PlfLfo = 74,
-    SttbListNames = 92,
-    AtrdExtra = 113,
+    SttbListNames = 91,
+    AtrdExtra = 112,
 }
 
 /// <summary>

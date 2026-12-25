@@ -29,6 +29,23 @@ internal sealed partial class DocReader
 
     private long MaxPicture => Math.Min(limits.MaxPartSize, 1L << 28);
 
+    // The length of the file, which what its pictures may add up to goes by.
+    private long fileLength;
+    private OfficeArtPictures? pictures;
+
+    // The blips' pictures and the Macintosh ones: a part's ratio limit holds for them against the whole file.
+    private OfficeArtPictures Pictures => pictures ??= new OfficeArtPictures(MaxPicture,
+        (long)Math.Min(limits.MaxTotalSize, Math.Max(1 << 20, fileLength * limits.MaxCompressionRatio)));
+
+    // What each picture location gave, so that characters naming one location share it.
+    private readonly Dictionary<int, InlineArt> inlineArt = [];
+
+    // How many group members the anchors may still place.
+    private long membersLeft;
+
+    /// <summary>An inline picture location read: a picture, a shape with none, or why there is neither.</summary>
+    private sealed record InlineArt(OfficeArtShape? Shape, ImageData? Image, double Width, double Height, string? Problem);
+
     private void ReadDrawings()
     {
         if (fib.IsWord6)
@@ -42,7 +59,10 @@ internal sealed partial class DocReader
         ReadTextBoxes(Table(DocTable.PlcfHdrtxbxTxt), HeaderTextBoxBase, fib.CcpHdrTxbx, headerTextBoxes);
         if (!Table(DocTable.DggInfo).IsEmpty)
         {
-            art = OfficeArt.Read(Table(DocTable.DggInfo).ToArray(), word, MaxPicture);
+            art = OfficeArt.Read(Table(DocTable.DggInfo).ToArray(), word);
+
+            // Each group anchored once stays within its members; a few may be anchored again.
+            membersLeft = (long)art.Members + limits.MaxEntries;
         }
     }
 
@@ -89,11 +109,38 @@ internal sealed partial class DocReader
             return MacPicture(location);
         }
 
+        if (!inlineArt.TryGetValue(location, out InlineArt? found))
+        {
+            found = ReadInlineArt(location);
+            inlineArt[location] = found;
+        }
+
+        if (found.Problem is { } problem)
+        {
+            return DroppedPicture(problem);
+        }
+
+        if (found.Image is null)
+        {
+            Shape inline = new(document, WordShapes.Kind(found.Shape!.Type)!.Value, found.Width, found.Height);
+            WordShapes.ApplyLook(inline, Names(found.Shape));
+            return inline;
+        }
+
+        Picture picture = new(document, found.Image, found.Width, found.Height);
+        ApplyPicture(picture, found.Shape!);
+        return picture;
+    }
+
+    private InlineArt ReadInlineArt(int location)
+    {
+        static InlineArt Dropped(string problem) => new(null, null, 0, 0, problem);
+
         // PICF: lcb, cbHeader, the mfpf (mm at +6), ..., dxaGoal and dyaGoal at +28, mx and my (thousandths) at +32.
         byte[] source = data ?? word;
         if (location < 0 || location > source.Length - 0x24)
         {
-            return DroppedPicture("A picture of the Word document has no data.");
+            return Dropped("A picture of the Word document has no data.");
         }
 
         ReadOnlySpan<byte> picf = source.AsSpan(location);
@@ -101,7 +148,7 @@ internal sealed partial class DocReader
         int cbHeader = BinaryPrimitives.ReadUInt16LittleEndian(picf[4..]);
         if (cbHeader < 0x24 || lcb < cbHeader || lcb > source.Length - location)
         {
-            return DroppedPicture("A picture of the Word document has a damaged header.");
+            return Dropped("A picture of the Word document has a damaged header.");
         }
 
         int mm = BinaryPrimitives.ReadUInt16LittleEndian(picf[6..]);
@@ -117,34 +164,32 @@ internal sealed partial class DocReader
 
         if (mm is not (0x64 or 0x66))
         {
-            return DroppedPicture("A picture of the Word document is an old-style metafile picture, which Egap does not read yet.");
+            return Dropped("A picture of the Word document is an old-style metafile picture, which Egap does not read yet.");
         }
 
-        (OfficeArtShape shape, ImageData? image) = OfficeArt.Inline(source, start, end, MaxPicture);
+        // PICFs that lie over one another would each be parsed whole: their lengths count as their pictures do.
+        Pictures.Count(lcb);
+        (OfficeArtShape shape, ImageData? image) = OfficeArt.Inline(source, start, end, Pictures);
 
         // A picture with no FBSE of its own names one in the document's blip store.
         if (image is null && shape[0x104] is uint pib && art is not null && pib >= 1 && pib <= art.Blips.Count)
         {
-            image = art.Blips[(int)pib - 1];
+            image = StoreBlip((int)pib - 1);
         }
 
-        if (image is null && shape[0x104] is null && WordShapes.Kind(shape.Type) is { } kind)
+        if (image is null && (shape[0x104] is not null || WordShapes.Kind(shape.Type) is null))
         {
-            Shape inline = new(document, kind, width, height);
-            WordShapes.ApplyLook(inline, Names(shape));
-            return inline;
+            return Dropped("A picture of the Word document is in a format Egap does not read.");
         }
 
-        if (image is null)
-        {
-            return DroppedPicture("A picture of the Word document is in a format Egap does not read.");
-        }
-
-        Picture picture = new(document, image, width, height);
-        ApplyPicture(picture, shape);
-        return picture;
+        return new InlineArt(shape, image, width, height, null);
 
         static double Scaled(int goal, int scale) => Math.Clamp(goal * (scale > 0 ? scale : 1000) / 1000.0 / 20.0, 0, 31680);
+    }
+
+    private ImageData? StoreBlip(int index)
+    {
+        return art!.Blips[index] is { } place ? Pictures.Blip(place.Data, place.Start, place.End) : null;
     }
 
     private Picture? DroppedPicture(string message)
@@ -196,6 +241,12 @@ internal sealed partial class DocReader
             double scaleY = (rect.Bottom - rect.Top) / (space.Bottom - space.Top);
             foreach (OfficeArtShape member in shape.Children)
             {
+                if (membersLeft-- <= 0)
+                {
+                    warnings.Add(ConversionWarningKind.DrawingDropped, "Groups of shapes are anchored again and again in the Word document; the later ones are left out.");
+                    return;
+                }
+
                 if (member.ChildAnchor is { } a && drawings.Count < limits.MaxEntries)
                 {
                     Place(member, (rect.Left + ((a.Left - space.Left) * scaleX), rect.Top + ((a.Top - space.Top) * scaleY),
@@ -246,7 +297,7 @@ internal sealed partial class DocReader
         uint textId = shape[0x80] ?? 0;
         if (textId == 0 && shape[0x104] is uint pib && pib >= 1 && pib <= art!.Blips.Count)
         {
-            if (art.Blips[(int)pib - 1] is not { } image)
+            if (StoreBlip((int)pib - 1) is not { } image)
             {
                 warnings.Add(ConversionWarningKind.PictureDropped, "A floating picture of the Word document is in a format Egap does not read.");
                 return null;

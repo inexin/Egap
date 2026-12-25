@@ -1009,6 +1009,89 @@ public sealed class MacWordTests
     }
 
     [Fact]
+    public void FootnoteTextsAreEachReadOnce()
+    {
+        byte[] fork = MacWord.MacWordContainer.DataFork(File.ReadAllBytes(Bin("w51-picture-footnote")), out _, out _, out _).ToArray();
+        int note = BinaryPrimitives.ReadInt32BigEndian(fork.AsSpan(0x28));
+
+        // Twenty references, whose texts go back and forth between the start and the end of the footnotes' text.
+        const int Count = 20;
+        byte[] references = new byte[(4 * (Count + 1)) + (2 * Count)];
+        byte[] texts = new byte[4 * (Count + 1)];
+        for (int i = 0; i <= Count; i++)
+        {
+            BinaryPrimitives.WriteInt32BigEndian(references.AsSpan(4 * i), i);
+            BinaryPrimitives.WriteInt32BigEndian(texts.AsSpan(4 * i), i % 2 == 0 ? 0 : note);
+        }
+
+        byte[] bytes = [.. fork, .. references, .. texts];
+        SetZone(bytes, 2, fork.Length, references.Length);
+        SetZone(bytes, 3, fork.Length + references.Length, texts.Length);
+
+        Document document = ReadLayout(bytes, out IReadOnlyList<ConversionWarning> warnings);
+
+        Assert.Single(document.Descendants<Footnote>());
+        Assert.NotEmpty(warnings);
+    }
+
+    [Fact]
+    public void EmptyStandardStyleSlotsAreNotStyles()
+    {
+        // Two standard slots before Normal, both empty, then Normal (Geneva 20) and a style of the user's, number 1.
+        static byte[] Part(params byte[] content) => [(byte)((content.Length + 2) >> 8), (byte)(content.Length + 2), .. content];
+        byte[] normal = [5, 0x00, 0x18, 0x00, 0x03, 0x28];
+        byte[] sheet =
+        [
+            0, 2,
+            .. Part([0, 0, 0, 4, .. "Mine"u8]),
+            .. Part([0xFF, 0xFF, .. normal, 0]),
+            .. Part(0xFF, 0xFF, 7, 0, 0, 0, 0, 0, 0, 0, 7, 1, 0, 0, 0, 0, 0, 0),
+        ];
+        byte[] fork = PlainFork();
+        byte[] bytes = [.. fork, .. sheet];
+        SetZone(bytes, 0, fork.Length, sheet.Length);
+
+        Document document = ReadLayout(bytes, out _);
+
+        Assert.Equal(["Normal", "Mine"], document.Styles.OfType<ParagraphStyle>().Select(s => s.Name));
+        Assert.Equal(20, document.Sections[0].Body.Descendants<Paragraph>().First().Inlines.OfType<Run>().First().GetEffectiveFormat().Size);
+    }
+
+    [Fact]
+    public void CharactersNamingOnePictureRecordShareItsBytes()
+    {
+        byte[] fork = MacWord.MacWordContainer.DataFork(File.ReadAllBytes(Bin("w51-picture-footnote")), out _, out _, out _).ToArray();
+        int start = BinaryPrimitives.ReadInt32BigEndian(fork.AsSpan(0x14));
+        int text = BinaryPrimitives.ReadInt32BigEndian(fork.AsSpan(0x24));
+        int picture = Array.IndexOf(fork, (byte)1, start) - start;
+
+        // A piece table over the main text that names the picture character's byte twice.
+        int[] cps = [0, picture + 1, picture + 2, text + 1];
+        int[] places = [start, start + picture, start + picture + 1];
+        byte[] table = new byte[(4 * cps.Length) + (8 * places.Length)];
+        for (int i = 0; i < cps.Length; i++)
+        {
+            BinaryPrimitives.WriteInt32BigEndian(table.AsSpan(4 * i), cps[i]);
+        }
+
+        for (int i = 0; i < places.Length; i++)
+        {
+            BinaryPrimitives.WriteUInt16BigEndian(table.AsSpan((4 * cps.Length) + (8 * i)), 2);
+            BinaryPrimitives.WriteInt32BigEndian(table.AsSpan((4 * cps.Length) + (8 * i) + 2), places[i]);
+        }
+
+        byte[] zone = [2, 0, (byte)table.Length, .. table];
+        byte[] bytes = [.. fork, .. zone];
+        SetZone(bytes, 18, fork.Length, zone.Length);
+        BinaryPrimitives.WriteInt32BigEndian(bytes.AsSpan(0x24), text + 1);
+
+        List<Picture> pictures = [.. ReadLayout(bytes, out _).Sections[0].Body.Descendants<Picture>()];
+
+        Assert.Equal(2, pictures.Count);
+        Assert.Same(pictures[0].Image, pictures[1].Image);
+    }
+
+    [Fact]
     public void CharacterSpacingIsInSixteenthsOfAPoint()
     {
         // Flags, the byte that says which properties follow (spacing), the font, the size, the position and the spacing.
