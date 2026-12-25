@@ -1,5 +1,7 @@
 using System.Runtime.CompilerServices;
 
+using Egap.Pdf.Layers;
+
 namespace Egap.Pdf.Rendering;
 
 /// <summary>
@@ -10,9 +12,8 @@ namespace Egap.Pdf.Rendering;
 /// </summary>
 internal sealed class OptionalContent
 {
-    private const int MaxDepth = 32;
-
     private readonly ConditionalWeakTable<PdfDictionary, StrongBox<bool>> groups = [];
+    private readonly ConditionalWeakTable<PdfDictionary, StrongBox<bool>> memberships = [];
     private readonly bool defaultOn = true;
 
     public OptionalContent(PdfDocument document, PdfRenderIntent intent, IReadOnlyDictionary<PdfLayer, bool>? overrides, string? configuration)
@@ -78,67 +79,24 @@ internal sealed class OptionalContent
     /// <summary>Whether content marked with this group or membership dictionary shows; true for anything else.</summary>
     public bool IsVisible(PdfDictionary? optionalContent)
     {
-        return optionalContent is null || Visible(optionalContent, 0);
-    }
-
-    private bool Visible(PdfDictionary oc, int depth)
-    {
-        if (depth > MaxDepth)
+        if (optionalContent is null)
         {
             return true;
         }
 
-        if (oc.GetName("Type")?.Value == "OCMD")
+        if (optionalContent.GetName("Type")?.Value != "OCMD")
         {
-            if (oc.Get("VE")?.Resolve() is PdfArray expression)
-            {
-                return Expression(expression, depth + 1);
-            }
-
-            PdfDictionary[] members = oc.Get("OCGs")?.Resolve() switch
-            {
-                PdfDictionary single => [single],
-                PdfArray list => [.. list.Select(g => g.Resolve()).OfType<PdfDictionary>()],
-                _ => [],
-            };
-            if (members.Length == 0)
-            {
-                return true;
-            }
-
-            return oc.GetName("P")?.Value switch
-            {
-                "AllOn" => members.All(Group),
-                "AnyOff" => members.Any(m => !Group(m)),
-                "AllOff" => members.All(m => !Group(m)),
-                _ => members.Any(Group),
-            };
+            return Group(optionalContent);
         }
 
-        return Group(oc);
-    }
-
-    /// <summary>A visibility expression (8.11.2.2): <c>[/And …]</c>, <c>[/Or …]</c> or <c>[/Not x]</c> over groups.</summary>
-    private bool Expression(PdfArray expression, int depth)
-    {
-        if (depth > MaxDepth || expression.Count < 2 || expression.GetName(0)?.Value is not string op)
+        // Once for each dictionary: content may be marked with one many times over.
+        if (!memberships.TryGetValue(optionalContent, out StrongBox<bool>? known))
         {
-            return true;
+            known = new StrongBox<bool>(OptionalContentExpression.IsVisible(optionalContent, Group));
+            memberships.AddOrUpdate(optionalContent, known);
         }
 
-        IEnumerable<bool> operands = expression.Skip(1).Select(o => o.Resolve() switch
-        {
-            PdfArray nested => Expression(nested, depth + 1),
-            PdfDictionary group => Group(group),
-            _ => true,
-        });
-        return op switch
-        {
-            "And" => operands.All(v => v),
-            "Or" => operands.Any(v => v),
-            "Not" => !operands.First(),
-            _ => true,
-        };
+        return known.Value;
     }
 
     private bool Group(PdfDictionary group)

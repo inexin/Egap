@@ -85,7 +85,8 @@ public sealed class PdfLayer : IEquatable<PdfLayer>
     /// <summary>
     /// Removes what the layer shows from every page and every form XObject the pages draw: content marked with the layer
     /// (<c>/OC … BDC</c> to <c>EMC</c>) and XObjects whose <c>/OC</c> names it, membership dictionaries that depend on it
-    /// included (content shown with the layer on and hidden with it off). With the layer then hidden, the pages render as
+    /// included (content shown with the layer on and hidden with it off), and annotations whose <c>/OC</c> does the same.
+    /// Appearance streams, patterns and Type 3 glyphs are covered too, and what is no longer drawn leaves the resources. With the layer then hidden, the pages render as
     /// they did with it hidden before; content shown only while the layer is off (a membership dictionary with <c>/Not</c>)
     /// is kept. The layer itself stays; remove it with <see cref="PdfLayerCollection.Remove(PdfLayer, bool)"/>.
     /// </summary>
@@ -143,23 +144,29 @@ public sealed class PdfLayer : IEquatable<PdfLayer>
     }
 
     /// <summary>Removes every mention of this group from an array, and from arrays nested in it (as in /Order).</summary>
-    internal void RemoveFrom(PdfArray? array, int depth = 0)
+    internal void RemoveFrom(PdfArray? array)
     {
-        if (array is null || depth > 64)
+        if (array is null)
         {
             return;
         }
 
-        for (int i = array.Count - 1; i >= 0; i--)
+        // Each array once, however often it is nested, itself included.
+        HashSet<PdfArray> seen = new(ReferenceEqualityComparer.Instance) { array };
+        Stack<(PdfArray Array, int Depth)> pending = new([(array, 0)]);
+        while (pending.TryPop(out (PdfArray Array, int Depth) next))
         {
-            PdfObject item = array.Get(i);
-            if (ReferenceEquals(item, Dictionary))
+            for (int i = next.Array.Count - 1; i >= 0; i--)
             {
-                array.RemoveAt(i);
-            }
-            else if (item is PdfArray nested)
-            {
-                RemoveFrom(nested, depth + 1);
+                PdfObject item = next.Array.Get(i);
+                if (ReferenceEquals(item, Dictionary))
+                {
+                    next.Array.RemoveAt(i);
+                }
+                else if (item is PdfArray nested && next.Depth < 64 && seen.Add(nested))
+                {
+                    pending.Push((nested, next.Depth + 1));
+                }
             }
         }
     }

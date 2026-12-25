@@ -49,7 +49,7 @@ public sealed class PdfLayerCollection : IReadOnlyList<PdfLayer>
 
         if (removeContent)
         {
-            layer.RemoveContent();
+            Layers.LayerContentRemover.Remove(document, layer.Dictionary, dropping: true);
         }
 
         layer.RemoveFrom(properties.Get<PdfArray>("OCGs"));

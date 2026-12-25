@@ -12,7 +12,7 @@ public sealed record PdfSanitizeOptions
     /// <summary>JavaScript and every action but going to a place in the document: open actions, additional actions, links' and bookmarks' actions.</summary>
     public bool JavaScript { get; init; } = true;
 
-    /// <summary>Embedded files: the attachments list, associated files and file attachment annotations.</summary>
+    /// <summary>Embedded files: the attachments list, every object's associated files and file attachment annotations.</summary>
     public bool Attachments { get; init; } = true;
 
     /// <summary>The content of layers that are hidden, and the layers themselves.</summary>
@@ -27,7 +27,7 @@ public sealed record PdfSanitizeOptions
     /// <summary>Page thumbnails (<c>/Thumb</c>).</summary>
     public bool Thumbnails { get; init; } = true;
 
-    /// <summary>Private application data (<c>/PieceInfo</c>) of the document, its pages and its forms, and the embedded search index.</summary>
+    /// <summary>Private application data (<c>/PieceInfo</c>) of the document and of every object in it, and the embedded search index.</summary>
     public bool PrivateData { get; init; } = true;
 }
 

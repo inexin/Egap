@@ -1,10 +1,11 @@
 using Egap.Pdf.Objects;
+using Egap.Pdf.Redaction;
 
 namespace Egap.Pdf.Layers;
 
 /// <summary>
-/// Removes the content an optional content group hides (8.11.3), on every page and in every form XObject they draw: what
-/// lies between <c>/OC … BDC</c> and its <c>EMC</c>, and XObjects whose own <c>/OC</c> names the group. Content counts as the
+/// Removes the content an optional content group hides (8.11.3), on every page and in every content stream they hold: what
+/// lies between <c>/OC … BDC</c> and its <c>EMC</c>, and XObjects and annotations whose own <c>/OC</c> names the group. Content counts as the
 /// group's when it is shown with the group on and hidden with it off, other groups as the default configuration sets them, so
 /// membership dictionaries (<c>/OCMD</c>) are followed too.
 /// </summary>
@@ -21,12 +22,30 @@ internal static class LayerContentRemover
     private static readonly HashSet<string> TextShowing = ["Tj", "TJ", "'", "\""];
     private static readonly HashSet<string> Marking = ["BDC", "BMC", "EMC", "MP", "DP"];
 
-    /// <summary>Removes the group's content; returns how many marked sequences and XObject draws were taken out.</summary>
-    public static int Remove(PdfDocument document, PdfDictionary group)
+    /// <summary>
+    /// Removes the group's content; returns how many marked sequences and XObject draws were taken out. When the group is
+    /// about to be dropped from the configurations too, membership dictionaries that name it are rewritten to show what
+    /// they show with it off.
+    /// </summary>
+    public static int Remove(PdfDocument document, PdfDictionary group, bool dropping = false)
     {
-        Visibility visibility = new(document, group);
+        Visibility visibility = new(document, group, dropping);
+        RedactionCounters counters = new();
+        counters.Candidates.UnionWith(ContentGraph.Used(document));
         int removed = 0;
-        Dictionary<PdfStream, PdfDictionary?> forms = new(ReferenceEqualityComparer.Instance);
+
+        // Appearances are read from the annotations, so those of the group go before the streams are listed.
+        foreach (PdfPage page in document.Pages)
+        {
+            foreach (PdfAnnotation annotation in page.Annotations.ToList())
+            {
+                if (annotation.Dictionary.Get<PdfDictionary>("OC") is PdfDictionary marked && visibility.Affected(marked))
+                {
+                    AnnotationRemoval.Remove(page, annotation, counters);
+                }
+            }
+        }
+
         foreach (PdfPage page in document.Pages)
         {
             PdfContent content = page.GetContent();
@@ -35,49 +54,39 @@ internal static class LayerContentRemover
             {
                 page.SetContent(content);
                 removed += count;
+                ContentGraph.Prune(Pages.PageDrawing.OwnResources(page), content, counters.Candidates, []);
             }
-
-            CollectForms(page.Resources, forms, 0);
         }
 
-        foreach ((PdfStream form, PdfDictionary? inherited) in forms)
+        foreach ((PdfStream stream, PdfDictionary? resources) in ContentGraph.All(document).Streams)
         {
             PdfContent content;
             try
             {
-                content = PdfContent.Read(form);
+                content = PdfContent.Read(stream);
             }
             catch (PdfException e) when (e is not PdfLimitException)
             {
                 continue;
             }
 
-            int count = Edit(content, form.Dictionary.Get<PdfDictionary>("Resources") ?? inherited, visibility);
+            int count = Edit(content, resources, visibility);
             if (count > 0)
             {
-                form.SetDecodedBytes(content.ToBytes(), compress: form.Filters.Count > 0 || form.EncodedLength == 0);
+                stream.SetDecodedBytes(content.ToBytes(), compress: stream.Filters.Count > 0 || stream.EncodedLength == 0);
                 removed += count;
             }
         }
 
+        visibility.DropFromMemberships();
+        StructureCleanup.Apply(document, counters);
+        AnnotationRemoval.Empty(document, counters);
+        if (removed > 0 || counters.Removed.Count > 0)
+        {
+            ContentGraph.Sweep(document, counters.Candidates);
+        }
+
         return removed;
-    }
-
-    /// <summary>Every form XObject the resources draw, nested ones included, with the resources a form without its own inherits.</summary>
-    private static void CollectForms(PdfDictionary? resources, Dictionary<PdfStream, PdfDictionary?> forms, int depth)
-    {
-        if (depth > 64 || resources?.Get<PdfDictionary>("XObject") is not PdfDictionary xObjects)
-        {
-            return;
-        }
-
-        foreach ((PdfName _, PdfObject value) in xObjects.Entries)
-        {
-            if (value.Resolve() is PdfStream form && form.Dictionary.GetName("Subtype")?.Value == "Form" && forms.TryAdd(form, resources))
-            {
-                CollectForms(form.Dictionary.Get<PdfDictionary>("Resources") ?? resources, forms, depth + 1);
-            }
-        }
     }
 
     /// <summary>Takes the group's content out of one content stream; returns how many sequences and draws went.</summary>
@@ -287,116 +296,80 @@ internal static class LayerContentRemover
     }
 
     /// <summary>
-    /// Whether optional content is visible (8.11.2): groups as the default configuration sets them, one group forced on or
-    /// off, and membership dictionaries by their <c>/VE</c> expression or <c>/OCGs</c> and <c>/P</c> policy.
+    /// Whether optional content is the group's (8.11.2): groups as the default configuration sets them, one group forced on
+    /// or off.
     /// </summary>
     private sealed class Visibility
     {
         private readonly PdfDictionary group;
-        private readonly PdfDictionary? configuration;
+        private readonly bool dropping;
+        private readonly HashSet<PdfDictionary> off = new(ReferenceEqualityComparer.Instance);
+        private readonly HashSet<PdfDictionary> on = new(ReferenceEqualityComparer.Instance);
+        private readonly bool baseOn;
+        private readonly Dictionary<PdfDictionary, bool> affected = new(ReferenceEqualityComparer.Instance);
 
-        public Visibility(PdfDocument document, PdfDictionary group)
+        public Visibility(PdfDocument document, PdfDictionary group, bool dropping)
         {
             this.group = group;
-            configuration = document.Catalog.Get<PdfDictionary>("OCProperties")?.Get<PdfDictionary>("D");
+            this.dropping = dropping;
+            PdfDictionary? configuration = document.Catalog.Get<PdfDictionary>("OCProperties")?.Get<PdfDictionary>("D");
+            Fill(on, configuration?.Get<PdfArray>("ON"));
+            Fill(off, configuration?.Get<PdfArray>("OFF"));
+            baseOn = configuration?.GetName("BaseState")?.Value != "OFF";
         }
 
-        /// <summary>Whether the content is the group's: shown with the group on, hidden with it off.</summary>
+        /// <summary>
+        /// Whether the content is the group's: shown with the group on, hidden with it off; or, with the group being dropped,
+        /// content that could not show at all without it.
+        /// </summary>
         public bool Affected(PdfDictionary oc)
         {
-            return Visible(oc, forcedOn: true, 0) && !Visible(oc, forcedOn: false, 0);
-        }
-
-        private bool Visible(PdfDictionary oc, bool forcedOn, int depth)
-        {
-            if (depth > 32)
+            if (!affected.TryGetValue(oc, out bool result))
             {
-                return true;
-            }
-
-            if (oc.GetName("Type")?.Value != "OCMD")
-            {
-                return State(oc, forcedOn);
-            }
-
-            if (oc.Get<PdfArray>("VE") is PdfArray expression)
-            {
-                return Expression(expression, forcedOn, depth + 1);
-            }
-
-            List<PdfDictionary> groups = oc.Get("OCGs") switch
-            {
-                PdfDictionary single => [single],
-                PdfArray array => [.. Enumerable.Range(0, array.Count).Select(array.Get<PdfDictionary>).OfType<PdfDictionary>()],
-                _ => [],
-            };
-            if (groups.Count == 0)
-            {
-                return true;
-            }
-
-            return oc.GetName("P")?.Value switch
-            {
-                "AllOn" => groups.All(g => State(g, forcedOn)),
-                "AnyOff" => groups.Any(g => !State(g, forcedOn)),
-                "AllOff" => groups.All(g => !State(g, forcedOn)),
-                _ => groups.Any(g => State(g, forcedOn)),
-            };
-        }
-
-        private bool Expression(PdfArray expression, bool forcedOn, int depth)
-        {
-            if (depth > 32 || expression.Count == 0)
-            {
-                return true;
-            }
-
-            IEnumerable<bool> operands = Enumerable.Range(1, expression.Count - 1).Select(i => expression.Get(i) switch
-            {
-                PdfArray nested => Expression(nested, forcedOn, depth + 1),
-                PdfDictionary g => State(g, forcedOn),
-                _ => true,
-            });
-            return expression.GetName(0)?.Value switch
-            {
-                "And" => operands.All(v => v),
-                "Or" => operands.Any(v => v),
-                "Not" => !operands.FirstOrDefault(true),
-                _ => true,
-            };
-        }
-
-        private bool State(PdfDictionary g, bool forcedOn)
-        {
-            if (ReferenceEquals(g, group))
-            {
-                return forcedOn;
-            }
-
-            if (Contains(configuration?.Get<PdfArray>("OFF"), g))
-            {
-                return false;
-            }
-
-            return Contains(configuration?.Get<PdfArray>("ON"), g) || configuration?.GetName("BaseState")?.Value != "OFF";
-        }
-
-        private static bool Contains(PdfArray? array, PdfDictionary g)
-        {
-            if (array is null)
-            {
-                return false;
-            }
-
-            for (int i = 0; i < array.Count; i++)
-            {
-                if (ReferenceEquals(array.Get(i), g))
+                result = OptionalContentExpression.IsVisible(oc, g => ReferenceEquals(g, group) || Configured(g))
+                    && !OptionalContentExpression.IsVisible(oc, g => !ReferenceEquals(g, group) && Configured(g));
+                if (!result && dropping && oc.GetName("Type")?.Value == "OCMD" && OptionalContentExpression.Names(oc, group))
                 {
-                    return true;
+                    result = !OptionalContentExpression.Drop(oc, group, apply: false);
+                }
+
+                affected[oc] = result;
+            }
+
+            return result;
+        }
+
+        /// <summary>Rewrites the membership dictionaries met that stay and name the group.</summary>
+        public void DropFromMemberships()
+        {
+            if (!dropping)
+            {
+                return;
+            }
+
+            foreach ((PdfDictionary oc, bool gone) in affected)
+            {
+                if (!gone && oc.GetName("Type")?.Value == "OCMD" && OptionalContentExpression.Names(oc, group))
+                {
+                    OptionalContentExpression.Drop(oc, group, apply: true);
                 }
             }
+        }
 
-            return false;
+        private bool Configured(PdfDictionary g)
+        {
+            return !off.Contains(g) && (on.Contains(g) || baseOn);
+        }
+
+        private static void Fill(HashSet<PdfDictionary> set, PdfArray? array)
+        {
+            for (int i = 0; i < (array?.Count ?? 0); i++)
+            {
+                if (array!.Get(i) is PdfDictionary member)
+                {
+                    set.Add(member);
+                }
+            }
         }
     }
 }
