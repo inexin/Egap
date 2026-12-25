@@ -62,6 +62,7 @@ internal sealed partial class RtfWriter
             return;
         }
 
+        ComplexScriptWords(f);
         FontWords(f);
         if (f.Bold is bool bold)
         {
@@ -71,16 +72,6 @@ internal sealed partial class RtfWriter
         if (f.Italic is bool italic)
         {
             Toggle("i", italic);
-        }
-
-        if (f.BoldComplexScript is bool boldComplex)
-        {
-            Toggle("ab", boldComplex);
-        }
-
-        if (f.ItalicComplexScript is bool italicComplex)
-        {
-            Toggle("ai", italicComplex);
         }
 
         if (f.Strikethrough is bool strike)
@@ -168,11 +159,6 @@ internal sealed partial class RtfWriter
             Word("fs", Math.Min(Clamp(size * 2), 3276));
         }
 
-        if (f.SizeComplexScript is double sizeComplex && Clamp(sizeComplex * 2) > 0)
-        {
-            Word("afs", Math.Min(Clamp(sizeComplex * 2), 3276));
-        }
-
         if (f.Color is { } color)
         {
             Word("cf", Color(color));
@@ -222,7 +208,6 @@ internal sealed partial class RtfWriter
 
         LanguageWord("lang", f.Language);
         LanguageWord("langfe", f.LanguageEastAsia);
-        LanguageWord("alang", f.LanguageBidi);
         if (f.RightToLeft == true)
         {
             Word("rtlch");
@@ -230,22 +215,58 @@ internal sealed partial class RtfWriter
     }
 
     /// <summary>
+    /// The complex-script settings (<c>\af</c>, <c>\ab</c>, <c>\ai</c>, <c>\afs</c>, <c>\alang</c>), in <c>\rtlch ... \ltrch</c>
+    /// ahead of the ordinary ones, as Word writes them: in left-to-right context Word takes the later of <c>\fs</c> and
+    /// <c>\afs</c>, <c>\b</c> and <c>\ab</c>, for the ordinary text.
+    /// </summary>
+    private void ComplexScriptWords(RunFormat f)
+    {
+        string? font = FontOf(f.FontComplexScript, f.ThemeFontComplexScript);
+        long size = f.SizeComplexScript is double points ? Clamp(points * 2) : 0;
+        int? language = Lcid(f.LanguageBidi);
+        if (font is null && f.BoldComplexScript is null && f.ItalicComplexScript is null && size <= 0 && language is null)
+        {
+            return;
+        }
+
+        Word("rtlch");
+        if (font is not null)
+        {
+            Word("af", Font(font));
+        }
+
+        if (f.BoldComplexScript is bool bold)
+        {
+            Toggle("ab", bold);
+        }
+
+        if (f.ItalicComplexScript is bool italic)
+        {
+            Toggle("ai", italic);
+        }
+
+        if (size > 0)
+        {
+            Word("afs", Math.Min(size, 3276));
+        }
+
+        if (language is int lcid)
+        {
+            Word("alang", lcid);
+        }
+
+        Word("ltrch");
+    }
+
+    /// <summary>
     /// The four font slots. <c>\f</c> names the Latin font (both its low and high halves), <c>\hich\af</c> a different
-    /// high-ANSI font, <c>\dbch\af</c> the East Asian one and <c>\rtlch\af</c> the complex-script one, as Word writes them.
+    /// high-ANSI font and <c>\dbch\af</c> the East Asian one, as Word writes them.
     /// </summary>
     private void FontWords(RunFormat f)
     {
         string? ascii = FontOf(f.FontAscii, f.ThemeFontAscii);
         string? high = FontOf(f.FontHighAnsi, f.ThemeFontHighAnsi);
         string? eastAsia = FontOf(f.FontEastAsia, f.ThemeFontEastAsia);
-        string? complex = FontOf(f.FontComplexScript, f.ThemeFontComplexScript);
-        if (complex is not null)
-        {
-            Word("rtlch");
-            Word("af", Font(complex));
-            Word("ltrch");
-        }
-
         if (ascii is not null && high is not null)
         {
             Word("f", Font(ascii));

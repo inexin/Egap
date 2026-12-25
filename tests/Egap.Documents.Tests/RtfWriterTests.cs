@@ -1031,6 +1031,44 @@ public class RtfWriterTests
 
     private static string Number(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ComplexScriptSettingsComeBeforeTheOrdinaryOnesWordShows(bool rightToLeft)
+    {
+        Document document = new();
+        Run run = Body(document).AddParagraph("text").Inlines.OfType<Run>().First();
+        run.Format.Size = 14;
+        run.Format.SizeComplexScript = 9;
+        run.Format.Bold = false;
+        run.Format.BoldComplexScript = true;
+        run.Format.Italic = true;
+        run.Format.ItalicComplexScript = false;
+        run.Format.RightToLeft = rightToLeft ? true : null;
+        run.Format.LanguageBidi = "he-IL";
+
+        byte[] rtf = Save(document);
+        string body = Encoding.Latin1.GetString(rtf).Split(@"\sectd")[1];
+
+        // In left-to-right context Word takes the later of \fs and \afs, \b and \ab: the complex-script words go in \rtlch.
+        int start = body.IndexOf(@"\rtlch", StringComparison.Ordinal);
+        int end = body.IndexOf(@"\ltrch", start, StringComparison.Ordinal);
+        foreach (string word in (string[])[@"\ab", @"\ai0", @"\afs18", @"\alang1037"])
+        {
+            Assert.InRange(body.IndexOf(word, StringComparison.Ordinal), start, end);
+        }
+
+        foreach (string word in (string[])[@"\b0", @"\i", @"\fs28"])
+        {
+            Assert.True(body.IndexOf(word, end, StringComparison.Ordinal) > end, word);
+        }
+
+        Run again = RtfFormat.Load(new MemoryStream(rtf)).Sections[0].Body.Paragraphs.First().Inlines.OfType<Run>().First();
+        RunFormat format = again.Format;
+        Assert.Equal((14, 9, false, true), (format.Size, format.SizeComplexScript, format.Bold, format.BoldComplexScript));
+        Assert.Equal((true, false, rightToLeft ? true : (bool?)null), (format.Italic, format.ItalicComplexScript, format.RightToLeft));
+    }
+
     [Fact]
     public void TextOfADocumentWithNoSizeSaysItIsTenPoints()
     {

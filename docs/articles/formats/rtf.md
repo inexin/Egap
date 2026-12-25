@@ -75,6 +75,8 @@ Word's own files:
   formatting: each paragraph and run says what its styles give as well as its own formatting, as Word writes it. In a
   table with a table style, the text also says what the style's conditional formatting (a bold first row, banded
   shading) gives it, which RTF has no place for.
+  Complex-script settings (`\ab`, `\ai`, `\afs`) come first, in `\rtlch`, so Word shows left-to-right and right-to-left
+  text with its own size, bold and italic.
 - Tables with merged cells, nested tables (`\itap`, `\nesttableprops`), borders, shading, widths and margins.
 - Fields (`\fldinst` and `\fldrslt`), bookmarks, hyperlinks as `HYPERLINK` fields, footnotes and endnotes, comments
   with their ranges and replies, and tracked insertions, deletions and formatting changes with the revision table.
