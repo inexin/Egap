@@ -68,6 +68,9 @@ internal static class GfmAutolinks
     private static int PathEnd(string link)
     {
         int end = link.Length;
+
+        // Counted once: only closing parentheses are taken off the end, so the count stays right as they go.
+        int opening = link.AsSpan().Count('('), closing = link.AsSpan().Count(')');
         while (end > 0)
         {
             char last = link[end - 1];
@@ -75,8 +78,9 @@ internal static class GfmAutolinks
             {
                 end--;
             }
-            else if (last == ')' && link.AsSpan(0, end).Count(')') > link.AsSpan(0, end).Count('('))
+            else if (last == ')' && closing > opening)
             {
+                closing--;
                 end--;
             }
             else if (last == ';' && link.LastIndexOf('&', end - 1) is int amp and >= 0 && amp < end - 2 && link.AsSpan(amp + 1, end - amp - 2).ContainsAnyExcept(Alphanumerics) is false)

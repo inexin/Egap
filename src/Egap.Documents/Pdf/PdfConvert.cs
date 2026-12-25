@@ -486,14 +486,22 @@ public static partial class PdfConvert
         return PdfDocument.FromImages(images, pages);
     }
 
-    /// <summary>A file's bytes when it lies inside the folder; null for anything outside it or missing.</summary>
+    /// <summary>A file's bytes when it lies inside the folder; null for anything outside it, missing or unreadable.</summary>
     internal static byte[]? ReadInside(string root, string path)
     {
-        string full = Path.GetFullPath(Path.Combine(root, path));
-        string prefix = Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar;
-        return full.StartsWith(prefix, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal) && File.Exists(full)
-            ? File.ReadAllBytes(full)
-            : null;
+        // The path comes from a document's link, which may hold what no file name can.
+        try
+        {
+            string full = Path.GetFullPath(Path.Combine(root, path));
+            string prefix = Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar;
+            return full.StartsWith(prefix, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal) && File.Exists(full)
+                ? File.ReadAllBytes(full)
+                : null;
+        }
+        catch (Exception e) when (e is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return null;
+        }
     }
 
     private static bool IsImage(ReadOnlySpan<byte> bytes)
