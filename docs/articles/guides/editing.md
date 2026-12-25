@@ -157,7 +157,7 @@ chosen.Save("merged.pdf");
 
 A portfolio shows its embedded files as the document, in a list with columns, as tiles, or opening one file first; the
 PDF's own pages are the cover that viewers without portfolio support show, and they open on the file list. Files can go
-in folders. `Remove` turns a portfolio back into a PDF with plain attachments. Member PDFs are not joined into one.
+in folders, up to 256 deep. `Remove` turns a portfolio back into a PDF with plain attachments. Member PDFs are not joined into one.
 
 ```csharp
 using Egap.Pdf;

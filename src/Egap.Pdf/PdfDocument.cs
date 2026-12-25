@@ -699,6 +699,9 @@ public sealed partial class PdfDocument : IDisposable
     private ScratchFile? scratch;
     private Rendering.RenderCache? renderCache;
 
+    /// <summary>The view of the destination name tree last used, with what it has read.</summary>
+    internal Trees.NameTree? DestinationTree { get; set; }
+
     /// <summary>The named destinations, through the catalog's /Names /Dests tree and its older /Dests dictionary.</summary>
     public PdfNamedDestinations NamedDestinations => new(this);
 

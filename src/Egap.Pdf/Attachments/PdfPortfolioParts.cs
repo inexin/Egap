@@ -124,18 +124,21 @@ public sealed class PdfPortfolioFolder : IEquatable<PdfPortfolioFolder>
     /// <summary>The most folders read, against loops and files built to exhaust memory.</summary>
     internal const int MaxFolders = 100_000;
 
+    /// <summary>The most folders below the root, since each holds its chain of parents.</summary>
+    internal const int MaxDepth = 256;
+
     private readonly PdfDocument document;
 
-    /// <summary>The dictionaries from the root down to this folder, against loops.</summary>
-    private readonly HashSet<PdfDictionary> path;
-
-    internal PdfPortfolioFolder(PdfDictionary dictionary, PdfPortfolioFolder? parent, PdfDocument document, HashSet<PdfDictionary> path)
+    internal PdfPortfolioFolder(PdfDictionary dictionary, PdfPortfolioFolder? parent, PdfDocument document)
     {
         Dictionary = dictionary;
         Parent = parent;
         this.document = document;
-        this.path = path;
+        Depth = parent is null ? 0 : parent.Depth + 1;
     }
+
+    /// <summary>How many folders are above this one.</summary>
+    internal int Depth { get; }
 
     /// <summary>The folder's dictionary.</summary>
     public PdfDictionary Dictionary { get; }
@@ -188,15 +191,26 @@ public sealed class PdfPortfolioFolder : IEquatable<PdfPortfolioFolder>
         get
         {
             List<PdfPortfolioFolder> children = [];
+            if (Depth >= MaxDepth)
+            {
+                return children;
+            }
+
+            // This folder and those above it, against loops, and then its children.
             HashSet<PdfDictionary> seen = new(ReferenceEqualityComparer.Instance);
+            for (PdfPortfolioFolder? above = this; above is not null; above = above.Parent)
+            {
+                seen.Add(above.Dictionary);
+            }
+
             for (PdfDictionary? child = Dictionary.Get<PdfDictionary>("Child"); child is not null && children.Count < MaxFolders; child = child.Get<PdfDictionary>("Next"))
             {
-                if (path.Contains(child) || !seen.Add(child))
+                if (!seen.Add(child))
                 {
                     break;
                 }
 
-                children.Add(new PdfPortfolioFolder(child, this, document, [.. path, child]));
+                children.Add(new PdfPortfolioFolder(child, this, document));
             }
 
             return children;
