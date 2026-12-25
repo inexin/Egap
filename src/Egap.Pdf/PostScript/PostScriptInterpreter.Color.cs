@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace Egap.Pdf.PostScript;
 
 /// <summary>
@@ -717,6 +719,11 @@ internal sealed partial class PostScriptInterpreter
             return error;
         }
 
+        if (!Ordered(rangeIn) || !Ordered(rangeAbc) || !Ordered(rangeLmn) || !Ordered(rangeHijk))
+        {
+            return PsError.RangeCheck;
+        }
+
         PsCie cie = new()
         {
             RangeIn = rangeIn,
@@ -886,10 +893,27 @@ internal sealed partial class PostScriptInterpreter
                 return PsError.RangeCheck;
             }
 
-            strings[i] = s.StringSpan.ToArray();
+            Charge(length / 64);
+            strings[i] = TableString(s);
         }
 
         return PsError.None;
+    }
+
+    // A copy of each string of a colour table, shared by the spaces made while it says the same.
+    private readonly ConditionalWeakTable<PsString, byte[]> tableStringCopies = [];
+
+    private byte[] TableString(in PsObject s)
+    {
+        if (tableStringCopies.TryGetValue(s.AsString, out byte[]? copy) && s.StringSpan.SequenceEqual(copy))
+        {
+            return copy;
+        }
+
+        Allocate(s.Length + 32L, global: true);
+        copy = s.StringSpan.ToArray();
+        tableStringCopies.AddOrUpdate(s.AsString, copy);
+        return copy;
     }
 
     private PsError CurrentColorSpace()

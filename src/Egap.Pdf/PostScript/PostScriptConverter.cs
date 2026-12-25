@@ -8,6 +8,9 @@ internal static class PostScriptConverter
     /// <summary>US Letter, the page a PostScript file gets when nothing sets one.</summary>
     private const double LetterWidth = 612, LetterHeight = 792;
 
+    /// <summary>The largest side and offset of an EPS file's box, as <c>setpagedevice</c> takes for a page.</summary>
+    private const double MaxBox = 1e6;
+
     public static PdfDocument Convert(ReadOnlyMemory<byte> data, PdfPostScriptOptions options, CancellationToken cancellationToken)
     {
         ReadOnlyMemory<byte> program = PostScriptInfo.PostScriptOf(data);
@@ -64,9 +67,15 @@ internal static class PostScriptConverter
         PdfRectangle? box = info.HiResBoundingBox ?? info.BoundingBox;
         if (info.IsEncapsulated)
         {
-            if (box is { } b)
+            // A box no page could have, its sides overflowing included, is left for Letter.
+            if (box is { } b && b.Width <= MaxBox && b.Height <= MaxBox && Math.Abs(b.Left) <= MaxBox && Math.Abs(b.Bottom) <= MaxBox)
             {
                 device.SetPageSize(b.Width, b.Height, b.Left, b.Bottom);
+            }
+
+            else
+            {
+                device.SetPageSize(LetterWidth, LetterHeight);
             }
 
             device.FixedSize = true;

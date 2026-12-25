@@ -52,5 +52,6 @@ internal abstract class PostScriptDevice
     public abstract void ErasePage();
 
     /// <summary>Transmits the page as it is (<c>showpage</c> and <c>copypage</c> after <c>EndPage</c> says to).</summary>
-    public abstract void TransmitPage();
+    /// <returns>The bytes the transmitted page keeps.</returns>
+    public abstract long TransmitPage();
 }
