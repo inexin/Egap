@@ -77,6 +77,31 @@ public class ColumnFlowTests
             b => Assert.True(b.Bounds.Bottom <= BodyBottom + 0.01, $"a box ends at {b.Bounds.Bottom}"));
     }
 
+    [Fact]
+    public void AnItemThatEndedIsNotLaidAgainWhenItsNeighbourWaits()
+    {
+        Document document = new();
+        Spacer(Add(document).Body, 100);
+        Section after = Add(document);
+        after.PageSetup.SectionStart = SectionStart.Continuous;
+        after.PageSetup.ColumnCount = 2;
+        FlexContainer flex = new(document);
+        after.Body.Blocks.Add(flex);
+        FlexItem tall = flex.AddItem();
+        tall.AddParagraph("first");
+        Paragraph line = tall.AddParagraph("tall");
+        line.Format.LineSpacingRule = LineSpacingRule.Exactly;
+        line.Format.LineSpacing = 170;
+        flex.AddItem().AddParagraph("short");
+
+        using CancellationTokenSource cancel = new(TimeSpan.FromSeconds(30));
+        DocumentLayout layout = document.Layout(Isolated, cancel.Token);
+
+        List<LineBox> lines = [.. layout.Pages.SelectMany(p => p.Boxes).SelectMany(b => b.Descendants()).OfType<LineBox>()];
+        Assert.Single(lines, l => l.Text == "short");
+        Assert.Single(lines, l => l.Text == "tall");
+    }
+
     private static void Spacer(Body body, double height)
     {
         Paragraph paragraph = body.AddParagraph();

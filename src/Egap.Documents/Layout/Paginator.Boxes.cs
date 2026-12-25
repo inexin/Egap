@@ -487,12 +487,7 @@ internal sealed partial class Paginator
 
             if (!atTop && parts.All(p => p.Blocks.Count == 0 && !p.Item.Done))
             {
-                // Nothing of the line fits here: it starts the next part whole.
-                foreach (SplitItem split in items)
-                {
-                    split.Done = false;
-                }
-
+                // Nothing of what is left of the line fits here: it starts the next part.
                 page.RestoreNotes(column, notes);
                 endPart();
                 at = y;

@@ -195,6 +195,29 @@ public sealed class TablePartTests
         Assert.Equal(45, layout.Pages[0].Boxes.OfType<AreaBox>().Count(a => a.Area == PageArea.Body));
     }
 
+    [Theory]
+    [InlineData(150, 60)]
+    [InlineData(60, 150)]
+    public void AMergedCellsTextIsThereOnceAcrossColumnsOfDifferentWidths(int first, int second)
+    {
+        (Document document, Body body) = Page();
+        PageSetup setup = document.Sections[0].PageSetup;
+        setup.ColumnCount = 2;
+        setup.EqualColumnWidths = false;
+        setup.Columns = [new TextColumn(first, 18), new TextColumn(second, 0)];
+        Table table = Merged(body, 40);
+        Cell merged = table.Rows[0].Cells[0];
+        string[] words = [.. Enumerable.Range(0, 90).Select(i => "w" + i)];
+        merged.AddParagraph(string.Join(" ", words));
+
+        using CancellationTokenSource cancel = new(TimeSpan.FromSeconds(30));
+        DocumentLayout layout = document.Layout(Isolated, cancel.Token);
+
+        IEnumerable<string> laid = layout.FindBoxes(merged).SelectMany(p => p.Box.Descendants()).OfType<LineBox>()
+            .SelectMany(l => l.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries)).Where(w => w.StartsWith('w'));
+        Assert.Equal(words, laid);
+    }
+
     /// <summary>A table of two columns whose first cell is merged down all its rows.</summary>
     private static Table Merged(Body body, int rows)
     {

@@ -501,9 +501,10 @@ internal sealed partial class Paginator
         {
             // Another column or page may stand elsewhere across and be another width: the part there is planned for it.
             TablePlan here = Plan(table, Column.X, Column.Width);
-            if (resume is not null && !SameWidths(here.Rows[r], plan.Rows[r]))
+            if ((resume is not null && !SameWidths(here.Rows[r], plan.Rows[r]))
+                || (carried is not null && !SameWidths(here, plan, carried)))
             {
-                // A row broken between its lines keeps the widths its lines were counted at.
+                // A row or merged cell broken between its lines keeps the widths its lines were counted at.
                 here = Plan(table, Column.X, planWidth);
             }
             else
@@ -645,6 +646,19 @@ internal sealed partial class Paginator
         for (int i = 0; i < one.Cells.Count; i++)
         {
             if (Math.Abs(one.Cells[i].Width - other.Cells[i].Width) > 0.01)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool SameWidths(TablePlan one, TablePlan other, List<Merge> merges)
+    {
+        foreach (Merge merge in merges)
+        {
+            if (!SameWidths(one.Rows[merge.Row], other.Rows[merge.Row]))
             {
                 return false;
             }
