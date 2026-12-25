@@ -357,21 +357,16 @@ internal sealed partial class BlockComparer
             return null;
         }
 
-        // The words from each deleted paragraph to the end of its run of deleted paragraphs, as far as a move needs: where
-        // there are too few, no run from there is one.
-        int[] reach = new int[a.Count];
-        for (int x = a.Count - 1, words = 0; x >= 0; x--)
-        {
-            words = deleted[x] && a[x] is Paragraph paragraph ? Math.Min(MoveWords, words + CountWords(paragraph)) : 0;
-            reach[x] = words;
-        }
+        // The words from a deleted paragraph to the end of its run of deleted paragraphs, as far as a move needs: where there
+        // are too few, no run from there is one. Counted only for paragraphs that have a candidate, each once; -1 before.
+        int[]? reach = null;
 
         moveWork += 16L * (a.Count + b.Count);
         int[] movesA = new int[a.Count], movesB = new int[b.Count];
         bool any = false;
         for (int x = 0; x < a.Count && moveWork > 0; x++)
         {
-            if (reach[x] < MoveWords || movesA[x] != 0 || !where.TryGetValue(keysA[x], out List<int>? candidates))
+            if (!deleted[x] || movesA[x] != 0 || a[x] is not Paragraph || !where.TryGetValue(keysA[x], out List<int>? candidates) || Reach(x) < MoveWords)
             {
                 continue;
             }
@@ -430,6 +425,29 @@ internal sealed partial class BlockComparer
 
         limitReached |= moveWork <= 0;
         return any ? (movesA, movesB) : null;
+
+        int Reach(int from)
+        {
+            if (reach is null)
+            {
+                reach = new int[a.Count];
+                Array.Fill(reach, -1);
+            }
+
+            int end = from;
+            while (end < a.Count && reach[end] < 0 && deleted[end] && a[end] is Paragraph)
+            {
+                end++;
+            }
+
+            int words = end < a.Count && reach[end] > 0 ? reach[end] : 0;
+            for (int k = end - 1; k >= from; k--)
+            {
+                reach[k] = words = Math.Min(MoveWords, words + CountWords((Paragraph)a[k]));
+            }
+
+            return reach[from];
+        }
     }
 
     /// <summary>
