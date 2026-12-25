@@ -635,7 +635,7 @@ internal sealed partial class Paginator
 
     private double NotesRoomOf(RowPlan row)
     {
-        return HasFootnotes ? NotesRoomOf(row.Cells.Where(c => c.RowSpan != 0).SelectMany(c => c.Cell.Blocks)) : 0;
+        return hasFootnotes ? NotesRoomOf(row.Cells.Where(c => c.RowSpan != 0).SelectMany(c => c.Cell.Blocks)) : 0;
     }
 
     private bool NotesAdded((int Count, double Height) mark) => page!.MarkNotes(column).Count > mark.Count;

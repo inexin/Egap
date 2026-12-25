@@ -723,7 +723,7 @@ internal sealed partial class Paginator
                             double from = tops is null ? lineTop : at + tops[l];
                             lineBoxes.Add(new LineBox(paragraph, new LayoutRect(x + line.Indent, from, line.Available, line.Height), from + line.Ascent, line.Line, content));
                             lineTop = tops is null ? lineTop + line.Height : Math.Max(lineTop, from + line.Height);
-                            if (HasFootnotes)
+                            if (hasFootnotes)
                             {
                                 TakeNotes(content, line.Line.Start, line.Line.End, bodyOnly: true);
                             }

@@ -54,10 +54,9 @@ internal sealed partial class Paginator
 
     private double NoteWidth => page!.NotesWidth(column);
 
-    private bool? hasFootnotes;
-
-    /// <summary>Whether the document has a footnote anywhere: without one, no room is looked for.</summary>
-    private bool HasFootnotes => hasFootnotes ??= document.Descendants<Footnote>().Any(n => n.Kind == NoteKind.Footnote);
+    // Whether a paragraph laid out so far holds a footnote: without one, no room is looked for. Rows, flex lines and grid
+    // rows are measured before they are placed, so theirs are known by then.
+    private bool hasFootnotes;
 
     /// <summary>Whether a footnote's reference is in the body's own text, not in a header, a text box or a note.</summary>
     private static bool InBody(Footnote note)
@@ -79,7 +78,7 @@ internal sealed partial class Paginator
     /// </summary>
     private double NotesRoomOf(IEnumerable<Block> blocks)
     {
-        if (!HasFootnotes || page is null || measuring > 0)
+        if (!hasFootnotes || page is null || measuring > 0)
         {
             return 0;
         }

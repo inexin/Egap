@@ -420,7 +420,7 @@ internal sealed partial class Paginator
             // At the top of a column every item places something; elsewhere an item may wait for the next part.
             bool atTop = NothingBetter && placed().Count == 0;
             // Footnotes of what the items have left take room at the column's foot.
-            double reserved = HasFootnotes ? NotesRoomOf(items.Where(i => !i.Done).SelectMany(i => i.Item.Blocks)) : 0;
+            double reserved = hasFootnotes ? NotesRoomOf(items.Where(i => !i.Done).SelectMany(i => i.Item.Blocks)) : 0;
             double foot0 = Math.Max(Math.Min(at + MinSplitRoom, ColumnBottom), ColumnBottom - reserved);
             double room = foot0 - at;
             (int, double) notes = page!.MarkNotes(column);

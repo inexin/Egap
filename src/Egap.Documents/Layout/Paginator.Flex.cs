@@ -354,7 +354,7 @@ internal sealed partial class Paginator
         {
             FlexLine line = plan.Lines[index];
             double before = items.Count == 0 && continued ? 0 : line.Before;
-            double notes = HasFootnotes ? NotesRoomOf(line.Items.SelectMany(p => p.Item.Blocks)) : 0;
+            double notes = hasFootnotes ? NotesRoomOf(line.Items.SelectMany(p => p.Item.Blocks)) : 0;
             bool overflows = at + before + line.Height > ColumnBottom - notes + 0.01;
 
             // A line that does not fit splits where the room ends, its items going on in the next part.

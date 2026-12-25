@@ -676,6 +676,7 @@ internal sealed partial class Paginator
     {
         ParagraphContent content = BuildContent(paragraph, pageField);
         content.GridStep = GridStepOf(paragraph, content.Format);
+        hasFootnotes |= content.HasFootnote;
         if (content.Format.Frame is not null && paragraph.Parent is not Body)
         {
             NoteInlineFloat(paragraph);

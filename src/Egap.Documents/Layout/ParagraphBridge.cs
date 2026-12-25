@@ -66,6 +66,9 @@ internal sealed class ParagraphContent
     /// <summary>The largest font size in the paragraph (its mark when empty), for an empty line's height.</summary>
     public required double MaxFontSize { get; init; }
 
+    /// <summary>Whether the paragraph holds a footnote's reference.</summary>
+    public bool HasFootnote { get; init; }
+
     /// <summary>The footnotes whose mark is empty, which have no span, with where they are in the text; null for none.</summary>
     public IReadOnlyList<(int Index, Footnote Note)>? UnmarkedNotes { get; init; }
 
@@ -297,6 +300,7 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
         List<FloatingObject> floats = [];
         List<(Field, int, int)> pageFields = [];
         List<(int, Footnote)>? unmarkedNotes = null;
+        bool hasFootnote = false;
         double maxSize = 0;
         Stack<(FieldStart Start, bool InCode, int ResultStart)> fields = new();
         int replacing = 0;
@@ -468,6 +472,7 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
             Floats = floats,
             PageFields = pageFields,
             UnmarkedNotes = unmarkedNotes,
+            HasFootnote = hasFootnote,
             MaxFontSize = maxSize,
             HasRevisions = hasRevisions,
             Changes = changes,
@@ -631,6 +636,7 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
                             TextStyle style = (last ?? Mark()) with { };
                             float size = style.Size ?? 10;
                             AddText(note.Mark, note, style with { Size = size * 0.65f, BaselineShift = -size * 0.35f });
+                            hasFootnote |= note.Kind == NoteKind.Footnote;
                             if (note.Mark.Length == 0)
                             {
                                 (unmarkedNotes ??= []).Add((text.Length, note));
