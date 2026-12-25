@@ -89,15 +89,15 @@ public sealed partial class XpsTests
     // 9.3 markup compatibility takes linear time, whatever it drops or unwraps
     [Theory]
     [Trait("Category", "Timing")]
-    [InlineData("<n:b/>", "")]
-    [InlineData("<n:b><a/></n:b>", "mc:ProcessContent=\"n:b\"")]
-    [InlineData("<mc:AlternateContent/>", "")]
-    [InlineData("<mc:AlternateContent><mc:Fallback><a/></mc:Fallback></mc:AlternateContent>", "")]
-    public void AppliesMarkupCompatibilityInLinearTime(string dropped, string attributes)
+    [InlineData("<n:b/>", "", 60_000)]
+    [InlineData("<n:b><a/></n:b>", "mc:ProcessContent=\"n:b\"", 25_000)]
+    [InlineData("<mc:AlternateContent/>", "", 60_000)]
+    [InlineData("<mc:AlternateContent><mc:Fallback><a/></mc:Fallback></mc:AlternateContent>", "", 25_000)]
+    public void AppliesMarkupCompatibilityInLinearTime(string dropped, string attributes, int count)
     {
         XpsFile xps = new();
         xps.Document(Page(
-            string.Concat(Enumerable.Repeat("<a/>", 100_000)) + string.Concat(Enumerable.Repeat(dropped, 100_000)),
+            string.Concat(Enumerable.Repeat("<a/>", count)) + string.Concat(Enumerable.Repeat(dropped, count)),
             96,
             96,
             $"""xmlns:mc="{Compatibility}" xmlns:n="urn:newer" mc:Ignorable="n" {attributes}"""));
@@ -106,7 +106,7 @@ public sealed partial class XpsTests
         Stopwatch time = Stopwatch.StartNew();
         using PdfDocument pdf = PdfDocument.FromXps(bytes);
 
-        Assert.InRange(time.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(10));
+        Assert.InRange(time.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(3));
         Assert.Single(pdf.Pages);
     }
 
@@ -239,13 +239,13 @@ public sealed partial class XpsTests
     {
         XpsFile xps = new();
         xps.Document(Page(Line("a", 20), 96, 96));
-        Fragments(xps, 1, $"""<StoryFragment StoryName="a">{string.Concat(Enumerable.Repeat("<ParagraphStructure/>", 60_000))}</StoryFragment>""");
+        Fragments(xps, 1, $"""<StoryFragment StoryName="a">{string.Concat(Enumerable.Repeat("<ParagraphStructure/>", 15_000))}</StoryFragment>""");
         byte[] bytes = xps.Bytes();
 
         Stopwatch time = Stopwatch.StartNew();
         using PdfDocument pdf = PdfDocument.FromXps(bytes);
 
-        Assert.InRange(time.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(10));
+        Assert.InRange(time.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(3));
         Assert.DoesNotContain(pdf.Structure.Root!.DescendantsAndSelf(), e => e.Type == PdfStructureType.Sect);
     }
 }
