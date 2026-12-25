@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Xml.Linq;
 
 using Egami;
@@ -10,15 +11,39 @@ using Egap.Pdf.Images;
 
 namespace Egap.Pdf.Xps;
 
-/// <summary>A picture part, ready to draw, with its size in XPS units (1/96 inch) as its density gives it.</summary>
-internal sealed record XpsPicture(EncodedImage Image, double Width, double Height, PdfReference? XObject = null);
+/// <summary>
+/// A picture part, ready to draw, with its size in XPS units (1/96 inch) as its density gives it. It holds no pixels: once
+/// written it is its image XObject, <see cref="PixelWidth"/> and <see cref="PixelHeight"/> the size it is placed by.
+/// </summary>
+internal sealed class XpsPicture(string part, double width, double height)
+{
+    public string Part { get; } = part;
+
+    public double Width { get; } = width;
+
+    public double Height { get; } = height;
+
+    public PdfReference? XObject { get; set; }
+
+    public int PixelWidth { get; set; } = 1;
+
+    public int PixelHeight { get; set; } = 1;
+}
 
 /// <summary>
 /// The fonts, pictures and remote resource dictionaries pages refer to, each read once however often it is referred to,
 /// so that the PDF holds each font and picture once. A part that cannot be read is reported once and is null after that.
 /// </summary>
-internal sealed class XpsAssets(XpsConverter converter)
+internal sealed class XpsAssets(XpsConverter converter) : IDisposable
 {
+    /// <summary>
+    /// The most pictures kept decoded between being read and first being drawn: an element reads the brushes of its fill,
+    /// stroke and opacity mask before it paints with them. One past that is decoded again when drawn.
+    /// </summary>
+    private const int MaxUndrawn = 3;
+
+    private readonly List<(XpsPicture Picture, EncodedImage Image, Raster? Raster)> undrawn = [];
+
     private const string Obfuscated = "application/vnd.ms-package.obfuscated-opentype";
 
     private readonly Dictionary<(string Part, int Face), Typeface?> fonts = [];
@@ -32,12 +57,72 @@ internal sealed class XpsAssets(XpsConverter converter)
     /// </summary>
     public Dictionary<(XElement Brush, XpsResources Resources), XpsBrush?> Brushes { get; } = [];
 
-    /// <summary>Forgets the brushes of a page that is done, so that its markup is not kept.</summary>
+    /// <summary>
+    /// The geometries of resources, each read once however many elements refer to it: by the element, and by the resources it
+    /// sees when it refers to one itself.
+    /// </summary>
+    public Dictionary<(XElement Geometry, XpsResources? Resources), XpsGeometry?> Geometries { get; } = [];
+
+    /// <summary>The matrices of transform resources, each read once.</summary>
+    public Dictionary<XElement, Matrix3x2?> Matrices { get; } = [];
+
+    /// <summary>Forgets what was read of a page that is done, so that its markup is not kept.</summary>
     public void Release(XElement page)
     {
         foreach ((XElement, XpsResources) key in Brushes.Keys.Where(k => k.Brush.Document == page.Document).ToList())
         {
             Brushes.Remove(key);
+        }
+
+        // A remote dictionary's geometry that sees only itself serves the pages after this one too.
+        foreach ((XElement, XpsResources?) key in Geometries.Keys.Where(k => k.Resources is not null || k.Geometry.Document == page.Document).ToList())
+        {
+            Geometries.Remove(key);
+        }
+
+        foreach (XElement key in Matrices.Keys.Where(k => k.Document == page.Document).ToList())
+        {
+            Matrices.Remove(key);
+        }
+    }
+
+    public void Dispose()
+    {
+        foreach ((_, _, Raster? raster) in undrawn)
+        {
+            raster?.Dispose();
+        }
+
+        undrawn.Clear();
+    }
+
+    /// <summary>A picture's image XObject, written the first time it is drawn.</summary>
+    public PdfReference Written(XpsPicture picture)
+    {
+        if (picture.XObject is { } written)
+        {
+            return written;
+        }
+
+        int at = undrawn.FindIndex(u => u.Picture == picture);
+        EncodedImage image;
+        Raster? raster;
+        if (at >= 0)
+        {
+            (_, image, raster) = undrawn[at];
+            undrawn.RemoveAt(at);
+        }
+        else
+        {
+            // Read before, so it is there and decodes.
+            image = EncodedImage.Load(converter.Package.Read(picture.Part)!, EgamiContext.Default);
+            raster = Optimizing.ExportImages.StoredJpeg(image) ? null : Raster.Load(image.Data, EgamiContext.Default);
+        }
+
+        using (raster)
+        {
+            (picture.PixelWidth, picture.PixelHeight) = (image.Width, image.Height);
+            return picture.XObject = PdfCanvas.ImageObject(converter.Pdf, image, raster);
         }
     }
 
@@ -114,6 +199,7 @@ internal sealed class XpsAssets(XpsConverter converter)
         }
 
         XpsPicture? picture = null;
+        Raster? raster = null;
         if (converter.Package.Read(part) is not { } data)
         {
             converter.Warn(PdfWarningCode.XpsContentSkipped, $"The picture {part} is missing or damaged; it was left out.");
@@ -124,7 +210,9 @@ internal sealed class XpsAssets(XpsConverter converter)
             {
                 EncodedImage image = EncodedImage.Load(data, EgamiContext.Default);
                 (double x, double y) = (96, 96);
-                Raster raster = image.Decode();
+
+                // Not image.Decode(), which keeps the pixels as long as the image.
+                raster = Raster.Load(image.Data, EgamiContext.Default);
                 if (raster.Metadata.Resolution is { Unit: not ResolutionUnit.None } resolution && resolution.ToPerInch() is { X: > 0, Y: > 0 } perInch)
                 {
                     (x, y) = (perInch.X, perInch.Y);
@@ -135,11 +223,32 @@ internal sealed class XpsAssets(XpsConverter converter)
                     (x, y) = (bare.X, bare.Y);
                 }
 
-                picture = new XpsPicture(image, image.Width * 96 / x, image.Height * 96 / y, InColour(image, raster, data, source, profile));
+                picture = new XpsPicture(part, image.Width * 96 / x, image.Height * 96 / y) { XObject = InColour(image, raster, data, source, profile) };
+                if (picture.XObject is null)
+                {
+                    if (Optimizing.ExportImages.StoredJpeg(image))
+                    {
+                        raster.Dispose();
+                        raster = null;
+                    }
+
+                    if (undrawn.Count == MaxUndrawn)
+                    {
+                        undrawn[0].Raster?.Dispose();
+                        undrawn.RemoveAt(0);
+                    }
+
+                    undrawn.Add((picture, image, raster));
+                    raster = null;
+                }
             }
             catch (Exception e) when (e is EgamiException or ArgumentException or NotSupportedException or InvalidDataException)
             {
                 converter.Warn(PdfWarningCode.XpsContentSkipped, $"The picture {part} cannot be read, so it was left out: {e.Message}");
+            }
+            finally
+            {
+                raster?.Dispose();
             }
         }
 

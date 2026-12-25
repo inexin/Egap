@@ -47,6 +47,9 @@ internal sealed class XpsGeometry
     /// <summary>The figures of no length, which show as their caps, or a dot when closed (ECMA-388 18.6.8).</summary>
     public IEnumerable<(Vector2 At, bool Closed)> Dots => dots is null ? [] : dots.Zip(closedDots!);
 
+    /// <summary>How many <see cref="Dots"/> there are.</summary>
+    public int DotCount => dots?.Count ?? 0;
+
     /// <summary>The corners with a segment of no length in them, whose miters are cut at 1 (ECMA-388 18.6.7.3).</summary>
     public IReadOnlyList<Vector2> Blunt => blunt ?? [];
 

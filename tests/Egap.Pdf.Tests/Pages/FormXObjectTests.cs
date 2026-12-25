@@ -2,11 +2,73 @@ using Egami;
 using Egami.Drawing;
 using Egami.Pixels;
 
+using Egap.Pdf.Annotations;
+
 namespace Egap.Pdf.Tests.Pages;
 
 /// <summary>Pages as form XObjects: Phase 7 task 9.</summary>
 public sealed class FormXObjectTests
 {
+    [Fact]
+    public void PagesSharingAnXObjectDictionaryKeepTheirOwnAnnotations()
+    {
+        using PdfDocument pdf = PdfDocument.Create();
+        PdfReference shared = pdf.Objects.Add(new PdfDictionary());
+        for (int i = 0; i < 2; i++)
+        {
+            PdfPage page = pdf.Pages.AddBlank();
+            page.Dictionary["Resources"] = new PdfDictionary { ["XObject"] = shared };
+            PdfSquareAnnotation square = page.Annotations.Add(new PdfSquareAnnotation(new PdfRectangle(10, 10, 50, 50)));
+            square.Flags = PdfAnnotationFlags.Print;
+            square.UpdateAppearance();
+        }
+
+        PdfFormXObject first = pdf.Pages[0].ToFormXObject(pdf), second = pdf.Pages[1].ToFormXObject(pdf);
+
+        Assert.NotEqual(Annotation(first), Annotation(second));
+        Assert.Empty(((PdfDictionary)shared.Resolve()).Entries);
+
+        static PdfObject? Annotation(PdfFormXObject form) => form.Stream.Dictionary.Get<PdfDictionary>("Resources")!.Get<PdfDictionary>("XObject")!.Entries.Single().Value;
+    }
+
+    [Fact]
+    public void AnAnnotationDoesNotTakeANameThePageUses()
+    {
+        using PdfDocument pdf = PdfDocument.Create();
+        PdfPage page = pdf.Pages.AddBlank();
+        PdfReference held = pdf.Objects.Add(new PdfDictionary());
+        page.Dictionary["Resources"] = new PdfDictionary { ["XObject"] = new PdfDictionary { ["EgAp0"] = held } };
+        PdfSquareAnnotation square = page.Annotations.Add(new PdfSquareAnnotation(new PdfRectangle(10, 10, 50, 50)));
+        square.Flags = PdfAnnotationFlags.Print;
+        square.UpdateAppearance();
+
+        PdfDictionary names = page.ToFormXObject(pdf).Stream.Dictionary.Get<PdfDictionary>("Resources")!.Get<PdfDictionary>("XObject")!;
+
+        Assert.Equal(2, names.Entries.Count());
+        Assert.Equal(held, names["EgAp0"]);
+    }
+
+    [Fact]
+    public void ContentStreamsTogetherStayWithinTheDecodedStreamLimit()
+    {
+        using MemoryStream file = new();
+        using (PdfDocument made = PdfDocument.Create())
+        {
+            PdfPage page = made.Pages.AddBlank();
+            PdfStream spaces = new(new PdfDictionary());
+            spaces.SetDecodedBytes(Enumerable.Repeat((byte)' ', 100_000).ToArray());
+            PdfReference stream = made.Objects.Add(spaces);
+            page.Dictionary["Contents"] = new PdfArray(Enumerable.Repeat<PdfObject>(stream, 100));
+            made.Save(file);
+        }
+
+        using PdfDocument pdf = PdfDocument.Open(file.ToArray(), new PdfReadOptions { MaxDecodedStreamBytes = 1_000_000 });
+        using PdfDocument target = PdfDocument.Create();
+
+        Assert.Equal(nameof(PdfReadOptions.MaxDecodedStreamBytes), Assert.Throws<PdfLimitException>(() => pdf.Pages[0].ToFormXObject(target)).Limit);
+        Assert.Equal(nameof(PdfReadOptions.MaxDecodedStreamBytes), Assert.Throws<PdfLimitException>(() => pdf.Pages[0].GetContent()).Limit);
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(90)]

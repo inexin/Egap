@@ -31,7 +31,8 @@ public sealed record PdfPostScriptOptions
     } = PostScriptLimits.Default.MaxSteps;
 
     /// <summary>
-    /// Gets the bytes the program's strings, arrays and dictionaries may take. A program that makes more is stopped with a
+    /// Gets the bytes the job may keep: the program's strings, arrays and dictionaries, and what is kept for it, such as the
+    /// content of its pages, its images, colour spaces, fonts and copies of its paths. A job that keeps more is stopped with a
     /// <see cref="PdfWarningCode.PostScriptLimitReached"/> warning, keeping the pages it finished. Defaults to 1 GiB.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not positive.</exception>
@@ -69,8 +70,9 @@ public sealed partial class PdfDocument
     /// clips as PDF vectors and its colours in their own spaces: gray, RGB and CMYK as they are, CIE-based colours as Lab,
     /// spot colours as Separation and DeviceN with their tint transforms, overprint kept. Pages are the size
     /// <c>setpagedevice</c> sets, or else the size the file's <c>%%BoundingBox</c> comment gives when it starts at the
-    /// origin, else US Letter; an EPS file is one page the size of its bounding box (<c>%%HiResBoundingBox</c> first), and a DOS
-    /// EPS binary header is followed to the PostScript. The title and creator comments go into the document information.
+    /// origin, else US Letter; an EPS file is one page the size of its bounding box (<c>%%HiResBoundingBox</c> first;
+    /// a box with a side or a corner past 1,000,000 points gives US Letter), and a DOS EPS binary header is followed to the
+    /// PostScript. The title and creator comments go into the document information.
     /// </summary>
     /// <remarks>
     /// <para>

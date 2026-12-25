@@ -45,7 +45,7 @@ internal sealed partial class PostScriptPdfDevice
     /// <summary>What a capture replaces, given back when it ends.</summary>
     private sealed record Target(
         PdfContentWriter Content, PdfDictionary ColorSpaces, PdfDictionary GraphicsStates, PdfDictionary Fonts, PdfDictionary XObjects, PdfDictionary Patterns, PdfDictionary Shadings,
-        PsClip[] Clips, Emitted[] SavedEmitted, Emitted Emitted, bool Marks, bool Visible, PsMatrix? Capture, PsClip? CaptureClip, bool Uncolored);
+        PsClip[] Clips, Emitted[] SavedEmitted, Emitted Emitted, bool Marks, bool Visible, PsMatrix? Capture, PsClip? CaptureClip, bool Uncolored, long Counted);
 
     /// <summary>Whether a glyph is being captured.</summary>
     public bool Capturing => capture is not null;
@@ -57,8 +57,9 @@ internal sealed partial class PostScriptPdfDevice
     public void BeginGlyph(PsMatrix deviceToGlyph, PsClip? clip)
     {
         EndText();
-        targets.Push(new Target(content, colorSpaces, graphicsStates, fonts, xObjects, patterns, shadings, [.. appliedClips], [.. savedEmitted], emitted, marks, visible, capture, captureClip, uncolored));
+        targets.Push(new Target(content, colorSpaces, graphicsStates, fonts, xObjects, patterns, shadings, [.. appliedClips], [.. savedEmitted], emitted, marks, visible, capture, captureClip, uncolored, counted));
         content = new PdfContentWriter();
+        counted = 0;
         colorSpaces = [];
         graphicsStates = [];
         fonts = [];
@@ -116,6 +117,8 @@ internal sealed partial class PostScriptPdfDevice
         AddResources(resources, "Shading", shadings);
         Target t = targets.Pop();
         content = t.Content;
+        released += counted;
+        counted = t.Counted;
         colorSpaces = t.ColorSpaces;
         graphicsStates = t.GraphicsStates;
         fonts = t.Fonts;
@@ -162,6 +165,7 @@ internal sealed partial class PostScriptPdfDevice
     public bool BeginText(PostScriptInterpreter interpreter, PsGraphicsState state, int mode, double lineWidth)
     {
         EndText();
+        Account(interpreter);
         ApplyClip(state.Clip);
         if (mode != 3 && !SetColor(interpreter, state, stroke: mode == 1))
         {

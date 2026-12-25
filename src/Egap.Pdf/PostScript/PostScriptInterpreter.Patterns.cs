@@ -155,6 +155,7 @@ internal sealed partial class PostScriptInterpreter
             Uncolored = paint == 2,
             PaintProc = procedure,
         };
+        gstates.Add(pattern, null);
         return PsError.None;
     }
 
@@ -180,6 +181,7 @@ internal sealed partial class PostScriptInterpreter
 
         Allocate(512, global: false);
         pattern = new PsPattern(state, global: false, SaveLevel) { Shading = shading };
+        gstates.Add(pattern, null);
         return PsError.None;
     }
 
@@ -254,6 +256,9 @@ internal sealed partial class PostScriptInterpreter
         }
 
         int depth = graphicsStack.Count, operands = operandCount;
+        TopOperands saved = default;
+        SaveTop(ref saved);
+        PsGraphicsState outer = graphics;
         PsError error = GSave();
         if (error != PsError.None)
         {
@@ -265,6 +270,9 @@ internal sealed partial class PostScriptInterpreter
         bool outerStencil = paintsUncoloredCell;
         graphics = pattern.State.Copy();
         graphics.NullDevice = false;
+
+        // The cell is painted for the page being drawn, whatever device the pattern was made on.
+        graphics.PageDevice = outer.PageDevice;
 
         // The cell is painted with the overprint of whatever it is painted on; the device writes both before the content.
         graphics.Overprint = false;
@@ -321,12 +329,24 @@ internal sealed partial class PostScriptInterpreter
                 graphicsStack.RemoveAt(graphicsStack.Count - 1);
             }
 
-            GRestore();
+            // Put back as it was, not by grestore, which would take the page for another device's.
+            if (graphicsStack.Count == depth + 1 && graphicsStack[^1].SaveLevel == 0)
+            {
+                graphics = graphicsStack[^1].State;
+                graphicsStack.RemoveAt(depth);
+            }
+            else
+            {
+                GRestore();
+            }
         }
 
-        if (error == PsError.None && operandCount > operands)
+        // The operands of the operator that paints are as they were, whatever the procedure did with the stack.
+        if (error == PsError.None || operandCount < operands)
         {
-            Pop(operandCount - operands);
+            operandCount = operands;
+            int top = Math.Min(operands, 8);
+            ((ReadOnlySpan<PsObject>)saved)[..top].CopyTo(this.operands.AsSpan(operands - top, top));
         }
 
         return error;

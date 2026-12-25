@@ -43,6 +43,7 @@ internal sealed class PsFile : PsComposite
         : base(global, saveLevel)
     {
         Decoder = decoder;
+        Depth = decoder.Depth;
         CanRead = true;
     }
 
@@ -51,6 +52,7 @@ internal sealed class PsFile : PsComposite
         : base(global, saveLevel)
     {
         Sink = sink;
+        Depth = sink.Depth;
         CanWrite = true;
     }
 
@@ -86,6 +88,12 @@ internal sealed class PsFile : PsComposite
     public bool CanWrite { get; }
 
     public bool Closed { get; private set; }
+
+    /// <summary>For a filter: how many filters there are from it to the data, itself included.</summary>
+    public int Depth { get; }
+
+    /// <summary>Whether an encoding filter is writing or flushing: a data target procedure may not write to it then.</summary>
+    public bool Writing { get; set; }
 
     public StringBuilder? Output { get; }
 
@@ -174,6 +182,14 @@ internal sealed class PsFile : PsComposite
             chunk = Math.Min(chunk * 2, MaxChunk);
         }
 
+        // Procedures that read filters from inside filters nest further than one chain of filters does.
+        PostScriptInterpreter interpreter = decoder.Interpreter;
+        if (interpreter.FilterNesting >= PostScriptInterpreter.MaxFilterNesting)
+        {
+            decoder.Fail(PsError.LimitCheck);
+            return false;
+        }
+
         int take = (int)Math.Min(wanted, MaxChunk);
         if (Data.Length + (long)take > buffer.Length)
         {
@@ -195,7 +211,9 @@ internal sealed class PsFile : PsComposite
             Data = buffer.AsMemory(0, kept);
         }
 
+        interpreter.FilterNesting++;
         int read = decoder.Decode(buffer.AsSpan(Data.Length, take));
+        interpreter.FilterNesting--;
         decoder.Interpreter.Charge(1 + (read / 16));
         Data = buffer.AsMemory(0, Data.Length + read);
         return read > 0;

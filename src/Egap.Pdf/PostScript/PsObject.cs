@@ -457,15 +457,12 @@ internal sealed class PsNameTable
         }
     }
 
+    // Seeded anew each process, so a program cannot be written with names that all collide.
     private static int Hash(ReadOnlySpan<byte> bytes)
     {
-        uint h = 2166136261;
-        foreach (byte b in bytes)
-        {
-            h = (h ^ b) * 16777619;
-        }
-
-        return (int)(h & 0x7fffffff);
+        HashCode hash = default;
+        hash.AddBytes(bytes);
+        return hash.ToHashCode() & 0x7fffffff;
     }
 }
 

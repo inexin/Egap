@@ -22,7 +22,11 @@ internal sealed record XpsColor(RgbaF32 Shown, PdfInk? Ink = null);
 /// </summary>
 internal sealed class XpsInks(XpsConverter converter)
 {
-    private readonly Dictionary<string, Profile?> profiles = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>
+    /// Each profile part read: what it came to, and whether, being of no use, a colour of several channels is read by its
+    /// first alone.
+    /// </summary>
+    private readonly Dictionary<string, (Profile? Profile, bool FirstAlone)> profiles = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>A colour of the markup in <paramref name="part"/> (15.2); null when the text is not a colour.</summary>
     public XpsColor? Read(string part, string text)
@@ -60,7 +64,8 @@ internal sealed class XpsInks(XpsConverter converter)
 
         float alpha = numbers[0];
         float[] channels = numbers[1..];
-        if (Load(part, rest[..space]) is { } profile && profile.Channels == channels.Length)
+        (Profile? found, bool firstAlone) = Load(part, rest[..space]);
+        if (found is { } profile && profile.Channels == channels.Length)
         {
             RgbaF32 shown = profile.Show(channels);
             return new XpsColor(new RgbaF32(shown.R, shown.G, shown.B, alpha), new PdfInk(profile.Space, [.. channels.Select(c => (double)c)]));
@@ -69,8 +74,7 @@ internal sealed class XpsInks(XpsConverter converter)
         converter.Warn(PdfWarningCode.XpsFeatureIgnored, "A colour profile is missing or cannot be used; its colours are read by their number of channels.");
 
         // Of named colours and of two or three n-channel ones, the first alone is read, as gray (15.2).
-        if (channels.Length > 1 && converter.Package.Read(XpsPackage.Resolve(part, rest[..space])) is { Length: >= 132 } data
-            && (Signature(data, 12) == "nmcl" || Signature(data, 16) is "2CLR" or "3CLR"))
+        if (channels.Length > 1 && firstAlone)
         {
             channels = channels[..1];
         }
@@ -80,7 +84,7 @@ internal sealed class XpsInks(XpsConverter converter)
 
     /// <summary>The ICCBased space of a picture's profile with so many components; null when it is not one.</summary>
     public PdfReference? PictureSpace(string part, string reference, int components) =>
-        Load(part, reference) is { IccBased: true } profile && profile.Channels == components ? profile.Space : null;
+        Load(part, reference).Profile is { IccBased: true } profile && profile.Channels == components ? profile.Space : null;
 
     /// <summary>The ICCBased space of a profile embedded in a picture, with so many components; null when it is not one.</summary>
     public PdfArray? EmbeddedSpace(ReadOnlyMemory<byte> icc, int components) =>
@@ -107,17 +111,19 @@ internal sealed class XpsInks(XpsConverter converter)
         }
     }
 
-    private Profile? Load(string part, string reference)
+    private (Profile? Profile, bool FirstAlone) Load(string part, string reference)
     {
         string name = XpsPackage.Resolve(part, reference);
-        if (profiles.TryGetValue(name, out Profile? known))
+        if (profiles.TryGetValue(name, out (Profile?, bool) known))
         {
             return known;
         }
 
         Profile? profile = null;
+        bool firstAlone = false;
         if (converter.Package.Read(name) is { Length: >= 132 } data)
         {
+            firstAlone = Signature(data, 12) == "nmcl" || Signature(data, 16) is "2CLR" or "3CLR";
             try
             {
                 profile = Signature(data, 12) == "nmcl" ? Named(data) : Device(data);
@@ -128,8 +134,7 @@ internal sealed class XpsInks(XpsConverter converter)
             }
         }
 
-        profiles[name] = profile;
-        return profile;
+        return profiles[name] = (profile, firstAlone);
     }
 
     private static string Signature(ReadOnlySpan<byte> icc, int at) => Encoding.Latin1.GetString(icc.Slice(at, 4));

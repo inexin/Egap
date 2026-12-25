@@ -38,6 +38,12 @@ internal static class PsCalculator
         text.Append('{');
         for (int i = 0; i < items.Length; i++)
         {
+            // Checked as the text grows: procedures may hold one another many times over.
+            if (text.Length > MaxLength)
+            {
+                return false;
+            }
+
             PsObject o = items[i];
             text.Append(' ');
             switch (o.Type)

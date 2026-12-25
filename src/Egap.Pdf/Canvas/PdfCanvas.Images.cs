@@ -55,6 +55,26 @@ public sealed partial class PdfCanvas
         PlaceImage(xObject, image.Width, image.Height, source, destination, paint);
     }
 
+    /// <summary>
+    /// The image XObject <see cref="Canvas.DrawImage(EncodedImage, RectF, SamplingOptions?, Paint?)"/> would write for a
+    /// picture, written now and kept by no cache, so that nothing holds the picture or its pixels afterwards.
+    /// </summary>
+    /// <param name="document">Where it is written.</param>
+    /// <param name="image">The picture.</param>
+    /// <param name="decoded">Its pixels; <see langword="null"/> only for a JPEG that is embedded as stored.</param>
+    internal static PdfReference ImageObject(PdfDocument document, EncodedImage image, Raster? decoded)
+    {
+        if (Optimizing.ExportImages.StoredJpeg(image))
+        {
+            return document.Objects.Add(ImageEncoder.JpegStream(image.Data.Span, image.Width, image.Height, image.Info.Layout.ChannelOrder == PixelChannelOrder.Gray));
+        }
+
+        PdfStream? stored = image.Info.BitsPerIndex is not null || image.Info.Format.Name == "PNG"
+            ? PngPassThrough.TryEncode(image) ?? IndexedEncoder.TryEncode(document, image)
+            : null;
+        return document.Objects.Add(stored ?? ImageEncoder.Encode(document, decoded!));
+    }
+
     /// <summary>What was made of a picture stored as palette indices: its image XObject, or none when it is not written that way.</summary>
     private sealed record IndexedResult(PdfReference? XObject);
 

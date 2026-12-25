@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 
 using Egami.Fonts;
@@ -62,7 +63,14 @@ internal sealed partial class PostScriptInterpreter
     private readonly Dictionary<PsObject, PsObject> substitutes = new(PsKeyComparer.Instance);
 
     /// <summary>The outlines behind fonts, keyed by what their copies share: CharStrings, sfnts or FDArray.</summary>
-    private readonly Dictionary<object, PsOutlineFace> outlineFaces = new(ReferenceEqualityComparer.Instance);
+    private static PsOutlineFace Keep(ConditionalWeakTable<object, PsOutlineFace> faces, object key, PsOutlineFace face)
+    {
+        faces.AddOrUpdate(key, face);
+        return face;
+    }
+
+    // Weakly: what restore drops takes its face with it.
+    private readonly ConditionalWeakTable<object, PsOutlineFace> outlineFaces = [];
 
     /// <summary>For the CharStrings dictionary last looked at: its version, and whether its values say themselves which glyph each is.</summary>
     private (PsDictionary? CharStrings, GlyphValues? Values) lastGlyphValues;
@@ -90,7 +98,7 @@ internal sealed partial class PostScriptInterpreter
     private readonly Dictionary<int, PsType3Face> type3Faces = [];
 
     /// <summary>The CMaps behind CMap dictionaries, by dictionary.</summary>
-    private readonly Dictionary<object, CMap> cmaps = new(ReferenceEqualityComparer.Instance);
+    private readonly ConditionalWeakTable<object, CMap> cmaps = [];
 
     private PsObject standardEncoding, isoLatin1Encoding, symbolEncoding, dingbatsEncoding;
     private PsObject localFontDirectory, globalFontDirectory;
@@ -375,7 +383,7 @@ internal sealed partial class PostScriptInterpreter
 
             Charge(cs.Count);
             cs.Access = PsAccess.ReadOnly;
-            outlineFaces[cs] = outline;
+            outlineFaces.AddOrUpdate(cs, outline);
             PsObject made = NewDictionary(12);
             PsDictionary d = made.AsDictionary;
             d.Entries[NameObject("FontName")] = key.Type == PsType.String ? NameObject(key.StringSpan) : key;
@@ -430,7 +438,7 @@ internal sealed partial class PostScriptInterpreter
             cs.Entries.TryAdd(NameObject(".notdef"), PsObject.Integer(0));
             cs.Access = PsAccess.ReadOnly;
             Allocate(cs.Count * 48L);
-            outlineFaces[cs] = outline;
+            outlineFaces.AddOrUpdate(cs, outline);
             double em = face.UnitsPerEm;
             FontExtents extents = face.Extents;
             PsObject made = NewDictionary(10);
@@ -446,7 +454,7 @@ internal sealed partial class PostScriptInterpreter
             // The tables themselves stay with the resolver's font; a copy with a changed CharStrings finds its outlines by this.
             PsObject sfnts = NewArray(0).WithAccess(PsAccess.None);
             d.Entries[NameObject("sfnts")] = sfnts;
-            outlineFaces[sfnts.AsArray] = outline;
+            outlineFaces.AddOrUpdate(sfnts.AsArray, outline);
             d.Entries[NameObject("FID")] = NewFontId(d);
             d.Access = PsAccess.ReadOnly;
             return made;
@@ -561,7 +569,7 @@ internal sealed partial class PostScriptInterpreter
             case 42:
                 if (Lookup(font, "Encoding") is not { Type: PsType.Array or PsType.PackedArray }
                     || Lookup(font, "CharStrings") is not { Type: PsType.Dictionary }
-                    || (Lookup(font, "sfnts") is not { Type: PsType.Array or PsType.PackedArray } && !outlineFaces.ContainsKey(Lookup(font, "CharStrings")!.Value.AsDictionary)))
+                    || (Lookup(font, "sfnts") is not { Type: PsType.Array or PsType.PackedArray } && !outlineFaces.TryGetValue(Lookup(font, "CharStrings")!.Value.AsDictionary, out _)))
                 {
                     return PsError.InvalidFont;
                 }
@@ -1121,11 +1129,11 @@ internal sealed partial class PostScriptInterpreter
 
                     if (fontType == 2 && Lookup(font, "Private") is { Type: PsType.Dictionary } priv && outlineFaces.TryGetValue(priv.AsDictionary, out PsOutlineFace? fontSet))
                     {
-                        return outlineFaces[cs] = Renamed(fontSet, cs);
+                        return Keep(outlineFaces, cs, Renamed(fontSet, cs));
                     }
 
                     PsOutlineFace made = ConvertType1(font, cs, known);
-                    outlineFaces[cs] = made;
+                    outlineFaces.AddOrUpdate(cs, made);
                     return made;
                 }
 
@@ -1143,7 +1151,7 @@ internal sealed partial class PostScriptInterpreter
 
                     if (Lookup(font, "sfnts") is { Type: PsType.Array } own && outlineFaces.TryGetValue(own.AsArray, out PsOutlineFace? resolved))
                     {
-                        return outlineFaces[cs42.AsDictionary] = Renamed(resolved, cs42.AsDictionary);
+                        return Keep(outlineFaces, cs42.AsDictionary, Renamed(resolved, cs42.AsDictionary));
                     }
 
                     return Lookup(font, "sfnts") is { Type: PsType.Array or PsType.PackedArray } sfnts ? Type42Face(sfnts, cs42.AsDictionary, font) : null;

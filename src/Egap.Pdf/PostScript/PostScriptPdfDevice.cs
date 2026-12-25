@@ -20,10 +20,12 @@ internal sealed partial class PostScriptPdfDevice(PdfDocument document) : PostSc
 
     /// <summary>Samples of a sampled tint transform, all inputs together.</summary>
     private const int MaxSamples = 4096;
+    private const int MaxSampleCount = 1 << 22;
 
     private readonly List<PageRecord> pages = [];
     private readonly Dictionary<string, (PdfObject Value, int Index)> spaceObjects = [];
-    private readonly Dictionary<PsColorSpace, string> spaceKeys = [];
+    // Weakly: a space the program no longer has needs no key.
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<PsColorSpace, string> spaceKeys = [];
     private readonly List<PsClip> appliedClips = [];
     private readonly List<Emitted> savedEmitted = [];
     private PdfContentWriter content = new();
@@ -56,6 +58,8 @@ internal sealed partial class PostScriptPdfDevice(PdfDocument document) : PostSc
         inText = false;
         pendingText.Clear();
         pendingCodes.Clear();
+        released += counted;
+        counted = 0;
         content = new PdfContentWriter();
         colorSpaces = [];
         graphicsStates = [];
@@ -69,7 +73,7 @@ internal sealed partial class PostScriptPdfDevice(PdfDocument document) : PostSc
         marks = visible = false;
     }
 
-    public override void TransmitPage()
+    public override long TransmitPage()
     {
         // The page so far, its clips closed, under the scale from device units to points.
         EndText();
@@ -103,11 +107,34 @@ internal sealed partial class PostScriptPdfDevice(PdfDocument document) : PostSc
         AddResources(resources, "Pattern", patterns);
         AddResources(resources, "Shading", shadings);
 
-        pages.Add(new PageRecord(PageWidth, PageHeight, marks ? page.ToArray() : [], resources));
+        byte[] bytes = marks ? page.ToArray() : [];
+        pages.Add(new PageRecord(PageWidth, PageHeight, bytes, resources));
         PageCount++;
+        int named = colorSpaces.Count + graphicsStates.Count + fonts.Count + xObjects.Count + patterns.Count + shadings.Count;
+        return bytes.Length + 1024 + (named * 64L);
     }
 
     // ----- painting -----
+
+    // Bytes of the content in use counted against MaxMemory, and those of content erased since, still to be given back.
+    private long counted, released;
+
+    /// <summary>Counts what the content has grown by against MaxMemory; every painting operator starts here.</summary>
+    private void Account(PostScriptInterpreter interpreter)
+    {
+        if (released > 0)
+        {
+            interpreter.Release(released);
+            released = 0;
+        }
+
+        if (content.Length > counted)
+        {
+            long grown = content.Length - counted;
+            counted = content.Length;
+            interpreter.Allocate(grown, global: true);
+        }
+    }
 
     public override void Fill(PostScriptInterpreter interpreter, PsGraphicsState state, PsPath path, bool evenOdd)
     {
@@ -117,6 +144,7 @@ internal sealed partial class PostScriptPdfDevice(PdfDocument document) : PostSc
         }
 
         EndText();
+        Account(interpreter);
         ApplyClip(state.Clip);
         if (!SetColor(interpreter, state, stroke: false))
         {
@@ -146,6 +174,7 @@ internal sealed partial class PostScriptPdfDevice(PdfDocument document) : PostSc
         }
 
         EndText();
+        Account(interpreter);
         ApplyClip(state.Clip);
         if (!SetColor(interpreter, state, stroke: true))
         {
@@ -514,7 +543,8 @@ internal sealed partial class PostScriptPdfDevice(PdfDocument document) : PostSc
     /// <summary>The resource name of a space <see cref="SpaceObject"/> has made.</summary>
     private string SpaceResourceName(PsColorSpace space)
     {
-        return "Cs" + spaceObjects[spaceKeys[space]].Index.ToString(CultureInfo.InvariantCulture);
+        spaceKeys.TryGetValue(space, out string? key);
+        return "Cs" + spaceObjects[key!].Index.ToString(CultureInfo.InvariantCulture);
     }
 
     /// <summary>A colour space as a PDF object, a device space's name or a reference, made in the document the first time the job uses it.</summary>
@@ -523,7 +553,7 @@ internal sealed partial class PostScriptPdfDevice(PdfDocument document) : PostSc
         if (!spaceKeys.TryGetValue(space, out string? key))
         {
             key = SpaceKey(space);
-            spaceKeys[space] = key;
+            spaceKeys.Add(space, key);
         }
 
         if (!spaceObjects.TryGetValue(key, out (PdfObject Value, int Index) made))
@@ -531,6 +561,7 @@ internal sealed partial class PostScriptPdfDevice(PdfDocument document) : PostSc
             PdfObject value = MakeSpace(interpreter, space);
             made = (value is PdfArray ? ParentDocument.Objects.Add(value) : value, spaceObjects.Count);
             spaceObjects[key] = made;
+            interpreter.Allocate((key.Length * 2L) + 512, global: true);
         }
 
         return made.Value;
@@ -638,7 +669,9 @@ internal sealed partial class PostScriptPdfDevice(PdfDocument document) : PostSc
         if (alternative.Cie is null && PsCalculator.TryWrite(space.TintTransform, out string? program))
         {
             PdfStream calculator = new(new PdfDictionary { ["FunctionType"] = 4, ["Domain"] = UnitRanges(inputs), ["Range"] = UnitRanges(alternative.Components) });
-            calculator.SetDecodedBytes(Encoding.ASCII.GetBytes(program!), compress: program!.Length > 64);
+            interpreter.Charge(program!.Length / 64);
+            interpreter.Allocate(program.Length + 512, global: true);
+            calculator.SetDecodedBytes(Encoding.ASCII.GetBytes(program), compress: program.Length > 64);
             return ParentDocument.Objects.Add(calculator);
         }
 
@@ -659,7 +692,15 @@ internal sealed partial class PostScriptPdfDevice(PdfDocument document) : PostSc
             per = 256;
         }
 
-        int total = (int)Math.Pow(per, inputs);
+        // Two samples a colorant is the least there can be, so many colorants give too many.
+        double count = Math.Pow(per, inputs);
+        if (count > MaxSampleCount)
+        {
+            throw new PdfLimitException(nameof(PostScriptLimits.MaxMemory), $"A tint transform of {inputs} colorants needs too many samples.");
+        }
+
+        int total = (int)count;
+        interpreter.Allocate((total * outputs * 2L) + 512, global: true);
         byte[] samples = new byte[total * outputs * 2];
         double[] tints = new double[inputs];
         for (int s = 0; s < total; s++)

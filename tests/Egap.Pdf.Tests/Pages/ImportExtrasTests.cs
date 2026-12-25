@@ -64,6 +64,32 @@ public sealed class ImportExtrasTests
     }
 
     [Fact]
+    public void ImportingAPageAgainCopiesItsAnnotationsAndFieldsAnew()
+    {
+        using PdfDocument template = PdfDocument.Open(Source("Ada"));
+        using PdfDocument target = PdfDocument.Create();
+
+        target.Pages.Import(template, [0]);
+        ((PdfTextField)template.Form.Single()).Value = "Bob";
+        target.Pages.Import(template, [0]);
+
+        Assert.Equal(["Ada", "Bob"], target.Form.Select(f => ((PdfTextField)f).Value));
+        Assert.Equal([target.Pages[0], target.Pages[1]], target.Form.Select(f => Assert.Single(f.Widgets).Page));
+    }
+
+    [Fact]
+    public void APageImportedTwiceInOneCallGetsItsOwnWidgets()
+    {
+        using PdfDocument template = PdfDocument.Open(Source("Ada"));
+        using PdfDocument target = PdfDocument.Create();
+
+        target.Pages.Import(template, [0, 0]);
+
+        Assert.Equal(["name", "name_2"], target.Form.Select(f => f.FullName));
+        Assert.Equal([target.Pages[0], target.Pages[1]], target.Form.Select(f => Assert.Single(f.Widgets).Page));
+    }
+
+    [Fact]
     public void JoiningSharesOneField()
     {
         using PdfDocument a = PdfDocument.Open(Source("Ada"));
