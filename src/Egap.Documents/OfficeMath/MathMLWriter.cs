@@ -6,7 +6,7 @@ namespace Egap.Documents.OfficeMath;
 
 /// <summary>
 /// Writes a math tree as MathML Core (W3C, 2023): presentation elements only, so browsers draw it and a tagged PDF can carry it
-/// as a formula's associated file.
+/// as a formula's associated file. The one element outside Core is MathML 3's <c>maligngroup</c>, which draws nothing.
 /// </summary>
 internal static class MathMLWriter
 {
