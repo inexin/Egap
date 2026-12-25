@@ -39,7 +39,9 @@ internal sealed partial class DocxWriter
                 if (open is not null && RevisionElement(open, mark: false) is { } wrapper)
                 {
                     parent.Add(wrapper);
-                    target = wrapper;
+
+                    // A deletion inside an insertion: the content goes into the inner of the two.
+                    target = wrapper.Elements().FirstOrDefault() ?? wrapper;
                 }
             }
 
@@ -558,6 +560,16 @@ internal sealed partial class DocxWriter
             {
                 target.Add(new XElement(Ns.W + "r", new XElement(Ns.W + (deleted ? "delText" : "t"), Text(island.Text))));
             }
+            else if (island.Fallback is { Bytes.Length: > 0 } image)
+            {
+                // An object DOCX cannot hold as it is: the picture that stands for it.
+                Picture stand = new(document, image, island.Width > 0 ? island.Width : 72, island.Height > 0 ? island.Height : 72) { Floating = island.Floating };
+                target.Add(RunWith(kept, WritePicture(stand, null)));
+            }
+            else if (island.Kind != IslandKind.Other || island.Width > 0 || island.Height > 0)
+            {
+                warnings.Add(ConversionWarningKind.DrawingDropped, "An object from another format has no picture and was left out.");
+            }
 
             return;
         }
@@ -733,9 +745,25 @@ internal sealed partial class DocxWriter
             List<XElement> contents = [.. copy.Descendants(Ns.W + "txbxContent").Where(c => !c.Ancestors(Ns.W + "txbxContent").Any())];
             if (shape.TextBox is { } textBox && contents.Count > 0)
             {
-                foreach (XElement content in contents)
+                // The text is written once and copied into the other branches. A box that holds another box keeps only the
+                // first: a copy in each branch would double the file with every level.
+                XElement first = contents[0];
+                first.ReplaceNodes(WriteBlocks(textBox.Blocks, ensureParagraph: true));
+                bool nested = textBox.Descendants<Shape>().Any(s => s.TextBox is not null);
+                foreach (XElement content in contents.Skip(1))
                 {
-                    content.ReplaceNodes(WriteBlocks(textBox.Blocks, ensureParagraph: Kept(textBox) is null));
+                    if (!nested)
+                    {
+                        content.ReplaceNodes(first.Elements());
+                    }
+                    else if (content.Ancestors(MarkupCompatibility.Mc + "Fallback").FirstOrDefault() is { } fallback && !first.Ancestors().Contains(fallback))
+                    {
+                        fallback.Remove();
+                    }
+                    else
+                    {
+                        content.ReplaceNodes(new XElement(Ns.W + "p"));
+                    }
                 }
 
                 return copy;
@@ -774,7 +802,7 @@ internal sealed partial class DocxWriter
         if (shape.TextBox is { } box)
         {
             string previous = currentPart;
-            wsp.Add(new XElement(Ns.Wps + "txbx", new XElement(Ns.W + "txbxContent", WriteBlocks(box.Blocks, ensureParagraph: Kept(box) is null))));
+            wsp.Add(new XElement(Ns.Wps + "txbx", new XElement(Ns.W + "txbxContent", WriteBlocks(box.Blocks, ensureParagraph: true))));
             currentPart = previous;
         }
 

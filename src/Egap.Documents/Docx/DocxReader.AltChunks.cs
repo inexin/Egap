@@ -19,6 +19,21 @@ internal sealed partial class DocxReader
 
     private readonly DocumentLimits limits;
     private readonly Dictionary<(ConversionWarningKind Kind, string Message), int> warnings = [];
+    private readonly HashSet<OpcPart> readChunks = [];
+    private long readAgain;
+
+    /// <summary>
+    /// Counts what is read once more: a header, note or embedded part that many places name is read for each, so a small
+    /// file could expand without end. Together such reads may come to a 32nd of <see cref="DocumentLimits.MaxTotalSize"/>.
+    /// </summary>
+    private void ReadAgain(long bytes)
+    {
+        readAgain += bytes;
+        if (readAgain > limits.MaxTotalSize / 32)
+        {
+            throw new DocumentLimitException($"Parts and notes read more than once come to over {limits.MaxTotalSize / 32} bytes, a 32nd of the limit of {limits.MaxTotalSize}.");
+        }
+    }
 
     /// <summary>Reads an RTF altChunk in place; false for a chunk that stays an island.</summary>
     private bool ReadAltChunk(XElement element, NodeCollection<Block> blocks)
@@ -29,6 +44,12 @@ internal sealed partial class DocxReader
             || !RtfContentTypes.Contains(part.ContentType.Split(';')[0].Trim()))
         {
             return false;
+        }
+
+        if (!readChunks.Add(part))
+        {
+            // RTF grows many times over as it is read, so a chunk read again counts for more than its bytes.
+            ReadAgain(part.Data.Length * 16L);
         }
 
         Document chunk;

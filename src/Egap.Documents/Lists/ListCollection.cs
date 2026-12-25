@@ -16,6 +16,9 @@ public sealed class ListCollection : IReadOnlyCollection<List>
     private readonly HashSet<ListDefinition> definitionSet = [];
     private readonly HashSet<List> listSet = [];
 
+    // The first list of each id: a scan for every paragraph that names one made loading quadratic.
+    private readonly Dictionary<int, List> listsById = [];
+
     internal ListCollection(Document document)
     {
         this.document = document;
@@ -28,7 +31,7 @@ public sealed class ListCollection : IReadOnlyCollection<List>
     public IReadOnlyList<ListDefinition> Definitions => definitions;
 
     /// <summary>The list with <paramref name="id"/>, or null.</summary>
-    public List? this[int id] => lists.Find(l => l.Id == id);
+    public List? this[int id] => listsById.GetValueOrDefault(id);
 
     /// <summary>The definition with <paramref name="id"/>, or null.</summary>
     public ListDefinition? GetDefinition(int id)
@@ -55,9 +58,7 @@ public sealed class ListCollection : IReadOnlyCollection<List>
             throw new ArgumentException("The definition is not in this document.", nameof(definition));
         }
 
-        List list = new(document, NextListId(), definition);
-        lists.Add(list);
-        listSet.Add(list);
+        List list = Add(NextListId(), definition);
         document.NotifyFormattingChanged($"Lists.{list.Id}.Added");
         return list;
     }
@@ -144,6 +145,7 @@ public sealed class ListCollection : IReadOnlyCollection<List>
         List list = new(document, id, definition);
         lists.Add(list);
         listSet.Add(list);
+        listsById.TryAdd(id, list);
         return list;
     }
 

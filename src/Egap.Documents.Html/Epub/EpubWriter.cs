@@ -520,7 +520,8 @@ internal sealed class EpubWriter
 
         foreach (XElement element in svg.Descendants().ToList())
         {
-            if (element.Name.LocalName is "script" || (element.Name.LocalName is "image" or "use" or "feImage" && External(element)))
+            if (element.Name.LocalName is "script" || (element.Name.LocalName is "image" or "use" or "feImage" && External(element))
+                || (element.Name.LocalName is "set" or "animate" && element.Attribute("attributeName")?.Value.Trim() is "href" or "xlink:href"))
             {
                 element.Remove();
                 changed = true;
@@ -533,7 +534,7 @@ internal sealed class EpubWriter
                 changed = true;
             }
 
-            if (element.Name.LocalName == "a" && External(element))
+            if (element.Name.LocalName == "a" && (External(element) || element.Attributes().Any(a => a.Name.LocalName == "href" && ScriptLinks.IsScript(a.Value))))
             {
                 element.Attributes().Where(a => a.Name.LocalName == "href").Remove();
                 changed = true;

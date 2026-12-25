@@ -9,6 +9,10 @@ internal sealed partial class DocxReader
     private static readonly XNamespace Dsp = "http://schemas.microsoft.com/office/drawing/2008/diagram";
     private const string DiagramDrawingType = "http://schemas.microsoft.com/office/2007/relationships/diagramDrawing";
 
+    // Each data and drawing part is read once, however many drawings name it.
+    private readonly Dictionary<OpcPart, (string Text, string? DrawingId)> diagramData = [];
+    private readonly Dictionary<OpcPart, (XElement? Tree, Dictionary<string, ImageData>? Images)> diagramDrawings = [];
+
     /// <summary>
     /// A SmartArt diagram's stored drawing (its <c>dsp:drawing</c>, with the pictures it names) and its text, one line per point of
     /// the data model; a null drawing when the file stores none (Word 2007 wrote none) or it cannot be read.
@@ -17,38 +21,57 @@ internal sealed partial class DocxReader
     {
         XElement? relIds = drawing.Descendants(Dgm + "relIds").FirstOrDefault();
         OpcPart? data = (string?)relIds?.Attribute(Ns.R + "dm") is { } dm ? PartOf(currentPart, dm) : null;
+        (string Text, string? DrawingId) model = data is null ? ("", null) : DiagramDataOf(data);
+
+        // The data model names the drawing through a relationship of the part the diagram sits in; Office also relates it from the data part.
+        OpcPart? drawingPart = model.DrawingId is { } relId ? PartOf(currentPart, relId) : null;
+        drawingPart ??= data?.RelatedPart(DiagramDrawingType);
+        (XElement? tree, Dictionary<string, ImageData>? images) = drawingPart is null ? (null, null) : DiagramDrawingOf(drawingPart);
+        return (tree, images, model.Text);
+    }
+
+    /// <summary>A data part's text and the relationship id it gives its drawing.</summary>
+    private (string Text, string? DrawingId) DiagramDataOf(OpcPart data)
+    {
+        if (diagramData.TryGetValue(data, out (string Text, string? DrawingId) read))
+        {
+            return read;
+        }
+
         XElement? model = null;
         try
         {
-            model = data?.LoadXml().Root;
+            model = data.LoadXml().Root;
         }
         catch (DocumentException)
         {
             // A diagram whose data cannot be read keeps the text its markup has.
         }
 
-        string text = model is null ? "" : DiagramText(model);
+        string? relId = (string?)model?.Descendants(Dsp + "dataModelExt").FirstOrDefault()?.Attribute("relId");
+        return diagramData[data] = (model is null ? "" : DiagramText(model), string.IsNullOrEmpty(relId) ? null : relId);
+    }
 
-        // The data model names the drawing through a relationship of the part the diagram sits in; Office also relates it from the data part.
-        OpcPart? drawingPart = null;
-        if (model?.Descendants(Dsp + "dataModelExt").FirstOrDefault() is { } extension && (string?)extension.Attribute("relId") is { Length: > 0 } relId)
+    /// <summary>A drawing part's tree and the pictures it names, shared by the islands that draw it.</summary>
+    private (XElement? Tree, Dictionary<string, ImageData>? Images) DiagramDrawingOf(OpcPart drawingPart)
+    {
+        if (diagramDrawings.TryGetValue(drawingPart, out (XElement? Tree, Dictionary<string, ImageData>? Images) read))
         {
-            drawingPart = PartOf(currentPart, relId);
+            return read;
         }
 
-        drawingPart ??= data?.RelatedPart(DiagramDrawingType);
         XElement? tree = null;
         Dictionary<string, ImageData>? images = null;
         try
         {
-            tree = drawingPart?.LoadXml().Root is { } root && root.Name == Dsp + "drawing" ? root : null;
+            tree = drawingPart.LoadXml().Root is { } root && root.Name == Dsp + "drawing" ? root : null;
         }
         catch (DocumentException)
         {
             tree = null;
         }
 
-        if (tree is not null && drawingPart is not null)
+        if (tree is not null)
         {
             foreach (XElement blip in tree.Descendants(Ns.A + "blip"))
             {
@@ -60,7 +83,7 @@ internal sealed partial class DocxReader
             }
         }
 
-        return (tree, images, text);
+        return diagramDrawings[drawingPart] = (tree, images);
     }
 
     private OpcPart? PartOf(OpcPart from, string relationshipId) =>
