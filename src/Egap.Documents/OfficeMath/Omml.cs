@@ -13,6 +13,8 @@ internal static class Omml
     /// <summary>Nesting deeper than this is kept as XML rather than read, so hostile files cannot exhaust the stack.</summary>
     public const int MaxDepth = 64;
 
+    private const string MarkupCompatibility = "http://schemas.openxmlformats.org/markup-compatibility/2006";
+
     private static readonly XNamespace M = Ns.M;
     private static readonly XName Val = Ns.M + "val";
 
@@ -67,7 +69,7 @@ internal static class Omml
                 }
                 else
                 {
-                    paragraph.Items.Add(new MathOther(new XElement(child)));
+                    paragraph.Items.Add(ReadOther(child, 1, copied: false));
                 }
             }
 
@@ -104,7 +106,8 @@ internal static class Omml
         }
     }
 
-    private static MathRow ReadRow(XElement element, int depth)
+    // copied: the element is inside a copy already kept by a wrapper, so what is kept below it is not copied again.
+    private static MathRow ReadRow(XElement element, int depth, bool copied = false)
     {
         MathRow row = new();
         foreach (XElement child in element.Elements())
@@ -115,17 +118,22 @@ internal static class Omml
                 continue;
             }
 
-            row.Items.Add(ReadNode(child, depth));
+            row.Items.Add(ReadNode(child, depth, copied));
         }
 
         return row;
     }
 
-    private static MathNode ReadNode(XElement element, int depth)
+    private static MathNode ReadNode(XElement element, int depth, bool copied)
     {
-        if (element.Name.Namespace != M || depth > MaxDepth)
+        if (depth > MaxDepth)
         {
-            return new MathOther(new XElement(element));
+            return new MathOther(Keep(element, copied));
+        }
+
+        if (element.Name.Namespace != M)
+        {
+            return ReadOther(element, depth, copied);
         }
 
         if (element.Name.LocalName == "r")
@@ -135,7 +143,7 @@ internal static class Omml
 
         if (!Kinds.TryGetValue(element.Name.LocalName, out MathKind kind))
         {
-            return new MathOther(new XElement(element));
+            return new MathOther(Keep(element, copied));
         }
 
         MathObject obj = new(kind);
@@ -149,26 +157,98 @@ internal static class Omml
             }
             else if (kind == MathKind.Matrix && child.Name == M + "mr")
             {
-                obj.Rows.Add([.. child.Elements(M + "e").Select(e => ReadRow(e, depth + 1))]);
+                obj.Rows.Add([.. child.Elements(M + "e").Select(e => ReadRow(e, depth + 1, copied))]);
             }
             else if (child.Name.Namespace == M && ArgumentNames.Contains(local) && kind != MathKind.Matrix)
             {
-                obj.Arguments.Add((local, ReadRow(child, depth + 1)));
+                obj.Arguments.Add((local, ReadRow(child, depth + 1, copied)));
             }
             else
             {
                 // Something the object does not hold in the schema: kept as an argument of its own name, so it is written back.
-                obj.Arguments.Add(("#" + local, new MathRow([new MathOther(new XElement(child))])));
+                obj.Arguments.Add(("#" + local, new MathRow([new MathOther(Keep(child, copied))])));
             }
         }
 
         // A matrix row with anything but cells is kept whole.
         if (kind == MathKind.Matrix && element.Elements(M + "mr").Any(r => r.Elements().Any(e => e.Name != M + "e")))
         {
-            return new MathOther(new XElement(element));
+            return new MathOther(Keep(element, copied));
         }
 
         return obj;
+    }
+
+    private static XElement Keep(XElement element, bool copied) => copied ? element : new XElement(element);
+
+    /// <summary>An element outside the math namespace, with the math a wrapper holds.</summary>
+    private static MathOther ReadOther(XElement element, int depth, bool copied)
+    {
+        XElement kept = Keep(element, copied);
+        if (depth > MaxDepth || Wrapped(kept) is not { } wrapped)
+        {
+            return new MathOther(kept);
+        }
+
+        // Wrappers inside wrappers are walked with a stack, so their nesting costs neither recursion nor copies.
+        List<MathNode> content = [];
+        Stack<IEnumerator<XElement>> open = new();
+        open.Push(wrapped.GetEnumerator());
+        while (open.Count > 0)
+        {
+            IEnumerator<XElement> children = open.Peek();
+            if (!children.MoveNext())
+            {
+                open.Pop().Dispose();
+                continue;
+            }
+
+            XElement child = children.Current;
+            if (child.Name == M + "oMath")
+            {
+                content.Add(new MathZone(ReadRow(child, depth + 1, copied: true)));
+            }
+            else if (child.Name.Namespace == M)
+            {
+                MathNode node = ReadNode(child, depth, copied: true);
+                if (node is not MathOther)
+                {
+                    content.Add(node);
+                }
+            }
+            else if (Wrapped(child) is { } inner)
+            {
+                open.Push(inner.GetEnumerator());
+            }
+        }
+
+        return new MathOther(kept, content);
+    }
+
+    /// <summary>
+    /// The children a wrapper shows: an insertion or move destination, a hyperlink, smart tag, custom XML or content control,
+    /// and the choice (else the fallback) of alternate content. Null for any other element, a deletion included.
+    /// </summary>
+    private static IEnumerable<XElement>? Wrapped(XElement element)
+    {
+        if (element.Name.Namespace == Ns.W)
+        {
+            return element.Name.LocalName switch
+            {
+                "ins" or "moveTo" or "hyperlink" or "smartTag" or "customXml" or "sdtContent" => element.Elements(),
+                "sdt" => element.Elements(Ns.W + "sdtContent"),
+                _ => null,
+            };
+        }
+
+        if (element.Name.NamespaceName == MarkupCompatibility && element.Name.LocalName == "AlternateContent")
+        {
+            XElement? branch = element.Elements().FirstOrDefault(e => e.Name.LocalName == "Choice")
+                ?? element.Elements().FirstOrDefault(e => e.Name.LocalName == "Fallback");
+            return branch?.Elements();
+        }
+
+        return null;
     }
 
     private static MathRun ReadRun(XElement element)

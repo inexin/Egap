@@ -14,6 +14,12 @@ public sealed class ChartData
     /// <summary>Excel's most points in a series; a file that says more is taken at this count.</summary>
     internal const int MaxPoints = 1 << 20;
 
+    /// <summary>How many points drawing and conversion take, whatever the points the file has.</summary>
+    internal const int PlottedFreely = 10_000;
+
+    /// <summary>Past <see cref="PlottedFreely"/>, how many places each point the file has can account for.</summary>
+    private const int PlottedPerPoint = 100;
+
     private readonly ChartNode holder;
     private readonly bool extended;
     private readonly bool numbersOnly;
@@ -156,6 +162,42 @@ public sealed class ChartData
 
     /// <summary>Labels in levels, innermost first, for categories taken from more than one column; one level for plain data.</summary>
     public IReadOnlyList<IReadOnlyList<string?>> TextLevels => [.. Levels().Select(TextOf)];
+
+    /// <summary>
+    /// <see cref="Numbers"/> as drawing and conversion take them: a count far past the points the file has is cut, so the work
+    /// stays in proportion to the file.
+    /// </summary>
+    internal IReadOnlyList<double?> PlottedNumbers()
+    {
+        XElement? level = Levels().FirstOrDefault();
+        (int Index, string Text)[] points = level is null ? [] : Points(level);
+        int count = Plotted(Count, points.Length == 0 ? 0 : points[^1].Index + 1, points.Length);
+        return new PointList<double?>(count, points.Select(p => p.Index).ToArray(), points.Select(p => ChartText.Double(p.Text)).ToArray());
+    }
+
+    /// <summary><see cref="TextLevels"/> as drawing and conversion take them, all of one length; see <see cref="PlottedNumbers"/>.</summary>
+    internal IReadOnlyList<IReadOnlyList<string?>> PlottedTextLevels()
+    {
+        (int Index, string Text)[][] levels = [.. Levels().Select(Points)];
+        if (levels.Length == 0)
+        {
+            return [];
+        }
+
+        int reached = 0;
+        long points = 0;
+        foreach ((int Index, string Text)[] level in levels)
+        {
+            reached = Math.Max(reached, level.Length == 0 ? 0 : level[^1].Index + 1);
+            points += level.Length;
+        }
+
+        int count = Plotted(Count, reached, points);
+        return [.. levels.Select(l => new PointList<string?>(count, l.Select(p => p.Index).ToArray(), l.Select(p => (string?)p.Text).ToArray()))];
+    }
+
+    private static int Plotted(int count, int reached, long points) =>
+        (int)Math.Min(count, Math.Max(PlottedFreely, Math.Min(reached, PlottedFreely + (points * PlottedPerPoint))));
 
     /// <summary>Writes numbers as the values kept, and the data then counts as numeric. The reference stays.</summary>
     public void SetNumbers(IEnumerable<double?> values, string? formatCode = null)

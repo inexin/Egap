@@ -29,18 +29,15 @@ internal static class UnicodeMath
         {
             case MathParagraph paragraph:
                 bool first = true;
-                foreach (MathNode item in paragraph.Items)
+                foreach (MathZone line in paragraph.Zones())
                 {
-                    if (item is MathZone)
+                    if (!first)
                     {
-                        if (!first)
-                        {
-                            text.Append('\n');
-                        }
-
-                        first = false;
-                        Node(text, item, depth + 1);
+                        text.Append('\n');
                     }
+
+                    first = false;
+                    Node(text, line, depth + 1);
                 }
 
                 break;
@@ -55,6 +52,13 @@ internal static class UnicodeMath
                 break;
             case MathObject obj:
                 Object(text, obj, depth + 1);
+                break;
+            case MathOther { Content: { } content }:
+                foreach (MathNode item in content)
+                {
+                    Node(text, item, depth);
+                }
+
                 break;
         }
     }
@@ -82,14 +86,21 @@ internal static class UnicodeMath
         }
     }
 
-    /// <summary>An argument as an operand: bare when it is one character or one object, in parentheses otherwise.</summary>
-    private static void Operand(StringBuilder text, MathRow row, int depth)
+    /// <summary>
+    /// An argument as an operand: bare when it is one character, one word or number, or one object that is closed in itself,
+    /// in parentheses otherwise. <paramref name="scripted"/> is the base of a subscript or superscript, where a radical, bar
+    /// or box sign before its own operand is not closed either.
+    /// </summary>
+    private static void Operand(StringBuilder text, MathRow row, int depth, bool scripted = false)
     {
         StringBuilder inner = new();
         Row(inner, row, depth);
         // A word or a number (lim, 12) is one operand too: UTN #28 ends an operand at the first operator.
-        bool single = row.Items.Count == 1 && row.Items[0] is MathObject
-            || inner.Length == 1
+        MathObject? only = row.Items.Count != 1 ? null
+            : row.Items[0] is MathOther { Content: [MathObject wrapped] } ? wrapped
+            : row.Items[0] as MathObject;
+        bool single = only is not null ? IsClosed(only.Kind, scripted)
+            : inner.Length == 1
             || inner.Length == 2 && char.IsSurrogatePair(inner[0], inner[1])
             || inner.Length > 0 && (inner.ToString().All(char.IsLetter) || inner.ToString().All(char.IsDigit));
         if (single)
@@ -101,6 +112,14 @@ internal static class UnicodeMath
             text.Append('(').Append(inner).Append(')');
         }
     }
+
+    private static bool IsClosed(MathKind kind, bool scripted) => kind switch
+    {
+        MathKind.Fraction or MathKind.Subscript or MathKind.Superscript or MathKind.SubSuperscript or MathKind.PreSubSuperscript
+            or MathKind.LowerLimit or MathKind.UpperLimit or MathKind.Nary or MathKind.Function => false,
+        MathKind.Radical or MathKind.Bar or MathKind.Box or MathKind.BorderBox or MathKind.Phantom or MathKind.GroupCharacter => !scripted,
+        _ => true,
+    };
 
     private static void Object(StringBuilder text, MathObject o, int depth)
     {
@@ -123,17 +142,17 @@ internal static class UnicodeMath
                 }
 
             case MathKind.Subscript:
-                Operand(text, o.Argument("e"), depth);
+                Operand(text, o.Argument("e"), depth, scripted: true);
                 text.Append('_');
                 Operand(text, o.Argument("sub"), depth);
                 break;
             case MathKind.Superscript:
-                Operand(text, o.Argument("e"), depth);
+                Operand(text, o.Argument("e"), depth, scripted: true);
                 text.Append('^');
                 Operand(text, o.Argument("sup"), depth);
                 break;
             case MathKind.SubSuperscript:
-                Operand(text, o.Argument("e"), depth);
+                Operand(text, o.Argument("e"), depth, scripted: true);
                 text.Append('_');
                 Operand(text, o.Argument("sub"), depth);
                 text.Append('^');

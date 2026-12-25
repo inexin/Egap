@@ -101,6 +101,16 @@ internal sealed class MathLayout
             {
                 lines.Add(Zone(zone, display: true, maxWidth));
             }
+            else if (item is MathOther { Content: { } content })
+            {
+                foreach (MathNode inner in content)
+                {
+                    if (inner is MathZone wrapped)
+                    {
+                        lines.Add(Zone(wrapped, display: true, maxWidth));
+                    }
+                }
+            }
         }
 
         return lines;
@@ -122,12 +132,16 @@ internal sealed class MathLayout
         float indent = settings.WrapIndent / 20f;
         float limit = maxWidth;
         int lastBreak = -1;
+        LineWidth width = default;
+        float mu = Size(ctx) / 18;
+        bool tight = ctx.Style >= MathStyle.Script;
 
         void Flush()
         {
             lines.Add(line);
             alignments.Add(alignAt);
             line = [];
+            width = default;
             lastBreak = -1;
             limit = maxWidth - indent;
         }
@@ -147,7 +161,8 @@ internal sealed class MathLayout
             }
 
             line.Add(atom);
-            if (lastBreak > 0 && float.IsFinite(limit) && Width(line, ctx) > limit)
+            width.Add(atom, mu, tight);
+            if (lastBreak > 0 && float.IsFinite(limit) && width.Total(mu, tight) > limit)
             {
                 // Break at the last operator that fits; what follows it starts the next line.
                 List<MathBox> rest = line[lastBreak..];
@@ -170,7 +185,10 @@ internal sealed class MathLayout
                 Flush();
                 alignAt = 0;
                 line.AddRange(rest);
-                lastBreak = -1;
+                foreach (MathBox next in rest)
+                {
+                    width.Add(next, mu, tight);
+                }
             }
         }
 
@@ -184,9 +202,18 @@ internal sealed class MathLayout
             return whole;
         }
 
-        List<MathBox> boxes = [.. lines.Select(l => Join(l, ctx))];
+        // No lambdas here: one would put the locals Flush shares on the heap.
+        List<MathBox> boxes = new(lines.Count);
+        float widest = 0;
+        foreach (List<MathBox> each in lines)
+        {
+            boxes.Add(Join(each, ctx));
+            widest = Math.Max(widest, boxes[^1].Width);
+        }
+
         float gap = settings.SpaceWithin / 20f;
-        float width = boxes.Max(b => b.Width);
+        // Where each operator of the first line sits, measured once however many lines align under it.
+        Dictionary<int, float>? operators = null;
         MathBox box = new() { Class = MathClass.Ordinary };
         float y = 0;
         for (int i = 0; i < boxes.Count; i++)
@@ -197,10 +224,19 @@ internal sealed class MathLayout
                 y += Math.Max(boxes[i - 1].Descent + (Size(ctx) * 0.15f) + boxes[i].Ascent, Size(ctx) * 1.17f) + gap;
             }
 
-            float x = i == 0 ? 0
-                : alignments[i] > 0 ? OperatorX(lines[0], alignments[i], ctx)
-                : settings.WrapRight ? Math.Max(0, width - boxes[i].Width)
-                : indent;
+            float x = 0;
+            if (i > 0 && alignments[i] > 0)
+            {
+                if (!(operators ??= []).TryGetValue(alignments[i], out x))
+                {
+                    operators[alignments[i]] = x = OperatorX(lines[0], alignments[i], ctx);
+                }
+            }
+            else if (i > 0)
+            {
+                x = settings.WrapRight ? Math.Max(0, widest - boxes[i].Width) : indent;
+            }
+
             box.Add(boxes[i], x, y);
             box.Width = Math.Max(box.Width, x + boxes[i].Width);
         }
@@ -312,7 +348,8 @@ internal sealed class MathLayout
 
     private List<MathBox> Atoms(MathRow row, Context ctx)
     {
-        int argSz = row.Properties?.Int("argSz", 0) ?? 0;
+        // m:argSz is -2 to 2 (ECMA-376 Part 1, §22.9.2.1).
+        int argSz = Math.Clamp(row.Properties?.Int("argSz", 0) ?? 0, -2, 2);
         for (int i = argSz; i < 0; i++)
         {
             ctx = ctx.Script;
@@ -332,22 +369,37 @@ internal sealed class MathLayout
 
         foreach (MathNode node in row.Items)
         {
-            switch (node)
+            if (node is MathOther { Content: { } content })
             {
-                case MathRun run:
-                    Run(run, ctx, atoms);
-                    break;
-                case MathObject obj:
-                    atoms.Add(Object(obj, ctx));
-                    break;
-                case MathZone zone:
-                    atoms.AddRange(Atoms(zone.Content, ctx));
-                    break;
+                foreach (MathNode inner in content)
+                {
+                    Atom(inner, ctx, atoms);
+                }
+            }
+            else
+            {
+                Atom(node, ctx, atoms);
             }
         }
 
         depth--;
         return atoms;
+    }
+
+    private void Atom(MathNode node, Context ctx, List<MathBox> atoms)
+    {
+        switch (node)
+        {
+            case MathRun run:
+                Run(run, ctx, atoms);
+                break;
+            case MathObject obj:
+                atoms.Add(Object(obj, ctx));
+                break;
+            case MathZone zone:
+                atoms.AddRange(Atoms(zone.Content, ctx));
+                break;
+        }
     }
 
     private void Run(MathRun run, Context ctx, List<MathBox> atoms)
@@ -473,12 +525,7 @@ internal sealed class MathLayout
                 continue;
             }
 
-            MathClass c = atoms[i].Class;
-            if (c == MathClass.Binary && (previous < 0 || classes[previous] is MathClass.Binary or MathClass.Operator or MathClass.Relation or MathClass.Open or MathClass.Punctuation))
-            {
-                c = MathClass.Ordinary;
-            }
-
+            MathClass c = ClassAfter(atoms[i].Class, previous < 0 ? null : classes[previous]);
             if (c is MathClass.Relation or MathClass.Close or MathClass.Punctuation && previous >= 0 && classes[previous] == MathClass.Binary)
             {
                 classes[previous] = MathClass.Ordinary;
@@ -532,16 +579,7 @@ internal sealed class MathLayout
                     x += before.Italic;
                 }
 
-                x += Spacing[(int)classes[previous]][(int)classes[i]] switch
-                {
-                    '1' => 3 * mu,
-                    '2' => 4 * mu,
-                    '3' => 5 * mu,
-                    'a' when !tight => 3 * mu,
-                    'b' when !tight => 4 * mu,
-                    'c' when !tight => 5 * mu,
-                    _ => 0,
-                };
+                x += Gap(classes[previous], classes[i], mu, tight);
             }
 
             current?.Add((atom, x));
@@ -552,6 +590,80 @@ internal sealed class MathLayout
 
         segments?.Add(Segment(current!, x));
         return total + x;
+    }
+
+    /// <summary>The class an atom takes after one of class <paramref name="before"/>: a binary operator with no operand before it is ordinary.</summary>
+    private static MathClass ClassAfter(MathClass c, MathClass? before) =>
+        c == MathClass.Binary && before is null or MathClass.Binary or MathClass.Operator or MathClass.Relation or MathClass.Open or MathClass.Punctuation
+            ? MathClass.Ordinary
+            : c;
+
+    /// <summary>The space between atoms of two classes.</summary>
+    private static float Gap(MathClass left, MathClass right, float mu, bool tight) => Spacing[(int)left][(int)right] switch
+    {
+        '1' => 3 * mu,
+        '2' => 4 * mu,
+        '3' => 5 * mu,
+        'a' when !tight => 3 * mu,
+        'b' when !tight => 4 * mu,
+        'c' when !tight => 5 * mu,
+        _ => 0,
+    };
+
+    /// <summary>
+    /// The width <see cref="Space"/> gives a line, kept as atoms are appended to it, so that breaking a long line does not
+    /// measure it again for each atom. Only the space before the last atom can still change, by the atom that follows.
+    /// </summary>
+    private struct LineWidth
+    {
+        private double settled;
+        private MathBox? last;
+        private MathClass? before;
+        private MathClass lastClass;
+        private bool crossed;
+
+        public void Add(MathBox atom, float mu, bool tight)
+        {
+            if (atom.Alignment)
+            {
+                if (!crossed && last is { Glyph: not 0, Italic: > 0 })
+                {
+                    settled += last.Italic;
+                }
+
+                crossed = true;
+                return;
+            }
+
+            MathClass c = ClassAfter(atom.Class, last is null ? null : lastClass);
+            if (last is not null)
+            {
+                if (c is MathClass.Relation or MathClass.Close or MathClass.Punctuation && lastClass == MathClass.Binary)
+                {
+                    lastClass = MathClass.Ordinary;
+                }
+
+                if (before is { } left)
+                {
+                    settled += Gap(left, lastClass, mu, tight);
+                }
+
+                before = lastClass;
+                if (!crossed && last.Glyph != 0 && last.Italic > 0 && atom.Italic == 0 && !Opens(atom))
+                {
+                    settled += last.Italic;
+                }
+            }
+
+            settled += atom.Width;
+            last = atom;
+            lastClass = c;
+            crossed = false;
+        }
+
+        /// <summary>The width of the atoms added: a binary operator at the end counts as ordinary.</summary>
+        public readonly float Total(float mu, bool tight) =>
+            (float)(settled + (before is { } left ? Gap(left, lastClass == MathClass.Binary ? MathClass.Ordinary : lastClass, mu, tight) : 0));
     }
 
     private static MathBox Segment(List<(MathBox Box, float X)> atoms, float width)
@@ -837,7 +949,7 @@ internal sealed class MathLayout
     private MathBox Nary(MathObject o, Context ctx)
     {
         string chr = o.Properties?.Char("chr", null) ?? char.ConvertFromUtf32(0x222B);
-        int c = chr.Length > 0 ? char.ConvertToUtf32(chr, 0) : 0;
+        int c = chr.Length > 0 ? MathAlphabets.CodePoint(chr) : 0;
         bool integral = MathAlphabets.IsIntegral(c);
         string limits = o.Properties?.Get("limLoc") ?? (integral ? settings.IntegralLimits : settings.NaryLimits);
         MathBox body = Row(o.Argument("e"), ctx);
@@ -951,7 +1063,7 @@ internal sealed class MathLayout
                 return null;
             }
 
-            ushort glyph = face.GetGlyph(char.ConvertToUtf32(text, 0));
+            ushort glyph = face.GetGlyph(MathAlphabets.CodePoint(text));
             MathBox fence = stretch ? StretchVertical(glyph, target, Size(ctx)) : GlyphBox(glyph, Size(ctx));
             // Word centres fences on the math axis; a fence matched to its content keeps the content's baseline.
             fence = stretch || !match ? Center(fence, ctx) : fence;
@@ -1002,7 +1114,7 @@ internal sealed class MathLayout
             return nucleus;
         }
 
-        ushort glyph = face.GetGlyph(char.ConvertToUtf32(chr, 0));
+        ushort glyph = face.GetGlyph(MathAlphabets.CodePoint(chr));
         float sz = Size(ctx);
         float scale = sz / unitsPerEm;
         foreach (MathGlyphVariant variant in math.GetVariants(glyph, MathDirection.Horizontal))
@@ -1194,28 +1306,29 @@ internal sealed class MathLayout
             widths[i] = Math.Max(widths[i], least);
         }
 
+        // Where each column starts, and after the last one the width of every row.
+        float[] starts = new float[columns + 1];
+        for (int i = 0; i < columns; i++)
+        {
+            starts[i + 1] = starts[i] + (widths[i] + (i < columns - 1 ? gap : 0));
+        }
+
         List<MathBox> lines = [];
         foreach (List<MathBox> row in cells)
         {
             MathBox line = new();
-            float x = 0;
-            for (int i = 0; i < columns; i++)
+            for (int i = 0; i < row.Count; i++)
             {
-                if (i < row.Count)
+                float offset = justify[i] switch
                 {
-                    float offset = justify[i] switch
-                    {
-                        "left" => 0,
-                        "right" => widths[i] - row[i].Width,
-                        _ => (widths[i] - row[i].Width) / 2,
-                    };
-                    line.Add(row[i], x + offset, 0);
-                }
-
-                x += widths[i] + (i < columns - 1 ? gap : 0);
+                    "left" => 0,
+                    "right" => widths[i] - row[i].Width,
+                    _ => (widths[i] - row[i].Width) / 2,
+                };
+                line.Add(row[i], starts[i] + offset, 0);
             }
 
-            line.Width = x;
+            line.Width = starts[columns];
             lines.Add(Finish(line));
         }
 
@@ -1339,7 +1452,7 @@ internal sealed class MathLayout
         box.Add(nucleus, 0, 0);
         if (chr.Length > 0)
         {
-            ushort glyph = face.GetGlyph(char.ConvertToUtf32(chr, 0));
+            ushort glyph = face.GetGlyph(MathAlphabets.CodePoint(chr));
             MathBox group = StretchHorizontal(glyph, nucleus.Width, Size(ctx));
             float x = (nucleus.Width - group.Width) / 2;
             if (top)

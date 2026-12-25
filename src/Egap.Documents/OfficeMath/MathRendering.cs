@@ -69,11 +69,39 @@ internal static class MathRendering
     private static bool IsDisplayTree(MathNode tree) => tree switch
     {
         MathParagraph => true,
-        MathZone zone => zone.Content.Items.Count > 0
-            && zone.Content.Items.All(n => n is MathObject { Kind: MathKind.EquationArray } || n is MathRun { Text.Length: 0 })
-            && zone.Content.Items.Any(n => n is MathObject),
+        MathZone zone => IsEquationArrayOnly(zone.Content),
         _ => false,
     };
+
+    private static bool IsEquationArrayOnly(MathRow row)
+    {
+        bool array = false;
+        foreach (MathNode item in row.Items)
+        {
+            if (item is MathOther { Content: { } content })
+            {
+                foreach (MathNode inner in content)
+                {
+                    if (!Counts(inner, ref array))
+                    {
+                        return false;
+                    }
+                }
+            }
+            else if (!Counts(item, ref array))
+            {
+                return false;
+            }
+        }
+
+        return array;
+
+        static bool Counts(MathNode node, ref bool array)
+        {
+            array |= node is MathObject { Kind: MathKind.EquationArray };
+            return node is MathObject { Kind: MathKind.EquationArray } or MathRun { Text.Length: 0 };
+        }
+    }
 
     /// <summary>How a display paragraph sits in its line: <c>left</c>, <c>right</c> or <c>center</c>.</summary>
     public static string Justification(Island island, Document document)
@@ -152,6 +180,13 @@ internal static class MathRendering
                     break;
                 case MathZone zone:
                     pending.Push(zone.Content);
+                    break;
+                case MathOther { Content: { } content }:
+                    for (int i = content.Count - 1; i >= 0; i--)
+                    {
+                        pending.Push(content[i]);
+                    }
+
                     break;
                 case MathParagraph paragraph:
                     for (int i = paragraph.Items.Count - 1; i >= 0; i--)

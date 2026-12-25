@@ -41,12 +41,12 @@ public sealed class ChartSeries
     }
 
     /// <summary>The series's place in the file's numbering, which picks its automatic colour.</summary>
-    public int Index => extended ? chart.AllSeries.IndexOf(this) : node.Int("idx") ?? 0;
+    public int Index => extended ? chart.PositionOf(this) : node.Int("idx") ?? 0;
 
     /// <summary>The series's place in drawing order and the legend.</summary>
     public int Order
     {
-        get => extended ? chart.AllSeries.IndexOf(this) : node.Int("order") ?? 0;
+        get => extended ? chart.PositionOf(this) : node.Int("order") ?? 0;
         set
         {
             if (!extended)

@@ -112,6 +112,16 @@ internal static class LayoutInteraction
                     continue;
                 }
 
+                if (lineStart < lineEnd && HasRightToLeft(line.Line))
+                {
+                    foreach (LayoutRect rect in RangeRects(line, lineStart, lineEnd))
+                    {
+                        rects.Add(new PageRect(page, rect));
+                    }
+
+                    continue;
+                }
+
                 double x1 = CaretX(line.Line, lineStart);
                 double x2 = CaretX(line.Line, lineEnd);
 
@@ -167,13 +177,71 @@ internal static class LayoutInteraction
                 continue;
             }
 
-            rects.Add(new PageRect(page, TextRect(line, a, b)));
+            foreach (LayoutRect rect in RangeRects(line, a, b))
+            {
+                rects.Add(new PageRect(page, rect));
+            }
         }
 
         return rects;
     }
 
-    internal static LayoutRect TextRect(LineBox line, int a, int b)
+    /// <summary>
+    /// The rectangles covering the line's text from <paramref name="a"/> to <paramref name="b"/>: one, or where the line has
+    /// right-to-left text, one for each stretch of it that is together on the line.
+    /// </summary>
+    internal static IEnumerable<LayoutRect> RangeRects(LineBox line, int a, int b)
+    {
+        if (!HasRightToLeft(line.Line))
+        {
+            return [TextRect(line, a, b)];
+        }
+
+        List<(double Left, double Right)> spans = [];
+        foreach (LayoutRun run in line.Line.Runs)
+        {
+            int start = Math.Max(a, run.Start), end = Math.Min(b, run.Start + run.Length);
+            if (start >= end)
+            {
+                continue;
+            }
+
+            double x1 = CaretInRun(run, start);
+            double x2 = end < run.Start + run.Length ? CaretInRun(run, end)
+                : run.BidiLevel % 2 == 1 ? run.X : run.X + run.Advance;
+            spans.Add((Math.Min(x1, x2), Math.Max(x1, x2)));
+        }
+
+        spans.Sort();
+        List<LayoutRect> rects = [];
+        for (int i = 0; i < spans.Count; i++)
+        {
+            (double left, double right) = spans[i];
+            while (i + 1 < spans.Count && spans[i + 1].Left <= right + 0.01)
+            {
+                right = Math.Max(right, spans[++i].Right);
+            }
+
+            rects.Add(new LayoutRect(line.Bounds.X + left, line.Bounds.Y, right - left, line.Bounds.Height));
+        }
+
+        return rects;
+    }
+
+    private static bool HasRightToLeft(TextLine line)
+    {
+        foreach (LayoutRun run in line.Runs)
+        {
+            if (run.BidiLevel % 2 == 1)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static LayoutRect TextRect(LineBox line, int a, int b)
     {
         double x1 = CaretX(line.Line, a);
         double x2 = b == line.Line.End ? Math.Max(CaretX(line.Line, b), LastGlyphEnd(line.Line)) : CaretX(line.Line, b);
@@ -230,6 +298,9 @@ internal static class LayoutInteraction
     internal static double CaretX(TextLine line, int index)
     {
         double end = line.Left;
+
+        // The end of right-to-left text is on its left, where no run starts the index.
+        double? leftEnd = null;
         foreach (LayoutRun run in line.Runs)
         {
             end = Math.Max(end, run.X + run.Advance);
@@ -240,31 +311,45 @@ internal static class LayoutInteraction
 
             if (index == run.Start + run.Length && run.Length > 0)
             {
+                if (run.BidiLevel % 2 == 1)
+                {
+                    leftEnd = run.X;
+                }
+
                 continue;
             }
 
-            bool rtl = run.BidiLevel % 2 == 1;
-            if (run.Glyphs is GlyphRun glyphs && glyphs.Count > 0)
-            {
-                ReadOnlySpan<int> clusters = glyphs.Clusters;
-                ReadOnlySpan<System.Numerics.Vector2> positions = glyphs.Positions;
-                for (int g = 0; g < glyphs.Count; g++)
-                {
-                    if (clusters[g] >= index)
-                    {
-                        // A cluster's glyph found: its left edge (its right for right-to-left text).
-                        return rtl ? positions[g].X + Advance(glyphs, g, run) : positions[g].X;
-                    }
-                }
-
-                return rtl ? run.X : run.X + run.Advance;
-            }
-
-            double fraction = run.Length == 0 ? 0 : (double)(index - run.Start) / run.Length;
-            return rtl ? run.X + run.Advance - (fraction * run.Advance) : run.X + (fraction * run.Advance);
+            return CaretInRun(run, index);
         }
 
-        return end;
+        return leftEnd ?? end;
+    }
+
+    /// <summary>The x of the caret before the character at <paramref name="index"/>, one of the run's.</summary>
+    private static double CaretInRun(LayoutRun run, int index)
+    {
+        bool rtl = run.BidiLevel % 2 == 1;
+        if (run.Glyphs is GlyphRun glyphs && glyphs.Count > 0)
+        {
+            ReadOnlySpan<int> clusters = glyphs.Clusters;
+            ReadOnlySpan<System.Numerics.Vector2> positions = glyphs.Positions;
+
+            // Glyphs are in visual order, so right-to-left text is searched from the last glyph back.
+            for (int i = 0; i < glyphs.Count; i++)
+            {
+                int g = rtl ? glyphs.Count - 1 - i : i;
+                if (clusters[g] >= index)
+                {
+                    // A cluster's glyph found: its left edge (its right for right-to-left text).
+                    return rtl ? positions[g].X + Advance(glyphs, g, run) : positions[g].X;
+                }
+            }
+
+            return rtl ? run.X : run.X + run.Advance;
+        }
+
+        double fraction = run.Length == 0 ? 0 : (double)(index - run.Start) / run.Length;
+        return rtl ? run.X + run.Advance - (fraction * run.Advance) : run.X + (fraction * run.Advance);
     }
 
     private static double Advance(GlyphRun glyphs, int g, LayoutRun run)
@@ -362,7 +447,10 @@ internal sealed class ParagraphRuns
             int b = Math.Min(lines[i].Line.Line.End, range.End);
             if (a < b)
             {
-                yield return new PageRect(lines[i].Page, LayoutInteraction.TextRect(lines[i].Line, a, b));
+                foreach (LayoutRect rect in LayoutInteraction.RangeRects(lines[i].Line, a, b))
+                {
+                    yield return new PageRect(lines[i].Page, rect);
+                }
             }
         }
     }

@@ -55,13 +55,15 @@ internal sealed class SheetColors
     {
         uint[]? theme = null;
         Theme? chartTheme = null;
-        if (book.Source is { } source)
+        if (book.Source is not null || book.KeptTheme is not null)
         {
             try
             {
-                if (source.Package.GetRelatedPart(source.WorkbookPart.Relationships, OpcRelationshipTypes.Theme) is { } part)
+                XDocument? document = book.Source is { } source
+                    ? source.Package.GetRelatedPart(source.WorkbookPart.Relationships, OpcRelationshipTypes.Theme)?.LoadXml()
+                    : Xlsx.SafeXml.Load(book.KeptTheme!.Data, new DocumentLimits());
+                if (document is not null)
                 {
-                    XDocument document = part.LoadXml();
                     theme = ReadTheme(document);
                     if (document.Root is { } root)
                     {

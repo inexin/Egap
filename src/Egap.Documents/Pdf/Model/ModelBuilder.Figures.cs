@@ -62,7 +62,7 @@ internal sealed partial class ModelBuilder
         paragraph.Inlines.Add(picture);
         body.Blocks.Add(paragraph);
         TakeFloats(paragraph);
-        written.Add((placed.Page.Content.Index, figure.Box, paragraph));
+        written.Add(new(placed.Page.Content.Index, figure.Box, paragraph));
         last = null;
         lastTable = null;
     }

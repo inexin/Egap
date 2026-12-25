@@ -477,6 +477,19 @@ internal sealed class XlsbStyles
     }
 
     /// <summary>A BrtDXF ([MS-XLSB] 2.4.640): the properties it sets ([MS-XLSB] 2.5.161 XFProp), as a dxf element.</summary>
+    /// <summary>Adds a child, in the place of one of its name that a property stated before.</summary>
+    private static void Put(XElement parent, XElement? child)
+    {
+        if (child is not null && parent.Element(child.Name) is { } stated)
+        {
+            stated.ReplaceWith(child);
+        }
+        else
+        {
+            parent.Add(child);
+        }
+    }
+
     private static XElement Differential(ref XlsbReader record)
     {
         record.UInt16();
@@ -510,13 +523,13 @@ internal sealed class XlsbStyles
                 case 0x00:
                     patternFill ??= new XElement(Ns + "patternFill");
                     int pattern = data.Byte();
-                    patternFill.Add(new XAttribute("patternType", pattern < Patterns.Length ? Patterns[pattern] : "none"));
+                    patternFill.SetAttributeValue("patternType", pattern < Patterns.Length ? Patterns[pattern] : "none");
                     break;
                 case 0x01:
-                    (patternFill ??= new XElement(Ns + "patternFill")).Add(Color("fgColor", ref data));
+                    Put(patternFill ??= new XElement(Ns + "patternFill"), Color("fgColor", ref data));
                     break;
                 case 0x02:
-                    (patternFill ??= new XElement(Ns + "patternFill")).Add(Color("bgColor", ref data));
+                    Put(patternFill ??= new XElement(Ns + "patternFill"), Color("bgColor", ref data));
                     break;
                 case 0x05:
                     fontColor = Color("color", ref data);
@@ -538,42 +551,42 @@ internal sealed class XlsbStyles
                     }
 
                 case 0x0D:
-                    (border ??= new XElement(Ns + "border")).Add(new XAttribute("diagonalUp", data.Byte() != 0 ? "1" : "0"));
+                    (border ??= new XElement(Ns + "border")).SetAttributeValue("diagonalUp", data.Byte() != 0 ? "1" : "0");
                     break;
                 case 0x0E:
-                    (border ??= new XElement(Ns + "border")).Add(new XAttribute("diagonalDown", data.Byte() != 0 ? "1" : "0"));
+                    (border ??= new XElement(Ns + "border")).SetAttributeValue("diagonalDown", data.Byte() != 0 ? "1" : "0");
                     break;
                 case 0x0F:
                     {
                         int value = data.Byte();
-                        alignment.Add(new XAttribute("horizontal", value < Horizontal.Length ? Horizontal[value] : "general"));
+                        alignment.SetAttributeValue("horizontal", value < Horizontal.Length ? Horizontal[value] : "general");
                         break;
                     }
 
                 case 0x10:
                     {
                         int value = data.Byte();
-                        alignment.Add(new XAttribute("vertical", value < Vertical.Length ? Vertical[value] : "bottom"));
+                        alignment.SetAttributeValue("vertical", value < Vertical.Length ? Vertical[value] : "bottom");
                         break;
                     }
 
                 case 0x11:
-                    alignment.Add(new XAttribute("textRotation", Integer(data.Byte())));
+                    alignment.SetAttributeValue("textRotation", Integer(data.Byte()));
                     break;
                 case 0x12:
-                    alignment.Add(new XAttribute("indent", Integer(data.UInt16())));
+                    alignment.SetAttributeValue("indent", Integer(data.UInt16()));
                     break;
                 case 0x13:
-                    alignment.Add(new XAttribute("readingOrder", Integer(data.Byte())));
+                    alignment.SetAttributeValue("readingOrder", Integer(data.Byte()));
                     break;
                 case 0x14:
-                    alignment.Add(new XAttribute("wrapText", data.Byte() != 0 ? "1" : "0"));
+                    alignment.SetAttributeValue("wrapText", data.Byte() != 0 ? "1" : "0");
                     break;
                 case 0x15:
-                    alignment.Add(new XAttribute("justifyLastLine", data.Byte() != 0 ? "1" : "0"));
+                    alignment.SetAttributeValue("justifyLastLine", data.Byte() != 0 ? "1" : "0");
                     break;
                 case 0x16:
-                    alignment.Add(new XAttribute("shrinkToFit", data.Byte() != 0 ? "1" : "0"));
+                    alignment.SetAttributeValue("shrinkToFit", data.Byte() != 0 ? "1" : "0");
                     break;
                 case 0x18:
                     {
@@ -635,10 +648,10 @@ internal sealed class XlsbStyles
                     }
 
                 case 0x2B:
-                    protection.Add(new XAttribute("locked", data.Byte() != 0 ? "1" : "0"));
+                    protection.SetAttributeValue("locked", data.Byte() != 0 ? "1" : "0");
                     break;
                 case 0x2C:
-                    protection.Add(new XAttribute("hidden", data.Byte() != 0 ? "1" : "0"));
+                    protection.SetAttributeValue("hidden", data.Byte() != 0 ? "1" : "0");
                     break;
             }
         }

@@ -382,7 +382,9 @@ public sealed class SheetReader : IDisposable
             }
 
             // ReadFrom leaves the reader on the node after the item, which the loop handles next without reading past it.
-            string text = PlainText((XElement)XNode.ReadFrom(reader));
+            XElement item = (XElement)XNode.ReadFrom(reader);
+            StrictNamespaces.CheckDepth(item, limits.MaxDepth);
+            string text = PlainText(item);
             total += text.Length;
             if (total > limits.MaxPartSize)
             {
@@ -426,6 +428,12 @@ public sealed class SheetReader : IDisposable
 
             int row = XlsxNames.Int(reader.GetAttribute("r"), 0) - 1;
             row = row is >= 0 and < CellAddress.MaxRows ? row : nextRow;
+            if (row >= CellAddress.MaxRows)
+            {
+                // A row with no number of its own after the sheet's last row is past the sheet.
+                continue;
+            }
+
             Row = row;
             nextRow = row + 1;
             if (!reader.IsEmptyElement)
@@ -457,6 +465,12 @@ public sealed class SheetReader : IDisposable
                 column = address.Column;
             }
 
+            if (column >= CellAddress.MaxColumns)
+            {
+                // A cell with no reference of its own after the last column is past the sheet.
+                continue;
+            }
+
             string? type = reader.GetAttribute("t");
             int style = XlsxNames.Int(reader.GetAttribute("s"), 0);
             string? value = null;
@@ -477,7 +491,9 @@ public sealed class SheetReader : IDisposable
                     }
                     else if (reader.LocalName == "is")
                     {
-                        inline = PlainText((XElement)XNode.ReadFrom(reader));
+                        XElement item = (XElement)XNode.ReadFrom(reader);
+                        StrictNamespaces.CheckDepth(item, limits.MaxDepth);
+                        inline = PlainText(item);
                     }
                     else
                     {
@@ -498,7 +514,7 @@ public sealed class SheetReader : IDisposable
                 cells.Add((column, cell, style));
             }
 
-            column = Math.Min(column + 1, CellAddress.MaxColumns - 1);
+            column++;
         }
     }
 

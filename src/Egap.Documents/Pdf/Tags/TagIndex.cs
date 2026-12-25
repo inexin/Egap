@@ -65,6 +65,12 @@ internal sealed class TagIndex
     {
     }
 
+    /// <summary>
+    /// How many grid positions the document's tagged tables may hold beyond one per cell, through cells that span rows and
+    /// columns or rows shorter than others. A page whose tables need more is read from its layout instead.
+    /// </summary>
+    public int SpanAllowance { get; set; } = 200_000;
+
     /// <summary>The elements in document order.</summary>
     public List<TagNode> Nodes { get; } = [];
 

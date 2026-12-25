@@ -106,11 +106,12 @@ throws a `DocumentPasswordException`, and a workbook from Excel 5.0 or 95 (BIFF5
 `Workbook.Load` reads Excel's binary workbooks (`.xlsb`) too: the package of an XLSX file with its workbook, sheets, shared
 strings and styles kept as BIFF12 records in place of XML. Each formula is read from its tokens and written in Excel's
 syntax, the way Excel writes it in an XLSX file, shared, array and dynamic array formulas and structured references to
-tables included, with the result Excel last calculated. Cell values and rich text, cell styles, differential formats and
+tables included, with the result Excel last calculated. A formula longer than Excel allows keeps that result and no
+formula. Cell values and rich text, cell styles, differential formats and
 number formats, merged cells, column widths, row heights, hidden and grouped rows and columns, sheet views, hidden sheets,
 defined names, links to other files with the values the workbook keeps for them, hyperlinks, notes, data validation,
-conditional formats, tables, sheet protection and print settings are read, and so are pictures, shapes and charts, which
-an XLSB keeps as DrawingML parts as an XLSX does. An encrypted XLSB opens with `WorkbookLoadOptions.Password`.
+conditional formats, tables, sheet protection, print settings and the theme are read, and so are pictures, shapes and
+charts, which an XLSB keeps as DrawingML parts as an XLSX does. An encrypted XLSB opens with `WorkbookLoadOptions.Password`.
 
 ```csharp
 using Egap.Spreadsheets;
@@ -176,6 +177,9 @@ Workbook again = Workbook.Load("budget.ods", new WorkbookLoadOptions { Password 
 `Workbook.Format` is the kind of file a workbook came from. `WorkbookLoadOptions.Limits` bounds what a file may hold (part
 count, part and total size, compression ratio, XML depth) so a hostile file cannot use up memory; a file that goes past a
 limit throws a `DocumentLimitException`, and one that is not a workbook a `DocumentException`, both from Egap.Documents.
+`MaxTotalSize` also bounds the work of XLSX and XLSB files that name one part many times, and the formula text an XLSB
+may hold. A file in which two sheets name the same part is not a workbook. Rows and cells past Excel's last row and column
+are left out.
 
 ## Workbooks and sheets
 
@@ -799,6 +803,9 @@ removing are thread-safe, also while other threads calculate; a workbook compile
 calculation after a change. Built-in functions cannot be replaced.
 
 ## Number formats and cell text
+
+Codes read as Excel reads them: up to four sections, for positive numbers, negative numbers, zero and text. A last section
+with `@` and no digits is for text wherever it stands, so `0.00;@` shows negative numbers and zero through `0.00`.
 
 `cell.Text` is the value as Excel shows it in the cell, through the cell's number format: `1,234.50` for 1234.5 with
 `#,##0.00`, `2024-03-15` for the date serial 45366 with `yyyy-mm-dd`, `TRUE` for a boolean and `#DIV/0!` for an error. A

@@ -41,6 +41,9 @@ public sealed partial class Workbook
     /// <summary>The defined names, the print areas and print titles among them.</summary>
     public DefinedNameCollection Names { get; } = new();
 
+    /// <summary>The theme of a loaded file whose parts are not kept, such as an XLSB file; null otherwise.</summary>
+    internal Xlsx.KeptTheme? KeptTheme { get; set; }
+
     /// <summary>
     /// Whether dates count days from 1904-01-01, as old Mac workbooks do, rather than from 1900-01-01. Changing it changes the
     /// date every date cell shows; the numbers stay.
