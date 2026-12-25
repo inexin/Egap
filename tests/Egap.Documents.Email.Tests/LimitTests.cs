@@ -115,6 +115,61 @@ public sealed class LimitTests
             new EmailLoadOptions { Limits = new DocumentLimits { MaxDepth = 4 } }));
     }
 
+    /// <summary>
+    /// A signed entity whose content is encrypted: <paramref name="opaque"/> signed data, or multipart/signed. Only the
+    /// content type of the CMS structure is there, which is all that is read.
+    /// </summary>
+    private static string SignedEncrypted(bool opaque)
+    {
+        AsnWriter writer = new(AsnEncodingRules.DER);
+        using (writer.PushSequence())
+        {
+            writer.WriteObjectIdentifier("1.2.840.113549.1.7.3");
+        }
+
+        string encrypted = "Content-Type: application/pkcs7-mime; smime-type=enveloped-data\r\nContent-Transfer-Encoding: binary\r\n\r\n"
+            + Encoding.Latin1.GetString(writer.Encode());
+        return opaque ? Encoding.Latin1.GetString(Signed(Latin(encrypted))) : Multi("signed", "SS", encrypted, Part("application/pkcs7-signature", "x"));
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    public void SignedEncryptedContentLeavesAnAttachedMessageAsItWas(bool opaque, bool last)
+    {
+        List<string> parts = [Part("text/plain", "body"), SignedEncrypted(opaque)];
+        if (!last)
+        {
+            parts.Add(Part("text/plain", "kept", "attachment; filename=after.txt"));
+        }
+
+        string inner = Headers + "Subject: inner\r\n" + Multi("mixed", "IN", [.. parts]);
+        EmailMessage message = EmailFormat.ReadMessage(Latin(Headers + Multi("mixed", "OUT", Part("message/rfc822", inner))));
+
+        EmailAttachment attached = Assert.Single(message.Attachments);
+        EmailMessage read = attached.Message!;
+        Assert.True(read.IsEncrypted);
+        Assert.Equal("body", read.TextBody);
+        string bytes = Encoding.Latin1.GetString(attached.Data.ToArray());
+        Assert.Contains("enveloped-data", bytes, StringComparison.Ordinal);
+        EmailMessage again = EmailFormat.ReadMessage(attached.Data.ToArray());
+        Assert.True(again.IsEncrypted);
+        Assert.Equal(last ? [] : ["after.txt"], again.Attachments.Select(a => a.FileName));
+        Assert.Equal(attached.Size, attached.Data.Length);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SignedEncryptedContentAsTheWholeMessageReadsAsEncrypted(bool opaque)
+    {
+        EmailMessage message = EmailFormat.ReadMessage(Latin(Headers + SignedEncrypted(opaque)));
+        Assert.True(message.IsEncrypted);
+        Assert.Empty(message.Attachments);
+    }
+
     [Fact]
     public void SignerWhoseKeyIdentifierDoesNotDecodeHasNoName()
     {
@@ -168,7 +223,8 @@ public sealed class LimitTests
 
         // Each level's bytes are there when asked for.
         EmailAttachment attachment = Assert.Single(message!.Attachments);
-        Assert.InRange(attachment.Size, 1_000_000, bytes.Length);
+        // Written with the platform's line endings, so at least the lines without theirs.
+        Assert.InRange(attachment.Size, 16_000 * 62, bytes.Length);
         Assert.Equal(attachment.Data.Length, attachment.Size);
         Assert.Single(EmailFormat.ReadMessage(attachment.Data.ToArray()).Attachments);
     }

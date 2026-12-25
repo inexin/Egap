@@ -72,7 +72,7 @@ internal sealed partial class EmailReader
         };
 
         List<EmailSignature> signatures = [];
-        List<(Multipart Parent, int Index, MimeEntity Child)> unwrapped = [];
+        List<(Multipart Parent, int Index, MimeEntity Child, bool Removed)> unwrapped = [];
         int before = opaque;
         deepest = opaque;
         MimeEntity? root = Unsigned(message.Body, signatures, email, unwrapped);
@@ -153,8 +153,8 @@ internal sealed partial class EmailReader
         opaque = before;
         for (int i = unwrapped.Count - 1; i >= 0; i--)
         {
-            (Multipart parent, int index, MimeEntity child) = unwrapped[i];
-            if (child is MimePart secret && IsEncryptedPart(secret))
+            (Multipart parent, int index, MimeEntity child, bool removed) = unwrapped[i];
+            if (removed)
             {
                 parent.Insert(index, child);
             }

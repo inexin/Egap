@@ -63,7 +63,7 @@ internal sealed partial class EmailReader
     /// content parsed as MIME, an encrypted part taken out; the signers go into <paramref name="signatures"/>.
     /// </summary>
     private MimeEntity? Unsigned(MimeEntity? entity, List<EmailSignature> signatures, EmailMessage email,
-        List<(Multipart Parent, int Index, MimeEntity Child)> changes, int level = 0)
+        List<(Multipart Parent, int Index, MimeEntity Child, bool Removed)> changes, int level = 0)
     {
         if (entity is null || level > MaxSmimeDepth)
         {
@@ -89,12 +89,12 @@ internal sealed partial class EmailReader
                     MimeEntity? part = Unsigned(multipart[i], signatures, email, changes, level + 1);
                     if (part is null)
                     {
-                        changes.Add((multipart, i, multipart[i]));
+                        changes.Add((multipart, i, multipart[i], Removed: true));
                         multipart.RemoveAt(i--);
                     }
                     else if (!ReferenceEquals(part, multipart[i]))
                     {
-                        changes.Add((multipart, i, multipart[i]));
+                        changes.Add((multipart, i, multipart[i], Removed: false));
                         multipart[i] = part;
                     }
                 }
@@ -154,9 +154,6 @@ internal sealed partial class EmailReader
 
     private static bool IsPkcs7(MimePart part) =>
         MimeInput.MediaType(part) is "application/pkcs7-signature" or "application/x-pkcs7-signature";
-
-    /// <summary>Whether a part <see cref="Unsigned"/> takes out as encrypted, rather than puts its content in place of.</summary>
-    private bool IsEncryptedPart(MimePart part) => IsPkcs7Mime(part) && CmsType(MimeInput.Body(part, limits)) is EnvelopedData or AuthEnvelopedData;
 
     private static bool IsPkcs7Mime(MimePart part) =>
         MimeInput.MediaType(part) is "application/pkcs7-mime" or "application/x-pkcs7-mime"
