@@ -135,7 +135,22 @@ internal sealed class RunWriter(Document document, Func<PageGlyph, BlockDraft?> 
             }
         }
 
-        decorations = [.. decorations.Distinct().OrderBy(d => d.Y)];
+        // In place, from the top down, a bar drawn over and over kept once.
+        decorations.Sort(static (a, b) => a.Y != b.Y ? a.Y.CompareTo(b.Y) : a.Left != b.Left ? a.Left.CompareTo(b.Left) : a.Right.CompareTo(b.Right));
+        int kept = 0;
+        for (int i = 1; i < decorations.Count; i++)
+        {
+            if (decorations[i] != decorations[kept])
+            {
+                decorations[++kept] = decorations[i];
+            }
+        }
+
+        if (decorations.Count > 0)
+        {
+            decorations.RemoveRange(kept + 1, decorations.Count - kept - 1);
+        }
+
         links = [.. scene.Content.Annotations.Where(SceneLink.GoesSomewhere)];
         work = PageWork;
         indexed = null;
@@ -213,7 +228,7 @@ internal sealed class RunWriter(Document document, Func<PageGlyph, BlockDraft?> 
             return;
         }
 
-        stretches.Sort();
+        stretches.Sort(static (a, b) => a.Left.CompareTo(b.Left));
         int kept = 0;
         for (int i = 1; i < stretches.Count; i++)
         {

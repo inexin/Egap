@@ -163,6 +163,11 @@ internal sealed partial class ModelBuilder
     /// </summary>
     private void Annotations()
     {
+        if (internalLinks.Count == 0 && !annotated)
+        {
+            return;
+        }
+
         AnchorEmptyPages();
         ILookup<int, Written> byPage = written.Where(w => w.Paragraph.Parent is not null).ToLookup(w => w.Page);
         ResolveLinks(byPage);
@@ -280,6 +285,12 @@ internal sealed partial class ModelBuilder
                 }
             }
         }
+    }
+
+    /// <summary>Whether an annotation may put a comment or text into the document.</summary>
+    private static bool Carries(PageAnnotation annotation)
+    {
+        return annotation.Subtype is "Widget" or "FreeText" || IsNote(annotation);
     }
 
     private static bool IsNote(PageAnnotation annotation)

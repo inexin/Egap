@@ -29,6 +29,9 @@ internal sealed partial class ModelBuilder
     private readonly Dictionary<TagNode, (Table Table, List<double> Edges, TagNode? LastRow)> tagged = new(ReferenceEqualityComparer.Instance);
     private int noteCount;
 
+    /// <summary>Whether any page has an annotation that needs to know where the paragraphs stand: a comment, a field, typed text or a link to a page.</summary>
+    private readonly bool annotated;
+
     /// <summary>While a note's text is written, the notes whose markers it holds; null outside a note.</summary>
     private Queue<BlockDraft>? nested;
 
@@ -47,6 +50,7 @@ internal sealed partial class ModelBuilder
             }
         }
 
+        annotated = pages.Any(p => p.Content.Annotations.Any(a => Carries(a) || a.TargetPage is not null));
         foreach (PageDraft page in pages)
         {
             foreach (BlockDraft block in page.Blocks)

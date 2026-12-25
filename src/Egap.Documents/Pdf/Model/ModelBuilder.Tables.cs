@@ -28,8 +28,19 @@ internal sealed partial class ModelBuilder
 
         List<double> edges = Edges(draft);
         int headers = 0;
-        ILookup<int, CellDraft> byRow = draft.Cells.ToLookup(c => c.Row);
-        while (headers < draft.Rows && byRow.Contains(headers) && byRow[headers].All(c => c.Header))
+        int plain = draft.Rows;
+        foreach (CellDraft cell in draft.Cells)
+        {
+            plain = cell.Header ? plain : Math.Min(plain, cell.Row);
+        }
+
+        bool[] present = new bool[plain];
+        foreach (CellDraft cell in draft.Cells.Where(c => c.Row < plain))
+        {
+            present[cell.Row] = true;
+        }
+
+        while (headers < plain && present[headers])
         {
             headers++;
         }
@@ -39,6 +50,7 @@ internal sealed partial class ModelBuilder
         if (earlier is not null)
         {
             table = earlier;
+            ILookup<int, CellDraft> byRow = draft.Cells.ToLookup(c => c.Row);
 
             // The rows that repeat the first part's header, word for word, are left out.
             while (draft.RepeatsHeader && from < draft.Rows && from < table.Rows.Count
@@ -290,7 +302,7 @@ internal sealed partial class ModelBuilder
     /// </summary>
     private void Place(Paragraph paragraph, PageBox box)
     {
-        if (options.Mode != PdfToDocumentMode.Exact && !box.IsEmpty)
+        if (annotated && options.Mode != PdfToDocumentMode.Exact && !box.IsEmpty)
         {
             written.Add(new(currentPage, box, paragraph, Inline: true));
         }
