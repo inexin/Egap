@@ -15,7 +15,9 @@ internal static class FormatSections
     /// <summary>The section a number shows through, and whether its own sign shows; null when no section applies.</summary>
     public static (FormatSection? Section, bool KeepSign) Choose(FormatSection[] sections, double number)
     {
-        FormatSection[] numeric = sections.Length >= 4 ? sections[..3] : sections;
+        FormatSection[] numeric = sections.Length >= 4 ? sections[..3]
+            : sections.Length >= 2 && sections[^1].IsTextOnly ? sections[..^1]
+            : sections;
         if (numeric.Any(s => s.Condition is not null))
         {
             for (int i = 0; i < numeric.Length; i++)
@@ -130,6 +132,9 @@ internal sealed class FormatSection
     public bool IsDate { get; set; }
 
     public bool HasText { get; set; }
+
+    /// <summary>Whether the section is for text wherever it stands: it has an <c>@</c> and no digits or date.</summary>
+    public bool IsTextOnly => HasText && !HasDigits && !IsDate;
 
     public bool HasDigits { get; set; }
 
@@ -313,19 +318,50 @@ internal static class FormatParser
 
     private static void Literal(FormatSection section, string text)
     {
-        if (text.Length == 0)
-        {
-            return;
-        }
-
-        if (section.Tokens.Count > 0 && section.Tokens[^1] is { Kind: TokenKind.Literal } last)
-        {
-            section.Tokens[^1] = new FormatToken(TokenKind.Literal, last.Text + text);
-        }
-        else
+        if (text.Length > 0)
         {
             section.Tokens.Add(new FormatToken(TokenKind.Literal, text));
         }
+    }
+
+    /// <summary>
+    /// Joins each literal with the literals that follow it, in one pass. The mark of a system date or time stays apart from
+    /// what stands before it.
+    /// </summary>
+    private static void JoinLiterals(List<FormatToken> tokens)
+    {
+        StringBuilder run = new();
+        int kept = 0;
+        for (int i = 0; i < tokens.Count; kept++)
+        {
+            int end = i + 1;
+            if (tokens[i].Kind == TokenKind.Literal)
+            {
+                while (end < tokens.Count && tokens[end].Kind == TokenKind.Literal && !tokens[end].Text.StartsWith('\u0001'))
+                {
+                    end++;
+                }
+            }
+
+            if (end == i + 1)
+            {
+                tokens[kept] = tokens[i];
+            }
+            else
+            {
+                run.Clear();
+                for (int k = i; k < end; k++)
+                {
+                    run.Append(tokens[k].Text);
+                }
+
+                tokens[kept] = new FormatToken(TokenKind.Literal, run.ToString());
+            }
+
+            i = end;
+        }
+
+        tokens.RemoveRange(kept, tokens.Count - kept);
     }
 
     private static void Bracket(FormatSection section, string content)
@@ -417,6 +453,7 @@ internal static class FormatParser
     private static FormatSection Finish(FormatSection section)
     {
         List<FormatToken> tokens = section.Tokens;
+        JoinLiterals(tokens);
         if (tokens.Any(t => t.Kind == TokenKind.Literal && t.Text.StartsWith('\u0001')))
         {
             ExpandSystemFormat(section);
@@ -458,6 +495,9 @@ internal static class FormatParser
         // A comma with integer digits on both sides groups thousands; a comma after the digits it follows scales by 1,000.
         int integerEnd = section.DecimalPoint >= 0 ? section.DecimalPoint : section.Exponent >= 0 ? section.Exponent
             : section.Slash >= 0 ? section.Slash : tokens.Count;
+        int firstDigit = tokens.FindIndex(t => t.Kind == TokenKind.Digit);
+        int lastDigit = tokens.FindLastIndex(t => t.Kind == TokenKind.Digit);
+        int lastIntegerDigit = integerEnd > 0 ? tokens.FindLastIndex(integerEnd - 1, t => t.Kind == TokenKind.Digit) : -1;
         for (int i = 0; i < tokens.Count; i++)
         {
             if (tokens[i].Kind != TokenKind.Comma)
@@ -465,10 +505,8 @@ internal static class FormatParser
                 continue;
             }
 
-            bool digitBefore = tokens.Take(i).Any(t => t.Kind == TokenKind.Digit);
-            bool digitAfter = i < integerEnd
-                ? tokens.Skip(i + 1).Take(integerEnd - i - 1).Any(t => t.Kind == TokenKind.Digit)
-                : tokens.Skip(i + 1).Any(t => t.Kind == TokenKind.Digit);
+            bool digitBefore = firstDigit >= 0 && firstDigit < i;
+            bool digitAfter = (i < integerEnd ? lastIntegerDigit : lastDigit) > i;
             if (digitBefore && digitAfter && i < integerEnd)
             {
                 tokens[i].Groups = true;
@@ -492,6 +530,16 @@ internal static class FormatParser
     {
         List<FormatToken> tokens = section.Tokens;
         section.TwelveHour = tokens.Any(t => t.Kind == TokenKind.AmPm);
+
+        // The nearest date or time token after each place and, as the walk goes, before it.
+        TokenKind?[] next = new TokenKind?[tokens.Count];
+        for (int i = tokens.Count - 2; i >= 0; i--)
+        {
+            next[i] = Dates(tokens[i + 1].Kind) ? tokens[i + 1].Kind : next[i + 1];
+        }
+
+        TokenKind? before = null;
+        int removed = 0;
         for (int i = 0; i < tokens.Count; i++)
         {
             FormatToken token = tokens[i];
@@ -499,8 +547,7 @@ internal static class FormatParser
             {
                 case TokenKind.MonthOrMinute:
                     // m is minutes right after hours or right before seconds, and months anywhere else.
-                    TokenKind? before = Neighbour(tokens, i, -1);
-                    TokenKind? after = Neighbour(tokens, i, 1);
+                    TokenKind? after = next[i + removed];
                     bool minutes = token.Count <= 2 && (before is TokenKind.Hour or TokenKind.ElapsedHours || after is TokenKind.Second or TokenKind.ElapsedSeconds);
                     token.Kind = minutes ? TokenKind.Minute : TokenKind.Month;
                     break;
@@ -511,10 +558,11 @@ internal static class FormatParser
                         digits++;
                     }
 
-                    if (digits > 0 && Neighbour(tokens, i, -1) is TokenKind.Second or TokenKind.ElapsedSeconds)
+                    if (digits > 0 && before is TokenKind.Second or TokenKind.ElapsedSeconds)
                     {
                         tokens[i] = new FormatToken(TokenKind.SubSecond, count: Math.Min(digits, 3));
                         tokens.RemoveRange(i + 1, digits);
+                        removed += digits;
                         section.SubSecondDigits = Math.Min(digits, 3);
                     }
                     else
@@ -536,22 +584,17 @@ internal static class FormatParser
                     tokens[i] = new FormatToken(TokenKind.Literal, token.Placeholder == '0' ? "0" : "");
                     break;
             }
-        }
-    }
 
-    /// <summary>The kind of the nearest date or time token before or after <paramref name="at"/>, past literals.</summary>
-    private static TokenKind? Neighbour(List<FormatToken> tokens, int at, int step)
-    {
-        for (int i = at + step; i >= 0 && i < tokens.Count; i += step)
-        {
-            if (tokens[i].Kind is not (TokenKind.Literal or TokenKind.Space or TokenKind.Fill or TokenKind.DecimalPoint or TokenKind.Digit or TokenKind.Comma or TokenKind.Slash))
+            if (Dates(tokens[i].Kind))
             {
-                return tokens[i].Kind;
+                before = tokens[i].Kind;
             }
         }
-
-        return null;
     }
+
+    /// <summary>Whether a token of this kind tells an <c>m</c> beside it what it means: all but literals and number marks.</summary>
+    private static bool Dates(TokenKind kind) =>
+        kind is not (TokenKind.Literal or TokenKind.Space or TokenKind.Fill or TokenKind.DecimalPoint or TokenKind.Digit or TokenKind.Comma or TokenKind.Slash);
 
     /// <summary>A system long date or long time tag (<c>[$-F800]</c>, <c>[$-F400]</c>): the culture's own pattern takes the section's place.</summary>
     private static void ExpandSystemFormat(FormatSection section)
