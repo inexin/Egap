@@ -14,7 +14,9 @@ namespace Egap.Pdf;
 /// The walk is as lenient as reading: an unknown operator is passed to <see cref="OnOperation"/> and otherwise ignored, an
 /// operator with missing or wrong operands is skipped, a <c>Q</c> without a <c>q</c> is ignored, and a resource that is not
 /// there is reported in <see cref="Warnings"/>. Form XObjects nest at most <see cref="PdfReadOptions.MaxNestingDepth"/> deep,
-/// and a form that draws itself is not entered again.
+/// and a form that draws itself is not entered again. Forms and glyph procedures walked again are counted: past 10,000,000
+/// operators and shown bytes in such repeats the walk throws a <see cref="PdfLimitException"/>. Drawing a page keeps to
+/// <see cref="PdfRenderOptions.MaxOperations"/> instead.
 /// </remarks>
 public class PdfContentWalker
 {
@@ -77,7 +79,7 @@ public class PdfContentWalker
     /// Walks a page's content in default user space (the identity matrix, y up, unrotated), with the page's resources.
     /// </summary>
     /// <exception cref="PdfException">The content is damaged and the document was opened in strict mode.</exception>
-    /// <exception cref="PdfLimitException">Content decodes to more than the read options allow.</exception>
+    /// <exception cref="PdfLimitException">Content decodes to more than the read options allow, or repeats forms past the walk's limit.</exception>
     public void Walk(PdfPage page)
     {
         ArgumentNullException.ThrowIfNull(page);

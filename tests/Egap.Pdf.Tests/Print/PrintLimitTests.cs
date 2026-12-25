@@ -47,6 +47,23 @@ public sealed class PrintLimitTests
     }
 
     [Fact]
+    public void WhatAPatternPaintsIsCountedForEveryUse()
+    {
+        using PdfDocument pdf = RedactionRemovalTests.Build(
+            Catalog,
+            Pages,
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] /Contents 4 0 R /Resources << /Pattern << /P 5 0 R >> >> >>",
+            RedactionRemovalTests.Stream("/Pattern cs /P scn " + string.Concat(Enumerable.Repeat("0 0 10 10 re f ", 3))),
+            RedactionRemovalTests.Stream("/Pattern cs /Q scn 0 0 1 1 re f 0 0 1 1 re f", "/PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 1 1] /XStep 1 /YStep 1 /Resources << /Pattern << /Q 6 0 R >> >>"),
+            RedactionRemovalTests.Stream("1 0 0 rg 0 0 1 1 re f", "/PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 1 1] /XStep 1 /YStep 1"));
+
+        PdfPreflightReport report = PdfPreflight.Run(pdf, PdfPrintProfile.PdfX4, TestContext.Current.CancellationToken);
+
+        // Three fills of P, each two fills of Q, each one red fill.
+        Assert.Equal(6, Assert.Single(report.Items, i => i.Kind == PdfPreflightItemKind.ColorSpace && i.ColorSpaceName == "DeviceRGB").Count);
+    }
+
+    [Fact]
     public void AColourThatCannotBeConvertedIsNotReportedAsConverted()
     {
         using PdfDocument pdf = RedactionRemovalTests.Build(

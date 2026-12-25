@@ -24,11 +24,18 @@ internal sealed class Inventory
     private readonly Dictionary<PdfStream, PdfColorSpaceKinds> profileKinds = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
-    /// The tiling patterns walked on this page, with the resources they took when they have none, and the depth: what a
-    /// pattern paints with is the same each time it is used, so each is walked once.
+    /// The tiling patterns walked on this page, with the resources they took when they have none: the depth, what a walk
+    /// nearer the depth limit cut off being walked again, and what one use counts (null while the walk goes on).
     /// </summary>
-    private readonly Dictionary<(PdfStream Pattern, PdfDictionary? Resources), int> patterns = [];
+    private readonly Dictionary<(PdfStream Pattern, PdfDictionary? Resources), (int Depth, Dictionary<string, int>? Counts)> patterns = [];
     private readonly HashSet<PdfDictionary> fontsSeen = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The most counts copied for further uses of patterns on one page; past it the counts stop growing.</summary>
+    private const int MaxRecounted = 10_000_000;
+
+    /// <summary>What the pattern now being walked has counted, and how much has been copied on this page.</summary>
+    private Dictionary<string, int>? tally;
+    private long recounted;
 
     /// <summary>Each spot ink's first Separation or DeviceN space, by name, in the order found.</summary>
     private readonly Dictionary<string, PdfArray> spotSpaces = new(StringComparer.Ordinal);
@@ -105,6 +112,7 @@ internal sealed class Inventory
         order.Clear();
         fontsSeen.Clear();
         patterns.Clear();
+        recounted = 0;
         pageNumber = number;
         Boxes(pdfPage);
         if (pdfPage.Dictionary.Get<PdfDictionary>("Group") is PdfDictionary group && group.GetName("S")?.Value == "Transparency")
@@ -187,7 +195,12 @@ internal sealed class Inventory
         }
         else
         {
-            builder.Count++;
+            builder.Count = Sum(builder.Count, 1);
+        }
+
+        if (tally is not null)
+        {
+            tally[key] = Sum(tally.GetValueOrDefault(key), 1);
         }
 
         use?.Invoke(builder);
@@ -377,19 +390,48 @@ internal sealed class Inventory
     }
 
     /// <summary>
-    /// Whether a tiling pattern is still to be walked: not walked before on this page, or only nearer the depth limit, which
-    /// cut off some of what it paints with. A pattern that paints with itself is marked before it is walked.
+    /// Counts one use of a tiling pattern: its content is walked the first time on the page, and further uses count the
+    /// same again without walking it. A pattern that paints with itself adds nothing for that inner use.
     /// </summary>
-    private bool Unwalked(PdfStream pattern, PdfDictionary? resources, int depth)
+    private void Tiling(PdfStream pattern, PdfDictionary? resources, int depth, Action walk)
     {
-        PdfDictionary? inherited = pattern.Dictionary.ContainsKey("Resources") ? null : resources;
-        if (patterns.TryGetValue((pattern, inherited), out int before) && before <= depth)
+        (PdfStream, PdfDictionary?) key = (pattern, pattern.Dictionary.ContainsKey("Resources") ? null : resources);
+        if (patterns.TryGetValue(key, out (int Depth, Dictionary<string, int>? Counts) before) && before.Depth <= depth)
         {
-            return false;
+            if (before.Counts is { } again && (recounted += again.Count) <= MaxRecounted)
+            {
+                foreach ((string item, int count) in again)
+                {
+                    page[item].Count = Sum(page[item].Count, count);
+                    if (tally is not null)
+                    {
+                        tally[item] = Sum(tally.GetValueOrDefault(item), count);
+                    }
+                }
+            }
+
+            return;
         }
 
-        patterns[(pattern, inherited)] = depth;
-        return true;
+        patterns[key] = (depth, null);
+        Dictionary<string, int>? outer = tally;
+        Dictionary<string, int> counts = new(StringComparer.Ordinal);
+        tally = counts;
+        walk();
+        tally = outer;
+        patterns[key] = (depth, counts);
+        if (outer is not null)
+        {
+            foreach ((string item, int count) in counts)
+            {
+                outer[item] = Sum(outer.GetValueOrDefault(item), count);
+            }
+        }
+    }
+
+    private static int Sum(int a, int b)
+    {
+        return (int)Math.Min((long)a + b, int.MaxValue);
     }
 
     /// <summary>A font that draws visible text, once per page.</summary>
@@ -629,18 +671,21 @@ internal sealed class Inventory
                     }
 
                     break;
-                case PdfStream tiling when depth < MaxDepth && inventory.Unwalked(tiling, Resources, depth):
-                    Walker inner = new(inventory) { depth = depth + 1 };
-                    try
+                case PdfStream tiling when depth < MaxDepth:
+                    PdfDictionary? resources = Resources;
+                    inventory.Tiling(tiling, resources, depth, () =>
                     {
-                        PdfMatrix matrix = PdfMatrix.FromArray(tiling.Dictionary.Get<PdfArray>("Matrix")) ?? PdfMatrix.Identity;
-                        inner.Walk(PdfContent.Read(tiling), tiling.Dictionary.Get<PdfDictionary>("Resources") ?? Resources, matrix, inventory.document.Options);
-                    }
-                    catch (PdfException e) when (e is not PdfLimitException)
-                    {
-                        // An unreadable pattern paints nothing.
-                    }
-
+                        Walker inner = new(inventory) { depth = depth + 1 };
+                        try
+                        {
+                            PdfMatrix matrix = PdfMatrix.FromArray(tiling.Dictionary.Get<PdfArray>("Matrix")) ?? PdfMatrix.Identity;
+                            inner.Walk(PdfContent.Read(tiling), tiling.Dictionary.Get<PdfDictionary>("Resources") ?? resources, matrix, inventory.document.Options);
+                        }
+                        catch (PdfException e) when (e is not PdfLimitException)
+                        {
+                            // An unreadable pattern paints nothing.
+                        }
+                    });
                     break;
                 case PdfDictionary shadingPattern:
                     Shading(shadingPattern.Get("Shading")?.Resolve());

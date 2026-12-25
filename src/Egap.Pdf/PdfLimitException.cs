@@ -1,8 +1,9 @@
 namespace Egap.Pdf;
 
 /// <summary>
-/// The exception thrown when a file goes past one of the limits in <see cref="PdfReadOptions"/>. It is never a warning, even
-/// outside strict mode: going on could exhaust memory or time.
+/// The exception thrown when a file goes past one of the limits in <see cref="PdfReadOptions"/>, or a limit on repeated or
+/// generated work. Outside strict mode drawing leaves some of these out with a warning instead; the others are always
+/// thrown: going on could exhaust memory or time.
 /// </summary>
 public sealed class PdfLimitException : PdfException
 {
