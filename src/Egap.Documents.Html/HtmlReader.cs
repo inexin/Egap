@@ -293,6 +293,11 @@ internal sealed partial class HtmlReader
             css.Append("background-color:").Append(LegacyColor(bg)).Append(';');
         }
 
+        if (Attribute("dir") is { } dir && dir.ToLowerInvariant() is "rtl" or "ltr")
+        {
+            css.Append("direction:").Append(dir.ToLowerInvariant()).Append(';');
+        }
+
         if (Attribute("align") is { } align && !element.IsHtml("img") && !element.IsHtml("table"))
         {
             string value = align.ToLowerInvariant() switch

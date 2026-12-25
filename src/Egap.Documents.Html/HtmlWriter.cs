@@ -150,7 +150,7 @@ internal sealed partial class HtmlWriter
         {
             List<(string, string)> declarations = style switch
             {
-                ParagraphStyle p => [.. ParagraphCss(Merged(p, s => (s as ParagraphStyle)?.ParagraphFormat, document.Styles.DefaultParagraphFormat)), .. RunCss(Merged(p, s => (s as ParagraphStyle)?.RunFormat, null), null)],
+                ParagraphStyle p => [.. StyleParagraphCss(Merged(p, s => (s as ParagraphStyle)?.ParagraphFormat, document.Styles.DefaultParagraphFormat)), .. RunCss(Merged(p, s => (s as ParagraphStyle)?.RunFormat, null), null)],
                 CharacterStyle c => RunCss(Merged(c, s => (s as CharacterStyle)?.RunFormat, null), null),
                 _ => [],
             };
@@ -426,7 +426,9 @@ internal sealed partial class HtmlWriter
         }
 
         body.Append('<').Append(tag);
-        Attributes(paragraph, ParagraphCss(paragraph.Format), paragraph.Style ?? document.Styles.GetDefault(StyleType.Paragraph));
+        List<(string, string)> direct = ParagraphCss(paragraph.Format, effective.Bidi);
+        KeepSpaces(paragraph, direct);
+        Attributes(paragraph, direct, paragraph.Style ?? document.Styles.GetDefault(StyleType.Paragraph), effective.Bidi);
         body.Append('>');
         int before = body.Length;
         WriteInlines(paragraph.Inlines);
@@ -439,13 +441,82 @@ internal sealed partial class HtmlWriter
         body.Append("</").Append(tag).Append(">\n");
     }
 
+    /// <summary>
+    /// Keeps white space as it is where a browser would collapse it away: spaces at a line's start and spaces side by side.
+    /// </summary>
+    private static void KeepSpaces(Paragraph paragraph, List<(string, string)> css)
+    {
+        bool lineStart = true, space = false;
+        int fieldCode = 0;
+        if (Collapses(paragraph.Inlines, ref lineStart, ref space, ref fieldCode))
+        {
+            css.Add(("white-space", "pre-wrap"));
+        }
+
+        static bool Collapses(NodeCollection<Inline> inlines, ref bool lineStart, ref bool space, ref int fieldCode)
+        {
+            for (int i = 0; i < inlines.Count; i++)
+            {
+                switch (inlines[i])
+                {
+                    case FieldStart:
+                        fieldCode++;
+                        break;
+                    case FieldSeparator:
+                        fieldCode = Math.Max(0, fieldCode - 1);
+                        break;
+                    case Run run when fieldCode == 0:
+                        foreach (char c in run.Text)
+                        {
+                            if (c == ' ' && (lineStart || space))
+                            {
+                                return true;
+                            }
+
+                            space = c == ' ';
+                            lineStart = c == '\n';
+                        }
+
+                        break;
+                    case Break:
+                        (lineStart, space) = (true, false);
+                        break;
+                    case Hyperlink link:
+                        if (Collapses(link.Inlines, ref lineStart, ref space, ref fieldCode))
+                        {
+                            return true;
+                        }
+
+                        break;
+                    case InlineContentControl control:
+                        if (Collapses(control.Inlines, ref lineStart, ref space, ref fieldCode))
+                        {
+                            return true;
+                        }
+
+                        break;
+                    case Picture or Tab or Footnote or Ruby:
+                        (lineStart, space) = (false, false);
+                        break;
+                }
+            }
+
+            return false;
+        }
+    }
+
     /// <summary>The class, the id of a bookmark starting the paragraph, and the direct formatting as a style attribute.</summary>
-    private void Attributes(Paragraph? paragraph, List<(string, string)> direct, Style? style)
+    private void Attributes(Paragraph? paragraph, List<(string, string)> direct, Style? style, bool rightToLeft)
     {
         if (style is not null)
         {
             used.Add(style);
             body.Append(" class=\"").Append(ClassOf(style)).Append('"');
+        }
+
+        if (rightToLeft)
+        {
+            body.Append(" dir=\"rtl\"");
         }
 
         // Only a bookmark at the paragraph's start is its id; one further in is written in place, as an anchor.
@@ -467,14 +538,16 @@ internal sealed partial class HtmlWriter
             return;
         }
 
-        Stack<(int Level, string Tag)> open = new();
+        // Each open list: the number HTML would give its next item, which a label that differs says outright.
+        Stack<(int Level, string Tag, List List, int Next)> open = new();
         foreach (Paragraph item in items)
         {
             ResolvedParagraphFormat format = item.GetEffectiveFormat();
             int level = format.ListLevel;
             ListLevel definition = format.List!.Definition.Levels[Math.Clamp(level, 0, 8)];
             string tag = definition.NumberStyle == NumberStyle.Bullet ? "ul" : "ol";
-            while (open.Count > 0 && (open.Peek().Level > level || (open.Peek().Level == level && open.Peek().Tag != tag)))
+            int number = item.ListLabel!.Value;
+            while (open.Count > 0 && (open.Peek().Level > level || (open.Peek().Level == level && (open.Peek().Tag != tag || open.Peek().List != format.List))))
             {
                 body.Append("</li></").Append(open.Pop().Tag).Append(">\n");
             }
@@ -483,13 +556,18 @@ internal sealed partial class HtmlWriter
             {
                 body.Append('<').Append(tag);
                 List<(string, string)> listCss = [("list-style-type", ListStyle(definition.NumberStyle, definition.LevelText))];
-                if (tag == "ol" && definition.StartAt != 1)
+                if (tag == "ol" && number != 1)
                 {
-                    body.Append(Invariant, $" start=\"{definition.StartAt}\"");
+                    body.Append(Invariant, $" start=\"{number}\"");
+                }
+
+                if (format.Bidi)
+                {
+                    body.Append(" dir=\"rtl\"");
                 }
 
                 body.Append(" style=\"").Append(Attribute(Declarations(listCss).Trim())).Append("\">\n");
-                open.Push((level, tag));
+                open.Push((level, tag, format.List, number));
             }
             else
             {
@@ -497,9 +575,18 @@ internal sealed partial class HtmlWriter
             }
 
             body.Append("<li");
-            List<(string, string)> direct = ParagraphCss(item.Format);
-            direct.RemoveAll(d => d.Item1 is "margin-left" or "text-indent");
-            Attributes(item, direct, item.Style ?? document.Styles.GetDefault(StyleType.Paragraph));
+            (int Level, string Tag, List List, int Next) current = open.Pop();
+            if (tag == "ol" && number != current.Next)
+            {
+                body.Append(Invariant, $" value=\"{number}\"");
+            }
+
+            open.Push(current with { Next = number + 1 });
+            List<(string, string)> direct = ParagraphCss(item.Format, format.Bidi);
+            string indent = format.Bidi ? "margin-right" : "margin-left";
+            direct.RemoveAll(d => d.Item1 == indent || d.Item1 == "text-indent");
+            KeepSpaces(item, direct);
+            Attributes(item, direct, item.Style ?? document.Styles.GetDefault(StyleType.Paragraph), format.Bidi);
             body.Append('>');
             WriteInlines(item.Inlines);
 
@@ -1029,13 +1116,29 @@ internal sealed partial class HtmlWriter
             body.Append(" title=\"").Append(Attribute(title)).Append('"');
         }
 
-        List<(string, string)> css = [("width", Points(picture.Width)), ("height", Points(picture.Height))];
+        // A size of 0 is the picture's own (one not loaded), which CSS says by saying nothing.
+        List<(string, string)> css = [];
+        if (picture.Width > 0)
+        {
+            css.Add(("width", Points(picture.Width)));
+        }
+
+        if (picture.Height > 0)
+        {
+            css.Add(("height", Points(picture.Height)));
+        }
+
         if (picture.Floating is { } floating)
         {
             css.Add(("float", floating.HorizontalAlignment == FloatingAlignment.End ? "right" : "left"));
         }
 
-        body.Append(" style=\"").Append(Attribute(Declarations(css).Trim())).Append("\">");
+        if (css.Count > 0)
+        {
+            body.Append(" style=\"").Append(Attribute(Declarations(css).Trim())).Append('"');
+        }
+
+        body.Append('>');
     }
 
     private void WriteNotes()
@@ -1295,28 +1398,40 @@ internal sealed partial class HtmlWriter
         return css;
     }
 
-    private List<(string, string)> ParagraphCss(ParagraphFormat format)
+    private List<(string, string)> StyleParagraphCss(ParagraphFormat format) => ParagraphCss(format, format.Bidi == true);
+
+    /// <summary>
+    /// A paragraph format as CSS. The model's left and right are the paragraph's start and end: right to left, CSS's right
+    /// and left.
+    /// </summary>
+    private List<(string, string)> ParagraphCss(ParagraphFormat format, bool rightToLeft)
     {
+        string start = rightToLeft ? "right" : "left", end = rightToLeft ? "left" : "right";
         List<(string, string)> css = [];
+        if (format.Bidi is { } bidi)
+        {
+            css.Add(("direction", bidi ? "rtl" : "ltr"));
+        }
+
         if (format.Alignment is { } alignment)
         {
             css.Add(("text-align", alignment switch
             {
                 ParagraphAlignment.Center => "center",
-                ParagraphAlignment.Right => "right",
+                ParagraphAlignment.Right => end,
                 ParagraphAlignment.Justify or ParagraphAlignment.Distribute => "justify",
-                _ => "left",
+                _ => start,
             }));
         }
 
         if (format.LeftIndent is { } left)
         {
-            css.Add(("margin-left", Points(left)));
+            css.Add(("margin-" + start, Points(left)));
         }
 
         if (format.RightIndent is { } right)
         {
-            css.Add(("margin-right", Points(right)));
+            css.Add(("margin-" + end, Points(right)));
         }
 
         if (format.FirstLineIndent is { } first)

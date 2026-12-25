@@ -13,12 +13,7 @@ internal sealed partial class HtmlReader
 
     private void InlineElement(HtmlElement element, HtmlStyle style, Flow flow, Frame frame)
     {
-        string? outer = currentLink;
-        if (element.IsHtml("a") && element.GetAttribute("href", null) is { } href)
-        {
-            currentLink = href;
-        }
-
+        string? outer = EnterLink(element);
         if (style.Keyword("display") is "inline-flex" or "inline-grid")
         {
             Warn(ConversionWarningKind.LayoutApproximated, "Flexbox and grid containers, laid out as stacked blocks");
@@ -45,6 +40,30 @@ internal sealed partial class HtmlReader
     /// is plain content.
     /// </summary>
     private void RubyElement(HtmlElement element, HtmlStyle style, Flow flow, Frame frame)
+    {
+        if (depth >= options.Limits.MaxDepth)
+        {
+            // Rubies nest like any other elements: what lies deeper is kept as its text.
+            Warn(ConversionWarningKind.LayoutApproximated, "Elements nested deeper than the limit, read as plain text");
+            AddText(string.Concat(element.Descendants().OfType<HtmlText>().Select(t => t.Data)), style, flow, frame);
+            return;
+        }
+
+        depth++;
+        try
+        {
+            RubyContent(element, style, flow, frame);
+        }
+        finally
+        {
+            depth--;
+        }
+    }
+
+    /// <summary>Whether the walk is in a ruby's base, where no further ruby can go.</summary>
+    private bool inRuby;
+
+    private void RubyContent(HtmlElement element, HtmlStyle style, Flow flow, Frame frame)
     {
         List<HtmlNode> bases = [];
         foreach (HtmlNode child in element.Children)
@@ -76,6 +95,18 @@ internal sealed partial class HtmlReader
             return;
         }
 
+        if (inRuby)
+        {
+            // A ruby in another's base (annotations on both sides): the base is kept, with the outer annotation alone.
+            Warn(ConversionWarningKind.FormattingDropped, "Ruby annotations inside another ruby's base");
+            foreach (HtmlNode node in bases)
+            {
+                Node(node, style, flow, frame);
+            }
+
+            return;
+        }
+
         HtmlStyle rtStyle = StyleOf(annotation, style);
         Ruby ruby = new(document, string.Concat(annotation.Descendants().OfType<HtmlText>().Select(t => t.Data)).Trim())
         {
@@ -89,7 +120,8 @@ internal sealed partial class HtmlReader
             },
         };
         RunFormat baseFormat = RunFormatOf(style), rubyFormat = RunFormatOf(rtStyle);
-        ruby.FontSize = rubyFormat.Size;
+        // A size of nothing (font-size: 0%, which hides the annotation) is held to 1 point, as a length of 0 is.
+        ruby.FontSize = rubyFormat.Size is { } annotated ? annotated > 0 ? annotated : 1 : null;
         for (int id = 0; id < RunFormat.Count; id++)
         {
             if (id != RunFormat.SizeId && rubyFormat.GetRaw(id) is { } value && !Equals(value, baseFormat.GetRaw(id)))
@@ -102,10 +134,13 @@ internal sealed partial class HtmlReader
         outer.Add(ruby);
         Paragraph? paragraph = flow.Current;
         flow.Target = ruby.Inlines;
+        inRuby = true;
         foreach (HtmlNode node in bases)
         {
             Node(node, style, flow, frame);
         }
+
+        inRuby = false;
 
         if (flow.Current == paragraph && flow.Target == ruby.Inlines)
         {
@@ -450,25 +485,18 @@ internal sealed partial class HtmlReader
             format.Color = color;
         }
 
-        IReadOnlyList<string> lines = style.Keywords("text-decoration-line") is { Count: > 0 } longhand ? longhand : style.Keywords("text-decoration");
-        if (lines.Contains("underline"))
+        HtmlStyle.Decorations lines = style.TextDecorations;
+        if (lines.Underline is { } underline)
         {
-            format.Underline = style.Keywords("text-decoration-style") switch
-            {
-                var s when s.Contains("double") => UnderlineStyle.Double,
-                var s when s.Contains("dotted") || style.Keywords("text-decoration").Contains("dotted") => UnderlineStyle.Dotted,
-                var s when s.Contains("dashed") => UnderlineStyle.Dash,
-                var s when s.Contains("wavy") => UnderlineStyle.Wave,
-                _ => UnderlineStyle.Single,
-            };
+            format.Underline = underline;
         }
 
-        if (lines.Contains("line-through"))
+        if (lines.LineThrough)
         {
             format.Strikethrough = true;
         }
 
-        if (lines.Contains("overline"))
+        if (lines.Overline)
         {
             format.Overline = true;
         }
@@ -483,21 +511,27 @@ internal sealed partial class HtmlReader
             format.Features = features;
         }
 
-        switch (style.Keyword("vertical-align"))
+        // A raised or lowered inline element, and a highlighted one, take the elements inside them along.
+        for (HtmlStyle? at = style; at is not null; at = InlineParent(at))
         {
-            case "super":
-                format.VerticalPosition = VerticalTextPosition.Superscript;
-                format.Size = Math.Round(style.Parent?.FontSize ?? style.FontSize) * 1.0;
+            if (at.Keyword("vertical-align") is "super" or "sub" && (ReferenceEquals(at, style) || IsInline(at)))
+            {
+                format.VerticalPosition = at.Keyword("vertical-align") == "super" ? VerticalTextPosition.Superscript : VerticalTextPosition.Subscript;
+
+                // Word draws it smaller itself: the size is the one around the raised element, in the text's proportion to it.
+                double around = at.Parent?.FontSize ?? at.FontSize;
+                format.Size = Math.Round(ReferenceEquals(at, style) || at.FontSize <= 0 ? around : around * style.FontSize / at.FontSize);
                 break;
-            case "sub":
-                format.VerticalPosition = VerticalTextPosition.Subscript;
-                format.Size = Math.Round(style.Parent?.FontSize ?? style.FontSize) * 1.0;
-                break;
+            }
         }
 
-        if (style.Keyword("display") is not ("block" or "list-item" or "table-cell") && style.Color("background-color") is { } background)
+        for (HtmlStyle? at = style; at is not null; at = InlineParent(at))
         {
-            format.Shading = Shading.Solid(background);
+            if (at.Keyword("display") is not ("block" or "list-item" or "table-cell") && (ReferenceEquals(at, style) || IsInline(at)) && at.Color("background-color") is { } background)
+            {
+                format.Shading = Shading.Solid(background);
+                break;
+            }
         }
 
         if (style.Keyword("text-transform") == "uppercase")
@@ -543,6 +577,11 @@ internal sealed partial class HtmlReader
         runFormats[style] = format;
         return format;
     }
+
+    private static bool IsInline(HtmlStyle style) => (style.Keyword("display") ?? "inline") is "inline" or "contents" or "ruby" or "ruby-text";
+
+    /// <summary>The element around an inline one, or null when the element is a box of its own.</summary>
+    private static HtmlStyle? InlineParent(HtmlStyle style) => IsInline(style) ? style.Parent : null;
 
     private string? LanguageOf(HtmlStyle style)
     {
@@ -639,10 +678,10 @@ internal sealed partial class HtmlReader
                 HorizontalAlignment = style.Keyword("float") == "left" ? FloatingAlignment.Start : FloatingAlignment.End,
                 VerticalAnchor = VerticalAnchor.Paragraph,
                 Wrap = WrapMode.Square,
-                DistanceLeft = style.Length("margin-left", flow.Width) ?? 0,
-                DistanceRight = style.Length("margin-right", flow.Width) ?? 0,
-                DistanceTop = style.Length("margin-top", flow.Width) ?? 0,
-                DistanceBottom = style.Length("margin-bottom", flow.Width) ?? 0,
+                DistanceLeft = Math.Max(0, style.Length("margin-left", flow.Width) ?? 0),
+                DistanceRight = Math.Max(0, style.Length("margin-right", flow.Width) ?? 0),
+                DistanceTop = Math.Max(0, style.Length("margin-top", flow.Width) ?? 0),
+                DistanceBottom = Math.Max(0, style.Length("margin-bottom", flow.Width) ?? 0),
             };
         }
 
@@ -724,17 +763,32 @@ internal sealed partial class HtmlReader
             flow.Container.Blocks.Add(table);
         }
 
-        TableFormat format = table.Format;
         double available = Math.Max(1, flow.Width - frame.Left - frame.Right);
+        FormatTable(table, style, flow, frame, available, above);
+        FillRows(table, element, TableRows(element, style), available);
+
+        if (table.Rows.Count == 0)
+        {
+            (table.Parent as ContentControl ?? (Node)table).Remove();
+        }
+
+        flow.PendingSpace = Math.Max(0, style.Length("margin-bottom", flow.Width) ?? 0);
+        BreakAfter(style, flow);
+    }
+
+    /// <summary>The table's own width, position, borders and background.</summary>
+    private static void FormatTable(Table table, HtmlStyle style, Flow flow, Frame frame, double available, double above)
+    {
+        TableFormat format = table.Format;
         if (style.Computed.TryGetValue("width", out IReadOnlyList<CssComponentValue>? widthValue)
             && widthValue.FirstOrDefault(v => v is CssTokenValue { Token.Kind: not CssTokenKind.Whitespace }) is CssTokenValue { Token: { Kind: CssTokenKind.Percentage } percent })
         {
-            format.Width = TableWidth.Percent(percent.Number);
+            format.Width = TableWidth.Percent(Math.Max(0, HtmlStyle.Finite(percent.Number)));
         }
         else if (style.Length("width", available) is { } width)
         {
             // A table wider than the page is fitted to it, as print shrinks a page to fit.
-            format.Width = TableWidth.Points(Math.Min(width, available));
+            format.Width = TableWidth.Points(Math.Clamp(width, 0, available));
         }
 
         bool autoLeft = style.Keyword("margin-left") == "auto";
@@ -772,80 +826,116 @@ internal sealed partial class HtmlReader
                 HorizontalAnchor = HorizontalAnchor.Column,
                 HorizontalAlignment = style.Keyword("float") == "left" ? FloatingAlignment.Start : FloatingAlignment.End,
                 VerticalAnchor = VerticalAnchor.Paragraph,
-                DistanceLeft = style.Length("margin-left", flow.Width) ?? 0,
-                DistanceRight = style.Length("margin-right", flow.Width) ?? 0,
+                DistanceLeft = Math.Max(0, style.Length("margin-left", flow.Width) ?? 0),
+                DistanceRight = Math.Max(0, style.Length("margin-right", flow.Width) ?? 0),
                 DistanceTop = above,
-                DistanceBottom = style.Length("margin-bottom", flow.Width) ?? 0,
+                DistanceBottom = Math.Max(0, style.Length("margin-bottom", flow.Width) ?? 0),
                 OneSided = true,
             };
         }
+    }
 
+    /// <summary>The table's rows in the order they are shown, with their cells.</summary>
+    private List<TableRow> TableRows(HtmlElement element, HtmlStyle style)
+    {
         // Rows in rendering order: header groups first, then bodies and loose rows, then footers.
-        List<(HtmlElement Row, HtmlStyle Style, bool Header)> rows = [];
-        List<(HtmlElement Row, HtmlStyle Style, bool Header)> footers = [];
-        List<(HtmlElement Row, HtmlStyle Style, bool Header)> headers = [];
-        foreach (HtmlElement child in children)
+        List<TableRow> rows = [];
+        List<TableRow> footers = [];
+        List<TableRow> headers = [];
+        List<HtmlNode> loose = [];
+        foreach (HtmlNode node in element.Children)
         {
+            if (node is not HtmlElement child)
+            {
+                Loose(loose, node);
+                continue;
+            }
+
+            if (child.IsHtml("caption"))
+            {
+                continue;
+            }
+
             HtmlStyle childStyle = StyleOf(child, style);
-            string display = childStyle.Keyword("display") ?? "";
+            string display = childStyle.Keyword("display") ?? "inline";
             switch (display)
             {
                 case "table-row":
-                    rows.Add((child, childStyle, false));
+                    AnonymousRow(rows, loose, element, style, false);
+                    rows.Add(RowOf(child, childStyle, false));
                     break;
                 case "table-header-group" or "table-row-group" or "table-footer-group":
-                    List<(HtmlElement, HtmlStyle, bool)> target = display switch
+                    AnonymousRow(rows, loose, element, style, false);
+                    bool head = display == "table-header-group";
+                    List<TableRow> target = head ? headers : display == "table-footer-group" ? footers : rows;
+                    List<HtmlNode> strays = [];
+                    foreach (HtmlNode inner in child.Children)
                     {
-                        "table-header-group" => headers,
-                        "table-footer-group" => footers,
-                        _ => rows,
-                    };
-                    foreach (HtmlElement row in child.Children.OfType<HtmlElement>())
-                    {
-                        HtmlStyle rowStyle = StyleOf(row, childStyle);
-                        if (rowStyle.Keyword("display") == "table-row")
+                        if (inner is HtmlElement row && StyleOf(row, childStyle) is var rowStyle && rowStyle.Keyword("display") == "table-row")
                         {
-                            target.Add((row, rowStyle, display == "table-header-group"));
+                            AnonymousRow(target, strays, child, childStyle, head);
+                            target.Add(RowOf(row, rowStyle, head));
+                        }
+                        else
+                        {
+                            Loose(strays, inner);
                         }
                     }
 
+                    AnonymousRow(target, strays, child, childStyle, head);
+                    break;
+                case "table-column" or "table-column-group" or "table-caption" or "none":
+                    break;
+                default:
+                    loose.Add(child);
                     break;
             }
         }
 
-        List<(int Column, int Span, int Remaining)> spans = [];
-        foreach ((HtmlElement rowElement, HtmlStyle rowStyle, bool header) in headers.Concat(rows).Concat(footers))
+        AnonymousRow(rows, loose, element, style, false);
+
+        return [.. headers, .. rows, .. footers];
+    }
+
+    /// <summary>
+    /// Makes the rows and cells. Tables in cells come back through here, so this and <see cref="BuildTable"/> keep little on
+    /// the stack: the depth limit is reached before the stack runs out.
+    /// </summary>
+    private void FillRows(Table table, HtmlElement element, List<TableRow> sources, double available)
+    {
+        // The columns row spans still cover, each with its width and the rows left.
+        SortedDictionary<int, (int Span, int Remaining)> spans = [];
+        foreach (TableRow source in sources)
         {
             Row row = new(document);
             table.Rows.Add(row);
-            if (header)
+            if (source.Header)
             {
                 row.Format.IsHeader = true;
             }
 
-            if (rowStyle.Length("height") is { } rowHeight && rowHeight > 0)
+            HtmlStyle rowStyle = source.Style;
+            if (source.Element is not null)
             {
-                row.Format.Height = rowHeight;
-                row.Format.HeightRule = RowHeightRule.AtLeast;
-            }
+                if (rowStyle.Length("height") is { } rowHeight && rowHeight > 0)
+                {
+                    row.Format.Height = rowHeight;
+                    row.Format.HeightRule = RowHeightRule.AtLeast;
+                }
 
-            if (rowStyle.Keyword("break-inside") is "avoid" or "avoid-page" || rowStyle.Keyword("page-break-inside") == "avoid")
-            {
-                row.Format.CantSplit = true;
+                if (rowStyle.Keyword("break-inside") is "avoid" or "avoid-page" || rowStyle.Keyword("page-break-inside") == "avoid")
+                {
+                    row.Format.CantSplit = true;
+                }
             }
 
             int column = 0;
-            foreach (HtmlElement cellElement in rowElement.Children.OfType<HtmlElement>())
+            foreach (TableCell content in source.Cells)
             {
-                HtmlStyle cellStyle = StyleOf(cellElement, rowStyle);
-                if (cellStyle.Keyword("display") != "table-cell")
-                {
-                    continue;
-                }
-
                 column = FillSpans(row, spans, column);
-                int colspan = Math.Clamp(IntAttribute(cellElement, "colspan") ?? 1, 1, 1000);
-                int rowspan = Math.Clamp(IntAttribute(cellElement, "rowspan") ?? 1, 0, 65534);
+                HtmlElement? cellElement = content.Element;
+                int colspan = cellElement is null ? 1 : Math.Clamp(IntAttribute(cellElement, "colspan") ?? 1, 1, 1000);
+                int rowspan = cellElement is null ? 1 : Math.Clamp(IntAttribute(cellElement, "rowspan") ?? 1, 0, 65534);
                 Cell cell = new(document);
                 row.Cells.Add(cell);
                 if (colspan > 1)
@@ -856,19 +946,27 @@ internal sealed partial class HtmlReader
                 if (rowspan != 1)
                 {
                     cell.Format.VerticalMerge = VerticalMerge.Restart;
-                    spans.Add((column, colspan, rowspan == 0 ? int.MaxValue : rowspan - 1));
+                    spans[column] = (colspan, rowspan == 0 ? int.MaxValue : rowspan - 1);
                 }
 
-                FillCell(cell, cellElement, cellStyle, available);
+                if (cellElement is not null)
+                {
+                    FillCell(cell, cellElement, content.Style, available);
+                }
+                else
+                {
+                    FillAnonymousCell(cell, source.Element ?? element, content.Style, content.Nodes!, available);
+                }
+
                 column += colspan;
             }
 
-            FillSpans(row, spans, int.MaxValue);
-            for (int i = spans.Count - 1; i >= 0; i--)
+            FillSpans(row, spans, column);
+            if (spans.Count > 0)
             {
-                if (spans[i].Remaining <= 0)
+                foreach (int ended in spans.Where(s => s.Value.Remaining <= 0).Select(s => s.Key).ToList())
                 {
-                    spans.RemoveAt(i);
+                    spans.Remove(ended);
                 }
             }
 
@@ -877,41 +975,165 @@ internal sealed partial class HtmlReader
                 row.Cells.Add(new Cell(document)).AddParagraph();
             }
         }
-
-        if (table.Rows.Count == 0)
-        {
-            (table.Parent as ContentControl ?? (Node)table).Remove();
-        }
-
-        flow.PendingSpace = Math.Max(0, style.Length("margin-bottom", flow.Width) ?? 0);
-        BreakAfter(style, flow);
     }
 
-    /// <summary>Continuation cells for row spans that cover the columns up to <paramref name="before"/>; the next free column.</summary>
-    private int FillSpans(Row row, List<(int Column, int Span, int Remaining)> spans, int before)
+    /// <summary>The most cells row spans add to the tables of one page; spans past it end at their first row.</summary>
+    private const int MaxSpannedCells = 100_000;
+
+    private int spannedCells;
+
+    /// <summary>
+    /// Continuation cells for the row spans that cover <paramref name="column"/> and the columns straight after them; the
+    /// next free column.
+    /// </summary>
+    private int FillSpans(Row row, SortedDictionary<int, (int Span, int Remaining)> spans, int column)
     {
-        int column = row.Cells.Sum(c => c.Format.GridSpan ?? 1);
-        while (true)
+        while (spans.TryGetValue(column, out (int Span, int Remaining) spanned) && spanned.Remaining > 0)
         {
-            int index = spans.FindIndex(s => s.Column == column && s.Remaining > 0);
-            if (index < 0 || column >= before)
+            if (spannedCells >= MaxSpannedCells)
             {
-                return column;
+                Warn(ConversionWarningKind.FormattingDropped, "Row spans past the most cells they may add");
+                spans.Clear();
+                break;
             }
 
-            (int start, int span, int remaining) = spans[index];
+            spannedCells++;
             Cell continuation = new(document);
             row.Cells.Add(continuation);
             continuation.Format.VerticalMerge = VerticalMerge.Continue;
-            if (span > 1)
+            if (spanned.Span > 1)
             {
-                continuation.Format.GridSpan = span;
+                continuation.Format.GridSpan = spanned.Span;
             }
 
             continuation.AddParagraph();
-            spans[index] = (start, span, remaining - 1);
-            column += span;
+            spans[column] = (spanned.Span, spanned.Remaining - 1);
+            column += spanned.Span;
         }
+
+        return column;
+    }
+
+    /// <summary>A row of a table: its element (null for one CSS makes around loose content) and its cells.</summary>
+    private readonly record struct TableRow(HtmlElement? Element, HtmlStyle Style, bool Header, List<TableCell> Cells);
+
+    /// <summary>A cell: a cell element, or the loose content of an anonymous cell with the style around it.</summary>
+    private readonly record struct TableCell(HtmlElement? Element, HtmlStyle Style, List<HtmlNode>? Nodes);
+
+    /// <summary>A row element's cells: its table cells, and anonymous cells around whatever else it holds (CSS 2 17.2.1).</summary>
+    private TableRow RowOf(HtmlElement row, HtmlStyle style, bool header)
+    {
+        List<TableCell> cells = [];
+        List<HtmlNode> loose = [];
+        foreach (HtmlNode node in row.Children)
+        {
+            if (node is HtmlElement child && StyleOf(child, style) is var childStyle && childStyle.Keyword("display") == "table-cell")
+            {
+                AnonymousCell(cells, loose, style);
+                cells.Add(new TableCell(child, childStyle, null));
+            }
+            else
+            {
+                Loose(loose, node);
+            }
+        }
+
+        AnonymousCell(cells, loose, style);
+        return new TableRow(row, style, header, cells);
+    }
+
+    /// <summary>Keeps an element or text for an anonymous box; white space between rows and cells is not content.</summary>
+    private static void Loose(List<HtmlNode> loose, HtmlNode node)
+    {
+        if (node is HtmlElement || (node is HtmlText text && !string.IsNullOrWhiteSpace(text.Data)))
+        {
+            loose.Add(node);
+        }
+    }
+
+    private void AnonymousCell(List<TableCell> cells, List<HtmlNode> loose, HtmlStyle style)
+    {
+        if (loose.Exists(n => Shows(n, style)))
+        {
+            cells.Add(new TableCell(null, style, [.. loose]));
+        }
+
+        loose.Clear();
+    }
+
+    /// <summary>A row around the loose content of a table or a row group.</summary>
+    private void AnonymousRow(List<TableRow> rows, List<HtmlNode> loose, HtmlElement parent, HtmlStyle style, bool header)
+    {
+        if (loose.Count == 0)
+        {
+            return;
+        }
+
+        List<TableCell> cells = [];
+        List<HtmlNode> anonymous = [];
+        foreach (HtmlNode node in loose)
+        {
+            if (node is HtmlElement child && StyleOf(child, style) is var childStyle && childStyle.Keyword("display") == "table-cell")
+            {
+                AnonymousCell(cells, anonymous, style);
+                cells.Add(new TableCell(child, childStyle, null));
+            }
+            else
+            {
+                anonymous.Add(node);
+            }
+        }
+
+        AnonymousCell(cells, anonymous, style);
+        loose.Clear();
+        if (cells.Count > 0)
+        {
+            rows.Add(new TableRow(null, style, header, cells));
+        }
+    }
+
+    /// <summary>Whether loose content puts anything on the page: text, or an element with text, a picture or a control.</summary>
+    private bool Shows(HtmlNode node, HtmlStyle parentStyle)
+    {
+        if (node is HtmlText text)
+        {
+            return !string.IsNullOrWhiteSpace(text.Data);
+        }
+
+        if (node is not HtmlElement element || StyleOf(element, parentStyle).Keyword("display") == "none")
+        {
+            return false;
+        }
+
+        return IsReplaced(element) || element.Descendants().Any(d => d is HtmlText t ? !string.IsNullOrWhiteSpace(t.Data) : d is HtmlElement e && IsReplaced(e));
+
+        static bool IsReplaced(HtmlElement e) => e.LocalName is "img" or "input" or "select" or "textarea" or "hr" or "br" or "object" or "embed" or "iframe" or "math";
+    }
+
+    private void FillAnonymousCell(Cell cell, HtmlElement element, HtmlStyle style, List<HtmlNode> nodes, double tableWidth)
+    {
+        Flow flow = new(cell, Math.Max(1, tableWidth));
+        Frame frame = new(element, style, null);
+        string? outerLink = currentLink;
+        if (depth >= options.Limits.MaxDepth)
+        {
+            Warn(ConversionWarningKind.LayoutApproximated, "Elements nested deeper than the limit, read as plain text");
+            AddText(string.Concat(nodes.SelectMany(n => n is HtmlElement e ? e.Descendants().OfType<HtmlText>() : n is HtmlText t ? [t] : []).Select(t => t.Data)), style, flow, frame);
+        }
+        else
+        {
+            depth++;
+            foreach (HtmlNode node in nodes)
+            {
+                Node(node, style, flow, frame);
+            }
+
+            depth--;
+        }
+
+        currentLink = outerLink;
+        Close(flow);
+        FinishFlow(flow);
     }
 
     private static int? IntAttribute(HtmlElement element, string name)
@@ -922,10 +1144,11 @@ internal sealed partial class HtmlReader
     private void FillCell(Cell cell, HtmlElement element, HtmlStyle style, double tableWidth)
     {
         CellFormat format = cell.Format;
-        format.MarginLeft = style.Length("padding-left", tableWidth) ?? 0;
-        format.MarginRight = style.Length("padding-right", tableWidth) ?? 0;
-        format.MarginTop = style.Length("padding-top", tableWidth) ?? 0;
-        format.MarginBottom = style.Length("padding-bottom", tableWidth) ?? 0;
+        // calc() may give less than 0 where a plain padding cannot.
+        format.MarginLeft = Math.Max(0, style.Length("padding-left", tableWidth) ?? 0);
+        format.MarginRight = Math.Max(0, style.Length("padding-right", tableWidth) ?? 0);
+        format.MarginTop = Math.Max(0, style.Length("padding-top", tableWidth) ?? 0);
+        format.MarginBottom = Math.Max(0, style.Length("padding-bottom", tableWidth) ?? 0);
         format.BorderTop = BorderOf(style, "top");
         format.BorderBottom = BorderOf(style, "bottom");
         format.BorderLeft = BorderOf(style, "left");
@@ -958,11 +1181,11 @@ internal sealed partial class HtmlReader
         if (style.Computed.TryGetValue("width", out IReadOnlyList<CssComponentValue>? widthValue)
             && widthValue.FirstOrDefault(v => v is CssTokenValue { Token.Kind: not CssTokenKind.Whitespace }) is CssTokenValue { Token: { Kind: CssTokenKind.Percentage } percent })
         {
-            format.Width = TableWidth.Percent(percent.Number);
+            format.Width = TableWidth.Percent(Math.Max(0, HtmlStyle.Finite(percent.Number)));
         }
         else if (style.Length("width", tableWidth) is { } width)
         {
-            format.Width = TableWidth.Points(width);
+            format.Width = TableWidth.Points(Math.Max(0, width));
         }
 
         if (style.Keyword("white-space") == "nowrap")

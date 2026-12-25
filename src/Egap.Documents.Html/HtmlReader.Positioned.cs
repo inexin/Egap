@@ -84,7 +84,11 @@ internal sealed partial class HtmlReader
         // Its content, read as a story of its own: the text box's.
         TextBoxStory story = shape.AddTextBox();
         Flow inner = new(story, Math.Max(1, (width > 0 ? width : containing) - box.Horizontal));
-        Frame innerFrame = new(element, style, null) { HeadingLevel = element.LocalName is ['h', >= '1' and <= '6'] ? element.LocalName[1] - '0' : null };
+        Frame innerFrame = new(element, style, null)
+        {
+            Lists = StartList(element, frame.Lists),
+            HeadingLevel = element.LocalName is ['h', >= '1' and <= '6'] ? element.LocalName[1] - '0' : null,
+        };
         string? outerLink = currentLink;
         if (element.LocalName == "img")
         {
@@ -114,14 +118,14 @@ internal sealed partial class HtmlReader
 
         if (ancestor is { Paragraphs: [Paragraph first, ..] })
         {
-            first.Inlines.Insert(0, shape);
+            Anchor(first, shape);
             return;
         }
 
         // Placed on the body area, the box belongs on the first page, as the browser's initial containing block is there.
         if (verticalAnchor == VerticalAnchor.Margin && section.Body.Descendants<Paragraph>().FirstOrDefault() is { } opening)
         {
-            opening.Inlines.Insert(0, shape);
+            Anchor(opening, shape);
             return;
         }
 
@@ -142,12 +146,26 @@ internal sealed partial class HtmlReader
         return null;
     }
 
-    /// <summary>Puts the floats that wait for a paragraph at the start of <paramref name="paragraph"/>.</summary>
-    private static void AnchorPendingFloats(Flow flow, Paragraph paragraph)
+    /// <summary>How many positioned boxes each paragraph holds at its start.</summary>
+    private readonly Dictionary<Paragraph, int> anchored = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    /// Puts a positioned box at the start of a paragraph, after those already there: boxes are drawn in the order the page
+    /// has them, the later ones over the earlier.
+    /// </summary>
+    private void Anchor(Paragraph paragraph, Shape shape)
     {
-        for (int i = flow.PendingFloats.Count - 1; i >= 0; i--)
+        int count = anchored.GetValueOrDefault(paragraph);
+        paragraph.Inlines.Insert(Math.Min(count, paragraph.Inlines.Count), shape);
+        anchored[paragraph] = count + 1;
+    }
+
+    /// <summary>Puts the floats that wait for a paragraph at the start of <paramref name="paragraph"/>.</summary>
+    private void AnchorPendingFloats(Flow flow, Paragraph paragraph)
+    {
+        foreach (Shape shape in flow.PendingFloats)
         {
-            paragraph.Inlines.Insert(0, flow.PendingFloats[i]);
+            Anchor(paragraph, shape);
         }
 
         flow.PendingFloats.Clear();

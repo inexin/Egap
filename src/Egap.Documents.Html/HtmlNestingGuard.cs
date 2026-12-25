@@ -7,11 +7,29 @@ namespace Egap.Documents.Html;
 /// of 100,000 nested elements takes minutes. A light scan estimates the nesting; only when it passes <see cref="MaxDepth"/>
 /// are the start tags deeper than that left out (with their end tags), keeping all text. The reader keeps no structure that
 /// deep anyway (<see cref="DocumentLimits.MaxDepth"/>), so a real page is never changed.
+/// <para>
+/// The tree builder also opens the formatting elements left unclosed (b, font and the like) again in every block after them,
+/// so their number is kept to <see cref="MaxUnclosedFormatting"/>: start tags past it are left out, keeping their text.
+/// </para>
 /// </summary>
 internal static class HtmlNestingGuard
 {
     /// <summary>The deepest nesting passed on as it is.</summary>
     public const int MaxDepth = 4096;
+
+    /// <summary>The most formatting elements open at once in one table cell or the page around the tables.</summary>
+    public const int MaxUnclosedFormatting = 16;
+
+    private static readonly HashSet<string> Formatting = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "a", "b", "big", "code", "em", "font", "i", "nobr", "s", "small", "strike", "strong", "tt", "u",
+    };
+
+    // Formatting left unclosed inside one of these does not reach past it.
+    private static readonly HashSet<string> Markers = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "applet", "caption", "marquee", "object", "td", "template", "th",
+    };
 
     private static readonly HashSet<string> Void = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -24,16 +42,35 @@ internal static class HtmlNestingGuard
         "script", "style", "textarea", "title", "xmp", "iframe", "noembed", "noframes", "plaintext",
     };
 
-    // Elements whose end tag may be left out: a new one closes the open one, so a long list without end tags is not deep.
-    private static readonly HashSet<string> SelfClosingSiblings = new(StringComparer.OrdinalIgnoreCase)
+    // Elements whose end tag may be left out: a start tag closes the open ones it cannot be inside, so a long list or table
+    // without end tags is not deep. Each with what it closes, and where the search for that stops.
+    private static readonly Dictionary<string, (string[] Closes, string[] Within)> Implied = new(StringComparer.OrdinalIgnoreCase)
     {
-        "li", "p", "dt", "dd", "option", "optgroup", "tr", "td", "th", "thead", "tbody", "tfoot", "rb", "rt", "rp", "rtc",
+        ["li"] = (["li", "p"], ["ul", "ol", "menu", "dir", "table", "td", "th"]),
+        ["p"] = (["p"], ["div", "li", "dd", "table", "td", "th", "blockquote"]),
+        ["dt"] = (["dt", "dd", "p"], ["dl", "table", "td", "th"]),
+        ["dd"] = (["dt", "dd", "p"], ["dl", "table", "td", "th"]),
+        ["option"] = (["option"], ["select", "optgroup", "datalist"]),
+        ["optgroup"] = (["option", "optgroup"], ["select"]),
+        ["tr"] = (["tr", "td", "th", "caption"], ["table", "thead", "tbody", "tfoot"]),
+        ["td"] = (["td", "th", "caption"], ["table", "tr"]),
+        ["th"] = (["td", "th", "caption"], ["table", "tr"]),
+        ["thead"] = (["thead", "tbody", "tfoot", "tr", "td", "th", "caption"], ["table"]),
+        ["tbody"] = (["thead", "tbody", "tfoot", "tr", "td", "th", "caption"], ["table"]),
+        ["tfoot"] = (["thead", "tbody", "tfoot", "tr", "td", "th", "caption"], ["table"]),
+        ["rb"] = (["rb", "rt", "rp", "rtc"], ["ruby"]),
+        ["rt"] = (["rb", "rt", "rp"], ["ruby", "rtc"]),
+        ["rp"] = (["rb", "rt", "rp"], ["ruby", "rtc"]),
+        ["rtc"] = (["rb", "rt", "rp", "rtc"], ["ruby"]),
     };
+
+    // An end tag looks this far down the open elements, and so does an implied one.
+    private const int Window = 64;
 
     /// <summary>The page, with tags past <see cref="MaxDepth"/> left out when it nests that deep; otherwise the same string.</summary>
     public static string Limit(string html)
     {
-        return Scan(html, rewrite: null) <= MaxDepth ? html : Rewrite(html);
+        return Scan(html, rewrite: null) ? Rewrite(html) : html;
     }
 
     /// <summary>
@@ -54,12 +91,17 @@ internal static class HtmlNestingGuard
         return output.ToString();
     }
 
-    /// <summary>The deepest nesting the scan sees; with <paramref name="rewrite"/>, the page is written there without the tags past the limit.</summary>
-    private static int Scan(string html, StringBuilder? rewrite)
+    /// <summary>Whether the page passes a limit; with <paramref name="rewrite"/>, the page is written there without the tags past it.</summary>
+    private static bool Scan(string html, StringBuilder? rewrite)
     {
         List<(string Name, bool Kept)> open = [];
         int kept = 0;
-        int deepest = 0;
+        bool over = false;
+
+        // The formatting elements not yet closed by an end tag of their own, as the tree builder lists them; a null name
+        // marks where a cell or the like began.
+        List<(string? Name, string Tag, bool Kept)> formatting = [];
+        int foreign = 0;
         int copied = 0;
         int i = 0;
         while (i < html.Length)
@@ -101,35 +143,97 @@ internal static class HtmlNestingGuard
 
             string name = html[nameStart..nameEnd];
             int tagEnd = TagEnd(html, nameEnd);
-            bool selfClosing = tagEnd > 1 && html[tagEnd - 2] == '/';
+            bool slashed = tagEnd > 1 && html[tagEnd - 2] == '/';
+            bool root = name.Equals("svg", StringComparison.OrdinalIgnoreCase) || name.Equals("math", StringComparison.OrdinalIgnoreCase);
+
+            // HTML ignores the slash of <div/>; SVG and MathML close the element with it.
+            bool selfClosing = slashed && (foreign > 0 || root);
             bool keep = true;
             if (closing)
             {
+                if (root && foreign > 0)
+                {
+                    foreign--;
+                }
+
                 // Only near the top: an end tag for nothing open must not cost the whole stack.
-                int at = open.FindLastIndex(open.Count - 1, Math.Min(open.Count, 64), o => string.Equals(o.Name, name, StringComparison.OrdinalIgnoreCase));
+                int at = open.FindLastIndex(open.Count - 1, Math.Min(open.Count, Window), o => string.Equals(o.Name, name, StringComparison.OrdinalIgnoreCase));
                 if (at >= 0)
                 {
                     keep = open[at].Kept;
-                    for (int k = open.Count - 1; k >= at; k--)
-                    {
-                        kept -= open[k].Kept ? 1 : 0;
-                    }
+                    Close(at);
+                }
 
-                    open.RemoveRange(at, open.Count - at);
+                if (Formatting.Contains(name))
+                {
+                    // The end tag of a formatting element takes the last of its name off the list.
+                    int listed = LastListed(name);
+                    if (listed >= 0)
+                    {
+                        keep = formatting[listed].Kept;
+                        formatting.RemoveAt(listed);
+                    }
                 }
             }
             else if (!selfClosing && !Void.Contains(name))
             {
-                if (SelfClosingSiblings.Contains(name) && open.Count > 0 && string.Equals(open[^1].Name, name, StringComparison.OrdinalIgnoreCase))
+                if (root)
                 {
-                    kept -= open[^1].Kept ? 1 : 0;
-                    open.RemoveAt(open.Count - 1);
+                    foreign++;
+                }
+
+                if (Implied.TryGetValue(name, out (string[] Closes, string[] Within) implied))
+                {
+                    int lowest = -1;
+                    for (int k = open.Count - 1; k >= 0 && k >= open.Count - Window; k--)
+                    {
+                        if (Contains(implied.Within, open[k].Name))
+                        {
+                            break;
+                        }
+
+                        if (Contains(implied.Closes, open[k].Name))
+                        {
+                            lowest = k;
+                        }
+                    }
+
+                    if (lowest >= 0)
+                    {
+                        Close(lowest);
+                    }
+                }
+
+                // A link or a nobr in another of its kind closes that one.
+                if (name.Equals("a", StringComparison.OrdinalIgnoreCase) || name.Equals("nobr", StringComparison.OrdinalIgnoreCase))
+                {
+                    int same = open.FindLastIndex(open.Count - 1, Math.Min(open.Count, Window), o => string.Equals(o.Name, name, StringComparison.OrdinalIgnoreCase));
+                    if (same >= 0)
+                    {
+                        kept -= open[same].Kept ? 1 : 0;
+                        open.RemoveAt(same);
+                    }
+
+                    int listed = LastListed(name);
+                    if (listed >= 0)
+                    {
+                        formatting.RemoveAt(listed);
+                    }
                 }
 
                 keep = kept < MaxDepth;
+                if (Formatting.Contains(name) && foreign == 0)
+                {
+                    keep = ListFormatting(name, html[lt..tagEnd]) && keep;
+                }
+
+                over |= !keep;
                 open.Add((name, keep));
                 kept += keep ? 1 : 0;
-                deepest = Math.Max(deepest, open.Count);
+                if (Markers.Contains(name))
+                {
+                    formatting.Add((null, name, true));
+                }
             }
 
             if (!keep && rewrite is not null)
@@ -148,7 +252,82 @@ internal static class HtmlNestingGuard
         }
 
         rewrite?.Append(html, copied, html.Length - copied);
-        return deepest;
+        return over;
+
+        // Closes the open elements from at on; what was listed inside a closed cell goes with it.
+        void Close(int at)
+        {
+            for (int k = open.Count - 1; k >= at; k--)
+            {
+                kept -= open[k].Kept ? 1 : 0;
+                if (Markers.Contains(open[k].Name))
+                {
+                    int marker = formatting.FindLastIndex(f => f.Name is null);
+                    if (marker >= 0)
+                    {
+                        formatting.RemoveRange(marker, formatting.Count - marker);
+                    }
+                }
+            }
+
+            open.RemoveRange(at, open.Count - at);
+        }
+
+        // Where the last of a name is listed since the last marker, or -1.
+        int LastListed(string name)
+        {
+            for (int k = formatting.Count - 1; k >= 0 && formatting[k].Name is not null; k--)
+            {
+                if (string.Equals(formatting[k].Name, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    return k;
+                }
+            }
+
+            return -1;
+        }
+
+        // Lists a formatting start tag; false when it is one too many. Of equal tags the builder keeps three (WHATWG
+        // 13.2.4.3, the Noah's Ark clause).
+        bool ListFormatting(string name, string tag)
+        {
+            int count = 0, equal = 0, earliest = -1;
+            for (int k = formatting.Count - 1; k >= 0 && formatting[k].Name is not null; k--)
+            {
+                if (formatting[k].Kept)
+                {
+                    count++;
+                    if (formatting[k].Tag == tag)
+                    {
+                        equal++;
+                        earliest = k;
+                    }
+                }
+            }
+
+            if (equal >= 3)
+            {
+                formatting.RemoveAt(earliest);
+                count--;
+            }
+
+            bool fits = count < MaxUnclosedFormatting;
+            formatting.Add((name, tag, fits));
+            return fits;
+        }
+
+        static bool Contains(string[] names, string name)
+        {
+            foreach (string candidate in names)
+            {
+                if (string.Equals(candidate, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
     }
 
     /// <summary>Where a tag ends: past its '>', skipping attribute values quoted right after their '='.</summary>
