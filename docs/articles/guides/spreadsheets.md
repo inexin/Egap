@@ -178,8 +178,13 @@ Workbook again = Workbook.Load("budget.ods", new WorkbookLoadOptions { Password 
 count, part and total size, compression ratio, XML depth) so a hostile file cannot use up memory; a file that goes past a
 limit throws a `DocumentLimitException`, and one that is not a workbook a `DocumentException`, both from Egap.Documents.
 `MaxTotalSize` also bounds the work of XLSX and XLSB files that name one part many times, and the formula text an XLSB
-may hold. A file in which two sheets name the same part is not a workbook. Rows and cells past Excel's last row and column
-are left out.
+or XLS may hold. It bounds the pictures an XLS keeps compressed too, as `MaxPartSize` and `MaxCompressionRatio` do. A file
+in which two sheets name the same part, or an XLS whose sheets share more records than twice its size, is not a workbook.
+Rows and cells past Excel's last row and column are left out.
+
+From a damaged or oversized XLS, a formula whose text passes 65,536 characters keeps its value only, and a chart keeps its
+first 255 series. A shape is read from its older records when its newer XML does not read, or when that XML adds up to more
+than a 64th of `MaxTotalSize` (32 MiB by default) over all shapes.
 
 ## Workbooks and sheets
 
