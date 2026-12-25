@@ -39,7 +39,8 @@ Document scanned = Document.LoadPdf("scanned.pdf");               // as PdfToDoc
 
 `Document.Load` and `Save` know DOCX, PDF, plain text and Docling JSON by themselves; HTML and Markdown join them once
 their add-on package is registered. Each format has its own page under [Document formats](../formats/index.md), with its
-options and what it keeps.
+options and what it keeps. A file that cannot be read throws `DocumentException`, and an encrypted one without its password
+`DocumentPasswordException`; `DocumentLoadOptions.Password` and `PasswordCallback` give the password, for PDF files too.
 
 ## Find and replace
 
@@ -186,7 +187,8 @@ marked.Format.Emphasis = EmphasisMark.Comma;
 
 A `Picture` holds its image as bytes with a media type (`ImageData`; `ImageData.FromBytes` tells the type from the bytes).
 Layout, rendering and PDF export draw PNG, JPEG and the other raster formats Egami reads, and EMF, WMF, SVG and
-Encapsulated PostScript (EPS, `application/postscript`) as vectors.
+Encapsulated PostScript (EPS, `application/postscript`) as vectors. A picture placed without a size takes its own: a
+raster's pixels at 96 an inch, an SVG drawing's width and height or view box.
 
 An EPS picture is drawn by running its PostScript, so it is as sharp as the program that made it meant, and in a PDF its
 text stays text; Word shows only the small preview such a file carries. The program cannot reach files or the network, and
@@ -267,7 +269,9 @@ label.Save("label.docx");
 dates, document properties (AUTHOR, TITLE, DOCPROPERTY and the rest), DOCVARIABLE, FILENAME, REF, NOTEREF, SEQ, STYLEREF, HYPERLINK,
 IF, formulas, TOC, INDEX and, with a resolver you give, INCLUDETEXT. Fields are updated in the order Word updates them, nested fields before the field that holds them, so
 an IF or a formula reads their new results. Page fields (PAGE, NUMPAGES, SECTIONPAGES, PAGEREF) are filled in by layout;
-locked fields and fields Egap does not know keep the result they have. A field's `\*` format (`Upper`, `ROMAN`, `CardText`
+locked fields and fields Egap does not know keep the result they have, as does a DOCPROPERTY field naming a property the
+document does not have (Company or Pages, which only Word holds, say). A field with more than 64 levels of fields inside it
+is not read as a field; Word stops at 20. A field's `\*` format (`Upper`, `ROMAN`, `CardText`
 and the rest) and `\#` numeric picture apply to its new result.
 
 A `\#` picture works as Word's: `0` shows a digit or a zero, `#` a digit or a space, `x` drops the digits to its left (after
