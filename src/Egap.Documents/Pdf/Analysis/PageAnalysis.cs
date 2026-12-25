@@ -14,7 +14,8 @@ namespace Egap.Documents.Pdf;
 internal static class PageAnalysis
 {
     /// <summary>Analyses page <paramref name="index"/> up to its paragraphs; roles are given later, over the whole document.</summary>
-    public static PageDraft Analyze(PdfDocument document, int index, TagIndex? tags, IReadOnlyList<OutlineEntry> outline, PdfLayoutOptions options)
+    public static PageDraft Analyze(PdfDocument document, int index, TagIndex? tags, IReadOnlyList<OutlineEntry> outline, PdfLayoutOptions options,
+        CancellationToken cancellationToken = default)
     {
         PageContent content = PageReader.Read(document, index, outline, options.TrackOperations);
         PdfPage page = document.Pages[index];
@@ -63,14 +64,14 @@ internal static class PageAnalysis
                         break;
                     case LayoutRole.Figure:
                         FigureDraft figure = new(box) { Order = int.MaxValue };
-                        figure.Images.AddRange(content.Images.Where(i => box.Contains(i.Bounds.CenterX, i.Bounds.CenterY)));
+                        figure.Images.AddRange(content.Images.Where(i => !i.Shown.IsEmpty && box.Contains(i.Shown.CenterX, i.Shown.CenterY)));
                         figure.Paths.AddRange(content.Paths.Where(p => box.Contains(p.Bounds.CenterX, p.Bounds.CenterY)));
                         figure.Lines.AddRange(PageReader.Lines(inside));
                         draft.Figures.Add(figure);
                         found.Add((figure, inside.Count == 0 ? int.MaxValue / 2 : inside.Min(g => place[g])));
                         break;
                     default:
-                        foreach ((BlockDraft block, _) in BlockBuilder.Build(inside, content.Paths, thresholds))
+                        foreach ((BlockDraft block, _) in BlockBuilder.Build(inside, content.Paths, thresholds, cancellationToken))
                         {
                             block.Role = hint.Role;
                             block.Confidence = hint.Confidence;
@@ -101,7 +102,7 @@ internal static class PageAnalysis
             List<TableHint> hints = [];
             if (options.Tables != TableDetection.None && options.TableDetector is null)
             {
-                (List<TableDraft> ruled, hints) = RuledTables.Find(content.Paths, pool, content.Images);
+                (List<TableDraft> ruled, hints) = RuledTables.Find(content.Paths, pool, content.Images, cancellationToken);
                 tables.AddRange(ruled);
                 Take(pool, [.. ruled.SelectMany(Glyphs)]);
             }
@@ -136,29 +137,32 @@ internal static class PageAnalysis
         }
 
         // Figures among the images and drawings no earlier stage placed, with the text inside them.
-        foreach (FigureDraft figure in FigureFinder.Find(content, pool, draft.Tables, draft.Figures))
+        List<PageGlyph> labelled = [];
+        foreach (FigureDraft figure in FigureFinder.Find(content, pool, draft.Tables, draft.Figures, cancellationToken))
         {
             List<PageGlyph> labels = [.. figure.Lines.SelectMany(l => l.Words).SelectMany(w => w.Glyphs)];
-            Take(pool, labels);
+            labelled.AddRange(labels);
             draft.Figures.Add(figure);
             found.Add((figure, labels.Count == 0 ? int.MaxValue / 2 : labels.Min(g => place.GetValueOrDefault(g, int.MaxValue / 2))));
         }
 
+        Take(pool, labelled);
+
         // Blocks from the glyphs left; artifact glyphs make blocks too, kept only when they turn out to be page furniture.
-        foreach ((BlockDraft block, _) in BlockBuilder.Build(pool, content.Paths, thresholds))
+        foreach ((BlockDraft block, _) in BlockBuilder.Build(pool, content.Paths, thresholds, cancellationToken))
         {
             draft.Blocks.Add(block);
             found.Add((block, Place(block, place)));
         }
 
-        foreach ((BlockDraft block, _) in BlockBuilder.Build(draft.Artifacts, [], thresholds))
+        foreach ((BlockDraft block, _) in BlockBuilder.Build(draft.Artifacts, [], thresholds, cancellationToken))
         {
             block.Artifact = true;
             draft.Blocks.Add(block);
             found.Add((block, Place(block, place)));
         }
 
-        Order(draft, found, options, content);
+        Order(draft, found, options, content, cancellationToken);
         Paragraphs(draft);
         return draft;
     }
@@ -167,14 +171,15 @@ internal static class PageAnalysis
     /// Puts the items found by geometry into reading order: by themselves on an untagged page, or slotted into the tags'
     /// order on a tagged one, each before the first tagged item that starts below it in the same column.
     /// </summary>
-    private static void Order(PageDraft draft, List<(object Item, int Content)> found, PdfLayoutOptions options, PageContent content)
+    private static void Order(PageDraft draft, List<(object Item, int Content)> found, PdfLayoutOptions options, PageContent content,
+        CancellationToken cancellationToken)
     {
         List<PageBox> boxes = [.. found.Select(f => Box(f.Item))];
         List<int> contentOrder = [.. found.Select(f => f.Content)];
         double size = content.Lines.Count == 0 ? 10 : content.Lines.Select(l => l.Size).Order().ElementAt(content.Lines.Count / 2);
         List<int> order = options.ReadingOrderDetector is IReadingOrderDetector reader
             ? [.. reader.Order([.. boxes.Select(Rect)], contentOrder)]
-            : ReadingOrder.Order(boxes, contentOrder, size, options.Thresholds);
+            : ReadingOrder.Order(boxes, contentOrder, size, options.Thresholds, cancellationToken);
 
         // The tagged items keep their order; the geometric ones go in among them.
         List<object> sequence = [.. draft.Blocks.Where(b => b.Tag is not null).Cast<object>().Concat(draft.Tables.Where(t => t.Tag is not null))

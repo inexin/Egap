@@ -56,10 +56,10 @@ internal sealed class MailMerger(Document document, MailMergeOptions options)
             if (units is null)
             {
                 warnings.Add(ConversionWarningKind.MergeFieldsRemoved, $"Region {name} has no TableEnd:{name} in the same story or table");
-                Replace(start, "");
+                RemoveMarker(start);
                 if (end is not null)
                 {
-                    Replace(end, "");
+                    RemoveMarker(end);
                 }
 
                 continue;
@@ -87,7 +87,7 @@ internal sealed class MailMerger(Document document, MailMergeOptions options)
     {
         foreach (Field marker in markers)
         {
-            Replace(marker, "");
+            RemoveMarker(marker);
         }
 
         IEnumerable<IMergeData>? records = depth < MaxDepth ? record.GetRegion(name) : null;
@@ -115,6 +115,27 @@ internal sealed class MailMerger(Document document, MailMergeOptions options)
         {
             roots.Remove(unit);
             unit.Remove();
+        }
+    }
+
+    /// <summary>
+    /// Takes a region marker out altogether, so that it is not met again: also one whose parts are in different paragraphs
+    /// or links, which stay.
+    /// </summary>
+    private static void RemoveMarker(Field marker)
+    {
+        if (marker.Start.Parent == marker.End.Parent)
+        {
+            Replace(marker, "");
+            return;
+        }
+
+        foreach (Node? node in (IEnumerable<Node?>)[marker.Start, .. marker.CodeNodes, marker.Separator, .. marker.ResultNodes, marker.End])
+        {
+            if (node is Inline and not CompositeInline)
+            {
+                node.Remove();
+            }
         }
     }
 
@@ -208,10 +229,14 @@ internal sealed class MailMerger(Document document, MailMergeOptions options)
         return null;
     }
 
-    /// <summary>The region a row's merge fields all name with a prefix, such as Lines in Lines.Name; null for any other row.</summary>
+    /// <summary>
+    /// The region a row's merge fields all name with a prefix, such as Lines in Lines.Name; null for any other row, and for
+    /// one whose fields are all in the rows of a table inside it, which are the ones that repeat.
+    /// </summary>
     private static string? RowRegion(Row row)
     {
         string? region = null;
+        bool own = false;
         foreach (Field field in row.Descendants<FieldStart>().Select(s => s.GetField()).OfType<Field>().Where(f => f.Kind == FieldKind.MergeField))
         {
             if (FieldCode.Parse(field.Code).Arguments is not [string name, ..] || IsRegionMarker(name) || name.IndexOf('.', StringComparison.Ordinal) is not (> 0 and int dot))
@@ -226,9 +251,10 @@ internal sealed class MailMerger(Document document, MailMergeOptions options)
             }
 
             region = prefix;
+            own = own || field.Start.GetAncestor<Row>() == row;
         }
 
-        return region;
+        return own ? region : null;
     }
 
     private static IEnumerable<Field> FieldsIn(List<Node> roots)
@@ -249,8 +275,30 @@ internal sealed class MailMerger(Document document, MailMergeOptions options)
     {
         HashSet<Paragraph> emptied = [];
         bool merged = false;
-        foreach (Field field in FieldsIn(roots).Reverse().ToList())
+        List<Field> mergeFields = [];
+
+        // Fields in an IF's code stay fields until the IF is worked out, so that it reads each result as one operand.
+        HashSet<FieldStart>? inCondition = null;
+        foreach (Field field in roots.SelectMany(r => r.Descendants<FieldStart>()).Select(s => s.GetField()).OfType<Field>())
         {
+            FieldKind kind = field.Kind;
+            if (kind == FieldKind.MergeField)
+            {
+                mergeFields.Add(field);
+            }
+            else if (kind == FieldKind.If)
+            {
+                foreach (FieldStart nested in field.CodeNodes.OfType<FieldStart>())
+                {
+                    (inCondition ??= []).Add(nested);
+                }
+            }
+        }
+
+        List<FieldStart>? held = null;
+        for (int i = mergeFields.Count - 1; i >= 0; i--)
+        {
+            Field field = mergeFields[i];
             if (field.Start.Parent is null || field.Start.GetField() is not { } current)
             {
                 continue;
@@ -279,7 +327,16 @@ internal sealed class MailMerger(Document document, MailMergeOptions options)
             }
 
             Paragraph? paragraph = current.Start.Paragraph;
-            Replace(current, text);
+            if (inCondition?.Contains(current.Start) == true)
+            {
+                FieldUpdater.SetResult(current, text);
+                (held ??= []).Add(current.Start);
+            }
+            else
+            {
+                Replace(current, text);
+            }
+
             merged = true;
             if (text.Length == 0 && paragraph is not null)
             {
@@ -293,12 +350,28 @@ internal sealed class MailMerger(Document document, MailMergeOptions options)
             return;
         }
 
-        // IF fields compare the values just written into their codes, and are left as their results, as merged fields are.
+        // IF fields compare the values just written in their codes, and are left as their results, as merged fields are.
         foreach (Field field in roots.SelectMany(r => r.Descendants<FieldStart>()).Select(s => s.GetField()).OfType<Field>().Where(f => f.Kind == FieldKind.If).Reverse().ToList())
         {
-            if (field.Start.GetField() is { } current && current.Update() && current.Start.GetField() is { } updated)
+            if (field.Start.Parent is not null && field.Start.GetField() is { } current && current.Update() && current.Start.GetField() is { } updated)
             {
-                Replace(updated, updated.Result);
+                if (inCondition?.Contains(updated.Start) == true)
+                {
+                    (held ??= []).Add(updated.Start);
+                }
+                else
+                {
+                    Replace(updated, updated.Result);
+                }
+            }
+        }
+
+        // What an IF that could not be worked out holds is text too.
+        foreach (FieldStart start in held ?? [])
+        {
+            if (start.Parent is not null && start.GetField() is { } left)
+            {
+                Replace(left, left.Result);
             }
         }
 
@@ -390,7 +463,9 @@ internal sealed class MailMerger(Document document, MailMergeOptions options)
             return MergeData.TryGetPath(inner, name, out value) || MergeData.TryGetPath(outer, name, out value);
         }
 
-        public IEnumerable<IMergeData>? GetRegion(string name) => inner.GetRegion(name) ?? outer.GetRegion(name);
+        // A repeated row's own region is not looked for further out, which would repeat its lines inside each line.
+        public IEnumerable<IMergeData>? GetRegion(string name) => inner.GetRegion(name)
+            ?? (prefix is not null && prefix.AsSpan(0, prefix.Length - 1).Equals(name, StringComparison.OrdinalIgnoreCase) ? null : outer.GetRegion(name));
     }
 
     /// <summary>A value as the field's switches write it: \# and \@ pictures, \* formats, \b and \f text around it.</summary>

@@ -140,6 +140,12 @@ internal sealed partial class FoReader
     private void Element(FoElement element, FoStyle parentStyle, Flow flow, Frame? frame, InlineState state, int depth)
     {
         ElementContent(element, parentStyle, flow, frame, state, depth);
+        MarkIfCited(element, flow);
+    }
+
+    /// <summary>Marks where an element ends when a fo:page-number-citation-last cites it.</summary>
+    private void MarkIfCited(FoElement element, Flow flow)
+    {
         if (lastCited.Count > 0 && element.Attribute("id")?.Trim() is { Length: > 0 } id && lastCited.Contains(id))
         {
             MarkEnd(id, flow);
@@ -332,10 +338,17 @@ internal sealed partial class FoReader
         flow.PendingSpace = Collapse(flow.PendingSpace, style.Space(FoEdge.Before)) + (top is null ? paddingBefore : 0);
         AddId(element, flow, false);
         Frame frame = new(style, outer) { Background = Background(style) ?? outer?.Background };
+        BlockContainer started = flow.Container;
         int firstBlock = flow.Container.Blocks.Count;
         Paragraph? before = firstBlock > 0 ? flow.Container.Blocks[firstBlock - 1] as Paragraph : null;
         Content(element, style, flow, frame, Decorate(style, state with { Background = null }), depth);
         Close(flow);
+        if (flow.Container != started)
+        {
+            // A page break started a section with other columns: what the block made there starts at its top.
+            firstBlock = 0;
+        }
+
         if (StructureRole(style) is { } role)
         {
             document.StructureRoles ??= new(ReferenceEqualityComparer.Instance);
@@ -512,9 +525,11 @@ internal sealed partial class FoReader
     private void TurnedContainer(FoElement element, FoStyle style, Flow flow, InlineState state, int depth)
     {
         Close(flow);
+        BreakBefore(style, flow);
+        bool broke = BreakHere(flow, style);
         Shape box = TurnedBox(element, style, flow.Width, state, depth, out _);
         Paragraph paragraph = new(document);
-        paragraph.Format.SpaceBefore = Math.Max(0, Collapse(flow.PendingSpace, style.Space(FoEdge.Before)));
+        paragraph.Format.SpaceBefore = broke && !KeepsSpaceBefore(style) ? 0 : Math.Max(0, Collapse(flow.PendingSpace, style.Space(FoEdge.Before)));
         paragraph.Format.LineSpacing = 1;
         paragraph.Format.LineSpacingRule = LineSpacingRule.Multiple;
 
@@ -597,9 +612,10 @@ internal sealed partial class FoReader
             }
         }
 
+        bool broke = BreakHere(flow, style);
         BoxStyle box = new()
         {
-            MarginTop = Math.Max(0, Collapse(flow.PendingSpace, style.Space(FoEdge.Before))),
+            MarginTop = broke && !KeepsSpaceBefore(style) ? 0 : Math.Max(0, Collapse(flow.PendingSpace, style.Space(FoEdge.Before))),
             MarginLeft = style.RightToLeft ? marginEnd : marginStart,
             MarginRight = style.RightToLeft ? marginStart : marginEnd,
             PaddingTop = style.Padding(FoEdge.Before),
@@ -640,6 +656,9 @@ internal sealed partial class FoReader
         {
             Finish(inside);
         }
+
+        // A break after the last block inside comes after the box.
+        flow.PendingBreak = inside.PendingBreak;
 
         ContentControl group = new(document) { Box = box };
         group.Properties.Kind = ContentControlKind.Group;
@@ -840,6 +859,62 @@ internal sealed partial class FoReader
             Warn(ConversionWarningKind.FormattingDropped, "Background images");
         }
     }
+
+    /// <summary>
+    /// Makes a waiting break before a table, a box or a turned container, none of which takes one itself: in an empty
+    /// paragraph of no height before it. True when a break was waiting.
+    /// </summary>
+    private bool BreakHere(Flow flow, FoStyle style)
+    {
+        if (flow.PendingBreak is null || flow.Static)
+        {
+            return false;
+        }
+
+        if (flow.PendingBreak == BreakKind.Page && flow.LaterColumns is null && flow.Section is { } section && flow.Container == section.Body
+            && section.Body.Blocks.Count == 0)
+        {
+            // Nothing stands before it in this section: the section itself starts the page.
+            if (section.PageSetup.SectionStart == SectionStart.Continuous)
+            {
+                section.PageSetup.SectionStart = SectionStart.NewPage;
+            }
+
+            flow.PendingBreak = null;
+            return true;
+        }
+
+        // Space, ids and markers waiting belong to what follows.
+        double space = flow.PendingSpace;
+        List<string> ids = [.. flow.PendingIds];
+        List<Inline> floats = [.. flow.PendingFloats];
+        List<(string Class, string Text, int Table)>? pageMarkers = flow.PendingMarkers;
+        flow.PendingSpace = 0;
+        flow.PendingIds.Clear();
+        flow.PendingFloats.Clear();
+        flow.PendingMarkers = null;
+        Paragraph anchor = NewParagraph(flow, new Frame(style, null));
+        anchor.Format.SpaceBefore = 0;
+        anchor.Format.LineSpacingRule = LineSpacingRule.Exactly;
+        anchor.Format.LineSpacing = 0.01;
+        anchor.Format.BorderTop = null;
+        anchor.Format.Shading = null;
+        anchor.MarkFormat.Size = 1;
+        breakAnchors.Add(anchor);
+        Close(flow);
+        flow.PendingSpace = space;
+        flow.PendingIds.AddRange(ids);
+        flow.PendingFloats.AddRange(floats);
+        flow.PendingMarkers = pageMarkers;
+        return true;
+    }
+
+    /// <summary>The paragraphs <see cref="BreakHere"/> made, which hold nothing of their own.</summary>
+    private readonly HashSet<Paragraph> breakAnchors = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Whether space before an object stays at the top of a page.</summary>
+    private static bool KeepsSpaceBefore(FoStyle style) =>
+        style.Keyword("space-before.conditionality") == "retain" || style.SpaceFromMargin(FoEdge.Before);
 
     private static void BreakAfter(FoStyle style, Flow flow)
     {

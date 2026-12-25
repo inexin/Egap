@@ -136,4 +136,45 @@ public sealed class CommentExportTests
         int end = inlines.FindIndex(i => i is CommentRangeEnd e && e.CommentId == comment.Id);
         return string.Concat(inlines.Skip(start + 1).Take(end - start - 1).OfType<Run>().Where(r => r.Ancestors().OfType<CommentStory>().FirstOrDefault() is null).Select(r => r.Text));
     }
+
+    [Theory]
+    [InlineData(PdfCommentMode.Annotations)]
+    [InlineData(PdfCommentMode.Margin)]
+    public void ManyCommentsOverManyRunsAreExportedWithoutRepeatedLayoutQueries(PdfCommentMode mode)
+    {
+        Document document = new();
+        Paragraph paragraph = document.AddSection().Body.AddParagraph();
+        List<Comment> comments = [];
+        for (int i = 0; i < 40; i++)
+        {
+            Comment comment = new(document, "Ann", When);
+            comment.AddParagraph("Note");
+            comments.Add(comment);
+            paragraph.Inlines.Add(new CommentRangeStart(document, comment));
+        }
+
+        for (int i = 0; i < 400; i++)
+        {
+            paragraph.AddRun("ab ").Format.Bold = i % 2 == 0;
+        }
+
+        foreach (Comment comment in comments)
+        {
+            paragraph.Inlines.Add(new CommentRangeEnd(document, comment));
+            paragraph.Inlines.Add(comment);
+        }
+
+        DocumentLayout layout = document.Layout(Isolated);
+        long without = Allocated(() => layout.ToPdf().Dispose());
+        long with = Allocated(() => layout.ToPdf(new PdfExportOptions { Comments = mode }).Dispose());
+
+        Assert.True(with - without < 100_000_000, $"Comments took {(with - without) / 1_000_000} MB more.");
+    }
+
+    private static long Allocated(Action action)
+    {
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        action();
+        return GC.GetAllocatedBytesForCurrentThread() - before;
+    }
 }

@@ -163,7 +163,7 @@ internal static class TagReader
 
         foreach (FigureDraft figure in draft.Figures)
         {
-            figure.Box = PageBox.Around(figure.Images.Select(i => i.Bounds).Concat(figure.Paths.Select(p => p.Bounds)).Concat(figure.Lines.Select(l => l.Box)));
+            figure.Box = PageBox.Around(figure.Images.Select(i => i.Shown.IsEmpty ? i.Bounds : i.Shown).Concat(figure.Paths.Select(p => p.Bounds)).Concat(figure.Lines.Select(l => l.Box)));
         }
 
         if (Problem(draft) is string problem)

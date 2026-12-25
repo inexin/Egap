@@ -9,6 +9,34 @@ public sealed class ParagraphTests
 {
     public static TheoryData<string> Scenes => [.. SyntheticScenes.All.Keys];
 
+    [Fact]
+    public void ChineseAndJapaneseLinesJoinWithoutASpace()
+    {
+        using PdfDocument pdf = RawPdf.Page("BT /F1 12 Tf 72 700 Td /Span << /ActualText <FEFF65E5672C> >> BDC (xxxxxxxxxxxxxxxxxxxx) Tj EMC "
+            + "0 -14 Td /Span << /ActualText <FEFF8A9E306E65876F22> >> BDC (xxxxxxxxxxxxxxxxxxxx) Tj EMC ET "
+            + "BT /F1 12 Tf 72 600 Td (first line of the second paragraph) Tj 0 -14 Td (and its second line) Tj ET");
+        CancellationToken token = TestContext.Current.CancellationToken;
+
+        List<string> blocks = [.. PdfLayoutAnalyzer.Analyze(pdf, cancellationToken: token)[0].Blocks.Select(b => b.Text)];
+        Document document = PdfToDocument.Convert(pdf, cancellationToken: token);
+
+        Assert.Equal(["\u65E5\u672C\u8A9E\u306E\u6587\u6F22", "first line of the second paragraph and its second line"], blocks);
+        Assert.Contains("\u65E5\u672C\u8A9E\u306E\u6587\u6F22", document.GetText(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("\u65E5\u672C", "\u8A9E", true)]
+    [InlineData("\u3002", "\u30AB", true)]
+    [InlineData("\uD840\uDC00", "\uD840\uDC01", true)]
+    [InlineData("\uD55C\uAE00", "\uD55C", false)]
+    [InlineData("\u65E5", "word", false)]
+    [InlineData("word", "\u65E5", false)]
+    [InlineData("", "\u65E5", false)]
+    public void OnlyWideCharactersOtherThanKoreanJoinUnspaced(string before, string after, bool unspaced)
+    {
+        Assert.Equal(unspaced, Paragraphs.Unspaced(before, after));
+    }
+
     [Theory]
     [MemberData(nameof(Scenes))]
     public void ParagraphsMatchTheTruth(string scene)

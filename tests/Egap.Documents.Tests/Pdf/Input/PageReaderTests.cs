@@ -19,6 +19,60 @@ public sealed class PageReaderTests
     public static TheoryData<string> Scenes => [.. SyntheticScenes.All.Keys];
 
     [Theory]
+    [InlineData("12.50 \u05DD\u05D5\u05DC\u05E9", "\u05E9\u05DC\u05D5\u05DD 12.50")]
+    [InlineData("25/12/2024 \u05DD\u05D5\u05DC\u05E9", "\u05E9\u05DC\u05D5\u05DD 25/12/2024")]
+    [InlineData("1,234 \u05DD\u05D5\u05DC\u05E9", "\u05E9\u05DC\u05D5\u05DD 1,234")]
+    [InlineData("New York \u05D3\u05D5\u05D0\u05DE \u05D1\u05D5\u05D8 \u05DD\u05DC\u05D5\u05E2 \u05DD\u05D5\u05DC\u05E9", "\u05E9\u05DC\u05D5\u05DD \u05E2\u05D5\u05DC\u05DD \u05D8\u05D5\u05D1 \u05DE\u05D0\u05D5\u05D3 New York")]
+    public void NumbersAndLatinPhrasesInRightToLeftLinesKeepTheirOwnOrder(string shown, string read)
+    {
+        // Each character is shown left to right, as content writes a right-to-left line.
+        string glyphs = string.Concat(shown.Select(c => $"/Span << /ActualText <FEFF{(int)c:X4}> >> BDC (x) Tj EMC "));
+        using PdfDocument pdf = RawPdf.Page($"BT /F1 12 Tf 72 700 Td {glyphs}ET");
+
+        Assert.Equal(read, Assert.Single(PageReader.Read(pdf, 0).Lines).Text);
+    }
+
+    [Fact]
+    public void AClippingPathIsMappedOnceHoweverManyDrawingsItCovers()
+    {
+        // Each drawing lies under one clipping path more than the one before.
+        using PdfDocument pdf = RawPdf.Page(string.Concat(Enumerable.Repeat("0 0 500 500 re W n 10 10 20 20 re f 0 0 0 0 re sh ", 1500)));
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        PageContent content = PageReader.Read(pdf, 0, operations: true);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.True(allocated < 40_000_000, $"allocated {allocated:N0} bytes");
+        IReadOnlyList<PageClip> clips = content.Paths[^1].Paint!.Clips;
+        Assert.Equal(1500, clips.Count);
+        Assert.Equal(1500, clips.Count(c => c.Bounds == new PageBox(0, 292, 500, 792)));
+    }
+
+    [Fact]
+    public void NestedMarkedContentGivesEachGlyphItsInnermostIdAndArtifactKind()
+    {
+        using PdfDocument pdf = RawPdf.Page("BT /F1 12 Tf 72 700 Td /P <</MCID 1>> BDC (a) Tj /Artifact <</Type /Pagination>> BDC (b) Tj "
+            + "/Artifact BMC /Span <</MCID 2>> BDC (c) Tj EMC (d) Tj EMC EMC (e) Tj EMC (f) Tj "
+            + "/Span <</ActualText (AB)>> BDC /X BMC (x) Tj /Span <</ActualText (no)>> BDC (y) Tj EMC EMC EMC (g) Tj ET");
+
+        PageContent content = PageReader.Read(pdf, 0);
+
+        Assert.Equal([("a", 1, null), ("b", 1, "Pagination"), ("c", 2, "Pagination"), ("d", 1, "Pagination"), ("e", 1, null), ("f", -1, null), ("AB", -1, null), ("g", -1, (string?)null)],
+            content.Glyphs.Select(g => (g.Text, g.Mcid, g.Artifact)));
+    }
+
+    [Fact]
+    [Trait("Category", "Timing")]
+    public void DeeplyNestedMarkedContentIsReadQuickly()
+    {
+        using PdfDocument pdf = RawPdf.Page(string.Concat(Enumerable.Repeat("/A BMC ", 40_000)) + "BT /F1 0.01 Tf 72 700 Td (" + new string('a', 40_000) + ") Tj ET");
+
+        System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Equal(40_000, PageReader.Read(pdf, 0).Glyphs.Count);
+        Assert.True(watch.Elapsed.TotalSeconds < 3, $"took {watch.Elapsed}");
+    }
+
+    [Theory]
     [MemberData(nameof(Scenes))]
     public void LinesMatchPhase3TextExtraction(string scene)
     {

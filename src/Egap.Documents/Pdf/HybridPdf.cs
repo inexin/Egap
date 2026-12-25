@@ -1,3 +1,6 @@
+using System.Buffers.Binary;
+using System.Security.Cryptography;
+
 using Egap.Documents.Docx;
 using Egap.Pdf;
 
@@ -7,8 +10,8 @@ namespace Egap.Documents.Pdf;
 public enum EmbeddedSourceMode
 {
     /// <summary>
-    /// The default: the copy is used when it can be trusted (marked as the source, a DOCX, written by Egap and not followed by
-    /// any later change to the PDF); otherwise the pages are analysed, with a warning saying why the copy was not used.
+    /// The default: the copy is used when it can be trusted (marked as the source, a DOCX, written by Egap, the pages as they
+    /// were written and the PDF not saved again); otherwise the pages are analysed, with a warning saying why the copy was not used.
     /// </summary>
     Prefer,
 
@@ -30,6 +33,12 @@ internal static class HybridPdf
     /// <summary>The key Egap puts in the file specification, so a copy someone else attached is not taken for Egap's.</summary>
     private const string Marker = "EgapSource";
 
+    /// <summary>The key with a digest of the pages as they were when the copy was made (<see cref="Seal"/>).</summary>
+    private const string PagesKey = "EgapPages";
+
+    /// <summary>How deep forms in forms are followed by the digest of the pages.</summary>
+    private const int MaxFormDepth = 32;
+
     /// <summary>Attaches a DOCX of <paramref name="document"/> to <paramref name="pdf"/> as its source.</summary>
     public static void Embed(PdfDocument pdf, Document document, PdfAConformance conformance)
     {
@@ -44,6 +53,16 @@ internal static class HybridPdf
         string name = FileName(document);
         PdfAttachment attachment = pdf.Attachments.Add(name, docx.ToArray(), PdfAttachmentRelationship.Source, MimeType, "The editable document this PDF was made from", modified);
         attachment.FileSpecification[Marker] = PdfName.Get("DOCX");
+    }
+
+    /// <summary>
+    /// Records what the pages hold in the attached source, once the PDF is complete, so a copy whose pages were changed, removed
+    /// or added later (also before the first save) is not used.
+    /// </summary>
+    public static void Seal(PdfDocument pdf)
+    {
+        PdfAttachment copy = pdf.Attachments.First(a => a.FileSpecification.Get<PdfName>(Marker) is not null);
+        copy.FileSpecification[PagesKey] = PdfString.FromBytes(PagesDigest(pdf), hex: true);
     }
 
     /// <summary>
@@ -95,9 +114,13 @@ internal static class HybridPdf
         {
             why = $"The source '{copy.Name}' was not embedded by Egap, so it may not match the pages.";
         }
-        else if (pdf.Revisions.Count > 1)
+        else if (pdf.Revisions.Count > 1 || SavedAgain(pdf))
         {
             why = "The PDF was changed or signed after the source was embedded, so the source may not match the pages.";
+        }
+        else if (!PagesMatch(pdf, copy))
+        {
+            why = "The PDF's pages were changed or put together after the source was embedded, so the source may not match them.";
         }
         else if (copy.GetBytes() is not { } bytes || copy.VerifyChecksum() == false)
         {
@@ -116,6 +139,166 @@ internal static class HybridPdf
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Whether the file was saved again after it was made: a new file's identifier has two equal parts, and every later save
+    /// keeps the first and replaces the second (ISO 32000-2, 14.4).
+    /// </summary>
+    private static bool SavedAgain(PdfDocument pdf)
+    {
+        return pdf.Trailer.Get<PdfArray>("ID") is { Count: 2 } id && id.Get<PdfString>(0) is { } first && id.Get<PdfString>(1) is { } second
+            && !first.Bytes.SequenceEqual(second.Bytes);
+    }
+
+    /// <summary>
+    /// Whether the pages are still the ones the copy was made with. A copy of Egap 2.4 or earlier has no record of them; it
+    /// must still be listed among the document's associated files, which an import into another PDF does not keep.
+    /// </summary>
+    private static bool PagesMatch(PdfDocument pdf, PdfAttachment copy)
+    {
+        if (copy.FileSpecification.Get<PdfString>(PagesKey) is not { } recorded)
+        {
+            return pdf.Catalog.Get<PdfArray>("AF") is { } associated
+                && Enumerable.Range(0, associated.Count).Any(i => ReferenceEquals(associated.Get(i), copy.FileSpecification));
+        }
+
+        try
+        {
+            return recorded.Bytes.SequenceEqual(PagesDigest(pdf));
+        }
+        catch (Exception e) when (e is PdfException or InvalidDataException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// A SHA-256 digest of the number of pages and of each page's boxes, rotation, content, pictures and forms, and form field
+    /// values. Each stream and resource dictionary is read once however many pages share it.
+    /// </summary>
+    private static byte[] PagesDigest(PdfDocument pdf)
+    {
+        using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        Dictionary<object, byte[]> seen = new(ReferenceEqualityComparer.Instance);
+        Span<byte> number = stackalloc byte[8];
+        void Number(double value, Span<byte> buffer)
+        {
+            BinaryPrimitives.WriteDoubleLittleEndian(buffer, value);
+            hash.AppendData(buffer);
+        }
+
+        Number(pdf.Pages.Count, number);
+        foreach (PdfPage page in pdf.Pages)
+        {
+            foreach (PdfRectangle box in (ReadOnlySpan<PdfRectangle>)[page.MediaBox, page.CropBox])
+            {
+                Number(box.Left, number);
+                Number(box.Bottom, number);
+                Number(box.Right, number);
+                Number(box.Top, number);
+            }
+
+            Number(page.Rotate, number);
+            PdfObject? contents = page.Dictionary.Get("Contents");
+            if (contents is PdfArray parts)
+            {
+                for (int i = 0; i < parts.Count; i++)
+                {
+                    hash.AppendData(StreamDigest(parts.Get(i) as PdfStream, seen, 0));
+                }
+            }
+            else
+            {
+                hash.AppendData(StreamDigest(contents as PdfStream, seen, 0));
+            }
+
+            hash.AppendData(XObjectsDigest(page.Resources, seen, 0));
+            if (page.Dictionary.Get<PdfArray>("Annots") is { } annotations)
+            {
+                for (int i = 0; i < annotations.Count; i++)
+                {
+                    if (annotations.Get(i) is PdfDictionary widget && widget.Get<PdfName>("Subtype")?.Value == "Widget")
+                    {
+                        hash.AppendData(System.Text.Encoding.UTF8.GetBytes(FieldValue(widget)));
+                    }
+                }
+            }
+        }
+
+        return hash.GetHashAndReset();
+    }
+
+    /// <summary>The digest of a stream's data and, for a form, of what it draws; empty for no stream.</summary>
+    private static byte[] StreamDigest(PdfStream? stream, Dictionary<object, byte[]> seen, int depth)
+    {
+        if (stream is null || depth > MaxFormDepth)
+        {
+            return [];
+        }
+
+        if (seen.TryGetValue(stream, out byte[]? known))
+        {
+            return known;
+        }
+
+        // A form that draws itself ends here.
+        seen[stream] = [];
+        // The data as stored: a save writes it as it is, and any save after the first is told by the file identifier. So nothing
+        // is decoded, however large or whatever its filter.
+        byte[] digest = SHA256.HashData(stream.GetEncodedBytes());
+        if (stream.Dictionary.Get<PdfDictionary>("Resources") is { } resources)
+        {
+            digest = SHA256.HashData([.. digest, .. XObjectsDigest(resources, seen, depth + 1)]);
+        }
+
+        seen[stream] = digest;
+        return digest;
+    }
+
+    private static byte[] XObjectsDigest(PdfDictionary? resources, Dictionary<object, byte[]> seen, int depth)
+    {
+        if (resources?.Get<PdfDictionary>("XObject") is not { } objects)
+        {
+            return [];
+        }
+
+        if (seen.TryGetValue(objects, out byte[]? known))
+        {
+            return known;
+        }
+
+        seen[objects] = [];
+        using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        foreach (PdfName name in objects.Entries.Select(e => e.Key).OrderBy(k => k.Value, StringComparer.Ordinal))
+        {
+            hash.AppendData(System.Text.Encoding.UTF8.GetBytes(name.Value));
+            hash.AppendData(StreamDigest(objects.Get(name.Value) as PdfStream, seen, depth));
+        }
+
+        byte[] digest = hash.GetHashAndReset();
+        seen[objects] = digest;
+        return digest;
+    }
+
+    /// <summary>A widget's field value, its own or the one of the field above it.</summary>
+    private static string FieldValue(PdfDictionary widget)
+    {
+        PdfDictionary? field = widget;
+        for (int depth = 0; field is not null && depth < MaxFormDepth; depth++)
+        {
+            switch (field.Get("V"))
+            {
+                case PdfString text:
+                    return text.ToText();
+                case PdfName name:
+                    return name.Value;
+            }
+
+            field = field.Get<PdfDictionary>("Parent");
+        }
+
+        return "";
     }
 
     private static string FileName(Document document)

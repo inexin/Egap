@@ -117,7 +117,7 @@ internal static partial class PdfToPresentation
                 figures.Add((figure, shadings, order, figure.Paths.Count + figure.Images.Count + shadings.Count));
             }
 
-            List<PageImage> images = [.. Content.Images.Where(i => !done.Contains(i))];
+            List<PageImage> images = [.. Content.Images.Where(i => !done.Contains(i) && !i.Shown.IsEmpty)];
             List<SceneShape> shapes = [.. scene.Shapes.Where(s => !done.Contains(s.Path) && !usedDecorations.Contains(s) && !absorbed.Contains(s))];
             List<PageShading> loose = [.. Content.Shadings.Where(s => !inFigures.Contains(s))];
 
