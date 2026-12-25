@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text;
 
 using Egap.Pdf.Fonts;
@@ -14,7 +15,7 @@ internal sealed partial class PostScriptInterpreter
     private const int MaxCompositeDepth = 5;
 
     /// <summary>What each program CMap says beyond CIDs in descendant 0: other descendants, character codes and names, notdef.</summary>
-    private readonly Dictionary<object, CMapSelectors> cmapSelectors = new(ReferenceEqualityComparer.Instance);
+    private readonly ConditionalWeakTable<object, CMapSelectors> cmapSelectors = [];
     private CMapSelectors? selectors;
 
     /// <summary>How many CMaps may build on one another with <c>usecmap</c>: looking a code up goes through all of them.</summary>
@@ -272,14 +273,14 @@ internal sealed partial class PostScriptInterpreter
         // The template's descendants after the first come after the components, out of the way of their numbers.
         PsObject[] templateFonts = Lookup(template.AsDictionary, "FDepVector")!.Value.ArraySpan.ToArray();
         PsObject[] fonts = [PsObject.Dictionary(first), .. made.Fonts.ArraySpan[1..], .. templateFonts.AsSpan(1)];
-        if (!mappings.TryUse(cmapSelectors.GetValueOrDefault(cmap.AsDictionary)))
+        if (!mappings.TryUse(cmapSelectors.TryGetValue(cmap.AsDictionary, out CMapSelectors? from) ? from : null))
         {
             return PsError.LimitCheck;
         }
 
         mappings.ParentFonts = made.Fonts.Length;
-        cmaps[copy.AsDictionary] = map;
-        cmapSelectors[copy.AsDictionary] = mappings;
+        cmaps.AddOrUpdate(copy.AsDictionary, map);
+        cmapSelectors.AddOrUpdate(copy.AsDictionary, mappings);
         int below = operandCount;
         Push(made.Key);
         Push(copy);
@@ -328,7 +329,7 @@ internal sealed partial class PostScriptInterpreter
             {
                 ReadOnlySpan<PsObject> items = to.ArraySpan;
                 Charge(items.Length);
-                Allocate(Math.Min(items.Length, (long)high - low + 1) * 64);
+                Allocate(Math.Min(items.Length, (long)high - low + 1) * 64, global: true);
                 for (int i = 0; i < items.Length && low + i <= high; i++)
                 {
                     if (SelectorOf(items[i]) is { } item)
@@ -344,12 +345,27 @@ internal sealed partial class PostScriptInterpreter
         }
     }
 
+    // One string for each name, however often a CMap maps to it.
+    private readonly ConditionalWeakTable<PsName, string> selectorNames = [];
+
+    private string SelectorName(PsName name)
+    {
+        if (!selectorNames.TryGetValue(name, out string? text))
+        {
+            text = name.ToString();
+            Allocate((text.Length * 2L) + 32, global: true);
+            selectorNames.Add(name, text);
+        }
+
+        return text;
+    }
+
     private CMapSelector? SelectorOf(in PsObject to)
     {
         return to.Type switch
         {
             PsType.String when to.Length <= 8 => new CMapSelector(selectedFont, 0, to.StringSpan.ToArray()),
-            PsType.Name => new CMapSelector(selectedFont, 0, null, to.AsName.ToString()),
+            PsType.Name => new CMapSelector(selectedFont, 0, null, SelectorName(to.AsName)),
             _ => null,
         };
     }
@@ -682,6 +698,12 @@ internal sealed partial class PostScriptInterpreter
                     }
 
                     Charge(number / 8);
+                    // A code or remainder past the integer range selects nothing.
+                    if (value > int.MaxValue)
+                    {
+                        return PsError.RangeCheck;
+                    }
+
                     (code, rest) = ((int)value, (int)left);
                     break;
                 }
@@ -743,6 +765,11 @@ internal sealed partial class PostScriptInterpreter
         }
         else
         {
+            if (at >= text.Length)
+            {
+                return PsError.RangeCheck;
+            }
+
             (code, length) = cmap.Next(text, at);
             length = Math.Clamp(length, 1, text.Length - at);
             at += length;

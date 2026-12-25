@@ -689,8 +689,8 @@ internal sealed partial class PostScriptInterpreter
 
         ReadOnlySpan<byte> haystack = text.StringSpan;
         ReadOnlySpan<byte> needle = seek.StringSpan;
-        int at = anchored ? (haystack.StartsWith(needle) ? 0 : -1) : haystack.IndexOf(needle);
-        Charge(anchored ? needle.Length / 64 : haystack.Length / 16);
+        Charge(anchored ? needle.Length / 64 : (haystack.Length + (long)needle.Length) / 16);
+        int at = anchored ? (haystack.StartsWith(needle) ? 0 : -1) : PsSearch.IndexOf(haystack, needle);
         if (at < 0)
         {
             Pop(1);

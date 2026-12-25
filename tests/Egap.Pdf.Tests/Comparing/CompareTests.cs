@@ -83,6 +83,23 @@ public sealed class CompareTests
     }
 
     [Fact]
+    public void MarkupOfADocumentThatNeedsAPasswordKeepsItsProtection()
+    {
+        using PdfDocument a = Document([Text]), plain = Document([[Text[0], Text[1]]]);
+        using MemoryStream locked = new();
+        plain.Save(locked, new PdfSaveOptions { Encryption = PdfEncryption.Aes256("user", "owner") });
+        using PdfDocument b = PdfDocument.Open(locked.ToArray(), new PdfReadOptions { Password = "user" });
+        using PdfComparison result = PdfCompare.Run(a, b, new PdfCompareOptions { Visual = false }, cancellationToken: TestContext.Current.CancellationToken);
+
+        using MemoryStream output = new();
+        result.WriteMarkup(output);
+
+        using PdfDocument marked = PdfDocument.Open(output.ToArray(), new PdfReadOptions { Password = "user" });
+        Assert.True(marked.IsEncrypted);
+        Assert.NotEmpty(marked.Pages[0].Annotations);
+    }
+
+    [Fact]
     public void TheVisualPassBoxesWhatOnlyRendersDifferently()
     {
         using PdfDocument a = Document([Text]), b = Document([Text], box: true);

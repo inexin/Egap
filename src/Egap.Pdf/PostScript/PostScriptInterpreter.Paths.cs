@@ -20,14 +20,14 @@ internal sealed partial class PostScriptInterpreter
         Define("rcurveto", static ip => ip.CurveTo(relative: true));
         Define("closepath", static ip =>
         {
-            ip.graphics.WritablePath().ClosePath();
+            ip.WritablePath().ClosePath();
             return PsError.None;
         });
         Define("arc", static ip => ip.ArcOperator(clockwise: false));
         Define("arcn", static ip => ip.ArcOperator(clockwise: true));
         Define("arct", static ip => ip.ArcTangent(returnPoints: false));
         Define("arcto", static ip => ip.ArcTangent(returnPoints: true));
-        Define("flattenpath", static ip => ip.ReplacePath(PsPathGeometry.Flatten(ip.graphics.Path, ip.graphics.Flatness)));
+        Define("flattenpath", static ip => ip.FlattenPath());
         Define("reversepath", static ip => ip.ReplacePath(PsPathGeometry.Reverse(ip.graphics.Path)));
         Define("strokepath", static ip => ip.StrokePath());
         Define("charpath", static ip => ip.CharPath());
@@ -60,6 +60,18 @@ internal sealed partial class PostScriptInterpreter
         graphics.Path = new PsPath();
         graphics.PathShared = false;
         return PsError.None;
+    }
+
+    private PsError FlattenPath()
+    {
+        // A curve can become a thousand lines: they are counted before any is made.
+        Charge(graphics.Path.PointCount);
+        if (PsPathGeometry.FlattenedPoints(graphics.Path, graphics.Flatness) > limits.MaxPathPoints)
+        {
+            return PsError.LimitCheck;
+        }
+
+        return ReplacePath(PsPathGeometry.Flatten(graphics.Path, graphics.Flatness));
     }
 
     private PsError ReplacePath(PsPath path)
@@ -182,7 +194,7 @@ internal sealed partial class PostScriptInterpreter
             return error;
         }
 
-        graphics.WritablePath().MoveTo(x, y);
+        WritablePath().MoveTo(x, y);
         Pop(2);
         return PsError.None;
     }
@@ -212,7 +224,7 @@ internal sealed partial class PostScriptInterpreter
             return error;
         }
 
-        graphics.WritablePath().LineTo(x, y);
+        WritablePath().LineTo(x, y);
         Pop(2);
         return PsError.None;
     }
@@ -247,9 +259,17 @@ internal sealed partial class PostScriptInterpreter
             return error;
         }
 
-        graphics.WritablePath().CurveTo(d[0], d[1], d[2], d[3], d[4], d[5]);
+        WritablePath().CurveTo(d[0], d[1], d[2], d[3], d[4], d[5]);
         Pop(6);
         return PsError.None;
+    }
+
+    // Takes whole pairs of turns off a huge sweep. Where the product loses precision, the exact remainder keeps what is
+    // left under three turns.
+    private static double ReduceSweep(double sweep)
+    {
+        double reduced = sweep - (720 * Math.Floor((sweep - 360) / 720));
+        return reduced >= 0 && reduced <= MaxArcSweep ? reduced : 360 + ((sweep - 360) % 720);
     }
 
     private PsError ArcOperator(bool clockwise)
@@ -280,7 +300,7 @@ internal sealed partial class PostScriptInterpreter
             }
             else if (sweep > MaxArcSweep)
             {
-                sweep -= 720 * Math.Floor((sweep - 360) / 720);
+                sweep = ReduceSweep(sweep);
             }
         }
         else if (sweep > 0)
@@ -293,7 +313,7 @@ internal sealed partial class PostScriptInterpreter
         }
         else if (sweep < -MaxArcSweep)
         {
-            sweep += 720 * Math.Floor((-sweep - 360) / 720);
+            sweep = -ReduceSweep(-sweep);
         }
 
         error = AppendArc(v[0], v[1], v[2], v[3], sweep, connect: true);
@@ -350,7 +370,7 @@ internal sealed partial class PostScriptInterpreter
             }
         }
 
-        PsPath path = graphics.WritablePath();
+        PsPath path = WritablePath();
         if (connect && path.HasCurrentPoint)
         {
             path.LineTo(sx, sy);
@@ -409,7 +429,7 @@ internal sealed partial class PostScriptInterpreter
                 return error;
             }
 
-            graphics.WritablePath().LineTo(dx, dy);
+            WritablePath().LineTo(dx, dy);
         }
         else
         {
@@ -558,6 +578,7 @@ internal sealed partial class PostScriptInterpreter
 
         if (clip.Parent is null && !clip.EvenOdd)
         {
+            ChargePathCopy(clip.Path);
             return clip.Path.IsEmpty ? EmptyClipPath() : clip.Path.Clone();
         }
 
@@ -579,6 +600,7 @@ internal sealed partial class PostScriptInterpreter
         }
         catch (ArgumentException)
         {
+            ChargePathCopy(clip.Path);
             return clip.Path.Clone();
         }
     }
@@ -600,6 +622,7 @@ internal sealed partial class PostScriptInterpreter
     private PsError ClipOperator(bool evenOdd)
     {
         // clip keeps the current path; an open subpath counts as closed (PLRM 4.4.2).
+        ChargePathCopy(graphics.Path);
         AddClip(graphics.Path.Clone(), evenOdd);
         return PsError.None;
     }
@@ -859,7 +882,7 @@ internal sealed partial class PostScriptInterpreter
             y1 = Math.Max(y1, dy);
         }
 
-        PsPath path = graphics.WritablePath();
+        PsPath path = WritablePath();
         if (path.Box is { } old)
         {
             (x0, y0, x1, y1) = (Math.Min(x0, old.X0), Math.Min(y0, old.Y0), Math.Max(x1, old.X1), Math.Max(y1, old.Y1));
@@ -886,15 +909,10 @@ internal sealed partial class PostScriptInterpreter
         else
         {
             // A trailing moveto does not count unless it is the whole path (PLRM 8.2, pathbbox).
-            PsPath measured = path;
             ReadOnlySpan<PsPathVerb> verbs = path.Verbs;
-            if (verbs.Length > 1 && verbs[^1] == PsPathVerb.Move)
-            {
-                measured = path.Clone();
-                measured = TrimTrailingMove(measured);
-            }
-
-            if (!measured.TryGetBounds(out x0, out y0, out x1, out y1))
+            bool trailing = verbs.Length > 1 && verbs[^1] == PsPathVerb.Move;
+            Charge(path.PointCount / 4);
+            if (!path.TryGetBounds(out x0, out y0, out x1, out y1, trailing))
             {
                 return PsError.NoCurrentPoint;
             }
@@ -925,37 +943,6 @@ internal sealed partial class PostScriptInterpreter
         Push(PsObject.Real(ux1));
         Push(PsObject.Real(uy1));
         return PsError.None;
-    }
-
-    private static PsPath TrimTrailingMove(PsPath path)
-    {
-        PsPath result = new();
-        ReadOnlySpan<PsPathVerb> verbs = path.Verbs;
-        ReadOnlySpan<double> p = path.Points;
-        int k = 0;
-        for (int i = 0; i < verbs.Length - 1; i++)
-        {
-            switch (verbs[i])
-            {
-                case PsPathVerb.Move:
-                    result.MoveTo(p[k], p[k + 1]);
-                    k += 2;
-                    break;
-                case PsPathVerb.Line:
-                    result.LineTo(p[k], p[k + 1]);
-                    k += 2;
-                    break;
-                case PsPathVerb.Curve:
-                    result.CurveTo(p[k], p[k + 1], p[k + 2], p[k + 3], p[k + 4], p[k + 5]);
-                    k += 6;
-                    break;
-                default:
-                    result.ClosePath();
-                    break;
-            }
-        }
-
-        return result;
     }
 
     /// <summary>

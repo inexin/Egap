@@ -84,7 +84,8 @@ internal static class PdfAWriter
     /// </summary>
     public static void AddOutputIntent(PdfDocument document, ReadOnlyMemory<byte>? profileBytes = null, string? condition = null)
     {
-        PdfArray intents = document.Catalog.Get<PdfArray>("OutputIntents") ?? [];
+        PdfArray? present = document.Catalog.Get<PdfArray>("OutputIntents");
+        PdfArray intents = present ?? [];
         if (intents.Any(i => i.Resolve() is PdfDictionary d && d.GetName("S")?.Value == "GTS_PDFA1"))
         {
             return;
@@ -109,7 +110,11 @@ internal static class PdfAWriter
             ["RegistryName"] = PdfString.FromText("http://www.color.org"),
             ["DestOutputProfile"] = document.Objects.Add(profile),
         }));
-        document.Catalog["OutputIntents"] = intents;
+        // An array that is there, perhaps held by reference, stays where it is.
+        if (present is null)
+        {
+            document.Catalog["OutputIntents"] = intents;
+        }
     }
 
     /// <summary>
