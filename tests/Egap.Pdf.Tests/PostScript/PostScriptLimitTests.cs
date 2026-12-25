@@ -256,7 +256,8 @@ public sealed class PostScriptLimitTests
     public void SearchingForALongStringTakesTimeInProportion()
     {
         Stopwatch watch = Stopwatch.StartNew();
-        Succeed("/h 4000000 string def 2000000 1 3999999 { h exch 2 put } for /n 2000000 string def n 1000000 1 put n 1999999 2 put "
+        Succeed("/h 4000000 string def h 2000000 2 put /k 1 def { k 1000000 ge { exit } if h 2000000 k add h 2000000 k getinterval putinterval /k k 2 mul def } loop "
+            + "h 2000000 k add h 2000000 2000000 k sub getinterval putinterval /n 2000000 string def n 1000000 1 put n 1999999 2 put "
             + "h n search pop", Limits(20_000_000, 64 << 20));
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(3), $"The search took {watch.Elapsed}.");
     }
