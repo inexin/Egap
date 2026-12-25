@@ -9,10 +9,18 @@ internal sealed partial class PostScriptInterpreter
     /// <summary>The greatest CID (PLRM Appendix B).</summary>
     private const int MaxCid = 65_535;
 
-    private readonly Dictionary<int, Dictionary<int, BitmapGlyph>> bitmapFonts = [];
+    private readonly Dictionary<int, BitmapFontGlyphs> bitmapFonts = [];
     private PsObject bitmapFontInitProcSet, bitmapGlyphProcedure;
 
-    private sealed record BitmapGlyph(double[] Metrics, int Width, int Height, PsObject Bits);
+    private sealed record BitmapGlyph(double[] Metrics, int Width, int Height, PsObject Bits, long Bytes);
+
+    // The glyphs loaded into one font, and the save level of its dictionary: restoring past it drops them.
+    private sealed class BitmapFontGlyphs(int saveLevel)
+    {
+        public int SaveLevel { get; } = saveLevel;
+
+        public Dictionary<int, BitmapGlyph> Glyphs { get; } = [];
+    }
 
     private PsObject BitmapFontInitProcSet()
     {
@@ -96,16 +104,22 @@ internal sealed partial class PostScriptInterpreter
             return PsError.RangeCheck;
         }
 
-        if (!bitmapFonts.TryGetValue(fid, out Dictionary<int, BitmapGlyph>? glyphs))
+        if (!bitmapFonts.TryGetValue(fid, out BitmapFontGlyphs? font))
         {
-            bitmapFonts[fid] = glyphs = [];
+            PsDictionary dictionary = Peek().AsDictionary;
+            bitmapFonts[fid] = font = new BitmapFontGlyphs(dictionary.Global ? 0 : dictionary.SaveLevel);
         }
 
-        Allocate(bits.Length + 256L);
-        PsObject copy = MakeString(bits.StringSpan);
-        if (!glyphs.TryAdd(cid.IntegerValue, new BitmapGlyph(numbers, (int)width, (int)height, copy)))
+        // The copy is kept until it is replaced or removed, whatever restore does, so it counts as global VM.
+        Charge(bits.Length / 64);
+        long bytes = bits.Length + 32L + 256;
+        bool replaced = font.Glyphs.Remove(cid.IntegerValue, out BitmapGlyph? old);
+        Release(replaced ? old!.Bytes : 0);
+        Allocate(bytes, global: true);
+        PsObject copy = PsObject.String(new PsString(bits.StringSpan.ToArray(), global: true, 0), 0, bits.Length);
+        font.Glyphs.Add(cid.IntegerValue, new BitmapGlyph(numbers, (int)width, (int)height, copy, bytes));
+        if (replaced)
         {
-            glyphs[cid.IntegerValue] = new BitmapGlyph(numbers, (int)width, (int)height, copy);
 
             // Glyphs already shown keep the bitmap they had: the next ones go in a PDF font of their own.
             type3Faces.Remove(fid);
@@ -128,13 +142,34 @@ internal sealed partial class PostScriptInterpreter
             return error;
         }
 
-        if (bitmapFonts.Remove(fid))
-        {
-            type3Faces.Remove(fid);
-        }
-
+        DropBitmapFont(fid);
         Pop(1);
         return PsError.None;
+    }
+
+    private void DropBitmapFont(int fid)
+    {
+        if (bitmapFonts.Remove(fid, out BitmapFontGlyphs? font))
+        {
+            foreach (BitmapGlyph glyph in font.Glyphs.Values)
+            {
+                Release(glyph.Bytes);
+            }
+
+            type3Faces.Remove(fid);
+        }
+    }
+
+    // The fonts whose dictionaries a restore drops, their glyphs with them.
+    private void DropBitmapFonts(int saveLevel)
+    {
+        foreach ((int fid, BitmapFontGlyphs font) in bitmapFonts)
+        {
+            if (font.SaveLevel >= saveLevel)
+            {
+                DropBitmapFont(fid);
+            }
+        }
     }
 
     private PsError RemoveGlyphs()
@@ -161,13 +196,17 @@ internal sealed partial class PostScriptInterpreter
             return PsError.RangeCheck;
         }
 
-        if (bitmapFonts.TryGetValue(fid, out Dictionary<int, BitmapGlyph>? glyphs))
+        if (bitmapFonts.TryGetValue(fid, out BitmapFontGlyphs? font))
         {
             Charge(last - first + 1);
             bool removed = false;
             for (int cid = first; cid <= last; cid++)
             {
-                removed |= glyphs.Remove(cid);
+                if (font.Glyphs.Remove(cid, out BitmapGlyph? old))
+                {
+                    Release(old.Bytes);
+                    removed = true;
+                }
             }
 
             if (removed)
@@ -199,9 +238,9 @@ internal sealed partial class PostScriptInterpreter
 
         // A glyph that was never loaded is CID 0's, and nothing without that either (PLRM 5.11.5).
         BitmapGlyph? glyph = null;
-        if (bitmapFonts.TryGetValue(fid, out Dictionary<int, BitmapGlyph>? glyphs) && !glyphs.TryGetValue(cid, out glyph))
+        if (bitmapFonts.TryGetValue(fid, out BitmapFontGlyphs? font) && !font.Glyphs.TryGetValue(cid, out glyph))
         {
-            glyphs.TryGetValue(0, out glyph);
+            font.Glyphs.TryGetValue(0, out glyph);
         }
 
         double[] metrics = glyph?.Metrics ?? new double[6];

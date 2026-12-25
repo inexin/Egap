@@ -316,12 +316,18 @@ internal sealed partial class PostScriptInterpreter
         if (space.Cie is not null)
         {
             function = LabFunction(function!, space, domain);
+            if (function is null)
+            {
+                return PsError.LimitCheck;
+            }
         }
 
         return PsError.None;
     }
 
     /// <summary>A function dictionary (PLRM 3.10.1) as the PDF function of the same type.</summary>
+    private const long FunctionBytes = 768;
+
     private PsError ReadFunction(in PsObject o, int inputs, int outputs, int depth, ref long held, out PsFunction? function)
     {
         function = null;
@@ -366,6 +372,9 @@ internal sealed partial class PostScriptInterpreter
             return PsError.RangeCheck;
         }
 
+        // What the PDF objects made for it take: a function shared by many is made again for each.
+        int parts = type == 3 && Lookup(d, "Functions") is { Type: PsType.Array or PsType.PackedArray } list ? list.Length : 0;
+        Reserve(ref held, FunctionBytes + (40L * ((2L * inputs) + (4L * outputs) + (3L * parts))));
         PdfDictionary result = new() { ["FunctionType"] = type, ["Domain"] = Reals(domain!) };
         if (range is not null)
         {
@@ -562,7 +571,6 @@ internal sealed partial class PostScriptInterpreter
         List<PsFunction> parts = [];
         foreach (PsObject part in functions.ArraySpan.ToArray())
         {
-            Reserve(ref held, 256);
             error = ReadFunction(part, 1, outputs, depth + 1, ref held, out PsFunction? one);
             if (error != PsError.None)
             {
@@ -579,10 +587,20 @@ internal sealed partial class PostScriptInterpreter
     }
 
     /// <summary>A function of CIE-based colours, sampled over the shading's domain as one of Lab colours.</summary>
-    private PsFunction LabFunction(PsFunction function, PsColorSpace space, double[] domain)
+    private PsFunction? LabFunction(PsFunction function, PsColorSpace space, double[] domain)
     {
         using PdfDocument scratch = PdfDocument.Create();
-        PdfFunction evaluator = PdfFunction.Read(function.ToPdf(scratch));
+        PdfFunction evaluator;
+        try
+        {
+            evaluator = PdfFunction.Read(function.ToPdf(scratch));
+        }
+        catch (InvalidDataException)
+        {
+            // Nested or sampled beyond what can be evaluated (PLRM Appendix B leaves such limits to the implementation).
+            return null;
+        }
+
         bool plane = domain.Length == 4;
         int across = plane ? ColorGrid : ColorSamples, down = plane ? ColorGrid : 1;
         byte[] samples = new byte[across * down * 6];

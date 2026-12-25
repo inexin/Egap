@@ -42,6 +42,41 @@ public sealed class PageTreeTests
     }
 
     [Fact]
+    public void KidsThatAreSkippedCountTowardsTheWalkLimit()
+    {
+        // One node listed 3,000 times, holding 3,000 kids that are not pages: 9 million kids to look at in a tiny file.
+        using PdfDocument pdf = PdfDocument.Open(File(
+            (1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            (2, $"<< /Type /Pages /Kids [{string.Concat(Enumerable.Repeat("3 0 R ", 3000))}] /Count 0 >>"),
+            (3, $"<< /Type /Pages /Parent 2 0 R /Kids [{string.Concat(Enumerable.Repeat("0 ", 3000))}] /Count 0 >>")));
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Empty(pdf.Pages);
+
+        // The walk stops at its limit, and kids past the last warning kept cost no message.
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 50_000_000);
+        Assert.Contains(pdf.Warnings, w => w.Code == PdfWarningCode.TooManyWarnings);
+    }
+
+    [Fact]
+    [Trait("Category", "Timing")]
+    public void AKidListedManyTimesDoesNotSearchItsParentEachTime()
+    {
+        // Page 5 is listed 40,000 times by node 4, and names node 3 as its parent, which lists it last.
+        using PdfDocument pdf = PdfDocument.Open(File(
+            (1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            (2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 40001 >>"),
+            (3, $"<< /Type /Pages /Parent 2 0 R /Kids [{string.Concat(Enumerable.Repeat("6 0 R ", 40_000))}5 0 R] /Count 1 >>"),
+            (4, $"<< /Type /Pages /Parent 2 0 R /Kids [{string.Concat(Enumerable.Repeat("5 0 R ", 40_000))}] /Count 40000 >>"),
+            (5, "<< /Type /Page /Parent 3 0 R >>"),
+            (6, "null")));
+
+        System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Equal(40_001, pdf.Pages.Count);
+        Assert.True(watch.Elapsed.TotalSeconds < 5, $"took {watch.Elapsed}");
+    }
+
+    [Fact]
     public void ListsPagesInTreeOrder()
     {
         using PdfDocument pdf = PdfDocument.Open(Nested(), Strict);

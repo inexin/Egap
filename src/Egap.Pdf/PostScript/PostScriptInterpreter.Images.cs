@@ -432,7 +432,36 @@ internal sealed partial class PostScriptInterpreter
 
     private PsError MaskedImage(PsImage image, PsImage mask, int interleave)
     {
-        bool draw = Draws(image);
+        // As in Paint, the data procedures see the stack without the dictionary.
+        PsObject dictionary = Peek();
+        Pop(1);
+        int left = operandCount;
+        bool outer = dataTakesOperands;
+        dataTakesOperands = true;
+        PsError error = ReadMasked(image, mask, interleave, out bool draw);
+        dataTakesOperands = outer;
+        if (error != PsError.None || quit)
+        {
+            if (operandCount == left)
+            {
+                Push(dictionary);
+            }
+
+            return error;
+        }
+
+        if (draw && image.Rows > 0)
+        {
+            image.Mask = mask;
+            ((PostScriptPdfDevice)Device!).Image(this, graphics, image);
+        }
+
+        return PsError.None;
+    }
+
+    private PsError ReadMasked(PsImage image, PsImage mask, int interleave, out bool draw)
+    {
+        draw = Draws(image);
         PsError error;
         if (interleave == 3)
         {
@@ -467,19 +496,7 @@ internal sealed partial class PostScriptInterpreter
             error = ReadRowInterleaved(image, mask, draw);
         }
 
-        if (error != PsError.None || quit)
-        {
-            return error;
-        }
-
-        Pop(1);
-        if (draw && image.Rows > 0)
-        {
-            image.Mask = mask;
-            ((PostScriptPdfDevice)Device!).Image(this, graphics, image);
-        }
-
-        return PsError.None;
+        return error;
     }
 
     /// <summary>InterleaveType 1: a mask component before the colour components of each sample.</summary>
@@ -487,6 +504,11 @@ internal sealed partial class PostScriptInterpreter
     {
         int n = image.Components, bits = image.Bits;
         long row = image.RowBytes(n + 1);
+        if (row > 0 && image.Height > long.MaxValue / row)
+        {
+            return PsError.LimitCheck;
+        }
+
         PsError error = ReadBytes(image.Sources, row * image.Height, draw, out byte[][] data);
         if (error != PsError.None || !draw || row == 0)
         {
@@ -592,7 +614,7 @@ internal sealed partial class PostScriptInterpreter
         PsObject[] taken = this.operands[(operandCount - operands)..operandCount];
         Pop(operands);
         int left = operandCount;
-        error = ReadSamples(image, draw);
+        error = ReadSamplesUnheld(image, draw);
         if (error != PsError.None || quit)
         {
             for (int i = 0; i < taken.Length && operandCount == left + i; i++)
@@ -613,6 +635,16 @@ internal sealed partial class PostScriptInterpreter
 
     // ----- data sources -----
 
+    /// <summary>Reads an image's samples once the operator's operands are off the stack.</summary>
+    private PsError ReadSamplesUnheld(PsImage image, bool keep)
+    {
+        bool outer = dataTakesOperands;
+        dataTakesOperands = true;
+        PsError error = ReadSamples(image, keep);
+        dataTakesOperands = outer;
+        return error;
+    }
+
     private static PsError CheckSource(in PsObject source)
     {
         return source.Type switch
@@ -626,7 +658,7 @@ internal sealed partial class PostScriptInterpreter
     /// <summary>Fails when <paramref name="bytes"/> more could not be held for a while, in one array.</summary>
     public PsError CheckRoom(long bytes)
     {
-        if (bytes > Math.Min(MemoryLeft, Array.MaxLength))
+        if ((ulong)bytes > (ulong)Math.Max(0, Math.Min(MemoryLeft, Array.MaxLength)))
         {
             return PsError.LimitCheck;
         }
@@ -639,7 +671,8 @@ internal sealed partial class PostScriptInterpreter
     private PsError ReadSamples(PsImage image, bool keep)
     {
         int n = image.Components, perSource = image.Sources.Length > 1 ? 1 : n;
-        if (keep && image is { Space.Cie: null, Bits: 8, Sources: [{ Type: PsType.File } only] } && TakeJpeg(image, only.AsFile))
+        // An Indexed space past 256 entries has no PDF form, so its samples are needed.
+        if (keep && image is { Space.Cie: null, Bits: 8, Sources: [{ Type: PsType.File } only] } && image.Space is not { Family: PsColorFamily.Indexed, HighValue: > 255 } && TakeJpeg(image, only.AsFile))
         {
             return PsError.None;
         }
@@ -671,7 +704,13 @@ internal sealed partial class PostScriptInterpreter
 
         // One source for each component: their samples are put side by side.
         long whole = image.RowBytes(n);
-        error = CheckRoom(whole * rows);
+        long parts = 0;
+        foreach (byte[] part in data)
+        {
+            parts += part.Length;
+        }
+
+        error = CheckRoom((whole * rows) + parts);
         if (error != PsError.None)
         {
             return error;
@@ -746,15 +785,17 @@ internal sealed partial class PostScriptInterpreter
             return CallSources(sources, need, keep, data);
         }
 
+        // What the sources read so far hold, which counts against what the next may take.
+        long held = 0;
         for (int i = 0; i < sources.Length; i++)
         {
             PsObject source = sources[i];
-            ByteSink sink = new(this, need, keep);
+            ByteSink sink = new(this, need, keep) { Held = held };
             PsError error = PsError.None;
             if (source.Type == PsType.String)
             {
                 // All the data is known before it is made, however short the string that is repeated.
-                error = keep ? CheckRoom(need) : PsError.None;
+                error = keep ? CheckRoom(Math.Min(need, long.MaxValue - held) + held) : PsError.None;
                 if (error == PsError.None)
                 {
                     Charge(need / 32);
@@ -800,6 +841,7 @@ internal sealed partial class PostScriptInterpreter
             }
 
             data[i] = sink.ToArray();
+            held += data[i].Length;
         }
 
         return PsError.None;
@@ -830,6 +872,15 @@ internal sealed partial class PostScriptInterpreter
                 }
 
                 ended |= text.Length == 0;
+                if (sinks.Length > 1)
+                {
+                    sinks[i].Held = 0;
+                    foreach (ByteSink sink in sinks)
+                    {
+                        sinks[i].Held += sink == sinks[i] ? 0 : sink.Capacity;
+                    }
+                }
+
                 error = sinks[i].Add(text.StringSpan);
                 if (error != PsError.None)
                 {
@@ -851,6 +902,11 @@ internal sealed partial class PostScriptInterpreter
     {
         private byte[] bytes = [];
 
+        public long Capacity => bytes.Length;
+
+        /// <summary>What the image's other sources hold, which leaves less for this one.</summary>
+        public long Held { get; set; }
+
         /// <summary>The bytes seen, up to those needed.</summary>
         public long Length { get; private set; }
 
@@ -864,7 +920,7 @@ internal sealed partial class PostScriptInterpreter
                 if (end > bytes.Length)
                 {
                     long capacity = Math.Min(need, Math.Max(end, Math.Max(4096, bytes.Length * 2L)));
-                    if (capacity + bytes.Length > interpreter.MemoryLeft || capacity > Array.MaxLength)
+                    if (capacity + bytes.Length + Held > interpreter.MemoryLeft || capacity > Array.MaxLength)
                     {
                         return PsError.LimitCheck;
                     }

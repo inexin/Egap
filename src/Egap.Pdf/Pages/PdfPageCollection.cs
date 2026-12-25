@@ -109,7 +109,8 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
     /// <summary>
     /// Imports pages from another document (Phase 2 task 18): each page is copied with everything it reaches, its resources,
     /// content, annotations and what they use, but not the source's page tree; attributes it inherited there are written
-    /// on the copy. Objects are copied once per source (Q4), so pages that share a font share the copy. References to
+    /// on the copy. Objects are copied once per source (Q4), so pages that share a font share the copy; a page imported again
+    /// gets annotations and form fields of its own. References to
     /// source pages that are not imported become null. Streams are copied as the source holds them and read when this
     /// document is written, so <paramref name="source"/> must stay open until then.
     /// </summary>
@@ -152,6 +153,7 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
             {
                 PdfPage from = sourcePages[i];
                 PdfDictionary into = added[i].Dictionary;
+                copier.BeginPage(from, added[i].Reference!);
                 foreach ((PdfName key, PdfObject value) in from.Dictionary.Entries)
                 {
                     // Page tree keys stay behind; a page found by repair may carry /Kids, which would make the copy a node.
