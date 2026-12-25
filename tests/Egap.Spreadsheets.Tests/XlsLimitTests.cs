@@ -123,6 +123,7 @@ public sealed class XlsLimitTests
     [InlineData(0x0100000Au, "FF0000")]
     [InlineData(0x020000FFu, "FF0000")]
     [InlineData(0x08000050u, "window")]
+    [InlineData(0xFF000000u, "window")]
     public void ReadsAShapesFillByTheColorItNames(uint color, string expected)
     {
         SheetDrawing shape = Assert.Single(Load(Shapes([(0x0181, color, null)])).Worksheets[0].Drawings);

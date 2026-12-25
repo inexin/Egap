@@ -717,6 +717,12 @@ internal static class XlsDrawing
     {
         const uint PaletteIndex = 0x01, SchemeIndex = 0x08, SystemIndex = 0x10;
         uint flags = color >> 24;
+        if (flags == 0xFF)
+        {
+            // Such a colour is to be ignored.
+            return System(fill);
+        }
+
         if ((flags & SystemIndex) != 0)
         {
             // Windows' COLOR_WINDOW and COLOR_WINDOWTEXT.
