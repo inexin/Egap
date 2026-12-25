@@ -58,13 +58,22 @@ public sealed class Chart
 
     private XElement? stylePart;
 
+    // Looked up once, until the part changes: a cx: series's place among all of them, and the data elements by id.
+    private Dictionary<XElement, int>? positions;
+    private Dictionary<string, XElement>? dataById;
+
     private Chart(XDocument document)
     {
         this.document = document;
         Root = document.Root!;
         space = new ChartNode(Root);
         body = space["chart"];
-        document.Changed += (_, _) => IsChanged = true;
+        document.Changed += (_, _) =>
+        {
+            IsChanged = true;
+            positions = null;
+            dataById = null;
+        };
     }
 
     /// <summary>Rewrites the part's formulas: the references of its series, labels and titles, in any of the namespaces that hold them.</summary>
@@ -114,7 +123,9 @@ public sealed class Chart
     }
 
     /// <summary>All the series of all the plots, by their drawing order.</summary>
-    public IReadOnlyList<ChartSeries> Series => [.. Plots.SelectMany(p => p.Series).OrderBy(s => s.Order)];
+    public IReadOnlyList<ChartSeries> Series => IsExtended
+        ? AllSeries // Their order is their place in the file.
+        : [.. Plots.SelectMany(p => p.Series).OrderBy(s => s.Order)];
 
     /// <summary>Whether the chart has a title.</summary>
     public bool HasTitle
@@ -287,6 +298,24 @@ public sealed class Chart
     private ChartNode PlotArea => body["plotArea"];
 
     internal List<ChartSeries> AllSeries => [.. SeriesInFile()];
+
+    /// <summary>A series's place among all the plots' series, in the file's order; -1 for one no longer in the chart.</summary>
+    internal int PositionOf(ChartSeries series)
+    {
+        Dictionary<XElement, int>? known = positions;
+        if (known is null)
+        {
+            known = [];
+            foreach (XElement element in Plots.SelectMany(p => p.SeriesElements()))
+            {
+                known.TryAdd(element, known.Count);
+            }
+
+            positions = known;
+        }
+
+        return known.GetValueOrDefault(series.Element, -1);
+    }
 
     /// <summary>A new chart of a type, with empty axes where the type has them, a legend where Excel gives it one, and no series.</summary>
     /// <param name="type">What the chart draws.</param>
@@ -530,7 +559,27 @@ public sealed class Chart
     internal XElement? FindExtendedData(ChartSeries series)
     {
         string? id = (string?)series.Element.Element(ChartNs.Cx + "dataId")?.Attribute("val");
-        return id is null ? null : Root.Element(ChartNs.Cx + "chartData")?.Elements(ChartNs.Cx + "data").FirstOrDefault(d => (string?)d.Attribute("id") == id);
+        if (id is null)
+        {
+            return null;
+        }
+
+        Dictionary<string, XElement>? known = dataById;
+        if (known is null)
+        {
+            known = new(StringComparer.Ordinal);
+            foreach (XElement data in Root.Element(ChartNs.Cx + "chartData")?.Elements(ChartNs.Cx + "data") ?? [])
+            {
+                if ((string?)data.Attribute("id") is { } at)
+                {
+                    known.TryAdd(at, data);
+                }
+            }
+
+            dataById = known;
+        }
+
+        return known.GetValueOrDefault(id);
     }
 
     /// <summary>A cx: series's data element, made if the file has none.</summary>

@@ -62,14 +62,14 @@ internal sealed partial class Paginator
     private void FlowBoxedGroup(ContentControl group, BoxStyle box)
     {
         GroupPaging? paging = group.Paging;
-        if (paging is not null && (paging.KeepTogether || paging.ShowEntire || paging.EnsureSpace is not null) && !AtColumnTop)
+        if (paging is not null && (paging.KeepTogether || paging.ShowEntire || paging.EnsureSpace is not null) && !NothingBetter)
         {
             // Kept together or asking for room: the whole box moves on when it lacks it, before any of it is placed.
             measuring++;
             LayWhole(group, 0, 0, Column.Width, out double height);
             measuring--;
             double room = ColumnBottom - y;
-            double full = ColumnBottom - page!.ColumnTop(column);
+            double full = ColumnBottom - page!.Geometry.BodyTop;
             if ((paging.EnsureSpace is double need && room < need) || ((paging.KeepTogether || paging.ShowEntire) && height > room + 0.01 && (height <= full + 0.01 || paging.ShowEntire)))
             {
                 NextColumn();
@@ -116,8 +116,7 @@ internal sealed partial class Paginator
                 double down = box.ContentAlignment == VerticalAlignment.Center ? room / 2 : room;
                 for (int i = open.Start; i < open.Contents.Count; i++)
                 {
-                    LayoutBox moved = Shift(open.Contents[i], down);
-                    open.Contents[i] = ReferenceEquals(moved, open.Contents[i]) ? new TurnedBox(moved.Bounds, 0, down, [moved]) : moved;
+                    open.Contents[i] = Shift(open.Contents[i], down);
                 }
             }
 
@@ -310,7 +309,7 @@ internal sealed partial class Paginator
             case GridContainer grid:
                 {
                     // Each column's widest single-column item, summed: what the grid needs with nothing wrapped and with all wrapped.
-                    GridPlacement placement = PlaceGridItems(grid);
+                    GridPlacement placement = PlacementFor(grid);
                     double[] mins = new double[placement.Columns];
                     double[] maxes = new double[placement.Columns];
                     for (int c = 0; c < placement.Columns; c++)
@@ -387,54 +386,109 @@ internal sealed partial class Paginator
 
         public double Width { get; } = width;
 
-        public (int Block, int Line) Cursor { get; set; }
+        public Cursor Cursor { get; set; }
 
         public bool Done { get; set; }
 
         public bool Started { get; set; }
+
+        /// <summary>The grid rows the item covers; an item starts below those whose last row is above its first.</summary>
+        public int FirstRow { get; init; }
+
+        public int LastRow { get; init; }
     }
 
     /// <summary>The least room a line or row is split into; with less, it moves on whole.</summary>
     private const double MinSplitRoom = 36;
 
     /// <summary>
-    /// Places a flex line's or grid row's items across columns and pages, each item's blocks breaking where the room ends
+    /// Places a flex line's or grid rows' items across columns and pages, each item's blocks breaking where the room ends
     /// (as Chromium fragments them): each part is as tall as the room, open at the break, and the last parts as tall as the
-    /// tallest of them. The parts go into the list <paramref name="placed"/> gives; <paramref name="endPart"/> ends the
-    /// container's part at the foot of the column and moves on to the next.
+    /// tallest of them. Of rows tied by a spanning item, an item starts once those of the rows above it are done, below
+    /// them. The items are in row order. The parts go into the list <paramref name="placed"/> gives;
+    /// <paramref name="endPart"/> ends the container's part at the foot of the column and moves on to the next.
     /// </summary>
     /// <returns>The y the line or row ends at.</returns>
-    private double SplitBand(List<SplitItem> items, double top, Func<List<LayoutBox>> placed, Action endPart)
+    private double SplitBand(List<SplitItem> items, double top, Func<List<LayoutBox>> placed, Action endPart, double rowGap = 0)
     {
         double at = top;
         double columnX = Column.X;
+        int lastStart = items.Count == 0 ? 0 : items[^1].FirstRow;
+        int firstOpen = 0;
         while (true)
         {
             // At the top of a column every item places something; elsewhere an item may wait for the next part.
-            bool atTop = AtColumnTop && placed().Count == 0;
-            double room = ColumnBottom - at;
-            List<(SplitItem Item, List<LayoutBox> Blocks, double Height)> parts = [];
-            foreach (SplitItem split in items.Where(i => !i.Done))
+            bool atTop = NothingBetter && placed().Count == 0;
+            // Footnotes of what the items have left take room at the column's foot.
+            double reserved = hasFootnotes ? NotesRoomOf(items.Where(i => !i.Done).SelectMany(i => i.Item.Blocks)) : 0;
+            double foot0 = Math.Max(Math.Min(at + MinSplitRoom, ColumnBottom), ColumnBottom - reserved);
+            double room = foot0 - at;
+            (int, double) notes = page!.MarkNotes(column);
+            List<(SplitItem Item, List<LayoutBox> Blocks, double Top, double Height)> parts = [];
+
+            // The highest last row of the items not done, which rows below wait for; and the items done in this part, taken
+            // as rows below them start, with how far down they reach.
+            int waitingFor = int.MaxValue;
+            PriorityQueue<double, int>? ended = null;
+            double above = double.NegativeInfinity;
+            while (firstOpen < items.Count && items[firstOpen].Done)
             {
+                firstOpen++;
+            }
+
+            for (int i = firstOpen; i < items.Count; i++)
+            {
+                SplitItem split = items[i];
+                if (split.FirstRow > waitingFor)
+                {
+                    break;
+                }
+
+                if (split.Done)
+                {
+                    continue;
+                }
+
+                while (ended is not null && ended.TryPeek(out double bottom, out int row) && row < split.FirstRow)
+                {
+                    above = Math.Max(above, bottom);
+                    ended.Dequeue();
+                }
+
+                double itemTop = double.IsNegativeInfinity(above) ? at : above + rowGap;
+                bool below = itemTop > at + 0.01;
                 BoxStyle? box = split.Box;
                 double insetTop = split.Started ? 0 : box?.InsetTop ?? 0;
                 double inner = Math.Max(1, split.Width - (box?.Horizontal ?? 0));
-                (List<LayoutBox> blocks, double used, (int Block, int Line)? stop) = LayBlocksFrom(split.Item.Blocks, split.X + (box?.InsetLeft ?? 0), at + insetTop, inner,
-                    Math.Max(1, room - insetTop - (box?.InsetBottom ?? 0)), split.Cursor, mayPlaceNothing: !atTop, splitTables: true);
+                (List<LayoutBox> blocks, double used, Cursor? stop) = below && foot0 - itemTop <= 0.01
+                    ? ([], 0, split.Cursor)
+                    : LayBlocksFrom(split.Item.Blocks, split.X + (box?.InsetLeft ?? 0), itemTop + insetTop, inner,
+                        Math.Max(1, foot0 - itemTop - insetTop - (box?.InsetBottom ?? 0)), split.Cursor, mayPlaceNothing: !atTop || below, splitTables: true);
+                if (below && blocks.Count == 0 && stop is not null)
+                {
+                    // No room for any of it under the rows above: it starts in the next part.
+                    waitingFor = Math.Min(waitingFor, split.LastRow);
+                    continue;
+                }
+
                 double height = insetTop + used + (stop is null ? box?.InsetBottom ?? 0 : 0);
-                parts.Add((split, blocks, height));
+                parts.Add((split, blocks, itemTop, height));
                 split.Cursor = stop ?? default;
                 split.Done = stop is null;
+                if (!split.Done)
+                {
+                    waitingFor = Math.Min(waitingFor, split.LastRow);
+                }
+                else if (split.LastRow < lastStart)
+                {
+                    (ended ??= new()).Enqueue(itemTop + height, split.LastRow);
+                }
             }
 
             if (!atTop && parts.All(p => p.Blocks.Count == 0 && !p.Item.Done))
             {
-                // Nothing of the line fits here: it starts the next part whole.
-                foreach (SplitItem split in items)
-                {
-                    split.Done = false;
-                }
-
+                // Nothing of what is left of the line fits here: it starts the next part.
+                page.RestoreNotes(column, notes);
                 endPart();
                 at = y;
                 columnX = FollowColumn(items, columnX);
@@ -442,16 +496,29 @@ internal sealed partial class Paginator
             }
 
             bool finished = items.All(i => i.Done);
-            double bandHeight = finished ? parts.Count == 0 ? 0 : parts.Max(p => p.Height) : room;
-            foreach ((SplitItem split, List<LayoutBox> blocks, double height) in parts)
+            double foot = finished ? parts.Count == 0 ? at : parts.Max(p => p.Top + p.Height) : at + room;
+
+            // Items with rows below them end together with the others of their last row; the rest reach the part's foot.
+            Dictionary<int, double>? rowFeet = null;
+            foreach ((SplitItem split, _, double itemTop, double height) in parts)
             {
-                placed().Add(new ItemBox(split.Item, new LayoutRect(split.X, at, split.Width, bandHeight), split.Box, blocks, split.Started, !split.Done));
+                if (split.Done && split.LastRow < lastStart)
+                {
+                    rowFeet ??= [];
+                    rowFeet[split.LastRow] = Math.Max(rowFeet.GetValueOrDefault(split.LastRow), itemTop + height);
+                }
+            }
+
+            foreach ((SplitItem split, List<LayoutBox> blocks, double itemTop, _) in parts)
+            {
+                double end = split.Done && split.LastRow < lastStart ? rowFeet![split.LastRow] : foot;
+                placed().Add(new ItemBox(split.Item, new LayoutRect(split.X, itemTop, split.Width, Math.Max(0, end - itemTop)), split.Box, blocks, split.Started, !split.Done));
                 split.Started = true;
             }
 
             if (finished)
             {
-                return at + bandHeight;
+                return foot;
             }
 
             endPart();

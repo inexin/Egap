@@ -121,8 +121,16 @@ internal sealed partial class ChartRenderer
             if (xy)
             {
                 List<ChartAxis> values = [.. axes.Where(a => a.Kind == ChartAxisKind.Value)];
-                first = values.FirstOrDefault(a => a.Position is ChartAxisPosition.Bottom or ChartAxisPosition.Top) ?? values.FirstOrDefault();
-                value = values.FirstOrDefault(a => a.Id != first?.Id);
+                if (values.Count == 1 && first is not null)
+                {
+                    // On a category axis, as a column or line chart's own: X counts the categories.
+                    value = values[0];
+                }
+                else
+                {
+                    first = values.FirstOrDefault(a => a.Position is ChartAxisPosition.Bottom or ChartAxisPosition.Top) ?? values.FirstOrDefault();
+                    value = values.FirstOrDefault(a => a.Id != first?.Id);
+                }
             }
 
             if (first is null || value is null)
@@ -142,7 +150,7 @@ internal sealed partial class ChartRenderer
 
             if (!known.TryGetValue(first.Id, out DrawnAxis? across))
             {
-                across = new DrawnAxis(first, !sideways, !xy);
+                across = new DrawnAxis(first, !sideways, !xy || first.Kind is ChartAxisKind.Category or ChartAxisKind.Date);
                 known[first.Id] = across;
                 boxes.Axes.Add(across);
             }
@@ -170,18 +178,19 @@ internal sealed partial class ChartRenderer
 
     private void ReadCategories(DrawnAxis axis)
     {
-        List<ChartSeries> series = [.. axis.Plots.SelectMany(p => p.Series)];
-        axis.Count = series.Count == 0 ? 0 : series.Max(s => Math.Max(s.Values.Count, s.Categories.Count));
+        // The labels come from a plot of categories before one that places its points by X.
+        List<ChartSeries> series = [.. axis.Plots.OrderBy(p => p.Type is ChartType.Scatter or ChartType.Bubble).SelectMany(SeriesIn)];
+        axis.Count = series.Count == 0 ? 0 : series.Max(s => Math.Max(Data(s).Values.Count, Data(s).CategoryCount));
         axis.Between = axis.Cross?.Model.CrossesBetweenCategories ?? true;
-        ChartSeries? source = series.FirstOrDefault(s => s.Categories.Count > 0);
+        ChartSeries? source = series.FirstOrDefault(s => Data(s).CategoryCount > 0);
         if (source is null)
         {
             axis.Labels = [.. Enumerable.Range(1, axis.Count).Select(i => i.ToString(CultureInfo.InvariantCulture))];
             return;
         }
 
-        ChartData categories = source.Categories;
-        if (categories.TextLevels is { Count: > 1 } levels)
+        SeriesData categories = Data(source);
+        if (categories.CategoryLevels is { Count: > 1 } levels)
         {
             axis.Labels = [.. levels[0].Select(t => t ?? "")];
             foreach (IReadOnlyList<string?> level in levels.Skip(1))
@@ -207,10 +216,10 @@ internal sealed partial class ChartRenderer
             return;
         }
 
-        if (categories.IsNumeric)
+        if (categories.NumericCategories)
         {
-            string? code = axis.Model.NumberFormat ?? categories.FormatCode;
-            IReadOnlyList<double?> numbers = categories.Numbers;
+            string? code = axis.Model.NumberFormat ?? categories.CategoryFormat;
+            IReadOnlyList<double?> numbers = categories.CategoryNumbers;
             if (axis.Model.Kind == ChartAxisKind.Date && numbers.Count > 0 && numbers.Any(n => n is not null))
             {
                 double low = numbers.Where(n => n is not null).Min()!.Value;
@@ -226,7 +235,7 @@ internal sealed partial class ChartRenderer
             return;
         }
 
-        axis.Labels = [.. categories.Text.Select(t => t ?? "")];
+        axis.Labels = [.. categories.CategoryText.Select(t => t ?? "")];
     }
 
     /// <summary>A date axis counts in its base unit: the one its file names, or the widest that keeps every two dates apart.</summary>
@@ -334,7 +343,7 @@ internal sealed partial class ChartRenderer
             (float w, float h) = OutsideLabelSize(side);
             if (h > 0)
             {
-                side = Math.Max(Math.Min(inner.Width - (2 * ((w * (plots.Any(p => p.Series.Any(s => LabelsFor(s, p).Position is ChartLabelPosition.OutsideEnd)) ? PieLabelWidths : PieBestFitWidths)) + 4)), side * PieShareWithLabels), side / 2);
+                side = Math.Max(Math.Min(inner.Width - (2 * ((w * (plots.Any(p => SeriesIn(p).Any(s => LabelsFor(s, p).Position is ChartLabelPosition.OutsideEnd)) ? PieLabelWidths : PieBestFitWidths)) + 4)), side * PieShareWithLabels), side / 2);
             }
         }
 
@@ -399,6 +408,7 @@ internal sealed partial class ChartRenderer
             bool outer = chart.PlotAreaLayout.InnerPlot != true;
             if (!outer)
             {
+                PlaceAxisTitles(boxes, manual);
                 return manual;
             }
 
@@ -407,7 +417,9 @@ internal sealed partial class ChartRenderer
             float inRight = boxes.Axes.Where(a => Sits(a, ChartAxisPosition.Right)).Sum(a => a.LabelRoom);
             float inTop = boxes.Axes.Where(a => Sits(a, ChartAxisPosition.Top)).Sum(a => a.LabelRoom);
             float inBottom = boxes.Axes.Where(a => Sits(a, ChartAxisPosition.Bottom)).Sum(a => a.LabelRoom);
-            return RectF.FromEdges(manual.Left + inLeft, manual.Top + inTop, Math.Max(manual.Right - inRight, manual.Left + inLeft + 1), Math.Max(manual.Bottom - inBottom, manual.Top + inTop + 1));
+            RectF inside = RectF.FromEdges(manual.Left + inLeft, manual.Top + inTop, Math.Max(manual.Right - inRight, manual.Left + inLeft + 1), Math.Max(manual.Bottom - inBottom, manual.Top + inTop + 1));
+            PlaceAxisTitles(boxes, inside);
+            return inside;
         }
 
         PlaceAxisTitles(boxes, plot);
@@ -520,7 +532,7 @@ internal sealed partial class ChartRenderer
     private Look AxisTitleLook(DrawnAxis axis) => LookOf(axis.Model.Title.TextFormat, baseSize, true);
 
     /// <summary>The numbers a value axis has to show, across the plots that use it.</summary>
-    private static (double Low, double High, bool Percent) Extent(DrawnAxis axis)
+    private (double Low, double High, bool Percent) Extent(DrawnAxis axis)
     {
         double low = double.PositiveInfinity;
         double high = double.NegativeInfinity;
@@ -531,10 +543,10 @@ internal sealed partial class ChartRenderer
             bool xy = plot.Type is ChartType.Scatter or ChartType.Bubble;
             if (xy && axis.Cross is { } && axis == XAxis(axis))
             {
-                foreach (ChartSeries series in plot.Series)
+                foreach (ChartSeries series in SeriesIn(plot))
                 {
-                    IReadOnlyList<double?> xs = series.Categories.IsNumeric ? series.Categories.Numbers : [];
-                    int count = series.Values.Count;
+                    IReadOnlyList<double?> xs = Data(series).NumericCategories ? Data(series).CategoryNumbers : [];
+                    int count = Data(series).Values.Count;
                     for (int i = 0; i < count; i++)
                     {
                         double x = i < xs.Count && xs[i] is { } given ? given : i + 1;
@@ -555,7 +567,7 @@ internal sealed partial class ChartRenderer
                 percent = true;
                 Include(0);
                 Include(1);
-                if (plot.Series.Any(s => s.Values.Numbers.Any(v => v < 0)))
+                if (SeriesIn(plot).Any(s => Data(s).Values.Any(v => v < 0)))
                 {
                     Include(-1);
                 }
@@ -566,37 +578,41 @@ internal sealed partial class ChartRenderer
 
             if (grouping == ChartGrouping.Stacked && plot.Type is ChartType.Column or ChartType.Bar or ChartType.Area or ChartType.Line)
             {
-                int count = plot.Series.Count == 0 ? 0 : plot.Series.Max(s => s.Values.Count);
-                for (int i = 0; i < count; i++)
+                int count = SeriesIn(plot).Count == 0 ? 0 : SeriesIn(plot).Max(s => Data(s).Values.Count);
+                double[] positive = new double[count];
+                double[] negative = new double[count];
+                foreach (ChartSeries series in SeriesIn(plot))
                 {
-                    double positive = 0;
-                    double negative = 0;
-                    foreach (ChartSeries series in plot.Series)
+                    IReadOnlyList<double?> stacked = Data(series).Values;
+                    for (int i = 0; i < stacked.Count; i++)
                     {
-                        if (i < series.Values.Count && series.Values.Numbers[i] is { } v && double.IsFinite(v))
+                        if (stacked[i] is { } v && double.IsFinite(v))
                         {
                             if (v >= 0)
                             {
-                                positive += v;
+                                positive[i] += v;
                             }
                             else
                             {
-                                negative += v;
+                                negative[i] += v;
                             }
                         }
                     }
+                }
 
-                    Include(positive);
-                    Include(negative);
+                for (int i = 0; i < count; i++)
+                {
+                    Include(positive[i]);
+                    Include(negative[i]);
                 }
 
                 IncludeStackBars(plot, false);
                 continue;
             }
 
-            foreach (ChartSeries series in plot.Series)
+            foreach (ChartSeries series in SeriesIn(plot))
             {
-                IReadOnlyList<double?> values = series.Values.Numbers;
+                IReadOnlyList<double?> values = Data(series).Values;
                 for (int i = 0; i < values.Count; i++)
                 {
                     if (values[i] is { } v)
@@ -640,22 +656,24 @@ internal sealed partial class ChartRenderer
         // Error bars hang from the top of the stack, as the plots draw it: bars stack each sign apart, lines and areas run on.
         void IncludeStackBars(ChartPlot plot, bool shares)
         {
-            if (plot.Series.All(s => s.ErrorBars.Count == 0))
+            if (SeriesIn(plot).All(s => Data(s).ErrorBars.Count == 0))
             {
                 return;
             }
 
             bool apart = plot.Type is ChartType.Column or ChartType.Bar;
-            int count = plot.Series.Max(s => s.Values.Count);
+            List<IReadOnlyList<double?>> all = [.. SeriesIn(plot).Select(s => Data(s).Values)];
+            int count = all.Max(v => v.Count);
             for (int i = 0; i < count; i++)
             {
-                double total = plot.Series.Sum(s => i < s.Values.Count && s.Values.Numbers[i] is { } v && double.IsFinite(v) ? Math.Abs(v) : 0);
+                double total = all.Sum(values => i < values.Count && values[i] is { } v && double.IsFinite(v) ? Math.Abs(v) : 0);
                 double unit = shares && total > 0 ? 1 / total : 1;
                 double positive = 0;
                 double negative = 0;
                 foreach (ChartSeries series in Ordered(plot))
                 {
-                    if (i >= series.Values.Count || series.Values.Numbers[i] is not { } v || !double.IsFinite(v))
+                    IReadOnlyList<double?> values = Data(series).Values;
+                    if (i >= values.Count || values[i] is not { } v || !double.IsFinite(v))
                     {
                         continue;
                     }
@@ -672,7 +690,7 @@ internal sealed partial class ChartRenderer
                         top = negative;
                     }
 
-                    foreach ((double down, double up) in ErrorRange(series, i, v, series.Values.Numbers, false, false))
+                    foreach ((double down, double up) in ErrorRange(series, i, v, values, false, false))
                     {
                         Include(top + ((down - v) * unit));
                         Include(top + ((up - v) * unit));
@@ -749,7 +767,7 @@ internal sealed partial class ChartRenderer
     private string TickText(DrawnAxis axis, double tick, bool percent)
     {
         string? code = axis.Model.NumberFormat;
-        code ??= percent ? "0%" : axis.Plots.SelectMany(p => p.Series).FirstOrDefault(s => s.Values.Count > 0)?.Values.FormatCode;
+        code ??= percent ? "0%" : axis.Plots.SelectMany(SeriesIn).FirstOrDefault(s => Data(s).Values.Count > 0) is { } first ? Data(first).ValueFormat : null;
         double unit = Unit(axis.Model.DisplayUnit);
         return Number(ChartScale.Clean(tick / unit), code);
     }
@@ -782,9 +800,10 @@ internal sealed partial class ChartRenderer
         axis.Rotation = (float)(rotation ?? 0);
         axis.Skip = axis.Model.TickLabelSkip is > 0 ? axis.Model.TickLabelSkip.Value : axis.DateSkip ?? 1;
         axis.Wrap = 1e5f;
+        IReadOnlyList<string> measured = Measured(axis.Labels);
         if (!axis.Horizontal)
         {
-            float widest = axis.Labels.Select(t => Measure(t, look).Width).DefaultIfEmpty(0).Max();
+            float widest = measured.Select(t => Measure(t, look).Width).DefaultIfEmpty(0).Max();
             axis.LabelRoom = widest + VerticalLabelPadding;
             if (axis.IsCategories && axis.Model.TickLabelSkip is null)
             {
@@ -806,11 +825,11 @@ internal sealed partial class ChartRenderer
         if (axis.IsCategories)
         {
             float band = axis.Band(plot) * axis.Skip;
-            float widest = axis.Labels.Select(t => Measure(t, look).Width).DefaultIfEmpty(0).Max();
+            float widest = measured.Select(t => Measure(t, look).Width).DefaultIfEmpty(0).Max();
             if (rotation is null && widest > band)
             {
-                float word = axis.Labels.Select(t => t.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(w => Measure(w, look).Width).DefaultIfEmpty(0).Max()).DefaultIfEmpty(0).Max();
-                float wrapped = axis.Labels.Select(t => Measure(t, look, band).Height).DefaultIfEmpty(0).Max();
+                float word = measured.Select(t => t.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(w => Measure(w, look).Width).DefaultIfEmpty(0).Max()).DefaultIfEmpty(0).Max();
+                float wrapped = measured.Select(t => Measure(t, look, band).Height).DefaultIfEmpty(0).Max();
                 if (word <= band && wrapped <= height * 0.25f)
                 {
                     axis.Wrap = band;

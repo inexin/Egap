@@ -379,6 +379,8 @@ internal sealed partial class Paginator
     {
         Section? previous = section;
         section = next;
+        storyMoves = 0;
+        overStories = false;
         SectionStart start = next.PageSetup.SectionStart ?? SectionStart.NewPage;
         if (page is { Inserted: true } && start is SectionStart.Continuous or SectionStart.NewColumn)
         {
@@ -396,6 +398,12 @@ internal sealed partial class Paginator
         {
             case SectionStart.Continuous when previous is not null && SameSize(previous, next):
                 // The new section's columns start below the text so far on the same page.
+                // Below the longest of the columns before, not only the one the text ends in.
+                if (page.Columns.Count > 1)
+                {
+                    y = Math.Max(y, page.ColumnTop(column) + page.BandHeights().Max());
+                }
+
                 page.StartColumns(Geometry.Of(next, page.Number, page.Geometry.BodyTop, page.Geometry.BodyBottom), y);
                 column = 0;
                 break;
@@ -469,6 +477,12 @@ internal sealed partial class Paginator
 
     private bool AtColumnTop => page is not null && Math.Abs(y - page.ColumnTop(column)) < 0.01 && page.ColumnContents(column).Count == 0;
 
+    /// <summary>
+    /// At the top of a column as tall as any to come, so what does not fit here is placed anyway. The columns a continuous
+    /// section starts lower on a page are not: the next page's hold more.
+    /// </summary>
+    private bool NothingBetter => AtColumnTop && page!.ColumnTop(column) <= page.Geometry.BodyTop + 0.01;
+
     private double ColumnBottom => page!.ColumnBottom(column);
 
     /// <summary>The break that ends a section's blocks.</summary>
@@ -536,7 +550,7 @@ internal sealed partial class Paginator
     private void FlowGroup(ContentControl group, GroupPaging paging)
     {
         double room = ColumnBottom - y;
-        if (paging.EnsureSpace is double need && room < need && !AtColumnTop)
+        if (paging.EnsureSpace is double need && room < need && !NothingBetter)
         {
             NextColumn();
             room = ColumnBottom - y;
@@ -545,9 +559,9 @@ internal sealed partial class Paginator
         if (paging.KeepTogether || paging.ShowEntire)
         {
             double height = MeasureBlocks(group.Blocks, Column.Width);
-            double full = ColumnBottom - page!.ColumnTop(column);
+            double full = ColumnBottom - page!.Geometry.BodyTop;
             // Kept together, a group taller than an empty column flows on from here; shown entire, it starts a column anyway.
-            if (height > room + 0.01 && !AtColumnTop && (height <= full + 0.01 || paging.ShowEntire))
+            if (height > room + 0.01 && !NothingBetter && (height <= full + 0.01 || paging.ShowEntire))
             {
                 NextColumn();
             }
@@ -594,7 +608,7 @@ internal sealed partial class Paginator
     /// </summary>
     private bool ScaleGroup(ContentControl group)
     {
-        double width = Column.Width, room = ColumnBottom - y;
+        double width = Column.Width, room = ColumnBottom - y - NotesRoomOf(group.Blocks);
         if (MeasureBlocks(group.Blocks, width) <= room + 0.01)
         {
             return false;
@@ -662,6 +676,7 @@ internal sealed partial class Paginator
     {
         ParagraphContent content = BuildContent(paragraph, pageField);
         content.GridStep = GridStepOf(paragraph, content.Format);
+        hasFootnotes |= content.HasFootnote;
         if (content.Format.Frame is not null && paragraph.Parent is not Body)
         {
             NoteInlineFloat(paragraph);
@@ -1087,13 +1102,13 @@ internal sealed partial class Paginator
 
             // Keep with next and keep together move the paragraph to the next column when it would otherwise split there.
             bool whole = placed == 0 && fit == lines.Count;
-            if (placed == 0 && !AtColumnTop && fit < lines.Count && (format.KeepTogether || format.KeepWithNext))
+            if (placed == 0 && !NothingBetter && fit < lines.Count && (format.KeepTogether || format.KeepWithNext))
             {
                 NextColumn();
                 continue;
             }
 
-            if (placed == 0 && whole && format.KeepWithNext && next is not null && !AtColumnTop && !NextFits(next, top + Height(lines, 0, fit) + after))
+            if (placed == 0 && whole && format.KeepWithNext && next is not null && !NothingBetter && !NextFits(next, top + Height(lines, 0, fit) + after))
             {
                 NextColumn();
                 continue;
@@ -1102,7 +1117,7 @@ internal sealed partial class Paginator
             if (format.WidowControl && fit < lines.Count - placed)
             {
                 // Orphan: one first line alone at the foot of a column goes with the rest.
-                if (placed == 0 && fit == 1 && lines.Count > 1 && !AtColumnTop)
+                if (placed == 0 && fit == 1 && lines.Count > 1 && !NothingBetter)
                 {
                     fit = 0;
                 }
@@ -1134,7 +1149,7 @@ internal sealed partial class Paginator
                 // would come after a page left empty.
                 TextLine first = lines[placed].Line;
                 bool onlyBreak = placed + 1 < lines.Count && first.Length == 1 && content.Breaks.Any(b => b.Index == first.End);
-                if (AtColumnTop || onlyBreak)
+                if (NothingBetter || onlyBreak)
                 {
                     // Nothing fits even in an empty column: the line goes here anyway, so layout always moves on.
                     fit = 1;
@@ -1158,7 +1173,7 @@ internal sealed partial class Paginator
             continued = true;
             if (placed < lines.Count)
             {
-                BreakKind kind = breakAt > 0 ? content.Breaks.First(b => b.Index == lines[placed - 1].Line.End).Kind : BreakKind.Page;
+                BreakKind kind = breakAt > 0 ? content.Breaks.First(b => b.Index == lines[placed - 1].Line.End).Kind : BreakKind.Column;
                 if (kind == BreakKind.Column)
                 {
                     NextColumn();
@@ -1361,7 +1376,7 @@ internal sealed partial class Paginator
         {
             // A line with footnote references fits only with its notes at the foot of the page.
             notes += NotesRoom(content, lines[i].Line.Start, lines[i].Line.End);
-            double separator = notes > 0 && page!.Notes.Count == 0 ? SeparatorHeightOf(page.Section, page.Geometry.BodyRight - page.Geometry.BodyLeft) : 0;
+            double separator = notes > 0 && page!.NoNotes(column) ? SeparatorHeightOf(page.Section, NoteWidth) : 0;
             if (at + lines[i].Height > bottom - notes - separator + 0.01)
             {
                 break;

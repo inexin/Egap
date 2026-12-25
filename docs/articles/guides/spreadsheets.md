@@ -808,6 +808,9 @@ calculation after a change. Built-in functions cannot be replaced.
 
 ## Number formats and cell text
 
+Codes read as Excel reads them: up to four sections, for positive numbers, negative numbers, zero and text. A last section
+with `@` and no digits is for text wherever it stands, so `0.00;@` shows negative numbers and zero through `0.00`.
+
 `cell.Text` is the value as Excel shows it in the cell, through the cell's number format: `1,234.50` for 1234.5 with
 `#,##0.00`, `2024-03-15` for the date serial 45366 with `yyyy-mm-dd`, `TRUE` for a boolean and `#DIV/0!` for an error. A
 formula shows its last calculated value. The text is not cut to the column's width, as Excel's `###` is.

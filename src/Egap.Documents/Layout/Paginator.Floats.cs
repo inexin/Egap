@@ -166,7 +166,44 @@ internal sealed partial class Paginator
     private List<PlacedFloat> WrappingFloats()
     {
         ColumnGeometry geometry = Column;
-        return [.. page!.Floats.Where(f => f.Wraps && f.Exclusion.Right > geometry.X && f.Exclusion.X < geometry.X + geometry.Width)];
+        IEnumerable<PlacedFloat> floats = page!.OverStories ? page.Floats.Skip(page.StoryFloats) : page.Floats;
+        return [.. floats.Where(f => f.Wraps && f.Exclusion.Right > geometry.X && f.Exclusion.X < geometry.X + geometry.Width)];
+    }
+
+    // Pages of the section left empty because a header or footer left them no room.
+    private int storyMoves;
+    private bool overStories;
+
+    /// <summary>
+    /// Called at the top of a column with no room left in it. Where the header's, footer's and margin boxes' floats are what
+    /// leave none, and moving on would only meet them again, the page's text goes over them: moving on would add pages for
+    /// ever. True when it now does.
+    /// </summary>
+    private bool LayOverStories(double height, double left, double width)
+    {
+        if (page!.OverStories || page.StoryFloats == 0 || column + 1 < page.Columns.Count)
+        {
+            return false;
+        }
+
+        List<PlacedFloat> stories = [.. page.Floats.Take(page.StoryFloats).Where(f => f.Wraps)];
+        if (Available(stories, y, height, left, width, Math.Min(width, 36), []) is not double under || under < ColumnBottom)
+        {
+            return false;
+        }
+
+        // A first, even or odd page's own header may leave the next page free: move on to see, but not more than twice.
+        bool even = document.Settings.EvenAndOddHeaders && (page.Number + 1) % 2 == 0;
+        bool same = ReferenceEquals(StoryFor(page.Section, header: true, first: false, even), page.Header?.Node)
+            && ReferenceEquals(StoryFor(page.Section, header: false, first: false, even), page.Footer?.Node);
+        if (!overStories && !same && ++storyMoves <= 2)
+        {
+            return false;
+        }
+
+        overStories = true;
+        page.OverStories = true;
+        return true;
     }
 
     /// <summary>
@@ -294,7 +331,7 @@ internal sealed partial class Paginator
         }
 
         // Whether the paragraph starts in this column below other text, so that its first line alone there is an orphan.
-        bool mayOrphan = format.WidowControl && !AtColumnTop;
+        bool mayOrphan = format.WidowControl && !NothingBetter;
         List<PlacedLine> part = [];
         double partTop = top;
         double guess = content.MaxFontSize * 1.2;
@@ -318,8 +355,16 @@ internal sealed partial class Paginator
                 if (top >= ColumnBottom)
                 {
                     Flush();
-                    NextColumn();
-                    top = y;
+                    if (NothingBetter && LayOverStories(guess, left, width))
+                    {
+                        top = y + (continued ? 0 : before);
+                    }
+                    else
+                    {
+                        NextColumn();
+                        top = y;
+                    }
+
                     partTop = top;
                 }
 
@@ -369,7 +414,7 @@ internal sealed partial class Paginator
                 }
 
                 (double height, double ascent) = LineHeight(line, format, content);
-                if (top + height > ColumnBottom + 0.01 && (part.Count > rowLines || !AtColumnTop))
+                if (top + height > ColumnBottom + 0.01 && (part.Count > rowLines || !NothingBetter))
                 {
                     // The row goes to the next column whole.
                     part.RemoveRange(part.Count - rowLines, rowLines);

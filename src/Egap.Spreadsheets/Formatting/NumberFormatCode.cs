@@ -208,7 +208,10 @@ public sealed class NumberFormatCode
         return output.ToString();
     }
 
-    /// <summary>The section text shows through: the fourth, or a lone section with an <c>@</c>; null to show text as it is.</summary>
+    /// <summary>
+    /// The section text shows through: the fourth, a lone section with an <c>@</c>, or a last section that has an <c>@</c>
+    /// and no digits or date; null to show text as it is.
+    /// </summary>
     private FormatSection? TextSection()
     {
         if (sections.Length >= 4)
@@ -216,6 +219,11 @@ public sealed class NumberFormatCode
             return sections[3];
         }
 
-        return sections.Length == 1 && sections[0].HasText ? sections[0] : null;
+        if (sections.Length == 1)
+        {
+            return sections[0].HasText ? sections[0] : null;
+        }
+
+        return sections[^1].IsTextOnly ? sections[^1] : null;
     }
 }
