@@ -403,12 +403,18 @@ internal static class ConvertCommand
                     throw new UsageException($"{file.Display} is PostScript; convert writes PDF from it, and {target.ToUpperInvariant()} from that PDF.");
                 }
 
+                IReadOnlyList<ConversionWarning> read = [];
                 Document document = isPdf ? FromPdf(session, file, secret, fromPdf, embedded)
                     : mail is { } shown && EmailFiles.IsMessage(file.Path) ? LoadMessage(session, file, shown)
-                    : Document.Load(file.Path, out IReadOnlyList<ConversionWarning> warnings, new DocumentLoadOptions { Password = secret });
+                    : Document.Load(file.Path, out read, new DocumentLoadOptions { Password = secret });
+                foreach (ConversionWarning warning in read)
+                {
+                    session.Warn($"{file.Display}: {warning.Message}");
+                }
+
                 SaveOptions.WriteFile(session, path, target, temporary =>
                 {
-                    foreach (ConversionWarning warning in Write(document, temporary, path, target, settings, saveSecret, view))
+                    foreach (ConversionWarning warning in Write(session, document, temporary, path, target, settings, saveSecret, view))
                     {
                         session.Warn($"{file.Display}: {warning.Message}");
                     }
@@ -473,7 +479,7 @@ internal static class ConvertCommand
 
                 SaveOptions.WriteFile(session, path, target, temporary =>
                 {
-                    foreach (ConversionWarning warning in Write(document, temporary, path, target, settings, saveSecret, view))
+                    foreach (ConversionWarning warning in Write(session, document, temporary, path, target, settings, saveSecret, view))
                     {
                         session.Warn($"{file.Display}: {warning.Message}");
                     }
@@ -976,7 +982,7 @@ internal static class ConvertCommand
     /// the file lands, so a Markdown file's images folder is named after it and not after the temporary file. A DOCX is
     /// encrypted with <paramref name="savePassword"/> when one is given.
     /// </summary>
-    private static IReadOnlyList<ConversionWarning> Write(Document document, string temporary, string path, string target, Dictionary<string, string> settings, string? savePassword, RevisionView? view)
+    private static IReadOnlyList<ConversionWarning> Write(EgapSession session, Document document, string temporary, string path, string target, Dictionary<string, string> settings, string? savePassword, RevisionView? view)
     {
         if (view is RevisionView.Final or RevisionView.Original && target is not ("html" or "md"))
         {
@@ -1013,7 +1019,7 @@ internal static class ConvertCommand
                         "omit" => MarkdownImageMode.Omit,
                         string other => throw new UsageException($"--set images='{other}' is not files, data-uris, placeholders or omit."),
                     },
-                    ImagesFolder = settings.GetValueOrDefault("images-folder") ?? (path == "-" ? null : Path.GetFileNameWithoutExtension(path) + ".images"),
+                    ImagesFolder = ImagesFolder(session, path, settings.GetValueOrDefault("images-folder")),
                     FigureResolution = Number(settings, "figure-dpi", defaults.FigureResolution, positive: true),
                     VectorFiguresAsSvg = Flag(settings, "svg-figures", defaults.VectorFiguresAsSvg),
                     MinImageSize = Number(settings, "min-image-size", defaults.MinImageSize, positive: false),
@@ -1069,6 +1075,22 @@ internal static class ConvertCommand
             default:
                 return document.Save(temporary);
         }
+    }
+
+    /// <summary>
+    /// The folder Markdown's images go to: <c>images-folder</c>, or one named after the output, beside the output. It must be
+    /// inside the folders the session may write to. For standard output a named folder starts from the working folder.
+    /// </summary>
+    private static string? ImagesFolder(EgapSession session, string path, string? named)
+    {
+        if (path == "-")
+        {
+            return named is null ? null : session.ResolvePath(named);
+        }
+
+        string folder = named ?? Path.GetFileNameWithoutExtension(path) + ".images";
+        session.ResolvePath(Path.Combine(Path.GetDirectoryName(path)!, folder));
+        return folder;
     }
 
     private static bool Flag(Dictionary<string, string> settings, string key, bool fallback)

@@ -3,6 +3,9 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
+using Egami;
+using Egami.Pixels;
+
 using ModelContextProtocol;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
@@ -317,6 +320,31 @@ public sealed class McpTests : IAsyncDisposable
                 Assert.True(properties.TryGetProperty(name, out _), $"{tool} has no argument {name}.");
             }
         }
+    }
+
+    [Theory]
+    [InlineData("../elsewhere")]
+    [InlineData("{outside}")]
+    public async Task ConvertKeepsAnImagesFolderInsideTheAllowedFolders(string folder)
+    {
+        using (Raster<Rgb8> picture = Raster.Create<Rgb8>(32, 32, new Rgb8(200, 0, 0)))
+        {
+            picture.Save(_tool.PathOf("pixel.png"));
+        }
+
+        _tool.Write("a.md", "![red](pixel.png)\n"u8.ToArray());
+        Assert.Equal(ExitCodes.Success, _tool.Run("convert", "a.md", "-o", "in.docx").Code);
+        string outside = Path.Combine(Path.GetDirectoryName(_tool.Folder)!, "outside-" + Path.GetFileName(_tool.Folder));
+        folder = folder == "{outside}" ? outside : "../" + Path.GetFileName(outside);
+        McpClient client = await Connect();
+
+        CallToolResult result = await client.CallToolAsync(
+            "convert",
+            new Dictionary<string, object?> { ["inputs"] = (string[])["in.docx"], ["output"] = "out.md", ["set"] = (string[])["images-folder=" + folder] },
+            cancellationToken: Token);
+
+        Assert.True(result.IsError);
+        Assert.False(Directory.Exists(outside));
     }
 
     /// <summary>Starts egap mcp in this process on a pair of pipes and connects the SDK's client to it.</summary>
