@@ -114,7 +114,8 @@ public sealed partial class PdfPage
         byte[] own = ContentBytes();
         PdfDictionary resources = Resources is PdfDictionary pageResources ? (PdfDictionary)Bring(pageResources) : [];
         PdfDictionary annotationForms = [];
-        int printed = 0, links = 0, widgets = 0, hidden = 0;
+        PdfDictionary? named = resources.Get<PdfDictionary>("XObject");
+        int printed = 0, next = 0, links = 0, widgets = 0, hidden = 0;
         foreach (PdfAnnotation annotation in Annotations)
         {
             PdfAnnotationFlags flags = annotation.Flags;
@@ -144,17 +145,23 @@ public sealed partial class PdfPage
             }
 
             PdfReference reference = AppearanceReference(annotation, appearance, target, Bring);
-            string name = string.Create(CultureInfo.InvariantCulture, $"EgAp{printed++}");
+            string name;
+            do
+            {
+                name = string.Create(CultureInfo.InvariantCulture, $"EgAp{next++}");
+            }
+            while (named?.ContainsKey(name) == true);
+
+            printed++;
             annotationForms[name] = reference;
             content.Save().Transform(new PdfMatrix(m[0], m[1], m[2], m[3], m[4], m[5])).Draw(PdfName.Get(name)).Restore();
         }
 
         if (annotationForms.Entries.Any())
         {
-            if (resources.Get<PdfDictionary>("XObject") is not PdfDictionary xobjects)
-            {
-                resources["XObject"] = xobjects = [];
-            }
+            // One /XObject dictionary held by reference can serve many pages: add to a copy of it, not to what they share.
+            PdfDictionary xobjects = named is null ? [] : resources["XObject"] is PdfReference ? named.Clone() : named;
+            resources["XObject"] = xobjects;
 
             foreach ((PdfName key, PdfObject value) in annotationForms.Entries.ToList())
             {
@@ -248,15 +255,18 @@ public sealed partial class PdfPage
         using MemoryStream joined = new();
         foreach (PdfStream part in parts)
         {
+            byte[] bytes = [];
             try
             {
-                joined.Write(part.GetDecodedBytes());
+                bytes = part.GetDecodedBytes();
             }
             catch (PdfException) when (!Document.Options.Strict)
             {
                 // A stream that cannot be decoded draws nothing, as when the page is shown.
             }
 
+            PdfContent.CheckJoinedLength(joined.Length + bytes.Length + 1, Document.Options);
+            joined.Write(bytes);
             joined.WriteByte((byte)'\n');
         }
 
