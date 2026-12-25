@@ -95,9 +95,22 @@ internal sealed class MathLayout
     public List<MathBox> Lines(MathParagraph paragraph, float maxWidth = float.PositiveInfinity)
     {
         List<MathBox> lines = [];
-        foreach (MathZone zone in paragraph.Zones())
+        foreach (MathNode item in paragraph.Items)
         {
-            lines.Add(Zone(zone, display: true, maxWidth));
+            if (item is MathZone zone)
+            {
+                lines.Add(Zone(zone, display: true, maxWidth));
+            }
+            else if (item is MathOther { Content: { } content })
+            {
+                foreach (MathNode inner in content)
+                {
+                    if (inner is MathZone wrapped)
+                    {
+                        lines.Add(Zone(wrapped, display: true, maxWidth));
+                    }
+                }
+            }
         }
 
         return lines;
@@ -171,9 +184,9 @@ internal sealed class MathLayout
 
                 Flush();
                 alignAt = 0;
+                line.AddRange(rest);
                 foreach (MathBox next in rest)
                 {
-                    line.Add(next);
                     width.Add(next, mu, tight);
                 }
             }
@@ -189,11 +202,18 @@ internal sealed class MathLayout
             return whole;
         }
 
-        List<MathBox> boxes = [.. lines.Select(l => Join(l, ctx))];
+        // No lambdas here: one would put the locals Flush shares on the heap.
+        List<MathBox> boxes = new(lines.Count);
+        float widest = 0;
+        foreach (List<MathBox> each in lines)
+        {
+            boxes.Add(Join(each, ctx));
+            widest = Math.Max(widest, boxes[^1].Width);
+        }
+
         float gap = settings.SpaceWithin / 20f;
-        float widest = boxes.Max(b => b.Width);
         // Where each operator of the first line sits, measured once however many lines align under it.
-        Dictionary<int, float> operators = [];
+        Dictionary<int, float>? operators = null;
         MathBox box = new() { Class = MathClass.Ordinary };
         float y = 0;
         for (int i = 0; i < boxes.Count; i++)
@@ -207,7 +227,7 @@ internal sealed class MathLayout
             float x = 0;
             if (i > 0 && alignments[i] > 0)
             {
-                if (!operators.TryGetValue(alignments[i], out x))
+                if (!(operators ??= []).TryGetValue(alignments[i], out x))
                 {
                     operators[alignments[i]] = x = OperatorX(lines[0], alignments[i], ctx);
                 }

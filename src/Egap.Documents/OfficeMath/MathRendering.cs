@@ -69,26 +69,38 @@ internal static class MathRendering
     private static bool IsDisplayTree(MathNode tree) => tree switch
     {
         MathParagraph => true,
-        MathZone zone => IsEquationArrayOnly(zone.Content.Items.SelectMany(n => n is MathOther { Content: { } content } ? content : [n])),
+        MathZone zone => IsEquationArrayOnly(zone.Content),
         _ => false,
     };
 
-    private static bool IsEquationArrayOnly(IEnumerable<MathNode> nodes)
+    private static bool IsEquationArrayOnly(MathRow row)
     {
         bool array = false;
-        foreach (MathNode node in nodes)
+        foreach (MathNode item in row.Items)
         {
-            if (node is MathObject { Kind: MathKind.EquationArray })
+            if (item is MathOther { Content: { } content })
             {
-                array = true;
+                foreach (MathNode inner in content)
+                {
+                    if (!Counts(inner, ref array))
+                    {
+                        return false;
+                    }
+                }
             }
-            else if (node is not MathRun { Text.Length: 0 })
+            else if (!Counts(item, ref array))
             {
                 return false;
             }
         }
 
         return array;
+
+        static bool Counts(MathNode node, ref bool array)
+        {
+            array |= node is MathObject { Kind: MathKind.EquationArray };
+            return node is MathObject { Kind: MathKind.EquationArray } or MathRun { Text.Length: 0 };
+        }
     }
 
     /// <summary>How a display paragraph sits in its line: <c>left</c>, <c>right</c> or <c>center</c>.</summary>
