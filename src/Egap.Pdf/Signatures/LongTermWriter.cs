@@ -36,11 +36,8 @@ internal static class LongTermWriter
         }
 
         WriteDss(document, collected);
-        if (document.BuildUpdate(save) is not (byte[] update, _))
-        {
-            return;
-        }
-
+        // With nothing to add, the file is copied and timestamped as it is.
+        byte[] update = document.BuildUpdate(save) is (byte[] built, _) ? built : [];
         if (copyBase)
         {
             using IncrementalHash ignored = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -196,16 +193,14 @@ internal static class LongTermWriter
     {
         PdfDictionary dss = document.Catalog.Get<PdfDictionary>("DSS") ?? [];
         Dictionary<string, PdfReference> written = [];
+        DssStreams streams = new();
         PdfArray Merge(string key, Dictionary<string, byte[]> items)
         {
             PdfArray array = dss.Get<PdfArray>(key) is { } existing ? existing : [];
             Dictionary<string, PdfReference> held = [];
-            foreach (PdfObject item in array)
+            foreach ((PdfReference reference, byte[] bytes) in streams.Read(array))
             {
-                if (item is PdfReference reference && reference.Resolve() is PdfStream stream && Bytes(stream) is { } bytes)
-                {
-                    held.TryAdd(Collected.Key(bytes), reference);
-                }
+                held.TryAdd(Collected.Key(bytes), reference);
             }
 
             foreach ((string hash, byte[] data) in items)
@@ -225,17 +220,17 @@ internal static class LongTermWriter
 
         if (collected.Certificates.Count > 0)
         {
-            dss["Certs"] = Merge("Certs", collected.Certificates);
+            Set(dss, "Certs", Merge("Certs", collected.Certificates));
         }
 
         if (collected.Ocsps.Count > 0)
         {
-            dss["OCSPs"] = Merge("OCSPs", collected.Ocsps);
+            Set(dss, "OCSPs", Merge("OCSPs", collected.Ocsps));
         }
 
         if (collected.Crls.Count > 0)
         {
-            dss["CRLs"] = Merge("CRLs", collected.Crls);
+            Set(dss, "CRLs", Merge("CRLs", collected.Crls));
         }
 
         PdfDictionary vri = dss.Get<PdfDictionary>("VRI") ?? [];
@@ -254,10 +249,20 @@ internal static class LongTermWriter
             vri[key] = entry;
         }
 
-        dss["VRI"] = vri;
-        if (document.Catalog.Get("DSS") is null)
+        Set(dss, "VRI", vri);
+        if (!ReferenceEquals(document.Catalog.Get<PdfDictionary>("DSS"), dss))
         {
             document.Catalog["DSS"] = document.Objects.Add(dss);
+        }
+    }
+
+    /// <summary>Puts a new value under <paramref name="key"/>; one the dictionary already holds was changed in place.</summary>
+    private static void Set<T>(PdfDictionary dictionary, string key, T value)
+        where T : PdfObject
+    {
+        if (!ReferenceEquals(dictionary.Get<T>(key), value))
+        {
+            dictionary[key] = value;
         }
     }
 
@@ -275,17 +280,5 @@ internal static class LongTermWriter
         PdfStream stream = new(new PdfDictionary());
         stream.SetDecodedBytes(data);
         return document.Objects.Add(stream);
-    }
-
-    private static byte[]? Bytes(PdfStream stream)
-    {
-        try
-        {
-            return stream.GetDecodedBytes();
-        }
-        catch (PdfException)
-        {
-            return null;
-        }
     }
 }

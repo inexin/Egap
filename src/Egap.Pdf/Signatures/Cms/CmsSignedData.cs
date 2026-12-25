@@ -170,8 +170,16 @@ internal sealed record CmsSignerId(ReadOnlyMemory<byte>? Issuer, BigInteger? Ser
     {
         if (SubjectKeyIdentifier is { } ski)
         {
-            return certificate.Extensions.OfType<X509SubjectKeyIdentifierExtension>().FirstOrDefault() is { } extension
-                && extension.SubjectKeyIdentifierBytes.Span.SequenceEqual(ski.Span);
+            try
+            {
+                return certificate.Extensions.OfType<X509SubjectKeyIdentifierExtension>().FirstOrDefault() is { } extension
+                    && extension.SubjectKeyIdentifierBytes.Span.SequenceEqual(ski.Span);
+            }
+            catch (CryptographicException)
+            {
+                // A certificate whose key identifier cannot be read is not the one named.
+                return false;
+            }
         }
 
         return Issuer is { } issuer && SerialNumber is { } serial

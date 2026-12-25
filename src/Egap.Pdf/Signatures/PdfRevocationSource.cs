@@ -46,14 +46,14 @@ public abstract class PdfRevocationSource
     /// <summary>Revocation data for one certificate: the raw OCSP response or CRL, and what it says; null when there is none.</summary>
     internal abstract Task<RevocationData?> GetAsync(X509Certificate2 certificate, X509Certificate2 issuer, CancellationToken cancellationToken);
 
-    /// <summary>The first of the candidates that answers for the certificate, OCSP responses before CRLs.</summary>
-    internal static RevocationData? FirstAnswer(IEnumerable<ReadOnlyMemory<byte>> ocsps, IEnumerable<ReadOnlyMemory<byte>> crls, X509Certificate2 certificate, X509Certificate2 issuer)
+    /// <summary>Every candidate that answers for the certificate, OCSP responses before CRLs.</summary>
+    internal static IEnumerable<RevocationData> Answers(IEnumerable<ReadOnlyMemory<byte>> ocsps, IEnumerable<ReadOnlyMemory<byte>> crls, X509Certificate2 certificate, X509Certificate2 issuer)
     {
         foreach (ReadOnlyMemory<byte> response in ocsps)
         {
             if (Ocsp.Read(response, certificate, issuer, out X509Certificate2? responder) is { } answer)
             {
-                return new RevocationData(response.ToArray(), null, answer, responder);
+                yield return new RevocationData(response.ToArray(), null, answer, responder);
             }
         }
 
@@ -61,18 +61,63 @@ public abstract class PdfRevocationSource
         {
             if (Crl.Read(crl, certificate, issuer) is { } answer)
             {
-                return new RevocationData(null, crl.ToArray(), answer, issuer);
+                yield return new RevocationData(null, crl.ToArray(), answer, issuer);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The answer that decides at <paramref name="time"/>: a revocation by then; else one later; else the newest good status
+    /// that is not out of date, else the newest unknown that is not, else the newest of any.
+    /// </summary>
+    internal static RevocationData? Best(IEnumerable<RevocationData> answers, DateTimeOffset time)
+    {
+        RevocationData? revoked = null, good = null, unknown = null, stale = null;
+        foreach (RevocationData data in answers)
+        {
+            RevocationAnswer answer = data.Answer;
+            if (answer.Status == RevocationStatus.Revoked)
+            {
+                if (answer.RevokedAt <= time)
+                {
+                    return data;
+                }
+
+                revoked ??= data;
+            }
+            else if (!Covers(answer, time))
+            {
+                stale = Newer(data, stale);
+            }
+            else if (answer.Status == RevocationStatus.Good)
+            {
+                good = Newer(data, good);
+            }
+            else
+            {
+                unknown = Newer(data, unknown);
             }
         }
 
-        return null;
+        return revoked ?? good ?? unknown ?? stale;
+    }
+
+    /// <summary>Whether the answer is not out of date at <paramref name="time"/>.</summary>
+    internal static bool Covers(RevocationAnswer answer, DateTimeOffset time)
+    {
+        return !(answer.NextUpdate is { } next && next < time && answer.ThisUpdate < time);
+    }
+
+    private static RevocationData Newer(RevocationData data, RevocationData? other)
+    {
+        return other is null || data.Answer.ThisUpdate > other.Answer.ThisUpdate ? data : other;
     }
 
     private sealed class OfflineSource(List<ReadOnlyMemory<byte>> ocsps, List<ReadOnlyMemory<byte>> crls) : PdfRevocationSource
     {
         internal override Task<RevocationData?> GetAsync(X509Certificate2 certificate, X509Certificate2 issuer, CancellationToken cancellationToken)
         {
-            return Task.FromResult(FirstAnswer(ocsps, crls, certificate, issuer));
+            return Task.FromResult(Best(Answers(ocsps, crls, certificate, issuer), DateTimeOffset.MaxValue));
         }
     }
 
@@ -85,9 +130,14 @@ public abstract class PdfRevocationSource
                 byte[] nonce = RandomNumberGenerator.GetBytes(16);
                 using ByteArrayContent body = new(Ocsp.Request(certificate, issuer, nonce));
                 body.Headers.ContentType = new MediaTypeHeaderValue("application/ocsp-request");
+                if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? responderUri))
+                {
+                    continue;
+                }
+
                 try
                 {
-                    using HttpResponseMessage response = await http.PostAsync(new Uri(url), body, cancellationToken).ConfigureAwait(false);
+                    using HttpResponseMessage response = await http.PostAsync(responderUri, body, cancellationToken).ConfigureAwait(false);
                     if (response.IsSuccessStatusCode)
                     {
                         byte[] bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
@@ -97,7 +147,7 @@ public abstract class PdfRevocationSource
                         }
                     }
                 }
-                catch (HttpRequestException)
+                catch (Exception e) when (IsUnreachable(e, cancellationToken))
                 {
                     // An unreachable responder: try the CRL.
                 }
@@ -105,27 +155,45 @@ public abstract class PdfRevocationSource
 
             foreach (string url in CrlUrls(certificate))
             {
+                if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? listUri))
+                {
+                    continue;
+                }
+
                 try
                 {
-                    byte[] bytes = await http.GetByteArrayAsync(new Uri(url), cancellationToken).ConfigureAwait(false);
+                    byte[] bytes = await http.GetByteArrayAsync(listUri, cancellationToken).ConfigureAwait(false);
                     if (Crl.Read(bytes, certificate, issuer) is { } answer)
                     {
                         return new RevocationData(null, bytes, answer, issuer);
                     }
                 }
-                catch (HttpRequestException)
+                catch (Exception e) when (IsUnreachable(e, cancellationToken))
                 {
                 }
             }
 
             return null;
         }
+
+        /// <summary>A request that failed or ran out of time, not one the caller canceled.</summary>
+        private static bool IsUnreachable(Exception e, CancellationToken cancellationToken)
+        {
+            return e is HttpRequestException || (e is OperationCanceledException && !cancellationToken.IsCancellationRequested);
+        }
     }
 
     /// <summary>The OCSP responder URLs of the certificate's authority information access extension.</summary>
     internal static IEnumerable<string> OcspUrls(X509Certificate2 certificate)
     {
-        return certificate.Extensions.OfType<X509AuthorityInformationAccessExtension>().FirstOrDefault()?.EnumerateOcspUris().Where(IsHttp) ?? [];
+        try
+        {
+            return certificate.Extensions.OfType<X509AuthorityInformationAccessExtension>().FirstOrDefault()?.EnumerateOcspUris().Where(IsHttp).ToList() ?? [];
+        }
+        catch (CryptographicException)
+        {
+            return [];
+        }
     }
 
     /// <summary>The http URLs of the certificate's CRL distribution points (RFC 5280, 4.2.1.13).</summary>

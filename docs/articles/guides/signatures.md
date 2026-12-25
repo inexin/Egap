@@ -45,6 +45,13 @@ after signing, each one rated allowed, suspicious or disallowed. Trust anchors a
 Anything but white space after a file's last `%%EOF` counts as one more revision, so a signature before it does not
 cover the whole file and what was added there is judged like any other change.
 
+A change is judged against the certification level and the fields a signature or a signed field locks: filling in forms,
+annotating (which includes new annotations, their appearances and new empty signature fields) or nothing.
+
+Revocation data is taken from the file first. A revocation by the time the signature is known to exist wins over any good
+status; when the file holds no answer that is current at that time, the `Revocation` source of the options is asked. A
+delta CRL, an indirect CRL, or one whose issuing distribution point leaves the certificate out says nothing about it.
+
 ## Smart cards and HSMs (PKCS#11)
 
 A key on a smart card, a USB token or an HSM is reached through its PKCS#11 library. Egap does not load native libraries,
