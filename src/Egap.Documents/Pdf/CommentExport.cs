@@ -30,17 +30,18 @@ public enum PdfCommentMode
 /// Every annotation prints and has an appearance, as PDF/A asks; tagged output puts each in an <c>Annot</c> element of its
 /// paragraph.
 /// </summary>
-internal sealed class CommentExport(DocumentLayout layout, Dictionary<PageLayout, PdfPage> pageOf, PdfTagger? tagger, bool includeResolved, Func<PageLayout, LayoutRect, LayoutRect>? map = null)
+internal sealed class CommentExport(DocumentLayout layout, Dictionary<PageLayout, PdfPage> pageOf, PdfTagger? tagger, bool includeResolved, Func<PageLayout, LayoutRect, LayoutRect>? map = null, CancellationToken cancellationToken = default)
 {
     private static readonly PdfRgbColor Yellow = new(1, 0.92, 0.23);
     private readonly Dictionary<int, (PdfMarkupAnnotation Annotation, PdfPage Page)> annotations = [];
-    private readonly List<Inline> inlines = [.. layout.Document.Descendants<Inline>()];
+    private RangeIndex? index;
 
     public void Write()
     {
         List<Comment> comments = [.. layout.Document.Descendants<Comment>().Where(c => c.Ancestors().OfType<CommentStory>().FirstOrDefault() is null)];
         foreach (Comment comment in comments.Where(c => c.ParentId is null))
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (!includeResolved && comment.Done)
             {
                 continue;
@@ -53,9 +54,11 @@ internal sealed class CommentExport(DocumentLayout layout, Dictionary<PageLayout
         }
 
         // Replies come after the comments they answer, in document order.
+        Func<Comment, Comment?> thread = Threads(layout.Document.Descendants<Comment>());
         foreach (Comment reply in comments.Where(c => c.ParentId is not null))
         {
-            if (Thread(reply) is { } first && annotations.TryGetValue(first.Id, out (PdfMarkupAnnotation Annotation, PdfPage Page) parent))
+            cancellationToken.ThrowIfCancellationRequested();
+            if (thread(reply) is { } first && annotations.TryGetValue(first.Id, out (PdfMarkupAnnotation Annotation, PdfPage Page) parent))
             {
                 // A reply answers the comment it names, which may itself be a reply in the thread.
                 PdfMarkupAnnotation to = reply.ParentId is int id && annotations.TryGetValue(id, out (PdfMarkupAnnotation Annotation, PdfPage Page) direct) ? direct.Annotation : parent.Annotation;
@@ -69,35 +72,20 @@ internal sealed class CommentExport(DocumentLayout layout, Dictionary<PageLayout
     /// <summary>The page and the line rectangles of the text a comment is about, or of its mark when it is about none.</summary>
     internal (PageLayout Page, List<LayoutRect> Rects)? Place(Comment comment)
     {
-        int start = inlines.FindIndex(i => i is CommentRangeStart s && s.CommentId == comment.Id);
-        int end = inlines.FindIndex(i => i is CommentRangeEnd e && e.CommentId == comment.Id);
-        List<PageRect> rects = [];
-        if (start >= 0 && end > start)
+        cancellationToken.ThrowIfCancellationRequested();
+        index ??= new RangeIndex(layout);
+        int start = index.Starts.GetValueOrDefault(comment.Id, -1);
+        int end = index.Ends.GetValueOrDefault(comment.Id, -1);
+        if (start >= 0 && end > start && index.TextBetween(start, end) is { } text)
         {
-            for (int i = start + 1; i < end; i++)
-            {
-                if (inlines[i] is Run && inlines[i].Ancestors().OfType<CommentStory>().FirstOrDefault() is null)
-                {
-                    rects.AddRange(layout.GetTextRects(inlines[i]).Where(r => r.Bounds.Width > 0));
-                }
-            }
-        }
-
-        if (rects.Count > 0)
-        {
-            // The range's first page carries the comment; its lines there are joined line by line.
-            PageLayout page = rects[0].Page;
-            return (page, Lines([.. rects.Where(r => r.Page == page).Select(r => r.Bounds)]));
+            return text;
         }
 
         // No text in the range: a note at the text just before the mark, or at the start of its paragraph.
-        Inline anchor = start >= 0 ? inlines[start] : comment;
-        for (int i = inlines.IndexOf(anchor) - 1; i >= 0 && inlines[i].Ancestors().OfType<Paragraph>().FirstOrDefault() == anchor.Ancestors().OfType<Paragraph>().FirstOrDefault(); i--)
+        Inline anchor = start >= 0 ? index.Inlines[start] : comment;
+        if (index.TextBefore(anchor) is { } before)
         {
-            if (inlines[i] is Run && layout.GetTextRects(inlines[i]).LastOrDefault(r => r.Bounds.Width > 0) is { Page: not null } before)
-            {
-                return (before.Page, [new LayoutRect(before.Bounds.Right, before.Bounds.Y, 0, before.Bounds.Height)]);
-            }
+            return (before.Page, [new LayoutRect(before.Bounds.Right, before.Bounds.Y, 0, before.Bounds.Height)]);
         }
 
         if (anchor.Ancestors().OfType<Paragraph>().FirstOrDefault() is { } paragraph
@@ -190,16 +178,50 @@ internal sealed class CommentExport(DocumentLayout layout, Dictionary<PageLayout
         tagger?.TagAnnotation(comment, page, annotation);
     }
 
-    /// <summary>The comment that starts <paramref name="reply"/>'s thread.</summary>
-    private static Comment? Thread(Comment reply)
+    /// <summary>
+    /// Gives each reply among <paramref name="comments"/> the comment that starts its thread: null for a comment that answers
+    /// none, and for one whose way up comes back to where it was. Each comment is walked past once.
+    /// </summary>
+    internal static Func<Comment, Comment?> Threads(IEnumerable<Comment> comments)
     {
-        Comment? at = reply;
-        for (int depth = 0; at?.ParentComment is { } parent && depth < 64; depth++)
+        Dictionary<int, Comment> byId = [];
+        foreach (Comment comment in comments)
         {
-            at = parent;
+            byId.TryAdd(comment.Id, comment);
         }
 
-        return at == reply ? null : at;
+        Dictionary<Comment, Comment?> tops = [];
+        Comment? Top(Comment from)
+        {
+            List<Comment> way = [];
+            Comment? top = from;
+            while (top is not null && !tops.TryGetValue(top, out _))
+            {
+                // Marked while on the way, so a way that comes back ends with none.
+                tops[top] = null;
+                way.Add(top);
+                if (top.ParentId is not int id || !byId.TryGetValue(id, out Comment? parent))
+                {
+                    break;
+                }
+
+                top = parent;
+            }
+
+            if (top is not null && way.Count > 0 && way[^1] != top)
+            {
+                top = tops[top];
+            }
+
+            foreach (Comment passed in way)
+            {
+                tops[passed] = top;
+            }
+
+            return top is null ? null : tops[from];
+        }
+
+        return reply => Top(reply) is { } top && top != reply ? top : null;
     }
 
     internal static string Contents(Comment comment)
@@ -227,5 +249,139 @@ internal sealed class CommentExport(DocumentLayout layout, Dictionary<PageLayout
         }
 
         return lines;
+    }
+
+    /// <summary>
+    /// The document's inlines in order with its comment range marks by id, and the rectangles of each paragraph's runs found
+    /// once, so that placing a comment costs no more than the number of runs in its range.
+    /// </summary>
+    private sealed class RangeIndex
+    {
+        private readonly DocumentLayout layout;
+        private readonly Dictionary<Inline, int> positions = [];
+        private readonly List<int> runs = [];
+        private readonly Dictionary<Paragraph, Dictionary<Node, List<PageRect>>> paragraphs = [];
+        private readonly Dictionary<(int, int), (PageLayout Page, List<LayoutRect> Rects)?> ranges = [];
+        private PageRect?[]? before;
+
+        public RangeIndex(DocumentLayout layout)
+        {
+            this.layout = layout;
+            Inlines = [.. layout.Document.Descendants<Inline>()];
+            for (int i = 0; i < Inlines.Count; i++)
+            {
+                Inline inline = Inlines[i];
+                positions[inline] = i;
+                switch (inline)
+                {
+                    case CommentRangeStart mark:
+                        Starts.TryAdd(mark.CommentId, i);
+                        break;
+                    case CommentRangeEnd mark:
+                        Ends.TryAdd(mark.CommentId, i);
+                        break;
+                    case Run when inline.Ancestors().OfType<CommentStory>().FirstOrDefault() is null:
+                        runs.Add(i);
+                        break;
+                }
+            }
+        }
+
+        public List<Inline> Inlines { get; }
+
+        public Dictionary<int, int> Starts { get; } = [];
+
+        public Dictionary<int, int> Ends { get; } = [];
+
+        /// <summary>The first page the text between two inlines is on and its lines there, or null when there is none.</summary>
+        public (PageLayout Page, List<LayoutRect> Rects)? TextBetween(int start, int end)
+        {
+            if (ranges.TryGetValue((start, end), out (PageLayout Page, List<LayoutRect> Rects)? known))
+            {
+                return known;
+            }
+
+            // Rectangles with the same top are one line, joined as they come.
+            PageLayout? page = null;
+            Dictionary<double, LayoutRect> lines = [];
+            int from = runs.BinarySearch(start + 1);
+            for (int i = from < 0 ? ~from : from; i < runs.Count && runs[i] < end; i++)
+            {
+                foreach (PageRect rect in Rects(Inlines[runs[i]]))
+                {
+                    LayoutRect r = rect.Bounds;
+                    if (r.Width <= 0 || (page ??= rect.Page) != rect.Page)
+                    {
+                        continue;
+                    }
+
+                    if (lines.TryGetValue(r.Y, out LayoutRect line))
+                    {
+                        double x = Math.Min(line.X, r.X);
+                        r = new LayoutRect(x, r.Y, Math.Max(line.Right, r.Right) - x, Math.Max(line.Height, r.Height));
+                    }
+
+                    lines[r.Y] = r;
+                }
+            }
+
+            (PageLayout Page, List<LayoutRect> Rects)? found = page is null ? null : (page, Lines([.. lines.Values]));
+            ranges[(start, end)] = found;
+            return found;
+        }
+
+        /// <summary>The last rectangle of the run nearest before <paramref name="anchor"/>, not leaving its paragraph.</summary>
+        public PageRect? TextBefore(Inline anchor)
+        {
+            if (!positions.TryGetValue(anchor, out int at))
+            {
+                return null;
+            }
+
+            if (before is null)
+            {
+                before = new PageRect?[Inlines.Count];
+                Paragraph? paragraph = null;
+                PageRect? last = null;
+                for (int i = 0; i < Inlines.Count; i++)
+                {
+                    Paragraph? own = Inlines[i].Ancestors().OfType<Paragraph>().FirstOrDefault();
+                    if (own != paragraph)
+                    {
+                        paragraph = own;
+                        last = null;
+                    }
+
+                    before[i] = last;
+                    if (Inlines[i] is Run)
+                    {
+                        foreach (PageRect rect in Rects(Inlines[i]))
+                        {
+                            if (rect.Bounds.Width > 0)
+                            {
+                                last = rect;
+                            }
+                        }
+                    }
+                }
+            }
+
+            return before[at];
+        }
+
+        private List<PageRect> Rects(Inline run)
+        {
+            if (run.Ancestors().OfType<Paragraph>().FirstOrDefault() is not { } paragraph)
+            {
+                return [];
+            }
+
+            if (!paragraphs.TryGetValue(paragraph, out Dictionary<Node, List<PageRect>>? found))
+            {
+                paragraphs[paragraph] = found = LayoutInteraction.RunRects(layout, paragraph);
+            }
+
+            return found.TryGetValue(run, out List<PageRect>? rects) ? rects : [];
+        }
     }
 }

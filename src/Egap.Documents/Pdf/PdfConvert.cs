@@ -489,6 +489,12 @@ public static partial class PdfConvert
     /// <summary>A file's bytes when it lies inside the folder; null for anything outside it or missing.</summary>
     internal static byte[]? ReadInside(string root, string path)
     {
+        // A link can hold a character no path has, which .NET throws on rather than finding no file.
+        if (path.Contains('\0', StringComparison.Ordinal))
+        {
+            return null;
+        }
+
         string full = Path.GetFullPath(Path.Combine(root, path));
         string prefix = Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar;
         return full.StartsWith(prefix, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal) && File.Exists(full)

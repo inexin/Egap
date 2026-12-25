@@ -1,3 +1,4 @@
+using Egap.Pdf.Optimizing;
 using Egap.Documents.Layout;
 using Egap.Documents.Pdf;
 using Egap.Pdf;
@@ -146,5 +147,118 @@ public sealed class HybridPdfTests
         {
             File.Delete(path);
         }
+    }
+
+    private static Document TwoPages()
+    {
+        Document document = Sample();
+        Paragraph second = document.Sections[0].Body.AddParagraph("Second page SECRET");
+        second.Format.PageBreakBefore = true;
+        return document;
+    }
+
+    private static void AssertSkipped(PdfDocument pdf, PdfSaveMode mode = PdfSaveMode.Rewrite)
+    {
+        using MemoryStream saved = new();
+        pdf.Save(saved, PdfSaveOptions.Default with { Mode = mode });
+        List<PdfToDocumentWarning> warnings = [];
+        Document back = Document.LoadPdf(new MemoryStream(saved.ToArray()), new PdfToDocumentOptions { OnWarning = warnings.Add });
+
+        Assert.Contains(warnings, w => w.Kind == PdfToDocumentWarningKind.EmbeddedSourceSkipped);
+        Assert.Null(back.Properties.GetCustom("Origin"));
+    }
+
+    private static void AssertUsed(byte[] file)
+    {
+        List<PdfToDocumentWarning> warnings = [];
+        Document back = Document.LoadPdf(new MemoryStream(file), new PdfToDocumentOptions { OnWarning = warnings.Add });
+
+        Assert.Empty(warnings);
+        Assert.Equal("model", back.Properties.GetCustom("Origin"));
+    }
+
+    /// <summary>The file as Egap 2.4.0 wrote it: without the record of the pages.</summary>
+    private static byte[] AsWrittenBefore(Document document)
+    {
+        using PdfDocument pdf = document.ToPdf(new PdfExportOptions { EmbedSource = true, Layout = Isolated });
+        Assert.Single(pdf.Attachments).FileSpecification.Remove("EgapPages");
+        using MemoryStream saved = new();
+        pdf.Save(saved);
+        return saved.ToArray();
+    }
+
+    [Theory]
+    [InlineData(PdfAConformance.None)]
+    [InlineData(PdfAConformance.PdfA3a)]
+    [InlineData(PdfAConformance.PdfA4f)]
+    public void AnUnchangedHybridPdfGivesTheSourceHoweverItWasSaved(PdfAConformance conformance)
+    {
+        Document document = TwoPages();
+        document.Styles.DefaultRunFormat.Language = "en-US";
+        PdfExportOptions options = new() { EmbedSource = true, Conformance = conformance };
+
+        AssertUsed(Export(document, options));
+        AssertUsed(Export(document, options with { Optimize = new PdfOptimizeOptions() }));
+        AssertUsed(Export(document, options with { Save = PdfSaveOptions.Default with { Linearize = true } }));
+        AssertUsed(Export(document, options with { UniversalAccessibility = conformance == PdfAConformance.PdfA3a }));
+        if (conformance == PdfAConformance.None)
+        {
+            AssertUsed(Export(document, options with { Save = PdfSaveOptions.Default with { Compression = PdfCompression.Compact } }));
+            AssertUsed(Export(document, options with { Save = PdfSaveOptions.Default with { Compression = PdfCompression.None } }));
+            AssertUsed(Export(document, options with { Save = PdfSaveOptions.Default with { Deterministic = true } }));
+            AssertUsed(Export(document, options with { Save = PdfSaveOptions.Default with { Encryption = PdfEncryption.Aes256("", "owner") } }));
+        }
+    }
+
+    [Fact]
+    public void AnUnchangedPdfOfAnEarlierVersionStillGivesTheSource()
+    {
+        AssertUsed(AsWrittenBefore(TwoPages()));
+    }
+
+    [Fact]
+    public void APageRemovedBeforeTheFirstSaveLeavesTheSourceUnused()
+    {
+        using PdfDocument pdf = TwoPages().ToPdf(new PdfExportOptions { EmbedSource = true, Layout = Isolated });
+        pdf.Pages.RemoveAt(1);
+
+        AssertSkipped(pdf);
+    }
+
+    [Fact]
+    public void TextRedactedBeforeTheFirstSaveLeavesTheSourceUnused()
+    {
+        using PdfDocument pdf = TwoPages().ToPdf(new PdfExportOptions { EmbedSource = true, Layout = Isolated });
+        pdf.Pages[1].Annotations.Add(new PdfRedactAnnotation(pdf.Pages[1].CropBox));
+        pdf.ApplyRedactions();
+
+        AssertSkipped(pdf);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void APdfRewrittenAfterAnEditLeavesTheSourceUnused(bool before)
+    {
+        byte[] hybrid = before ? AsWrittenBefore(TwoPages()) : Export(TwoPages(), new PdfExportOptions { EmbedSource = true });
+        using PdfDocument pdf = PdfDocument.Open(hybrid);
+        pdf.Pages.RemoveAt(1);
+
+        AssertSkipped(pdf);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PagesImportedIntoANewPdfLeaveTheSourceUnused(bool before)
+    {
+        byte[] hybrid = before ? AsWrittenBefore(Sample()) : Export(Sample(), new PdfExportOptions { EmbedSource = true });
+        using PdfDocument first = PdfDocument.Open(hybrid);
+        using PdfDocument other = PdfDocument.Open(Export(TwoPages(), new PdfExportOptions()));
+        using PdfDocument merged = PdfDocument.Create();
+        merged.Pages.Import(first);
+        merged.Pages.Import(other);
+
+        AssertSkipped(merged);
     }
 }

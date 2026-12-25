@@ -51,4 +51,25 @@ public sealed class FormFieldExportTests
             return PdfDocument.Open(saved.ToArray());
         }
     }
+
+    [Fact]
+    public void AControlWrappingOverTwoLinesLeavesTheTextBesideItAlone()
+    {
+        Document word = new();
+        Paragraph paragraph = word.AddSection().Body.AddParagraph(string.Concat(Enumerable.Repeat("lead ", 14)) + "BEFORE ");
+        InlineContentControl control = new(word);
+        control.Properties.Kind = ContentControlKind.PlainText;
+        control.Properties.Tag = "long";
+        control.AddRun(string.Join(' ', Enumerable.Repeat("value", 10)));
+        paragraph.Inlines.Add(control);
+        paragraph.AddRun(" AFTER end");
+
+        using PdfDocument pdf = Reopen(word.ToPdf(WithFields));
+
+        string text = pdf.Pages[0].ExtractText();
+        Assert.Contains("BEFORE", text, StringComparison.Ordinal);
+        Assert.Contains("AFTER end", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("value", text, StringComparison.Ordinal);
+        Assert.Equal(string.Join(' ', Enumerable.Repeat("value", 10)), Assert.IsType<PdfTextField>(Assert.Single(pdf.Form.GetTerminalFields())).Value);
+    }
 }

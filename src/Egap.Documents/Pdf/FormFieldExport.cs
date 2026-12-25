@@ -32,7 +32,7 @@ internal static class FormFieldExport
                 continue;
             }
 
-            if (Place(layout, node) is not (PageLayout page, LayoutRect bounds))
+            if (Place(layout, node) is not (PageLayout page, LayoutRect bounds, List<LayoutRect> covered))
             {
                 continue;
             }
@@ -43,8 +43,8 @@ internal static class FormFieldExport
                 continue;
             }
 
-            PdfRectangle rectangle = new(bounds.X, page.Height - bounds.Bottom, bounds.Right, page.Height - bounds.Y);
-            controls.Add(new Control(node, properties, pdf.Pages.IndexOf(pdfPage), rectangle, Value(node, properties), FontSize(node)));
+            PdfRectangle Upward(LayoutRect r) => new(r.X, page.Height - r.Bottom, r.Right, page.Height - r.Y);
+            controls.Add(new Control(node, properties, pdf.Pages.IndexOf(pdfPage), Upward(bounds), [.. covered.Select(Upward)], Value(node, properties), FontSize(node)));
         }
 
         if (controls.Count == 0)
@@ -55,7 +55,10 @@ internal static class FormFieldExport
         // The controls' own text goes, so only the fields show their values.
         foreach (Control control in controls)
         {
-            pdf.Pages[control.Page].Annotations.Add(new PdfRedactAnnotation(control.Rectangle));
+            foreach (PdfRectangle text in control.Text)
+            {
+                pdf.Pages[control.Page].Annotations.Add(new PdfRedactAnnotation(text));
+            }
         }
 
         pdf.ApplyRedactions(new PdfRedactionOptions { Images = PdfRedactImages.None, Paths = PdfRedactPaths.None, GlyphOverlap = 0.5 });
@@ -81,8 +84,17 @@ internal static class FormFieldExport
             HashSet<string> values = [];
             for (int i = 0; i < buttons.Count; i++)
             {
-                string value = buttons[i].Properties.Tag is { Length: > 0 } tag && values.Add(tag) ? tag : (i + 1).ToString(CultureInfo.InvariantCulture);
-                values.Add(value);
+                if (buttons[i].Properties.Tag is not { Length: > 0 } value || !values.Add(value))
+                {
+                    // Numbered by its place, or the next number no other button has.
+                    int number = i + 1;
+                    do
+                    {
+                        value = number++.ToString(CultureInfo.InvariantCulture);
+                    }
+                    while (!values.Add(value));
+                }
+
                 places.Add((buttons[i].Page, Square(buttons[i].Rectangle), value));
             }
 
@@ -132,8 +144,12 @@ internal static class FormFieldExport
         }
     }
 
-    /// <summary>Where a control is laid out: the box round its text on the first page it is on.</summary>
-    private static (PageLayout Page, LayoutRect Bounds)? Place(DocumentLayout layout, Node node)
+    /// <summary>
+    /// Where a control is laid out on the first page it is on: the widget's place, and the rectangles its text is taken out
+    /// of. Text in a paragraph that wraps has one rectangle a line, so that the text beside it stays; the widget then goes on
+    /// the widest of them.
+    /// </summary>
+    private static (PageLayout Page, LayoutRect Bounds, List<LayoutRect> Text)? Place(DocumentLayout layout, Node node)
     {
         List<(PageLayout Page, LayoutRect Bounds)> rects = node is Inline inline
             ? [.. layout.GetTextRects(inline).Select(r => (r.Page, r.Bounds))]
@@ -146,8 +162,14 @@ internal static class FormFieldExport
 
         PageLayout first = rects[0].Page;
         List<LayoutRect> on = [.. rects.Where(r => r.Page == first).Select(r => r.Bounds)];
+        if (node is Inline && on.Any(r => Math.Abs(r.Y - on[0].Y) >= 0.5))
+        {
+            return (first, on.MaxBy(r => r.Width), on);
+        }
+
         double x = on.Min(r => r.X), y = on.Min(r => r.Y), right = on.Max(r => r.Right), bottom = on.Max(r => r.Bottom);
-        return (first, new LayoutRect(x, y, right - x, bottom - y));
+        LayoutRect around = new(x, y, right - x, bottom - y);
+        return (first, around, [around]);
     }
 
     /// <summary>The control's value: its text with no-break padding taken off; nothing while it shows its placeholder.</summary>
@@ -199,5 +221,5 @@ internal static class FormFieldExport
         return new PdfRectangle(x, y, x + side, y + side);
     }
 
-    private sealed record Control(Node Node, ContentControlProperties Properties, int Page, PdfRectangle Rectangle, string Value, double FontSize);
+    private sealed record Control(Node Node, ContentControlProperties Properties, int Page, PdfRectangle Rectangle, List<PdfRectangle> Text, string Value, double FontSize);
 }

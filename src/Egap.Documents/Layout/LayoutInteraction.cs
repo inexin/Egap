@@ -167,12 +167,84 @@ internal static class LayoutInteraction
                 continue;
             }
 
-            double x1 = CaretX(line.Line, a);
-            double x2 = b == line.Line.End ? Math.Max(CaretX(line.Line, b), LastGlyphEnd(line.Line)) : CaretX(line.Line, b);
-            rects.Add(new PageRect(page, new LayoutRect(line.Bounds.X + Math.Min(x1, x2), line.Bounds.Y, Math.Abs(x2 - x1), line.Bounds.Height)));
+            rects.Add(new PageRect(page, TextRect(line, a, b)));
         }
 
         return rects;
+    }
+
+    /// <summary>
+    /// The rectangles <see cref="TextRects"/> gives for each run of a paragraph, all found in one pass, as far as the
+    /// paragraph is first shown: a header's or footer's later pages repeat it.
+    /// </summary>
+    public static Dictionary<Node, List<PageRect>> RunRects(DocumentLayout layout, Paragraph paragraph)
+    {
+        List<(PageLayout Page, LineBox Line)> lines = [];
+        foreach ((PageLayout page, LineBox line) in Lines(layout, paragraph))
+        {
+            if (lines.Count > 0 && line.Line.Start < lines[^1].Line.Line.End)
+            {
+                break;
+            }
+
+            lines.Add((page, line));
+        }
+
+        Dictionary<Node, List<PageRect>> rects = [];
+        if (lines.Count == 0)
+        {
+            return rects;
+        }
+
+        Dictionary<Node, (int Start, int End)> ranges = [];
+        foreach (InlineSpan span in lines[0].Line.Content.Spans)
+        {
+            if (span.Node is Run)
+            {
+                (int Start, int End) range = ranges.TryGetValue(span.Node, out (int Start, int End) known) ? known : (int.MaxValue, -1);
+                ranges[span.Node] = (Math.Min(range.Start, span.Start), Math.Max(range.End, span.Start + span.Length));
+            }
+        }
+
+        foreach ((Node node, (int start, int end)) in ranges)
+        {
+            // The first line that ends after the run starts.
+            int low = 0, high = lines.Count;
+            while (low < high)
+            {
+                int middle = (low + high) / 2;
+                if (lines[middle].Line.Line.End > start)
+                {
+                    high = middle;
+                }
+                else
+                {
+                    low = middle + 1;
+                }
+            }
+
+            List<PageRect> found = [];
+            for (int i = low; i < lines.Count && lines[i].Line.Line.Start < end; i++)
+            {
+                int a = Math.Max(lines[i].Line.Line.Start, start);
+                int b = Math.Min(lines[i].Line.Line.End, end);
+                if (a < b)
+                {
+                    found.Add(new PageRect(lines[i].Page, TextRect(lines[i].Line, a, b)));
+                }
+            }
+
+            rects[node] = found;
+        }
+
+        return rects;
+    }
+
+    private static LayoutRect TextRect(LineBox line, int a, int b)
+    {
+        double x1 = CaretX(line.Line, a);
+        double x2 = b == line.Line.End ? Math.Max(CaretX(line.Line, b), LastGlyphEnd(line.Line)) : CaretX(line.Line, b);
+        return new LayoutRect(line.Bounds.X + Math.Min(x1, x2), line.Bounds.Y, Math.Abs(x2 - x1), line.Bounds.Height);
     }
 
     private static double LastGlyphEnd(TextLine line)
