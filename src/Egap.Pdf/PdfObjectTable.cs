@@ -41,6 +41,14 @@ public sealed class PdfObjectTable : IEnumerable<PdfReference>, IObjectResolver
         nextNumber = highest == int.MaxValue ? int.MaxValue : highest + 1;
     }
 
+    /// <summary>Grows with every change to an indirect object, so that what was read from the objects can be kept until then.</summary>
+    internal long ChangeCount { get; private set; }
+
+    internal void CountChange()
+    {
+        ChangeCount++;
+    }
+
     /// <summary>The number of objects, loaded or not.</summary>
     public int Count
     {
@@ -62,6 +70,15 @@ public sealed class PdfObjectTable : IEnumerable<PdfReference>, IObjectResolver
             {
                 return entries.Values.Any(e => e.State is EntryState.Changed or EntryState.New or EntryState.Deleted);
             }
+        }
+    }
+
+    /// <summary>Whether the object was added, changed or removed since the document was opened.</summary>
+    internal bool IsModified(int objectNumber)
+    {
+        lock (gate)
+        {
+            return entries.TryGetValue(objectNumber, out IndirectEntry? entry) && entry.State is EntryState.Changed or EntryState.New or EntryState.Deleted;
         }
     }
 
@@ -179,6 +196,7 @@ public sealed class PdfObjectTable : IEnumerable<PdfReference>, IObjectResolver
             }
 
             entry.Detach();
+            ChangeCount++;
             return true;
         }
     }
@@ -403,6 +421,7 @@ internal sealed class IndirectEntry(PdfObjectTable table, int number, int genera
 
     public void MarkChanged()
     {
+        (Reference.Resolver as PdfObjectTable)?.CountChange();
         if (State == EntryState.Unchanged)
         {
             State = EntryState.Changed;

@@ -9,6 +9,31 @@ public sealed class FontProgramTests
 {
     private static readonly PdfDocument Objects = PdfDocument.Create();
 
+    private static int[][] Repeated(params int[] command)
+    {
+        return [.. Enumerable.Repeat(command, 100)];
+    }
+
+    [Fact]
+    public void SubroutinesThatMultiplyStopAtTheOperatorBudget()
+    {
+        // Three levels, each calling the next a hundred times; the last draws a hundred lines.
+        static byte[] subr(int[][] commands) => [.. CharString(0, 0, commands).Skip(3), 11];
+        byte[][] subrs =
+        [
+            subr(Repeated(1, 10)),
+            subr(Repeated(2, 10)),
+            subr(Repeated(1, 0, 5)),
+        ];
+        byte[] program = Program(" ND\n", subrs, " NP\n", ("A", CharString(0, 500, [0, 10], [14])));
+
+        Egap.Pdf.Fonts.Type1Font read = Egap.Pdf.Fonts.Type1Font.Read(program);
+
+        Assert.True(read.BudgetExhausted);
+        Assert.InRange(read.Operations, 1, 2_000_000);
+        Assert.All(read.Type2CharStrings, c => Assert.InRange(c.Length, 1, 1 << 19));
+    }
+
     [Fact]
     public void ConvertsAType1ProgramToCff()
     {

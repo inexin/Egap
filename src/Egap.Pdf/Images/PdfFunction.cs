@@ -14,12 +14,28 @@ namespace Egap.Pdf.Images;
 /// </summary>
 internal abstract class PdfFunction
 {
+    /// <summary>
+    /// The most inputs and outputs a function may have, and so the most colourants of a DeviceN space: twice the 32 PDF
+    /// readers promise, and few enough for a colour to live on the stack.
+    /// </summary>
+    public const int MaxValues = 64;
+
+    /// <summary>The most inputs of two or more samples a sampled function interpolates between: 4096 corners.</summary>
+    private const int MaxInterpolated = 12;
+
     private const int MaxDepth = 8;
 
     protected PdfFunction(PdfDictionary dictionary)
     {
-        Domain = Numbers(dictionary.Get<PdfArray>("Domain")) is { Length: >= 2 } domain ? domain : throw new InvalidDataException("A function has no /Domain.");
-        Range = Numbers(dictionary.Get<PdfArray>("Range"));
+        Domain = Values(dictionary, "Domain") is { Length: >= 2 } domain ? domain : throw new InvalidDataException("A function has no /Domain.");
+        Range = Values(dictionary, "Range");
+    }
+
+    /// <summary>A function's array of one pair (/Domain, /Range) for each input or output.</summary>
+    private static double[]? Values(PdfDictionary dictionary, string key)
+    {
+        PdfArray? array = dictionary.Get<PdfArray>(key);
+        return array?.Count > 2 * MaxValues ? throw new InvalidDataException($"A function's /{key} is too long.") : Numbers(array);
     }
 
     /// <summary>The number of inputs.</summary>
@@ -35,13 +51,27 @@ internal abstract class PdfFunction
     /// <summary>Reads a function from a dictionary or stream, or an array of one-output functions acting as one.</summary>
     public static PdfFunction Read(PdfObject value)
     {
-        return Read(value, 0);
+        return Read(value, new Budget(), 0);
+    }
+
+    /// <summary>
+    /// The functions of a shading's /Function, one or an array of them, under one budget.
+    /// </summary>
+    public static PdfFunction[] ReadParts(PdfObject value)
+    {
+        Budget budget = new();
+        if (value.Resolve() is not PdfArray array)
+        {
+            return [Read(value, budget, 0)];
+        }
+
+        return array.Count > MaxValues ? throw new InvalidDataException("A function array is too long.") : [.. array.Select(item => Read(item, budget, 1))];
     }
 
     /// <summary>Evaluates the function; <paramref name="output"/> must hold <see cref="Outputs"/> numbers.</summary>
     public void Evaluate(ReadOnlySpan<double> input, Span<double> output)
     {
-        Span<double> clipped = stackalloc double[Math.Min(input.Length, 32)];
+        Span<double> clipped = stackalloc double[Math.Min(input.Length, MaxValues)];
         for (int i = 0; i < clipped.Length; i++)
         {
             double v = input[i];
@@ -97,17 +127,34 @@ internal abstract class PdfFunction
         return numbers;
     }
 
-    private static PdfFunction Read(PdfObject value, int depth)
+    private static PdfFunction Read(PdfObject value, Budget budget, int depth)
     {
         if (depth > MaxDepth)
         {
             throw new InvalidDataException("Functions nest too deep.");
         }
 
+        if (--budget.References < 0)
+        {
+            throw new InvalidDataException("A function has too many parts.");
+        }
+
         PdfObject resolved = value.Resolve();
         if (resolved is PdfArray array)
         {
-            return new ArrayFunction([.. array.Select(item => Read(item, depth + 1))]);
+            // Only a whole /Function may be an array; its parts are functions.
+            if (depth > 0 || array.Count > MaxValues)
+            {
+                throw new InvalidDataException("A function array is too long or inside another function.");
+            }
+
+            return new ArrayFunction([.. array.Select(item => Read(item, budget, depth + 1))]);
+        }
+
+        // An object used again is the function already read.
+        if (budget.Functions.TryGetValue(resolved, out PdfFunction? known))
+        {
+            return known;
         }
 
         PdfDictionary dictionary = resolved switch
@@ -116,14 +163,28 @@ internal abstract class PdfFunction
             PdfDictionary d => d,
             _ => throw new InvalidDataException("A function is not a dictionary or stream."),
         };
-        return dictionary.GetInt("FunctionType") switch
+        PdfFunction function = dictionary.GetInt("FunctionType") switch
         {
-            0 when resolved is PdfStream stream => new SampledFunction(stream),
+            0 when resolved is PdfStream stream => new SampledFunction(stream, budget),
             2 => new ExponentialFunction(dictionary),
-            3 => new StitchingFunction(dictionary, depth),
+            3 => new StitchingFunction(dictionary, budget, depth),
             4 when resolved is PdfStream stream => new PostScriptFunction(stream),
             _ => throw new InvalidDataException($"A function has the unknown type {dictionary.GetInt("FunctionType")}."),
         };
+        budget.Functions[resolved] = function;
+        return function;
+    }
+
+    /// <summary>What one function and everything under it may take.</summary>
+    private sealed class Budget
+    {
+        /// <summary>Functions read or used again.</summary>
+        public int References = 1 << 16;
+
+        /// <summary>Samples of all sampled functions.</summary>
+        public long Samples = 1 << 24;
+
+        public readonly Dictionary<PdfObject, PdfFunction> Functions = new(ReferenceEqualityComparer.Instance);
     }
 
     /// <summary>Several one-output functions acting as one, each giving one output (as a shading's /Function array).</summary>
@@ -159,7 +220,7 @@ internal abstract class PdfFunction
         private readonly double[] samples;
         private readonly int outputs;
 
-        public SampledFunction(PdfStream stream)
+        public SampledFunction(PdfStream stream, Budget budget)
             : base(stream.Dictionary)
         {
             PdfDictionary d = stream.Dictionary;
@@ -179,10 +240,22 @@ internal abstract class PdfFunction
 
             encode = Numbers(d.Get<PdfArray>("Encode")) is { } e && e.Length >= 2 * Inputs ? e : [.. size.Take(Inputs).SelectMany(s => new double[] { 0, s - 1 })];
             decode = Numbers(d.Get<PdfArray>("Decode")) is { } dec && dec.Length >= 2 * outputs ? dec : range;
-            long count = size.Take(Inputs).Aggregate(1L, (a, s) => a * s) * outputs;
-            if (count > 1 << 24)
+            // Multiplied a factor at a time, so the product cannot wrap around the limit.
+            long count = outputs;
+            for (int i = 0; i < Inputs && count <= budget.Samples; i++)
+            {
+                count *= size[i];
+            }
+
+            if (count > budget.Samples)
             {
                 throw new InvalidDataException("A sampled function has too many samples.");
+            }
+
+            budget.Samples -= count;
+            if (size.Take(Inputs).Count(s => s > 1) > MaxInterpolated)
+            {
+                throw new InvalidDataException("A sampled function has too many inputs.");
             }
 
             byte[] data = stream.GetDecodedBytes();
@@ -210,22 +283,44 @@ internal abstract class PdfFunction
                 position[i] = double.IsFinite(e) ? Math.Clamp(e, 0, size[i] - 1) : 0;
             }
 
-            // Multilinear interpolation over the 2^m corners around the position.
+            // Multilinear interpolation over the corners around the position: an input that lands on a sample has one side
+            // only, so the corners are those of the inputs that fall between two.
+            Span<int> strides = stackalloc int[MaxInterpolated];
+            Span<double> fractions = stackalloc double[MaxInterpolated];
+            long first = 0, stride = 1;
+            int between = 0;
+            for (int i = 0; i < m; i++)
+            {
+                int low = (int)Math.Floor(position[i]);
+                double frac = position[i] - low;
+                first += low * stride;
+                if (frac != 0)
+                {
+                    strides[between] = (int)stride;
+                    fractions[between++] = frac;
+                }
+
+                stride *= size[i];
+            }
+
             for (int o = 0; o < outputs && o < output.Length; o++)
             {
                 double sum = 0;
-                for (int corner = 0; corner < 1 << m; corner++)
+                for (int corner = 0; corner < 1 << between; corner++)
                 {
                     double weight = 1;
-                    long index = 0, stride = 1;
-                    for (int i = 0; i < m; i++)
+                    long index = first;
+                    for (int i = 0; i < between; i++)
                     {
-                        int low = (int)Math.Floor(position[i]);
-                        double frac = position[i] - low;
-                        int at = (corner >> i & 1) == 1 ? Math.Min(low + 1, size[i] - 1) : low;
-                        weight *= (corner >> i & 1) == 1 ? frac : 1 - frac;
-                        index += at * stride;
-                        stride *= size[i];
+                        if ((corner >> i & 1) == 1)
+                        {
+                            weight *= fractions[i];
+                            index += strides[i];
+                        }
+                        else
+                        {
+                            weight *= 1 - fractions[i];
+                        }
                     }
 
                     if (weight != 0)
@@ -262,6 +357,11 @@ internal abstract class PdfFunction
         public ExponentialFunction(PdfDictionary d)
             : base(d)
         {
+            if (d.Get<PdfArray>("C0")?.Count > MaxValues || d.Get<PdfArray>("C1")?.Count > MaxValues)
+            {
+                throw new InvalidDataException("An exponential function has too many outputs.");
+            }
+
             c0 = Numbers(d.Get<PdfArray>("C0")) ?? [0];
             c1 = Numbers(d.Get<PdfArray>("C1")) ?? [1];
             n = d.GetNumber("N") ?? 1;
@@ -291,10 +391,10 @@ internal abstract class PdfFunction
         private readonly double[] bounds;
         private readonly double[] encode;
 
-        public StitchingFunction(PdfDictionary d, int depth)
+        public StitchingFunction(PdfDictionary d, Budget budget, int depth)
             : base(d)
         {
-            functions = [.. (d.Get<PdfArray>("Functions") ?? throw new InvalidDataException("A stitching function has no /Functions.")).Select(f => Read(f, depth + 1))];
+            functions = [.. (d.Get<PdfArray>("Functions") ?? throw new InvalidDataException("A stitching function has no /Functions.")).Select(f => Read(f, budget, depth + 1))];
             bounds = Numbers(d.Get<PdfArray>("Bounds")) ?? [];
             encode = Numbers(d.Get<PdfArray>("Encode")) ?? [];
             if (functions.Length == 0 || bounds.Length != functions.Length - 1 || encode.Length < 2 * functions.Length)
@@ -525,8 +625,9 @@ internal abstract class PdfFunction
                 Op.Sub => (a - c, false),
                 Op.Mul => (a * c, false),
                 Op.Div => (c == 0 ? 0 : a / c, false),
-                Op.Idiv => ((long)c == 0 ? 0 : (double)((long)a / (long)c), false),
-                Op.Mod => ((long)c == 0 ? 0 : (double)((long)a % (long)c), false),
+                // By -1 apart: the smallest long divided by it does not fit a long.
+                Op.Idiv => ((long)c == 0 ? 0 : (long)c == -1 ? -(double)(long)a : (double)((long)a / (long)c), false),
+                Op.Mod => ((long)c is 0 or -1 ? 0 : (double)((long)a % (long)c), false),
                 Op.Atan => (Atan(a, c), false),
                 Op.Exp => (Math.Pow(a, c), false),
                 Op.Bitshift => (c >= 0 ? (long)a << (int)Math.Min(c, 63) : (long)a >> (int)Math.Min(-c, 63), false),

@@ -25,12 +25,18 @@ internal static class XrefRebuilder
         WarningLog quiet = new(strict: false);
         List<PdfDictionary> xrefStreams = [];
         int? catalog = null;
-        foreach ((int number, (long offset, _)) in scanner.Objects.OrderBy(o => o.Value.Offset))
+        Look look = new(source, options, quiet, references);
+        using IEnumerator<KeyValuePair<int, (long Offset, int Generation)>> found = scanner.Objects.OrderBy(o => o.Value.Offset).GetEnumerator();
+        bool more = found.MoveNext();
+        while (more)
         {
+            (int number, (long offset, _)) = found.Current;
+            more = found.MoveNext();
+            long next = more ? found.Current.Value.Offset : source.Length;
             PdfObject value;
             try
             {
-                value = new ObjectParser(new Lexer(new SourceReader(source), quiet), options, references).ParseIndirectObject(offset).Value;
+                value = look.Object(offset, next);
             }
             catch (PdfException e) when (e is not PdfLimitException)
             {
@@ -53,10 +59,12 @@ internal static class XrefRebuilder
         }
 
         // The newest trailer wins key by key: classic trailers, then cross-reference streams, newest first.
-        foreach (long at in Enumerable.Reverse(scanner.Trailers))
+        for (int i = scanner.Trailers.Count - 1; i >= 0; i--)
         {
-            Lexer lexer = new(new SourceReader(source, at + "trailer"u8.Length), quiet);
-            if (new ObjectParser(lexer, options, references).ParseObject() is PdfDictionary trailer)
+            long start = scanner.Trailers[i] + "trailer"u8.Length;
+            long next = i + 1 < scanner.Trailers.Count ? scanner.Trailers[i + 1] : source.Length;
+            PdfObject value = look.Trailer(start, next);
+            if (value is PdfDictionary trailer)
             {
                 Merge(trailer, table.Trailer);
             }
@@ -67,9 +75,9 @@ internal static class XrefRebuilder
             Merge(dictionary, table.Trailer);
         }
 
-        if (catalog is int found && !RootIsCatalog(table, source, options, references))
+        if (catalog is int root && !RootIsCatalog(table, source, options, references))
         {
-            table.Trailer.SetParsed("Root", new PdfReference(found, scanner.Objects[found].Generation, references));
+            table.Trailer.SetParsed("Root", new PdfReference(root, scanner.Objects[root].Generation, references));
         }
 
         log.Add(PdfWarningCode.XrefRebuilt, $"The cross-reference could not be used; it was rebuilt from the {table.Count} objects found by scanning the file.");
@@ -117,6 +125,54 @@ internal static class XrefRebuilder
             {
                 table.Set(found.ObjectNumber, new XrefEntry(XrefEntryKind.InObjectStream, streamNumber, index));
             }
+        }
+    }
+
+    /// <summary>
+    /// Parses what the scan found. Each parse may run past the next header or trailer, as a string or stream that holds
+    /// such text does, but once the parses together have read several times the file, the later ones stop there: many
+    /// objects left open would otherwise each be read to the end of the file.
+    /// </summary>
+    private sealed class Look(PdfSource source, PdfReadOptions options, WarningLog quiet, IObjectResolver references)
+    {
+        private long budget = (4 * source.Length) + (1024 * 1024);
+
+        /// <summary>The indirect object at <paramref name="start"/>.</summary>
+        public PdfObject Object(long start, long next)
+        {
+            SourceReader reader = Reader(start, next);
+            try
+            {
+                return Parser(reader).ParseIndirectObject(start).Value;
+            }
+            finally
+            {
+                budget -= reader.Furthest - start;
+            }
+        }
+
+        /// <summary>The object after the <c>trailer</c> keyword, at <paramref name="start"/>.</summary>
+        public PdfObject Trailer(long start, long next)
+        {
+            SourceReader reader = Reader(start, next);
+            try
+            {
+                return Parser(reader).ParseObject();
+            }
+            finally
+            {
+                budget -= reader.Furthest - start;
+            }
+        }
+
+        private SourceReader Reader(long start, long next)
+        {
+            return new SourceReader(budget > 0 ? source : new PrefixSource(source, next), start);
+        }
+
+        private ObjectParser Parser(SourceReader reader)
+        {
+            return new ObjectParser(new Lexer(reader, quiet), options, references);
         }
     }
 

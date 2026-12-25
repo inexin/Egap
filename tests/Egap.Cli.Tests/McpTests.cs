@@ -149,6 +149,48 @@ public sealed class McpTests : IAsyncDisposable
         Assert.False(File.Exists(_tool.PathOf("o.pdf")));
     }
 
+    [Theory]
+    [InlineData("@egap_user")]
+    [InlineData("@lines.txt")]
+    public async Task ACallTakesTextThatStartsWithAtAsWritten(string text)
+    {
+        _tool.Copy("encrypted/plain.pdf");
+        _tool.Write("lines.txt", "line-from-the-file\n"u8.ToArray());
+        McpClient client = await Connect();
+
+        CallToolResult result = await client.CallToolAsync("stamp", new Dictionary<string, object?> { ["inputs"] = PlainPdf, ["text"] = text, ["output"] = "o.pdf" }, cancellationToken: Token);
+
+        Assert.True(result.IsError != true, result.StructuredContent?.ToString());
+        AssertStamped("o.pdf", text);
+    }
+
+    [Theory]
+    [InlineData("@egap_user")]
+    [InlineData("@lines.txt")]
+    public async Task AWorkflowStepTakesTextThatStartsWithAtAsWritten(string text)
+    {
+        _tool.Copy("encrypted/plain.pdf");
+        _tool.Write("lines.txt", "line-from-the-file\n"u8.ToArray());
+        McpClient client = await Connect();
+        JsonElement workflow = JsonSerializer.SerializeToElement(new
+        {
+            egap = 1,
+            steps = new object[] { new { op = "stamp", text }, new { op = "save", path = "o.pdf" } },
+        });
+
+        CallToolResult result = await client.CallToolAsync("run", new Dictionary<string, object?> { ["inputs"] = PlainPdf, ["workflow"] = workflow }, cancellationToken: Token);
+
+        Assert.True(result.IsError != true, result.StructuredContent?.ToString());
+        AssertStamped("o.pdf", text);
+    }
+
+    private void AssertStamped(string file, string text)
+    {
+        string found = _tool.Run("text", file).Text;
+        Assert.Contains(text, found, StringComparison.Ordinal);
+        Assert.DoesNotContain("line-from-the-file", found, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task APathOutsideTheAllowedFoldersIsRefused()
     {

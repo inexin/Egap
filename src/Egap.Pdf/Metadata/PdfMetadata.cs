@@ -88,7 +88,10 @@ public sealed class PdfMetadata
     /// <summary>Whether the catalog has an XMP packet that parses.</summary>
     public bool HasXmp => Xmp() is not null;
 
-    /// <summary>A copy of the XMP packet as XML, or <see langword="null"/> when there is none that parses.</summary>
+    /// <summary>
+    /// A copy of the XMP packet as XML, or <see langword="null"/> when there is none that parses; a packet whose elements nest
+    /// more than 100 deep counts as one that does not.
+    /// </summary>
     public XDocument? GetXmp()
     {
         return Xmp() is XmpPacket packet ? new XDocument(packet.Document) : null;

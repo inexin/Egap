@@ -10,6 +10,8 @@ namespace Egap.Pdf.Fonts;
 /// </summary>
 internal static class PredefinedCMaps
 {
+    private const string UnicodeTables = "ToUnicode/";
+
     private static readonly Lazy<(byte[] Data, Dictionary<string, (int Offset, int Length)> Index, int Start)> Archive = new(Load);
     private static readonly ConcurrentDictionary<string, CMap?> CMaps = new(StringComparer.Ordinal);
     private static readonly ConcurrentDictionary<string, (int Cid, int Length, int CodePoint)[]?> Unicode = new(StringComparer.Ordinal);
@@ -17,13 +19,15 @@ internal static class PredefinedCMaps
     /// <summary>Whether Egap has a predefined CMap by this name.</summary>
     public static bool Has(string name)
     {
-        return Archive.Value.Index.ContainsKey(name);
+        // The CID-to-Unicode tables lie in the same index and are no CMaps.
+        return !name.StartsWith(UnicodeTables, StringComparison.Ordinal) && Archive.Value.Index.ContainsKey(name);
     }
 
     /// <summary>A predefined CMap with the CMaps it uses folded in, or null for a name Adobe does not define.</summary>
     public static CMap? Get(string name)
     {
-        return CMaps.GetOrAdd(name, n => Build(n, 0));
+        // Names Adobe does not define are not kept: a file may give any.
+        return Has(name) ? CMaps.GetOrAdd(name, n => Build(n, 0)) : null;
     }
 
     /// <summary>The Unicode code point a character collection's CID stands for (Japan1, GB1, CNS1, Korea1, KR), or null.</summary>
@@ -59,7 +63,7 @@ internal static class PredefinedCMaps
 
     private static CMap? Build(string name, int depth)
     {
-        if (depth > 8 || Entry(name) is not byte[] packed)
+        if (depth > 8 || !Has(name) || Entry(name) is not byte[] packed)
         {
             return null;
         }
@@ -75,7 +79,7 @@ internal static class PredefinedCMaps
 
     private static (int, int, int)[]? ReadUnicode(string ordering)
     {
-        if (Entry("ToUnicode/" + ordering) is not byte[] packed || packed.Length == 0 || packed[0] != 1)
+        if (Entry(UnicodeTables + ordering) is not byte[] packed || packed.Length == 0 || packed[0] != 1)
         {
             return null;
         }

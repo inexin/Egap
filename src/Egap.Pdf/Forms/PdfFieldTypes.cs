@@ -10,7 +10,8 @@ public sealed class PdfTextField : PdfField
 
     /// <summary>
     /// The text (<c>/V</c>, inherited); a text stream is read too. <see langword="null"/> when there is none. Setting it
-    /// redraws the widgets (<see cref="PdfField.UpdateAppearances"/>).
+    /// redraws the widgets (<see cref="PdfField.UpdateAppearances"/>); the field's rich text (<c>/RV</c>), which would say
+    /// something else, is removed.
     /// </summary>
     /// <exception cref="ArgumentException">The text is longer than <see cref="MaxLength"/>.</exception>
     public string? Value
@@ -53,6 +54,7 @@ public sealed class PdfTextField : PdfField
         }
 
         Dictionary["V"] = value is null ? null : PdfString.FromText(value);
+        Dictionary.Remove("RV");
         UpdateAppearances();
         if (updateData)
         {
