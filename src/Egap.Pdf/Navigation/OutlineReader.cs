@@ -56,10 +56,18 @@ internal static class OutlineReader
 
         List<PdfDictionary> order = [];
         HashSet<PdfDictionary> seen = new(ReferenceEqualityComparer.Instance) { root };
-        Stack<(PdfDictionary Node, PdfReference? Reference, int Depth)> pending = new([(root, rootReference, 0)]);
-        while (pending.TryPop(out (PdfDictionary Node, PdfReference? Reference, int Depth) at))
+        // An entry with no node, under a node's items, marks where the level above goes on.
+        Stack<(PdfDictionary? Node, PdfReference? Reference)> pending = new([(root, rootReference)]);
+        int depth = 0;
+        while (pending.TryPop(out (PdfDictionary? Node, PdfReference? Reference) at))
         {
-            (PdfDictionary node, PdfReference? nodeReference, int depth) = at;
+            (PdfDictionary? node, PdfReference? nodeReference) = at;
+            if (node is null)
+            {
+                depth--;
+                continue;
+            }
+
             order.Add(node);
             PdfDictionary? previous = null;
             PdfReference? previousReference = null;
@@ -71,6 +79,7 @@ internal static class OutlineReader
                 link = null;
             }
 
+            bool deeper = false;
             while (link is not null)
             {
                 string? problem = link is not PdfReference ? "is not a reference to an item"
@@ -100,7 +109,13 @@ internal static class OutlineReader
                     Fix(document, item, Prev, previousReference, reference, "/Prev");
                 }
 
-                pending.Push((item, reference, depth + 1));
+                if (!deeper)
+                {
+                    pending.Push(default);
+                    deeper = true;
+                }
+
+                pending.Push((item, reference));
                 previous = item;
                 previousReference = reference;
                 link = item[Next];
