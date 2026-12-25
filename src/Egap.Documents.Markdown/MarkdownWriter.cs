@@ -184,12 +184,11 @@ internal sealed class MarkdownWriter
                         break;
                     }
 
-                case Paragraph paragraph when paragraph.ListLabel is { } label && paragraph.GetEffectiveFormat().OutlineLevel <= 5:
+                case Paragraph paragraph when paragraph.ListLabel is { } label:
                     // A numbered heading stays a heading, its number written as the start of its text.
-                    collected.Add(new OutBlock(FramesOf(paragraph, state, heading: true), "h", NumberedHeading(paragraph, label)));
-                    break;
-                case Paragraph paragraph when paragraph.ListLabel is not null:
-                    collected.Add(new OutBlock(FramesOf(paragraph, state), "item", InlineLines(paragraph, task: true)));
+                    collected.Add(paragraph.GetEffectiveFormat().OutlineLevel <= 5
+                        ? new OutBlock(FramesOf(paragraph, state, heading: true), "h", NumberedHeading(paragraph, label))
+                        : new OutBlock(FramesOf(paragraph, state), "item", InlineLines(paragraph, task: true)));
                     break;
                 case Paragraph paragraph when options.CaptionsAsFigures && Figure(list, i) is { } figure:
                     collected.Add(new OutBlock(FramesOf(paragraph, state), "html", figure.Lines));
@@ -780,6 +779,11 @@ internal sealed class MarkdownWriter
     /// <summary>A paragraph's lines on the cell's one line: a line break as &lt;br&gt;, where a backslash would show.</summary>
     private static string CellText(List<string> lines)
     {
+        if (lines.Count == 1)
+        {
+            return lines[0];
+        }
+
         StringBuilder text = new();
         for (int i = 0; i < lines.Count; i++)
         {
@@ -1155,15 +1159,10 @@ internal sealed class MarkdownWriter
     {
         private readonly List<string> open = [];
 
-        /// <summary>The code span being gathered, written when something else follows.</summary>
-        private readonly StringBuilder code = new();
+        /// <summary>What waits to be written; made only for a paragraph that has any, as most have not.</summary>
+        private Deferred? deferred;
 
-        private (bool Bold, bool Italic, bool Strike) codeFlags;
-
-        /// <summary>Line breaks met inside emphasis, written once it is known whether it closes before them.</summary>
-        private string pendingBreak = "";
-
-        public bool InCode => code.Length > 0;
+        public bool InCode => deferred?.Code is not null;
 
         public string PendingSpace { get; set; } = "";
 
@@ -1175,19 +1174,38 @@ internal sealed class MarkdownWriter
 
         public (bool Bold, bool Italic, bool Strike) Outer { get; init; }
 
+        private sealed class Deferred
+        {
+            /// <summary>The code span being gathered, written when something else follows: its first piece, and all of them once there are more.</summary>
+            public string? Code;
+
+            public StringBuilder? Joined;
+
+            public (bool Bold, bool Italic, bool Strike) Flags;
+
+            /// <summary>Line breaks met inside emphasis, written once it is known whether it closes before them.</summary>
+            public string Break = "";
+        }
+
         /// <summary>Adds code, to the span being gathered when its emphasis is the same.</summary>
         public void Code(StringBuilder text, bool bold, bool italic, bool strike, string leading, string value)
         {
-            if (InCode && codeFlags == (bold, italic, strike))
+            if (InCode && deferred!.Flags == (bold, italic, strike))
             {
-                code.Append(PendingSpace).Append(leading).Append(value);
+                if (deferred.Joined is null or { Length: 0 })
+                {
+                    (deferred.Joined ??= new()).Append(deferred.Code);
+                }
+
+                deferred.Joined.Append(PendingSpace).Append(leading).Append(value);
                 PendingSpace = "";
                 return;
             }
 
             Set(text, bold, italic, strike, leading);
-            codeFlags = (bold, italic, strike);
-            code.Append(value);
+            deferred ??= new();
+            deferred.Flags = (bold, italic, strike);
+            deferred.Code = value;
         }
 
         /// <summary>A hard line break; spaces before it would be lost, so they go first.</summary>
@@ -1200,21 +1218,31 @@ internal sealed class MarkdownWriter
             }
             else
             {
-                pendingBreak += PendingSpace + "\\\n";
+                (deferred ??= new()).Break += PendingSpace + "\\\n";
             }
 
             PendingSpace = "";
         }
 
+        private void WriteBreak(StringBuilder text)
+        {
+            if (deferred is { Break.Length: > 0 })
+            {
+                text.Append(deferred.Break);
+                deferred.Break = "";
+            }
+        }
+
         private void FlushCode(StringBuilder text)
         {
-            if (code.Length == 0)
+            if (deferred?.Code is null)
             {
                 return;
             }
 
-            string value = code.ToString().Replace('\n', ' ');
-            code.Clear();
+            string value = (deferred.Joined is { Length: > 0 } ? deferred.Joined.ToString() : deferred.Code).Replace('\n', ' ');
+            deferred.Code = null;
+            deferred.Joined?.Clear();
             string fence = new('`', LongestRun(value, '`') + 1);
             bool padded = value.StartsWith('`') || value.EndsWith('`') || (value.Trim(' ').Length > 0 && value.StartsWith(' ') && value.EndsWith(' '));
             text.Append(fence).Append(padded ? " " : "").Append(value).Append(padded ? " " : "").Append(fence);
@@ -1248,8 +1276,9 @@ internal sealed class MarkdownWriter
 
             // Markers that close do so before the break: after it they would not close.
             CloseTo(text, keep);
-            text.Append(pendingBreak).Append(PendingSpace).Append(leading);
-            pendingBreak = PendingSpace = "";
+            WriteBreak(text);
+            text.Append(PendingSpace).Append(leading);
+            PendingSpace = "";
             foreach (string marker in wanted)
             {
                 if (!open.Contains(marker))
@@ -1264,8 +1293,9 @@ internal sealed class MarkdownWriter
         {
             FlushCode(text);
             CloseTo(text, 0);
-            text.Append(pendingBreak).Append(PendingSpace);
-            pendingBreak = PendingSpace = "";
+            WriteBreak(text);
+            text.Append(PendingSpace);
+            PendingSpace = "";
         }
 
         private void CloseTo(StringBuilder text, int keep)

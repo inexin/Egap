@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -615,7 +616,7 @@ internal static class DoclingReader
 
         // Each item is read once, so that items listing each other end; the page an item without provenance goes on is the
         // one of the item before it.
-        HashSet<string> read = new(StringComparer.Ordinal);
+        ReadItems read = new(root);
         int lastPage = sizes.Count > 0 ? sizes.Keys.Min() : 1;
         TableArea area = new();
         int maxDepth = new DocumentLimits().MaxDepth;
@@ -685,6 +686,41 @@ internal static class DoclingReader
 
     private static float PageSide(double value, float fallback) =>
         double.IsFinite(value) && value > 0 ? (float)Math.Min(value, MaxCoordinate) : fallback;
+
+    /// <summary>
+    /// The items read so far. Nearly all are named <c>#/collection/index</c>, and take a bit each; others are kept by name.
+    /// </summary>
+    private sealed class ReadItems(JsonElement root)
+    {
+        private readonly Dictionary<string, BitArray> collections = new(StringComparer.Ordinal);
+        private HashSet<string>? others;
+
+        /// <summary>False for an item added before. <paramref name="path"/> names an item that is there.</summary>
+        public bool Add(string path)
+        {
+            int slash = path.LastIndexOf('/');
+            ReadOnlySpan<char> name = slash > 2 ? path.AsSpan(2, slash - 2) : default;
+            if (name.IsEmpty || name.Contains('/') || !int.TryParse(path.AsSpan(slash + 1), NumberStyles.None, CultureInfo.InvariantCulture, out int index))
+            {
+                return (others ??= new(StringComparer.Ordinal)).Add(path);
+            }
+
+            if (!collections.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(name, out BitArray? bits))
+            {
+                string collection = name.ToString();
+                if (!root.TryGetProperty(collection, out JsonElement array) || array.ValueKind != JsonValueKind.Array)
+                {
+                    return (others ??= new(StringComparer.Ordinal)).Add(path);
+                }
+
+                collections[collection] = bits = new BitArray(array.GetArrayLength());
+            }
+
+            bool added = !bits[index];
+            bits[index] = true;
+            return added;
+        }
+    }
 
     /// <summary>What the tables read so far take, against the limit.</summary>
     private sealed class TableArea
@@ -870,18 +906,23 @@ internal static class DoclingReader
         }
 
         JsonElement at = root;
-        StringBuilder written = new("#");
-        foreach (string part in path[2..].Split('/'))
+        bool padded = false;
+        string[] parts = path[2..].Split('/');
+        for (int n = 0; n < parts.Length; n++)
         {
+            string part = parts[n];
             if (at.ValueKind == JsonValueKind.Object && at.TryGetProperty(part, out JsonElement next))
             {
                 at = next;
-                written.Append('/').Append(part);
             }
             else if (at.ValueKind == JsonValueKind.Array && int.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out int i) && i < at.GetArrayLength())
             {
                 at = at[i];
-                written.Append('/').Append(i);
+                if (part.Length > 1 && part[0] == '0')
+                {
+                    parts[n] = i.ToString(CultureInfo.InvariantCulture);
+                    padded = true;
+                }
             }
             else
             {
@@ -889,7 +930,8 @@ internal static class DoclingReader
             }
         }
 
-        return (at, written.ToString());
+        // "01" and "1" name one item.
+        return (at, padded ? "#/" + string.Join('/', parts) : path);
     }
 
     private static string? Text(JsonElement element, string name)

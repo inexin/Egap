@@ -117,14 +117,16 @@ internal static class LayoutDocument
     /// <summary>A list item's marker, a single letter read as the one that follows <paramref name="previous"/>.</summary>
     private static Marker? Read(string? written, Marker previous)
     {
-        if (written is null || ListBuilder.Parse(written, false) is not { } letter || ListBuilder.Parse(written, true) is not { } roman)
+        if (written is null || ListBuilder.Parse(written, false) is not { } letter)
         {
             return null;
         }
 
-        if (letter == roman || letter.Style is not (NumberStyle.LowerLetter or NumberStyle.UpperLetter))
+        // Only a letter may be a roman numeral too.
+        if (letter.Style is not (NumberStyle.LowerLetter or NumberStyle.UpperLetter)
+            || ListBuilder.Parse(written, true) is not { } roman || letter == roman)
         {
-            return roman;
+            return letter;
         }
 
         if (previous.Style == letter.Style && letter.Value == previous.Value + 1)
