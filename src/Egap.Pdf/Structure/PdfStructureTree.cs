@@ -16,6 +16,12 @@ public sealed class PdfStructureTree
 {
     private const int MaxDepth = 512;
 
+    /// <summary>
+    /// The most null entries a rebuilt parent tree holds, all its arrays together: each array has an entry for every id up
+    /// to its highest, so one huge id would else make billions of them. Ids past the budget get no entry.
+    /// </summary>
+    private const int MaxParentTreePadding = 1 << 20;
+
     private readonly PdfDocument document;
     private readonly ConditionalWeakTable<PdfDictionary, PdfStructureElement> wrappers = [];
     private readonly ConditionalWeakTable<PdfDictionary, StrongBox<int>> nextMcid = [];
@@ -34,9 +40,13 @@ public sealed class PdfStructureTree
         get => document.Catalog.Get<PdfDictionary>("MarkInfo")?.GetBool("Marked") == true;
         set
         {
-            PdfDictionary info = document.Catalog.Get<PdfDictionary>("MarkInfo") ?? [];
+            // A dictionary that is there stays where it is: one held by reference cannot be put into the catalog too.
+            if (document.Catalog.Get<PdfDictionary>("MarkInfo") is not PdfDictionary info)
+            {
+                document.Catalog["MarkInfo"] = info = [];
+            }
+
             info["Marked"] = value ? PdfBoolean.True : PdfBoolean.False;
-            document.Catalog["MarkInfo"] = info;
         }
     }
 
@@ -76,9 +86,12 @@ public sealed class PdfStructureTree
     {
         ArgumentException.ThrowIfNullOrEmpty(type);
         (PdfDictionary root, _) = EnsureRoot();
-        PdfDictionary map = root.Get<PdfDictionary>("RoleMap") ?? [];
+        if (root.Get<PdfDictionary>("RoleMap") is not PdfDictionary map)
+        {
+            root["RoleMap"] = map = [];
+        }
+
         map[type] = PdfName.Get(standard.Name);
-        root["RoleMap"] = map;
         MarkChanged();
     }
 
@@ -137,7 +150,7 @@ public sealed class PdfStructureTree
             foreach (PdfOperation operation in page.GetContent())
             {
                 if (operation.Operator is "BDC" or "DP" && operation.Operands.Count > 1 && operation.Operands[1].Resolve() is PdfDictionary properties
-                    && properties.GetInt("MCID") is long mcid && mcid is >= 0 and < int.MaxValue)
+                    && properties.GetInt("MCID") is long mcid && mcid is >= 0 and < MaxParentTreePadding)
                 {
                     highest = Math.Max(highest, (int)mcid);
                 }
@@ -453,18 +466,36 @@ public sealed class PdfStructureTree
         long next = used.Count == 0 ? 0 : used.Max() + 1;
         PdfDictionary treeRoot = [];
         NumberTree tree = new(treeRoot, document.Objects, document.Log);
+        int padding = MaxParentTreePadding;
+        bool skipped = false;
         foreach ((PdfDictionary owner, SortedDictionary<int, PdfReference> byMcid) in marked)
         {
             long key = keys.TryGetValue(owner, out long assigned) ? assigned : next++;
             owner["StructParents"] = new PdfInteger(key);
             PdfArray array = [];
-            int last = byMcid.Keys.Max();
-            for (int mcid = 0; mcid <= last; mcid++)
+            foreach ((int mcid, PdfReference element) in byMcid)
             {
-                array.Add(byMcid.TryGetValue(mcid, out PdfReference? element) ? element : PdfNull.Instance);
+                if (mcid - array.Count > padding)
+                {
+                    skipped = true;
+                    break;
+                }
+
+                padding -= mcid - array.Count;
+                while (array.Count < mcid)
+                {
+                    array.Add(PdfNull.Instance);
+                }
+
+                array.Add(element);
             }
 
             tree.Set(key, document.Objects.Add(array));
+        }
+
+        if (skipped)
+        {
+            document.Log.Add(PdfWarningCode.MalformedTree, "Marked-content ids are too far apart for the parent tree; the highest ones were left out of it.");
         }
 
         HashSet<PdfDictionary> tagged = new(ReferenceEqualityComparer.Instance);
@@ -558,6 +589,8 @@ public sealed class PdfStructureTree
             tops = sourceTop.Elements;
         }
 
+        // Each source element is copied once: one listed twice, or among its own kids, would else be copied without end.
+        HashSet<PdfDictionary> copied = new(ReferenceEqualityComparer.Instance);
         foreach (PdfStructureElement top in tops)
         {
             if (Copy(top, 0) is PdfReference copy)
@@ -583,7 +616,11 @@ public sealed class PdfStructureTree
         {
             if (source.RootDictionary?.Get<PdfDictionary>(key) is PdfDictionary theirs)
             {
-                PdfDictionary ours = root.Get<PdfDictionary>(key) ?? [];
+                if (root.Get<PdfDictionary>(key) is not PdfDictionary ours)
+                {
+                    root[key] = ours = [];
+                }
+
                 foreach ((PdfName name, PdfObject value) in theirs.Entries)
                 {
                     if (ours.Get(name) is null)
@@ -591,8 +628,6 @@ public sealed class PdfStructureTree
                         ours[name] = copier.Copy(value);
                     }
                 }
-
-                root[key] = ours;
             }
         }
 
@@ -601,7 +636,7 @@ public sealed class PdfStructureTree
 
         PdfReference? Copy(PdfStructureElement element, int depth)
         {
-            if (depth > MaxDepth)
+            if (depth > MaxDepth || !copied.Add(element.Dictionary))
             {
                 return null;
             }
