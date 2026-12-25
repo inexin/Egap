@@ -146,6 +146,7 @@ internal static class RunCommand
                 throw new UsageException($"save {save.Path}: with {files.Count} inputs, give a template that names each, such as out/{{name}}.pdf.");
             }
 
+            OutputOptions.RequireDistinct(session, template, files);
             templates[save] = template;
         }
 

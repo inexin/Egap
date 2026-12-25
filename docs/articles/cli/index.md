@@ -21,7 +21,8 @@ Every command follows the same rules, which are those of Egami's `egami` command
   reported and the rest carry on, unless `--fail-fast`.
 - **Outputs.** `-o` takes a file, a folder, a template such as `out/{name}.pdf` (`{name}`, `{ext}`, `{dir}`, `{index}`,
   `{page}`) or `-` for standard output. egap never writes over an input unless you give `--in-place`, and every output
-  is written to a temporary file first, so a failed command leaves the old file as it was.
+  is written to a temporary file first, so a failed command leaves the old file as it was. Two inputs that would be
+  written to the same file, or two records of `merge-data --each`, stop the command before anything is written.
 - **Arguments from a file.** On a command line, `@args.rsp` reads more arguments from the file `args.rsp`. An argument
   that names a file as written, such as `@2x.png`, has a wildcard or names an output (the value of `-o`) is taken as it
   stands. A call to the `mcp` server and a workflow file read no such files.
