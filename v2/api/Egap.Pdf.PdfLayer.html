@@ -350,7 +350,7 @@ dictionary.</p>
 
   <h3 id="Egap_Pdf_PdfLayer_Equals_Egap_Pdf_PdfLayer_" data-uid="Egap.Pdf.PdfLayer.Equals(Egap.Pdf.PdfLayer)">
   Equals(PdfLayer?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Layers/PdfLayer.cs/#L103"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Layers/PdfLayer.cs/#L104"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Whether both views wrap the same group dictionary.</p>
@@ -387,7 +387,7 @@ dictionary.</p>
 
   <h3 id="Egap_Pdf_PdfLayer_Equals_System_Object_" data-uid="Egap.Pdf.PdfLayer.Equals(System.Object)">
   Equals(object?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Layers/PdfLayer.cs/#L109"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Layers/PdfLayer.cs/#L110"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Determines whether the specified object is equal to the current object.</p>
@@ -426,7 +426,7 @@ dictionary.</p>
 
   <h3 id="Egap_Pdf_PdfLayer_GetHashCode" data-uid="Egap.Pdf.PdfLayer.GetHashCode">
   GetHashCode()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Layers/PdfLayer.cs/#L115"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Layers/PdfLayer.cs/#L116"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Serves as the default hash function.</p>
@@ -459,12 +459,13 @@ dictionary.</p>
 
   <h3 id="Egap_Pdf_PdfLayer_RemoveContent" data-uid="Egap.Pdf.PdfLayer.RemoveContent">
   RemoveContent()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Layers/PdfLayer.cs/#L97"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Layers/PdfLayer.cs/#L98"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Removes what the layer shows from every page and every form XObject the pages draw: content marked with the layer
 (<code>/OC … BDC</code> to <code>EMC</code>) and XObjects whose <code>/OC</code> names it, membership dictionaries that depend on it
-included (content shown with the layer on and hidden with it off). With the layer then hidden, the pages render as
+included (content shown with the layer on and hidden with it off), and annotations whose <code>/OC</code> does the same.
+Appearance streams, patterns and Type 3 glyphs are covered too, and what is no longer drawn leaves the resources. With the layer then hidden, the pages render as
 they did with it hidden before; content shown only while the layer is off (a membership dictionary with <code>/Not</code>)
 is kept. The layer itself stays; remove it with <a class="xref" href="Egap.Pdf.PdfLayerCollection.html#Egap_Pdf_PdfLayerCollection_Remove_Egap_Pdf_PdfLayer_System_Boolean_">Remove(PdfLayer, bool)</a>.</p>
 </div>
@@ -500,7 +501,7 @@ is taken out instead. Only page content streams that change are rewritten (Phase
 
   <h3 id="Egap_Pdf_PdfLayer_ToString" data-uid="Egap.Pdf.PdfLayer.ToString">
   ToString()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Layers/PdfLayer.cs/#L121"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Layers/PdfLayer.cs/#L122"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The name, for debugging.</p>
