@@ -383,9 +383,10 @@ internal static class PptText
 
     /// <summary>
     /// The paragraphs of a text body: the text (paragraphs end at a carriage return) with a StyleTextPropAtom's paragraph runs
-    /// (character count, level, format) and character runs.
+    /// (character count, level, format) and character runs. The paragraphs, their tab stops, their runs and line breaks
+    /// count against <paramref name="reader"/>'s limit on elements.
     /// </summary>
-    public static List<PptParagraph> Paragraphs(string text, PptRecord style, PptRecord style9 = default)
+    public static List<PptParagraph> Paragraphs(PptReader reader, string text, PptRecord style, PptRecord style9 = default)
     {
         List<(int? Scheme, int? Start)?> numbering = Numbering(style9);
         List<(int Count, int Level, PptParagraphFormat Format)> paragraphRuns = [];
@@ -448,6 +449,7 @@ internal static class PptText
                     runEnd = end;
                 }
 
+                reader.Count(1 + text.AsSpan(at, runEnd - at).Count('\v'));
                 runs.Add((text[at..runEnd], run, at));
                 at = runEnd;
             }
@@ -465,6 +467,7 @@ internal static class PptText
                 format = format.With(new PptParagraphFormat { AutoNumberScheme = number.Scheme ?? 3, AutoNumberStart = number.Start ?? 1 });
             }
 
+            reader.Count(1 + (format.Tabs?.Count ?? 0));
             paragraphs.Add(new PptParagraph(Math.Clamp(level, 0, 4), format, runs, mark));
             start = end + 1;
         }
@@ -743,6 +746,8 @@ internal static class PptText
     public static IEnumerable<XElement> Write(List<PptParagraph> paragraphs, PptStyleContext context, IReadOnlyDictionary<int, string> fields, IReadOnlyList<(int Start, int End, XElement Link)> links)
     {
         XNamespace a = PptxNames.A;
+        (int Start, XElement? Link)[] segments = Segments(links);
+        int next = 0;
         foreach (PptParagraph paragraph in paragraphs)
         {
             XElement p = new(a + "p");
@@ -763,7 +768,7 @@ internal static class PptText
                         return;
                     }
 
-                    XElement? link = links.FirstOrDefault(l => pendingStart >= l.Start && pendingStart < l.End).Link;
+                    XElement? link = LinkAt(segments, pendingStart);
                     p.Add(new XElement(a + "r", RunProperties(a + "rPr", format, context, link is null ? null : new XElement(link)), new XElement(a + "t", pending.ToString())));
                     pending.Clear();
                     pendingStart = upTo;
@@ -773,6 +778,18 @@ internal static class PptText
                 {
                     char c = text[i];
                     int position = start + i;
+
+                    // A run ends where a link starts or ends.
+                    while (next < segments.Length && segments[next].Start < position)
+                    {
+                        next++;
+                    }
+
+                    if (next < segments.Length && segments[next].Start == position)
+                    {
+                        Flush(position);
+                    }
+
                     if (c == '\v')
                     {
                         Flush(position);
@@ -803,6 +820,61 @@ internal static class PptText
             p.Add(RunProperties(a + "endParaRPr", paragraph.End, context, null));
             yield return p;
         }
+    }
+
+    /// <summary>
+    /// The text cut where links start and end: each piece's first position and its link, the first of the list that covers it,
+    /// in order.
+    /// </summary>
+    private static (int Start, XElement? Link)[] Segments(IReadOnlyList<(int Start, int End, XElement Link)> links)
+    {
+        if (links.Count == 0)
+        {
+            return [];
+        }
+
+        int[] borders = [.. links.SelectMany(l => (int[])[l.Start, l.End]).Distinct().Order()];
+        int[] byStart = [.. Enumerable.Range(0, links.Count).OrderBy(i => links[i].Start)];
+        PriorityQueue<int, int> open = new();
+        (int, XElement?)[] segments = new (int, XElement?)[borders.Length];
+        int started = 0;
+        for (int i = 0; i < borders.Length; i++)
+        {
+            int at = borders[i];
+            for (; started < byStart.Length && links[byStart[started]].Start <= at; started++)
+            {
+                open.Enqueue(byStart[started], byStart[started]);
+            }
+
+            while (open.TryPeek(out int first, out _) && links[first].End <= at)
+            {
+                open.Dequeue();
+            }
+
+            segments[i] = (at, open.TryPeek(out int link, out _) ? links[link].Link : null);
+        }
+
+        return segments;
+    }
+
+    /// <summary>The link of the piece a position is in, or null.</summary>
+    private static XElement? LinkAt((int Start, XElement? Link)[] segments, int position)
+    {
+        int low = 0, high = segments.Length;
+        while (low < high)
+        {
+            int middle = (low + high) / 2;
+            if (segments[middle].Start <= position)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle;
+            }
+        }
+
+        return low > 0 ? segments[low - 1].Link : null;
     }
 
     private static void Spacing(XElement pPr, XName name, int? value)

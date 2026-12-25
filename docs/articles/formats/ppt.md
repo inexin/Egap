@@ -57,6 +57,13 @@ beside them the PresentationML of what those records cannot hold (themes, layout
 effects). Egap reads that copy where it is there, so such a deck keeps its theme fonts and effects, its layouts, its tables
 and its diagrams as PowerPoint shows them, and falls back to the binary records where it is not.
 
+`PresentationLoadOptions.Limits` caps what reading a deck may make. Slides, shapes, paragraphs, runs, line breaks,
+table cells and each 256 characters of a shape's text count as elements, at most `MaxEntries` times 64; past that, `Load`
+throws `DocumentLimitException`. The PresentationML copies of a deck together unpack to at most `MaxTotalSize` bytes; a
+copy past that, or whose XML nests more than four times `MaxDepth` deep, is left out and the binary records are read
+instead. A slide or master the file lists twice is read once. A table group whose grid has more than 16 places for each
+cell, and 256 to spare, stays a group of shapes.
+
 Not read yet: the data of embedded OLE objects and charts beyond the picture PowerPoint keeps of them, and the animations
 of PowerPoint 97 and 2000 (the shapes' AnimationInfo records), which later versions also keep as time nodes.
 

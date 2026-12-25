@@ -531,7 +531,7 @@ internal sealed class PptTiming(PptPart part)
                 {
                     if (entry.Instance == 1 && Text(entry) is { } formula)
                     {
-                        current.Add(new XAttribute("fmla", formula));
+                        current.SetAttributeValue("fmla", formula);
                     }
                     else if (entry.Instance == 0 && Value(entry) is { } value)
                     {

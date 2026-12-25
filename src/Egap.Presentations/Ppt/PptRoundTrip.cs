@@ -3,6 +3,7 @@ using System.Xml;
 using System.Xml.Linq;
 
 using Egap.Documents;
+using Egap.Documents.Docx;
 
 namespace Egap.Presentations.Ppt;
 
@@ -16,10 +17,16 @@ internal sealed class PptRoundTrip
     private const string RelationshipsNs = "http://schemas.openxmlformats.org/package/2006/relationships";
 
     private readonly Dictionary<string, byte[]> parts;
+    private readonly int maxDepth;
 
-    private PptRoundTrip(Dictionary<string, byte[]> parts, string mainName, XElement root)
+    // Each part's relationships, and the content types, parsed once.
+    private readonly Dictionary<string, List<(string Id, string Type, string Target, bool External)>> relationships = new(StringComparer.OrdinalIgnoreCase);
+    private (Dictionary<string, string?> Overrides, Dictionary<string, string?> Defaults)? contentTypes;
+
+    private PptRoundTrip(Dictionary<string, byte[]> parts, string mainName, XElement root, int maxDepth)
     {
         this.parts = parts;
+        this.maxDepth = maxDepth;
         MainName = mainName;
         Root = root;
     }
@@ -31,10 +38,12 @@ internal sealed class PptRoundTrip
     public XElement Root { get; }
 
     /// <summary>
-    /// Opens a round-trip package; null when the bytes are not one, are damaged, or a part goes past the limits. A record
-    /// that holds plain XML rather than a package (RoundTripColorMapping12Atom) opens as a package of that one part.
+    /// Opens a round-trip package; null when the bytes are not one, are damaged, or a part goes past the limits (its size,
+    /// its compression ratio or how deep its XML nests) or the package holds more than <paramref name="budget"/> bytes,
+    /// which its size is taken from. A record that holds plain XML rather than a package (RoundTripColorMapping12Atom)
+    /// opens as a package of that one part.
     /// </summary>
-    public static PptRoundTrip? Open(ReadOnlySpan<byte> bytes, DocumentLimits limits)
+    public static PptRoundTrip? Open(ReadOnlySpan<byte> bytes, DocumentLimits limits, ref long budget)
     {
         if (bytes.Length < 4)
         {
@@ -45,7 +54,13 @@ internal sealed class PptRoundTrip
         {
             if (bytes[0] != 'P' || bytes[1] != 'K')
             {
-                return Parse(bytes.ToArray()) is { } plain ? new PptRoundTrip([], "", plain) : null;
+                if (bytes.Length > budget)
+                {
+                    return null;
+                }
+
+                budget -= bytes.Length;
+                return Parse(bytes.ToArray(), limits.MaxDepth) is { } plain ? new PptRoundTrip([], "", plain, limits.MaxDepth) : null;
             }
 
             Dictionary<string, byte[]> parts = new(StringComparer.OrdinalIgnoreCase);
@@ -59,24 +74,26 @@ internal sealed class PptRoundTrip
                 }
 
                 total += entry.Length;
-                if (total > limits.MaxPartSize)
+                if (total > limits.MaxPartSize || entry.Length > budget)
                 {
                     return null;
                 }
 
+                budget -= entry.Length;
                 using Stream stream = entry.Open();
                 byte[] data = new byte[entry.Length];
                 stream.ReadExactly(data);
                 parts["/" + entry.FullName.TrimStart('/')] = data;
             }
 
-            string? main = Targets(parts, "/").FirstOrDefault(t => !t.External && !t.Type.EndsWith("/downRev", StringComparison.Ordinal) && !t.Type.EndsWith("/thumbnail", StringComparison.Ordinal)).Target;
-            if (main is null || !parts.TryGetValue(main, out byte[]? mainBytes) || Parse(mainBytes) is not { } root)
+            PptRoundTrip trip = new(parts, "", new XElement("none"), limits.MaxDepth);
+            string? main = trip.RelationshipsOf("/").FirstOrDefault(t => !t.External && !t.Type.EndsWith("/downRev", StringComparison.Ordinal) && !t.Type.EndsWith("/thumbnail", StringComparison.Ordinal)).Target;
+            if (main is null || !parts.TryGetValue(main, out byte[]? mainBytes) || Parse(mainBytes, limits.MaxDepth) is not { } root)
             {
                 return null;
             }
 
-            return new PptRoundTrip(parts, main, root);
+            return new PptRoundTrip(parts, main, root, limits.MaxDepth);
         }
         catch (Exception e) when (e is InvalidDataException or IOException or XmlException or EndOfStreamException or ArgumentException)
         {
@@ -84,23 +101,19 @@ internal sealed class PptRoundTrip
         }
     }
 
-    /// <summary>The bytes of the part a relationship of the main part names, or null.</summary>
-    public byte[]? Related(string id)
-    {
-        if (MainName.Length == 0)
-        {
-            return null;
-        }
-
-        (string _, string _, string? target, bool external) = Targets(parts, MainName).FirstOrDefault(t => t.Id == id);
-        return target is not null && !external && parts.TryGetValue(target, out byte[]? data) ? data : null;
-    }
-
     /// <summary>The main part's relationships: id, type and target part name (or address, when external).</summary>
-    public IEnumerable<(string Id, string Type, string Target, bool External)> Relationships() => MainName.Length == 0 ? [] : Targets(parts, MainName);
+    public IReadOnlyList<(string Id, string Type, string Target, bool External)> Relationships() => MainName.Length == 0 ? [] : RelationshipsOf(MainName);
 
     /// <summary>A part's relationships: id, type and target part name (or address, when external).</summary>
-    public IEnumerable<(string Id, string Type, string Target, bool External)> RelationshipsOf(string source) => Targets(parts, source);
+    public IReadOnlyList<(string Id, string Type, string Target, bool External)> RelationshipsOf(string source)
+    {
+        if (!relationships.TryGetValue(source, out List<(string Id, string Type, string Target, bool External)>? list))
+        {
+            relationships[source] = list = [.. Targets(source)];
+        }
+
+        return list;
+    }
 
     /// <summary>A part's bytes, or null.</summary>
     public byte[]? Part(string name) => parts.TryGetValue(name, out byte[]? data) ? data : null;
@@ -108,26 +121,37 @@ internal sealed class PptRoundTrip
     /// <summary>A part's content type by the package's [Content_Types].xml (its override, else its extension's default), or null.</summary>
     public string? ContentType(string name)
     {
-        if (!parts.TryGetValue("/[Content_Types].xml", out byte[]? types) || Parse(types) is not { } root)
-        {
-            return null;
-        }
-
-        XNamespace ns = root.Name.Namespace;
-        if (root.Elements(ns + "Override").FirstOrDefault(o => string.Equals((string?)o.Attribute("PartName"), name, StringComparison.OrdinalIgnoreCase)) is { } found)
-        {
-            return (string?)found.Attribute("ContentType");
-        }
-
-        string extension = name[(name.LastIndexOf('.') + 1)..];
-        return (string?)root.Elements(ns + "Default").FirstOrDefault(d => string.Equals((string?)d.Attribute("Extension"), extension, StringComparison.OrdinalIgnoreCase))?.Attribute("ContentType");
+        (Dictionary<string, string?> overrides, Dictionary<string, string?> defaults) = contentTypes ??= ContentTypes();
+        return overrides.TryGetValue(name, out string? type) ? type : defaults.GetValueOrDefault(name[(name.LastIndexOf('.') + 1)..]);
     }
 
-    private static IEnumerable<(string Id, string Type, string Target, bool External)> Targets(Dictionary<string, byte[]> parts, string source)
+    private (Dictionary<string, string?> Overrides, Dictionary<string, string?> Defaults) ContentTypes()
+    {
+        Dictionary<string, string?> overrides = new(StringComparer.OrdinalIgnoreCase), defaults = new(StringComparer.OrdinalIgnoreCase);
+        if (parts.TryGetValue("/[Content_Types].xml", out byte[]? types) && Parse(types, maxDepth) is { } root)
+        {
+            XNamespace ns = root.Name.Namespace;
+            foreach (XElement element in root.Elements())
+            {
+                if (element.Name == ns + "Override" && (string?)element.Attribute("PartName") is { } part)
+                {
+                    overrides.TryAdd(part, (string?)element.Attribute("ContentType"));
+                }
+                else if (element.Name == ns + "Default" && (string?)element.Attribute("Extension") is { } extension)
+                {
+                    defaults.TryAdd(extension, (string?)element.Attribute("ContentType"));
+                }
+            }
+        }
+
+        return (overrides, defaults);
+    }
+
+    private IEnumerable<(string Id, string Type, string Target, bool External)> Targets(string source)
     {
         string folder = source == "/" ? "/" : source[..(source.LastIndexOf('/') + 1)];
         string relsName = folder + "_rels/" + (source == "/" ? "" : source[(source.LastIndexOf('/') + 1)..]) + ".rels";
-        if (!parts.TryGetValue(relsName, out byte[]? rels) || Parse(rels) is not { } root)
+        if (!parts.TryGetValue(relsName, out byte[]? rels) || Parse(rels, maxDepth) is not { } root)
         {
             yield break;
         }
@@ -166,14 +190,21 @@ internal sealed class PptRoundTrip
         return "/" + string.Join('/', segments);
     }
 
-    private static XElement? Parse(byte[] bytes)
+    /// <summary>The root of a part's XML; null when it is not well formed or nests deeper than four times <paramref name="maxDepth"/>.</summary>
+    private static XElement? Parse(byte[] bytes, int maxDepth)
     {
         try
         {
             using XmlReader reader = XmlReader.Create(new MemoryStream(bytes), new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = 256L * 1024 * 1024 });
-            return XDocument.Load(reader).Root;
+            XElement? root = XDocument.Load(reader).Root;
+            if (root is not null)
+            {
+                StrictNamespaces.CheckDepth(root, maxDepth);
+            }
+
+            return root;
         }
-        catch (XmlException)
+        catch (Exception e) when (e is XmlException or DocumentLimitException)
         {
             return null;
         }
