@@ -111,6 +111,10 @@ internal sealed class Calculator
         CalculationSettings settings = book.Calculation;
         long calculated = 0;
         CalculationOutcome outcome;
+        // The circles of earlier passes whose formulas the later ones did not calculate again.
+        List<CellKey[]>? earlier = null;
+        int iterations = 0;
+        bool settled = true;
         int pass = 0;
         while (true)
         {
@@ -138,6 +142,15 @@ internal sealed class Calculator
 
             outcome = Recalculator.Run(plan, Calculate, settings, settings.Concurrent, key => cells[key.Packed].Output is not null);
             calculated += outcome.Calculated;
+            if (earlier is { Count: > 0 })
+            {
+                HashSet<CellKey> again = [.. plan.Steps.SelectMany(step => step.Cells)];
+                earlier.RemoveAll(ring => ring.Any(again.Contains));
+            }
+
+            bool alone = earlier is not { Count: > 0 };
+            iterations = alone ? outcome.Iterations : Math.Max(iterations, outcome.Iterations);
+            settled = outcome.Settled && (alone || settled);
             bool readTooSoon = RecordReads(plan, outcome.Circular) && pass < MaxReadPasses;
 
             // A spill that moved has new cells, and what reads them may have run before it: they are calculated again, as is
@@ -151,10 +164,16 @@ internal sealed class Calculator
             {
                 graph.Changed(moved);
             }
+
+            if (outcome.Circular.Count > 0)
+            {
+                (earlier ??= []).AddRange(outcome.Circular);
+            }
         }
 
-        List<IReadOnlyList<Cell>> circular = [.. outcome.Circular.Select(ring => (IReadOnlyList<Cell>)[.. ring.Select(k => sheets[k.Sheet][k.Row, k.Column])])];
-        return new CalculationResult(calculated, circular, outcome.Iterations, outcome.Settled);
+        IEnumerable<CellKey[]> rings = earlier is null ? outcome.Circular : earlier.Concat(outcome.Circular);
+        List<IReadOnlyList<Cell>> circular = [.. rings.Select(ring => (IReadOnlyList<Cell>)[.. ring.Select(k => sheets[k.Sheet][k.Row, k.Column])])];
+        return new CalculationResult(calculated, circular, iterations, settled);
     }
 
     /// <summary>
@@ -417,7 +436,7 @@ internal sealed class Calculator
 
                 for (int i = 0; i < function.Arguments.Length; i++)
                 {
-                    AnalyzeArgument(called, function.Arguments, i, context, precedents, ref isVolatile);
+                    AnalyzeArgument(called, i, function.Arguments[i].Node, context, precedents, ref isVolatile);
                 }
 
                 break;
@@ -469,24 +488,21 @@ internal sealed class Calculator
 
     /// <summary>
     /// An argument's reads. A function that only asks where a reference is reads none of its cells: =ROW(A1) in A1 reads
-    /// nothing. OFFSET reads none of the reference it starts from; INDEX's may hold the formula's own cell without it being
-    /// read, so that cell is left out, and it counts when INDEX gives it (see <see cref="Calculate(CellKey)"/>).
+    /// nothing. INDEX's reference, and ISFORMULA's, may hold the formula's own cell without its value being read, so that cell
+    /// is left out; it counts when INDEX gives it (see <see cref="Calculate(CellKey)"/>). Excel reports a circular reference
+    /// for the others, CELL and OFFSET among them.
     /// </summary>
-    private void AnalyzeArgument(string called, Argument[] arguments, int index, EvalContext context, List<Precedent> precedents, ref bool isVolatile)
+    private void AnalyzeArgument(string called, int index, FormulaNode node, EvalContext context, List<Precedent> precedents, ref bool isVolatile)
     {
-        FormulaNode node = arguments[index].Node;
         bool reference = IsPlainReference(node);
-        if (reference && (called is "ROW" or "ROWS" or "COLUMN" or "COLUMNS" or "AREAS" or "ISREF" or "SHEET"
-            || (called == "OFFSET" && index == 0)
-            || (called == "CELL" && index == 1 && arguments[0].Node is StringNode info && AsksWhere(info.Value))))
+        if (reference && called is "ROW" or "ROWS" or "COLUMN" or "COLUMNS" or "AREAS" or "ISREF")
         {
             return;
         }
 
         int start = precedents.Count;
         Analyze(node, context, precedents, ref isVolatile);
-        // INDEX's reference, and FORMULATEXT's or ISFORMULA's, may hold the formula's own cell without its value being read.
-        if (reference && ((called == "INDEX" && index == 0) || called is "FORMULATEXT" or "ISFORMULA"))
+        if (reference && ((called == "INDEX" && index == 0) || called == "ISFORMULA"))
         {
             LeaveOutOwnCell(context, precedents, start);
         }
@@ -499,10 +515,6 @@ internal sealed class Calculator
         ParenthesesNode parentheses => parentheses.Items.All(item => IsPlainReference(item.Node)),
         _ => false,
     };
-
-    /// <summary>The kinds of CELL's information that are not the cell's value.</summary>
-    private static bool AsksWhere(string info) => info.ToUpperInvariant() is
-        "ADDRESS" or "COL" or "COLOR" or "FILENAME" or "FORMAT" or "PARENTHESES" or "PROTECT" or "ROW" or "WIDTH";
 
     /// <summary>Takes the formula's own cell out of the ranges from <paramref name="start"/> on, leaving the parts around it.</summary>
     private void LeaveOutOwnCell(EvalContext context, List<Precedent> precedents, int start)

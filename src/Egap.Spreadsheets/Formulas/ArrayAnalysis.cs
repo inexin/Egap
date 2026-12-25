@@ -180,6 +180,9 @@ internal static class ArrayAnalysis
         if (name is "ROW" or "COLUMN" && function.Arguments.Length == 1 && SeveralLines(function.Arguments[0].Node, rows: name == "ROW"))
         {
             result = Shape.Array;
+
+            // An ordinary formula would take the first number alone, unless an array argument takes them all.
+            lifted |= !arrayArgument;
         }
 
         if (name == "INDEX" && function.Arguments.Length > 1 && function.Arguments.Skip(1).Any(a => a.Node is MissingNode or NumberNode { Value: 0 }))
@@ -197,6 +200,7 @@ internal static class ArrayAnalysis
             ? area.Kind == AreaKind.Columns || area.FirstRow != area.LastRow
             : area.Kind == AreaKind.Rows || area.FirstColumn != area.LastColumn,
         BinaryNode { Operator: BinaryOperator.Range } => true,
+        FunctionNode function => FormulaCompiler.FunctionName(function.Name) is "INDIRECT" or "OFFSET",
         ParenthesesNode { Items: [{ Node: var only }] } => SeveralLines(only, rows),
         _ => false,
     };

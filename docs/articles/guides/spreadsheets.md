@@ -631,9 +631,9 @@ Cells sharing a formula in an XLSX file are calculated from the first cell's for
 formula moved to it.
 
 What `INDIRECT` and `OFFSET` refer to is only known as they run; a formula that turns out to have read another too soon is
-calculated again. `ROW`, `ROWS`, `COLUMN`, `COLUMNS` and the other functions that only ask where a reference is read none of
-its cells, so `=ROW(A1)` in A1 is not circular. `ROW` of several rows gives each row's number, and `COLUMN` of several
-columns each column's.
+calculated again. `ROW`, `ROWS`, `COLUMN`, `COLUMNS`, `AREAS`, `ISREF` and `ISFORMULA` only ask where a reference is, so
+`=ROW(A1)` in A1 is not circular. In an array formula, `ROW` of several rows gives each row's number, and `COLUMN` of several
+columns each column's: `=SUM(ROW(A1:A3))` typed is 6. An ordinary formula from a file takes the first, as Excel does.
 
 One calculation keeps within these limits, well above what Excel's own are:
 

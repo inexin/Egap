@@ -173,6 +173,45 @@ public sealed class CalculationLimitTests
         Assert.Equal(expected, sheet["E1"].Value.Number);
     }
 
+    // What Excel gives for an ordinary formula, as a file saved without dynamic arrays holds it.
+    [Theory]
+    [InlineData("SUM(ROW(A1:A3))", 1)]
+    [InlineData("MAX(ROW(A1:A3))", 1)]
+    [InlineData("COUNT(COLUMN(A1:C1))", 1)]
+    [InlineData("SUMPRODUCT(ROW(A1:A3))", 6)]
+    [InlineData("SUM(RowsN)", 6)]
+    [InlineData("CHOOSE({1,2},A1:A3,C1:C3)", 2)]
+    [InlineData("CHOOSE({1,2},A1:A3,C1:C3)*2", 4)]
+    [InlineData("SUM(CHOOSE({1,2},A1:A3,A1:A3))", 12)]
+    public void AnOrdinaryFormulaTakesTheFirstRowUnlessAnArgumentTakesThemAll(string formula, double expected)
+    {
+        Worksheet sheet = Sheet();
+        sheet.Workbook.Names.Add("RowsN", $"ROW({sheet.Name}!$A$1:$A$3)");
+        for (int i = 0; i < 3; i++)
+        {
+            sheet[i, 0].Value = i + 1;
+        }
+
+        Assert.Equal(expected, sheet.Evaluate(formula, CellAddress.Parse("B2")).Number);
+    }
+
+    // Typed, these take every number, so they are saved as dynamic formulas for Excel to do the same.
+    [Theory]
+    [InlineData("=SUM(ROW(A1:A3))", 6)]
+    [InlineData("=MAX(ROW(A1:A3))", 3)]
+    [InlineData("=SUM(ROW(OFFSET(A1,0,0,3,1)))", 6)]
+    [InlineData("=SUM(ROW(INDIRECT(\"1:3\")))", 6)]
+    public void ATypedFormulaThatTakesEveryRowIsDynamic(string formula, double expected)
+    {
+        Worksheet sheet = Sheet();
+        sheet["E5"].Formula = formula;
+
+        sheet.Workbook.Calculate();
+
+        Assert.True(ArrayAnalysis.Spills(FormulaParser.Parse(formula[1..], r1c1: false, default)));
+        Assert.Equal(expected, sheet["E5"].Value.Number);
+    }
+
     [Fact]
     public void RowOfARangeSpills()
     {
@@ -267,7 +306,6 @@ public sealed class CalculationLimitTests
     [InlineData("D1", "=COLUMN(D1)", 4)]
     [InlineData("C10", "=SUM(C1:INDEX(C:C,ROW()-1))", 3)]
     [InlineData("C10", "=SUM(INDEX(C:C,1):INDEX(C:C,2))", 3)]
-    [InlineData("A3", "=CELL(\"row\",A3)", 3)]
     public void AskingWhereAReferenceIsMakesNoCircle(string cell, string formula, double expected)
     {
         Worksheet sheet = Sheet();
@@ -285,7 +323,11 @@ public sealed class CalculationLimitTests
     [InlineData("A1", "=INDEX(A1:A3,1)")]
     [InlineData("C3", "=SUM(C1:INDEX(C:C,ROW()))")]
     [InlineData("C3", "=SUM(C5:INDEX(C:C,1))")]
-    public void IndexGivingTheFormulasOwnCellIsACircle(string cell, string formula)
+    [InlineData("A3", "=CELL(\"row\",A3)")]
+    [InlineData("A1", "=SHEET(A1)")]
+    [InlineData("A1", "=FORMULATEXT(A1)")]
+    [InlineData("A1", "=OFFSET(A1,1,0)")]
+    public void AFormulaThatExcelCallsCircularIsOne(string cell, string formula)
     {
         Worksheet sheet = Sheet();
         sheet[cell].Formula = formula;
@@ -293,6 +335,18 @@ public sealed class CalculationLimitTests
         CalculationResult result = sheet.Workbook.Calculate();
 
         Assert.Single(result.CircularReferences);
+    }
+
+    [Fact]
+    public void EveryCircleIsReportedWhenOneIsFoundOnlyAsFormulasRun()
+    {
+        Worksheet sheet = Sheet();
+        sheet["A1"].Formula = "=A1+1";
+        sheet["C1"].Formula = "=INDEX(C1:C3,1)";
+
+        CalculationResult result = sheet.Workbook.Calculate();
+
+        Assert.Equal(["A1", "C1"], result.CircularReferences.SelectMany(ring => ring).Select(cell => cell.Address.ToString()).Order());
     }
 
     [Fact]

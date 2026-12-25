@@ -407,8 +407,9 @@ internal static partial class FormulaFunctions
     }
 
     /// <summary>
-    /// ROW and COLUMN: of the reference, or of the formula's cell when none is given. A reference of several rows gives a
-    /// column of their numbers for ROW, one of several columns a row of theirs for COLUMN.
+    /// ROW and COLUMN: of the reference, or of the formula's cell when none is given. In an array formula, a reference of
+    /// several rows gives a column of their numbers for ROW, one of several columns a row of theirs for COLUMN; an ordinary
+    /// formula takes the first number, as Excel does.
     /// </summary>
     private static EvalValue Position(EvalValue[] arguments, EvalContext context, bool row)
     {
@@ -431,7 +432,7 @@ internal static partial class FormulaFunctions
         RangeAddress range = argument.Areas[0].Range;
         int first = (row ? range.First.Row : range.First.Column) + 1;
         int count = row ? range.RowCount : range.ColumnCount;
-        if (count == 1)
+        if (count == 1 || !context.TakesRanges)
         {
             return Number(first);
         }

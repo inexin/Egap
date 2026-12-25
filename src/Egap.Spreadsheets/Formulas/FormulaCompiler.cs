@@ -77,8 +77,11 @@ internal enum OpCode : byte
 /// <summary>One step of a compiled formula.</summary>
 internal readonly record struct Instruction(OpCode Op, int A = 0, int B = 0);
 
-/// <summary>A function and how many arguments a call passes.</summary>
-internal sealed record FunctionCall(FormulaFunction Function, int Count);
+/// <summary>
+/// A function and how many arguments a call passes; <see cref="Whole"/> when another function takes what it gives as a range
+/// or an array, not as one value.
+/// </summary>
+internal sealed record FunctionCall(FormulaFunction Function, int Count, bool Whole = false);
 
 /// <summary>
 /// A formula compiled to a list of instructions for a stack machine: operands are pushed, operators and functions pop
@@ -467,6 +470,11 @@ internal sealed class FormulaCompiler
             }
 
             Emit(arguments[i].Node);
+            if (!info.TakesValue(i) && code[^1] is { Op: OpCode.Call } last && operands[last.A] is FunctionCall { Function.ChoosesArgument: true } inner)
+            {
+                operands[last.A] = inner with { Whole = true };
+            }
+
             if (array)
             {
                 code.Add(new Instruction(OpCode.ArrayEnd));

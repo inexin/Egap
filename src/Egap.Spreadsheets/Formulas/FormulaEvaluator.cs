@@ -65,6 +65,12 @@ internal sealed class EvalContext
 
     public int NameDepth { get; private init; }
 
+    /// <summary>
+    /// Whether ROW, COLUMN and CHOOSE give every value of a range, as in an array formula and in a name's formula, and not
+    /// only the one an ordinary formula takes.
+    /// </summary>
+    public bool TakesRanges => ArrayMode || NameDepth > 0;
+
     /// <summary>What is counted and kept over one evaluation of a cell's formula, whichever of its contexts asks.</summary>
     public Totals Total => Root.totals ??= new Totals();
 
@@ -320,7 +326,7 @@ internal static class FormulaEvaluator
                 case OpCode.Call:
                     FunctionCall call = (FunctionCall)formula.Operands[instruction.A];
                     sp -= call.Count;
-                    EvalValue result = Call(call.Function, stack.AsSpan(sp, call.Count), context);
+                    EvalValue result = Call(call.Function, stack.AsSpan(sp, call.Count), context, call.Whole);
                     stack[sp++] = result;
                     break;
                 case OpCode.IfTest:
@@ -1093,9 +1099,10 @@ internal static class FormulaEvaluator
 
     /// <summary>
     /// Calls a function. Value arguments are taken as operands; when one of them is an array, the function runs for each
-    /// element and the results make an array.
+    /// element and the results make an array. <paramref name="whole"/> says that another function takes the result as a range
+    /// or an array, so CHOOSE with an array of indexes gives whole ranges even in an ordinary formula.
     /// </summary>
-    internal static EvalValue Call(FormulaFunction function, ReadOnlySpan<EvalValue> given, EvalContext context)
+    internal static EvalValue Call(FormulaFunction function, ReadOnlySpan<EvalValue> given, EvalContext context, bool whole = false)
     {
         EvalValue[] arguments = given.ToArray();
         int rows = 1, columns = 1;
@@ -1134,7 +1141,7 @@ internal static class FormulaEvaluator
             return function.Body(arguments, context);
         }
 
-        if (function.ChoosesArgument)
+        if (function.ChoosesArgument && (whole || context.TakesRanges))
         {
             return ChooseArguments(arguments, context);
         }
