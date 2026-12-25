@@ -271,6 +271,11 @@ an IF or a formula reads their new results. Page fields (PAGE, NUMPAGES, SECTION
 locked fields and fields Egap does not know keep the result they have. A field's `\*` format (`Upper`, `ROMAN`, `CardText`
 and the rest) and `\#` numeric picture apply to its new result.
 
+A SEQ field with `\s n` starts again at 1 after a heading of level 1 to n, as chapter numbering of captions does. A REF
+field that shows a paragraph's number or position (`\n`, `\r`, `\w` or `\p`) keeps the result it has. One update writes at
+most 16 million characters into results longer than 1,024 characters; a field past that keeps its result, and so do the
+REF and STYLEREF fields after it.
+
 A `\#` picture works as Word's: `0` shows a digit or a zero, `#` a digit or a space, `x` drops the digits to its left (after
 the decimal point it rounds there), a comma groups the digits by thousands, `-` and `+` show the sign, text in apostrophes
 and other characters show as they are, and semicolons split the picture into the positive, negative and zero cases:
@@ -312,6 +317,7 @@ Console.WriteLine(total.Start.GetField()!.Result); // $1,204.50
 
 An IF field compares numbers as numbers: a formula, a nested field's result or a bookmark holding one, as in
 `IF { = SUM(ABOVE) } > 100 "Yes" "No"`. Other operands compare as text, `=` and `<>` with Word's `*` and `?` wildcards. A
+nested field's result is one operand, with or without quotes around the field, also when it has spaces or is empty. A
 mail merge works out its IF fields the same way.
 
 ### Document variables

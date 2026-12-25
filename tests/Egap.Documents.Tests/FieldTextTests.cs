@@ -131,6 +131,111 @@ public sealed class FieldTextTests
         Assert.Equal("0", Updated("= 1" + new string('%', 100_000)));
     }
 
+    [Fact]
+    public void SequencesStartAgainAfterTheHeadingsTheyName()
+    {
+        Document document = new();
+        Body body = document.AddSection().Body;
+        List<Field> figures = [];
+        void Heading(int level) => body.AddParagraph("Chapter").Format.OutlineLevel = level;
+        void Figure(string code = "SEQ Figure \\s 1") => figures.Add(body.AddParagraph("Figure ").AddField(code, "x"));
+        Heading(0);
+        Figure();
+        Figure();
+        Heading(1);
+        Figure();
+        Heading(0);
+        Figure();
+        Figure("SEQ Figure \\c \\s 1");
+        Figure();
+        Heading(1);
+        Figure("SEQ Figure \\s 2");
+        Figure("SEQ Figure");
+
+        document.UpdateFields();
+
+        Assert.Equal(["1", "2", "3", "1", "1", "2", "1", "2"], figures.Select(f => f.Start.GetField()!.Result));
+    }
+
+    [Theory]
+    [InlineData("\\r")]
+    [InlineData("\\n")]
+    [InlineData("\\w")]
+    [InlineData("\\p")]
+    public void AReferenceToANumberKeepsItsResult(string option)
+    {
+        Document document = new();
+        Body body = document.AddSection().Body;
+        Paragraph heading = body.AddParagraph();
+        heading.Inlines.Add(new BookmarkStart(document, "_Ref1"));
+        heading.AddRun("Methods");
+        heading.Inlines.Add(new BookmarkEnd(document, "_Ref1"));
+        Field number = body.AddParagraph().AddField($"REF _Ref1 {option} \\h", "2.1");
+        Field text = body.AddParagraph().AddField("REF _Ref1 \\h", "old");
+
+        document.UpdateFields();
+
+        Assert.Equal("2.1", number.Start.GetField()!.Result);
+        Assert.Equal("Methods", text.Start.GetField()!.Result);
+    }
+
+    [Fact]
+    public void OneUpdateWritesABoundedAmount()
+    {
+        Document document = new();
+        Body body = document.AddSection().Body;
+        Paragraph first = body.AddParagraph();
+        first.Inlines.Add(new BookmarkStart(document, "b0"));
+        first.AddRun("x");
+        first.Inlines.Add(new BookmarkEnd(document, "b0"));
+        List<Field> last = [];
+        for (int level = 1; level <= 18; level++)
+        {
+            Paragraph paragraph = body.AddParagraph();
+            paragraph.Inlines.Add(new BookmarkStart(document, $"b{level}"));
+            last = [paragraph.AddField($"REF b{level - 1}", "old"), paragraph.AddField($"REF b{level - 1}", "old")];
+            paragraph.Inlines.Add(new BookmarkEnd(document, $"b{level}"));
+        }
+
+        document.UpdateFields(new FieldUpdateOptions { MaxResultCharacters = 20_000 });
+
+        Assert.InRange(document.Descendants<Run>().Sum(r => (long)r.Text.Length), 1, 60_000);
+        Assert.Equal("old", last[0].Start.GetField()!.Result);
+    }
+
+    [Theory]
+    [InlineData("Los Angeles", "B")]
+    [InlineData("Rio de Janeiro", "B")]
+    [InlineData("New York", "A")]
+    [InlineData("12\" pipe", "B")]
+    [InlineData("\\x", "B")]
+    [InlineData("", "B")]
+    public void ANestedResultIsOneOperand(string city, string expected)
+    {
+        Document document = new();
+        document.Variables["City"] = city;
+        Field field = NestedInIf(document, "DOCVARIABLE City", " IF ", " = \"New York\" \"A\" \"B\"");
+
+        document.UpdateFields();
+
+        Assert.Equal(expected, field.Start.GetField()!.Result);
+    }
+
+    /// <summary>A field whose code is <paramref name="before"/>, a nested field and <paramref name="after"/>.</summary>
+    private static Field NestedInIf(Document document, string nested, string before, string after)
+    {
+        Paragraph paragraph = document.AddSection().Body.AddParagraph();
+        FieldStart start = new(document);
+        paragraph.Inlines.Add(start);
+        paragraph.AddRun(before);
+        paragraph.AddField(nested, "");
+        paragraph.AddRun(after);
+        paragraph.Inlines.Add(new FieldSeparator(document));
+        paragraph.AddRun("old");
+        paragraph.Inlines.Add(new FieldEnd(document));
+        return start.GetField()!;
+    }
+
     private static string Updated(string code)
     {
         Document document = new();
