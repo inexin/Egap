@@ -30,10 +30,10 @@ public sealed partial class PdfDocument : IDisposable
 
     /// <summary>The length of the file an incremental update goes after, and where its newest cross-reference section is.</summary>
     private long baseLength;
+    private (long Offset, bool IsStream) previousSection;
 
     /// <summary>Whether a save replaced a file with a new one, after which nothing is appended in place.</summary>
     private bool replacedOpenedFile;
-    private (long Offset, bool IsStream) previousSection;
 
     private PdfDocument(PdfSource source, PdfReadOptions options)
     {
@@ -354,6 +354,8 @@ public sealed partial class PdfDocument : IDisposable
     /// removed for real, not hidden, and the annotations are deleted. Afterwards every save rewrites the file whole with unused
     /// objects dropped, so nothing redacted survives in an earlier revision; that also breaks any signature. To sign the result,
     /// save it and open the saved file.
+    /// The words that repeat removed content (<c>/ActualText</c>, <c>/Alt</c>, <c>/E</c>), a covered form field's value and each
+    /// redacted page's thumbnail and private application data go too. A covered form that cannot be read is removed whole.
     /// </summary>
     /// <example>
     /// <code>

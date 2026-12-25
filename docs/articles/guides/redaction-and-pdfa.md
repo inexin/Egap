@@ -3,7 +3,14 @@
 ## Redaction
 
 Redaction removes the covered text, paths and image pixels from the file for real, then rewrites the whole file so nothing
-is left in older revisions.
+is left in older revisions. What goes with them:
+
+- the original images and forms, unless something else still draws them;
+- the words that repeat the covered content (`/ActualText`, `/Alt` and `/E`) on its marked content and structure elements;
+- a covered form field with its value, when no other widget shows it;
+- the thumbnail and private application data of each redacted page.
+
+A covered form that cannot be read is removed whole, as a covered image that cannot be decoded is.
 
 ```csharp
 using Egap.Pdf;
@@ -38,7 +45,8 @@ pdf.Save("contract-2026.pdf");
 ```
 
 `Sanitize` removes hidden data in one call: metadata, scripts, attachments, hidden layers, comments, form data, thumbnails
-and old revisions.
+and old revisions. Metadata, associated files and private data go from every object, not only from the document and its
+pages.
 
 ## PDF/A
 

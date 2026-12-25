@@ -13,27 +13,25 @@ internal static class ImageRedactor
     /// <summary>The redacted image, or null when no pixel centre is covered.</summary>
     public static PdfStream? Redact(PdfDocument document, PdfImage image, PdfMatrix placement, IReadOnlyList<PdfRectangle> areas, IReadOnlyList<PdfRgbColor?> fills)
     {
-        int width = image.Width, height = image.Height;
-        if (width <= 0 || height <= 0)
+        CheckSize(document, image.Width, image.Height);
+        if (!placement.TryInvert(out PdfMatrix inverse))
         {
             return null;
         }
 
-        // An image bigger than a decoded stream may be cannot be decoded to redact its pixels; the caller removes it whole.
-        if ((long)width * height * 4 > document.Options.MaxDecodedStreamBytes)
+        // The pixels are the decoded picture's: the data may hold another size than /Width and /Height say.
+        using Raster<Rgba8> raster = image.ToRaster<Rgba8>();
+        int width = raster.Width, height = raster.Height;
+        CheckSize(document, width, height);
+        if (width <= 0 || height <= 0)
         {
-            throw new PdfException($"The {width} by {height} image is too large to redact pixel by pixel.");
+            throw new PdfException("The image's size is not known.");
         }
 
         int?[] cover = new int?[width * height];
         bool any = false;
         for (int a = 0; a < areas.Count; a++)
         {
-            if (!placement.TryInvert(out PdfMatrix inverse))
-            {
-                return null;
-            }
-
             // Only the pixels inside the area's box in image space are tested.
             PdfRectangle box = inverse.Transform(areas[a]);
             int left = Math.Clamp((int)Math.Floor(box.Left * width), 0, width), right = Math.Clamp((int)Math.Ceiling(box.Right * width), 0, width);
@@ -57,12 +55,22 @@ internal static class ImageRedactor
             return null;
         }
 
-        return image.IsStencilMask ? Stencil(image, cover) : Pixels(document, image, cover, fills);
+        return image.IsStencilMask ? Stencil(image, raster, cover) : Pixels(document, image, raster, cover, fills);
     }
 
-    private static PdfStream Pixels(PdfDocument document, PdfImage image, int?[] cover, IReadOnlyList<PdfRgbColor?> fills)
+    /// <summary>
+    /// An image bigger than a decoded stream may be cannot be decoded to redact its pixels; the caller removes it whole.
+    /// </summary>
+    private static void CheckSize(PdfDocument document, int width, int height)
     {
-        using Raster<Rgba8> raster = image.ToRaster<Rgba8>();
+        if (width > 0 && height > 0 && (long)width * height * 4 > document.Options.MaxDecodedStreamBytes)
+        {
+            throw new PdfException($"The {width} by {height} image is too large to redact pixel by pixel.");
+        }
+    }
+
+    private static PdfStream Pixels(PdfDocument document, PdfImage image, Raster<Rgba8> raster, int?[] cover, IReadOnlyList<PdfRgbColor?> fills)
+    {
         int width = raster.Width;
         for (int i = 0; i < cover.Length; i++)
         {
@@ -84,28 +92,21 @@ internal static class ImageRedactor
     }
 
     /// <summary>A stencil mask with its covered samples set so they paint nothing (8.9.6.2), stored with Flate.</summary>
-    private static PdfStream Stencil(PdfImage image, int?[] cover)
+    private static PdfStream Stencil(PdfImage image, Raster<Rgba8> raster, int?[] cover)
     {
-        byte[] samples = image.GetDecodedBytes();
-        int width = image.Width, stride = (width + 7) / 8;
-
-        // With /Decode [0 1] a sample of 0 paints; [1 0] swaps that.
-        bool inverted = image.Parameters.Get<PdfArray>("Decode") is { Count: 2 } decode && decode.Get<PdfObject>(0) is PdfInteger { Value: 1 } or PdfReal { Value: 1 };
-        for (int i = 0; i < cover.Length; i++)
+        // The decoded mask is opaque where it paints, whatever its codec and /Decode; a sample of 0 paints.
+        int width = raster.Width, height = raster.Height, stride = (width + 7) / 8;
+        byte[] samples = new byte[stride * height];
+        for (int y = 0; y < height; y++)
         {
-            if (cover[i] is null)
+            Span<Rgba8> row = raster.Row(y);
+            for (int x = 0; x < width; x++)
             {
-                continue;
+                if (row[x].A == 0 || cover[(y * width) + x] is not null)
+                {
+                    samples[(y * stride) + (x / 8)] |= (byte)(0x80 >> (x % 8));
+                }
             }
-
-            int at = ((i / width) * stride) + ((i % width) / 8);
-            if (at >= samples.Length)
-            {
-                continue;
-            }
-
-            byte bit = (byte)(0x80 >> (i % width % 8));
-            samples[at] = inverted ? (byte)(samples[at] & ~bit) : (byte)(samples[at] | bit);
         }
 
         PdfDictionary dictionary = new()
@@ -113,13 +114,13 @@ internal static class ImageRedactor
             ["Type"] = PdfName.Get("XObject"),
             ["Subtype"] = PdfName.Get("Image"),
             ["Width"] = new PdfInteger(width),
-            ["Height"] = new PdfInteger(image.Height),
+            ["Height"] = new PdfInteger(height),
             ["ImageMask"] = PdfBoolean.True,
             ["BitsPerComponent"] = new PdfInteger(1),
         };
-        if (image.Parameters.Get("Decode") is PdfArray decodeArray)
+        if (image.Parameters.GetBool("Interpolate") == true)
         {
-            dictionary["Decode"] = decodeArray.Clone();
+            dictionary["Interpolate"] = PdfBoolean.True;
         }
 
         PdfStream stream = new(dictionary);
