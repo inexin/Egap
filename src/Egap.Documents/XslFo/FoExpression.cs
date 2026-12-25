@@ -85,7 +85,7 @@ internal sealed class FoExpression
     /// The most brackets and function calls open at once, counting those of the expressions a property function makes
     /// Egap evaluate on the way.
     /// </summary>
-    private const int MaxNesting = 512;
+    private const int MaxNesting = 128;
 
     /// <summary>The largest number or length an expression gives, in either direction: about 3.5 kilometres in points.</summary>
     private const double Largest = 1e7;

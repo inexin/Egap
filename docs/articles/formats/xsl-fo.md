@@ -45,7 +45,7 @@ The reader refuses document type definitions and external entities, so an FO fil
 A file is also held to fixed limits, far above what documents use. Past one of these the load throws a
 `DocumentLimitException`:
 
-- brackets and functions in property expressions nest at most 512 deep, counting the expressions of ancestors that a
+- brackets and functions in property expressions nest at most 128 deep, counting the expressions of ancestors that a
   property function such as `from-parent()` computes on the way;
 - a table has at most 2,000 columns;
 - the cells that cells spanning rows continue into, and each table's columns past its first 64, come to at most 250,000
