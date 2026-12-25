@@ -1,3 +1,5 @@
+using Egami;
+
 using Egap.Documents.Layout;
 using Egap.Documents.Pdf;
 using Egap.Pdf;
@@ -195,6 +197,13 @@ public sealed class HybridPdfTests
     {
         Document document = TwoPages();
         document.Styles.DefaultRunFormat.Language = "en-US";
+        using (Egami.Raster<Egami.Pixels.Rgba8> raster = Egami.Raster.Create(40, 30, new Egami.Pixels.Rgba8(200, 30, 30, 128)))
+        {
+            using MemoryStream png = new();
+            raster.Save(png, "png");
+            new DocumentBuilder(document).InsertImage(new ImageData(png.ToArray(), "image/png"), 40, 30).Description = "A red square";
+        }
+
         PdfExportOptions options = new() { EmbedSource = true, Conformance = conformance };
 
         AssertUsed(Export(document, options));
@@ -207,6 +216,43 @@ public sealed class HybridPdfTests
             AssertUsed(Export(document, options with { Save = PdfSaveOptions.Default with { Compression = PdfCompression.None } }));
             AssertUsed(Export(document, options with { Save = PdfSaveOptions.Default with { Deterministic = true } }));
             AssertUsed(Export(document, options with { Save = PdfSaveOptions.Default with { Encryption = PdfEncryption.Aes256("", "owner") } }));
+        }
+    }
+
+    [Fact]
+    public void AHybridPdfIsMadeWithoutDecodingThePicturesItHolds()
+    {
+        // A picture the placed page holds but does not draw, in a filter nothing decodes.
+        string path = Path.Combine(Path.GetTempPath(), "egap-hybrid-" + Guid.NewGuid().ToString("N") + ".pdf");
+        using (PdfDocument source = PdfDocument.Create())
+        {
+            PdfPage page = source.Pages.AddBlank(new PdfRectangle(0, 0, 200, 200));
+            PdfStream picture = new(new PdfDictionary
+            {
+                ["Type"] = PdfName.Get("XObject"),
+                ["Subtype"] = PdfName.Get("Image"),
+                ["Width"] = new PdfInteger(1),
+                ["Height"] = new PdfInteger(1),
+                ["Filter"] = PdfName.Get("UnknownDecode"),
+            });
+            picture.SetEncodedBytes([1, 2, 3]);
+            PdfStream content = new();
+            content.SetDecodedBytes("q Q"u8);
+            page.Dictionary["Resources"] = new PdfDictionary { ["XObject"] = new PdfDictionary { ["Im0"] = source.Objects.Add(picture) } };
+            page.Dictionary["Contents"] = source.Objects.Add(content);
+            source.Save(path);
+        }
+
+        try
+        {
+            Document document = Sample();
+            new DocumentBuilder(document).AppendPdf(path);
+
+            AssertUsed(Export(document, new PdfExportOptions { EmbedSource = true }));
+        }
+        finally
+        {
+            File.Delete(path);
         }
     }
 
