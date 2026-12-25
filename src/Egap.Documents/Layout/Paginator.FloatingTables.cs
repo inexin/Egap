@@ -12,7 +12,7 @@ namespace Egap.Documents.Layout;
 internal sealed partial class Paginator
 {
     /// <summary>The floating tables that go on at the top of the next page: the row (and where in it) to go on from and the x they were planned at.</summary>
-    private readonly List<(Table Table, TablePosition Position, int Row, (int Block, int Line)[]? Resume, double PlanX)> carriedTables = [];
+    private readonly List<(Table Table, TablePosition Position, int Row, Cursor[]? Resume, List<Merge>? Merges, double PlanX)> carriedTables = [];
 
     /// <summary>Whether <paramref name="table"/>, a block of the body, floats: it has a position.</summary>
     private bool Floats(Table table, out TablePosition position)
@@ -260,7 +260,7 @@ internal sealed partial class Paginator
     /// its lines; the rest is carried to the next page. A table placed on the page keeps its first row where it is put; one
     /// placed by the text moves whole to the next page when not even part of that fits. Returns whether some rows were carried.
     /// </summary>
-    private bool PlaceFloatingRows(Table table, TablePosition position, double planX, double top, int first, (int Block, int Line)[]? resume = null)
+    private bool PlaceFloatingRows(Table table, TablePosition position, double planX, double top, int first, Cursor[]? resume = null, List<Merge>? carried = null)
     {
         TablePlan plan = Plan(table, planX, Column.Width);
         double bottom = page!.Geometry.BodyBottom;
@@ -279,6 +279,7 @@ internal sealed partial class Paginator
 
         int r = first;
         int placed = 0;
+        PartMerges? part = plan.Rows.Exists(x => x.HasMerges) ? new PartMerges(maySplit ? bottom : double.PositiveInfinity, carried) : null;
         while (r < plan.Rows.Count)
         {
             RowPlan row = plan.Rows[r];
@@ -286,7 +287,7 @@ internal sealed partial class Paginator
             bool mayBreak = row.Format.CantSplit != true && !row.HasMerges && row.Format.HeightRule != RowHeightRule.Exactly;
             if (!maySplit || at + needed <= bottom + 0.01 || (placed == 0 && !mayMove && !mayBreak))
             {
-                rows.Add(PlaceRow(plan, row, at, needed, resume, out _, repeated: false));
+                rows.Add(PlaceRow(plan, row, at, needed, resume, out _, repeated: false, merges: part));
                 at += needed;
                 resume = null;
                 r++;
@@ -296,12 +297,13 @@ internal sealed partial class Paginator
 
             if (mayBreak && bottom - at > 0.01)
             {
-                (int Block, int Line)[] start = resume ?? [.. row.Cells.Select(_ => (0, 0))];
-                RowBox part = PlaceRow(plan, row, at, bottom - at, start, out (int, int)[]? next, repeated: false);
-                if (next is not null && part.Bounds.Height > 0.01 && Progressed(start, next))
+                Cursor[] start = resume ?? new Cursor[row.Cells.Count];
+                bool forced = placed == 0 && !mayMove;
+                RowBox piece = PlaceRow(plan, row, at, bottom - at, start, out Cursor[]? next, repeated: false, mayPlaceNothing: !forced, merges: part);
+                if (next is not null && piece.Bounds.Height > 0.01 && Progressed(start, next) && (forced || EachProgressed(row, start, next)))
                 {
-                    rows.Add(part);
-                    at += part.Bounds.Height;
+                    rows.Add(piece);
+                    at += piece.Bounds.Height;
                     resume = next;
                     placed++;
                 }
@@ -310,7 +312,7 @@ internal sealed partial class Paginator
             if (placed == 0 && !mayMove)
             {
                 // Nothing of it fits even at the top of a page: placed whole anyway, so layout moves on.
-                rows.Add(PlaceRow(plan, row, at, needed, resume, out _, repeated: false));
+                rows.Add(PlaceRow(plan, row, at, needed, resume, out _, repeated: false, merges: part));
                 at += needed;
                 resume = null;
                 r++;
@@ -328,7 +330,7 @@ internal sealed partial class Paginator
 
         if (r < plan.Rows.Count)
         {
-            carriedTables.Add((table, position, r, resume, planX));
+            carriedTables.Add((table, position, r, resume, placed > 0 ? part?.Next : carried, planX));
             return true;
         }
 
@@ -353,11 +355,11 @@ internal sealed partial class Paginator
             return;
         }
 
-        List<(Table Table, TablePosition Position, int Row, (int Block, int Line)[]? Resume, double PlanX)> carried = [.. carriedTables];
+        List<(Table Table, TablePosition Position, int Row, Cursor[]? Resume, List<Merge>? Merges, double PlanX)> carried = [.. carriedTables];
         carriedTables.Clear();
-        foreach ((Table table, TablePosition position, int row, (int Block, int Line)[]? resume, double planX) in carried)
+        foreach ((Table table, TablePosition position, int row, Cursor[]? resume, List<Merge>? merges, double planX) in carried)
         {
-            PlaceFloatingRows(table, position, planX, page!.Geometry.BodyTop, row, resume);
+            PlaceFloatingRows(table, position, planX, page!.Geometry.BodyTop, row, resume, merges);
         }
     }
 

@@ -62,7 +62,8 @@ internal sealed record Geometry(double PageWidth, double PageHeight, double Body
         if (setup.EqualColumnWidths == false && setup.Columns is { Count: > 0 } given)
         {
             double x = left;
-            foreach (TextColumn column in given)
+            // At most as many as a page of equal columns has.
+            foreach (TextColumn column in given.Take(45))
             {
                 columns.Add(new ColumnGeometry(x, Math.Max(9, column.Width)));
                 x += column.Width + column.SpaceAfter;

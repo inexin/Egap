@@ -116,8 +116,7 @@ internal sealed partial class Paginator
                 double down = box.ContentAlignment == VerticalAlignment.Center ? room / 2 : room;
                 for (int i = open.Start; i < open.Contents.Count; i++)
                 {
-                    LayoutBox moved = Shift(open.Contents[i], down);
-                    open.Contents[i] = ReferenceEquals(moved, open.Contents[i]) ? new TurnedBox(moved.Bounds, 0, down, [moved]) : moved;
+                    open.Contents[i] = Shift(open.Contents[i], down);
                 }
             }
 
@@ -387,7 +386,7 @@ internal sealed partial class Paginator
 
         public double Width { get; } = width;
 
-        public (int Block, int Line) Cursor { get; set; }
+        public Cursor Cursor { get; set; }
 
         public bool Done { get; set; }
 
@@ -457,7 +456,7 @@ internal sealed partial class Paginator
                 BoxStyle? box = split.Box;
                 double insetTop = split.Started ? 0 : box?.InsetTop ?? 0;
                 double inner = Math.Max(1, split.Width - (box?.Horizontal ?? 0));
-                (List<LayoutBox> blocks, double used, (int Block, int Line)? stop) = below && ColumnBottom - itemTop <= 0.01
+                (List<LayoutBox> blocks, double used, Cursor? stop) = below && ColumnBottom - itemTop <= 0.01
                     ? ([], 0, split.Cursor)
                     : LayBlocksFrom(split.Item.Blocks, split.X + (box?.InsetLeft ?? 0), itemTop + insetTop, inner,
                         Math.Max(1, ColumnBottom - itemTop - insetTop - (box?.InsetBottom ?? 0)), split.Cursor, mayPlaceNothing: !atTop || below, splitTables: true);

@@ -72,6 +72,32 @@ internal sealed partial class Paginator
     }
 
     /// <summary>
+    /// Where blocks go on after a part of them: the block, and the line of its paragraph or the row of its table, with, for a
+    /// row that itself broke, where each of its cells goes on.
+    /// </summary>
+    private readonly record struct Cursor(int Block, int Line, Cursor[]? Cells = null)
+    {
+        /// <summary>A cursor past every block.</summary>
+        public static Cursor End => new(int.MaxValue, 0);
+    }
+
+    /// <summary>A vertically merged cell going on: the row it starts on, its grid column and where its blocks go on.</summary>
+    private readonly record struct Merge(int Row, int Column, Cursor Cursor);
+
+    /// <summary>
+    /// The vertically merged cells of the part of a table being placed: the part's foot, those going on from the part
+    /// before (placed with the part's first row, then null) and those going on to the next.
+    /// </summary>
+    private sealed class PartMerges(double foot, List<Merge>? carried)
+    {
+        public double Foot { get; set; } = foot;
+
+        public List<Merge>? Carried { get; set; } = carried;
+
+        public List<Merge> Next { get; } = [];
+    }
+
+    /// <summary>
     /// Plans made in this pass, by table, position and width: a nested table is planned when its cell is measured and again
     /// when it is placed, which, nested deep, doubles the work at every level.
     /// </summary>
@@ -458,11 +484,27 @@ internal sealed partial class Paginator
         }
 
         TablePlan plan = Plan(table, Column.X, Column.Width);
+        double planWidth = Column.Width;
         int r = 0;
-        (int Block, int Line)[]? resume = null;
+        Cursor[]? resume = null;
+        List<Merge>? carried = null;
+        bool merges = plan.Rows.Exists(row => row.HasMerges);
         bool firstChunk = true;
         while (r < plan.Rows.Count)
         {
+            // Another column or page may stand elsewhere across and be another width: the part there is planned for it.
+            TablePlan here = Plan(table, Column.X, Column.Width);
+            if (resume is not null && !SameWidths(here.Rows[r], plan.Rows[r]))
+            {
+                // A row broken between its lines keeps the widths its lines were counted at.
+                here = Plan(table, Column.X, planWidth);
+            }
+            else
+            {
+                planWidth = Column.Width;
+            }
+
+            plan = here;
             double top = y;
             List<LayoutBox> rows = [];
             double at = top;
@@ -485,14 +527,20 @@ internal sealed partial class Paginator
             double footers = plan.Rows.Skip(footerStart).Sum(f => f.Height);
             double fullBottom = bottom;
             int placedHere = 0;
+            PartMerges? part = merges ? new PartMerges(bottom, carried) : null;
             while (r < plan.Rows.Count)
             {
                 RowPlan row = plan.Rows[r];
                 bottom = r < footerStart && plan.FooterRows > 0 ? fullBottom - footers : fullBottom;
+                if (part is not null)
+                {
+                    part.Foot = bottom;
+                }
+
                 double needed = resume is null ? row.Height : PartHeight(plan, row, resume, double.PositiveInfinity);
                 if (at + needed <= bottom + 0.01)
                 {
-                    rows.Add(PlaceRow(plan, row, at, needed, resume, out _, repeated: false));
+                    rows.Add(PlaceRow(plan, row, at, needed, resume, out _, repeated: false, merges: part));
                     at += needed;
                     resume = null;
                     r++;
@@ -500,29 +548,40 @@ internal sealed partial class Paginator
                     continue;
                 }
 
-                // The row does not fit: split it when it may and something of it fits; else it starts the next part.
+                // The row does not fit: split it when it may and something of each cell fits; else it starts the next part.
                 bool mayBreak = row.Format.CantSplit != true && !row.HasMerges && row.Format.HeightRule != RowHeightRule.Exactly;
                 bool emptyHere = placedHere == 0 && startedAtTop;
                 if (mayBreak || emptyHere)
                 {
                     double room = bottom - at;
-                    (int Block, int Line)[] start = resume ?? [.. row.Cells.Select(_ => (0, 0))];
-                    RowBox part = PlaceRow(plan, row, at, room, start, out (int, int)[]? next, repeated: false);
-                    if (next is not null && part.Bounds.Height > 0.01 && Progressed(start, next))
+                    Cursor[] start = resume ?? new Cursor[row.Cells.Count];
+                    int going = part?.Next.Count ?? 0;
+                    List<Merge>? coming = part?.Carried;
+                    RowBox piece = PlaceRow(plan, row, at, room, start, out Cursor[]? next, repeated: false, mayPlaceNothing: !emptyHere, merges: part);
+                    if (next is not null && piece.Bounds.Height > 0.01 && Progressed(start, next) && (emptyHere || EachProgressed(row, start, next)))
                     {
-                        rows.Add(part);
-                        at += part.Bounds.Height;
+                        rows.Add(piece);
+                        at += piece.Bounds.Height;
                         resume = next;
                         placedHere++;
                     }
-                    else if (emptyHere)
+                    else
                     {
-                        // Taller than an empty column and cannot split: placed anyway, so layout moves on.
-                        rows.Add(PlaceRow(plan, row, at, needed, resume, out _, repeated: false));
-                        at += needed;
-                        resume = null;
-                        r++;
-                        placedHere++;
+                        if (part is not null)
+                        {
+                            part.Next.RemoveRange(going, part.Next.Count - going);
+                            part.Carried = coming;
+                        }
+
+                        if (emptyHere)
+                        {
+                            // Taller than an empty column and cannot split: placed anyway, so layout moves on.
+                            rows.Add(PlaceRow(plan, row, at, needed, resume, out _, repeated: false, merges: part));
+                            at += needed;
+                            resume = null;
+                            r++;
+                            placedHere++;
+                        }
                     }
                 }
 
@@ -542,9 +601,9 @@ internal sealed partial class Paginator
             {
                 page!.Add(column, new TableBox(table, new LayoutRect(plan.Left, top, plan.Width, at - top), rows));
                 y = at;
+                carried = part?.Next;
             }
 
-            firstChunk = firstChunk && placedHere == 0;
             if (placedHere > 0)
             {
                 firstChunk = false;
@@ -557,11 +616,29 @@ internal sealed partial class Paginator
         }
     }
 
-    private static bool Progressed((int Block, int Line)[] from, (int Block, int Line)[] to)
+    private static bool SameWidths(RowPlan one, RowPlan other)
+    {
+        for (int i = 0; i < one.Cells.Count; i++)
+        {
+            if (Math.Abs(one.Cells[i].Width - other.Cells[i].Width) > 0.01)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool Progressed(Cursor from, Cursor to)
+    {
+        return from.Block != to.Block || from.Line != to.Line || (to.Cells is { } cells && (from.Cells is not { } before || Progressed(before, cells)));
+    }
+
+    private static bool Progressed(Cursor[] from, Cursor[] to)
     {
         for (int i = 0; i < from.Length; i++)
         {
-            if (to[i] != from[i])
+            if (Progressed(from[i], to[i]))
             {
                 return true;
             }
@@ -570,15 +647,29 @@ internal sealed partial class Paginator
         return false;
     }
 
+    /// <summary>Whether each cell of a row's part either ended in it or got further.</summary>
+    private static bool EachProgressed(RowPlan row, Cursor[] from, Cursor[] to)
+    {
+        for (int i = 0; i < from.Length; i++)
+        {
+            if (row.Cells[i].RowSpan != 0 && to[i] != Cursor.End && !Progressed(from[i], to[i]))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     /// <summary>The height of a row's remaining part from <paramref name="resume"/>, laid out whole.</summary>
-    private double PartHeight(TablePlan plan, RowPlan row, (int Block, int Line)[] resume, double limit)
+    private double PartHeight(TablePlan plan, RowPlan row, Cursor[] resume, double limit)
     {
         double height = 0;
         for (int i = 0; i < row.Cells.Count; i++)
         {
             CellPlan cell = row.Cells[i];
             measuring++;
-            (_, double content, _) = LayCell(cell, 0, 0, limit, resume[i]);
+            (_, double content, _, _) = LayCell(cell, 0, 0, limit, resume[i]);
             measuring--;
             height = Math.Max(height, content + cell.Margins.Top + cell.Margins.Bottom + row.Above + BelowRoom(plan.Rows, row));
         }
@@ -588,41 +679,87 @@ internal sealed partial class Paginator
 
     /// <summary>
     /// Places a row (or its part from <paramref name="resume"/>) at <paramref name="top"/> within <paramref name="height"/>;
-    /// <paramref name="next"/> is where each cell goes on when the row did not fit whole, null when it did.
+    /// <paramref name="next"/> is where each cell goes on when the row did not fit whole, null when it did. In a table that
+    /// breaks, <paramref name="merges"/> cuts each merged cell at the last row that fits below this one and places those
+    /// going on from the part before.
     /// </summary>
-    private RowBox PlaceRow(TablePlan plan, RowPlan row, double top, double height, (int Block, int Line)[]? resume, out (int Block, int Line)[]? next, bool repeated)
+    private RowBox PlaceRow(TablePlan plan, RowPlan row, double top, double height, Cursor[]? resume, out Cursor[]? next, bool repeated, bool mayPlaceNothing = false, PartMerges? merges = null)
     {
         List<LayoutBox> cells = [];
-        (int, int)[] cursors = new (int, int)[row.Cells.Count];
+        Cursor[] cursors = new Cursor[row.Cells.Count];
         double room = row.Above + BelowRoom(plan.Rows, row);
         bool unfinished = false;
         double used = 0;
+        int index = -1;
         for (int i = 0; i < row.Cells.Count; i++)
         {
             CellPlan cell = row.Cells[i];
+            double x = cell.X;
+            int first = -1;
+            Cursor start = resume?[i] ?? default;
+            bool goingOn = false;
             if (cell.RowSpan == 0)
             {
-                continue;
+                cursors[i] = Cursor.End;
+                if (merges?.Carried?.FindIndex(m => m.Column == cell.Column) is not (int carried and >= 0))
+                {
+                    continue;
+                }
+
+                // A merged cell going on from the part before: its box and what is left of its blocks, from this row down.
+                Merge merge = merges.Carried[carried];
+                if (plan.Rows[merge.Row].Cells.Find(c => c.Column == merge.Column) is not { } restart)
+                {
+                    continue;
+                }
+
+                (cell, first, start, goingOn) = (restart, merge.Row, merge.Cursor, true);
             }
 
-            (int, int) start = resume?[i] ?? (0, 0);
-            double contentLimit = height - cell.Margins.Top - cell.Margins.Bottom - room;
-            (List<LayoutBox> blocks, double content, (int, int)? stop) = LayCell(cell, cell.X + cell.Margins.Left, top + row.Above + cell.Margins.Top, resume is null ? double.PositiveInfinity : contentLimit, start);
-            cursors[i] = stop ?? (int.MaxValue, 0);
-            unfinished |= stop is not null;
-            used = Math.Max(used, content + cell.Margins.Top + cell.Margins.Bottom + room);
             double cellHeight = height;
+            bool cut = false;
+            int spanEnd = 0;
             if (cell.RowSpan > 1)
             {
-                cellHeight = 0;
-                int index = plan.Rows.IndexOf(row);
-                for (int r = index; r < index + cell.RowSpan; r++)
+                if (index < 0)
                 {
+                    index = plan.Rows.IndexOf(row);
+                }
+
+                first = goingOn ? first : index;
+                spanEnd = first + cell.RowSpan;
+                cellHeight = 0;
+                for (int r = index; r < spanEnd; r++)
+                {
+                    if (r > index && merges is not null && (resume is null || goingOn) && top + cellHeight + plan.Rows[r].Height > merges.Foot + 0.01)
+                    {
+                        cut = true;
+                        break;
+                    }
+
                     cellHeight += plan.Rows[r].Height;
                 }
             }
 
-            // Vertical alignment moves the content down within the cell.
+            double contentLimit = (cut ? cellHeight : height) - cell.Margins.Top - cell.Margins.Bottom - room;
+            (List<LayoutBox> blocks, double content, Cursor? stop, HashSet<LayoutBox>? floating) = LayCell(cell, x + cell.Margins.Left, top + row.Above + cell.Margins.Top,
+                cut || (resume is not null && !goingOn) ? contentLimit : double.PositiveInfinity, start, mayPlaceNothing || cut);
+            if (cut)
+            {
+                merges!.Next.Add(new Merge(first, cell.Column, stop ?? Cursor.End));
+            }
+            else if (!goingOn)
+            {
+                cursors[i] = stop ?? Cursor.End;
+                unfinished |= stop is not null;
+            }
+
+            if (!goingOn)
+            {
+                used = Math.Max(used, content + cell.Margins.Top + cell.Margins.Bottom + room);
+            }
+
+            // Vertical alignment moves the content down within the cell; floats stay where they are anchored.
             double free = cellHeight - content - cell.Margins.Top - cell.Margins.Bottom - room;
             double shift = cell.Format.VerticalAlignment switch
             {
@@ -630,12 +767,17 @@ internal sealed partial class Paginator
                 VerticalAlignment.Bottom => Math.Max(0, free),
                 _ => 0,
             };
-            if (shift > 0 && resume is null)
+            if (shift > 0 && resume is null && !goingOn && stop is null)
             {
-                blocks = [.. blocks.Select(b => Shift(b, shift))];
+                blocks = [.. blocks.Select(b => floating?.Contains(b) == true ? b : Shift(b, shift))];
             }
 
-            cells.Add(new CellBox(cell.Cell, new LayoutRect(cell.X, top, cell.Width, cellHeight), blocks, cell.Borders, cell.Fill));
+            cells.Add(new CellBox(cell.Cell, new LayoutRect(x, top, cell.Width, cellHeight), blocks, cell.Borders, cell.Fill));
+        }
+
+        if (merges is not null)
+        {
+            merges.Carried = null;
         }
 
         next = unfinished ? cursors : null;
@@ -649,35 +791,48 @@ internal sealed partial class Paginator
     }
 
     /// <summary>
-    /// Lays a cell's blocks out from <paramref name="start"/> (block and line) within <paramref name="limit"/>; the stop is where
-    /// it goes on, null when all fitted.
+    /// Lays a cell's blocks out from <paramref name="start"/> within <paramref name="limit"/>; the stop is where it goes on,
+    /// null when all fitted. Also the boxes among them that float.
     /// </summary>
-    private (List<LayoutBox> Blocks, double Height, (int Block, int Line)? Stop) LayCell(CellPlan cell, double x, double top, double limit, (int Block, int Line) start)
+    private (List<LayoutBox> Blocks, double Height, Cursor? Stop, HashSet<LayoutBox>? Floating) LayCell(CellPlan cell, double x, double top, double limit, Cursor start, bool mayPlaceNothing = false)
     {
         double width = Math.Max(1, cell.Width - cell.Margins.Left - cell.Margins.Right);
         CellScope scope = EnterCell(cell, x, top, width);
-        (List<LayoutBox> blocks, double height, (int Block, int Line)? stop) = LayBlocksFrom(cell.Cell.Blocks, x, top, width, limit, start, splitTables: true, cell: scope);
+        (List<LayoutBox> blocks, double height, Cursor? stop) = LayBlocksFrom(cell.Cell.Blocks, x, top, width, limit, start, mayPlaceNothing, splitTables: true, cell: scope);
         CellArea? area = AreaOf(scope);
+        HashSet<LayoutBox>? floating = null;
         if (area is not null && measuring == 0)
         {
+            floating = [.. area.Floats.Select(f => f.Box)];
             AddFloatBoxes(blocks, area);
         }
 
         LeaveCell();
-        return (blocks, WithFloats(height, top, area), stop);
+        return (blocks, WithFloats(height, top, area), stop, floating);
     }
 
     /// <summary>
-    /// Lays blocks out from <paramref name="start"/> (block and line) within <paramref name="limit"/>, breaking between lines
-    /// of a paragraph or before a block that does not fit; the stop is where they go on, null when all fitted. Something is
-    /// placed even when it does not fit, so a part never comes out empty, unless <paramref name="mayPlaceNothing"/> says the
-    /// part may. With <paramref name="splitTables"/>, a table breaks between its rows, the stop's line being the row it goes
-    /// on from. In a cell (<paramref name="cell"/>), floats are placed in the cell and the lines wrap around them.
+    /// Lays blocks out from <paramref name="start"/> within <paramref name="limit"/>, content controls' blocks in their
+    /// place, breaking between lines of a paragraph or before a block that does not fit; the stop is where they go on, null
+    /// when all fitted. Something is placed even when it does not fit, so a part never comes out empty, unless
+    /// <paramref name="mayPlaceNothing"/> says the part may. With <paramref name="splitTables"/>, a table breaks between its
+    /// rows, and within a row taller than a page or with nowhere else to go. In a cell (<paramref name="cell"/>), floats are
+    /// placed in the cell and the lines wrap around them.
     /// </summary>
-    private (List<LayoutBox> Blocks, double Height, (int Block, int Line)? Stop) LayBlocksFrom(NodeCollection<Block> blocks, double x, double top, double width, double limit, (int Block, int Line) start, bool mayPlaceNothing = false, bool splitTables = false, in CellScope cell = default)
+    private (List<LayoutBox> Blocks, double Height, Cursor? Stop) LayBlocksFrom(NodeCollection<Block> all, double x, double top, double width, double limit, Cursor start, bool mayPlaceNothing = false, bool splitTables = false, in CellScope cell = default)
     {
         List<LayoutBox> boxes = [];
         double at = top;
+        IReadOnlyList<Block> blocks = all;
+        for (int i = 0; i < all.Count; i++)
+        {
+            if (all[i] is ContentControl { Box: null })
+            {
+                blocks = Flatten(all).ToList();
+                break;
+            }
+        }
+
         if (start.Block >= blocks.Count)
         {
             return (boxes, 0, null);
@@ -718,7 +873,7 @@ internal sealed partial class Paginator
                             if (stopLine is int stopped)
                             {
                                 cellFloats!.WrappedParts[content] = wrapped;
-                                return (boxes, end - top, (b, stopped));
+                                return (boxes, end - top, new Cursor(b, stopped));
                             }
 
                             at = end + spaceAfter;
@@ -739,7 +894,7 @@ internal sealed partial class Paginator
                                 }
 
                                 cellFloats?.WrappedParts.Remove(content);
-                                return (boxes, lineTop - top, (b, l));
+                                return (boxes, lineTop - top, new Cursor(b, l));
                             }
 
                             lineBoxes.Add(new LineBox(paragraph, new LayoutRect(x + line.Indent, lineTop, line.Available, line.Height), lineTop + line.Ascent, line.Line, content));
@@ -768,18 +923,40 @@ internal sealed partial class Paginator
                         for (int r = firstRow; r < plan.Rows.Count; r++)
                         {
                             RowPlan row = plan.Rows[r];
-                            if (rowTop + row.Height - top > limit + 0.01 && !row.HasMerges && (rows.Count > 0 || boxes.Count > 0 || mayPlaceNothing))
+                            Cursor[]? within = r == firstRow && b == start.Block ? start.Cells : null;
+                            double needed = within is null ? row.Height : PartHeight(plan, row, within, double.PositiveInfinity);
+                            if (rowTop + needed - top > limit + 0.01)
                             {
-                                if (rows.Count > 0)
+                                // A row breaks between its lines when no column could hold it, or when nothing is above
+                                // it in this part and the part has to hold something.
+                                bool forced = rows.Count == 0 && boxes.Count == 0 && !mayPlaceNothing;
+                                bool mayBreak = row.Format.CantSplit != true && !row.HasMerges && row.Format.HeightRule != RowHeightRule.Exactly;
+                                if (forced || (mayBreak && (within is not null || (page is not null && row.Height > page.Geometry.BodyBottom - page.Geometry.BodyTop + 0.01))))
                                 {
-                                    boxes.Add(new TableBox(nested, new LayoutRect(plan.Left, at, plan.Width, rowTop - at), rows));
+                                    Cursor[] from = within ?? new Cursor[row.Cells.Count];
+                                    RowBox piece = PlaceRow(plan, row, rowTop, limit - (rowTop - top), from, out Cursor[]? next, repeated: false, mayPlaceNothing: !forced);
+                                    if (next is not null && piece.Bounds.Height > 0.01 && Progressed(from, next) && (forced || EachProgressed(row, from, next)))
+                                    {
+                                        rows.Add(piece);
+                                        rowTop += piece.Bounds.Height;
+                                        boxes.Add(new TableBox(nested, new LayoutRect(plan.Left, at, plan.Width, rowTop - at), rows));
+                                        return (boxes, rowTop - top, new Cursor(b, r, next));
+                                    }
                                 }
 
-                                return (boxes, rowTop - top, (b, r));
+                                if (!row.HasMerges && (rows.Count > 0 || boxes.Count > 0 || mayPlaceNothing))
+                                {
+                                    if (rows.Count > 0)
+                                    {
+                                        boxes.Add(new TableBox(nested, new LayoutRect(plan.Left, at, plan.Width, rowTop - at), rows));
+                                    }
+
+                                    return (boxes, rowTop - top, new Cursor(b, r, within));
+                                }
                             }
 
-                            rows.Add(PlaceRow(plan, row, rowTop, row.Height, null, out _, repeated: false));
-                            rowTop += row.Height;
+                            rows.Add(PlaceRow(plan, row, rowTop, needed, within, out _, repeated: false));
+                            rowTop += needed;
                         }
 
                         if (rows.Count > 0)
@@ -797,7 +974,7 @@ internal sealed partial class Paginator
                         double height = plan.Rows.Sum(r => r.Height);
                         if (at + height - top > limit + 0.01 && (boxes.Count > 0 || mayPlaceNothing))
                         {
-                            return (boxes, at - top, (b, 0));
+                            return (boxes, at - top, new Cursor(b, 0));
                         }
 
                         boxes.Add(PlaceWholeTable(plan, at));
@@ -813,7 +990,7 @@ internal sealed partial class Paginator
                         measuring--;
                         if (at + height - top > limit + 0.01 && (boxes.Count > 0 || mayPlaceNothing))
                         {
-                            return (boxes, at - top, (b, 0));
+                            return (boxes, at - top, new Cursor(b, 0));
                         }
 
                         if (LayWhole(blocks[b], x, at, width, out _) is { } whole)
@@ -822,41 +999,6 @@ internal sealed partial class Paginator
                         }
 
                         at += height;
-                        break;
-                    }
-
-                case ContentControl control:
-                    {
-                        // A content control in a cell lays out its blocks in place.
-                        foreach (Block inner in control.Blocks)
-                        {
-                            if (inner is Paragraph p)
-                            {
-                                ParagraphContent content = ContentOf(p);
-                                double paragraphTop = at + content.Format.SpaceBefore;
-                                if (cell.InCell && content.Floats.Count > 0)
-                                {
-                                    // In a cell, its floats are placed in the cell and its lines wrap around them, as when it was measured.
-                                    PlaceFloats(content, paragraphTop, cell);
-                                }
-
-                                WrappedLines? wrapped = AreaOf(cell) is { Wrapping.Count: > 0 } area ? WrapInCell(content, x, paragraphTop, width, area) : null;
-                                List<PlacedLine> lines = wrapped?.Lines ?? Lines(content, width);
-                                List<LineBox> lineBoxes = [];
-                                double lineTop = paragraphTop;
-                                for (int l = 0; l < lines.Count; l++)
-                                {
-                                    PlacedLine line = lines[l];
-                                    double from = wrapped is null ? lineTop : paragraphTop + wrapped.Tops[l];
-                                    lineBoxes.Add(new LineBox(p, new LayoutRect(x + line.Indent, from, line.Available, line.Height), from + line.Ascent, line.Line, content));
-                                    lineTop = wrapped is null ? lineTop + line.Height : Math.Max(lineTop, from + line.Height);
-                                }
-
-                                boxes.Add(new ParagraphBox(p, new LayoutRect(x, at, width, lineTop - at), lineBoxes, false, false, InlineObjectBoxes(content, lineBoxes)));
-                                at = lineTop + content.Format.SpaceAfter;
-                            }
-                        }
-
                         break;
                     }
             }
@@ -884,14 +1026,28 @@ internal sealed partial class Paginator
         return PlaceWholeTable(Plan(table, x, width), top);
     }
 
+    /// <summary>A box and everything in it, moved down by <paramref name="dy"/>.</summary>
     private static LayoutBox Shift(LayoutBox box, double dy)
     {
+        LayoutRect bounds = box.Bounds with { Y = box.Bounds.Y + dy };
         return box switch
         {
-            ParagraphBox p => new ParagraphBox(p.Paragraph, p.Bounds with { Y = p.Bounds.Y + dy },
-                [.. p.Lines.Select(l => new LineBox((Paragraph)l.Node!, l.Bounds with { Y = l.Bounds.Y + dy }, l.Baseline + dy, l.Line, l.Content))], p.IsContinuation, p.Continues),
+            LineBox l => new LineBox((Paragraph)l.Node!, bounds, l.Baseline + dy, l.Line, l.Content),
+            ParagraphBox p => new ParagraphBox(p.Paragraph, bounds, [.. p.Lines.Select(l => (LineBox)Shift(l, dy))], p.IsContinuation, p.Continues,
+                [.. p.Children.Skip(p.Lines.Count).Select(c => Shift(c, dy))]),
+            ObjectBox o => new ObjectBox((Inline)o.Node!, bounds, o.IsFloating, Moved(o)),
+            TableBox t => new TableBox((Table)t.Node!, bounds, Moved(t)),
+            RowBox r => new RowBox((Row)r.Node!, bounds, Moved(r), r.IsRepeatedHeader),
+            CellBox c => new CellBox(c.Cell, bounds, Moved(c), c.Borders, c.Fill),
+            ContainerBox c => new ContainerBox(c.Block, bounds, c.Style, Moved(c), c.IsContinuation, c.Continues),
+            ItemBox i => new ItemBox(i.Item, bounds, i.Style, Moved(i), i.IsContinuation, i.Continues),
+            ScaledBox s => new ScaledBox((ContentControl)s.Node!, bounds, s.Scale, Moved(s)),
+            TurnedBox t => new TurnedBox(bounds, t.Angle, t.Down, Moved(t)),
+            AreaBox a => new AreaBox(a.Area, (Story?)a.Node, bounds, Moved(a)),
             _ => box,
         };
+
+        List<LayoutBox> Moved(LayoutBox parent) => [.. parent.Children.Select(c => Shift(c, dy))];
     }
 
     /// <summary>
@@ -1028,27 +1184,7 @@ internal sealed partial class Paginator
     }
 
     /// <summary>A cell's narrowest and widest content widths.</summary>
-    private (double Min, double Max) Intrinsic(Cell cell)
-    {
-        double min = 0;
-        double max = 0;
-        foreach (Paragraph paragraph in cell.Blocks.OfType<Paragraph>())
-        {
-            ParagraphContent content = ContentOf(paragraph);
-            (double contentMin, double contentMax) = content.Intrinsic();
-            double indents = content.Format.LeftIndent + content.Format.RightIndent + Math.Max(0, content.Format.FirstLineIndent);
-            min = Math.Max(min, contentMin + indents);
-            max = Math.Max(max, contentMax + indents);
-        }
-
-        foreach (Table nested in cell.Blocks.OfType<Table>())
-        {
-            min = Math.Max(min, 36);
-            max = Math.Max(max, nested.Grid?.Sum() ?? 144);
-        }
-
-        return (min, max);
-    }
+    private (double Min, double Max) Intrinsic(Cell cell) => IntrinsicOf(cell.Blocks);
 }
 
 /// <summary>A cell's four borders as the layout resolved them; null where there is none.</summary>
