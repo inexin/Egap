@@ -80,7 +80,7 @@ internal static class TextCompare
     }
 
     /// <summary>The text changes; <paramref name="equal"/> gets every pair of equal words, old index then new.</summary>
-    public static List<PdfTextChange> Changes(List<PdfComparedWord> oldWords, List<PdfComparedWord> newWords, List<(int Old, int New)> equal)
+    public static List<PdfTextChange> Changes(List<PdfComparedWord> oldWords, List<PdfComparedWord> newWords, List<(int Old, int New)> equal, CancellationToken cancellationToken = default)
     {
         Dictionary<string, int> ids = new(StringComparer.Ordinal);
         int Id(string word) => ids.TryGetValue(word, out int id) ? id : ids[word] = ids.Count;
@@ -102,7 +102,7 @@ internal static class TextCompare
             inserted.Clear();
         }
 
-        foreach ((WordDiff.Step step, int count) in WordDiff.Diff(a, b))
+        foreach ((WordDiff.Step step, int count) in WordDiff.Diff(a, b, cancellationToken: cancellationToken))
         {
             switch (step)
             {
@@ -132,21 +132,37 @@ internal static class TextCompare
     /// <summary>A deletion whose words an insertion brings back unchanged becomes one move, placed where the words went.</summary>
     private static List<PdfTextChange> Moves(List<PdfTextChange> changes)
     {
-        List<PdfTextChange> result = [.. changes];
-        foreach (PdfTextChange deletion in changes.Where(c => c.Kind == PdfTextChangeKind.Deleted && c.OldWords.Count >= MinMovedWords))
+        // The insertions by their words, in order, so each deletion finds the first one still free without searching them all.
+        Dictionary<string, Queue<int>> insertions = new(StringComparer.Ordinal);
+        for (int i = 0; i < changes.Count; i++)
         {
-            PdfTextChange? insertion = result.FirstOrDefault(c => c.Kind == PdfTextChangeKind.Inserted && c.NewText == deletion.OldText);
-            if (insertion is null || !result.Contains(deletion))
+            if (changes[i].Kind == PdfTextChangeKind.Inserted)
+            {
+                string words = changes[i].NewText;
+                if (!insertions.TryGetValue(words, out Queue<int>? at))
+                {
+                    insertions.Add(words, at = new Queue<int>());
+                }
+
+                at.Enqueue(i);
+            }
+        }
+
+        PdfTextChange?[] result = [.. changes];
+        for (int i = 0; i < changes.Count; i++)
+        {
+            PdfTextChange deletion = changes[i];
+            if (deletion.Kind != PdfTextChangeKind.Deleted || deletion.OldWords.Count < MinMovedWords
+                || !insertions.TryGetValue(deletion.OldText, out Queue<int>? at) || !at.TryDequeue(out int to))
             {
                 continue;
             }
 
-            int at = result.IndexOf(insertion);
-            result[at] = new PdfTextChange(PdfTextChangeKind.Moved, deletion.OldWords, insertion.NewWords, null);
-            result.Remove(deletion);
+            result[to] = new PdfTextChange(PdfTextChangeKind.Moved, deletion.OldWords, changes[to].NewWords, null);
+            result[i] = null;
         }
 
-        return result;
+        return [.. result.OfType<PdfTextChange>()];
     }
 
     /// <summary>The page matches, in the new document's order, removed pages where the old order puts them.</summary>
