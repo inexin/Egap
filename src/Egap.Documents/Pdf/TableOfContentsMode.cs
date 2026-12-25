@@ -47,17 +47,15 @@ internal static class TableOfContentsPlacement
             }
             else
             {
-                builder.MoveToDocumentStart();
+                // The entries go in a paragraph of their own ahead of all the text: splitting the first paragraph would give a
+                // heading's text the style that follows a heading.
+                Section section = document.Sections.Count > 0 ? document.Sections[0] : document.AddSection();
+                Paragraph own = new(document);
+                section.Body.Blocks.Insert(0, own);
+                builder.MoveTo(own);
             }
 
-            Field field = builder.InsertField("TOC \\o \"1-3\" \\h \\z \\u");
-            if (marker is null && builder.CurrentNode is not null)
-            {
-                // The entries go in a paragraph of their own, ahead of the text that was first.
-                builder.InsertParagraph();
-            }
-
-            fields.Add(field);
+            fields.Add(builder.InsertField("TOC \\o \"1-3\" \\h \\z \\u"));
         }
 
         foreach (Field toc in fields)

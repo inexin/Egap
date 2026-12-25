@@ -147,7 +147,7 @@ internal sealed class PageScene
         }
 
         double area = content.Width * content.Height;
-        return content.Images.Where(i => i.Bounds.Intersect(content.Bounds).Area >= area * 0.6).MaxBy(i => i.Bounds.Area);
+        return content.Images.Where(i => i.Shown.Intersect(content.Bounds).Area >= area * 0.6).MaxBy(i => i.Shown.Area);
     }
 
     public override string ToString()

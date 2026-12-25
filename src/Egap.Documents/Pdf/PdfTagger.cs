@@ -189,6 +189,11 @@ internal sealed class PdfTagger
         elements[paragraph] = element;
         foreach (Footnote note in paragraph.Descendants<Footnote>())
         {
+            if (!IsOwn(note, paragraph))
+            {
+                continue;
+            }
+
             PdfStructureElement noteElement = Note(element);
             elements[note] = noteElement;
             AddBlocks(noteElement, note.Story.Blocks);
@@ -196,13 +201,28 @@ internal sealed class PdfTagger
 
         foreach (Shape shape in paragraph.Descendants<Shape>())
         {
-            if (shape.TextBox is { } story)
+            if (shape.TextBox is { } story && IsOwn(shape, paragraph))
             {
                 PdfStructureElement box = parent.Add(Div);
                 elements[shape] = box;
                 AddBlocks(box, story.Blocks);
             }
         }
+    }
+
+    /// <summary>
+    /// Whether a note or shape is the paragraph's own: one in a paragraph of its text boxes or notes is that paragraph's, and
+    /// is taken when it is.
+    /// </summary>
+    private static bool IsOwn(Node node, Paragraph paragraph)
+    {
+        Node? at = node.Parent;
+        while (at is not null and not Paragraph)
+        {
+            at = at.Parent;
+        }
+
+        return at == paragraph;
     }
 
     /// <summary>The element a node's drawing belongs to: built in advance for blocks, made here for figures and anything late.</summary>

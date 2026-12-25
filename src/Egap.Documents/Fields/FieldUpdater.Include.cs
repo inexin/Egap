@@ -54,7 +54,7 @@ internal sealed partial class FieldUpdater
         {
             // The included text's own fields are updated here, in this document, as Word does without \!.
             List<Field> nested = [.. inserted.SelectMany(n => n is FieldStart start ? [start] : n.Descendants<FieldStart>()).Select(s => s.GetField()).OfType<Field>()];
-            new FieldUpdater(document, now, options, include, includes).Run(nested);
+            new FieldUpdater(document, now, options, include, includes, total).Run(nested);
         }
 
         return true;

@@ -110,6 +110,7 @@ internal sealed partial class Paginator
         List<string>? markerCodes = null;
         foreach (Field field in document.GetFields())
         {
+            cancellation.ThrowIfCancellationRequested();
             FieldKind kind = field.Kind;
             usesCounts |= kind is FieldKind.NumPages or FieldKind.SectionPages;
             usesRefs |= kind == FieldKind.PageRef;

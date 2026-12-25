@@ -211,6 +211,27 @@ internal sealed record PageImage(IReadOnlyList<PdfPoint> Corners, PageBox Bounds
 
     /// <summary>The clips and alpha it is painted through; set only when the reader tracks operations.</summary>
     public PagePaint? Paint { get; init; }
+
+    /// <summary>The part of <see cref="Bounds"/> the clipping paths leave; empty when they leave none.</summary>
+    public PageBox Shown
+    {
+        get => shown ?? Bounds;
+        init => shown = value;
+    }
+
+    /// <summary>
+    /// Whether the page shows it otherwise than as stored: cut by a clipping path, or through a clipping path that is no
+    /// rectangle, less than opaque, or under a blend mode or soft mask.
+    /// </summary>
+    public bool Changed { get; init; }
+
+    /// <summary>How many paths the page painted before it.</summary>
+    public int PathsBefore { get; init; }
+
+    /// <summary>How many shadings the page painted before it.</summary>
+    public int ShadingsBefore { get; init; }
+
+    private readonly PageBox? shown;
 }
 
 /// <summary>A shading painted with <c>sh</c> over the clip; its bounds are the clip's.</summary>

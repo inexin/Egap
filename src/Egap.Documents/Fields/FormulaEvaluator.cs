@@ -6,7 +6,8 @@ namespace Egap.Documents;
 /// Evaluates the expression of a formula field (<c>= expression</c>, ECMA-376 Part 1 17.16.5.1 and Word's field-code
 /// reference) as Word does: numbers, + - * / % ^ and the comparisons = &lt;&gt; &lt; &lt;= &gt; &gt;= (1 or 0), Word's
 /// functions, bookmarks, and in a table cell the table's cells by A1 or RnCn references, ranges and LEFT, RIGHT, ABOVE and
-/// BELOW. A formula that cannot be evaluated gives Word's error text, such as <c>!Zero Divide</c>.
+/// BELOW. A formula that cannot be evaluated gives Word's error text, such as <c>!Zero Divide</c>; so does one whose
+/// brackets, signs, functions and powers nest deeper than <see cref="MaxNesting"/>.
 /// </summary>
 internal sealed class FormulaEvaluator
 {
@@ -16,6 +17,9 @@ internal sealed class FormulaEvaluator
         "SIGN", "SUM", "TRUE",
     ];
 
+    /// <summary>How deep a formula may nest: each level is a few calls on the stack.</summary>
+    private const int MaxNesting = 256;
+
     private readonly Func<string, Bookmark?> bookmarks;
     private readonly Cell? cell;
     private readonly char decimalSymbol;
@@ -24,6 +28,10 @@ internal sealed class FormulaEvaluator
     private NumberLook look;
     private List<Token> tokens = [];
     private int position;
+    private int nesting;
+
+    // The left spine of the chain of operators being worked out, shared by the nested chains.
+    private List<Binary>? chain;
 
     private FormulaEvaluator(Document document, Node? at, Func<string, Bookmark?>? bookmarks)
     {
@@ -254,6 +262,7 @@ internal sealed class FormulaEvaluator
     {
         tokens = Tokenize(expression);
         position = 0;
+        nesting = 0;
         Expr tree = Comparison();
         if (Peek.Kind != TokenKind.End)
         {
@@ -315,13 +324,33 @@ internal sealed class FormulaEvaluator
         if (IsOperator("^"))
         {
             Next();
-            return new Binary("^", left, Power());
+            Nest();
+            Expr right = Power();
+            nesting--;
+            return new Binary("^", left, right);
         }
 
         return left;
     }
 
+    private void Nest()
+    {
+        if (++nesting > MaxNesting)
+        {
+            throw Syntax(tokens[Math.Max(0, position - 1)]);
+        }
+    }
+
     private Expr Unary()
+    {
+        // Every bracket, sign and function call comes through here once for each level.
+        Nest();
+        Expr result = Signed();
+        nesting--;
+        return result;
+    }
+
+    private Expr Signed()
     {
         if (IsOperator("-") || IsOperator("+"))
         {
@@ -541,10 +570,10 @@ internal sealed class FormulaEvaluator
         {
             case Number number:
                 return number.Value;
-            case Negate negate:
-                return -Scalar(negate.Operand);
-            case Percent percent:
-                return Scalar(percent.Operand) / 100;
+            case Negate or Percent:
+                return SignedScalar(expr);
+            case Binary { Left: Binary } binary:
+                return Chain(binary);
             case Binary binary:
                 return Apply(binary.Op, Scalar(binary.Left), Scalar(binary.Right));
             case Call call:
@@ -554,6 +583,60 @@ internal sealed class FormulaEvaluator
                 Values(expr, values, scalar: true);
                 return values.Count > 0 ? values[0] : 0;
         }
+    }
+
+    /// <summary>A run of signs and percent signs, in a loop: there may be any number of percent signs.</summary>
+    private double SignedScalar(Expr expr)
+    {
+        bool negative = false;
+        int percents = 0;
+        while (true)
+        {
+            if (expr is Negate negate)
+            {
+                negative = !negative;
+                expr = negate.Operand;
+            }
+            else if (expr is Percent percent)
+            {
+                percents++;
+                expr = percent.Operand;
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        double value = Scalar(expr);
+        for (; percents > 0 && value != 0; percents--)
+        {
+            value /= 100;
+        }
+
+        return negative ? -value : value;
+    }
+
+    /// <summary>A long sum or product is a tree as deep as it is long, down its left side: that side is walked in a loop.</summary>
+    private double Chain(Binary top)
+    {
+        List<Binary> spine = chain ??= [];
+        int mark = spine.Count;
+        Expr node = top;
+        while (node is Binary binary)
+        {
+            spine.Add(binary);
+            node = binary.Left;
+        }
+
+        double value = Scalar(node);
+        for (int i = spine.Count - 1; i >= mark; i--)
+        {
+            value = Apply(spine[i].Op, value, Scalar(spine[i].Right));
+            spine.RemoveAt(i);
+        }
+
+        return value;
     }
 
     private static double Apply(string op, double a, double b)
@@ -600,7 +683,8 @@ internal sealed class FormulaEvaluator
             case "INT":
                 return Math.Truncate(Scalar(args[0]));
             case "SIGN":
-                return Math.Sign(Scalar(args[0]));
+                double signed = Scalar(args[0]);
+                return double.IsNaN(signed) ? signed : Math.Sign(signed);
             case "NOT":
                 return Scalar(args[0]) == 0 ? 1 : 0;
             case "MOD":
@@ -659,14 +743,20 @@ internal sealed class FormulaEvaluator
 
     private static double Round(double value, double places)
     {
+        // A value a decimal cannot hold has no places to round; NaN and infinity stay as they are.
+        if (!double.IsFinite(value))
+        {
+            return value;
+        }
+
         int digits = (int)Math.Truncate(places);
         if (digits >= 0)
         {
-            return digits > 15 ? value : (double)Math.Round((decimal)value, digits, MidpointRounding.AwayFromZero);
+            return digits > 15 || Math.Abs(value) >= 7.9e28 ? value : (double)Math.Round((decimal)value, digits, MidpointRounding.AwayFromZero);
         }
 
-        double factor = Math.Pow(10, -digits);
-        return Math.Round(value / factor, MidpointRounding.AwayFromZero) * factor;
+        double factor = Math.Pow(10, -(double)digits);
+        return double.IsInfinity(factor) ? 0 : Math.Round(value / factor, MidpointRounding.AwayFromZero) * factor;
     }
 
     /// <summary>

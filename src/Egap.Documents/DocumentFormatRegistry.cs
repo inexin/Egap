@@ -175,17 +175,50 @@ internal static class DocumentFormatRegistry
 
     private static Document ReadPdf(byte[] bytes, out IReadOnlyList<ConversionWarning> warnings)
     {
-        warnings = [];
-        using PdfDocument pdf = PdfDocument.Open(bytes);
-        return PdfToDocument.Convert(pdf);
+        return ReadPdf(bytes, new DocumentLoadOptions(), out warnings);
     }
 
-    /// <summary>A PDF read into a document, stopping between pages when the options' limits carry a cancelled token.</summary>
+    /// <summary>
+    /// A PDF read into a document, stopping between pages when the options' limits carry a cancelled token. What the PDF
+    /// reader throws is given as <see cref="Document.Load(string)"/>'s own exceptions.
+    /// </summary>
     private static Document ReadPdf(byte[] bytes, DocumentLoadOptions options, out IReadOnlyList<ConversionWarning> warnings)
     {
         warnings = [];
-        using PdfDocument pdf = PdfDocument.Open(bytes);
-        return PdfToDocument.Convert(pdf, cancellationToken: options.Limits.Cancellation);
+        try
+        {
+            using PdfDocument pdf = OpenPdf(bytes, options);
+            return PdfToDocument.Convert(pdf, cancellationToken: options.Limits.Cancellation);
+        }
+        catch (PdfPasswordException e)
+        {
+            throw new DocumentPasswordException(e.Message, options.Password is not null || options.PasswordCallback is not null);
+        }
+        catch (PdfLimitException e)
+        {
+            throw new DocumentLimitException(e.Message);
+        }
+        catch (PdfException e)
+        {
+            throw new DocumentException(e.Message, e);
+        }
+    }
+
+    /// <summary>Opens with the options' password, then with those their callback gives, until one opens it or it gives up.</summary>
+    private static PdfDocument OpenPdf(byte[] bytes, DocumentLoadOptions options)
+    {
+        string? password = options.Password;
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return PdfDocument.Open(bytes, new PdfReadOptions { Password = password });
+            }
+            catch (PdfPasswordException) when (options.PasswordCallback?.Invoke(attempt) is { } next)
+            {
+                password = next;
+            }
+        }
     }
 
     private static IReadOnlyList<ConversionWarning> SavePdf(Document document, string path)
@@ -197,7 +230,15 @@ internal static class DocumentFormatRegistry
     private static Document ReadDocling(byte[] bytes, out IReadOnlyList<ConversionWarning> warnings)
     {
         warnings = [];
-        return DoclingJson.ToDocument(Encoding.UTF8.GetString(bytes.AsSpan(bytes is [0xEF, 0xBB, 0xBF, ..] ? 3 : 0)));
+        try
+        {
+            return DoclingJson.ToDocument(Encoding.UTF8.GetString(bytes.AsSpan(bytes is [0xEF, 0xBB, 0xBF, ..] ? 3 : 0)));
+        }
+        catch (Exception e) when (e is System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException or FormatException or OverflowException or ArgumentException)
+        {
+            // Cut off, or a value of the wrong kind or out of range.
+            throw new DocumentException("The file is not a DoclingDocument that can be read: " + e.Message, e);
+        }
     }
 
     private static string Name(DocumentFormatKind kind) => kind switch

@@ -38,7 +38,7 @@ public sealed class DocumentSettings
     /// <summary>Word's compatibility options that change layout, each a named flag that follows <see cref="CompatibilityMode"/> unless set.</summary>
     public WordCompatibility WordCompatibility { get; }
 
-    /// <summary>The distance between default tab stops, in points (Word's default 0.5 inch).</summary>
+    /// <summary>The distance between default tab stops, in points (Word's default 0.5 inch). Layout puts them at least a point apart.</summary>
     public double DefaultTabStop
     {
         get => defaultTabStop;

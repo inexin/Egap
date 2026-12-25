@@ -83,6 +83,9 @@ public abstract class Story : BlockContainer
     /// </summary>
     public long Version { get; internal set; }
 
+    /// <summary>Which field starts begin fields, kept from the last time one was found not to (see <see cref="Field"/>).</summary>
+    internal EndedFieldStarts? EndedFields { get; set; }
+
     private protected override VisitorAction VisitStart(DocumentVisitor visitor)
     {
         return visitor.VisitStoryStart(this);

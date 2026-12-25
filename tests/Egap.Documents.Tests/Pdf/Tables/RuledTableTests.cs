@@ -64,6 +64,17 @@ public sealed class RuledTableTests
         }
     }
 
+    [Theory]
+    [InlineData("  Table")]
+    [InlineData("    Table 2")]
+    public void SpacesBeforeATableLabelBetweenTwoRulesAreHandled(string text)
+    {
+        using PdfDocument pdf = RawPdf.Page("100 700 m 300 700 l S 100 660 m 300 660 l S "
+            + $"/Span << /ActualText ({text}) >> BDC BT /F1 12 Tf 110 675 Td (Table) Tj ET EMC");
+
+        Assert.Single(PdfLayoutAnalyzer.Analyze(pdf, cancellationToken: TestContext.Current.CancellationToken));
+    }
+
     [Fact]
     public void AFramedBoxIsNotATable()
     {
