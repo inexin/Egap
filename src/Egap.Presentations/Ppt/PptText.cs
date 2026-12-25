@@ -413,6 +413,7 @@ internal static class PptText
             }
         }
 
+        bool breaks = text.Contains('\v', StringComparison.Ordinal);
         List<PptParagraph> paragraphs = [];
         int start = 0;
         int paragraphRun = 0, paragraphRunStart = 0;
@@ -449,7 +450,7 @@ internal static class PptText
                     runEnd = end;
                 }
 
-                reader.Count(1 + text.AsSpan(at, runEnd - at).Count('\v'));
+                reader.Count(breaks ? 1 + text.AsSpan(at, runEnd - at).Count('\v') : 1);
                 runs.Add((text[at..runEnd], run, at));
                 at = runEnd;
             }
@@ -747,6 +748,7 @@ internal static class PptText
     {
         XNamespace a = PptxNames.A;
         (int Start, XElement? Link)[] segments = Segments(links);
+        bool linked = segments.Length > 0;
         int next = 0;
         foreach (PptParagraph paragraph in paragraphs)
         {
@@ -780,14 +782,17 @@ internal static class PptText
                     int position = start + i;
 
                     // A run ends where a link starts or ends.
-                    while (next < segments.Length && segments[next].Start < position)
+                    if (linked)
                     {
-                        next++;
-                    }
+                        while (next < segments.Length && segments[next].Start < position)
+                        {
+                            next++;
+                        }
 
-                    if (next < segments.Length && segments[next].Start == position)
-                    {
-                        Flush(position);
+                        if (next < segments.Length && segments[next].Start == position)
+                        {
+                            Flush(position);
+                        }
                     }
 
                     if (c == '\v')

@@ -19,23 +19,21 @@ internal sealed class PptRoundTrip
     private readonly Dictionary<string, byte[]> parts;
     private readonly int maxDepth;
 
-    // Each part's relationships, and the content types, parsed once.
-    private readonly Dictionary<string, List<(string Id, string Type, string Target, bool External)>> relationships = new(StringComparer.OrdinalIgnoreCase);
+    // The main part's relationships, and the content types, each parsed once.
+    private IReadOnlyList<(string Id, string Type, string Target, bool External)>? mainRelationships;
     private (Dictionary<string, string?> Overrides, Dictionary<string, string?> Defaults)? contentTypes;
 
-    private PptRoundTrip(Dictionary<string, byte[]> parts, string mainName, XElement root, int maxDepth)
+    private PptRoundTrip(Dictionary<string, byte[]> parts, int maxDepth)
     {
         this.parts = parts;
         this.maxDepth = maxDepth;
-        MainName = mainName;
-        Root = root;
     }
 
     /// <summary>The name of the package's main part (the target of its root relationship).</summary>
-    public string MainName { get; }
+    public string MainName { get; private set; } = "";
 
     /// <summary>The main part's root element.</summary>
-    public XElement Root { get; }
+    public XElement Root { get; private set; } = null!;
 
     /// <summary>
     /// Opens a round-trip package; null when the bytes are not one, are damaged, or a part goes past the limits (its size,
@@ -60,7 +58,7 @@ internal sealed class PptRoundTrip
                 }
 
                 budget -= bytes.Length;
-                return Parse(bytes.ToArray(), limits.MaxDepth) is { } plain ? new PptRoundTrip([], "", plain, limits.MaxDepth) : null;
+                return Parse(bytes.ToArray(), limits.MaxDepth) is { } plain ? new PptRoundTrip([], limits.MaxDepth) { Root = plain } : null;
             }
 
             Dictionary<string, byte[]> parts = new(StringComparer.OrdinalIgnoreCase);
@@ -86,14 +84,16 @@ internal sealed class PptRoundTrip
                 parts["/" + entry.FullName.TrimStart('/')] = data;
             }
 
-            PptRoundTrip trip = new(parts, "", new XElement("none"), limits.MaxDepth);
-            string? main = trip.RelationshipsOf("/").FirstOrDefault(t => !t.External && !t.Type.EndsWith("/downRev", StringComparison.Ordinal) && !t.Type.EndsWith("/thumbnail", StringComparison.Ordinal)).Target;
+            PptRoundTrip trip = new(parts, limits.MaxDepth);
+            string? main = trip.Targets("/").FirstOrDefault(t => !t.External && !t.Type.EndsWith("/downRev", StringComparison.Ordinal) && !t.Type.EndsWith("/thumbnail", StringComparison.Ordinal)).Target;
             if (main is null || !parts.TryGetValue(main, out byte[]? mainBytes) || Parse(mainBytes, limits.MaxDepth) is not { } root)
             {
                 return null;
             }
 
-            return new PptRoundTrip(parts, main, root, limits.MaxDepth);
+            trip.MainName = main;
+            trip.Root = root;
+            return trip;
         }
         catch (Exception e) when (e is InvalidDataException or IOException or XmlException or EndOfStreamException or ArgumentException)
         {
@@ -102,18 +102,11 @@ internal sealed class PptRoundTrip
     }
 
     /// <summary>The main part's relationships: id, type and target part name (or address, when external).</summary>
-    public IReadOnlyList<(string Id, string Type, string Target, bool External)> Relationships() => MainName.Length == 0 ? [] : RelationshipsOf(MainName);
+    public IReadOnlyList<(string Id, string Type, string Target, bool External)> Relationships() =>
+        mainRelationships ??= MainName.Length == 0 ? [] : [.. Targets(MainName)];
 
     /// <summary>A part's relationships: id, type and target part name (or address, when external).</summary>
-    public IReadOnlyList<(string Id, string Type, string Target, bool External)> RelationshipsOf(string source)
-    {
-        if (!relationships.TryGetValue(source, out List<(string Id, string Type, string Target, bool External)>? list))
-        {
-            relationships[source] = list = [.. Targets(source)];
-        }
-
-        return list;
-    }
+    public IEnumerable<(string Id, string Type, string Target, bool External)> RelationshipsOf(string source) => Targets(source);
 
     /// <summary>A part's bytes, or null.</summary>
     public byte[]? Part(string name) => parts.TryGetValue(name, out byte[]? data) ? data : null;
@@ -197,7 +190,8 @@ internal sealed class PptRoundTrip
         {
             using XmlReader reader = XmlReader.Create(new MemoryStream(bytes), new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = 256L * 1024 * 1024 });
             XElement? root = XDocument.Load(reader).Root;
-            if (root is not null)
+            // Each level has its '<': a part with no more of them than the limit is not walked.
+            if (root is not null && bytes.AsSpan().Count((byte)'<') > maxDepth * 4L)
             {
                 StrictNamespaces.CheckDepth(root, maxDepth);
             }
