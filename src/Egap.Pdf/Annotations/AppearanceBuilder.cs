@@ -18,6 +18,15 @@ internal static class AppearanceBuilder
 
     private const double MinEndingSize = 4;
 
+    /// <summary>
+    /// The largest coordinate, width or font size an appearance is drawn with, far past any page, so that no sum or product
+    /// of them leaves the range of numbers a PDF can hold.
+    /// </summary>
+    internal const double MaxDrawnNumber = 1e9;
+
+    /// <summary>The most segments the squiggly lines of one annotation have; longer ones get wider waves.</summary>
+    private const int MaxSquiggleSegments = 50_000;
+
     private static readonly PdfRgbColor NoteYellow = new(1, 1, 0);
 
     /// <summary>Whether Egap can draw an appearance for the annotation's subtype.</summary>
@@ -52,6 +61,12 @@ internal static class AppearanceBuilder
     {
         if (!Supports(annotation))
         {
+            return null;
+        }
+
+        if (!CanDraw(annotation))
+        {
+            document.Log.Add(PdfWarningCode.AppearanceNotDrawn, $"A {annotation.Subtype} annotation has numbers too large to draw; its appearance was not drawn.", annotation.Reference?.ObjectNumber);
             return null;
         }
 
@@ -108,6 +123,35 @@ internal static class AppearanceBuilder
         });
         stream.SetDecodedBytes(content.ToArray());
         return stream;
+    }
+
+    /// <summary>Whether a number is one an appearance can be drawn with.</summary>
+    internal static bool InRange(double value)
+    {
+        return Math.Abs(value) <= MaxDrawnNumber;
+    }
+
+    /// <summary>Whether a rectangle, a border width and its dash lengths are all ones an appearance can be drawn with.</summary>
+    internal static bool InRange(PdfAnnotation annotation)
+    {
+        PdfRectangle box = annotation.Rectangle;
+        return InRange(box.Left) && InRange(box.Bottom) && InRange(box.Right) && InRange(box.Top) && InRange(annotation.BorderWidth)
+            && (annotation.BorderStyle != PdfBorderStyle.Dashed || annotation.BorderDash.All(InRange));
+    }
+
+    private static bool CanDraw(PdfAnnotation annotation)
+    {
+        static bool All(IEnumerable<PdfPoint> points) => points.All(p => InRange(p.X) && InRange(p.Y));
+        return InRange(annotation) && annotation switch
+        {
+            PdfLineAnnotation line => All([line.Start, line.End]),
+            PdfPolyLineAnnotation polyLine => All(polyLine.Vertices),
+            PdfPolygonAnnotation polygon => All(polygon.Vertices),
+            PdfInkAnnotation ink => ink.Strokes.Distinct().All(All),
+            PdfTextMarkupAnnotation markup => All(markup.QuadPoints),
+            PdfFreeTextAnnotation freeText => InRange(DefaultAppearance.Parse(freeText.DefaultAppearance).Size ?? 0),
+            _ => true,
+        };
     }
 
     private static double Width(PdfAnnotation annotation)
@@ -308,7 +352,8 @@ internal static class AppearanceBuilder
         }
 
         content.LineCap(1).LineJoin(1);
-        foreach (IReadOnlyList<PdfPoint> stroke in ink.Strokes.Where(s => s.Count > 0))
+        // A stroke the list names again and again is drawn once.
+        foreach (IReadOnlyList<PdfPoint> stroke in ink.Strokes.Distinct().Where(s => s.Count > 0))
         {
             content.MoveTo(stroke[0].X, stroke[0].Y);
             if (stroke.Count == 1)
@@ -336,6 +381,7 @@ internal static class AppearanceBuilder
         PdfRgbColor color = markup.Color ?? (markup is PdfHighlightAnnotation ? NoteYellow : PdfRgbColor.Black);
         IReadOnlyList<PdfPoint> points = markup.QuadPoints;
         content.Rgb(color.Red, color.Green, color.Blue).Rgb(color.Red, color.Green, color.Blue, stroke: true);
+        double squiggleScale = markup is PdfSquigglyAnnotation ? SquiggleScale(points) : 1;
         for (int i = 0; i + 3 < points.Count; i += 4)
         {
             PdfPoint upperLeft = points[i];
@@ -366,7 +412,7 @@ internal static class AppearanceBuilder
                     content.LineWidth(width).MoveTo(middleLeft.X, middleLeft.Y).LineTo(middleRight.X, middleRight.Y).Stroke();
                     break;
                 case PdfSquigglyAnnotation:
-                    Squiggle(content, lowerLeft, lowerRight, upperLeft, height, width);
+                    Squiggle(content, lowerLeft, lowerRight, upperLeft, height, width, squiggleScale);
                     break;
             }
         }
@@ -374,8 +420,28 @@ internal static class AppearanceBuilder
         return true;
     }
 
-    /// <summary>A zigzag along the bottom of a quadrilateral, a wave every quarter of its height.</summary>
-    private static void Squiggle(PdfContentWriter content, PdfPoint lowerLeft, PdfPoint lowerRight, PdfPoint upperLeft, double height, double width)
+    /// <summary>How many times too many segments the squiggly lines of all the quadrilaterals would have; 1 when not.</summary>
+    private static double SquiggleScale(IReadOnlyList<PdfPoint> points)
+    {
+        long segments = 0;
+        for (int i = 0; i + 3 < points.Count; i += 4)
+        {
+            double height = Distance(points[i], points[i + 2]);
+            segments += SquiggleSegments(Distance(points[i + 2], points[i + 3]), height);
+        }
+
+        return Math.Max(1, (double)segments / MaxSquiggleSegments);
+    }
+
+    private static int SquiggleSegments(double length, double height)
+    {
+        return length == 0 || height == 0 ? 0 : (int)Math.Min(10_000, Math.Ceiling(length / Math.Max(1, height / 8)));
+    }
+
+    /// <summary>
+    /// A zigzag along the bottom of a quadrilateral, a wave every quarter of its height, or wider by <paramref name="scale"/>.
+    /// </summary>
+    private static void Squiggle(PdfContentWriter content, PdfPoint lowerLeft, PdfPoint lowerRight, PdfPoint upperLeft, double height, double width, double scale)
     {
         double length = Distance(lowerLeft, lowerRight);
         if (length == 0 || height == 0)
@@ -391,7 +457,13 @@ internal static class AppearanceBuilder
         double amplitude = Math.Max(0.5, height / 16);
         content.LineWidth(width).LineJoin(1);
         content.MoveTo(lowerLeft.X + (vx * amplitude), lowerLeft.Y + (vy * amplitude));
-        int count = Math.Min(10_000, (int)Math.Ceiling(length / step));
+        int count = SquiggleSegments(length, height);
+        if (scale > 1)
+        {
+            count = Math.Max(1, (int)(count / scale));
+            step = length / count;
+        }
+
         for (int i = 1; i <= count; i++)
         {
             double along = Math.Min(length, i * step);
@@ -665,7 +737,7 @@ internal static class AppearanceBuilder
             PdfLineAnnotation line => [line.Start, line.End],
             PdfPolyLineAnnotation polyLine => polyLine.Vertices,
             PdfPolygonAnnotation polygon => polygon.Vertices,
-            PdfInkAnnotation ink => ink.Strokes.SelectMany(s => s),
+            PdfInkAnnotation ink => ink.Strokes.Distinct().SelectMany(s => s),
             _ => null,
         };
         List<PdfPoint>? list = points?.ToList();

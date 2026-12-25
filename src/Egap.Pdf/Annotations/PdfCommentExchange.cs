@@ -39,39 +39,73 @@ public sealed partial class PdfDocument
             return onPage.GetValueOrDefault(name);
         }
 
-        PdfMarkupAnnotation? Import(PdfFormComment comment)
+        // Whether a comment needs nothing added: handled already, for a page there is not, or on its page already.
+        bool Settled(PdfFormComment comment, out PdfMarkupAnnotation? annotation)
         {
-            if (done.TryGetValue(comment, out PdfMarkupAnnotation? known))
+            if (done.TryGetValue(comment, out annotation))
             {
-                return known;
+                return true;
             }
 
             if (comment.PageIndex >= pageCount)
             {
                 done[comment] = null;
                 outside.Add(comment);
-                return null;
+                return true;
             }
 
-            PdfPage page = Pages[comment.PageIndex];
             if (comment.Annotation.Name is string name && Named(comment.PageIndex, name) is PdfMarkupAnnotation existing)
             {
-                done[comment] = existing;
+                done[comment] = annotation = existing;
                 present.Add(comment);
-                return existing;
+                return true;
             }
 
-            // A loop of replies is broken where it closes; the parent goes in first so the reply can point at it.
-            busy.Add(comment);
-            PdfMarkupAnnotation? parent = comment.InReplyTo is PdfFormComment reply && !busy.Contains(reply)
-                ? Import(reply)
-                : comment.InReplyToName is string parentName ? Named(comment.PageIndex, parentName) : null;
-            busy.Remove(comment);
-            if (done.TryGetValue(comment, out known))
+            return false;
+        }
+
+        void Import(PdfFormComment comment)
+        {
+            if (Settled(comment, out _))
             {
-                return known;
+                return;
             }
 
+            // The parents go in first so each reply can point at its own; a loop of replies is broken where it closes. A
+            // chain is walked in a loop, however long it is.
+            Stack<PdfFormComment> chain = new();
+            PdfMarkupAnnotation? parent;
+            PdfFormComment at = comment;
+            while (true)
+            {
+                chain.Push(at);
+                busy.Add(at);
+                if (at.InReplyTo is PdfFormComment reply && !busy.Contains(reply))
+                {
+                    if (Settled(reply, out parent))
+                    {
+                        break;
+                    }
+
+                    at = reply;
+                }
+                else
+                {
+                    parent = at.InReplyToName is string parentName ? Named(at.PageIndex, parentName) : null;
+                    break;
+                }
+            }
+
+            while (chain.TryPop(out PdfFormComment? next))
+            {
+                busy.Remove(next);
+                parent = Add(next, parent);
+            }
+        }
+
+        PdfMarkupAnnotation? Add(PdfFormComment comment, PdfMarkupAnnotation? parent)
+        {
+            PdfPage page = Pages[comment.PageIndex];
             if (Forms.CommentCopy.Copy(comment.Annotation.Dictionary) is not PdfMarkupAnnotation copy)
             {
                 done[comment] = null;
@@ -134,15 +168,22 @@ public sealed partial class PdfDocument
         List<int> indexes = pageIndexes is null ? [.. Enumerable.Range(0, Pages.Count)] : [.. pageIndexes.Distinct().Order()];
         Dictionary<PdfDictionary, PdfFormComment> comments = new(ReferenceEqualityComparer.Instance);
         List<(PdfMarkupAnnotation From, PdfFormComment To)> replies = [];
+        long budget = Forms.CommentCopy.MaxExportedObjects;
+        int tooLarge = 0;
         foreach (int index in indexes)
         {
             ArgumentOutOfRangeException.ThrowIfNegative(index, nameof(pageIndexes));
             ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, Pages.Count, nameof(pageIndexes));
             foreach (PdfAnnotation annotation in Pages[index].Annotations)
             {
-                if (annotation is not PdfMarkupAnnotation markup || !PdfFormComment.Subtypes.Contains(markup.Subtype)
-                    || Forms.CommentCopy.Copy(markup.Dictionary) is not PdfMarkupAnnotation copy)
+                if (annotation is not PdfMarkupAnnotation markup || !PdfFormComment.Subtypes.Contains(markup.Subtype))
                 {
+                    continue;
+                }
+
+                if (Forms.CommentCopy.Copy(markup.Dictionary, ref budget) is not PdfMarkupAnnotation copy)
+                {
+                    tooLarge++;
                     continue;
                 }
 
@@ -160,6 +201,11 @@ public sealed partial class PdfDocument
                     replies.Add((markup, comment));
                 }
             }
+        }
+
+        if (tooLarge > 0)
+        {
+            Log.Add(PdfWarningCode.FormDataIgnored, $"{tooLarge} comments were not exported: they hold more data than is copied.", objectNumber: null);
         }
 
         foreach ((PdfMarkupAnnotation from, PdfFormComment to) in replies)

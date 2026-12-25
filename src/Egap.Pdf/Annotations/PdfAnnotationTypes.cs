@@ -606,9 +606,31 @@ public sealed class PdfInkAnnotation : PdfMarkupAnnotation
     /// <summary>The strokes (<c>/InkList</c>), each a list of points; entries that are not arrays are left out.</summary>
     public IReadOnlyList<IReadOnlyList<PdfPoint>> Strokes
     {
-        get => Dictionary.Get<PdfArray>("InkList") is PdfArray list
-            ? [.. Enumerable.Range(0, list.Count).Select(list.Get<PdfArray>).OfType<PdfArray>().Select(PdfPoint.FromArray)]
-            : [];
+        get
+        {
+            if (Dictionary.Get<PdfArray>("InkList") is not PdfArray list)
+            {
+                return [];
+            }
+
+            // An array the list names more than once is read once and shares its points.
+            Dictionary<PdfArray, IReadOnlyList<PdfPoint>> read = new(ReferenceEqualityComparer.Instance);
+            List<IReadOnlyList<PdfPoint>> strokes = new(list.Count);
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (list.Get<PdfArray>(i) is PdfArray stroke)
+                {
+                    if (!read.TryGetValue(stroke, out IReadOnlyList<PdfPoint>? points))
+                    {
+                        read[stroke] = points = PdfPoint.FromArray(stroke);
+                    }
+
+                    strokes.Add(points);
+                }
+            }
+
+            return strokes;
+        }
         set
         {
             ArgumentNullException.ThrowIfNull(value);
