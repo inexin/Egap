@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Xml;
 using System.Xml.Linq;
@@ -118,10 +119,13 @@ internal static class SheetObjectWriter
     {
         List<(string, XElement)> elements = [];
         HashSet<string> ids = [.. relationships.Select(r => r.Id)];
+        // Ids are only added, so each search goes on where the last one found its id.
+        int next = 1;
         string NextId()
         {
-            for (int i = 1; ; i++)
+            for (int i = next; ; i++)
             {
+                next = i;
                 string id = "rId" + XlsxNames.Integer(i);
                 if (ids.Add(id))
                 {
@@ -212,10 +216,16 @@ internal static class SheetObjectWriter
     private static IEnumerable<XElement> ConditionalFormatting(Worksheet sheet, SheetObjectState state)
     {
         List<ConditionalFormatRule> rules = [.. sheet.ConditionalFormats.SelectMany(f => f.Rules)];
+        Dictionary<int, int> counts = [];
+        foreach (ConditionalFormatRule rule in rules)
+        {
+            CollectionsMarshal.GetValueRefOrAddDefault(counts, rule.Priority, out _)++;
+        }
+
         HashSet<int> used = [];
         foreach (ConditionalFormatRule rule in rules)
         {
-            if (rule.Priority > 0 && rules.Count(r => r.Priority == rule.Priority) == 1)
+            if (rule.Priority > 0 && counts[rule.Priority] == 1)
             {
                 used.Add(rule.Priority);
             }
@@ -690,10 +700,12 @@ internal static class SheetObjectWriter
         XElement? oldRoot = source?.Drawing?.Part.LoadXml().Root;
         List<OpcRelationship> drawingRels = source?.Drawing is { } part ? [.. part.Part.Relationships] : [];
         HashSet<string> ids = [.. drawingRels.Select(r => r.Id)];
+        int nextImage = 1;
         string NextImageId()
         {
-            for (int i = 1; ; i++)
+            for (int i = nextImage; ; i++)
             {
+                nextImage = i;
                 string id = "rId" + XlsxNames.Integer(i);
                 if (ids.Add(id))
                 {
