@@ -171,6 +171,11 @@ internal sealed partial class HtmlReader
             reader.Warn(ConversionWarningKind.ResourceNotLoaded, "Style sheets and pictures the resolver did not give");
         }
 
+        if (dom.TagsLeftOut)
+        {
+            reader.Warn(ConversionWarningKind.FormattingDropped, "Elements past the most that may be nested or left unclosed, kept as their text");
+        }
+
         reader.Build(dom);
         warnings = [.. reader.warnings.Select(w => new ConversionWarning(w.Key, w.Value.Message, w.Value.Count))];
         return reader.document;

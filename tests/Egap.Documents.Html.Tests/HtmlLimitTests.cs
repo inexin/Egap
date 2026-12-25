@@ -24,6 +24,22 @@ public class HtmlLimitTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FormattingLeftOutIsWarnedOf(bool bytes)
+    {
+        string html = string.Concat(Enumerable.Range(0, 40).Select(i => $"<p><b id=n{i}></p>")) + "<p>end";
+
+        IReadOnlyList<ConversionWarning> warnings;
+        Document document = bytes
+            ? HtmlFormat.Load(new MemoryStream(Encoding.UTF8.GetBytes(html)), out warnings)
+            : HtmlFormat.Parse(html, out warnings);
+
+        Assert.Contains("end", document.GetText(), StringComparison.Ordinal);
+        Assert.Contains(warnings, w => w.Kind == ConversionWarningKind.FormattingDropped);
+    }
+
+    [Theory]
     [InlineData("<p><b><i><u><font color=red><a href=x><em>a</em></a></font></u></i></b></p>")]
     [InlineData("<p><b>a<p><b>b<p><b>c<p><b>d<p><b>e<p><b>f<p><b>g<p><b>h<p><b>i<p><b>j<p><b>k<p><b>l<p><b>m<p><b>n<p><b>o<p><b>p<p><b>q<p><b>r")]
     public void OrdinaryFormattingIsNotTouched(string html)
