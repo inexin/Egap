@@ -55,6 +55,7 @@ internal sealed class DependencyGraph
     private readonly HashSet<long> changed = [];
     private readonly HashSet<Node> volatiles = [];
     private bool all;
+    private bool anyRuntime;
     private int stamp;
 
     /// <summary>How many formula cells the graph holds.</summary>
@@ -108,6 +109,7 @@ internal sealed class DependencyGraph
         levels.Clear();
         broad.Clear();
         volatiles.Clear();
+        anyRuntime = false;
         ForgetChanges();
     }
 
@@ -124,6 +126,7 @@ internal sealed class DependencyGraph
 
         IndexAll(node, add: false);
         node.Runtime = runtime;
+        anyRuntime = true;
         IndexAll(node, add: true);
         return true;
     }
@@ -154,6 +157,11 @@ internal sealed class DependencyGraph
     /// </summary>
     public bool GiveUpRuntimeCycles(CalculationPlan plan)
     {
+        if (!anyRuntime)
+        {
+            return false;
+        }
+
         bool gaveUp = false;
         foreach (CalculationStep step in plan.Steps)
         {
@@ -395,14 +403,19 @@ internal sealed class DependencyGraph
             members[fill[component[i]]++] = i;
         }
 
-        // How many of each component's members are formulas; the rest are ranges and blocks, which take no step.
-        int[] formulas = new int[components];
-        for (int i = 0; i < count; i++)
+        // How many of a component's members are formulas; the rest are ranges and blocks, which take no step.
+        int Formulas(int c)
         {
-            if (walk.Nodes[i].Targets is null)
+            int formulas = 0;
+            for (int m = first[c]; m < first[c + 1]; m++)
             {
-                formulas[component[i]]++;
+                if (walk.Nodes[members[m]].Targets is null)
+                {
+                    formulas++;
+                }
             }
+
+            return formulas;
         }
 
         // Tarjan numbers components in reverse topological order: a component is numbered after every component it
@@ -411,7 +424,7 @@ internal sealed class DependencyGraph
         int maxLevel = 0;
         for (int c = components - 1; c >= 0; c--)
         {
-            int after = level[c] + (formulas[c] == 0 ? 0 : 1);
+            int after = level[c] + (Formulas(c) == 0 ? 0 : 1);
             for (int m = first[c]; m < first[c + 1]; m++)
             {
                 int i = members[m];
@@ -435,8 +448,8 @@ internal sealed class DependencyGraph
         {
             int size = first[c + 1] - first[c];
             int i = members[first[c]];
-            cycle[c] = formulas[c] > 0 && (size > 1 || edges[edgeStart[i]..edgeEnd[i]].Contains(i));
-            if (!cycle[c] && formulas[c] > 0)
+            cycle[c] = Formulas(c) > 0 && (size > 1 || edges[edgeStart[i]..edgeEnd[i]].Contains(i));
+            if (!cycle[c] && Formulas(c) > 0)
             {
                 plainCount[level[c]]++;
             }
@@ -450,7 +463,7 @@ internal sealed class DependencyGraph
             int l = level[c];
             if (cycle[c])
             {
-                CellKey[] ring = new CellKey[formulas[c]];
+                CellKey[] ring = new CellKey[Formulas(c)];
                 for (int m = first[c], n = 0; m < first[c + 1]; m++)
                 {
                     if (walk.Nodes[members[m]].Targets is null)
@@ -461,7 +474,7 @@ internal sealed class DependencyGraph
 
                 rings.Add((l, ring));
             }
-            else if (formulas[c] > 0)
+            else if (Formulas(c) > 0)
             {
                 plain[l] ??= new CellKey[plainCount[l]];
                 plain[l][plainFill[l]++] = walk.Nodes[members[first[c]]].Key;

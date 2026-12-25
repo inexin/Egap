@@ -27,7 +27,11 @@ internal enum OpCode : byte
     /// <summary>The spill range of the cell on top (<c>#</c>).</summary>
     Spill,
 
-    /// <summary>Apply the binary operator <c>(BinaryOperator)A</c> to the two top values; <c>B</c> is 1 for a + or - that is the whole formula, where Excel drops rounding noise.</summary>
+    /// <summary>
+    /// Apply the binary operator <c>(BinaryOperator)A</c> to the two top values; <c>B</c> is 1 for a + or - that is the whole
+    /// formula, where Excel drops rounding noise, and 2 for a <c>:</c> with INDEX on a side, whose result may take in the
+    /// formula's own cell.
+    /// </summary>
     Binary,
 
     /// <summary>The union of the <c>A</c> references on top.</summary>
@@ -306,7 +310,7 @@ internal sealed class FormulaCompiler
             case BinaryNode binary:
                 Emit(binary.Left);
                 Emit(binary.Right);
-                code.Add(new Instruction(OpCode.Binary, (int)binary.Operator));
+                code.Add(new Instruction(OpCode.Binary, (int)binary.Operator, IsIndexRange(binary) ? 2 : 0));
                 depth--;
                 break;
             case FunctionNode function:
@@ -318,6 +322,12 @@ internal sealed class FormulaCompiler
                 break;
         }
     }
+
+    /// <summary>Whether a node is a range with INDEX on a side, as <c>C1:INDEX(C:C,5)</c>.</summary>
+    public static bool IsIndexRange(BinaryNode binary) =>
+        binary.Operator == BinaryOperator.Range && (IsIndex(binary.Left) || IsIndex(binary.Right));
+
+    private static bool IsIndex(FormulaNode node) => node is FunctionNode function && FunctionName(function.Name) == "INDEX";
 
     /// <summary>Pushes the local a word names, if it names one.</summary>
     private bool Local(FormulaNode word)

@@ -26,9 +26,6 @@ internal sealed class EvalContext
     /// <summary>The context the evaluation started with, which holds what is counted over all of it; null for that one.</summary>
     private EvalContext? root;
 
-    /// <summary>On the first context: how many names were evaluated within names.</summary>
-    private int nestedNames;
-
     private Totals? totals;
 
     public EvalContext(Worksheet sheet, int row, int column)
@@ -74,10 +71,10 @@ internal sealed class EvalContext
     private EvalContext Root => root ?? this;
 
     /// <summary>Counts an evaluation of a name from within a name; false when there have been too many.</summary>
-    public bool CountNestedName() => NameDepth == 0 || ++Root.nestedNames <= MaxNestedNames;
+    public bool CountNestedName() => NameDepth <= 1 || ++Total.NestedNames <= MaxNestedNames;
 
     /// <summary>Whether the evaluation has met names within names often enough to keep their values.</summary>
-    public bool KeepsNames => Root.nestedNames > NamesBeforeKeeping;
+    public bool KeepsNames => Root.totals is { NestedNames: > NamesBeforeKeeping };
 
     /// <summary>The sheet of the formula's cell, whichever sheet this context's names are on.</summary>
     public Worksheet Home => Root.Sheet;
@@ -99,7 +96,7 @@ internal sealed class EvalContext
         return value;
     }
 
-    /// <summary>Notes the reference INDEX gave: the formula's own cell, or a range with it, counts as read.</summary>
+    /// <summary>Notes the reference INDEX, or a range built on it, gave: the formula's own cell, or a range with it, counts as read.</summary>
     public EvalValue NotedIndex(in EvalValue value)
     {
         if (value.Kind == EvalKind.Reference)
@@ -207,6 +204,9 @@ internal sealed class EvalContext
 
         public long ArrayText;
 
+        /// <summary>How many names were evaluated within names.</summary>
+        public int NestedNames;
+
         public List<SheetArea>? Read;
 
         public bool OwnCell;
@@ -307,6 +307,11 @@ internal static class FormulaEvaluator
                 case OpCode.Binary:
                     sp--;
                     stack[sp - 1] = Binary((BinaryOperator)instruction.A, stack[sp - 1], stack[sp], context, last: instruction.B == 1);
+                    if (instruction.B == 2)
+                    {
+                        context.NotedIndex(stack[sp - 1]);
+                    }
+
                     break;
                 case OpCode.Union:
                     sp -= instruction.A - 1;

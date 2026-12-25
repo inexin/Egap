@@ -284,6 +284,7 @@ public sealed class CalculationLimitTests
     [Theory]
     [InlineData("A1", "=INDEX(A1:A3,1)")]
     [InlineData("C3", "=SUM(C1:INDEX(C:C,ROW()))")]
+    [InlineData("C3", "=SUM(C5:INDEX(C:C,1))")]
     public void IndexGivingTheFormulasOwnCellIsACircle(string cell, string formula)
     {
         Worksheet sheet = Sheet();

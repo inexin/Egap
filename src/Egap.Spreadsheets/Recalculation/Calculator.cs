@@ -124,7 +124,12 @@ internal sealed class Calculator
             }
 
             spillsMoved.Clear();
-            reads.Clear();
+            // Empty unless a calculation was broken off; clearing an empty queue would still allocate.
+            if (!reads.IsEmpty)
+            {
+                reads.Clear();
+            }
+
             CalculationPlan plan = graph.Plan();
             while (graph.GiveUpRuntimeCycles(plan))
             {
@@ -159,7 +164,7 @@ internal sealed class Calculator
     private bool RecordReads(CalculationPlan plan, IReadOnlyList<CellKey[]> circular)
     {
         // A cycle's formulas are ordered by the cycle; what they read as they run adds nothing to that.
-        HashSet<CellKey> rings = reads.IsEmpty ? [] : [.. circular.SelectMany(ring => ring)];
+        HashSet<CellKey>? rings = null;
         Dictionary<(int Sheet, int Column), List<int>>? planned = null;
         bool again = false;
         while (reads.TryDequeue(out (CellKey Cell, Precedent[]? Areas) read))
@@ -170,6 +175,7 @@ internal sealed class Calculator
                 continue;
             }
 
+            rings ??= [.. circular.SelectMany(ring => ring)];
             if (rings.Contains(read.Cell) || !graph.SetRuntime(read.Cell, read.Areas))
             {
                 continue;
@@ -444,7 +450,7 @@ internal sealed class Calculator
                 if (binary.Operator == BinaryOperator.Range)
                 {
                     Span(precedents, start);
-                    if (IsIndex(binary.Left) || IsIndex(binary.Right))
+                    if (FormulaCompiler.IsIndexRange(binary))
                     {
                         LeaveOutOwnCell(context, precedents, start);
                     }
@@ -479,11 +485,8 @@ internal sealed class Calculator
 
         int start = precedents.Count;
         Analyze(node, context, precedents, ref isVolatile);
-        if (reference && index == 0 && called == "INDEX")
-        {
-            LeaveOutOwnCell(context, precedents, start);
-        }
-        else if (reference && called is "FORMULATEXT" or "ISFORMULA")
+        // INDEX's reference, and FORMULATEXT's or ISFORMULA's, may hold the formula's own cell without its value being read.
+        if (reference && ((called == "INDEX" && index == 0) || called is "FORMULATEXT" or "ISFORMULA"))
         {
             LeaveOutOwnCell(context, precedents, start);
         }
@@ -496,8 +499,6 @@ internal sealed class Calculator
         ParenthesesNode parentheses => parentheses.Items.All(item => IsPlainReference(item.Node)),
         _ => false,
     };
-
-    private static bool IsIndex(FormulaNode node) => node is FunctionNode function && FormulaCompiler.FunctionName(function.Name) == "INDEX";
 
     /// <summary>The kinds of CELL's information that are not the cell's value.</summary>
     private static bool AsksWhere(string info) => info.ToUpperInvariant() is
