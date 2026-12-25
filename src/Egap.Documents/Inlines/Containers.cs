@@ -640,12 +640,30 @@ internal static class InlineRules
                 return "A footnote or endnote cannot go into a note or comment.";
             case Comment when story is CommentStory:
                 return "A comment cannot go into a comment.";
-            case Hyperlink when owner is Hyperlink || owner.GetAncestor<Hyperlink>() is not null:
+            case Hyperlink when IsWithin<Hyperlink>(owner):
                 return "A hyperlink cannot go into a hyperlink.";
-            case Ruby when owner is Ruby || owner.GetAncestor<Ruby>() is not null:
+            case Ruby when IsWithin<Ruby>(owner):
                 return "A ruby cannot go into a ruby.";
             default:
                 return null;
         }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="node"/> is a <typeparamref name="T"/> or in one, within its story: a note's, comment's or text
+    /// box's text is not inside what its anchor is inside.
+    /// </summary>
+    private static bool IsWithin<T>(Node? node)
+        where T : Node
+    {
+        for (; node is not null and not Story; node = node.Parent)
+        {
+            if (node is T)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

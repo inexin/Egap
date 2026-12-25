@@ -58,7 +58,7 @@ internal sealed class EgapSession : CliHostSession
         return error switch
         {
             PdfLimitException or DocumentLimitException => $"exceeds a safety limit: {error.Message} Raise it with --limit if you trust the file.",
-            PdfPasswordException => $"{error.Message} Give the password with --password-env, --password-file or --password.",
+            PdfPasswordException or DocumentPasswordException => $"{error.Message} Give the password with --password-env, --password-file or --password.",
             _ => error.Message,
         };
     }

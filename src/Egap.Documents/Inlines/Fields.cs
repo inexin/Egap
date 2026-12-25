@@ -151,7 +151,10 @@ public sealed class FieldStart : Inline
         set => SetProperty(ref dirty, value);
     }
 
-    /// <summary>The field this start begins, its parts found in document order; null when its end is missing.</summary>
+    /// <summary>
+    /// The field this start begins, its parts found in document order; null when its end is missing, or when fields nest
+    /// more than 64 deep inside it (Word stops at 20).
+    /// </summary>
     public Field? GetField()
     {
         return Field.From(this);
@@ -260,7 +263,39 @@ public sealed class Field
     public string Code => string.Concat(CodeNodes.Select(static n => n switch { Run r => r.Text, Tab => "\t", _ => null }));
 
     /// <summary>The kind, from the code's first word.</summary>
-    public FieldKind Kind => KindOf(Code);
+    public FieldKind Kind => KindOf(CodeNodes is [Run only] ? only.Text : CodeHead());
+
+    /// <summary>The start of <see cref="Code"/>, far enough to hold its first word, so naming the kind does not join all of it.</summary>
+    private string CodeHead()
+    {
+        // Longer than any keyword: a first word cut off here names no field, as the whole word would not.
+        const int Longest = 32;
+        StringBuilder head = new();
+        foreach (Inline inline in CodeNodes)
+        {
+            string? text = inline switch { Run r => r.Text, Tab => "\t", _ => null };
+            if (text is null)
+            {
+                continue;
+            }
+
+            foreach (char c in text)
+            {
+                if (head.Length == 0 && char.IsWhiteSpace(c))
+                {
+                    continue;
+                }
+
+                head.Append(c);
+                if (c is ' ' or '\t' or '\\' or '"' || head.Length >= Longest || head[0] == '=')
+                {
+                    return head.ToString();
+                }
+            }
+        }
+
+        return head.ToString();
+    }
 
     /// <summary>The code with each nested field replaced by its result, as Word reads an IF's or a formula's operands.</summary>
     internal string ResolvedCode => Resolve(out _);
@@ -414,12 +449,24 @@ public sealed class Field
         };
     }
 
+    /// <summary>
+    /// How many levels of fields may nest inside a field. A field holding more is not read as one, so no node is walked for
+    /// more than this many fields around it. Word allows 20.
+    /// </summary>
+    private const int MaxNesting = 64;
+
     /// <summary>The field <paramref name="start"/> begins: walks forward in document order, counting nested starts.</summary>
     internal static Field? From(FieldStart start)
     {
         if (start.GetAncestor<Story>() is not { } story)
         {
             return FromSiblings(start);
+        }
+
+        // Known to have no field: found once for the whole story, so starts without ends are not each walked to its end.
+        if (story.EndedFields is { } ended && ended.Version == story.Version && !ended.Starts.Contains(start))
+        {
+            return null;
         }
 
         int depth = 0;
@@ -440,7 +487,11 @@ public sealed class Field
             switch (node)
             {
                 case FieldStart:
-                    depth++;
+                    if (++depth > MaxNesting)
+                    {
+                        return Missing(story);
+                    }
+
                     break;
                 case FieldSeparator s when depth == 0 && separator is null:
                     separator = s;
@@ -467,7 +518,46 @@ public sealed class Field
             }
         }
 
+        return Missing(story);
+    }
+
+    /// <summary>Notes which of <paramref name="story"/>'s field starts have fields, after one turned out to have none.</summary>
+    private static Field? Missing(Story story)
+    {
+        if (story.EndedFields?.Version != story.Version)
+        {
+            story.EndedFields = new EndedFieldStarts(story.Version, EndedStarts(story));
+        }
+
         return null;
+    }
+
+    /// <summary>The starts in <paramref name="story"/> that have an end and no more than <see cref="MaxNesting"/> levels inside, in one walk.</summary>
+    private static HashSet<FieldStart> EndedStarts(Story story)
+    {
+        HashSet<FieldStart> ended = [];
+        Stack<(FieldStart Start, int Height)> open = new();
+        foreach (Node node in story.Descendants())
+        {
+            if (node is FieldStart start && start.OwnerStory == story)
+            {
+                open.Push((start, 0));
+            }
+            else if (node is FieldEnd && node.OwnerStory == story && open.TryPop(out (FieldStart Start, int Height) field))
+            {
+                if (field.Height <= MaxNesting)
+                {
+                    ended.Add(field.Start);
+                }
+
+                if (open.TryPop(out (FieldStart Start, int Height) outer))
+                {
+                    open.Push((outer.Start, Math.Max(outer.Height, field.Height + 1)));
+                }
+            }
+        }
+
+        return ended;
     }
 
     /// <summary>A field in a paragraph not yet in a story: its parts must be in that paragraph.</summary>
@@ -487,7 +577,11 @@ public sealed class Field
             switch (node)
             {
                 case FieldStart:
-                    depth++;
+                    if (++depth > MaxNesting)
+                    {
+                        return null;
+                    }
+
                     break;
                 case FieldSeparator s when depth == 0 && separator is null:
                     separator = s;
@@ -512,3 +606,6 @@ public sealed class Field
         return null;
     }
 }
+
+/// <summary>The field starts of a story that begin fields, as of the story's <paramref name="Version"/>.</summary>
+internal sealed record EndedFieldStarts(long Version, HashSet<FieldStart> Starts);

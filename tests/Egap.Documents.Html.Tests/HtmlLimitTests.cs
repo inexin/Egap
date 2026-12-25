@@ -14,6 +14,17 @@ public class HtmlLimitTests
     private static Table TableOf(Document document) => document.Descendants<Table>().First();
 
     [Fact]
+    public void FontFeatureSettingsAreReadOnceEachAndUpToAPoint()
+    {
+        string settings = string.Join(",", Enumerable.Range(0, 1000).Select(i => $"\"a{i:D3}\"")) + ",\"a000\" 2";
+        Document document = HtmlFormat.Parse($"<style>p {{ font-feature-settings: {settings} }}</style>" + Repeat("<p>x</p>", 200));
+
+        FontFeatures features = document.Descendants<Run>().Last().Format.Features!;
+        Assert.Equal(256, features.Count);
+        Assert.Equal(2, features.ValueOf("a000"));
+    }
+
+    [Fact]
     public void FormattingLeftUnclosedIsOpenedAgainOnlySoOften()
     {
         string html = string.Concat(Enumerable.Range(0, 200).Select(i => $"<p><b id=n{i}></p>")) + "<p>end";

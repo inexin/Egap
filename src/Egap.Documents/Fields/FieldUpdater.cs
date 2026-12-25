@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.RegularExpressions;
 
 namespace Egap.Documents;
 
@@ -219,7 +218,7 @@ internal sealed partial class FieldUpdater
             FieldKind.Comments => document.Properties.Comments ?? "",
             FieldKind.LastSavedBy => document.Properties.LastSavedBy ?? "",
             FieldKind.FileName => document.FileName is { } name ? (code.Has("\\P") ? name : Path.GetFileName(name)) : null,
-            FieldKind.DocProperty => code.Arguments.Count > 0 ? document.Properties.Get(code.Arguments[0]) ?? "" : null,
+            FieldKind.DocProperty => code.Arguments.Count > 0 ? DocProperty(code) : null,
             FieldKind.DocVariable => document.Variables[code.Arguments[0]],
             FieldKind.Ref => Ref(code),
             FieldKind.NoteRef => NoteRef(code),
@@ -240,6 +239,31 @@ internal sealed partial class FieldUpdater
 
         SetResult(field, code.ApplyGeneralFormat(result));
         return true;
+    }
+
+    /// <summary>
+    /// A DOCPROPERTY field's text: a date property by Word's name for it, or what <see cref="DocumentProperties.Get"/> has.
+    /// Null, keeping the stored result, for a property the document does not have (one only Word computes, say).
+    /// </summary>
+    private string? DocProperty(FieldCode code)
+    {
+        string name = code.Arguments[0], known = name.ToUpperInvariant();
+        DocumentProperties properties = document.Properties;
+        DateTimeOffset? date = known switch
+        {
+            "CREATETIME" => properties.Created,
+            "LASTSAVEDTIME" => properties.Saved,
+            "LASTPRINTED" => properties.Printed,
+            _ => null,
+        };
+        if (date is { } value)
+        {
+            return FormatDate(value, code, "M/d/yyyy h:mm:ss am/pm");
+        }
+
+        // The core properties Egap holds show empty when they are not set.
+        return properties.Get(name)
+            ?? (known is "TITLE" or "SUBJECT" or "AUTHOR" or "CREATOR" or "KEYWORDS" or "COMMENTS" or "DESCRIPTION" or "CATEGORY" or "LASTSAVEDBY" ? "" : null);
     }
 
     /// <summary>
@@ -420,10 +444,16 @@ internal sealed partial class FieldUpdater
         bool numeric = first is not null && second is not null;
         double a = first ?? 0, b = second ?? 0;
         int comparison = numeric ? a.CompareTo(b) : string.Compare(left, right, StringComparison.Ordinal);
+        bool? matches = !numeric && op is "=" or "<>" ? Wildcard(left, right) : comparison == 0;
+        if (matches is null)
+        {
+            return null;
+        }
+
         bool truth = op switch
         {
-            "=" => numeric ? comparison == 0 : Wildcard(left, right),
-            "<>" => numeric ? comparison != 0 : !Wildcard(left, right),
+            "=" => matches.Value,
+            "<>" => !matches.Value,
             "<" => comparison < 0,
             ">" => comparison > 0,
             "<=" => comparison <= 0,
@@ -483,10 +513,55 @@ internal sealed partial class FieldUpdater
         return bookmarks.GetValueOrDefault(name);
     }
 
-    private static bool Wildcard(string text, string pattern)
+    /// <summary>
+    /// Whether <paramref name="text"/> is <paramref name="pattern"/>, where <c>*</c> stands for any characters and <c>?</c> for
+    /// one, neither for a line feed. Null when telling would take more work than any real field needs.
+    /// </summary>
+    private static bool? Wildcard(string text, string pattern)
     {
-        string regex = "^" + Regex.Escape(pattern).Replace("\\*", ".*", StringComparison.Ordinal).Replace("\\?", ".", StringComparison.Ordinal) + "$";
-        return Regex.IsMatch(text, regex, RegexOptions.None, TimeSpan.FromSeconds(1));
+        // Each step moves on in the text or the pattern, or takes up one more character into the last star.
+        long budget = 20_000_000;
+        ReadOnlySpan<char> rest = text.AsSpan();
+        if (rest.EndsWith("\n") && !pattern.EndsWith('\n'))
+        {
+            rest = rest[..^1];
+        }
+
+        int t = 0, p = 0, star = -1, taken = 0;
+        while (t < rest.Length)
+        {
+            if (--budget < 0)
+            {
+                return null;
+            }
+
+            if (p < pattern.Length && pattern[p] == '*')
+            {
+                star = p++;
+                taken = t;
+            }
+            else if (p < pattern.Length && (pattern[p] == rest[t] || (pattern[p] == '?' && rest[t] != '\n')))
+            {
+                t++;
+                p++;
+            }
+            else if (star >= 0 && rest[taken] != '\n')
+            {
+                p = star + 1;
+                t = ++taken;
+            }
+            else
+            {
+                return false;
+            }
+        }
+
+        while (p < pattern.Length && pattern[p] == '*')
+        {
+            p++;
+        }
+
+        return p == pattern.Length;
     }
 
     private static string FormatDate(DateTimeOffset value, FieldCode code, string fallback)

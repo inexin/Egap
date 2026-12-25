@@ -234,7 +234,14 @@ internal sealed class PlainTextWriter(Document document, TextSaveOptions options
     private string CellText(Cell cell)
     {
         StringBuilder text = new();
-        foreach (Block block in cell.Blocks)
+        CellBlocks(cell.Blocks, text);
+        return text.ToString();
+    }
+
+    /// <summary>Appends blocks of a table cell to its line, those in containers in the order they read.</summary>
+    private void CellBlocks(NodeCollection<Block> blocks, StringBuilder text)
+    {
+        foreach (Block block in blocks)
         {
             StringBuilder part = new();
             switch (block)
@@ -250,9 +257,23 @@ internal sealed class PlainTextWriter(Document document, TextSaveOptions options
                 case Table table:
                     part.AppendJoin(' ', table.Rows.SelectMany(r => r.Cells).Select(CellText));
                     break;
-                case FlexContainer or GridContainer or ContentControl:
-                    part.AppendJoin(' ', block.Descendants<Paragraph>().Select(p => p.GetText()));
-                    break;
+                case ContentControl control:
+                    CellBlocks(control.Blocks, text);
+                    continue;
+                case FlexContainer flex:
+                    foreach (FlexItem item in flex.Items.OrderBy(i => i.Order))
+                    {
+                        CellBlocks(item.Blocks, text);
+                    }
+
+                    continue;
+                case GridContainer grid:
+                    foreach (GridItem item in grid.Items)
+                    {
+                        CellBlocks(item.Blocks, text);
+                    }
+
+                    continue;
             }
 
             string line = part.ToString().Replace('\t', ' ').Replace('\n', ' ').Replace('\r', ' ').Trim();
@@ -261,8 +282,6 @@ internal sealed class PlainTextWriter(Document document, TextSaveOptions options
                 text.Append(text.Length > 0 ? " " : "").Append(line);
             }
         }
-
-        return text.ToString();
     }
 
     /// <summary>Appends inlines' visible text; <paramref name="fields"/> holds, per open field, whether its code is being read.</summary>
