@@ -89,10 +89,15 @@ dynamic code, so native AOT builds cannot use style sheets.
 
 XML that names its style sheet in an `<?xml-stylesheet type="text/xsl" href="..."?>` instruction is transformed by it
 when `ApplyStylesheetInstruction` is on: the style sheet, its includes and its imports are fetched through
-`ResourceResolver` relative to `BaseUri`, as graphics are. A file that names itself as its style sheet is refused. `PdfConvert.FromFile` turns it on for `.xml` files, reading
-from the file's folder. From the command line, `egap convert data.xml -o data.pdf --xsl style.xsl --param name=value`
-does the same, reading the style sheet's includes from its own folder; the MCP server's convert tool takes `xsl` and
-`param`.
+`ResourceResolver` relative to `BaseUri`, as graphics are. A file that names itself as its style sheet is refused.
+
+Converting a file does not run the style sheet it names unless you ask. `PdfConvert.FromFile` fails for such an `.xml`
+file with a `DocumentException`, unless `PdfConvertOptions.Stylesheet` passes a style sheet or
+`PdfConvertOptions.ApplyStylesheetInstruction` is on; the named one is then read from the file's folder. A style sheet is a
+program, so turn it on only for files you trust. From the command line,
+`egap convert data.xml -o data.pdf --xsl style.xsl --param name=value` passes a style sheet, whose includes are read from
+its own folder, and `--apply-stylesheet-instruction` runs the named one. The MCP server's convert tool takes `xsl` and
+`param`, and never runs a named style sheet.
 
 ## FOP extensions
 

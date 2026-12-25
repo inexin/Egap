@@ -76,6 +76,9 @@ internal static class McpCommand
         (JsonElement body, JsonElement definitions) = LoadWorkflowSchema();
         HashSet<string> excluded = [.. McpToolSet.DefaultExcluded, "--strict"];
 
+        // Running the style sheet a file names is left to the person at the command line; convert's xsl argument still works.
+        excluded.Add("--apply-stylesheet-instruction");
+
         // Secrets come only by environment variable name (Q16): never as text in a call, nor from a file the call names.
         foreach (string secret in (string[])["password", "save-password", "user-password", "owner-password", "cert-password", "new-password"])
         {

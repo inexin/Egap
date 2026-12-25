@@ -180,7 +180,7 @@ public sealed class XslFoLimitTests
         {
             string path = Path.Combine(folder, "self.xml");
             File.WriteAllText(path, """<?xml-stylesheet type="text/xsl" href="self.xml"?>""" + Copy);
-            DocumentException e = Assert.Throws<DocumentException>(() => Egap.Documents.Pdf.PdfConvert.FromFile(path));
+            DocumentException e = Assert.Throws<DocumentException>(() => Egap.Documents.Pdf.PdfConvert.FromFile(path, new Egap.Documents.Pdf.PdfConvertOptions { ApplyStylesheetInstruction = true }));
             Assert.Contains("itself", e.Message, StringComparison.Ordinal);
         }
         finally
