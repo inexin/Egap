@@ -30,7 +30,7 @@ public static class PdfLayoutAnalyzer
     /// </summary>
     /// <param name="document">The document.</param>
     /// <param name="options">How to analyse; <see cref="PdfLayoutOptions.Default"/> when null.</param>
-    /// <param name="cancellationToken">Stops between pages.</param>
+    /// <param name="cancellationToken">Stops the analysis.</param>
     public static IReadOnlyList<PdfPageLayout> Analyze(PdfDocument document, PdfLayoutOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(document);
@@ -69,7 +69,7 @@ public static class PdfLayoutAnalyzer
         foreach (int index in indices)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            drafts.Add(PageAnalysis.Analyze(document, index, tags, outline, options));
+            drafts.Add(PageAnalysis.Analyze(document, index, tags, outline, options, cancellationToken));
         }
 
         return (drafts, Finish(drafts, outline));

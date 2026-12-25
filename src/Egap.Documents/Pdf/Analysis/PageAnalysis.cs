@@ -14,7 +14,8 @@ namespace Egap.Documents.Pdf;
 internal static class PageAnalysis
 {
     /// <summary>Analyses page <paramref name="index"/> up to its paragraphs; roles are given later, over the whole document.</summary>
-    public static PageDraft Analyze(PdfDocument document, int index, TagIndex? tags, IReadOnlyList<OutlineEntry> outline, PdfLayoutOptions options)
+    public static PageDraft Analyze(PdfDocument document, int index, TagIndex? tags, IReadOnlyList<OutlineEntry> outline, PdfLayoutOptions options,
+        CancellationToken cancellationToken = default)
     {
         PageContent content = PageReader.Read(document, index, outline, options.TrackOperations);
         PdfPage page = document.Pages[index];
@@ -158,7 +159,7 @@ internal static class PageAnalysis
             found.Add((block, Place(block, place)));
         }
 
-        Order(draft, found, options, content);
+        Order(draft, found, options, content, cancellationToken);
         Paragraphs(draft);
         return draft;
     }
@@ -167,14 +168,15 @@ internal static class PageAnalysis
     /// Puts the items found by geometry into reading order: by themselves on an untagged page, or slotted into the tags'
     /// order on a tagged one, each before the first tagged item that starts below it in the same column.
     /// </summary>
-    private static void Order(PageDraft draft, List<(object Item, int Content)> found, PdfLayoutOptions options, PageContent content)
+    private static void Order(PageDraft draft, List<(object Item, int Content)> found, PdfLayoutOptions options, PageContent content,
+        CancellationToken cancellationToken)
     {
         List<PageBox> boxes = [.. found.Select(f => Box(f.Item))];
         List<int> contentOrder = [.. found.Select(f => f.Content)];
         double size = content.Lines.Count == 0 ? 10 : content.Lines.Select(l => l.Size).Order().ElementAt(content.Lines.Count / 2);
         List<int> order = options.ReadingOrderDetector is IReadingOrderDetector reader
             ? [.. reader.Order([.. boxes.Select(Rect)], contentOrder)]
-            : ReadingOrder.Order(boxes, contentOrder, size, options.Thresholds);
+            : ReadingOrder.Order(boxes, contentOrder, size, options.Thresholds, cancellationToken);
 
         // The tagged items keep their order; the geometric ones go in among them.
         List<object> sequence = [.. draft.Blocks.Where(b => b.Tag is not null).Cast<object>().Concat(draft.Tables.Where(t => t.Tag is not null))
