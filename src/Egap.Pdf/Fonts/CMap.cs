@@ -20,6 +20,9 @@ internal sealed class CMap
     /// </summary>
     private const int MaxCodespaces = 256;
 
+    /// <summary>The most bfranges looked through one by one; most ToUnicode maps hold fewer.</summary>
+    private const int WalkedRanges = 128;
+
     private const int MaxCid = ushort.MaxValue;
 
     private readonly List<(byte[] Low, byte[] High)> codespaces = [];
@@ -31,7 +34,7 @@ internal sealed class CMap
     private (int Length, int Low, int High, int Cid)[]? sortedRanges;
 
     /// <summary>The bfranges of one code length (0 for every length) cut into pieces that do not overlap, made when first asked.</summary>
-    private readonly (uint Low, uint High, int Range)[]?[] segments = new (uint, uint, int)[]?[5];
+    private (uint Low, uint High, int Range)[]?[]? segments;
 
     /// <summary>The CMap's name, from <c>/CMapName</c>, when it gives one.</summary>
     public string? Name { get; private set; }
@@ -241,10 +244,24 @@ internal sealed class CMap
             }
         }
 
-        // The later of two ranges over a code wins.
-        (uint Low, uint High, int Range)[] pieces = segments[length] ??= Segments(length);
-        int lo = 0, hi = pieces.Length - 1;
+        // The later of two ranges over a code wins. A few are walked; many are searched by halves.
         uint value = (uint)code;
+        if (unicodeRanges.Count <= WalkedRanges)
+        {
+            for (int i = unicodeRanges.Count - 1; i >= 0; i--)
+            {
+                (int l, uint low, uint high, string start) = unicodeRanges[i];
+                if ((length == 0 || l == length) && value >= low && value <= high)
+                {
+                    return Increment(start, value - low);
+                }
+            }
+
+            return null;
+        }
+
+        (uint Low, uint High, int Range)[] pieces = (segments ??= new (uint, uint, int)[]?[5])[length] ??= Segments(length);
+        int lo = 0, hi = pieces.Length - 1;
         while (lo <= hi)
         {
             int mid = (lo + hi) >> 1;

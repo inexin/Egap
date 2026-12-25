@@ -25,10 +25,14 @@ public sealed class FontLimitTests
         Assert.Equal(1, map.Next([0x03, 0x84], 0).Length);
     }
 
-    [Fact]
-    public void TheLatestOfOverlappingRangesWins()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(200)]
+    public void TheLatestOfOverlappingRangesWins(int others)
     {
-        CMap map = CMap.Parse("3 beginbfrange <0000> <00FF> <0041> <0010> <001F> <0061> <0018> <0018> <0030> endbfrange"u8.ToArray());
+        // With others far from the codes asked about, the ranges are too many to walk.
+        string far = string.Concat(Enumerable.Repeat("1 beginbfrange <F000> <F001> <0041> endbfrange ", others));
+        CMap map = CMap.Parse(Encoding.ASCII.GetBytes(far + "3 beginbfrange <0000> <00FF> <0041> <0010> <001F> <0061> <0018> <0018> <0030> endbfrange"));
 
         Assert.Equal(
             ["A", "a", "h", "0", "j", "q", null],
