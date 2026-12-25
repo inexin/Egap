@@ -202,18 +202,18 @@ internal static class FormatParser
                 case '\\':
                     if (i + 1 < code.Length)
                     {
-                        Literal(section, code[i + 1].ToString());
+                        Literal(section, code.Substring(i + 1, CharacterLength(code, i + 1)));
                     }
 
-                    i += 2;
+                    i += 1 + CharacterLength(code, i + 1);
                     continue;
                 case '_':
                     section.Tokens.Add(new FormatToken(TokenKind.Space));
-                    i += 2;
+                    i += 1 + CharacterLength(code, i + 1);
                     continue;
                 case '*':
-                    section.Tokens.Add(new FormatToken(TokenKind.Fill, i + 1 < code.Length ? code[i + 1].ToString() : ""));
-                    i += 2;
+                    section.Tokens.Add(new FormatToken(TokenKind.Fill, i + 1 < code.Length ? code.Substring(i + 1, CharacterLength(code, i + 1)) : ""));
+                    i += 1 + CharacterLength(code, i + 1);
                     continue;
                 case '[':
                     int end = code.IndexOf(']', i + 1);
@@ -307,6 +307,9 @@ internal static class FormatParser
         sections.Add(Finish(section));
         return [.. sections];
     }
+
+    /// <summary>How many UTF-16 units the character at <paramref name="at"/> takes: two for a surrogate pair, else one.</summary>
+    private static int CharacterLength(string code, int at) => at + 1 < code.Length && char.IsSurrogatePair(code, at) ? 2 : 1;
 
     private static bool Matches(string code, int at, string word) =>
         at + word.Length <= code.Length && string.Compare(code, at, word, 0, word.Length, StringComparison.OrdinalIgnoreCase) == 0;
