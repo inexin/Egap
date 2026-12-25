@@ -47,7 +47,7 @@ internal sealed class TextOutliner
             // Content that cannot be read keeps its text: there is nothing to draw it from.
         }
 
-        outliner.Forms(page.Resources);
+        outliner.Forms(page.Resources, 0);
         foreach (PdfAnnotation annotation in page.Annotations)
         {
             if (annotation.Dictionary.Get<PdfDictionary>("AP") is not PdfDictionary ap)
@@ -65,7 +65,7 @@ internal sealed class TextOutliner
                 };
                 foreach (PdfStream stream in streams)
                 {
-                    outliner.Form(stream, 0);
+                    outliner.Form(stream, 0, 0);
                 }
             }
         }
@@ -74,7 +74,7 @@ internal sealed class TextOutliner
         return outliner.glyphs;
     }
 
-    private void Forms(PdfDictionary? resources)
+    private void Forms(PdfDictionary? resources, int depth)
     {
         if (resources is null || !done.Add(resources))
         {
@@ -85,19 +85,26 @@ internal sealed class TextOutliner
         {
             if (form.Dictionary.GetName("Subtype")?.Value == "Form")
             {
-                Form(form, formModes.GetValueOrDefault(form));
+                Form(form, formModes.GetValueOrDefault(form), depth + 1);
             }
         }
 
         foreach (PdfStream pattern in (resources.Get<PdfDictionary>("Pattern")?.Entries ?? []).Select(e => e.Value.Resolve()).OfType<PdfStream>().ToList())
         {
-            Form(pattern, 0);
+            Form(pattern, 0, depth + 1);
         }
     }
 
     /// <summary>A form's content, its text drawn as outlines; <paramref name="mode"/> is the text render mode its callers draw it in.</summary>
-    private void Form(PdfStream form, int mode)
+    private void Form(PdfStream form, int mode, int depth)
     {
+        // As deep as content is walked and drawn; the check also bounds the recursion.
+        if (depth > document.Options.MaxNestingDepth)
+        {
+            document.Log.Add(PdfWarningCode.MalformedContent, $"Forms and patterns nest more than {document.Options.MaxNestingDepth} deep; the text of those deeper was not converted.");
+            return;
+        }
+
         if (!done.Add(form))
         {
             return;
@@ -125,7 +132,7 @@ internal sealed class TextOutliner
             }
         }
 
-        Forms(form.Dictionary.Get<PdfDictionary>("Resources"));
+        Forms(form.Dictionary.Get<PdfDictionary>("Resources"), depth);
     }
 
     /// <summary>The content with its text drawn as outlines, or null when it shows no text.</summary>
@@ -268,9 +275,10 @@ internal sealed class TextOutliner
         {
             foreach (PdfGlyph glyph in shown.Glyphs)
             {
-                if (Type3Form(shown.Font, glyph.Code, resources) is PdfReference form)
+                PdfMatrix placed = font.FontMatrix * glyph.Matrix * toUser;
+                if (Placeable(placed) && Type3Form(shown.Font, glyph.Code, resources) is PdfReference form)
                 {
-                    forms.Add((form, font.FontMatrix * glyph.Matrix * toUser));
+                    forms.Add((form, placed));
                     glyphs++;
                 }
             }
@@ -296,15 +304,32 @@ internal sealed class TextOutliner
 
         foreach (PdfGlyph glyph in shown.Glyphs)
         {
+            PdfMatrix placed = glyph.Matrix * toUser;
+            if (!Placeable(placed))
+            {
+                continue;
+            }
+
             if (PageRenderer.Outline(face, glyphOf(glyph.Code)) is Egami.Drawing.Path outline)
             {
-                PageRenderer.Append(path, outline, PageRenderer.ToMatrix(glyph.Matrix * toUser));
+                PageRenderer.Append(path, outline, PageRenderer.ToMatrix(placed));
             }
 
             glyphs++;
         }
 
         return (path, forms);
+    }
+
+    /// <summary>
+    /// Whether a glyph placed by <paramref name="matrix"/> has coordinates that can be written: outlines are in single
+    /// precision, and a glyph this far out is on no page.
+    /// </summary>
+    private static bool Placeable(PdfMatrix matrix)
+    {
+        const double limit = 1e30;
+        return Math.Abs(matrix.A) < limit && Math.Abs(matrix.B) < limit && Math.Abs(matrix.C) < limit
+            && Math.Abs(matrix.D) < limit && Math.Abs(matrix.E) < limit && Math.Abs(matrix.F) < limit;
     }
 
     /// <summary>A Type 3 glyph's procedure as a form XObject, made once per font and code.</summary>

@@ -91,6 +91,12 @@ internal sealed partial class PostScriptInterpreter
             {
                 return error;
             }
+
+            // A procedure of the device being left may have saved: a job cannot end with a save open.
+            if (graphicsStack.Count > 0 && graphicsStack[^1].SaveLevel != 0)
+            {
+                return PsError.InvalidAccess;
+            }
         }
 
         InitGraphics();

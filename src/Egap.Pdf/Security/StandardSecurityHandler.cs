@@ -50,6 +50,12 @@ internal sealed class StandardSecurityHandler
         this.log = log;
     }
 
+    /// <summary>
+    /// The crypt filter of an embedded file stream that names none, <c>/EFF</c> (Table 20), or null when those take the
+    /// filter every stream does.
+    /// </summary>
+    public string? EmbeddedFileFilter { get; private init; }
+
     /// <summary>The revision, <c>/R</c>.</summary>
     public int Revision { get; }
 
@@ -100,6 +106,7 @@ internal sealed class StandardSecurityHandler
         // Crypt filters (7.6.6): version 4 and 5 name them; earlier versions use RC4 for everything.
         Dictionary<string, CryptMethod> filters = [];
         CryptMethod streams = CryptMethod.Rc4, strings = CryptMethod.Rc4;
+        string? embeddedFiles = null;
         int length = version == 1 ? 40 : (int)(encrypt.GetInt("Length") ?? 40);
         if (version >= 4)
         {
@@ -127,7 +134,17 @@ internal sealed class StandardSecurityHandler
 
             streams = Method(encrypt.GetName("StmF")?.Value, filters);
             strings = Method(encrypt.GetName("StrF")?.Value, filters);
-            if (version == 4 && (streams == CryptMethod.Aes128 || strings == CryptMethod.Aes128) && !encrypt.ContainsKey("Length"))
+            embeddedFiles = encrypt.GetName("EFF")?.Value;
+            CryptMethod files = embeddedFiles is null ? streams : Method(embeddedFiles, filters);
+            if (revision < 5 && (streams == CryptMethod.Aes256 || strings == CryptMethod.Aes256 || files == CryptMethod.Aes256))
+            {
+                throw new PdfException($"The file's encryption is not valid: AES-256 needs revision 5 or 6, not {revision}.");
+            }
+
+            // AES-128 always takes a 128-bit key (7.6.3.1). A /Length too short to make one is replaced; a longer one that
+            // is not 128 still gives object keys of 128 bits and is used as it stands.
+            bool aes128 = streams == CryptMethod.Aes128 || strings == CryptMethod.Aes128 || files == CryptMethod.Aes128;
+            if (version == 4 && aes128 && (!encrypt.ContainsKey("Length") || length < 88))
             {
                 length = 128;
             }
@@ -180,7 +197,12 @@ internal sealed class StandardSecurityHandler
             throw new PdfPasswordException(password is null ? "The file is encrypted and needs a password." : "The password is not the file's user or owner password.");
         }
 
-        return new StandardSecurityHandler(fileKey, revision, filters, streams, strings, encryptMetadata, p, owner, log) { FirstId = firstId, KeyLength = length };
+        return new StandardSecurityHandler(fileKey, revision, filters, streams, strings, encryptMetadata, p, owner, log)
+        {
+            FirstId = firstId,
+            KeyLength = length,
+            EmbeddedFileFilter = embeddedFiles,
+        };
     }
 
     private static CryptMethod Method(string? name, Dictionary<string, CryptMethod> filters)
@@ -210,8 +232,7 @@ internal sealed class StandardSecurityHandler
             case CryptMethod.Rc4:
                 return Rc4.Apply(ObjectKey(number, generation, aes: false), data);
             default:
-                byte[] objectKey = method == CryptMethod.Aes256 || revision >= 5 ? key : ObjectKey(number, generation, aes: true);
-                return DecryptAes(objectKey, data, number);
+                return DecryptAes(AesKey(method, number, generation), data, number);
         }
     }
 
@@ -241,7 +262,7 @@ internal sealed class StandardSecurityHandler
             case CryptMethod.Rc4:
                 return Rc4.Apply(ObjectKey(number, generation, aes: false), data);
             default:
-                byte[] objectKey = method == CryptMethod.Aes256 || revision >= 5 ? key : ObjectKey(number, generation, aes: true);
+                byte[] objectKey = AesKey(method, number, generation);
                 byte[] iv = deterministic
                     ? SHA256.HashData([.. objectKey, (byte)number, (byte)(number >> 8), (byte)(number >> 16), (byte)(number >> 24), (byte)generation, .. data])[..16]
                     : RandomNumberGenerator.GetBytes(16);
@@ -310,6 +331,15 @@ internal sealed class StandardSecurityHandler
         using Aes aes = Aes.Create();
         aes.Key = intermediate;
         return aes.EncryptCbc(fileKey, new byte[16], PaddingMode.None);
+    }
+
+    /// <summary>The AES key for one object; a crypt filter a stream names may ask for AES of a file key too short for it.</summary>
+    private byte[] AesKey(CryptMethod method, int number, int generation)
+    {
+        byte[] objectKey = method == CryptMethod.Aes256 || revision >= 5 ? key : ObjectKey(number, generation, aes: true);
+        return objectKey.Length is 16 or 32
+            ? objectKey
+            : throw new PdfException($"The file's encryption is not valid: its key of {key.Length * 8} bits is too short for AES.", null, number);
     }
 
     /// <summary>The key for one object (7.6.3.3, Algorithm 1): the file key, number, generation and, for AES, "sAlT".</summary>

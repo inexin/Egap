@@ -536,7 +536,7 @@ leave those out. Links to files and scripts are not carried over.
 `PdfConvertOptions.Xps` takes the options above. From the command line: `egap convert report.oxps -o report.pdf`.
 
 A broken page, font or picture is left out with an `XpsContentSkipped` warning, and so is what a file built to repeat its
-content without end would draw past a limit. A colour whose profile cannot be used is read by its number of channels, with
+content without end would draw past a limit, and canvases nested more than 512 deep. A colour whose profile cannot be used is read by its number of channels, with
 an `XpsFeatureIgnored` warning. Digital signatures are not checked or carried over. Print settings, signature requests and 3D
 content are left out without a warning.
 
@@ -578,10 +578,12 @@ PdfConvert.FromFile("paper.ps", "paper.pdf", new PdfConvertOptions
 });
 ```
 
-The program cannot reach the disk or the network. `MaxSteps` and `MaxMemory` stop one that loops or eats memory; a
-program that stops with an error or at a limit keeps the pages it finished, with a `PostScriptError` or
-`PostScriptLimitReached` warning. Transfer functions are worked into the colours, images and shadings they change. Halftone
-screens, which a PDF has no place for, are left out with a `PostScriptFeatureIgnored` warning.
+The program cannot reach the disk or the network. `MaxSteps` limits its work and `MaxMemory` what the job keeps: the
+program's own values and the pages, images, colour spaces and fonts made for it. A job that needs more, such as one with
+very many large pages, can raise them. A program that stops with an error or at a limit keeps the pages it finished, with
+a `PostScriptError` or `PostScriptLimitReached` warning. Transfer functions are worked into the colours, images and
+shadings they change. Halftone screens, which a PDF has no place for, are left out with a `PostScriptFeatureIgnored`
+warning.
 
 `setpagedevice` works as on a printer: the page size, `Orientation`, `PageOffset`, the `Install`, `BeginPage` and `EndPage`
 procedures (so a job that puts several pages on a sheet does) and `Policies`. What only a printer can do, such as stapling

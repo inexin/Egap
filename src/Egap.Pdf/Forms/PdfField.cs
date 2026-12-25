@@ -97,18 +97,18 @@ public class PdfField : IEquatable<PdfField>
     public bool IsTerminal => !KidDictionaries().Any(k => IsField(k.Dictionary));
 
     /// <summary>The kids that are fields, in <c>/Kids</c> order.</summary>
-    public IReadOnlyList<PdfField> Kids
-    {
-        get
-        {
-            if (path.Count >= PdfForm.MaxDepth)
-            {
-                return [];
-            }
+    public IReadOnlyList<PdfField> Kids => KidsExcept(null);
 
-            return [.. KidDictionaries().Where(k => IsField(k.Dictionary))
-                .Select(k => Create(k.Dictionary, k.Reference, this, Document, [.. path, k.Dictionary]))];
+    /// <summary><see cref="Kids"/> without those whose dictionaries are in <paramref name="visited"/>.</summary>
+    internal IReadOnlyList<PdfField> KidsExcept(HashSet<PdfDictionary>? visited)
+    {
+        if (path.Count >= PdfForm.MaxDepth)
+        {
+            return [];
         }
+
+        return [.. KidDictionaries().Where(k => visited?.Contains(k.Dictionary) != true && IsField(k.Dictionary))
+            .Select(k => Create(k.Dictionary, k.Reference, this, Document, [.. path, k.Dictionary]))];
     }
 
     /// <summary>

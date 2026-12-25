@@ -113,6 +113,18 @@ public sealed class ImposeTests
         Assert.Throws<ArgumentOutOfRangeException>(() => PdfImpose.FitToSize(source, new PdfPageSize(0, 10)));
     }
 
+    [Theory]
+    [InlineData(1010)]
+    [InlineData(1e300)]
+    public void APosterOfTooManySheetsIsRefusedBeforeAnyIsMade(double side)
+    {
+        using PdfDocument source = PdfDocument.Create();
+        source.Pages.AddBlank(new PdfRectangle(0, 0, side, side));
+
+        // 1010 points on 10 point tiles is 101 by 101 sheets.
+        Assert.Throws<InvalidOperationException>(() => PdfImpose.Poster(source, new PosterOptions { Tile = new PdfPageSize(10, 10), Overlap = 0 }));
+    }
+
     [Fact]
     public void APageSizePrintsItsWidthAndHeight()
     {

@@ -61,6 +61,7 @@ internal static class PageTreeReader
         Stack<Frame> stack = new();
         Enter(root, rootValue as PdfReference, pages, ancestors, stack, log);
         int visits = 1;
+        Dictionary<PdfArray, HashSet<PdfObject>> listed = new(ReferenceEqualityComparer.Instance);
         while (stack.TryPeek(out Frame? frame))
         {
             if (frame.Kids is null || frame.Next >= frame.Kids.Count)
@@ -71,41 +72,54 @@ internal static class PageTreeReader
                 continue;
             }
 
+            // Every kid looked at counts, the skipped ones too: a node listed again and again is walked each time.
+            if (++visits > MaxVisits)
+            {
+                log.Add(PdfWarningCode.MalformedPageTree, $"The page tree lists more than {MaxVisits} nodes and kids; the rest were skipped.");
+                needsRebuild = true;
+                break;
+            }
+
             int index = frame.Next++;
             PdfObject item = frame.Kids[index];
             PdfReference? reference = item as PdfReference;
             if (item.Resolve() is not PdfDictionary kid)
             {
-                log.Add(PdfWarningCode.MalformedPageTree, $"Kid {index} of a page tree node is {Describe(item)}, not a page or node; it was skipped.", objectNumber: frame.Reference?.ObjectNumber);
+                if (!log.IsFull)
+                {
+                    log.Add(PdfWarningCode.MalformedPageTree, $"Kid {index} of a page tree node is {Describe(item)}, not a page or node; it was skipped.", objectNumber: frame.Reference?.ObjectNumber);
+                }
+
                 needsRebuild = true;
                 continue;
             }
 
             if (ancestors.Contains(kid))
             {
-                log.Add(PdfWarningCode.MalformedPageTree, $"Kid {index} of a page tree node loops back to a node above it; it was skipped.", objectNumber: frame.Reference?.ObjectNumber);
+                if (!log.IsFull)
+                {
+                    log.Add(PdfWarningCode.MalformedPageTree, $"Kid {index} of a page tree node loops back to a node above it; it was skipped.", objectNumber: frame.Reference?.ObjectNumber);
+                }
+
                 needsRebuild = true;
                 continue;
             }
 
             if (ReferenceEquals(kid, document.Catalog) || (kid.Get<PdfArray>(Kids) is null && IsOtherObject(kid)))
             {
-                log.Add(PdfWarningCode.MalformedPageTree, $"Kid {index} of a page tree node is not a page or node; it was skipped.", objectNumber: reference?.ObjectNumber ?? frame.Reference?.ObjectNumber);
+                if (!log.IsFull)
+                {
+                    log.Add(PdfWarningCode.MalformedPageTree, $"Kid {index} of a page tree node is not a page or node; it was skipped.", objectNumber: reference?.ObjectNumber ?? frame.Reference?.ObjectNumber);
+                }
+
                 needsRebuild = true;
                 continue;
-            }
-
-            if (++visits > MaxVisits)
-            {
-                log.Add(PdfWarningCode.MalformedPageTree, $"The page tree lists more than {MaxVisits} nodes; the rest were skipped.");
-                needsRebuild = true;
-                break;
             }
 
             // A kid listed twice, or written in place rather than referenced, cannot be edited as one node of a tree.
             needsRebuild |= reference is null || !seen.Add(kid);
 
-            FixParent(kid, reference, frame, seen, log);
+            FixParent(kid, reference, frame, seen, listed, log);
             needsRebuild |= kid[Parent] is not PdfReference;
             if (kid.Get<PdfArray>(Kids) is null && !IsPagesNode(kid))
             {
@@ -169,7 +183,7 @@ internal static class PageTreeReader
     /// Points a kid's /Parent at the node listing it, unless it already names a node of the tree walked so far that lists
     /// it too (a kid listed twice). A /Parent naming a node outside the tree would send inheritance and edits astray.
     /// </summary>
-    private static void FixParent(PdfDictionary kid, PdfReference? reference, Frame frame, HashSet<PdfDictionary> seen, WarningLog log)
+    private static void FixParent(PdfDictionary kid, PdfReference? reference, Frame frame, HashSet<PdfDictionary> seen, Dictionary<PdfArray, HashSet<PdfObject>> listed, WarningLog log)
     {
         PdfDictionary? parent = kid.Get<PdfDictionary>(Parent);
         if (ReferenceEquals(parent, frame.Node) || frame.Reference is null)
@@ -177,9 +191,18 @@ internal static class PageTreeReader
             return;
         }
 
-        if (parent is not null && seen.Contains(parent) && parent.Get<PdfArray>(Kids) is PdfArray siblings && reference is not null && siblings.Contains(reference))
+        if (parent is not null && seen.Contains(parent) && parent.Get<PdfArray>(Kids) is PdfArray siblings && reference is not null)
         {
-            return;
+            // A set of each such node's kids, made once: kids listed many times would else search the array each time.
+            if (!listed.TryGetValue(siblings, out HashSet<PdfObject>? set))
+            {
+                listed.Add(siblings, set = [.. siblings]);
+            }
+
+            if (set.Contains(reference))
+            {
+                return;
+            }
         }
 
         log.Add(PdfWarningCode.MalformedPageTree, $"A page tree kid has {(parent is null ? "no /Parent" : "a /Parent that does not list it")}; it was set to the node that does.", objectNumber: reference?.ObjectNumber);

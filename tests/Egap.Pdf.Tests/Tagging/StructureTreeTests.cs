@@ -41,6 +41,80 @@ public sealed class StructureTreeTests
     }
 
     [Fact]
+    public void AHugeMarkedContentIdDoesNotSizeTheParentTree()
+    {
+        using PdfDocument pdf = PdfDocument.Open(Tagged());
+        PdfStructureElement heading = pdf.Structure.Root!.Elements.First();
+        heading.Dictionary["K"] = new PdfArray { 0L, 100_000_000L, 2147483647L };
+        heading.Title = "changed";
+
+        byte[] saved = Save(pdf);
+
+        Assert.InRange(saved.Length, 1, 100_000);
+        using PdfDocument reopened = PdfDocument.Open(saved);
+        Assert.Equal("changed", reopened.Structure.FindMarkedContent(reopened.Pages[0], 0)!.Title);
+    }
+
+    [Fact]
+    public void RoleMapClassMapAndMarkInfoHeldByReferenceCanBeChanged()
+    {
+        using PdfDocument pdf = PdfDocument.Open(Tagged());
+        pdf.Catalog.Get<PdfDictionary>("StructTreeRoot")!["RoleMap"] = pdf.Objects.Add(new PdfDictionary());
+        pdf.Catalog["MarkInfo"] = pdf.Objects.Add(new PdfDictionary());
+
+        pdf.Structure.SetRole("MyParagraph", PdfStructureType.P);
+        pdf.Structure.IsMarked = true;
+
+        Assert.Equal("P", pdf.Structure.RoleMap["MyParagraph"]);
+        Assert.True(pdf.Structure.IsMarked);
+
+        // The import of a tagged page whose role and class maps the target holds by reference.
+        using PdfDocument source = PdfDocument.Open(Tagged());
+        source.Structure.SetRole("Theirs", PdfStructureType.P);
+        PdfDictionary sourceRoot = source.Catalog.Get<PdfDictionary>("StructTreeRoot")!;
+        sourceRoot["ClassMap"] = new PdfDictionary { ["c"] = new PdfDictionary { ["O"] = PdfName.Get("Layout") } };
+        pdf.Catalog.Get<PdfDictionary>("StructTreeRoot")!["ClassMap"] = pdf.Objects.Add(new PdfDictionary());
+
+        pdf.Pages.Import(source, [0]);
+
+        Assert.Equal("P", pdf.Structure.RoleMap["Theirs"]);
+        Assert.Contains("c", pdf.Structure.ClassMap.Keys);
+    }
+
+    [Fact]
+    public void AnOutputIntentIsAddedToAnArrayHeldByReference()
+    {
+        using PdfDocument pdf = PdfDocument.Create();
+        pdf.Catalog["OutputIntents"] = pdf.Objects.Add(new PdfArray());
+
+        Egap.Pdf.PdfA.PdfAWriter.AddOutputIntent(pdf);
+
+        Assert.Single(pdf.Catalog.Get<PdfArray>("OutputIntents")!);
+    }
+
+    [Fact]
+    public void ImportCopiesEachElementOnceThoughItIsListedMoreThanOnce()
+    {
+        // A chain of 18 elements, each listing the next one twice.
+        using PdfDocument source = PdfDocument.Open(Tagged());
+        PdfStructureElement next = source.Structure.Root!.Elements.First();
+        PdfReference page = source.Pages[0].Reference!;
+        PdfReference below = next.Reference!;
+        for (int i = 0; i < 18; i++)
+        {
+            below = source.Objects.Add(new PdfDictionary { ["S"] = PdfName.Get("Sect"), ["Pg"] = page, ["K"] = new PdfArray { below, below } });
+        }
+
+        source.Catalog.Get<PdfDictionary>("StructTreeRoot")!["K"] = below;
+
+        using PdfDocument target = PdfDocument.Create();
+        target.Pages.Import(source, [0]);
+
+        Assert.Equal(19, target.Structure.Descendants().Count());
+        Assert.InRange(target.Objects.Count, 1, 200);
+    }
+
+    [Fact]
     public void ATreeIsWrittenAndReadBack()
     {
         using PdfDocument pdf = PdfDocument.Open(Tagged());

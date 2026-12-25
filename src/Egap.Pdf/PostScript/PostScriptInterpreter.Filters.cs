@@ -12,6 +12,15 @@ namespace Egap.Pdf.PostScript;
 /// </summary>
 internal sealed partial class PostScriptInterpreter
 {
+    /// <summary>The most filters read or written through one another (PLRM Appendix B leaves it to the interpreter).</summary>
+    private const int MaxFilterDepth = 64;
+
+    /// <summary>The same while decoding or writing, where procedures can put one chain inside another.</summary>
+    internal const int MaxFilterNesting = 128;
+
+    /// <summary>How many filters are decoding or being written now, one inside another.</summary>
+    internal int FilterNesting { get; set; }
+
     /// <summary>The filters made with CloseSource or CloseTarget, which <c>restore</c> closes.</summary>
     private readonly List<PsFile> closingFilters = [];
 
@@ -139,7 +148,12 @@ internal sealed partial class PostScriptInterpreter
             return error;
         }
 
-        if (file!.ClosesWith is not null)
+        if (file!.Depth > MaxFilterDepth)
+        {
+            return PsError.LimitCheck;
+        }
+
+        if (file.ClosesWith is not null)
         {
             closingFilters.Add(file);
         }
@@ -476,6 +490,10 @@ internal sealed partial class PostScriptInterpreter
                 }
 
                 chain = new PsFile(decoder!, global, SaveLevel);
+                if (chain.Depth > MaxFilterDepth)
+                {
+                    return PsError.LimitCheck;
+                }
             }
         }
 

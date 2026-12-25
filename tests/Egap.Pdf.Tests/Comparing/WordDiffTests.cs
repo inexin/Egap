@@ -43,6 +43,75 @@ public sealed class WordDiffTests
         }
     }
 
+    [Fact]
+    public void ScriptsOfACappedSearchStillRebuildTheNewSequence()
+    {
+        Random random = new(15);
+        for (int round = 0; round < 400; round++)
+        {
+            int[] a = [.. Enumerable.Range(0, random.Next(0, 200)).Select(_ => random.Next(12))];
+            int[] b = [.. Enumerable.Range(0, random.Next(0, 200)).Select(_ => random.Next(12))];
+
+            List<(WordDiff.Step Step, int Count)> script = WordDiff.Diff(a, b, 4, TestContext.Current.CancellationToken);
+
+            List<int> rebuilt = [];
+            int i = 0;
+            foreach ((WordDiff.Step step, int count) in script)
+            {
+                if (step == WordDiff.Step.Insert)
+                {
+                    rebuilt.AddRange(b.Skip(rebuilt.Count).Take(count));
+                    continue;
+                }
+
+                if (step == WordDiff.Step.Equal)
+                {
+                    rebuilt.AddRange(a.Skip(i).Take(count));
+                }
+
+                i += count;
+            }
+
+            Assert.Equal(a.Length, i);
+            Assert.Equal(b, rebuilt);
+        }
+    }
+
+    [Fact]
+    public void ACancelledTokenStopsTheDiff()
+    {
+        Assert.Throws<OperationCanceledException>(() => WordDiff.Diff([1, 2, 3], [4, 5, 6], cancellationToken: new CancellationToken(canceled: true)));
+    }
+
+    [Fact]
+    [Trait("Category", "Timing")]
+    public void LongTextsInAnotherOrderAreDiffedQuickly()
+    {
+        Random random = new(16);
+        int[] a = [.. Enumerable.Range(0, 40_000)], b = [.. a];
+        random.Shuffle(b);
+
+        System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+        List<(WordDiff.Step Step, int Count)> script = WordDiff.Diff(a, b, cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.True(watch.Elapsed.TotalSeconds < 10, $"took {watch.Elapsed}");
+        Assert.NotEmpty(script);
+    }
+
+    [Fact]
+    [Trait("Category", "Timing")]
+    public void LongTextsWithNoWordInCommonAreDiffedQuickly()
+    {
+        int[] a = [.. Enumerable.Range(0, 40_000)], b = [.. Enumerable.Range(40_000, 40_000)];
+
+        System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+        List<(WordDiff.Step Step, int Count)> script = WordDiff.Diff(a, b);
+
+        Assert.True(watch.Elapsed.TotalSeconds < 4, $"took {watch.Elapsed}");
+        Assert.Equal(80_000, script.Sum(s => s.Count));
+        Assert.DoesNotContain(script, s => s.Step == WordDiff.Step.Equal);
+    }
+
     private static int[] Edited(int[] a, Random random)
     {
         List<int> b = [.. a];

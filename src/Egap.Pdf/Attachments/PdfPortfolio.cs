@@ -91,7 +91,7 @@ public sealed partial class PdfPortfolio
             return [.. keys.Select((key, i) => new PdfPortfolioSortKey(key, ascending switch
             {
                 PdfBoolean flag => flag.Value,
-                PdfArray flags => flags.GetBool(Math.Min(i, flags.Count - 1)) ?? true,
+                PdfArray { Count: > 0 } flags => flags.GetBool(Math.Min(i, flags.Count - 1)) ?? true,
                 _ => true,
             }))];
         }
@@ -138,7 +138,7 @@ public sealed partial class PdfPortfolio
 
     /// <summary>The root folder (<c>/Folders</c>, PDF 2.0), or <see langword="null"/> when the portfolio has no folders.</summary>
     public PdfPortfolioFolder? RootFolder => Dictionary?.Get<PdfDictionary>("Folders") is PdfDictionary root
-        ? new PdfPortfolioFolder(root, null, document, [root])
+        ? new PdfPortfolioFolder(root, null, document)
         : null;
 
     /// <summary>
@@ -149,9 +149,14 @@ public sealed partial class PdfPortfolio
     public void Create(PdfPortfolioView view = PdfPortfolioView.Details)
     {
         string name = ViewName(view);
-        PdfDictionary collection = Dictionary ?? new PdfDictionary { ["Type"] = PdfName.Get("Collection") };
+        // Stored only when new: one already there may be an indirect object, which cannot be stored again.
+        if (Dictionary is not PdfDictionary collection)
+        {
+            collection = new PdfDictionary { ["Type"] = PdfName.Get("Collection") };
+            document.Catalog["Collection"] = collection;
+        }
+
         collection["View"] = PdfName.Get(name);
-        document.Catalog["Collection"] = collection;
         document.Catalog["PageMode"] = PdfName.Get("UseAttachments");
         if (string.CompareOrdinal(document.Version, "1.7") < 0)
         {
@@ -239,9 +244,9 @@ public sealed partial class PdfPortfolio
 
     /// <summary>
     /// Adds a folder, under another or at the top, making the root folder (<c>/Folders</c>) when there is none. Folder names
-    /// need not be unique; each folder gets a new id.
+    /// need not be unique; each folder gets a new id. Folders nest at most 256 deep below the root.
     /// </summary>
-    /// <exception cref="InvalidOperationException">The document is not a portfolio.</exception>
+    /// <exception cref="InvalidOperationException">The document is not a portfolio, or the parent is 256 folders deep.</exception>
     public PdfPortfolioFolder AddFolder(string name, PdfPortfolioFolder? parent = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
@@ -254,6 +259,11 @@ public sealed partial class PdfPortfolio
         }
 
         parent ??= root;
+        if (parent.Depth >= PdfPortfolioFolder.MaxDepth)
+        {
+            throw new InvalidOperationException($"Folders nest at most {PdfPortfolioFolder.MaxDepth} deep.");
+        }
+
         int id = AllFolders().Select(f => f.Id).DefaultIfEmpty(0).Max() + 1;
         PdfDictionary folder = new()
         {
@@ -278,7 +288,7 @@ public sealed partial class PdfPortfolio
         return children[^1];
     }
 
-    /// <summary>Every folder, the root first, parents before their children.</summary>
+    /// <summary>Every folder, the root first, parents before their children, to 256 folders below the root.</summary>
     public IReadOnlyList<PdfPortfolioFolder> AllFolders()
     {
         List<PdfPortfolioFolder> all = [];
@@ -325,7 +335,11 @@ public sealed partial class PdfPortfolio
     public PdfPortfolioFolder? FolderOf(PdfAttachment attachment)
     {
         ArgumentNullException.ThrowIfNull(attachment);
-        IReadOnlyList<PdfPortfolioFolder> folders = AllFolders();
+        return FolderOf(attachment, AllFolders());
+    }
+
+    private static PdfPortfolioFolder? FolderOf(PdfAttachment attachment, IReadOnlyList<PdfPortfolioFolder> folders)
+    {
         if (folders.Count == 0)
         {
             return null;
@@ -340,7 +354,8 @@ public sealed partial class PdfPortfolio
     public IReadOnlyList<PdfAttachment> FilesIn(PdfPortfolioFolder folder)
     {
         ArgumentNullException.ThrowIfNull(folder);
-        return [.. document.Attachments.Where(a => folder.Equals(FolderOf(a)))];
+        IReadOnlyList<PdfPortfolioFolder> folders = AllFolders();
+        return [.. document.Attachments.Where(a => folder.Equals(FolderOf(a, folders)))];
     }
 
     /// <summary>

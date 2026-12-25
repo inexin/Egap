@@ -140,14 +140,48 @@ internal sealed class XpsStructure
     }
 
     /// <summary>Takes away the elements no content came to; a table's cells stay, empty ones too (16.1.5).</summary>
-    public void Finish()
+    public void Finish(CancellationToken cancellationToken)
     {
+        // What is empty is found first, children before their parents, then each parent's kids are written without it at
+        // once: taking them out one at a time searches the kids before each.
+        HashSet<PdfDictionary> empty = new(ReferenceEqualityComparer.Instance);
+        Dictionary<PdfDictionary, int> lost = new(ReferenceEqualityComparer.Instance);
         for (int i = made.Count - 1; i >= 0; i--)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             PdfStructureElement element = made[i];
-            if (element.Type != PdfStructureType.TD && element.Children.Count == 0)
+            if (element.Type != PdfStructureType.TD && element.Children.Count == lost.GetValueOrDefault(element.Dictionary) && element.Parent is { } parent)
             {
-                element.Parent?.Remove(element);
+                empty.Add(element.Dictionary);
+                lost[parent.Dictionary] = lost.GetValueOrDefault(parent.Dictionary) + 1;
+            }
+        }
+
+        foreach (PdfDictionary parent in lost.Keys)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (parent["K"]?.Resolve() is not PdfArray kids)
+            {
+                continue;
+            }
+
+            int to = 0;
+            for (int from = 0; from < kids.Count; from++)
+            {
+                if (kids[from].Resolve() is not PdfDictionary kid || !empty.Contains(kid))
+                {
+                    if (to != from)
+                    {
+                        kids[to] = kids[from];
+                    }
+
+                    to++;
+                }
+            }
+
+            while (kids.Count > to)
+            {
+                kids.RemoveAt(kids.Count - 1);
             }
         }
     }

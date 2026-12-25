@@ -44,7 +44,17 @@ internal sealed class PsTrueType
     public bool IsIncremental => Table(Glyf).IsEmpty;
 
     /// <summary>What <see cref="WithGlyphs"/> makes, at most, so it can be counted first.</summary>
-    public long SizeWithGlyphs(long glyphBytes) => data.Length + glyphBytes + (GlyphCount * 16L) + 1024;
+    public long SizeWithGlyphs(long glyphBytes)
+    {
+        // The tables are copied one by one, and a directory may give the same bytes to many.
+        long copied = 0;
+        foreach ((uint _, int _, int length) in tables)
+        {
+            copied += length;
+        }
+
+        return Math.Max(data.Length, copied) + glyphBytes + (GlyphCount * 16L) + 1024;
+    }
 
     /// <summary>
     /// The font with the glyph descriptions given: glyf and loca made from them, and with a <paramref name="metricsCount"/>

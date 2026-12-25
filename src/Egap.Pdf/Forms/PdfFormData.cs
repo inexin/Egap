@@ -24,9 +24,20 @@ public sealed class PdfFormData
     /// <summary>The most comments read from one file.</summary>
     internal const int MaxComments = 100_000;
 
+    /// <summary>The longest fully qualified name of a nested field.</summary>
+    internal const int MaxNameLength = 8192;
+
+    /// <summary>
+    /// How many characters of names and values are taken from one file, over one for each of its bytes: a value many fields
+    /// share counts for each of them.
+    /// </summary>
+    private const long MaxSharedCharacters = 64 << 20;
+
     private readonly List<List<PdfFormValue>> records = [[]];
     private readonly List<PdfWarning> warnings = [];
     private int read;
+    private long characters = MaxSharedCharacters;
+    private bool longNameWarned;
 
     /// <summary>An empty set of values, with one record.</summary>
     public PdfFormData()
@@ -81,6 +92,7 @@ public sealed class PdfFormData
     {
         PdfFormDataFormat format = DetectFormat(bytes.Span);
         PdfFormData data = new() { Format = format };
+        data.characters += bytes.Length;
         switch (format)
         {
             case PdfFormDataFormat.Fdf:
@@ -199,21 +211,63 @@ public sealed class PdfFormData
         }
     }
 
+    /// <summary>Whether a value was refused by <see cref="Add"/>, so reading is over.</summary>
+    internal bool IsFull { get; private set; }
+
     /// <summary>
-    /// Adds a value to the last record, unless the file already gave too many: each of its values counts, and a field
-    /// without one counts once.
+    /// Adds a value to the last record, unless the file already gave too many, or too much text: each of its values counts,
+    /// and a field without one counts once. A refusal is warned about.
     /// </summary>
     internal bool Add(PdfFormValue value)
     {
         int count = Math.Max(1, value.Values.Count);
-        if (count > MaxFields - read)
+        long length = value.Name.Length;
+        for (int i = 0; i < value.Values.Count; i++)
         {
+            length += value.Values[i].Length;
+        }
+
+        if (IsFull || count > MaxFields - read || length > characters)
+        {
+            if (!IsFull)
+            {
+                IsFull = true;
+                Warn(PdfWarningCode.FormDataIgnored, count > MaxFields - read
+                    ? $"Only the first {MaxFields} values were read."
+                    : $"Only the first {read} values were read: the file gives more text than is taken from one file.");
+            }
+
             return false;
         }
 
         read += count;
+        characters -= length;
         records[^1].Add(value);
         return true;
+    }
+
+    /// <summary>
+    /// The fully qualified name of a field below <paramref name="prefix"/>; null when it would be longer than
+    /// <see cref="MaxNameLength"/>.
+    /// </summary>
+    internal static string? FullName(string prefix, string partial)
+    {
+        if ((long)prefix.Length + partial.Length + 1 > MaxNameLength)
+        {
+            return null;
+        }
+
+        return prefix.Length == 0 ? partial : partial.Length == 0 ? prefix : $"{prefix}.{partial}";
+    }
+
+    /// <summary>Notes once that fields were skipped for their names' length.</summary>
+    internal void WarnLongName()
+    {
+        if (!longNameWarned)
+        {
+            longNameWarned = true;
+            Warn(PdfWarningCode.FormDataIgnored, $"Fields with names longer than {MaxNameLength} characters were not read.");
+        }
     }
 }
 

@@ -158,6 +158,27 @@ public sealed class TiledStampTests
         Assert.Throws<InvalidOperationException>(() => pdf.Stamp(dot));
     }
 
+    [Theory]
+    [InlineData(200_000_000_000, 0)]
+    [InlineData(612, 1e20)]
+    [InlineData(612, -1e20)]
+    public void TooManyCopiesAreRefusedWhenTheirCountIsBeyondAnInteger(double width, double offset)
+    {
+        using PdfDocument pdf = PdfDocument.Create();
+        pdf.Pages.AddBlank(new PdfRectangle(0, 0, width, 792));
+        PdfStamp stamp = Squares with { Tile = new PdfPoint(50, 50), Offset = new PdfPoint(offset, 0) };
+
+        // A page too wide asks for billions of copies; a stamp moved that far has the same number on the page as any other.
+        if (offset == 0)
+        {
+            Assert.Throws<InvalidOperationException>(() => pdf.Stamp(stamp));
+        }
+        else
+        {
+            Assert.Equal(1, pdf.Stamp(stamp).Pages);
+        }
+    }
+
     /// <summary>How many 20 point boxes at a 40 point pitch through the middle of a side overlap it.</summary>
     private static int Overlapping(double side)
     {

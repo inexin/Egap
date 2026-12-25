@@ -5,11 +5,13 @@ namespace Egap.Documents.Office;
 
 /// <summary>
 /// The first property set of a property set stream ([MS-OLEPS] 2.20 PropertySetStream, such as "\u0005SummaryInformation"):
-/// its properties by id, with strings (code-page or UTF-16), integers and file times read; other types are left out.
+/// the summary properties by id, with strings (code-page or UTF-16), integers and file times read; other ids and types are
+/// left out.
 /// </summary>
 internal static class OlePropertySet
 {
     private const int MaxProperties = 4096;
+    private const int CodePage = 1;
 
     /// <summary>
     /// The summary information's well-known property ids ([MS-OLEPS] 2.25.1 PIDSI): title, subject, author, keywords,
@@ -17,7 +19,7 @@ internal static class OlePropertySet
     /// </summary>
     public const int Title = 2, Subject = 3, Author = 4, Keywords = 5, Comments = 6, LastAuthor = 8, Created = 12, Saved = 13;
 
-    /// <summary>The properties of the stream's first set (a string, an int or a UTC DateTime each); empty when the stream is not one.</summary>
+    /// <summary>The summary properties of the stream's first set (a string, an int or a UTC DateTime each); empty when the stream is not one.</summary>
     public static Dictionary<int, object> Read(byte[]? stream)
     {
         Dictionary<int, object> properties = [];
@@ -37,40 +39,51 @@ internal static class OlePropertySet
         ReadOnlySpan<byte> data = stream.AsSpan(set, size);
         Encoding encoding = Encoding.Latin1;
 
-        // The code page first: the strings' encoding.
-        for (int pass = 0; pass < 2; pass++)
+        int entries = Math.Min(count, (data.Length - 8) / 8);
+
+        // The code page first: the strings' encoding. Of two entries for one id the later one counts, so both walks go backwards.
+        for (int i = entries - 1; i >= 0; i--)
         {
-            for (int i = 0; i < count && 8 + ((i + 1) * 8) <= data.Length; i++)
+            if (Entry(data, i, out int offset) == CodePage && BinaryPrimitives.ReadUInt16LittleEndian(data[offset..]) is 0x02 or 0x03
+                && Value(data[offset..], encoding, out _) is int codePage)
             {
-                int id = BinaryPrimitives.ReadInt32LittleEndian(data[(8 + (i * 8))..]);
-                int offset = BinaryPrimitives.ReadInt32LittleEndian(data[(12 + (i * 8))..]);
-                if (offset < 8 || offset > data.Length - 4 || (pass == 0) != (id == 1))
-                {
-                    continue;
-                }
+                encoding = EncodingOf(codePage);
+                break;
+            }
+        }
 
-                if (Value(data[offset..], encoding) is not { } value)
-                {
-                    continue;
-                }
+        // Each summary property is decoded once, and the strings together no longer than the set they are in: entries may
+        // share their bytes.
+        int room = data.Length;
+        for (int i = entries - 1; i >= 0; i--)
+        {
+            int id = Entry(data, i, out int offset);
+            if (id is not (Title or Subject or Author or Keywords or Comments or LastAuthor or Created or Saved) || properties.ContainsKey(id))
+            {
+                continue;
+            }
 
-                if (id == 1 && value is int codePage)
-                {
-                    encoding = EncodingOf(codePage);
-                }
-                else
-                {
-                    properties[id] = value;
-                }
+            if (Value(data[offset..], encoding, out int length, room) is { } value)
+            {
+                properties[id] = value;
+                room -= length;
             }
         }
 
         return properties;
     }
 
-    /// <summary>A TypedPropertyValue: VT_I2, VT_I4, VT_LPSTR, VT_LPWSTR or VT_FILETIME; null for other types.</summary>
-    private static object? Value(ReadOnlySpan<byte> data, Encoding encoding)
+    /// <summary>The id of the set's entry <paramref name="i"/>, or 0 when its value's offset is outside the set.</summary>
+    private static int Entry(ReadOnlySpan<byte> data, int i, out int offset)
     {
+        offset = BinaryPrimitives.ReadInt32LittleEndian(data[(12 + (i * 8))..]);
+        return offset < 8 || offset > data.Length - 4 ? 0 : BinaryPrimitives.ReadInt32LittleEndian(data[(8 + (i * 8))..]);
+    }
+
+    /// <summary>A TypedPropertyValue: VT_I2, VT_I4, VT_LPSTR, VT_LPWSTR or VT_FILETIME; null for other types.</summary>
+    private static object? Value(ReadOnlySpan<byte> data, Encoding encoding, out int decoded, int room = 0)
+    {
+        decoded = 0;
         int type = BinaryPrimitives.ReadUInt16LittleEndian(data);
         ReadOnlySpan<byte> value = data[4..];
         switch (type)
@@ -82,6 +95,12 @@ internal static class OlePropertySet
             case 0x1E when value.Length >= 4:
                 {
                     int length = (int)Math.Min(BinaryPrimitives.ReadUInt32LittleEndian(value), (uint)(value.Length - 4));
+                    if (length > room)
+                    {
+                        return null;
+                    }
+
+                    decoded = length;
                     string text = encoding.GetString(value.Slice(4, length));
                     return text.TrimEnd('\0');
                 }
@@ -90,6 +109,12 @@ internal static class OlePropertySet
                 {
                     long characters = BinaryPrimitives.ReadUInt32LittleEndian(value);
                     int length = (int)Math.Min(characters * 2, value.Length - 4) & ~1;
+                    if (length > room)
+                    {
+                        return null;
+                    }
+
+                    decoded = length;
                     return Encoding.Unicode.GetString(value.Slice(4, length)).TrimEnd('\0');
                 }
 

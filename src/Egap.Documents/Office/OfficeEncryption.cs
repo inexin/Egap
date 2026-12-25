@@ -496,8 +496,9 @@ internal static class OfficeEncryption
                     }
                 }
             }
-            catch (XmlException e)
+            catch (Exception e) when (e is XmlException or ArgumentOutOfRangeException)
             {
+                // .NET's XML reader lets the second out when a declaration's encoding cannot be switched to.
                 throw new DocumentException("The encrypted file's EncryptionInfo is not well-formed XML.", e);
             }
 
@@ -650,7 +651,7 @@ internal static class OfficeEncryption
             }
 
             int headerSize = BinaryPrimitives.ReadInt32LittleEndian(info[4..]);
-            if (headerSize < 32 || 8 + headerSize > info.Length)
+            if (headerSize < 32 || headerSize > info.Length - 8)
             {
                 throw new DocumentException("The encrypted file's EncryptionInfo header is damaged.");
             }

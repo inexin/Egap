@@ -27,6 +27,9 @@ internal sealed class WarningLog(bool strict)
         }
     }
 
+    /// <summary>Whether further warnings are dropped, so that a long loop need not make their messages.</summary>
+    public bool IsFull => !Strict && Count > MaxWarnings;
+
     /// <summary>Records a repair, or throws a <see cref="PdfException"/> in strict mode.</summary>
     public void Add(PdfWarningCode code, string message, long? offset = null, int? objectNumber = null)
     {

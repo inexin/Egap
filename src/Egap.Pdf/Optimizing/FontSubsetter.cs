@@ -179,7 +179,8 @@ internal static class FontSubsetter
         }
 
         byte[] encoded = program.GetEncodedBytes();
-        PdfObject? filter = program.Dictionary.Get("Filter"), parms = program.Dictionary.Get("DecodeParms"), length1 = program.Dictionary.Get("Length1");
+        // The entries as stored, so that a cut that is refused puts back a reference as a reference.
+        PdfObject? filter = program.Dictionary["Filter"], parms = program.Dictionary["DecodeParms"], length1 = program.Dictionary["Length1"];
 
         // Glyph IDs kept where the format allows, so codes reach the same glyphs; else renumbered, for CFF fonts whose glyphs
         // are found by name or CID, which the cut charset keeps.

@@ -16,11 +16,13 @@ namespace Egap.Pdf;
 /// A field maps to the data by its fully qualified name, as XFA forms name their AcroForm fields
 /// (<c>form1[0].page1[0].name[0]</c>): each part is an element of that name, the n-th of its siblings with that name,
 /// below <c>xfa:data</c>; unnamed subforms (<c>#subform[0]</c>) and the template's areas bind no data and are skipped.
-/// XML is read with DTDs prohibited and no external resolution.
+/// XML is read with DTDs prohibited and no external resolution; XML nested deeper than 1000 elements is not read.
 /// </remarks>
 public sealed partial class PdfXfa
 {
     private static readonly XNamespace DataNamespace = "http://www.xfa.org/schema/xfa-data/1.0/";
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PdfStream, XElement?> Templates = [];
 
     private readonly PdfDocument document;
 
@@ -129,9 +131,13 @@ public sealed partial class PdfXfa
         {
             foreach (PdfField field in document.Form.GetTerminalFields())
             {
-                if (Find(datasets, field.FullName, create: false) is XElement element && !element.HasElements && element.Value != Current(field))
+                if (Find(datasets, field.FullName, create: false) is XElement element && !element.HasElements)
                 {
-                    Import(field, element.Value);
+                    (string On, string? Off, string? Neutral)? items = CheckItems(field);
+                    if (element.Value != Current(field, items))
+                    {
+                        Import(field, element.Value, items);
+                    }
                 }
             }
         }
@@ -155,7 +161,7 @@ public sealed partial class PdfXfa
         if (Find(datasets, field.FullName, create: xfaName) is XElement element)
         {
             element.RemoveNodes();
-            if (Current(field) is string value)
+            if (Current(field, CheckItems(field)) is string value)
             {
                 element.Value = XmlText(value);
             }
@@ -164,13 +170,16 @@ public sealed partial class PdfXfa
         }
     }
 
-    /// <summary>A field's value as XFA data holds it: text, a button's on state or 0 for off, a choice's export value.</summary>
-    private static string? Current(PdfField field)
+    /// <summary>
+    /// A field's value as XFA data holds it: text, a check box's on or off value from the template (else its on state, or 0),
+    /// a radio group's state, a choice's export value.
+    /// </summary>
+    private static string? Current(PdfField field, (string On, string? Off, string? Neutral)? items)
     {
         return field switch
         {
             PdfTextField text => text.Value,
-            PdfCheckBoxField box => box.IsChecked ? box.Value : "0",
+            PdfCheckBoxField box => box.IsChecked ? items?.On ?? box.Value : items?.Off ?? "0",
             PdfRadioButtonField radio => radio.Value,
             PdfChoiceField choice => choice.Values.Count > 0 ? choice.Values[0] : null,
             _ => null,
@@ -178,7 +187,7 @@ public sealed partial class PdfXfa
     }
 
     /// <summary>Sets a field from the data without writing the data back.</summary>
-    private static void Import(PdfField field, string value)
+    private static void Import(PdfField field, string value, (string On, string? Off, string? Neutral)? items)
     {
         try
         {
@@ -188,7 +197,12 @@ public sealed partial class PdfXfa
                     text.SetValue(value, updateData: false);
                     break;
                 case PdfCheckBoxField box:
-                    box.SetChecked(value is not ("" or "0" or "Off"), updateData: false);
+                    // A value that says neither on nor off leaves the box as it is.
+                    if (Checked(box, value, items) is bool check)
+                    {
+                        box.SetChecked(check, updateData: false);
+                    }
+
                     break;
                 case PdfRadioButtonField radio when radio.Options.Contains(value):
                     radio.SetValue(value, updateData: false);
@@ -204,6 +218,124 @@ public sealed partial class PdfXfa
         }
     }
 
+    private static bool? Checked(PdfCheckBoxField box, string value, (string On, string? Off, string? Neutral)? items)
+    {
+        if (items is (string on, var off, var neutral))
+        {
+            return value == on ? true : value.Length == 0 || value == off || value == neutral ? false : null;
+        }
+
+        if (value is "" or "0" or "Off")
+        {
+            return false;
+        }
+
+        // 1 is XFA's on value where the template names none.
+        bool named = value == "1" || box.States.Contains(value)
+            || (box.Dictionary.Get<PdfArray>("Opt") is PdfArray options && Enumerable.Range(0, options.Count).Any(i => options.GetText(i) == value));
+        return named ? true : null;
+    }
+
+    /// <summary>
+    /// A check box's on, off and neutral values from its field in the template packet (<c>&lt;items&gt;</c>, in that order);
+    /// null for other fields, and when the template does not give them.
+    /// </summary>
+    private (string On, string? Off, string? Neutral)? CheckItems(PdfField field)
+    {
+        if (field is not PdfCheckBoxField || Template() is not XElement node)
+        {
+            return null;
+        }
+
+        foreach (string part in field.FullName.Split('.'))
+        {
+            Match match = PartPattern().Match(part);
+            string name = match.Groups["name"].Value;
+            if (!match.Success || name.Length == 0 || name.StartsWith('#'))
+            {
+                continue;
+            }
+
+            int index = match.Groups["index"].Success ? int.Parse(match.Groups["index"].Value, System.Globalization.CultureInfo.InvariantCulture) : 0;
+            List<XElement> named = [.. Named(node, name)];
+            if (named.Count > 0)
+            {
+                // A repeating subform is written once in the template, whatever the index.
+                node = named[index < named.Count ? index : 0];
+            }
+        }
+
+        if (node.Name.LocalName != "field")
+        {
+            return null;
+        }
+
+        List<XElement> lists = [.. node.Elements().Where(e => e.Name.LocalName == "items")];
+        XElement? items = lists.FirstOrDefault(e => (string?)e.Attribute("save") == "1") ?? lists.FirstOrDefault();
+        List<string> values = items?.Elements().Take(3).Select(e => e.Value).ToList() ?? [];
+        return values.Count > 0 ? (values[0], values.ElementAtOrDefault(1), values.ElementAtOrDefault(2)) : null;
+    }
+
+    /// <summary>The template's nodes of a name below a node, looking through containers that have no name.</summary>
+    private static IEnumerable<XElement> Named(XElement node, string name)
+    {
+        Stack<XElement> pending = new(node.Elements().Reverse());
+        while (pending.TryPop(out XElement? child))
+        {
+            if (child.Name.LocalName is not ("subform" or "subformSet" or "area" or "exclGroup" or "field"))
+            {
+                continue;
+            }
+
+            string? called = (string?)child.Attribute("name");
+            if (called == name)
+            {
+                yield return child;
+            }
+            else if (called is null || child.Name.LocalName is "area" or "subformSet")
+            {
+                foreach (XElement inner in child.Elements().Reverse())
+                {
+                    pending.Push(inner);
+                }
+            }
+        }
+    }
+
+    /// <summary>The template packet's root element, read once for each stream it is in.</summary>
+    private XElement? Template()
+    {
+        PdfStream? stream = Value switch
+        {
+            PdfStream whole => whole,
+            PdfArray array => Enumerable.Range(0, array.Count / 2).Where(i => array.GetText(2 * i) == "template")
+                .Select(i => array.Get<PdfStream>((2 * i) + 1)).FirstOrDefault(),
+            _ => null,
+        };
+        if (stream is null)
+        {
+            return null;
+        }
+
+        if (!Templates.TryGetValue(stream, out XElement? template))
+        {
+            try
+            {
+                XElement? root = Load(Text(stream))?.Root;
+                template = Value is PdfStream ? root?.Elements().FirstOrDefault(e => e.Name.LocalName == "template") : root;
+            }
+            catch (PdfException)
+            {
+                // A template in a damaged stream gives no values.
+                template = null;
+            }
+
+            Templates.AddOrUpdate(stream, template);
+        }
+
+        return template;
+    }
+
     private XDocument? Datasets()
     {
         try
@@ -217,13 +349,16 @@ public sealed partial class PdfXfa
         }
     }
 
-    /// <summary>XML parsed with DTDs prohibited and no external resolution; null when it is not well formed.</summary>
+    /// <summary>
+    /// XML parsed with DTDs prohibited and no external resolution; null when it is not well formed or nested too deeply.
+    /// </summary>
     private static XDocument? Load(string xml)
     {
         try
         {
             using XmlReader reader = XmlReader.Create(new StringReader(xml), new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
-            return XDocument.Load(reader, LoadOptions.PreserveWhitespace);
+            XDocument document = XDocument.Load(reader, LoadOptions.PreserveWhitespace);
+            return document.Root is XElement root && Forms.XmlDepth.TooDeep(root) ? null : document;
         }
         catch (XmlException)
         {
@@ -324,7 +459,10 @@ public sealed partial class PdfXfa
                 // A whole XDP is written back from its parse: the other packets keep their content, not their exact bytes.
                 if (Load(Text(whole)) is XDocument xdp && xdp.Root?.Elements().FirstOrDefault(e => e.Name.LocalName == "datasets") is XElement old)
                 {
-                    old.ReplaceWith(datasets.Root);
+                    // Detached first, so that the element is moved and not copied.
+                    XElement root = datasets.Root;
+                    root.Remove();
+                    old.ReplaceWith(root);
                     whole.SetDecodedBytes(Encoding.UTF8.GetBytes(xdp.ToString(SaveOptions.DisableFormatting)));
                 }
 

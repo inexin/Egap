@@ -20,6 +20,41 @@ internal static class PsPathGeometry
         return double.IsFinite(n) ? (int)Math.Clamp(n, 1, MaxFlattenSegments) : MaxFlattenSegments;
     }
 
+    /// <summary>The points <see cref="Flatten"/> would make, counted without making them.</summary>
+    public static long FlattenedPoints(PsPath path, double tolerance)
+    {
+        ReadOnlySpan<double> p = path.Points;
+        int k = 0;
+        double x = 0, y = 0, startX = 0, startY = 0;
+        long points = 0;
+        foreach (PsPathVerb verb in path.Verbs)
+        {
+            switch (verb)
+            {
+                case PsPathVerb.Move:
+                    (x, y) = (startX, startY) = (p[k], p[k + 1]);
+                    k += 2;
+                    points++;
+                    break;
+                case PsPathVerb.Line:
+                    (x, y) = (p[k], p[k + 1]);
+                    k += 2;
+                    points++;
+                    break;
+                case PsPathVerb.Curve:
+                    points += FlattenCount(p, k, x, y, tolerance);
+                    (x, y) = (p[k + 4], p[k + 5]);
+                    k += 6;
+                    break;
+                default:
+                    (x, y) = (startX, startY);
+                    break;
+            }
+        }
+
+        return points;
+    }
+
     /// <summary>The path with every curve replaced by lines within <paramref name="tolerance"/> device units.</summary>
     public static PsPath Flatten(PsPath path, double tolerance)
     {

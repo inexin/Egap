@@ -106,6 +106,9 @@ internal sealed class PsPath
 
     public bool IsEmpty => VerbCount == 0;
 
+    /// <summary>What a copy of the path takes.</summary>
+    public long Bytes => VerbCount + (PointCount * 16L);
+
     public ReadOnlySpan<PsPathVerb> Verbs => verbs.AsSpan(0, VerbCount);
 
     /// <summary>The points as x, y pairs: one for a move or line, three for a curve, none for a close.</summary>
@@ -204,11 +207,11 @@ internal sealed class PsPath
     }
 
     /// <summary>The smallest box around every point, control points included; false for an empty path.</summary>
-    public bool TryGetBounds(out double x0, out double y0, out double x1, out double y1)
+    public bool TryGetBounds(out double x0, out double y0, out double x1, out double y1, bool withoutLastPoint = false)
     {
         x0 = y0 = double.PositiveInfinity;
         x1 = y1 = double.NegativeInfinity;
-        ReadOnlySpan<double> p = Points;
+        ReadOnlySpan<double> p = withoutLastPoint ? Points[..^2] : Points;
         for (int i = 0; i < p.Length; i += 2)
         {
             x0 = Math.Min(x0, p[i]);

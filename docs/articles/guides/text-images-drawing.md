@@ -42,8 +42,10 @@ charts, logos) is written the same way, over `/Indexed` at 1, 2 or 4 bits, where
 ## Find text
 
 `FindText` finds a phrase or a regular expression on every page, or on the pages a range chooses. Each match has its page,
-its text, its glyphs and one quadrilateral per line, so it can be highlighted or redacted. A phrase is found where it wraps
-onto the next line of a paragraph, and any white space in it matches any white space on the page.
+its text, its glyphs and one quadrilateral per line, so it can be highlighted or redacted; on slanted text the
+quadrilateral is turned with the line, and redaction marks such a match glyph by glyph. A phrase is found where it wraps
+onto the next line of a paragraph, and any white space in it matches any white space on the page. In Hebrew and Arabic
+text, numbers and Latin phrases are read in their own order.
 
 ```csharp
 using System.Text.RegularExpressions;

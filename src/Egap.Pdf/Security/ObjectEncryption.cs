@@ -10,7 +10,11 @@ namespace Egap.Pdf.Security;
 /// </summary>
 internal static class ObjectEncryption
 {
-    public static PdfObject EncryptedCopy(PdfObject value, int number, int generation, StandardSecurityHandler handler, bool deterministic)
+    /// <summary>
+    /// The encrypted copy of <paramref name="value"/>. With <paramref name="anew"/> the handler is a new one, not the file's
+    /// own: streams lose the crypt filter they named and take the new encryption's.
+    /// </summary>
+    public static PdfObject EncryptedCopy(PdfObject value, int number, int generation, StandardSecurityHandler handler, bool deterministic, bool anew = false)
     {
         switch (value)
         {
@@ -29,10 +33,16 @@ internal static class ObjectEncryption
                 return value;
             case PdfStream stream:
                 PdfStream streamCopy = stream.Clone();
+                if (anew && stream.Filters is [{ Value: "Crypt" }, ..])
+                {
+                    RemoveFirst(streamCopy.Dictionary, "Filter");
+                    RemoveFirst(streamCopy.Dictionary, "DecodeParms");
+                }
+
                 EncryptStrings(streamCopy.Dictionary, number, generation, handler, deterministic);
                 if (!(streamCopy.Dictionary.GetName("Type")?.Value == "Metadata" && !handler.EncryptMetadata))
                 {
-                    streamCopy.ReplaceData(new BytesData(handler.EncryptStream(stream.GetEncodedBytes(), number, generation, CryptFilter(stream), deterministic)));
+                    streamCopy.ReplaceData(new BytesData(handler.EncryptStream(stream.GetEncodedBytes(), number, generation, ObjectDecryption.CryptFilter(streamCopy, handler), deterministic)));
                 }
 
                 return streamCopy;
@@ -86,20 +96,28 @@ internal static class ObjectEncryption
         return PdfString.FromParsed(handler.EncryptString(text.Bytes, number, generation, deterministic), text.IsHex);
     }
 
-    /// <summary>The crypt filter a stream names for itself with a leading <c>/Crypt</c> filter, or null for the default.</summary>
-    private static string? CryptFilter(PdfStream stream)
+    /// <summary>
+    /// Takes the first filter, or its parameters, off a stream's <paramref name="key"/> entry: what belongs to the others
+    /// stays. A single value is the first one's.
+    /// </summary>
+    private static void RemoveFirst(PdfDictionary dictionary, string key)
     {
-        if (stream.Filters is not [{ Value: "Crypt" }, ..])
+        PdfArray rest = [];
+        if (dictionary.Get(key) is PdfArray array)
         {
-            return null;
+            for (int i = 1; i < array.Count; i++)
+            {
+                rest.Add(array[i] switch { PdfArray inner => inner.Clone(), PdfDictionary parameters => parameters.Clone(), PdfObject item => item });
+            }
         }
 
-        PdfDictionary? parameters = stream.Dictionary.Get("DecodeParms") switch
+        if (rest.Count > 0)
         {
-            PdfDictionary single => single,
-            PdfArray array when array.Count > 0 => array.Get<PdfDictionary>(0),
-            _ => null,
-        };
-        return parameters?.GetName("Name")?.Value ?? "Identity";
+            dictionary[key] = rest;
+        }
+        else
+        {
+            dictionary.Remove(key);
+        }
     }
 }
