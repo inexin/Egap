@@ -54,7 +54,7 @@ internal static class ObjectDecryption
                         break;
                     }
 
-                    stream.ReplaceData(new DecryptedData(stream.Data, handler, number, generation, CryptFilter(stream)));
+                    stream.ReplaceData(new DecryptedData(stream.Data, handler, number, generation, CryptFilter(stream, handler)));
                     break;
             }
         }
@@ -87,12 +87,15 @@ internal static class ObjectDecryption
         return PdfString.FromParsed(handler.DecryptString(text.Bytes, number, generation), text.IsHex);
     }
 
-    /// <summary>The crypt filter a stream names for itself with a leading <c>/Crypt</c> filter (7.6.6), or null for the default.</summary>
-    private static string? CryptFilter(PdfStream stream)
+    /// <summary>
+    /// The crypt filter of a stream (7.6.6): the one it names with a leading <c>/Crypt</c> filter, else the one for embedded
+    /// files when it is one, or null for the default.
+    /// </summary>
+    internal static string? CryptFilter(PdfStream stream, StandardSecurityHandler handler)
     {
         if (stream.Filters is not [{ Value: "Crypt" }, ..])
         {
-            return null;
+            return handler.EmbeddedFileFilter is { } embedded && stream.Dictionary.GetName("Type")?.Value == "EmbeddedFile" ? embedded : null;
         }
 
         PdfDictionary? parameters = stream.Dictionary.Get("DecodeParms") switch
