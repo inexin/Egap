@@ -777,7 +777,7 @@ internal sealed class OdsWriter
             }
 
             // A stable sort, so that merges of one row stay in the order the sheet has them.
-            Merges = [.. sheet.MergedCells.OrderBy(m => m.First.Row)];
+            Merges = sheet.MergedCells.Count == 0 ? [] : [.. sheet.MergedCells.OrderBy(m => m.First.Row)];
 
             foreach (int row in sheet.RowRecords.Keys)
             {
@@ -794,7 +794,10 @@ internal sealed class OdsWriter
                 }
             }
 
-            tablesByRow = [.. Enumerable.Range(0, tables.Count).OrderBy(i => tables[i].Range.First.Row)];
+            if (tables is not null)
+            {
+                tablesByRow = [.. Enumerable.Range(0, tables.Count).OrderBy(i => tables[i].Range.First.Row)];
+            }
         }
 
         public RangeAddress? Bounds { get; }
@@ -809,12 +812,12 @@ internal sealed class OdsWriter
         /// <summary>A data table's cells and what the MULTIPLE.OPERATIONS formula of each is made from.</summary>
         private readonly record struct Table(RangeAddress Range, CellAddress Input1, CellAddress Input2, bool TwoD, bool AlongRow);
 
-        private readonly List<Table> tables = [];
+        private List<Table>? tables;
 
         /// <summary>The data tables by their first row, and those that reach the row asked for, in the sheet's order.</summary>
-        private readonly int[] tablesByRow;
+        private readonly int[] tablesByRow = [];
 
-        private readonly List<int> open = [];
+        private List<int>? open;
         private int openRow = -1;
         private int nextTable;
 
@@ -839,7 +842,7 @@ internal sealed class OdsWriter
                 return;
             }
 
-            tables.Add(new Table(range, input1, input2, twoD, alongRow));
+            (tables ??= []).Add(new Table(range, input1, input2, twoD, alongRow));
         }
 
         /// <summary>
@@ -848,11 +851,12 @@ internal sealed class OdsWriter
         /// </summary>
         public string? Operation(int row, int column)
         {
-            if (tables.Count == 0)
+            if (tables is null)
             {
                 return null;
             }
 
+            open ??= [];
             if (row != openRow)
             {
                 openRow = row;
@@ -882,9 +886,9 @@ internal sealed class OdsWriter
 
         private void DropClosed(int row)
         {
-            for (int i = open.Count - 1; i >= 0; i--)
+            for (int i = open!.Count - 1; i >= 0; i--)
             {
-                if (tables[open[i]].Range.Last.Row < row)
+                if (tables![open[i]].Range.Last.Row < row)
                 {
                     open.RemoveAt(i);
                 }
