@@ -480,7 +480,7 @@ internal sealed class PageReader : PdfContentWalker
         List<PageWord> words = [];
         List<PageGlyph> word = [];
         PageGlyph? previous = null;
-        foreach (PageGlyph glyph in Logical(line))
+        foreach (PageGlyph glyph in Egap.Pdf.Text.RightToLeftOrder.Logical(line, g => g.Text))
         {
             if (glyph.IsSpace || glyph.Text.Length == 0)
             {
@@ -517,56 +517,6 @@ internal sealed class PageReader : PdfContentWalker
         {
             lines.Add(new PageLine(words));
         }
-    }
-
-    /// <summary>
-    /// A line written right to left in the logical order text is read in, as Phase 3 gives it: the runs turned around, and the
-    /// glyphs within each right-to-left run; runs of Latin letters and digits keep their own order.
-    /// </summary>
-    private static List<PageGlyph> Logical(List<PageGlyph> line)
-    {
-        int rtl = 0, ltr = 0;
-        foreach (PageGlyph glyph in line)
-        {
-            foreach (char c in glyph.Text)
-            {
-                rtl += IsRtl(c) ? 1 : 0;
-                ltr += char.IsLetter(c) && !IsRtl(c) ? 1 : 0;
-            }
-        }
-
-        if (rtl == 0 || rtl < ltr)
-        {
-            return line;
-        }
-
-        List<List<PageGlyph>> runs = [];
-        bool? current = null;
-        foreach (PageGlyph glyph in line)
-        {
-            bool strongLtr = glyph.Text.Any(c => char.IsAsciiLetterOrDigit(c) || (char.IsLetterOrDigit(c) && !IsRtl(c) && c < 0x0590));
-            if (current != strongLtr || runs.Count == 0)
-            {
-                runs.Add([]);
-                current = strongLtr;
-            }
-
-            runs[^1].Add(glyph);
-        }
-
-        List<PageGlyph> logical = [];
-        for (int r = runs.Count - 1; r >= 0; r--)
-        {
-            bool isLtr = runs[r].Any(g => g.Text.Any(char.IsAsciiLetterOrDigit));
-            logical.AddRange(isLtr ? runs[r] : Enumerable.Reverse(runs[r]));
-        }
-
-        return logical;
-    }
-
-    private static bool IsRtl(char c)
-    {
-        return c is >= '\u0590' and <= '\u08FF' or >= '\uFB1D' and <= '\uFDFF' or >= '\uFE70' and <= '\uFEFF';
     }
 
     /// <summary>The page's visible annotations, popups left out, with link targets resolved.</summary>

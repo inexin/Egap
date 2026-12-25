@@ -18,6 +18,20 @@ public sealed class PageReaderTests
 
     public static TheoryData<string> Scenes => [.. SyntheticScenes.All.Keys];
 
+    [Theory]
+    [InlineData("12.50 \u05DD\u05D5\u05DC\u05E9", "\u05E9\u05DC\u05D5\u05DD 12.50")]
+    [InlineData("25/12/2024 \u05DD\u05D5\u05DC\u05E9", "\u05E9\u05DC\u05D5\u05DD 25/12/2024")]
+    [InlineData("1,234 \u05DD\u05D5\u05DC\u05E9", "\u05E9\u05DC\u05D5\u05DD 1,234")]
+    [InlineData("New York \u05D3\u05D5\u05D0\u05DE \u05D1\u05D5\u05D8 \u05DD\u05DC\u05D5\u05E2 \u05DD\u05D5\u05DC\u05E9", "\u05E9\u05DC\u05D5\u05DD \u05E2\u05D5\u05DC\u05DD \u05D8\u05D5\u05D1 \u05DE\u05D0\u05D5\u05D3 New York")]
+    public void NumbersAndLatinPhrasesInRightToLeftLinesKeepTheirOwnOrder(string shown, string read)
+    {
+        // Each character is shown left to right, as content writes a right-to-left line.
+        string glyphs = string.Concat(shown.Select(c => $"/Span << /ActualText <FEFF{(int)c:X4}> >> BDC (x) Tj EMC "));
+        using PdfDocument pdf = RawPdf.Page($"BT /F1 12 Tf 72 700 Td {glyphs}ET");
+
+        Assert.Equal(read, Assert.Single(PageReader.Read(pdf, 0).Lines).Text);
+    }
+
     [Fact]
     public void NestedMarkedContentGivesEachGlyphItsInnermostIdAndArtifactKind()
     {
