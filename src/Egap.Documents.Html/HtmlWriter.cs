@@ -348,7 +348,7 @@ internal sealed partial class HtmlWriter
                 case FieldEnd:
                     break;
                 case Run run when code == 0 && !InPageField(run):
-                    content.Append(" \"").Append(run.Text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal)).Append('"');
+                    content.Append(' ').Append(CssQuote(Printable(run.Text)));
                     break;
                 case Tab:
                     content.Append(" \"  \"");
@@ -1065,24 +1065,53 @@ internal sealed partial class HtmlWriter
 
     // ---- CSS ----------------------------------------------------------------------------------------------------------
 
-    /// <summary>Text as a CSS string: in double quotes, with quotes, backslashes and control characters escaped.</summary>
-    private static string CssQuote(string text)
+    /// <summary>Text from the document as a CSS string in double quotes.</summary>
+    internal static string CssQuote(string text) => "\"" + CssEscape(text) + "\"";
+
+    /// <summary>
+    /// The inside of a CSS string: quotes, backslashes, control characters and the characters that mean something in HTML
+    /// or XML around the style sheet written as CSS escapes, which read back as the same text.
+    /// </summary>
+    private static string CssEscape(string text)
     {
-        StringBuilder quoted = new("\"");
+        StringBuilder escaped = new(text.Length);
         foreach (char c in text)
         {
-            if (c is '"' or '\\' || char.IsControl(c))
+            if (c is '"' or '\'' or '\\' or '<' or '>' or '&' || char.IsControl(c))
             {
-                quoted.Append('\\').Append(((int)c).ToString("x", Invariant)).Append(' ');
+                AppendCssEscape(escaped, c);
             }
             else
             {
-                quoted.Append(c);
+                escaped.Append(c);
             }
         }
 
-        return quoted.Append('"').ToString();
+        return escaped.ToString();
     }
+
+    /// <summary>A name from the document as a CSS identifier; a plain name is written as it is.</summary>
+    private static string CssIdentifier(string name)
+    {
+        StringBuilder identifier = new(name.Length);
+        for (int i = 0; i < name.Length; i++)
+        {
+            char c = name[i];
+            bool digitFirst = char.IsAsciiDigit(c) && (i == 0 || (i == 1 && name[0] == '-'));
+            if (!digitFirst && (char.IsAsciiLetterOrDigit(c) || c is '-' or '_' || c > '\u009f'))
+            {
+                identifier.Append(c);
+            }
+            else
+            {
+                AppendCssEscape(identifier, c);
+            }
+        }
+
+        return identifier.ToString();
+    }
+
+    private static void AppendCssEscape(StringBuilder css, char c) => css.Append('\\').Append(((int)c).ToString("x", Invariant)).Append(' ');
 
     /// <summary>
     /// A ruby as <c>&lt;ruby&gt;</c>: its base, then its text in <c>&lt;rt&gt;</c> with its format and size, between
@@ -1255,7 +1284,7 @@ internal sealed partial class HtmlWriter
 
         if (format.Features is { Count: > 0 } features)
         {
-            css.Add(("font-feature-settings", string.Join(", ", features.Select(f => $"'{f.Tag.TrimEnd()}' {f.Value.ToString(Invariant)}"))));
+            css.Add(("font-feature-settings", string.Join(", ", features.Select(f => $"'{CssEscape(f.Tag.TrimEnd())}' {f.Value.ToString(Invariant)}"))));
         }
 
         if (format.Hidden == true)
@@ -1423,7 +1452,7 @@ internal sealed partial class HtmlWriter
 
     private static string FontFamily(string family)
     {
-        string quoted = family.Contains(' ', StringComparison.Ordinal) || family.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '-') ? $"\"{family.Replace("\"", "", StringComparison.Ordinal)}\"" : family;
+        string quoted = family.Contains(' ', StringComparison.Ordinal) || family.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '-') ? CssQuote(family.Replace("\"", "", StringComparison.Ordinal)) : family;
         string generic = family switch
         {
             "Courier New" or "Consolas" or "Lucida Console" or "Courier" => "monospace",

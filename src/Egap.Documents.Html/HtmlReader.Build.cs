@@ -380,7 +380,9 @@ internal sealed partial class HtmlReader
             System.Xml.Linq.XElement xml = new(System.Xml.Linq.XNamespace.Get(element.NamespaceUri) + element.LocalName);
             foreach (CssAttribute attribute in element.AttributeList)
             {
-                if (attribute.NamespaceUri is null or "" && IsName(attribute.LocalName) && xml.Attribute(attribute.LocalName) is null)
+                // Event handlers are script, which the reader keeps none of.
+                if (attribute.NamespaceUri is null or "" && IsName(attribute.LocalName) && !attribute.LocalName.StartsWith("on", StringComparison.OrdinalIgnoreCase)
+                    && xml.Attribute(attribute.LocalName) is null)
                 {
                     xml.SetAttributeValue(attribute.LocalName, XmlText(attribute.Value));
                 }

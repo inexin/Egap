@@ -67,7 +67,7 @@ internal sealed partial class HtmlWriter
 
         if (layout.Areas.Count > 0)
         {
-            css.Add(("grid-template-areas", string.Join(' ', layout.Areas.Select(a => "\"" + a.Replace("\"", "", StringComparison.Ordinal) + "\""))));
+            css.Add(("grid-template-areas", string.Join(' ', layout.Areas.Select(CssQuote))));
         }
 
         if (layout.AutoRows != GridTrack.Auto)
@@ -96,7 +96,7 @@ internal sealed partial class HtmlWriter
             List<(string, string)> itemCss = [];
             if (item.Area is { } area)
             {
-                itemCss.Add(("grid-area", area));
+                itemCss.Add(("grid-area", CssIdentifier(area)));
             }
             else
             {
