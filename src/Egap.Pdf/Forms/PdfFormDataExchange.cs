@@ -89,7 +89,7 @@ public sealed partial class PdfForm
     {
         IEnumerable<PdfField> chosen = fields is null
             ? GetTerminalFields().Where(f => !f.Flags.HasFlag(PdfFieldFlags.NoExport))
-            : fields.SelectMany(Terminals).Distinct();
+            : Terminals(fields);
         PdfFormData data = new();
         foreach (PdfField field in chosen)
         {
@@ -164,7 +164,6 @@ public sealed partial class PdfForm
             {
                 case PdfTextField text:
                     text.SetValue(one, updateData: true);
-                    text.Dictionary.Remove("RV");
                     return true;
                 case PdfCheckBoxField box:
                     string? on = one is null or "Off" ? null : ButtonState(box, one, box.States);
@@ -206,14 +205,12 @@ public sealed partial class PdfForm
         }
     }
 
-    /// <summary>The on state a button value names: the state itself, or the state of the widget whose <c>/Opt</c> export value it is.</summary>
+    /// <summary>
+    /// The on state a button value names: the state of the widget whose <c>/Opt</c> export value it is, as export writes it,
+    /// else the state itself. Export values are looked at first, as they are often numbers, as the states are.
+    /// </summary>
     private static string? ButtonState(PdfField field, string value, IReadOnlyList<string> states)
     {
-        if (states.Contains(value))
-        {
-            return value;
-        }
-
         if (ButtonOptions(field) is { } options)
         {
             IReadOnlyList<PdfWidgetAnnotation> widgets = field.Widgets;
@@ -226,7 +223,7 @@ public sealed partial class PdfForm
             }
         }
 
-        return null;
+        return states.Contains(value) ? value : null;
     }
 }
 

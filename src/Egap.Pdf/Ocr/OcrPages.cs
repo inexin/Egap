@@ -33,13 +33,13 @@ internal sealed record OcrImage(Raster<Rgba8> Image, Matrix3x2 ImageToPage, doub
     /// </summary>
     public static OcrImage For(PdfPage page, bool hasText, OcrEngineLimits limits, PdfOcrOptions options, CancellationToken cancellationToken)
     {
-        OcrImage image = (hasText ? null : Scan(page, options)) ?? Render(page, options, cancellationToken);
+        OcrImage image = (hasText ? null : Scan(page, options, cancellationToken)) ?? Render(page, options, cancellationToken);
         image = image.Fit(limits.MaxImageDimension, cancellationToken);
         return options.Deskew ? image.Straighten(cancellationToken) : image;
     }
 
     /// <summary>The page's one scanned image, read as it is, or null when there is none to use.</summary>
-    private static OcrImage? Scan(PdfPage page, PdfOcrOptions options)
+    private static OcrImage? Scan(PdfPage page, PdfOcrOptions options, CancellationToken cancellationToken)
     {
         PdfRectangle crop = page.CropBox;
         double area = crop.Width * crop.Height;
@@ -85,7 +85,84 @@ internal sealed record OcrImage(Raster<Rgba8> Image, Matrix3x2 ImageToPage, doub
 
         // Pixels from the top left to the image's unit square (row 0 at its top), then the placement onto the page.
         Matrix3x2 toUnit = new(1f / raster.Width, 0, 0, -1f / raster.Height, 0, 1);
-        return new OcrImage(raster, toUnit * ToMatrix(m), Math.Round(Math.Min(dpiX, dpiY), 1), PdfOcrImageSource.PageImage);
+        return new OcrImage(raster, toUnit * ToMatrix(m), Math.Round(Math.Min(dpiX, dpiY), 1), PdfOcrImageSource.PageImage)
+            .Upright(page.Rotate, cancellationToken);
+    }
+
+    /// <summary>
+    /// The stored pixels turned and mirrored as the page shows them, by the placement and the page's <c>/Rotate</c>; null,
+    /// disposing them, when they are shown at a slant, so that a render is read instead.
+    /// </summary>
+    private OcrImage? Upright(int rotate, CancellationToken cancellationToken)
+    {
+        // Where a step right and a step down in the pixels go on the shown page, y down.
+        static Vector2 Shown(Vector2 v, int rotate) => rotate switch
+        {
+            90 => new Vector2(v.Y, v.X),
+            180 => new Vector2(-v.X, v.Y),
+            270 => new Vector2(-v.Y, -v.X),
+            _ => new Vector2(v.X, -v.Y),
+        };
+        Vector2 right = Shown(Vector2.TransformNormal(Vector2.UnitX, ImageToPage), rotate);
+        Vector2 down = Shown(Vector2.TransformNormal(Vector2.UnitY, ImageToPage), rotate);
+        bool sideways = Math.Abs(right.Y) > Math.Abs(right.X);
+        if (!Straight(right) || !Straight(down) || sideways == Math.Abs(down.Y) > Math.Abs(down.X))
+        {
+            Dispose();
+            return null;
+        }
+
+        int turn;
+        bool mirrored;
+        if (sideways)
+        {
+            turn = right.Y > 0 ? 90 : 270;
+            mirrored = (down.X > 0) == (right.Y > 0);
+        }
+        else
+        {
+            turn = right.X < 0 && down.Y < 0 ? 180 : 0;
+            mirrored = turn == 0 && (right.X < 0 || down.Y < 0);
+        }
+
+        bool upsideDown = !sideways && mirrored && down.Y < 0;
+        if (turn == 0 && !mirrored)
+        {
+            return this;
+        }
+
+        int width = Image.Width, height = Image.Height;
+        Matrix3x2 pixels = turn switch
+        {
+            90 => new Matrix3x2(0, 1, -1, 0, height, 0),
+            180 => new Matrix3x2(-1, 0, 0, -1, width, height),
+            270 => new Matrix3x2(0, -1, 1, 0, 0, width),
+            _ => Matrix3x2.Identity,
+        };
+        int turnedWidth = sideways ? height : width, turnedHeight = sideways ? width : height;
+        if (mirrored)
+        {
+            pixels *= upsideDown ? new Matrix3x2(1, 0, 0, -1, 0, turnedHeight) : new Matrix3x2(-1, 0, 0, 1, turnedWidth, 0);
+        }
+
+        Raster<Rgba8> turned = Image.Derive(ops =>
+        {
+            if (turn != 0)
+            {
+                ops.Rotate(turn);
+            }
+
+            if (mirrored)
+            {
+                _ = upsideDown ? ops.FlipVertical() : ops.FlipHorizontal();
+            }
+        }, cancellationToken);
+        Matrix3x2.Invert(pixels, out Matrix3x2 back);
+        Dispose();
+        return new OcrImage(turned, back * ImageToPage, Dpi, Source);
+
+        // Within about six degrees of level or upright.
+        static bool Straight(Vector2 v) => Math.Min(Math.Abs(v.X), Math.Abs(v.Y)) <= 0.1f * Math.Max(Math.Abs(v.X), Math.Abs(v.Y));
     }
 
     private static OcrImage Render(PdfPage page, PdfOcrOptions options, CancellationToken cancellationToken)
