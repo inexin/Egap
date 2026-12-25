@@ -134,7 +134,7 @@ internal static class RuledTables
     {
         PageBox gap = new(Math.Max(upper.From, lower.From), upper.At, Math.Min(upper.To, lower.To), lower.At);
         List<PageLine> lines = PageReader.Lines(glyphs.Where(g => gap.Contains(g.Box.CenterX, g.Box.CenterY)));
-        if (lines.Any(l => l.Text.TrimStart().StartsWith("Table", StringComparison.OrdinalIgnoreCase) && l.Text.Length > 6 && char.IsDigit(l.Text.TrimStart()[6..].TrimStart().FirstOrDefault())))
+        if (lines.Select(l => l.Text.TrimStart()).Any(t => t.StartsWith("Table", StringComparison.OrdinalIgnoreCase) && t.Length > 6 && char.IsDigit(t[6..].TrimStart().FirstOrDefault())))
         {
             return true;
         }
