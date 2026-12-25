@@ -98,7 +98,7 @@ internal static class PageDrawing
         }
 
         // The note separator: a third of the body's width, as Word draws it, where the section has none of its own.
-        if (page.Boxes.OfType<AreaBox>().FirstOrDefault(a => a.Area == PageArea.Notes) is { Node: null } notes)
+        foreach (AreaBox notes in page.Boxes.OfType<AreaBox>().Where(a => a.Area == PageArea.Notes && a.Node is null))
         {
             observer?.BeginDecoration();
             canvas.DrawLine(new Vector2((float)notes.Bounds.X, (float)notes.Bounds.Y + 6), new Vector2((float)(notes.Bounds.X + (notes.Bounds.Width / 3)), (float)notes.Bounds.Y + 6), new Stroke(0.5f), Black);
@@ -536,6 +536,12 @@ internal static class PageDrawing
             if (run.Kind == LayoutRunKind.Tab && line.Content.TabLeaders is { } leaders)
             {
                 DrawLeader(line, leaders, run, canvas, origin);
+            }
+
+            // A tab has no glyphs; its underline or strikethrough runs its whole width, as a form's blank line.
+            if (run.Kind == LayoutRunKind.Tab && run.Advance > 0 && paragraph.GetStyle(run.StyleIndex) is { Decoration: { } under } tabStyle)
+            {
+                DrawDecoration(canvas, under, tabStyle, origin.X + run.X, run.Advance, (float)line.Baseline - (tabStyle.BaselineShift ?? 0));
             }
 
             if (run.Glyphs is not GlyphRun glyphs || glyphs.Count == 0)

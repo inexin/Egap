@@ -62,7 +62,8 @@ internal sealed record Geometry(double PageWidth, double PageHeight, double Body
         if (setup.EqualColumnWidths == false && setup.Columns is { Count: > 0 } given)
         {
             double x = left;
-            foreach (TextColumn column in given)
+            // At most as many as a page of equal columns has.
+            foreach (TextColumn column in given.Take(45))
             {
                 columns.Add(new ColumnGeometry(x, Math.Max(9, column.Width)));
                 x += column.Width + column.SpaceAfter;
@@ -117,6 +118,12 @@ internal sealed class PageBuilder
     /// <summary>The floating objects placed on this page.</summary>
     public List<PlacedFloat> Floats { get; } = [];
 
+    /// <summary>How many of <see cref="Floats"/>, the first ones, the header, footer and margin boxes placed.</summary>
+    public int StoryFloats { get; set; }
+
+    /// <summary>Whether the body's text goes over those floats, which leave it no room on this page or any like it.</summary>
+    public bool OverStories { get; set; }
+
     public AreaBox? Footer { get; set; }
 
     /// <summary>The margin boxes, laid out in the page margins.</summary>
@@ -129,6 +136,14 @@ internal sealed class PageBuilder
     public void StartColumns(Geometry geometry, double top)
     {
         Geometry = Geometry with { Columns = geometry.Columns };
+
+        // Single columns one after the other share a stack of notes; else the notes so far stay below the new ones.
+        if (columnNotes.Length != 1 || geometry.Columns.Count != 1)
+        {
+            notesBelow = NotesReach;
+            columnNotes = new NoteStack?[geometry.Columns.Count];
+        }
+
         bands.Add((geometry.Columns, top, [.. geometry.Columns.Select(_ => new List<LayoutBox>())]));
         bandLimit = double.PositiveInfinity;
     }
@@ -151,13 +166,76 @@ internal sealed class PageBuilder
 
     public double ColumnTop(int column) => bands[^1].Top;
 
-    public double ColumnBottom(int column) => Math.Min(Geometry.BodyBottom - NotesHeight, bandLimit);
+    public double ColumnBottom(int column) => Math.Min(Geometry.BodyBottom - notesBelow - (columnNotes[column]?.Height ?? 0), bandLimit);
 
-    /// <summary>The footnotes whose references are on this page, in order.</summary>
-    public List<Footnote> Notes { get; } = [];
+    /// <summary>
+    /// A stack of footnotes at the foot of the body, under its separator: across the body for a single column, across its
+    /// column for one of several. <see cref="Below"/> is the height the stacks of earlier columns take under it.
+    /// </summary>
+    private sealed class NoteStack(double x, double width, double below)
+    {
+        public double X { get; } = x;
 
-    /// <summary>The height the footnotes and their separator take at the foot of the body.</summary>
-    public double NotesHeight { get; set; }
+        public double Width { get; } = width;
+
+        public double Below { get; } = below;
+
+        public List<Footnote> Notes { get; } = [];
+
+        public double Height { get; set; }
+    }
+
+    private readonly List<NoteStack> noteStacks = [];
+    private readonly HashSet<Footnote> noted = [];
+
+    // The stacks of the columns of the band being filled.
+    private NoteStack?[] columnNotes = [];
+    private double notesBelow;
+
+    /// <summary>The height at the foot of the body that footnotes of any column reach.</summary>
+    public double NotesReach => columnNotes.Length == 0 ? notesBelow : notesBelow + columnNotes.Max(s => s?.Height ?? 0);
+
+    /// <summary>Whether a footnote is at the foot of this page.</summary>
+    public bool HasNote(Footnote note) => noted.Contains(note);
+
+    /// <summary>Whether a column has no footnote at its foot yet, so the next one brings the separator.</summary>
+    public bool NoNotes(int column) => columnNotes[column] is not { Notes.Count: > 0 };
+
+    /// <summary>The width of the footnotes at a column's foot.</summary>
+    public double NotesWidth(int column) => Columns.Count > 1 ? Columns[column].Width : Geometry.BodyRight - Geometry.BodyLeft;
+
+    /// <summary>Puts a footnote at a column's foot, <paramref name="height"/> tall with the separator it brings.</summary>
+    public void AddNote(int column, Footnote note, double height)
+    {
+        if (columnNotes[column] is not { } stack)
+        {
+            stack = columnNotes[column] = new NoteStack(Columns.Count > 1 ? Columns[column].X : Geometry.BodyLeft, NotesWidth(column), notesBelow);
+            noteStacks.Add(stack);
+        }
+
+        stack.Notes.Add(note);
+        stack.Height += height;
+        noted.Add(note);
+    }
+
+    /// <summary>A column's footnotes as they are, to go back to when what follows is not kept.</summary>
+    public (int Count, double Height) MarkNotes(int column) => columnNotes[column] is { } stack ? (stack.Notes.Count, stack.Height) : (0, 0);
+
+    public void RestoreNotes(int column, (int Count, double Height) mark)
+    {
+        if (columnNotes[column] is not { } stack)
+        {
+            return;
+        }
+
+        for (int i = stack.Notes.Count - 1; i >= mark.Count; i--)
+        {
+            noted.Remove(stack.Notes[i]);
+            stack.Notes.RemoveAt(i);
+        }
+
+        stack.Height = mark.Height;
+    }
 
     public List<LayoutBox> ColumnContents(int column) => bands[^1].Contents[column];
 
@@ -181,26 +259,30 @@ internal sealed class PageBuilder
             }
         }
 
-        if (Notes.Count > 0)
+        foreach (NoteStack stack in noteStacks)
         {
-            // Footnotes stack up from the separator at the foot of the body.
-            double width = Geometry.BodyRight - Geometry.BodyLeft;
-            double top = Geometry.BodyBottom - NotesHeight;
-            List<LayoutBox> notes = [];
-            double at = top + paginator.SeparatorHeightOf(Section, width);
-            if (Section.NoteSeparator is { Blocks.Count: > 0 } separator)
+            if (stack.Notes.Count == 0)
             {
-                notes.AddRange(paginator.LaySeparator(separator, Geometry.BodyLeft, top, width));
+                continue;
             }
 
-            foreach (Footnote note in Notes)
+            // Footnotes stack up from the separator at the foot of the body.
+            double top = Geometry.BodyBottom - stack.Below - stack.Height;
+            List<LayoutBox> notes = [];
+            double at = top + paginator.SeparatorHeightOf(Section, stack.Width);
+            if (Section.NoteSeparator is { Blocks.Count: > 0 } separator)
             {
-                (List<LayoutBox> blocks, double height) = paginator.LayNote(note, Geometry.BodyLeft, at, width);
+                notes.AddRange(paginator.LaySeparator(separator, stack.X, top, stack.Width));
+            }
+
+            foreach (Footnote note in stack.Notes)
+            {
+                (List<LayoutBox> blocks, double height) = paginator.LayNote(note, stack.X, at, stack.Width);
                 notes.AddRange(blocks);
                 at += height;
             }
 
-            boxes.Add(new AreaBox(PageArea.Notes, Section.NoteSeparator, new LayoutRect(Geometry.BodyLeft, top, width, NotesHeight), notes));
+            boxes.Add(new AreaBox(PageArea.Notes, Section.NoteSeparator, new LayoutRect(stack.X, top, stack.Width, stack.Height), notes));
         }
 
         if (Footer is not null)
@@ -363,6 +445,7 @@ internal sealed partial class Paginator
 
         target.SetBodyLimits(top, Math.Max(top + 18, bottom));
         LayMarginBoxes(target, first: target.FirstOfSection);
+        target.StoryFloats = target.Floats.Count;
     }
 
     /// <summary>
@@ -640,6 +723,10 @@ internal sealed partial class Paginator
                             double from = tops is null ? lineTop : at + tops[l];
                             lineBoxes.Add(new LineBox(paragraph, new LayoutRect(x + line.Indent, from, line.Available, line.Height), from + line.Ascent, line.Line, content));
                             lineTop = tops is null ? lineTop + line.Height : Math.Max(lineTop, from + line.Height);
+                            if (hasFootnotes)
+                            {
+                                TakeNotes(content, line.Line.Start, line.Line.End, bodyOnly: true);
+                            }
                         }
 
                         boxes.Add(new ParagraphBox(paragraph, new LayoutRect(x, at, width, lineTop - at), lineBoxes, false, false, InlineObjectBoxes(content, lineBoxes)));

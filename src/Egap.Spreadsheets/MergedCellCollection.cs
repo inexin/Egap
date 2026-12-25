@@ -8,7 +8,11 @@ namespace Egap.Spreadsheets;
 /// </summary>
 public sealed class MergedCellCollection : IReadOnlyCollection<RangeAddress>
 {
+    /// <summary>Up to this many ranges a lookup goes through them all; past it, through an index.</summary>
+    private const int Unindexed = 128;
+
     private readonly List<RangeAddress> ranges = [];
+    private MergeIndex? index;
 
     internal MergedCellCollection()
     {
@@ -27,28 +31,43 @@ public sealed class MergedCellCollection : IReadOnlyCollection<RangeAddress>
             throw new ArgumentException("A merged range has more than one cell.", nameof(range));
         }
 
-        foreach (RangeAddress merged in ranges)
+        if (Overlaps(range))
         {
-            if (merged.Intersects(range))
-            {
-                throw new ArgumentException($"{range} overlaps {merged}, which is merged already.", nameof(range));
-            }
+            throw new ArgumentException($"{range} overlaps {ranges.Find(range.Intersects)}, which is merged already.", nameof(range));
         }
 
-        ranges.Add(range);
+        Insert(range);
         return range;
     }
 
     /// <summary>Unmerges a range that was merged as it is.</summary>
     /// <returns>Whether the range was merged.</returns>
-    public bool Remove(RangeAddress range) => ranges.Remove(range);
+    public bool Remove(RangeAddress range)
+    {
+        bool removed = ranges.Remove(range);
+        if (removed)
+        {
+            index = null;
+        }
+
+        return removed;
+    }
 
     /// <summary>Unmerges every range.</summary>
-    public void Clear() => ranges.Clear();
+    public void Clear()
+    {
+        ranges.Clear();
+        index = null;
+    }
 
     /// <summary>The merged range that holds a cell, or null when the cell is not merged.</summary>
     public RangeAddress? Find(CellAddress cell)
     {
+        if (ranges.Count > Unindexed)
+        {
+            return Index().Find(cell);
+        }
+
         foreach (RangeAddress merged in ranges)
         {
             if (merged.Contains(cell))
@@ -68,9 +87,31 @@ public sealed class MergedCellCollection : IReadOnlyCollection<RangeAddress>
     /// <summary>Adds a range read from a file, skipping one that is a single cell or overlaps one read before, as Excel would repair it.</summary>
     internal void AddRead(RangeAddress range)
     {
-        if (range.First != range.Last && !ranges.Exists(merged => merged.Intersects(range)))
+        if (range.First != range.Last && !Overlaps(range))
         {
-            ranges.Add(range);
+            Insert(range);
         }
+    }
+
+    private bool Overlaps(RangeAddress range) => ranges.Count > Unindexed ? Index().Overlaps(range) : ranges.Exists(range.Intersects);
+
+    private void Insert(RangeAddress range)
+    {
+        ranges.Add(range);
+        index?.Add(range);
+    }
+
+    private MergeIndex Index()
+    {
+        if (index is null)
+        {
+            index = new MergeIndex();
+            foreach (RangeAddress range in ranges)
+            {
+                index.Add(range);
+            }
+        }
+
+        return index;
     }
 }

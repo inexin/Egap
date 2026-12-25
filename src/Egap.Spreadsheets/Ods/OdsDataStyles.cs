@@ -52,10 +52,10 @@ internal sealed class OdsDataStyles
         // just @ shows text as ODF does by default and is left out; one with more becomes the main text style, which maps
         // every number to its section.
         FormatSection? textSection = sections.Length >= 4 ? sections[3]
-            : sections.Length >= 2 && IsText(sections[^1]) ? sections[^1]
+            : sections.Length >= 2 && sections[^1].IsTextOnly ? sections[^1]
             : null;
         FormatSection[] numeric = sections.Length >= 4 ? sections[..3] : textSection is not null ? sections[..^1] : sections;
-        if (sections.Length == 1 && IsText(sections[0]))
+        if (sections.Length == 1 && sections[0].IsTextOnly)
         {
             Elements.Add(Section(name, sections[0], OdsValueKind.Float, text: true));
         }
@@ -114,8 +114,6 @@ internal sealed class OdsDataStyles
         made[code] = (name, kind);
         return (name, kind);
     }
-
-    private static bool IsText(FormatSection section) => section.HasText && !section.HasDigits && !section.IsDate;
 
     /// <summary>The boolean style that shows a boolean cell as TRUE or FALSE.</summary>
     public string Boolean()

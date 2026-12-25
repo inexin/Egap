@@ -19,7 +19,15 @@ internal sealed class WorkbookSource(OpcPackage package, OpcPart workbookPart, X
 
     /// <summary>Whether a cell held a formula when loaded; a save after changes then asks Excel to calculate again.</summary>
     public bool HadFormulas { get; set; }
+
+    /// <summary>What the load has read of the package's parts; null once it is done.</summary>
+    public PartReads? Reads { get; set; }
 }
+
+/// <summary>
+/// The theme part of a file whose parts the workbook does not keep, with the pictures it names, to draw by and to save.
+/// </summary>
+internal sealed record KeptTheme(byte[] Data, List<(string Id, string Type, string Name, string ContentType, byte[] Data)> Pictures);
 
 /// <summary>A sheet entry of the workbook part that is not a worksheet, with the worksheet it came after.</summary>
 internal sealed class KeptSheet(XElement element, Worksheet? after)
@@ -65,6 +73,9 @@ internal sealed class SheetSource(OpcPart part, string relationshipId, int sheet
 
     /// <summary>The tableParts element's own attributes.</summary>
     public XElement? TableParts { get; set; }
+
+    /// <summary>The table parts read so far.</summary>
+    public HashSet<OpcPart>? TableSources { get; set; }
 
     /// <summary>The hyperlinks element's own attributes.</summary>
     public XElement? Hyperlinks { get; set; }

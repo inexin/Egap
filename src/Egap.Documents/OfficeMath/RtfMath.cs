@@ -75,12 +75,15 @@ internal static class RtfMath
         // Each open group: the element it writes into (null when it is skipped), and whether it is a run or a property value.
         Stack<Frame> stack = new();
         Frame current = new(parent, Kind.Transparent);
+        // The text of each element that takes some, gathered piece by piece and set once at the end.
+        List<Pending> pending = [];
         int skipDepth = 0;
         while (true)
         {
             RtfTokenKind kind = tokens.Next();
             if (kind == RtfTokenKind.End)
             {
+                Finish(pending);
                 return;
             }
 
@@ -103,9 +106,9 @@ internal static class RtfMath
 
                     break;
                 case RtfTokenKind.GroupEnd:
-                    Close(current);
                     if (stack.Count == 0)
                     {
+                        Finish(pending);
                         return;
                     }
 
@@ -119,11 +122,11 @@ internal static class RtfMath
 
                     if (tokens.Symbol is '\\' or '{' or '}')
                     {
-                        AddText(current, tokens.Symbol.ToString());
+                        AddText(current, tokens.Symbol.ToString(), pending);
                     }
                     else if (tokens.Symbol == '~')
                     {
-                        AddText(current, "\u00A0");
+                        AddText(current, "\u00A0", pending);
                     }
 
                     break;
@@ -134,7 +137,7 @@ internal static class RtfMath
                     }
                     else
                     {
-                        AddText(current, Windows1252(tokens.Byte));
+                        AddText(current, Windows1252(tokens.Byte), pending);
                     }
 
                     break;
@@ -147,14 +150,14 @@ internal static class RtfMath
                         text = text[skipped..];
                     }
 
-                    AddText(current, text);
+                    AddText(current, text, pending);
                     break;
                 case RtfTokenKind.ControlWord:
                     string word = tokens.Word;
                     if (word == "u" && tokens.HasParameter)
                     {
                         int code = tokens.Parameter < 0 ? tokens.Parameter + 65536 : tokens.Parameter;
-                        AddText(current, ((char)code).ToString());
+                        AddText(current, ((char)code).ToString(), pending);
                         current.Skip = current.Uc;
                         break;
                     }
@@ -180,7 +183,6 @@ internal static class RtfMath
                     if (name is "mathPict" || (name == "math" && current.Opened))
                     {
                         skipDepth = 1;
-                        Close(current);
                         current = stack.Pop();
                         break;
                     }
@@ -275,7 +277,7 @@ internal static class RtfMath
         return child;
     }
 
-    private static void AddText(Frame frame, string text)
+    private static void AddText(Frame frame, string text, List<Pending> pending)
     {
         if (text.Length == 0 || frame.Element is not { } element)
         {
@@ -291,7 +293,7 @@ internal static class RtfMath
                 element.Add(t);
             }
 
-            t.Value += text;
+            Gather(t, run: true, pending).Append(text);
         }
         else if (frame.Kind is Kind.Transparent or Kind.Container && Arguments.Contains(element.Name.LocalName) && !string.IsNullOrWhiteSpace(text))
         {
@@ -303,27 +305,65 @@ internal static class RtfMath
                 element.Add(bare);
             }
 
-            bare.Element(M + "t")!.Value += text;
+            Gather(bare.Element(M + "t")!, run: false, pending).Append(text);
         }
         else if (frame.Kind == Kind.Value)
         {
-            string value = (string?)element.Attribute(Val) + text;
-
-            // RTF spells a matrix's and an equation array's bottom alignment as the top/bot pair's "bot".
-            element.SetAttributeValue(Val, element.Name.LocalName == "baseJc" && value == "bot" ? "bottom" : value);
+            Gather(element, run: false, pending).Append(text);
         }
     }
 
-    private static void Close(Frame frame)
+    private static StringBuilder Gather(XElement element, bool run, List<Pending> pending)
     {
-        if (frame.Kind == Kind.Run && frame.Element?.Element(M + "t") is { } t && (t.Value.StartsWith(' ') || t.Value.EndsWith(' ')))
+        if (element.Annotation<Pending>() is not { } gathered)
         {
-            t.SetAttributeValue(XNamespace.Xml + "space", "preserve");
+            gathered = new Pending(element, run);
+            element.AddAnnotation(gathered);
+            pending.Add(gathered);
+        }
+
+        return gathered.Text;
+    }
+
+    /// <summary>
+    /// Sets each element's gathered text: a run's and a bare argument's as content, a property's as its <c>m:val</c>. Text
+    /// XML cannot hold is cleaned here, once the halves of a surrogate pair have met.
+    /// </summary>
+    private static void Finish(List<Pending> pending)
+    {
+        foreach (Pending gathered in pending)
+        {
+            XElement element = gathered.Element;
+            string text = MathMLWriter.Clean(gathered.Text.ToString());
+            element.RemoveAnnotations<Pending>();
+            if (element.Name == M + "t")
+            {
+                element.Value = text;
+                if (gathered.Run && (text.StartsWith(' ') || text.EndsWith(' ')))
+                {
+                    element.SetAttributeValue(XNamespace.Xml + "space", "preserve");
+                }
+            }
+            else
+            {
+                // RTF spells a matrix's and an equation array's bottom alignment as the top/bot pair's "bot".
+                element.SetAttributeValue(Val, element.Name.LocalName == "baseJc" && text == "bot" ? "bottom" : text);
+            }
         }
     }
 
     private static string Windows1252(byte value) =>
         value is >= 0x80 and < 0xA0 ? CodePagesEncodingProvider.Instance.GetEncoding(1252)?.GetString([value]) ?? "?" : ((char)value).ToString();
+
+    /// <summary>The text gathered for one element; <paramref name="run"/> for the <c>m:t</c> of an <c>\mr</c> run.</summary>
+    private sealed class Pending(XElement element, bool run)
+    {
+        public XElement Element { get; } = element;
+
+        public bool Run { get; } = run;
+
+        public StringBuilder Text { get; } = new();
+    }
 
     /// <summary>Marks a run made for text outside <c>\mr</c>, so following text joins it.</summary>
     private sealed class BareRun

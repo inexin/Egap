@@ -7,6 +7,9 @@ internal static class ChartCells
 {
     private const int MaxAreas = 256;
     private const int WholeColumn = 1048576;
+
+    /// <summary>The longest reference read: eight times the characters Excel lets a formula have.</summary>
+    private const int MaxReference = 65536;
     private const int WholeRow = 16384;
 
     /// <summary>What one chart may read before it keeps the rest of its values as they are: a file cannot make a save run for hours.</summary>
@@ -212,17 +215,26 @@ internal static class ChartCells
 
     private static bool Resolve(Workbook book, string reference, List<(Worksheet Sheet, RangeAddress Range)> areas, int depth)
     {
+        if (reference.Length > MaxReference)
+        {
+            return false;
+        }
+
         string text = reference.Trim();
         if (text.StartsWith('='))
         {
             text = text[1..];
         }
 
-        while (text.StartsWith('(') && text.EndsWith(')'))
+        // The parentheses round the whole are counted first and cut off once.
+        int start = 0, end = text.Length;
+        while (start < end - 1 && text[start] == '(' && text[end - 1] == ')')
         {
-            text = text[1..^1];
+            start++;
+            end--;
         }
 
+        text = text[start..end];
         foreach (string part in SplitAreas(text))
         {
             if (areas.Count >= MaxAreas || !ResolveOne(book, part.Trim(), areas, depth))

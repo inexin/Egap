@@ -15,6 +15,9 @@ internal sealed class PageReader : PdfContentWalker
     private const double DefaultAscent = 800;
     private const double DefaultDescent = -200;
 
+    // The widest page PDF 1.6 lays out, in points; a glyph is taken to be no larger.
+    private const double MaxGlyphSize = 14400;
+
     private readonly PdfMatrix toDisplayed;
     private readonly PageBox bounds;
     private readonly Dictionary<PdfDictionary, PdfFont> fonts = new(ReferenceEqualityComparer.Instance);
@@ -156,7 +159,9 @@ internal sealed class PageReader : PdfContentWalker
         double low = Math.Min(descent, 0) / 1000, high = Math.Max(ascent, 0) / 1000, right = Math.Max(advance, 0);
         PageBox box = PageBox.Around(m.Transform(new PdfPoint(0, low)), m.Transform(new PdfPoint(right, low)),
             m.Transform(new PdfPoint(0, high)), m.Transform(new PdfPoint(right, high)));
+        // A matrix large enough overflows the determinant; no page is wider than this.
         double size = Math.Sqrt(Math.Abs((m.A * m.D) - (m.B * m.C)));
+        size = size <= MaxGlyphSize ? size : MaxGlyphSize;
         (double dx, double dy) = Unit(m.A, m.B);
         double space = font is not null && !font.IsComposite && font.GetWidth(32) is > 0 and var w ? w : 250;
         (int mcid, string? artifact) = Marked();

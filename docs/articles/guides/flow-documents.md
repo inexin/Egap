@@ -478,7 +478,10 @@ comparison.Document.Save("contract-redline.docx");
 ## Page layout
 
 `Layout` breaks the document into pages, with floats, columns, headers and footers, and footnotes. Each page draws onto any
-Egami canvas.
+Egami canvas. A footnote is at the foot of the page of its reference, and where the section has columns, at the foot of
+the column and as wide as it. A table goes on in the next column or page between its rows, between a row's lines when the
+row is too tall for the room left, and through a vertically merged cell; a nested table's row taller than a page does the
+same. A continuous section starts below the longest column before it, or on the next page when nothing of it fits.
 
 ```csharp
 using Egap.Documents;
@@ -703,7 +706,7 @@ along and across its line by the container's `JustifyContent` and `AlignItems`. 
 the next line. A `GridContainer` places its items in columns and rows of tracks, as CSS grid does: tracks in points, per
 cent, fractions of what is left (`fr`) or sized to their content, items placed by line, span or named area, and the rest
 filled in by automatic placement. Pages break between a flex container's lines and between a grid's rows, and inside a
-line or row too tall for the room left; rows an item spans stay together.
+line or row too tall for the room left; rows an item spans stay together, unless they are taller than a page.
 
 ```csharp
 using Egap.Documents;

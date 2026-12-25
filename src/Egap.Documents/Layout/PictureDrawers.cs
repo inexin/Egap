@@ -305,7 +305,7 @@ internal static class PictureDrawers
 
     /// <summary>Whether <paramref name="e"/> is how a drawer reports a picture it cannot draw.</summary>
     public static bool IsDrawFailure(Exception e) =>
-        e is NotSupportedException or InvalidDataException or ArgumentException or EgamiException or SvgException;
+        e is NotSupportedException or InvalidDataException or ArgumentException or EgamiException or SvgException or Egap.Pdf.PdfException;
 
     // Word's EMF and WMF pictures play back through Egami.Metafiles.
     private sealed class MetafileDrawer : IPictureDrawer
@@ -473,7 +473,7 @@ internal static class PictureDrawers
                             form = pdfPage.ToFormXObject(target.Export.Pdf, box, drawFormFields: !withFields);
                             if (target.Export.Tagged)
                             {
-                                Untag(form.Stream, []);
+                                Untag(form.Stream);
                             }
 
                             placed.Forms[(shown.Document, shown.Index, box, !withFields)] = form;
@@ -651,19 +651,43 @@ internal static class PictureDrawers
         /// <summary>
         /// Takes the source page's own tagging out of a form placed in a tagged PDF, where the whole form is one Figure: marked
         /// content loses its MCID (which pointed into the source's structure tree) and artifacts become plain marked content,
-        /// so nothing inside the Figure claims a structure element or an artifact of its own. Layers (<c>/OC</c>) stay. Forms
-        /// the form draws are treated the same way.
+        /// so nothing inside the Figure claims a structure element or an artifact of its own. Layers (<c>/OC</c>) stay. The forms
+        /// the form draws, however deep, are treated the same way; one that cannot be decoded is left as it is.
         /// </summary>
-        private static void Untag(Egap.Pdf.PdfStream form, HashSet<Egap.Pdf.PdfStream> seen)
+        private static void Untag(Egap.Pdf.PdfStream root)
         {
-            if (!seen.Add(form))
+            HashSet<Egap.Pdf.PdfStream> seen = [root];
+            Stack<Egap.Pdf.PdfStream> forms = new(seen);
+            while (forms.TryPop(out Egap.Pdf.PdfStream? form))
+            {
+                UntagOne(form);
+                if (form.Dictionary.Get<Egap.Pdf.PdfDictionary>("Resources")?.Get<Egap.Pdf.PdfDictionary>("XObject") is { } xobjects)
+                {
+                    foreach ((Egap.Pdf.PdfName _, Egap.Pdf.PdfObject value) in xobjects.Entries)
+                    {
+                        if (value.Resolve() is Egap.Pdf.PdfStream inner && inner.Dictionary.GetName("Subtype")?.Value == "Form" && seen.Add(inner))
+                        {
+                            forms.Push(inner);
+                        }
+                    }
+                }
+            }
+        }
+
+        private static void UntagOne(Egap.Pdf.PdfStream form)
+        {
+            form.Dictionary.Remove("StructParent");
+            form.Dictionary.Remove("StructParents");
+            Egap.Pdf.PdfContent content;
+            try
+            {
+                content = Egap.Pdf.PdfContent.Parse(form.GetDecodedBytes());
+            }
+            catch (Egap.Pdf.PdfException)
             {
                 return;
             }
 
-            form.Dictionary.Remove("StructParent");
-            form.Dictionary.Remove("StructParents");
-            Egap.Pdf.PdfContent content = Egap.Pdf.PdfContent.Parse(form.GetDecodedBytes());
             bool changed = false;
             for (int i = 0; i < content.Count; i++)
             {
@@ -686,17 +710,6 @@ internal static class PictureDrawers
             if (changed)
             {
                 form.SetDecodedBytes(content.ToBytes());
-            }
-
-            if (form.Dictionary.Get<Egap.Pdf.PdfDictionary>("Resources")?.Get<Egap.Pdf.PdfDictionary>("XObject") is { } xobjects)
-            {
-                foreach ((Egap.Pdf.PdfName _, Egap.Pdf.PdfObject value) in xobjects.Entries)
-                {
-                    if (value.Resolve() is Egap.Pdf.PdfStream inner && inner.Dictionary.GetName("Subtype")?.Value == "Form")
-                    {
-                        Untag(inner, seen);
-                    }
-                }
             }
         }
 

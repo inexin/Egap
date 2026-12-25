@@ -27,10 +27,12 @@ internal static class ScenePictures
         return Drawn(pdf, page.Content.Index, figure.Box, dpi);
     }
 
-    /// <summary>A scanned page's picture: the scan's own bytes or pixels when it is drawn upright, else the page drawn whole.</summary>
+    /// <summary>A scanned page's picture: the scan's own bytes or pixels when it is drawn upright and whole on the page, else the page drawn over what it shows.</summary>
     public static ImageData Scan(PdfDocument pdf, PageDraft page, PageImage scan, double dpi)
     {
-        if (Upright(scan) && AsStored(page.Content, scan)
+        PageBox all = scan.Bounds;
+        if (Upright(scan) && all.Left >= -1 && all.Top >= -1 && all.Right <= page.Content.Width + 1 && all.Bottom <= page.Content.Height + 1
+            && AsStored(page.Content, scan)
             && Stored(PdfLayoutAnalyzer.Match(scan, PdfLayoutAnalyzer.Placed(pdf.Pages[page.Content.Index]), page.Content)) is ImageData stored)
         {
             return stored;

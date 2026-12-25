@@ -15,16 +15,31 @@ namespace Egap.Spreadsheets.Xlsb;
 internal static class XlsbFormula
 {
     private const int MaxDepth = 1024;
+
+    /// <summary>The most bytes of tokens a formula may have: Excel's limit on a formula's stored length.</summary>
+    internal const int MaxTokens = 16384;
+
+    /// <summary>The most characters a formula's text may have: eight times what Excel lets a formula be typed with.</summary>
+    internal const int MaxText = 65536;
+
+    /// <summary>Text no longer than this is joined at once; longer text is kept as its pieces until the formula is whole.</summary>
+    private const int Short = 512;
     private const int LastRow = CellAddress.MaxRows - 1;
     private const int LastColumn = CellAddress.MaxColumns - 1;
 
     /// <summary>
     /// The text of a formula's tokens <paramref name="tokens"/>, with the extra data of its arrays and memory areas in
     /// <paramref name="extra"/>. A cell <paramref name="row"/>, <paramref name="column"/> is where relative references of a
-    /// shared formula, a conditional format or a validation count from. Null for tokens it cannot read.
+    /// shared formula, a conditional format or a validation count from. Null for tokens it cannot read, for more than
+    /// <see cref="MaxTokens"/> bytes of them and for text past <see cref="MaxText"/> characters.
     /// </summary>
     public static string? Decode(XlsLinks links, ReadOnlySpan<byte> tokens, ReadOnlySpan<byte> extra, int row, int column, bool name = false)
     {
+        if (tokens.Length > MaxTokens)
+        {
+            return null;
+        }
+
         try
         {
             return DecodeCore(links, tokens, extra, row, column, name);
@@ -43,7 +58,8 @@ internal static class XlsbFormula
 
     private static string? DecodeCore(XlsLinks links, ReadOnlySpan<byte> tokens, ReadOnlySpan<byte> extra, int row, int column, bool name)
     {
-        Stack<string> stack = new();
+        // Each operand is a string, or the pieces of a longer one.
+        Stack<object> stack = new();
         int at = 0;
         int extraAt = 0;
 
@@ -54,7 +70,7 @@ internal static class XlsbFormula
         string open = "", close = "";
         while (at < tokens.Length)
         {
-            if (stack.Count > MaxDepth)
+            if (stack.Count > MaxDepth || (stack.Count > 0 && Length(stack.Peek()) > MaxText))
             {
                 return null;
             }
@@ -68,31 +84,30 @@ internal static class XlsbFormula
                     return null;
                 case >= 0x03 and <= 0x11:
                     {
-                        string right = stack.Pop(), left = stack.Pop();
-                        if (kind == 0x11 && right.IndexOf('!') is > 0 and var bang && right[0] is not ('\'' or '[') && SheetNames.IsPlain(right[..bang]))
+                        object right = stack.Pop(), left = stack.Pop();
+                        if (kind == 0x11)
                         {
-                            // Excel quotes the sheet after a range's colon, so that Sheet!A1:Sheet!B2 does not read as a sheet range.
-                            right = "'" + right[..bang] + "'" + right[bang..];
+                            right = QuoteSheet(right);
                         }
 
-                        stack.Push(left + spaces + XlsFormula.Operator(kind) + right);
+                        stack.Push(Join(left, spaces.Length == 0 ? XlsFormula.Operator(kind) : spaces + XlsFormula.Operator(kind), right));
                         spaces = "";
                         break;
                     }
 
                 case 0x12:
-                    stack.Push(spaces + "+" + stack.Pop());
+                    stack.Push(Join(spaces + "+", stack.Pop()));
                     spaces = "";
                     break;
                 case 0x13:
-                    stack.Push(spaces + "-" + stack.Pop());
+                    stack.Push(Join(spaces + "-", stack.Pop()));
                     spaces = "";
                     break;
                 case 0x14:
-                    stack.Push(stack.Pop() + "%");
+                    stack.Push(Join(stack.Pop(), "%"));
                     break;
                 case 0x15:
-                    stack.Push(open + "(" + stack.Pop() + close + ")");
+                    stack.Push(Join(open + "(", stack.Pop(), close + ")"));
                     open = close = "";
                     break;
                 case 0x16:
@@ -132,7 +147,7 @@ internal static class XlsbFormula
 
                         if ((options & 0x10) != 0)
                         {
-                            stack.Push(spaces + "SUM(" + stack.Pop() + close + ")");
+                            stack.Push(Join(spaces + "SUM(", stack.Pop(), close + ")"));
                             spaces = close = "";
                         }
 
@@ -184,7 +199,7 @@ internal static class XlsbFormula
                             return null;
                         }
 
-                        stack.Push(Closed(XlsFormula.Call(function.Name, stack, function.Arguments), ref close));
+                        stack.Push(Call(function.Name, stack, function.Arguments, ref close));
                         break;
                     }
 
@@ -196,12 +211,12 @@ internal static class XlsbFormula
                         if (number == 255)
                         {
                             // A user-defined, add-in or newer function: the first argument is its name.
-                            string call = Closed(XlsFormula.Call(string.Empty, stack, count - 1), ref close);
-                            stack.Push(UserFunction(XlsFunctions.CallName(stack.Pop())) + call);
+                            object call = Call(string.Empty, stack, count - 1, ref close);
+                            stack.Push(Join(UserFunction(XlsFunctions.CallName(Text(stack.Pop()))), call));
                         }
                         else if (XlsFunctions.Biff12Function(number) is { } function)
                         {
-                            stack.Push(Closed(XlsFormula.Call(function.Name, stack, count), ref close));
+                            stack.Push(Call(function.Name, stack, count, ref close));
                         }
                         else
                         {
@@ -284,26 +299,125 @@ internal static class XlsbFormula
 
             if (spaces.Length > 0 && stack.Count > 0)
             {
-                stack.Push(spaces + stack.Pop());
+                stack.Push(Join(spaces, stack.Pop()));
                 spaces = "";
             }
         }
 
-        return stack.Count == 1 ? stack.Pop() : null;
+        return stack.Count == 1 && Length(stack.Peek()) <= MaxText ? Text(stack.Pop()) : null;
     }
 
-    /// <summary>A call with the spaces a PtgAttrSpace put before its closing parenthesis, as <c>NOW( )</c>.</summary>
-    private static string Closed(string call, ref string close)
+    /// <summary>Longer text as the pieces it is made of, so that each operator does not copy all the text under it.</summary>
+    private sealed record Pieces(object[] Items, int Length);
+
+    private static int Length(object text) => text is string s ? s.Length : ((Pieces)text).Length;
+
+    private static object Join(object first, object second) =>
+        first is string a && second is string b && a.Length + b.Length <= Short ? (object)string.Concat(a, b) : Keep([first, second]);
+
+    private static object Join(object first, object second, object third) =>
+        first is string a && second is string b && third is string c && a.Length + b.Length + c.Length <= Short
+            ? (object)string.Concat(a, b, c)
+            : Keep([first, second, third]);
+
+    private static Pieces Keep(object[] items)
     {
-        if (close.Length == 0 || !call.EndsWith(')'))
+        long length = 0;
+        foreach (object item in items)
         {
-            return call;
+            length += Length(item);
         }
 
-        string text = call[..^1] + close + ")";
-        close = "";
-        return text;
+        return length <= MaxText ? new Pieces(items, (int)length) : throw new InvalidDataException("A formula's text is too long.");
     }
+
+    /// <summary>The whole text of an operand, put together without recursion.</summary>
+    private static string Text(object text) => text is string s
+        ? s
+        : string.Create(Length(text), text, static (into, root) =>
+        {
+            Stack<object> pending = new();
+            pending.Push(root);
+            while (pending.TryPop(out object? next))
+            {
+                if (next is string piece)
+                {
+                    piece.CopyTo(into);
+                    into = into[piece.Length..];
+                    continue;
+                }
+
+                object[] items = ((Pieces)next).Items;
+                for (int i = items.Length - 1; i >= 0; i--)
+                {
+                    pending.Push(items[i]);
+                }
+            }
+        });
+
+    /// <summary>
+    /// The range's right side with its sheet quoted: Excel quotes the sheet after a range's colon, so that
+    /// Sheet!A1:Sheet!B2 does not read as a sheet range.
+    /// </summary>
+    private static object QuoteSheet(object right)
+    {
+        // A plain sheet name and its ! are in the first piece that has any text.
+        object first = right;
+        while (first is Pieces pieces)
+        {
+            first = Array.Find(pieces.Items, item => Length(item) > 0)!;
+        }
+
+        string lead = (string)first;
+        if (lead.IndexOf('!') is > 0 and var bang && lead[0] is not ('\'' or '[') && SheetNames.IsPlain(lead[..bang]))
+        {
+            string whole = Text(right);
+            return Join("'", whole[..bang], Join("'", whole[bang..]));
+        }
+
+        return right;
+    }
+
+    /// <summary>A call of the operands on top of the stack, with the spaces a PtgAttrSpace put before its closing parenthesis, as <c>NOW( )</c>.</summary>
+#pragma warning disable CA1859 // The result is a string or pieces: an operand of either kind.
+    private static object Call(string name, Stack<object> stack, int count, ref string close)
+    {
+        if (count < 0 || count > stack.Count)
+        {
+            throw new InvalidOperationException("A function takes more arguments than the formula has.");
+        }
+
+        object[] arguments = new object[count];
+        long length = 0;
+        for (int i = count - 1; i >= 0; i--)
+        {
+            arguments[i] = stack.Pop();
+            length += Length(arguments[i]) + 1;
+        }
+
+        string end = close.Length == 0 ? ")" : close + ")";
+        close = "";
+        if (length + name.Length + end.Length <= Short)
+        {
+            return name + "(" + string.Join(',', Array.ConvertAll(arguments, a => (string)a)) + end;
+        }
+
+        object[] items = new object[Math.Max(2 * count, 1) + 1];
+        items[0] = name + "(";
+        for (int i = 0; i < count; i++)
+        {
+            items[(2 * i) + 1] = arguments[i];
+            items[(2 * i) + 2] = i == count - 1 ? end : ",";
+        }
+
+        if (count == 0)
+        {
+            items[1] = end;
+        }
+
+        return Keep(items);
+    }
+#pragma warning restore CA1859
 
     /// <summary>
     /// A user-defined function's name; one that is also a built-in function's, as a macro's <c>Concat</c> or an add-in's
@@ -476,6 +590,7 @@ internal static class XlsbFormula
         }
 
         List<string> parts = [];
+        bool isRange = false;
         foreach ((int bit, string text) in new[] { (0x01, "#All"), (0x02, "#Headers"), (0x04, "#Data"), (0x08, "#Totals"), (0x10, "#This Row") })
         {
             if ((rows & bit) != 0)
@@ -491,7 +606,8 @@ internal static class XlsbFormula
                 return null;
             }
 
-            parts.Add(columns == 1 || first == last
+            isRange = columns == 2 && first != last;
+            parts.Add(!isRange
                 ? "[" + Escape(table.Columns[first]) + "]"
                 : "[" + Escape(table.Columns[first]) + "]:[" + Escape(table.Columns[last]) + "]");
         }
@@ -499,7 +615,9 @@ internal static class XlsbFormula
         return parts.Count switch
         {
             0 => table.Name + "[]",
-            1 => table.Name + parts[0],
+
+            // A range of columns is two items, which the outer brackets hold together.
+            1 when !isRange => table.Name + parts[0],
             _ => table.Name + "[" + string.Join(',', parts) + "]",
         };
     }
@@ -577,6 +695,11 @@ internal static class XlsbFormula
                         break;
                     default:
                         throw new InvalidDataException("An array constant holds a value of a kind it cannot.");
+                }
+
+                if (text.Length > MaxText)
+                {
+                    throw new InvalidDataException("An array constant's text is too long.");
                 }
             }
         }

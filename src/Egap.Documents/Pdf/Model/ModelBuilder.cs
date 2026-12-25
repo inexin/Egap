@@ -29,6 +29,12 @@ internal sealed partial class ModelBuilder
     private readonly Dictionary<TagNode, (Table Table, List<double> Edges, TagNode? LastRow)> tagged = new(ReferenceEqualityComparer.Instance);
     private int noteCount;
 
+    /// <summary>Whether any page has an annotation that needs to know where the paragraphs stand: a comment, a field, typed text or a link to a page.</summary>
+    private readonly bool annotated;
+
+    /// <summary>While a note's text is written, the notes whose markers it holds; null outside a note.</summary>
+    private Queue<BlockDraft>? nested;
+
     private ModelBuilder(PdfDocument pdf, List<PageDraft> pages, List<Roles.NoteLink> links, PdfToDocumentOptions options)
     {
         this.pdf = pdf;
@@ -44,6 +50,7 @@ internal sealed partial class ModelBuilder
             }
         }
 
+        annotated = pages.Any(p => p.Content.Annotations.Any(a => Carries(a) || a.TargetPage is not null));
         foreach (PageDraft page in pages)
         {
             foreach (BlockDraft block in page.Blocks)
@@ -52,7 +59,7 @@ internal sealed partial class ModelBuilder
             }
         }
 
-        writer = new RunWriter(document, g => notes.GetValueOrDefault(g), WriteNote, markerRest.Contains);
+        writer = new RunWriter(document, g => notes.GetValueOrDefault(g), WriteNote, g => nested is null && markerRest.Contains(g));
         lists = new ListBuilder(document);
         writer.OnLink = (link, annotation) =>
         {
@@ -108,6 +115,7 @@ internal sealed partial class ModelBuilder
                 {
                     page = placed.Page;
                     writer.SetPage(Scene(page));
+                    currentPage = page.Content.Index;
                 }
 
                 switch (placed.Item)
@@ -147,6 +155,7 @@ internal sealed partial class ModelBuilder
 
     private Document Finish()
     {
+        FillHeaderKinds();
         foreach (Section section in document.Sections)
         {
             if (section.Body.Blocks.Count == 0 || section.Body.Blocks[^1] is not Paragraph)
@@ -282,13 +291,40 @@ internal sealed partial class ModelBuilder
         writer.Write(paragraph, block.Lines, entry.Font, skip, block.Role == LayoutRole.Code);
         body.Blocks.Add(paragraph);
         TakeFloats(paragraph);
-        written.Add((pageOf.TryGetValue(block, out PageDraft? page) ? page.Content.Index : 0, block.Box, paragraph));
-        last = paragraph;
-        lastTable = null;
+        written.Add(new(pageOf.TryGetValue(block, out PageDraft? page) ? page.Content.Index : 0, block.Box, paragraph));
+
+        // A paragraph or table that runs on to the next page goes on after the note, not in it.
+        if (block.Role != LayoutRole.Footnote)
+        {
+            last = paragraph;
+            lastTable = null;
+        }
     }
 
-    /// <summary>A note's text in a footnote at its marker in the body text.</summary>
-    private void WriteNote(Paragraph paragraph, BlockDraft note)
+    /// <summary>
+    /// A note's text in a footnote at its marker in the body text. A marker inside a note's own text stays text, and its note
+    /// follows the outer one: notes hold no notes. Whether the marker was taken.
+    /// </summary>
+    private bool WriteNote(Paragraph paragraph, BlockDraft note)
+    {
+        if (nested is not null)
+        {
+            nested.Enqueue(note);
+            return false;
+        }
+
+        nested = new();
+        AddNote(paragraph, note);
+        while (nested.TryDequeue(out BlockDraft? inner))
+        {
+            AddNote(paragraph, inner);
+        }
+
+        nested = null;
+        return true;
+    }
+
+    private void AddNote(Paragraph paragraph, BlockDraft note)
     {
         Footnote footnote = new(document);
         noteCount++;
@@ -353,6 +389,50 @@ internal sealed partial class ModelBuilder
     /// <summary>Text without the control characters and lone surrogates that some PDF strings hold and no document can.</summary>
     internal static string Clean(string text)
     {
-        return text.Any(c => char.IsControl(c) || char.IsSurrogate(c)) ? string.Concat(text.Where(c => !char.IsControl(c) && !char.IsSurrogate(c))) : text;
+        if (!text.Any(c => char.IsControl(c) || char.IsSurrogate(c) || c is '\uFFFE' or '\uFFFF'))
+        {
+            return text;
+        }
+
+        System.Text.StringBuilder clean = new(text.Length);
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            if (char.IsHighSurrogate(c) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+            {
+                clean.Append(c).Append(text[++i]);
+            }
+            else if (!char.IsControl(c) && !char.IsSurrogate(c) && c is not ('\uFFFE' or '\uFFFF'))
+            {
+                clean.Append(c);
+            }
+        }
+
+        return clean.ToString();
+    }
+
+    /// <summary>A comment's or field's text as its lines.</summary>
+    private static string[] TextLines(string text)
+    {
+        return text.ReplaceLineEndings("\n").Split('\n');
+    }
+
+    /// <summary>Adds one line of a comment's or field's text to a paragraph, its tabs as tabs.</summary>
+    private static void AddLine(Paragraph paragraph, string line)
+    {
+        string[] parts = line.Split('\t');
+        for (int i = 0; i < parts.Length; i++)
+        {
+            if (i > 0)
+            {
+                paragraph.AddTab();
+            }
+
+            string text = Clean(parts[i]);
+            if (text.Length > 0)
+            {
+                paragraph.AddRun(text);
+            }
+        }
     }
 }

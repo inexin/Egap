@@ -34,6 +34,13 @@ internal enum MathClass
 /// </summary>
 internal static class MathAlphabets
 {
+    /// <summary>The first code point of <paramref name="text"/>; U+FFFD for an unpaired surrogate or no text.</summary>
+    public static int CodePoint(string text)
+    {
+        _ = System.Text.Rune.DecodeFromUtf16(text, out System.Text.Rune rune, out _);
+        return rune.Value;
+    }
+
     /// <summary>
     /// The character for <paramref name="c"/> in a math run with style <paramref name="style"/> (p, b, i, bi; null for the
     /// default, italic letters) and script <paramref name="script"/> (roman, script, fraktur, double-struck, sans-serif,
