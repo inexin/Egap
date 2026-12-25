@@ -94,7 +94,9 @@ is left in older revisions. What goes with them:</p>
 <li>the original images and forms, unless something else still draws them;</li>
 <li>the words that repeat the covered content (<code>/ActualText</code>, <code>/Alt</code> and <code>/E</code>) on its marked content and structure elements;</li>
 <li>a covered form field with its value, when no other widget shows it;</li>
-<li>the thumbnail and private application data of each redacted page.</li>
+<li>the thumbnail and private application data of each redacted page;</li>
+<li>the editable copy of the document that a <a href="pdf-export-and-conversion.html">hybrid PDF</a> from Egap.Documents carries.
+Other attachments stay. A PDF/A-4f file left without an attachment then claims PDF/A-4.</li>
 </ul>
 <p>A covered form that cannot be read is removed whole, as a covered image that cannot be decoded is.</p>
 <pre><code class="lang-csharp">using Egap.Pdf;
