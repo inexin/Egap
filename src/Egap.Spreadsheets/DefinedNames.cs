@@ -63,7 +63,7 @@ public sealed class DefinedName
 public sealed class DefinedNameCollection : IReadOnlyCollection<DefinedName>
 {
     /// <summary>Up to this many names a lookup goes through them all; past it, through an index by scope and name.</summary>
-    private const int Unindexed = 16;
+    private const int Unindexed = 128;
 
     private readonly List<DefinedName> names = [];
     private Dictionary<(Worksheet? Sheet, string Name), DefinedName>? byName;

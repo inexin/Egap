@@ -9,7 +9,7 @@ namespace Egap.Spreadsheets;
 public sealed class MergedCellCollection : IReadOnlyCollection<RangeAddress>
 {
     /// <summary>Up to this many ranges a lookup goes through them all; past it, through an index.</summary>
-    private const int Unindexed = 32;
+    private const int Unindexed = 128;
 
     private readonly List<RangeAddress> ranges = [];
     private MergeIndex? index;

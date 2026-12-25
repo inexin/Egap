@@ -154,7 +154,7 @@ internal static class XlsbWorkbook
         /// <summary>The theme part and the pictures it names, which drawing the workbook and saving it need.</summary>
         private void ReadTheme()
         {
-            if (Related(workbookPart, OpcRelationshipTypes.Theme) is not { } part || SafeXml.TryLoad(part) is null)
+            if (Related(workbookPart, OpcRelationshipTypes.Theme) is not { } part)
             {
                 return;
             }

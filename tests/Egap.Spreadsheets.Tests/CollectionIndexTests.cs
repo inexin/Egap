@@ -53,6 +53,8 @@ public sealed class CollectionIndexTests
             }
         }
 
+        // Past the count the collection scans up to.
+        Assert.True(expected.Count > 128);
         Assert.Equal(expected, sheet.MergedCells);
         sheet.MergedCells.Clear();
         Assert.Null(sheet.MergedCells.Find(expected[0].First));
@@ -62,7 +64,7 @@ public sealed class CollectionIndexTests
     public void NotesAreFoundAfterTheyAreRemovedAndMoved()
     {
         Worksheet sheet = Workbook.CreateEmpty().Worksheets.Add("Notes");
-        for (int i = 0; i < 100; i++)
+        for (int i = 0; i < 300; i++)
         {
             sheet.Comments.Add(new CellAddress(i, 0), "note " + i);
         }

@@ -61,7 +61,7 @@ public sealed class CellComment
 public sealed class CellCommentCollection : IReadOnlyCollection<CellComment>
 {
     /// <summary>Up to this many notes a lookup goes through them all; past it, through an index by cell.</summary>
-    private const int Unindexed = 16;
+    private const int Unindexed = 128;
 
     private readonly List<CellComment> comments = [];
     private Dictionary<CellAddress, CellComment>? byCell;

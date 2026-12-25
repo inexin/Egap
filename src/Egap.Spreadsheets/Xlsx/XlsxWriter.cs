@@ -2,6 +2,7 @@ using System.Text;
 using System.Xml;
 using System.Xml.Linq;
 
+using Egap.Documents;
 using Egap.Documents.Docx;
 using Egap.Spreadsheets.Formulas;
 using Egap.Spreadsheets.Storage;
@@ -102,7 +103,7 @@ internal static class XlsxWriter
         }
 
         // The theme of a file whose parts were not kept: the colours the styles name are its own.
-        if (source is null && book.KeptTheme is { } theme)
+        if (source is null && book.KeptTheme is { } theme && IsXml(theme.Data))
         {
             const string themeName = "/xl/theme/theme1.xml";
             List<OpcRelationship> pictures = [];
@@ -325,6 +326,20 @@ internal static class XlsxWriter
         }
 
         writer.Save(stream);
+    }
+
+    /// <summary>Whether a theme kept as its bytes is XML, so that the saved workbook opens.</summary>
+    private static bool IsXml(byte[] data)
+    {
+        try
+        {
+            SafeXml.Load(data, new DocumentLimits());
+            return true;
+        }
+        catch (XmlException)
+        {
+            return false;
+        }
     }
 
     private static string? RelatedName(WorkbookSource? source, string type) =>
