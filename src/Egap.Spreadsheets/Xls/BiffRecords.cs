@@ -128,7 +128,18 @@ internal sealed class RecordReader(byte[] data, List<(int Start, int Length)> se
     private int end = segments[0].Start + segments[0].Length;
 
     // The bytes of the segments after the current one, kept so that Remaining does not add them up at each call.
-    private int later = segments.Skip(1).Sum(s => s.Length);
+    private int later = After(segments);
+
+    private static int After(List<(int Start, int Length)> segments)
+    {
+        int sum = 0;
+        for (int i = 1; i < segments.Count; i++)
+        {
+            sum += segments[i].Length;
+        }
+
+        return sum;
+    }
 
     /// <summary>The bytes left to read in all segments.</summary>
     public int Remaining => end - position + later;
