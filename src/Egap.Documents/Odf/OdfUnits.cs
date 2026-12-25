@@ -1,5 +1,8 @@
 using System.Globalization;
 
+using Egami;
+using Egami.Metadata;
+
 using Egami.Pixels;
 
 namespace Egap.Documents.Odf;
@@ -7,6 +10,39 @@ namespace Egap.Documents.Odf;
 /// <summary>ODF's value syntaxes (ODF 1.3 Part 3, 18): lengths, percentages, colours, borders and the like.</summary>
 internal static class OdfUnits
 {
+    /// <summary>
+    /// A picture's own size in points, which <c>fo:clip</c> cuts from: its pixels at the resolution the file states, as
+    /// LibreOffice sizes it, else at 96 an inch.
+    /// </summary>
+    public static (double Width, double Height) NaturalSize(ImageData image)
+    {
+        ImageData shown = Layout.PictureDrawers.Portable(image);
+        (double width, double height) = ImageSize.Intrinsic(shown.Bytes);
+        if (shown.ContentType is "image/png" or "image/jpeg" or "image/tiff" or "image/bmp")
+        {
+            try
+            {
+                using MemoryStream stream = new(shown.Bytes.ToArray(), writable: false);
+                if (Raster.ReadMetadata(stream, Imaging.Context).Resolution is { Unit: not ResolutionUnit.None } resolution)
+                {
+                    double perInch = resolution.Unit == ResolutionUnit.PerInch ? 1 : resolution.Unit == ResolutionUnit.PerCentimeter ? 2.54 : 0.0254;
+                    double x = resolution.X * perInch, y = resolution.Y * perInch;
+
+                    // Below 10 or past 100,000 pixels an inch, the number is noise.
+                    if (x is >= 10 and <= 100_000 && y is >= 10 and <= 100_000)
+                    {
+                        return (width / ImageSize.PointsPerPixel * 72 / x, height / ImageSize.PointsPerPixel * 72 / y);
+                    }
+                }
+            }
+            catch (Exception e) when (e is EgamiException or ArgumentException or InvalidDataException or NotSupportedException)
+            {
+            }
+        }
+
+        return (width, height);
+    }
+
     /// <summary>A length such as "2.5cm", "12pt" or "0.5in" in points, or null when it is not one.</summary>
     public static double? Length(string? value)
     {
