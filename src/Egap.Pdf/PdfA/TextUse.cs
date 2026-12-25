@@ -8,7 +8,7 @@ namespace Egap.Pdf.PdfA;
 internal static class TextUse
 {
     /// <summary>The codes shown, by font dictionary.</summary>
-    public static Dictionary<PdfDictionary, HashSet<int>> Scan(PdfDocument document, IEnumerable<PdfStream> streams)
+    public static Dictionary<PdfDictionary, HashSet<int>> Scan(PdfDocument document, IEnumerable<PdfStream> streams, Func<PdfStream, PdfDictionary?>? resourcesOf = null)
     {
         Dictionary<PdfDictionary, HashSet<int>> used = new(ReferenceEqualityComparer.Instance);
         for (int i = 0; i < document.Pages.Count; i++)
@@ -24,7 +24,7 @@ internal static class TextUse
         {
             if (Parse(() => PdfContent.Parse(stream.GetDecodedBytes())) is PdfContent content)
             {
-                Walk(content, stream.Dictionary.Get<PdfDictionary>("Resources"), used);
+                Walk(content, resourcesOf is null ? stream.Dictionary.Get<PdfDictionary>("Resources") : resourcesOf(stream), used);
             }
         }
 

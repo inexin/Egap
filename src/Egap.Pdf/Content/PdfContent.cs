@@ -113,11 +113,29 @@ public sealed class PdfContent : IList<PdfOperation>, IReadOnlyList<PdfOperation
         List<(PdfStream Stream, PdfObject Entry)> streams = ContentStreams(page, log);
         List<byte[]> parts = [];
         List<(PdfStream Stream, PdfObject Entry)> read = [];
+
+        // The streams are held and parsed as one, so together they keep to the limit of one stream; a stream the array names
+        // again is decoded once.
+        long limit = Math.Min(options.MaxDecodedStreamBytes, Array.MaxLength);
+        long total = 0;
+        Dictionary<PdfStream, byte[]>? decoded = streams.Count > 1 ? new(ReferenceEqualityComparer.Instance) : null;
         foreach ((PdfStream stream, PdfObject entry) in streams)
         {
             try
             {
-                parts.Add(stream.GetDecodedBytes());
+                if (decoded is null || !decoded.TryGetValue(stream, out byte[]? bytes))
+                {
+                    bytes = stream.GetDecodedBytes();
+                    decoded?.Add(stream, bytes);
+                }
+
+                total += bytes.Length + 1L;
+                if (total - 1 > limit)
+                {
+                    throw new PdfLimitException(nameof(PdfReadOptions.MaxDecodedStreamBytes), $"A page's content streams decode to more than {limit} bytes together.");
+                }
+
+                parts.Add(bytes);
                 read.Add((stream, entry));
             }
             catch (PdfException e) when (e is not PdfLimitException)
@@ -128,7 +146,7 @@ public sealed class PdfContent : IList<PdfOperation>, IReadOnlyList<PdfOperation
 
         // The streams are one sequence, each followed by a line break, so tokens do not run together and a comment at the end
         // of one stream does not swallow the next (7.8.2).
-        int length = parts.Sum(p => p.Length + 1);
+        int length = (int)Math.Min(total, Array.MaxLength);
         byte[] data = new byte[length];
         int[] ends = new int[parts.Count];
         int offset = 0;

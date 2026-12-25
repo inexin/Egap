@@ -42,6 +42,8 @@ internal sealed partial class PageRenderer : PdfContentWalker
         plates = canvas is InkCanvas ink ? cache.Inks(ink.Raster.Inks) : null;
     }
 
+    private protected override bool LimitsRepeats => false;
+
     /// <summary>Draws content with its resources, in default user space mapped to the canvas by the page matrix.</summary>
     public void Render(PdfContent content, PdfDictionary? resources, PdfReadOptions? options)
     {
