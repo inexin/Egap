@@ -552,6 +552,7 @@ internal sealed partial class FoReader
 
         // A sequence without content in a region shows none there, not the region of the sequence before it.
         bool differentFirst = !ReferenceEquals(masters.First, masters.Odd) && (masters.First.BeforeName != page.BeforeName || masters.First.AfterName != page.AfterName
+            || masters.First.HasBefore != page.HasBefore || masters.First.HasAfter != page.HasAfter
             || section.HeadersFooters[HeaderFooterKind.HeaderFirst] is not null || section.HeadersFooters[HeaderFooterKind.FooterFirst] is not null);
         section.PageSetup.DifferentFirstPage = differentFirst ? true : null;
         foreach (HeaderFooterKind kind in (ReadOnlySpan<HeaderFooterKind>)[HeaderFooterKind.HeaderPrimary, HeaderFooterKind.FooterPrimary])
@@ -595,12 +596,20 @@ internal sealed partial class FoReader
             PageGeometry opening = laterColumns is null ? page : masters.First;
             FoStyle flowStyle = StyleOf(flow, style, opening.ColumnWidth);
             Flow body = new(section.Body, opening.ColumnWidth) { Section = section, Columns = opening.Columns, LaterColumns = laterColumns };
+            AddId(sequence, body, false);
+            AddId(flow, body, false);
             Content(flow, flowStyle, body, null);
             Finish(body);
+            MarkIfCited(flow, body);
+            MarkIfCited(sequence, body);
         }
         else
         {
             section.Body.AddParagraph();
+            Flow body = new(section.Body, page.ColumnWidth);
+            AddId(sequence, body, false);
+            Finish(body);
+            MarkIfCited(sequence, body);
         }
 
         // The sequence's last page and its forced page count belong to the last section its flow made.
@@ -835,7 +844,8 @@ internal sealed partial class FoReader
             foreach ((HeaderFooterKind primary, HeaderFooterKind even) in (ReadOnlySpan<(HeaderFooterKind, HeaderFooterKind)>)
                 [(HeaderFooterKind.HeaderPrimary, HeaderFooterKind.HeaderEven), (HeaderFooterKind.FooterPrimary, HeaderFooterKind.FooterEven)])
             {
-                if (section.HeadersFooters[even] is not null)
+                // A section with neither (a span="all" block or a column change starts one) takes both from the one before.
+                if (section.HeadersFooters[even] is not null || section.HeadersFooters[primary] is null)
                 {
                     continue;
                 }

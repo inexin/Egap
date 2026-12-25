@@ -42,6 +42,18 @@ Document invoice = XslFoFormat.Parse(File.ReadAllText("invoice.fo"), new XslFoLo
 
 The reader refuses document type definitions and external entities, so an FO file cannot make it read other files.
 
+A file is also held to fixed limits, far above what documents use. Past one of these the load throws a
+`DocumentLimitException`:
+
+- brackets and functions in property expressions nest at most 512 deep, counting the expressions of ancestors that a
+  property function such as `from-parent()` computes on the way;
+- a table has at most 2,000 columns;
+- the cells that cells spanning rows continue into, and each table's columns past its first 64, come to at most 250,000
+  in the whole file.
+
+The retrieve-markers of a file copy at most 8,000,000 characters of marker content (each element counting as 100); markers
+past that are left out with a warning. A number or length larger than 10,000,000 is read as 10,000,000.
+
 ## XML through XSLT
 
 Most XSL-FO is made from XML by an XSLT style sheet. Egap runs XSLT 1.0 style sheets itself, through .NET's
@@ -67,6 +79,7 @@ The defaults are safe for style sheets and XML from others:
 - `xsl:include` and `xsl:import` read nothing unless you pass a resolver: `XslFoStylesheet.FolderResolver(folder)` reads
   them from one folder and the folders below it, and any other `XmlResolver` reads what it allows.
 - Document type definitions are refused, in the style sheet and in the XML.
+- The XML may not nest deeper than `Limits.MaxDepth`, 256 elements by default.
 - The XSL-FO the style sheet writes is held to `Limits.MaxPartSize`, and the transform stops when the limits'
   cancellation token is cancelled.
 
@@ -76,7 +89,7 @@ dynamic code, so native AOT builds cannot use style sheets.
 
 XML that names its style sheet in an `<?xml-stylesheet type="text/xsl" href="..."?>` instruction is transformed by it
 when `ApplyStylesheetInstruction` is on: the style sheet, its includes and its imports are fetched through
-`ResourceResolver` relative to `BaseUri`, as graphics are. `PdfConvert.FromFile` turns it on for `.xml` files, reading
+`ResourceResolver` relative to `BaseUri`, as graphics are. A file that names itself as its style sheet is refused. `PdfConvert.FromFile` turns it on for `.xml` files, reading
 from the file's folder. From the command line, `egap convert data.xml -o data.pdf --xsl style.xsl --param name=value`
 does the same, reading the style sheet's includes from its own folder; the MCP server's convert tool takes `xsl` and
 `param`.
