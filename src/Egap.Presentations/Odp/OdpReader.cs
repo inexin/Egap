@@ -38,7 +38,15 @@ internal sealed partial class OdpReader
     private readonly Dictionary<string, string> footers = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> headers = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> dates = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, XElement> masterPages = new(StringComparer.Ordinal);
+
+    // The package is made from nothing, so that each kind of part is numbered by a counter of its own.
     private int nextMedia = 1;
+    private int nextChart = 1;
+    private int nextMaster = 1;
+    private int nextLayout = 1;
+    private int nextSlide = 1;
+    private int nextNotes = 1;
 
     private OdpReader(OdfPackage odf, DocumentLimits limits)
     {
@@ -104,8 +112,7 @@ internal sealed partial class OdpReader
         name = null;
         if (MediaBytes(href) is { } bytes && Sniff(bytes) is { } kind)
         {
-            name = Package.UniqueName("/ppt/media/image", "." + kind.Extension);
-            nextMedia++;
+            name = PartName("/ppt/media/image", nextMedia++, "." + kind.Extension);
             Package.AddPart(name, kind.ContentType, bytes);
         }
 
@@ -224,7 +231,7 @@ internal sealed partial class OdpReader
                 XElement? styles = odf.GetXml(folder + "/styles.xml", limits);
                 if (OdpCharts.Convert(chart, content, styles, Context) is { } chartSpace)
                 {
-                    name = Package.UniqueName("/ppt/charts/chart", ".xml");
+                    name = PartName("/ppt/charts/chart", nextChart++);
                     Package.AddXmlPart(name, "application/vnd.openxmlformats-officedocument.drawingml.chart+xml", chartSpace);
                 }
             }
@@ -243,7 +250,7 @@ internal sealed partial class OdpReader
             name = null;
             if (document.Descendants(OdpCharts.ChartNs + "chart").FirstOrDefault() is { } chart && OdpCharts.Convert(chart, document, document, Context) is { } chartSpace)
             {
-                name = Package.UniqueName("/ppt/charts/chart", ".xml");
+                name = PartName("/ppt/charts/chart", nextChart++);
                 Package.AddXmlPart(name, "application/vnd.openxmlformats-officedocument.drawingml.chart+xml", chartSpace);
             }
 
@@ -253,6 +260,8 @@ internal sealed partial class OdpReader
         return name is null ? null : part.Relate(PptxNames.Office + "chart", name);
     }
 
+    private static string PartName(string prefix, int number, string extension = ".xml") => prefix + number.ToString(CultureInfo.InvariantCulture) + extension;
+
     private XmlPart Build(XElement body)
     {
         ReadDeclarations(body);
@@ -260,6 +269,19 @@ internal sealed partial class OdpReader
         if (pages.Count > limits.MaxEntries)
         {
             throw new DocumentLimitException($"The presentation has more than {limits.MaxEntries} pages.");
+        }
+
+        if (Styles.MasterPages.Count > limits.MaxEntries)
+        {
+            throw new DocumentLimitException($"The presentation has more than {limits.MaxEntries} master pages.");
+        }
+
+        foreach (XElement masterPage in Styles.MasterPages)
+        {
+            if (masterPage.Attr(StyleNs, "name") is { } name)
+            {
+                masterPages.TryAdd(name, masterPage);
+            }
         }
 
         (long width, long height) = SlideSize(pages);
@@ -353,7 +375,7 @@ internal sealed partial class OdpReader
     private (long Width, long Height) SlideSize(List<XElement> pages)
     {
         string? masterName = (pages.Count > 0 ? pages[0] : null)?.Attr(DrawNs, "master-page-name");
-        XElement? master = Styles.MasterPages.FirstOrDefault(m => m.Attr(StyleNs, "name") == masterName) ?? (Styles.MasterPages.Count > 0 ? Styles.MasterPages[0] : null);
+        XElement? master = (masterName is null ? null : masterPages.GetValueOrDefault(masterName)) ?? (Styles.MasterPages.Count > 0 ? Styles.MasterPages[0] : null);
         XElement? properties = Styles.PageLayout(master?.Attr(StyleNs, "page-layout-name"))?.Element(StyleNs + "page-layout-properties");
         long width = OdpValues.Emus(properties?.Attr(FoNs, "page-width")) ?? DefaultWidth;
         long height = OdpValues.Emus(properties?.Attr(FoNs, "page-height")) ?? DefaultHeight;
@@ -384,7 +406,7 @@ internal sealed partial class OdpReader
                 continue;
             }
 
-            MasterInfo master = new(page, Package.UniqueName("/ppt/slideMasters/slideMaster", ".xml"));
+            MasterInfo master = new(page, PartName("/ppt/slideMasters/slideMaster", nextMaster++));
             masters.Add(master);
             byPrefix.TryAdd(name, master);
             int dash = name.IndexOf('-', StringComparison.Ordinal);
@@ -403,7 +425,7 @@ internal sealed partial class OdpReader
             else
             {
                 // A layout page whose master is missing stands as a master of its own.
-                MasterInfo own = new(page, Package.UniqueName("/ppt/slideMasters/slideMaster", ".xml"));
+                MasterInfo own = new(page, PartName("/ppt/slideMasters/slideMaster", nextMaster++));
                 own.Layouts.Add((page, type, name));
                 masters.Add(own);
             }
@@ -412,7 +434,7 @@ internal sealed partial class OdpReader
         if (masters.Count == 0)
         {
             // A deck without master pages: one empty master, as its slides need one.
-            masters.Add(new MasterInfo(new XElement(StyleNs + "master-page", new XAttribute(StyleNs + "name", "Default")), Package.UniqueName("/ppt/slideMasters/slideMaster", ".xml")));
+            masters.Add(new MasterInfo(new XElement(StyleNs + "master-page", new XAttribute(StyleNs + "name", "Default")), PartName("/ppt/slideMasters/slideMaster", nextMaster++)));
         }
 
         long nextId = 2147483648L;
@@ -440,7 +462,7 @@ internal sealed partial class OdpReader
         OdpPart part = new(this, master.PartName, OdpStyles.MasterScope);
         OdpShapes shapes = new(this, part, OdpShapes.PartKind.Master, master.Page.Attr(StyleNs, "name"));
         XElement tree = SpTree(shapes.Shapes(master.Page));
-        XElement cSld = new(P + "cSld", new XAttribute("name", master.Page.Attr(StyleNs, "display-name") ?? master.Page.Attr(StyleNs, "name") ?? ""), Background(OdpStyles.MasterScope, master.Page.Attr(DrawNs, "style-name"), master: true), tree);
+        XElement cSld = new(P + "cSld", new XAttribute("name", master.Page.Attr(StyleNs, "display-name") ?? master.Page.Attr(StyleNs, "name") ?? ""), Background(part, master.Page.Attr(DrawNs, "style-name"), master: true), tree);
 
         part.Relate(PptxNames.ThemeRelationship, themeName);
         XElement layoutIds = new(P + "sldLayoutIdLst");
@@ -448,7 +470,7 @@ internal sealed partial class OdpReader
         foreach ((XElement page, string type, string name) in master.Layouts)
         {
             Context.Count();
-            string layoutName = Package.UniqueName("/ppt/slideLayouts/slideLayout", ".xml");
+            string layoutName = PartName("/ppt/slideLayouts/slideLayout", nextLayout++);
             OdpPart layoutPart = new(this, layoutName, OdpStyles.MasterScope);
             OdpShapes layoutShapes = new(this, layoutPart, OdpShapes.PartKind.Layout, page.Attr(StyleNs, "name"));
 
@@ -463,7 +485,7 @@ internal sealed partial class OdpReader
             }
 
             XElement layoutTree = SpTree(own ? [] : layoutShapes.Shapes(page));
-            layout.Add(new XElement(P + "cSld", new XAttribute("name", name), own ? null : Background(OdpStyles.MasterScope, page.Attr(DrawNs, "style-name"), master: false), layoutTree),
+            layout.Add(new XElement(P + "cSld", new XAttribute("name", name), own ? null : Background(layoutPart, page.Attr(DrawNs, "style-name"), master: false), layoutTree),
                 new XElement(P + "clrMapOvr", new XElement(A + "masterClrMapping")));
             Package.AddXmlPart(layoutName, Ct + "slideLayout+xml", new XDocument(layout));
             layoutPart.Relate(PptxNames.SlideMasterRelationship, master.PartName);
@@ -485,11 +507,11 @@ internal sealed partial class OdpReader
     {
         string masterName = page.Attr(DrawNs, "master-page-name") ?? "";
         (MasterInfo master, string layoutName) = layoutsByPage.TryGetValue(masterName, out var found) ? found : (masters[0], masters[0].LayoutNames[0]);
-        XElement? masterPage = Styles.MasterPages.FirstOrDefault(m => m.Attr(StyleNs, "name") == masterName);
+        XElement? masterPage = masterPages.GetValueOrDefault(masterName);
         string? pageStyle = page.Attr(DrawNs, "style-name");
         IReadOnlyDictionary<XName, string> pageProps = Styles.Properties(OdpStyles.ContentScope, "drawing-page", pageStyle, StyleNs + "drawing-page-properties");
 
-        string slideName = Package.UniqueName("/ppt/slides/slide", ".xml");
+        string slideName = PartName("/ppt/slides/slide", nextSlide++);
         OdpPart part = new(this, slideName, OdpStyles.ContentScope)
         {
             SlideNumber = number,
@@ -550,7 +572,7 @@ internal sealed partial class OdpReader
             cSld.Add(new XAttribute("name", name));
         }
 
-        cSld.Add(SlideBackground(pageStyle, pageProps), SpTree(tree));
+        cSld.Add(SlideBackground(part, pageStyle, pageProps), SpTree(tree));
         slide.Add(cSld, new XElement(P + "clrMapOvr", new XElement(A + "masterClrMapping")));
         if (Transition(pageProps) is { } transition)
         {
@@ -562,7 +584,7 @@ internal sealed partial class OdpReader
 
         if (page.Element(PresentationNs + "notes") is { } notes && notesMaster is not null)
         {
-            string notesName = Package.UniqueName("/ppt/notesSlides/notesSlide", ".xml");
+            string notesName = PartName("/ppt/notesSlides/notesSlide", nextNotes++);
             OdpPart notesPart = new(this, notesName, OdpStyles.ContentScope) { SlideNumber = number };
             OdpShapes notesShapes = new(this, notesPart, OdpShapes.PartKind.Notes, null);
             XElement notesSlide = new(P + "notes", new XAttribute(XNamespace.Xmlns + "a", A.NamespaceName), new XAttribute(XNamespace.Xmlns + "r", R.NamespaceName), new XAttribute(XNamespace.Xmlns + "p", P.NamespaceName),
@@ -580,7 +602,7 @@ internal sealed partial class OdpReader
     private static string? Declared(Dictionary<string, string> declarations, string? name) => name is not null && declarations.TryGetValue(name, out string? text) ? text : null;
 
     /// <summary>A slide's background: its drawing page's fill where it sets one, else the master's.</summary>
-    private XElement? SlideBackground(string? pageStyle, IReadOnlyDictionary<XName, string> pageProps)
+    private XElement? SlideBackground(OdpPart part, string? pageStyle, IReadOnlyDictionary<XName, string> pageProps)
     {
         IReadOnlyDictionary<XName, string> own = Styles.Own(OdpStyles.ContentScope, "drawing-page", pageStyle, StyleNs + "drawing-page-properties");
         if (own.Get(DrawNs, "fill") is null && own.Get(DrawNs, "fill-color") is null && own.Get(DrawNs, "fill-image-name") is null && own.Get(DrawNs, "fill-gradient-name") is null)
@@ -588,25 +610,25 @@ internal sealed partial class OdpReader
             return null;
         }
 
-        return BackgroundOf(pageProps, OdpStyles.ContentScope);
+        return BackgroundOf(part, pageProps);
     }
 
     /// <summary>A master's or layout's background (p:bg) from its drawing page style; white on a master when it sets none.</summary>
-    private XElement? Background(int scope, string? pageStyle, bool master)
+    private XElement? Background(OdpPart part, string? pageStyle, bool master)
     {
-        IReadOnlyDictionary<XName, string> props = Styles.Properties(scope, "drawing-page", pageStyle, StyleNs + "drawing-page-properties");
+        IReadOnlyDictionary<XName, string> props = Styles.Properties(part.Scope, "drawing-page", pageStyle, StyleNs + "drawing-page-properties");
         if (props.Get(DrawNs, "fill") is null && props.Get(DrawNs, "fill-color") is null)
         {
             return master ? new XElement(P + "bg", new XElement(P + "bgPr", OdpGraphics.Solid("FFFFFF"), new XElement(A + "effectLst"))) : null;
         }
 
-        return BackgroundOf(props, scope);
+        return BackgroundOf(part, props);
     }
 
-    private XElement BackgroundOf(IReadOnlyDictionary<XName, string> props, int scope)
+    private XElement BackgroundOf(OdpPart part, IReadOnlyDictionary<XName, string> props)
     {
-        _ = scope;
-        XElement fill = OdpGraphics.Fill(props, Styles, href => Media(href) is not null ? href : null) ?? new XElement(A + "noFill");
+        // A picture fill names the picture by a relationship of the part whose background it is.
+        XElement fill = OdpGraphics.Fill(props, Styles, part.Image) ?? new XElement(A + "noFill");
         return new XElement(P + "bg", new XElement(P + "bgPr", fill, new XElement(A + "effectLst")));
     }
 
@@ -831,7 +853,7 @@ internal sealed partial class OdpReader
     [GeneratedRegex(@"^(page|Slide)\d+$")]
     private static partial Regex SlideName();
 
-    [GeneratedRegex(@"^P(?:T(?:(\d+(?:\.\d+)?)H)?(?:(\d+(?:\.\d+)?)M)?(?:(\d+(?:\.\d+)?)S)?)$")]
+    [GeneratedRegex(@"^P(?:T(?:([0-9]+(?:\.[0-9]+)?)H)?(?:([0-9]+(?:\.[0-9]+)?)M)?(?:([0-9]+(?:\.[0-9]+)?)S)?)$")]
     private static partial Regex DurationPattern();
 
     /// <summary>A slide master being made: its master page, part, id, and the layout pages under it.</summary>
