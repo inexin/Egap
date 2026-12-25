@@ -57,6 +57,28 @@ public class DocxBoundsTests
     }
 
     [Fact]
+    public void ACompactedGridKeepsTheWidthOfEveryColumnAnItemCovers()
+    {
+        Document document = new();
+        GridContainer grid = document.AddSection().Body.Blocks.Add(new GridContainer(document));
+        GridItem narrow = grid.AddItem("narrow");
+        narrow.Row = 1;
+        narrow.Column = 1;
+        GridItem wide = grid.AddItem("wide");
+        wide.Row = 1;
+        wide.Column = 3;
+        wide.ColumnSpan = 3;
+        GridItem far = grid.AddItem("far");
+        far.Row = 400;
+        far.Column = 1;
+
+        Table table = DocxFormat.Load(new MemoryStream(Save(document))).Sections[0].Body.Tables.Single();
+
+        Assert.Equal(2, table.Grid!.Count);
+        Assert.Equal(3 * table.Grid[0], table.Grid[1], 0.5);
+    }
+
+    [Fact]
     public void AnOrdinaryGridKeepsItsEmptyCells()
     {
         Document document = new();

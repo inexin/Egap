@@ -250,13 +250,14 @@ internal static class ContainerTables
     private static (List<GridSlot> Slots, double[] Grid, int Rows) Compact(List<GridSlot> slots, double[] grid, int rows)
     {
         int[] down = Numbers(slots, rows, s => (s.Row, s.RowSpan));
-        int[] across = Numbers(slots, grid.Length, s => (s.Column, s.ColumnSpan));
+        bool[] held = new bool[grid.Length];
+        int[] across = Numbers(slots, grid.Length, s => (s.Column, s.ColumnSpan), held);
         int covered = across[^1];
         int columns = Math.Min(covered, WordProperties.MaxCells);
         double[] widths = new double[columns];
         for (int c = 0; c < grid.Length; c++)
         {
-            if (across[c + 1] > across[c])
+            if (held[c])
             {
                 widths[Math.Min(across[c], columns - 1)] += grid[c];
             }
@@ -279,9 +280,10 @@ internal static class ContainerTables
 
     /// <summary>
     /// The new number of each track: one for each stretch of tracks between items' edges that some item covers. The last entry,
-    /// past the last track, is how many there are.
+    /// past the last track, is how many there are. <paramref name="held"/>, where given, says for each track whether an item
+    /// covers it.
     /// </summary>
-    private static int[] Numbers(List<GridSlot> slots, int tracks, Func<GridSlot, (int Start, int Span)> extent)
+    private static int[] Numbers(List<GridSlot> slots, int tracks, Func<GridSlot, (int Start, int Span)> extent, bool[]? held = null)
     {
         bool[] edge = new bool[tracks + 1];
         int[] cover = new int[tracks + 1];
@@ -303,6 +305,10 @@ internal static class ContainerTables
         {
             over += cover[track];
             numbers[track] = number;
+            if (held is not null)
+            {
+                held[track] = over > 0;
+            }
 
             // A stretch ends at the next edge: it counts once, at its last track.
             if (over > 0 && edge[track + 1])
