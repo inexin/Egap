@@ -81,7 +81,16 @@ internal sealed partial class MsgReader
     private readonly CompoundFile file;
     private readonly DocumentLimits limits;
     private readonly Dictionary<(Guid Set, uint Id), ushort> named = [];
+
+    /// <summary>The streams counted toward <see cref="DocumentLimits.MaxTotalSize"/> so far, each once.</summary>
+    private readonly HashSet<CompoundFileEntry> counted = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Held while an embedded message's file is written: the writes share the compound file.</summary>
+    private readonly Lock writing = new();
     private long total;
+
+    /// <summary>The most characters kept of a name or an address.</summary>
+    private const int MaxNameLength = 4096;
 
     private MsgReader(CompoundFile file, DocumentLimits limits)
     {
@@ -114,8 +123,8 @@ internal sealed partial class MsgReader
     /// </summary>
     private void ReadNames()
     {
-        byte[]? guids = file.ReadStream($"{NameStorage}/__substg1.0_00020102");
-        byte[]? entries = file.ReadStream($"{NameStorage}/__substg1.0_00030102");
+        byte[]? guids = file.Find($"{NameStorage}/__substg1.0_00020102") is { Type: CompoundFileEntryType.Stream } g ? ReadStream(g) : null;
+        byte[]? entries = file.Find($"{NameStorage}/__substg1.0_00030102") is { Type: CompoundFileEntryType.Stream } e ? ReadStream(e) : null;
         if (entries is null)
         {
             return;
@@ -151,7 +160,7 @@ internal sealed partial class MsgReader
             throw new DocumentLimitException($"The message's embedded messages nest more than {limits.MaxDepth} deep.");
         }
 
-        MsgProperties properties = MsgProperties.Read(file, storage, headerSize);
+        MsgProperties properties = MsgProperties.Read(file, storage, headerSize, ReadStream);
         Encoding ansi = properties.CodePage(PidTagMessageCodepage) ?? properties.CodePage(PidTagInternetCodepage) ?? MimeInput.CodePage(1252) ?? Encoding.Latin1;
         properties.Ansi = ansi;
 
@@ -185,7 +194,7 @@ internal sealed partial class MsgReader
 
         Body(properties, email);
         Attachments(properties, email, depth);
-        Smime(email);
+        Smime(email, depth);
         email.Appointment = Calendar(properties, email);
         return email;
     }
@@ -195,7 +204,7 @@ internal sealed partial class MsgReader
     /// attachment, IPM.Note.SMIME the opaque signed or encrypted CMS file (smime.p7m). Either is read as an EML message's
     /// body would be, and its body and attachments stand in for the item's.
     /// </summary>
-    private void Smime(EmailMessage email)
+    private void Smime(EmailMessage email, int depth)
     {
         if (email.MessageClass is not { } messageClass || !messageClass.StartsWith("IPM.Note.SMIME", StringComparison.OrdinalIgnoreCase)
             || email.Attachments.Count != 1)
@@ -205,7 +214,7 @@ internal sealed partial class MsgReader
 
         EmailAttachment attachment = email.Attachments[0];
         bool signed = messageClass.Equals("IPM.Note.SMIME.MultipartSigned", StringComparison.OrdinalIgnoreCase);
-        if (EmailReader.ReadSmime(attachment.Data.ToArray(), multipartSigned: signed, limits) is not { } inner)
+        if (EmailReader.ReadSmime(attachment.Data.ToArray(), multipartSigned: signed, limits, depth) is not { } inner)
         {
             return;
         }
@@ -227,9 +236,9 @@ internal sealed partial class MsgReader
 
     private static EmailAddress? Person(MsgProperties properties, ushort name, ushort smtp, ushort address)
     {
-        string? display = properties.String(name) is { } n ? EmailReader.Clean(n) : null;
-        string? mail = properties.String(smtp) is { Length: > 0 } s ? s
-            : properties.String(address) is { Length: > 0 } a ? a : null;
+        string? display = Short(properties.String(name)) is { } n ? EmailReader.Clean(n) : null;
+        string? mail = Short(properties.String(smtp)) is { Length: > 0 } s ? s
+            : Short(properties.String(address)) is { Length: > 0 } a ? a : null;
         if (display is null or "" && mail is null)
         {
             return null;
@@ -238,6 +247,9 @@ internal sealed partial class MsgReader
         mail ??= "";
         return new EmailAddress(string.IsNullOrEmpty(display) || display.Equals(mail, StringComparison.OrdinalIgnoreCase) ? null : display, mail.Trim());
     }
+
+    /// <summary>A name or address, cut to <see cref="MaxNameLength"/> characters: each recipient and sender keeps its own.</summary>
+    private static string? Short(string? text) => text?.Length > MaxNameLength ? text[..MaxNameLength] : text;
 
     /// <summary>
     /// The recipient storages ([MS-OXMSG] 2.2.1): To, Cc or Bcc by PidTagRecipientType. The header block shows them as Outlook
@@ -248,12 +260,12 @@ internal sealed partial class MsgReader
         List<EmailAddress> to = [], cc = [], bcc = [];
         foreach (CompoundFileEntry storage in message.Storages("__recip_version1.0_#"))
         {
-            MsgProperties recipient = MsgProperties.Read(file, storage.Path, 8);
+            MsgProperties recipient = MsgProperties.Read(file, storage.Path, 8, ReadStream);
             recipient.Ansi = message.Ansi;
-            string? smtp = recipient.String(PidTagSmtpAddress);
-            string? address = recipient.String(PidTagEmailAddress);
+            string? smtp = Short(recipient.String(PidTagSmtpAddress));
+            string? address = Short(recipient.String(PidTagEmailAddress));
             string mail = smtp is { Length: > 0 } ? smtp : address ?? "";
-            string? name = recipient.String(PidTagDisplayName) is { } n ? EmailReader.Clean(n) : null;
+            string? name = Short(recipient.String(PidTagDisplayName)) is { } n ? EmailReader.Clean(n) : null;
             EmailAddress person = new(string.IsNullOrEmpty(name) || name.Equals(mail, StringComparison.OrdinalIgnoreCase) ? null : name, mail.Trim());
             (recipient.Int(PidTagRecipientType) switch
             {
@@ -304,14 +316,8 @@ internal sealed partial class MsgReader
     private void Body(MsgProperties properties, EmailMessage email)
     {
         string? text = properties.String(PidTagBody);
-        if (text is not null)
-        {
-            Count(text.Length * 2L);
-        }
-
         if (properties.Binary(PidTagHtml) is { } html)
         {
-            Count(html.Length);
             email.HtmlBody = HtmlText(html, properties.Int(PidTagInternetCodepage));
             email.TextBody = text;
             return;
@@ -397,7 +403,7 @@ internal sealed partial class MsgReader
         List<EmailAttachment> attachments = [], resources = [];
         foreach (CompoundFileEntry storage in message.Storages("__attach_version1.0_#"))
         {
-            MsgProperties attachment = MsgProperties.Read(file, storage.Path, 8);
+            MsgProperties attachment = MsgProperties.Read(file, storage.Path, 8, ReadStream);
             attachment.Ansi = message.Ansi;
             string? contentId = attachment.String(PidTagAttachContentId)?.Trim().TrimStart('<').TrimEnd('>') is { Length: > 0 } cid ? cid : null;
             string? location = attachment.String(PidTagAttachContentLocation)?.Trim() is { Length: > 0 } l ? l : null;
@@ -413,9 +419,13 @@ internal sealed partial class MsgReader
                 case 5 when attachment.Object(PidTagAttachDataBinary) is { } embedded:
                     {
                         EmailMessage inner = Message(embedded.Path, 24, depth + 1);
-                        byte[] data = StorageFile(embedded, message: true);
+
+                        // Its file is written only when asked for. Its streams count here all the same, at each level: what
+                        // reads every attachment at every level then holds no more than the limit.
+                        CountStorage(embedded);
+
                         string name = Name(display ?? inner.Subject, "message");
-                        result = new EmailAttachment(name, "application/vnd.ms-outlook", data) { Message = inner, ContentId = contentId, ContentLocation = location, Rendering = rendering, RenderingPosition = position, Hidden = hidden };
+                        result = new EmailAttachment(name, "application/vnd.ms-outlook", () => StorageFile(embedded, message: true)) { Message = inner, ContentId = contentId, ContentLocation = location, Rendering = rendering, RenderingPosition = position, Hidden = hidden };
                         break;
                     }
 
@@ -426,7 +436,6 @@ internal sealed partial class MsgReader
                 default:
                     {
                         byte[] data = attachment.Binary(PidTagAttachDataBinary) ?? [];
-                        Count(data.Length);
                         result = new EmailAttachment(Name(fileName ?? display, "attachment"), type, data) { ContentId = contentId, ContentLocation = location, Rendering = rendering, RenderingPosition = position, Hidden = hidden };
                         break;
                     }
@@ -459,6 +468,14 @@ internal sealed partial class MsgReader
     /// </summary>
     private byte[] StorageFile(CompoundFileEntry storage, bool message)
     {
+        lock (writing)
+        {
+            return Write(storage, message);
+        }
+    }
+
+    private byte[] Write(CompoundFileEntry storage, bool message)
+    {
         string prefix = storage.Path + "/";
         List<(string Path, byte[] Data)> streams = [];
         foreach (CompoundFileEntry entry in file.Entries)
@@ -466,8 +483,8 @@ internal sealed partial class MsgReader
             if (entry.Type == CompoundFileEntryType.Stream && entry.Path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
             {
                 string path = entry.Path[prefix.Length..];
-                byte[] data = file.ReadStream(entry);
-                Count(data.Length);
+                // An embedded message's streams were counted when it was read; an OLE object's are counted here.
+                byte[] data = message ? file.ReadStream(entry) : ReadStream(entry);
                 if (message && path.Equals(Properties, StringComparison.OrdinalIgnoreCase) && data.Length >= 24)
                 {
                     data = [.. data.AsSpan(0, 24), .. new byte[8], .. data.AsSpan(24)];
@@ -537,6 +554,38 @@ internal sealed partial class MsgReader
         0x200D => EmailRecurrence.Yearly,
         _ => EmailRecurrence.None,
     };
+
+    /// <summary>A stream's bytes, counted toward the limit the first time it is read.</summary>
+    private byte[] ReadStream(CompoundFileEntry entry)
+    {
+        byte[] data = file.ReadStream(entry);
+        if (counted.Add(entry))
+        {
+            Count(data.Length);
+        }
+
+        return data;
+    }
+
+    /// <summary>Counts every stream under a storage, without reading them: the size of its file, about.</summary>
+    private void CountStorage(CompoundFileEntry storage)
+    {
+        string prefix = storage.Path + "/";
+        foreach (CompoundFileEntry entry in file.Entries)
+        {
+            if (entry.Type == CompoundFileEntryType.Stream && entry.Path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                if (entry.Size > limits.MaxPartSize)
+                {
+                    throw new DocumentLimitException($"The compound file's stream \"{entry.Path}\" is {entry.Size} bytes, more than the limit of {limits.MaxPartSize}.");
+                }
+
+                // Counted now, so not again when the message's properties are read.
+                counted.Add(entry);
+                Count(entry.Size);
+            }
+        }
+    }
 
     private void Count(long length)
     {

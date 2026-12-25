@@ -94,7 +94,8 @@ internal sealed class RedactEdit : Edit
                     throw new InvalidOperationException($"--rect is on page {page}, but the file has {document.Pages.Count} pages.");
                 }
 
-                document.Pages[page - 1].Annotations.Add(new PdfRedactAnnotation(box));
+                PdfPage target = document.Pages[page - 1];
+                target.Annotations.Add(new PdfRedactAnnotation(InUserSpace(target, box)));
                 marked++;
             }
 
@@ -121,6 +122,16 @@ internal sealed class RedactEdit : Edit
         {
             throw new UsageException($"--regex '{text}': {error.Message}");
         }
+    }
+
+    /// <summary>
+    /// A <c>--rect</c> area in the page's user space. It is measured on the page as a viewer shows it: from the lower left
+    /// corner of its crop box, turned by its rotation and scaled by its user unit.
+    /// </summary>
+    private static PdfRectangle InUserSpace(PdfPage page, PdfRectangle shown)
+    {
+        (PdfMatrix display, _, _) = PdfPage.Displayed(page.CropBox.Normalize(), page.Rotate, page.UserUnit);
+        return display.TryInvert(out PdfMatrix back) ? back.Transform(shown) : shown;
     }
 
     private static (int Page, PdfRectangle Box) Area(string text)

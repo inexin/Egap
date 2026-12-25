@@ -11,14 +11,21 @@ namespace Egap.Documents.Email;
 /// </summary>
 internal static class EnrichedText
 {
-    public static string ToHtml(string text, bool richtext)
+    public static string ToHtml(string text, bool richtext, CancellationToken cancellation = default)
     {
         StringBuilder html = new("<html><body><div>");
         Stack<string> open = new();
+
+        // How many of each command are open, so a closing command that matches none does not search the stack.
+        Dictionary<string, int> opened = new(StringComparer.Ordinal);
+
+        // Whether the last tag written has a style attribute, for a parameter that adds to it.
+        bool styled = false;
         int noFill = 0;
         int i = 0;
         while (i < text.Length)
         {
+            cancellation.ThrowIfCancellationRequested();
             char c = text[i];
             if (c == '<')
             {
@@ -30,8 +37,9 @@ internal static class EnrichedText
                     continue;
                 }
 
-                int end = text.IndexOf('>', i + 1);
-                if (end < 0 || end - i > 62)
+                // A command is at most 62 characters to its '>', so no further is searched.
+                int end = text.IndexOf('>', i + 1, Math.Min(62, text.Length - i - 1));
+                if (end < 0)
                 {
                     html.Append("&lt;");
                     i++;
@@ -50,7 +58,7 @@ internal static class EnrichedText
                     i = close < 0 ? text.Length : close + "</param>".Length;
                     if (!closing)
                     {
-                        Parameter(html, open, value);
+                        Parameter(html, open, value, ref styled);
                     }
 
                     continue;
@@ -59,6 +67,7 @@ internal static class EnrichedText
                 if (richtext && !closing && name is "lt" or "nl" or "np")
                 {
                     html.Append(name == "lt" ? "&lt;" : "<br>");
+                    styled &= name == "lt";
                     continue;
                 }
 
@@ -74,12 +83,14 @@ internal static class EnrichedText
 
                 if (closing)
                 {
-                    if (open.Contains(name))
+                    if (opened.GetValueOrDefault(name) > 0)
                     {
                         while (open.Count > 0)
                         {
                             string top = open.Pop();
+                            opened[top]--;
                             html.Append("</").Append(Element(top)!.Value.Tag).Append('>');
+                            styled = false;
                             if (top == name)
                             {
                                 break;
@@ -90,6 +101,8 @@ internal static class EnrichedText
                 else
                 {
                     open.Push(name);
+                    opened[name] = opened.GetValueOrDefault(name) + 1;
+                    styled = element.Style is not null;
                     html.Append('<').Append(element.Tag);
                     if (element.Style is { } style)
                     {
@@ -120,6 +133,7 @@ internal static class EnrichedText
                 if (noFill > 0)
                 {
                     html.Insert(html.Length, "<br>", breaks);
+                    styled = false;
                 }
                 else if (richtext)
                 {
@@ -136,6 +150,7 @@ internal static class EnrichedText
                     else
                     {
                         html.Insert(html.Length, "<br>", breaks - 1);
+                        styled = false;
                     }
                 }
 
@@ -183,7 +198,7 @@ internal static class EnrichedText
     };
 
     /// <summary>Applies a &lt;param&gt; to the element the command before it opened.</summary>
-    private static void Parameter(StringBuilder html, Stack<string> open, string value)
+    private static void Parameter(StringBuilder html, Stack<string> open, string value, ref bool styled)
     {
         if (open.Count == 0)
         {
@@ -207,9 +222,7 @@ internal static class EnrichedText
         int tagEnd = html.Length - 1;
         if (tagEnd >= 0 && html[tagEnd] == '>')
         {
-            int at = html.ToString().LastIndexOf('<', tagEnd);
-            string tag = html.ToString(at, tagEnd - at);
-            if (tag.Contains("style=\"", StringComparison.Ordinal))
+            if (styled)
             {
                 html.Remove(tagEnd - 1, 2).Append("; ").Append(WebUtility.HtmlEncode(style)).Append("\">");
             }
@@ -217,6 +230,8 @@ internal static class EnrichedText
             {
                 html.Remove(tagEnd, 1).Append(" style=\"").Append(WebUtility.HtmlEncode(style)).Append("\">");
             }
+
+            styled = true;
         }
     }
 

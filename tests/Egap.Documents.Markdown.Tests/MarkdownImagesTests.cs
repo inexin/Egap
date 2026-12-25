@@ -113,6 +113,27 @@ public sealed class MarkdownImagesTests : IDisposable
     }
 
     [Fact]
+    public void AVeryWideFigureIsDrawnWithFewerPixels()
+    {
+        Document document = new();
+        document.AddSection().Body.AddParagraph().Inlines.Add(new Picture(document, new ImageData(Emf(), "image/x-emf"), 5000, 10) { Description = "alt" });
+        byte[] png = [];
+
+        MarkdownFormat.ToMarkdown(document, new MarkdownSaveOptions
+        {
+            FigureResolution = 600,
+            ImageResolver = image =>
+            {
+                png = image.Bytes.ToArray();
+                return image.SuggestedName;
+            },
+        });
+
+        using Egami.Raster raster = Egami.Raster.Load(png);
+        Assert.InRange(raster.Width, 10_000, 16_384);
+    }
+
+    [Fact]
     public void DataUrisPlaceholdersAndOmitting()
     {
         Document document = WithPictures((Encoded("png", new Rgba8(9, 9, 9, 255)), "image/png"));
