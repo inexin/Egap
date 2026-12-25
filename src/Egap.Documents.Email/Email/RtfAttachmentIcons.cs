@@ -21,88 +21,82 @@ internal static class RtfAttachmentIcons
     /// <summary>The RTF with each placeholder group turned into a marker character the reader keeps as text.</summary>
     public static byte[] MarkPlaceholders(byte[] rtf)
     {
-        ReadOnlySpan<byte> word = @"\objattph"u8;
-        int at = rtf.AsSpan().IndexOf(word);
-        if (at < 0)
+        if (rtf.AsSpan().IndexOf(Word) < 0)
         {
             return rtf;
         }
 
+        // One pass: the placeholder is a group of its own, {\*\objattph ...}; a bare control word stands for itself, and
+        // what else is in the group around it stays.
+        List<(int Start, int End)> found = [];
+        Stack<int> groups = new();
+        for (int i = 0; i < rtf.Length; i++)
+        {
+            switch (rtf[i])
+            {
+                case (byte)'\\' when IsWord(rtf, i):
+                    int end = i + Word.Length;
+                    end += end < rtf.Length && rtf[end] == ' ' ? 1 : 0;
+                    found.Add((i, end));
+                    i = end - 1;
+                    break;
+                case (byte)'\\':
+                    i++; // the escaped character, or the control word's first letter
+                    break;
+                case (byte)'{':
+                    groups.Push(i);
+                    break;
+                case (byte)'}' when groups.TryPop(out int start) && IsPlaceholder(rtf, start):
+                    found.Add((start, i + 1));
+                    break;
+            }
+        }
+
+        // A group begins before the control word in it, so it comes first and takes the word with it.
+        found.Sort();
         List<byte> marked = new(rtf.Length);
         int copied = 0;
-        while (at >= 0)
+        foreach ((int start, int end) in found)
         {
-            // The placeholder is a group of its own, {\*\objattph ...}; a bare control word stands for itself.
-            (int start, int end) = Group(rtf, at);
-            if (start < copied)
+            if (start >= copied)
             {
-                start = at;
-                end = at + word.Length;
+                marked.AddRange(rtf.AsSpan(copied, start - copied));
+                marked.AddRange(@"{\uc1\u-7936?}"u8);
+                copied = end;
             }
-
-            marked.AddRange(rtf.AsSpan(copied, start - copied));
-            marked.AddRange(@"{\uc1\u-7936?}"u8);
-            copied = end;
-            int next = rtf.AsSpan(copied).IndexOf(word);
-            at = next < 0 ? -1 : copied + next;
         }
 
         marked.AddRange(rtf.AsSpan(copied));
         return [.. marked];
     }
 
-    /// <summary>The group around position <paramref name="at"/>, from its brace to just after its closing one.</summary>
-    private static (int Start, int End) Group(byte[] rtf, int at)
+    /// <summary>The placeholder's control word.</summary>
+    private static ReadOnlySpan<byte> Word => @"\objattph"u8;
+
+    /// <summary>Whether the control word <c>\objattph</c>, and no longer one, starts at <paramref name="at"/>.</summary>
+    private static bool IsWord(byte[] rtf, int at) =>
+        rtf.AsSpan(at).StartsWith(Word) && (at + Word.Length == rtf.Length || !char.IsAsciiLetter((char)rtf[at + Word.Length]));
+
+    /// <summary>Whether the group whose brace is at <paramref name="at"/> is a placeholder's: it starts with the word.</summary>
+    private static bool IsPlaceholder(byte[] rtf, int at)
     {
-        int depth = 0, start = -1;
-        for (int i = at - 1; i >= 0; i--)
+        int i = at + 1;
+        Space();
+        if (rtf.AsSpan(i).StartsWith(@"\*"u8))
         {
-            if (rtf[i] == '}' && !Escaped(rtf, i))
-            {
-                depth++;
-            }
-            else if (rtf[i] == '{' && !Escaped(rtf, i))
-            {
-                if (depth == 0)
-                {
-                    start = i;
-                    break;
-                }
-
-                depth--;
-            }
+            i += 2;
+            Space();
         }
 
-        if (start < 0)
-        {
-            return (-1, -1);
-        }
+        return IsWord(rtf, i);
 
-        depth = 0;
-        for (int i = start; i < rtf.Length; i++)
+        void Space()
         {
-            if (rtf[i] == '{' && !Escaped(rtf, i))
+            while (i < rtf.Length && rtf[i] is (byte)' ' or (byte)'\r' or (byte)'\n')
             {
-                depth++;
-            }
-            else if (rtf[i] == '}' && !Escaped(rtf, i) && --depth == 0)
-            {
-                return (start, i + 1);
+                i++;
             }
         }
-
-        return (-1, -1);
-    }
-
-    private static bool Escaped(byte[] rtf, int i)
-    {
-        int slashes = 0;
-        while (i - 1 - slashes >= 0 && rtf[i - 1 - slashes] == '\\')
-        {
-            slashes++;
-        }
-
-        return slashes % 2 == 1;
     }
 
     /// <summary>

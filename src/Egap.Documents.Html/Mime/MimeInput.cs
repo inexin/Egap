@@ -61,7 +61,7 @@ internal static class MimeInput
         try
         {
             MemoryStream stream = new(bytes, offset, count, writable: false, publiclyVisible: true);
-            message = new MimeParser(options, stream, MimeFormat.Entity, MimeContentStorage.Source).ParseMessage();
+            message = new LimitedMimeParser(options, stream, limits, 0).ParseMessage();
         }
         catch (FormatException e)
         {
@@ -73,7 +73,8 @@ internal static class MimeInput
             throw new DocumentException("The file is not a MIME message: it has no header fields.");
         }
 
-        Check(message, limits);
+        int entities = 0;
+        Check(message.Body, limits, 0, ref entities);
         return message;
     }
 
@@ -248,25 +249,27 @@ internal static class MimeInput
         return count;
     }
 
-    /// <summary>Refuses a message with more parts, or parts nested deeper, than the limits allow.</summary>
-    private static void Check(MimeMessage message, DocumentLimits limits)
+    /// <summary>
+    /// Refuses a tree with more parts, or parts nested deeper, than the limits allow: <paramref name="entities"/> counts them
+    /// on from the trees checked before, and <paramref name="depth"/> is what <paramref name="root"/> already sits inside.
+    /// </summary>
+    public static void Check(MimeEntity? root, DocumentLimits limits, int depth, ref int entities)
     {
-        int entities = 0;
         Stack<(MimeEntity Entity, int Depth)> work = new();
-        if (message.Body is { } body)
+        if (root is not null)
         {
-            work.Push((body, 0));
+            work.Push((root, depth));
         }
 
         while (work.Count > 0)
         {
-            (MimeEntity entity, int depth) = work.Pop();
+            (MimeEntity entity, int level) = work.Pop();
             if (++entities > limits.MaxEntries)
             {
                 throw new DocumentLimitException($"The message has more than the limit of {limits.MaxEntries} parts.");
             }
 
-            if (depth > limits.MaxDepth)
+            if (level > limits.MaxDepth)
             {
                 throw new DocumentLimitException($"The message's parts nest deeper than the limit of {limits.MaxDepth}.");
             }
@@ -275,12 +278,12 @@ internal static class MimeInput
             {
                 foreach (MimeEntity part in multipart)
                 {
-                    work.Push((part, depth + 1));
+                    work.Push((part, level + 1));
                 }
             }
             else if (entity is MessagePart { Message.Body: { } inner })
             {
-                work.Push((inner, depth + 1));
+                work.Push((inner, level + 1));
             }
         }
     }

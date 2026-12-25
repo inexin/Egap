@@ -184,8 +184,11 @@ internal sealed class MarkdownWriter
                         break;
                     }
 
-                case Paragraph paragraph when paragraph.ListLabel is not null:
-                    collected.Add(new OutBlock(FramesOf(paragraph, state), "item", InlineLines(paragraph, task: true)));
+                case Paragraph paragraph when paragraph.ListLabel is { } label:
+                    // A numbered heading stays a heading, its number written as the start of its text.
+                    collected.Add(paragraph.GetEffectiveFormat().OutlineLevel <= 5
+                        ? new OutBlock(FramesOf(paragraph, state, heading: true), "h", NumberedHeading(paragraph, label))
+                        : new OutBlock(FramesOf(paragraph, state), "item", InlineLines(paragraph, task: true)));
                     break;
                 case Paragraph paragraph when options.CaptionsAsFigures && Figure(list, i) is { } figure:
                     collected.Add(new OutBlock(FramesOf(paragraph, state), "html", figure.Lines));
@@ -328,7 +331,7 @@ internal sealed class MarkdownWriter
         return (lines, i + 1);
     }
 
-    private static IReadOnlyList<MarkdownFrame> FramesOf(Block block, FrameState state)
+    private static IReadOnlyList<MarkdownFrame> FramesOf(Block block, FrameState state, bool heading = false)
     {
         if (block.Extensions.Get<MarkdownExtension>(MarkdownExtension.Format) is { } extension)
         {
@@ -348,6 +351,13 @@ internal sealed class MarkdownWriter
         }
 
         List<MarkdownFrame> frames = [.. state.Quotes];
+        if (heading)
+        {
+            // A heading ends the lists before it, numbered or not.
+            Array.Clear(state.Items);
+            return frames;
+        }
+
         if (paragraph?.ListLabel is { } label)
         {
             int level = label.Level;
@@ -610,6 +620,29 @@ internal sealed class MarkdownWriter
         return text;
     }
 
+    private List<string> NumberedHeading(Paragraph paragraph, ListLabel label)
+    {
+        List<string> lines = ParagraphLines(paragraph);
+        if (label.Format.NumberStyle == NumberStyle.Bullet || label.Text.Length == 0)
+        {
+            if (label.Text.Length > 0)
+            {
+                warnings.Add(ConversionWarningKind.FormattingDropped, "bullets on headings");
+            }
+
+            return lines;
+        }
+
+        if (lines is [{ } line] && line.StartsWith('#'))
+        {
+            int text = line.IndexOf(' ');
+            string hashes = text < 0 ? line : line[..text];
+            lines[0] = hashes + " " + Escape(label.Text, atLineStart: false) + (text < 0 ? "" : line[text..]);
+        }
+
+        return lines;
+    }
+
     private static bool IsRule(Paragraph paragraph)
     {
         return paragraph.Inlines.Count == 0 && paragraph.Format.BorderBottom is { IsVisible: true } && paragraph.Format.BorderTop is null;
@@ -724,7 +757,7 @@ internal sealed class MarkdownWriter
         {
             if (block is Paragraph p)
             {
-                parts.Add(string.Join(" ", InlineLines(p, task: false, header)));
+                parts.Add(CellText(InlineLines(p, task: false, header)));
                 if (textBoxes.Count > 0)
                 {
                     TextBoxStory[] boxes = [.. textBoxes];
@@ -741,6 +774,32 @@ internal sealed class MarkdownWriter
                 parts.Add(Escape(block.GetText().Replace(ControlChar.ParagraphBreak, ' ').Trim(), atLineStart: false));
             }
         }
+    }
+
+    /// <summary>A paragraph's lines on the cell's one line: a line break as &lt;br&gt;, where a backslash would show.</summary>
+    private static string CellText(List<string> lines)
+    {
+        if (lines.Count == 1)
+        {
+            return lines[0];
+        }
+
+        StringBuilder text = new();
+        for (int i = 0; i < lines.Count; i++)
+        {
+            string line = lines[i];
+            if (i == lines.Count - 1)
+            {
+                text.Append(line);
+                break;
+            }
+
+            // An odd backslash at the end is the hard break's; an even one is the text's own.
+            bool hard = (line.Length - line.AsSpan().TrimEnd('\\').Length) % 2 == 1;
+            text.Append(hard ? line.AsSpan(0, line.Length - 1) : line).Append(hard ? "<br>" : " ");
+        }
+
+        return text.ToString();
     }
 
     // Inlines.
@@ -874,9 +933,7 @@ internal sealed class MarkdownWriter
             case Break b:
                 if (b.Kind == BreakKind.Line)
                 {
-                    // A hard break may sit inside emphasis; spaces before it would be lost, so they go first.
-                    text.Append(state.PendingSpace).Append("\\\n");
-                    state.PendingSpace = "";
+                    state.Break(text);
                 }
                 else
                 {
@@ -1019,32 +1076,28 @@ internal sealed class MarkdownWriter
         if (code)
         {
             // A code span from Markdown keeps its spaces (CommonMark's padding rule takes one off each side when both have
-            // one); monospaced text from elsewhere keeps its spaces outside the span.
+            // one); monospaced text from elsewhere keeps its spaces outside the span. Code right after code in the same
+            // emphasis joins its span: two fences side by side would read as one span with the backticks in it.
             bool span = run!.Style?.BasedOnChain().Any(s => s.Id == "HTMLCode") == true;
-            if (span)
-            {
-                state.Set(text, bold, italic, strike, "");
-                string fenceText = new('`', LongestRun(value, '`') + 1);
-                bool padded = value.StartsWith('`') || value.EndsWith('`') || (value.Trim(' ').Length > 0 && value.StartsWith(' ') && value.EndsWith(' '));
-                text.Append(fenceText).Append(padded ? " " : "").Append(value.Replace('\n', ' ')).Append(padded ? " " : "").Append(fenceText);
-                return;
-            }
-
-            string inner = value.Trim(' ');
+            string inner = span ? value : value.Trim(' ');
             if (inner.Length == 0)
             {
-                state.Close(text);
-                text.Append(value);
+                if (state.InCode)
+                {
+                    state.PendingSpace += value;
+                }
+                else
+                {
+                    state.Close(text);
+                    text.Append(value);
+                }
+
                 return;
             }
 
-            string before = value[..value.IndexOf(inner[0])];
-            string after = value[(before.Length + inner.Length)..];
-            state.Set(text, bold, italic, strike, before);
-            int longest = LongestRun(inner, '`');
-            string fence = new('`', longest + 1);
-            bool pad = inner.StartsWith('`') || inner.EndsWith('`');
-            text.Append(fence).Append(pad ? " " : "").Append(inner.Replace('\n', ' ')).Append(pad ? " " : "").Append(fence);
+            string before = span ? "" : value[..value.IndexOf(inner[0])];
+            string after = span ? "" : value[(before.Length + inner.Length)..];
+            state.Code(text, bold, italic, strike, before, inner);
             state.PendingSpace = after;
             return;
         }
@@ -1106,6 +1159,11 @@ internal sealed class MarkdownWriter
     {
         private readonly List<string> open = [];
 
+        /// <summary>What waits to be written; made only for a paragraph that has any, as most have not.</summary>
+        private Deferred? deferred;
+
+        public bool InCode => deferred?.Code is not null;
+
         public string PendingSpace { get; set; } = "";
 
         public bool SkipLeadingSpace { get; set; }
@@ -1116,8 +1174,83 @@ internal sealed class MarkdownWriter
 
         public (bool Bold, bool Italic, bool Strike) Outer { get; init; }
 
+        private sealed class Deferred
+        {
+            /// <summary>The code span being gathered, written when something else follows: its first piece, and all of them once there are more.</summary>
+            public string? Code;
+
+            public StringBuilder? Joined;
+
+            public (bool Bold, bool Italic, bool Strike) Flags;
+
+            /// <summary>Line breaks met inside emphasis, written once it is known whether it closes before them.</summary>
+            public string Break = "";
+        }
+
+        /// <summary>Adds code, to the span being gathered when its emphasis is the same.</summary>
+        public void Code(StringBuilder text, bool bold, bool italic, bool strike, string leading, string value)
+        {
+            if (InCode && deferred!.Flags == (bold, italic, strike))
+            {
+                if (deferred.Joined is null or { Length: 0 })
+                {
+                    (deferred.Joined ??= new()).Append(deferred.Code);
+                }
+
+                deferred.Joined.Append(PendingSpace).Append(leading).Append(value);
+                PendingSpace = "";
+                return;
+            }
+
+            Set(text, bold, italic, strike, leading);
+            deferred ??= new();
+            deferred.Flags = (bold, italic, strike);
+            deferred.Code = value;
+        }
+
+        /// <summary>A hard line break; spaces before it would be lost, so they go first.</summary>
+        public void Break(StringBuilder text)
+        {
+            FlushCode(text);
+            if (open.Count == 0)
+            {
+                text.Append(PendingSpace).Append("\\\n");
+            }
+            else
+            {
+                (deferred ??= new()).Break += PendingSpace + "\\\n";
+            }
+
+            PendingSpace = "";
+        }
+
+        private void WriteBreak(StringBuilder text)
+        {
+            if (deferred is { Break.Length: > 0 })
+            {
+                text.Append(deferred.Break);
+                deferred.Break = "";
+            }
+        }
+
+        private void FlushCode(StringBuilder text)
+        {
+            if (deferred?.Code is null)
+            {
+                return;
+            }
+
+            string value = (deferred.Joined is { Length: > 0 } ? deferred.Joined.ToString() : deferred.Code).Replace('\n', ' ');
+            deferred.Code = null;
+            deferred.Joined?.Clear();
+            string fence = new('`', LongestRun(value, '`') + 1);
+            bool padded = value.StartsWith('`') || value.EndsWith('`') || (value.Trim(' ').Length > 0 && value.StartsWith(' ') && value.EndsWith(' '));
+            text.Append(fence).Append(padded ? " " : "").Append(value).Append(padded ? " " : "").Append(fence);
+        }
+
         public void Set(StringBuilder text, bool bold, bool italic, bool strike, string leading)
         {
+            FlushCode(text);
             List<string> wanted = [];
             if (strike && !Outer.Strike)
             {
@@ -1141,7 +1274,9 @@ internal sealed class MarkdownWriter
                 keep++;
             }
 
+            // Markers that close do so before the break: after it they would not close.
             CloseTo(text, keep);
+            WriteBreak(text);
             text.Append(PendingSpace).Append(leading);
             PendingSpace = "";
             foreach (string marker in wanted)
@@ -1156,7 +1291,9 @@ internal sealed class MarkdownWriter
 
         public void Close(StringBuilder text)
         {
+            FlushCode(text);
             CloseTo(text, 0);
+            WriteBreak(text);
             text.Append(PendingSpace);
             PendingSpace = "";
         }
@@ -1190,7 +1327,9 @@ internal sealed class MarkdownWriter
         for (int i = 0; i < text.Length; i++)
         {
             char c = text[i];
-            bool entity = c == '&' && i + 2 < text.Length && (text[i + 1] == '#' || char.IsAsciiLetter(text[i + 1])) && text.IndexOf(';', i + 1) is > 0 and var semicolon && semicolon - i <= 33;
+            // An entity is at most 33 characters from '&' to ';', so no further is searched.
+            bool entity = c == '&' && i + 2 < text.Length && (text[i + 1] == '#' || char.IsAsciiLetter(text[i + 1]))
+                && text.AsSpan(i + 1, Math.Min(33, text.Length - i - 1)).Contains(';');
             if (c is '\n' or '\r')
             {
                 result.Append(c == '\n' ? "&#10;" : "&#13;");
