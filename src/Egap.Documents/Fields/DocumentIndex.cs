@@ -439,7 +439,7 @@ internal static class DocumentIndex
     {
         try
         {
-            if (lcid is not null && int.TryParse(lcid, CultureInfo.InvariantCulture, out int id))
+            if (lcid is not null && int.TryParse(lcid, CultureInfo.InvariantCulture, out int id) && id > 0)
             {
                 return CultureInfo.GetCultureInfo(id);
             }

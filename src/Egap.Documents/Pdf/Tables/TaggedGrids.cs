@@ -191,6 +191,12 @@ internal static class TaggedGrids
                 // An empty tagged cell left with no grid cell stands where a merged cell already covers.
                 if (place is not PageBox box)
                 {
+                    // Text that no grid cell holds would be lost: this is not the table's grid.
+                    if (tagged.Lines.Count > 0 || tagged.Tables.Count > 0)
+                    {
+                        return null;
+                    }
+
                     continue;
                 }
 

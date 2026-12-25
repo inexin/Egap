@@ -197,10 +197,10 @@ internal sealed partial class ModelBuilder
             if (Scene(page).Scan is PageImage scan)
             {
                 PdfPage pdfPage = pdf.Pages[page.Content.Index];
-                PageBox box = scan.Bounds.Intersect(page.Content.Bounds);
+                PageBox box = scan.Shown.Intersect(page.Content.Bounds);
                 options.OnWarning?.Invoke(new PdfToDocumentWarning(PdfToDocumentWarningKind.ScannedPage, page.Content.Index,
                     $"Page {page.Content.Index + 1} is a scanned picture with no text; it is kept as a picture."));
-                ImageData image = ScenePictures.Stored(PdfLayoutAnalyzer.Match(scan, PdfLayoutAnalyzer.Placed(pdfPage), page.Content)) ?? Rendered(pdfPage, box);
+                ImageData image = ScanPicture(pdfPage, page.Content, scan, box);
                 anchor.Inlines.Insert(0, new Picture(document, image, Math.Round(box.Width, 2), Math.Round(box.Height, 2))
                 {
                     Floating = new FloatingPlacement

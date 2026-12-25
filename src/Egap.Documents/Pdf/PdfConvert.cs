@@ -49,13 +49,21 @@ public sealed record PdfConvertOptions
 
     /// <summary>
     /// Gets an XSLT 1.0 style sheet that turns the input, XML of any vocabulary, into XSL-FO, which is then laid out; null
-    /// (the default) to read the input by its kind. XML with an <c>xml-stylesheet</c> instruction is transformed by the
-    /// style sheet it names, from the input's folder, without one.
+    /// (the default) to read the input by its kind. XML that names a style sheet in an <c>xml-stylesheet</c> instruction
+    /// converts with this one, or with <see cref="ApplyStylesheetInstruction"/> on.
     /// </summary>
     public XslFoStylesheet? Stylesheet { get; init; }
 
-    /// <summary>Gets the values of <see cref="Stylesheet"/>'s top-level parameters, by name; none by default.</summary>
+    /// <summary>Gets the values of the style sheet's top-level parameters, by name; none by default.</summary>
     public IReadOnlyDictionary<string, string>? StylesheetParameters { get; init; }
+
+    /// <summary>
+    /// Gets whether an <c>.xml</c> file is transformed by the XSLT style sheet its
+    /// <c>&lt;?xml-stylesheet type="text/xsl" href="..."?&gt;</c> instruction names, read (with its includes and imports)
+    /// from the input's folder, or from <see cref="BaseDirectory"/>. Off by default: converting such a file then fails
+    /// unless <see cref="Stylesheet"/> is set. A style sheet is a program, so turn this on only for files you trust.
+    /// </summary>
+    public bool ApplyStylesheetInstruction { get; init; }
 
     /// <summary>
     /// Gets how a PostScript or EPS file is run: the pages to keep, the limits on its work and memory and what finds its
@@ -174,7 +182,13 @@ public static partial class PdfConvert
         string extension = Path.GetExtension(path).ToUpperInvariant();
         Document document;
         Bands bands = new(path, null, null);
-        if (options.Stylesheet is not null || (extension == ".XML" && XslFoFormat.StylesheetInstruction(File.ReadAllBytes(path)) is not null))
+        string? named = options.Stylesheet is null && extension == ".XML" ? XslFoFormat.StylesheetInstruction(File.ReadAllBytes(path)) : null;
+        if (named is not null && !options.ApplyStylesheetInstruction)
+        {
+            throw new DocumentException($"The file names a style sheet ({named}), which was not run. Set PdfConvertOptions.ApplyStylesheetInstruction to run it, or pass a style sheet as PdfConvertOptions.Stylesheet.");
+        }
+
+        if (options.Stylesheet is not null || named is not null)
         {
             // XML turned into XSL-FO: the style sheet given, or the one the file names, read from the file's folder only.
             XslFoLoadOptions xml = XslFoLoadOptions.InFolder(options.BaseDirectory ?? folder);
@@ -184,7 +198,7 @@ public static partial class PdfConvert
                 ResourceResolver = xml.ResourceResolver,
                 Stylesheet = options.Stylesheet,
                 StylesheetParameters = options.StylesheetParameters,
-                ApplyStylesheetInstruction = true,
+                ApplyStylesheetInstruction = named is not null,
             });
             return ToPdf(document, options, bands);
         }
@@ -489,6 +503,12 @@ public static partial class PdfConvert
     /// <summary>A file's bytes when it lies inside the folder; null for anything outside it or missing.</summary>
     internal static byte[]? ReadInside(string root, string path)
     {
+        // A link can hold a character no path has, which .NET throws on rather than finding no file.
+        if (path.Contains('\0', StringComparison.Ordinal))
+        {
+            return null;
+        }
+
         string full = Path.GetFullPath(Path.Combine(root, path));
         string prefix = Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar;
         return full.StartsWith(prefix, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal) && File.Exists(full)

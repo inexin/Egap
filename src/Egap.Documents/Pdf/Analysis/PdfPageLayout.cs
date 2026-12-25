@@ -96,7 +96,10 @@ public sealed class LayoutBlock : LayoutElement
     /// <summary>What the block is.</summary>
     public LayoutRole Role { get; }
 
-    /// <summary>The block's text: its lines joined, words broken at a line end with a hyphen joined again.</summary>
+    /// <summary>
+    /// The block's text: its lines joined with a space (none between Chinese or Japanese characters), words broken at a line
+    /// end with a hyphen joined again.
+    /// </summary>
     public string Text { get; }
 
     /// <summary>A heading's level (1 for the top) or a list item's nesting (1 for the outermost list); 0 otherwise.</summary>
@@ -264,7 +267,7 @@ public sealed class LayoutTableCell
     /// <summary>Whether the cell is a header cell.</summary>
     public bool IsHeader { get; }
 
-    /// <summary>The cell's text: its lines joined.</summary>
+    /// <summary>The cell's text: its lines joined with a space (none between Chinese or Japanese characters).</summary>
     public string Text { get; }
 
     /// <summary>The cell's area on the displayed page, in points.</summary>
@@ -359,7 +362,7 @@ public sealed class LayoutFigure : LayoutElement
             return null;
         }
 
-        if (Images is [LayoutImage { Image: PdfImage stored } only] && Labels.Count == 0 && only.Bounds.Width >= Bounds.Width - 1 && only.Bounds.Height >= Bounds.Height - 1
+        if (Images is [LayoutImage { Image: PdfImage stored } only] && Labels.Count == 0 && !only.Changed && only.Bounds.Width >= Bounds.Width - 1 && only.Bounds.Height >= Bounds.Height - 1
             && only.Corners is [var a, var b, _, var d] && Math.Abs(a.Y - b.Y) < 0.5 && Math.Abs(a.X - d.X) < 0.5 && a.X < b.X && a.Y < d.Y
             && ScenePictures.Stored(stored) is Egap.Documents.ImageData kept)
         {
@@ -380,8 +383,9 @@ public sealed class LayoutFigure : LayoutElement
 /// <summary>An image where the page draws it.</summary>
 public sealed class LayoutImage
 {
-    internal LayoutImage(PdfImage? image, RectF bounds, IReadOnlyList<System.Numerics.Vector2> corners)
+    internal LayoutImage(PdfImage? image, RectF bounds, IReadOnlyList<System.Numerics.Vector2> corners, bool changed)
     {
+        Changed = changed;
         Image = image;
         Bounds = bounds;
         Corners = corners;
@@ -390,8 +394,11 @@ public sealed class LayoutImage
     /// <summary>The image as stored: its original bytes, filters, colour space and soft mask. Null when it cannot be read.</summary>
     public PdfImage? Image { get; }
 
-    /// <summary>The box around the drawn image on the displayed page.</summary>
+    /// <summary>The box around the drawn image on the displayed page, before any clipping.</summary>
     public RectF Bounds { get; }
+
+    /// <summary>Whether the page shows it otherwise than as stored: cut, faded or masked.</summary>
+    internal bool Changed { get; }
 
     /// <summary>Where the image's corners land (top left, top right, bottom right, bottom left of the image as stored), for a turned or slanted image.</summary>
     public IReadOnlyList<System.Numerics.Vector2> Corners { get; }

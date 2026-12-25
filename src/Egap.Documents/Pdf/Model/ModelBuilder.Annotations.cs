@@ -32,8 +32,8 @@ internal sealed partial class ModelBuilder
         options.OnWarning?.Invoke(new PdfToDocumentWarning(PdfToDocumentWarningKind.ScannedPage, index,
             $"Page {index + 1} is a scanned picture with no text; it is kept as a picture."));
 
-        PageBox box = scan.Image.Bounds.Intersect(placed.Page.Content.Bounds);
-        ImageData image = ScenePictures.Stored(PdfLayoutAnalyzer.Match(scan.Image, PdfLayoutAnalyzer.Placed(pdfPage), placed.Page.Content)) ?? Rendered(pdfPage, box);
+        PageBox box = scan.Image.Shown.Intersect(placed.Page.Content.Bounds);
+        ImageData image = ScanPicture(pdfPage, placed.Page.Content, scan.Image, box);
         double scale = Math.Min(1, placed.Frame.Width / Math.Max(box.Width, 1));
         Paragraph paragraph = new(document) { Style = styles.Normal.Style };
         paragraph.Format.SpaceBefore = 0;
@@ -47,6 +47,13 @@ internal sealed partial class ModelBuilder
         written.Add((index, box, paragraph));
         last = null;
         lastTable = null;
+    }
+
+    /// <summary>A scan's stored picture when that is what the page shows, else the page drawn over <paramref name="box"/>.</summary>
+    private ImageData ScanPicture(PdfPage page, PageContent content, PageImage scan, PageBox box)
+    {
+        ImageData? stored = ScenePictures.AsStored(content, scan) ? ScenePictures.Stored(PdfLayoutAnalyzer.Match(scan, PdfLayoutAnalyzer.Placed(page), content)) : null;
+        return stored ?? Rendered(page, box);
     }
 
     /// <summary>The words a highlight or other text markup covers: the glyphs whose centres lie in its quadrilaterals, in reading order.</summary>

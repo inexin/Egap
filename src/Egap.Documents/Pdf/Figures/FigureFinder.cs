@@ -20,32 +20,48 @@ internal static class FigureFinder
     /// <summary>The least width and height, in points, of a vector figure.</summary>
     private const double Least = 24;
 
+    /// <summary>From this many parts on a page, those near one another are looked up in a tree; fewer are compared pair by pair.</summary>
+    private const int Indexed = 1024;
+
+    /// <summary>
+    /// How many times lines may be looked at to tell backgrounds, and again to find figure labels, on one page. Paths left
+    /// when it is spent count as drawing, and figures left take no labels.
+    /// </summary>
+    private const long MaxLineLooks = 50_000_000;
+
     /// <summary>
     /// The figures of a page whose tables are already found (<paramref name="tables"/>): their images and paths, and the
     /// glyphs inside them; <paramref name="glyphs"/> are the content glyphs not yet placed, and <paramref name="found"/> the
     /// figures earlier stages found.
     /// </summary>
-    public static List<FigureDraft> Find(PageContent content, IReadOnlyList<PageGlyph> glyphs, IReadOnlyList<TableDraft> tables, IReadOnlyList<FigureDraft>? found = null)
+    public static List<FigureDraft> Find(PageContent content, IReadOnlyList<PageGlyph> glyphs, IReadOnlyList<TableDraft> tables, IReadOnlyList<FigureDraft>? found = null,
+        CancellationToken cancellationToken = default)
     {
         // Images and drawings an earlier stage placed (tags, a region detector) are not looked at again.
         HashSet<PageImage> usedImages = new((found ?? []).SelectMany(f => f.Images), ReferenceEqualityComparer.Instance);
         HashSet<PagePath> usedPaths = new((found ?? []).SelectMany(f => f.Paths), ReferenceEqualityComparer.Instance);
         List<PageLine> lines = PageReader.Lines(glyphs);
+        Heights heights = new(lines);
+        long looks = MaxLineLooks;
         List<(PageBox Box, PageImage? Image, PagePath? Path)> parts = [];
         foreach (PageImage image in content.Images.Where(i => !usedImages.Contains(i)))
         {
-            if (image.Bounds.Width >= 4 && image.Bounds.Height >= 4 && !Background(image.Bounds, content, lines))
+            PageBox shown = image.Shown;
+            if (shown.Width >= 4 && shown.Height >= 4 && !Background(shown, content, heights, ref looks))
             {
-                parts.Add((image.Bounds.Intersect(content.Bounds), image, null));
+                parts.Add((shown.Intersect(content.Bounds), image, null));
             }
         }
 
         List<PageBox> rules = BlockBuilder.Rules(content.Paths);
         foreach (PagePath path in content.Paths.Where(p => !usedPaths.Contains(p)))
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             // Paths in tables are the tables'; backgrounds and page frames of half the page or more join nothing.
-            if (tables.Any(t => !Grow(t.Box, 6).Intersect(path.Bounds).IsEmpty && Grow(t.Box, 6).Contains(path.Bounds.CenterX, path.Bounds.CenterY)) || Background(path.Bounds, content, lines)
-                || path.Bounds.Area >= content.Bounds.Area * 0.5)
+            if (path.Bounds.Area >= content.Bounds.Area * 0.5
+                || tables.Any(t => !Grow(t.Box, 6).Intersect(path.Bounds).IsEmpty && Grow(t.Box, 6).Contains(path.Bounds.CenterX, path.Bounds.CenterY))
+                || Background(path.Bounds, content, heights, ref looks))
             {
                 continue;
             }
@@ -60,18 +76,7 @@ internal static class FigureFinder
 
         // Parts that touch or come within a few points of each other are one drawing.
         int[] parent = [.. Enumerable.Range(0, parts.Count)];
-        List<int> byLeft = [.. Enumerable.Range(0, parts.Count).OrderBy(i => parts[i].Box.Left)];
-        for (int k = 0; k < byLeft.Count; k++)
-        {
-            PageBox a = Grow(parts[byLeft[k]].Box, Near);
-            for (int m = k + 1; m < byLeft.Count && parts[byLeft[m]].Box.Left <= a.Right; m++)
-            {
-                if (!a.Intersect(parts[byLeft[m]].Box).IsEmpty)
-                {
-                    parent[Find(parent, byLeft[m])] = Find(parent, byLeft[k]);
-                }
-            }
-        }
+        Join([.. parts.Select(p => p.Box)], parent, cancellationToken);
 
         List<FigureDraft> figures = [];
         foreach (IGrouping<int, int> group in Enumerable.Range(0, parts.Count).GroupBy(i => Find(parent, i)))
@@ -82,7 +87,7 @@ internal static class FigureFinder
 
             // Rules on their own (underlines, separators, borders, the grid of a table) are left to text and tables; a lone shaded box is a
             // background; anything else drawn needs some size.
-            bool rulesOnly = members.All(m => m.Path is PagePath p && (Furniture(p, lines, content) || Thin(p.Bounds)));
+            bool rulesOnly = members.All(m => m.Path is PagePath p && Thin(p.Bounds));
             bool shadedBox = members.Count == 1 && members[0].Path is { Filled: true } lone && !lone.Segments.Any(x => x.Verb == PdfPathVerb.CurveTo);
             // Drawings around most of a table are its shading and frame.
             bool aroundTable = tables.Any(t => t.Box.Intersect(box) is { IsEmpty: false } common && common.Area >= t.Box.Area * 0.5 && common.Area >= box.Area * 0.5);
@@ -102,11 +107,29 @@ internal static class FigureFinder
         // legend); the figure's box
         // grows to take them in.
         HashSet<PageLine> taken = new(ReferenceEqualityComparer.Instance);
+        looks = MaxLineLooks;
+        double largest = lines.Count == 0 ? 0 : lines.Max(l => l.Size);
         foreach (FigureDraft figure in figures)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             PageBox inner = Grow(figure.Box, 2);
-            foreach (PageLine line in lines.Where(l => !taken.Contains(l)))
+
+            // Only lines level with the figure, or a line and a half above or below it, can be its labels.
+            double reach = Math.Max(2, largest * 1.5);
+            (int from, int to) = heights.Between(figure.Box.Top - reach, figure.Box.Bottom + reach);
+            if (to - from > looks)
             {
+                break;
+            }
+
+            looks -= to - from;
+            foreach (PageLine line in heights.InOrder(from, to))
+            {
+                if (taken.Contains(line))
+                {
+                    continue;
+                }
+
                 bool inside = inner.Contains(line.Box.CenterX, line.Box.CenterY) && line.Box.Width <= figure.Box.Width * 0.9 + 1;
                 bool labels = line.Words.Count <= 4 || line.Words.Average(w => w.Text.Length) <= 6;
                 bool beside = labels && Grow(figure.Box, line.Size * 1.5).Contains(line.Box.CenterX, line.Box.CenterY)
@@ -164,38 +187,34 @@ internal static class FigureFinder
         return page.ToPicture(new PdfRenderOptions { Region = region, Annotations = PdfAnnotationRendering.None });
     }
 
-    /// <summary>
-    /// Whether a path is a rule rather than drawing: a thin line under or through text (an underline, a strike) or a long one
-    /// (a separator, a border). A group of nothing but such rules is no figure; joined to other drawing, they are its axes.
-    /// </summary>
-    private static bool Furniture(PagePath path, List<PageLine> lines, PageContent content)
-    {
-        PageBox b = path.Bounds;
-        bool thin = (b.Height < 2.5 && b.Width > 4) || (b.Width < 2.5 && b.Height > 4);
-        if (!thin)
-        {
-            return false;
-        }
-
-        // An underline or strike sits under or through a line of text and is no wider than it by much.
-        bool underText = lines.Any(l => b.Height < 2.5 && b.CenterY >= l.Box.Top && b.CenterY <= l.Box.Bottom + (l.Size * 0.4)
-            && b.Left >= l.Box.Left - 2 && b.Right <= l.Box.Right + 2);
-
-        // A long separator or page border.
-        bool separator = b.Width > content.Width * 0.3 || b.Height > content.Height * 0.3;
-        return underText || separator;
-    }
-
     /// <summary>Whether a box is a background: a filled area behind text lines (a shaded box, a page colour) with text inside it.</summary>
-    private static bool Background(PageBox box, PageContent content, List<PageLine> lines)
+    private static bool Background(PageBox box, PageContent content, Heights heights, ref long looks)
     {
         if (box.Area >= content.Bounds.Area * 0.9)
         {
             return true;
         }
 
-        int inside = lines.Count(l => box.Contains(l.Box.CenterX, l.Box.CenterY));
-        return inside >= 3 && lines.Where(l => box.Contains(l.Box.CenterX, l.Box.CenterY)).Average(l => l.Box.Width) > box.Width * 0.5;
+        (int from, int to) = heights.Between(box.Top, box.Bottom);
+        if (to - from < 3 || to - from > looks)
+        {
+            return false;
+        }
+
+        looks -= to - from;
+        int inside = 0;
+        double widths = 0;
+        for (int i = from; i < to; i++)
+        {
+            PageBox line = heights[i];
+            if (box.Contains(line.CenterX, line.CenterY))
+            {
+                inside++;
+                widths += line.Width;
+            }
+        }
+
+        return inside >= 3 && widths / inside > box.Width * 0.5;
     }
 
     /// <summary>Whether a box is a thin horizontal or vertical line: a rule of a table, a frame or a separator.</summary>
@@ -207,6 +226,160 @@ internal static class FigureFinder
     private static PageBox Grow(PageBox box, double by)
     {
         return new(box.Left - by, box.Top - by, box.Right + by, box.Bottom + by);
+    }
+
+    /// <summary>Joins the parts that touch or come within <see cref="Near"/> of each other.</summary>
+    private static void Join(PageBox[] boxes, int[] parent, CancellationToken cancellationToken)
+    {
+        int[] byLeft = [.. Enumerable.Range(0, boxes.Length).OrderBy(i => boxes[i].Left)];
+        Reach? reach = boxes.Length >= Indexed ? new Reach(boxes, parent) : null;
+        for (int k = 0; k < byLeft.Length; k++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            int one = byLeft[k];
+            if (reach is not null)
+            {
+                reach.Join(one);
+                continue;
+            }
+
+            PageBox a = Grow(boxes[one], Near);
+            for (int m = k + 1; m < byLeft.Length && boxes[byLeft[m]].Left <= a.Right; m++)
+            {
+                if (!a.Intersect(boxes[byLeft[m]]).IsEmpty)
+                {
+                    parent[Find(parent, byLeft[m])] = Find(parent, one);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// The parts taken so far, from the left, in a tree by height: each span knows how far right and how high and low its
+    /// parts reach, and whether they all belong to one drawing, which then need not be looked into again.
+    /// </summary>
+    private sealed class Reach
+    {
+        private const int None = -1;
+        private const int Mixed = -2;
+
+        private readonly PageBox[] _boxes;
+        private readonly int[] _parent;
+        private readonly int[] _place;
+        private readonly (double Top, double Bottom, double Right, int Group)[] _spans;
+        private readonly int _leaves;
+        private readonly int[] _byTop;
+
+        public Reach(PageBox[] boxes, int[] parent)
+        {
+            _boxes = boxes;
+            _parent = parent;
+            _byTop = [.. Enumerable.Range(0, boxes.Length).OrderBy(i => boxes[i].Top)];
+            _place = new int[boxes.Length];
+            for (int i = 0; i < _byTop.Length; i++)
+            {
+                _place[_byTop[i]] = i;
+            }
+
+            _leaves = (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)boxes.Length);
+            _spans = new (double, double, double, int)[2 * _leaves];
+            Array.Fill(_spans, (double.MaxValue, double.MinValue, double.MinValue, None));
+        }
+
+        /// <summary>Joins a part with those taken before it that it touches, and takes it.</summary>
+        public void Join(int one)
+        {
+            Visit(1, one);
+            PageBox box = _boxes[one];
+            int i = _leaves + _place[one];
+            _spans[i] = (box.Top, box.Bottom, box.Right, one);
+            for (i /= 2; i > 0; i /= 2)
+            {
+                Combine(i);
+            }
+        }
+
+        private void Visit(int i, int one)
+        {
+            (double top, double bottom, double right, int group) = _spans[i];
+            PageBox box = _boxes[one];
+            if (group == None || right + Near < box.Left || top - Near > box.Bottom || bottom + Near < box.Top
+                || (group != Mixed && Find(_parent, group) == Find(_parent, one)))
+            {
+                return;
+            }
+
+            if (i >= _leaves)
+            {
+                if (!Grow(_boxes[group], Near).Intersect(box).IsEmpty)
+                {
+                    _parent[Find(_parent, one)] = Find(_parent, group);
+                }
+
+                return;
+            }
+
+            Visit(2 * i, one);
+            Visit((2 * i) + 1, one);
+            Combine(i);
+        }
+
+        private void Combine(int i)
+        {
+            (var a, var b) = (_spans[2 * i], _spans[(2 * i) + 1]);
+            int group = a.Group == None ? b.Group
+                : b.Group == None ? a.Group
+                : a.Group != Mixed && b.Group != Mixed && Find(_parent, a.Group) == Find(_parent, b.Group) ? a.Group
+                : Mixed;
+            _spans[i] = (Math.Min(a.Top, b.Top), Math.Max(a.Bottom, b.Bottom), Math.Max(a.Right, b.Right), group);
+        }
+    }
+
+    /// <summary>Lines by the height of their middles, to look only at those level with a box.</summary>
+    private sealed class Heights
+    {
+        private readonly List<PageLine> _lines;
+        private readonly int[] _order;
+        private readonly double[] _middles;
+        private readonly PageBox[] _boxes;
+
+        public Heights(List<PageLine> lines)
+        {
+            _lines = lines;
+            _boxes = [.. lines.Select(l => l.Box)];
+            _order = [.. Enumerable.Range(0, lines.Count)];
+            _middles = [.. _boxes.Select(b => b.CenterY)];
+            Array.Sort(_middles, _order);
+        }
+
+        /// <summary>The box of the line at a place in height order.</summary>
+        public PageBox this[int place] => _boxes[_order[place]];
+
+        /// <summary>The places, from and up to, of the lines whose middles are between two heights.</summary>
+        public (int From, int To) Between(double top, double bottom)
+        {
+            return (First(top, false), First(bottom, true));
+        }
+
+        /// <summary>The lines at those places, in the order the lines came.</summary>
+        public IEnumerable<PageLine> InOrder(int from, int to)
+        {
+            int[] found = _order[from..to];
+            Array.Sort(found);
+            return found.Select(i => _lines[i]);
+        }
+
+        private int First(double height, bool after)
+        {
+            int low = 0, high = _middles.Length;
+            while (low < high)
+            {
+                int middle = (low + high) / 2;
+                (low, high) = _middles[middle] > height || (!after && _middles[middle] == height) ? (low, middle) : (middle + 1, high);
+            }
+
+            return low;
+        }
     }
 
     private static int Find(int[] parent, int i)

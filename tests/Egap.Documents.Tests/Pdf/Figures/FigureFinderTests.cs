@@ -33,6 +33,28 @@ public sealed class FigureFinderTests
     }
 
     [Fact]
+    [Trait("Category", "Timing")]
+    public void VeryManyDrawingsAreGroupedQuickly()
+    {
+        // 60,000 small boxes on one spot, and 10,000 lines of text away from them.
+        System.Text.StringBuilder content = new();
+        content.Insert(0, "100 100 40 40 re f ", 60000);
+        for (int i = 0; i < 10000; i++)
+        {
+            content.Append(System.Globalization.CultureInfo.InvariantCulture, $"BT /F1 2 Tf 300 {200 + (i * 4)} Td (line) Tj ET ");
+        }
+
+        using PdfDocument pdf = RawPdf.Page(content.ToString(), 612, 40300);
+        PageContent page = PageReader.Read(pdf, 0);
+
+        System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+        List<FigureDraft> figures = FigureFinder.Find(page, page.Glyphs, [], cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.True(watch.Elapsed.TotalSeconds < 4, $"took {watch.Elapsed}");
+        Assert.Equal(60000, Assert.Single(figures).Paths.Count);
+    }
+
+    [Fact]
     public void AnImageIsAFigureWithItsBytesAndPlacement()
     {
         (PdfDocument pdf, PageContent content) = Draw((c, _) =>

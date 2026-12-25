@@ -84,6 +84,37 @@ public sealed class XslFoXsltTests
     }
 
     [Theory]
+    [InlineData("invoice.xsl")]
+    [InlineData("missing.xsl")]
+    public void ConvertingAFileRunsItsNamedStyleSheetOnlyWhenAsked(string href)
+    {
+        string folder = Directory.CreateTempSubdirectory("egap-fo").FullName;
+        try
+        {
+            string path = Path.Combine(folder, "invoice.xml");
+            File.WriteAllText(path, Invoice.Replace("<?xml version=\"1.0\"?>", $"<?xml version=\"1.0\"?>\n<?xml-stylesheet type=\"text/xsl\" href=\"{href}\"?>", StringComparison.Ordinal));
+            File.WriteAllText(Path.Combine(folder, "invoice.xsl"), InvoiceStylesheet);
+
+            // The named style sheet is not looked for, so one that is missing is refused the same way.
+            DocumentException e = Assert.Throws<DocumentException>(() => Documents.Pdf.PdfConvert.FromFile(path));
+            Assert.Contains($"names a style sheet ({href})", e.Message, StringComparison.Ordinal);
+
+            using Egap.Pdf.PdfDocument passed = Documents.Pdf.PdfConvert.FromFile(path, new Documents.Pdf.PdfConvertOptions { Stylesheet = XslFoStylesheet.Parse(InvoiceStylesheet) });
+            Assert.Single(passed.Pages);
+
+            if (href == "invoice.xsl")
+            {
+                using Egap.Pdf.PdfDocument applied = Documents.Pdf.PdfConvert.FromFile(path, new Documents.Pdf.PdfConvertOptions { ApplyStylesheetInstruction = true });
+                Assert.Single(applied.Pages);
+            }
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Theory]
     [InlineData("2.0")]
     [InlineData("3.0")]
     public void LaterXsltVersionsAreRefused(string version)

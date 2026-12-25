@@ -118,4 +118,23 @@ public sealed class MarginCommentTests
         PdfAReport ua = PdfAConverter.CheckUniversalAccessibility(pdf);
         Assert.True(ua.Succeeded, string.Join("\n", ua.Unmet.Select(i => i.Clause + " " + i.Description)));
     }
+
+    [Fact]
+    public async Task CommentsThatAnswerEachOtherDoNotStopTheExport()
+    {
+        Document document = new();
+        Paragraph paragraph = document.AddSection().Body.AddParagraph("Text");
+        Comment[] comments = [.. Enumerable.Range(0, 3).Select(_ => new Comment(document, "Ann"))];
+        foreach (Comment comment in comments)
+        {
+            comment.AddParagraph("Note");
+            paragraph.Inlines.Add(comment);
+        }
+
+        comments[1].ParentId = comments[2].Id;
+        comments[2].ParentId = comments[1].Id;
+
+        await Task.Run(() => document.ToPdf(new PdfExportOptions { Comments = PdfCommentMode.Margin }).Dispose(), TestContext.Current.CancellationToken)
+            .WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
+    }
 }

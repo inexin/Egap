@@ -121,6 +121,7 @@ public sealed class XslFoStylesheet
         using BoundedStream output = new(limits.MaxPartSize, limits.Cancellation);
         try
         {
+            CheckDepth(xml, limits);
             using XmlReader reader = XmlReader.Create(new MemoryStream(xml, writable: false), ReaderSettings());
             XmlWriterSettings settings = transform.OutputSettings?.Clone() ?? new XmlWriterSettings();
             settings.CloseOutput = false;
@@ -135,6 +136,28 @@ public sealed class XslFoStylesheet
         }
 
         return output.ToArray();
+    }
+
+    /// <summary>
+    /// Refuses XML that nests deeper than the limit before the style sheet sees it: a transform can recurse once for each
+    /// level.
+    /// </summary>
+    private static void CheckDepth(byte[] xml, DocumentLimits limits)
+    {
+        using XmlReader reader = XmlReader.Create(new MemoryStream(xml, writable: false), ReaderSettings());
+        int read = 0;
+        while (reader.Read())
+        {
+            if (reader.NodeType == XmlNodeType.Element && reader.Depth >= limits.MaxDepth)
+            {
+                throw new DocumentLimitException($"Elements nest deeper than the limit of {limits.MaxDepth}.");
+            }
+
+            if ((++read & 1023) == 0)
+            {
+                limits.Cancellation.ThrowIfCancellationRequested();
+            }
+        }
     }
 
     /// <summary>The settings XML is read with: no document type declarations, nothing fetched.</summary>

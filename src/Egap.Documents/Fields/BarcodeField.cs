@@ -22,6 +22,9 @@ internal static class BarcodeField
 {
     private const float PointsPerMillimetre = 72 / 25.4f;
 
+    /// <summary>The tallest a <c>\h</c> switch makes a symbol: Word's largest page, 22 inches.</summary>
+    private const double MaxHeightTwips = 31_680;
+
     /// <summary>The pictures layout made, per field start: drawing a symbol again on every layout would be wasted.</summary>
     private static readonly ConditionalWeakTable<FieldStart, Drawn> Cache = [];
 
@@ -68,7 +71,7 @@ internal static class BarcodeField
         string type = code.Arguments[1].ToUpperInvariant();
         bool fix = code.Has("\\X");
         float scale = Number(code.Switch("\\S")) is double s ? (float)Math.Clamp(s, 10, 1000) / 100 : 1;
-        float? height = Number(code.Switch("\\H")) is double h && h > 0 ? (float)(h / 20) : null;
+        float? height = Number(code.Switch("\\H")) is double h && h > 0 ? (float)(Math.Min(h, MaxHeightTwips) / 20) : null;
         Barcode barcode;
         float module;
         try

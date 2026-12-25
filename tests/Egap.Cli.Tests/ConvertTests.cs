@@ -296,9 +296,13 @@ public sealed class ConvertTests : IDisposable
         Assert.Equal(3, pdf.Pages.Count);
         Assert.Contains("Minutes", _tool.Run("text", "notes.pdf").Text, StringComparison.Ordinal);
 
-        // XML naming its style sheet converts without --xsl.
+        // XML naming its style sheet runs it only when asked to.
         File.WriteAllText(_tool.PathOf("named.xml"), """<?xml-stylesheet type="text/xsl" href="xsl/notes.xsl"?><notes><note>One</note></notes>""");
-        Assert.Equal(ExitCodes.Success, _tool.Run("convert", "named.xml", "-o", "named.pdf").Code);
+        ToolRun refused = _tool.Run("convert", "named.xml", "-o", "named.pdf");
+        Assert.Equal(ExitCodes.Failed, refused.Code);
+        Assert.Contains("--apply-stylesheet-instruction", refused.Error, StringComparison.Ordinal);
+        Assert.False(File.Exists(_tool.PathOf("named.pdf")));
+        Assert.Equal(ExitCodes.Success, _tool.Run("convert", "named.xml", "-o", "named.pdf", "--apply-stylesheet-instruction").Code);
         using PdfDocument named = PdfDocument.Open(_tool.PathOf("named.pdf"));
         Assert.Equal(2, named.Pages.Count);
 
@@ -440,6 +444,24 @@ public sealed class ConvertTests : IDisposable
         Assert.Contains("# Quarterly report", File.ReadAllText(_tool.PathOf("back.md")), StringComparison.Ordinal);
         Assert.Equal(ExitCodes.Success, _tool.Run("convert", "report.pdf", "-o", "pages.md", "--ignore-embedded-source").Code);
         Assert.Contains("Quarterly report", File.ReadAllText(_tool.PathOf("pages.md")), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnEncryptedHybridPdfGivesItsSourceBack()
+    {
+        Egap.Documents.Document document = new();
+        document.Properties.SetCustom("Origin", "model");
+        document.AddSection().Body.AddParagraph("Text");
+        document.SaveAsPdf(_tool.PathOf("secret.pdf"), new Egap.Documents.Pdf.PdfExportOptions
+        {
+            EmbedSource = true,
+            Save = PdfSaveOptions.Default with { Encryption = PdfEncryption.Aes256("pw", "owner") },
+        });
+
+        ToolRun run = _tool.Run("convert", "secret.pdf", "-o", "back.docx", "--password", "pw");
+
+        Assert.Equal(ExitCodes.Success, run.Code);
+        Assert.Equal("model", Egap.Documents.DocxFormat.Load(_tool.PathOf("back.docx")).Properties.GetCustom("Origin"));
     }
 
     [Fact]

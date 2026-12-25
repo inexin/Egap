@@ -216,12 +216,42 @@ internal static class BorderlessTables
         {
             foreach ((int first, int last, List<PageLine> cellLines) in grid[r])
             {
-                List<PageLine> joined = PageReader.Lines(cellLines.SelectMany(l => l.Words).SelectMany(w => w.Glyphs).OrderBy(g => g.Box.Top).ThenBy(g => g.Box.Left));
+                List<PageLine> joined = PageReader.Lines(InReadingOrder(cellLines));
                 drafts.Add(new CellDraft(r, first, 1, last - first + 1, false, joined) { Box = PageBox.Around(cellLines.Select(l => l.Box)) });
             }
         }
 
         return new TableDraft(drafts, grid.Count, columns.Count) { Box = PageBox.Around(drafts.Select(c => c.Box)) };
+    }
+
+    /// <summary>
+    /// A cell's glyphs line by line from the top and from the left within a line. Pieces whose baselines are within half their
+    /// size of one another are one line, so letters of another font, size or a raised or lowered place stay where they stand.
+    /// </summary>
+    private static IEnumerable<PageGlyph> InReadingOrder(List<PageLine> pieces)
+    {
+        List<(PageGlyph Glyph, int Line)> glyphs = [];
+        int line = -1;
+        double baseline = 0, size = 0;
+        foreach (PageLine piece in pieces.OrderBy(p => p.Baseline))
+        {
+            if (line < 0 || piece.Baseline - baseline > Math.Max(size, piece.Size) * 0.5)
+            {
+                (line, baseline, size) = (line + 1, piece.Baseline, piece.Size);
+            }
+            else if (piece.Size > size)
+            {
+                // The larger letters say where the line stands, not a raised or lowered one that came first.
+                (baseline, size) = (piece.Baseline, piece.Size);
+            }
+
+            foreach (PageGlyph glyph in piece.Words.SelectMany(w => w.Glyphs))
+            {
+                glyphs.Add((glyph, line));
+            }
+        }
+
+        return glyphs.OrderBy(g => g.Line).ThenBy(g => g.Glyph.Box.Left).Select(g => g.Glyph);
     }
 
     /// <summary>

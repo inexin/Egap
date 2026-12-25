@@ -519,6 +519,12 @@ internal sealed partial class FoReader
 
             if (inline is not Run run)
             {
+                // The whole mark is taken: a list's label ends at its tab.
+                if (left == 0)
+                {
+                    break;
+                }
+
                 return;
             }
 
@@ -726,7 +732,9 @@ internal sealed partial class FoReader
             FoStyle childStyle = StyleOf(child, style, available);
             if ((childStyle.Length("inline-progression-dimension") ?? childStyle.Length("width")) is > 0 and double width)
             {
-                return Math.Min(width + childStyle.StartIndent + childStyle.EndIndent, available);
+                // Indents that pull the block into the margin may not take the box's whole width.
+                double outer = width + childStyle.StartIndent + childStyle.EndIndent;
+                return Math.Min(outer >= 1 ? outer : width, Math.Max(1, available));
             }
         }
 
@@ -887,7 +895,7 @@ internal sealed partial class FoReader
         // retrieve others several times each would expand exponentially: a class is not retrieved inside itself, and a page
         // sequence retrieves a bounded number of markers.
         FoElement? marker = markers.GetValueOrDefault(name);
-        if (marker is not null && (retrieving.Contains(name) || ++markersRetrieved > MaxRetrievedMarkers))
+        if (marker is not null && (retrieving.Contains(name) || ++markersRetrieved > MaxRetrievedMarkers || !TakeMarkerContent(marker)))
         {
             Warn(ConversionWarningKind.FormattingDropped, "Markers that retrieve themselves, or too many retrieved markers, left out");
             marker = null;
@@ -957,6 +965,57 @@ internal sealed partial class FoReader
             retrieving.Remove(name);
         }
     }
+
+    /// <summary>
+    /// Counts a marker's content against what all retrieve-markers in the file may copy; false when it would go past that.
+    /// </summary>
+    private bool TakeMarkerContent(FoElement marker)
+    {
+        if (!markerSizes.TryGetValue(marker, out long size))
+        {
+            Stack<FoElement> pending = new();
+            pending.Push(marker);
+            while (pending.TryPop(out FoElement? element))
+            {
+                // An element costs what some hundred characters do; its attributes can hold data such as a picture.
+                size += 100;
+                foreach ((_, _, _, string value) in element.Attributes)
+                {
+                    size += value.Length;
+                }
+
+                foreach (object child in element.Children)
+                {
+                    if (child is string text)
+                    {
+                        size += text.Length;
+                    }
+                    else
+                    {
+                        pending.Push((FoElement)child);
+                    }
+                }
+            }
+
+            markerSizes[marker] = size;
+        }
+
+        if (size > MaxRetrievedContent - retrievedContent)
+        {
+            return false;
+        }
+
+        retrievedContent += size;
+        return true;
+    }
+
+    /// <summary>The most characters (and elements, as 100 each) of marker content the file's retrieve-markers copy.</summary>
+    private const long MaxRetrievedContent = 8_000_000;
+
+    /// <summary>Each marker's size, counted once.</summary>
+    private readonly Dictionary<FoElement, long> markerSizes = new(ReferenceEqualityComparer.Instance);
+
+    private long retrievedContent;
 
     /// <summary>The most markers one page sequence retrieves.</summary>
     private const int MaxRetrievedMarkers = 1024;

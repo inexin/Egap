@@ -250,7 +250,6 @@ public sealed class ParagraphStyle : Style
         CopyCommon(copy);
         copy.ParagraphFormat.CopyRaw(ParagraphFormat);
         copy.RunFormat.CopyRaw(RunFormat);
-        context.FixLists(copy.ParagraphFormat);
         return copy;
     }
 
@@ -452,7 +451,6 @@ public sealed class TableStyle : Style
             copy.conditionals[i].CopyRaw(conditionals[i]);
         }
 
-        context.FixLists(copy.ParagraphFormat);
         return copy;
     }
 }

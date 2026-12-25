@@ -39,14 +39,16 @@ Document scanned = Document.LoadPdf("scanned.pdf");               // as PdfToDoc
 
 `Document.Load` and `Save` know DOCX, PDF, plain text and Docling JSON by themselves; HTML and Markdown join them once
 their add-on package is registered. Each format has its own page under [Document formats](../formats/index.md), with its
-options and what it keeps.
+options and what it keeps. A file that cannot be read throws `DocumentException`, and an encrypted one without its password
+`DocumentPasswordException`; `DocumentLoadOptions.Password` and `PasswordCallback` give the password, for PDF files too.
 
 ## Find and replace
 
 `Replace` and `Find` on a document cover every story in it: the body, tables (nested ones too), the headers and footers
 of each section, and the text in text boxes and shapes. Called on a node, such as a table or a paragraph, they cover what
 is under that node. Each paragraph is matched as one string, so a placeholder that Word split over several runs is still
-found, and the replacement takes the formatting of the first run the match touches. Matches never cross paragraphs.
+found, and the replacement takes the formatting of the first run the match touches. Matches never cross paragraphs. As in
+Word, field codes are not text: a field's result is matched and changed, its code is left alone.
 `FindOptions` sets `MatchCase`, `WholeWord` and whether text with a tracked deletion is skipped (`SkipDeletedText`, on by
 default).
 
@@ -186,7 +188,8 @@ marked.Format.Emphasis = EmphasisMark.Comma;
 
 A `Picture` holds its image as bytes with a media type (`ImageData`; `ImageData.FromBytes` tells the type from the bytes).
 Layout, rendering and PDF export draw PNG, JPEG and the other raster formats Egami reads, and EMF, WMF, SVG and
-Encapsulated PostScript (EPS, `application/postscript`) as vectors.
+Encapsulated PostScript (EPS, `application/postscript`) as vectors. A picture placed without a size takes its own: a
+raster's pixels at 96 an inch, an SVG drawing's width and height or view box.
 
 An EPS picture is drawn by running its PostScript, so it is as sharp as the program that made it meant, and in a PDF its
 text stays text; Word shows only the small preview such a file carries. The program cannot reach files or the network, and
@@ -235,7 +238,7 @@ and `JAN8`, `UPCA`, `UPCE`, `ITF14` and `CASE`, and `JPPOST` (the Japan Post cus
 | Switch | Meaning |
 | --- | --- |
 | `\s n` | Scale in percent, 10 to 1000. |
-| `\h n` | Height in twips: a linear symbol's bars, or a QR Code's side. |
+| `\h n` | Height in twips: a linear symbol's bars, or a QR Code's side; at most 31680 (22 inches). |
 | `\r n` | Rotation in quarter turns clockwise, 0 to 3. |
 | `\f n`, `\b n` | Foreground and background colour, 0xRRGGBB; no background by default. |
 | `\t` | The text under a linear symbol. |
@@ -267,8 +270,15 @@ label.Save("label.docx");
 dates, document properties (AUTHOR, TITLE, DOCPROPERTY and the rest), DOCVARIABLE, FILENAME, REF, NOTEREF, SEQ, STYLEREF, HYPERLINK,
 IF, formulas, TOC, INDEX and, with a resolver you give, INCLUDETEXT. Fields are updated in the order Word updates them, nested fields before the field that holds them, so
 an IF or a formula reads their new results. Page fields (PAGE, NUMPAGES, SECTIONPAGES, PAGEREF) are filled in by layout;
-locked fields and fields Egap does not know keep the result they have. A field's `\*` format (`Upper`, `ROMAN`, `CardText`
+locked fields and fields Egap does not know keep the result they have, as does a DOCPROPERTY field naming a property the
+document does not have (Company or Pages, which only Word holds, say). A field with more than 64 levels of fields inside it
+is not read as a field; Word stops at 20. A field's `\*` format (`Upper`, `ROMAN`, `CardText`
 and the rest) and `\#` numeric picture apply to its new result.
+
+A SEQ field with `\s n` starts again at 1 after a heading of level 1 to n, as chapter numbering of captions does. A REF
+field that shows a paragraph's number or position (`\n`, `\r`, `\w` or `\p`) keeps the result it has. One update writes at
+most 16 million characters into results longer than 1,024 characters; a field past that keeps its result, and so do the
+REF and STYLEREF fields after it.
 
 A `\#` picture works as Word's: `0` shows a digit or a zero, `#` a digit or a space, `x` drops the digits to its left (after
 the decimal point it rounds there), a comma groups the digits by thousands, `-` and `+` show the sign, text in apostrophes
@@ -291,7 +301,8 @@ does. The decimal symbol and the separator between a function's arguments are th
 and `listSeparator` settings), a period and a comma unless the file names others. Without a `\#` picture a result shows
 at most two decimals, its digits grouped when a cell number it read was, and a negative result in parentheses when a
 cell number was written so. A formula that cannot be worked out shows Word's error text, such as `!Zero Divide`,
-`!Syntax Error, $` or `!Undefined Bookmark, TOTAL`.
+`!Syntax Error, $` or `!Undefined Bookmark, TOTAL`. So does one whose parentheses, signs, functions and powers nest
+more than 256 deep.
 
 ```csharp
 using Egap.Documents;
@@ -310,6 +321,7 @@ Console.WriteLine(total.Start.GetField()!.Result); // $1,204.50
 
 An IF field compares numbers as numbers: a formula, a nested field's result or a bookmark holding one, as in
 `IF { = SUM(ABOVE) } > 100 "Yes" "No"`. Other operands compare as text, `=` and `<>` with Word's `*` and `?` wildcards. A
+nested field's result is one operand, with or without quotes around the field, also when it has spaces or is empty. A
 mail merge works out its IF fields the same way.
 
 ### Document variables
@@ -432,8 +444,8 @@ letter.Save("letter-kari.docx");
 ```
 
 A region repeats once per record of a sequence in the data: the rows or paragraphs from a `TableStart:Lines` merge field to
-a `TableEnd:Lines` one, or a table row whose fields are all named `Lines.Something`. Regions nest, and a field a line does
-not have is read from the record around it. `MailMerge` makes one document per record, as the sequence is read, and
+a `TableEnd:Lines` one, or a table row whose fields are all named `Lines.Something` (with a table inside a table, the
+innermost such row). Regions nest, and a field a line does not have is read from the record around it. `MailMerge` makes one document per record, as the sequence is read, and
 `MailMergeAll` one document of them all, each record starting on a new page (or as `Separator` says).
 
 ```csharp
@@ -603,6 +615,10 @@ body.AddParagraph("nce upon a time, the first letter of this paragraph sat three
 
 `InsertTableOfContents` writes a TOC field and builds its entries from the headings, each linked to its heading. Layout
 fills in the page numbers, as it does for every PAGEREF field. HTML's `<nav data-toc>` is read as such a field.
+
+An entry of a numbered heading starts with its number. A TOC field without `\o`, `\u`, `\t` or `\c` lists the headings of
+every level, and one with `\c "Figure"` (Word's table of figures) the captions that `SEQ Figure` fields number. A TOC
+field whose entries only `\a`, `\b`, `\f` or `\l` choose keeps its result.
 
 ```csharp
 using Egap.Documents;

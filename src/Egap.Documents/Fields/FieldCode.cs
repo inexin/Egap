@@ -22,9 +22,14 @@ internal sealed class FieldCode
 
     public List<(string Name, string? Value)> Switches { get; }
 
-    public static FieldCode Parse(string code)
+    /// <summary>
+    /// Takes <paramref name="code"/> apart. The <paramref name="literal"/> spans, in order, are nested fields' results:
+    /// their spaces, quotes and backslashes are text, and an empty one outside quotes is an empty argument.
+    /// </summary>
+    public static FieldCode Parse(string code, List<(int Start, int Length)>? literal = null)
     {
-        List<string> tokens = Tokenize(code);
+        HashSet<int>? values = literal is null ? null : [];
+        List<string> tokens = Tokenize(code, literal, values);
         string instruction = tokens.Count > 0 ? tokens[0].ToUpperInvariant() : "";
         List<string> arguments = [];
         List<(string, string?)> switches = [];
@@ -39,11 +44,11 @@ internal sealed class FieldCode
         for (int i = 1; i < tokens.Count; i++)
         {
             string token = tokens[i];
-            if (token.Length >= 2 && token[0] == '\\' && token[1] != '\\')
+            if (token.Length >= 2 && token[0] == '\\' && token[1] != '\\' && values?.Contains(i) != true)
             {
                 string name = token[..2].ToUpperInvariant();
                 string? value = token.Length > 2 ? token[2..] : null;
-                if (value is null && takesValue(name) && i + 1 < tokens.Count && !tokens[i + 1].StartsWith('\\'))
+                if (value is null && takesValue(name) && i + 1 < tokens.Count && (!tokens[i + 1].StartsWith('\\') || values?.Contains(i + 1) == true))
                 {
                     value = tokens[++i];
                 }
@@ -193,24 +198,43 @@ internal sealed class FieldCode
         };
     }
 
-    private static List<string> Tokenize(string code)
+    /// <summary>The code's words and quoted texts; <paramref name="values"/> gets those that start with a literal span.</summary>
+    private static List<string> Tokenize(string code, List<(int Start, int Length)>? literal, HashSet<int>? values)
     {
         List<string> tokens = [];
-        int i = 0;
-        while (i < code.Length)
+        int i = 0, next = 0;
+        bool AtLiteral() => literal is not null && next < literal.Count && literal[next].Start == i;
+        while (i < code.Length || AtLiteral())
         {
-            if (char.IsWhiteSpace(code[i]))
+            bool starts = AtLiteral();
+            if (!starts && char.IsWhiteSpace(code[i]))
             {
                 i++;
                 continue;
             }
 
             StringBuilder token = new();
-            if (code[i] == '"')
+            if (starts)
+            {
+                values!.Add(tokens.Count);
+            }
+
+            if (!starts && code[i] == '"')
             {
                 i++;
-                while (i < code.Length && code[i] != '"')
+                while (i < code.Length)
                 {
+                    if (AtLiteral())
+                    {
+                        Take(token);
+                        continue;
+                    }
+
+                    if (code[i] == '"')
+                    {
+                        break;
+                    }
+
                     if (code[i] == '\\' && i + 1 < code.Length && code[i + 1] is '"' or '\\')
                     {
                         i++;
@@ -224,14 +248,32 @@ internal sealed class FieldCode
                 continue;
             }
 
-            while (i < code.Length && !char.IsWhiteSpace(code[i]) && code[i] != '"')
+            while (true)
             {
-                token.Append(code[i++]);
+                if (AtLiteral())
+                {
+                    Take(token);
+                }
+                else if (i < code.Length && !char.IsWhiteSpace(code[i]) && code[i] != '"')
+                {
+                    token.Append(code[i++]);
+                }
+                else
+                {
+                    break;
+                }
             }
 
             tokens.Add(token.ToString());
         }
 
         return tokens;
+
+        void Take(StringBuilder token)
+        {
+            int length = literal![next++].Length;
+            token.Append(code, i, length);
+            i += length;
+        }
     }
 }
