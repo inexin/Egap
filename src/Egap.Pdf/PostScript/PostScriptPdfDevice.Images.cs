@@ -90,7 +90,8 @@ internal sealed partial class PostScriptPdfDevice
         }
         else
         {
-            parameters["ColorSpace"] = transfer is null ? SpaceObject(interpreter, image.Space!) : TransferSpace(interpreter, image.Space!, transfer);
+            parameters["ColorSpace"] = image.Space!.Family == PsColorFamily.Indexed ? IndexedSpace(interpreter, image.Space, transfer)
+                : transfer is null ? SpaceObject(interpreter, image.Space) : TransferSpace(interpreter, image.Space, transfer);
             parameters["BitsPerComponent"] = 8;
         }
 
@@ -106,6 +107,7 @@ internal sealed partial class PostScriptPdfDevice
             }
         }
 
+        Account(interpreter);
         ApplyClip(state.Clip);
         if (image.Space is null && !SetColor(interpreter, state, stroke: false))
         {

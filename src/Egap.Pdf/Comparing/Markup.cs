@@ -17,7 +17,8 @@ internal static class Markup
     {
         using MemoryStream copy = new();
         newDocument.Save(copy, new PdfSaveOptions { AllowInvalidatingSignatures = true });
-        using PdfDocument marked = PdfDocument.Open(copy.ToArray());
+        // The copy keeps the document's encryption, so it needs the password the document was opened with, and its limits.
+        using PdfDocument marked = PdfDocument.Open(copy.ToArray(), newDocument.Options);
         List<(int Page, PdfRectangle Box)> covered = [];
         foreach (PdfTextChange change in comparison.TextChanges)
         {

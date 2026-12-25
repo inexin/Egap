@@ -30,7 +30,7 @@ public sealed record PdfReadOptions
         init => field = Positive(value);
     } = 128;
 
-    /// <summary>The most bytes one stream may decode to. The default is 512 MiB.</summary>
+    /// <summary>The most bytes one stream may decode to, and a page's content streams together. The default is 512 MiB.</summary>
     public long MaxDecodedStreamBytes
     {
         get;

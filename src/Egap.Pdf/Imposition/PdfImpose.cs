@@ -164,6 +164,7 @@ public sealed record PosterOptions
 public static class PdfImpose
 {
     private const double BorderWidth = 0.5;
+    private const int MaxPosterSheetsPerPage = 10_000, MaxPosterSheets = 100_000;
 
     /// <summary>Puts <see cref="NUpOptions.Columns"/> by <see cref="NUpOptions.Rows"/> pages on each sheet, each scaled to fit its cell.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="source"/> is null.</exception>
@@ -308,10 +309,12 @@ public static class PdfImpose
 
     /// <summary>
     /// Cuts each page, enlarged by <see cref="PosterOptions.Scale"/>, into tiles of <see cref="PosterOptions.Tile"/>, one sheet
-    /// each, row by row from the top left; neighbouring tiles overlap by <see cref="PosterOptions.Overlap"/>.
+    /// each, row by row from the top left; neighbouring tiles overlap by <see cref="PosterOptions.Overlap"/>. One page may take
+    /// up to 10,000 sheets and the whole document up to 100,000.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="source"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The scale is not positive, or the overlap leaves no part of a tile its own.</exception>
+    /// <exception cref="InvalidOperationException">A page or the document would take more sheets than allowed.</exception>
     public static PdfDocument Poster(PdfDocument source, PosterOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -330,12 +333,10 @@ public static class PdfImpose
         PdfDocument target = PdfDocument.Create();
         Placer placer = new(source, target);
         double stepX = tile.Width - options.Overlap, stepY = tile.Height - options.Overlap;
-        for (int i = 0; i < source.Pages.Count; i++)
+        (double Width, double Height, int Columns, int Rows)[] layouts = PosterLayouts(source.Pages.Count, placer, options, stepX, stepY);
+        for (int i = 0; i < layouts.Length; i++)
         {
-            (double w, double h) = placer.Size(i);
-            double width = w * options.Scale, height = h * options.Scale;
-            int columns = Math.Max(1, (int)Math.Ceiling((width - options.Overlap) / stepX - 1e-9));
-            int rows = Math.Max(1, (int)Math.Ceiling((height - options.Overlap) / stepY - 1e-9));
+            (double width, double height, int columns, int rows) = layouts[i];
             for (int row = 0; row < rows; row++)
             {
                 for (int column = 0; column < columns; column++)
@@ -362,6 +363,32 @@ public static class PdfImpose
         }
 
         return target;
+    }
+
+    /// <summary>Each page's enlarged size and tile grid, all counted against the sheet limits before the first sheet is made.</summary>
+    private static (double Width, double Height, int Columns, int Rows)[] PosterLayouts(int pages, Placer placer, PosterOptions options, double stepX, double stepY)
+    {
+        (double, double, int, int)[] layouts = new (double, double, int, int)[pages];
+        double total = 0;
+        for (int i = 0; i < pages; i++)
+        {
+            (double w, double h) = placer.Size(i);
+            double width = w * options.Scale, height = h * options.Scale;
+
+            // Counted as doubles: a huge page has more tiles than an integer holds.
+            double columns = Math.Max(1, Math.Ceiling((width - options.Overlap) / stepX - 1e-9));
+            double rows = Math.Max(1, Math.Ceiling((height - options.Overlap) / stepY - 1e-9));
+            double sheets = columns * rows;
+            total += sheets;
+            if (!(sheets <= MaxPosterSheetsPerPage && total <= MaxPosterSheets))
+            {
+                throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture, $"Page {i + 1} would take the poster past {MaxPosterSheetsPerPage:N0} sheets for one page or {MaxPosterSheets:N0} in all. Use larger tiles or a smaller scale."));
+            }
+
+            layouts[i] = (width, height, (int)columns, (int)rows);
+        }
+
+        return layouts;
     }
 
     /// <summary>Scales each page to fit <paramref name="size"/>, centred, its proportions kept; a page already that size stays as it is.</summary>

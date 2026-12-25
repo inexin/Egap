@@ -195,6 +195,20 @@ public sealed partial class OutlineTests
     }
 
     [Fact]
+    public void AnOutlineNestedPastTheLimitIsCutThere()
+    {
+        // Items 11 to 310, each the only child of the one before.
+        using PdfDocument pdf = PdfDocument.Open(File(
+            "/Outlines 10 0 R",
+            [(10, "<< /Type /Outlines /First 11 0 R /Last 11 0 R /Count 300 >>"),
+                .. Enumerable.Range(11, 300).Select(n => (n, $"<< /Title ({n}) /Parent {n - 1} 0 R{(n < 310 ? $" /First {n + 1} 0 R /Last {n + 1} 0 R /Count 1" : "")} >>"))]));
+
+        Assert.Equal(256, pdf.Outline.GetAllItems().Count);
+        Assert.Contains(pdf.Warnings, w => w.Code == PdfWarningCode.MalformedOutline);
+        Assert.Equal(256, pdf.Outline.Dictionary!.GetInt("Count"));
+    }
+
+    [Fact]
     public void AChainIsCutWhereItReachesThePageTree()
     {
         // Found by fuzzing: item 11's /Next named the page tree root, which was then read as an item and given outline

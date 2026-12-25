@@ -113,12 +113,15 @@ public sealed class PdfContent : IList<PdfOperation>, IReadOnlyList<PdfOperation
         List<(PdfStream Stream, PdfObject Entry)> streams = ContentStreams(page, log);
         List<byte[]> parts = [];
         List<(PdfStream Stream, PdfObject Entry)> read = [];
+        long total = 0;
         foreach ((PdfStream stream, PdfObject entry) in streams)
         {
             try
             {
                 parts.Add(stream.GetDecodedBytes());
                 read.Add((stream, entry));
+                total += parts[^1].Length + 1;
+                CheckJoinedLength(total, options);
             }
             catch (PdfException e) when (e is not PdfLimitException)
             {
@@ -128,8 +131,7 @@ public sealed class PdfContent : IList<PdfOperation>, IReadOnlyList<PdfOperation
 
         // The streams are one sequence, each followed by a line break, so tokens do not run together and a comment at the end
         // of one stream does not swallow the next (7.8.2).
-        int length = parts.Sum(p => p.Length + 1);
-        byte[] data = new byte[length];
+        byte[] data = new byte[total];
         int[] ends = new int[parts.Count];
         int offset = 0;
         for (int i = 0; i < parts.Count; i++)
@@ -141,7 +143,7 @@ public sealed class PdfContent : IList<PdfOperation>, IReadOnlyList<PdfOperation
         }
 
         List<(int Start, int End)> spans = [];
-        List<PdfOperation> operations = ParseAll(data, length, options, log, spans, out bool endedOpen);
+        List<PdfOperation> operations = ParseAll(data, data.Length, options, log, spans, out bool endedOpen);
 
         // Which stream each operation came from; one that starts in one stream and ends in the next ties the two together.
         // Content that ends inside a string or array would swallow a stream added after it, so it is rewritten whole.
@@ -161,6 +163,18 @@ public sealed class PdfContent : IList<PdfOperation>, IReadOnlyList<PdfOperation
         }
 
         return new PdfContent(operations, log.ToArray(), new Source(segments, joined, page.Dictionary));
+    }
+
+    /// <summary>
+    /// Holds a page's content streams together to the limit on one stream: an array can name one stream any number of times.
+    /// </summary>
+    internal static void CheckJoinedLength(long length, PdfReadOptions options)
+    {
+        long most = Math.Min(options.MaxDecodedStreamBytes, Array.MaxLength);
+        if (length > most)
+        {
+            throw new PdfLimitException(nameof(PdfReadOptions.MaxDecodedStreamBytes), $"A page's content streams decode to more than {most} bytes together.");
+        }
     }
 
     /// <summary>

@@ -51,7 +51,7 @@ public sealed partial class PdfPage : IEquatable<PdfPage>
     /// <summary>
     /// The images the page draws, in content order, with where each is drawn (Phase 3 design Q11): image XObjects and
     /// inline images, those inside form XObjects and tiling patterns included. An image drawn twice is listed twice; an image
-    /// in a tiling pattern is listed once where the pattern is used, placed for the pattern's first tile.
+    /// in a tiling pattern is listed once for each space the pattern is painted in, placed for the pattern's first tile.
     /// </summary>
     public IReadOnlyList<PdfPlacedImage> GetImages()
     {
@@ -362,13 +362,28 @@ public sealed partial class PdfPage : IEquatable<PdfPage>
 
     /// <summary>
     /// A walker that keeps every image it is shown with its placement, those inside the tiling patterns it paints with
-    /// included: each pattern once where it is used, placed for its first tile (review Q8).
+    /// included: each pattern once for each space it is painted in, placed for its first tile (review Q8). Patterns nest at most
+    /// <see cref="PdfReadOptions.MaxNestingDepth"/> deep, and at most <see cref="MaxPatternWalks"/> are walked.
     /// </summary>
-    internal sealed class ImageCollector(PdfDocument document, HashSet<PdfStream>? patternChain = null) : PdfContentWalker
+    internal sealed class ImageCollector : PdfContentWalker
     {
-        private readonly HashSet<PdfStream> chain = patternChain ?? new(ReferenceEqualityComparer.Instance);
-        private readonly HashSet<(PdfStream, PdfMatrix)> painted = new(new PatternUseComparer());
+        /// <summary>The most pattern walks one collection makes: forms can give one pattern any number of spaces.</summary>
+        private const int MaxPatternWalks = 10_000;
+
+        private readonly PdfDocument document;
+        private readonly PatternWalks walks;
         private readonly Stack<PdfMatrix> spaces = new();
+
+        public ImageCollector(PdfDocument document)
+            : this(document, new PatternWalks())
+        {
+        }
+
+        private ImageCollector(PdfDocument document, PatternWalks walks)
+        {
+            this.document = document;
+            this.walks = walks;
+        }
 
         public List<PdfPlacedImage> Images { get; } = [];
 
@@ -420,28 +435,62 @@ public sealed partial class PdfPage : IEquatable<PdfPage>
             if (color?.Pattern is not PdfName name
                 || Resources?.Get<PdfDictionary>("Pattern")?.Get(name.Value) is not PdfStream pattern
                 || pattern.Dictionary.GetInt("PatternType") != 1
-                || chain.Contains(pattern))
+                || walks.Chain.Contains(pattern))
             {
                 return;
             }
 
             PdfMatrix space = spaces.Count > 0 ? spaces.Peek() : PdfMatrix.Identity;
-            if (!painted.Add((pattern, space)))
+            if (walks.Painted.Contains((pattern, space)))
             {
                 return;
             }
 
+            // Each level is a walker of its own, whose limit on forms does not count the patterns around it.
+            if (walks.Chain.Count >= document.Options.MaxNestingDepth || !System.Runtime.CompilerServices.RuntimeHelpers.TryEnsureSufficientExecutionStack())
+            {
+                walks.Report(document, $"Patterns nest too deep; /{name.Value} was not walked.");
+                return;
+            }
+
+            if (walks.Painted.Count >= MaxPatternWalks)
+            {
+                walks.Report(document, $"The content paints patterns in more than {MaxPatternWalks} ways; the rest were not walked.");
+                return;
+            }
+
+            walks.Painted.Add((pattern, space));
             PdfMatrix matrix = (PdfMatrix.FromArray(pattern.Dictionary.Get<PdfArray>("Matrix")) ?? PdfMatrix.Identity) * space;
-            chain.Add(pattern);
+            walks.Chain.Add(pattern);
             try
             {
-                ImageCollector inner = new(document, chain);
+                ImageCollector inner = new(document, walks);
                 inner.Walk(PdfContent.Read(pattern), pattern.Dictionary.Get<PdfDictionary>("Resources"), matrix, document.Options);
                 Images.AddRange(inner.Images);
             }
             finally
             {
-                chain.Remove(pattern);
+                walks.Chain.Remove(pattern);
+            }
+        }
+
+        /// <summary>What a collector and the collectors of its patterns share.</summary>
+        private sealed class PatternWalks
+        {
+            public HashSet<PdfStream> Chain { get; } = new(ReferenceEqualityComparer.Instance);
+
+            public HashSet<(PdfStream, PdfMatrix)> Painted { get; } = new(new PatternUseComparer());
+
+            private bool reported;
+
+            /// <summary>Records once that patterns were left out; throws in strict mode.</summary>
+            public void Report(PdfDocument document, string message)
+            {
+                if (!reported)
+                {
+                    reported = true;
+                    document.Log.Add(PdfWarningCode.MalformedContent, message);
+                }
             }
         }
 

@@ -671,9 +671,9 @@ internal sealed partial class PostScriptInterpreter
 
         PsFile file = Peek().AsFile;
         PsError error = PsError.None;
-        if (file.Sink is { } sink)
+        if (file.Sink is not null)
         {
-            error = file.Closed ? PsError.IOError : sink.Flush();
+            error = file.Closed ? PsError.IOError : FlushSink(file);
         }
         else if (file.CanRead)
         {
@@ -732,8 +732,14 @@ internal sealed partial class PostScriptInterpreter
                 break;
             }
 
-            PsError closing = f.Sink?.Close() ?? PsError.None;
+            if (f.Writing)
+            {
+                return PsError.IOError;
+            }
+
+            // Closed first: a target procedure that writes to it while it closes gets an ioerror.
             f.CloseThis();
+            PsError closing = f.Sink?.Close() ?? PsError.None;
             error = error == PsError.None ? closing : error;
         }
 
@@ -805,12 +811,53 @@ internal sealed partial class PostScriptInterpreter
 
         if (file.Sink is { } sink)
         {
+            if (file.Writing)
+            {
+                return PsError.IOError;
+            }
+
+            if (FilterNesting >= MaxFilterNesting)
+            {
+                return PsError.LimitCheck;
+            }
+
             Charge(bytes.Length / 16);
-            return sink.Write(bytes);
+            file.Writing = true;
+            FilterNesting++;
+            PsError error = sink.Write(bytes);
+            FilterNesting--;
+            file.Writing = false;
+            return error;
         }
 
         WriteOutput(bytes);
         return PsError.None;
+    }
+
+    /// <summary>Passes on what an encoding filter holds back; nothing for another file.</summary>
+    public PsError FlushSink(PsFile file)
+    {
+        if (file.Sink is not { } sink)
+        {
+            return PsError.None;
+        }
+
+        if (file.Writing)
+        {
+            return PsError.IOError;
+        }
+
+        if (FilterNesting >= MaxFilterNesting)
+        {
+            return PsError.LimitCheck;
+        }
+
+        file.Writing = true;
+        FilterNesting++;
+        PsError error = sink.Flush();
+        FilterNesting--;
+        file.Writing = false;
+        return error;
     }
 
     private PsError Write()
