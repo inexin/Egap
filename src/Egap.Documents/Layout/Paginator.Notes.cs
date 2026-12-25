@@ -102,6 +102,11 @@ internal sealed partial class Paginator
     private double NotesRoom(ParagraphContent content, int start, int end)
     {
         double room = 0;
+        if (!content.HasFootnote)
+        {
+            return room;
+        }
+
         foreach (Footnote note in NotesIn(content, start, end))
         {
             if (!page!.HasNote(note))
@@ -116,7 +121,7 @@ internal sealed partial class Paginator
     /// <summary>Adds the footnotes referenced in a placed line to the page, at the foot of its column.</summary>
     private void TakeNotes(ParagraphContent content, int start, int end, bool bodyOnly = false)
     {
-        if (measuring > 0 || page is null)
+        if (measuring > 0 || page is null || !content.HasFootnote)
         {
             return;
         }
