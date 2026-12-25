@@ -79,7 +79,8 @@ heat.Save("coverage.png");
 
 `PdfSeparationOptions` picks another press profile, leaves some spot inks without a plate (`DisabledSpots`) or converts
 every spot to process (`SpotsToProcess`); a spot without a plate prints through its alternate colour. `plates.Inks` is the
-Egami `InkRaster` behind the plates, which saves a separated TIFF and makes a soft proof.
+Egami `InkRaster` behind the plates, which saves a separated TIFF and makes a soft proof. A pattern fill that would take
+the page past 50 million tile operators is left out with a warning, or throws `PdfLimitException` in strict mode.
 
 When a print profile sets `MaxInkCoverage`, preflight separates every page at `InkCoverageDpi` (36 by default) and reports
 its most total ink and the share over the limit. Coverage is only reported: preflight does not change any colour.
@@ -123,8 +124,9 @@ over a print profile's `MaxInkCoverage`.
 ## PDF/X
 
 `PdfXConverter.Check` checks a document against a PDF/X version and changes nothing; `PdfXConverter.Convert` fixes what it
-can in place and reports each fix. When a rule cannot be met, conversion changes nothing and the report says why. The
-reports are the same `PdfAReport` as for PDF/A.
+can in place and reports each fix. When a rule is known not to be met, conversion changes nothing and the report says why.
+When a fix turns out not to work, such as for an image that cannot be decoded, `Succeeded` is false and the document has
+been partly converted: do not save it as PDF/X. The reports are the same `PdfAReport` as for PDF/A.
 
 ```csharp
 using Egap.Pdf;

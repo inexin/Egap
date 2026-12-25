@@ -311,6 +311,116 @@ public sealed class DocReaderTests
     }
 
     [Fact]
+    public void Word2002CommentsKeepTheirDates()
+    {
+        DocBuilder builder = new() { Pairs = 0x88 };
+        builder.Run("Look here").Run("\u0005", Sprm(0x0855, 1)).Paragraph();
+        builder.Story = DocStory.Comments;
+        builder.Run("\u0005Check this.").Paragraph();
+        builder.Table(4, Plc([9, 99], new byte[30])).Table(5, Plc([0, 13]));
+
+        // AtrdExtra (FibRgFcLcb2002, pair 112): 18 bytes a comment, its DTTM first: 4 March 2020, 10:30.
+        byte[] extra = new byte[18];
+        BinaryPrimitives.WriteInt32LittleEndian(extra, 30 | (10 << 6) | (4 << 11) | (3 << 16) | (120 << 20));
+        builder.Table(112, extra).Table(113, new byte[40]);
+
+        Comment comment = Paragraphs(Read(builder))[0].Inlines.OfType<Comment>().Single();
+
+        Assert.Equal(new DateTime(2020, 3, 4, 10, 30, 0), comment.Date?.DateTime);
+    }
+
+    [Fact]
+    public void ASectionMayHoldMoreParagraphsThanThePackageEntryLimit()
+    {
+        DocBuilder builder = new();
+        for (int i = 0; i < 500; i++)
+        {
+            builder.Run("x").Paragraph();
+        }
+
+        Document document = DocReader.Read(builder.Build(), new DocumentLimits { MaxEntries = 100 }, out _);
+
+        Assert.Equal(500, Paragraphs(document).Count);
+    }
+
+    // A grpprl of the Data stream: its size, then 21,845 three-byte sprmPFKeep.
+    private static byte[] LargeProperties()
+    {
+        return [0xFF, 0xFF, .. Enumerable.Range(0, 21845).SelectMany(_ => Sprm(0x2405, 1))];
+    }
+
+    [Fact]
+    public void ParagraphsSharingLargePropertiesApplyThemOnce()
+    {
+        DocBuilder builder = new() { Data = LargeProperties() };
+        for (int i = 0; i < 2000; i++)
+        {
+            builder.Run("x").Paragraph(0, Sprm32(0x6646, 0));
+        }
+
+        List<Paragraph> paragraphs = Paragraphs(Read(builder));
+
+        Assert.Equal(2000, paragraphs.Count);
+        Assert.All(paragraphs, p => Assert.True(p.GetEffectiveFormat().KeepTogether));
+    }
+
+    [Fact]
+    public void LargePropertiesAppliedBeyondTheLimitAreRefused()
+    {
+        // Each paragraph's own page block differs, so the shared grpprl is applied for each: 39 MB from a 300 KB file.
+        DocBuilder builder = new() { Data = LargeProperties() };
+        for (int i = 0; i < 600; i++)
+        {
+            builder.Run("x").Paragraph(0, Sprm32(0x6646, 0), Sprm16(LeftIndent, i));
+        }
+
+        Assert.Throws<DocumentLimitException>(() => Read(builder));
+    }
+
+    [Theory]
+    [InlineData(5_000_000, 4_999_999, 1)]
+    [InlineData(3_000_000, 0, 3000)]
+    public void APieceTableGivingFarMoreTextThanTheStreamHoldsIsRefused(int characters, int first, int pieces)
+    {
+        // Either one piece far past the start, or many pieces naming the same bytes.
+        DocBuilder text = new()
+        {
+            Transform = (word, _, _) => BinaryPrimitives.WriteInt32LittleEndian(word.AsSpan(76), characters),
+        };
+        text.Run(new string('x', 999)).Paragraph();
+        int length = pieces == 1 ? 1 : 1000;
+        text.Table(33, Clx([.. Enumerable.Range(0, pieces).Select(i => first + (i * length)), first + (pieces * length)]));
+
+        Assert.Throws<DocumentLimitException>(() => Read(text));
+    }
+
+    // A Clx whose pieces, at the given CPs, all start at the text's first byte.
+    private static byte[] Clx(int[] cps)
+    {
+        byte[] piece = [0, 0, .. BitConverter.GetBytes(0x800), 0, 0];
+        byte[] plc = Plc(cps, [.. Enumerable.Range(0, cps.Length - 1).Select(_ => piece)]);
+        return [0x02, .. BitConverter.GetBytes(plc.Length), .. plc];
+    }
+
+    [Fact]
+    [Trait("Category", "Timing")]
+    public void ParagraphEndsOverManyPiecesAreFoundQuickly()
+    {
+        // 20,000 pieces naming one paragraph mark, in a formatting run that goes on past it.
+        const int Pieces = 20_000;
+        DocBuilder builder = new();
+        builder.Run("\r" + new string('x', Pieces - 2)).Paragraph();
+        builder.Table(33, Clx([.. Enumerable.Range(0, Pieces + 1)]));
+        byte[] bytes = builder.Build();
+
+        System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+        Document document = Read(bytes, out _);
+
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(3), $"Took {watch.Elapsed}.");
+        Assert.Equal(Pieces, Paragraphs(document).Count);
+    }
+
+    [Fact]
     public void ACommentReferencedFromItsOwnTextIsLeftOut()
     {
         // A damaged file's only reference to the comment is inside the comment's text, which once put the comment inside itself.
@@ -559,5 +669,34 @@ public sealed class DocReaderTests
         Assert.True(document.Settings.HyphenateCapitals);
         Assert.Equal(18, document.Settings.HyphenationZone);
         Assert.Equal(0, document.Settings.ConsecutiveHyphenLimit);
+    }
+
+    [Fact]
+    public void ListLevelsKeepWhenTheyStartAgain()
+    {
+        DocBuilder builder = new();
+        builder.Run("One").Paragraph(0, Sprm16(0x460B, 1), Sprm(0x260A, 0));
+
+        byte[] lstf = new byte[28];
+        BinaryPrimitives.WriteInt32LittleEndian(lstf, 1234);
+        List<byte> levels = [];
+        for (int i = 0; i < 9; i++)
+        {
+            // fNoRestart and ilvlRestartLim: never restarted, restarted by level 0 alone, and the usual limit.
+            byte[] lvl = new byte[28];
+            BinaryPrimitives.WriteInt32LittleEndian(lvl, 1);
+            (lvl[5], lvl[26]) = i switch { 1 => ((byte)8, (byte)0), 2 => ((byte)8, (byte)1), 3 => ((byte)8, (byte)3), _ => ((byte)0, (byte)0) };
+            levels.AddRange(lvl);
+            levels.AddRange([0, 0]);
+        }
+
+        builder.Table(73, [1, 0, .. lstf], [.. levels]);
+        byte[] lfo = new byte[16];
+        BinaryPrimitives.WriteInt32LittleEndian(lfo, 1234);
+        builder.Table(74, [1, 0, 0, 0, .. lfo, 0, 0, 0, 0]);
+
+        List list = Paragraphs(Read(builder))[0].Format.List!;
+
+        Assert.Equal([null, -1, 0, null], Enumerable.Range(0, 4).Select(i => list.GetLevel(i).RestartAfterLevel));
     }
 }

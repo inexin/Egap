@@ -12,6 +12,7 @@ namespace Egap.Documents.Odf;
 internal sealed partial class OdtReader
 {
     private int drawingCount;
+    private readonly Dictionary<ImageData, (double Width, double Height)> naturalSizes = [];
 
     /// <summary>The inline a drawing element becomes, or null when there is nothing to show.</summary>
     private Inline? ReadDrawing(XElement element, InlineContext? context)
@@ -56,8 +57,11 @@ internal sealed partial class OdtReader
 
     private Inline? ReadFrame(XElement frame)
     {
-        double width = Size(frame.Attr(SvgNs, "width") ?? frame.Attr(FoNs, "min-width"));
-        double height = Size(frame.Attr(SvgNs, "height") ?? frame.Attr(FoNs, "min-height"));
+        // A frame that grows with its text has its least size on the text box, not the frame (ODF 1.3 Part 3, 10.4.3).
+        XElement? textBox = frame.Element(DrawNs + "text-box");
+        string? givenWidth = frame.Attr(SvgNs, "width") ?? frame.Attr(FoNs, "min-width");
+        double width = Size(givenWidth);
+        double height = Size(frame.Attr(SvgNs, "height") ?? frame.Attr(FoNs, "min-height") ?? textBox?.Attr(FoNs, "min-height"));
         OdfStyle? style = Find("graphic", frame.Attr(DrawNs, "style-name"));
         FloatingPlacement? floating = Placement(frame, style);
         string? title = frame.Element(SvgNs + "title")?.Value;
@@ -69,7 +73,7 @@ internal sealed partial class OdtReader
             ImageData? replacement = images.Select(Image).FirstOrDefault(i => i is not null);
             IslandKind kind = embedded.Name.LocalName == "object-ole" ? IslandKind.OleObject : ObjectKind(embedded);
             string markup = frame.ToString(SaveOptions.DisableFormatting);
-            OfficeMath.MathNode? equation = kind == IslandKind.Math ? Formula(embedded) : null;
+            (OfficeMath.MathNode? equation, string linear) = kind == IslandKind.Math ? Formula(embedded) : (null, "");
             if (equation is not null)
             {
                 OfficeMath.MathIslands.Remember(markup, equation);
@@ -81,20 +85,23 @@ internal sealed partial class OdtReader
                 Width = width,
                 Height = height,
                 Floating = floating,
-                Text = equation is null ? "" : OfficeMath.UnicodeMath.Write(equation),
+                Text = linear,
             };
         }
 
-        if (frame.Element(DrawNs + "text-box") is { } box)
+        if (textBox is { } box)
         {
-            Shape shape = new(document, ShapeKind.Rectangle, width, height)
+            // A floating box with no width of its own is as wide as its text: the layout fits a width of 0. It does not fit
+            // one anchored as a character, which takes the least width the box gives.
+            bool fitsWidth = givenWidth is null && floating is not null;
+            Shape shape = new(document, ShapeKind.Rectangle, fitsWidth ? 0 : givenWidth is null ? Size(box.Attr(FoNs, "min-width")) : width, height)
             {
                 Floating = floating,
                 Title = title,
                 Description = description,
             };
             ApplyGraphic(style, shape, frame: true);
-            shape.FitToText = box.Attr(FoNs, "min-height") is not null || frame.Attr(FoNs, "min-height") is not null;
+            shape.FitToText = fitsWidth || box.Attr(FoNs, "min-height") is not null || frame.Attr(FoNs, "min-height") is not null;
             ReadStory(box, shape.AddTextBox().Blocks);
             return shape;
         }
@@ -120,6 +127,8 @@ internal sealed partial class OdtReader
                 picture.Fallback = pictures[1];
             }
 
+            ReadCrop(style, picture);
+
             return picture;
         }
 
@@ -129,6 +138,39 @@ internal sealed partial class OdtReader
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// The crop of a picture's graphic style: <c>fo:clip</c> cuts lengths off the picture's own size, top, right, bottom and
+    /// left (ODF 1.3 Part 3, 20.179), where the model cuts shares of it.
+    /// </summary>
+    private void ReadCrop(OdfStyle? style, Picture picture)
+    {
+        if (Inherited(style, "graphic", "graphic-properties", FoNs, "clip")?.Trim() is not { } clip
+            || !clip.StartsWith("rect(", StringComparison.Ordinal) || !clip.EndsWith(')'))
+        {
+            return;
+        }
+
+        string[] sides = clip[5..^1].Split([',', ' '], StringSplitOptions.RemoveEmptyEntries);
+        if (sides.Length != 4 || sides.All(s => s == "auto" || OdfUnits.Length(s) is 0))
+        {
+            return;
+        }
+
+        (double w, double h) = OdfUnits.NaturalSize(picture.Image, naturalSizes);
+        double Share(int side, double size) => OdfUnits.Length(sides[side]) is { } length && size > 0 ? length / size : 0;
+        double top = Share(0, h), right = Share(1, w), bottom = Share(2, h), left = Share(3, w);
+
+        // A crop that leaves nothing of the picture is a wrong one.
+        if (left + right < 1 && top + bottom < 1 && double.IsFinite(left + right + top + bottom))
+        {
+            picture.Crop = (left, top, right, bottom);
+        }
+        else
+        {
+            Warn(ConversionWarningKind.LayoutApproximated, "A picture crop that leaves nothing of the picture was ignored.");
+        }
     }
 
     /// <summary>
@@ -194,19 +236,39 @@ internal sealed partial class OdtReader
         return true;
     }
 
+    // The equations of the package's formula objects: any number of frames can name one object.
+    private readonly Dictionary<string, (OfficeMath.MathNode? Equation, string Linear)> formulas = new(StringComparer.Ordinal);
+
     /// <summary>
-    /// The equation of a formula object: its MathML, inline in the <c>draw:object</c> (flat files) or in the package's
-    /// <c>Object N/content.xml</c>; null when there is none.
+    /// The equation of a formula object and its linear text: its MathML, inline in the <c>draw:object</c> (flat files) or in
+    /// the package's <c>Object N/content.xml</c>; null and "" when there is none.
     /// </summary>
-    private OfficeMath.MathNode? Formula(XElement embedded)
+    private (OfficeMath.MathNode? Equation, string Linear) Formula(XElement embedded)
     {
-        XElement? math = embedded.Element(MathMLNs + "math");
-        if (math is null && embedded.Attr(XLinkNs, "href") is { Length: > 0 } href && !href.Contains(':', StringComparison.Ordinal))
+        if (embedded.Element(MathMLNs + "math") is { } inline)
         {
-            math = package.GetXml(OdfPackage.NormalizePath(href) + "/content.xml", limits) is { } root ? OfficeMath.MathMLReader.Find(root) : null;
+            return Converted(inline);
         }
 
-        return math is null ? null : OfficeMath.MathMLReader.Read(math);
+        if (embedded.Attr(XLinkNs, "href") is not { Length: > 0 } href || href.Contains(':', StringComparison.Ordinal))
+        {
+            return (null, "");
+        }
+
+        string path = OdfPackage.NormalizePath(href) + "/content.xml";
+        if (!formulas.TryGetValue(path, out (OfficeMath.MathNode?, string) formula))
+        {
+            XElement? math = package.GetXml(path, limits) is { } root ? OfficeMath.MathMLReader.Find(root) : null;
+            formulas[path] = formula = math is null ? (null, "") : Converted(math);
+        }
+
+        return formula;
+
+        static (OfficeMath.MathNode?, string) Converted(XElement math)
+        {
+            OfficeMath.MathNode? equation = OfficeMath.MathMLReader.Read(math);
+            return (equation, equation is null ? "" : OfficeMath.UnicodeMath.Write(equation));
+        }
     }
 
     private IslandKind ObjectKind(XElement embedded)

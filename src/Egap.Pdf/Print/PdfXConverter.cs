@@ -6,7 +6,7 @@ namespace Egap.Pdf;
 /// X-6p are checked only; X-5n and X-6n are checked, with an n-colorant output intent. Conversion fixes in place what it
 /// can (output intent, trim and bleed boxes, identification and metadata, trapping key, fonts, colours through
 /// <see cref="PdfColorConverter"/>, transfer functions, annotations in the print area, actions) and reports every fix; when
-/// a rule cannot be met nothing is changed. Issues are <see cref="PdfAIssue"/>s, as for PDF/A. No open validator judges
+/// a rule is known not to be met nothing is changed. Issues are <see cref="PdfAIssue"/>s, as for PDF/A. No open validator judges
 /// PDF/X: Acrobat Preflight or PackzView is the full judge.
 /// </summary>
 /// <example>
@@ -33,7 +33,9 @@ public static class PdfXConverter
 
     /// <summary>
     /// Converts a document to <paramref name="conformance"/> in place; the report lists every fix. When a rule cannot be met,
-    /// or the version is one Egap only checks, the document is left unchanged and the report says why.
+    /// or the version is one Egap only checks, the document is left unchanged and the report says why. When a fix turns out
+    /// not to work, such as for an image that cannot be decoded, the report says so and <see cref="PdfAReport.Succeeded"/> is
+    /// false; the document has then been partly converted and is not PDF/X.
     /// </summary>
     /// <exception cref="ArgumentException"><paramref name="conformance"/> is <see cref="PdfXConformance.None"/>.</exception>
     public static PdfAReport Convert(PdfDocument document, PdfXConformance conformance, PdfXConvertOptions? options = null, CancellationToken cancellationToken = default)
@@ -53,13 +55,29 @@ public static class PdfXConverter
             return Report(conformance, false, found);
         }
 
-        List<PdfAIssue> fixes = Print.PdfXRules.Run(document, conformance, options, fixing: true, cancellationToken);
+        List<PdfWarning> warnings = [];
+        var before = document.WriterPdfX;
+        List<PdfAIssue> fixes = Print.PdfXRules.Run(document, conformance, options, fixing: true, cancellationToken, warnings);
         document.WriterPdfX = conformance;
         document.ResetRenderCache();
 
         // Fixes can reveal what checking could not see (a converted colour space, a box set from another): a second pass settles them.
-        List<PdfAIssue> rest = Print.PdfXRules.Run(document, conformance, options, fixing: true, cancellationToken);
+        List<PdfAIssue> rest = Print.PdfXRules.Run(document, conformance, options, fixing: true, cancellationToken, warnings);
         List<PdfAIssue> all = [.. fixes, .. rest];
+
+        // A fix is not proof: what the second pass still had to put right is looked at once more, and what is left is unmet.
+        if (rest.Count > 0)
+        {
+            document.ResetRenderCache();
+            List<PdfAIssue> left = Print.PdfXRules.Run(document, conformance, options, fixing: false, cancellationToken);
+            if (left.Count > 0)
+            {
+                all.AddRange(left.Select(i => i with { Fixable = false }));
+                all.AddRange(warnings.Select(w => w.Message).Distinct(StringComparer.Ordinal).Select(m => new PdfAIssue("Conversion", m, null, false, false)));
+                document.WriterPdfX = before;
+            }
+        }
+
         return Report(conformance, all.All(i => i.Fixed), all);
     }
 

@@ -337,23 +337,49 @@ public sealed partial class PdfCanvas
     /// <summary>The form XObject of a picture's calls, written the first time the picture is drawn: picture coordinates, y down.</summary>
     private PdfReference PictureForm(Picture picture)
     {
-        return Page.Document.WrittenResources.ForInstance(picture, () =>
-        {
-            RectF bounds = picture.Bounds;
-            BeginForm(null, bounds);
-            int count = Save();
-            try
-            {
-                SetMatrix(Matrix3x2.Identity);
-                picture.Playback(this);
-            }
-            finally
-            {
-                RestoreToCount(count);
-            }
+        return Page.Document.WrittenResources.ForInstance(picture, () => WritePictureForm(picture));
+    }
 
-            return Page.Document.Objects.Add(EndForm(null));
-        });
+    /// <summary>
+    /// Plays a picture back into a form, on a canvas of its own: the form is shared by every place the picture is drawn, so
+    /// this canvas's clip must not reach into it. The other canvas's clip is the picture's bounds.
+    /// </summary>
+    private PdfReference WritePictureForm(Picture picture)
+    {
+        RectF bounds = picture.Bounds;
+        float left = bounds.Left, top = bounds.Top;
+
+        // A canvas starts at its top left corner, so the picture's is moved there, and the form's matrix moves it back.
+        float width = bounds.Width > 0 ? bounds.Width : 1, height = bounds.Height > 0 ? bounds.Height : 1;
+        using PdfCanvas canvas = new(Page, options, (width, height, PdfMatrix.Translation(left, top) * baseMatrix)) { formTarget = formTarget, written = true };
+        canvas.BeginForm(null, new RectF(0, 0, bounds.Width, bounds.Height));
+        int count = canvas.Save();
+        try
+        {
+            canvas.SetMatrix(Matrix3x2.CreateTranslation(-left, -top));
+            picture.Playback(canvas);
+        }
+        finally
+        {
+            canvas.RestoreToCount(count);
+        }
+
+        PdfStream form = canvas.EndForm(null);
+        if (left != 0 || top != 0)
+        {
+            form.Dictionary["Matrix"] = new PdfArray { new PdfInteger(1), new PdfInteger(0), new PdfInteger(0), new PdfInteger(1), Real(left), Real(top) };
+        }
+
+        canvas.content.Release();
+        foreach ((PdfWarning warning, int times) in canvas.warnings)
+        {
+            for (int i = 0; i < times; i++)
+            {
+                Warn(warning.Code, warning.Message);
+            }
+        }
+
+        return Page.Document.Objects.Add(form);
     }
 
     /// <summary>A tiling pattern of a picture paint's tile, repeated or mirrored on both axes; <see langword="null"/> for clamping.</summary>

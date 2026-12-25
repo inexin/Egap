@@ -11,6 +11,10 @@ internal sealed partial class OdtReader
     private readonly List<(string Id, Revision Revision)> insertions = [];
     private Revision? deletion;
 
+    // The deletions read so far, and those being read now: a deletion's text can mark deletions of its own.
+    private readonly HashSet<string> deletionsRead = new(StringComparer.Ordinal);
+    private readonly HashSet<string> deletionsOpen = new(StringComparer.Ordinal);
+
     /// <summary>The first tracked change met in the table row being read, for an empty tracked row.</summary>
     private Revision? rowChange;
 
@@ -99,7 +103,13 @@ internal sealed partial class OdtReader
 
         // A deletion's text is kept in the changed region and marked by a point in the text (ODF 1.3 Part 3, 5.5.7). Each
         // deleted paragraph end splits the paragraph, as Word holds a deleted paragraph mark.
-        (Revision? revision, XElement change) = changes[element.Attr(TextNs, "change-id")!];
+        string id = element.Attr(TextNs, "change-id")!;
+        (Revision? revision, XElement change) = changes[id];
+        if (!OpenDeletion(id, change))
+        {
+            return;
+        }
+
         Revision? saved = deletion;
         deletion = revision;
         try
@@ -136,7 +146,27 @@ internal sealed partial class OdtReader
         finally
         {
             deletion = saved;
+            deletionsOpen.Remove(id);
         }
+    }
+
+    /// <summary>
+    /// False for a deletion that is being read already, whose text would hold itself without end. One read a second time
+    /// counts toward the limit on content read again.
+    /// </summary>
+    private bool OpenDeletion(string id, XElement change)
+    {
+        if (!deletionsOpen.Add(id))
+        {
+            return false;
+        }
+
+        if (!deletionsRead.Add(id))
+        {
+            Repeat(change);
+        }
+
+        return true;
     }
 
     private void ReadBlockChange(XElement element, BlockContext context, ListState? list)
@@ -146,9 +176,16 @@ internal sealed partial class OdtReader
             return;
         }
 
-        (Revision? revision, XElement change) = changes[element.Attr(TextNs, "change-id")!];
+        string id = element.Attr(TextNs, "change-id")!;
+        (Revision? revision, XElement change) = changes[id];
+        if (!OpenDeletion(id, change))
+        {
+            return;
+        }
+
         Revision? saved = deletion;
         deletion = revision;
+        Enter();
         try
         {
             foreach (XElement content in change.Elements().Where(e => e.Name.Namespace != OfficeNs))
@@ -158,7 +195,9 @@ internal sealed partial class OdtReader
         }
         finally
         {
+            depth--;
             deletion = saved;
+            deletionsOpen.Remove(id);
         }
     }
 

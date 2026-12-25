@@ -17,8 +17,13 @@ internal sealed partial class OdtWriter
         FoNs.NamespaceName, XLinkNs.NamespaceName, DcNs.NamespaceName, MetaNs.NamespaceName, NumberNs.NamespaceName, SvgNs.NamespaceName, ConfigNs.NamespaceName,
         LoExtNs.NamespaceName];
 
-    private readonly Dictionary<(AutoStyles, string), string> keptStyles = [];
+    // The new names of the source's automatic styles copied so far, null for a name that is none of them.
+    private readonly Dictionary<(AutoStyles, string), string?> keptStyles = [];
+
+    // The source's automatic styles by name, for each part that holds some.
+    private readonly Dictionary<XElement, Dictionary<string, XElement>> sourceStyles = [];
     private int frameCount;
+    private Dictionary<ImageData, (double Width, double Height)>? naturalSizes;
 
     private void WriteDrawing(Inline inline, ParagraphWriter writer)
     {
@@ -70,7 +75,7 @@ internal sealed partial class OdtWriter
         Place(graphic, floating);
         if (crop != default)
         {
-            (double w, double h) = ImageSize.Intrinsic(Layout.PictureDrawers.Portable(image).Bytes);
+            (double w, double h) = OdfUnits.NaturalSize(image, naturalSizes ??= []);
             if (w > 0 && h > 0)
             {
                 // fo:clip cuts the picture's own size, top, right, bottom and left (ODF 1.3 Part 3, 20.179).
@@ -361,6 +366,13 @@ internal sealed partial class OdtWriter
             new XAttribute(FoNs + "padding-left", Pt(left)), new XAttribute(FoNs + "padding-right", Pt(right)));
         XElement frame = Frame(Auto("graphic", null, null, graphic), "Frame", shape.Width, shape.Height, shape.Floating);
         XElement text = new(DrawNs + "text-box");
+        if (shape.FitToText && shape.Width <= 0 && shape.Floating is not null)
+        {
+            // As wide as its text: the frame gives no width, the text box the least it grows from.
+            frame.Attribute(SvgNs + "width")!.Remove();
+            text.Add(new XAttribute(FoNs + "min-width", Pt(0.75)));
+        }
+
         if (shape.FitToText)
         {
             text.Add(new XAttribute(FoNs + "min-height", Pt(Math.Max(shape.Height, 0.05))));
@@ -484,8 +496,14 @@ internal sealed partial class OdtWriter
         }
 
         XElement? styles = (scope == masterStyles ? source!.Styles : source!.Content)?.Element(OfficeNs + "automatic-styles");
-        XElement? style = styles?.Elements().FirstOrDefault(s => s.Attr(StyleNs, "name") == name);
-        if (style is null || depth > 4)
+        XElement? style = styles is null ? null : StyleNamed(styles, name);
+        if (style is null)
+        {
+            keptStyles[(scope, name)] = null;
+            return null;
+        }
+
+        if (depth > 4)
         {
             return null;
         }
@@ -510,6 +528,23 @@ internal sealed partial class OdtWriter
         string renamed = scope.Add(copy, copy.Attr(StyleNs, "family") ?? copy.Name.LocalName);
         keptStyles[(scope, name)] = renamed;
         return renamed;
+    }
+
+    private XElement? StyleNamed(XElement styles, string name)
+    {
+        if (!sourceStyles.TryGetValue(styles, out Dictionary<string, XElement>? named))
+        {
+            sourceStyles[styles] = named = new(StringComparer.Ordinal);
+            foreach (XElement style in styles.Elements())
+            {
+                if (style.Attr(StyleNs, "name") is { } styleName)
+                {
+                    named.TryAdd(styleName, style);
+                }
+            }
+        }
+
+        return named.GetValueOrDefault(name);
     }
 
     /// <summary>Copies a package file or sub-document a kept element links to, with its manifest entry.</summary>

@@ -98,7 +98,7 @@ internal static class Numbering
                 }
             }
 
-            labels[paragraph] = new ListLabel(Text(list, level, values), list, levelIndex, level);
+            labels[paragraph] = new ListLabel(Text(list, level, values), list, levelIndex, level) { Value = values[levelIndex]!.Value };
         }
     }
 

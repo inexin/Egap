@@ -40,8 +40,21 @@ internal sealed class OfficeArtShape
     /// <summary>The property, or null when the shape does not set it.</summary>
     public uint? this[int id] => Properties.TryGetValue(id, out uint value) ? value : null;
 
+    private (int Id, string? Value) lastText = (-1, null);
+
     /// <summary>A complex property holding a null-terminated UTF-16 string, or null.</summary>
     public string? Text(int id)
+    {
+        // The same shape is placed, and the same picture read, any number of times: the string is decoded once.
+        if (lastText.Id != id)
+        {
+            lastText = (id, Decode(id));
+        }
+
+        return lastText.Value;
+    }
+
+    private string? Decode(int id)
     {
         if (!Complex.TryGetValue(id, out byte[]? data) || data.Length < 2)
         {
@@ -61,11 +74,65 @@ internal sealed class OfficeArtShape
 /// </summary>
 internal sealed class OfficeArtContent
 {
-    public List<ImageData?> Blips { get; } = [];
+    /// <summary>Where each of the blip store's pictures lies, a null for one that is missing: each is read when a shape uses it.</summary>
+    public List<(byte[] Data, int Start, int End)?> Blips { get; } = [];
 
     public Dictionary<int, OfficeArtShape> Main { get; } = [];
 
     public Dictionary<int, OfficeArtShape> Header { get; } = [];
+
+    /// <summary>How many shapes the drawings' groups hold, nested ones included.</summary>
+    public int Members => Main.Values.Concat(Header.Values).Sum(Count);
+
+    private static int Count(OfficeArtShape shape)
+    {
+        return shape.Children.Count + shape.Children.Sum(Count);
+    }
+}
+
+/// <summary>
+/// The pictures one load reads from blips: a blip named again gives the same picture, and all together they stay within a
+/// number of bytes, since a deflated metafile's bytes are many times its record's.
+/// </summary>
+internal sealed class OfficeArtPictures(long maxPicture, long maxTotal)
+{
+    private readonly Dictionary<(byte[] Data, int Start), ImageData?> blips = [];
+    private long total;
+
+    /// <summary>The most bytes one metafile may inflate to.</summary>
+    public long MaxPicture => maxPicture;
+
+    /// <summary>The picture of the blip record at <paramref name="start"/>, read once.</summary>
+    public ImageData? Blip(byte[] data, int start, int end)
+    {
+        if (!OfficeArt.HoldsRecord(data, start, end))
+        {
+            return null;
+        }
+
+        if (!blips.TryGetValue((data, start), out ImageData? image))
+        {
+            image = OfficeArt.Blip(data, start, end, maxPicture);
+            if (image is not null)
+            {
+                Count(image.Bytes.Length);
+            }
+
+            blips[(data, start)] = image;
+        }
+
+        return image;
+    }
+
+    /// <summary>Counts the bytes of a picture, or of a picture's records, against the total.</summary>
+    public void Count(long bytes)
+    {
+        total += bytes;
+        if (total > maxTotal)
+        {
+            throw new DocumentLimitException($"The document's pictures add up to more than the limit of {maxTotal} bytes.");
+        }
+    }
 }
 
 /// <summary>
@@ -114,8 +181,14 @@ internal static class OfficeArt
         }
     }
 
+    /// <summary>Whether a whole record starts at <paramref name="start"/> and ends by <paramref name="end"/>.</summary>
+    public static bool HoldsRecord(byte[] data, int start, int end)
+    {
+        return Records(data, start, end).Any();
+    }
+
     /// <summary>Reads the OfficeArtContent in <paramref name="content"/>: the drawing group, then each drawing after its dgglbl byte (0 main, 1 header).</summary>
-    public static OfficeArtContent Read(byte[] content, byte[] delay, long maxPicture)
+    public static OfficeArtContent Read(byte[] content, byte[] delay)
     {
         OfficeArtContent art = new();
         int at = 0;
@@ -127,7 +200,7 @@ internal static class OfficeArt
                 {
                     foreach (Record fbse in Records(content, record.Body, record.End))
                     {
-                        art.Blips.Add(fbse.Type == Fbse ? StoredBlip(content, fbse, delay, maxPicture) : null);
+                        art.Blips.Add(fbse.Type == Fbse ? BlipPlace(content, fbse, delay) : null);
                     }
                 }
             }
@@ -169,6 +242,7 @@ internal static class OfficeArt
     public static List<ImageData?> Store(byte[] data, int start, int end, byte[] delay, long maxPicture)
     {
         List<ImageData?> blips = [];
+        OfficeArtPictures pictures = new(maxPicture, long.MaxValue);
         if (Records(data, start, end).Cast<Record?>().FirstOrDefault() is not { Type: DggContainer } dgg)
         {
             return blips;
@@ -180,7 +254,7 @@ internal static class OfficeArt
             {
                 foreach (Record fbse in Records(data, record.Body, record.End))
                 {
-                    blips.Add(fbse.Type == Fbse ? StoredBlip(data, fbse, delay, maxPicture) : null);
+                    blips.Add(fbse.Type == Fbse && BlipPlace(data, fbse, delay) is { } place ? pictures.Blip(place.Data, place.Start, place.End) : null);
                 }
             }
         }
@@ -328,10 +402,10 @@ internal static class OfficeArt
     }
 
     /// <summary>
-    /// An FBSE's picture ([MS-ODRAW] OfficeArtFBSE: btWin32, btMacOS, the UID, tag, size, cRef, foDelay, then cbName at 33 and
+    /// Where an FBSE's picture lies ([MS-ODRAW] OfficeArtFBSE: btWin32, btMacOS, the UID, tag, size, cRef, foDelay, then cbName at 33 and
     /// the name after the 36 bytes): the blip that follows it, or the one at foDelay in the delay stream.
     /// </summary>
-    private static ImageData? StoredBlip(byte[] data, Record fbse, byte[] delay, long maxPicture)
+    private static (byte[] Data, int Start, int End)? BlipPlace(byte[] data, Record fbse, byte[] delay)
     {
         if (fbse.Length < 36)
         {
@@ -341,7 +415,7 @@ internal static class OfficeArt
         int embedded = fbse.Body + 36 + data[fbse.Body + 33];
         if (embedded + 8 <= fbse.End)
         {
-            return Blip(data, embedded, fbse.End, maxPicture);
+            return (data, embedded, fbse.End);
         }
 
         uint size = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(fbse.Body + 20));
@@ -351,17 +425,17 @@ internal static class OfficeArt
             return null;
         }
 
-        return Blip(delay, (int)offset, (int)Math.Min(delay.Length, offset + (long)size), maxPicture);
+        return (delay, (int)offset, (int)Math.Min(delay.Length, offset + (long)size));
     }
 
     /// <summary>
     /// An inline picture's Office Art ([MS-DOC] OfficeArtInlineSpContainer): the shape, then the FBSEs of its pictures; the
     /// picture is the one its pib names, else the first. An FBSE without its blip points into <paramref name="data"/> for it.
     /// </summary>
-    public static (OfficeArtShape Shape, ImageData? Image) Inline(byte[] data, int start, int end, long maxPicture)
+    public static (OfficeArtShape Shape, ImageData? Image) Inline(byte[] data, int start, int end, OfficeArtPictures pictures)
     {
         OfficeArtShape shape = new();
-        List<ImageData?> blips = [];
+        List<(byte[] Data, int Start, int End)?> blips = [];
         foreach (Record record in Records(data, start, end))
         {
             if (record.Type == SpContainer)
@@ -370,16 +444,18 @@ internal static class OfficeArt
             }
             else if (record.Type == Fbse)
             {
-                blips.Add(StoredBlip(data, record, data, maxPicture));
+                blips.Add(BlipPlace(data, record, data));
             }
             else if (record.Type is >= 0xF018 and <= 0xF117)
             {
-                blips.Add(Blip(data, record.Body - 8, record.End, maxPicture));
+                blips.Add((data, record.Body - 8, record.End));
             }
         }
 
-        ImageData? image = shape[0x104] is uint pib && pib >= 1 && pib <= blips.Count ? blips[(int)pib - 1] : null;
-        return (shape, image ?? blips.FirstOrDefault(b => b is not null));
+        ImageData? image = shape[0x104] is uint pib && pib >= 1 && pib <= blips.Count ? Picture(blips[(int)pib - 1]) : null;
+        return (shape, image ?? blips.Select(Picture).FirstOrDefault(b => b is not null));
+
+        ImageData? Picture((byte[] Data, int Start, int End)? place) => place is { } p ? pictures.Blip(p.Data, p.Start, p.End) : null;
     }
 
     /// <summary>
@@ -452,7 +528,9 @@ internal static class OfficeArt
         try
         {
             using ZLibStream inflater = new(new MemoryStream(stored.ToArray()), CompressionMode.Decompress);
-            byte[] bytes = new byte[size];
+
+            // Deflate gives at most 1,032 bytes for one, so a size the data cannot reach is not allocated.
+            byte[] bytes = new byte[Math.Min(size, (1032L * stored.Length) + 64)];
             int read = inflater.ReadAtLeast(bytes, bytes.Length, throwOnEndOfStream: false);
             return read == size ? bytes : bytes[..read];
         }

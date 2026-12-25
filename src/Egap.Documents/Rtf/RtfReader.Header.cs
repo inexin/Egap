@@ -15,9 +15,12 @@ internal sealed partial class RtfReader
     private readonly Dictionary<int, Style> styles = [];
     private readonly Dictionary<int, WordStyleDefinition> madeFrom = [];
     private readonly List<WordStyleDefinition> styleEntries = [];
+    private int madeStyles;
+    private HashSet<string>? usedStyleIds;
     private readonly Dictionary<int, ListDefinition> listDefinitions = [];
     private readonly Dictionary<int, List> lists = [];
-    private readonly Dictionary<PnState, List> pnLists = [];
+    private readonly Dictionary<PnState, PnList> pnLists = [];
+    private int pnListCount;
     private readonly WordStyleIds styleIds = new();
     private int nextPnListId = 1;
     private readonly List<string> authors = [];
@@ -449,9 +452,12 @@ internal sealed partial class RtfReader
     /// <summary>Makes the styles the style sheet named, with their links.</summary>
     private void MakeStyles()
     {
-        HashSet<string> ids = new(document.Styles.Select(s => s.Id), StringComparer.OrdinalIgnoreCase);
-        foreach (WordStyleDefinition entry in styleEntries)
+        // Only the entries read since the last style sheet: a file may hold any number of them.
+        int first = madeStyles;
+        madeStyles = styleEntries.Count;
+        for (int i = first; i < madeStyles; i++)
         {
+            WordStyleDefinition entry = styleEntries[i];
             if (styles.ContainsKey(entry.Index))
             {
                 continue;
@@ -459,7 +465,7 @@ internal sealed partial class RtfReader
 
             madeFrom[entry.Index] = entry;
 
-            string id = StyleId(entry.Name, ids);
+            string id = StyleId(entry.Name);
             Style style = entry.Type switch
             {
                 StyleType.Character => document.Styles.AddCharacterStyle(id, entry.Name),
@@ -502,8 +508,9 @@ internal sealed partial class RtfReader
             }
         }
 
-        foreach (WordStyleDefinition entry in styleEntries)
+        for (int i = first; i < madeStyles; i++)
         {
+            WordStyleDefinition entry = styleEntries[i];
             if (!styles.TryGetValue(entry.Index, out Style? style))
             {
                 continue;
@@ -591,7 +598,8 @@ internal sealed partial class RtfReader
     }
 
     /// <summary>A style id from a style's name: Word's own id for a built-in style, else the name without spaces, unique.</summary>
-    private string StyleId(string name, HashSet<string> used) => styleIds.Make(name, used);
+    private string StyleId(string name) =>
+        styleIds.Make(name, usedStyleIds ??= new(document.Styles.Select(s => s.Id), StringComparer.OrdinalIgnoreCase));
 
     // ---- Lists ----
 
@@ -684,7 +692,7 @@ internal sealed partial class RtfReader
                     switch (tokens.Word)
                     {
                         case "listid" when tokens.HasParameter:
-                            id = tokens.Parameter;
+                            id = tokens.RawParameter;
                             break;
                         case "listsimple":
                             kind = tokens.HasParameter && tokens.Parameter == 0 ? kind : ListKind.SingleLevel;
@@ -903,7 +911,7 @@ internal sealed partial class RtfReader
                 case RtfTokenKind.ControlWord:
                     if (tokens.Word == "listid" && tokens.HasParameter)
                     {
-                        listId = tokens.Parameter;
+                        listId = tokens.RawParameter;
                     }
                     else if (tokens.Word == "ls" && tokens.HasParameter)
                     {
@@ -963,12 +971,24 @@ internal sealed partial class RtfReader
         }
     }
 
-    /// <summary>The list an old-style <c>\pn</c> paragraph number makes: one single-level list per distinct number format.</summary>
-    private List? ListOf(PnState pn)
+    /// <summary>The list paragraphs of one <c>\pn</c> format are in now, and the number text of its first one.</summary>
+    private sealed class PnList(List list, string? firstLabel)
     {
-        if (!pnLists.TryGetValue(pn, out List? list))
+        public List List { get; set; } = list;
+
+        public string? FirstLabel { get; } = firstLabel;
+    }
+
+    /// <summary>
+    /// The list an old-style <c>\pn</c> paragraph number makes: one single-level list definition per distinct number format.
+    /// <paramref name="label"/> is the number the file shows for the paragraph (<c>\pntext</c>): when it is the first one's
+    /// again, the numbering starts over in a new list.
+    /// </summary>
+    private List? ListOf(PnState pn, string? label)
+    {
+        if (!pnLists.TryGetValue(pn, out PnList? found))
         {
-            if (pnLists.Count >= MaxEntries)
+            if (pnListCount >= MaxEntries)
             {
                 return null;
             }
@@ -985,17 +1005,28 @@ internal sealed partial class RtfReader
                 level.RunFormat.FontHighAnsi = font;
             }
 
-            // The next id no \ls list holds; ids only grow, so finding them all costs one pass.
-            while (lists.ContainsKey(nextPnListId))
-            {
-                nextPnListId++;
-            }
-
-            list = document.Lists.Add(nextPnListId++, definition);
-            pnLists[pn] = list;
+            found = new PnList(AddPnList(definition), label);
+            pnLists[pn] = found;
+        }
+        else if (!pn.Bullet && !string.IsNullOrEmpty(label) && label == found.FirstLabel && pnListCount < MaxEntries)
+        {
+            found.List = AddPnList(found.List.Definition);
+            found.List.Overrides[0].StartAt = pn.Start;
         }
 
-        return list;
+        return found.List;
+    }
+
+    private List AddPnList(ListDefinition definition)
+    {
+        // The next id no \ls list holds; ids only grow, so finding them all costs one pass.
+        while (lists.ContainsKey(nextPnListId))
+        {
+            nextPnListId++;
+        }
+
+        pnListCount++;
+        return document.Lists.Add(nextPnListId++, definition);
     }
 
     // ---- Revision authors, information and defaults ----
@@ -1284,7 +1315,7 @@ internal sealed partial class RtfReader
         {
             ParagraphStyle normal = document.Styles[BuiltInStyles.Id(BuiltInStyle.Normal)] as ParagraphStyle
                 ?? document.Styles.AddParagraphStyle(
-                    StyleId(BuiltInStyles.Name(BuiltInStyle.Normal), new(document.Styles.Select(s => s.Id), StringComparer.OrdinalIgnoreCase)),
+                    StyleId(BuiltInStyles.Name(BuiltInStyle.Normal)),
                     BuiltInStyles.Name(BuiltInStyle.Normal));
             document.Styles.SetDefault(normal);
             styles.TryAdd(0, normal);
