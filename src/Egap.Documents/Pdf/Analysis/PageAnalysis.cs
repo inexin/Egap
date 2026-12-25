@@ -137,13 +137,16 @@ internal static class PageAnalysis
         }
 
         // Figures among the images and drawings no earlier stage placed, with the text inside them.
-        foreach (FigureDraft figure in FigureFinder.Find(content, pool, draft.Tables, draft.Figures))
+        List<PageGlyph> labelled = [];
+        foreach (FigureDraft figure in FigureFinder.Find(content, pool, draft.Tables, draft.Figures, cancellationToken))
         {
             List<PageGlyph> labels = [.. figure.Lines.SelectMany(l => l.Words).SelectMany(w => w.Glyphs)];
-            Take(pool, labels);
+            labelled.AddRange(labels);
             draft.Figures.Add(figure);
             found.Add((figure, labels.Count == 0 ? int.MaxValue / 2 : labels.Min(g => place.GetValueOrDefault(g, int.MaxValue / 2))));
         }
+
+        Take(pool, labelled);
 
         // Blocks from the glyphs left; artifact glyphs make blocks too, kept only when they turn out to be page furniture.
         foreach ((BlockDraft block, _) in BlockBuilder.Build(pool, content.Paths, thresholds, cancellationToken))
