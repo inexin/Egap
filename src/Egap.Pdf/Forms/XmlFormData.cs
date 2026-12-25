@@ -123,7 +123,8 @@ internal static class XmlFormData
         {
             using MemoryStream input = new(bytes.ToArray(), writable: false);
             using XmlReader reader = XmlReader.Create(input, settings);
-            return XDocument.Load(reader, LoadOptions.PreserveWhitespace).Root ?? throw new PdfException("The form data has no root element.");
+            XElement root = XDocument.Load(reader, LoadOptions.PreserveWhitespace).Root ?? throw new PdfException("The form data has no root element.");
+            return XmlDepth.TooDeep(root) ? throw new PdfException($"The form data's XML is nested deeper than {XmlDepth.Max} elements.") : root;
         }
         catch (XmlException e)
         {
@@ -141,8 +142,17 @@ internal static class XmlFormData
 
         foreach (XElement field in parent.Elements().Where(e => e.Name.LocalName == "field"))
         {
-            string partial = field.Attribute("name")?.Value ?? "";
-            string name = prefix.Length == 0 ? partial : partial.Length == 0 ? prefix : $"{prefix}.{partial}";
+            if (data.IsFull)
+            {
+                return;
+            }
+
+            if (PdfFormData.FullName(prefix, field.Attribute("name")?.Value ?? "") is not string name)
+            {
+                data.WarnLongName();
+                continue;
+            }
+
             List<string> values = [];
             bool hasValue = false;
             foreach (XElement value in field.Elements())
@@ -162,7 +172,6 @@ internal static class XmlFormData
 
             if (hasValue && name.Length > 0 && !data.Add(new PdfFormValue(name, values)))
             {
-                data.Warn(PdfWarningCode.FormDataIgnored, $"Only the first {PdfFormData.MaxFields} values were read.");
                 return;
             }
 
@@ -184,8 +193,21 @@ internal static class XmlFormData
         List<string> run = [];
         foreach (XElement element in parent.Elements())
         {
+            if (data.IsFull)
+            {
+                return;
+            }
+
             string partial = element.Attribute(Transition + "original")?.Value ?? XmlConvert.DecodeName(element.Name.LocalName);
-            string name = prefix.Length == 0 ? partial : $"{prefix}.{partial}";
+            string? name = PdfFormData.FullName(prefix, partial);
+            if (name is null)
+            {
+                data.WarnLongName();
+                continue;
+            }
+
+            // An empty partial name below a field keeps its period here, unlike in FDF and XFDF.
+            name = prefix.Length > 0 && partial.Length == 0 ? $"{prefix}." : name;
             if (!element.HasElements && runName == name)
             {
                 run.Add(element.Value);
@@ -212,16 +234,10 @@ internal static class XmlFormData
         AddRun(data, runName, run);
     }
 
-    /// <summary>Adds a run of values for one name, unless there is none; false, with a warning, when there are too many values.</summary>
+    /// <summary>Adds a run of values for one name, unless there is none; false, with a warning, when there are too many.</summary>
     private static bool AddRun(PdfFormData data, string? name, List<string> values)
     {
-        if (name is null || data.Add(new PdfFormValue(name, values)))
-        {
-            return true;
-        }
-
-        data.Warn(PdfWarningCode.FormDataIgnored, $"Only the first {PdfFormData.MaxFields} values were read.");
-        return false;
+        return name is null || data.Add(new PdfFormValue(name, values));
     }
 
     private static IEnumerable<XElement> XfdfFields(List<Tree> nodes)

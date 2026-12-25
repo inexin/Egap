@@ -3,6 +3,9 @@ namespace Egap.Pdf.Filters;
 /// <summary>Runs a stream's <c>/Filter</c> chain with its <c>/DecodeParms</c> (ISO 32000-2, 7.4).</summary>
 internal static class FilterChain
 {
+    /// <summary>The most filters one stream may chain; files use one to three.</summary>
+    private const int MaxFilters = 32;
+
     /// <summary>The image codecs, which Phase 1 passes through undecoded.</summary>
     public static bool IsImageFilter(PdfName name)
     {
@@ -26,9 +29,16 @@ internal static class FilterChain
         return dictionary.Get("DecodeParms") switch
         {
             PdfDictionary parameters when index == 0 => parameters,
-            PdfArray array when index < array.Count => array.Get<PdfDictionary>(index),
+            PdfArray array when index >= 0 && index < array.Count => array.Get<PdfDictionary>(index),
             _ => null,
         };
+    }
+
+    /// <summary>The parameters of the image codec, the first image filter; /DecodeParms is one dictionary or an array beside the filters.</summary>
+    public static PdfDictionary? CodecParameters(PdfDictionary dictionary)
+    {
+        // One dictionary beside several filters is taken as the codec's, as some files write it.
+        return dictionary.Get("DecodeParms") as PdfDictionary ?? Parameters(dictionary, Filters(dictionary).FindIndex(IsImageFilter));
     }
 
     /// <summary>
@@ -38,6 +48,13 @@ internal static class FilterChain
     public static (byte[] Data, PdfName? Remaining) Decode(PdfDictionary dictionary, byte[] data, DecodeContext context)
     {
         List<PdfName> filters = Filters(dictionary);
+        if (filters.Count > MaxFilters)
+        {
+            throw new PdfException($"The stream has {filters.Count} filters; at most {MaxFilters} are applied.", null, context.ObjectNumber);
+        }
+
+        // Each filter's output is limited by itself; together the outputs may come to twice that.
+        long decoded = 0;
         for (int i = 0; i < filters.Count; i++)
         {
             PdfName filter = filters[i];
@@ -57,6 +74,12 @@ internal static class FilterChain
                 "Crypt" => Crypt(parameters, data),
                 _ => throw new PdfException($"The stream uses the unknown filter /{filter.Value}.", null, context.ObjectNumber),
             };
+
+            decoded += data.Length;
+            if (decoded / 2 > context.Options.MaxDecodedStreamBytes)
+            {
+                throw new PdfLimitException(nameof(PdfReadOptions.MaxDecodedStreamBytes), $"The stream's filters together decode to more than twice {context.Options.MaxDecodedStreamBytes} bytes.") { ObjectNumber = context.ObjectNumber };
+            }
         }
 
         return (data, null);

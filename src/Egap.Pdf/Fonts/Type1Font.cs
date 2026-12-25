@@ -22,6 +22,17 @@ internal sealed class Type1Font
     private const int MaxSubrs = 65535;
     private const int MaxDepth = 10;
 
+    /// <summary>
+    /// The most charstring operators and numbers run for one embedded font and for one of its glyphs, as subroutines that
+    /// call one another multiply; real fonts run some millions in all and thousands a glyph.
+    /// </summary>
+    private const long MaxFontOperations = 1 << 25;
+    private const long MaxGlyphOperations = 1 << 20;
+
+    /// <summary>The most bytes of outline for one glyph and for one font.</summary>
+    private const int MaxGlyphOutline = 1 << 18;
+    private const int MaxFontOutline = 1 << 25;
+
     private static readonly System.Buffers.SearchValues<byte> HexDigits = System.Buffers.SearchValues.Create("0123456789abcdefABCDEF"u8);
 
     private readonly Dictionary<string, byte[]> charStrings = new(StringComparer.Ordinal);
@@ -30,7 +41,9 @@ internal sealed class Type1Font
     private IReadOnlyList<byte[]?> subrs;
     private int lenIV = 4;
     private long operations;
-    private readonly long maxOperations = long.MaxValue;
+    private long glyphEnd = long.MaxValue;
+    private long outlineBytes;
+    private readonly long maxOperations = MaxFontOperations;
 
     private Type1Font(ReadOnlySpan<byte> program)
     {
@@ -625,7 +638,8 @@ internal sealed class Type1Font
     /// <summary>A glyph's Type 1 charstring run into an outline and written as a Type 2 charstring with its width.</summary>
     private byte[] Convert(string name, byte[] charString)
     {
-        Outline outline = new();
+        Outline outline = new((int)Math.Min(MaxGlyphOutline, MaxFontOutline - outlineBytes));
+        glyphEnd = operations + MaxGlyphOperations;
         if (glyphSubrs is not null && glyphSubrs.TryGetValue(name, out IReadOnlyList<byte[]?>? own))
         {
             subrs = own;
@@ -641,7 +655,9 @@ internal sealed class Type1Font
         }
 
         Metrics[name] = (outline.SideBearing, outline.Width);
-        return outline.ToType2();
+        byte[] type2 = outline.ToType2();
+        outlineBytes = Math.Min(outlineBytes + type2.Length, MaxFontOutline);
+        return type2;
     }
 
     /// <summary>Runs a charstring, its subroutines and the parts of an accented character, into <paramref name="outline"/>.</summary>
@@ -667,7 +683,7 @@ internal sealed class Type1Font
         int i = 0;
         while (i < code.Length)
         {
-            if (++operations > maxOperations)
+            if (++operations > maxOperations || operations > glyphEnd || m.Outline.IsFull)
             {
                 BudgetExhausted = true;
                 throw new InvalidDataException("The charstring operator budget ran out.");
@@ -975,7 +991,7 @@ internal sealed class Type1Font
     }
 
     /// <summary>An outline written as a Type 2 charstring: width, then moves, lines and curves relative to the last point written.</summary>
-    private sealed class Outline
+    private sealed class Outline(int limit)
     {
         private readonly List<byte> code = [];
         private double? width;
@@ -988,6 +1004,9 @@ internal sealed class Type1Font
 
         /// <summary>The left side bearing the charstring gave.</summary>
         public double SideBearing { get; private set; }
+
+        /// <summary>Whether the outline has grown as large as one may.</summary>
+        public bool IsFull => code.Count >= limit;
 
         public void SetWidth(double value, bool accent, double sideBearing)
         {

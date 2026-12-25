@@ -194,10 +194,11 @@ public sealed class PdfDictionary : PdfObject, IContainer, IEnumerable<KeyValueP
         }
     }
 
-    /// <summary>Adds an entry while parsing, without change tracking; the last of duplicate keys wins.</summary>
+    /// <summary>Adds an entry while parsing, without change tracking; the last of duplicate keys wins, in the first one's place.</summary>
     internal void SetParsed(PdfName key, PdfObject value)
     {
-        if (entries.Remove(key, out PdfObject? old))
+        // Replaced in place: removing moves every later entry, which many repeated keys would make quadratic.
+        if (entries.TryGetValue(key, out PdfObject? old))
         {
             Containment.Release(old);
         }

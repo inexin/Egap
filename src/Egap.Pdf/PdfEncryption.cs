@@ -41,7 +41,8 @@ public sealed class PdfEncryption
     public PdfPermissions Permissions { get; }
 
     /// <summary>
-    /// New AES-256 encryption (ISO 32000-2, revision 6), the default for new encryption. The whole document is written again.
+    /// New AES-256 encryption (ISO 32000-2, revision 6), the default for new encryption. The whole document is written again,
+    /// and every stream takes the new encryption, one that named a crypt filter of the old encryption too.
     /// </summary>
     /// <param name="userPassword">The password that opens the file; empty to let anyone open it.</param>
     /// <param name="ownerPassword">The password that allows everything; must not be empty.</param>

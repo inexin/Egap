@@ -22,6 +22,9 @@ Every command follows the same rules, which are those of Egami's `egami` command
 - **Outputs.** `-o` takes a file, a folder, a template such as `out/{name}.pdf` (`{name}`, `{ext}`, `{dir}`, `{index}`,
   `{page}`) or `-` for standard output. egap never writes over an input unless you give `--in-place`, and every output
   is written to a temporary file first, so a failed command leaves the old file as it was.
+- **Arguments from a file.** On a command line, `@args.rsp` reads more arguments from the file `args.rsp`. An argument
+  that names a file as written, such as `@2x.png`, has a wildcard or names an output (the value of `-o`) is taken as it
+  stands. A call to the `mcp` server and a workflow file read no such files.
 - **Pages.** One syntax everywhere: `1,3,5-10`, `z` for the last page, `r2` for the second to last, `10-1` backwards,
   `:odd` and `:even`, `x` to leave pages out (`1-z,x5`). A file in `merge` takes its pages after a `#`.
 - **Lengths and sizes.** `12mm`, `1.5cm`, `1in` or `72pt`; page sizes `A3`, `A4`, `A5`, `Letter`, `Legal`, `Tabloid` or

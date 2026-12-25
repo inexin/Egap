@@ -173,6 +173,11 @@ internal abstract class ImageColorSpace
                     throw new InvalidDataException("A DeviceN colour space has too few entries.");
                 }
 
+                if (names.Count > PdfFunction.MaxValues)
+                {
+                    throw new InvalidDataException($"A DeviceN colour space has more than {PdfFunction.MaxValues} colorants.");
+                }
+
                 return new TintSpace([.. names.Select(n => (n.Resolve() as PdfName)?.Value ?? "")], names.All(n => (n.Resolve() as PdfName)?.Value == "None"), Read(array.Get(2), resources, context, depth + 1), PdfFunction.Read(array.Get(3)));
             case "Pattern":
                 throw new InvalidDataException("An image cannot use the Pattern colour space.");
@@ -345,6 +350,15 @@ internal abstract class ImageColorSpace
             double[]? w = parameters?.Get<PdfArray>("WhitePoint") is { Count: 3 } wp ? [wp.GetNumber(0) ?? 0.9505, wp.GetNumber(1) ?? 1, wp.GetNumber(2) ?? 1.089] : null;
             white = w is not null && w[1] > 0 ? w : [0.9505, 1, 1.089];
             range = parameters?.Get<PdfArray>("Range") is { Count: 4 } r ? [r.GetNumber(0) ?? -100, r.GetNumber(1) ?? 100, r.GetNumber(2) ?? -100, r.GetNumber(3) ?? 100] : [-100, 100, -100, 100];
+
+            // A pair with the larger number first is no range.
+            for (int i = 0; i < 4; i += 2)
+            {
+                if (!(range[i] <= range[i + 1]))
+                {
+                    (range[i], range[i + 1]) = (-100, 100);
+                }
+            }
         }
 
         public override int Components => 3;

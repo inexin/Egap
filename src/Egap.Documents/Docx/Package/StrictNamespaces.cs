@@ -37,6 +37,45 @@ internal static class StrictNamespaces
         return TransitionalBase + area + "/2006/" + name;
     }
 
+    /// <summary>Checks that no element nests deeper than four times <paramref name="maxDepth"/>, without recursion.</summary>
+    /// <exception cref="DocumentLimitException">Elements nest deeper.</exception>
+    public static void CheckDepth(XElement root, int maxDepth)
+    {
+        long limit = maxDepth * 4L;
+        int depth = 1;
+        XNode node = root;
+        while (true)
+        {
+            if (node is XElement element)
+            {
+                if (depth > limit)
+                {
+                    throw new DocumentLimitException($"XML elements nest more than {limit} deep.");
+                }
+
+                if (element.FirstNode is { } first)
+                {
+                    node = first;
+                    depth++;
+                    continue;
+                }
+            }
+
+            while (node != root && node.NextNode is null)
+            {
+                node = node.Parent!;
+                depth--;
+            }
+
+            if (node == root)
+            {
+                return;
+            }
+
+            node = node.NextNode!;
+        }
+    }
+
     /// <summary>Renames strict namespaces in place and checks the depth, without recursion.</summary>
     /// <exception cref="DocumentLimitException">Elements nest deeper than four times <paramref name="maxDepth"/>.</exception>
     public static void ToTransitional(XDocument xml, int maxDepth)
@@ -79,7 +118,12 @@ internal static class StrictNamespaces
                 {
                     attribute.Remove();
                     XName name = attribute.IsNamespaceDeclaration ? attribute.Name : XName.Get(attribute.Name.LocalName, ToTransitional(attribute.Name.NamespaceName));
-                    element.Add(new XAttribute(name, attribute.IsNamespaceDeclaration ? ToTransitional(attribute.Value) : attribute.Value));
+
+                    // An element may spell one attribute both ways; the transitional one stands.
+                    if (element.Attribute(name) is null)
+                    {
+                        element.Add(new XAttribute(name, attribute.IsNamespaceDeclaration ? ToTransitional(attribute.Value) : attribute.Value));
+                    }
                 }
             }
 
