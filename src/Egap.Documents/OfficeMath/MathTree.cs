@@ -211,13 +211,26 @@ internal sealed class MathObject : MathNode
     public IEnumerable<MathRow> All(string name) => Arguments.Where(a => a.Name == name).Select(a => a.Row);
 }
 
-/// <summary>An element inside math the tree does not model (a bookmark, a revision mark, a Word run), kept as XML.</summary>
+/// <summary>
+/// An element inside math the tree does not model (a bookmark, a deletion, a Word run), kept as XML; an element that wraps
+/// math (an insertion, a hyperlink, a content control) also has the math in it as <see cref="Content"/>.
+/// </summary>
 internal sealed class MathOther : MathNode
 {
-    public MathOther(XElement element) => Element = element;
+    public MathOther(XElement element, List<MathNode>? content = null)
+    {
+        Element = element;
+        Content = content;
+    }
 
-    /// <summary>The element as read.</summary>
+    /// <summary>The element as read; writing the tree back writes this.</summary>
     public XElement Element { get; }
+
+    /// <summary>
+    /// What a wrapper element shows, in order: runs, objects and zones, never another <see cref="MathOther"/>; null for an
+    /// element that shows nothing.
+    /// </summary>
+    public List<MathNode>? Content { get; }
 }
 
 /// <summary>An equation (<c>m:oMath</c>): a row of math, inline in its paragraph or one line of a display paragraph.</summary>
@@ -237,6 +250,25 @@ internal sealed class MathParagraph : MathNode
 
     /// <summary>The equations and anything else the paragraph holds, in order.</summary>
     public List<MathNode> Items { get; } = [];
+
+    /// <summary>The equations, in order, those inside a wrapper such as an insertion included.</summary>
+    public IEnumerable<MathZone> Zones()
+    {
+        foreach (MathNode item in Items)
+        {
+            if (item is MathZone zone)
+            {
+                yield return zone;
+            }
+            else if (item is MathOther { Content: { } content })
+            {
+                foreach (MathZone inner in content.OfType<MathZone>())
+                {
+                    yield return inner;
+                }
+            }
+        }
+    }
 
     /// <summary>The justification (<c>m:jc</c>: left, right, center, centerGroup); null when not set.</summary>
     public string? Justification => Properties?.Get("jc");
