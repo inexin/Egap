@@ -69,7 +69,14 @@ internal sealed class EpubPackage
         // EPUB 2 books sometimes wrap Dublin Core in dc-metadata.
         if (metadata.Element(ns + "dc-metadata") is { } wrapped)
         {
-            metadata = new XElement(metadata.Name, metadata.Attributes(), wrapped.Elements(), metadata.Elements().Where(e => e != wrapped));
+            // Moved, not copied: an element that still has a parent is copied, which recurses as deep as it nests.
+            List<XElement> children = [.. wrapped.Elements(), .. metadata.Elements().Where(e => e != wrapped)];
+            foreach (XElement child in children)
+            {
+                child.Remove();
+            }
+
+            metadata = new XElement(metadata.Name, metadata.Attributes(), children);
         }
 
         string version = (string?)root.Attribute("version") ?? "2.0";

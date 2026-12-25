@@ -454,7 +454,7 @@ internal sealed class EpubWriter
     /// A picture in a format EPUB does not hold as PNG: an EMF or WMF played back at twice the size it is shown (at most 4096
     /// pixels a side), anything else decoded by Egami; null when neither can.
     /// </summary>
-    private static byte[]? Png(ImageData image, Picture? picture)
+    internal static byte[]? Png(ImageData image, Picture? picture)
     {
         try
         {
