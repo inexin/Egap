@@ -500,7 +500,7 @@ internal sealed class RewriteWriter
 
     private PdfObject Encrypted(PdfObject value, int number, int generation)
     {
-        return security is null ? value : Security.ObjectEncryption.EncryptedCopy(value, number, generation, security, options.Deterministic);
+        return security is null ? value : Security.ObjectEncryption.EncryptedCopy(value, number, generation, security, options.Deterministic, newEncryption);
     }
 
     /// <summary>

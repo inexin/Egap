@@ -21,6 +21,7 @@ internal static class SignedFiles
     /// <c>base.pdf</c> with one update adding a signature field <c>Sig1</c> (object 7) whose value (object 6) has the given
     /// contents. <paramref name="byteRange"/> maps the right byte range (start, contents start, contents end, file length) to
     /// the one written, which must keep the same text width; <see langword="null"/> writes the right one.
+    /// <paramref name="annotations"/> and <paramref name="fields"/> go into the page's and the form's arrays after the signature's.
     /// </summary>
     public static byte[] Signed(
         byte[]? contents = null,
@@ -29,7 +30,11 @@ internal static class SignedFiles
         string fieldEntries = "",
         string catalogEntries = "",
         byte[]? source = null,
-        string extraObjects = "")
+        string extraObjects = "",
+        string annotations = "",
+        string fields = "",
+        string pageContents = "4 0 R",
+        int size = 8)
     {
         byte[] original = source ?? Base;
         contents ??= [0x30, 0x03, 0x02, 0x01, 0x00, 0, 0, 0];
@@ -48,8 +53,8 @@ internal static class SignedFiles
         update.Append('\n');
         Add(6, $"<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /ETSI.CAdES.detached /M (D:20261016120000Z) /Name (Test Signer) /Reason (Testing) {signatureEntries} /ByteRange {placeholder} /Contents <{hex}> >>");
         Add(7, $"<< /FT /Sig /T (Sig1) /V 6 0 R /Type /Annot /Subtype /Widget /Rect [0 0 0 0] /F 132 /P 3 0 R {fieldEntries} >>");
-        Add(1, $"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [7 0 R] /SigFlags 3 >> {catalogEntries} >>");
-        Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> /Annots [7 0 R] >>");
+        Add(1, $"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [7 0 R {fields}] /SigFlags 3 >> {catalogEntries} >>");
+        Add(3, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents {pageContents} /Resources << /Font << /F1 5 0 R >> >> /Annots [7 0 R {annotations}] >>");
         if (extraObjects.Length > 0)
         {
             update.Append(extraObjects);
@@ -63,7 +68,7 @@ internal static class SignedFiles
         }
 
         int previous = LastStartXref(original);
-        update.Append(CultureInfo.InvariantCulture, $"trailer\n<< /Size 8 /Root 1 0 R /Prev {previous} >>\nstartxref\n{xref}\n%%EOF\n");
+        update.Append(CultureInfo.InvariantCulture, $"trailer\n<< /Size {size} /Root 1 0 R /Prev {previous} >>\nstartxref\n{xref}\n%%EOF\n");
 
         byte[] file = [.. original, .. Encoding.Latin1.GetBytes(update.ToString())];
         string text = Encoding.Latin1.GetString(file);

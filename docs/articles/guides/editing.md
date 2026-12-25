@@ -97,7 +97,8 @@ other annotations are left out, with a warning when a file has them.
 
 Egap repairs what it can while reading: broken cross-reference tables, wrong lengths, bad page trees. Each repair adds a
 `PdfWarning`. With `PdfReadOptions.Strict` set, the first problem throws a `PdfException` instead. Encrypted files open with
-the user or owner password; RC4 and AES up to AES-256 are read, and new encryption is written as AES-256.
+the user or owner password; RC4 and AES up to AES-256 are read, and new encryption is written as AES-256, over every
+stream. A file whose attachments have a crypt filter of their own (`/EFF`) is read and saved that way.
 
 ## Passwords and permissions
 

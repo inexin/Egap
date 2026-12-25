@@ -65,6 +65,15 @@ public sealed class PdfObjectTable : IEnumerable<PdfReference>, IObjectResolver
         }
     }
 
+    /// <summary>Whether the object was added, changed or removed since the document was opened.</summary>
+    internal bool IsModified(int objectNumber)
+    {
+        lock (gate)
+        {
+            return entries.TryGetValue(objectNumber, out IndirectEntry? entry) && entry.State is EntryState.Changed or EntryState.New or EntryState.Deleted;
+        }
+    }
+
     /// <summary>The object a reference points to, loading it on first use; <see cref="PdfNull"/> when there is none.</summary>
     public PdfObject this[PdfReference reference]
     {
