@@ -80,6 +80,8 @@ internal static class FontTraits
         string name = (font.BaseFont ?? font.Name ?? "").ToLowerInvariant();
         int plus = name.IndexOf('+', StringComparison.Ordinal);
         name = plus == 6 ? name[7..] : name;
+        // "Unicode" in a font's name (Arial Unicode MS) says nothing about its style, though it holds "code".
+        name = name.Replace("unicode", " ", StringComparison.Ordinal);
         return words.Any(w => name.Contains(w, StringComparison.Ordinal));
     }
 }

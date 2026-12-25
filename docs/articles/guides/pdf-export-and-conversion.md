@@ -249,6 +249,8 @@ invoice.Save("invoice-paid.pdf");
 
 `PdfToDocument` analyses the pages into blocks, reading order, headings, lists, tables and figures, and builds a document you
 can save as DOCX, HTML or Markdown. Tagged PDFs, such as Word's, keep their tables' merged and nested cells.
+Lines of Chinese or Japanese text join without a space between them. A picture shows what the page shows: an image cut by
+a clipping path comes out cropped, and a scan with its writing painted over it keeps the writing.
 
 ```csharp
 using Egap.Documents;

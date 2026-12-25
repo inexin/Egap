@@ -104,6 +104,21 @@ public sealed class BlockBuilderTests
         Assert.Equal(marker, BlockBuilder.IsMarker(word));
     }
 
+    [Fact]
+    [Trait("Category", "Timing")]
+    public void ALineOfVeryManyPiecesIsGroupedQuickly()
+    {
+        using PdfDocument pdf = RawPdf.Page(string.Concat(Enumerable.Range(0, 30000).Select(i => $"BT /F1 10 Tf {i * 100} 500 Td (a b c) Tj ET ")),
+            3_000_100, 792);
+        PageContent content = PageReader.Read(pdf, 0);
+
+        System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+        List<(BlockDraft Block, int Content)> built = BlockBuilder.Build(content.Glyphs, content.Paths, LayoutThresholds.Default, TestContext.Current.CancellationToken);
+
+        Assert.True(watch.Elapsed.TotalSeconds < 8, $"took {watch.Elapsed}");
+        Assert.Equal(30000, built.Count);
+    }
+
     internal static List<BlockDraft> Analyze(PdfDocument pdf, int page)
     {
         PageContent content = PageReader.Read(pdf, page);
