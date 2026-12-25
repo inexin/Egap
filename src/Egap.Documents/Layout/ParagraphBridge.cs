@@ -66,6 +66,12 @@ internal sealed class ParagraphContent
     /// <summary>The largest font size in the paragraph (its mark when empty), for an empty line's height.</summary>
     public required double MaxFontSize { get; init; }
 
+    /// <summary>Whether the paragraph holds a footnote's reference.</summary>
+    public bool HasFootnote { get; init; }
+
+    /// <summary>The footnotes whose mark is empty, which have no span, with where they are in the text; null for none.</summary>
+    public IReadOnlyList<(int Index, Footnote Note)>? UnmarkedNotes { get; init; }
+
     /// <summary>Whether the paragraph has tracked changes: of its inlines, their formatting, its mark or its formatting.</summary>
     public bool HasRevisions { get; init; }
 
@@ -293,6 +299,8 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
         List<Inline> objects = [];
         List<FloatingObject> floats = [];
         List<(Field, int, int)> pageFields = [];
+        List<(int, Footnote)>? unmarkedNotes = null;
+        bool hasFootnote = false;
         double maxSize = 0;
         Stack<(FieldStart Start, bool InCode, int ResultStart)> fields = new();
         int replacing = 0;
@@ -463,6 +471,8 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
             InlineObjects = objects,
             Floats = floats,
             PageFields = pageFields,
+            UnmarkedNotes = unmarkedNotes,
+            HasFootnote = hasFootnote,
             MaxFontSize = maxSize,
             HasRevisions = hasRevisions,
             Changes = changes,
@@ -540,7 +550,10 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
                         {
                             (FieldStart start, _, _) = fields.Pop();
                             fields.Push((start, false, text.Length));
-                            if (replacing == 0 && pageField is not null && start.GetField() is { } field && (field.Kind is FieldKind.Page or FieldKind.NumPages or FieldKind.SectionPages or FieldKind.PageRef || Paginator.IsMarker(field))
+
+                            // A deleted field shows nothing where deletions leave the line, like its stored result.
+                            bool removed = !deletedInLine && (start.Revision?.Removes == true || revision?.Removes == true);
+                            if (!removed && replacing == 0 && pageField is not null && start.GetField() is { } field && (field.Kind is FieldKind.Page or FieldKind.NumPages or FieldKind.SectionPages or FieldKind.PageRef || Paginator.IsMarker(field))
                                 && pageField(field) is { } value)
                             {
                                 // The layout's own number stands in for the stored result, in the result's first run's style.
@@ -548,7 +561,7 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
                                 AddText(value, start, resultFormat is null ? last ?? Mark() : Style(paragraph, resultFormat));
                                 replacing = fields.Count;
                             }
-                            else if (replacing == 0 && Barcode(start) is { } barcode)
+                            else if (!removed && replacing == 0 && Barcode(start) is { } barcode)
                             {
                                 // A barcode field shows its symbol, as Word draws it, in place of any stored result.
                                 AddObject(barcode, null, barcode.Width, barcode.Height);
@@ -566,12 +579,13 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
                             }
 
                             (FieldStart start, bool code, int resultStart) = fields.Pop();
-                            if (code && replacing == 0 && Barcode(start) is { } barcode)
+                            bool removed = !deletedInLine && (start.Revision?.Removes == true || revision?.Removes == true);
+                            if (!removed && code && replacing == 0 && Barcode(start) is { } barcode)
                             {
                                 // A barcode field without a separator, as Word writes them, has no result to stand in for.
                                 AddObject(barcode, null, barcode.Width, barcode.Height);
                             }
-                            else if (!code && start.GetField() is { } field && (field.Kind is FieldKind.Page or FieldKind.NumPages or FieldKind.SectionPages or FieldKind.PageRef || Paginator.IsMarker(field)))
+                            else if (!removed && !code && start.GetField() is { } field && (field.Kind is FieldKind.Page or FieldKind.NumPages or FieldKind.SectionPages or FieldKind.PageRef || Paginator.IsMarker(field)))
                             {
                                 pageFields.Add((field, resultStart, text.Length - resultStart));
                             }
@@ -582,7 +596,7 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
                         AddRun(run);
                         break;
                     case Tab tab when !inCode:
-                        AddText("\t", tab, Style(tab.Paragraph, null));
+                        AddTab(tab);
                         break;
                     case Break breakNode when !inCode:
                         // A break right after a display equation ends the equation's line (Word writes a w:br on each side
@@ -622,6 +636,12 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
                             TextStyle style = (last ?? Mark()) with { };
                             float size = style.Size ?? 10;
                             AddText(note.Mark, note, style with { Size = size * 0.65f, BaselineShift = -size * 0.35f });
+                            hasFootnote |= note.Kind == NoteKind.Footnote;
+                            if (note.Mark.Length == 0)
+                            {
+                                (unmarkedNotes ??= []).Add((text.Length, note));
+                            }
+
                             break;
                         }
 
@@ -670,6 +690,23 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
 
         // The room a display equation breaks its lines to fit: the section's text width inside the paragraph's indents.
         float MathRoom() => (float)Math.Max(36, Docx.ContainerTables.TextWidth(paragraph) - Math.Max(0, format.LeftIndent) - Math.Max(0, format.RightIndent));
+
+        // A tab read with formatting is drawn with it (an underlined tab is a form's blank line), else with the mark's.
+        void AddTab(Tab tab)
+        {
+            if (tab.Formatting is not { } formatting)
+            {
+                AddText("\t", tab, Style(tab.Paragraph, null));
+                return;
+            }
+
+            ResolvedRunFormat resolved = FormatResolver.ResolveRunIn(formatting, paragraph);
+            if (!resolved.Hidden)
+            {
+                maxSize = Math.Max(maxSize, resolved.Size);
+                AddText("\t", tab, Style(paragraph, resolved));
+            }
+        }
 
         void AddRun(Run run)
         {

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 
 namespace Egap.Spreadsheets.Tests;
@@ -65,6 +66,12 @@ public sealed class NumberFormatTests
     [InlineData("@", 123, "123")]
     [InlineData("@", -1.5, "-1.5")]
     [InlineData("\"Total: \"@", 5, "5")]
+    [InlineData("0.00;@", 5.25, "5.25")]
+    [InlineData("0.00;@", -5.25, "-5.25")]
+    [InlineData("0.00;@", 0, "0.00")]
+    [InlineData("0.00;-0.00;@", -5.25, "-5.25")]
+    [InlineData("0.00;-0.00;@", 0, "0.00")]
+    [InlineData("0;(0);\"is \"@", 0, "0")]
     public void NumbersShowAsInExcel(string code, double value, string expected)
     {
         Assert.Equal(expected, NumberFormatCode.Parse(code).Format(value));
@@ -112,6 +119,38 @@ public sealed class NumberFormatTests
         Assert.Equal("TRUE", NumberFormatCode.Parse("0.00").Format(true));
         Assert.Equal("#DIV/0!", NumberFormatCode.General.Format(CellError.DivisionByZero));
         Assert.Equal("", NumberFormatCode.General.Format(CellValue.Empty));
+    }
+
+    [Theory]
+    [InlineData("0.00;@", "a")]
+    [InlineData("0.00;\"is \"@", "is a")]
+    [InlineData("0.00;-0.00;\"is \"@", "is a")]
+    public void ALastSectionWithOnlyTextIsForTextWhereverItStands(string code, string expected) =>
+        Assert.Equal(expected, NumberFormatCode.Parse(code).Format("a"));
+
+    [Fact]
+    public void ManyLiteralCharactersAreJoinedOnce()
+    {
+        string code = "0" + new string('x', 20_000);
+        NumberFormatCode.Parse("0x");
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        NumberFormatCode format = NumberFormatCode.Parse(code);
+        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.True(bytes < 50_000_000, $"{bytes:N0} bytes allocated");
+        Assert.Equal("1" + new string('x', 20_000), format.Format(1));
+    }
+
+    [Theory]
+    [Trait("Category", "Timing")]
+    [InlineData("0", ",")]
+    [InlineData("h", "m.")]
+    public void ALongCodeParsesInTimeInProportionToItsLength(string start, string repeated)
+    {
+        string code = start + string.Concat(Enumerable.Repeat(repeated, 200_000));
+        Stopwatch watch = Stopwatch.StartNew();
+        NumberFormatCode.Parse(code);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), watch.Elapsed.ToString());
     }
 
     [Fact]

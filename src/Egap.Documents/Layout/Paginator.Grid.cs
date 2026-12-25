@@ -3,6 +3,103 @@ namespace Egap.Documents.Layout;
 /// <summary>An item's place in a grid: its first row and column (from 0) and the tracks it spans.</summary>
 internal readonly record struct GridSlot(GridItem Item, int Row, int Column, int RowSpan, int ColumnSpan);
 
+/// <summary>
+/// The work one layout's grids may put into placing their items automatically, counted in rows of cells looked at: each grid
+/// has an allowance of its own and past it draws on one all the layout's grids share.
+/// </summary>
+internal sealed class GridPlacementBudget(CancellationToken cancellation = default)
+{
+    private const long PerGrid = 100_000;
+    private long shared = 20_000_000;
+    private long own;
+    private int sinceCheck;
+
+    public void StartGrid() => own = PerGrid;
+
+    /// <summary>Takes <paramref name="rows"/> from the budget; false when none is left.</summary>
+    public bool Spend(int rows)
+    {
+        if ((sinceCheck += rows) >= 1024)
+        {
+            sinceCheck = 0;
+            cancellation.ThrowIfCancellationRequested();
+        }
+
+        if (own >= rows)
+        {
+            own -= rows;
+            return true;
+        }
+
+        rows -= (int)own;
+        own = 0;
+        shared -= rows;
+        return shared >= 0;
+    }
+}
+
+/// <summary>The cells of a grid that items have taken: a row of bits for each row down, made as items reach it.</summary>
+internal sealed class GridCells
+{
+    private ulong[]?[] rows = [];
+
+    public void Take(int row, int from, int to)
+    {
+        if (row >= rows.Length)
+        {
+            Array.Resize(ref rows, Math.Max(row + 1, rows.Length * 2));
+        }
+
+        ulong[] bits = rows[row] ??= new ulong[((to - 1) >> 6) + 1];
+        if (((to - 1) >> 6) >= bits.Length)
+        {
+            Array.Resize(ref bits, ((to - 1) >> 6) + 1);
+            rows[row] = bits;
+        }
+
+        for (int word = from >> 6; word <= (to - 1) >> 6; word++)
+        {
+            bits[word] |= Mask(word, from, to);
+        }
+    }
+
+    /// <summary>The last taken column of <paramref name="row"/> from <paramref name="from"/> to before <paramref name="to"/>, or -1.</summary>
+    public int LastTaken(int row, int from, int to)
+    {
+        if (row >= rows.Length || rows[row] is not { } bits)
+        {
+            return -1;
+        }
+
+        for (int word = Math.Min((to - 1) >> 6, bits.Length - 1); word >= from >> 6; word--)
+        {
+            ulong taken = bits[word] & Mask(word, from, to);
+            if (taken != 0)
+            {
+                return (word << 6) + 63 - System.Numerics.BitOperations.LeadingZeroCount(taken);
+            }
+        }
+
+        return -1;
+    }
+
+    private static ulong Mask(int word, int from, int to)
+    {
+        ulong mask = ulong.MaxValue;
+        if (word == from >> 6)
+        {
+            mask &= ulong.MaxValue << (from & 63);
+        }
+
+        if (word == (to - 1) >> 6)
+        {
+            mask &= ulong.MaxValue >> (63 - ((to - 1) & 63));
+        }
+
+        return mask;
+    }
+}
+
 /// <summary>Where a grid's items go, and how many columns and rows that makes, explicit and added.</summary>
 internal sealed class GridPlacement(GridLayout layout, List<GridSlot> slots, int columns, int rows)
 {
@@ -27,14 +124,26 @@ internal sealed partial class Paginator
     /// <summary>The most tracks a grid can have each way: a hostile placement cannot make layout run away.</summary>
     private const int MaxGridTracks = 1000;
 
-    /// <summary>The most cells automatic placement looks at for one grid.</summary>
-    private const long MaxPlacementWork = 50_000_000;
-
     /// <summary>A grid measured at one width: its outer size, the tracks' offsets and sizes, and its items' slots.</summary>
     private sealed record GridPlan(GridContainer Container, double Width, double Height, double ContentX, double[] ColumnX, double[] ColumnWidth,
         double[] RowY, double[] RowHeight, List<GridSlot> Slots);
 
     private readonly Dictionary<(GridContainer Container, double Width), GridPlan> gridPlans = [];
+
+    // Where each grid's items go does not depend on its width, so each grid is placed once.
+    private readonly Dictionary<GridContainer, GridPlacement> gridPlacements = [];
+    private GridPlacementBudget? gridBudget;
+
+    private GridPlacement PlacementFor(GridContainer container)
+    {
+        if (!gridPlacements.TryGetValue(container, out GridPlacement? placement))
+        {
+            placement = PlaceGridItems(container, gridBudget ??= new GridPlacementBudget(cancellation));
+            gridPlacements[container] = placement;
+        }
+
+        return placement;
+    }
 
     private GridPlan PlanGrid(GridContainer container, double available)
     {
@@ -48,7 +157,7 @@ internal sealed partial class Paginator
     }
 
     /// <summary>Places the items: named areas and explicit lines first, then the rest in order by the automatic placement.</summary>
-    internal static GridPlacement PlaceGridItems(GridContainer container)
+    internal static GridPlacement PlaceGridItems(GridContainer container, GridPlacementBudget? budget = null)
     {
         GridLayout layout = container.Layout;
 
@@ -86,11 +195,12 @@ internal sealed partial class Paginator
 
         // Across is the axis automatic placement fills first; down is the one it adds tracks to.
         int acrossCount = Math.Max(1, byColumn ? explicitRows : explicitColumns);
-        HashSet<(int Down, int Across)> taken = [];
+        GridCells taken = new();
 
-        // A budget of cells looked at: a hostile grid of huge spans in thousands of tracks could take hours to place; past
-        // it, the items left are placed where the search stands, over others.
-        long budget = MaxPlacementWork;
+        // A budget of rows looked at, for grids of huge spans in very many tracks; past it, the items left are placed where
+        // the search stands, over others.
+        budget ??= new GridPlacementBudget();
+        budget.StartGrid();
         List<GridSlot> slots = [];
         List<(GridItem Item, int? Down, int DownSpan, int? Across, int AcrossSpan)> pending = [];
         foreach (GridItem item in container.Items)
@@ -120,9 +230,9 @@ internal sealed partial class Paginator
         {
             int d = down!.Value;
             int a = 0;
-            while (a + acrossSpan <= acrossCount && !Free(d, a, downSpan, acrossSpan))
+            while (a + acrossSpan <= acrossCount && !Free(d, a, downSpan, acrossSpan, out _, out int blocked))
             {
-                a++;
+                a = blocked + 1;
             }
 
             if (a + acrossSpan > acrossCount)
@@ -147,21 +257,34 @@ internal sealed partial class Paginator
                 d++;
             }
 
+            // Looked at from its start, a row where nothing fits also rules out every row down to the highest of the cells in
+            // the way: a span starting there still covers each of them.
+            bool fromStart = a == (across ?? 0);
+            int highest = int.MaxValue;
             while (d < MaxGridTracks)
             {
-                if (a + span <= acrossCount && Free(d, a, downSpan, span))
+                int next = a;
+                if (a + span <= acrossCount)
                 {
-                    break;
+                    if (Free(d, a, downSpan, span, out int row, out int blocked))
+                    {
+                        break;
+                    }
+
+                    highest = Math.Min(highest, row);
+                    next = blocked;
                 }
 
-                if (across is not null || a + span >= acrossCount)
+                if (across is not null || next + span >= acrossCount)
                 {
-                    d++;
+                    d = fromStart && highest != int.MaxValue ? highest + 1 : d + 1;
                     a = across ?? 0;
+                    fromStart = true;
+                    highest = int.MaxValue;
                 }
                 else
                 {
-                    a++;
+                    a = next + 1;
                 }
             }
 
@@ -185,41 +308,38 @@ internal sealed partial class Paginator
             return byColumn ? new GridSlot(item, across, down, acrossSpan, downSpan) : new GridSlot(item, down, across, downSpan, acrossSpan);
         }
 
-        bool Free(int down, int across, int downSpan, int acrossSpan)
+        // Looked at from the bottom up, so the cell found in the way is in the lowest row that has one.
+        bool Free(int down, int across, int downSpan, int acrossSpan, out int blockedRow, out int blockedColumn)
         {
-            for (int i = down; i < down + downSpan; i++)
+            for (int i = down + downSpan - 1; i >= down; i--)
             {
-                for (int j = across; j < across + acrossSpan; j++)
+                if (!budget.Spend(1))
                 {
-                    if (--budget < 0)
-                    {
-                        return true;
-                    }
+                    break;
+                }
 
-                    if (taken.Contains((i, j)))
-                    {
-                        return false;
-                    }
+                if (taken.LastTaken(i, across, across + acrossSpan) is int column and >= 0)
+                {
+                    (blockedRow, blockedColumn) = (i, column);
+                    return false;
                 }
             }
 
+            (blockedRow, blockedColumn) = (0, 0);
             return true;
         }
 
         void Take(int down, int across, int downSpan, int acrossSpan)
         {
-            budget -= (long)downSpan * acrossSpan;
-            if (budget < 0)
+            int bottom = Math.Min(down + downSpan, MaxGridTracks), right = Math.Min(across + acrossSpan, MaxGridTracks);
+            if (bottom <= down || right <= across || !budget.Spend(bottom - down))
             {
                 return;
             }
 
-            for (int i = down; i < Math.Min(down + downSpan, MaxGridTracks); i++)
+            for (int i = down; i < bottom; i++)
             {
-                for (int j = across; j < Math.Min(across + acrossSpan, MaxGridTracks); j++)
-                {
-                    taken.Add((i, j));
-                }
+                taken.Take(i, across, right);
             }
         }
     }
@@ -241,7 +361,7 @@ internal sealed partial class Paginator
         BoxStyle? box = container.Box;
         double outer = OuterWidth(box, available);
         double inner = Math.Max(1, outer - (box?.Horizontal ?? 0));
-        GridPlacement placement = PlaceGridItems(container);
+        GridPlacement placement = PlacementFor(container);
         int columns = placement.Columns, rows = placement.Rows;
 
         Dictionary<GridItem, (double Min, double Max)> intrinsic = [];
@@ -560,21 +680,17 @@ internal sealed partial class Paginator
     /// <summary>The grid's rows in bands that break as one: rows an item spans stay together.</summary>
     private static List<(int First, int Last)> GridBands(GridPlan plan)
     {
+        // The slots are in row order: each band takes in those that start in it, and so reaches as far as they span.
         List<(int, int)> bands = [];
         int rows = plan.RowY.Length;
         int r = 0;
+        int next = 0;
         while (r < rows)
         {
             int last = r;
-            for (int i = r; i <= last; i++)
+            for (; next < plan.Slots.Count && plan.Slots[next].Row <= last; next++)
             {
-                foreach (GridSlot slot in plan.Slots)
-                {
-                    if (slot.Row == i)
-                    {
-                        last = Math.Max(last, Math.Min(rows, slot.Row + slot.RowSpan) - 1);
-                    }
-                }
+                last = Math.Max(last, Math.Min(rows, plan.Slots[next].Row + plan.Slots[next].RowSpan) - 1);
             }
 
             bands.Add((r, last));
@@ -595,7 +711,7 @@ internal sealed partial class Paginator
         double gap = container.Layout.RowGap;
         bool continued = false;
         double partTop = y;
-        bool partAtTop = AtColumnTop;
+        bool partAtTop = NothingBetter;
         List<LayoutBox> items = [];
         double at = y + (box?.InsetTop ?? 0);
         void EndPart()
@@ -614,20 +730,23 @@ internal sealed partial class Paginator
             (int first, int last) = bands[index];
             double bandHeight = plan.RowY[last] + plan.RowHeight[last] - plan.RowY[first];
             double before = first == 0 || (items.Count == 0 && continued) ? 0 : gap;
-            bool overflows = at + before + bandHeight > ColumnBottom + 0.01;
+            double notes = hasFootnotes ? NotesRoomOf(plan.Slots.Where(s => s.Row >= first && s.Row <= last).SelectMany(s => s.Item.Blocks)) : 0;
+            bool overflows = at + before + bandHeight > ColumnBottom - notes + 0.01;
 
-            // A row of items one row tall that does not fit splits where the room ends, its items going on in the next part.
-            if (overflows && first == last && plan.Slots.Where(s => s.Row == first).All(s => s.RowSpan == 1)
-                && (ColumnBottom - at - before >= MinSplitRoom || (items.Count == 0 && partAtTop)))
+            // A row of items one row tall that does not fit splits where the room ends, its items going on in the next part;
+            // so do rows an item ties together, when they are taller than a whole column.
+            if (overflows && (ColumnBottom - at - before >= MinSplitRoom || (items.Count == 0 && partAtTop))
+                && (bandHeight > page!.Geometry.BodyBottom - page.Geometry.BodyTop + 0.01
+                    || (first == last && plan.Slots.Where(s => s.Row == first).All(s => s.RowSpan == 1))))
             {
                 at += before;
                 double rowShift = at - plan.RowY[first];
-                List<SplitItem> split = [.. plan.Slots.Where(s => s.Row == first).Select(s =>
+                List<SplitItem> split = [.. plan.Slots.Where(s => s.Row >= first && s.Row <= last).Select(s =>
                 {
                     LayoutRect rect = ItemRect(plan, s, geometry.X, rowShift);
-                    return new SplitItem(s.Item, s.Item.Box, rect.X, rect.Width);
+                    return new SplitItem(s.Item, s.Item.Box, rect.X, rect.Width) { FirstRow = s.Row, LastRow = Math.Min(plan.RowY.Length, s.Row + s.RowSpan) - 1 };
                 })];
-                at = SplitBand(split, at, () => items, EndPart);
+                at = SplitBand(split, at, () => items, EndPart, gap);
                 partAtTop = false;
                 continue;
             }
@@ -642,18 +761,19 @@ internal sealed partial class Paginator
                     geometry = Shifted(Column, marginLeft);
                     partTop = y;
                     at = y + (box?.InsetTop ?? 0);
-                    partAtTop = true;
+                    partAtTop = NothingBetter;
                     index--;
                     continue;
                 }
                 else
                 {
+                    // The row starts the grid's next part, where it is looked at again, to split if it is still too tall.
                     EndPart();
                     at = y;
-                    before = 0;
+                    partAtTop = NothingBetter;
+                    index--;
+                    continue;
                 }
-
-                partAtTop = true;
             }
 
             at += before;

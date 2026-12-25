@@ -22,6 +22,19 @@ internal sealed partial class Paginator
                 yield return note;
             }
         }
+
+        if (content.UnmarkedNotes is { } unmarked)
+        {
+            // One at the end of the text goes with the last line.
+            int length = content.Text.Text.Length;
+            foreach ((int index, Footnote note) in unmarked)
+            {
+                if (note.Kind == NoteKind.Footnote && ((index >= start && index < end) || (index >= length && end >= length)))
+                {
+                    yield return note;
+                }
+            }
+        }
     }
 
     /// <summary>A footnote's height at the note area's width.</summary>
@@ -39,15 +52,64 @@ internal sealed partial class Paginator
         return height;
     }
 
-    private double NoteWidth => page!.Geometry.BodyRight - page.Geometry.BodyLeft;
+    private double NoteWidth => page!.NotesWidth(column);
+
+    // Whether a paragraph laid out so far holds a footnote: without one, no room is looked for. Rows, flex lines and grid
+    // rows are measured before they are placed, so theirs are known by then.
+    private bool hasFootnotes;
+
+    /// <summary>Whether a footnote's reference is in the body's own text, not in a header, a text box or a note.</summary>
+    private static bool InBody(Footnote note)
+    {
+        for (Node? node = note.Parent; node is not null; node = node.Parent)
+        {
+            if (node is Story)
+            {
+                return node is Body;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// The room at the column's foot the footnotes of <paramref name="blocks"/> that are not there yet take, the separator
+    /// they would bring included.
+    /// </summary>
+    private double NotesRoomOf(IEnumerable<Block> blocks)
+    {
+        if (!hasFootnotes || page is null || measuring > 0)
+        {
+            return 0;
+        }
+
+        double room = 0;
+        foreach (Block block in blocks)
+        {
+            foreach (Footnote note in block.Descendants<Footnote>())
+            {
+                if (note.Kind == NoteKind.Footnote && note.Revision?.Removes != true && !page.HasNote(note) && InBody(note))
+                {
+                    room += NoteHeight(note);
+                }
+            }
+        }
+
+        return room > 0 && page.NoNotes(column) ? room + SeparatorHeightOf(page.Section, NoteWidth) : room;
+    }
 
     /// <summary>The room the notes of the text from <paramref name="start"/> to <paramref name="end"/> would add on this page, the separator aside.</summary>
     private double NotesRoom(ParagraphContent content, int start, int end)
     {
         double room = 0;
+        if (!content.HasFootnote)
+        {
+            return room;
+        }
+
         foreach (Footnote note in NotesIn(content, start, end))
         {
-            if (!page!.Notes.Contains(note))
+            if (!page!.HasNote(note))
             {
                 room += NoteHeight(note);
             }
@@ -56,20 +118,20 @@ internal sealed partial class Paginator
         return room;
     }
 
-    /// <summary>Adds the footnotes referenced in a placed line to the page.</summary>
-    private void TakeNotes(ParagraphContent content, int start, int end)
+    /// <summary>Adds the footnotes referenced in a placed line to the page, at the foot of its column.</summary>
+    private void TakeNotes(ParagraphContent content, int start, int end, bool bodyOnly = false)
     {
-        if (measuring > 0 || page is null)
+        if (measuring > 0 || page is null || !content.HasFootnote)
         {
             return;
         }
 
         foreach (Footnote note in NotesIn(content, start, end))
         {
-            if (!page.Notes.Contains(note))
+            if (!page.HasNote(note) && (!bodyOnly || InBody(note)))
             {
-                page.NotesHeight += NoteHeight(note) + (page.Notes.Count == 0 ? SeparatorHeightOf(page.Section, page.Geometry.BodyRight - page.Geometry.BodyLeft) : 0);
-                page.Notes.Add(note);
+                double separator = page.NoNotes(column) ? SeparatorHeightOf(page.Section, NoteWidth) : 0;
+                page.AddNote(column, note, NoteHeight(note) + separator);
             }
         }
     }

@@ -57,6 +57,8 @@ internal sealed partial class ChartRenderer
     /// <param name="Middle">A slice's middle angle, in radians.</param>
     /// <param name="Sweep">A slice's whole angle, in radians.</param>
     /// <param name="Center">A radar's centre.</param>
+    /// <param name="Squash">A tilted slice's height against its width.</param>
+    /// <param name="Drop">A tilted pie's rim, below its edge.</param>
     private readonly record struct Mark(
         MarkKind Kind,
         Vector2 At = default,
@@ -70,7 +72,9 @@ internal sealed partial class ChartRenderer
         float Inner = 0,
         float Middle = 0,
         float Sweep = 0,
-        Vector2 Center = default);
+        Vector2 Center = default,
+        float Squash = 1,
+        float Drop = 0);
 
     private void DrawPlots(ChartBoxes boxes)
     {
@@ -146,21 +150,6 @@ internal sealed partial class ChartRenderer
 
     private Rgba8 PointColor(int index, int count) => palette.Series(index, count);
 
-    private static ChartPoint? PointOf(ChartSeries series, int index)
-    {
-        foreach (ChartPoint point in series.Points)
-        {
-            if (point.Index == index)
-            {
-                return point;
-            }
-        }
-
-        return null;
-    }
-
-    private static List<ChartSeries> Ordered(ChartPlot plot) => [.. plot.Series.OrderBy(s => s.Order)];
-
     private void DrawBars(ChartPlot plot, DrawnAxis across, DrawnAxis up, RectF area)
     {
         List<ChartSeries> series = Ordered(plot);
@@ -184,7 +173,7 @@ internal sealed partial class ChartRenderer
         (float lowest, float highest) = sideways ? (area.Left, area.Right) : (area.Top, area.Bottom);
         canvas.Save();
         canvas.ClipRect(area);
-        int categories = series.Max(s => s.Values.Count);
+        int categories = series.Max(s => Data(s).Values.Count);
         double[] positive = new double[categories];
         double[] negative = new double[categories];
         double[] sums = new double[categories];
@@ -192,7 +181,7 @@ internal sealed partial class ChartRenderer
         {
             foreach (ChartSeries s in series)
             {
-                IReadOnlyList<double?> values = s.Values.Numbers;
+                IReadOnlyList<double?> values = Data(s).Values;
                 for (int i = 0; i < values.Count; i++)
                 {
                     sums[i] += Math.Abs(values[i] ?? 0);
@@ -203,10 +192,11 @@ internal sealed partial class ChartRenderer
         for (int k = 0; k < series.Count; k++)
         {
             ChartSeries s = series[k];
-            IReadOnlyList<double?> values = s.Values.Numbers;
+            IReadOnlyList<double?> values = Data(s).Values;
             Rgba8 own = SeriesColor(s);
             int slot = stacked ? 0 : k;
             bool vary = plot.VaryColors == true && series.Count == 1;
+            bool? inverts = s.InvertIfNegative;
             for (int i = 0; i < values.Count; i++)
             {
                 if (values[i] is not { } raw || !double.IsFinite(raw))
@@ -246,7 +236,7 @@ internal sealed partial class ChartRenderer
                 ChartPoint? point = PointOf(s, i);
                 ChartFormat format = point is not null && Has(point.Format) ? point.Format : s.Format;
                 Rgba8 automatic = vary ? PointColor(i, values.Count) : own;
-                bool invert = raw < 0 && (point?.InvertIfNegative ?? s.InvertIfNegative) == true;
+                bool invert = raw < 0 && (point?.InvertIfNegative ?? inverts) == true;
                 Paint? fill = invert ? new SolidPaint(palette.Light) : Fill(format, rect, automatic);
                 if (fill is not null)
                 {
@@ -281,12 +271,12 @@ internal sealed partial class ChartRenderer
         ChartGrouping grouping = plot.Grouping ?? ChartGrouping.Standard;
         bool stacked = grouping is ChartGrouping.Stacked or ChartGrouping.PercentStacked;
         bool percent = grouping == ChartGrouping.PercentStacked;
-        int count = series.Max(s => s.Values.Count);
+        int count = series.Max(s => Data(s).Values.Count);
         double[] sums = new double[count];
         double[] below = new double[count];
         foreach (ChartSeries s in series)
         {
-            IReadOnlyList<double?> values = s.Values.Numbers;
+            IReadOnlyList<double?> values = Data(s).Values;
             for (int i = 0; i < values.Count; i++)
             {
                 sums[i] += Math.Abs(values[i] ?? 0);
@@ -298,7 +288,7 @@ internal sealed partial class ChartRenderer
         float baseline = LineAt(across, area);
         foreach (ChartSeries s in series)
         {
-            IReadOnlyList<double?> values = s.Values.Numbers;
+            IReadOnlyList<double?> values = Data(s).Values;
             if (values.Count == 0)
             {
                 continue;
@@ -370,14 +360,14 @@ internal sealed partial class ChartRenderer
         ChartGrouping grouping = plot.Grouping ?? ChartGrouping.Standard;
         bool stacked = grouping is ChartGrouping.Stacked or ChartGrouping.PercentStacked;
         bool percent = grouping == ChartGrouping.PercentStacked;
-        int count = series.Max(s => s.Values.Count);
+        int count = series.Max(s => Data(s).Values.Count);
         double[] sums = new double[count];
         double[] below = new double[count];
         if (percent)
         {
             foreach (ChartSeries s in series)
             {
-                IReadOnlyList<double?> values = s.Values.Numbers;
+                IReadOnlyList<double?> values = Data(s).Values;
                 for (int i = 0; i < values.Count; i++)
                 {
                     sums[i] += Math.Abs(values[i] ?? 0);
@@ -389,7 +379,7 @@ internal sealed partial class ChartRenderer
         List<List<Vector2?>> all = [];
         foreach (ChartSeries s in series)
         {
-            IReadOnlyList<double?> values = s.Values.Numbers;
+            IReadOnlyList<double?> values = Data(s).Values;
             List<Vector2?> points = [];
             for (int i = 0; i < values.Count; i++)
             {
@@ -631,8 +621,8 @@ internal sealed partial class ChartRenderer
         foreach (ChartSeries s in Ordered(plot))
         {
             List<Vector2?> points = [];
-            IReadOnlyList<double?> xs = s.Categories.IsNumeric ? s.Categories.Numbers : [];
-            IReadOnlyList<double?> ys = s.Values.Numbers;
+            IReadOnlyList<double?> xs = !across.IsCategories && Data(s).NumericCategories ? Data(s).CategoryNumbers : [];
+            IReadOnlyList<double?> ys = Data(s).Values;
             for (int i = 0; i < ys.Count; i++)
             {
                 if (ys[i] is not { } y || !double.IsFinite(y))
@@ -641,10 +631,9 @@ internal sealed partial class ChartRenderer
                     continue;
                 }
 
-                double x = i < xs.Count && xs[i] is { } given ? given : i + 1;
-                Vector2 at = new(across.Value(x, area), up.Value(y, area));
+                (Vector2 at, float along) = PointAt(across, up, area, xs, i, y);
                 points.Add(at);
-                marks[(s, i)] = new Mark(MarkKind.Point, at, at.X, Level: y);
+                marks[(s, i)] = new Mark(MarkKind.Point, at, along, Across: across.Horizontal, Level: y);
             }
 
             // Without its own line, a series with the line-and-marker style draws its line; the marker style has none.
@@ -667,15 +656,15 @@ internal sealed partial class ChartRenderer
     private void DrawBubbles(ChartPlot plot, DrawnAxis across, DrawnAxis up, RectF area)
     {
         List<ChartSeries> series = Ordered(plot);
-        double largest = series.SelectMany(s => s.BubbleSizes.Numbers).Select(v => Math.Abs(v ?? 0)).DefaultIfEmpty(0).Max();
+        double largest = series.SelectMany(s => Data(s).Sizes).Select(v => Math.Abs(v ?? 0)).DefaultIfEmpty(0).Max();
         float reach = Math.Min(area.Width, area.Height) * 0.25f * Math.Clamp(plot.BubbleScale ?? 100, 0, 300) / 100f / 2;
 
         // Where each bubble goes first: a series's trendline and error bars lie under its bubbles.
         foreach (ChartSeries s in series)
         {
-            IReadOnlyList<double?> xs = s.Categories.IsNumeric ? s.Categories.Numbers : [];
-            IReadOnlyList<double?> ys = s.Values.Numbers;
-            IReadOnlyList<double?> sizes = s.BubbleSizes.Numbers;
+            IReadOnlyList<double?> xs = !across.IsCategories && Data(s).NumericCategories ? Data(s).CategoryNumbers : [];
+            IReadOnlyList<double?> ys = Data(s).Values;
+            IReadOnlyList<double?> sizes = Data(s).Sizes;
             for (int i = 0; i < ys.Count; i++)
             {
                 if (ys[i] is not { } y || !double.IsFinite(y))
@@ -693,9 +682,8 @@ internal sealed partial class ChartRenderer
                 float r = (float)((plot.BubbleSizeIsWidth == true ? amount : Math.Sqrt(amount)) * reach);
                 if (r > 0)
                 {
-                    double x = i < xs.Count && xs[i] is { } given ? given : i + 1;
-                    Vector2 at = new(across.Value(x, area), up.Value(y, area));
-                    marks[(s, i)] = new Mark(MarkKind.Point, at, at.X, Level: y, Radius: r);
+                    (Vector2 at, float along) = PointAt(across, up, area, xs, i, y);
+                    marks[(s, i)] = new Mark(MarkKind.Point, at, along, Across: across.Horizontal, Level: y, Radius: r);
                 }
             }
 
@@ -707,8 +695,9 @@ internal sealed partial class ChartRenderer
         canvas.ClipRect(area);
         foreach (ChartSeries s in series)
         {
-            IReadOnlyList<double?> ys = s.Values.Numbers;
+            IReadOnlyList<double?> ys = Data(s).Values;
             Rgba8 own = SeriesColor(s);
+            bool? raised = s.Bubble3D;
             for (int i = 0; i < ys.Count; i++)
             {
                 if (!marks.TryGetValue((s, i), out Mark mark))
@@ -720,7 +709,7 @@ internal sealed partial class ChartRenderer
                 ChartFormat format = point is not null && Has(point.Format) ? point.Format : s.Format;
                 Path circle = Path.Circle(mark.At, mark.Radius);
                 Rgba8 automatic = plot.VaryColors == true && series.Count == 1 ? PointColor(i, ys.Count) : own;
-                if (s.Bubble3D == true && format.FillKind is ChartFillKind.Automatic or ChartFillKind.Solid)
+                if (raised == true && format.FillKind is ChartFillKind.Automatic or ChartFillKind.Solid)
                 {
                     // Lit from the upper left, as Office shades a sphere.
                     Rgba8 color = format.FillKind == ChartFillKind.Solid && format.FillColor is { } solid ? palette.Resolve(solid) : automatic;
@@ -740,6 +729,16 @@ internal sealed partial class ChartRenderer
         }
 
         canvas.Restore();
+    }
+
+    /// <summary>Where a scatter or bubble point lands: by its X value, or on a category axis by its place among the categories.</summary>
+    private static (Vector2 At, float Along) PointAt(DrawnAxis across, DrawnAxis up, RectF area, IReadOnlyList<double?> xs, int index, double y)
+    {
+        float along = across.IsCategories
+            ? across.Category(index, area)
+            : across.Value(index < xs.Count && xs[index] is { } given ? given : index + 1, area);
+        float value = up.Value(y, area);
+        return (across.IsCategories ? Point(across, along, value) : new Vector2(along, value), along);
     }
 
     private RectF RadarPlot(ChartBoxes boxes, float left, float top, float right, float bottom)
@@ -813,7 +812,7 @@ internal sealed partial class ChartRenderer
         bool filled = plot.RadarStyle == ChartRadarStyle.Filled;
         foreach (ChartSeries s in Ordered(plot))
         {
-            IReadOnlyList<double?> values = s.Values.Numbers;
+            IReadOnlyList<double?> values = Data(s).Values;
             List<Vector2?> points = [];
             for (int i = 0; i < values.Count && i < n; i++)
             {
@@ -899,8 +898,8 @@ internal sealed partial class ChartRenderer
                     continue;
                 }
 
-                IReadOnlyList<double?> values = s.Values.Numbers;
-                double total = values.Sum(v => v is > 0 ? v.Value : 0);
+                IReadOnlyList<double?> values = Data(s).Values;
+                double total = SpreadOf(values).Positive;
                 for (int i = 0; i < values.Count && i < 256; i++)
                 {
                     string text = LabelLines(LabelText(labels, s, plot, i), look);
@@ -921,13 +920,13 @@ internal sealed partial class ChartRenderer
 
     private void DrawPie(ChartPlot plot, RectF area)
     {
-        if (plot.Series.Count == 0)
+        if (SeriesIn(plot).Count == 0)
         {
             return;
         }
 
         ChartSeries s = Ordered(plot)[0];
-        IReadOnlyList<double?> values = s.Values.Numbers;
+        IReadOnlyList<double?> values = Data(s).Values;
         double total = values.Sum(v => v is > 0 ? v.Value : 0);
         if (!(total > 0))
         {
@@ -985,7 +984,7 @@ internal sealed partial class ChartRenderer
         for (int k = 0; k < series.Count; k++)
         {
             ChartSeries s = series[k];
-            IReadOnlyList<double?> values = s.Values.Numbers;
+            IReadOnlyList<double?> values = Data(s).Values;
             double total = values.Sum(v => v is > 0 ? v.Value : 0);
             if (!(total > 0))
             {
