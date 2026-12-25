@@ -42,6 +42,8 @@ foreach (PdfSignature signature in check.Signatures)
 
 The report gives a verdict for integrity, the certificate chain, revocation and the timestamp, and lists every change made
 after signing, each one rated allowed, suspicious or disallowed. Trust anchors always come from you.
+Anything but white space after a file's last `%%EOF` counts as one more revision, so a signature before it does not
+cover the whole file and what was added there is judged like any other change.
 
 ## Smart cards and HSMs (PKCS#11)
 

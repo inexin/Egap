@@ -1,3 +1,6 @@
+using System.Buffers;
+using System.Buffers.Text;
+
 using Egap.Pdf.IO;
 using Egap.Pdf.Parsing;
 
@@ -14,6 +17,8 @@ internal static class RevisionScanner
     /// <summary>One revision: where its newest cross-reference section is, where its <c>%%EOF</c> ends, and its length with the end-of-line after it.</summary>
     internal readonly record struct Found(long XrefOffset, long EofEnd, long Length);
 
+    private static readonly SearchValues<byte> WhiteSpace = SearchValues.Create("\0\t\n\f\r "u8);
+
     public static List<Found> Scan(PdfSource source, XrefTable xref, bool rebuilt)
     {
         List<XrefSection> chain = [.. xref.Sections.Where(s => !s.IsHybrid)];
@@ -21,21 +26,24 @@ internal static class RevisionScanner
         {
             long eof = SourceSearch.LastIndexOf(source, "%%EOF"u8, source.Length);
             long end = eof < 0 ? source.Length : eof + 5;
-            return [new Found(chain.Count > 0 ? chain[0].Offset : 0, end, EndOfLine(source, end))];
+            return WithTrailingData(source, [new Found(chain.Count > 0 ? chain[0].Offset : 0, end, EndOfLine(source, end))]);
         }
 
-        // Each revision's startxref normally follows its section closely, so it is looked for from there; only a section no later
-        // startxref names makes the whole file be searched, once.
-        Dictionary<long, List<long>>? named = null;
+        // Each revision's startxref normally follows its section closely, before the next section starts, so it is looked for
+        // there: every byte is searched once. Only a section that has none there makes the whole file be searched, once.
+        long[] offsets = [.. chain.Select(s => s.Offset).Distinct().Order()];
+        EofFinder eofs = new(source);
+        Dictionary<long, List<(long At, long EofEnd)>>? named = null;
         List<Found> found = [];
         Found? current = null;
         foreach (XrefSection section in chain)
         {
             // The first startxref after the section that names it ends the revision; an update repeats no offset, so one is enough.
-            long eofEnd = NamingStartXref(source, section.Offset);
-            if (eofEnd < 0 && (named ??= StartXrefs(source)).TryGetValue(section.Offset, out List<long>? ends))
+            int above = Array.BinarySearch(offsets, section.Offset) + 1;
+            long eofEnd = NamingStartXref(source, section.Offset, above < offsets.Length ? offsets[above] : source.Length, eofs);
+            if (eofEnd < 0 && (named ??= StartXrefs(source)).TryGetValue(section.Offset, out List<(long At, long EofEnd)>? ends))
             {
-                foreach (long end in ends)
+                foreach ((_, long end) in ends)
                 {
                     if (end > section.Offset)
                     {
@@ -60,24 +68,47 @@ internal static class RevisionScanner
 
         // Oldest first, and a later revision always ends after an earlier one.
         found.Sort((a, b) => a.Length.CompareTo(b.Length));
-        return [.. found.DistinctBy(f => f.Length)];
+        return WithTrailingData(source, [.. found.DistinctBy(f => f.Length)]);
     }
 
     /// <summary>
-    /// The end of the <c>%%EOF</c> after the first <c>startxref</c> past <paramref name="offset"/> that names it (the end of the
-    /// file when none follows), or -1 when none does.
+    /// Anything but white space after the last <c>%%EOF</c> is one more revision that ends with the file: what was appended
+    /// there can change the document, so no earlier revision is the whole file.
     /// </summary>
-    private static long NamingStartXref(PdfSource source, long offset)
+    private static List<Found> WithTrailingData(PdfSource source, List<Found> found)
     {
-        WarningLog log = new(false);
-        for (long at = SourceSearch.IndexOf(source, "startxref"u8, offset); at >= 0; at = SourceSearch.IndexOf(source, "startxref"u8, at + 9))
+        Span<byte> buffer = stackalloc byte[256];
+        for (long at = found[^1].Length; at < source.Length;)
         {
-            Lexer lexer = new(new SourceReader(source, at + 9), log);
-            Token token = lexer.Next();
-            if (token.Kind == TokenKind.Integer && token.Integer == offset)
+            int count = source.Read(at, buffer);
+            if (count == 0)
             {
-                long eof = SourceSearch.IndexOf(source, "%%EOF"u8, lexer.Position);
-                return eof < 0 ? source.Length : eof + 5;
+                break;
+            }
+
+            if (buffer[..count].ContainsAnyExcept(WhiteSpace))
+            {
+                found.Add(new Found(found[^1].XrefOffset, source.Length, source.Length));
+                break;
+            }
+
+            at += count;
+        }
+
+        return found;
+    }
+
+    /// <summary>
+    /// The end of the <c>%%EOF</c> after the first <c>startxref</c> from <paramref name="offset"/> to <paramref name="limit"/>
+    /// that names the offset, or -1 when none there does.
+    /// </summary>
+    private static long NamingStartXref(PdfSource source, long offset, long limit, EofFinder eofs)
+    {
+        for (long at = SourceSearch.IndexOf(source, "startxref"u8, offset, limit); at >= 0; at = SourceSearch.IndexOf(source, "startxref"u8, at + 9, limit))
+        {
+            if (NamedOffset(source, at + 9, out long after) == offset)
+            {
+                return eofs.EndAfter(after);
             }
         }
 
@@ -85,35 +116,65 @@ internal static class RevisionScanner
     }
 
     /// <summary>
-    /// Every <c>startxref</c> in the file: the offset it names, mapped to where the <c>%%EOF</c> after it ends (the end of the
-    /// file when none follows), in file order.
+    /// Every <c>startxref</c> in the file: the offset it names, mapped to where it is and where the <c>%%EOF</c> after it
+    /// ends (the end of the file when none follows), in file order.
     /// </summary>
-    private static Dictionary<long, List<long>> StartXrefs(PdfSource source)
+    private static Dictionary<long, List<(long At, long EofEnd)>> StartXrefs(PdfSource source)
     {
-        // A startxref inside a stream's data may be followed by anything; what the lexer finds there is no repair to report.
-        WarningLog log = new(false);
-        Dictionary<long, List<long>> named = [];
+        EofFinder eofs = new(source);
+        Dictionary<long, List<(long At, long EofEnd)>> named = [];
         for (long at = SourceSearch.IndexOf(source, "startxref"u8, 0); at >= 0; at = SourceSearch.IndexOf(source, "startxref"u8, at + 9))
         {
-            Lexer lexer = new(new SourceReader(source, at + 9), log);
-            Token token = lexer.Next();
-            if (token.Kind != TokenKind.Integer || token.Integer < 0)
+            long offset = NamedOffset(source, at + 9, out long after);
+            if (offset < 0)
             {
                 continue;
             }
 
-            long eof = SourceSearch.IndexOf(source, "%%EOF"u8, lexer.Position);
-            long end = eof < 0 ? source.Length : eof + 5;
-            if (!named.TryGetValue(token.Integer, out List<long>? ends))
+            if (!named.TryGetValue(offset, out List<(long At, long EofEnd)>? ends))
             {
                 ends = [];
-                named[token.Integer] = ends;
+                named[offset] = ends;
             }
 
-            ends.Add(end);
+            // Repeats of one end add nothing.
+            long end = eofs.EndAfter(after);
+            if (ends.Count == 0 || ends[^1].EofEnd != end)
+            {
+                ends.Add((at, end));
+            }
         }
 
         return named;
+    }
+
+    /// <summary>
+    /// The offset written after a <c>startxref</c> keyword that ends at <paramref name="at"/>, or -1. Only the next few bytes
+    /// are read: a <c>startxref</c> inside a stream's data may be followed by anything.
+    /// </summary>
+    private static long NamedOffset(PdfSource source, long at, out long after)
+    {
+        Span<byte> buffer = stackalloc byte[64];
+        ReadOnlySpan<byte> text = buffer[..source.Read(at, buffer)];
+        int i = 0;
+        while (i < text.Length && (CharClass.IsWhiteSpace(text[i]) || text[i] == '%'))
+        {
+            if (text[i] == '%')
+            {
+                int line = text[i..].IndexOfAny((byte)'\r', (byte)'\n');
+                i = line < 0 ? text.Length : i + line;
+            }
+            else
+            {
+                i++;
+            }
+        }
+
+        i += i < text.Length && text[i] == '+' ? 1 : 0;
+        bool parsed = Utf8Parser.TryParse(text[i..], out long offset, out int digits) && text[i] is >= (byte)'0' and <= (byte)'9';
+        i += digits;
+        after = at + i;
+        return parsed && (i == text.Length || !CharClass.IsRegular(text[i])) ? offset : -1;
     }
 
     /// <summary>The position after one end-of-line (CR LF, LF or CR) at <paramref name="at"/>, or <paramref name="at"/> itself.</summary>
@@ -126,5 +187,25 @@ internal static class RevisionScanner
             [(byte)'\r', ..] or [(byte)'\n', ..] => at + 1,
             _ => at,
         };
+    }
+
+    /// <summary>Finds the <c>%%EOF</c> after a position, keeping the last one found so rising positions search each byte once.</summary>
+    private sealed class EofFinder(PdfSource source)
+    {
+        private long from = long.MaxValue;
+        private long at = -1;
+
+        /// <summary>Where the first <c>%%EOF</c> at or after <paramref name="position"/> ends; the end of the file when none follows.</summary>
+        public long EndAfter(long position)
+        {
+            if (position < from || position > at)
+            {
+                long eof = SourceSearch.IndexOf(source, "%%EOF"u8, position);
+                from = position;
+                at = eof < 0 ? source.Length : eof;
+            }
+
+            return Math.Min(at + 5, source.Length);
+        }
     }
 }

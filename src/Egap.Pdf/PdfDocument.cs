@@ -207,7 +207,8 @@ public sealed partial class PdfDocument : IDisposable
 
     /// <summary>
     /// The file's revisions, oldest first (Phase 5 design, 5.1): the original file and each incremental update after it. A
-    /// file whose cross-reference had to be rebuilt has one. Found on first use by reading each <c>startxref</c>.
+    /// file whose cross-reference had to be rebuilt has one. Anything but white space after the last <c>%%EOF</c> is one
+    /// more revision that ends with the file. Found on first use by reading each <c>startxref</c>.
     /// </summary>
     public IReadOnlyList<PdfRevision> Revisions => LazyInitializer.EnsureInitialized(ref revisions, FindRevisions);
 
