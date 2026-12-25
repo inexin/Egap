@@ -128,4 +128,15 @@ public sealed class MarkdownPdfConvertTests : IDisposable
             Assert.Equal(expected.Longitude, actual.Longitude, 1e-9);
         }
     }
+
+    [Fact]
+    public void AnImageLinkThatNamesNoFileLeavesThePictureOut()
+    {
+        string md = Path.Combine(folder, "report.md");
+        File.WriteAllText(md, "Before\n\n![x](a%00.png)\n\nAfter\n");
+
+        using PdfDocument pdf = Reopen(PdfConvert.FromFile(md, Isolated));
+
+        Assert.Contains("After", pdf.Pages[0].ExtractText(), StringComparison.Ordinal);
+    }
 }

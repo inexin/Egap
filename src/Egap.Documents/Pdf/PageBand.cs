@@ -103,8 +103,12 @@ public sealed partial record PageBand
                     continue;
                 }
 
+                // The builder starts in the last section: the cursor is put in this section's own box.
+                MarginBox band = section.MarginBoxes.GetOrAdd(position);
+                Paragraph paragraph = band.Paragraphs.LastOrDefault() ?? band.AddParagraph();
+                paragraph.Format.Alignment = MarginBox.DefaultAlignment(position);
                 DocumentBuilder builder = new(document);
-                builder.MoveToMarginBox(position);
+                builder.MoveTo(paragraph);
                 builder.Font.Size = FontSize;
                 if (FontFamily is not null)
                 {

@@ -65,7 +65,7 @@ internal sealed class CellDraft(int row, int column, int rowSpan, int columnSpan
     /// <summary>The cell's area: given by ruling or alignment, or the box around its text when nothing else says.</summary>
     public PageBox Box { get; set; } = PageBox.Around(lines.Select(l => l.Box));
 
-    public string Text => string.Join(' ', Lines.Select(l => l.Text));
+    public string Text => Paragraphs.Spaced(Lines);
 
     /// <summary>Tables inside the cell (a table nested in a cell, as tags give it).</summary>
     public List<TableDraft> Tables { get; init; } = [];

@@ -3,10 +3,12 @@ using System.Globalization;
 namespace Egap.Documents;
 
 /// <summary>
-/// Builds a TOC field's result as Word does: one paragraph per heading in the TOC n style, the heading's text, a right tab
-/// with dots and a PAGEREF field to a _Toc bookmark placed on the heading. The page numbers come from layout (Phase 6
-/// design Q8). Switches read: \o (outline levels), \u (paragraph outline levels), \t (styles and levels), \h (links),
-/// \n (no page numbers).
+/// Builds a TOC field's result as Word does: one paragraph per heading in the TOC n style, the heading's number when it has
+/// one, its text, a right tab with dots and a PAGEREF field to a _Toc bookmark placed on the heading. The page numbers come
+/// from layout (Phase 6 design Q8). With \c the entries are the captions a SEQ field of that name numbers. Switches read:
+/// \o (outline levels), \u (paragraph outline levels), \t (styles and levels), \c (captions), \h (links), \n (no page
+/// numbers). A TOC without \o, \u, \t or \c lists the headings of every level; one that only \a, \b, \f or \l choose
+/// entries for is not built and keeps its result.
 /// </summary>
 internal static class TableOfContents
 {
@@ -17,8 +19,16 @@ internal static class TableOfContents
         Dictionary<string, int> styleLevels = StyleLevels(code.Switch("\\T"));
         bool links = code.Has("\\H");
         bool noPages = code.Has("\\N");
+        string? captions = code.Switch("\\C");
+        bool chosen = captions is not null || code.Has("\\O") || code.Has("\\U") || code.Has("\\T");
+        if (!chosen && (code.Has("\\A") || code.Has("\\B") || code.Has("\\F") || code.Has("\\L")))
+        {
+            return false;
+        }
 
-        List<(Paragraph Heading, int Level)> headings = [];
+        bool outlines = captions is null && (!chosen || code.Has("\\O") || code.Has("\\U"));
+
+        List<(Paragraph Heading, int Level, string? Number)> headings = [];
         HashSet<Node> inField = [.. field.ResultNodes, .. field.CodeNodes];
         foreach (Paragraph paragraph in document.Descendants<Paragraph>())
         {
@@ -32,7 +42,11 @@ internal static class TableOfContents
             {
                 level = l;
             }
-            else if (code.Has("\\O") || code.Has("\\U"))
+            else if (captions is not null)
+            {
+                level = IsCaption(paragraph, captions) ? 1 : null;
+            }
+            else if (outlines)
             {
                 int outline = paragraph.GetEffectiveFormat().OutlineLevel;
                 if (outline < 9 && outline + 1 >= from && outline + 1 <= to)
@@ -43,10 +57,15 @@ internal static class TableOfContents
 
             if (level is int found && FieldUpdater.VisibleText(paragraph).Length > 0)
             {
-                headings.Add((paragraph, found));
+                // Read here, before the document changes: a label asked for after a change is worked out all over again.
+                ListLabel? label = paragraph.GetEffectiveFormat().List is null ? null : paragraph.ListLabel;
+                headings.Add((paragraph, found, label is null || label.Format.NumberStyle == NumberStyle.Bullet || label.Text.Length == 0 ? null : label.Text));
             }
         }
 
+        // A list of figures keeps its own style, which the old entries carry when the document has no style of that name.
+        Style? captionStyle = captions is null ? null
+            : document.Styles.GetByName("table of figures") ?? field.ResultNodes.OfType<Paragraph>().FirstOrDefault()?.Style ?? field.Start.Paragraph?.Style;
         FieldSeparator separator = FieldUpdater.ClearResult(field);
         Paragraph current = separator.Paragraph!;
         List<Inline> tail = [];
@@ -58,7 +77,7 @@ internal static class TableOfContents
 
         if (headings.Count == 0)
         {
-            FieldUpdater.Insert(separator, new Run(document, "No table of contents entries found."));
+            FieldUpdater.Insert(separator, new Run(document, captions is null ? "No table of contents entries found." : "No table of figures entries found."));
             foreach (Inline inline in tail)
             {
                 current.Inlines.Add(inline);
@@ -71,7 +90,7 @@ internal static class TableOfContents
         bool fieldAlone = separator.Paragraph!.Inlines[0] == field.Start;
         for (int i = 0; i < headings.Count; i++)
         {
-            (Paragraph heading, int level) = headings[i];
+            (Paragraph heading, int level, string? number) = headings[i];
             if (i > 0)
             {
                 Paragraph next = new(document);
@@ -87,12 +106,14 @@ internal static class TableOfContents
                     current.Format.ClearFormatting();
                 }
 
-                current.Style = (ParagraphStyle)document.Styles.AddBuiltIn(BuiltInStyle.Toc1 + Math.Clamp(level - 1, 0, 8));
-                current.Format.TabStops = [new TabStop(tabPosition, TabAlignment.Right, TabLeader.Dot)];
+                current.Style = captionStyle as ParagraphStyle ?? (ParagraphStyle)document.Styles.AddBuiltIn(BuiltInStyle.Toc1 + Math.Clamp(level - 1, 0, 8));
+                TabStop right = new(tabPosition, TabAlignment.Right, TabLeader.Dot);
+                current.Format.TabStops = number is null ? [right] : [new TabStop(NumberTab(level, number), TabAlignment.Left, TabLeader.None), right];
             }
 
             string bookmark = EnsureBookmark(heading);
-            List<Inline> entry = [new Run(document, FieldUpdater.VisibleText(heading))];
+            List<Inline> entry = number is null ? [] : [new Run(document, number), new Tab(document)];
+            entry.Add(new Run(document, FieldUpdater.VisibleText(heading)));
             if (!noPages)
             {
                 entry.Add(new Tab(document));
@@ -134,6 +155,21 @@ internal static class TableOfContents
         }
 
         return true;
+    }
+
+    /// <summary>Whether a SEQ field named <paramref name="identifier"/> numbers the paragraph.</summary>
+    private static bool IsCaption(Paragraph paragraph, string identifier)
+    {
+        return paragraph.Descendants<FieldStart>().Any(s => s.GetField() is { Kind: FieldKind.Seq } field
+            && FieldCode.Parse(field.Code).Arguments is [string name, ..] && string.Equals(name, identifier, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>Where an entry's text starts after its number: a step for each level, far enough for a long number.</summary>
+    private static double NumberTab(int level, string number)
+    {
+        // TOC n is indented 11 points a level, and a character of a number is about 6 points wide.
+        double end = (11 * (level - 1)) + (6 * number.Length) + 6;
+        return 22 * Math.Max(level, Math.Ceiling(end / 22));
     }
 
     private static void InsertAfter(Paragraph paragraph, Paragraph next)

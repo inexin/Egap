@@ -39,7 +39,7 @@ internal sealed class PdfExporter(DocumentLayout layout, PdfExportOptions option
                     throw new ArgumentException("Form fields cannot be written with comments in the margin or revision balloons: the fields would not follow the scaled page.", nameof(options));
                 }
 
-                margin = new MarginPane(layout, options.Layout, tagger, options.Comments == PdfCommentMode.Margin, options.IncludeResolvedComments) { DrawPageColor = options.DrawPageColor };
+                margin = new MarginPane(layout, options.Layout, tagger, options.Comments == PdfCommentMode.Margin, options.IncludeResolvedComments, cancellationToken: cancellationToken) { DrawPageColor = options.DrawPageColor };
             }
 
             IReadOnlyList<PageLayout> written = WrittenPages();
@@ -94,7 +94,7 @@ internal sealed class PdfExporter(DocumentLayout layout, PdfExportOptions option
 
             if (options.Comments == PdfCommentMode.Annotations)
             {
-                new CommentExport(layout, pageOf, tagger, options.IncludeResolvedComments, margin is null ? null : margin.Map).Write();
+                new CommentExport(layout, pageOf, tagger, options.IncludeResolvedComments, margin is null ? null : margin.Map, cancellationToken).Write();
             }
 
             if (written.Count != layout.Pages.Count)
@@ -129,6 +129,12 @@ internal sealed class PdfExporter(DocumentLayout layout, PdfExportOptions option
             if (pdf.OptimizingAsDrawn is not null)
             {
                 pdf.FinishOptimize(measure);
+            }
+
+            // Last, so the digest is of the pages as they are written.
+            if (options.EmbedSource)
+            {
+                HybridPdf.Seal(pdf);
             }
 
             return pdf;
