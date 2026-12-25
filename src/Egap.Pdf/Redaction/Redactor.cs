@@ -28,6 +28,12 @@ internal static class Redactor
                 continue;
             }
 
+            // Before the pages change, for the same reason.
+            if (applied == 0)
+            {
+                SourceCopy.Remove(document);
+            }
+
             List<(PdfRectangle Area, PdfRgbColor? Fill)> marked = [.. redactions.SelectMany(r => Areas(r).Select(a => (a, r.InteriorColor))).Where(m => m.a.Width > 0 && m.a.Height > 0)];
             List<PdfRectangle> areas = [.. marked.Select(m => m.Area)];
             HashSet<PdfObject> used = new(ReferenceEqualityComparer.Instance);
@@ -78,6 +84,7 @@ internal static class Redactor
 
         document.WrittenResources.Finish();
         document.MarkRedacted();
+        SourceCopy.Remove(document);
         RedactionCounters counters = new();
         HashSet<PdfObject> used = new(ReferenceEqualityComparer.Instance);
         Redact(document, page, new ContentRedactor(document, areas, [.. areas.Select(_ => (PdfRgbColor?)null)], options, counters), used);

@@ -91,6 +91,7 @@ public sealed partial class PdfDocument
     /// and the new text is written where the match began, in the same font, size, colour and rendering mode (invisible OCR
     /// text stays invisible), when that font has a glyph for every character of it. Otherwise the match is written in
     /// <see cref="PdfReplaceOptions.FallbackFont"/>, or left as it was with a warning. Text after the match does not move.
+    /// Where anything is replaced, the editable copy a hybrid PDF carries is removed, as redaction removes it.
     /// </summary>
     /// <example>
     /// <code>

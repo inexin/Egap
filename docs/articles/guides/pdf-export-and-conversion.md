@@ -267,6 +267,8 @@ only when it is marked as the source, is a DOCX, was embedded by Egap and the PD
 otherwise the pages are analysed and a `PdfToDocumentWarningKind.EmbeddedSourceSkipped` warning says why.
 `PdfToDocumentOptions.EmbeddedSource` chooses `Prefer` (the default), `Ignore` or `Require`. PDF/A-1 and PDF/A-2 do not
 allow embedded files, so the export throws with them; PDF/A-3, PDF/A-4f and plain PDF carry the copy.
+[Redacting](redaction-and-pdfa.md#redaction) a hybrid PDF takes the copy out of the file, so loading it afterwards analyses
+the pages.
 
 ```csharp
 using Egap.Documents;
