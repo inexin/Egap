@@ -15,14 +15,22 @@ internal static class XpsMarkup
     /// <summary>The deepest nesting of elements a part may have.</summary>
     public const int MaxDepth = 256;
 
+    /// <summary>
+    /// The most attributes an element of a part that uses markup compatibility may have: LINQ to XML takes attributes away
+    /// by searching the ones before.
+    /// </summary>
+    private const int MaxAttributes = 1000;
+
     /// <summary>Reads a part's XML.</summary>
     /// <param name="data">The part.</param>
     /// <param name="understood">The namespaces whose elements and attributes are kept and whose choices are taken.</param>
+    /// <param name="cancellationToken">Stops the reading.</param>
     /// <returns>The root element.</returns>
     /// <exception cref="XmlException">
-    /// The part is not well-formed, has a DTD, nests too deeply or requires markup that is not understood.
+    /// The part is not well-formed, has a DTD, nests too deeply, has too many attributes to apply markup compatibility to or
+    /// requires markup that is not understood.
     /// </exception>
-    public static XElement Load(byte[] data, IReadOnlyCollection<string> understood)
+    public static XElement Load(byte[] data, IReadOnlyCollection<string> understood, CancellationToken cancellationToken = default)
     {
         XmlReaderSettings settings = new()
         {
@@ -36,6 +44,7 @@ internal static class XpsMarkup
 
         // Depth first: LINQ to XML builds any depth, but walking it recursively would not survive it.
         bool compatibility = false;
+        int widest = 0;
         XElement root;
         try
         {
@@ -48,6 +57,8 @@ internal static class XpsMarkup
                         throw new XmlException($"The markup nests more than {MaxDepth} elements deep.");
                     }
 
+                    cancellationToken.ThrowIfCancellationRequested();
+                    widest = Math.Max(widest, check.AttributeCount);
                     compatibility |= check.NodeType == XmlNodeType.Element
                         && (check.NamespaceURI == Compatibility || check.GetAttribute("Ignorable", Compatibility) is not null || check.GetAttribute("MustUnderstand", Compatibility) is not null);
                 }
@@ -64,47 +75,61 @@ internal static class XpsMarkup
 
         if (compatibility)
         {
-            Apply(root, understood, new HashSet<string>(StringComparer.Ordinal), []);
+            if (widest > MaxAttributes)
+            {
+                throw new XmlException($"An element of the markup has more than {MaxAttributes} attributes.");
+            }
+
+            Apply(root, understood, new HashSet<string>(StringComparer.Ordinal), [], cancellationToken);
         }
 
         return root;
     }
 
     /// <summary>Applies markup compatibility to an element's attributes and children (ECMA-376 Part 3, 9).</summary>
-    private static void Apply(XElement element, IReadOnlyCollection<string> understood, HashSet<string> ignorable, HashSet<(string Namespace, string Name)> process)
+    private static void Apply(
+        XElement element, IReadOnlyCollection<string> understood, HashSet<string> ignorable, HashSet<(string Namespace, string Name)> process, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         Demand(element, understood);
         Declare(element, ref ignorable, ref process);
-        foreach (XAttribute attribute in element.Attributes().Where(a => !a.IsNamespaceDeclaration).ToList())
+
+        // Attributes and children are dropped by writing the ones that stay once: taking them away one at a time searches
+        // the ones before each.
+        bool Stays(XAttribute a) =>
+            a.IsNamespaceDeclaration || !(a.Name.NamespaceName == Compatibility || (ignorable.Contains(a.Name.NamespaceName) && !understood.Contains(a.Name.NamespaceName)));
+
+        if (!element.Attributes().All(Stays))
         {
-            string ns = attribute.Name.NamespaceName;
-            if (ns == Compatibility || (ignorable.Contains(ns) && !understood.Contains(ns)))
-            {
-                attribute.Remove();
-            }
+            element.ReplaceAttributes(element.Attributes().Where(Stays).ToList());
         }
 
-        foreach (XElement child in element.Elements().ToList())
+        List<XNode> kept = [];
+        bool changed = false;
+        foreach (XNode node in element.Nodes())
         {
+            if (node is not XElement child)
+            {
+                kept.Add(node);
+                continue;
+            }
+
             string ns = child.Name.NamespaceName;
             if (child.Name == XName.Get("AlternateContent", Compatibility))
             {
+                changed = true;
+
                 // Its own attributes hold for the branch chosen.
                 Demand(child, understood);
                 (HashSet<string> within, HashSet<(string, string)> processed) = (ignorable, process);
                 Declare(child, ref within, ref processed);
-                XElement? chosen = Choose(child, understood);
-                if (chosen is null)
+                if (Choose(child, understood) is { } chosen)
                 {
-                    child.Remove();
-                    continue;
+                    // The branch is processed where it stands, so its own declarations are in scope, then takes the element's place.
+                    Apply(chosen, understood, within, processed, cancellationToken);
+                    Lift(chosen, kept, e => !within.Contains(e.Name.NamespaceName) || understood.Contains(e.Name.NamespaceName));
                 }
 
-                // The branch is processed where it stands, so its own declarations are in scope, then takes the element's place.
-                Apply(chosen, understood, within, processed);
-                List<XElement> content = [.. chosen.Elements().Where(e => !within.Contains(e.Name.NamespaceName) || understood.Contains(e.Name.NamespaceName))];
-                content.ForEach(e => e.Remove());
-                child.ReplaceWith(content);
                 continue;
             }
 
@@ -113,23 +138,34 @@ internal static class XpsMarkup
             Declare(child, ref own, ref unwrapped);
             if (own.Contains(ns) && !understood.Contains(ns))
             {
+                changed = true;
                 if (unwrapped.Contains((ns, child.Name.LocalName)) || unwrapped.Contains((ns, "*")))
                 {
-                    Apply(child, understood, ignorable, process);
-                    List<XElement> content = [.. child.Elements()];
-                    content.ForEach(e => e.Remove());
-                    child.ReplaceWith(content);
-                }
-                else
-                {
-                    child.Remove();
+                    Apply(child, understood, ignorable, process, cancellationToken);
+                    Lift(child, kept, _ => true);
                 }
             }
             else
             {
-                Apply(child, understood, ignorable, process);
+                Apply(child, understood, ignorable, process, cancellationToken);
+                kept.Add(child);
             }
         }
+
+        if (changed)
+        {
+            element.ReplaceNodes(kept);
+        }
+    }
+
+    /// <summary>Takes the child elements that pass out of a wrapper that is going, to stand where it stood.</summary>
+    private static void Lift(XElement wrapper, List<XNode> to, Func<XElement, bool> passes)
+    {
+        List<XElement> content = [.. wrapper.Elements().Where(passes)];
+
+        // All at once, so that they move instead of being copied.
+        wrapper.RemoveNodes();
+        to.AddRange(content);
     }
 
     /// <summary>Fails when an element requires a namespace that is not understood.</summary>
@@ -156,7 +192,7 @@ internal static class XpsMarkup
             process = [.. process];
             foreach (string token in content.Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
             {
-                if (token.Split(':', 2) is [var prefix, var name] && element.GetNamespaceOfPrefix(prefix) is { } ns)
+                if (token.Split(':', 2) is [{ Length: > 0 } prefix, var name] && element.GetNamespaceOfPrefix(prefix) is { } ns)
                 {
                     process.Add((ns.NamespaceName, name));
                 }
