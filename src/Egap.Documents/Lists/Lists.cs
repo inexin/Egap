@@ -398,4 +398,8 @@ public sealed class List
 /// <param name="List">The list the paragraph is in.</param>
 /// <param name="Level">The paragraph's level, 0 to 8.</param>
 /// <param name="Format">The level as the list uses it: label alignment, suffix and formatting.</param>
-public sealed record ListLabel(string Text, List List, int Level, ListLevel Format);
+public sealed record ListLabel(string Text, List List, int Level, ListLevel Format)
+{
+    /// <summary>The paragraph's number at its level.</summary>
+    internal int Value { get; init; }
+}

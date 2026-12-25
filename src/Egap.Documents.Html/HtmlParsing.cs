@@ -30,8 +30,10 @@ internal static class HtmlParsing
     /// <summary>Parses HTML text.</summary>
     public static HtmlDocument Parse(string html)
     {
-        IHtmlDocument parsed = Parser("UTF-8").ParseDocument(HtmlNestingGuard.Limit(html));
-        return Copy(parsed);
+        string limited = HtmlNestingGuard.Limit(html);
+        HtmlDocument document = Copy(Parser("UTF-8").ParseDocument(limited));
+        document.TagsLeftOut = !ReferenceEquals(limited, html);
+        return document;
     }
 
     /// <summary>
@@ -43,8 +45,9 @@ internal static class HtmlParsing
         string fallback = encoding is not null && TextEncoding.Resolve(encoding) is { } named ? named.WebName : Utf8.IsValid(bytes) ? "UTF-8" : "windows-1252";
         byte[] limited = HtmlNestingGuard.Limit(bytes);
         using MemoryStream stream = new(limited, writable: false);
-        IHtmlDocument parsed = Parser(fallback).ParseDocument(stream);
-        return Copy(parsed);
+        HtmlDocument document = Copy(Parser(fallback).ParseDocument(stream));
+        document.TagsLeftOut = limited.Length != bytes.Length;
+        return document;
     }
 
     private static HtmlParser Parser(string fallback)

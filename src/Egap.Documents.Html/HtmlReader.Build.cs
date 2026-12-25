@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 using Egami.Css;
@@ -69,13 +70,14 @@ internal sealed partial class HtmlReader
     /// <summary>The list an ol or ul belongs to (one model list per outermost list) and the level it is at.</summary>
     private sealed class ListState(List list, int level, ListState? outer)
     {
-        public List List { get; } = list;
+        public List List { get; set; } = list;
 
         public int Level { get; } = level;
 
         public ListState? Outer { get; } = outer;
 
-        public HashSet<int> Configured { get; } = outer?.Configured ?? [];
+        /// <summary>Whether the list's first item has settled which list it is.</summary>
+        public bool Chosen { get; set; }
     }
 
     private bool quirks;
@@ -311,7 +313,7 @@ internal sealed partial class HtmlReader
                 CssComponentValue[] items = [.. declaration.Value.Where(v => v is not CssTokenValue { Token.Kind: CssTokenKind.Whitespace })];
                 if (items.Length == 1)
                 {
-                    double? points = items[0] is CssTokenValue { Token: { Kind: CssTokenKind.Percentage } token } ? token.Number / 100 * pageWidth
+                    double? points = items[0] is CssTokenValue { Token: { Kind: CssTokenKind.Percentage } token } ? HtmlStyle.Finite(token.Number / 100 * pageWidth)
                         : CssLength.TryParse(items[0], out CssLength length) ? HtmlStyle.ToPoints(length, 12, 12)
                         : items[0] is CssTokenValue { Token: { Kind: CssTokenKind.Number, Number: 0 } } ? 0 : null;
                     if (points is { } value)
@@ -380,7 +382,9 @@ internal sealed partial class HtmlReader
             System.Xml.Linq.XElement xml = new(System.Xml.Linq.XNamespace.Get(element.NamespaceUri) + element.LocalName);
             foreach (CssAttribute attribute in element.AttributeList)
             {
-                if (attribute.NamespaceUri is null or "" && IsName(attribute.LocalName) && xml.Attribute(attribute.LocalName) is null)
+                // Event handlers are script, which the reader keeps none of.
+                if (attribute.NamespaceUri is null or "" && IsName(attribute.LocalName) && !attribute.LocalName.StartsWith("on", StringComparison.OrdinalIgnoreCase)
+                    && xml.Attribute(attribute.LocalName) is null)
                 {
                     xml.SetAttributeValue(attribute.LocalName, XmlText(attribute.Value));
                 }
@@ -428,6 +432,26 @@ internal sealed partial class HtmlReader
     }
 
     private void Element(HtmlElement element, HtmlStyle parentStyle, Flow flow, Frame frame)
+    {
+        // A link keeps its address however it is shown: what is read inside it goes into the link.
+        string? outer = EnterLink(element);
+        ElementInLink(element, parentStyle, flow, frame);
+        currentLink = outer;
+    }
+
+    /// <summary>Takes the element's address as the current link when it is one; returns the link to restore.</summary>
+    private string? EnterLink(HtmlElement element)
+    {
+        string? outer = currentLink;
+        if (element.IsHtml("a") && element.GetAttribute("href", null) is { } href)
+        {
+            currentLink = href;
+        }
+
+        return outer;
+    }
+
+    private void ElementInLink(HtmlElement element, HtmlStyle parentStyle, Flow flow, Frame frame)
     {
         if (element.NamespaceUri != HtmlElement.HtmlNamespace)
         {
@@ -621,14 +645,27 @@ internal sealed partial class HtmlReader
         }
         double marginLeft = style.Length("margin-left", width) ?? 0;
         double marginRight = style.Length("margin-right", width) ?? 0;
-        double paddingTop = style.Length("padding-top", width) ?? 0;
-        double paddingBottom = style.Length("padding-bottom", width) ?? 0;
-        double paddingLeft = style.Length("padding-left", width) ?? 0;
-        double paddingRight = style.Length("padding-right", width) ?? 0;
+        double paddingTop = Math.Max(0, style.Length("padding-top", width) ?? 0);
+        double paddingBottom = Math.Max(0, style.Length("padding-bottom", width) ?? 0);
+        double paddingLeft = Math.Max(0, style.Length("padding-left", width) ?? 0);
+        double paddingRight = Math.Max(0, style.Length("padding-right", width) ?? 0);
         Border? borderTop = BorderOf(style, "top");
         Border? borderBottom = BorderOf(style, "bottom");
         Border? borderLeft = BorderOf(style, "left");
         Border? borderRight = BorderOf(style, "right");
+
+        // The user agent sheet indents lists and descriptions from the left; right to left they indent from the right.
+        if (element.LocalName is "ol" or "ul" or "menu" or "dir" or "dd" && style.Keyword("direction") == "rtl")
+        {
+            if (element.LocalName == "dd" && style.FromUserAgent("margin-left") && marginRight == 0)
+            {
+                (marginLeft, marginRight) = (0, marginLeft);
+            }
+            else if (style.FromUserAgent("padding-left") && paddingRight == 0)
+            {
+                (paddingLeft, paddingRight) = (0, paddingLeft);
+            }
+        }
 
         Frame frame = new(element, style, parent)
         {
@@ -641,27 +678,10 @@ internal sealed partial class HtmlReader
         };
 
         // Lists: an ol or ul starts a level; a list item's first paragraph takes the label.
-        if (element.LocalName is "ol" or "ul" or "menu" or "dir")
-        {
-            int level = parent.Lists is { } outer ? Math.Min(outer.Level + 1, 8) : 0;
-            List list = parent.Lists?.List ?? (element.LocalName == "ol" ? document.Lists.AddNumbered() : document.Lists.AddBulleted());
-            frame.Lists = new ListState(list, level, parent.Lists);
-            if (element.LocalName == "ol" && element.GetAttribute("start", null) is { } start && int.TryParse(start, out int startAt) && level == 0)
-            {
-                list.Definition.Levels[0].StartAt = startAt;
-            }
-        }
-
+        frame.Lists = StartList(element, parent.Lists);
         if (display == "list-item")
         {
-            ListState lists = frame.Lists ?? new ListState(document.Lists.AddBulleted(), 0, null);
-            frame.Lists = lists;
-            string type = style.Keyword("list-style-type") ?? "disc";
-            if (type != "none")
-            {
-                ConfigureLevel(lists, type);
-                frame.Item = (lists.List, lists.Level);
-            }
+            ListItem(style, frame);
         }
 
         if (style.Keyword("break-before") is "page" or "always" or "left" or "right" or "recto" or "verso"
@@ -735,6 +755,44 @@ internal sealed partial class HtmlReader
         }
     }
 
+    /// <summary>The list state inside an element: a level further in for an ol, ul, menu or dir, else the one around it.</summary>
+    private ListState? StartList(HtmlElement element, ListState? outer)
+    {
+        if (element.LocalName is not ("ol" or "ul" or "menu" or "dir"))
+        {
+            return outer;
+        }
+
+        int level = outer is null ? 0 : Math.Min(outer.Level + 1, 8);
+        List list = outer?.List ?? (element.LocalName == "ol" ? document.Lists.AddNumbered() : document.Lists.AddBulleted());
+        if (element.LocalName == "ol" && level == 0 && element.GetAttribute("start", null) is { } start
+            && int.TryParse(start, NumberStyles.Integer, CultureInfo.InvariantCulture, out int startAt))
+        {
+            if (startAt < 0)
+            {
+                Warn(ConversionWarningKind.FormattingDropped, "Lists starting below 0, numbered from 0");
+            }
+
+            // Held well under the largest number, which counting on from here would pass.
+            list.Definition.Levels[0].StartAt = Math.Clamp(startAt, 0, int.MaxValue / 2);
+        }
+
+        return new ListState(list, level, outer);
+    }
+
+    /// <summary>Makes a list item's box take the label: its first paragraph is numbered or bulleted.</summary>
+    private void ListItem(HtmlStyle style, Frame frame)
+    {
+        ListState lists = frame.Lists ?? new ListState(document.Lists.AddBulleted(), 0, null);
+        frame.Lists = lists;
+        string type = style.Keyword("list-style-type") ?? "disc";
+        if (type != "none")
+        {
+            ConfigureLevel(lists, type);
+            frame.Item = (lists.List, lists.Level);
+        }
+    }
+
     /// <summary>Whether the element has a substantial sibling before (-1) or after (1) it: an element or text with more than white space.</summary>
     private static bool Substantial(HtmlElement element, int direction)
     {
@@ -788,15 +846,14 @@ internal sealed partial class HtmlReader
         return new Border(line, width, style.Color($"border-{side}-color") ?? style.Color("color") ?? default);
     }
 
-    private static void ConfigureLevel(ListState lists, string type)
-    {
-        int key = (lists.List.Id * 16) + lists.Level;
-        if (!lists.Configured.Add(key))
-        {
-            return;
-        }
+    /// <summary>The kind of label each list level was given.</summary>
+    private readonly Dictionary<(int List, int Level), (NumberStyle Number, string Text)> listLevels = [];
 
-        ListLevel level = lists.List.Definition.Levels[lists.Level];
+    /// <summary>The list that stands in for another from a level on, where a nested list there is of another kind.</summary>
+    private readonly Dictionary<(int List, int Level, NumberStyle Number, string Text), List> otherKinds = [];
+
+    private void ConfigureLevel(ListState lists, string type)
+    {
         (NumberStyle number, string text, string? font) = type switch
         {
             "decimal" => (NumberStyle.Decimal, $"%{lists.Level + 1}.", null),
@@ -809,6 +866,34 @@ internal sealed partial class HtmlReader
             "square" => (NumberStyle.Bullet, "▪", null),
             _ => (NumberStyle.Bullet, "•", null),
         };
+
+        // Nested lists share the outer list's levels. The first item of a list decides which list it is in: one of another
+        // kind than the level already has gets a list of its own, so bullets stay bullets and numbers stay numbers.
+        bool first = !lists.Chosen;
+        lists.Chosen = true;
+        if (listLevels.TryGetValue((lists.List.Id, lists.Level), out (NumberStyle Number, string Text) had))
+        {
+            if (!first || had == (number, text))
+            {
+                return;
+            }
+
+            (int, int, NumberStyle, string) key = (lists.List.Id, lists.Level, number, text);
+            if (!otherKinds.TryGetValue(key, out List? other))
+            {
+                other = number == NumberStyle.Bullet ? document.Lists.AddBulleted() : document.Lists.AddNumbered();
+                otherKinds[key] = other;
+            }
+
+            lists.List = other;
+            if (listLevels.ContainsKey((other.Id, lists.Level)))
+            {
+                return;
+            }
+        }
+
+        listLevels[(lists.List.Id, lists.Level)] = (number, text);
+        ListLevel level = lists.List.Definition.Levels[lists.Level];
         level.NumberStyle = number;
         level.LevelText = text;
         if (font is not null)
@@ -871,10 +956,19 @@ internal sealed partial class HtmlReader
         format.SpaceBefore = Math.Max(0, flow.PendingSpace);
         format.SpaceAfter = 0;
         flow.PendingSpace = 0;
+        // The model's left and right are a paragraph's start and end, which a right-to-left paragraph has the other way round.
+        bool rtl = style.Keyword("direction") == "rtl";
+        if (rtl)
+        {
+            format.Bidi = true;
+        }
+
         format.Alignment = style.Keyword("text-align") switch
         {
             "center" or "-webkit-center" => ParagraphAlignment.Center,
-            "right" or "end" or "-webkit-right" => ParagraphAlignment.Right,
+            "right" or "-webkit-right" => rtl ? ParagraphAlignment.Left : ParagraphAlignment.Right,
+            "left" or "-webkit-left" => rtl ? ParagraphAlignment.Right : ParagraphAlignment.Left,
+            "end" => ParagraphAlignment.Right,
             "justify" => ParagraphAlignment.Justify,
             _ => ParagraphAlignment.Left,
         };
@@ -883,8 +977,9 @@ internal sealed partial class HtmlReader
             format.Kashida = options.Kashida;
         }
 
-        format.LeftIndent = frame.Left;
-        format.RightIndent = frame.Right;
+        double start = rtl ? frame.Right : frame.Left;
+        format.LeftIndent = start;
+        format.RightIndent = rtl ? frame.Left : frame.Right;
         if (style.Length("text-indent", flow.Width) is { } indent && indent != 0)
         {
             format.FirstLineIndent = indent;
@@ -958,8 +1053,8 @@ internal sealed partial class HtmlReader
                 if (f.Paragraphs.Count == 0)
                 {
                     paragraph.SetList(item.List, item.Level);
-                    format.LeftIndent = frame.Left;
-                    format.FirstLineIndent = -Math.Min(18, frame.Left);
+                    format.LeftIndent = start;
+                    format.FirstLineIndent = -Math.Min(18, start);
                 }
 
                 break;
@@ -996,7 +1091,7 @@ internal sealed partial class HtmlReader
             return;
         }
 
-        double? points = items is [CssTokenValue { Token: { Kind: CssTokenKind.Number } number }] ? number.Number * style.FontSize : style.Length(value, style.FontSize);
+        double? points = items is [CssTokenValue { Token: { Kind: CssTokenKind.Number } number }] ? HtmlStyle.Finite(number.Number * style.FontSize) : style.Length(value, style.FontSize);
         if (points is { } height && height > 0)
         {
             // A taller line than the font's own takes the height; the text sets the line where it is taller (an image).
@@ -1121,7 +1216,7 @@ internal sealed partial class HtmlReader
     }
 
     /// <summary>At the end of a story: its last margin goes on its last paragraph, and an empty story gets one paragraph.</summary>
-    private static void FinishFlow(Flow flow)
+    private void FinishFlow(Flow flow)
     {
         if (flow.Container.Blocks.Count == 0)
         {
