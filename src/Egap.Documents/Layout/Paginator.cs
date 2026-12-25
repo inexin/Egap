@@ -378,6 +378,8 @@ internal sealed partial class Paginator
     {
         Section? previous = section;
         section = next;
+        storyMoves = 0;
+        overStories = false;
         SectionStart start = next.PageSetup.SectionStart ?? SectionStart.NewPage;
         if (page is { Inserted: true } && start is SectionStart.Continuous or SectionStart.NewColumn)
         {

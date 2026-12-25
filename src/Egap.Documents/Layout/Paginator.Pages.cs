@@ -117,6 +117,12 @@ internal sealed class PageBuilder
     /// <summary>The floating objects placed on this page.</summary>
     public List<PlacedFloat> Floats { get; } = [];
 
+    /// <summary>How many of <see cref="Floats"/>, the first ones, the header, footer and margin boxes placed.</summary>
+    public int StoryFloats { get; set; }
+
+    /// <summary>Whether the body's text goes over those floats, which leave it no room on this page or any like it.</summary>
+    public bool OverStories { get; set; }
+
     public AreaBox? Footer { get; set; }
 
     /// <summary>The margin boxes, laid out in the page margins.</summary>
@@ -363,6 +369,7 @@ internal sealed partial class Paginator
 
         target.SetBodyLimits(top, Math.Max(top + 18, bottom));
         LayMarginBoxes(target, first: target.FirstOfSection);
+        target.StoryFloats = target.Floats.Count;
     }
 
     /// <summary>

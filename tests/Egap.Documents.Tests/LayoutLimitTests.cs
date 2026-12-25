@@ -21,6 +21,57 @@ public sealed class LayoutLimitTests
         Assert.Single(layout.Pages);
     }
 
+    [Theory]
+    [InlineData(WrapMode.Square)]
+    [InlineData(WrapMode.TopAndBottom)]
+    public void AHeaderPictureOverTheWholeBodyLeavesTheTextOnItsPage(WrapMode wrap)
+    {
+        Document document = new();
+        Section section = document.AddSection();
+        Cover(section.HeadersFooters.GetOrAdd(HeaderFooterKind.HeaderPrimary), wrap);
+        section.Body.AddParagraph("Body text");
+
+        using CancellationTokenSource limit = new(TimeSpan.FromSeconds(2));
+        DocumentLayout layout = document.Layout(Isolated, limit.Token);
+
+        Assert.Single(layout.Pages);
+        Assert.Equal("Body text", Assert.Single(layout.Pages[0].BodyLines).Text);
+
+        // Text of several pages goes over it on each of them.
+        for (int i = 0; i < 80; i++)
+        {
+            section.Body.AddParagraph("More " + i);
+        }
+
+        layout = document.Layout(Isolated, limit.Token);
+        Assert.InRange(layout.Pages.Count, 2, 4);
+        Assert.Equal(81, layout.Pages.Sum(p => p.BodyLines.Count()));
+    }
+
+    [Fact]
+    public void AFirstPageHeaderPictureOverTheWholeBodyMovesTheTextToTheNextPage()
+    {
+        Document document = new();
+        Section section = document.AddSection();
+        section.PageSetup.DifferentFirstPage = true;
+        Cover(section.HeadersFooters.GetOrAdd(HeaderFooterKind.HeaderFirst), WrapMode.Square);
+        section.Body.AddParagraph("Body text");
+
+        DocumentLayout layout = document.Layout(Isolated);
+
+        Assert.Equal(2, layout.Pages.Count);
+        Assert.Single(layout.Pages[1].BodyLines);
+    }
+
+    /// <summary>Anchors a shape the size of the page to the header's page.</summary>
+    private static void Cover(HeaderFooter header, WrapMode wrap)
+    {
+        header.AddParagraph().Inlines.Add(new Shape(header.Document, ShapeKind.Rectangle, 612, 792)
+        {
+            Floating = new FloatingPlacement { HorizontalAnchor = HorizontalAnchor.Page, VerticalAnchor = VerticalAnchor.Page, Wrap = wrap },
+        });
+    }
+
     /// <summary>A WOFF header and one table whose sizes declare <paramref name="declaredSize"/> bytes.</summary>
     private static byte[] Woff(uint declaredSize)
     {
