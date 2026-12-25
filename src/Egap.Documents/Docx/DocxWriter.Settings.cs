@@ -624,19 +624,26 @@ internal sealed partial class DocxWriter
 
         string name = PartFor(OpcRelationshipTypes.FontTable, "/word/fontTable.xml");
         XElement root = new(Ns.W + "fonts", new XAttribute(XNamespace.Xmlns + "w", Ns.W.NamespaceName), new XAttribute(XNamespace.Xmlns + "r", Ns.R.NamespaceName));
+        // Faces with the same data, as fonts that named one part were read, share a part and its key.
+        Dictionary<ReadOnlyMemory<byte>, (string Id, string Key)> written = [];
         foreach (IGrouping<string, EmbeddedFont> family in document.EmbeddedFonts.GroupBy(f => f.Family, StringComparer.Ordinal))
         {
             XElement font = new(Ns.W + "font", new XAttribute(Ns.W + "name", family.Key));
             foreach (EmbeddedFont face in family)
             {
-                string key = Guid.NewGuid().ToString("B").ToUpperInvariant();
-                byte[] bytes = face.Data.ToArray();
-                DocxReader.Deobfuscate(bytes, key);
-                string partName = UniquePartName("/word/fonts/font", ".odttf");
-                package.AddPart(partName, "application/vnd.openxmlformats-officedocument.obfuscatedFont", bytes);
-                writtenParts.Add(partName);
-                string id = package.NextRelationshipId(name);
-                package.AddRelationship(name, id, OpcRelationshipTypes.Font, RelationshipTarget(name, partName));
+                if (!written.TryGetValue(face.Data, out (string Id, string Key) part))
+                {
+                    part.Key = Guid.NewGuid().ToString("B").ToUpperInvariant();
+                    byte[] bytes = face.Data.ToArray();
+                    DocxReader.Deobfuscate(bytes, part.Key);
+                    string partName = UniquePartName("/word/fonts/font", ".odttf");
+                    package.AddPart(partName, "application/vnd.openxmlformats-officedocument.obfuscatedFont", bytes);
+                    writtenParts.Add(partName);
+                    part.Id = package.NextRelationshipId(name);
+                    package.AddRelationship(name, part.Id, OpcRelationshipTypes.Font, RelationshipTarget(name, partName));
+                    written[face.Data] = part;
+                }
+
                 string element = (face.Bold, face.Italic) switch
                 {
                     (true, true) => "embedBoldItalic",
@@ -644,7 +651,7 @@ internal sealed partial class DocxWriter
                     (false, true) => "embedItalic",
                     _ => "embedRegular",
                 };
-                font.Add(new XElement(Ns.W + element, new XAttribute(Ns.R + "id", id), new XAttribute(Ns.W + "fontKey", key)));
+                font.Add(new XElement(Ns.W + element, new XAttribute(Ns.R + "id", part.Id), new XAttribute(Ns.W + "fontKey", part.Key)));
             }
 
             root.Add(font);

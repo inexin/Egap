@@ -130,6 +130,12 @@ public sealed record Revision(RevisionKind Kind, string Author, DateTimeOffset? 
     /// (<c>w:moveFromRangeStart</c> and <c>w:moveToRangeStart</c>).
     /// </summary>
     public string? MoveName { get; init; }
+
+    /// <summary>
+    /// For a deletion of content that was itself inserted (or moved there) as a tracked change: that change, which stays
+    /// when the deletion is rejected.
+    /// </summary>
+    internal Revision? Insertion { get; init; }
 }
 
 /// <summary>A tracked formatting change: who changed the formatting, when, and what it was before.</summary>

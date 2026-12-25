@@ -79,7 +79,7 @@ public sealed class TrackedChange
                 }
                 else
                 {
-                    inline.Revision = null;
+                    inline.Revision = accept ? null : revision.Insertion;
                 }
 
                 break;
@@ -96,12 +96,12 @@ public sealed class TrackedChange
                 }
                 else
                 {
-                    row.Revision = null;
+                    row.Revision = accept ? null : revision.Insertion;
                 }
 
                 break;
             case TrackedChangeTarget.ParagraphMark when Node is Paragraph paragraph && paragraph.MarkRevision is { } revision:
-                paragraph.MarkRevision = null;
+                paragraph.MarkRevision = !accept && revision.Removes ? revision.Insertion : null;
                 if (revision.Removes == accept)
                 {
                     JoinWithNext(paragraph);
@@ -271,7 +271,13 @@ public sealed class TrackedChangeCollection : IEnumerable<TrackedChange>
         }
         else
         {
+            // Rejecting a deletion of inserted content leaves the insertion, which is rejected too.
+            bool insertedToo = change.Revision?.Insertion is not null;
             change.Reject();
+            if (insertedToo)
+            {
+                change.Reject();
+            }
         }
     }
 
