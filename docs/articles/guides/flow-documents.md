@@ -236,7 +236,7 @@ and `JAN8`, `UPCA`, `UPCE`, `ITF14` and `CASE`, and `JPPOST` (the Japan Post cus
 | Switch | Meaning |
 | --- | --- |
 | `\s n` | Scale in percent, 10 to 1000. |
-| `\h n` | Height in twips: a linear symbol's bars, or a QR Code's side. |
+| `\h n` | Height in twips: a linear symbol's bars, or a QR Code's side; at most 31680 (22 inches). |
 | `\r n` | Rotation in quarter turns clockwise, 0 to 3. |
 | `\f n`, `\b n` | Foreground and background colour, 0xRRGGBB; no background by default. |
 | `\t` | The text under a linear symbol. |
@@ -292,7 +292,8 @@ does. The decimal symbol and the separator between a function's arguments are th
 and `listSeparator` settings), a period and a comma unless the file names others. Without a `\#` picture a result shows
 at most two decimals, its digits grouped when a cell number it read was, and a negative result in parentheses when a
 cell number was written so. A formula that cannot be worked out shows Word's error text, such as `!Zero Divide`,
-`!Syntax Error, $` or `!Undefined Bookmark, TOTAL`.
+`!Syntax Error, $` or `!Undefined Bookmark, TOTAL`. So does one whose parentheses, signs, functions and powers nest
+more than 256 deep.
 
 ```csharp
 using Egap.Documents;
