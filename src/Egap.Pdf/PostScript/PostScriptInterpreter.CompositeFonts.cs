@@ -1,7 +1,7 @@
+using System.Runtime.CompilerServices;
 using System.Text;
 
 using Egap.Pdf.Fonts;
-using System.Runtime.CompilerServices;
 
 namespace Egap.Pdf.PostScript;
 
