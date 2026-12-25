@@ -12,6 +12,7 @@ namespace Egap.Documents.Odf;
 internal sealed partial class OdtReader
 {
     private int drawingCount;
+    private readonly Dictionary<ImageData, (double Width, double Height)> naturalSizes = [];
 
     /// <summary>The inline a drawing element becomes, or null when there is nothing to show.</summary>
     private Inline? ReadDrawing(XElement element, InlineContext? context)
@@ -90,9 +91,10 @@ internal sealed partial class OdtReader
 
         if (textBox is { } box)
         {
-            // With no width of its own the box is as wide as its text: the layout fits a width of 0.
-            bool fitsWidth = givenWidth is null;
-            Shape shape = new(document, ShapeKind.Rectangle, fitsWidth ? 0 : width, height)
+            // A floating box with no width of its own is as wide as its text: the layout fits a width of 0. It does not fit
+            // one anchored as a character, which takes the least width the box gives.
+            bool fitsWidth = givenWidth is null && floating is not null;
+            Shape shape = new(document, ShapeKind.Rectangle, fitsWidth ? 0 : givenWidth is null ? Size(box.Attr(FoNs, "min-width")) : width, height)
             {
                 Floating = floating,
                 Title = title,
@@ -156,7 +158,7 @@ internal sealed partial class OdtReader
             return;
         }
 
-        (double w, double h) = OdfUnits.NaturalSize(picture.Image);
+        (double w, double h) = OdfUnits.NaturalSize(picture.Image, naturalSizes);
         double Share(int side, double size) => OdfUnits.Length(sides[side]) is { } length && size > 0 ? length / size : 0;
         double top = Share(0, h), right = Share(1, w), bottom = Share(2, h), left = Share(3, w);
 

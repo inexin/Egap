@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
 
 using Egami;
 using Egami.Metadata;
@@ -14,7 +15,18 @@ internal static class OdfUnits
     /// A picture's own size in points, which <c>fo:clip</c> cuts from: its pixels at the resolution the file states, as
     /// LibreOffice sizes it, else at 96 an inch.
     /// </summary>
-    public static (double Width, double Height) NaturalSize(ImageData image)
+    public static (double Width, double Height) NaturalSize(ImageData image, Dictionary<ImageData, (double Width, double Height)> known)
+    {
+        // Pictures that share their bytes, as frames naming one file do, have their header read once.
+        if (!known.TryGetValue(image, out (double Width, double Height) size))
+        {
+            known[image] = size = Measure(image);
+        }
+
+        return size;
+    }
+
+    private static (double Width, double Height) Measure(ImageData image)
     {
         ImageData shown = Layout.PictureDrawers.Portable(image);
         (double width, double height) = ImageSize.Intrinsic(shown.Bytes);
@@ -22,7 +34,9 @@ internal static class OdfUnits
         {
             try
             {
-                using MemoryStream stream = new(shown.Bytes.ToArray(), writable: false);
+                using MemoryStream stream = MemoryMarshal.TryGetArray(shown.Bytes, out ArraySegment<byte> data)
+                    ? new(data.Array!, data.Offset, data.Count, writable: false)
+                    : new(shown.Bytes.ToArray(), writable: false);
                 if (Raster.ReadMetadata(stream, Imaging.Context).Resolution is { Unit: not ResolutionUnit.None } resolution)
                 {
                     double perInch = resolution.Unit == ResolutionUnit.PerInch ? 1 : resolution.Unit == ResolutionUnit.PerCentimeter ? 2.54 : 0.0254;

@@ -23,6 +23,7 @@ internal sealed partial class OdtWriter
     // The source's automatic styles by name, for each part that holds some.
     private readonly Dictionary<XElement, Dictionary<string, XElement>> sourceStyles = [];
     private int frameCount;
+    private Dictionary<ImageData, (double Width, double Height)>? naturalSizes;
 
     private void WriteDrawing(Inline inline, ParagraphWriter writer)
     {
@@ -74,7 +75,7 @@ internal sealed partial class OdtWriter
         Place(graphic, floating);
         if (crop != default)
         {
-            (double w, double h) = OdfUnits.NaturalSize(image);
+            (double w, double h) = OdfUnits.NaturalSize(image, naturalSizes ??= []);
             if (w > 0 && h > 0)
             {
                 // fo:clip cuts the picture's own size, top, right, bottom and left (ODF 1.3 Part 3, 20.179).
@@ -365,7 +366,7 @@ internal sealed partial class OdtWriter
             new XAttribute(FoNs + "padding-left", Pt(left)), new XAttribute(FoNs + "padding-right", Pt(right)));
         XElement frame = Frame(Auto("graphic", null, null, graphic), "Frame", shape.Width, shape.Height, shape.Floating);
         XElement text = new(DrawNs + "text-box");
-        if (shape.FitToText && shape.Width <= 0)
+        if (shape.FitToText && shape.Width <= 0 && shape.Floating is not null)
         {
             // As wide as its text: the frame gives no width, the text box the least it grows from.
             frame.Attribute(SvgNs + "width")!.Remove();
