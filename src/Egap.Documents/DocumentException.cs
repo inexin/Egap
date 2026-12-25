@@ -57,8 +57,10 @@ public sealed class DocumentLimits
     public long MaxPartSize { get; init; } = 512L * 1024 * 1024;
 
     /// <summary>
-    /// The most uncompressed bytes in all parts together (default 2 GiB). Content an ODT file uses again and again (repeated
-    /// cells, a header taken by one section after another) is held to a sixteenth of it.
+    /// The most uncompressed bytes in all parts together (default 2 GiB). What a DOCX file names more than once (a header
+    /// several sections use, a note referred to again, an embedded RTF part) is read for each use; after the first, those
+    /// reads may come to a 32nd of this, an RTF part counting sixteen times its size. Content an ODT file uses again and again
+    /// (repeated cells, a header taken by one section after another) is held to a sixteenth of it.
     /// </summary>
     public long MaxTotalSize { get; init; } = 2L * 1024 * 1024 * 1024;
 

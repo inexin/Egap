@@ -46,7 +46,7 @@ internal static class Ns
     {
         return ns == W.NamespaceName || ns == R.NamespaceName || ns == Wp.NamespaceName || ns == A.NamespaceName || ns == Pic.NamespaceName
             || ns == Wps.NamespaceName || ns == Wp14.NamespaceName || ns == V.NamespaceName || ns == O.NamespaceName || ns == M.NamespaceName
-            || ns == W14.NamespaceName || ns == Cx1.NamespaceName || ns == Cx2.NamespaceName || ns == Cx4.NamespaceName;
+            || ns == W14.NamespaceName || ns == Cx1.NamespaceName || ns == Cx2.NamespaceName || ns == Cx4.NamespaceName || ns == Wpg.NamespaceName;
     }
 }
 
@@ -65,7 +65,7 @@ internal static class DocxUnits
         return value is null or "true" or "1" or "on";
     }
 
-    /// <summary>A twips measure (or one with units: pt, in, cm, mm, pc, pi) in points, or null.</summary>
+    /// <summary>A twips measure (or one with units: pt, in, cm, mm, pc, pi) in points, or null; null too when it is too large to hold.</summary>
     public static double? Points(string? value, double unit = Twip)
     {
         if (string.IsNullOrWhiteSpace(value))
@@ -78,7 +78,7 @@ internal static class DocxUnits
         foreach ((string suffix, double factor) in units)
         {
             if (value.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)
-                && double.TryParse(value[..^2], NumberStyles.Float, CultureInfo.InvariantCulture, out double withUnit) && double.IsFinite(withUnit))
+                && double.TryParse(value[..^2], NumberStyles.Float, CultureInfo.InvariantCulture, out double withUnit) && double.IsFinite(withUnit * factor))
             {
                 return withUnit * factor;
             }
@@ -104,7 +104,7 @@ internal static class DocxUnits
             return double.IsFinite(number) ? number : null;
         }
 
-        return Points(value, unit) is double points ? points * Math.Round(1 / unit) : null;
+        return Points(value, unit) is double points && double.IsFinite(points * Math.Round(1 / unit)) ? points * Math.Round(1 / unit) : null;
     }
 
     /// <summary>An integer attribute, or null.</summary>
@@ -150,7 +150,7 @@ internal static class DocxUnits
 /// the end of loading, so an unchanged node is written back exactly; the attributes and children the model does not map,
 /// with their place, for a changed one.
 /// </summary>
-internal sealed class DocxExtension
+internal class DocxExtension
 {
     public const string Format = "docx";
 
@@ -208,6 +208,19 @@ internal sealed class DocxExtension
         return extension;
     }
 
+    /// <summary>The data of a new row or cell read from inside <paramref name="controls"/>.</summary>
+    public static DocxExtension Of(Node node, XElement[]? controls)
+    {
+        if (controls is null)
+        {
+            return Of(node);
+        }
+
+        DocxWrappedExtension extension = new() { Controls = controls };
+        node.Extensions.Set(Format, extension);
+        return extension;
+    }
+
     public void AddUnknownProperty(string container, XElement element)
     {
         UnknownProperties ??= [];
@@ -219,6 +232,16 @@ internal sealed class DocxExtension
 
         list.Add(element);
     }
+}
+
+/// <summary>
+/// The data of a table row or cell read from inside content controls (or w:customXml). A type of its own, so that the other
+/// nodes carry no field for it.
+/// </summary>
+internal sealed class DocxWrappedExtension : DocxExtension
+{
+    /// <summary>Those elements, outermost first.</summary>
+    public required XElement[] Controls { get; init; }
 }
 
 /// <summary>

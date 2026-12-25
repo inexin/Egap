@@ -1,4 +1,5 @@
 using Egap.Documents.Layout;
+using Egap.Documents.Word;
 
 namespace Egap.Documents.Docx;
 
@@ -10,6 +11,9 @@ namespace Egap.Documents.Docx;
 /// </summary>
 internal static class ContainerTables
 {
+    /// <summary>The most empty cells a grid's table is written with as it is; past them, unused rows and columns are left out.</summary>
+    private const int MaxEmptyCells = 1000;
+
     /// <summary>The table for a flex or grid container, or a one-cell table for a boxed group's blocks; null for other blocks.</summary>
     public static Table? For(Block block, double textWidth)
     {
@@ -140,11 +144,23 @@ internal static class ContainerTables
             }
         }
 
+        // An item placed far out makes a grid mostly of empty cells, and Word opens no table of more than 63 columns: such a
+        // grid leaves out the rows and columns no item covers and writes a run of empty cells as one.
+        List<GridSlot> slots = placement.Slots;
+        int rows = placement.Rows;
+        long covering = slots.Sum(s => (long)Math.Max(1, Math.Min(s.RowSpan, rows - s.Row)) * Math.Max(1, Math.Min(s.ColumnSpan, columns - s.Column)));
+        bool sparse = columns > WordProperties.MaxCells || ((long)rows * columns) - covering > MaxEmptyCells;
+        if (sparse)
+        {
+            (slots, grid, rows) = Compact(slots, grid, rows);
+            columns = grid.Length;
+        }
+
         table.Grid = grid;
         // Items placed on the same cell share it: the first sets the cell, the others add their blocks to it.
         Dictionary<(int Row, int Column), GridSlot> starts = [];
         Dictionary<(int Row, int Column), List<GridSlot>> sharing = [];
-        foreach (GridSlot slot in placement.Slots)
+        foreach (GridSlot slot in slots)
         {
             if (!starts.TryAdd((slot.Row, slot.Column), slot))
             {
@@ -153,15 +169,15 @@ internal static class ContainerTables
         }
 
         Dictionary<(int Row, int Column), GridSlot> covered = [];
-        foreach (GridSlot slot in placement.Slots)
+        foreach (GridSlot slot in slots)
         {
-            for (int r = slot.Row + 1; r < slot.Row + slot.RowSpan && r < placement.Rows; r++)
+            for (int r = slot.Row + 1; r < slot.Row + slot.RowSpan && r < rows; r++)
             {
                 covered[(r, slot.Column)] = slot;
             }
         }
 
-        for (int r = 0; r < placement.Rows; r++)
+        for (int r = 0; r < rows; r++)
         {
             Row row = table.AddRow();
             int c = 0;
@@ -206,13 +222,103 @@ internal static class ContainerTables
                 else
                 {
                     // A cell no item fills.
-                    row.AddCell().Format.Width = TableWidth.Points(grid[c]);
-                    c++;
+                    int span = 1;
+                    while (sparse && c + span < columns && !starts.ContainsKey((r, c + span)) && !covered.ContainsKey((r, c + span)))
+                    {
+                        span++;
+                    }
+
+                    CellFormat empty = row.AddCell().Format;
+                    empty.Width = TableWidth.Points(span == 1 ? grid[c] : grid.Skip(c).Take(span).Sum());
+                    if (span > 1)
+                    {
+                        empty.GridSpan = span;
+                    }
+
+                    c += span;
                 }
             }
         }
 
         return table;
+    }
+
+    /// <summary>
+    /// The slots and column widths of a grid with only the rows and columns some item covers; items past Word's last column
+    /// share it.
+    /// </summary>
+    private static (List<GridSlot> Slots, double[] Grid, int Rows) Compact(List<GridSlot> slots, double[] grid, int rows)
+    {
+        int[] down = Numbers(slots, rows, s => (s.Row, s.RowSpan));
+        bool[] held = new bool[grid.Length];
+        int[] across = Numbers(slots, grid.Length, s => (s.Column, s.ColumnSpan), held);
+        int covered = across[^1];
+        int columns = Math.Min(covered, WordProperties.MaxCells);
+        double[] widths = new double[columns];
+        for (int c = 0; c < grid.Length; c++)
+        {
+            if (held[c])
+            {
+                widths[Math.Min(across[c], columns - 1)] += grid[c];
+            }
+        }
+
+        // With more columns than Word takes, the last is for the items past it, and no other item reaches into it.
+        int last = covered > columns ? columns - 1 : columns;
+        List<GridSlot> moved = new(slots.Count);
+        foreach (GridSlot slot in slots)
+        {
+            int row = down[Math.Min(slot.Row, rows)], rowEnd = down[Math.Min(slot.Row + slot.RowSpan, rows)];
+            int column = across[Math.Min(slot.Column, grid.Length)], columnEnd = across[Math.Min(slot.Column + slot.ColumnSpan, grid.Length)];
+            column = Math.Min(column, columns - 1);
+            columnEnd = column < last ? Math.Min(columnEnd, last) : columns;
+            moved.Add(slot with { Row = row, Column = column, RowSpan = Math.Max(1, rowEnd - row), ColumnSpan = Math.Max(1, columnEnd - column) });
+        }
+
+        return (moved, widths, down[^1]);
+    }
+
+    /// <summary>
+    /// The new number of each track: one for each stretch of tracks between items' edges that some item covers. The last entry,
+    /// past the last track, is how many there are. <paramref name="held"/>, where given, says for each track whether an item
+    /// covers it.
+    /// </summary>
+    private static int[] Numbers(List<GridSlot> slots, int tracks, Func<GridSlot, (int Start, int Span)> extent, bool[]? held = null)
+    {
+        bool[] edge = new bool[tracks + 1];
+        int[] cover = new int[tracks + 1];
+        foreach (GridSlot slot in slots)
+        {
+            (int start, int span) = extent(slot);
+            int end = Math.Min(start + span, tracks);
+            if (start < end)
+            {
+                edge[start] = edge[end] = true;
+                cover[start]++;
+                cover[end]--;
+            }
+        }
+
+        int[] numbers = new int[tracks + 1];
+        int number = 0, over = 0;
+        for (int track = 0; track < tracks; track++)
+        {
+            over += cover[track];
+            numbers[track] = number;
+            if (held is not null)
+            {
+                held[track] = over > 0;
+            }
+
+            // A stretch ends at the next edge: it counts once, at its last track.
+            if (over > 0 && edge[track + 1])
+            {
+                number++;
+            }
+        }
+
+        numbers[tracks] = number;
+        return numbers;
     }
 
     private static Table Boxed(ContentControl group, BoxStyle box, double textWidth)

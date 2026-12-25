@@ -105,6 +105,10 @@ in the format's load options (`DocxLoadOptions.Limits`, `RtfLoadOptions.Limits`,
 | `MaxCompressionRatio` | 1,000 | The highest compression ratio a part over 1 MiB may have, against ZIP bombs |
 | `MaxDepth` | 256 | How deep elements, tables and other structures may nest; deeper HTML is kept as plain text |
 
+A DOCX file can name one thing many times: a header that several sections use, a note referred to more than once, an
+embedded RTF part. Each use is read into the document. After the first, these reads may together come to a 32nd of
+`MaxTotalSize` (64 MiB by default); an RTF part counts as sixteen times its size.
+
 DOC files take the same limits in `DocumentLoadOptions.Limits` (see [DOC](doc.md#limits)). XML is read with DTDs
 prohibited and no resolver, so a file cannot reach other files or the network through its markup. Pictures are decoded
 under Egami's `SafetyLimits` (by default at most 268 million pixels a frame and 2 GiB in all); to tighten them, set

@@ -180,6 +180,9 @@ A page colour (`Document.PageColor`) is written as the body's `background-color`
 (`start` and `value`), right-to-left paragraphs and lists get `dir="rtl"`, and a paragraph with leading or repeated spaces
 is written with `white-space: pre-wrap`.
 
+A link whose address runs script (`javascript:`, `vbscript:`, or `data:` of HTML or XML, SVG included) keeps its text and
+is written without the address, with a warning, in HTML, MHTML and EPUB.
+
 In `Markup`, inserted text is in `<ins>` and deleted text in `<del>`, each with `data-author` and `datetime` and a class
 `egap-author-1`, `egap-author-2` and so on that colours it per author, in the colours of PDF markup. A deleted paragraph is
 a `<p>` holding a `<del>`. Text whose formatting changed is in a `<span class="egap-format-change">` whose `title` names

@@ -431,6 +431,8 @@ internal sealed partial class DocxReader
 
     private void ReadFonts()
     {
+        Dictionary<(OpcPart Part, string? Key), byte[]?> fontData = [];
+        HashSet<OpcPart> copiedFonts = [];
         if (package.GetRelatedPart(main.Relationships, OpcRelationshipTypes.FontTable) is not { } part || part.LoadXml().Root is not { } root)
         {
             return;
@@ -456,13 +458,32 @@ internal sealed partial class DocxReader
                     continue;
                 }
 
-                byte[] bytes = (byte[])fontPart.Data.Clone();
-                if (embed.W("fontKey") is { } key && !Deobfuscate(bytes, key))
+                // One copy for each part and key, however many fonts name them.
+                string? key = embed.W("fontKey");
+                if (!fontData.TryGetValue((fontPart, key), out byte[]? bytes))
                 {
-                    continue;
+                    bytes = fontPart.Data;
+                    if (key is not null)
+                    {
+                        if (!copiedFonts.Add(fontPart))
+                        {
+                            ReadAgain(bytes.Length);
+                        }
+
+                        bytes = (byte[])bytes.Clone();
+                        if (!Deobfuscate(bytes, key))
+                        {
+                            bytes = null;
+                        }
+                    }
+
+                    fontData[(fontPart, key)] = bytes;
                 }
 
-                document.EmbeddedFonts.Add(new EmbeddedFont(family, bold, italic, bytes));
+                if (bytes is not null)
+                {
+                    document.EmbeddedFonts.Add(new EmbeddedFont(family, bold, italic, bytes));
+                }
             }
         }
     }
