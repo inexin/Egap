@@ -77,7 +77,9 @@ public sealed partial class PdfDocument
         List<PdfRedactAnnotation> marks = [];
         foreach (PdfTextMatch match in FindText(pattern, find))
         {
-            PdfRedactAnnotation mark = new(match.Box) { QuadPoints = [.. match.Quads.SelectMany(q => q.ToPoints())] };
+            // What is removed is the upright box around each quadrilateral, so slanted text is marked glyph by glyph.
+            IEnumerable<PdfQuad> quads = match.Quads.Any(TextSearch.IsSlanted) ? match.Glyphs.Select(g => TextSearch.Quad([g])) : match.Quads;
+            PdfRedactAnnotation mark = new(match.Box) { QuadPoints = [.. quads.SelectMany(q => q.ToPoints())] };
             marks.Add(Pages[match.PageIndex].Annotations.Add(mark));
         }
 

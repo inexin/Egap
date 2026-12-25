@@ -79,6 +79,25 @@ public sealed class RedactTextTests
     }
 
     [Fact]
+    public void SlantedTextIsMarkedAlongItsSlant()
+    {
+        // A word at 45 degrees, with plain text in two corners of the square around it.
+        using PdfDocument pdf = Helvetica("BT /F1 40 Tf 0.7071 0.7071 -0.7071 0.7071 100 200 Tm (CONFIDENTIAL) Tj ET "
+            + "BT /F1 10 Tf 105 380 Td (upper) Tj ET BT /F1 10 Tf 260 210 Td (lower) Tj ET");
+
+        PdfQuad quad = Assert.Single(Assert.Single(pdf.FindText("CONFIDENTIAL", cancellationToken: TestContext.Current.CancellationToken)).Quads);
+        Assert.InRange(Math.Sqrt(Math.Pow(quad.UpperLeft.X - quad.LowerLeft.X, 2) + Math.Pow(quad.UpperLeft.Y - quad.LowerLeft.Y, 2)), 30, 50);
+        Assert.Equal(quad.LowerRight.X - quad.LowerLeft.X, quad.LowerRight.Y - quad.LowerLeft.Y, 1e-6);
+
+        pdf.RedactText("CONFIDENTIAL");
+
+        string text = Reopen(pdf).Pages[0].ExtractText();
+        Assert.DoesNotContain("CONF", text, StringComparison.Ordinal);
+        Assert.Contains("upper", text, StringComparison.Ordinal);
+        Assert.Contains("lower", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AReplacementPhraseIsWrittenAsItIs()
     {
         using PdfDocument pdf = Helvetica("BT /F1 12 Tf 72 700 Td (Now $5.00 today) Tj ET");

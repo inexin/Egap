@@ -127,7 +127,7 @@ internal static class TextSearch
     {
         List<PdfTextGlyph> glyphs = [];
         List<PdfQuad> quads = [];
-        List<PdfRectangle> lineBoxes = [];
+        List<PdfTextGlyph> onLine = [];
         int line = -1;
         for (int i = start; i < start + length; i++)
         {
@@ -141,15 +141,15 @@ internal static class TextSearch
                 continue;    // the glyph stands for more than one character, such as a ligature
             }
 
-            if (block.Lines[i] != line && lineBoxes.Count > 0)
+            if (block.Lines[i] != line && onLine.Count > 0)
             {
-                quads.Add(PdfQuad.FromRectangle(PdfTextWord.Union(lineBoxes)));
-                lineBoxes.Clear();
+                quads.Add(Quad(onLine));
+                onLine.Clear();
             }
 
             line = block.Lines[i];
             glyphs.Add(glyph);
-            lineBoxes.Add(glyph.Box);
+            onLine.Add(glyph);
         }
 
         if (glyphs.Count == 0)
@@ -157,9 +157,73 @@ internal static class TextSearch
             return null;
         }
 
-        quads.Add(PdfQuad.FromRectangle(PdfTextWord.Union(lineBoxes)));
+        quads.Add(Quad(onLine));
         string matched = Regex.Replace(block.Text.Substring(start, length), @"\s+", " ");
         return new PdfTextMatch(pageIndex, matched, glyphs, quads);
+    }
+
+    /// <summary>
+    /// The quadrilateral around glyphs on one line: upright for text that runs across or up the page, turned with the
+    /// baseline for slanted text.
+    /// </summary>
+    internal static PdfQuad Quad(IReadOnlyList<PdfTextGlyph> glyphs)
+    {
+        double dx = 0, dy = 0;
+        foreach (PdfTextGlyph glyph in glyphs)
+        {
+            dx += glyph.End.X - glyph.Origin.X;
+            dy += glyph.End.Y - glyph.Origin.Y;
+        }
+
+        double run = Math.Sqrt((dx * dx) + (dy * dy));
+        if (run > 0)
+        {
+            dx /= run;
+            dy /= run;
+        }
+
+        if (!(Math.Abs(dx) > 0.02 && Math.Abs(dy) > 0.02))
+        {
+            return PdfQuad.FromRectangle(PdfTextWord.Union(glyphs.Select(g => g.Box)));
+        }
+
+        // Along the baseline (d) and across it (n), measured from the first glyph's origin.
+        double nx = -dy, ny = dx;
+        PdfPoint start = glyphs[0].Origin;
+        double left = double.MaxValue, right = double.MinValue, bottom = double.MaxValue, top = double.MinValue;
+        foreach (PdfTextGlyph glyph in glyphs)
+        {
+            // A glyph has no ascent and descent of its own: they are what its upright box adds to its baseline.
+            double ux = glyph.End.X - glyph.Origin.X, uy = glyph.End.Y - glyph.Origin.Y;
+            bool acrossInX = Math.Abs(nx) >= Math.Abs(ny);
+            double n = acrossInX ? nx : ny;
+            double u = acrossInX ? ux : uy;
+            double origin = acrossInX ? glyph.Origin.X : glyph.Origin.Y;
+            double min = acrossInX ? glyph.Box.Left : glyph.Box.Bottom;
+            double max = acrossInX ? glyph.Box.Right : glyph.Box.Top;
+            double atMin = (min - origin - Math.Min(0, u)) / n;
+            double atMax = (max - origin - Math.Max(0, u)) / n;
+            double limit = 1.5 * Math.Abs(glyph.FontSize);
+            double low = Math.Clamp(Math.Min(atMin, atMax), -limit, limit);
+            double high = Math.Clamp(Math.Max(atMin, atMax), -limit, limit);
+
+            double across = ((glyph.Origin.X - start.X) * nx) + ((glyph.Origin.Y - start.Y) * ny);
+            double from = ((glyph.Origin.X - start.X) * dx) + ((glyph.Origin.Y - start.Y) * dy);
+            double to = ((glyph.End.X - start.X) * dx) + ((glyph.End.Y - start.Y) * dy);
+            left = Math.Min(left, Math.Min(from, to));
+            right = Math.Max(right, Math.Max(from, to));
+            bottom = Math.Min(bottom, across + low);
+            top = Math.Max(top, across + high);
+        }
+
+        PdfPoint At(double along, double across) => new(start.X + (along * dx) + (across * nx), start.Y + (along * dy) + (across * ny));
+        return new PdfQuad(At(left, top), At(right, top), At(left, bottom), At(right, bottom));
+    }
+
+    /// <summary>Whether a quadrilateral is turned, neither level nor upright.</summary>
+    internal static bool IsSlanted(PdfQuad quad)
+    {
+        return Math.Abs(quad.UpperRight.X - quad.UpperLeft.X) > 1e-6 && Math.Abs(quad.UpperRight.Y - quad.UpperLeft.Y) > 1e-6;
     }
 
     /// <summary>Whether a line continues the block the previous one is in: just under it, overlapping it across.</summary>

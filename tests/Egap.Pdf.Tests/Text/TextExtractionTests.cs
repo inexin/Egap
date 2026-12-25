@@ -35,6 +35,33 @@ public sealed class TextExtractionTests
         Assert.Equal(-1, text.Glyphs[0].Code);
     }
 
+    [Theory]
+    [InlineData("12.50 \u05DD\u05D5\u05DC\u05E9", "\u05E9\u05DC\u05D5\u05DD 12.50")]
+    [InlineData("19.10.2026 \u05DD\u05D5\u05DC\u05E9", "\u05E9\u05DC\u05D5\u05DD 19.10.2026")]
+    [InlineData("Hello World \u05D3\u05D5\u05D0\u05DE \u05D1\u05D5\u05D8 \u05DD\u05DC\u05D5\u05E2 \u05DD\u05D5\u05DC\u05E9", "\u05E9\u05DC\u05D5\u05DD \u05E2\u05D5\u05DC\u05DD \u05D8\u05D5\u05D1 \u05DE\u05D0\u05D5\u05D3 Hello World")]
+    [InlineData("\u0662\u0660\u0662\u0666 \u0629\u0646\u0633", "\u0633\u0646\u0629 \u0662\u0660\u0662\u0666")]
+    [InlineData("12 34 \u05DD\u05D5\u05DC\u05E9", "\u05E9\u05DC\u05D5\u05DD 34 12")]
+    [InlineData("50% \u05DD\u05D5\u05DC\u05E9", "\u05E9\u05DC\u05D5\u05DD 50%")]
+    public void ReadsNumbersAndLatinPhrasesInRightToLeftLinesInTheirOwnOrder(string shown, string read)
+    {
+        // Each character is shown left to right, as content writes a right-to-left line.
+        string glyphs = string.Concat(shown.Select(c => $"/Span << /ActualText <FEFF{(int)c:X4}> >> BDC (x) Tj EMC "));
+        PdfPage page = Page($"BT /F1 12 Tf 72 700 Td {glyphs}ET");
+
+        Assert.Equal(read, page.ExtractText());
+    }
+
+    [Fact]
+    [Trait("Category", "Timing")]
+    public void ReadsDeeplyNestedMarkedContentQuickly()
+    {
+        PdfPage page = Page(string.Concat(Enumerable.Repeat("/A BMC ", 100_000)) + "BT /F1 12 Tf 72 700 Td (deep) Tj ET");
+
+        System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Equal("deep", page.ExtractText());
+        Assert.True(watch.Elapsed.TotalSeconds < 5, $"took {watch.Elapsed}");
+    }
+
     [Fact]
     public void SortsByPositionWhenAsked()
     {
