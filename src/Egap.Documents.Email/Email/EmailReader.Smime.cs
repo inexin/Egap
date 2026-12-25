@@ -1,5 +1,4 @@
 using System.Formats.Asn1;
-using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 
 using Egap.Documents.Html;
@@ -195,18 +194,9 @@ internal sealed partial class EmailReader
         {
             foreach (CmsSignerInfo signer in data.Signers)
             {
-                string? name = null, address = null;
-                try
-                {
-                    X509Certificate2? certificate = signer.FindCertificate(certificates);
-                    name = certificate?.GetNameInfo(X509NameType.SimpleName, forIssuer: false) is { Length: > 0 } simple ? simple : null;
-                    address = certificate?.GetNameInfo(X509NameType.EmailName, forIssuer: false) is { Length: > 0 } mail ? mail : null;
-                }
-                catch (CryptographicException)
-                {
-                    // A certificate whose fields do not decode names no one.
-                }
-
+                X509Certificate2? certificate = signer.FindCertificate(certificates);
+                string? name = certificate?.GetNameInfo(X509NameType.SimpleName, forIssuer: false) is { Length: > 0 } simple ? simple : null;
+                string? address = certificate?.GetNameInfo(X509NameType.EmailName, forIssuer: false) is { Length: > 0 } mail ? mail : null;
                 signatures.Add(new EmailSignature(name, address, signer.SigningTime));
             }
         }

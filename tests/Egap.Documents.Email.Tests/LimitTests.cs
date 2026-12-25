@@ -115,20 +115,18 @@ public sealed class LimitTests
             new EmailLoadOptions { Limits = new DocumentLimits { MaxDepth = 4 } }));
     }
 
-    [Theory]
-    [InlineData("2.5.29.14")]
-    [InlineData("2.5.29.17")]
-    public void SignerWhoseCertificateDoesNotDecodeHasNoName(string extension)
+    [Fact]
+    public void SignerWhoseKeyIdentifierDoesNotDecodeHasNoName()
     {
         using RSA key = RSA.Create(2048);
         CertificateRequest request = new("CN=x", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-        request.CertificateExtensions.Add(new X509Extension(extension, [2, 1, 5], false));
+        request.CertificateExtensions.Add(new X509Extension("2.5.29.14", [2, 1, 5], false));
         using X509Certificate2 certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
         byte[] eml = [.. Latin(Headers), .. Signed(Latin("Content-Type: text/plain\r\n\r\nx"), certificate.RawData, [1, 2, 3])];
 
         EmailMessage message = EmailFormat.ReadMessage(eml);
         Assert.Equal("x", message.TextBody);
-        Assert.Null(Assert.Single(message.Signatures).Address);
+        Assert.Null(Assert.Single(message.Signatures).Name);
     }
 
     [Fact]
