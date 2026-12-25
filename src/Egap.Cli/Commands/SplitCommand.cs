@@ -53,6 +53,11 @@ internal static class SplitCommand
             return Batch.Run(session, files, batch, file =>
             {
                 using PdfDocument document = PdfInput.Open(session, file, secret);
+                if (document.IsEncrypted)
+                {
+                    throw EncryptionRule.Refusal("It is encrypted and the parts would not be. Decrypt it first (egap decrypt), then split the decrypted file.");
+                }
+
                 List<string> written = [];
                 List<IReadOnlyList<int>> groups = Groups(document, parts, size);
                 for (int i = 0; i < groups.Count; i++)

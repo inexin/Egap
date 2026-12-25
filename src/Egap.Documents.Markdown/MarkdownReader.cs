@@ -48,6 +48,16 @@ internal sealed class MarkdownReader
     private readonly MarkdownLoadOptions options;
     private int notesInProgress;
 
+    /// <summary>The most emphasis, links and the like inside each other; what nests deeper is kept as plain text.</summary>
+    private const int MaxInlineDepth = 128;
+
+    private int inlineDepth;
+
+    /// <summary>Each footnote's size once built, and what is left for building ones referenced again.</summary>
+    private readonly Dictionary<MdFootnote, long> noteSizes = [];
+
+    private long noteCopies = 100_000;
+
     private Run? openRun;
 
     private readonly StringBuilder openText = new();
@@ -102,7 +112,8 @@ internal sealed class MarkdownReader
     {
         public List List { get; } = list;
 
-        public bool[] Configured { get; } = new bool[9];
+        /// <summary>What each level was set up for, and the item its latest list sits in; null for a level not yet used.</summary>
+        public (bool Ordered, char Delimiter, int Start, int Item)?[] Levels { get; } = new (bool, char, int, int)?[9];
     }
 
     private void AddBlocks(ContainerBlock parent, Context context)
@@ -242,21 +253,19 @@ internal sealed class MarkdownReader
 
     private void AddList(ListBlock mdList, Context context)
     {
-        ListState state;
-        int level;
-        if (context.List is null)
-        {
-            state = new ListState(document.Lists.Add(document.Lists.AddDefinition()));
-            level = 0;
-        }
-        else
-        {
-            state = context.List;
-            level = Math.Min(context.Level + 1, 8);
-        }
-
+        int level = context.List is null ? 0 : Math.Min(context.Level + 1, 8);
         int start = StartOf(mdList);
+
+        // A nested list shares its outer list's Word list, which holds one format and start a level: one that differs from
+        // what its level has, or a second numbered list in the same item, gets a list of its own.
+        int owner = context.Frames.LastOrDefault(f => f.Kind == 'I')?.Id ?? 0;
+        char delimiter = mdList.IsOrdered ? mdList.OrderedDelimiter : '\0';
+        ListState state = context.List is not null && !(context.List.Levels[level] is { } used
+            && (used.Ordered != mdList.IsOrdered || (mdList.IsOrdered && (used.Delimiter != delimiter || used.Start != start || used.Item == owner))))
+                ? context.List
+                : new ListState(document.Lists.Add(document.Lists.AddDefinition()));
         ConfigureLevel(state, level, mdList, start);
+        state.Levels[level] = (mdList.IsOrdered, delimiter, start, owner);
         int listId = nextFrameId++;
         int number = start;
         foreach (Markdig.Syntax.Block itemNode in mdList)
@@ -339,12 +348,11 @@ internal sealed class MarkdownReader
 
     private static void ConfigureLevel(ListState state, int level, ListBlock mdList, int start)
     {
-        if (state.Configured[level])
+        if (state.Levels[level] is not null)
         {
             return;
         }
 
-        state.Configured[level] = true;
         ListLevel format = state.List.Definition.Levels[level];
         format.ParagraphFormat.LeftIndent = LevelIndent * (level + 1);
         format.ParagraphFormat.FirstLineIndent = -18;
@@ -455,6 +463,13 @@ internal sealed class MarkdownReader
 
     private void AddInlines(NodeCollection<Inline> target, ContainerInline parent, RunFormat format, CharacterStyle? style)
     {
+        if (inlineDepth >= MaxInlineDepth)
+        {
+            AppendRun(target, PlainText(parent), format, style);
+            return;
+        }
+
+        inlineDepth++;
         for (Markdig.Syntax.Inlines.Inline? node = parent.FirstChild; node is not null; node = node.NextSibling)
         {
             switch (node)
@@ -551,6 +566,8 @@ internal sealed class MarkdownReader
                     break;
             }
         }
+
+        inlineDepth--;
     }
 
     private CharacterStyle HyperlinkStyle() => (CharacterStyle)document.Styles.AddBuiltIn(BuiltInStyle.Hyperlink);
@@ -576,6 +593,20 @@ internal sealed class MarkdownReader
 
     private void AddFootnote(NodeCollection<Inline> target, MdFootnote definition)
     {
+        // Each reference holds the note's whole text, so what many references to a long note add up to is bounded: past
+        // that, a reference stays as its number, superscript.
+        bool again = noteSizes.TryGetValue(definition, out long size);
+        if (again)
+        {
+            if (size > noteCopies)
+            {
+                AppendRun(target, definition.Order.ToString(CultureInfo.InvariantCulture), new RunFormat { VerticalPosition = VerticalTextPosition.Superscript }, null);
+                return;
+            }
+
+            noteCopies -= size;
+        }
+
         Footnote note = new(document);
         notesInProgress++;
         AddBlocks(definition, new Context(note.Story, 0, null, 0, null, []));
@@ -588,6 +619,11 @@ internal sealed class MarkdownReader
         if (note.Story.Paragraphs.FirstOrDefault() is { } firstParagraph)
         {
             firstParagraph.Style ??= (ParagraphStyle)document.Styles.AddBuiltIn(BuiltInStyle.FootnoteText);
+        }
+
+        if (!again)
+        {
+            noteSizes[definition] = note.Story.Descendants().Sum(n => 1L + (n is Run run ? run.Text.Length / 64 : n is Picture picture ? picture.Image.Bytes.Length / 1024 : 0));
         }
 
         target.Add(note);
@@ -603,7 +639,9 @@ internal sealed class MarkdownReader
 
     private static void AppendPlainText(ContainerInline node, StringBuilder text)
     {
-        for (Markdig.Syntax.Inlines.Inline? child = node.FirstChild; child is not null; child = child.NextSibling)
+        // A walk without recursion: inlines nest as deep as the file makes them.
+        Markdig.Syntax.Inlines.Inline? child = node.FirstChild;
+        while (child is not null)
         {
             switch (child)
             {
@@ -622,10 +660,17 @@ internal sealed class MarkdownReader
                 case AutolinkInline a:
                     text.Append(a.Url);
                     break;
-                case ContainerInline inner:
-                    AppendPlainText(inner, text);
-                    break;
+                case ContainerInline { FirstChild: { } first }:
+                    child = first;
+                    continue;
             }
+
+            while (child.NextSibling is null && child.Parent is { } parent && parent != node)
+            {
+                child = parent;
+            }
+
+            child = child.NextSibling;
         }
     }
 

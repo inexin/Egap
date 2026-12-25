@@ -24,13 +24,13 @@ internal sealed class MsgProperties
     private const ushort BinaryType = 0x0102;
     private const ushort ObjectType = 0x000D;
 
-    private readonly CompoundFile file;
+    private readonly Func<CompoundFileEntry, byte[]> read;
     private readonly Dictionary<ushort, (ushort Type, ulong Value)> fixedValues = [];
     private readonly Dictionary<string, CompoundFileEntry> children = new(StringComparer.OrdinalIgnoreCase);
 
-    private MsgProperties(CompoundFile file, string storage)
+    private MsgProperties(CompoundFile file, string storage, Func<CompoundFileEntry, byte[]> read)
     {
-        this.file = file;
+        this.read = read;
         Storage = storage;
         string prefix = storage.Length == 0 ? "" : storage + "/";
         foreach (CompoundFileEntry entry in file.Entries)
@@ -54,14 +54,14 @@ internal sealed class MsgProperties
 
     /// <summary>
     /// Reads a storage's properties; <paramref name="headerSize"/> is 32 for a top-level message, 24 for an embedded one and 8
-    /// for a recipient or attachment ([MS-OXMSG] 2.4.1).
+    /// for a recipient or attachment ([MS-OXMSG] 2.4.1). Every stream is read with <paramref name="read"/>.
     /// </summary>
-    public static MsgProperties Read(CompoundFile file, string storage, int headerSize)
+    public static MsgProperties Read(CompoundFile file, string storage, int headerSize, Func<CompoundFileEntry, byte[]> read)
     {
-        MsgProperties properties = new(file, storage);
+        MsgProperties properties = new(file, storage, read);
         if (properties.children.TryGetValue("__properties_version1.0", out CompoundFileEntry? stream) && stream.Type == CompoundFileEntryType.Stream)
         {
-            byte[] bytes = file.ReadStream(stream);
+            byte[] bytes = read(stream);
             for (int at = headerSize; at + 16 <= bytes.Length; at += 16)
             {
                 uint tag = BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(at));
@@ -108,10 +108,10 @@ internal sealed class MsgProperties
     {
         if (Stream(id, Unicode) is { } unicode)
         {
-            return Trim(Encoding.Unicode.GetString(file.ReadStream(unicode)));
+            return Trim(Encoding.Unicode.GetString(read(unicode)));
         }
 
-        return Stream(id, String8) is { } ansi ? Trim(Ansi.GetString(file.ReadStream(ansi))) : null;
+        return Stream(id, String8) is { } ansi ? Trim(Ansi.GetString(read(ansi))) : null;
 
         static string Trim(string text)
         {
@@ -121,7 +121,7 @@ internal sealed class MsgProperties
     }
 
     /// <summary>A PT_BINARY property, or null.</summary>
-    public byte[]? Binary(ushort id) => Stream(id, BinaryType) is { } entry ? file.ReadStream(entry) : null;
+    public byte[]? Binary(ushort id) => Stream(id, BinaryType) is { } entry ? read(entry) : null;
 
     /// <summary>The size of a PT_BINARY property's stream, or null.</summary>
     public long? BinarySize(ushort id) => Stream(id, BinaryType)?.Size;

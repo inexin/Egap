@@ -281,6 +281,9 @@ internal static class DrawingEffects
         }
     }
 
+    /// <summary>The most pixels a glow grows a shape by: Word's and PowerPoint's largest glow (150 points) at about 300 dpi.</summary>
+    private const int MostGlowGrowth = 320;
+
     /// <summary>A glow: the shape as drawn, in the glow's colour, grown and blurred by the glow's radius.</summary>
     private static void Glow(Canvas canvas, XElement glow, Rgba8 color, float scale, Action<Canvas> body)
     {
@@ -290,8 +293,8 @@ internal static class DrawingEffects
             return;
         }
 
-        int grow = Math.Max(1, (int)Math.Round(radius / 2 * scale));
-        float sigma = Math.Min(MaskBlur.MaxSigma, radius / 3 * scale);
+        int grow = (int)Math.Clamp(Math.Round(radius / 2 * scale), 1, MostGlowGrowth);
+        float sigma = Math.Min(MostGlowGrowth * 2 / 3f, radius / 3 * scale);
         int saved = canvas.SaveLayer(new LayerOptions
         {
             Filter = ops =>

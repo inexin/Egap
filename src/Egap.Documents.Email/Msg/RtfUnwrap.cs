@@ -316,7 +316,7 @@ internal sealed class RtfUnwrap
                 }
 
                 break;
-            case "fonttbl":
+            case "fonttbl" when !fonts:
                 ReadFontTable();
                 break;
             case "bin" when hasParameter:

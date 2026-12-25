@@ -47,6 +47,9 @@ using Egap.Documents;
 Document readme = MarkdownFormat.Load("README.md", new MarkdownLoadOptions { Extensions = MarkdownExtensions.GitHub });
 ```
 
+Each reference to a footnote holds the note's text. When many references to long notes would add up to far more than the
+file holds, later references are superscript numbers. Emphasis and links nested more than 128 deep are kept as text.
+
 Images are not fetched unless you pass `MarkdownLoadOptions.ImageResolver`, which gives the bytes for a URL or null. An
 image left unfetched becomes a picture that links to its URL. `PdfConvert.FromFile` reads a Markdown file's images from the
 file's own folder, and never from the network.
@@ -75,7 +78,7 @@ Pictures with an address of their own are written as links to it. The others, su
 | `ImagesFolder` | `<name>.images` | The folder beside the Markdown file that images are written to |
 | `ImageWriter` | None | Stores a picture and returns its address, or null to leave it out with a warning |
 | `EmbedImages` | `false` | The same as `Images` set to `DataUris` |
-| `FigureResolution` | 150 | Dots per inch for vector figures (Word's EMF and WMF pictures) written as PNG |
+| `FigureResolution` | 150 | Dots per inch for vector figures (Word's EMF and WMF pictures) written as PNG, lowered for a figure that would pass 16,384 pixels a side or 67 million in all |
 | `VectorFiguresAsSvg` | `false` | Writes vector figures as SVG instead of PNG |
 | `MinImageSize` | 6 | Pictures narrower or shorter than this, in points, are left out as decoration (0 keeps them all) |
 | `KeepBackgroundImages` | `false` | Keeps pictures behind the text, such as page backgrounds and watermarks |

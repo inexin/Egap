@@ -56,6 +56,8 @@
     <InternalsVisibleTo Include="Egap.Pdf.Tests" />
     <InternalsVisibleTo Include="Egap.Pdf.Benchmarks" />
     <InternalsVisibleTo Include="Egap.Pdf.Fuzz" />
+    <!-- egap places redaction areas on the page as shown, and keeps form fields on a page it copies. -->
+    <InternalsVisibleTo Include="Egap.Cli" />
     <!-- E-mail reads S/MIME signatures with the CMS reader PDF signatures use. -->
     <InternalsVisibleTo Include="Egap.Documents.Email" />
     <!-- PDF to document reads right-to-left lines as text extraction does. -->

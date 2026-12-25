@@ -48,7 +48,7 @@ internal static partial class ShapePainter
             stroke = stroke with { MiterLimit = Math.Max(1, (float)(limit / 100000)) };
         }
 
-        if (Dash(line, width) is { } dash)
+        if (Dash(line, width) is { } dash && !TooManyDashes(path, dash))
         {
             // On a closed outline PowerPoint starts the pattern a line's width before the end of the closing side, as
             // measured against its renders; an open one starts at its first point.
@@ -74,6 +74,32 @@ internal static partial class ShapePainter
         }
 
         Arrowheads(canvas, path, line, width, paint);
+    }
+
+    /// <summary>The most dashes one outline is cut into; past it, far more than a page can show, the line draws solid.</summary>
+    private const int MostDashes = 100_000;
+
+    /// <summary>
+    /// Whether the dash pattern would cut <paramref name="path"/> into more than <see cref="MostDashes"/> dashes. The length is
+    /// taken along the path's points, which is never much less than the outline's own.
+    /// </summary>
+    private static bool TooManyDashes(Path path, float[] dash)
+    {
+        double period = 0;
+        foreach (float length in dash)
+        {
+            period += length;
+        }
+
+        double total = 0;
+        ReadOnlySpan<Vector2> points = path.Points;
+        for (int i = 1; i < points.Length; i++)
+        {
+            total += Vector2.Distance(points[i - 1], points[i]);
+        }
+
+        // Each pair of lengths is one dash.
+        return total / period * (dash.Length / 2) > MostDashes;
     }
 
     /// <summary>

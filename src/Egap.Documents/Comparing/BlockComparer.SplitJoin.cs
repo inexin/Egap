@@ -353,6 +353,22 @@ internal sealed partial class BlockComparer
             target[p] = manyIsBase ? many[p] : p == k - 1 ? one : result.Import(many[p], deep: false);
         }
 
+        // For documents with different sections: the result's paragraph that stands for each paragraph of the other document,
+        // and the pieces whose marks are tracked, so a section break after one of those is that mark.
+        List<Paragraph> others = baseIsRevised ? a : b;
+        for (int p = 0; p < others.Count; p++)
+        {
+            Placed(others[p], target[others.Count == k ? p : k - 1]);
+        }
+
+        if (wholes is not null)
+        {
+            for (int p = 0; p < k - 1; p++)
+            {
+                wholes.Add(target[p]);
+            }
+        }
+
         if (placed is not null)
         {
             for (int p = 0; p < b.Count; p++)

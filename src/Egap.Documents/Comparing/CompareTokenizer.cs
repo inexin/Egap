@@ -292,7 +292,7 @@ internal sealed class ParagraphTokens
                     pieces?.Add(new ParagraphPiece(PieceKind.Marker, inline, 1, walker.At, 0));
                     break;
                 default:
-                    int count = inline is FieldStart && FieldEndIndex(inlines, i) is int end ? end - i + 1 : 1;
+                    int count = inline is FieldStart && walker.FieldEnd(inlines, i) is int end ? end - i + 1 : 1;
                     ParagraphPiece atom = new(PieceKind.Atom, inline, count, walker.At, 1);
                     pieces?.Add(atom);
                     walker.Atom(ref sink, atom);
@@ -312,6 +312,28 @@ internal sealed class ParagraphTokens
         private int stretchStart;
         private int stretchRuns;
         private Run? stretchRun;
+
+        // Where each field start of the paragraph ends, once one was found that does not end.
+        private int[]? fieldEnds;
+
+        /// <summary>
+        /// Where the field that starts at <paramref name="start"/> ends; null when it does not. A field is looked through once; one
+        /// with no end would be looked through to the paragraph's end each time, so the first such matches all the rest at once.
+        /// </summary>
+        public int? FieldEnd(NodeCollection<Inline> inlines, int start)
+        {
+            if (fieldEnds is null)
+            {
+                if (FieldEndIndex(inlines, start) is int end)
+                {
+                    return end;
+                }
+
+                fieldEnds = FieldEnds(inlines);
+            }
+
+            return fieldEnds[start] is var matched and > 0 ? matched : null;
+        }
 
         /// <summary>Where the next piece starts in the compared text.</summary>
         public int At { get; private set; }
@@ -544,6 +566,27 @@ internal sealed class ParagraphTokens
         return false;
     }
 
+    /// <summary>For each field start, where its end is; 0 for one with no end and for other inlines.</summary>
+    private static int[] FieldEnds(NodeCollection<Inline> inlines)
+    {
+        int[] ends = new int[inlines.Count];
+        Stack<int> open = [];
+        for (int i = 0; i < inlines.Count; i++)
+        {
+            switch (inlines[i])
+            {
+                case FieldStart:
+                    open.Push(i);
+                    break;
+                case FieldEnd when open.TryPop(out int start):
+                    ends[start] = i;
+                    break;
+            }
+        }
+
+        return ends;
+    }
+
     private static int? FieldEndIndex(NodeCollection<Inline> inlines, int start)
     {
         int depth = 0;
@@ -596,53 +639,125 @@ internal sealed class ParagraphTokens
                 continue;
             }
 
-            key.Append(inline.GetType().Name).Append(':');
-            switch (inline)
+            if (inline is Hyperlink or InlineContentControl)
             {
-                case Break line:
-                    key.Append(line.Kind);
-                    break;
-                case Picture picture:
-                    key.Append(Hash(picture.Image.Bytes.Span).ToString("x16", CultureInfo.InvariantCulture))
-                        .Append(':').Append(picture.Width.ToString("R", CultureInfo.InvariantCulture))
-                        .Append('x').Append(picture.Height.ToString("R", CultureInfo.InvariantCulture));
-                    break;
-                case Shape shape:
-                    key.Append(shape.Kind).Append(':').Append(shape.Width.ToString("R", CultureInfo.InvariantCulture))
-                        .Append('x').Append(shape.Height.ToString("R", CultureInfo.InvariantCulture)).Append(':')
-                        .Append(shape.TextBox is null ? '-' : '+');
-                    break;
-                case Footnote note:
-                    key.Append(note.Kind).Append(':').Append(note.CustomMark);
-                    break;
-                case Hyperlink link when acrossFormats:
-                    // HTML drops the white space at a line's end, and keeps runs of it as one.
-                    key.Append(link.Address).Append('#').Append(link.Anchor).Append(':')
-                        .AppendJoin(' ', link.GetText().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-                    break;
-                case Hyperlink link:
-                    key.Append(link.Address).Append('#').Append(link.Anchor).Append(':').Append(link.GetText());
-                    break;
-                case Ruby ruby:
-                    // A ruby is its base and its annotation: a change of either is a change of the ruby.
-                    key.Append(ruby.GetText()).Append('\u0002').Append(ruby.Text);
-                    break;
-                case Island island when acrossFormats:
-                    // Each format keeps its own markup for what it cannot read, so across formats an island is known only
-                    // by its kind, and a drawing (a VML shape, a shape group, an embedded object) as one, as one format
-                    // keeps as a VML shape what another keeps as a group or an object.
-                    key.Append(island.Kind is IslandKind.Math or IslandKind.Chart or IslandKind.SmartArt or IslandKind.Ink ? island.Kind : IslandKind.Other);
-                    break;
-                case Island island:
-                    key.Append(island.Kind).Append(':').Append(island.Format).Append(':')
-                        .Append(Hash(Encoding.UTF8.GetBytes(island.Markup)).ToString("x16", CultureInfo.InvariantCulture));
-                    break;
-                default:
-                    key.Append(inline.GetText());
-                    break;
+                CompositeKey((CompositeInline)inline, acrossFormats, key);
+            }
+            else
+            {
+                LeafKey(inline, acrossFormats, key);
             }
 
             key.Append('\u0001');
+        }
+    }
+
+    /// <summary>
+    /// What a link or content control is compared by: its link, its text, and what each other inline it holds is compared by,
+    /// so another picture or shape in it is a change. Across formats a link's text goes with its white space folded.
+    /// </summary>
+    private static void CompositeKey(CompositeInline composite, bool acrossFormats, StringBuilder key)
+    {
+        bool folded = acrossFormats && composite is Hyperlink;
+        AppendHead(composite, key);
+        if (folded)
+        {
+            key.AppendJoin(' ', composite.GetText().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        }
+
+        // Walked without recursion, however deep composites are nested.
+        Stack<(NodeCollection<Inline> Inlines, int Next)> outer = [];
+        NodeCollection<Inline> inlines = composite.Inlines;
+        for (int i = 0; ; i++)
+        {
+            while (i == inlines.Count)
+            {
+                if (!outer.TryPop(out var up))
+                {
+                    return;
+                }
+
+                key.Append('\u0004');
+                (inlines, i) = up;
+            }
+
+            switch (inlines[i])
+            {
+                case Run run:
+                    if (!folded)
+                    {
+                        key.Append(run.Text);
+                    }
+
+                    break;
+                case CompositeInline inner:
+                    outer.Push((inlines, i + 1));
+                    key.Append('\u0003');
+                    AppendHead(inner, key);
+                    (inlines, i) = (inner.Inlines, -1);
+                    break;
+                case BookmarkStart or BookmarkEnd or CommentRangeStart or CommentRangeEnd or EditableRangeStart or EditableRangeEnd or Comment:
+                    break;
+                case var leaf:
+                    key.Append('\u0002');
+                    LeafKey(leaf, acrossFormats, key);
+                    break;
+            }
+        }
+
+        static void AppendHead(CompositeInline composite, StringBuilder key)
+        {
+            key.Append(composite.GetType().Name).Append(':');
+            if (composite is Ruby ruby)
+            {
+                key.Append(ruby.Text).Append(':');
+            }
+
+            if (composite is Hyperlink link)
+            {
+                key.Append(link.Address).Append('#').Append(link.Anchor).Append(':');
+            }
+        }
+    }
+
+    private static void LeafKey(Inline inline, bool acrossFormats, StringBuilder key)
+    {
+        key.Append(inline.GetType().Name).Append(':');
+        switch (inline)
+        {
+            case Break line:
+                key.Append(line.Kind);
+                break;
+            case Picture picture:
+                key.Append(Hash(picture.Image.Bytes.Span).ToString("x16", CultureInfo.InvariantCulture))
+                    .Append(':').Append(picture.Width.ToString("R", CultureInfo.InvariantCulture))
+                    .Append('x').Append(picture.Height.ToString("R", CultureInfo.InvariantCulture));
+                break;
+            case Shape shape:
+                key.Append(shape.Kind).Append(':').Append(shape.Width.ToString("R", CultureInfo.InvariantCulture))
+                    .Append('x').Append(shape.Height.ToString("R", CultureInfo.InvariantCulture)).Append(':')
+                    .Append(shape.TextBox is null ? '-' : '+');
+                break;
+            case Footnote note:
+                key.Append(note.Kind).Append(':').Append(note.CustomMark);
+                break;
+            case Ruby ruby:
+                // A ruby is its base and its annotation: a change of either is a change of the ruby.
+                key.Append(ruby.GetText()).Append('\u0002').Append(ruby.Text);
+                break;
+            case Island island when acrossFormats:
+                // Each format keeps its own markup for what it cannot read, so across formats an island is known only
+                // by its kind, and a drawing (a VML shape, a shape group, an embedded object) as one, as one format
+                // keeps as a VML shape what another keeps as a group or an object.
+                key.Append(island.Kind is IslandKind.Math or IslandKind.Chart or IslandKind.SmartArt or IslandKind.Ink ? island.Kind : IslandKind.Other);
+                break;
+            case Island island:
+                key.Append(island.Kind).Append(':').Append(island.Format).Append(':')
+                    .Append(Hash(Encoding.UTF8.GetBytes(island.Markup)).ToString("x16", CultureInfo.InvariantCulture));
+                break;
+            default:
+                key.Append(inline.GetText());
+                break;
         }
     }
 

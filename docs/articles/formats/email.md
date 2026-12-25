@@ -139,7 +139,8 @@ foreach (ConversionWarning warning in warnings)
 
 An attachment Egap does not read, or one that fails to read, stays in the Attachments row and gets a
 `ConversionWarningKind.AttachmentNotShown` warning. Attached messages are drawn at most eight deep, a PDF attachment's
-pages at most 2,000, and every attachment counts toward `Limits`.
+pages at most 2,000, and every attachment counts toward `Limits`. An attached message's whole bytes count toward
+`MaxTotalSize` when the message is read, though `EmailAttachment.Data` writes them only when first asked for.
 
 `EmailAttachmentOptions.Embed` puts each attachment on `Document.Attachments`, which PDF export embeds as file
 attachments, attached messages as `.eml` or `.msg` files. A plain PDF, PDF/A-3 and PDF/A-4f may embed files; under other
@@ -161,6 +162,8 @@ content, and opaque `application/pkcs7-mime` signed data, unwrapped with Egap.Pd
 class `IPM.Note.SMIME.*` are read the same way. `EmailMessage.Signatures` names the signers from their certificates, with
 the signing time; the signatures are not checked. An encrypted part is left out with a
 `ConversionWarningKind.EncryptedContentDropped` warning and `EmailMessage.IsEncrypted` set, since Egap does not decrypt.
+Opaque signed content inside opaque signed content, directly or through attached messages, is unwrapped eight deep; past
+that it stays an attachment.
 
 ```csharp
 using Egap.Documents;
@@ -201,7 +204,7 @@ Document printed = Document.LoadMsg("meeting.msg");              // header rows 
 ```
 
 - Senders and recipients come from the sent-representing and sender properties and the recipient table, To, Cc and Bcc by
-  their recipient type. A message Outlook received keeps its transport headers, which give `Headers`, `ReplyTo` and the
+  their recipient type; a name or address is cut at 4,096 characters. A message Outlook received keeps its transport headers, which give `Headers`, `ReplyTo` and the
   sender's UTC offset on `Date`.
 - The body is the HTML one when the file has one. Else it is the compressed RTF body ([MS-OXRTFCP], its CRC checked and its
   size bounded by `Limits.MaxPartSize`): HTML or plain text that Outlook wrapped in RTF ([MS-OXRTFEX]) is taken back out,

@@ -9,6 +9,13 @@ internal sealed partial class BlockComparer
     /// <summary>The most changed words on either side for which moved text is looked for; past it the cost is not worth it.</summary>
     private const int MostMoveWords = 200_000;
 
+    /// <summary>The most places a run of words or a paragraph is tried against, when it repeats all over.</summary>
+    private const int MostMoveCandidates = 256;
+
+    // What is left of the comparisons of words and paragraphs spent looking for moved text, over the whole comparison, so
+    // repetitive documents cannot make it take long. It grows with the text looked at.
+    private long moveWork;
+
     /// <summary>
     /// Finds moved sentences and other runs of words: deleted text of at least <see cref="MoveWords"/> words that is inserted,
     /// the same, elsewhere (in the same paragraph or another) becomes a move, its two sides tracked as the source and the
@@ -101,8 +108,9 @@ internal sealed partial class BlockComparer
             return;
         }
 
-        // Each run of MoveWords inserted words, by the hash of its words, where it starts: the first entry of each hash in a
-        // dictionary, and the others chained through arrays, so the index takes a few allocations whatever its size.
+        // Each run of MoveWords inserted words, by the hash of its words and the text between them, where it starts: the first
+        // entry of each hash in a dictionary, and the others chained through arrays, so the index takes a few allocations
+        // whatever its size. It is filled from the end, so each chain is in document order.
         int entries = 0;
         foreach (Stretch stretch in inserted)
         {
@@ -113,9 +121,10 @@ internal sealed partial class BlockComparer
         int[] next = new int[entries];
         (Stretch Stretch, int Word)[] at = new (Stretch, int)[entries];
         int e = 0;
-        foreach (Stretch stretch in inserted)
+        for (int s = inserted.Count - 1; s >= 0; s--)
         {
-            for (int w = 0; w + MoveWords <= stretch.Words.Count; w++, e++)
+            Stretch stretch = inserted[s];
+            for (int w = stretch.Words.Count - MoveWords; w >= 0; w--, e++)
             {
                 at[e] = (stretch, w);
                 ref int head = ref CollectionsMarshal.GetValueRefOrAddDefault(first, Shingle(stretch, w), out bool exists);
@@ -124,27 +133,57 @@ internal sealed partial class BlockComparer
             }
         }
 
+        moveWork += 16L * (deletedCount + insertedCount);
+
         List<(Stretch From, int FromWord, Stretch To, int ToWord, int Count)> found = [];
         foreach (Stretch from in deleted)
         {
-            for (int w = 0; w + MoveWords <= from.Words.Count;)
+            for (int w = 0; w + MoveWords <= from.Words.Count && moveWork > 0;)
             {
                 (Stretch? To, int ToWord, int Count) best = (null, 0, 0);
-                if (!from.Used[w] && first.TryGetValue(Shingle(from, w), out int candidate))
+                if (!from.Used[w])
                 {
-                    for (; candidate >= 0; candidate = next[candidate])
+                    ulong shingle = Shingle(from, w);
+                    if (first.TryGetValue(shingle, out int candidate))
                     {
-                        (Stretch to, int start) = at[candidate];
-                        int n = 0;
-                        while (w + n < from.Words.Count && start + n < to.Words.Count && !from.Used[w + n] && !to.Used[start + n]
-                            && SameWord(from, w + n, to, start + n))
+                        int tried = 0;
+                        for (int previous = -1; candidate >= 0 && tried < MostMoveCandidates && moveWork > 0; candidate = next[candidate])
                         {
-                            n++;
-                        }
+                            (Stretch to, int start) = at[candidate];
+                            if (to.Used[start])
+                            {
+                                // A run that starts in moved text never matches again, so it leaves the chain.
+                                if (previous < 0)
+                                {
+                                    first[shingle] = next[candidate];
+                                }
+                                else
+                                {
+                                    next[previous] = next[candidate];
+                                }
 
-                        if (n >= MoveWords && n > best.Count && SameSpan(from, w, to, start, n))
-                        {
-                            best = (to, start, n);
+                                moveWork--;
+                                continue;
+                            }
+
+                            previous = candidate;
+                            tried++;
+
+                            // The words and the text between them go on alike.
+                            int n = 0;
+                            while (w + n < from.Words.Count && start + n < to.Words.Count && !from.Used[w + n] && !to.Used[start + n]
+                                && SameWord(from, w + n, to, start + n) && (n == 0 || SameGap(from, w + n, to, start + n)))
+                            {
+                                n++;
+                            }
+
+                            moveWork -= n + 1;
+
+                            // Of the longest runs, the last in the document.
+                            if (n >= MoveWords && n >= best.Count)
+                            {
+                                best = (to, start, n);
+                            }
                         }
                     }
                 }
@@ -161,6 +200,9 @@ internal sealed partial class BlockComparer
                 w += best.Count;
             }
         }
+
+        // Out of work, the text not yet looked at stays deleted and inserted.
+        limitReached |= moveWork <= 0;
 
         if (found.Count == 0)
         {
@@ -262,13 +304,23 @@ internal sealed partial class BlockComparer
     private readonly HashSet<int> removedChanges = [];
     private bool sortChanges;
 
-    /// <summary>The hash of the <see cref="MoveWords"/> words of <paramref name="stretch"/> from word <paramref name="start"/>.</summary>
+    /// <summary>
+    /// The hash of the <see cref="MoveWords"/> words of <paramref name="stretch"/> from word <paramref name="start"/> and the
+    /// text between them.
+    /// </summary>
     private static ulong Shingle(Stretch stretch, int start)
     {
         ulong hash = 14695981039346656037UL;
         for (int k = start; k < start + MoveWords; k++)
         {
             hash = (hash ^ stretch.Words[k].Hash) * 1099511628211UL;
+            if (k > start)
+            {
+                foreach (char c in stretch.Text.AsSpan(stretch.Words[k - 1].End, stretch.Words[k].Start - stretch.Words[k - 1].End))
+                {
+                    hash = (hash ^ c) * 1099511628211UL;
+                }
+            }
         }
 
         return hash;
@@ -286,12 +338,11 @@ internal sealed partial class BlockComparer
     private static bool IsWordChar(char c) => char.GetUnicodeCategory(c) is <= UnicodeCategory.OtherLetter
         or UnicodeCategory.DecimalDigitNumber or UnicodeCategory.LetterNumber or UnicodeCategory.OtherNumber;
 
-    /// <summary>Whether the text of the two runs of words, spaces and punctuation between them included, is the same.</summary>
-    private static bool SameSpan(Stretch a, int wordA, Stretch b, int wordB, int count)
+    /// <summary>Whether the spaces and punctuation before the two words, back to the words before them, are the same.</summary>
+    private static bool SameGap(Stretch a, int wordA, Stretch b, int wordB)
     {
-        ReadOnlySpan<char> x = a.Text.AsSpan(a.Words[wordA].Start, a.Words[wordA + count - 1].End - a.Words[wordA].Start);
-        ReadOnlySpan<char> y = b.Text.AsSpan(b.Words[wordB].Start, b.Words[wordB + count - 1].End - b.Words[wordB].Start);
-        return x.SequenceEqual(y);
+        int fromA = a.Words[wordA - 1].End, fromB = b.Words[wordB - 1].End;
+        return a.Text.AsSpan(fromA, a.Words[wordA].Start - fromA).SequenceEqual(b.Text.AsSpan(fromB, b.Words[wordB].Start - fromB));
     }
 
     /// <summary>
