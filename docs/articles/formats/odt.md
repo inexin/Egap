@@ -55,7 +55,9 @@ The reader follows the OpenDocument 1.3 specification and what LibreOffice write
 
 Charts, formulas and other embedded objects come in as islands that keep their markup and draw the picture the file
 holds for them; other drawing shapes and groups are islands too. A formula is read from its MathML, in the package or
-inline in a flat file, and lays out and draws as an equation; its `Island.Text` is its linear form. Each of those is
+inline in a flat file, and lays out and draws as an equation; its `Island.Text` is its linear form. A picture's crop
+(`fo:clip`) is read as `Picture.Crop`, and a text box with no width of its own gets width 0, which the layout fits to its
+text. Each of those is
 reported as a `ConversionWarning`, and so is a picture the package does not hold. Markup the reader does not know is
 kept in the document's extension data under the format name `odt`.
 
@@ -90,13 +92,14 @@ specification and writes what the reader reads:
   it, or as a first master page for ODF 1.2) and different left pages, page numbering and columns. A continuous section
   with columns is a `text:section`.
 - Tables with their columns, header rows and spans (as covered cells), nested tables, borders, shading and padding.
+  Cells spanning past 1,024 columns are narrowed, with a warning.
 - Footnotes and endnotes, comments with their ranges, bookmarks, links, and tracked insertions and deletions, a deletion
   across paragraphs too. Inserted and deleted table rows are marked as LibreOffice marks them. Moves are written as a
   deletion and an insertion, with a `MovesSplit` warning, and tracked format changes as accepted, with a
   `ChangesAccepted` warning.
 - Fields as OpenDocument's own where there is one: page numbers and counts, dates and times, document information,
   references to bookmarks and notes, sequences and the table of contents. Other fields keep their last result, with a
-  warning.
+  warning, and so does a field whose result holds tracked changes, which are kept.
 - Pictures (stored in the package, inline in a flat file), text boxes, rectangles, ellipses and lines. A PDF picture is
   stored as a one-page PDF file with a PNG replacement in the same frame (`Picture.Fallback` when set), as LibreOffice
   stores PDF images, so LibreOffice shows it and exports it as vectors.
@@ -163,6 +166,12 @@ throws a `DocumentLimitException` instead of running for minutes. Encrypted file
 An ODT package is read under `DocumentLimits` like DOCX: the number of entries, the size of each part and of all of them,
 the compression ratio and the nesting depth. Pass your own in `OdtLoadOptions.Limits`, or in `DocumentLoadOptions.Limits`
 with `Document.Load`; a file past a limit throws a `DocumentLimitException`.
+
+A few bytes of XML can name content many times over, and each use is a copy. So what repeated cells and rows, a master
+page's headers and footers in one section after another and a deletion marked more than once add up to is held to a
+sixteenth of `MaxTotalSize` (128 MiB of XML by default), and a document's tables to 1,000,000 cells and 100,000 rows
+without cells. A style takes what its nearest 63 parents set, and a named style with 63 parents or more is not based on
+another.
 
 ```csharp
 using Egap.Documents;
