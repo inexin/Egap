@@ -72,16 +72,16 @@ public static class PdfLayoutAnalyzer
             drafts.Add(PageAnalysis.Analyze(document, index, tags, outline, options, cancellationToken));
         }
 
-        return (drafts, Finish(drafts, outline));
+        return (drafts, Finish(drafts, outline, cancellationToken));
     }
 
     /// <summary>
     /// The document-level stages: roles over all pages, artifact blocks that are not furniture dropped, tables and paragraphs
     /// carried on across pages.
     /// </summary>
-    internal static List<Roles.NoteLink> Finish(List<PageDraft> drafts, IReadOnlyList<OutlineEntry> outline)
+    internal static List<Roles.NoteLink> Finish(List<PageDraft> drafts, IReadOnlyList<OutlineEntry> outline, CancellationToken cancellationToken = default)
     {
-        List<Roles.NoteLink> links = Roles.Assign(drafts, outline);
+        List<Roles.NoteLink> links = Roles.Assign(drafts, outline, cancellationToken);
         foreach (PageDraft draft in drafts)
         {
             draft.Blocks.RemoveAll(b => b.Artifact && b.Role is not (LayoutRole.PageHeader or LayoutRole.PageFooter or LayoutRole.PageNumber));
