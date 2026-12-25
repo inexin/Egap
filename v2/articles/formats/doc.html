@@ -153,8 +153,10 @@ for the Macintosh are read here, with their MacBinary or AppleSingle wrapper tak
 </ul>
 <h2 id="limits">Limits</h2>
 <p><code>DocumentLoadOptions.Limits</code> keeps an untrusted file in bounds: <code>MaxPartSize</code> caps each stream of the compound file and
-the text, <code>MaxEntries</code> caps tables such as the paragraph count of a part and the list and style tables, and <code>MaxDepth</code>
-caps how deep tables nest. A file past a limit throws a <code>DocumentLimitException</code>; a damaged file throws a
+the text, <code>MaxEntries</code> caps tables such as sections, notes, comments, fonts and lists (the text's length bounds the
+paragraphs), and <code>MaxDepth</code> caps how deep tables nest. A file also may not give far more than its own size holds: text
+past four times its stream, properties applied again and again past a bound that grows with the file, or pictures that inflate past
+<code>MaxCompressionRatio</code> times the file's size (at least 1 MiB, at most <code>MaxTotalSize</code>). A file past a limit throws a <code>DocumentLimitException</code>; a damaged file throws a
 <code>DocumentException</code>.</p>
 <pre><code class="lang-csharp">using Egap.Documents;
 
