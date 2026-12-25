@@ -321,7 +321,7 @@ internal sealed partial class HtmlReader
     /// The OpenType features CSS asks for: <c>font-variant-ligatures</c> and <c>font-variant-numeric</c> first, then
     /// <c>font-feature-settings</c> (<c>"liga" 0, "tnum"</c>), which wins.
     /// </summary>
-    private static FontFeatures? FeaturesOf(HtmlStyle style)
+    private FontFeatures? FeaturesOf(HtmlStyle style)
     {
         List<(string, int)> features = [];
         foreach (string ligatures in style.Keywords("font-variant-ligatures"))
@@ -362,22 +362,7 @@ internal sealed partial class HtmlReader
 
         if (style.Text("font-feature-settings") is { } settings && settings.Trim() != "normal")
         {
-            foreach (string item in settings.Split(','))
-            {
-                string[] parts = item.Trim().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-                if (parts.Length == 0 || parts[0].Trim('"', '\'').Length != 4)
-                {
-                    continue;
-                }
-
-                int value = parts.Length < 2 ? 1 : parts[1] switch
-                {
-                    "on" => 1,
-                    "off" => 0,
-                    _ => int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) && n >= 0 ? n : 1,
-                };
-                features.Add((parts[0].Trim('"', '\''), value));
-            }
+            features.AddRange(FeatureSettings(settings));
         }
 
         try
@@ -388,6 +373,50 @@ internal sealed partial class HtmlReader
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// The tags and values of a <c>font-feature-settings</c> value, each tag once, up to 256 of them (fonts have a few dozen).
+    /// Read once for each value, as every element inherits it.
+    /// </summary>
+    private List<(string, int)> FeatureSettings(string settings)
+    {
+        const int Most = 256;
+        if (featureSettings.TryGetValue(settings, out List<(string, int)>? read))
+        {
+            return read;
+        }
+
+        Dictionary<string, int> at = new(StringComparer.Ordinal);
+        read = [];
+        foreach (string item in settings.Split(','))
+        {
+            string[] parts = item.Trim().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length == 0 || parts[0].Trim('"', '\'').Length != 4)
+            {
+                continue;
+            }
+
+            string tag = parts[0].Trim('"', '\'');
+            int value = parts.Length < 2 ? 1 : parts[1] switch
+            {
+                "on" => 1,
+                "off" => 0,
+                _ => int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) && n >= 0 ? n : 1,
+            };
+            if (at.TryGetValue(tag, out int index))
+            {
+                read[index] = (tag, value);
+            }
+            else if (read.Count < Most)
+            {
+                at.Add(tag, read.Count);
+                read.Add((tag, value));
+            }
+        }
+
+        featureSettings.Add(settings, read);
+        return read;
     }
 
     private static string Capitalize(string text)

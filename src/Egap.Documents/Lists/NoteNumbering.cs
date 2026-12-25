@@ -17,10 +17,10 @@ internal static class NoteNumbering
 
         Document document = note.Document;
         State state = States.GetValue(document, _ => new State());
-        if (state.Version != document.Version || state.Numbers is null)
+        if (state.Version != document.TreeVersion || state.Numbers is null)
         {
             state.Numbers = Compute(document);
-            state.Version = document.Version;
+            state.Version = document.TreeVersion;
         }
 
         return state.Numbers.TryGetValue(note, out int number)
