@@ -33,6 +33,22 @@ public sealed class PageReaderTests
     }
 
     [Fact]
+    public void AClippingPathIsMappedOnceHoweverManyDrawingsItCovers()
+    {
+        // Each drawing lies under one clipping path more than the one before.
+        using PdfDocument pdf = RawPdf.Page(string.Concat(Enumerable.Repeat("0 0 500 500 re W n 10 10 20 20 re f 0 0 0 0 re sh ", 1500)));
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        PageContent content = PageReader.Read(pdf, 0, operations: true);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.True(allocated < 40_000_000, $"allocated {allocated:N0} bytes");
+        IReadOnlyList<PageClip> clips = content.Paths[^1].Paint!.Clips;
+        Assert.Equal(1500, clips.Count);
+        Assert.Equal(1500, clips.Count(c => c.Bounds == new PageBox(0, 292, 500, 792)));
+    }
+
+    [Fact]
     public void NestedMarkedContentGivesEachGlyphItsInnermostIdAndArtifactKind()
     {
         using PdfDocument pdf = RawPdf.Page("BT /F1 12 Tf 72 700 Td /P <</MCID 1>> BDC (a) Tj /Artifact <</Type /Pagination>> BDC (b) Tj "

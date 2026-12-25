@@ -94,6 +94,9 @@ internal static partial class PdfToPresentation
 
     private sealed partial class SlideWriter
     {
+        /// <summary>The most clipping paths a drawing is read through to make a shape of it; one under more is kept as a picture.</summary>
+        private const int MaxClips = 1000;
+
         private readonly Dictionary<PdfObject, ImageColorSpace?> spaces = new(ReferenceEqualityComparer.Instance);
         private Dictionary<PagePath, SceneShape>? kinds;
 
@@ -290,6 +293,11 @@ internal static partial class PdfToPresentation
         private (bool Ok, XElement? Shape) Shaded(PageShading shading)
         {
             if (shading.Paint is not PagePaint paint || paint.Blended || shading.Shading is null)
+            {
+                return (false, null);
+            }
+
+            if (paint.Clips.Count > MaxClips)
             {
                 return (false, null);
             }
@@ -638,6 +646,11 @@ internal static partial class PdfToPresentation
         /// </summary>
         private static (ClipFit Fit, PageBox Box) Fit(IReadOnlyList<PageClip> clips, PageBox bounds)
         {
+            if (clips.Count > MaxClips)
+            {
+                return (ClipFit.Unknown, default);
+            }
+
             PageBox box = bounds;
             bool cut = false;
             foreach (PageClip clip in clips)

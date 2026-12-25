@@ -29,6 +29,10 @@ internal sealed class PageReader : PdfContentWalker
     private readonly Stack<(int Mcid, string? Artifact, bool Span)> open = new();
     private readonly Stack<PdfMatrix> forms = new();
     private readonly Dictionary<IReadOnlyList<PdfClipPath>, IReadOnlyList<PageClip>> clips = new(ReferenceEqualityComparer.Instance);
+    private readonly ClipMap clipMap;
+
+    /// <summary>The bounds of each list of clips met, by its last path: a list is the one before it and one path more.</summary>
+    private readonly Dictionary<PdfClipPath, PageBox> clipped = new(ReferenceEqualityComparer.Instance);
     private Dictionary<object, int>? operations;
     private int painted;
     private int operation = -1;
@@ -42,6 +46,7 @@ internal sealed class PageReader : PdfContentWalker
     {
         this.toDisplayed = toDisplayed;
         this.bounds = bounds;
+        clipMap = new ClipMap(toDisplayed);
     }
 
     /// <summary>Reads page <paramref name="index"/> of <paramref name="document"/>; <paramref name="outline"/> from <see cref="ReadOutline"/>.</summary>
@@ -287,14 +292,7 @@ internal sealed class PageReader : PdfContentWalker
 
     protected override void OnShading(PdfObject? shading, PdfName name)
     {
-        PageBox clip = bounds;
-        foreach (PdfClipPath c in State.Clips)
-        {
-            if (c.Path.GetBounds(c.Matrix * toDisplayed) is PdfRectangle r)
-            {
-                clip = clip.Intersect(new PageBox(r.Left, r.Bottom, r.Right, r.Top));
-            }
-        }
+        PageBox clip = ClipBounds();
 
         (int mcid, string? artifact) = Marked();
         PageShading item = new(clip, mcid, artifact);
@@ -305,6 +303,83 @@ internal sealed class PageReader : PdfContentWalker
         }
 
         shadings.Add(item);
+    }
+
+    /// <summary>The part of the page the clipping paths in force leave, by their bounds.</summary>
+    private PageBox ClipBounds()
+    {
+        IReadOnlyList<PdfClipPath> list = State.Clips;
+        PageBox box = bounds;
+        int known = list.Count - 1;
+        while (known >= 0 && !clipped.TryGetValue(list[known], out box))
+        {
+            known--;
+        }
+
+        box = known < 0 ? bounds : box;
+        for (int i = known + 1; i < list.Count; i++)
+        {
+            PdfClipPath c = list[i];
+            if (c.Path.GetBounds(c.Matrix * toDisplayed) is PdfRectangle r)
+            {
+                box = box.Intersect(new PageBox(r.Left, r.Bottom, r.Right, r.Top));
+            }
+
+            clipped[c] = box;
+        }
+
+        return box;
+    }
+
+    /// <summary>Clipping paths in the displayed page's space, each mapped once.</summary>
+    private sealed class ClipMap(PdfMatrix toDisplayed)
+    {
+        private readonly Dictionary<PdfClipPath, PageClip> mapped = new(ReferenceEqualityComparer.Instance);
+
+        public PageClip Map(PdfClipPath clip)
+        {
+            if (mapped.TryGetValue(clip, out PageClip? known))
+            {
+                return known;
+            }
+
+            PdfMatrix m = clip.Matrix * toDisplayed;
+            List<PdfPathSegment> segments = new(clip.Path.Segments.Count);
+            PageBox box = PageBox.Empty;
+            foreach (PdfPathSegment segment in clip.Path.Segments)
+            {
+                PdfPathSegment s = segment with { Point = m.Transform(segment.Point), Control1 = m.Transform(segment.Control1), Control2 = m.Transform(segment.Control2) };
+                segments.Add(s);
+                if (segment.Verb != PdfPathVerb.Close)
+                {
+                    box = box.Union(PageBox.Around(s.Point));
+                }
+
+                if (segment.Verb == PdfPathVerb.CurveTo)
+                {
+                    box = box.Union(PageBox.Around(s.Control1, s.Control2));
+                }
+            }
+
+            return mapped[clip] = new PageClip(segments, box, clip.EvenOdd);
+        }
+    }
+
+    private sealed class ClipList(IReadOnlyList<PdfClipPath> paths, ClipMap map) : IReadOnlyList<PageClip>
+    {
+        public int Count => paths.Count;
+
+        public PageClip this[int index] => map.Map(paths[index]);
+
+        public IEnumerator<PageClip> GetEnumerator()
+        {
+            foreach (PdfClipPath path in paths)
+            {
+                yield return map.Map(path);
+            }
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
     protected override bool OnBeginForm(PdfStream form, PdfName name)
@@ -326,31 +401,8 @@ internal sealed class PageReader : PdfContentWalker
         PdfGraphicsState state = State;
         if (!clips.TryGetValue(state.Clips, out IReadOnlyList<PageClip>? mapped))
         {
-            List<PageClip> list = new(state.Clips.Count);
-            foreach (PdfClipPath clip in state.Clips)
-            {
-                PdfMatrix m = clip.Matrix * toDisplayed;
-                List<PdfPathSegment> segments = new(clip.Path.Segments.Count);
-                PageBox box = PageBox.Empty;
-                foreach (PdfPathSegment segment in clip.Path.Segments)
-                {
-                    PdfPathSegment s = segment with { Point = m.Transform(segment.Point), Control1 = m.Transform(segment.Control1), Control2 = m.Transform(segment.Control2) };
-                    segments.Add(s);
-                    if (segment.Verb != PdfPathVerb.Close)
-                    {
-                        box = box.Union(PageBox.Around(s.Point));
-                    }
-
-                    if (segment.Verb == PdfPathVerb.CurveTo)
-                    {
-                        box = box.Union(PageBox.Around(s.Control1, s.Control2));
-                    }
-                }
-
-                list.Add(new PageClip(segments, box, clip.EvenOdd));
-            }
-
-            mapped = list;
+            // A list over the state's own: each path is mapped once, when it is first asked for, however many lists hold it.
+            mapped = new ClipList(state.Clips, clipMap);
             clips[state.Clips] = mapped;
         }
 
