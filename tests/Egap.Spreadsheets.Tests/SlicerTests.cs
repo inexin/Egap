@@ -218,6 +218,79 @@ public sealed class SlicerTests
     }
 
     /// <summary>The pixels of a selected button of the default style: accent 1 lightened 60 %, #83CCEB in the Office theme.</summary>
+    [Fact]
+    public void ASlicerInAGroupOfShapesStaysWithItsGroup()
+    {
+        byte[] bytes = Grouped(File.ReadAllBytes(Book));
+        Workbook book = Workbook.Load(new MemoryStream(bytes));
+        _ = book.Worksheets["Compact"].Drawings.First(d => d.Kind == SheetDrawingKind.Slicer).Slicer!.Items;
+        Assert.Equal(["Product", "Region", "Year"], SlicerNames(RoundTrip(book)));
+
+        book = Workbook.Load(new MemoryStream(bytes));
+        SheetDrawingCollection drawings = book.Worksheets["Compact"].Drawings;
+        Assert.True(drawings.Remove(drawings.Single(d => d.Kind == SheetDrawingKind.Group)));
+        Assert.Equal(2, SlicerNames(RoundTrip(book)).Length);
+    }
+
+    [Fact]
+    public void ASlicerKeepsItsSelectionWhenARefreshNumbersTheItemsAgain()
+    {
+        Workbook book = SalesBook(out PivotTable table);
+        Worksheet report = book.Worksheets["Report"];
+        report.Drawings.AddSlicer(RangeAddress.Parse("E2:G12"), table, "Region").Slicer!.Select(["East"]);
+        book = RoundTrip(book);
+
+        // South moves to the top of the source, so the items are numbered in another order.
+        Worksheet data = book.Worksheets["Data"];
+        data["A2"].Value = "South";
+        Assert.Equal(1, book.RefreshPivotTables());
+
+        using MemoryStream stream = new();
+        book.Save(stream);
+        using ZipArchive zip = new(new MemoryStream(stream.ToArray()));
+        XDocument cache = XDocument.Load(zip.GetEntry("xl/pivotCache/pivotCacheDefinition1.xml")!.Open());
+        string[] shared = [.. cache.Descendants(Main + "cacheField").First().Descendants(Main + "s").Select(s => (string)s.Attribute("v")!)];
+        XDocument slicer = XDocument.Load(zip.GetEntry("xl/slicerCaches/slicerCache1.xml")!.Open());
+        Assert.Equal(["East"], slicer.Descendants(X14 + "i").Where(i => (string?)i.Attribute("s") == "1").Select(i => shared[(int)i.Attribute("x")!]));
+        Assert.Equal(shared.Order(), slicer.Descendants(X14 + "i").Select(i => shared[(int)i.Attribute("x")!]).Order());
+    }
+
+    private static string[] SlicerNames(Workbook book) =>
+        [.. book.Worksheets["Compact"].Drawings.Where(d => d.Kind == SheetDrawingKind.Slicer).Select(d => d.Slicer!.Name)
+            .Concat(book.Worksheets["Compact"].Drawings.Any(d => d.Kind == SheetDrawingKind.Group) ? book.Slicers.Slicers(book.Worksheets["Compact"]).Where(s => s.Drawing!.Kind == SheetDrawingKind.Group).Select(s => s.Name) : [])
+            .Order()];
+
+    /// <summary>The oracle book with its first slicer's frame put inside a group.</summary>
+    private static byte[] Grouped(byte[] package)
+    {
+        using MemoryStream stream = new();
+        using (ZipArchive from = new(new MemoryStream(package)))
+        using (ZipArchive to = new(stream, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (ZipArchiveEntry entry in from.Entries)
+            {
+                using Stream target = to.CreateEntry(entry.FullName).Open();
+                using Stream source = entry.Open();
+                if (entry.FullName != "xl/drawings/drawing1.xml")
+                {
+                    source.CopyTo(target);
+                    continue;
+                }
+
+                XNamespace xdr = "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing";
+                XDocument drawing = XDocument.Load(source);
+                XElement frame = drawing.Descendants(xdr + "graphicFrame").First();
+                frame.ReplaceWith(new XElement(xdr + "grpSp",
+                    new XElement(xdr + "nvGrpSpPr", new XElement(xdr + "cNvPr", new XAttribute("id", "90"), new XAttribute("name", "Group")), new XElement(xdr + "cNvGrpSpPr")),
+                    new XElement(xdr + "grpSpPr"),
+                    frame));
+                drawing.Save(target);
+            }
+        }
+
+        return stream.ToArray();
+    }
+
     private static int SelectedPixels(Worksheet sheet)
     {
         using Raster<Rgba8> page = sheet.Paginate().Pages[0].Render(72);

@@ -426,6 +426,12 @@ internal static class SheetObjectReader
                 drawing.ChartPart = Package(sheet).GetPart(chartRelationship.TargetName);
             }
 
+            if (objectKind == SheetDrawingKind.Group)
+            {
+                string[] grouped = [.. content!.Descendants(Sle + "slicer").Select(s => (string?)s.Attribute("name")).OfType<string>()];
+                drawing.GroupedSlicers = grouped.Length > 0 ? grouped : null;
+            }
+
             if (objectKind == SheetDrawingKind.Slicer)
             {
                 drawing.SlicerName = (string?)SlicerReference(content!)!.Attribute("name");

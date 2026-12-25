@@ -1027,12 +1027,23 @@ page fields, hidden items, subtotals (the default or Sum, Count, Average, Max, M
 StdDevP, Var and VarP), grand totals and the compact, outline, tabular and classic layouts are laid out with Excel's
 labels, which name numbers and dates by `Workbook.Culture`. The source may be a range, an Excel table or a defined name,
 also one given by a formula such as `OFFSET`; it follows rows and columns put in or taken out and sheets renamed. A source
-column added or taken away adds or takes away its field, matched by header name as Excel does.
+column added or taken away adds or takes away its field, matched by header name as Excel does. The empty rows after a
+source's last value count as one blank record, so a source of whole columns works as in Excel.
+
+A field sorted by a value, largest or smallest first by one of the values, is sorted by it within the item above, an item
+with no value counting as 0. Items with equal values keep the field's own order, which may differ from Excel's.
 
 `Refresh` throws `InvalidOperationException` and changes nothing when the source's header row has a blank cell, or when a
 table would grow over another pivot table or off the sheet; Excel refuses those too. `CanRefresh` is false for a table
-that reads another workbook or a cube, groups items, has calculated fields or items, or shows values as a share or a
-difference; such a table is kept as it was read.
+that reads another workbook or a cube, groups items, has calculated fields or items, shows values as a share, a
+difference, a rank or a running total, has label, value or Top 10 filters, sorts a field by a value in a particular row or
+column, or has a field on its rows or columns twice; such a table is kept as it was read, and so are the others of its
+cache.
+
+A refresh also throws `InvalidOperationException` and changes nothing when the work would be far beyond a real table:
+more than 256 fields on the rows or the columns, a source of over 4 million cells with less than one in 16 filled, over 8
+million items with no data gone through, over 268 million value cells or 16 million written cells, or a value that is an
+error to sort by.
 
 `sheet.PivotTables.Add` makes a pivot table from a range, an Excel table or a defined name, as Excel's Insert PivotTable
 does. `PivotTableOptions` names the source's fields by their headers: `Rows`, `Columns` and `Filters` (Excel's report
