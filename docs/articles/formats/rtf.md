@@ -23,7 +23,10 @@ The reader follows the RTF 1.9.1 specification and what Word 2007 and later writ
 - Character and paragraph formatting, fonts, colours, borders, shading, tab stops and frames.
 - The style sheet, with each style's base, next and linked style. A style named as a Word built-in style gets Word's
   style id, such as `Heading1` for "heading 1".
-- Lists from the list and list override tables, and the older `\pn` paragraph numbering, which becomes a list of its own.
+- Lists from the list and list override tables, and the older `\pn` paragraph numbering, which becomes a list of its own
+  and starts over where the file shows its first number (`\pntext`) again.
+- Paragraphs and runs as RTF formats them, in full: where the text leaves out spacing, indents, bold, size and the like
+  that its style gives, it has RTF's default, as Word reads it.
 - Text in any code page: `\ansicpg`, each font's `\fcharset` and `\cpg`, Unicode characters (`\u` with `\uc`) and
   binary data (`\bin`).
 - Tables, nested tables (`\itap`) and cells merged across (`\clmgf`, `\clmrg`) and down (`\clvmgf`, `\clvmrg`). The grid
@@ -72,6 +75,8 @@ Word's own files:
   formatting: each paragraph and run says what its styles give as well as its own formatting, as Word writes it. In a
   table with a table style, the text also says what the style's conditional formatting (a bold first row, banded
   shading) gives it, which RTF has no place for.
+  Complex-script settings (`\ab`, `\ai`, `\afs`) come first, in `\rtlch`, so Word shows left-to-right and right-to-left
+  text with its own size, bold and italic.
 - Tables with merged cells, nested tables (`\itap`, `\nesttableprops`), borders, shading, widths and margins.
 - Fields (`\fldinst` and `\fldrslt`), bookmarks, hyperlinks as `HYPERLINK` fields, footnotes and endnotes, comments
   with their ranges and replies, and tracked insertions, deletions and formatting changes with the revision table.

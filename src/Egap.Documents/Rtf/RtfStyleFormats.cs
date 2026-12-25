@@ -40,6 +40,9 @@ internal static class RtfStyleFormats
         List<ParagraphStyle> paragraph = Chain(paragraphStyle);
         List<CharacterStyle> character = Chain(characterStyle);
         Merge(given, document.Styles.DefaultRunFormat);
+
+        // Text says its size: RTF's is 12 points where nothing says, the model's 10. (A document being read has a size.)
+        given.Size ??= 10;
         foreach (ParagraphStyle s in paragraph)
         {
             Merge(given, s.RunFormat);
@@ -139,21 +142,110 @@ internal static class RtfStyleFormats
 
         for (int i = 0; i < direct.PropertyCount; i++)
         {
-            object? value = direct.GetRaw(i);
-            if (value is null)
+            if (direct.GetRaw(i) is { } value)
             {
-                continue;
-            }
-
-            if (direct is ParagraphFormat && i == ParagraphFormat.TabStopsId)
-            {
-                direct.SetRawSilently(i, TabChanges((IReadOnlyList<TabStop>)value, (given as ParagraphFormat)?.TabStops ?? []));
-            }
-            else if (Equals(value, given.GetRaw(i)))
-            {
-                direct.SetRawSilently(i, null);
+                Subtract(direct, given, i, value);
             }
         }
+    }
+
+    private static void Subtract(FormatBase direct, FormatBase given, int id, object value)
+    {
+        if (id == ParagraphFormat.TabStopsId && direct is ParagraphFormat)
+        {
+            direct.SetRawSilently(id, TabChanges((IReadOnlyList<TabStop>)value, (given as ParagraphFormat)?.TabStops ?? []));
+        }
+        else if (Equals(value, given.GetRaw(id)))
+        {
+            direct.SetRawSilently(id, null);
+        }
+    }
+
+    /// <summary>
+    /// <see cref="Subtract(FormatBase, FormatBase)"/> for text, which RTF formats in full: a property the styles give and the text leaves out has
+    /// RTF's default (after <c>\pard</c> and <c>\plain</c>), so that default becomes direct formatting. As in Word, this
+    /// is RTF's own default even where <c>\defpap</c> or <c>\defchp</c> says otherwise.
+    /// </summary>
+    public static void SubtractFromText(FormatBase direct, FormatBase given)
+    {
+        // Every run and paragraph read comes through here: one pass, and a bit test rules most properties out.
+        long defaulted = direct is RunFormat ? RunDefaults : ParagraphDefaults;
+        int count = direct.PropertyCount;
+        for (int i = 0; i < count; i++)
+        {
+            object? value = direct.GetRaw(i);
+            if (value is not null)
+            {
+                Subtract(direct, given, i, value);
+            }
+            else if ((defaulted & (1L << i)) != 0 && given.GetRaw(i) is { } styled && Default(direct, given, i) is { } fallback
+                && !fallback.Equals(styled))
+            {
+                direct.SetRawSilently(i, fallback);
+            }
+        }
+    }
+
+    private static readonly object Off = false;
+    private static readonly object Zero = 0.0;
+    private static readonly object Single = 1.0;
+    private static readonly object Hundred = 100.0;
+    private static readonly object TwelvePoints = 12.0;
+    private static readonly object Left = ParagraphAlignment.Left;
+    private static readonly object Multiple = LineSpacingRule.Multiple;
+    private static readonly object NoUnderline = UnderlineStyle.None;
+    private static readonly object AutoColor = DocumentColor.Auto;
+    private static readonly object NoHighlight = HighlightColor.None;
+    private static readonly object Baseline = VerticalTextPosition.Baseline;
+
+    private const long RunDefaults = (1L << RunFormat.BoldId) | (1L << RunFormat.ItalicId) | (1L << RunFormat.BoldComplexScriptId)
+        | (1L << RunFormat.ItalicComplexScriptId) | (1L << RunFormat.UnderlineId) | (1L << RunFormat.StrikethroughId)
+        | (1L << RunFormat.DoubleStrikethroughId) | (1L << RunFormat.AllCapsId) | (1L << RunFormat.SmallCapsId)
+        | (1L << RunFormat.HiddenId) | (1L << RunFormat.EmbossId) | (1L << RunFormat.ImprintId) | (1L << RunFormat.OutlineId)
+        | (1L << RunFormat.ShadowId) | (1L << RunFormat.SizeId) | (1L << RunFormat.SizeComplexScriptId) | (1L << RunFormat.ColorId)
+        | (1L << RunFormat.HighlightId) | (1L << RunFormat.VerticalPositionId) | (1L << RunFormat.PositionId)
+        | (1L << RunFormat.SpacingId) | (1L << RunFormat.ScaleId) | (1L << RunFormat.KerningId);
+
+    private const long ParagraphDefaults = (1L << ParagraphFormat.AlignmentId) | (1L << ParagraphFormat.LeftIndentId)
+        | (1L << ParagraphFormat.RightIndentId) | (1L << ParagraphFormat.FirstLineIndentId) | (1L << ParagraphFormat.SpaceBeforeId)
+        | (1L << ParagraphFormat.SpaceAfterId) | (1L << ParagraphFormat.SpaceBeforeAutoId) | (1L << ParagraphFormat.SpaceAfterAutoId)
+        | (1L << ParagraphFormat.LineSpacingId) | (1L << ParagraphFormat.LineSpacingRuleId) | (1L << ParagraphFormat.KeepWithNextId)
+        | (1L << ParagraphFormat.KeepTogetherId) | (1L << ParagraphFormat.PageBreakBeforeId) | (1L << ParagraphFormat.ContextualSpacingId);
+
+    /// <summary>
+    /// RTF's default for property <paramref name="id"/>, or null where it has none that the writer would write back (fonts,
+    /// languages, borders). A list gives its paragraphs' indents, so those stay the list's.
+    /// </summary>
+    private static object? Default(FormatBase direct, FormatBase given, int id)
+    {
+        if (direct is RunFormat)
+        {
+            return id switch
+            {
+                RunFormat.UnderlineId => NoUnderline,
+                RunFormat.SizeId or RunFormat.SizeComplexScriptId => TwelvePoints,
+                RunFormat.ColorId => AutoColor,
+                RunFormat.HighlightId => NoHighlight,
+                RunFormat.VerticalPositionId => Baseline,
+                RunFormat.PositionId or RunFormat.SpacingId or RunFormat.KerningId => Zero,
+                RunFormat.ScaleId => Hundred,
+                // The rest of the run's defaulted properties are on or off ones.
+                _ => Off,
+            };
+        }
+
+        return id switch
+        {
+            ParagraphFormat.AlignmentId => Left,
+            ParagraphFormat.LeftIndentId or ParagraphFormat.FirstLineIndentId =>
+                direct.GetRaw(ParagraphFormat.ListId) is null && given.GetRaw(ParagraphFormat.ListId) is null ? Zero : null,
+            ParagraphFormat.RightIndentId or ParagraphFormat.SpaceBeforeId or ParagraphFormat.SpaceAfterId => Zero,
+            ParagraphFormat.LineSpacingId => Single,
+            ParagraphFormat.LineSpacingRuleId => Multiple,
+            ParagraphFormat.SpaceBeforeAutoId or ParagraphFormat.SpaceAfterAutoId or ParagraphFormat.KeepWithNextId
+                or ParagraphFormat.KeepTogetherId or ParagraphFormat.PageBreakBeforeId or ParagraphFormat.ContextualSpacingId => Off,
+            _ => null,
+        };
     }
 
     /// <summary>

@@ -13,7 +13,8 @@ public sealed partial class PdfPage
     /// Renders the page as ink plates (Phase 8 design Q4): one per process ink of the press profile and one per spot ink the
     /// page uses, drawn by a multi-ink renderer, so overprint, knockout and blend modes act on the inks as printed. CMYK and
     /// gray content goes straight onto the process plates, Separation and DeviceN colourants onto their own; RGB, Lab and
-    /// calibrated colours convert through the press profile.
+    /// calibrated colours convert through the press profile. Pattern tiles are drawn again for every fill, at most 50,000,000
+    /// operators in all; a fill past that is left out with a warning (a <see cref="PdfLimitException"/> in strict mode).
     /// </summary>
     /// <param name="options">The resolution, box, region, annotations and the rest; the background is paper, without ink.</param>
     /// <param name="separation">The press profile and the spot inks that get plates; <see cref="PdfSeparationOptions.Default"/> when null.</param>

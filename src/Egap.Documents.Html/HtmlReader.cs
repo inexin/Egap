@@ -171,6 +171,11 @@ internal sealed partial class HtmlReader
             reader.Warn(ConversionWarningKind.ResourceNotLoaded, "Style sheets and pictures the resolver did not give");
         }
 
+        if (dom.TagsLeftOut)
+        {
+            reader.Warn(ConversionWarningKind.FormattingDropped, "Elements past the most that may be nested or left unclosed, kept as their text");
+        }
+
         reader.Build(dom);
         warnings = [.. reader.warnings.Select(w => new ConversionWarning(w.Key, w.Value.Message, w.Value.Count))];
         return reader.document;
@@ -267,7 +272,7 @@ internal sealed partial class HtmlReader
         IReadOnlyList<CssDeclaration>? inline = element.GetAttribute("style", null) is { } css ? CssDeclaration.ParseList(css) : null;
         CssCascadedStyle cascaded = cascade.Cascade(element, PresentationHints(element), inline);
         CssComputedStyle computed = cascade.Compute(cascaded, parent?.Computed);
-        style = new HtmlStyle(computed, parent, rootSize, cascaded);
+        style = new HtmlStyle(computed, parent, rootSize, cascaded) { Element = element };
         if (parent is null)
         {
             rootSize = style.FontSize;
@@ -291,6 +296,11 @@ internal sealed partial class HtmlReader
         if (Attribute("bgcolor") is { } bg)
         {
             css.Append("background-color:").Append(LegacyColor(bg)).Append(';');
+        }
+
+        if (Attribute("dir") is { } dir && dir.ToLowerInvariant() is "rtl" or "ltr")
+        {
+            css.Append("direction:").Append(dir.ToLowerInvariant()).Append(';');
         }
 
         if (Attribute("align") is { } align && !element.IsHtml("img") && !element.IsHtml("table"))

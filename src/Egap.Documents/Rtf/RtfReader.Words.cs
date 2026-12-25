@@ -114,7 +114,7 @@ internal sealed partial class RtfReader
                 _ = tokens.ReadBinary(p);
                 break;
             case "chftn":
-                if (noteDepth == 0)
+                if (noteDepth == 0 && !inHeaderFooter)
                 {
                     pendingNoteMark = true;
                 }
@@ -378,7 +378,7 @@ internal sealed partial class RtfReader
                 state.Inserted = (state.Inserted ?? new RevisionMark(0, 0)) with { Author = p };
                 return true;
             case "revdttm" when has:
-                state.Inserted = (state.Inserted ?? new RevisionMark(0, 0)) with { Date = p };
+                state.Inserted = (state.Inserted ?? new RevisionMark(0, 0)) with { Date = tokens.RawParameter };
                 return true;
             case "deleted":
                 state.Deleted = on ? (state.Deleted ?? new RevisionMark(0, 0)) : null;
@@ -387,13 +387,13 @@ internal sealed partial class RtfReader
                 state.Deleted = (state.Deleted ?? new RevisionMark(0, 0)) with { Author = p };
                 return true;
             case "revdttmdel" when has:
-                state.Deleted = (state.Deleted ?? new RevisionMark(0, 0)) with { Date = p };
+                state.Deleted = (state.Deleted ?? new RevisionMark(0, 0)) with { Date = tokens.RawParameter };
                 return true;
             case "crauth" when has:
                 state.CharChange = (state.CharChange ?? new FormatChange<RunFormat>(0, null, null)) with { Author = p };
                 return true;
             case "crdate" when has:
-                state.CharChange = (state.CharChange ?? new FormatChange<RunFormat>(0, null, null)) with { Date = WordProperties.Date(p) };
+                state.CharChange = (state.CharChange ?? new FormatChange<RunFormat>(0, null, null)) with { Date = WordProperties.Date(tokens.RawParameter) };
                 return true;
             default:
                 return BorderWord(word, has, p) || ShadingPatternWord(word);
@@ -585,7 +585,7 @@ internal sealed partial class RtfReader
                 state.ParaChange = (state.ParaChange ?? new FormatChange<ParagraphFormat>(0, null, null)) with { Author = p };
                 return true;
             case "prdate" when has:
-                state.ParaChange = (state.ParaChange ?? new FormatChange<ParagraphFormat>(0, null, null)) with { Date = WordProperties.Date(p) };
+                state.ParaChange = (state.ParaChange ?? new FormatChange<ParagraphFormat>(0, null, null)) with { Date = WordProperties.Date(tokens.RawParameter) };
                 return true;
             default:
                 return FrameWord(word, has, p);

@@ -31,6 +31,7 @@ internal sealed partial class PdfARules
     private readonly bool allowLossy;
     private readonly int part;
     private readonly List<PdfAIssue> issues = [];
+    private readonly Dictionary<PdfStream, PdfDictionary> inherited = new(ReferenceEqualityComparer.Instance);
 
     private PdfARules(PdfDocument document, PdfAConformance conformance, PdfAConvertOptions options, bool fixing, bool allowLossy)
     {
@@ -50,6 +51,12 @@ internal sealed partial class PdfARules
         return rules.issues;
     }
 
+    /// <summary>What a content stream's names refer to: its own resources, or what a form without any takes from its drawers.</summary>
+    private PdfDictionary? ResourcesOf(PdfStream stream)
+    {
+        return stream.Dictionary.Get<PdfDictionary>("Resources") ?? inherited.GetValueOrDefault(stream);
+    }
+
     private void RunAll()
     {
         FileStructure();
@@ -63,7 +70,7 @@ internal sealed partial class PdfARules
         Tagged();
         Objects();
         (List<PdfDictionary> resources, List<PdfStream> forms) = ResourceWalker.Walk(document);
-        ContentStreams(forms);
+        ContentStreams(resources, forms);
         Limits();
         DeviceN(resources);
         if (part > 1)
@@ -71,7 +78,7 @@ internal sealed partial class PdfARules
             Jpeg2000();
         }
 
-        Fonts(resources, TextUse.Scan(document, forms));
+        Fonts(resources, TextUse.Scan(document, forms, ResourcesOf));
         Graphics(resources, forms);
         Colors(resources, forms);
         Gaps();
@@ -637,7 +644,7 @@ internal sealed partial class PdfARules
             // A configuration's /Order, when present, lists every layer (ISO 19005-2 6.9).
             if (configuration.Get<PdfArray>("Order") is PdfArray order && properties.Get<PdfArray>("OCGs") is PdfArray groups)
             {
-                HashSet<int> listed = [.. Flatten(order).OfType<PdfReference>().Select(r => r.ObjectNumber)];
+                HashSet<int> listed = [.. Flatten(order, new(ReferenceEqualityComparer.Instance)).OfType<PdfReference>().Select(r => r.ObjectNumber)];
                 List<PdfReference> missing = [.. groups.OfType<PdfReference>().Where(g => !listed.Contains(g.ObjectNumber))];
                 if (missing.Count > 0)
                 {
@@ -647,15 +654,19 @@ internal sealed partial class PdfARules
         }
     }
 
-    private static IEnumerable<PdfObject> Flatten(PdfArray array, int depth = 0)
+    /// <summary>Everything a layer order names, its nested arrays each walked once.</summary>
+    private static IEnumerable<PdfObject> Flatten(PdfArray array, HashSet<PdfArray> walked, int depth = 0)
     {
         foreach (PdfObject item in array)
         {
             if (item.Resolve() is PdfArray nested && depth < 32)
             {
-                foreach (PdfObject inner in Flatten(nested, depth + 1))
+                if (walked.Add(nested))
                 {
-                    yield return inner;
+                    foreach (PdfObject inner in Flatten(nested, walked, depth + 1))
+                    {
+                        yield return inner;
+                    }
                 }
             }
             else
@@ -916,6 +927,12 @@ internal sealed partial class PdfARules
             cids.AddRange(held.Select(g => face.GetCid(g) is int c and >= 0 ? c : g));
         }
 
+        // CID 0, .notdef, is in every CID font (9.7.4.2), and stands alone when the map reaches no other glyph.
+        if (cids.Count == 0)
+        {
+            cids.Add(0);
+        }
+
         byte[] bits = new byte[(cids.Max() / 8) + 1];
         foreach (int c in cids)
         {
@@ -1154,7 +1171,7 @@ internal sealed partial class PdfARules
     {
         string intent = ColorScan.IntentSpace(document) ?? (options.OutputIntentProfile is { } given ? ColorScan.ProfileSpace(given.Span) : "RGB");
         ColorScan scan = new(document);
-        scan.Run(forms);
+        scan.Run(forms, ResourcesOf);
         if (scan.UsesCmyk && intent != "CMYK")
         {
             Issue("6.2.4.3", $"the content uses DeviceCMYK colours and the output intent is {intent}; pass a CMYK profile as PdfAConvertOptions.OutputIntentProfile");

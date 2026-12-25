@@ -72,6 +72,12 @@ internal sealed partial class PageRenderer
 
         PdfMatrix local = space * fromUser;
         Matrix3x2 m = new((float)local.A, (float)local.B, (float)local.C, (float)local.D, (float)local.E, (float)local.F);
+        if (!Finite(m))
+        {
+            Warn(PdfWarningCode.MalformedContent, $"The pattern /{color.Pattern?.Value} has a matrix out of range.");
+            return null;
+        }
+
         if ((ready.Paint is Paint gradient ? ready.BoxedPaint(gradient) : ready.MeshPaint()) is not Paint paint)
         {
             return null;
@@ -107,7 +113,7 @@ internal sealed partial class PageRenderer
             TransferTable? transfer = inks is null ? Transfer : null;
             return cache.Shading(shading, inks, transfer, () => Shadings.Read(shading, colors, Resources, ColorContext.IntentOf(State.RenderingIntent), inks, transfer));
         }
-        catch (Exception e) when (e is InvalidDataException or PdfException and not PdfLimitException)
+        catch (Exception e) when (e is InvalidDataException or ArgumentException or PdfException and not PdfLimitException)
         {
             Warn(PdfWarningCode.MalformedContent, $"A shading could not be read: {e.Message}");
             return null;

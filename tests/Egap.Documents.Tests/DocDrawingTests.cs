@@ -175,6 +175,103 @@ public sealed class DocDrawingTests
         Assert.Equal("ABC", string.Concat(document.Sections[0].Body.Paragraphs.Single().Runs.Select(r => r.Text)));
     }
 
+    /// <summary>A PICF of the given size in twips, then its Office Art.</summary>
+    private static byte[] Picf(byte[] art)
+    {
+        byte[] picf = new byte[0x44];
+        BinaryPrimitives.WriteInt32LittleEndian(picf, picf.Length + art.Length);
+        BinaryPrimitives.WriteUInt16LittleEndian(picf.AsSpan(4), 0x44);
+        BinaryPrimitives.WriteUInt16LittleEndian(picf.AsSpan(6), 0x64);
+        BinaryPrimitives.WriteInt16LittleEndian(picf.AsSpan(28), 1440);
+        BinaryPrimitives.WriteInt16LittleEndian(picf.AsSpan(30), 720);
+        return [.. picf, .. art];
+    }
+
+    [Fact]
+    public void CharactersNamingOnePictureShareItsBytes()
+    {
+        byte[] art = [.. ShapeContainer(75, 1025, 0xA00, [(0x104, 1)], [(0x381, "A logo")]), .. StoredPng()];
+        DocBuilder builder = new() { Data = Picf(art) };
+        builder.Run(PictureMark + PictureMark, Sprm(Special, 1), Sprm32(PicLocation, 0)).Paragraph();
+
+        List<Picture> pictures = [.. Read(builder, out _).Descendants<Picture>()];
+
+        Assert.Equal(2, pictures.Count);
+        Assert.Same(pictures[0].Image, pictures[1].Image);
+        Assert.Equal("A logo", pictures[1].Description);
+        Assert.Equal((72, 36), (pictures[1].Width, pictures[1].Height));
+    }
+
+    [Fact]
+    public void StoreEntriesNamingOneBlipShareItsBytes()
+    {
+        // Two FBSEs without their blips, both pointing at one in the WordDocument stream.
+        byte[] blip = Record(0, 0x6E0, 0xF01E, new byte[16], [0xFF], Png);
+        byte[] fbse = new byte[36];
+        BinaryPrimitives.WriteInt32LittleEndian(fbse.AsSpan(20), blip.Length);
+        BinaryPrimitives.WriteInt32LittleEndian(fbse.AsSpan(28), 0x600);
+        byte[] entry = Record(2, 6, 0xF007, fbse);
+        DocBuilder builder = new() { Transform = (word, _, _) => blip.CopyTo(word, 0x600) };
+        builder.Run(DrawingMark + DrawingMark, Sprm(Special, 1)).Paragraph();
+        builder.Table(40, Plc([0, 1, 99], Anchor(1025), Anchor(1026)));
+        byte[] drawing = Container(0xF002, Container(0xF003,
+            ShapeContainer(0, 1024, 0x5, []),
+            ShapeContainer(75, 1025, 0xA00, [(0x104, 1)]),
+            ShapeContainer(75, 1026, 0xA00, [(0x104, 2)])));
+        builder.Table(50, [.. Container(0xF000, Container(0xF001, entry, entry)), 0, .. drawing]);
+
+        List<Picture> pictures = [.. Read(builder, out _).Descendants<Picture>()];
+
+        Assert.Equal(2, pictures.Count);
+        Assert.Same(pictures[0].Image, pictures[1].Image);
+    }
+
+    [Fact]
+    public void PicturesInflatingBeyondTheRatioLimitAreRefused()
+    {
+        // A deflated EMF of 2 MB of zeros, in a file of a few KB.
+        using MemoryStream deflated = new();
+        using (System.IO.Compression.ZLibStream deflater = new(deflated, System.IO.Compression.CompressionLevel.SmallestSize, leaveOpen: true))
+        {
+            deflater.Write(new byte[2 << 20]);
+        }
+
+        byte[] header = new byte[34];
+        BinaryPrimitives.WriteInt32LittleEndian(header, 2 << 20);
+        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(28), (int)deflated.Length);
+        header[33] = 0xFE;
+        byte[] art = [.. ShapeContainer(75, 1025, 0xA00, [(0x104, 1)]), .. Record(0, 0x3D4, 0xF01A, new byte[16], header, deflated.ToArray())];
+        DocBuilder builder = new() { Data = Picf(art) };
+        builder.Run(PictureMark, Sprm(Special, 1), Sprm32(PicLocation, 0)).Paragraph();
+        byte[] bytes = builder.Build();
+
+        Assert.Single(DocReader.Read(bytes, new DocumentLimits(), out _).Descendants<Picture>());
+        Assert.Throws<DocumentLimitException>(() => DocReader.Read(bytes, new DocumentLimits { MaxCompressionRatio = 10 }, out _));
+    }
+
+    private static byte[] Anchor(int spid) => [.. Int(spid), .. Int(0), .. Int(0), .. Int(1440), .. Int(1440), .. BitConverter.GetBytes((ushort)0), .. Int(0)];
+
+    [Fact]
+    public void AGroupAnchoredAgainAndAgainPlacesALimitedNumberOfShapes()
+    {
+        const int Members = 20;
+        const int Anchors = 40;
+        DocBuilder builder = new();
+        builder.Run(new string((char)8, Anchors), Sprm(Special, 1)).Paragraph();
+        builder.Table(40, Plc([.. Enumerable.Range(0, Anchors), 99], [.. Enumerable.Range(0, Anchors).Select(_ => Anchor(1025))]));
+        byte[][] members = [.. Enumerable.Range(0, Members).Select(i =>
+            ShapeContainer(1, 1026 + i, 0xA02, [], extra: Record(0, 0, 0xF00F, Int(0), Int(0), Int(50), Int(50))))];
+        byte[] drawing = Container(0xF002, Container(0xF003,
+            ShapeContainer(0, 1024, 0x5, []),
+            Container(0xF003, [ShapeContainer(0, 1025, 0xA01, [], extra: Record(1, 0, 0xF009, Int(0), Int(0), Int(100), Int(100))), .. members])));
+        builder.Table(50, [.. Container(0xF000), 0, .. drawing]);
+
+        Document document = DocReader.Read(builder.Build(), new DocumentLimits { MaxEntries = 50 }, out IReadOnlyList<ConversionWarning> warnings);
+
+        Assert.InRange(document.Descendants<Shape>().Count(), Members, Members + 50);
+        Assert.Contains(warnings, w => w.Kind == ConversionWarningKind.DrawingDropped);
+    }
+
     [Fact]
     public void PictureBulletsAreNotContent()
     {

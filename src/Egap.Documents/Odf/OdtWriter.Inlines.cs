@@ -861,7 +861,7 @@ internal sealed partial class OdtWriter
             return;
         }
 
-        if (samePara && field.ResultNodes.All(n => n is Run or Tab) && SimpleField(code, ResultText(field)) is { } element)
+        if (samePara && field.ResultNodes.All(n => n is Run or Tab) && ResultText(start, field) is { } value && SimpleField(code, value) is { } element)
         {
             string? style = field.ResultNodes.OfType<Run>().FirstOrDefault() is { } first ? RunStyle(first) : null;
             if (start.IsLocked)
@@ -894,12 +894,30 @@ internal sealed partial class OdtWriter
         story.SkipUntil = field.Separator ?? (Inline)field.End;
     }
 
-    private static string ResultText(Field field)
+    /// <summary>
+    /// A field's result as one value. Null where changes are tracked and the result holds changes the field itself is not
+    /// part of (a value deleted and another inserted): such a result is written as text, which keeps them.
+    /// </summary>
+    private string? ResultText(FieldStart start, Field field)
     {
         StringBuilder text = new();
+        bool untracked = true, own = true;
         foreach (Node node in field.ResultNodes)
         {
-            text.Append(node is Run run ? run.Text : "\t");
+            Revision? revision = (node as Inline)?.Revision;
+            untracked &= revision is null;
+            own &= revision == start.Revision;
+
+            // Where changes are not tracked they are accepted: deleted text is gone.
+            if (allowChanges || revision is not { Removes: true })
+            {
+                text.Append(node is Run run ? run.Text : "\t");
+            }
+        }
+
+        if (allowChanges && !untracked && !own)
+        {
+            return null;
         }
 
         return text.ToString();
@@ -968,7 +986,7 @@ internal sealed partial class OdtWriter
     /// <summary>The data style attribute for a date or time picture, its style written once; null without a picture.</summary>
     private XAttribute? DataStyle(string? picture)
     {
-        return picture is { Length: > 0 } && OdfDatePictures.Style(picture) is { } style
+        return picture is { Length: > 0 } && OdfDatePictures.Style(Clean(picture)) is { } style
             ? new XAttribute(StyleNs + "data-style-name", scope.Add(style, style.Name.LocalName))
             : null;
     }

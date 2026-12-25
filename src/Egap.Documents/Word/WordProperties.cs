@@ -896,12 +896,13 @@ internal static class WordProperties
             case WordListLevelProperty.NoRestart:
                 if (value != 0)
                 {
-                    level.RestartAfterLevel = 0;
+                    level.RestartAfterLevel = -1;
                 }
 
                 break;
             case WordListLevelProperty.RestartAfter:
-                level.RestartAfterLevel = Math.Clamp(value, 0, 8);
+                // Word's number: the 1-based level that restarts this one, 0 for never.
+                level.RestartAfterLevel = Math.Clamp(value, 0, 9) - 1;
                 break;
         }
     }

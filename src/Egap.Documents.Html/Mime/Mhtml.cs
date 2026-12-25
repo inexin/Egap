@@ -198,7 +198,7 @@ internal static class MhtmlWriter
         foreach ((string location, string contentType, ReadOnlyMemory<byte> data) in resources)
         {
             message.Append("--").Append(boundary).Append("\r\n");
-            message.Append("Content-Type: ").Append(contentType).Append("\r\n");
+            message.Append("Content-Type: ").Append(HeaderType(contentType)).Append("\r\n");
             message.Append("Content-Transfer-Encoding: base64\r\n");
             message.Append("Content-Location: ").Append(location).Append("\r\n\r\n");
             string base64 = Convert.ToBase64String(data.Span);
@@ -226,7 +226,7 @@ internal static class MhtmlWriter
             (string extension, string type) = FontType(data.Span);
             string name = "font" + (i + 1).ToString(CultureInfo.InvariantCulture) + extension;
             store(name, type, data);
-            css.Append("@font-face { font-family: \"").Append(font.Family.Replace("\"", "", StringComparison.Ordinal)).Append("\"; src: url(\"")
+            css.Append("@font-face { font-family: ").Append(HtmlWriter.CssQuote(font.Family.Replace("\"", "", StringComparison.Ordinal))).Append("; src: url(\"")
                 .Append(name).Append("\"); font-weight: ").Append(font.Bold ? "bold" : "normal").Append("; font-style: ")
                 .Append(font.Italic ? "italic" : "normal").Append("; }\n");
         }
@@ -254,6 +254,10 @@ internal static class MhtmlWriter
         "image/tiff" => ".tif",
         _ => ".bin",
     };
+
+    /// <summary>A part's media type as a header holds it; one that is not a plain type/subtype is written as unknown bytes.</summary>
+    private static string HeaderType(string contentType) =>
+        contentType.Contains('/', StringComparison.Ordinal) && contentType.All(c => c is > ' ' and < '\u007f' or ' ') ? contentType : "application/octet-stream";
 
     private static string EncodedWord(string text)
     {

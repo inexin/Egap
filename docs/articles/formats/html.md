@@ -58,6 +58,13 @@ Style sheets' `@import` rules are followed through the resolver, resolved agains
 and the imported rules come before the importing sheet's own. An import whose media list does not match is skipped. A
 sheet imported twice is read once, and imports nest at most eight deep.
 
+Besides `Limits`, a few things a page may ask for have a fixed most. Nothing throws for these, and the text is kept:
+
+- Lengths are held to about 25 million points, and font sizes to 10,000 points.
+- At most 16 formatting elements (`b`, `font`, `a` and the like) stay unclosed at once in a table cell, or in the page
+  around the tables. Further ones are left out, with a warning.
+- Row spans add at most 100,000 cells to a page's tables. Further spans end at their first row, with a warning.
+
 ### Fetching asynchronously
 
 `HtmlFormat.LoadAsync` and `HtmlFormat.ParseAsync` fetch through `ResourceResolverAsync`, which gets the absolute URL and
@@ -127,7 +134,11 @@ Besides fonts, colours, spacing, borders, lists and tables, these read into the 
   `<rp>` parentheses for readers without ruby.
 - `<nav data-toc>` is read as a table of contents field.
 - A MathML `<math>` element is an equation: it lays out as math, its `Island.Text` is its linear form, and the HTML writer
-  writes it back.
+  writes it back, without event handler attributes.
+- `dir` and `direction` make right-to-left paragraphs.
+- Underlines and lines through text reach the elements inside, and a translucent colour is mixed with the background it
+  shows over.
+- Text and elements directly in a table, row group or row get a cell of their own, as browsers give them one.
 
 ## CSS layout
 
@@ -165,7 +176,9 @@ OpenDocument or HTML, are written as MathML Core, which browsers draw.
 | `WritePageSetup` | `true` | Writes the page size, margins and simple headers and footers as `@page` rules |
 | `RevisionView` | `Final` | How tracked changes are written: `Final` as if accepted (with a `ChangesAccepted` warning), `Markup` as a redline, `Original` as if rejected |
 
-A page colour (`Document.PageColor`) is written as the body's `background-color`.
+A page colour (`Document.PageColor`) is written as the body's `background-color`. A numbered list keeps its numbers
+(`start` and `value`), right-to-left paragraphs and lists get `dir="rtl"`, and a paragraph with leading or repeated spaces
+is written with `white-space: pre-wrap`.
 
 In `Markup`, inserted text is in `<ins>` and deleted text in `<del>`, each with `data-author` and `datetime` and a class
 `egap-author-1`, `egap-author-2` and so on that colours it per author, in the colours of PDF markup. A deleted paragraph is

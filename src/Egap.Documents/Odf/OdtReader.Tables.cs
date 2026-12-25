@@ -12,6 +12,7 @@ internal sealed partial class OdtReader
     private const int MaxRepeat = 1024;
 
     private int cellCount;
+    private int emptyRows;
 
     private void ReadTable(XElement element, BlockContext context)
     {
@@ -28,8 +29,19 @@ internal sealed partial class OdtReader
             int columns = grid.Count;
             int[] spanRows = new int[Math.Max(columns, 1)];
             int[] spanWidth = new int[Math.Max(columns, 1)];
-            foreach ((XElement row, bool header) in Rows(element, false))
+            foreach ((XElement row, bool header, bool again) in Rows(element, false))
             {
+                if (again)
+                {
+                    Repeat(row);
+                }
+
+                // A row needs a cell (ODF 1.3 Part 3, 9.1.3); the cell limit does not count the ones without.
+                if (!row.Elements().Any(e => e.Name == TableNs + "table-cell" || e.Name == TableNs + "covered-table-cell") && ++emptyRows > MaxEntries * 10)
+                {
+                    throw new DocumentLimitException($"The document's tables have more than {MaxEntries * 10} rows without cells.");
+                }
+
                 ReadRow(table, row, header, ref spanRows, ref spanWidth);
             }
 
@@ -90,7 +102,7 @@ internal sealed partial class OdtReader
         }
     }
 
-    private static IEnumerable<(XElement Row, bool Header)> Rows(XElement parent, bool header)
+    private static IEnumerable<(XElement Row, bool Header, bool Again)> Rows(XElement parent, bool header)
     {
         foreach (XElement child in parent.Elements())
         {
@@ -99,19 +111,19 @@ internal sealed partial class OdtReader
                 int repeat = Math.Clamp(OdfUnits.Int(child.Attr(TableNs, "number-rows-repeated")) ?? 1, 1, MaxRepeat);
                 for (int i = 0; i < repeat; i++)
                 {
-                    yield return (child, header);
+                    yield return (child, header, i > 0);
                 }
             }
             else if (child.Name == TableNs + "table-header-rows")
             {
-                foreach ((XElement, bool) row in Rows(child, true))
+                foreach ((XElement, bool, bool) row in Rows(child, true))
                 {
                     yield return row;
                 }
             }
             else if (child.Name == TableNs + "table-rows" || child.Name == TableNs + "table-row-group")
             {
-                foreach ((XElement, bool) row in Rows(child, header))
+                foreach ((XElement, bool, bool) row in Rows(child, header))
                 {
                     yield return row;
                 }
@@ -215,6 +227,11 @@ internal sealed partial class OdtReader
                 }
 
                 ApplyCellStyle(Find("table-cell", child.Attr(TableNs, "style-name")), cell);
+                if (r > 0)
+                {
+                    Repeat(child);
+                }
+
                 ReadStory(child, cell.Blocks);
                 skipCovered = across - 1;
                 column++;
@@ -362,7 +379,7 @@ internal sealed partial class OdtReader
         }
 
         // A cell's automatic style may build on a common cell style: the parents' properties first, the style's over them.
-        foreach (OdfStyle s in Chain(style).Reverse())
+        foreach (OdfStyle s in Chain(style).AsEnumerable().Reverse())
         {
             if (s.Properties("table-cell-properties") is not { } p)
             {

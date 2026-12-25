@@ -14,7 +14,9 @@ namespace Egap.Pdf;
 /// The walk is as lenient as reading: an unknown operator is passed to <see cref="OnOperation"/> and otherwise ignored, an
 /// operator with missing or wrong operands is skipped, a <c>Q</c> without a <c>q</c> is ignored, and a resource that is not
 /// there is reported in <see cref="Warnings"/>. Form XObjects nest at most <see cref="PdfReadOptions.MaxNestingDepth"/> deep,
-/// and a form that draws itself is not entered again.
+/// and a form that draws itself is not entered again. Forms and glyph procedures walked again are counted: past 10,000,000
+/// operators and shown bytes in such repeats the walk throws a <see cref="PdfLimitException"/>. Drawing a page keeps to
+/// <see cref="PdfRenderOptions.MaxOperations"/> instead.
 /// </remarks>
 public class PdfContentWalker
 {
@@ -22,6 +24,13 @@ public class PdfContentWalker
     private static readonly PdfName DeviceRgb = PdfName.Get("DeviceRGB");
     private static readonly PdfName DeviceCmyk = PdfName.Get("DeviceCMYK");
     private static readonly PdfName PatternName = PdfName.Get("Pattern");
+
+    /// <summary>
+    /// The most operators, and bytes of shown text, one walk goes through again in forms and glyph procedures it has walked
+    /// before. What is walked the first time is bounded by the file's size; repeats are not, since each level of forms can
+    /// draw the next many times.
+    /// </summary>
+    internal const long MaxRepeatedOperations = 10_000_000;
 
     private readonly Stack<PdfGraphicsState> saved = new();
     private readonly List<PdfMarkedContent> marked = [];
@@ -32,6 +41,11 @@ public class PdfContentWalker
     private PdfReadOptions options = PdfReadOptions.Default;
     private PdfPath path = new();
     private int pendingClip;
+
+    /// <summary>The forms and glyph procedures walked so far, and how much has been walked again.</summary>
+    private readonly HashSet<PdfStream> walked = new(ReferenceEqualityComparer.Instance);
+    private long repeated;
+    private bool repeating;
 
     /// <summary>Whether a Type 3 glyph declared with <c>d1</c> is running: its colour operators are ignored (9.6.4).</summary>
     private bool colorless;
@@ -65,7 +79,7 @@ public class PdfContentWalker
     /// Walks a page's content in default user space (the identity matrix, y up, unrotated), with the page's resources.
     /// </summary>
     /// <exception cref="PdfException">The content is damaged and the document was opened in strict mode.</exception>
-    /// <exception cref="PdfLimitException">Content decodes to more than the read options allow.</exception>
+    /// <exception cref="PdfLimitException">Content decodes to more than the read options allow, or repeats forms past the walk's limit.</exception>
     public void Walk(PdfPage page)
     {
         ArgumentNullException.ThrowIfNull(page);
@@ -95,6 +109,9 @@ public class PdfContentWalker
         marked.Clear();
         resourceStack.Clear();
         open.Clear();
+        walked.Clear();
+        repeated = 0;
+        repeating = false;
         markedBase = 0;
         State = initial;
         TextMatrix = TextLineMatrix = PdfMatrix.Identity;
@@ -109,6 +126,18 @@ public class PdfContentWalker
         finally
         {
             resourceStack.Clear();
+        }
+    }
+
+    /// <summary>Whether repeats are counted here; the renderer counts every operator against its own limit instead.</summary>
+    private protected virtual bool LimitsRepeats => true;
+
+    /// <summary>Counts work done in a form or glyph procedure walked before, and ends the walk past the limit.</summary>
+    private void CountRepeated(long amount)
+    {
+        if (repeating && (repeated += amount) > MaxRepeatedOperations && LimitsRepeats)
+        {
+            throw new PdfLimitException(nameof(MaxRepeatedOperations), $"Forms and glyphs drawn again and again hold more than {MaxRepeatedOperations:N0} operators.");
         }
     }
 
@@ -204,6 +233,7 @@ public class PdfContentWalker
         {
             foreach (PdfOperation operation in content)
             {
+                CountRepeated(1);
                 OnOperation(operation);
                 Execute(operation);
             }
@@ -538,6 +568,7 @@ public class PdfContentWalker
         PdfMatrix size = new(state.FontSize * scale, 0, 0, state.FontSize, 0, state.TextRise);
         bool type3 = state.Font?.GetName("Subtype")?.Value == "Type3";
         bool glyphProcedures = type3;
+        CountRepeated(bytes.Length);
         for (int i = 0; i < bytes.Length;)
         {
             int code = widths.ReadCode(bytes, i, out int length);
@@ -668,6 +699,7 @@ public class PdfContentWalker
         PdfMatrix outerText = TextMatrix, outerLine = TextLineMatrix;
         PdfPath outerPath = path;
         int outerClip = pendingClip;
+        bool outerRepeating = repeating;
         State = outer.Clone();
         State.Matrix = matrix;
         path = new PdfPath();
@@ -685,6 +717,7 @@ public class PdfContentWalker
             }
 
             PdfContent content = Read(stream);
+            repeating |= !walked.Add(stream);
             resourceStack.Add(resources);
             try
             {
@@ -703,6 +736,7 @@ public class PdfContentWalker
         finally
         {
             open.Remove(stream);
+            repeating = outerRepeating;
             State = outer;
             TextMatrix = outerText;
             TextLineMatrix = outerLine;

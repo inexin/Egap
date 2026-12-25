@@ -13,6 +13,8 @@ internal sealed partial class RtfReader
     private readonly Stack<FieldContext> fields = [];
     private readonly Dictionary<string, int> commentIds = new(StringComparer.Ordinal);
     private int noteDepth;
+    private bool inHeaderFooter;
+    private string? pnText;
     private int commentDepth;
     private Footnote? currentNote;
     private CommentContext? currentComment;
@@ -40,7 +42,7 @@ internal sealed partial class RtfReader
     /// <summary>Destinations that carry nothing the model keeps: the text of list numbers, index and contents entries, fallbacks.</summary>
     private static readonly HashSet<string> SkippedDestinations = new(StringComparer.Ordinal)
     {
-        "pntext", "listtext", "xe", "tc", "tcn", "txe", "rxe", "nonesttables", "nonshppict", "file", "filetbl", "mmathPict",
+        "listtext", "xe", "tc", "tcn", "txe", "rxe", "nonesttables", "nonshppict", "file", "filetbl", "mmathPict",
         "bkmkcolf", "bkmkcoll", "atntime", "atnicn", "fldtype",
     };
 
@@ -179,6 +181,10 @@ internal sealed partial class RtfReader
                     return true;
                 }
 
+            case "pntext":
+                // The number an old-style numbered paragraph shows: the list says it, but it tells where numbering restarts.
+                pnText = ReadText();
+                return true;
             case "pn":
                 ReadPn();
                 return true;
@@ -459,7 +465,7 @@ internal sealed partial class RtfReader
     private void ReadNote()
     {
         FlushText();
-        if (noteDepth > 0 || commentDepth > 0)
+        if (noteDepth > 0 || inHeaderFooter || commentDepth > 0)
         {
             SkipDestination();
             return;
@@ -512,14 +518,14 @@ internal sealed partial class RtfReader
         }
 
         HeaderFooter headerFooter = section.HeadersFooters.AddTrusted(new HeaderFooter(document, kind));
-        noteDepth++;
+        inHeaderFooter = true;
         try
         {
             ReadStory(headerFooter.Blocks);
         }
         finally
         {
-            noteDepth--;
+            inHeaderFooter = false;
         }
     }
 

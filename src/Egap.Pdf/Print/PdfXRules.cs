@@ -23,6 +23,9 @@ internal sealed class PdfXRules
     private readonly bool fixing;
     private readonly List<PdfAIssue> issues = [];
 
+    /// <summary>Where what colour conversion could not do is noted, when the caller wants it.</summary>
+    private List<PdfWarning>? conversionWarnings;
+
     private PdfXRules(PdfDocument document, PdfXConformance conformance, PdfXConvertOptions options, bool fixing)
     {
         this.document = document;
@@ -32,9 +35,10 @@ internal sealed class PdfXRules
     }
 
     /// <summary>Runs every rule; in fixing mode puts right what it can.</summary>
-    public static List<PdfAIssue> Run(PdfDocument document, PdfXConformance conformance, PdfXConvertOptions options, bool fixing, CancellationToken cancellationToken)
+    public static List<PdfAIssue> Run(PdfDocument document, PdfXConformance conformance, PdfXConvertOptions options, bool fixing, CancellationToken cancellationToken,
+        List<PdfWarning>? conversionWarnings = null)
     {
-        PdfXRules rules = new(document, conformance, options, fixing);
+        PdfXRules rules = new(document, conformance, options, fixing) { conversionWarnings = conversionWarnings };
         rules.RunAll(cancellationToken);
         return rules.issues;
     }
@@ -503,7 +507,8 @@ internal sealed class PdfXRules
         }
 
         PdfColorConversionOptions conversion = options.ColorConversion with { Target = target };
-        PdfColorConverter.Convert(document, conversion, forceDevice: conformance == PdfXConformance.PdfX1a);
+        PdfColorConversionResult result = PdfColorConverter.Convert(document, conversion, forceDevice: conformance == PdfXConformance.PdfX1a);
+        conversionWarnings?.AddRange(result.Warnings);
     }
 
     private ColorProfile? IntentProfile()

@@ -14,14 +14,15 @@ internal static class SfntMetrics
     {
         try
         {
-            Dictionary<string, byte[]> tables = Read(sfnt, out _);
-            if (!tables.TryGetValue("hhea", out byte[]? hhea) || !tables.TryGetValue("hmtx", out byte[]? hmtx) || !tables.TryGetValue("maxp", out byte[]? maxp) || hhea.Length < 36 || maxp.Length < 6)
+            Dictionary<string, ReadOnlyMemory<byte>>? tables = Read(sfnt, out _);
+            if (tables is null || !tables.TryGetValue("hhea", out ReadOnlyMemory<byte> hhea) || !tables.TryGetValue("hmtx", out ReadOnlyMemory<byte> hmtx)
+                || !tables.TryGetValue("maxp", out ReadOnlyMemory<byte> maxp) || hhea.Length < 36 || maxp.Length < 6)
             {
                 return false;
             }
 
-            int glyphs = BinaryPrimitives.ReadUInt16BigEndian(maxp.AsSpan(4));
-            int metrics = BinaryPrimitives.ReadUInt16BigEndian(hhea.AsSpan(34));
+            int glyphs = BinaryPrimitives.ReadUInt16BigEndian(maxp.Span[4..]);
+            int metrics = BinaryPrimitives.ReadUInt16BigEndian(hhea.Span[34..]);
             return metrics > 0 && metrics <= glyphs && hmtx.Length >= (metrics * 4) + ((glyphs - metrics) * 2);
         }
         catch (ArgumentOutOfRangeException)
@@ -33,15 +34,16 @@ internal static class SfntMetrics
     /// <summary>The file with the advances of <paramref name="advances"/> (glyph to thousandths of the em); the rest unchanged.</summary>
     public static byte[] SetAdvances(byte[] sfnt, IReadOnlyDictionary<ushort, double> advances, int unitsPerEm)
     {
-        Dictionary<string, byte[]> tables = Read(sfnt, out uint version);
-        if (!tables.TryGetValue("hhea", out byte[]? hhea) || !tables.TryGetValue("hmtx", out byte[]? hmtx) || !tables.TryGetValue("maxp", out byte[]? maxp)
-            || hhea.Length < 36 || maxp.Length < 6)
+        Dictionary<string, ReadOnlyMemory<byte>>? tables = Read(sfnt, out uint version);
+        if (tables is null || !tables.TryGetValue("hhea", out ReadOnlyMemory<byte> hhea) || !tables.TryGetValue("hmtx", out ReadOnlyMemory<byte> hmtxData)
+            || !tables.TryGetValue("maxp", out ReadOnlyMemory<byte> maxp) || hhea.Length < 36 || maxp.Length < 6)
         {
             return sfnt;
         }
 
-        int glyphs = BinaryPrimitives.ReadUInt16BigEndian(maxp.AsSpan(4));
-        int metrics = BinaryPrimitives.ReadUInt16BigEndian(hhea.AsSpan(34));
+        ReadOnlySpan<byte> hmtx = hmtxData.Span;
+        int glyphs = BinaryPrimitives.ReadUInt16BigEndian(maxp.Span[4..]);
+        int metrics = BinaryPrimitives.ReadUInt16BigEndian(hhea.Span[34..]);
         if (metrics == 0 || hmtx.Length < (metrics * 4) + ((glyphs - metrics) * 2))
         {
             return sfnt;
@@ -51,10 +53,10 @@ internal static class SfntMetrics
         int widest = 0;
         for (int g = 0; g < glyphs; g++)
         {
-            int advance = BinaryPrimitives.ReadUInt16BigEndian(hmtx.AsSpan(4 * Math.Min(g, metrics - 1)));
+            int advance = BinaryPrimitives.ReadUInt16BigEndian(hmtx[(4 * Math.Min(g, metrics - 1))..]);
             short bearing = g < metrics
-                ? BinaryPrimitives.ReadInt16BigEndian(hmtx.AsSpan((4 * g) + 2))
-                : BinaryPrimitives.ReadInt16BigEndian(hmtx.AsSpan((4 * metrics) + (2 * (g - metrics))));
+                ? BinaryPrimitives.ReadInt16BigEndian(hmtx[((4 * g) + 2)..])
+                : BinaryPrimitives.ReadInt16BigEndian(hmtx[((4 * metrics) + (2 * (g - metrics)))..]);
             if (advances.TryGetValue((ushort)g, out double width))
             {
                 advance = (int)Math.Clamp(Math.Round(width * unitsPerEm / 1000), 0, ushort.MaxValue);
@@ -65,7 +67,7 @@ internal static class SfntMetrics
             BinaryPrimitives.WriteInt16BigEndian(table.AsSpan((4 * g) + 2), bearing);
         }
 
-        byte[] header = (byte[])hhea.Clone();
+        byte[] header = hhea.ToArray();
         BinaryPrimitives.WriteUInt16BigEndian(header.AsSpan(10), (ushort)widest);
         BinaryPrimitives.WriteUInt16BigEndian(header.AsSpan(34), (ushort)glyphs);
         tables["hhea"] = header;
@@ -73,9 +75,13 @@ internal static class SfntMetrics
         return Write(tables, version);
     }
 
-    private static Dictionary<string, byte[]> Read(byte[] sfnt, out uint version)
+    /// <summary>
+    /// The tables of a font file, each a part of it; null when the directory's tables add up to far more than the file holds,
+    /// as they would when written out one after another.
+    /// </summary>
+    private static Dictionary<string, ReadOnlyMemory<byte>>? Read(byte[] sfnt, out uint version)
     {
-        Dictionary<string, byte[]> tables = new(StringComparer.Ordinal);
+        Dictionary<string, ReadOnlyMemory<byte>> tables = new(StringComparer.Ordinal);
         version = BinaryPrimitives.ReadUInt32BigEndian(sfnt);
         int count = BinaryPrimitives.ReadUInt16BigEndian(sfnt.AsSpan(4));
         for (int i = 0; i < count; i++)
@@ -86,14 +92,15 @@ internal static class SfntMetrics
             int length = (int)BinaryPrimitives.ReadUInt32BigEndian(record[12..]);
             if (offset >= 0 && length >= 0 && offset <= sfnt.Length - length)
             {
-                tables[tag] = sfnt.AsSpan(offset, length).ToArray();
+                tables[tag] = sfnt.AsMemory(offset, length);
             }
         }
 
-        return tables;
+        // A few fonts have tables that share bytes, so there is room for more than the file's length, but not many times it.
+        return tables.Values.Sum(t => (long)t.Length) <= 2L * sfnt.Length ? tables : null;
     }
 
-    private static byte[] Write(Dictionary<string, byte[]> tables, uint version)
+    private static byte[] Write(Dictionary<string, ReadOnlyMemory<byte>> tables, uint version)
     {
         string[] tags = [.. tables.Keys.Order(StringComparer.Ordinal)];
         int count = tags.Length;
@@ -115,11 +122,12 @@ internal static class SfntMetrics
         int head = -1;
         for (int i = 0; i < count; i++)
         {
-            byte[] data = tables[tags[i]];
+            ReadOnlySpan<byte> data = tables[tags[i]].Span;
             if (tags[i] == "head" && data.Length >= 12)
             {
-                data = (byte[])data.Clone();
-                BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(8), 0);
+                byte[] copy = data.ToArray();
+                BinaryPrimitives.WriteUInt32BigEndian(copy.AsSpan(8), 0);
+                data = copy;
                 head = offset;
             }
 
@@ -128,7 +136,7 @@ internal static class SfntMetrics
             BinaryPrimitives.WriteUInt32BigEndian(record[4..], Checksum(data));
             BinaryPrimitives.WriteUInt32BigEndian(record[8..], (uint)offset);
             BinaryPrimitives.WriteUInt32BigEndian(record[12..], (uint)data.Length);
-            data.CopyTo(file, offset);
+            data.CopyTo(file.AsSpan(offset));
             offset += (data.Length + 3) & ~3;
         }
 

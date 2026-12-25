@@ -14,13 +14,21 @@ internal sealed class DocRow(bool word6)
 
     public bool IsEmpty => sprms.Count == 0;
 
+    private WordRowDefinition? built;
+
     public void Add(ushort sprm, ReadOnlySpan<byte> operand)
     {
+        built = null;
         sprms.Add((sprm, operand.ToArray()));
     }
 
-    /// <summary>The row definition the gathered sprms make.</summary>
+    /// <summary>The row definition the gathered sprms make, made once for rows that share them.</summary>
     public WordRowDefinition Build()
+    {
+        return built ??= Make();
+    }
+
+    private WordRowDefinition Make()
     {
         WordRowDefinition definition = new();
         Shading?[]? shading = null;

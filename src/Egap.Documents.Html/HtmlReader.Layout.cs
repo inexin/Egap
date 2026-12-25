@@ -68,7 +68,7 @@ internal sealed partial class HtmlReader
     {
         return style.Computed.TryGetValue(property, out IReadOnlyList<CssComponentValue>? value)
             && value.FirstOrDefault(v => v is not CssTokenValue { Token.Kind: CssTokenKind.Whitespace }) is CssTokenValue { Token: { Kind: CssTokenKind.Percentage } token }
-            ? token.Number : null;
+            ? HtmlStyle.Finite(token.Number) : null;
     }
 
     /// <summary>
@@ -87,7 +87,7 @@ internal sealed partial class HtmlReader
 
             if (first is CssTokenValue { Token: { Kind: CssTokenKind.Percentage } percent })
             {
-                return size is double known ? known * percent.Number / 100 : percent.Number >= 50 ? 10000 : percent.Number * 2;
+                return HtmlStyle.Finite(size is double known ? known * percent.Number / 100 : percent.Number >= 50 ? 10000 : percent.Number * 2);
             }
 
             return Math.Max(0, style.Length(first, 0) ?? 0);
@@ -192,7 +192,7 @@ internal sealed partial class HtmlReader
         // Inside the box its padding and borders do the indenting: the text starts from the box's own edges.
         Frame frame = new(element, style, null)
         {
-            Lists = parent.Lists,
+            Lists = StartList(element, parent.Lists),
             HeadingLevel = element.LocalName is ['h', >= '1' and <= '6'] ? element.LocalName[1] - '0' : null,
         };
         double inner = Math.Max(1, box.Width.Unit == WidthUnit.Points ? box.Width.Value - box.Horizontal : width - box.MarginsX - box.Horizontal);
@@ -234,7 +234,7 @@ internal sealed partial class HtmlReader
     /// Positioned boxes and bookmarks still waiting when a box or item ends: they go in its last paragraph, or on to the
     /// flow around it when it has none, so none is lost.
     /// </summary>
-    private static void KeepPending(Flow inner, NodeCollection<Block> blocks, int first, Flow outer)
+    private void KeepPending(Flow inner, NodeCollection<Block> blocks, int first, Flow outer)
     {
         if (inner.PendingFloats.Count == 0 && inner.PendingBookmarks.Count == 0)
         {
@@ -330,7 +330,7 @@ internal sealed partial class HtmlReader
 
         flow.PendingSpace = 0;
         BreakBefore(style, flow);
-        Block container = Container(element, style, display, box, Math.Max(1, width - box.MarginsX - box.Horizontal), flow, frame);
+        Block container = Container(element, style, display, box, Math.Max(1, width - box.MarginsX - box.Horizontal), flow, frame, StartList(element, frame.Lists));
         int index = flow.Container.Blocks.Count;
         flow.Container.Blocks.Add(container);
         if (style.Keyword("break-inside") is "avoid" or "avoid-page" || style.Keyword("page-break-inside") == "avoid")
@@ -343,7 +343,7 @@ internal sealed partial class HtmlReader
     }
 
     /// <summary>A flex or grid container read from an element, with its items; <paramref name="flow"/> takes its out-of-flow children.</summary>
-    private Block Container(HtmlElement element, HtmlStyle style, string display, BoxStyle? box, double inner, Flow flow, Frame frame)
+    private Block Container(HtmlElement element, HtmlStyle style, string display, BoxStyle? box, double inner, Flow flow, Frame frame, ListState? lists)
     {
         if (display is "grid" or "inline-grid")
         {
@@ -351,7 +351,7 @@ internal sealed partial class HtmlReader
             GridContainer grid = new(document) { Layout = layout, Box = box };
             int columns = Math.Max(layout.Columns.Count, layout.Areas.Select(a => a.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length).DefaultIfEmpty(0).Max());
             int rows = Math.Max(layout.Rows.Count, layout.Areas.Count);
-            ReadItems(element, style, inner, flow, frame, () => grid.Items.Add(new GridItem(document)), (item, childStyle) =>
+            ReadItems(element, style, inner, flow, frame, () => grid.Items.Add(new GridItem(document)), lists, (item, childStyle) =>
             {
                 GridItem gridItem = (GridItem)item;
                 ReadGridPlacement(gridItem, childStyle, columns, rows);
@@ -362,7 +362,7 @@ internal sealed partial class HtmlReader
         }
 
         FlexContainer flex = new(document) { Layout = ReadFlexLayout(style, inner), Box = box };
-        ReadItems(element, style, inner, flow, frame, () => flex.Items.Add(new FlexItem(document)), (item, childStyle) => ReadFlexItem((FlexItem)item, childStyle, inner));
+        ReadItems(element, style, inner, flow, frame, () => flex.Items.Add(new FlexItem(document)), lists, (item, childStyle) => ReadFlexItem((FlexItem)item, childStyle, inner));
         return flex;
     }
 
@@ -370,7 +370,7 @@ internal sealed partial class HtmlReader
     /// The container's in-flow children as items: each element is one (blockified), each run of text an anonymous one;
     /// absolutely positioned children and running elements leave the flow as they do elsewhere.
     /// </summary>
-    private void ReadItems(HtmlElement element, HtmlStyle style, double inner, Flow flow, Frame frame, Func<BlockContainer> add, Action<BlockContainer, HtmlStyle> configure)
+    private void ReadItems(HtmlElement element, HtmlStyle style, double inner, Flow flow, Frame frame, Func<BlockContainer> add, ListState? lists, Action<BlockContainer, HtmlStyle> configure)
     {
         if (depth >= options.Limits.MaxDepth)
         {
@@ -426,7 +426,7 @@ internal sealed partial class HtmlReader
                 }
 
                 configure(item, childStyle);
-                FillItem(item, childElement, childStyle, Math.Max(1, (box.Width.Unit == WidthUnit.Points ? box.Width.Value : inner) - box.Horizontal), flow);
+                FillItem(item, childElement, childStyle, Math.Max(1, (box.Width.Unit == WidthUnit.Points ? box.Width.Value : inner) - box.Horizontal), flow, lists);
             }
         }
         finally
@@ -436,7 +436,7 @@ internal sealed partial class HtmlReader
     }
 
     /// <summary>An item's content: the element's children, or the element itself where it is inline content, a picture, a table or a container.</summary>
-    private void FillItem(BlockContainer item, HtmlElement element, HtmlStyle style, double width, Flow outer)
+    private void FillItem(BlockContainer item, HtmlElement element, HtmlStyle style, double width, Flow outer, ListState? lists)
     {
         Flow flow = new(item, width);
         Frame frame = new(element, style, null) { HeadingLevel = element.LocalName is ['h', >= '1' and <= '6'] ? element.LocalName[1] - '0' : null };
@@ -446,12 +446,18 @@ internal sealed partial class HtmlReader
         }
 
         string display = style.Keyword("display") ?? "inline";
-        string? outerLink = currentLink;
+        frame.Lists = StartList(element, lists);
+        if (display == "list-item")
+        {
+            ListItem(style, frame);
+        }
+
+        string? outerLink = EnterLink(element);
         switch (display)
         {
             case "flex" or "grid" or "inline-flex" or "inline-grid":
                 // The item is a container too: its box is the item's, its layout a container inside it.
-                flow.Container.Blocks.Add(Container(element, style, display, null, width, outer, frame));
+                flow.Container.Blocks.Add(Container(element, style, display, null, width, outer, frame, frame.Lists));
                 break;
             case "table" or "inline-table":
                 BuildTable(element, style, flow, frame);
@@ -538,7 +544,7 @@ internal sealed partial class HtmlReader
                         {
                             if (part is CssTokenValue { Token: { Kind: CssTokenKind.Number } number } && !(number.Number == 0 && numbers.Count == 2))
                             {
-                                numbers.Add(number.Number);
+                                numbers.Add(HtmlStyle.Finite(number.Number));
                             }
                             else if (Basis(style, part, inner) is { } given)
                             {
@@ -602,7 +608,7 @@ internal sealed partial class HtmlReader
 
         if (item is CssTokenValue { Token: { Kind: CssTokenKind.Percentage } percent })
         {
-            return TableWidth.Percent(Math.Max(0, percent.Number));
+            return TableWidth.Percent(Math.Max(0, HtmlStyle.Finite(percent.Number)));
         }
 
         return style.Length(item, inner) is double points ? TableWidth.Points(Math.Max(0, points)) : null;
@@ -612,7 +618,7 @@ internal sealed partial class HtmlReader
     {
         return style.Computed.TryGetValue(property, out IReadOnlyList<CssComponentValue>? value)
             && value.FirstOrDefault(v => v is not CssTokenValue { Token.Kind: CssTokenKind.Whitespace }) is CssTokenValue { Token: { Kind: CssTokenKind.Number } number }
-            ? number.Number : null;
+            ? HtmlStyle.Finite(number.Number) : null;
     }
 
     /// <summary>The row and column gaps: gap (one value for both, or row then column), row-gap and column-gap, and the grid- forms.</summary>
@@ -787,7 +793,7 @@ internal sealed partial class HtmlReader
                 return GridTrack.MinMax(GridTrackSize.Auto, size);
             }
 
-            return name.Equals("calc", StringComparison.OrdinalIgnoreCase) && style.Length(item, inner) is double points ? GridTrack.Points(points) : null;
+            return name.Equals("calc", StringComparison.OrdinalIgnoreCase) && style.Length(item, inner) is double points ? GridTrack.Points(Math.Max(0, points)) : null;
         }
 
         return TrackSize(style, item, inner) is { } single ? GridTrack.Of(single) : null;
@@ -800,9 +806,9 @@ internal sealed partial class HtmlReader
             switch (token.Kind)
             {
                 case CssTokenKind.Dimension when token.Unit.Equals("fr", StringComparison.OrdinalIgnoreCase):
-                    return GridTrackSize.Fraction(Math.Max(0, token.Number));
+                    return GridTrackSize.Fraction(Math.Max(0, HtmlStyle.Finite(token.Number)));
                 case CssTokenKind.Percentage:
-                    return GridTrackSize.Percent(Math.Max(0, token.Number));
+                    return GridTrackSize.Percent(Math.Max(0, HtmlStyle.Finite(token.Number)));
                 case CssTokenKind.Ident:
                     return token.Value.ToLowerInvariant() switch
                     {

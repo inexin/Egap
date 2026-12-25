@@ -72,6 +72,13 @@ internal static class Shadings
             ? found
             : throw new InvalidDataException("A shading has no usable colour space.");
         PdfRectangle? box = PdfRectangle.FromArray(dictionary.Get<PdfArray>("BBox"));
+        if (box is PdfRectangle b)
+        {
+            RequireFloats([b.Left, b.Bottom, b.Width, b.Height], "A shading's /BBox");
+        }
+
+        // A space whose numbers cannot be used, such as a range that ends before it starts, is found here and not while painting.
+        _ = Convert(space, []);
         RgbaF32? background = dictionary.Get<PdfArray>("Background") is PdfArray bg ? Convert(space, Numbers(bg), transfer) : null;
         int type = (int)(dictionary.GetInt("ShadingType") ?? 0);
         if (type is >= 4 and <= 7)
@@ -117,6 +124,7 @@ internal static class Shadings
     private static LinearGradient Axial(PdfDictionary d, ImageColorSpace space, InkMap? inks, TransferTable? transfer)
     {
         double[] coords = Numbers(d.Get<PdfArray>("Coords")) is { Length: >= 4 } c ? c : throw new InvalidDataException("An axial shading has no /Coords.");
+        RequireFloats(coords.AsSpan(0, 4), "An axial shading's /Coords");
         (bool start, bool end) = Extend(d);
         return new LinearGradient(new Vector2((float)coords[0], (float)coords[1]), new Vector2((float)coords[2], (float)coords[3]), StopsOf(d, space, inks, transfer))
         {
@@ -128,6 +136,7 @@ internal static class Shadings
     private static ConicalGradient Radial(PdfDictionary d, ImageColorSpace space, InkMap? inks, TransferTable? transfer)
     {
         double[] coords = Numbers(d.Get<PdfArray>("Coords")) is { Length: >= 6 } c ? c : throw new InvalidDataException("A radial shading has no /Coords.");
+        RequireFloats(coords.AsSpan(0, 6), "A radial shading's /Coords");
         (bool start, bool end) = Extend(d);
         return new ConicalGradient(
             new Vector2((float)coords[0], (float)coords[1]),
@@ -179,7 +188,20 @@ internal static class Shadings
         PdfFunction function = PdfFunction.Read(d.Get("Function") ?? throw new InvalidDataException("A function shading has no /Function."));
         double[] domain = Numbers(d.Get<PdfArray>("Domain")) is { Length: >= 4 } given ? given : [0, 1, 0, 1];
         PdfMatrix matrix = PdfMatrix.FromArray(d.Get<PdfArray>("Matrix")) ?? PdfMatrix.Identity;
+        RequireFloats([matrix.A, matrix.B, matrix.C, matrix.D, matrix.E, matrix.F], "A function shading's /Matrix");
         return new FunctionShading(function, space, domain, matrix, transfer);
+    }
+
+    /// <summary>Refuses numbers that are not finite in single precision, as Egami's gradients and paints need.</summary>
+    private static void RequireFloats(ReadOnlySpan<double> numbers, string what)
+    {
+        foreach (double number in numbers)
+        {
+            if (!float.IsFinite((float)number))
+            {
+                throw new InvalidDataException(what + " holds a number out of range.");
+            }
+        }
     }
 
     private static (bool Start, bool End) Extend(PdfDictionary d)
