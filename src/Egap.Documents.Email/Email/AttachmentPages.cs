@@ -57,8 +57,10 @@ internal static class AttachmentPages
         ref int pdfPages, out string? why)
     {
         why = null;
-        byte[] data = attachment.Data.ToArray();
         EmailMessage? inner = attachment.Message;
+
+        // An attached message is drawn from what was read of it; its bytes are not asked for.
+        byte[] data = inner is null ? attachment.Data.ToArray() : [];
         if (inner is null && IsMessageFile(attachment, data))
         {
             inner = EmailFormat.ReadMessage(data, new EmailLoadOptions { Limits = options.Limits });

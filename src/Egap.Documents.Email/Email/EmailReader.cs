@@ -21,9 +21,16 @@ internal sealed partial class EmailReader
     private readonly DocumentLimits limits;
     private long total;
 
-    private EmailReader(DocumentLimits limits)
+    /// <summary>How many attached messages the one being read is inside.</summary>
+    private int depth;
+
+    /// <summary>Held while an attached message's bytes are written: the writes share the message's source stream.</summary>
+    private readonly Lock writing = new();
+
+    private EmailReader(DocumentLimits limits, int depth = 0)
     {
         this.limits = limits;
+        this.depth = depth;
     }
 
     /// <summary>Reads a whole message file: EML as it is, or Apple Mail's EMLX, whose framing is taken off first.</summary>
@@ -32,7 +39,9 @@ internal sealed partial class EmailReader
     public static EmailMessage Read(byte[] bytes, int offset, int count, DocumentLimits limits)
     {
         (offset, count) = Emlx.Message(bytes, offset, count);
-        using MimeMessage message = MimeInput.Parse(bytes, offset, count, limits);
+
+        // Not disposed: an attached message's bytes are written from it when first asked for.
+        MimeMessage message = MimeInput.Parse(bytes, offset, count, limits);
         if (!message.Headers.Contains(HeaderId.From) && !message.Headers.Contains(HeaderId.Date) && !message.Headers.Contains(HeaderId.Subject)
             && !message.Headers.Contains(HeaderId.To) && !message.Headers.Contains(HeaderId.MimeVersion))
         {
@@ -63,7 +72,11 @@ internal sealed partial class EmailReader
         };
 
         List<EmailSignature> signatures = [];
-        MimeEntity? root = Unsigned(message.Body, signatures, email);
+        List<(Multipart Parent, int Index, MimeEntity Child)> unwrapped = [];
+        int before = opaque;
+        deepest = opaque;
+        MimeEntity? root = Unsigned(message.Body, signatures, email, unwrapped);
+        opaque = deepest;
         email.Signatures = signatures;
         HashSet<MimeEntity> shown = [];
         List<MimePart> related = [];
@@ -81,7 +94,7 @@ internal sealed partial class EmailReader
                     email.TextBody = PlainText(text, part);
                     break;
                 case BodyKind.Enriched:
-                    email.HtmlBody = EnrichedText.ToHtml(text, MimeInput.MediaType(part) == "text/richtext");
+                    email.HtmlBody = EnrichedText.ToHtml(text, MimeInput.MediaType(part) == "text/richtext", limits.Cancellation);
                     email.HtmlFromEnriched = true;
                     break;
             }
@@ -135,6 +148,22 @@ internal sealed partial class EmailReader
 
         email.Resources = resources;
         email.Attachments = attachments;
+
+        // The message as it came, for an attached message's bytes.
+        opaque = before;
+        for (int i = unwrapped.Count - 1; i >= 0; i--)
+        {
+            (Multipart parent, int index, MimeEntity child) = unwrapped[i];
+            if (child is MimePart secret && IsEncryptedPart(secret))
+            {
+                parent.Insert(index, child);
+            }
+            else
+            {
+                parent[index] = child;
+            }
+        }
+
         return email;
     }
 
@@ -195,7 +224,7 @@ internal sealed partial class EmailReader
             return null;
         }
 
-        using (result)
+        // Not disposed, as above: what is attached to it may be written later.
         {
             tnefDepth++;
             EmailMessage inner;
@@ -275,6 +304,7 @@ internal sealed partial class EmailReader
                     MimePart? plain = null;
                     List<MimePart> bestRelated = [];
                     HashSet<MimeEntity> passed = [];
+                    List<(HashSet<MimeEntity> Shown, List<MimePart> Related)> branches = [];
                     foreach (MimeEntity part in alternative)
                     {
                         HashSet<MimeEntity> partShown = [];
@@ -283,11 +313,12 @@ internal sealed partial class EmailReader
                         if (body.Kind == BodyKind.None)
                         {
                             // A calendar or other alternative no reader here shows: neither the body nor an attachment.
-                            AddTree(part, passed);
+                            // A file in it (a PDF, say) is an attachment all the same.
+                            AddUnshown(part, passed);
                             continue;
                         }
 
-                        AddTree(part, passed);
+                        branches.Add((partShown, partRelated));
                         if (body.Kind == BodyKind.Text)
                         {
                             plain = body.Part;
@@ -297,6 +328,17 @@ internal sealed partial class EmailReader
                         {
                             best = body;
                             bestRelated = partRelated;
+                        }
+                    }
+
+                    // Of a branch passed over, its body is not shown and the pictures that went with it are not attached;
+                    // every other file in it is.
+                    foreach ((HashSet<MimeEntity> partShown, List<MimePart> partRelated) in branches)
+                    {
+                        passed.UnionWith(partShown);
+                        if (partRelated != bestRelated)
+                        {
+                            passed.UnionWith(partRelated.Where(p => !IsAttachment(p)));
                         }
                     }
 
@@ -359,14 +401,20 @@ internal sealed partial class EmailReader
         && part.ContentDisposition?.Disposition?.Equals(ContentDisposition.Attachment, StringComparison.OrdinalIgnoreCase) != true
         && part.FileName is null;
 
-    private static void AddTree(MimeEntity entity, HashSet<MimeEntity> set)
+    /// <summary>What a mail reader neither shows nor lists of an alternative it has no use for: its text and calendar parts.</summary>
+    private static void AddUnshown(MimeEntity entity, HashSet<MimeEntity> set)
     {
-        set.Add(entity);
         foreach (MimeEntity leaf in MimeInput.Leaves(entity))
         {
-            set.Add(leaf);
+            if (!IsAttachment(leaf) && (MimeInput.MediaType(leaf) == "application/ics" || MimeInput.MediaType(leaf).StartsWith("text/", StringComparison.Ordinal)))
+            {
+                set.Add(leaf);
+            }
         }
     }
+
+    private static bool IsAttachment(MimeEntity entity) =>
+        entity.ContentDisposition?.Disposition?.Equals(ContentDisposition.Attachment, StringComparison.OrdinalIgnoreCase) == true;
 
     /// <summary>Whether the HTML links to a part by cid: URL (RFC 2392) or by its Content-Location (RFC 2557).</summary>
     internal static bool Linked(string html, MimePart part) =>
@@ -378,12 +426,13 @@ internal sealed partial class EmailReader
     {
         string type = MimeInput.MediaType(entity);
         bool inline = entity.ContentDisposition?.Disposition?.Equals(ContentDisposition.Inline, StringComparison.OrdinalIgnoreCase) == true;
-        if (entity is MessagePart { Message: { } inner } messagePart)
+        if (entity is MessagePart { Message: { } inner })
         {
-            byte[] raw = Raw(messagePart);
+            depth++;
             EmailMessage nested = Message(inner);
+            depth--;
             string name = entity.ContentDisposition?.FileName ?? entity.ContentType.Name ?? nested.Subject ?? "";
-            return new EmailAttachment(Clean(name) is { Length: > 0 } clean ? clean : "message", type, raw)
+            return new EmailAttachment(Clean(name) is { Length: > 0 } clean ? clean : "message", type, () => Raw(inner))
             {
                 ContentId = MimeInput.ContentId(entity),
                 ContentLocation = MimeInput.ContentLocation(entity),
@@ -402,13 +451,18 @@ internal sealed partial class EmailReader
         };
     }
 
-    /// <summary>An attached message as its own bytes, as a mail reader saves it.</summary>
-    private byte[] Raw(MessagePart part)
+    /// <summary>
+    /// An attached message as its own bytes, as a mail reader saves it. Written only when asked for: a copy kept of each of
+    /// many messages inside each other would take their size times their number.
+    /// </summary>
+    private byte[] Raw(MimeMessage message)
     {
-        using MemoryStream stream = new();
-        part.Message!.WriteTo(stream);
-        Count(stream.Length);
-        return stream.ToArray();
+        lock (writing)
+        {
+            using MemoryStream stream = new();
+            message.WriteTo(stream);
+            return stream.ToArray();
+        }
     }
 
     private byte[] Decoded(MimePart part)

@@ -1,4 +1,5 @@
 using System.Formats.Asn1;
+using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 
 using Egap.Documents.Html;
@@ -22,13 +23,22 @@ internal sealed partial class EmailReader
     /// <summary>How deep signed content is unwrapped inside other signed content.</summary>
     private const int MaxSmimeDepth = 8;
 
+    /// <summary>How many opaque signed parts the content being read is inside, attached messages between them or not.</summary>
+    private int opaque;
+
+    /// <summary>The most of <see cref="opaque"/> met in the message being unwrapped.</summary>
+    private int deepest;
+
+    /// <summary>The entities of signed content parsed so far, counted toward <see cref="DocumentLimits.MaxEntries"/>.</summary>
+    private int parts;
+
     /// <summary>
     /// The body and attachments of an MSG S/MIME item's one attachment: a whole multipart/signed entity, headers first, or a
     /// CMS file (smime.p7m). Null when it is neither.
     /// </summary>
-    public static EmailMessage? ReadSmime(byte[] data, bool multipartSigned, DocumentLimits limits)
+    public static EmailMessage? ReadSmime(byte[] data, bool multipartSigned, DocumentLimits limits, int depth)
     {
-        EmailReader reader = new(limits);
+        EmailReader reader = new(limits, depth);
         MimeEntity? entity;
         if (multipartSigned)
         {
@@ -45,7 +55,7 @@ internal sealed partial class EmailReader
             return null;
         }
 
-        using MimeMessage message = new() { Body = entity };
+        MimeMessage message = new() { Body = entity };
         return reader.Message(message);
     }
 
@@ -53,9 +63,10 @@ internal sealed partial class EmailReader
     /// The entity a mail reader shows for <paramref name="entity"/>: the content of a signed part, an opaque signed part's
     /// content parsed as MIME, an encrypted part taken out; the signers go into <paramref name="signatures"/>.
     /// </summary>
-    private MimeEntity? Unsigned(MimeEntity? entity, List<EmailSignature> signatures, EmailMessage email, int depth = 0)
+    private MimeEntity? Unsigned(MimeEntity? entity, List<EmailSignature> signatures, EmailMessage email,
+        List<(Multipart Parent, int Index, MimeEntity Child)> changes, int level = 0)
     {
-        if (entity is null || depth > MaxSmimeDepth)
+        if (entity is null || level > MaxSmimeDepth)
         {
             return entity;
         }
@@ -70,19 +81,21 @@ internal sealed partial class EmailReader
                         Signers(MimeInput.Body(signature, limits), signatures);
                     }
 
-                    return Unsigned(signed[0], signatures, email, depth + 1);
+                    return Unsigned(signed[0], signatures, email, changes, level + 1);
                 }
 
             case Multipart multipart:
                 for (int i = 0; i < multipart.Count; i++)
                 {
-                    MimeEntity? part = Unsigned(multipart[i], signatures, email, depth + 1);
+                    MimeEntity? part = Unsigned(multipart[i], signatures, email, changes, level + 1);
                     if (part is null)
                     {
+                        changes.Add((multipart, i, multipart[i]));
                         multipart.RemoveAt(i--);
                     }
                     else if (!ReferenceEquals(part, multipart[i]))
                     {
+                        changes.Add((multipart, i, multipart[i]));
                         multipart[i] = part;
                     }
                 }
@@ -106,14 +119,24 @@ internal sealed partial class EmailReader
                                     return part;
                                 }
 
-                                if (data.Content is not { } content)
+                                // Each unwrapping copies what is inside, so how many go inside each other is bounded.
+                                if (data.Content is not { } content || opaque >= MaxSmimeDepth)
                                 {
                                     return part;
                                 }
 
                                 Signers(data, signatures);
                                 Count(content.Length);
-                                return ParseEntity(content.ToArray()) is { } inner ? Unsigned(inner, signatures, email, depth + 1) : part;
+                                if (ParseEntity(content.ToArray()) is not { } inner)
+                                {
+                                    return part;
+                                }
+
+                                opaque++;
+                                deepest = Math.Max(deepest, opaque);
+                                MimeEntity? shown = Unsigned(inner, signatures, email, changes, level + 1);
+                                opaque--;
+                                return shown;
                             }
 
                         case EnvelopedData or AuthEnvelopedData:
@@ -132,6 +155,9 @@ internal sealed partial class EmailReader
 
     private static bool IsPkcs7(MimePart part) =>
         MimeInput.MediaType(part) is "application/pkcs7-signature" or "application/x-pkcs7-signature";
+
+    /// <summary>Whether a part <see cref="Unsigned"/> takes out as encrypted, rather than puts its content in place of.</summary>
+    private bool IsEncryptedPart(MimePart part) => IsPkcs7Mime(part) && CmsType(MimeInput.Body(part, limits)) is EnvelopedData or AuthEnvelopedData;
 
     private static bool IsPkcs7Mime(MimePart part) =>
         MimeInput.MediaType(part) is "application/pkcs7-mime" or "application/x-pkcs7-mime"
@@ -169,9 +195,18 @@ internal sealed partial class EmailReader
         {
             foreach (CmsSignerInfo signer in data.Signers)
             {
-                X509Certificate2? certificate = signer.FindCertificate(certificates);
-                string? name = certificate?.GetNameInfo(X509NameType.SimpleName, forIssuer: false) is { Length: > 0 } simple ? simple : null;
-                string? address = certificate?.GetNameInfo(X509NameType.EmailName, forIssuer: false) is { Length: > 0 } mail ? mail : null;
+                string? name = null, address = null;
+                try
+                {
+                    X509Certificate2? certificate = signer.FindCertificate(certificates);
+                    name = certificate?.GetNameInfo(X509NameType.SimpleName, forIssuer: false) is { Length: > 0 } simple ? simple : null;
+                    address = certificate?.GetNameInfo(X509NameType.EmailName, forIssuer: false) is { Length: > 0 } mail ? mail : null;
+                }
+                catch (CryptographicException)
+                {
+                    // A certificate whose fields do not decode names no one.
+                }
+
                 signatures.Add(new EmailSignature(name, address, signer.SigningTime));
             }
         }
@@ -191,7 +226,11 @@ internal sealed partial class EmailReader
         try
         {
             MemoryStream stream = new(bytes, writable: false);
-            return new MimeParser(options, stream, MimeFormat.Entity, MimeContentStorage.Source).ParseEntity();
+            MimeEntity entity = new LimitedMimeParser(options, stream, limits, parts).ParseEntity();
+
+            // Its parts nest inside the attached messages around it, which counts toward the depth as they do.
+            MimeInput.Check(entity, limits, depth, ref parts);
+            return entity;
         }
         catch (FormatException)
         {

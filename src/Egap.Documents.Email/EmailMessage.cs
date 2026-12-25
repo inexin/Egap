@@ -248,11 +248,22 @@ public enum EmailMeetingStatus
 /// <summary>A file attached to an e-mail message, or an attached message.</summary>
 public sealed class EmailAttachment
 {
+    private readonly ReadOnlyMemory<byte> data;
+    private readonly Lazy<byte[]>? later;
+
     internal EmailAttachment(string fileName, string contentType, ReadOnlyMemory<byte> data)
     {
         FileName = fileName;
         ContentType = contentType;
-        Data = data;
+        this.data = data;
+    }
+
+    /// <summary>An attachment whose bytes are written when first asked for, as an attached message's are.</summary>
+    internal EmailAttachment(string fileName, string contentType, Func<byte[]> data)
+    {
+        FileName = fileName;
+        ContentType = contentType;
+        later = new Lazy<byte[]>(data);
     }
 
     /// <summary>
@@ -278,8 +289,8 @@ public sealed class EmailAttachment
     /// <summary>Whether the sender marked it to be shown in the message (Content-Disposition: inline) rather than attached.</summary>
     public bool IsInline { get; internal init; }
 
-    /// <summary>The decoded file.</summary>
-    public ReadOnlyMemory<byte> Data { get; }
+    /// <summary>The decoded file. An attached message's file is made when this or <see cref="Size"/> is first read.</summary>
+    public ReadOnlyMemory<byte> Data => later is null ? data : later.Value;
 
     /// <summary>The attached message, read the same way, for a message/rfc822 attachment; null for a file.</summary>
     public EmailMessage? Message { get; internal init; }
