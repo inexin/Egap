@@ -107,4 +107,7 @@ internal sealed class DrawingStatistics
     public int Tables { get; set; }
 
     public int KeptTables { get; set; }
+
+    /// <summary>How many times a stored image was read and made into a picture.</summary>
+    public int ImagesRead { get; set; }
 }

@@ -16,6 +16,12 @@ internal static partial class PdfToPresentation
     /// <summary>The most pixels a drawn picture (a figure, a shading, an image that will not decode) is made of.</summary>
     private const double MaxPicturePixels = 25_000_000;
 
+    /// <summary>
+    /// The most pictures a slide's clipped or blended shapes and images are drawn as, one drawing of the page each: past it, a
+    /// slide's drawings are one picture and its images are placed as stored.
+    /// </summary>
+    private const int MaxDrawnParts = 64;
+
     /// <summary>The most shapes a slide holds, counting those in groups: more and PowerPoint grows slow to open and edit it.</summary>
     internal const int MaxSlideShapes = 2000;
 
@@ -37,6 +43,8 @@ internal static partial class PdfToPresentation
         private readonly PdfToPresentationOptions options;
         private readonly WarningCollector warnings;
         private readonly TextMeasurer measurer;
+        private readonly StoredPictures pictures;
+        private int drawnImages;
         private readonly CancellationToken cancellationToken;
 
         /// <summary>EMUs per page point on this slide.</summary>
@@ -56,7 +64,7 @@ internal static partial class PdfToPresentation
         private int nextRelationship = 1;
 
         public SlideWriter(PdfDocument pdf, Presentation deck, Slide slide, PageScene scene, IReadOnlyDictionary<int, Slide> slides, PdfToPresentationOptions options,
-            WarningCollector warnings, TextMeasurer measurer, double scale, double left, double top, CancellationToken cancellationToken)
+            WarningCollector warnings, TextMeasurer measurer, StoredPictures pictures, double scale, double left, double top, CancellationToken cancellationToken)
         {
             this.pdf = pdf;
             this.deck = deck;
@@ -66,6 +74,7 @@ internal static partial class PdfToPresentation
             this.options = options;
             this.warnings = warnings;
             this.measurer = measurer;
+            this.pictures = pictures;
             this.cancellationToken = cancellationToken;
             emus = scale * EmusPerPoint;
             this.left = left;
@@ -113,7 +122,7 @@ internal static partial class PdfToPresentation
                     continue;
                 }
 
-                long order = figure.Images.Cast<object>().Concat(figure.Paths).Concat(shadings).Select(Op).DefaultIfEmpty(int.MaxValue - 1).Min();
+                long order = figure.Images.Cast<object>().Concat(figure.Paths).Concat(shadings).Select(Order).DefaultIfEmpty(int.MaxValue - 1).Min();
                 figures.Add((figure, shadings, order, figure.Paths.Count + figure.Images.Count + shadings.Count));
             }
 
@@ -127,6 +136,15 @@ internal static partial class PdfToPresentation
             HashSet<FigureDraft> pictured = new(ReferenceEqualityComparer.Instance);
             int Planned(int parts) => parts <= options.MaxFigureShapes ? parts : 1;
             bool collapse = shapes.Count + loose.Count > 1 && shapes.Count + loose.Count + figures.Count > budget;
+            if (!collapse && shapes.Count(NeedsDrawing) > MaxDrawnParts)
+            {
+                collapse = true;
+                warnings.Add(ConversionWarningKind.LayoutApproximated, "Slides of many clipped or blended shapes had their drawings kept as one picture.");
+            }
+            else if (collapse)
+            {
+                warnings.Add(ConversionWarningKind.LayoutApproximated, "Slides of more shapes than PowerPoint handles well had their drawings kept as one picture.");
+            }
             int needed = (collapse ? 1 : shapes.Count + loose.Count) + figures.Sum(f => Planned(f.Parts));
             foreach ((FigureDraft figure, _, _, int parts) in figures.OrderByDescending(f => f.Parts))
             {
@@ -150,28 +168,27 @@ internal static partial class PdfToPresentation
 
             foreach (PageImage image in images)
             {
-                painted.Add((Op(image), () => Image(image)));
+                painted.Add((Order(image), () => Loose(image)));
             }
 
             if (collapse)
             {
-                warnings.Add(ConversionWarningKind.LayoutApproximated, "Slides of more shapes than PowerPoint handles well had their drawings kept as one picture.");
                 painted.Add((-1, () => Region(Content.Bounds, "Drawing")));
             }
             else
             {
                 foreach (SceneShape shape in shapes)
                 {
-                    painted.Add((Op(shape.Path), () => Shape(shape)));
+                    painted.Add((Order(shape.Path), () => Shape(shape)));
                 }
 
                 foreach (PageShading shading in loose)
                 {
-                    painted.Add((Op(shading), () => Shading(shading)));
+                    painted.Add((Order(shading), () => Shading(shading)));
                 }
             }
 
-            // A stable sort: things painted at one operation (or none) keep the order they were listed in.
+            // A stable sort by paint order: things with none keep the order they were listed in.
             foreach ((long _, Func<XElement?> make) in painted.OrderBy(p => p.Order))
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -189,7 +206,14 @@ internal static partial class PdfToPresentation
         private static int Count(XElement element) =>
             element.Name == P + "grpSp" ? element.Elements().Where(e => e.Name != P + "nvGrpSpPr" && e.Name != P + "grpSpPr").Sum(Count) : 1;
 
-        private long Op(object item) => Content.Operations.TryGetValue(item, out int op) ? op : int.MaxValue;
+        /// <summary>Where a path, image or shading comes in the page's paint order, those inside form XObjects too.</summary>
+        private static long Order(object item) => item switch
+        {
+            PagePath path => path.Paint?.Sequence ?? int.MaxValue,
+            PageImage image => image.Paint?.Sequence ?? int.MaxValue,
+            PageShading shading => shading.Paint?.Sequence ?? int.MaxValue,
+            _ => int.MaxValue,
+        };
 
         private uint NewId() => nextId++;
 
@@ -212,32 +236,46 @@ internal static partial class PdfToPresentation
 
         /// <summary>
         /// The page's colour and its full-page image (a scan, or an image painted first over the whole page) as the slide's
-        /// background; returns the image used, which is not placed again.
+        /// background; returns the image used, which is not placed again. Only what is opaque, unclipped, unblended and painted
+        /// under everything else is taken; what is painted over it stays where it is.
         /// </summary>
         private PageImage? Background(HashSet<object> done)
         {
             XElement? fill = null;
-            if (scene.Background is { Fill: Rgba8 colour } shape)
+            PageImage? image = scene.Scan is { } scan && Upright(scan) && Opaque(scan) && NothingUnder(scan) ? scan : FullPage();
+            if (image is not null)
             {
-                done.Add(shape.Path);
-                fill = SolidFill(colour);
+                List<SceneShape> under = Fills(Order(image));
+                SceneShape? colour = Page(under);
+
+                // A scan that leaves part of a coloured page bare is a picture on that colour.
+                bool covers = Holds(image.Bounds, Content.Bounds, 2);
+                if ((covers || colour?.Fill is null or { R: 255, G: 255, B: 255 }) && pictures.Of(Match(image)) is byte[] bytes && Media(bytes) is string rid)
+                {
+                    done.Add(image);
+                    done.UnionWith(under.Select(s => s.Path));
+                    SlideSize size = deck.SlideSize;
+                    double x0 = X(image.Bounds.Left), y0 = Y(image.Bounds.Top), x1 = X(image.Bounds.Right), y1 = Y(image.Bounds.Bottom);
+                    fill = new XElement(A + "blipFill", new XAttribute("dpi", "0"), new XAttribute("rotWithShape", "1"),
+                        new XElement(A + "blip", new XAttribute(R + "embed", rid)),
+                        new XElement(A + "srcRect"),
+                        new XElement(A + "stretch", new XElement(A + "fillRect",
+                            Share("l", x0, size.Width), Share("t", y0, size.Height), Share("r", size.Width - x1, size.Width), Share("b", size.Height - y1, size.Height))));
+                }
+                else
+                {
+                    image = null;
+                }
             }
 
-            PageImage? image = scene.Scan is { } scan && Upright(scan) ? scan : FullPage();
-            if (image is not null && Stored(Match(image)) is byte[] bytes && Media(bytes) is string rid)
+            if (image is null)
             {
-                done.Add(image);
-                SlideSize size = deck.SlideSize;
-                double x0 = X(image.Bounds.Left), y0 = Y(image.Bounds.Top), x1 = X(image.Bounds.Right), y1 = Y(image.Bounds.Bottom);
-                fill = new XElement(A + "blipFill", new XAttribute("dpi", "0"), new XAttribute("rotWithShape", "1"),
-                    new XElement(A + "blip", new XAttribute(R + "embed", rid)),
-                    new XElement(A + "srcRect"),
-                    new XElement(A + "stretch", new XElement(A + "fillRect",
-                        Share("l", x0, size.Width), Share("t", y0, size.Height), Share("r", size.Width - x1, size.Width), Share("b", size.Height - y1, size.Height))));
-            }
-            else
-            {
-                image = null;
+                List<SceneShape> under = Fills(long.MaxValue);
+                if (Page(under) is { Fill: Rgba8 colour } page)
+                {
+                    done.UnionWith(under.Take(under.IndexOf(page) + 1).Select(s => s.Path));
+                    fill = SolidFill(colour);
+                }
             }
 
             if (fill is not null)
@@ -254,35 +292,98 @@ internal static partial class PdfToPresentation
             }
         }
 
-        /// <summary>An upright image over the whole page painted before anything but the page's colour, or null.</summary>
+        /// <summary>
+        /// The page-sized fills painted before anything else is (and before <paramref name="limit"/> in paint order), in paint order.
+        /// </summary>
+        private List<SceneShape> Fills(long limit)
+        {
+            if (!scene.Shapes.Any(s => s.Role == SceneShapeRole.Background))
+            {
+                return [];
+            }
+
+            foreach (SceneShape shape in scene.Shapes)
+            {
+                if (shape.Role != SceneShapeRole.Background && Order(shape.Path) < limit && Shows(shape))
+                {
+                    limit = Math.Min(limit, Order(shape.Path));
+                }
+            }
+
+            foreach (PageImage image in Content.Images)
+            {
+                if (!image.Shown.IsEmpty)
+                {
+                    limit = Math.Min(limit, Order(image));
+                }
+            }
+
+            foreach (PageShading shading in Content.Shadings)
+            {
+                limit = Math.Min(limit, Order(shading));
+            }
+
+            return [.. scene.Shapes.Where(s => s.Role == SceneShapeRole.Background && Order(s.Path) < limit).OrderBy(s => Order(s.Path))];
+        }
+
+        /// <summary>
+        /// The fill among <paramref name="under"/> that is the page's colour: the last opaque one that covers all painted before it.
+        /// </summary>
+        private SceneShape? Page(List<SceneShape> under)
+        {
+            SceneShape? page = null;
+            PageBox painted = PageBox.Empty;
+            foreach (SceneShape shape in under)
+            {
+                PageBox seen = shape.Bounds.Intersect(Content.Bounds);
+                if (shape is { Fill: not null, Stroked: false }
+                    && (shape.Path.Paint is not { } paint || (paint.FillAlpha >= 0.999 && !paint.Blended && Fit(paint.Clips, seen).Fit == ClipFit.Inside))
+                    && (painted.IsEmpty || Holds(seen, painted)))
+                {
+                    page = shape;
+                }
+
+                painted = painted.Union(seen);
+            }
+
+            return page;
+        }
+
+        /// <summary>Whether a path paints something of the page: it is on it and its clips leave it.</summary>
+        private bool Shows(SceneShape shape)
+        {
+            PageBox b = shape.Bounds;
+            return b.Right >= 0 && b.Bottom >= 0 && b.Left <= Content.Width && b.Top <= Content.Height
+                && (shape.Path.Paint is not { } paint || Fit(paint.Clips, b).Fit != ClipFit.Outside);
+        }
+
+        /// <summary>Whether an image is painted whole and opaque: no clip cuts it, and no alpha or blend changes it.</summary>
+        private bool Opaque(PageImage image) =>
+            image.Paint is not { } paint || (paint.FillAlpha >= 0.999 && !paint.Blended && Fit(paint.Clips, image.Bounds.Intersect(Content.Bounds)).Fit == ClipFit.Inside);
+
+        /// <summary>Whether nothing but page-sized fills is painted where an image is before it is.</summary>
+        private bool NothingUnder(PageImage image)
+        {
+            long order = Order(image);
+            PageBox box = image.Bounds;
+            return !scene.Shapes.Any(s => s.Role != SceneShapeRole.Background && Order(s.Path) < order && Shows(s) && Meets(s.Bounds, box))
+                && !Content.Images.Any(i => !ReferenceEquals(i, image) && Order(i) < order && !i.Shown.IsEmpty && Meets(i.Shown, box))
+                && !Content.Shadings.Any(s => Order(s) < order && Meets(s.Bounds, box));
+        }
+
+        /// <summary>An opaque upright image over the whole page painted before anything but the page's colour, or null.</summary>
         private PageImage? FullPage()
         {
             PageImage? first = null;
             foreach (PageImage image in Content.Images)
             {
-                PageBox b = image.Bounds;
-                if (Upright(image) && b.Left <= 2 && b.Top <= 2 && b.Right >= Content.Width - 2 && b.Bottom >= Content.Height - 2
-                    && (first is null || Op(image) < Op(first)))
+                if (Upright(image) && Holds(image.Bounds, Content.Bounds, 2) && (first is null || Order(image) < Order(first)))
                 {
                     first = image;
                 }
             }
 
-            if (first is null)
-            {
-                return null;
-            }
-
-            long order = Op(first);
-            foreach (SceneShape shape in scene.Shapes)
-            {
-                if (shape.Role != SceneShapeRole.Background && Op(shape.Path) < order)
-                {
-                    return null;
-                }
-            }
-
-            return Content.Images.Any(i => !ReferenceEquals(i, first) && Op(i) < order) ? null : first;
+            return first is not null && Opaque(first) && NothingUnder(first) ? first : null;
         }
 
         /// <summary>The stored image a placed one draws, or null for an inline image or one the page's resources do not hold.</summary>
@@ -300,15 +401,17 @@ internal static partial class PdfToPresentation
         /// <summary>The relationship id of the media part holding <paramref name="bytes"/>; null for bytes PowerPoint cannot show.</summary>
         private string? Media(byte[] bytes)
         {
-            string part;
-            try
+            if (!pictures.Parts.TryGetValue(bytes, out string? part))
             {
-                part = SlideShapeCollection.MediaPart(package, bytes).PartName;
-            }
-            catch (ArgumentException)
-            {
-                warnings.Add(ConversionWarningKind.PictureDropped, "An image in a format PowerPoint does not show was left out.");
-                return null;
+                try
+                {
+                    pictures.Parts[bytes] = part = SlideShapeCollection.MediaPart(package, bytes).PartName;
+                }
+                catch (ArgumentException)
+                {
+                    warnings.Add(ConversionWarningKind.PictureDropped, "An image in a format PowerPoint does not show was left out.");
+                    return null;
+                }
             }
 
             if (!media.TryGetValue(part, out string? rid))
@@ -342,7 +445,7 @@ internal static partial class PdfToPresentation
                 return null;
             }
 
-            if (Stored(Match(image)) is not byte[] bytes)
+            if (pictures.Of(Match(image)) is not byte[] bytes)
             {
                 return Region(image.Bounds, "Picture", description);
             }
@@ -370,6 +473,53 @@ internal static partial class PdfToPresentation
                 "Picture", description, crop);
 
             static long Part(double part, double whole) => (long)Math.Round(part / whole * 100000);
+        }
+
+        /// <summary>
+        /// An image outside a figure's shapes, cut and see-through as the page has it; where a picture cannot hold what the page
+        /// does with it (a clip of another shape, a blend, turned and cut), the page drawn there.
+        /// </summary>
+        private XElement? Loose(PageImage image, string? description = null)
+        {
+            (bool ok, XElement? picture) = Drawn(image, description);
+            if (ok)
+            {
+                return picture;
+            }
+
+            if (pictures.Of(Match(image)) is not null)
+            {
+                if (drawnImages >= MaxDrawnParts)
+                {
+                    warnings.Add(ConversionWarningKind.LayoutApproximated, "Images of a slide with many clipped or blended ones were placed without their clips and blends.");
+                    return Image(image, description);
+                }
+
+                drawnImages++;
+                warnings.Add(ConversionWarningKind.LayoutApproximated, "Images that pictures cannot hold were kept as drawn pictures.");
+            }
+
+            return Region(image.Shown, "Picture", description);
+        }
+
+        /// <summary>Whether a shape is clipped or blended in a way only a drawing of the page holds.</summary>
+        private bool NeedsDrawing(SceneShape shape)
+        {
+            if (shape.Path.Paint is not { } paint)
+            {
+                return false;
+            }
+
+            ClipFit fit = Fit(paint.Clips, Seen(shape.Bounds)).Fit;
+            return fit != ClipFit.Outside && (paint.Blended || fit == ClipFit.Unknown
+                || (fit == ClipFit.Cut && (shape.Stroked || shape.Kind != SceneShapeKind.Rectangle)));
+        }
+
+        /// <summary>The part of a box the page shows, or all of it for one off the page.</summary>
+        private PageBox Seen(PageBox box)
+        {
+            PageBox on = box.Intersect(Content.Bounds);
+            return on.IsEmpty ? box : on;
         }
 
         /// <summary>The page drawn over <paramref name="box"/>, without its text and annotations, as a picture there.</summary>
@@ -449,9 +599,34 @@ internal static partial class PdfToPresentation
         /// </summary>
         private XElement? Shape(SceneShape shape)
         {
-            if (shape.Kind != SceneShapeKind.RoundedRectangle && Path(shape.Path) is (true, XElement drawn))
+            if (shape.Kind != SceneShapeKind.RoundedRectangle && Path(shape.Path) is (true, var drawn))
             {
+                // Null for a path that paints nothing the page shows.
                 return drawn;
+            }
+
+            if (shape.Path.Paint is { } paint)
+            {
+                (ClipFit fit, _) = Fit(paint.Clips, Seen(shape.Bounds));
+                if (fit == ClipFit.Outside)
+                {
+                    return null;
+                }
+
+                if (fit != ClipFit.Inside || paint.Blended)
+                {
+                    // The box with half the outline round it, within the clips' boxes.
+                    double half = shape.Stroked ? shape.LineWidth / 2 : 0;
+                    PageBox b = shape.Bounds;
+                    PageBox box = new(b.Left - half, b.Top - half, b.Right + half, b.Bottom + half);
+                    foreach (PageClip clip in paint.Clips.Take(MaxClips))
+                    {
+                        box = box.Intersect(clip.Bounds);
+                    }
+
+                    warnings.Add(ConversionWarningKind.LayoutApproximated, "Clipped or blended shapes were kept as pictures.");
+                    return Region(box, "Picture");
+                }
             }
 
             return Plain(shape);
@@ -479,10 +654,10 @@ internal static partial class PdfToPresentation
                 return null;
             }
 
-            if (shape.Filled && shape.Path.Paint is { EvenOdd: false } && Overlapping(shape.Path.Segments))
+            if (shape.Filled && shape.Path.Paint is { EvenOdd: false } && Overlapping(shape.Path.Segments, cancellationToken))
             {
                 // PowerPoint fills subpaths by the even-odd rule, which would leave a hole where the nonzero rule fills.
-                warnings.Add(ConversionWarningKind.LayoutApproximated, "Shapes PowerPoint would fill otherwise were kept as pictures.");
+                warnings.Add(ConversionWarningKind.LayoutApproximated, "Shapes PowerPoint would fill otherwise, or of too many parts to tell, were kept as pictures.");
                 return Region(shape.Bounds, "Picture");
             }
 
@@ -522,11 +697,12 @@ internal static partial class PdfToPresentation
             }
 
             uint id = NewId();
+            PagePaint? painted = shape.Path.Paint;
             XElement spPr = new(P + "spPr", Transform(x0 + (w / 2), y0 + (h / 2), w, h, 0, false, flipV), geometry,
-                fill is Rgba8 f ? SolidFill(f) : new XElement(A + "noFill"),
-                stroke is Rgba8 s
-                    ? new XElement(A + "ln", new XAttribute("w", PptxNames.Text(Math.Max(Length(Math.Max(lineWidth, 0.5)), 1))), SolidFill(s))
-                    : new XElement(A + "ln", new XElement(A + "noFill")));
+                fill is Rgba8 f ? Solid(f, painted?.FillAlpha ?? 1) : new XElement(A + "noFill"),
+                stroke is not Rgba8 s ? new XElement(A + "ln", new XElement(A + "noFill"))
+                    : painted is not null && (painted.Dash.Count > 0 || painted.StrokeAlpha < 0.999) ? Outline(lineWidth, s, painted)
+                    : new XElement(A + "ln", new XAttribute("w", PptxNames.Text(Math.Max(Length(Math.Max(lineWidth, 0.5)), 1))), SolidFill(s)));
             return new XElement(P + "sp",
                 new XElement(P + "nvSpPr", new XElement(P + "cNvPr", new XAttribute("id", PptxNames.Text(id)), new XAttribute("name", "Freeform " + PptxNames.Text(id - 1))),
                     new XElement(P + "cNvSpPr"), new XElement(P + "nvPr")),
