@@ -32,7 +32,7 @@ internal static class FormFieldExport
                 continue;
             }
 
-            if (Place(layout, node) is not (PageLayout page, LayoutRect bounds, List<LayoutRect> covered))
+            if (Place(layout, node) is not (PageLayout page, LayoutRect bounds, var lines))
             {
                 continue;
             }
@@ -43,8 +43,17 @@ internal static class FormFieldExport
                 continue;
             }
 
-            PdfRectangle Upward(LayoutRect r) => new(r.X, page.Height - r.Bottom, r.Right, page.Height - r.Y);
-            controls.Add(new Control(node, properties, pdf.Pages.IndexOf(pdfPage), Upward(bounds), [.. covered.Select(Upward)], Value(node, properties), FontSize(node)));
+            List<PdfRectangle>? text = null;
+            if (lines is not null)
+            {
+                text = new(lines.Count);
+                foreach (LayoutRect line in lines)
+                {
+                    text.Add(Upward(line, page));
+                }
+            }
+
+            controls.Add(new Control(node, properties, pdf.Pages.IndexOf(pdfPage), Upward(bounds, page), text, Value(node, properties), FontSize(node)));
         }
 
         if (controls.Count == 0)
@@ -55,9 +64,15 @@ internal static class FormFieldExport
         // The controls' own text goes, so only the fields show their values.
         foreach (Control control in controls)
         {
-            foreach (PdfRectangle text in control.Text)
+            if (control.Text is null)
             {
-                pdf.Pages[control.Page].Annotations.Add(new PdfRedactAnnotation(text));
+                pdf.Pages[control.Page].Annotations.Add(new PdfRedactAnnotation(control.Rectangle));
+                continue;
+            }
+
+            foreach (PdfRectangle line in control.Text)
+            {
+                pdf.Pages[control.Page].Annotations.Add(new PdfRedactAnnotation(line));
             }
         }
 
@@ -145,11 +160,11 @@ internal static class FormFieldExport
     }
 
     /// <summary>
-    /// Where a control is laid out on the first page it is on: the widget's place, and the rectangles its text is taken out
-    /// of. Text in a paragraph that wraps has one rectangle a line, so that the text beside it stays; the widget then goes on
-    /// the widest of them.
+    /// Where a control is laid out on the first page it is on: the widget's place, which is also where its text is taken out,
+    /// except for text that wraps in its paragraph. That is taken out line by line (<c>Lines</c>), so that the text beside it
+    /// stays, and the widget goes on the widest line.
     /// </summary>
-    private static (PageLayout Page, LayoutRect Bounds, List<LayoutRect> Text)? Place(DocumentLayout layout, Node node)
+    private static (PageLayout Page, LayoutRect Bounds, List<LayoutRect>? Lines)? Place(DocumentLayout layout, Node node)
     {
         List<(PageLayout Page, LayoutRect Bounds)> rects = node is Inline inline
             ? [.. layout.GetTextRects(inline).Select(r => (r.Page, r.Bounds))]
@@ -168,9 +183,11 @@ internal static class FormFieldExport
         }
 
         double x = on.Min(r => r.X), y = on.Min(r => r.Y), right = on.Max(r => r.Right), bottom = on.Max(r => r.Bottom);
-        LayoutRect around = new(x, y, right - x, bottom - y);
-        return (first, around, [around]);
+        return (first, new LayoutRect(x, y, right - x, bottom - y), null);
     }
+
+    /// <summary>A layout rectangle in the page's PDF coordinates, which count up from its foot.</summary>
+    private static PdfRectangle Upward(LayoutRect r, PageLayout page) => new(r.X, page.Height - r.Bottom, r.Right, page.Height - r.Y);
 
     /// <summary>The control's value: its text with no-break padding taken off; nothing while it shows its placeholder.</summary>
     private static string Value(Node node, ContentControlProperties properties)
@@ -221,5 +238,5 @@ internal static class FormFieldExport
         return new PdfRectangle(x, y, x + side, y + side);
     }
 
-    private sealed record Control(Node Node, ContentControlProperties Properties, int Page, PdfRectangle Rectangle, List<PdfRectangle> Text, string Value, double FontSize);
+    private sealed record Control(Node Node, ContentControlProperties Properties, int Page, PdfRectangle Rectangle, List<PdfRectangle>? Text, string Value, double FontSize);
 }

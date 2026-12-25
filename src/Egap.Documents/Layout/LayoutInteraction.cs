@@ -173,74 +173,7 @@ internal static class LayoutInteraction
         return rects;
     }
 
-    /// <summary>
-    /// The rectangles <see cref="TextRects"/> gives for each run of a paragraph, all found in one pass, as far as the
-    /// paragraph is first shown: a header's or footer's later pages repeat it.
-    /// </summary>
-    public static Dictionary<Node, List<PageRect>> RunRects(DocumentLayout layout, Paragraph paragraph)
-    {
-        List<(PageLayout Page, LineBox Line)> lines = [];
-        foreach ((PageLayout page, LineBox line) in Lines(layout, paragraph))
-        {
-            if (lines.Count > 0 && line.Line.Start < lines[^1].Line.Line.End)
-            {
-                break;
-            }
-
-            lines.Add((page, line));
-        }
-
-        Dictionary<Node, List<PageRect>> rects = [];
-        if (lines.Count == 0)
-        {
-            return rects;
-        }
-
-        Dictionary<Node, (int Start, int End)> ranges = [];
-        foreach (InlineSpan span in lines[0].Line.Content.Spans)
-        {
-            if (span.Node is Run)
-            {
-                (int Start, int End) range = ranges.TryGetValue(span.Node, out (int Start, int End) known) ? known : (int.MaxValue, -1);
-                ranges[span.Node] = (Math.Min(range.Start, span.Start), Math.Max(range.End, span.Start + span.Length));
-            }
-        }
-
-        foreach ((Node node, (int start, int end)) in ranges)
-        {
-            // The first line that ends after the run starts.
-            int low = 0, high = lines.Count;
-            while (low < high)
-            {
-                int middle = (low + high) / 2;
-                if (lines[middle].Line.Line.End > start)
-                {
-                    high = middle;
-                }
-                else
-                {
-                    low = middle + 1;
-                }
-            }
-
-            List<PageRect> found = [];
-            for (int i = low; i < lines.Count && lines[i].Line.Line.Start < end; i++)
-            {
-                int a = Math.Max(lines[i].Line.Line.Start, start);
-                int b = Math.Min(lines[i].Line.Line.End, end);
-                if (a < b)
-                {
-                    found.Add(new PageRect(lines[i].Page, TextRect(lines[i].Line, a, b)));
-                }
-            }
-
-            rects[node] = found;
-        }
-
-        return rects;
-    }
-
-    private static LayoutRect TextRect(LineBox line, int a, int b)
+    internal static LayoutRect TextRect(LineBox line, int a, int b)
     {
         double x1 = CaretX(line.Line, a);
         double x2 = b == line.Line.End ? Math.Max(CaretX(line.Line, b), LastGlyphEnd(line.Line)) : CaretX(line.Line, b);
@@ -272,7 +205,7 @@ internal static class LayoutInteraction
         return null;
     }
 
-    private static IEnumerable<(PageLayout Page, LineBox Line)> Lines(DocumentLayout layout, Paragraph paragraph)
+    internal static IEnumerable<(PageLayout Page, LineBox Line)> Lines(DocumentLayout layout, Paragraph paragraph)
     {
         foreach ((PageLayout page, LayoutBox box) in layout.FindBoxes(paragraph))
         {
@@ -364,3 +297,74 @@ internal static class LayoutInteraction
         return Math.Max(best, box.Content.LabelLength > line.Start ? box.Content.LabelLength : best);
     }
 }
+
+/// <summary>
+/// The rectangles <see cref="LayoutInteraction.TextRects"/> gives for each run of one paragraph, its lines and its runs'
+/// places found once. The lines are those of the paragraph as it is first shown: a header's or footer's later pages repeat it.
+/// </summary>
+internal sealed class ParagraphRuns
+{
+    private readonly List<(PageLayout Page, LineBox Line)> lines = [];
+    private readonly Dictionary<Node, (int Start, int End)> ranges = [];
+
+    public ParagraphRuns(DocumentLayout layout, Paragraph paragraph)
+    {
+        foreach ((PageLayout page, LineBox line) in LayoutInteraction.Lines(layout, paragraph))
+        {
+            if (lines.Count > 0 && line.Line.Start < lines[^1].Line.Line.End)
+            {
+                break;
+            }
+
+            lines.Add((page, line));
+        }
+
+        if (lines.Count == 0)
+        {
+            return;
+        }
+
+        foreach (InlineSpan span in lines[0].Line.Content.Spans)
+        {
+            if (span.Node is Run)
+            {
+                (int Start, int End) range = ranges.TryGetValue(span.Node, out (int Start, int End) known) ? known : (int.MaxValue, -1);
+                ranges[span.Node] = (Math.Min(range.Start, span.Start), Math.Max(range.End, span.Start + span.Length));
+            }
+        }
+    }
+
+    public IEnumerable<PageRect> Rects(Node run)
+    {
+        if (!ranges.TryGetValue(run, out (int Start, int End) range))
+        {
+            yield break;
+        }
+
+        // The first line that ends after the run starts.
+        int low = 0, high = lines.Count;
+        while (low < high)
+        {
+            int middle = (low + high) / 2;
+            if (lines[middle].Line.Line.End > range.Start)
+            {
+                high = middle;
+            }
+            else
+            {
+                low = middle + 1;
+            }
+        }
+
+        for (int i = low; i < lines.Count && lines[i].Line.Line.Start < range.End; i++)
+        {
+            int a = Math.Max(lines[i].Line.Line.Start, range.Start);
+            int b = Math.Min(lines[i].Line.Line.End, range.End);
+            if (a < b)
+            {
+                yield return new PageRect(lines[i].Page, LayoutInteraction.TextRect(lines[i].Line, a, b));
+            }
+        }
+    }
+}
+

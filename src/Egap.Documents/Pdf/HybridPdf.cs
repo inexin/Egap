@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.IO.Compression;
 using System.Security.Cryptography;
 
 using Egap.Documents.Docx;
@@ -244,7 +245,7 @@ internal static class HybridPdf
 
         // A form that draws itself ends here.
         seen[stream] = [];
-        byte[] digest = SHA256.HashData(stream.GetDecodedBytes());
+        byte[] digest = DataDigest(stream);
         if (stream.Dictionary.Get<PdfDictionary>("Resources") is { } resources)
         {
             digest = SHA256.HashData([.. digest, .. XObjectsDigest(resources, seen, depth + 1)]);
@@ -252,6 +253,43 @@ internal static class HybridPdf
 
         seen[stream] = digest;
         return digest;
+    }
+
+    /// <summary>
+    /// The SHA-256 digest of a stream's decoded data. Data that is only deflated, as Egap writes it, is inflated through a
+    /// small buffer, so no decoded copy of it is made.
+    /// </summary>
+    private static byte[] DataDigest(PdfStream stream)
+    {
+        const long MaxInflated = 1L << 28;
+        if (stream.Filters is [{ Value: "FlateDecode" }] && !stream.Dictionary.ContainsKey("DecodeParms"))
+        {
+            try
+            {
+                using ZLibStream inflated = new(new MemoryStream(stream.GetEncodedBytes(), writable: false), CompressionMode.Decompress);
+                using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                Span<byte> buffer = stackalloc byte[4096];
+                long total = 0;
+                int read;
+                while (total <= MaxInflated && (read = inflated.Read(buffer)) > 0)
+                {
+                    total += read;
+                    hash.AppendData(buffer[..read]);
+                }
+
+                if (total <= MaxInflated)
+                {
+                    return hash.GetHashAndReset();
+                }
+            }
+            catch (InvalidDataException)
+            {
+                // Damaged data is read the lenient way below.
+            }
+        }
+
+        // Within the read limits, which the decoder keeps.
+        return SHA256.HashData(stream.GetDecodedBytes());
     }
 
     private static byte[] XObjectsDigest(PdfDictionary? resources, Dictionary<object, byte[]> seen, int depth)

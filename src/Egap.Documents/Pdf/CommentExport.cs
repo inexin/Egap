@@ -54,7 +54,7 @@ internal sealed class CommentExport(DocumentLayout layout, Dictionary<PageLayout
         }
 
         // Replies come after the comments they answer, in document order.
-        Func<Comment, Comment?> thread = Threads(layout.Document.Descendants<Comment>());
+        Func<Comment, Comment?> thread = Threads(comments);
         foreach (Comment reply in comments.Where(c => c.ParentId is not null))
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -191,34 +191,45 @@ internal sealed class CommentExport(DocumentLayout layout, Dictionary<PageLayout
         }
 
         Dictionary<Comment, Comment?> tops = [];
+        Comment? Answered(Comment comment) => comment.ParentId is int id ? byId.GetValueOrDefault(id) : null;
+
         Comment? Top(Comment from)
         {
-            List<Comment> way = [];
-            Comment? top = from;
-            while (top is not null && !tops.TryGetValue(top, out _))
+            if (tops.TryGetValue(from, out Comment? known))
             {
-                // Marked while on the way, so a way that comes back ends with none.
-                tops[top] = null;
-                way.Add(top);
-                if (top.ParentId is not int id || !byId.TryGetValue(id, out Comment? parent))
+                return known;
+            }
+
+            // Each comment on the way up is marked with none, so a way that comes back ends there.
+            Comment last = from;
+            Comment? top;
+            while (true)
+            {
+                tops[last] = null;
+                if (Answered(last) is not { } parent)
+                {
+                    top = last;
+                    break;
+                }
+
+                if (tops.TryGetValue(parent, out top))
                 {
                     break;
                 }
 
-                top = parent;
+                last = parent;
             }
 
-            if (top is not null && way.Count > 0 && way[^1] != top)
+            for (Comment at = from; top is not null; at = Answered(at)!)
             {
-                top = tops[top];
+                tops[at] = top;
+                if (at == last)
+                {
+                    break;
+                }
             }
 
-            foreach (Comment passed in way)
-            {
-                tops[passed] = top;
-            }
-
-            return top is null ? null : tops[from];
+            return top;
         }
 
         return reply => Top(reply) is { } top && top != reply ? top : null;
@@ -258,11 +269,11 @@ internal sealed class CommentExport(DocumentLayout layout, Dictionary<PageLayout
     private sealed class RangeIndex
     {
         private readonly DocumentLayout layout;
-        private readonly Dictionary<Inline, int> positions = [];
         private readonly List<int> runs = [];
-        private readonly Dictionary<Paragraph, Dictionary<Node, List<PageRect>>> paragraphs = [];
+        private readonly Dictionary<Paragraph, ParagraphRuns?> paragraphs = [];
         private readonly Dictionary<(int, int), (PageLayout Page, List<LayoutRect> Rects)?> ranges = [];
         private PageRect?[]? before;
+        private Dictionary<Inline, int>? positions;
 
         public RangeIndex(DocumentLayout layout)
         {
@@ -271,7 +282,6 @@ internal sealed class CommentExport(DocumentLayout layout, Dictionary<PageLayout
             for (int i = 0; i < Inlines.Count; i++)
             {
                 Inline inline = Inlines[i];
-                positions[inline] = i;
                 switch (inline)
                 {
                     case CommentRangeStart mark:
@@ -280,7 +290,7 @@ internal sealed class CommentExport(DocumentLayout layout, Dictionary<PageLayout
                     case CommentRangeEnd mark:
                         Ends.TryAdd(mark.CommentId, i);
                         break;
-                    case Run when inline.Ancestors().OfType<CommentStory>().FirstOrDefault() is null:
+                    case Run when Above<CommentStory>(inline) is null:
                         runs.Add(i);
                         break;
                 }
@@ -301,9 +311,9 @@ internal sealed class CommentExport(DocumentLayout layout, Dictionary<PageLayout
                 return known;
             }
 
-            // Rectangles with the same top are one line, joined as they come.
+            // Runs that follow each other on a line are joined as they come.
             PageLayout? page = null;
-            Dictionary<double, LayoutRect> lines = [];
+            List<LayoutRect> lines = [];
             int from = runs.BinarySearch(start + 1);
             for (int i = from < 0 ? ~from : from; i < runs.Count && runs[i] < end; i++)
             {
@@ -315,17 +325,20 @@ internal sealed class CommentExport(DocumentLayout layout, Dictionary<PageLayout
                         continue;
                     }
 
-                    if (lines.TryGetValue(r.Y, out LayoutRect line))
+                    if (lines.Count > 0 && lines[^1].Y == r.Y)
                     {
+                        LayoutRect line = lines[^1];
                         double x = Math.Min(line.X, r.X);
-                        r = new LayoutRect(x, r.Y, Math.Max(line.Right, r.Right) - x, Math.Max(line.Height, r.Height));
+                        lines[^1] = new LayoutRect(x, r.Y, Math.Max(line.Right, r.Right) - x, Math.Max(line.Height, r.Height));
                     }
-
-                    lines[r.Y] = r;
+                    else
+                    {
+                        lines.Add(r);
+                    }
                 }
             }
 
-            (PageLayout Page, List<LayoutRect> Rects)? found = page is null ? null : (page, Lines([.. lines.Values]));
+            (PageLayout Page, List<LayoutRect> Rects)? found = page is null ? null : (page, Lines(lines));
             ranges[(start, end)] = found;
             return found;
         }
@@ -333,6 +346,15 @@ internal sealed class CommentExport(DocumentLayout layout, Dictionary<PageLayout
         /// <summary>The last rectangle of the run nearest before <paramref name="anchor"/>, not leaving its paragraph.</summary>
         public PageRect? TextBefore(Inline anchor)
         {
+            if (positions is null)
+            {
+                positions = new(Inlines.Count);
+                for (int i = 0; i < Inlines.Count; i++)
+                {
+                    positions[Inlines[i]] = i;
+                }
+            }
+
             if (!positions.TryGetValue(anchor, out int at))
             {
                 return null;
@@ -345,7 +367,7 @@ internal sealed class CommentExport(DocumentLayout layout, Dictionary<PageLayout
                 PageRect? last = null;
                 for (int i = 0; i < Inlines.Count; i++)
                 {
-                    Paragraph? own = Inlines[i].Ancestors().OfType<Paragraph>().FirstOrDefault();
+                    Paragraph? own = Above<Paragraph>(Inlines[i]);
                     if (own != paragraph)
                     {
                         paragraph = own;
@@ -369,19 +391,40 @@ internal sealed class CommentExport(DocumentLayout layout, Dictionary<PageLayout
             return before[at];
         }
 
-        private List<PageRect> Rects(Inline run)
+        private IEnumerable<PageRect> Rects(Inline run)
         {
-            if (run.Ancestors().OfType<Paragraph>().FirstOrDefault() is not { } paragraph)
+            if (Above<Paragraph>(run) is not { } paragraph)
             {
                 return [];
             }
 
-            if (!paragraphs.TryGetValue(paragraph, out Dictionary<Node, List<PageRect>>? found))
+            // One run of a paragraph is asked of the layout; from the second on, the paragraph's runs are found once.
+            if (!paragraphs.TryGetValue(paragraph, out ParagraphRuns? found))
             {
-                paragraphs[paragraph] = found = LayoutInteraction.RunRects(layout, paragraph);
+                paragraphs[paragraph] = null;
+                return layout.GetTextRects(run);
             }
 
-            return found.TryGetValue(run, out List<PageRect>? rects) ? rects : [];
+            if (found is null)
+            {
+                paragraphs[paragraph] = found = new ParagraphRuns(layout, paragraph);
+            }
+
+            return found.Rects(run);
+        }
+
+        private static T? Above<T>(Node node)
+            where T : Node
+        {
+            for (Node? at = node.Parent; at is not null; at = at.Parent)
+            {
+                if (at is T found)
+                {
+                    return found;
+                }
+            }
+
+            return null;
         }
     }
 }

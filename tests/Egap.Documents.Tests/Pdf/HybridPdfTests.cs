@@ -1,7 +1,7 @@
-using Egap.Pdf.Optimizing;
 using Egap.Documents.Layout;
 using Egap.Documents.Pdf;
 using Egap.Pdf;
+using Egap.Pdf.Optimizing;
 
 namespace Egap.Documents.Tests.Pdf;
 
