@@ -189,8 +189,10 @@ public sealed class PrintRobustnessTests
         using MemoryStream png = new();
         raster.Save(png, PngFormat.Info);
         byte[] bytes = png.ToArray();
-        // The header stays whole; the image data is cut off.
-        sheet.Drawings.AddPicture(RangeAddress.Parse("A3:C6"), bytes[..(bytes.AsSpan().IndexOf("IDAT"u8) + 8)]);
+        // The header stays whole; the compressed image data past its first bytes is damaged.
+        int data = bytes.AsSpan().IndexOf("IDAT"u8) + 4;
+        bytes.AsSpan(data + 2, 8).Fill(0xFF);
+        sheet.Drawings.AddPicture(RangeAddress.Parse("A3:C6"), bytes);
 
         using MemoryStream stream = new();
         sheet.SaveAsPdf(stream, new SheetPdfOptions { Print = Portable, Tagged = true, Optimize = optimize ? PdfOptimizeOptions.Ebook : null });
@@ -218,11 +220,16 @@ public sealed class PrintRobustnessTests
         Worksheet sheet = Sheet();
         sheet.PageSetup.PaperSize = 1;
         sheet["A1"].Value = "x";
-        // 612 points of Letter less the margins leaves 1.201, a hair over what fitting keeps free.
-        sheet.PageSetup.LeftMargin = sheet.PageSetup.RightMargin = (612 - 1.201) / 144;
+        // 612 points of Letter less the margins leaves 1.2001, a hair over what fitting keeps free.
+        sheet.PageSetup.LeftMargin = sheet.PageSetup.RightMargin = (612 - 1.2001) / 144;
         sheet.PageSetup.FitToPage = fit;
+        sheet.Paginate(Portable);
 
-        Assert.InRange(sheet.Paginate(Portable).Pages.Count, 1, 4);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        SheetPrintLayout layout = sheet.Paginate(Portable);
+
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 4_000_000);
+        Assert.Single(layout.Pages);
     }
 
     [Fact]
@@ -231,14 +238,16 @@ public sealed class PrintRobustnessTests
     {
         Worksheet sheet = Sheet();
         sheet.DefaultRowHeight = 0;
-        for (int r = CellAddress.MaxRows - 20; r < CellAddress.MaxRows; r++)
+        for (int r = CellAddress.MaxRows - 60; r < CellAddress.MaxRows; r++)
         {
-            sheet.Rows[r].Height = 15;
+            sheet.Rows[r].Height = 12;
         }
 
         sheet.MergedCells.Add(RangeAddress.Parse("A1:XFD1048576"));
-        sheet.PageSetup.PrintArea = [RangeAddress.Parse("A1:J1048576")];
+        sheet.PageSetup.PrintArea = [RangeAddress.Parse("A1:J1048575")];
         SheetPrintLayout layout = sheet.Paginate(Portable);
+
+        Assert.Equal(CellAddress.MaxRows - 2, layout.Pages[0].Cells.Last.Row);
 
         Stopwatch watch = Stopwatch.StartNew();
         layout.Pages[0].Render(36).Dispose();
