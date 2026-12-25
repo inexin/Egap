@@ -600,7 +600,8 @@ internal sealed class FormulaEvaluator
             case "INT":
                 return Math.Truncate(Scalar(args[0]));
             case "SIGN":
-                return Math.Sign(Scalar(args[0]));
+                double signed = Scalar(args[0]);
+                return double.IsNaN(signed) ? signed : Math.Sign(signed);
             case "NOT":
                 return Scalar(args[0]) == 0 ? 1 : 0;
             case "MOD":
@@ -659,14 +660,20 @@ internal sealed class FormulaEvaluator
 
     private static double Round(double value, double places)
     {
+        // A value a decimal cannot hold has no places to round; NaN and infinity stay as they are.
+        if (!double.IsFinite(value))
+        {
+            return value;
+        }
+
         int digits = (int)Math.Truncate(places);
         if (digits >= 0)
         {
-            return digits > 15 ? value : (double)Math.Round((decimal)value, digits, MidpointRounding.AwayFromZero);
+            return digits > 15 || Math.Abs(value) >= 7.9e28 ? value : (double)Math.Round((decimal)value, digits, MidpointRounding.AwayFromZero);
         }
 
-        double factor = Math.Pow(10, -digits);
-        return Math.Round(value / factor, MidpointRounding.AwayFromZero) * factor;
+        double factor = Math.Pow(10, -(double)digits);
+        return double.IsInfinity(factor) ? 0 : Math.Round(value / factor, MidpointRounding.AwayFromZero) * factor;
     }
 
     /// <summary>
