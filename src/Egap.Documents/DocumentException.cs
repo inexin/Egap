@@ -56,7 +56,11 @@ public sealed class DocumentLimits
     /// <summary>The largest uncompressed part, in bytes (default 512 MiB).</summary>
     public long MaxPartSize { get; init; } = 512L * 1024 * 1024;
 
-    /// <summary>The most uncompressed bytes in all parts together (default 2 GiB).</summary>
+    /// <summary>
+    /// The most uncompressed bytes in all parts together (default 2 GiB). What a DOCX file names more than once (a header
+    /// several sections use, a note referred to again, an embedded RTF part) is read for each use; after the first, those
+    /// reads may come to a 32nd of this, an RTF part counting sixteen times its size.
+    /// </summary>
     public long MaxTotalSize { get; init; } = 2L * 1024 * 1024 * 1024;
 
     /// <summary>The highest compression ratio a part over 1 MiB may have, against ZIP bombs (default 1,000).</summary>
