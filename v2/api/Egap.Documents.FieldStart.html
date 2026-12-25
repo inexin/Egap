@@ -324,7 +324,7 @@ Class FieldStart  <a class="header-action link-secondary" title="View source" hr
 
   <h3 id="Egap_Documents_FieldStart_Clone_System_Boolean_" data-uid="Egap.Documents.FieldStart.Clone(System.Boolean)">
   Clone(bool)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Inlines/Fields.cs/#L161"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Inlines/Fields.cs/#L164"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>A copy of this node in the same document, not yet in the tree. A deep copy includes everything the node holds; a shallow
@@ -362,10 +362,11 @@ one only the node itself, such as a paragraph without its runs.</p>
 
   <h3 id="Egap_Documents_FieldStart_GetField" data-uid="Egap.Documents.FieldStart.GetField">
   GetField()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Inlines/Fields.cs/#L155"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Inlines/Fields.cs/#L158"><i class="bi bi-code-slash"></i></a>
   </h3>
 
-  <div class="markdown level1 summary"><p>The field this start begins, its parts found in document order; null when its end is missing.</p>
+  <div class="markdown level1 summary"><p>The field this start begins, its parts found in document order; null when its end is missing, or when fields nest
+more than 64 deep inside it (Word stops at 20).</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 

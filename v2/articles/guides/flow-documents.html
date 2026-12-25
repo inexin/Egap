@@ -119,7 +119,8 @@ Document scanned = Document.LoadPdf(&quot;scanned.pdf&quot;);               // a
 </code></pre>
 <p><code>Document.Load</code> and <code>Save</code> know DOCX, PDF, plain text and Docling JSON by themselves; HTML and Markdown join them once
 their add-on package is registered. Each format has its own page under <a href="../formats/index.html">Document formats</a>, with its
-options and what it keeps.</p>
+options and what it keeps. A file that cannot be read throws <code>DocumentException</code>, and an encrypted one without its password
+<code>DocumentPasswordException</code>; <code>DocumentLoadOptions.Password</code> and <code>PasswordCallback</code> give the password, for PDF files too.</p>
 <h2 id="find-and-replace">Find and replace</h2>
 <p><code>Replace</code> and <code>Find</code> on a document cover every story in it: the body, tables (nested ones too), the headers and footers
 of each section, and the text in text boxes and shapes. Called on a node, such as a table or a paragraph, they cover what
@@ -237,7 +238,8 @@ marked.Format.Emphasis = EmphasisMark.Comma;
 <h2 id="pictures">Pictures</h2>
 <p>A <code>Picture</code> holds its image as bytes with a media type (<code>ImageData</code>; <code>ImageData.FromBytes</code> tells the type from the bytes).
 Layout, rendering and PDF export draw PNG, JPEG and the other raster formats Egami reads, and EMF, WMF, SVG and
-Encapsulated PostScript (EPS, <code>application/postscript</code>) as vectors.</p>
+Encapsulated PostScript (EPS, <code>application/postscript</code>) as vectors. A picture placed without a size takes its own: a
+raster's pixels at 96 an inch, an SVG drawing's width and height or view box.</p>
 <p>An EPS picture is drawn by running its PostScript, so it is as sharp as the program that made it meant, and in a PDF its
 text stays text; Word shows only the small preview such a file carries. The program cannot reach files or the network, and
 it stops after 50 million steps, at 256 MB or after 30 seconds. One that fails, passes a limit or draws nothing is drawn
@@ -339,7 +341,9 @@ label.Save(&quot;label.docx&quot;);
 dates, document properties (AUTHOR, TITLE, DOCPROPERTY and the rest), DOCVARIABLE, FILENAME, REF, NOTEREF, SEQ, STYLEREF, HYPERLINK,
 IF, formulas, TOC, INDEX and, with a resolver you give, INCLUDETEXT. Fields are updated in the order Word updates them, nested fields before the field that holds them, so
 an IF or a formula reads their new results. Page fields (PAGE, NUMPAGES, SECTIONPAGES, PAGEREF) are filled in by layout;
-locked fields and fields Egap does not know keep the result they have. A field's <code>\*</code> format (<code>Upper</code>, <code>ROMAN</code>, <code>CardText</code>
+locked fields and fields Egap does not know keep the result they have, as does a DOCPROPERTY field naming a property the
+document does not have (Company or Pages, which only Word holds, say). A field with more than 64 levels of fields inside it
+is not read as a field; Word stops at 20. A field's <code>\*</code> format (<code>Upper</code>, <code>ROMAN</code>, <code>CardText</code>
 and the rest) and <code>\#</code> numeric picture apply to its new result.</p>
 <p>A SEQ field with <code>\s n</code> starts again at 1 after a heading of level 1 to n, as chapter numbering of captions does. A REF
 field that shows a paragraph's number or position (<code>\n</code>, <code>\r</code>, <code>\w</code> or <code>\p</code>) keeps the result it has. One update writes at
