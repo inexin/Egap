@@ -157,6 +157,72 @@ internal static class RtfStyleFormats
     }
 
     /// <summary>
+    /// <see cref="Subtract"/> for text, which RTF formats in full: a property the styles give and the text leaves out has
+    /// its default (after <c>\pard</c> and <c>\plain</c>), so that default becomes direct formatting. The default is the
+    /// document's own (<paramref name="defaults"/>, from <c>\defpap</c> or <c>\defchp</c>), else RTF's.
+    /// </summary>
+    public static void SubtractFromText(FormatBase direct, FormatBase given, FormatBase defaults)
+    {
+        for (int i = 0; i < given.PropertyCount; i++)
+        {
+            if (given.GetRaw(i) is { } value && direct.GetRaw(i) is null && Default(direct, given, i) is { } rtf
+                && (defaults.GetRaw(i) ?? rtf) is { } fallback && !fallback.Equals(value))
+            {
+                direct.SetRawSilently(i, fallback);
+            }
+        }
+
+        Subtract(direct, given);
+    }
+
+    private static readonly object Off = false;
+    private static readonly object Zero = 0.0;
+    private static readonly object Single = 1.0;
+    private static readonly object Hundred = 100.0;
+    private static readonly object TwelvePoints = 12.0;
+    private static readonly object Left = ParagraphAlignment.Left;
+    private static readonly object Multiple = LineSpacingRule.Multiple;
+    private static readonly object NoUnderline = UnderlineStyle.None;
+    private static readonly object AutoColor = DocumentColor.Auto;
+    private static readonly object NoHighlight = HighlightColor.None;
+    private static readonly object Baseline = VerticalTextPosition.Baseline;
+
+    /// <summary>
+    /// RTF's default for property <paramref name="id"/>, or null where it has none that the writer would write back (fonts,
+    /// languages, borders). A list gives its paragraphs' indents, so those stay the list's.
+    /// </summary>
+    private static object? Default(FormatBase direct, FormatBase given, int id)
+    {
+        if (direct is RunFormat)
+        {
+            return id switch
+            {
+                RunFormat.UnderlineId => NoUnderline,
+                RunFormat.SizeId or RunFormat.SizeComplexScriptId => TwelvePoints,
+                RunFormat.ColorId => AutoColor,
+                RunFormat.HighlightId => NoHighlight,
+                RunFormat.VerticalPositionId => Baseline,
+                RunFormat.PositionId or RunFormat.SpacingId or RunFormat.KerningId => Zero,
+                RunFormat.ScaleId => Hundred,
+                _ => Array.IndexOf(RunFormat.Toggles, id) >= 0 ? Off : null,
+            };
+        }
+
+        return id switch
+        {
+            ParagraphFormat.AlignmentId => Left,
+            ParagraphFormat.LeftIndentId or ParagraphFormat.FirstLineIndentId =>
+                direct.GetRaw(ParagraphFormat.ListId) is null && given.GetRaw(ParagraphFormat.ListId) is null ? Zero : null,
+            ParagraphFormat.RightIndentId or ParagraphFormat.SpaceBeforeId or ParagraphFormat.SpaceAfterId => Zero,
+            ParagraphFormat.LineSpacingId => Single,
+            ParagraphFormat.LineSpacingRuleId => Multiple,
+            ParagraphFormat.SpaceBeforeAutoId or ParagraphFormat.SpaceAfterAutoId or ParagraphFormat.KeepWithNextId
+                or ParagraphFormat.KeepTogetherId or ParagraphFormat.PageBreakBeforeId or ParagraphFormat.ContextualSpacingId => Off,
+            _ => null,
+        };
+    }
+
+    /// <summary>
     /// Clears, without notifying, each property of <paramref name="style"/>'s own formatting that has the value its base
     /// chain (and, for a paragraph style, the document defaults) gives it, so the style keeps only what it changes. Its
     /// formatting in effect stays as it was. Tab stops are left alone: a style's own stops are changes already.

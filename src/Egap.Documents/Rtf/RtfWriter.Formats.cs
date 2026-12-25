@@ -359,7 +359,7 @@ internal sealed partial class RtfWriter
 
         if (f.Alignment is { } alignment)
         {
-            if (alignment == ParagraphAlignment.Justify && f.Kashida is { } kashida)
+            if (alignment == ParagraphAlignment.Justify && f.Kashida is { } kashida && kashida != KashidaLevel.None)
             {
                 Word("qk", kashida switch { KashidaLevel.Low => 0, KashidaLevel.Medium => 10, _ => 20 });
             }

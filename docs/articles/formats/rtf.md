@@ -23,7 +23,10 @@ The reader follows the RTF 1.9.1 specification and what Word 2007 and later writ
 - Character and paragraph formatting, fonts, colours, borders, shading, tab stops and frames.
 - The style sheet, with each style's base, next and linked style. A style named as a Word built-in style gets Word's
   style id, such as `Heading1` for "heading 1".
-- Lists from the list and list override tables, and the older `\pn` paragraph numbering, which becomes a list of its own.
+- Lists from the list and list override tables, and the older `\pn` paragraph numbering, which becomes a list of its own
+  and starts over where the file shows its first number (`\pntext`) again.
+- Paragraphs and runs as RTF formats them, in full: where the text leaves out spacing, indents, bold, size and the like
+  that its style gives, it has the document's default, else RTF's.
 - Text in any code page: `\ansicpg`, each font's `\fcharset` and `\cpg`, Unicode characters (`\u` with `\uc`) and
   binary data (`\bin`).
 - Tables, nested tables (`\itap`) and cells merged across (`\clmgf`, `\clmrg`) and down (`\clvmgf`, `\clvmrg`). The grid

@@ -1030,4 +1030,22 @@ public class RtfWriterTests
     }
 
     private static string Number(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+
+    [Theory]
+    [InlineData(null, @"\qj")]
+    [InlineData(KashidaLevel.None, @"\qj")]
+    [InlineData(KashidaLevel.Low, @"\qk0")]
+    [InlineData(KashidaLevel.High, @"\qk20")]
+    public void OnlyAKashidaLevelIsWrittenAsKashidaJustification(KashidaLevel? kashida, string expected)
+    {
+        Document document = new();
+        Paragraph paragraph = Body(document).AddParagraph("text");
+        paragraph.Format.Alignment = ParagraphAlignment.Justify;
+        paragraph.Format.Kashida = kashida;
+
+        string rtf = Encoding.Latin1.GetString(Save(document));
+
+        Assert.Contains(expected, rtf, StringComparison.Ordinal);
+        Assert.Equal(expected.StartsWith(@"\qk", StringComparison.Ordinal), rtf.Contains(@"\qk", StringComparison.Ordinal));
+    }
 }

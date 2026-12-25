@@ -83,7 +83,9 @@ egap convert report.doc -o report.docx --password-env REPORT_PASSWORD
 
 `DocumentLoadOptions.Limits` keeps an untrusted file in bounds: `MaxPartSize` caps each stream of the compound file and
 the text, `MaxEntries` caps tables such as the paragraph count of a part and the list and style tables, and `MaxDepth`
-caps how deep tables nest. A file past a limit throws a `DocumentLimitException`; a damaged file throws a
+caps how deep tables nest. A file also may not give far more than its own size holds: text past four times its stream,
+properties applied again and again past a bound that grows with the file, or pictures that inflate past
+`MaxCompressionRatio` times the file's size (at least 1 MiB, at most `MaxTotalSize`). A file past a limit throws a `DocumentLimitException`; a damaged file throws a
 `DocumentException`.
 
 ```csharp

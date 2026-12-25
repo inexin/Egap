@@ -528,7 +528,7 @@ internal sealed partial class RtfReader
         }
 
         // The run repeats what its styles give (RTF has no inheritance in the text); only what differs is its own.
-        RtfStyleFormats.Subtract(run.Format, Given.Run(ParagraphStyleAt(state.ParagraphStyle), run.Style));
+        RtfStyleFormats.SubtractFromText(run.Format, Given.Run(ParagraphStyleAt(state.ParagraphStyle), run.Style), document.Styles.DefaultRunFormat);
 
         if (state.CharChange is { } change)
         {
@@ -646,12 +646,13 @@ internal sealed partial class RtfReader
             paragraph.Format.List = list;
             paragraph.Format.ListLevel = Math.Clamp(state.ListLevel, 0, 8);
         }
-        else if (state.ListOverride == 0 && state.Pn is { } pn && !pn.Ignored && ListOf(pn) is { } pnList)
+        else if (state.ListOverride == 0 && state.Pn is { } pn && !pn.Ignored && ListOf(pn, pnText) is { } pnList)
         {
             paragraph.Format.List = pnList;
             paragraph.Format.ListLevel = 0;
         }
 
+        pnText = null;
         if (!state.Char.IsEmpty)
         {
             paragraph.MarkFormat.CopyRaw(state.Char);
@@ -659,8 +660,8 @@ internal sealed partial class RtfReader
 
         // The paragraph repeats what its style and list give; only what differs is its own.
         FinishHeader();
-        RtfStyleFormats.Subtract(paragraph.Format, Given.Paragraph(paragraph.Style, paragraph.Format));
-        RtfStyleFormats.Subtract(paragraph.MarkFormat, Given.Run(paragraph.Style, null, mark: true));
+        RtfStyleFormats.SubtractFromText(paragraph.Format, Given.Paragraph(paragraph.Style, paragraph.Format), document.Styles.DefaultParagraphFormat);
+        RtfStyleFormats.SubtractFromText(paragraph.MarkFormat, Given.Run(paragraph.Style, null, mark: true), document.Styles.DefaultRunFormat);
         if (RevisionOf(state) is { } revision)
         {
             paragraph.MarkRevision = revision;

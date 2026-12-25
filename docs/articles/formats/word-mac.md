@@ -200,6 +200,7 @@ These are fitted to the older files and not yet checked on other Word versions o
 
 - A character format with a style: the bold, italic and other toggles are taken against the style's, as in Word 97.
 - Heading 1 is the style number `$FF`; the other headings are taken as the numbers below it.
+- A style sheet slot with no name and no formats is not a style.
 
 ## Word 6 and Word 98
 

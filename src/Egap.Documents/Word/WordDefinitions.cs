@@ -99,6 +99,9 @@ internal sealed class WordListLevel
 
     public bool NoRestart { get; set; }
 
+    /// <summary>With <see cref="NoRestart"/>, how many of the top levels still restart this one (LVLF ilvlRestartLim).</summary>
+    public int RestartLimit { get; set; }
+
     public RunFormat Char { get; set; } = new();
 
     public ParagraphFormat Para { get; set; } = new();
@@ -112,9 +115,10 @@ internal sealed class WordListLevel
         target.StartAt = Start;
         target.LevelText = Text;
         target.IsLegal = Legal;
-        if (NoRestart)
+        // A limit at or past the level itself is the usual case: any higher level restarts it.
+        if (NoRestart && (RestartLimit == 0 || RestartLimit < target.Index))
         {
-            target.RestartAfterLevel = 0;
+            target.RestartAfterLevel = Math.Min(RestartLimit, 9) - 1;
         }
 
         target.ParagraphFormat.CopyRaw(Para);

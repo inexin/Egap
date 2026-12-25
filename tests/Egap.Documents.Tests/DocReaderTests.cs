@@ -670,4 +670,33 @@ public sealed class DocReaderTests
         Assert.Equal(18, document.Settings.HyphenationZone);
         Assert.Equal(0, document.Settings.ConsecutiveHyphenLimit);
     }
+
+    [Fact]
+    public void ListLevelsKeepWhenTheyStartAgain()
+    {
+        DocBuilder builder = new();
+        builder.Run("One").Paragraph(0, Sprm16(0x460B, 1), Sprm(0x260A, 0));
+
+        byte[] lstf = new byte[28];
+        BinaryPrimitives.WriteInt32LittleEndian(lstf, 1234);
+        List<byte> levels = [];
+        for (int i = 0; i < 9; i++)
+        {
+            // fNoRestart and ilvlRestartLim: never restarted, restarted by level 0 alone, and the usual limit.
+            byte[] lvl = new byte[28];
+            BinaryPrimitives.WriteInt32LittleEndian(lvl, 1);
+            (lvl[5], lvl[26]) = i switch { 1 => ((byte)8, (byte)0), 2 => ((byte)8, (byte)1), 3 => ((byte)8, (byte)3), _ => ((byte)0, (byte)0) };
+            levels.AddRange(lvl);
+            levels.AddRange([0, 0]);
+        }
+
+        builder.Table(73, [1, 0, .. lstf], [.. levels]);
+        byte[] lfo = new byte[16];
+        BinaryPrimitives.WriteInt32LittleEndian(lfo, 1234);
+        builder.Table(74, [1, 0, 0, 0, .. lfo, 0, 0, 0, 0]);
+
+        List list = Paragraphs(Read(builder))[0].Format.List!;
+
+        Assert.Equal([null, -1, 0, null], Enumerable.Range(0, 4).Select(i => list.GetLevel(i).RestartAfterLevel));
+    }
 }
