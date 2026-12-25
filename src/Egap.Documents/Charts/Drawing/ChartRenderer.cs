@@ -75,6 +75,7 @@ internal sealed partial class ChartRenderer
         baseSizeSet = chart.TextFormat.Size is not null;
         baseSize = (float)(chart.TextFormat.Size is > 0 and < 1000 ? chart.TextFormat.Size.Value : 10);
         plots = [.. chart.Plots];
+        TakeSeries();
         seriesCount = plots.Sum(p => p.Series.Count);
     }
 
@@ -116,6 +117,7 @@ internal sealed partial class ChartRenderer
         if (plots.Any(IsThreeD) || plots.Any(p => p.Type is ChartType.PieOfPie or ChartType.BarOfPie))
         {
             DrawThreeDOrPair(boxes);
+            DrawDataLabels(boxes, new RectF(0, 0, bounds.Width, bounds.Height));
             DrawTitle(boxes);
             DrawLegend(boxes);
             canvas.Restore();
@@ -134,7 +136,7 @@ internal sealed partial class ChartRenderer
             DrawAxis(axis, boxes.Plot);
         }
 
-        DrawDataLabels(boxes);
+        DrawDataLabels(boxes, boxes.Plot);
         DrawTitle(boxes);
         DrawLegend(boxes);
         canvas.Restore();
@@ -385,6 +387,7 @@ internal sealed partial class ChartRenderer
 
     private TextLayout Lay(string text, Look look, float wrap, TextAlign align)
     {
+        Layouts++;
         FontStyle style = (look.Bold, look.Italic) switch { (true, true) => FontStyle.BoldItalic, (true, false) => FontStyle.Bold, (false, true) => FontStyle.Italic, _ => FontStyle.Normal };
         TextStyle textStyle = new()
         {
@@ -416,7 +419,13 @@ internal sealed partial class ChartRenderer
         return new Font(fonts.Resolve(look.Font, style).Typeface, look.Size).LineHeight;
     }
 
-    /// <summary>A number as the format code shows it; the code's own words for what it cannot show.</summary>
+    /// <summary>Excel's longest format code.</summary>
+    private const int MaxFormatLength = 255;
+
+    /// <summary>
+    /// A number as the format code shows it; the code's own words for what it cannot show. A code longer than Excel takes
+    /// counts as General.
+    /// </summary>
     private string Number(double value, string? code)
     {
         if (!double.IsFinite(value))
@@ -424,7 +433,7 @@ internal sealed partial class ChartRenderer
             return "";
         }
 
-        FormatSection[] sections = Formats.GetOrAdd(string.IsNullOrEmpty(code) ? "General" : LocalCode(code), c =>
+        FormatSection[] sections = Formats.GetOrAdd(string.IsNullOrEmpty(code) || code.Length > MaxFormatLength ? "General" : LocalCode(code), c =>
         {
             if (Formats.Count > 1024)
             {

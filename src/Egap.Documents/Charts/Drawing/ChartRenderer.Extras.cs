@@ -131,15 +131,16 @@ internal sealed partial class ChartRenderer
     private string LabelText(ChartDataLabels labels, ChartSeries series, ChartPlot plot, int index)
     {
         // Text of the label's own, with its fields filled in.
-        double? own = index < series.Values.Count ? series.Values.Numbers[index] : null;
+        SeriesData points = Data(series);
+        double? own = index < points.Values.Count ? points.Values[index] : null;
         if (labels.CustomText(field => field switch
         {
-            "VALUE" or "YVALUE" => own is { } v ? Number(v, labels.NumberFormat ?? series.Values.FormatCode) : "",
-            "PERCENTAGE" => own is { } v && series.Values.Numbers.Sum(n => n is > 0 ? n.Value : 0) is > 0 and var sum ? Number(v / sum, labels.NumberFormat ?? "0%") : "",
+            "VALUE" or "YVALUE" => own is { } v ? Number(v, labels.NumberFormat ?? points.ValueFormat) : "",
+            "PERCENTAGE" => own is { } v && SpreadOf(points.Values).Positive is > 0 and var sum ? Number(v / sum, labels.NumberFormat ?? "0%") : "",
             "SERIESNAME" => SeriesName(series),
-            "CATEGORYNAME" or "XVALUE" => series.Categories.IsNumeric
-                ? (index < series.Categories.Numbers.Count && series.Categories.Numbers[index] is { } c ? Number(c, series.Categories.FormatCode) : "")
-                : index < series.Categories.Text.Count ? series.Categories.Text[index] ?? "" : "",
+            "CATEGORYNAME" or "XVALUE" => points.NumericCategories
+                ? (index < points.CategoryNumbers.Count && points.CategoryNumbers[index] is { } c ? Number(c, points.CategoryFormat) : "")
+                : index < points.CategoryText.Count ? points.CategoryText[index] ?? "" : "",
             _ => null,
         }) is { } custom)
         {
@@ -154,39 +155,37 @@ internal sealed partial class ChartRenderer
 
         if (labels.ShowCategoryName)
         {
-            ChartData categories = series.Categories;
-            if (categories.IsNumeric)
+            if (points.NumericCategories)
             {
-                parts.Add(index < categories.Numbers.Count && categories.Numbers[index] is { } c ? Number(c, categories.FormatCode) : "");
+                parts.Add(index < points.CategoryNumbers.Count && points.CategoryNumbers[index] is { } c ? Number(c, points.CategoryFormat) : "");
             }
             else
             {
-                parts.Add(index < categories.Text.Count ? categories.Text[index] ?? "" : (index + 1).ToString(CultureInfo.InvariantCulture));
+                parts.Add(index < points.CategoryText.Count ? points.CategoryText[index] ?? "" : (index + 1).ToString(CultureInfo.InvariantCulture));
             }
         }
 
-        double? value = index < series.Values.Count ? series.Values.Numbers[index] : null;
-        if (labels.ShowValue && value is { } v)
+        if (labels.ShowValue && own is { } v)
         {
-            parts.Add(Number(v, labels.NumberFormat ?? series.Values.FormatCode));
+            parts.Add(Number(v, labels.NumberFormat ?? points.ValueFormat));
         }
 
-        if (labels.ShowPercent && value is { } share)
+        if (labels.ShowPercent && own is { } share)
         {
-            double total = series.Values.Numbers.Sum(n => n is > 0 ? n.Value : 0);
+            double total = SpreadOf(points.Values).Positive;
             parts.Add(total > 0 ? Number(share / total, labels.NumberFormat ?? "0%") : "");
         }
 
-        if (labels.ShowBubbleSize && index < series.BubbleSizes.Count && series.BubbleSizes.Numbers[index] is { } size)
+        if (labels.ShowBubbleSize && index < points.Sizes.Count && points.Sizes[index] is { } size)
         {
-            parts.Add(Number(size, labels.NumberFormat ?? series.BubbleSizes.FormatCode));
+            parts.Add(Number(size, labels.NumberFormat ?? points.SizeFormat));
         }
 
         string separator = culture.Equals(CultureInfo.InvariantCulture) ? ", " : culture.TextInfo.ListSeparator + " ";
         return string.Join(labels.Separator ?? (labels.ShowPercent && plot.Type is ChartType.Pie or ChartType.Doughnut ? "; " : separator), parts);
     }
 
-    private void DrawDataLabels(ChartBoxes boxes)
+    private void DrawDataLabels(ChartBoxes boxes, RectF area)
     {
         foreach (ChartPlot plot in plots)
         {
@@ -199,7 +198,7 @@ internal sealed partial class ChartRenderer
                     continue;
                 }
 
-                for (int i = 0; i < series.Values.Count; i++)
+                for (int i = 0; i < Data(series).Values.Count; i++)
                 {
                     // Only what the plot drew gets a label: a pie draws one series, and a point past its axis's end draws nothing.
                     ChartDataLabels labels = own.TryGetValue(i, out ChartDataLabels? point) ? point : shared;
@@ -217,7 +216,7 @@ internal sealed partial class ChartRenderer
                     Look look = LookOf(labels.TextFormat.Size is null && shared.TextFormat.Size is not null ? shared.TextFormat : labels.TextFormat, baseSize);
                     text = LabelLines(text, look);
                     (float w, float h) = Measure(text, look);
-                    if (LabelPlace(mark, plot, boxes.Plot, labels.Position, w, h) is { } at)
+                    if (LabelPlace(mark, plot, area, labels.Position, w, h) is { } at)
                     {
                         // A label stays inside the chart.
                         RectF box = new(Math.Clamp(at.X - (w / 2), 0, Math.Max(width - w, 0)), Math.Clamp(at.Y - (h / 2), 0, Math.Max(height - h, 0)), w, h);
@@ -242,7 +241,7 @@ internal sealed partial class ChartRenderer
         {
             case MarkKind.Slice:
                 {
-                    Vector2 unit = new((float)Math.Cos(mark.Middle), (float)Math.Sin(mark.Middle));
+                    Vector2 unit = new((float)Math.Cos(mark.Middle), (float)Math.Sin(mark.Middle) * mark.Squash);
                     if (position is null or ChartLabelPosition.BestFit && FitsInSlice(mark.Sweep, mark.Radius, w, h))
                     {
                         return mark.At + (unit * mark.Radius * 0.65f);
@@ -252,7 +251,8 @@ internal sealed partial class ChartRenderer
                     {
                         ChartLabelPosition.Center => mark.At + (unit * mark.Radius * 0.5f),
                         ChartLabelPosition.InsideEnd => mark.At + (unit * mark.Radius * 0.8f),
-                        _ => mark.At + (unit * (mark.Radius + 4)) + new Vector2(unit.X * w / 2, unit.Y * h / 2),
+                        // Below a tilted pie, its label clears the rim too.
+                        _ => mark.At + (unit * (mark.Radius + 4)) + new Vector2(unit.X * w / 2, (unit.Y * h / 2) + (unit.Y > 0 ? mark.Drop : 0)),
                     };
                 }
 
@@ -328,11 +328,11 @@ internal sealed partial class ChartRenderer
         }
     }
 
-    private static List<Vector2>? Curve(ChartTrendline trend, ChartSeries series, DrawnAxis across, DrawnAxis up, RectF area)
+    private List<Vector2>? Curve(ChartTrendline trend, ChartSeries series, DrawnAxis across, DrawnAxis up, RectF area)
     {
         bool xy = !across.IsCategories;
-        IReadOnlyList<double?> ys = series.Values.Numbers;
-        IReadOnlyList<double?> xs = xy && series.Categories.IsNumeric ? series.Categories.Numbers : [];
+        IReadOnlyList<double?> ys = Data(series).Values;
+        IReadOnlyList<double?> xs = xy && Data(series).NumericCategories ? Data(series).CategoryNumbers : [];
         double[] places = xy ? [] : across.Places;
         List<(double X, double Y)> data = [];
         for (int i = 0; i < ys.Count; i++)
@@ -523,9 +523,9 @@ internal sealed partial class ChartRenderer
     }
 
     /// <summary>The ends of a point's error bars along one axis, in the point's own units: nothing when the series has none.</summary>
-    private static IEnumerable<(double Low, double High)> ErrorRange(ChartSeries series, int index, double value, IReadOnlyList<double?> values, bool xy, bool alongX)
+    private IEnumerable<(double Low, double High)> ErrorRange(ChartSeries series, int index, double value, IReadOnlyList<double?> values, bool xy, bool alongX)
     {
-        foreach (ChartErrorBars bars in series.ErrorBars)
+        foreach (ChartErrorBars bars in Data(series).ErrorBars)
         {
             if ((xy && bars.Direction == ChartErrorBarDirection.X) == alongX)
             {
@@ -535,26 +535,22 @@ internal sealed partial class ChartRenderer
     }
 
     /// <summary>The ends of a point's error bar. A standard deviation's stand around the series's mean, the same for every point, as Excel draws them.</summary>
-    private static (double Low, double High) ErrorEnds(ChartErrorBars bars, IReadOnlyList<double?> values, int index, double value)
+    private (double Low, double High) ErrorEnds(ChartErrorBars bars, IReadOnlyList<double?> values, int index, double value)
     {
         (double down, double up) = ErrorAmounts(bars, values, index, value);
-        double middle = bars.ValueType == ChartErrorBarValue.StandardDeviation && Finite(values).Count > 0 ? Finite(values).Average() : value;
+        double middle = bars.ValueType == ChartErrorBarValue.StandardDeviation && SpreadOf(values).Count > 0 ? SpreadOf(values).Mean : value;
         return (middle - down, middle + up);
     }
 
-    private static List<double> Finite(IReadOnlyList<double?> values) => [.. values.Where(v => v is { } n && double.IsFinite(n)).Select(v => v!.Value)];
-
-    private static (double Down, double Up) ErrorAmounts(ChartErrorBars bars, IReadOnlyList<double?> values, int index, double value)
+    private (double Down, double Up) ErrorAmounts(ChartErrorBars bars, IReadOnlyList<double?> values, int index, double value)
     {
         double amount = bars.Value ?? 1;
         (double down, double up) = bars.ValueType switch
         {
             ChartErrorBarValue.Percentage => (Math.Abs(value) * amount / 100, Math.Abs(value) * amount / 100),
-            ChartErrorBarValue.StandardDeviation => (Deviation(values) * amount, Deviation(values) * amount),
+            ChartErrorBarValue.StandardDeviation => (SpreadOf(values).Deviation * amount, SpreadOf(values).Deviation * amount),
             ChartErrorBarValue.StandardError => (Error(values), Error(values)),
-            ChartErrorBarValue.Custom => (
-                index < bars.Minus.Count ? bars.Minus.Numbers[index] ?? 0 : 0,
-                index < bars.Plus.Count ? bars.Plus.Numbers[index] ?? 0 : 0),
+            ChartErrorBarValue.Custom => (At(CustomAmounts(bars).Minus, index), At(CustomAmounts(bars).Plus, index)),
             _ => (amount, amount),
         };
         return bars.Sides switch
@@ -565,27 +561,17 @@ internal sealed partial class ChartRenderer
         };
     }
 
-    private static double Deviation(IReadOnlyList<double?> values)
-    {
-        List<double> numbers = Finite(values);
-        if (numbers.Count < 2)
-        {
-            return 0;
-        }
+    private static double At(IReadOnlyList<double?> amounts, int index) => index < amounts.Count ? amounts[index] ?? 0 : 0;
 
-        double mean = numbers.Average();
-        return Math.Sqrt(numbers.Sum(n => (n - mean) * (n - mean)) / (numbers.Count - 1));
-    }
-
-    private static double Error(IReadOnlyList<double?> values)
+    private double Error(IReadOnlyList<double?> values)
     {
-        int count = Finite(values).Count;
-        return count < 2 ? 0 : Deviation(values) / Math.Sqrt(count);
+        Spread spread = SpreadOf(values);
+        return spread.Count < 2 ? 0 : spread.Deviation / Math.Sqrt(spread.Count);
     }
 
     private void DrawErrorBars(ChartSeries series, DrawnAxis across, DrawnAxis up, RectF area)
     {
-        IReadOnlyList<ChartErrorBars> all = series.ErrorBars;
+        IReadOnlyList<ChartErrorBars> all = Data(series).ErrorBars;
         if (all.Count == 0)
         {
             return;
@@ -593,13 +579,20 @@ internal sealed partial class ChartRenderer
 
         const float Cap = 2.5f;
         bool xy = !across.IsCategories;
-        IReadOnlyList<double?> ys = series.Values.Numbers;
-        IReadOnlyList<double?> xs = xy && series.Categories.IsNumeric ? series.Categories.Numbers : [];
+        IReadOnlyList<double?> ys = Data(series).Values;
+        IReadOnlyList<double?> xs = xy && Data(series).NumericCategories ? Data(series).CategoryNumbers : [];
+        bool points = series.Element.Parent?.Name.LocalName is "scatterChart" or "bubbleChart";
         canvas.Save();
         canvas.ClipRect(area);
         foreach (ChartErrorBars bars in all)
         {
             if (LineOf(bars.Format, palette.Dark, 0.75f) is not { } line)
+            {
+                continue;
+            }
+
+            // On a category axis an X value is only its place: nothing to stand an error bar along.
+            if (points && !xy && bars.Direction == ChartErrorBarDirection.X)
             {
                 continue;
             }
@@ -686,13 +679,14 @@ internal sealed partial class ChartRenderer
             {
                 perPointLegend = true;
                 ChartSeries s = series[0];
-                int count = Math.Min(Math.Max(s.Values.Count, s.Categories.Count), 512);
+                SeriesData slices = Data(s);
+                int count = Math.Min(Math.Max(slices.Values.Count, slices.CategoryCount), 512);
                 for (int i = 0; i < count; i++)
                 {
                     ChartPoint? point = PointOf(s, i);
-                    string text = s.Categories.IsNumeric
-                        ? (i < s.Categories.Numbers.Count && s.Categories.Numbers[i] is { } n ? Number(n, s.Categories.FormatCode) : (i + 1).ToString(CultureInfo.InvariantCulture))
-                        : i < s.Categories.Text.Count ? s.Categories.Text[i] ?? "" : (i + 1).ToString(CultureInfo.InvariantCulture);
+                    string text = slices.NumericCategories
+                        ? (i < slices.CategoryNumbers.Count && slices.CategoryNumbers[i] is { } n ? Number(n, slices.CategoryFormat) : (i + 1).ToString(CultureInfo.InvariantCulture))
+                        : i < slices.CategoryText.Count ? slices.CategoryText[i] ?? "" : (i + 1).ToString(CultureInfo.InvariantCulture);
                     entries.Add(new Entry(text, point is not null && Has(point.Format) ? point.Format : s.Format, PointColor(i, count), false, null, false));
                 }
 
