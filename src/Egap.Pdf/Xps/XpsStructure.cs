@@ -170,7 +170,12 @@ internal sealed class XpsStructure
             {
                 if (kids[from].Resolve() is not PdfDictionary kid || !empty.Contains(kid))
                 {
-                    kids[to++] = kids[from];
+                    if (to != from)
+                    {
+                        kids[to] = kids[from];
+                    }
+
+                    to++;
                 }
             }
 
