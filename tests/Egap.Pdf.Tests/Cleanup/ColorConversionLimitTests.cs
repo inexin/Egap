@@ -62,6 +62,19 @@ public sealed class ColorConversionLimitTests
     }
 
     [Fact]
+    public void WhatIsPaintedInASpaceThatCannotBeReadStaysAsWritten()
+    {
+        using PdfDocument pdf = PdfDocument.Create();
+        PdfPage page = pdf.Pages.AddBlank();
+        page.Resources = new PdfDictionary { ["ColorSpace"] = new PdfDictionary { ["S"] = new PdfArray { PdfName.Get("NoSuchFamily") } } };
+        page.SetContent(PdfContent.Parse("1 0 0 rg /S cs 0.25 0.5 scn 0 0 9 9 re f"u8));
+
+        pdf.ConvertToGray(cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Contains("0.25 0.5 scn", Encoding.Latin1.GetString(page.GetContent().ToBytes()), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ALongChainOfColorantsDictionariesStops()
     {
         using PdfDocument pdf = PdfDocument.Create();

@@ -331,11 +331,12 @@ internal sealed class ColorRewriter
 
     /// <summary>
     /// The colour state the rewrite tracks: each side's source space and colour, the pattern base when a pattern space is
-    /// set, and whether the side was switched to pure black for text or a thin rule.
+    /// set, and whether the side was switched to pure black for text or a thin rule. A null space is one that could not be
+    /// read: what is painted in it stays as written.
     /// </summary>
     private readonly record struct ColorState(
-        ImageColorSpace Fill,
-        ImageColorSpace Stroke,
+        ImageColorSpace? Fill,
+        ImageColorSpace? Stroke,
         ImageColorSpace? FillPattern,
         ImageColorSpace? StrokePattern,
         double[] FillValues,
@@ -357,8 +358,8 @@ internal sealed class ColorRewriter
         // Pure black for neutral text and thin rules: the colorimetric colour comes back when text or the rule ends.
         void Pure(bool fill)
         {
-            ImageColorSpace space = fill ? state.Fill : state.Stroke;
-            if ((fill ? state.FillPure : state.StrokePure) || (fill ? state.FillPattern : state.StrokePattern) is not null || !target.Converts(space)
+            ImageColorSpace? space = fill ? state.Fill : state.Stroke;
+            if ((fill ? state.FillPure : state.StrokePure) || (fill ? state.FillPattern : state.StrokePattern) is not null || space is null || !target.Converts(space)
                 || target.PureBlack(space, fill ? state.FillValues : state.StrokeValues) is not double[] black)
             {
                 return;
@@ -377,7 +378,8 @@ internal sealed class ColorRewriter
                 return;
             }
 
-            result.Add(SetColor(fill, target.Convert(fill ? state.Fill : state.Stroke, fill ? state.FillValues : state.StrokeValues)));
+            // Pure black is only set for a space that was read.
+            result.Add(SetColor(fill, target.Convert((fill ? state.Fill : state.Stroke)!, fill ? state.FillValues : state.StrokeValues)));
             state = fill ? state with { FillPure = false } : state with { StrokePure = false };
         }
 
@@ -482,6 +484,9 @@ internal sealed class ColorRewriter
 
                         if (Read(value, resources) is not ImageColorSpace read)
                         {
+                            state = fill
+                                ? state with { Fill = null, FillPattern = null, FillPure = false }
+                                : state with { Stroke = null, StrokePattern = null, StrokePure = false };
                             break;
                         }
 
@@ -512,7 +517,7 @@ internal sealed class ColorRewriter
                     {
                         bool fill = op.Operator is "sc" or "scn";
                         ImageColorSpace? pattern = fill ? state.FillPattern : state.StrokePattern;
-                        ImageColorSpace space = fill ? state.Fill : state.Stroke;
+                        ImageColorSpace? space = fill ? state.Fill : state.Stroke;
                         if (pattern is not null)
                         {
                             if (target.Converts(pattern) && op.Operands.Count > 1 && op.Operands[^1] is PdfName patternName)
@@ -523,6 +528,11 @@ internal sealed class ColorRewriter
                                 continue;
                             }
 
+                            break;
+                        }
+
+                        if (space is null)
+                        {
                             break;
                         }
 
