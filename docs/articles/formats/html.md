@@ -134,7 +134,8 @@ Besides fonts, colours, spacing, borders, lists and tables, these read into the 
   `<rp>` parentheses for readers without ruby.
 - `<nav data-toc>` is read as a table of contents field.
 - A MathML `<math>` element is an equation: it lays out as math, its `Island.Text` is its linear form, and the HTML writer
-  writes it back, without event handler attributes.
+  writes it back, without event handler attributes. Fences that pair in a flat row become delimiters up to 62 deep, and a
+  table whose short rows would need more than 1,000 made-up cells, and more than it has, keeps them short.
 - `dir` and `direction` make right-to-left paragraphs.
 - Underlines and lines through text reach the elements inside, and a translucent colour is mixed with the background it
   shows over.
@@ -167,7 +168,9 @@ lines and `inline-flex` and `inline-grid` boxes are not laid out as such; the la
 ## Writing
 
 The model is written as HTML in UTF-8, with what HTML cannot hold returned as warnings. Equations, from Word, RTF,
-OpenDocument or HTML, are written as MathML Core, which browsers draw.
+OpenDocument or HTML, are written as MathML Core, which browsers draw. An alignment point (`&`) of an equation array is
+written as `maligngroup`, which draws nothing and reads back as the alignment point, and characters XML does not allow are
+left out.
 
 | Option | Default | Does |
 | --- | --- | --- |
