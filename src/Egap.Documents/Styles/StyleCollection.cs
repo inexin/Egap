@@ -93,7 +93,10 @@ public sealed class StyleCollection : IReadOnlyCollection<Style>, IFormatOwner
         return Add(new ListStyle(document, CheckNewId(id), name ?? id));
     }
 
-    /// <summary>The built-in style <paramref name="style"/>, added with Word's definition when the document does not have it.</summary>
+    /// <summary>
+    /// The built-in style <paramref name="style"/>, added with Word's definition when the document does not have it. When the
+    /// document uses its id for a style of another kind, it is added under the id with a number.
+    /// </summary>
     public Style AddBuiltIn(BuiltInStyle style)
     {
         return BuiltInStyles.GetOrAdd(this, style);
@@ -190,6 +193,7 @@ public sealed class StyleCollection : IReadOnlyCollection<Style>, IFormatOwner
         foreach (Style style in source.order)
         {
             style.CopyLinks(map[style], s => map.TryGetValue(s, out Style? c) ? c : s);
+            context.FixStyleLists(map[style]);
         }
 
         for (int i = 0; i < defaults.Length; i++)
@@ -226,9 +230,10 @@ public sealed class StyleCollection : IReadOnlyCollection<Style>, IFormatOwner
         }
 
         Style copy = style.CopyTo(context, UniqueId(style.Id));
+        // Noted before anything it points at is brought over, which may lead back to it.
         imported[style] = copy;
         Add(copy);
-        style.CopyLinks(copy, s => Import(s, context));
+        context.Link(style, copy);
         return copy;
     }
 

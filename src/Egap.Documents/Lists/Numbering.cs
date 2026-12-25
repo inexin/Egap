@@ -11,6 +11,9 @@ namespace Egap.Documents;
 /// </summary>
 internal static class Numbering
 {
+    /// <summary>The most characters a list label has: far past any real one, and as long as a repeated letter gets.</summary>
+    private const int LongestLabel = 1024;
+
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Document, State> States = new();
 
     public static ListLabel? GetLabel(Paragraph paragraph)
@@ -88,7 +91,9 @@ internal static class Numbering
                 values[levelIndex] = start - 1;
             }
 
-            values[levelIndex] = (values[levelIndex] ?? (level.StartAt - 1)) + 1;
+            // A file can start at the largest number there is, which counting on must not pass.
+            int before = values[levelIndex] ?? (level.StartAt - 1);
+            values[levelIndex] = before == int.MaxValue ? before : before + 1;
             for (int deeper = levelIndex + 1; deeper < 9; deeper++)
             {
                 int? restart = list.GetLevel(deeper).RestartAfterLevel;
@@ -106,12 +111,12 @@ internal static class Numbering
     {
         if (level.NumberStyle == NumberStyle.Bullet)
         {
-            return level.LevelText;
+            return Bounded(level.LevelText);
         }
 
         StringBuilder text = new();
         string template = level.LevelText;
-        for (int i = 0; i < template.Length; i++)
+        for (int i = 0; i < template.Length && text.Length <= LongestLabel; i++)
         {
             if (template[i] == '%' && i + 1 < template.Length && template[i + 1] is >= '1' and <= '9')
             {
@@ -127,7 +132,18 @@ internal static class Numbering
             }
         }
 
-        return text.ToString();
+        return Bounded(text.ToString());
+    }
+
+    /// <summary>The label no longer than <see cref="LongestLabel"/> characters, never cutting a surrogate pair.</summary>
+    private static string Bounded(string label)
+    {
+        if (label.Length <= LongestLabel)
+        {
+            return label;
+        }
+
+        return label[..(char.IsHighSurrogate(label[LongestLabel - 1]) ? LongestLabel - 1 : LongestLabel)];
     }
 
     private static string Roman(int value)
@@ -165,8 +181,9 @@ internal static class Numbering
 
     private static string OrdinalSuffix(int value)
     {
-        int last2 = Math.Abs(value) % 100;
-        return last2 is >= 11 and <= 13 ? "th" : (Math.Abs(value) % 10) switch { 1 => "st", 2 => "nd", 3 => "rd", _ => "th" };
+        // The remainders first: the smallest number there is has no positive twin.
+        int last2 = Math.Abs(value % 100);
+        return last2 is >= 11 and <= 13 ? "th" : (last2 % 10) switch { 1 => "st", 2 => "nd", 3 => "rd", _ => "th" };
     }
 
     private static string Capitalize(string text)

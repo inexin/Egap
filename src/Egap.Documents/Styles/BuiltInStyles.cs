@@ -228,6 +228,17 @@ internal static class BuiltInStyles
         styles.SetDefault(GetOrAdd(styles, BuiltInStyle.TableNormal));
     }
 
+    private static StyleType TypeOf(BuiltInStyle style)
+    {
+        return style switch
+        {
+            BuiltInStyle.TableNormal or BuiltInStyle.TableGrid => StyleType.Table,
+            BuiltInStyle.DefaultParagraphFont or BuiltInStyle.FootnoteReference or BuiltInStyle.EndnoteReference or BuiltInStyle.CommentReference
+                or BuiltInStyle.Hyperlink or BuiltInStyle.FollowedHyperlink or BuiltInStyle.Strong or BuiltInStyle.Emphasis or BuiltInStyle.HtmlCode => StyleType.Character,
+            _ => StyleType.Paragraph,
+        };
+    }
+
     /// <summary>The built-in style, added when missing (with the styles it is based on).</summary>
     public static Style GetOrAdd(StyleCollection styles, BuiltInStyle style)
     {
@@ -236,13 +247,24 @@ internal static class BuiltInStyles
             throw new ArgumentOutOfRangeException(nameof(style));
         }
 
-        string id = Id(style);
+        string id = Id(style), name = Name(style);
         if (styles[id] is { } existing)
         {
-            return existing;
+            StyleType type = TypeOf(style);
+            if (existing.Type == type)
+            {
+                return existing;
+            }
+
+            // A file may give the id to a style of another kind: the built-in then goes under a numbered id, found again by name.
+            if (styles.FirstOrDefault(s => s.Type == type && string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase)) is { } named)
+            {
+                return named;
+            }
+
+            id = styles.UniqueId(id);
         }
 
-        string name = Name(style);
         switch (style)
         {
             case BuiltInStyle.Normal:

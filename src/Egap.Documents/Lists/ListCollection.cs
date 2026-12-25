@@ -177,16 +177,18 @@ public sealed class ListCollection : IReadOnlyCollection<List>
             return (List)done;
         }
 
+        ListDefinition? fill = null;
         if (!imported.TryGetValue(list.Definition, out object? definitionCopy))
         {
-            ListDefinition copy = AddDefinition(NextDefinitionId());
-            copy.CopyFrom(list.Definition, context);
-            imported[list.Definition] = definitionCopy = copy;
+            definitionCopy = fill = AddDefinition(NextDefinitionId());
+            imported[list.Definition] = definitionCopy;
         }
 
+        // Both noted before the levels are filled: a level's linked style may name this list again.
         List result = Add(NextListId(), (ListDefinition)definitionCopy);
-        result.CopyOverrides(list, context);
         imported[list] = result;
+        fill?.CopyFrom(list.Definition, context);
+        result.CopyOverrides(list, context);
         document.NotifyFormattingChanged($"Lists.{result.Id}.Added");
         return result;
     }

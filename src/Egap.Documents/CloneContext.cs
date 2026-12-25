@@ -96,6 +96,50 @@ internal sealed class CloneContext(Document target, bool wholeDocument = false)
         }
     }
 
+    private Queue<(Style Source, Style Copy)>? unlinked;
+    private bool linking;
+
+    /// <summary>
+    /// Brings over what a just copied style points at: the styles it links to and the lists it numbers with. Each of those
+    /// may copy more styles, which join the queue, so a long chain of them takes no stack.
+    /// </summary>
+    public void Link(Style source, Style copy)
+    {
+        (unlinked ??= new()).Enqueue((source, copy));
+        if (linking)
+        {
+            return;
+        }
+
+        linking = true;
+        try
+        {
+            while (unlinked.TryDequeue(out (Style Source, Style Copy) style))
+            {
+                style.Source.CopyLinks(style.Copy, s => Target.Styles.Import(s, this));
+                FixStyleLists(style.Copy);
+            }
+        }
+        finally
+        {
+            linking = false;
+        }
+    }
+
+    /// <summary>Points the lists a copied style names at the target document's.</summary>
+    public void FixStyleLists(Style copy)
+    {
+        switch (copy)
+        {
+            case ParagraphStyle paragraph:
+                FixLists(paragraph.ParagraphFormat);
+                break;
+            case TableStyle table:
+                FixLists(table.ParagraphFormat);
+                break;
+        }
+    }
+
     /// <summary>Points the lists a copied paragraph format names at the target document's.</summary>
     public void FixLists(FormatBase format)
     {
