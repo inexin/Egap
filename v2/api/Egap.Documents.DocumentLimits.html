@@ -154,7 +154,7 @@ Class DocumentLimits  <a class="header-action link-secondary" title="View source
 
   <h3 id="Egap_Documents_DocumentLimits_MaxCompressionRatio" data-uid="Egap.Documents.DocumentLimits.MaxCompressionRatio">
   MaxCompressionRatio
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/DocumentException.cs/#L63"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/DocumentException.cs/#L66"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The highest compression ratio a part over 1 MiB may have, against ZIP bombs (default 1,000).</p>
@@ -186,7 +186,7 @@ Class DocumentLimits  <a class="header-action link-secondary" title="View source
 
   <h3 id="Egap_Documents_DocumentLimits_MaxDepth" data-uid="Egap.Documents.DocumentLimits.MaxDepth">
   MaxDepth
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/DocumentException.cs/#L66"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/DocumentException.cs/#L69"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>How deep XML elements, tables and other structures may nest (default 256).</p>
@@ -282,10 +282,11 @@ Class DocumentLimits  <a class="header-action link-secondary" title="View source
 
   <h3 id="Egap_Documents_DocumentLimits_MaxTotalSize" data-uid="Egap.Documents.DocumentLimits.MaxTotalSize">
   MaxTotalSize
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/DocumentException.cs/#L60"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/DocumentException.cs/#L63"><i class="bi bi-code-slash"></i></a>
   </h3>
 
-  <div class="markdown level1 summary"><p>The most uncompressed bytes in all parts together (default 2 GiB).</p>
+  <div class="markdown level1 summary"><p>The most uncompressed bytes in all parts together (default 2 GiB). Content an ODT file uses again and again (repeated
+cells, a header taken by one section after another) is held to a sixteenth of it.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 

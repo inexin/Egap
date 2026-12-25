@@ -173,6 +173,13 @@ Document page = HtmlFormat.Load(&quot;invoice.html&quot;, new HtmlLoadOptions
 <p>Style sheets' <code>@import</code> rules are followed through the resolver, resolved against the importing sheet's own address,
 and the imported rules come before the importing sheet's own. An import whose media list does not match is skipped. A
 sheet imported twice is read once, and imports nest at most eight deep.</p>
+<p>Besides <code>Limits</code>, a few things a page may ask for have a fixed most. Nothing throws for these, and the text is kept:</p>
+<ul>
+<li>Lengths are held to about 25 million points, and font sizes to 10,000 points.</li>
+<li>At most 16 formatting elements (<code>b</code>, <code>font</code>, <code>a</code> and the like) stay unclosed at once in a table cell, or in the page
+around the tables. Further ones are left out, with a warning.</li>
+<li>Row spans add at most 100,000 cells to a page's tables. Further spans end at their first row, with a warning.</li>
+</ul>
 <h3 id="fetching-asynchronously">Fetching asynchronously</h3>
 <p><code>HtmlFormat.LoadAsync</code> and <code>HtmlFormat.ParseAsync</code> fetch through <code>ResourceResolverAsync</code>, which gets the absolute URL and
 the load's <code>CancellationToken</code>. The page is read once, what it asked for is fetched, up to six at once, and the page is
@@ -235,7 +242,11 @@ and <code>ruby-align</code>. <code>text-emphasis</code> (with its longhands and 
 <code>&lt;rp&gt;</code> parentheses for readers without ruby.</li>
 <li><code>&lt;nav data-toc&gt;</code> is read as a table of contents field.</li>
 <li>A MathML <code>&lt;math&gt;</code> element is an equation: it lays out as math, its <code>Island.Text</code> is its linear form, and the HTML writer
-writes it back.</li>
+writes it back, without event handler attributes.</li>
+<li><code>dir</code> and <code>direction</code> make right-to-left paragraphs.</li>
+<li>Underlines and lines through text reach the elements inside, and a translucent colour is mixed with the background it
+shows over.</li>
+<li>Text and elements directly in a table, row group or row get a cell of their own, as browsers give them one.</li>
 </ul>
 <h2 id="css-layout">CSS layout</h2>
 <p><code>display: flex</code> and <code>display: grid</code> read into <a href="../guides/flow-documents.html#flex-and-grid-layout">flex and grid containers</a>,
@@ -317,7 +328,9 @@ OpenDocument or HTML, are written as MathML Core, which browsers draw.</p>
 </tr>
 </tbody>
 </table>
-<p>A page colour (<code>Document.PageColor</code>) is written as the body's <code>background-color</code>.</p>
+<p>A page colour (<code>Document.PageColor</code>) is written as the body's <code>background-color</code>. A numbered list keeps its numbers
+(<code>start</code> and <code>value</code>), right-to-left paragraphs and lists get <code>dir=&quot;rtl&quot;</code>, and a paragraph with leading or repeated spaces
+is written with <code>white-space: pre-wrap</code>.</p>
 <p>In <code>Markup</code>, inserted text is in <code>&lt;ins&gt;</code> and deleted text in <code>&lt;del&gt;</code>, each with <code>data-author</code> and <code>datetime</code> and a class
 <code>egap-author-1</code>, <code>egap-author-2</code> and so on that colours it per author, in the colours of PDF markup. A deleted paragraph is
 a <code>&lt;p&gt;</code> holding a <code>&lt;del&gt;</code>. Text whose formatting changed is in a <code>&lt;span class=&quot;egap-format-change&quot;&gt;</code> whose <code>title</code> names
