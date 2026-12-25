@@ -189,6 +189,12 @@ internal static class TextReplacer
                 continue;
             }
 
+            // Once, before the first page changes.
+            if (replaced.Count == 0)
+            {
+                SourceCopy.Remove(document);
+            }
+
             RemoveGlyphs(document, page, [.. planned.SelectMany(p => p.Match.Glyphs)]);
             foreach ((PdfTextMatch match, Action<PdfPage> write) in planned)
             {

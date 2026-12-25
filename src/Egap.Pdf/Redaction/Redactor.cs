@@ -84,7 +84,6 @@ internal static class Redactor
 
         document.WrittenResources.Finish();
         document.MarkRedacted();
-        SourceCopy.Remove(document);
         RedactionCounters counters = new();
         HashSet<PdfObject> used = new(ReferenceEqualityComparer.Instance);
         Redact(document, page, new ContentRedactor(document, areas, [.. areas.Select(_ => (PdfRgbColor?)null)], options, counters), used);
