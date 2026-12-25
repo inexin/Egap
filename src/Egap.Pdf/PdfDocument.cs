@@ -357,6 +357,8 @@ public sealed partial class PdfDocument : IDisposable
     /// save it and open the saved file.
     /// The words that repeat removed content (<c>/ActualText</c>, <c>/Alt</c>, <c>/E</c>), a covered form field's value and each
     /// redacted page's thumbnail and private application data go too. A covered form that cannot be read is removed whole.
+    /// The editable copy of the document that a hybrid PDF from Egap.Documents carries is removed from the file; other
+    /// attachments stay. A PDF/A-4f document left without an attachment then claims PDF/A-4.
     /// </summary>
     /// <example>
     /// <code>

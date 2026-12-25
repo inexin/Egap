@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Xml.Linq;
 
 using Egami;
@@ -21,19 +20,28 @@ internal sealed class BlipImage
     private readonly string contentType;
     private readonly byte[] data;
     private readonly object? owner;
-    private readonly ConcurrentDictionary<string, Raster<Rgba8>?> adjusted = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Raster<Rgba8>?> adjusted = new(StringComparer.Ordinal);
+    private readonly Queue<string> oldest = new();
+    private readonly long keptLimit;
     private EncodedImage? image;
     private Raster<Rgba8>? pixels;
     private bool triedImage;
     private bool triedPixels;
 
+    /// <summary>The most pixels of changed copies kept for one picture (192 MB); the newest copy is kept whatever its size.</summary>
+    private const long MostKeptPixels = 48_000_000;
+
     /// <summary>A picture of the media type <paramref name="contentType"/>; <paramref name="owner"/> is the document or deck it is in.</summary>
-    public BlipImage(string contentType, byte[] data, object? owner = null)
+    public BlipImage(string contentType, byte[] data, object? owner = null, long keptPixels = MostKeptPixels)
     {
+        keptLimit = keptPixels;
         this.owner = owner;
         this.contentType = contentType;
         this.data = data;
     }
+
+    /// <summary>The pixels of the changed copies kept.</summary>
+    internal long KeptPixels { get; private set; }
 
     /// <summary>The picture's size in pixels, or null when it cannot be decoded or draws as vectors.</summary>
     public (int Width, int Height)? PixelSize => Image() is { } decoded ? (decoded.Width, decoded.Height) : null;
@@ -86,11 +94,44 @@ internal sealed class BlipImage
         }
     }
 
-    /// <summary>The picture with the blip's changes, worked out once for each set of changes.</summary>
+    /// <summary>
+    /// The picture with the blip's changes, worked out once for each set of changes while the copies fit the budget; past it the
+    /// oldest go and are worked out again when asked for.
+    /// </summary>
     private Raster<Rgba8>? Adjusted(XElement blip, Theme theme)
     {
         string key = BlipAdjustments.Key(blip);
-        return adjusted.GetOrAdd(key, _ => Pixels() is { } source ? BlipAdjustments.Apply(source, blip, theme) : null);
+        lock (adjusted)
+        {
+            if (adjusted.TryGetValue(key, out Raster<Rgba8>? kept))
+            {
+                return kept;
+            }
+        }
+
+        Raster<Rgba8>? changed = Pixels() is { } source ? BlipAdjustments.Apply(source, blip, theme) : null;
+        lock (adjusted)
+        {
+            if (adjusted.TryGetValue(key, out Raster<Rgba8>? first))
+            {
+                return first;
+            }
+
+            if (changed is not null)
+            {
+                long size = (long)changed.Width * changed.Height;
+                while (KeptPixels + size > keptLimit && oldest.TryDequeue(out string? old) && adjusted.Remove(old, out Raster<Rgba8>? gone))
+                {
+                    KeptPixels -= (long)gone!.Width * gone.Height;
+                }
+
+                KeptPixels += size;
+                oldest.Enqueue(key);
+            }
+
+            adjusted[key] = changed;
+            return changed;
+        }
     }
 
     private Raster<Rgba8>? Pixels()

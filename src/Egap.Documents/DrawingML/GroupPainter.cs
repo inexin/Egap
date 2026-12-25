@@ -72,7 +72,7 @@ internal static class GroupPainter
                             ? new RectF((float)(box.X + ((text.X - child.X) * sx)), (float)(box.Y + ((text.Y - child.Y) * sy)), (float)(text.Width * sx), (float)(text.Height * sy))
                             : null;
                         double textRotation = (DrawingNs.Double((string?)Child(element, "txXfrm")?.Attribute("rot")) ?? 0) / 60000;
-                        ShapePainter.Draw(canvas, rect, spPr, Child(element, "style"), context, fill, Child(element, "txBody"), textBox, textRotation);
+                        ShapePainter.Draw(canvas, rect, spPr, Child(element, "style"), context, fill, Child(element, "txBody") ?? context.TextBody?.Invoke(element), textBox, textRotation);
                         break;
                 }
             }

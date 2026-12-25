@@ -18,7 +18,9 @@ namespace Egap.Documents.DrawingML;
 /// on the page; null to lay them from each shape's corner.</param>
 /// <param name="Group">The box of the group whose fill a <c>grpFill</c> takes, and the canvas's matrix in the group's
 /// coordinates: a group's gradient or picture spans the whole group, each child showing its own part; null to span each shape.</param>
-internal sealed record ShapePaintContext(Theme Theme, Action<Canvas, string, RectF>? Picture = null, Layout.FontProvider? Fonts = null, Func<string, BlipImage?>? Blip = null, Matrix3x2? Page = null, (RectF Box, Matrix3x2 Matrix)? Group = null);
+/// <param name="TextBody">The text body of a shape in a group that keeps its text in its format's own markup (Word's
+/// <c>wps:txbx</c>); null when the host has none.</param>
+internal sealed record ShapePaintContext(Theme Theme, Action<Canvas, string, RectF>? Picture = null, Layout.FontProvider? Fonts = null, Func<string, BlipImage?>? Blip = null, Matrix3x2? Page = null, (RectF Box, Matrix3x2 Matrix)? Group = null, Func<XElement, XElement?>? TextBody = null);
 
 /// <summary>
 /// Draws a DrawingML shape (<c>p:sp</c>, <c>wps:wsp</c>, <c>dsp:sp</c>) on a canvas from its shape properties and its style:
