@@ -325,13 +325,13 @@ internal sealed partial class PdfARules
             PdfObject? entry = null;
             foreach (PdfDictionary dictionary in from)
             {
-                if (dictionary.Get<PdfDictionary>(category)?.Get(name) is PdfObject found && found.Resolve() is not (null or PdfNull))
+                if (dictionary.Get<PdfDictionary>(category)?[name] is PdfObject found && found.Resolve() is not (null or PdfNull))
                 {
                     if (entry is null)
                     {
                         entry = found;
                     }
-                    else if (!ReferenceEquals(entry.Resolve(), found.Resolve()))
+                    else if (!Same(entry, found))
                     {
                         differing.Add(name.Value);
                     }
@@ -345,7 +345,8 @@ internal sealed partial class PdfARules
                     gathered[category] = entries = [];
                 }
 
-                entries[name] = entry;
+                // A stream is kept as its reference; an array or dictionary written directly is copied.
+                entries[name] = entry switch { PdfArray array => array.Clone(), PdfDictionary direct => direct.Clone(), _ => entry };
             }
         }
     }
