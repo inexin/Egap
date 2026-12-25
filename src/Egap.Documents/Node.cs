@@ -369,7 +369,7 @@ public abstract class Node : IFormatOwner
     /// </summary>
     private static void CopyVersion(Node source, Node copy, CloneContext context)
     {
-        if (!context.WholeDocument && !(source.Extensions.Get<Docx.DocxExtension>(Docx.DocxExtension.Format) is { } read
+        if (!context.WholeDocument && !(source.extensions?.Get<Docx.DocxExtension>(Docx.DocxExtension.Format) is { } read
             && read.Version != source switch { Paragraph p => p.Version, Story s => s.Version, Table t => t.Stamp, _ => read.Version }))
         {
             return;
