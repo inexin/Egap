@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text;
 
 using Egami.Fonts;
@@ -454,7 +454,7 @@ internal sealed partial class PostScriptInterpreter
                 text.Append(((int)o.RealValue).ToString(CultureInfo.InvariantCulture));
                 break;
             case PsType.Name:
-                text.Append('/').Append(o.AsName.ToString());
+                text.Append('/').Append(SelectorName(o.AsName));
                 break;
             case PsType.Array or PsType.PackedArray when !inArray:
                 text.Append('[');
