@@ -15,9 +15,9 @@ internal sealed record PostScriptLimits
     public long MaxSteps { get; init; } = 200_000_000;
 
     /// <summary>
-    /// The most bytes the job may make: every string, array and dictionary, copies and snapshots for <c>save</c> included.
-    /// Local VM made since a <c>save</c> is given back by its <c>restore</c>. Going past it ends the job with a
-    /// <see cref="PdfLimitException"/>.
+    /// The most bytes the job may make: every string, array and dictionary, copies and snapshots for <c>save</c> included,
+    /// and what is kept for it, such as page content, colour spaces and fonts. Local VM made since a <c>save</c> is given
+    /// back by its <c>restore</c>. Going past it ends the job with a <see cref="PdfLimitException"/>.
     /// </summary>
     public long MaxMemory { get; init; } = 1L << 30;
 
