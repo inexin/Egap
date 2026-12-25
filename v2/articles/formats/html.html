@@ -331,6 +331,8 @@ OpenDocument or HTML, are written as MathML Core, which browsers draw.</p>
 <p>A page colour (<code>Document.PageColor</code>) is written as the body's <code>background-color</code>. A numbered list keeps its numbers
 (<code>start</code> and <code>value</code>), right-to-left paragraphs and lists get <code>dir=&quot;rtl&quot;</code>, and a paragraph with leading or repeated spaces
 is written with <code>white-space: pre-wrap</code>.</p>
+<p>A link whose address runs script (<code>javascript:</code>, <code>vbscript:</code>, or <code>data:</code> of HTML or XML, SVG included) keeps its text and
+is written without the address, with a warning, in HTML, MHTML and EPUB.</p>
 <p>In <code>Markup</code>, inserted text is in <code>&lt;ins&gt;</code> and deleted text in <code>&lt;del&gt;</code>, each with <code>data-author</code> and <code>datetime</code> and a class
 <code>egap-author-1</code>, <code>egap-author-2</code> and so on that colours it per author, in the colours of PDF markup. A deleted paragraph is
 a <code>&lt;p&gt;</code> holding a <code>&lt;del&gt;</code>. Text whose formatting changed is in a <code>&lt;span class=&quot;egap-format-change&quot;&gt;</code> whose <code>title</code> names
