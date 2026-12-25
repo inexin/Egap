@@ -36,6 +36,8 @@ internal sealed partial class DocxReader
     private readonly Dictionary<string, XElement> footnotes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, XElement> endnotes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, XElement> headerParts = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<XElement, long> noteSizes = [];
+    private bool inRuby;
     private readonly List<Inline> pendingMarks = [];
     private readonly List<XElement> pendingRaw = [];
 
@@ -240,6 +242,10 @@ internal sealed partial class DocxReader
                 root = part.LoadXml().Root ?? new XElement(Ns.W + "hdr");
                 NoteIds(root);
                 headerParts[part.Name] = root;
+            }
+            else
+            {
+                ReadAgain(part.Data.Length);
             }
 
             DocxExtension.Of(story).Original = new XElement(root.Name, root.Attributes());
@@ -451,7 +457,7 @@ internal sealed partial class DocxReader
             {
                 if (e.Name.Namespace == Ns.W && e.Name.LocalName is "ins" or "del" or "moveFrom" or "moveTo")
                 {
-                    paragraph.MarkRevision = RevisionOf(e);
+                    paragraph.MarkRevision = Within(paragraph.MarkRevision, RevisionOf(e));
                 }
                 else if (e.Name == Ns.W + "rPrChange")
                 {
@@ -536,7 +542,7 @@ internal sealed partial class DocxReader
             }
         }
 
-        ReadRows(element, table);
+        ReadRows(element, table, null);
         if (table.Rows.Count == 0)
         {
             // A table without rows is not one Word opens; keep it as markup.
@@ -545,21 +551,24 @@ internal sealed partial class DocxReader
         }
     }
 
-    private void ReadRows(XElement container, Table table)
+    /// <param name="container">The element holding the rows.</param>
+    /// <param name="table">The table.</param>
+    /// <param name="controls">The content controls the rows are inside, outermost first; null for none.</param>
+    private void ReadRows(XElement container, Table table, XElement[]? controls)
     {
         foreach (XElement element in container.Elements())
         {
             if (element.Name == Ns.W + "tr")
             {
-                ReadRow(element, table);
+                ReadRow(element, table, controls);
             }
             else if (element.Name == Ns.W + "sdt" || element.Name == Ns.W + "customXml")
             {
-                ReadRows(element.Element(Ns.W + "sdtContent") ?? element, table);
+                ReadRows(element.Element(Ns.W + "sdtContent") ?? element, table, [.. controls ?? [], element]);
             }
             else if (MarkupCompatibility.IsAlternateContent(element))
             {
-                ReadRows(new XElement("choice", MarkupCompatibility.Choose(element, Ns.Understood)), table);
+                ReadRows(new XElement("choice", MarkupCompatibility.Choose(element, Ns.Understood)), table, controls);
             }
             else if (element.Name.LocalName is "bookmarkStart" or "bookmarkEnd" or "commentRangeStart" or "commentRangeEnd" && ReadMark(element) is { } mark)
             {
@@ -568,10 +577,10 @@ internal sealed partial class DocxReader
         }
     }
 
-    private void ReadRow(XElement element, Table table)
+    private void ReadRow(XElement element, Table table, XElement[]? controls)
     {
         Row row = table.Rows.AddTrusted(new Row(document));
-        DocxExtension extension = DocxExtension.Of(row);
+        DocxExtension extension = DocxExtension.Of(row, controls);
         extension.Original = element;
         extension.PartName = currentPart.Name;
         if (element.HasAttributes)
@@ -587,23 +596,23 @@ internal sealed partial class DocxReader
         if (element.Element(Ns.W + "trPr") is { } trPr)
         {
             DocxProperties.ReadRow(trPr, row.Format, e => extension.AddUnknownProperty("trPr", e));
-            if (trPr.Elements().FirstOrDefault(e => e.Name.Namespace == Ns.W && e.Name.LocalName is "ins" or "del") is { } revision)
+            foreach (XElement revision in trPr.Elements().Where(e => e.Name.Namespace == Ns.W && e.Name.LocalName is "ins" or "del"))
             {
-                row.Revision = RevisionOf(revision);
+                row.Revision = Within(row.Revision, RevisionOf(revision));
             }
         }
 
-        ReadCells(element, row);
+        ReadCells(element, row, null);
     }
 
-    private void ReadCells(XElement container, Row row)
+    private void ReadCells(XElement container, Row row, XElement[]? controls)
     {
         foreach (XElement element in container.Elements())
         {
             if (element.Name == Ns.W + "tc")
             {
                 Cell cell = row.Cells.AddTrusted(new Cell(document));
-                DocxExtension extension = DocxExtension.Of(cell);
+                DocxExtension extension = DocxExtension.Of(cell, controls);
                 extension.Original = element;
                 extension.PartName = currentPart.Name;
                 if (element.HasAttributes)
@@ -621,11 +630,11 @@ internal sealed partial class DocxReader
             }
             else if (element.Name == Ns.W + "sdt" || element.Name == Ns.W + "customXml")
             {
-                ReadCells(element.Element(Ns.W + "sdtContent") ?? element, row);
+                ReadCells(element.Element(Ns.W + "sdtContent") ?? element, row, [.. controls ?? [], element]);
             }
             else if (MarkupCompatibility.IsAlternateContent(element))
             {
-                ReadCells(new XElement("choice", MarkupCompatibility.Choose(element, Ns.Understood)), row);
+                ReadCells(new XElement("choice", MarkupCompatibility.Choose(element, Ns.Understood)), row, controls);
             }
             else if (element.Name.LocalName is "bookmarkStart" or "bookmarkEnd" or "commentRangeStart" or "commentRangeEnd" && ReadMark(element) is { } mark)
             {
@@ -807,7 +816,7 @@ internal sealed partial class DocxReader
                 }
 
             case "ins" or "del" or "moveFrom" or "moveTo":
-                ReadInlines(element, inlines, state with { Revision = RevisionOf(element, moveFromName, moveToName) });
+                ReadInlines(element, inlines, state with { Revision = Within(state.Revision, RevisionOf(element, moveFromName, moveToName)) });
                 break;
             case "smartTag" or "customXml" or "dir" or "bdo":
                 foreach (XElement child in element.Elements())
@@ -1217,6 +1226,13 @@ internal sealed partial class DocxReader
     /// </summary>
     private void ReadRuby(XElement element, XElement rubyBase, NodeCollection<Inline> inlines, InlineState state)
     {
+        if (inRuby)
+        {
+            // A ruby cannot hold a ruby: the inner one's base joins the outer one's.
+            ReadInlines(rubyBase, inlines, state);
+            return;
+        }
+
         XElement? rt = element.Element(Ns.W + "rt");
         Ruby ruby = Add(inlines, new Ruby(document, string.Concat(rt?.Descendants(Ns.W + "t").Select(t => t.Value) ?? [])), state, element);
         if (element.Element(Ns.W + "rubyPr") is { } properties)
@@ -1245,12 +1261,14 @@ internal sealed partial class DocxReader
 
         XElement? outer = runProperties;
         runProperties = null;
+        inRuby = true;
         try
         {
             ReadInlines(rubyBase, ruby.Inlines, state);
         }
         finally
         {
+            inRuby = false;
             runProperties = outer;
         }
 
@@ -1274,7 +1292,15 @@ internal sealed partial class DocxReader
             return null;
         }
 
-        (endnote ? usedEndnotes : usedFootnotes).Add(id);
+        if (!(endnote ? usedEndnotes : usedFootnotes).Add(id))
+        {
+            if (!noteSizes.TryGetValue(content, out long size))
+            {
+                noteSizes[content] = size = content.DescendantNodesAndSelf().Count() * 64L;
+            }
+
+            ReadAgain(size);
+        }
         Footnote note = Add(inlines, new Footnote(document, endnote ? NoteKind.Endnote : NoteKind.Footnote), state, reference);
         DocxExtension.Of(note.Story).Original = content;
         noteDepth++;
@@ -1396,6 +1422,23 @@ internal sealed partial class DocxReader
             }
         }
 
+        // Replies may not go round in a circle: each comment's link leads towards the comment that starts its thread.
+        Dictionary<Comment, Comment> threads = [];
+        Comment Start(Comment comment)
+        {
+            while (threads.TryGetValue(comment, out Comment? up))
+            {
+                if (threads.TryGetValue(up, out Comment? higher))
+                {
+                    threads[comment] = higher;
+                }
+
+                comment = up;
+            }
+
+            return comment;
+        }
+
         foreach ((string paraId, Comment comment) in byParaId)
         {
             if (!commentsExtended.TryGetValue(paraId, out (string? ParentParaId, bool Done) extended))
@@ -1404,9 +1447,10 @@ internal sealed partial class DocxReader
             }
 
             comment.Done = extended.Done;
-            if (extended.ParentParaId is { } parentParaId && byParaId.TryGetValue(parentParaId, out Comment? parent) && parent != comment)
+            if (extended.ParentParaId is { } parentParaId && byParaId.TryGetValue(parentParaId, out Comment? parent) && Start(parent) != comment)
             {
                 comment.SetIdsSilently(comment.Id, parent.Id);
+                threads[comment] = parent;
             }
         }
     }
@@ -1431,6 +1475,22 @@ internal sealed partial class DocxReader
                 _ => document.Version,
             };
         }
+    }
+
+    /// <summary>
+    /// The change on content with <paramref name="inner"/> inside <paramref name="outer"/>: a deletion of inserted content is
+    /// the deletion, holding the insertion.
+    /// </summary>
+    private static Revision Within(Revision? outer, Revision inner)
+    {
+        return outer switch
+        {
+            null => inner,
+            _ when inner.Removes && !outer.Removes => inner with { Insertion = outer },
+            _ when !inner.Removes && outer.Removes => outer with { Insertion = inner },
+            { Insertion: { } insertion } when inner.Removes => inner with { Insertion = insertion },
+            _ => inner,
+        };
     }
 
     /// <summary>

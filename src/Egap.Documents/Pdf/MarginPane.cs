@@ -655,9 +655,18 @@ internal sealed class MarginPane
     /// <summary>Every reply in the thread, in document order.</summary>
     private static IEnumerable<Comment> Replies(Comment first)
     {
-        foreach (Comment reply in first.Document.Descendants<Comment>().Where(c => c.ParentId is not null))
+        List<Comment> all = [.. first.Document.Descendants<Comment>()];
+        Dictionary<int, Comment> byId = [];
+        foreach (Comment comment in all)
         {
-            for (Comment? at = reply.ParentComment; at is not null; at = at.ParentComment)
+            byId.TryAdd(comment.Id, comment);
+        }
+
+        foreach (Comment reply in all.Where(c => c.ParentId is not null))
+        {
+            // A parent can be set to any comment, so the way up may come back to where it was: each is looked at once.
+            HashSet<Comment> seen = [reply];
+            for (Comment? at = Parent(reply); at is not null && seen.Add(at); at = Parent(at))
             {
                 if (at == first)
                 {
@@ -666,6 +675,8 @@ internal sealed class MarginPane
                 }
             }
         }
+
+        Comment? Parent(Comment comment) => comment.ParentId is int id ? byId.GetValueOrDefault(id) : null;
     }
 
     /// <summary>One balloon: how its text is written, its fill and edge, the comment it holds (null for a change), and once laid out its text.</summary>
