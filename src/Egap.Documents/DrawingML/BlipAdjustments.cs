@@ -17,6 +17,9 @@ internal static class BlipAdjustments
 {
     private static readonly XNamespace A = DrawingNs.A;
 
+    /// <summary>The most colour changes of one blip that are applied, each a pass over every pixel; Office writes a few.</summary>
+    private const int MostChanges = 16;
+
     private static readonly HashSet<string> Names =
     [
         "grayscl", "biLevel", "duotone", "clrChange", "clrRepl", "lum", "hsl", "tint", "alphaBiLevel", "alphaCeiling", "alphaFloor",
@@ -30,12 +33,9 @@ internal static class BlipAdjustments
     public static string Key(XElement blip)
     {
         StringBuilder key = new();
-        foreach (XElement change in blip.Elements())
+        foreach (XElement change in Changes(blip))
         {
-            if (change.Name.Namespace == A && Names.Contains(change.Name.LocalName))
-            {
-                key.Append(change.ToString(SaveOptions.DisableFormatting));
-            }
+            key.Append(change.ToString(SaveOptions.DisableFormatting));
         }
 
         return key.ToString();
@@ -45,13 +45,8 @@ internal static class BlipAdjustments
     public static Raster<Rgba8> Apply(Raster<Rgba8> source, XElement blip, Theme theme)
     {
         Raster<Rgba8> result = source.Copy();
-        foreach (XElement change in blip.Elements())
+        foreach (XElement change in Changes(blip))
         {
-            if (change.Name.Namespace != A)
-            {
-                continue;
-            }
-
             Func<Rgba8, Rgba8>? map = change.Name.LocalName switch
             {
                 "grayscl" => Grayscale,
@@ -85,6 +80,10 @@ internal static class BlipAdjustments
         return result;
     }
 
+    /// <summary>The blip's colour changes in the file's order, the first <see cref="MostChanges"/> of them.</summary>
+    private static IEnumerable<XElement> Changes(XElement blip) =>
+        blip.Elements().Where(e => e.Name.Namespace == A && Names.Contains(e.Name.LocalName)).Take(MostChanges);
+
     private static double Fraction(XElement element, string name, double fallback) =>
         DrawingNs.Double((string?)element.Attribute(name)) is { } value ? value / 100000 : fallback;
 
@@ -108,6 +107,10 @@ internal static class BlipAdjustments
             if (DrawingColors.Resolve(new XElement(A + "x", new XElement(color)), theme, null) is { } resolved)
             {
                 colors.Add(resolved);
+                if (colors.Count == 2)
+                {
+                    break;
+                }
             }
         }
 
