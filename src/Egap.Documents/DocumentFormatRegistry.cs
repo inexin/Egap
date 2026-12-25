@@ -197,7 +197,14 @@ internal static class DocumentFormatRegistry
     private static Document ReadDocling(byte[] bytes, out IReadOnlyList<ConversionWarning> warnings)
     {
         warnings = [];
-        return DoclingJson.ToDocument(Encoding.UTF8.GetString(bytes.AsSpan(bytes is [0xEF, 0xBB, 0xBF, ..] ? 3 : 0)));
+        try
+        {
+            return DoclingJson.ToDocument(Encoding.UTF8.GetString(bytes.AsSpan(bytes is [0xEF, 0xBB, 0xBF, ..] ? 3 : 0)));
+        }
+        catch (System.Text.Json.JsonException e)
+        {
+            throw new DocumentException("The file is not a DoclingDocument that can be read: " + e.Message, e);
+        }
     }
 
     private static string Name(DocumentFormatKind kind) => kind switch
