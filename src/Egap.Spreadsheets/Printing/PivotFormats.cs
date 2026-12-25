@@ -233,9 +233,9 @@ internal sealed class PivotFormats
                         }
 
                         if (left + l <= right)
-                            {
-                                Part(PivotStyleElement.FirstRowSubheading + l, row, left + l, dataTop + end - 1, left + l, l);
-                            }
+                        {
+                            Part(PivotStyleElement.FirstRowSubheading + l, row, left + l, dataTop + end - 1, left + l, l);
+                        }
                     }
                 }
 
