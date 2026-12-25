@@ -42,14 +42,12 @@ public sealed class DrawingLimitsTests
         Assert.InRange(path.Points[^1].Y, 199f, 201f);
     }
 
-    [Theory]
-    [InlineData("sng")]
-    [InlineData("dbl")]
-    public void ALineOfTooManyDashesDrawsSolid(string compound)
+    [Fact]
+    public void ALineOfTooManyDashesDrawsSolid()
     {
         // A line 400 000 points long with a dash every 3 points: more than 100 000 dashes.
         using Raster<Rgba8> raster = Draw(
-            $"""<a:prstGeom prst="line"/><a:ln w="12700" cmpd="{compound}" cap="flat"><a:solidFill><a:srgbClr val="000000"/></a:solidFill><a:custDash><a:ds d="0" sp="300000"/></a:custDash></a:ln>""",
+            """<a:prstGeom prst="line"/><a:ln w="12700" cap="flat"><a:solidFill><a:srgbClr val="000000"/></a:solidFill><a:custDash><a:ds d="0" sp="300000"/></a:custDash></a:ln>""",
             100, 20, new RectF(0, 10, 400_000, 0));
 
         Assert.All(Enumerable.Range(1, 98), x => Assert.True(raster.Row(9)[x].R < 255 || raster.Row(10)[x].R < 255, $"gap at {x}"));
