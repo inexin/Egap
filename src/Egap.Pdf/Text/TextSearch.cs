@@ -127,8 +127,8 @@ internal static class TextSearch
     {
         List<PdfTextGlyph> glyphs = [];
         List<PdfQuad> quads = [];
-        List<PdfTextGlyph> onLine = [];
-        int line = -1;
+        List<PdfRectangle> lineBoxes = [];
+        int line = -1, lineStart = 0;
         for (int i = start; i < start + length; i++)
         {
             if (block.Glyphs[i] is not { } glyph)
@@ -141,15 +141,16 @@ internal static class TextSearch
                 continue;    // the glyph stands for more than one character, such as a ligature
             }
 
-            if (block.Lines[i] != line && onLine.Count > 0)
+            if (block.Lines[i] != line && lineBoxes.Count > 0)
             {
-                quads.Add(Quad(onLine));
-                onLine.Clear();
+                quads.Add(LineQuad(glyphs, lineStart, lineBoxes));
+                lineBoxes.Clear();
+                lineStart = glyphs.Count;
             }
 
             line = block.Lines[i];
             glyphs.Add(glyph);
-            onLine.Add(glyph);
+            lineBoxes.Add(glyph.Box);
         }
 
         if (glyphs.Count == 0)
@@ -157,9 +158,37 @@ internal static class TextSearch
             return null;
         }
 
-        quads.Add(Quad(onLine));
+        quads.Add(LineQuad(glyphs, lineStart, lineBoxes));
         string matched = Regex.Replace(block.Text.Substring(start, length), @"\s+", " ");
         return new PdfTextMatch(pageIndex, matched, glyphs, quads);
+    }
+
+    /// <summary>The quadrilateral of a match's glyphs on one line, which start at <paramref name="start"/> and have these boxes.</summary>
+    private static PdfQuad LineQuad(List<PdfTextGlyph> glyphs, int start, List<PdfRectangle> boxes)
+    {
+        // The first glyph that advances says which way the line runs; only a slanted one needs more than the boxes.
+        for (int i = start; i < glyphs.Count; i++)
+        {
+            double dx = glyphs[i].End.X - glyphs[i].Origin.X, dy = glyphs[i].End.Y - glyphs[i].Origin.Y;
+            if (dx != 0 || dy != 0)
+            {
+                if (IsSlanted(dx, dy))
+                {
+                    return Quad(glyphs.GetRange(start, glyphs.Count - start));
+                }
+
+                break;
+            }
+        }
+
+        return PdfQuad.FromRectangle(PdfTextWord.Union(boxes));
+    }
+
+    /// <summary>Whether a direction is neither level nor upright.</summary>
+    private static bool IsSlanted(double dx, double dy)
+    {
+        double least = 0.02 * Math.Sqrt((dx * dx) + (dy * dy));
+        return Math.Abs(dx) > least && Math.Abs(dy) > least;
     }
 
     /// <summary>
@@ -182,7 +211,7 @@ internal static class TextSearch
             dy /= run;
         }
 
-        if (!(Math.Abs(dx) > 0.02 && Math.Abs(dy) > 0.02))
+        if (!IsSlanted(dx, dy))
         {
             return PdfQuad.FromRectangle(PdfTextWord.Union(glyphs.Select(g => g.Box)));
         }

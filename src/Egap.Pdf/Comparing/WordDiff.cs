@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace Egap.Pdf.Comparing;
 
 /// <summary>
@@ -19,7 +21,7 @@ internal static class WordDiff
     }
 
     /// <summary>
-    /// The most rounds of one middle snake search, each an edit from either end: parts that differ by up to twice this many
+    /// The most rounds of one middle snake search in long inputs, each an edit from either end: parts that differ by up to twice this many
     /// edits are diffed exactly.
     /// </summary>
     internal const int MaxEdits = 4096;
@@ -27,7 +29,7 @@ internal static class WordDiff
     /// <summary>The edit script from <paramref name="a"/> to <paramref name="b"/>: each step and how many items it covers.</summary>
     public static List<(Step Step, int Count)> Diff(int[] a, int[] b, int maxEdits = MaxEdits, CancellationToken cancellationToken = default)
     {
-        // Shorter inputs are searched as they are: with the search capped, that is bounded work whatever they hold.
+        // Shorter inputs are searched as they are: that is bounded work whatever they hold.
         if ((long)a.Length + b.Length <= 8L * maxEdits)
         {
             return Search(a, b, maxEdits, cancellationToken);
@@ -89,12 +91,13 @@ internal static class WordDiff
     private static List<(Step, int)> Search(int[] a, int[] b, int maxEdits, CancellationToken cancellationToken)
     {
         List<(Step, int)> script = [];
-        int size = (2 * (int)Math.Min(((long)a.Length + b.Length + 1) / 2, maxEdits)) + 3;
-        Recurse(a, 0, a.Length, b, 0, b.Length, script, new int[size], new int[size], maxEdits, cancellationToken);
+        // Short inputs get arrays for a whole search, so their script is the shortest; in longer ones the arrays cap it.
+        int size = (long)a.Length + b.Length <= 8L * maxEdits ? 2 * (a.Length + b.Length + 2) : (2 * maxEdits) + 3;
+        Recurse(a, 0, a.Length, b, 0, b.Length, script, new int[size], new int[size], cancellationToken);
         return Merge(script);
     }
 
-    private static void Recurse(int[] a, int a0, int a1, int[] b, int b0, int b1, List<(Step, int)> script, int[] forward, int[] backward, int maxEdits, CancellationToken cancellationToken)
+    private static void Recurse(int[] a, int a0, int a1, int[] b, int b0, int b1, List<(Step, int)> script, int[] forward, int[] backward, CancellationToken cancellationToken)
     {
         // The common head and tail are equal steps.
         int head = 0;
@@ -131,9 +134,11 @@ internal static class WordDiff
         }
         else
         {
-            (int x, int y) = MiddleSnake(a, a0, a1, b, b0, b1, forward, backward, maxEdits, cancellationToken);
-            Recurse(a, a0, x, b, b0, y, script, forward, backward, maxEdits, cancellationToken);
-            Recurse(a, x, a1, b, y, b1, script, forward, backward, maxEdits, cancellationToken);
+            // One search is bounded by the arrays, so this is often enough to look for a cancellation.
+            cancellationToken.ThrowIfCancellationRequested();
+            (int x, int y) = MiddleSnake(a, a0, a1, b, b0, b1, forward, backward);
+            Recurse(a, a0, x, b, b0, y, script, forward, backward, cancellationToken);
+            Recurse(a, x, a1, b, y, b1, script, forward, backward, cancellationToken);
         }
 
         if (tail > 0)
@@ -144,11 +149,11 @@ internal static class WordDiff
 
     /// <summary>
     /// A point the shortest edit path passes through, near its middle, found by running the greedy search from both ends at
-    /// once until the paths overlap; after <paramref name="maxEdits"/> rounds, the point furthest along a path.
+    /// once until the paths overlap; after as many rounds as the arrays hold, the point furthest along a path.
     /// </summary>
-    private static (int X, int Y) MiddleSnake(int[] a, int a0, int a1, int[] b, int b0, int b1, int[] forward, int[] backward, int maxEdits, CancellationToken cancellationToken)
+    private static (int X, int Y) MiddleSnake(int[] a, int a0, int a1, int[] b, int b0, int b1, int[] forward, int[] backward)
     {
-        int n = a1 - a0, m = b1 - b0, delta = n - m, whole = (int)(((long)n + m + 1) / 2), max = Math.Min(whole, maxEdits), offset = max + 1;
+        int n = a1 - a0, m = b1 - b0, delta = n - m, max = (int)Math.Min(((long)n + m + 1) / 2, (forward.Length - 3) / 2), offset = max + 1;
         bool odd = (delta & 1) != 0;
         Array.Fill(forward, -1, 0, (2 * max) + 3);
         Array.Fill(backward, -1, 0, (2 * max) + 3);
@@ -156,7 +161,6 @@ internal static class WordDiff
         backward[offset + 1] = 0;
         for (int d = 0; d <= max; d++)
         {
-            cancellationToken.ThrowIfCancellationRequested();
             for (int k = -d; k <= d; k += 2)
             {
                 int x = k == -d || (k != d && forward[offset + k - 1] < forward[offset + k + 1]) ? forward[offset + k + 1] : forward[offset + k - 1] + 1;
@@ -194,30 +198,37 @@ internal static class WordDiff
             }
         }
 
-        // The paths have not met within the rounds allowed (with all of them they always do): split where one got furthest,
-        // at a point that leaves both parts smaller than the whole.
-        (int X, int Y) split = (n / 2, m / 2);
-        int furthest = 0;
-        if (max < whole)
-        {
-            for (int k = -max; k <= max; k += 2)
-            {
-                int x = forward[offset + k], y = x - k;
-                if (x >= 0 && x <= n && y >= 0 && y <= m && x + y > furthest && (long)x + y < (long)n + m)
-                {
-                    (furthest, split) = (x + y, (x, y));
-                }
+        // The paths have not met within the rounds allowed (with all of them they always do).
+        (int splitX, int splitY) = Furthest(n, m, forward, backward, max);
+        return (a0 + splitX, b0 + splitY);
+    }
 
-                x = backward[offset + k];
-                y = x - k;
-                if (x >= 0 && x <= n && y >= 0 && y <= m && x + y > furthest && (long)x + y < (long)n + m)
-                {
-                    (furthest, split) = (x + y, (n - x, m - y));
-                }
+    /// <summary>
+    /// Where a path of a search that was stopped got furthest, at a point that leaves both parts smaller than the whole.
+    /// Kept out of <see cref="MiddleSnake"/> so that its loops compile as tightly as without it.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static (int X, int Y) Furthest(int n, int m, int[] forward, int[] backward, int max)
+    {
+        (int X, int Y) split = (n / 2, m / 2);
+        int furthest = 0, offset = max + 1;
+        for (int k = -max; k <= max; k += 2)
+        {
+            int x = forward[offset + k], y = x - k;
+            if (x >= 0 && x <= n && y >= 0 && y <= m && x + y > furthest && (long)x + y < (long)n + m)
+            {
+                (furthest, split) = (x + y, (x, y));
+            }
+
+            x = backward[offset + k];
+            y = x - k;
+            if (x >= 0 && x <= n && y >= 0 && y <= m && x + y > furthest && (long)x + y < (long)n + m)
+            {
+                (furthest, split) = (x + y, (n - x, m - y));
             }
         }
 
-        return (a0 + split.X, b0 + split.Y);
+        return split;
     }
 
     private static List<(Step, int)> Merge(List<(Step Step, int Count)> script)
