@@ -86,6 +86,34 @@ internal static class OdpGeometry
         }
     }
 
+    /// <summary>The box of an SVG path's points and control points, and where it starts; null when it cannot be read or is empty.</summary>
+    public static (double Left, double Top, double Right, double Bottom, double StartX, double StartY)? PathBounds(string data)
+    {
+        List<PathOp> ops;
+        try
+        {
+            ops = Svg(data);
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
+
+        double left = double.MaxValue, top = double.MaxValue, right = double.MinValue, bottom = double.MinValue;
+        foreach (PathOp op in ops)
+        {
+            for (int i = 0; i + 1 < op.Values.Length; i += 2)
+            {
+                left = Math.Min(left, op.Values[i]);
+                right = Math.Max(right, op.Values[i]);
+                top = Math.Min(top, op.Values[i + 1]);
+                bottom = Math.Max(bottom, op.Values[i + 1]);
+            }
+        }
+
+        return left > right ? null : (left, top, right, bottom, ops[0].Values[0], ops[0].Values[1]);
+    }
+
     /// <summary>A custGeom of a polygon or polyline's points (svg:points) in the viewBox's space.</summary>
     public static XElement? Points(string? points, string? viewBox, long width, long height, bool closed)
     {

@@ -257,12 +257,45 @@ internal sealed class OdpStyles
             return;
         }
 
+        Override(into, (ns, local) => properties.Attribute(ns + local) is not null);
         foreach (XAttribute attribute in properties.Attributes())
         {
             if (!attribute.IsNamespaceDeclaration)
             {
                 into[attribute.Name] = attribute.Value;
             }
+        }
+    }
+
+    /// <summary>
+    /// Drops what a layer of properties replaces under another name, before it is merged over <paramref name="below"/>: a colour
+    /// of its own ends the use of the window's font colour, and a font face of its own ends an inherited font family.
+    /// </summary>
+    public static void Override(Dictionary<XName, string> below, Func<XNamespace, string, bool> sets)
+    {
+        if (below.Count == 0)
+        {
+            return;
+        }
+
+        if (sets(FoNs, "color") && !sets(StyleNs, "use-window-font-color"))
+        {
+            below.Remove(StyleNs + "use-window-font-color");
+        }
+
+        if (sets(StyleNs, "font-name") && !sets(FoNs, "font-family"))
+        {
+            below.Remove(FoNs + "font-family");
+        }
+
+        if (sets(StyleNs, "font-name-asian") && !sets(StyleNs, "font-family-asian"))
+        {
+            below.Remove(StyleNs + "font-family-asian");
+        }
+
+        if (sets(StyleNs, "font-name-complex") && !sets(StyleNs, "font-family-complex"))
+        {
+            below.Remove(StyleNs + "font-family-complex");
         }
     }
 
@@ -428,6 +461,7 @@ internal static class OdpValues
 internal sealed class OdpContext(DocumentLimits limits)
 {
     private int elements;
+    private long points;
 
     public DocumentLimits Limits { get; } = limits;
 
@@ -440,6 +474,17 @@ internal sealed class OdpContext(DocumentLimits limits)
         if (++elements > Limits.MaxEntries * 64)
         {
             throw new DocumentLimitException($"The presentation has more than {Limits.MaxEntries * 64} elements.");
+        }
+    }
+
+    /// <summary>Counts chart data read from a chart's table or written into its chart part, against a limit set by the one on entries.</summary>
+    /// <exception cref="DocumentLimitException">Past the limit.</exception>
+    public void CountChartData(int count = 1)
+    {
+        points += count;
+        if (points > Limits.MaxEntries * 400L)
+        {
+            throw new DocumentLimitException($"The presentation's charts hold more than {Limits.MaxEntries * 400L} points and cells.");
         }
     }
 
