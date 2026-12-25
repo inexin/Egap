@@ -92,6 +92,9 @@ ICC-based colours go to the target, while CMYK and spot colours keep their numbe
 Colour operators, images, shadings, patterns, soft masks, Type 3 glyphs and annotation appearances are all converted; a
 JPEG photo stays a JPEG at the quality it had, and an Indexed image keeps its samples under a converted palette.
 
+A DeviceN space may have up to 64 colourants, and a function up to 64 inputs and outputs. A colour space past that is left
+as it is, with what it paints.
+
 ```csharp
 using Egami.Colors;
 using Egap.Pdf;

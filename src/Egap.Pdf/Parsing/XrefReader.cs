@@ -14,6 +14,12 @@ internal sealed class XrefReader(PdfSource source, PdfReadOptions options, Warni
     /// <summary>Trailer keys that describe one section and are not merged into the file's trailer.</summary>
     private static readonly HashSet<string> SectionKeys = ["Prev", "XRefStm", "Type", "W", "Index", "Length", "Filter", "DecodeParms", "DL", "F", "FFilter", "FDecodeParms"];
 
+    /// <summary>Where the data of each cross-reference stream read starts, so that none is decoded twice.</summary>
+    private readonly HashSet<long> readStreams = [];
+
+    /// <summary>What the cross-reference streams read so far decoded to, all together.</summary>
+    private long decodedBytes;
+
     public XrefTable Read()
     {
         XrefTable table = new();
@@ -22,7 +28,7 @@ internal sealed class XrefReader(PdfSource source, PdfReadOptions options, Warni
         bool newest = true;
         while (offset is long at)
         {
-            if (!visited.Add(at))
+            if (!visited.Add(SectionStart(at)))
             {
                 log.Add(PdfWarningCode.BrokenXrefChain, $"/Prev points back to the section at {at}; the loop was cut.", at);
                 break;
@@ -79,6 +85,15 @@ internal sealed class XrefReader(PdfSource source, PdfReadOptions options, Warni
         return table;
     }
 
+    /// <summary>Where the section at <paramref name="offset"/> starts, past any white space: offsets that differ only in that
+    /// name one section.</summary>
+    private long SectionStart(long offset)
+    {
+        Lexer lexer = new(new SourceReader(source, offset), log);
+        lexer.SkipWhiteSpaceAndComments();
+        return lexer.Position;
+    }
+
     private long? Broken(long at)
     {
         log.Add(PdfWarningCode.BrokenXrefChain, $"The section at {at} has a /Prev that is not an offset; older sections were not read.", at);
@@ -101,7 +116,7 @@ internal sealed class XrefReader(PdfSource source, PdfReadOptions options, Warni
     /// <summary>Reads a hybrid file's stream: its entries fill in what the table leaves out or lists as free (7.5.8.4).</summary>
     private void ReadHybridStream(long offset, Dictionary<int, XrefEntry> entries, XrefTable table, HashSet<long> visited)
     {
-        if (!visited.Add(offset))
+        if (!visited.Add(SectionStart(offset)))
         {
             log.Add(PdfWarningCode.BrokenXrefChain, $"/XRefStm points to the section at {offset}, which was already read.", offset);
             return;
@@ -282,8 +297,19 @@ internal sealed class XrefReader(PdfSource source, PdfReadOptions options, Warni
         int[] widths = Widths(dictionary, offset);
         long size = dictionary.GetInt("Size") ?? -1;
         List<(long Start, long Count)> ranges = Ranges(dictionary, size, offset);
+        // Offsets inside an object number's digits can name the same stream too.
+        if (stream.Data is SourceData streamData && !readStreams.Add(streamData.Offset))
+        {
+            throw new PdfException("The cross-reference stream was already read.", offset, null);
+        }
+
         int warningsBefore = log.Count;
         byte[] data = stream.GetDecodedBytes();
+        decodedBytes += data.Length;
+        if (decodedBytes > options.MaxDecodedStreamBytes)
+        {
+            throw new PdfLimitException(nameof(PdfReadOptions.MaxDecodedStreamBytes), $"The cross-reference streams decode to more than {options.MaxDecodedStreamBytes} bytes together.");
+        }
         if (log.ToArray().Skip(warningsBefore).Any(w => w.Code == PdfWarningCode.DamagedFilterData))
         {
             // Entries from damaged data would point anywhere: treat the section as unreadable, so the file is rebuilt.
@@ -319,12 +345,13 @@ internal sealed class XrefReader(PdfSource source, PdfReadOptions options, Warni
                 switch (type)
                 {
                     case 0:
-                        entries[(int)number] = XrefEntry.FreeEntry((int)Math.Min(third, 65535));
+                        // An 8-byte field can read as negative.
+                        entries[(int)number] = XrefEntry.FreeEntry((int)Math.Clamp(third, 0, 65535));
                         break;
-                    case 1 when third <= 65535 && second > 0:
+                    case 1 when third is >= 0 and <= 65535 && second > 0:
                         entries[(int)number] = new XrefEntry(XrefEntryKind.InFile, second, (int)third);
                         break;
-                    case 2 when second is > 0 and <= int.MaxValue && third <= int.MaxValue:
+                    case 2 when second is > 0 and <= int.MaxValue && third is >= 0 and <= int.MaxValue:
                         entries[(int)number] = new XrefEntry(XrefEntryKind.InObjectStream, second, (int)third);
                         break;
                     case 1 or 2:

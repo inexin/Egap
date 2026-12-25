@@ -14,11 +14,37 @@ internal static class CommentCopy
 
     private const int MaxObjects = 100_000;
 
+    /// <summary>
+    /// How many objects all the comments of one FDF file may copy, over one for each of its bytes: objects many comments
+    /// share are copied for each of them.
+    /// </summary>
+    public const long MaxSharedObjects = 2_000_000;
+
+    /// <summary>How many objects one export of a document's comments copies at most.</summary>
+    public const long MaxExportedObjects = 4_000_000;
+
+    /// <summary>
+    /// <see cref="Copy(PdfDictionary)"/> out of a budget that several copies share, taking from it what this one used.
+    /// </summary>
+    public static PdfMarkupAnnotation? Copy(PdfDictionary annotation, ref long total)
+    {
+        int start = (int)Math.Clamp(total, 0, MaxObjects);
+        int budget = start;
+        PdfMarkupAnnotation? copy = Copy(annotation, ref budget);
+        total -= start - Math.Max(0, budget);
+        return copy;
+    }
+
     /// <summary>A standalone copy of an annotation dictionary, typed by its subtype; <see langword="null"/> when it is too big.</summary>
     public static PdfMarkupAnnotation? Copy(PdfDictionary annotation)
     {
-        // The dropped entries are left out before copying, as /P and /Parent lead into the whole page tree.
         int budget = MaxObjects;
+        return Copy(annotation, ref budget);
+    }
+
+    private static PdfMarkupAnnotation? Copy(PdfDictionary annotation, ref int budget)
+    {
+        // The dropped entries are left out before copying, as /P and /Parent lead into the whole page tree.
         PdfDictionary copy = [];
         foreach (KeyValuePair<PdfName, PdfObject> entry in annotation)
         {
@@ -61,6 +87,12 @@ internal static class CommentCopy
 
                 return budget < 0 ? null : copy;
             case PdfArray array:
+                if (array.Count > budget)
+                {
+                    budget = -1;
+                    return null;
+                }
+
                 List<PdfObject> items = new(array.Count);
                 foreach (PdfObject entry in array)
                 {

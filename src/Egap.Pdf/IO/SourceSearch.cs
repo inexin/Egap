@@ -1,3 +1,5 @@
+using System.Buffers;
+
 namespace Egap.Pdf.IO;
 
 /// <summary>Byte pattern searches over a <see cref="PdfSource"/>, reading it in windows.</summary>
@@ -10,18 +12,25 @@ internal static class SourceSearch
     public static long IndexOf(PdfSource source, ReadOnlySpan<byte> pattern, long from, long limit = long.MaxValue)
     {
         limit = Math.Min(limit, source.Length);
-        byte[] buffer = new byte[Window + pattern.Length];
-        for (long start = Math.Max(0, from); start + pattern.Length <= limit; start += Window)
+        byte[] buffer = ArrayPool<byte>.Shared.Rent(Window + pattern.Length);
+        try
         {
-            int count = source.Read(start, buffer.AsSpan(0, (int)Math.Min(buffer.Length, limit - start)));
-            int found = buffer.AsSpan(0, count).IndexOf(pattern);
-            if (found >= 0)
+            for (long start = Math.Max(0, from); start + pattern.Length <= limit; start += Window)
             {
-                return start + found;
+                int count = source.Read(start, buffer.AsSpan(0, (int)Math.Min(Window + pattern.Length, limit - start)));
+                int found = buffer.AsSpan(0, count).IndexOf(pattern);
+                if (found >= 0)
+                {
+                    return start + found;
+                }
             }
-        }
 
-        return -1;
+            return -1;
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
     }
 
     /// <summary>The position of the last <paramref name="pattern"/> that ends at or before <paramref name="end"/> and starts

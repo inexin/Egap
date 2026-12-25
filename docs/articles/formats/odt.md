@@ -154,8 +154,9 @@ Egap reads every encryption LibreOffice writes:
 | OpenOffice.org, LibreOffice for ODF 1.0 and 1.1 | Each file with Blowfish, the key from PBKDF2 |
 
 A file whose key derivation asks for more work than any writer uses (more than 10,000,000 PBKDF2 iterations for one
-file or 20,000,000 for all, or Argon2id over more than 256 MiB) throws a `DocumentLimitException` instead of running for
-minutes.
+file or 20,000,000 for all; Argon2id with more than 256 MiB, or passing over more than 1 GiB for one file or 4 GiB for all)
+throws a `DocumentLimitException` instead of running for minutes. Encrypted files are held to `MaxTotalSize` and
+`MaxCompressionRatio` by what they inflate to.
 
 ## Limits
 

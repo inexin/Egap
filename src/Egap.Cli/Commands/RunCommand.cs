@@ -260,7 +260,7 @@ internal static class RunCommand
 
             if (arg == "+")
             {
-                steps.Add(new StepWords(name, [.. words]));
+                steps.Add(new StepWords(name, [.. words], Typed: true));
                 words.Clear();
                 name = ++i < args.Length ? args[i] : throw new UsageException("A + must be followed by a step.");
                 if (!Steps.IsStep(name))
@@ -276,7 +276,7 @@ internal static class RunCommand
 
         if (name is not null)
         {
-            steps.Add(new StepWords(name, [.. words]));
+            steps.Add(new StepWords(name, [.. words], Typed: true));
         }
 
         return (inputs, steps, options);

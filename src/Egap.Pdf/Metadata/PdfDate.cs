@@ -65,6 +65,6 @@ internal static partial class PdfDate
         return date.ToString("yyyy-MM-dd'T'HH:mm:sszzz", CultureInfo.InvariantCulture);
     }
 
-    [GeneratedRegex(@"^(D:)?(?<year>\d{4})(?<month>\d{2})?(?<day>\d{2})?(?<hour>\d{2})?(?<minute>\d{2})?(?<second>\d{2})?(?:(?<sign>[+\-Z])(?:(?<oh>\d{2})'?(?<om>\d{2})?'?)?)?", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(D:)?(?<year>[0-9]{4})(?<month>[0-9]{2})?(?<day>[0-9]{2})?(?<hour>[0-9]{2})?(?<minute>[0-9]{2})?(?<second>[0-9]{2})?(?:(?<sign>[+\-Z])(?:(?<oh>[0-9]{2})'?(?<om>[0-9]{2})?'?)?)?", RegexOptions.CultureInvariant)]
     private static partial Regex PdfDatePattern();
 }

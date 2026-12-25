@@ -12,6 +12,9 @@ internal sealed class SourceReader
     private long chunkStart;
     private int index;
 
+    // 32 bits, so that the reader is no larger; past 4 GiB only the looking ahead goes uncounted.
+    private uint furthest;
+
     public SourceReader(PdfSource source, long position = 0)
     {
         Source = source;
@@ -28,6 +31,7 @@ internal sealed class SourceReader
         get => chunkStart + index;
         set
         {
+            Touch(chunkStart + index);
             if (value >= chunkStart && value < chunkStart + chunkCount)
             {
                 index = (int)(value - chunkStart);
@@ -39,6 +43,27 @@ internal sealed class SourceReader
             chunkCount = 0;
             chunkStart = value;
             index = 0;
+        }
+    }
+
+    /// <summary>
+    /// The highest position reached, or named by <see cref="Touch"/>, since <see cref="ResetFurthest"/>: how far a parse had
+    /// to look, going back included.
+    /// </summary>
+    public long Furthest => Math.Max(furthest, Position);
+
+    /// <summary>Starts <see cref="Furthest"/> over from the current position.</summary>
+    public void ResetFurthest()
+    {
+        furthest = 0;
+    }
+
+    /// <summary>Records that the source was looked through up to <paramref name="position"/> without moving there.</summary>
+    public void Touch(long position)
+    {
+        if (position > furthest)
+        {
+            furthest = (uint)Math.Min(position, uint.MaxValue);
         }
     }
 

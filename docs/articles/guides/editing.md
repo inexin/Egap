@@ -64,7 +64,11 @@ pdf.Form.ImportData(rows, new PdfFormImportOptions { Record = 1, SkipReadOnly = 
 
 Names are fully qualified (`customer.name`), however the format nests them. A list box takes several values; rich text
 is read as plain text. FDF JavaScript, page templates and embedded FDF files are not run or read: each leaves a
-`PdfWarning` in `PdfFormData.Warnings`.
+`PdfWarning` in `PdfFormData.Warnings`. So do nested names over 8,192 characters and a file that gives far more text or
+comment data than its size can account for: what is over the limit is not read.
+
+`Form.Reset` puts fields back to their default values. Signature fields and push buttons are left as they are, so a reset
+never removes a signature.
 
 ### Comments in FDF and XFDF
 
@@ -97,7 +101,8 @@ other annotations are left out, with a warning when a file has them.
 
 Egap repairs what it can while reading: broken cross-reference tables, wrong lengths, bad page trees. Each repair adds a
 `PdfWarning`. With `PdfReadOptions.Strict` set, the first problem throws a `PdfException` instead. Encrypted files open with
-the user or owner password; RC4 and AES up to AES-256 are read, and new encryption is written as AES-256.
+the user or owner password; RC4 and AES up to AES-256 are read, and new encryption is written as AES-256, over every
+stream. A file whose attachments have a crypt filter of their own (`/EFF`) is read and saved that way.
 
 ## Passwords and permissions
 
@@ -124,8 +129,9 @@ its encryption.
 
 ## Saving
 
-By default a save appends only the changes to the original bytes (an incremental update), so signatures stay valid. A full
-rewrite writes a fresh, compact file:
+By default a save appends only the changes to the original bytes (an incremental update), so signatures stay valid. A save
+over the opened file under another name, such as a link or a network path, keeps its content. A full rewrite writes a
+fresh, compact file:
 
 ```csharp
 using Egap.Pdf;
@@ -156,7 +162,7 @@ chosen.Save("merged.pdf");
 
 A portfolio shows its embedded files as the document, in a list with columns, as tiles, or opening one file first; the
 PDF's own pages are the cover that viewers without portfolio support show, and they open on the file list. Files can go
-in folders. `Remove` turns a portfolio back into a PDF with plain attachments. Member PDFs are not joined into one.
+in folders, up to 256 deep. `Remove` turns a portfolio back into a PDF with plain attachments. Member PDFs are not joined into one.
 
 ```csharp
 using Egap.Pdf;

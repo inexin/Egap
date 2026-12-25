@@ -50,6 +50,9 @@ internal static class OdfEncryption
     /// <summary>The most Argon2id work, memory times passes: 1 GiB passed over once (LibreOffice asks for 64 MiB three times).</summary>
     public const long MaxArgon2Work = 1024 * 1024;
 
+    /// <summary>The most Argon2id work all of a package's files may ask for together (LibreOffice writes one such file).</summary>
+    public const long MaxTotalArgon2Work = 4 * MaxArgon2Work;
+
     private const string Blowfish = "Blowfish CFB";
     private const string BlowfishUrn = "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0#blowfish";
     private const string Aes128Cbc = "http://www.w3.org/2001/04/xmlenc#aes128-cbc";
@@ -83,6 +86,7 @@ internal static class OdfEncryption
     public static void Decrypt(Dictionary<string, byte[]> files, XElement manifest, string? password, Func<int, string?>? callback, DocumentLimits limits)
     {
         List<Encrypted> entries = [];
+        HashSet<string> names = new(StringComparer.Ordinal);
         foreach (XElement entry in manifest.Elements(ManifestNs + "file-entry"))
         {
             if (entry.Element(ManifestNs + "encryption-data") is not { } data || entry.Attr(ManifestNs, "full-path") is not { } path)
@@ -91,7 +95,8 @@ internal static class OdfEncryption
             }
 
             string name = OdfPackage.NormalizePath(path);
-            if (files.TryGetValue(name, out byte[]? bytes))
+            // A file the manifest names again is decrypted once.
+            if (files.TryGetValue(name, out byte[]? bytes) && names.Add(name))
             {
                 entries.Add(Encrypted.Read(name, bytes, data, entry.Attr(ManifestNs, "size"), limits));
             }
@@ -102,17 +107,26 @@ internal static class OdfEncryption
             return;
         }
 
-        long total = entries.Sum(e => (long)e.Iterations);
-        if (entries.Exists(e => e.UsesPbkdf2) && total > MaxTotalIterations)
+        long total = entries.Sum(e => e.UsesPbkdf2 ? (long)e.Iterations : 0);
+        if (total > MaxTotalIterations)
         {
             throw new DocumentLimitException($"The encrypted files ask for {total} PBKDF2 iterations together, past the limit of {MaxTotalIterations}.");
         }
+
+        long work = entries.Sum(e => e.Argon2Work);
+        if (work > MaxTotalArgon2Work)
+        {
+            throw new DocumentLimitException($"The encrypted files ask for Argon2id passing over {work} KiB together, past the limit of {MaxTotalArgon2Work}.");
+        }
+
+        // The package's total size holds for what the files inflate to: what is left beside the files that are not encrypted.
+        long room = limits.MaxTotalSize - files.Sum(f => names.Contains(f.Key) ? 0L : f.Value.Length);
 
         // The password is checked on the smallest file: its checksum, or for GCM its tag, says whether the key is right.
         Encrypted probe = entries.MinBy(e => e.Data.Length)!;
         bool given = password is not null;
         byte[]? probed = null;
-        bool right = password is not null && probe.TryDecrypt(password, out probed);
+        bool right = password is not null && probe.TryDecrypt(password, room, out probed);
         for (int attempt = 1; !right && callback is not null; attempt++)
         {
             string? next = callback(attempt);
@@ -123,7 +137,7 @@ internal static class OdfEncryption
 
             given = true;
             password = next;
-            right = probe.TryDecrypt(password, out probed);
+            right = probe.TryDecrypt(password, room, out probed);
         }
 
         if (!right)
@@ -134,6 +148,7 @@ internal static class OdfEncryption
         }
 
         files[probe.Name] = probed!;
+        room -= probed!.Length;
         foreach (Encrypted entry in entries)
         {
             if (entry == probe)
@@ -141,13 +156,14 @@ internal static class OdfEncryption
                 continue;
             }
 
-            if (!entry.TryDecrypt(password!, out byte[]? plain))
+            if (!entry.TryDecrypt(password!, room, out byte[]? plain))
             {
                 // Files of one package share the password; one that does not decrypt with it is damaged.
                 throw new DocumentException($"The encrypted file {entry.Name} is damaged: it does not decrypt with the document's password.");
             }
 
             files[entry.Name] = plain!;
+            room -= plain!.Length;
         }
     }
 
@@ -392,6 +408,9 @@ internal static class OdfEncryption
 
         public bool UsesPbkdf2 => derivation != Argon2idName;
 
+        /// <summary>Memory times passes for Argon2id, 0 for PBKDF2.</summary>
+        public long Argon2Work => UsesPbkdf2 ? 0 : (long)argon2Memory * iterations;
+
         public static Encrypted Read(string name, byte[] data, XElement encryption, string? size, DocumentLimits limits)
         {
             XElement algorithm = encryption.Element(ManifestNs + "algorithm") ?? throw new DocumentException($"The encrypted file {name} names no algorithm.");
@@ -430,8 +449,11 @@ internal static class OdfEncryption
             _ => 32,
         };
 
-        /// <summary>Decrypts and inflates the file; false when the key from <paramref name="password"/> is not its key.</summary>
-        public bool TryDecrypt(string password, out byte[]? plain)
+        /// <summary>
+        /// Decrypts and inflates the file, to no more than <paramref name="room"/> bytes; false when the key from
+        /// <paramref name="password"/> is not its key.
+        /// </summary>
+        public bool TryDecrypt(string password, long room, out byte[]? plain)
         {
             plain = null;
             byte[] key = Key(password);
@@ -498,7 +520,7 @@ internal static class OdfEncryption
                 return false;
             }
 
-            plain = Inflate(compressed);
+            plain = Inflate(compressed, room);
             if (plain is null)
             {
                 // Without a checksum (GCM's tag already said the key is right) a file that does not inflate is damaged.
@@ -535,7 +557,7 @@ internal static class OdfEncryption
             return Rfc2898DeriveBytes.Pbkdf2(startKey, salt, iterations, HashAlgorithmName.SHA1, keySize);
         }
 
-        private byte[]? Inflate(byte[] compressed)
+        private byte[]? Inflate(byte[] compressed, long room)
         {
             long limit = size >= 0 ? size : limits.MaxPartSize;
             try
@@ -549,6 +571,18 @@ internal static class OdfEncryption
                     if (output.Length + read > limit)
                     {
                         throw new DocumentLimitException($"The encrypted file {Name} inflates past its size or the limit of {limits.MaxPartSize} bytes.");
+                    }
+
+                    long length = output.Length + read;
+                    if (length > room)
+                    {
+                        throw new DocumentLimitException($"The package's files add up to more than the limit of {limits.MaxTotalSize} bytes.");
+                    }
+
+                    // As for a file of the ZIP itself: the ratio counts from 1 MiB on.
+                    if (length > 1024 * 1024 && (double)length / compressed.Length > limits.MaxCompressionRatio)
+                    {
+                        throw new DocumentLimitException($"The encrypted file {Name} expands past the limit of {limits.MaxCompressionRatio} times.");
                     }
 
                     output.Write(buffer, 0, read);
@@ -579,7 +613,8 @@ internal static class OdfEncryption
                 throw new DocumentLimitException($"The encrypted file {name} is {size} bytes, more than the limit of {limits.MaxPartSize}.");
             }
 
-            if (keySize is < 1 or > 64 || (IsAes && keySize != AesKeySize) || (!IsAes && keySize > 56))
+            // Argon2id makes no hash shorter than 4 bytes (RFC 9106, 3.1).
+            if (keySize is < 1 or > 64 || (IsAes && keySize != AesKeySize) || (!IsAes && keySize > 56) || (derivation == Argon2idName && keySize < 4))
             {
                 throw new DocumentException($"The encrypted file {name} asks for a key of {keySize} bytes, which its algorithm does not take.");
             }

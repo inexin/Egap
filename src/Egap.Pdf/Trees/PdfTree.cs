@@ -26,6 +26,13 @@ internal abstract class PdfTree<TKey>
     private bool warned;
     private bool checkedForEdit;
 
+    // What lookups have read, good until an object changes: the nodes' kids, the leaves found sorted, and the entries of a
+    // tree that cannot be walked. Without it, looking up every name of such a tree takes quadratic time.
+    private readonly Dictionary<PdfDictionary, List<(PdfDictionary Node, TKey Low, TKey High)>?> orderedKids = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<PdfArray> sortedLeaves = new(ReferenceEqualityComparer.Instance);
+    private List<KeyValuePair<TKey, PdfObject>>? allEntries;
+    private long readAt;
+
     private protected PdfTree(PdfDictionary root, PdfObjectTable objects, WarningLog log)
     {
         ArgumentNullException.ThrowIfNull(root);
@@ -118,6 +125,7 @@ internal abstract class PdfTree<TKey>
     /// <summary>Finds the value stored for a key, as stored (references not followed).</summary>
     public bool TryGet(TKey key, out PdfObject value)
     {
+        Refresh();
         if (Descend(key, exact: true) is { } path)
         {
             PdfArray leaf = path[^1].Node.Get<PdfArray>(EntriesKey)!;
@@ -132,13 +140,11 @@ internal abstract class PdfTree<TKey>
             return false;
         }
 
-        foreach (KeyValuePair<TKey, PdfObject> entry in Entries())
+        int found = Floor(allEntries ??= Entries(), key);
+        if (found >= 0 && Compare(allEntries[found].Key, key) == 0)
         {
-            if (Compare(entry.Key, key) == 0)
-            {
-                value = entry.Value;
-                return true;
-            }
+            value = allEntries[found].Value;
+            return true;
         }
 
         value = PdfNull.Instance;
@@ -151,6 +157,7 @@ internal abstract class PdfTree<TKey>
     /// </summary>
     public bool TryGetFloor(TKey key, out KeyValuePair<TKey, PdfObject> entry)
     {
+        Refresh();
         if (Descend(key, exact: false) is { } path)
         {
             PdfArray leaf = path[^1].Node.Get<PdfArray>(EntriesKey)!;
@@ -166,26 +173,55 @@ internal abstract class PdfTree<TKey>
             return false;
         }
 
-        entry = default;
-        bool found = false;
-        foreach (KeyValuePair<TKey, PdfObject> candidate in Entries())
-        {
-            if (Compare(candidate.Key, key) > 0)
-            {
-                break;
-            }
+        int floor = Floor(allEntries ??= Entries(), key);
+        entry = floor >= 0 ? allEntries[floor] : default;
+        return floor >= 0;
+    }
 
-            entry = candidate;
-            found = true;
+    /// <summary>The index of the last entry with a key not above <paramref name="key"/> in sorted entries, or -1.</summary>
+    private int Floor(List<KeyValuePair<TKey, PdfObject>> entries, TKey key)
+    {
+        int low = 0;
+        int high = entries.Count - 1;
+        while (low <= high)
+        {
+            int middle = (low + high) / 2;
+            if (Compare(entries[middle].Key, key) <= 0)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle - 1;
+            }
         }
 
-        return found;
+        return high;
+    }
+
+    /// <summary>Drops what was read before the last change to the objects, unless this tree made it.</summary>
+    private void Refresh()
+    {
+        if (readAt != objects.ChangeCount)
+        {
+            Forget();
+            checkedForEdit = false;
+        }
+    }
+
+    private void Forget()
+    {
+        orderedKids.Clear();
+        sortedLeaves.Clear();
+        allEntries = null;
+        readAt = objects.ChangeCount;
     }
 
     /// <summary>Sets the value for a key, adding the entry or replacing its value.</summary>
     public void Set(TKey key, PdfObject value)
     {
         ArgumentNullException.ThrowIfNull(value);
+        Refresh();
         List<(PdfDictionary Node, int Index)> path = DescendForEdit(key);
         PdfDictionary leafNode = path[^1].Node;
         if (leafNode.Get<PdfArray>(EntriesKey) is not PdfArray leaf)
@@ -198,6 +234,7 @@ internal abstract class PdfTree<TKey>
         if (index >= 0)
         {
             leaf[(index * 2) + 1] = value;
+            Forget();
             return;
         }
 
@@ -209,12 +246,14 @@ internal abstract class PdfTree<TKey>
         FixLimits(path);
         SplitUp(path);
         FixLimits(path);
+        Forget();
     }
 
     /// <summary>Removes the entry for a key.</summary>
     /// <returns>Whether there was one.</returns>
     public bool Remove(TKey key)
     {
+        Refresh();
         List<(PdfDictionary Node, int Index)> path = DescendForEdit(key);
         if (path[^1].Node.Get<PdfArray>(EntriesKey) is not PdfArray leaf || Search(leaf, key) is var index && index < 0)
         {
@@ -240,6 +279,7 @@ internal abstract class PdfTree<TKey>
         }
 
         FixLimits(path);
+        Forget();
         return true;
     }
 
@@ -262,7 +302,7 @@ internal abstract class PdfTree<TKey>
         PdfDictionary node = Root;
         while (node[Kids] is not null)
         {
-            if (node[EntriesKey] is not null || ReadKids(node) is not { } kids || !IsOrdered(kids))
+            if (node[EntriesKey] is not null || OrderedKids(node) is not { } kids)
             {
                 return null;
             }
@@ -283,9 +323,21 @@ internal abstract class PdfTree<TKey>
             path.Add((node, chosen));
         }
 
-        return node.Get<PdfArray>(EntriesKey) is PdfArray leaf && IsSortedLeaf(leaf) ? path
+        return node.Get<PdfArray>(EntriesKey) is PdfArray leaf && (sortedLeaves.Contains(leaf) || (IsSortedLeaf(leaf) && sortedLeaves.Add(leaf))) ? path
             : node[EntriesKey] is null && node == Root ? [(EmptyLeaf, -1)]
             : null;
+    }
+
+    /// <summary>A node's kids when they are usable and in order, else null; read once.</summary>
+    private List<(PdfDictionary Node, TKey Low, TKey High)>? OrderedKids(PdfDictionary node)
+    {
+        if (!orderedKids.TryGetValue(node, out List<(PdfDictionary Node, TKey Low, TKey High)>? kids))
+        {
+            kids = ReadKids(node) is { } read && IsOrdered(read) ? read : null;
+            orderedKids[node] = kids;
+        }
+
+        return kids;
     }
 
     /// <summary>A leaf with no entries, for lookups that end outside every kid.</summary>
@@ -611,6 +663,7 @@ internal abstract class PdfTree<TKey>
 
         // Values leave their old arrays first: a direct array or dictionary belongs to one place.
         List<(PdfObject Key, PdfObject Value)> pairs = [.. entries.Select(e => (WriteKey(e.Key), Detach(e.Value)))];
+        Forget();
         Root.Remove(Kids);
         Root.Remove(EntriesKey);
         Root.Remove(Limits);
