@@ -1000,13 +1000,13 @@ which fields and values. <code class="paramref">fileName</code>, the PDF the dat
 
   <h3 id="Egap_Pdf_PdfForm_Flatten_System_Collections_Generic_IEnumerable_Egap_Pdf_PdfField__" data-uid="Egap.Pdf.PdfForm.Flatten(System.Collections.Generic.IEnumerable{Egap.Pdf.PdfField})">
   Flatten(IEnumerable&lt;PdfField&gt;?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfForm.cs/#L126"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfForm.cs/#L116"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Flattens fields (Phase 2 Q13): their widgets' appearances are drawn into the pages' content and the fields and widgets
 removed; with no fields given, all of them, and the form itself. Missing appearances are drawn first, and all text and
 choice appearances are redrawn when <a class="xref" href="Egap.Pdf.PdfForm.html#Egap_Pdf_PdfForm_NeedAppearances">NeedAppearances</a> asks viewers to; hidden widgets are removed without
-being drawn.</p>
+being drawn. A widget whose text cannot be drawn keeps the appearance it has.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -1073,7 +1073,7 @@ being drawn.</p>
 
   <h3 id="Egap_Pdf_PdfForm_GetEnumerator" data-uid="Egap.Pdf.PdfForm.GetEnumerator">
   GetEnumerator()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfForm.cs/#L181"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfForm.cs/#L179"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Returns an enumerator that iterates through the collection.</p>
@@ -1106,7 +1106,7 @@ being drawn.</p>
 
   <h3 id="Egap_Pdf_PdfForm_GetTerminalFields" data-uid="Egap.Pdf.PdfForm.GetTerminalFields">
   GetTerminalFields()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfForm.cs/#L82"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfForm.cs/#L70"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The terminal fields, those that hold values and have widgets, in tree order.</p>
@@ -1277,13 +1277,14 @@ option a combo box does not have or text over its maximum length, is left out an
 
   <h3 id="Egap_Pdf_PdfForm_Reset_System_Collections_Generic_IEnumerable_Egap_Pdf_PdfField__" data-uid="Egap.Pdf.PdfForm.Reset(System.Collections.Generic.IEnumerable{Egap.Pdf.PdfField})">
   Reset(IEnumerable&lt;PdfField&gt;?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfForm.cs/#L101"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfForm.cs/#L90"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Resets fields to their default values, as a reset-form action does (12.7.6.3): each terminal field among
 <code class="paramref">fields</code> and their descendants, or every field when none are given, gets its <code>/DV</code> as its value,
-or no value when it has none (<code>Off</code> for buttons); list boxes lose their <code>/I</code>; appearances are brought in
-step.</p>
+or no value when it has none (<code>Off</code> for buttons); list boxes lose their <code>/I</code> and text fields their rich text
+(<code>/RV</code>); appearances are brought in step. Signature fields and push buttons are left as they are, also when they
+are among <code class="paramref">fields</code>, so a reset never removes a signature.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -1312,7 +1313,7 @@ step.</p>
 
   <h3 id="Egap_Pdf_PdfForm_TryGetField_System_String_Egap_Pdf_PdfField__" data-uid="Egap.Pdf.PdfForm.TryGetField(System.String,Egap.Pdf.PdfField@)">
   TryGetField(string, out PdfField)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfForm.cs/#L88"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfForm.cs/#L76"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The field with a fully qualified name, such as <code>order.customer.name</code>; false when there is none.</p>

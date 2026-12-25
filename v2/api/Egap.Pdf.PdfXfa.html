@@ -152,7 +152,7 @@ values: setting a field's value writes it into the data too. A static XFA form c
   <div class="markdown level0 remarks"><p>A field maps to the data by its fully qualified name, as XFA forms name their AcroForm fields
 (<code>form1[0].page1[0].name[0]</code>): each part is an element of that name, the n-th of its siblings with that name,
 below <code>xfa:data</code>; unnamed subforms (<code>#subform[0]</code>) and the template's areas bind no data and are skipped.
-XML is read with DTDs prohibited and no external resolution.</p>
+XML is read with DTDs prohibited and no external resolution; XML nested deeper than 1000 elements is not read.</p>
 </div>
 
 
@@ -164,7 +164,7 @@ XML is read with DTDs prohibited and no external resolution.</p>
 
   <h3 id="Egap_Pdf_PdfXfa_IsDynamic" data-uid="Egap.Pdf.PdfXfa.IsDynamic">
   IsDynamic
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfXfa.cs/#L36"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfXfa.cs/#L38"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Whether the form is dynamic: the catalog's <code>/NeedsRendering</code> is true, or the AcroForm has no fields to show
@@ -197,7 +197,7 @@ without the XFA. Dynamic forms are kept but not converted.</p>
 
   <h3 id="Egap_Pdf_PdfXfa_PacketNames" data-uid="Egap.Pdf.PdfXfa.PacketNames">
   PacketNames
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfXfa.cs/#L39"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfXfa.cs/#L41"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The packet names in order, such as <code>preamble</code>, <code>config</code>, <code>template</code> and <code>datasets</code>.</p>
@@ -233,7 +233,7 @@ without the XFA. Dynamic forms are kept but not converted.</p>
 
   <h3 id="Egap_Pdf_PdfXfa_ConvertToAcroForm" data-uid="Egap.Pdf.PdfXfa.ConvertToAcroForm">
   ConvertToAcroForm()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfXfa.cs/#L121"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfXfa.cs/#L123"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Converts a static XFA form to a plain AcroForm (hub Q7): each field whose data holds a different value takes the data's
@@ -267,7 +267,7 @@ value, then <code>/XFA</code> and the catalog's <code>/NeedsRendering</code> are
 
   <h3 id="Egap_Pdf_PdfXfa_GetDataValue_System_String_" data-uid="Egap.Pdf.PdfXfa.GetDataValue(System.String)">
   GetDataValue(string)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfXfa.cs/#L87"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfXfa.cs/#L89"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The value the data holds for a field, by the field's fully qualified name; <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> when the data has no
@@ -305,7 +305,7 @@ element for it.</p>
 
   <h3 id="Egap_Pdf_PdfXfa_GetDatasets" data-uid="Egap.Pdf.PdfXfa.GetDatasets">
   GetDatasets()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfXfa.cs/#L78"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfXfa.cs/#L80"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The <code>datasets</code> packet: the form's data as XML, for export. <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> when there is none.</p>
@@ -337,7 +337,7 @@ element for it.</p>
 
   <h3 id="Egap_Pdf_PdfXfa_GetPacket_System_String_" data-uid="Egap.Pdf.PdfXfa.GetPacket(System.String)">
   GetPacket(string)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfXfa.cs/#L55"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfXfa.cs/#L57"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>A packet's XML as text, or <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> when there is no packet of that name.</p>
@@ -374,7 +374,7 @@ element for it.</p>
 
   <h3 id="Egap_Pdf_PdfXfa_SetDataValue_System_String_System_String_" data-uid="Egap.Pdf.PdfXfa.SetDataValue(System.String,System.String)">
   SetDataValue(string, string?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfXfa.cs/#L98"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfXfa.cs/#L100"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Writes a value into the data for a field, by its fully qualified name, making the elements on its path when they are
