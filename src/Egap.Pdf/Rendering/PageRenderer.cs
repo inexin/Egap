@@ -213,7 +213,15 @@ internal sealed partial class PageRenderer : PdfContentWalker
             // All zero lengths, or a pattern too fine to see, draws a solid line as other viewers do.
             if (total * scale >= 0.1f && float.IsFinite(total))
             {
-                dash = new DashPattern(intervals.Length % 2 == 1 ? [.. intervals, .. intervals] : intervals, (float)state.DashPhase);
+                // A phase too large for a float is taken within the pattern's length, where it draws the same.
+                float phase = (float)state.DashPhase;
+                if (!float.IsFinite(phase))
+                {
+                    phase = (float)(state.DashPhase % (total * (intervals.Length % 2 == 1 ? 2.0 : 1.0)));
+                    phase = float.IsFinite(phase) ? phase : 0;
+                }
+
+                dash = new DashPattern(intervals.Length % 2 == 1 ? [.. intervals, .. intervals] : intervals, phase);
             }
         }
 
@@ -221,7 +229,7 @@ internal sealed partial class PageRenderer : PdfContentWalker
         {
             Cap = (LineCap)Math.Clamp(state.LineCap, 0, 2),
             Join = (LineJoin)Math.Clamp(state.LineJoin, 0, 2),
-            MiterLimit = (float)Math.Max(state.MiterLimit, 1),
+            MiterLimit = state.MiterLimit > 1 ? (float)Math.Min(state.MiterLimit, 1e9) : 1,
             Dash = dash,
         };
     }
@@ -287,6 +295,12 @@ internal sealed partial class PageRenderer : PdfContentWalker
 
         // A colourant that marks nothing (None) paints nothing at all (8.6.6.4).
         return rgb.A == 0 ? null : new SolidPaint(new RgbaF32(rgb.R, rgb.G, rgb.B, (float)alpha)) { Antialias = settings.AntialiasPaths, BlendMode = BlendModeOf(State.BlendMode), Overprint = OverprintOf(fill, null, null) };
+    }
+
+    /// <summary>Whether every number of a matrix is finite, as Egami's paints and canvases need.</summary>
+    private static bool Finite(Matrix3x2 m)
+    {
+        return float.IsFinite(m.M11) && float.IsFinite(m.M12) && float.IsFinite(m.M21) && float.IsFinite(m.M22) && float.IsFinite(m.M31) && float.IsFinite(m.M32);
     }
 
     /// <summary>Whether every point of a path is a finite number in single precision, as Egami's paths need: a coordinate too large for a float is drawn as nothing.</summary>

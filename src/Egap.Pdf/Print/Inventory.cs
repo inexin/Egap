@@ -19,6 +19,15 @@ internal sealed class Inventory
     private readonly PdfDocument document;
     private readonly double hairline;
     private readonly ConditionalWeakTable<PdfStream, string?> profileNames = [];
+
+    /// <summary>Each ICC profile's kind, read once: a colour space is looked at again for every glyph and path.</summary>
+    private readonly Dictionary<PdfStream, PdfColorSpaceKinds> profileKinds = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    /// The tiling patterns walked on this page, with the resources they took when they have none, and the depth: what a
+    /// pattern paints with is the same each time it is used, so each is walked once.
+    /// </summary>
+    private readonly Dictionary<(PdfStream Pattern, PdfDictionary? Resources), int> patterns = [];
     private readonly HashSet<PdfDictionary> fontsSeen = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>Each spot ink's first Separation or DeviceN space, by name, in the order found.</summary>
@@ -95,6 +104,7 @@ internal sealed class Inventory
         page.Clear();
         order.Clear();
         fontsSeen.Clear();
+        patterns.Clear();
         pageNumber = number;
         Boxes(pdfPage);
         if (pdfPage.Dictionary.Get<PdfDictionary>("Group") is PdfDictionary group && group.GetName("S")?.Value == "Transparency")
@@ -299,8 +309,19 @@ internal sealed class Inventory
         return new Space(kind, family, null, spots, $"{family}:{string.Join('|', names)}");
     }
 
+    /// <summary>The kind of an ICC profile, read once per stream.</summary>
+    private PdfColorSpaceKinds IccKind(PdfStream profile)
+    {
+        if (!profileKinds.TryGetValue(profile, out PdfColorSpaceKinds kind))
+        {
+            profileKinds[profile] = kind = ReadIccKind(profile);
+        }
+
+        return kind;
+    }
+
     /// <summary>The kind of an ICC profile by its header's colour space, or its /N.</summary>
-    private static PdfColorSpaceKinds IccKind(PdfStream profile)
+    private static PdfColorSpaceKinds ReadIccKind(PdfStream profile)
     {
         string? signature = null;
         try
@@ -353,6 +374,22 @@ internal sealed class Inventory
                 return null;
             }
         });
+    }
+
+    /// <summary>
+    /// Whether a tiling pattern is still to be walked: not walked before on this page, or only nearer the depth limit, which
+    /// cut off some of what it paints with. A pattern that paints with itself is marked before it is walked.
+    /// </summary>
+    private bool Unwalked(PdfStream pattern, PdfDictionary? resources, int depth)
+    {
+        PdfDictionary? inherited = pattern.Dictionary.ContainsKey("Resources") ? null : resources;
+        if (patterns.TryGetValue((pattern, inherited), out int before) && before <= depth)
+        {
+            return false;
+        }
+
+        patterns[(pattern, inherited)] = depth;
+        return true;
     }
 
     /// <summary>A font that draws visible text, once per page.</summary>
@@ -592,7 +629,7 @@ internal sealed class Inventory
                     }
 
                     break;
-                case PdfStream tiling when depth < MaxDepth:
+                case PdfStream tiling when depth < MaxDepth && inventory.Unwalked(tiling, Resources, depth):
                     Walker inner = new(inventory) { depth = depth + 1 };
                     try
                     {

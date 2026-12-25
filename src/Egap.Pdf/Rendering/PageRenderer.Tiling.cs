@@ -16,7 +16,7 @@ namespace Egap.Pdf.Rendering;
 /// </summary>
 internal sealed partial class PageRenderer
 {
-    private static readonly ConditionalWeakTable<PdfStream, Dictionary<(RgbaF32 Tint, string? Ink, InkMap? Inks), Picture?>> Cells = [];
+    private static readonly ConditionalWeakTable<PdfStream, Dictionary<(RgbaF32 Tint, string? Ink, InkMap? Inks), (Picture? Picture, long Cost)>> Cells = [];
 
     /// <summary>Forgets a tiling pattern's recorded cells, after its content was rewritten in place.</summary>
     internal static void ForgetPattern(PdfStream pattern)
@@ -57,7 +57,7 @@ internal sealed partial class PageRenderer
             tint = rgb;
         }
 
-        if (Cell(stream, box, tint, d.GetInt("PaintType") == 2, null) is not Picture cell)
+        if (Cell(stream, box, tint, d.GetInt("PaintType") == 2, null, out _) is not Picture cell)
         {
             return null;
         }
@@ -69,6 +69,13 @@ internal sealed partial class PageRenderer
         }
 
         PdfMatrix local = patternSpace * fromUser;
+        Matrix3x2 localMatrix = new((float)local.A, (float)local.B, (float)local.C, (float)local.D, (float)local.E, (float)local.F);
+        if (!Finite(localMatrix))
+        {
+            Warn(PdfWarningCode.MalformedContent, $"The tiling pattern /{color.Pattern?.Value} has a matrix out of range.");
+            return null;
+        }
+
         int columns = 1, rows = 1;
         if (Copies(box.Width, xStep) * Copies(box.Height, yStep) > MaxWrappedCopies)
         {
@@ -90,7 +97,7 @@ internal sealed partial class PageRenderer
 
         return new PicturePaint(cell, TileMode.Repeat, TileMode.Repeat, tile)
         {
-            LocalMatrix = new Matrix3x2((float)local.A, (float)local.B, (float)local.C, (float)local.D, (float)local.E, (float)local.F),
+            LocalMatrix = localMatrix,
             Opacity = (float)alpha,
             BlendMode = BlendModeOf(State.BlendMode),
             Antialias = settings.AntialiasPaths,
@@ -150,21 +157,26 @@ internal sealed partial class PageRenderer
         return recorder.Finish();
     }
 
-    /// <summary>The pattern cell as a picture in pattern space, made once per pattern and colour; null when it cannot be drawn.</summary>
-    private Picture? Cell(PdfStream pattern, PdfRectangle box, RgbaF32 tint, bool uncoloredPattern, Egami.Colors.InkColor? inkTint)
+    /// <summary>
+    /// The pattern cell as a picture in pattern space, made once per pattern and colour; null when it cannot be drawn.
+    /// <paramref name="cost"/> is the operators one tile of it replays.
+    /// </summary>
+    private Picture? Cell(PdfStream pattern, PdfRectangle box, RgbaF32 tint, bool uncoloredPattern, Egami.Colors.InkColor? inkTint, out long cost)
     {
         // A cell drawn for plates keeps its inks, so it is recorded per ink set as well as per colour.
-        Dictionary<(RgbaF32, string?, InkMap?), Picture?> byColor = Cells.GetValue(pattern, _ => []);
+        Dictionary<(RgbaF32, string?, InkMap?), (Picture?, long)> byColor = Cells.GetValue(pattern, _ => []);
         (RgbaF32, string?, InkMap?) key = (tint, inkTint?.ToString(), Inks);
         lock (byColor)
         {
-            if (byColor.TryGetValue(key, out Picture? known))
+            if (byColor.TryGetValue(key, out (Picture? Picture, long Cost) known))
             {
-                return known;
+                cost = known.Cost;
+                return known.Picture;
             }
         }
 
         Picture? picture = null;
+        cost = 1;
         try
         {
             PictureRecorder recorder = new(new RectF((float)box.Left, (float)box.Bottom, (float)box.Width, (float)box.Height));
@@ -185,6 +197,7 @@ internal sealed partial class PageRenderer
             {
                 Collected.AddRange(inner.Collected);
                 operations += inner.operations;
+                cost = Math.Max(1, inner.operations + inner.replayed);
             }
 
             picture = recorder.Finish();
@@ -196,7 +209,7 @@ internal sealed partial class PageRenderer
 
         lock (byColor)
         {
-            byColor[key] = picture;
+            byColor[key] = (picture, cost);
         }
 
         return picture;
