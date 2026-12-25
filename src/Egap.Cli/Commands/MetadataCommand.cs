@@ -67,7 +67,7 @@ internal static class MetadataCommand
                     {
                         if (report is not null)
                         {
-                            using JsonDocument one = JsonDocument.Parse(report);
+                            using JsonDocument one = JsonDocument.Parse(report, Deep);
                             one.RootElement.WriteTo(writer);
                         }
                     }
@@ -88,6 +88,12 @@ internal static class MetadataCommand
         });
         return command;
     }
+
+    /// <summary>
+    /// Each level of an outline takes two levels of JSON, so a report of a deep one needs more than the default 64; the
+    /// library reads at most 256 levels of an outline.
+    /// </summary>
+    private static readonly JsonDocumentOptions Deep = new() { MaxDepth = 1000 };
 
     /// <summary>One outline item as the outline file holds it.</summary>
     internal sealed record OutlineEntry(string Title, int? Page, bool Bold, bool Italic, bool Open, List<OutlineEntry> Children);
@@ -236,7 +242,7 @@ internal static class MetadataCommand
     {
         try
         {
-            using JsonDocument document = JsonDocument.Parse(json);
+            using JsonDocument document = JsonDocument.Parse(json, Deep);
             JsonElement root = document.RootElement;
             if (root.TryGetProperty("files", out JsonElement reportFiles) && reportFiles.GetArrayLength() == 1)
             {

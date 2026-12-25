@@ -107,6 +107,12 @@ internal sealed class OcrEdit : Edit
                 _ = PageOption.Indices(document, range);
             }
 
+            // The PDF/A conversion saves without encryption, so it needs a decrypt step, whether or not --pdfa was written out.
+            if (pdfa is not null && context.FromEncrypted && context.Encryption.Kind == PdfEncryptionKind.Keep)
+            {
+                throw EncryptionRule.Refusal("It is encrypted, and a PDF/A file, the default output of ocr, cannot be. Give --pdfa none to keep the encryption, or decrypt the file first (egap decrypt, or a decrypt step before ocr).");
+            }
+
             PdfOcrOptions run = options with
             {
                 Pages = range,

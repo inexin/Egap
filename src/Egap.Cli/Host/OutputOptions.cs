@@ -42,7 +42,7 @@ internal sealed class OutputOptions
     /// The output template, checked against the inputs: several inputs need a folder or a template that names each, and
     /// standard output takes one file. Throws <see cref="UsageException"/> when no output was given and none is in place.
     /// </summary>
-    public OutputTemplate? Template(EgapSession session, ParseResult result, IReadOnlyList<InputFile> inputs, bool required = true)
+    public OutputTemplate? Template(EgapSession session, ParseResult result, IReadOnlyList<InputFile> inputs, bool required = true, Func<InputFile, string>? extension = null)
     {
         string? text = result.GetValue(Output);
         if (text is null)
@@ -72,9 +72,39 @@ internal sealed class OutputOptions
             {
                 throw new UsageException($"{inputs.Count} inputs would all be written to '{text}'; give a folder or a template with {{name}}, such as out/{{name}}.pdf.");
             }
+
+            RequireDistinct(session, template, inputs, extension);
         }
 
         return template;
+    }
+
+    /// <summary>How two output paths are told apart: as the file system most likely does.</summary>
+    public static StringComparer PathComparer { get; } = OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
+
+    /// <summary>
+    /// Throws <see cref="UsageException"/> when two inputs would be written to the same path, such as two of one name from
+    /// different folders into one folder, before anything is written. <paramref name="extension"/> gives the output's
+    /// extension where it differs from input to input.
+    /// </summary>
+    public static void RequireDistinct(EgapSession session, OutputTemplate template, IReadOnlyList<InputFile> inputs, Func<InputFile, string>? extension = null)
+    {
+        if (template.IsStdout)
+        {
+            return;
+        }
+
+        bool folder = IsFolder(session, template.Text, template);
+        Dictionary<string, InputFile> claimed = new(PathComparer);
+        foreach (InputFile input in inputs)
+        {
+            string format = extension?.Invoke(input) ?? "out";
+            string path = Path.GetFullPath(folder ? Path.Combine(template.Text, $"{input.Name}.{format}") : template.Resolve(input, format, 0), session.WorkingDirectory);
+            if (!claimed.TryAdd(path, input) && claimed[path].Path != input.Path)
+            {
+                throw new UsageException($"{claimed[path].Display} and {input.Display} would be written to the same file; give a template that tells them apart, such as out/{{dir}}/{{name}}.pdf or out/{{index}}-{{name}}.pdf.");
+            }
+        }
     }
 
     /// <summary>

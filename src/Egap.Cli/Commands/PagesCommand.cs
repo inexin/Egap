@@ -8,8 +8,8 @@ namespace Egap.Cli.Commands;
 
 /// <summary>
 /// <c>egap pages</c> and the <c>pages</c> step: select, reorder, rotate, delete and insert pages, and set page labels, in that
-/// order. An edit keeps the file's signatures where it can, appending the change (CLI design Q10); choosing a page twice
-/// makes a new document.
+/// order. An edit keeps the file's signatures where it can, appending the change (CLI design Q10); a page chosen twice is
+/// copied within the document.
 /// </summary>
 internal sealed class PagesEdit : Edit
 {
@@ -69,7 +69,7 @@ internal sealed class PagesEdit : Edit
         {
             if (selected is not null)
             {
-                document = Select(document, PageOption.Indices(document, selected));
+                Select(document, PageOption.Indices(document, selected));
             }
 
             if (deleted is not null)
@@ -109,22 +109,13 @@ internal sealed class PagesEdit : Edit
     }
 
     /// <summary>
-    /// Keeps the chosen pages in the chosen order. Without repeats the pages are moved and removed in place, so the save stays
-    /// incremental; a page chosen twice needs a new document.
+    /// Keeps the chosen pages in the chosen order, in the document itself: pages are removed and moved, and a page chosen
+    /// again is copied. So the save stays incremental, and the file keeps its encryption, information and signatures.
     /// </summary>
-    private static PdfDocument Select(PdfDocument document, IReadOnlyList<int> chosen)
+    private static void Select(PdfDocument document, IReadOnlyList<int> chosen)
     {
-        if (chosen.Distinct().Count() != chosen.Count)
-        {
-            PdfDocument copy = document.ExtractPages(chosen);
-            using MemoryStream bytes = new();
-            copy.Save(bytes, PdfSaveOptions.Default with { Mode = PdfSaveMode.Rewrite });
-            copy.Dispose();
-            document.Dispose();
-            return PdfDocument.Open(bytes.ToArray(), PdfReadOptions.Default);
-        }
-
-        PdfPage[] pages = [.. chosen.Select(index => document.Pages[index])];
+        PdfPage[] order = [.. chosen.Select(index => document.Pages[index])];
+        PdfPage[] pages = [.. order.Distinct()];
         for (int index = document.Pages.Count - 1; index >= 0; index--)
         {
             if (!pages.Contains(document.Pages[index]))
@@ -142,7 +133,52 @@ internal sealed class PagesEdit : Edit
             }
         }
 
-        return document;
+        if (order.Length > pages.Length)
+        {
+            Repeat(document, order);
+        }
+    }
+
+    /// <summary>
+    /// Copies each page named again into its place. A copy's links lead to the same pages as the original's, and its form
+    /// fields join the form under new names.
+    /// </summary>
+    private static void Repeat(PdfDocument document, PdfPage[] order)
+    {
+        Egap.Pdf.Writing.ObjectCopier copier = document.CopierFor(document);
+        HashSet<PdfPage> copied = [.. order.GroupBy(page => page).Where(group => group.Count() > 1).Select(group => group.Key)];
+        foreach (PdfPage page in document.Pages)
+        {
+            if (!copied.Contains(page) && page.Reference is PdfReference reference)
+            {
+                copier.MapPage(reference, reference);
+            }
+        }
+
+        HashSet<PdfPage> seen = [];
+        for (int at = 0; at < order.Length; at++)
+        {
+            if (!seen.Add(order[at]))
+            {
+                PdfPage copy = document.Pages.Import(document, [document.Pages.IndexOf(order[at])], at)[0];
+                Egap.Pdf.Pages.ImportExtras.Fields(document, copier, copy.Annotations.Where(a => a is PdfWidgetAnnotation && !IsSignature(a.Dictionary)), PdfImportOptions.Default, null);
+            }
+        }
+    }
+
+    /// <summary>Whether a widget belongs to a signature field: a copy of it is left out of the form, as it signs nothing.</summary>
+    private static bool IsSignature(PdfDictionary widget)
+    {
+        PdfDictionary? field = widget;
+        for (int depth = 0; field is not null && depth < 32; depth++, field = field.Get<PdfDictionary>("Parent"))
+        {
+            if (field.GetName("FT") is { } type)
+            {
+                return type.Value == "Sig";
+            }
+        }
+
+        return false;
     }
 
     private static void Insert(PdfDocument document, string at)

@@ -180,6 +180,12 @@ internal static class Steps
         json.WriteString("op", step.Name);
         foreach (SymbolResult child in result.CommandResult.Children)
         {
+            // Only what the step was given: a default read back as an option would change what the step does.
+            if (child is OptionResult { Implicit: true } or ArgumentResult { Implicit: true })
+            {
+                continue;
+            }
+
             switch (child)
             {
                 case ArgumentResult argument:
@@ -190,6 +196,10 @@ internal static class Steps
                     break;
                 case OptionResult option when option.Option.Name.EndsWith("password", StringComparison.Ordinal):
                     session.Warn($"the workflow leaves out {option.Option.Name}; use {option.Option.Name}-env or {option.Option.Name}-file to keep it in a workflow.");
+                    break;
+                // A switch with a value of its own, given without one, stands for true.
+                case OptionResult { Tokens.Count: 0 } option when option.Option.ValueType == typeof(bool?):
+                    json.WriteString(option.Option.Name.TrimStart('-'), "true");
                     break;
                 case OptionResult option:
                     WriteValues(json, option.Option.Name.TrimStart('-'), option.Tokens.Select(t => t.Value).ToList(), option.Option.ValueType.IsArray);

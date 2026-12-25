@@ -1,3 +1,9 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Xml;
+
+using Egami;
+
 using Egap.Documents;
 using Egap.Documents.Layout;
 using Egap.Pdf;
@@ -58,7 +64,10 @@ internal sealed class EgapSession : CliHostSession
         return error switch
         {
             PdfLimitException or DocumentLimitException => $"exceeds a safety limit: {error.Message} Raise it with --limit if you trust the file.",
+            LimitExceededException => $"exceeds a safety limit: {error.Message}",
             PdfPasswordException or DocumentPasswordException => $"{error.Message} Give the password with --password-env, --password-file or --password.",
+            HttpRequestException => $"a network request failed: {error.Message}",
+            TaskCanceledException => $"a network request timed out: {error.Message}",
             _ => error.Message,
         };
     }
@@ -68,9 +77,14 @@ internal sealed class EgapSession : CliHostSession
     {
         return error switch
         {
-            PdfLimitException or DocumentLimitException => ExitCodes.Limit,
+            PdfLimitException or DocumentLimitException or LimitExceededException => ExitCodes.Limit,
             PdfException or DocumentException or LayoutException or IOException or UnauthorizedAccessException
-                or NotSupportedException or InvalidOperationException or ArgumentException or FormatException => ExitCodes.Failed,
+                or NotSupportedException or InvalidOperationException or ArgumentException or FormatException
+                or EgamiException or InvalidDataException or XmlException or JsonException
+                or CryptographicException or HttpRequestException => ExitCodes.Failed,
+
+            // A request that ran out of time, which the HTTP client reports as a cancellation.
+            TaskCanceledException { InnerException: TimeoutException } => ExitCodes.Failed,
             _ => null,
         };
     }

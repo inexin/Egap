@@ -59,6 +59,11 @@ internal static class MergeCommand
                     }
 
                     open.Add(source);
+                    if (source.IsEncrypted)
+                    {
+                        throw EncryptionRule.Refusal($"{file.Display} is encrypted and the merged file would not be. Decrypt it first (egap decrypt), then merge the decrypted file.");
+                    }
+
                     merged.Pages.Import(source, PageOption.Indices(source, range), options: import);
                     session.Progress?.Invoke(i + 1, parts.Count);
                 }

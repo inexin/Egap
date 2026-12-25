@@ -132,7 +132,7 @@ internal static class SignCommand
             throw new UsageException("Give the certificate with --cert (PFX, or PEM with --key) or --cert-store <thumbprint>.");
         }
 
-        List<X509Certificate2> chain = [.. chainFiles.Select(file => X509CertificateLoader.LoadCertificateFromFile(session.ResolvePath(file)))];
+        List<X509Certificate2> chain = [.. chainFiles.Select(file => Loaded(file, () => X509CertificateLoader.LoadCertificateFromFile(session.ResolvePath(file))))];
         X509Certificate2 certificate;
         if (thumbprint is not null)
         {
@@ -155,7 +155,7 @@ internal static class SignCommand
                 string? secret = password() ?? SecretOptions.Prompt(session, $"Password for {cert}");
                 // macOS cannot keep a PFX key in memory only (EphemeralKeySet throws there); its default puts the key in a temporary keychain.
                 X509KeyStorageFlags storage = OperatingSystem.IsMacOS() ? X509KeyStorageFlags.DefaultKeySet : X509KeyStorageFlags.EphemeralKeySet;
-                X509Certificate2Collection all = X509CertificateLoader.LoadPkcs12CollectionFromFile(path, secret, storage);
+                X509Certificate2Collection all = Loaded(cert!, () => X509CertificateLoader.LoadPkcs12CollectionFromFile(path, secret, storage));
                 certificate = all.FirstOrDefault(c => c.HasPrivateKey) ?? throw new UsageException($"{cert} holds no certificate with a private key.");
                 chain.AddRange(all.Where(c => !ReferenceEquals(c, certificate)));
             }
@@ -163,9 +163,8 @@ internal static class SignCommand
             {
                 string keyPath = key is not null ? session.ResolvePath(key) : throw new UsageException("A PEM certificate needs its private key: --key <file>.");
                 string keyText = File.ReadAllText(keyPath);
-                certificate = keyText.Contains("ENCRYPTED", StringComparison.Ordinal)
-                    ? X509Certificate2.CreateFromEncryptedPemFile(path, password() ?? SecretOptions.Prompt(session, $"Password for {key}") ?? string.Empty, keyPath)
-                    : X509Certificate2.CreateFromPemFile(path, keyPath);
+                string? phrase = keyText.Contains("ENCRYPTED", StringComparison.Ordinal) ? password() ?? SecretOptions.Prompt(session, $"Password for {key}") ?? string.Empty : null;
+                certificate = Loaded(cert!, () => phrase is null ? X509Certificate2.CreateFromPemFile(path, keyPath) : X509Certificate2.CreateFromEncryptedPemFile(path, phrase, keyPath));
             }
         }
 
@@ -180,6 +179,19 @@ internal static class SignCommand
         }
 
         return PdfSigner.FromCertificate(certificate, chain);
+    }
+
+    /// <summary>A certificate or key file loaded, saying which file and what to check when it cannot be.</summary>
+    private static T Loaded<T>(string file, Func<T> load)
+    {
+        try
+        {
+            return load();
+        }
+        catch (CryptographicException error)
+        {
+            throw new InvalidOperationException($"'{file}' cannot be opened; check the password and that it is a certificate or key file ({error.Message})", error);
+        }
     }
 
     private static PdfSignatureAppearance? Appearance(EgapSession session, string? visible, string? image)
