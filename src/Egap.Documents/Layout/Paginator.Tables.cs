@@ -516,7 +516,7 @@ internal sealed partial class Paginator
             List<LayoutBox> rows = [];
             double at = top;
             double bottom = ColumnBottom;
-            bool startedAtTop = AtColumnTop;
+            bool startedAtTop = NothingBetter;
 
             // Header rows repeat at the top of each later part of the table, while they leave room for the rows they head.
             double headers = plan.Rows.Take(plan.HeaderRows).Sum(h => h.Height);

@@ -337,7 +337,7 @@ internal sealed partial class Paginator
         ColumnGeometry geometry = Shifted(Column, marginLeft);
         bool continued = false;
         double partTop = y;
-        bool partAtTop = AtColumnTop;
+        bool partAtTop = NothingBetter;
         List<LayoutBox> items = [];
         double at = y + (box?.InsetTop ?? 0);
         void EndPart()
@@ -380,7 +380,7 @@ internal sealed partial class Paginator
                     NextColumn();
                     geometry = Shifted(Column, marginLeft);
                     partTop = y;
-                    partAtTop = true;
+                    partAtTop = NothingBetter;
                     at = y + (box?.InsetTop ?? 0);
 
                     // At the top of a column the line may still be too tall: it is looked at again there, to split.
@@ -392,7 +392,7 @@ internal sealed partial class Paginator
                     // The line starts the container's next part, in the next column or on the next page, where it is looked
                     // at again, to split if it is still too tall.
                     EndPart();
-                    partAtTop = true;
+                    partAtTop = NothingBetter;
                     at = y;
                     index--;
                     continue;

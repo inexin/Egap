@@ -62,14 +62,14 @@ internal sealed partial class Paginator
     private void FlowBoxedGroup(ContentControl group, BoxStyle box)
     {
         GroupPaging? paging = group.Paging;
-        if (paging is not null && (paging.KeepTogether || paging.ShowEntire || paging.EnsureSpace is not null) && !AtColumnTop)
+        if (paging is not null && (paging.KeepTogether || paging.ShowEntire || paging.EnsureSpace is not null) && !NothingBetter)
         {
             // Kept together or asking for room: the whole box moves on when it lacks it, before any of it is placed.
             measuring++;
             LayWhole(group, 0, 0, Column.Width, out double height);
             measuring--;
             double room = ColumnBottom - y;
-            double full = ColumnBottom - page!.ColumnTop(column);
+            double full = ColumnBottom - page!.Geometry.BodyTop;
             if ((paging.EnsureSpace is double need && room < need) || ((paging.KeepTogether || paging.ShowEntire) && height > room + 0.01 && (height <= full + 0.01 || paging.ShowEntire)))
             {
                 NextColumn();
@@ -418,7 +418,7 @@ internal sealed partial class Paginator
         while (true)
         {
             // At the top of a column every item places something; elsewhere an item may wait for the next part.
-            bool atTop = AtColumnTop && placed().Count == 0;
+            bool atTop = NothingBetter && placed().Count == 0;
             // Footnotes of what the items have left take room at the column's foot.
             double reserved = HasFootnotes ? NotesRoomOf(items.Where(i => !i.Done).SelectMany(i => i.Item.Blocks)) : 0;
             double foot0 = Math.Max(Math.Min(at + MinSplitRoom, ColumnBottom), ColumnBottom - reserved);

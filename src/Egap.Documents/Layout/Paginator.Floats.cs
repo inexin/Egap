@@ -331,7 +331,7 @@ internal sealed partial class Paginator
         }
 
         // Whether the paragraph starts in this column below other text, so that its first line alone there is an orphan.
-        bool mayOrphan = format.WidowControl && !AtColumnTop;
+        bool mayOrphan = format.WidowControl && !NothingBetter;
         List<PlacedLine> part = [];
         double partTop = top;
         double guess = content.MaxFontSize * 1.2;
@@ -355,7 +355,7 @@ internal sealed partial class Paginator
                 if (top >= ColumnBottom)
                 {
                     Flush();
-                    if (AtColumnTop && LayOverStories(guess, left, width))
+                    if (NothingBetter && LayOverStories(guess, left, width))
                     {
                         top = y + (continued ? 0 : before);
                     }
@@ -414,7 +414,7 @@ internal sealed partial class Paginator
                 }
 
                 (double height, double ascent) = LineHeight(line, format, content);
-                if (top + height > ColumnBottom + 0.01 && (part.Count > rowLines || !AtColumnTop))
+                if (top + height > ColumnBottom + 0.01 && (part.Count > rowLines || !NothingBetter))
                 {
                     // The row goes to the next column whole.
                     part.RemoveRange(part.Count - rowLines, rowLines);

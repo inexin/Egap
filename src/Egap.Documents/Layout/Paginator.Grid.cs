@@ -711,7 +711,7 @@ internal sealed partial class Paginator
         double gap = container.Layout.RowGap;
         bool continued = false;
         double partTop = y;
-        bool partAtTop = AtColumnTop;
+        bool partAtTop = NothingBetter;
         List<LayoutBox> items = [];
         double at = y + (box?.InsetTop ?? 0);
         void EndPart()
@@ -761,7 +761,7 @@ internal sealed partial class Paginator
                     geometry = Shifted(Column, marginLeft);
                     partTop = y;
                     at = y + (box?.InsetTop ?? 0);
-                    partAtTop = true;
+                    partAtTop = NothingBetter;
                     index--;
                     continue;
                 }
@@ -770,7 +770,7 @@ internal sealed partial class Paginator
                     // The row starts the grid's next part, where it is looked at again, to split if it is still too tall.
                     EndPart();
                     at = y;
-                    partAtTop = true;
+                    partAtTop = NothingBetter;
                     index--;
                     continue;
                 }
