@@ -27,15 +27,18 @@ internal sealed class XpsPackage : IDisposable
     private readonly Dictionary<string, string> overrides = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, IReadOnlyList<XpsRelationship>> relationships = new(StringComparer.OrdinalIgnoreCase);
 
-    private XpsPackage(ZipArchive zip)
+    private readonly CancellationToken cancellationToken;
+
+    private XpsPackage(ZipArchive zip, CancellationToken cancellationToken)
     {
         this.zip = zip;
+        this.cancellationToken = cancellationToken;
     }
 
     /// <summary>Opens a package held in memory.</summary>
     /// <exception cref="PdfException">The data is not a package.</exception>
     /// <exception cref="PdfLimitException">The package passes a safety limit.</exception>
-    public static XpsPackage Open(ReadOnlyMemory<byte> data)
+    public static XpsPackage Open(ReadOnlyMemory<byte> data, CancellationToken cancellationToken = default)
     {
         if (!MemoryMarshal.TryGetArray(data, out ArraySegment<byte> segment))
         {
@@ -52,7 +55,7 @@ internal sealed class XpsPackage : IDisposable
             throw NotXps("it is not a ZIP package: " + e.Message, e);
         }
 
-        XpsPackage package = new(zip);
+        XpsPackage package = new(zip, cancellationToken);
         try
         {
             package.Index();
@@ -337,7 +340,7 @@ internal sealed class XpsPackage : IDisposable
 
         try
         {
-            return XpsMarkup.Load(data, []);
+            return XpsMarkup.Load(data, [], cancellationToken);
         }
         catch (XmlException)
         {

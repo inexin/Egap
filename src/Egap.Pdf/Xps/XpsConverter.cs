@@ -26,8 +26,14 @@ internal sealed class XpsConverter : IDisposable
     // What drawing may still cost, roughly in bytes: see Spend.
     private long allowance = 8_000_000;
 
-    private XpsConverter(XpsPackage package, PdfDocument pdf, XpsDialect dialect)
+    // The document structure and story fragments parts read, each with its size; a part may be named many times over.
+    private readonly Dictionary<string, (XElement? Root, int Length)> documentStructures = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (XElement? Root, int Length)> storyFragments = new(StringComparer.OrdinalIgnoreCase);
+    private readonly CancellationToken cancellationToken;
+
+    private XpsConverter(XpsPackage package, PdfDocument pdf, XpsDialect dialect, CancellationToken cancellationToken)
     {
+        this.cancellationToken = cancellationToken;
         this.package = package;
         Pdf = pdf;
         Dialect = dialect;
@@ -50,13 +56,13 @@ internal sealed class XpsConverter : IDisposable
 
     public static PdfDocument Convert(ReadOnlyMemory<byte> data, PdfXpsOptions options, CancellationToken cancellationToken)
     {
-        XpsPackage package = XpsPackage.Open(data);
+        XpsPackage package = XpsPackage.Open(data, cancellationToken);
         PdfDocument? pdf = null;
         try
         {
             (XpsDialect dialect, string start) = Start(package);
             pdf = PdfDocument.Create();
-            using XpsConverter converter = new(package, pdf, dialect);
+            using XpsConverter converter = new(package, pdf, dialect, cancellationToken);
             converter.Assets = new XpsAssets(converter);
             converter.Inks = new XpsInks(converter);
             converter.Run(start, options, cancellationToken);
@@ -75,7 +81,11 @@ internal sealed class XpsConverter : IDisposable
         }
     }
 
-    public void Dispose() => package.Dispose();
+    public void Dispose()
+    {
+        Assets?.Dispose();
+        package.Dispose();
+    }
 
     /// <summary>Records a warning, each message once.</summary>
     public void Warn(PdfWarningCode code, string message)
@@ -107,8 +117,11 @@ internal sealed class XpsConverter : IDisposable
     public XElement? Markup(string part, string rootName) => Xml(part, XName.Get(rootName, Dialect.Markup), Dialect.Understood);
 
     /// <summary>A part's XML, with markup compatibility applied; null, with a warning, when it cannot be read.</summary>
-    public XElement? Xml(string part, XName rootName, IReadOnlyCollection<string> understood)
+    public XElement? Xml(string part, XName rootName, IReadOnlyCollection<string> understood) => Xml(part, rootName, understood, out _);
+
+    private XElement? Xml(string part, XName rootName, IReadOnlyCollection<string> understood, out int length)
     {
+        length = 0;
         if (package.Read(part) is not { } data)
         {
             Warn(PdfWarningCode.XpsContentSkipped, $"The part {part} is missing or damaged.");
@@ -117,8 +130,9 @@ internal sealed class XpsConverter : IDisposable
 
         try
         {
+            length = data.Length;
             allowance += 4L * data.Length;
-            XElement root = XpsMarkup.Load(data, understood);
+            XElement root = XpsMarkup.Load(data, understood, cancellationToken);
             if (root.Name == rootName)
             {
                 return root;
@@ -132,6 +146,23 @@ internal sealed class XpsConverter : IDisposable
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// A part of the documentstructure namespace, read once. Naming it again costs its size of the drawing allowance, since
+    /// what it says is gone through again; <see langword="null"/> when that is used up.
+    /// </summary>
+    private XElement? Shared(Dictionary<string, (XElement? Root, int Length)> read, string part, string rootName)
+    {
+        if (read.TryGetValue(part, out (XElement? Root, int Length) known))
+        {
+            return known.Root is not null && Spend(known.Length) ? known.Root : null;
+        }
+
+        XNamespace ns = Dialect.Markup + "/documentstructure";
+        XElement? root = Xml(part, ns + rootName, [ns.NamespaceName, XNamespace.Xml.NamespaceName], out int length);
+        read[part] = (root, length);
+        return root;
     }
 
     /// <summary>
@@ -213,13 +244,12 @@ internal sealed class XpsConverter : IDisposable
             }
 
             // The fragments are read first, so that each story goes on in the order it says (16.1.1).
-            XNamespace ns = Dialect.Markup + "/documentstructure";
             foreach (int index in wanted)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 int document = documents.FindLastIndex(d => d.First <= index);
                 if (Related(pages[index], "storyfragments") is { } fragments
-                    && Xml(fragments, ns + "StoryFragments", [ns.NamespaceName, XNamespace.Xml.NamespaceName]) is { } stories)
+                    && Shared(storyFragments, fragments, "StoryFragments") is { } stories)
                 {
                     structure.Fragments(stories, index, document, index - documents[document].First + 1);
                 }
@@ -234,7 +264,7 @@ internal sealed class XpsConverter : IDisposable
             Page(pages[index], index, cancellationToken);
         }
 
-        structure?.Finish();
+        structure?.Finish(cancellationToken);
         navigation?.Finish(options.Links, options.Outline);
         XpsNavigation.Metadata(this);
     }
@@ -245,14 +275,16 @@ internal sealed class XpsConverter : IDisposable
 
     private XElement? DocumentStructure(string document)
     {
-        if (Related(document, "documentstructure") is not { } part
-            || Xml(part, XName.Get("DocumentStructure", Dialect.Markup + "/documentstructure"), [Dialect.Markup + "/documentstructure", "http://www.w3.org/XML/1998/namespace"]) is not { } root)
+        if (Related(document, "documentstructure") is not { } part || Shared(documentStructures, part, "DocumentStructure") is not { } root)
         {
             return null;
         }
 
         // What its references are relative to.
-        root.AddAnnotation(part);
+        if (root.Annotation<string>() is null)
+        {
+            root.AddAnnotation(part);
+        }
         return root;
     }
 

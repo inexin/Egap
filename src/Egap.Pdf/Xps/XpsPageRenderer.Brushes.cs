@@ -398,14 +398,13 @@ internal sealed partial class XpsPageRenderer
 
     private void DrawPicture(XpsPicture picture, RectF destination, float opacity)
     {
-        if (picture.XObject is { } written)
+        if (destination.IsEmpty)
         {
-            canvas.DrawImageObject(written, destination, opacity);
+            return;
         }
-        else
-        {
-            canvas.DrawImage(picture.Image, destination, new SamplingOptions { Filter = ResampleFilter.Bilinear }, new SolidPaint(new RgbaF32(1, 1, 1, 1)) { Opacity = opacity });
-        }
+
+        PdfReference written = converter.Assets.Written(picture);
+        canvas.DrawImageObject(written, picture.PixelWidth, picture.PixelHeight, destination, opacity);
     }
 
     /// <summary>
@@ -421,7 +420,7 @@ internal sealed partial class XpsPageRenderer
             inner.RunsCarryOwnText = true;
             inner.Concat(Matrix3x2.CreateTranslation(-viewbox.X, -viewbox.Y) * Matrix3x2.CreateScale(viewport.Width / viewbox.Width, viewport.Height / viewbox.Height));
             inner.ClipRect(viewbox);
-            draw(new XpsPageRenderer(converter, inner, cancellationToken) { depth = depth + 1 });
+            draw(new XpsPageRenderer(converter, inner, cancellationToken) { depth = depth + 1, nesting = nesting });
         }
 
         foreach (PdfWarning warning in inner.Warnings)

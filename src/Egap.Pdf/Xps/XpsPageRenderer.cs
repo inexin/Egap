@@ -13,8 +13,20 @@ namespace Egap.Pdf.Xps;
 /// <summary>Draws one fixed page's markup on a canvas in XPS units: canvases, paths and their brushes (ECMA-388 10 to 15).</summary>
 internal sealed partial class XpsPageRenderer(XpsConverter converter, PdfCanvas canvas, CancellationToken cancellationToken, XpsPageMarks? marks = null)
 {
+    /// <summary>
+    /// The most canvases one inside another, those of the visual brushes around them counted: each one is drawn on the stack.
+    /// A part nests at most <see cref="XpsMarkup.MaxDepth"/> elements.
+    /// </summary>
+    private const int MaxNesting = 512;
+
+    /// <summary>What a dot, a figure of no length, costs to draw: a circle's worth of curves.</summary>
+    private const int DotCost = 128;
+
     /// <summary>How many visual brushes this renderer's content is inside.</summary>
     private int depth;
+
+    /// <summary>How many canvases what is being drawn is inside.</summary>
+    private int nesting;
 
     public void Page(XElement page, string part)
     {
@@ -148,6 +160,12 @@ internal sealed partial class XpsPageRenderer(XpsConverter converter, PdfCanvas 
     /// <summary>A Canvas: its transform, clip and opacity apply to its children as one group (ECMA-388 14.1).</summary>
     private void Group(XElement element, XpsResources outer, string part)
     {
+        if (nesting >= MaxNesting)
+        {
+            converter.Warn(PdfWarningCode.XpsContentSkipped, "Canvases are nested too deeply; the inner ones were left out.");
+            return;
+        }
+
         XpsResources resources = Resources(element, outer, part);
         if (!Enter(element, resources, part))
         {
@@ -156,7 +174,9 @@ internal sealed partial class XpsPageRenderer(XpsConverter converter, PdfCanvas 
 
         float opacity = Opacity(element);
         bool layer = Layer(element, resources, part, ref opacity, true);
+        nesting++;
         Children(element, resources, part);
+        nesting--;
         if (layer)
         {
             canvas.Restore();
@@ -216,7 +236,7 @@ internal sealed partial class XpsPageRenderer(XpsConverter converter, PdfCanvas 
         if (pen is not null)
         {
             XpsCap start = Cap(element, "StrokeStartLineCap"), end = Cap(element, "StrokeEndLineCap"), between = Cap(element, "StrokeDashCap");
-            dots = XpsStroke.Dots(geometry.Dots, pen.Width, start, end);
+            dots = geometry.DotCount > 0 && converter.Spend((long)DotCost * geometry.DotCount) ? XpsStroke.Dots(geometry.Dots, pen.Width, start, end) : null;
             if (XpsStroke.NeedsOutline(geometry, pen, start, end, between) && converter.Spend(XpsStroke.Cost(stroked, pen)))
             {
                 stroked = XpsStroke.Outline(geometry, pen, start, end, between, Scale());
@@ -398,7 +418,7 @@ internal sealed partial class XpsPageRenderer(XpsConverter converter, PdfCanvas 
             string key = text["{StaticResource ".Length..^1].Trim();
             if (resources.Find(key) is { } found)
             {
-                return new XpsProperty(null, found.Element, found.Scope, found.Part);
+                return new XpsProperty(null, found.Element, found.Scope, found.Part, Shared: true);
             }
 
             converter.Warn(PdfWarningCode.XpsContentSkipped, $"There is no resource named {key}.");
@@ -416,8 +436,17 @@ internal sealed partial class XpsPageRenderer(XpsConverter converter, PdfCanvas 
             return Matrix3x2.Identity;
         }
 
-        string? text = value.Text ?? (value.Element!.Name.LocalName == "MatrixTransform" ? (string?)value.Element.Attribute("Matrix") : null);
-        if (XpsValues.Matrix(text) is { } matrix)
+        Matrix3x2? read;
+        if (!value.Shared || !converter.Assets.Matrices.TryGetValue(value.Element!, out read))
+        {
+            read = XpsValues.Matrix(value.Text ?? (value.Element!.Name.LocalName == "MatrixTransform" ? (string?)value.Element.Attribute("Matrix") : null));
+            if (value.Shared)
+            {
+                converter.Assets.Matrices[value.Element!] = read;
+            }
+        }
+
+        if (read is { } matrix)
         {
             return matrix;
         }
@@ -428,14 +457,47 @@ internal sealed partial class XpsPageRenderer(XpsConverter converter, PdfCanvas 
 
     private XpsGeometry? Geometry(XpsProperty value)
     {
+        XpsGeometry? geometry;
+        if (!value.Shared)
+        {
+            geometry = ReadGeometry(value);
+        }
+        else
+        {
+            // Read once for all that refer to it. Only a transform given by reference makes it differ with where it is seen from.
+            bool refers = ((string?)value.Element!.Attribute("Transform"))?.StartsWith('{') == true;
+            (XElement, XpsResources?) key = (value.Element, refers ? value.Resources : null);
+            if (!converter.Assets.Geometries.TryGetValue(key, out geometry))
+            {
+                converter.Assets.Geometries[key] = geometry = ReadGeometry(value);
+            }
+        }
+
+        // A geometry many elements refer to is written for each of them.
+        return geometry is not null && converter.Spend(8L * (geometry.Fill.Verbs.Length + geometry.Stroke.Verbs.Length)) ? geometry : null;
+    }
+
+    /// <summary>Reads a geometry, its size charged first: what has no segments still takes reading.</summary>
+    private XpsGeometry? ReadGeometry(XpsProperty value)
+    {
         XpsGeometry geometry;
         bool valid;
         if (value.Text is { } text)
         {
+            if (!converter.Spend(text.Length / 8))
+            {
+                return null;
+            }
+
             geometry = XpsGeometry.Parse(text, out valid);
         }
         else if (value.Element!.Name.LocalName == "PathGeometry")
         {
+            if (!converter.Spend(0) || !converter.Spend(Size(value.Element) / 8))
+            {
+                return null;
+            }
+
             geometry = XpsGeometry.FromElement(value.Element, Transform(value.Element, "Transform", value.Resources, value.Part), out valid);
         }
         else
@@ -449,10 +511,32 @@ internal sealed partial class XpsPageRenderer(XpsConverter converter, PdfCanvas 
             converter.Warn(PdfWarningCode.XpsContentSkipped, "A path's geometry is not valid; it was drawn as far as it could be read.");
         }
 
-        // A geometry many elements refer to is read and written for each of them.
-        return converter.Spend(8L * (geometry.Fill.Verbs.Length + geometry.Stroke.Verbs.Length)) ? geometry : null;
+        return geometry;
     }
 
-    /// <summary>A property's text, or its element with what that element's references see.</summary>
-    private readonly record struct XpsProperty(string? Text, XElement? Element, XpsResources Resources, string Part);
+    /// <summary>About how many characters of markup an element is. Allocates nothing.</summary>
+    private static long Size(XElement element)
+    {
+        long size = 16;
+        for (XAttribute? attribute = element.FirstAttribute; attribute is not null; attribute = attribute.NextAttribute)
+        {
+            size += attribute.Value.Length;
+        }
+
+        for (XNode? node = element.FirstNode; node is not null; node = node.NextNode)
+        {
+            if (node is XElement child)
+            {
+                size += Size(child);
+            }
+        }
+
+        return size;
+    }
+
+    /// <summary>
+    /// A property's text, or its element with what that element's references see; <c>Shared</c> when the element is a
+    /// resource, which others may refer to too.
+    /// </summary>
+    private readonly record struct XpsProperty(string? Text, XElement? Element, XpsResources Resources, string Part, bool Shared = false);
 }

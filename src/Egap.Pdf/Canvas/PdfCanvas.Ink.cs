@@ -20,10 +20,13 @@ public sealed partial class PdfCanvas
     /// <summary>The colours gradients are written in from now on, in place of their stops' own; <see langword="null"/> for their own.</summary>
     internal PdfGradientInk? GradientInk { get; set; }
 
-    /// <summary>Places an image XObject the caller wrote itself, filling <paramref name="destination"/>.</summary>
-    internal void DrawImageObject(PdfReference xObject, Egami.Drawing.RectF destination, float opacity)
+    /// <summary>
+    /// Places an image XObject the caller wrote itself, filling <paramref name="destination"/>. The size is the one the whole
+    /// picture is placed by: its pixels, or 1 by 1.
+    /// </summary>
+    internal void DrawImageObject(PdfReference xObject, int width, int height, Egami.Drawing.RectF destination, float opacity)
     {
-        PlaceImage(xObject, 1, 1, new Egami.Drawing.RectF(0, 0, 1, 1), destination, new Egami.Drawing.SolidPaint(new Egami.Pixels.RgbaF32(1, 1, 1, 1)) { Opacity = opacity });
+        PlaceImage(xObject, width, height, new Egami.Drawing.RectF(0, 0, width, height), destination, new Egami.Drawing.SolidPaint(new Egami.Pixels.RgbaF32(1, 1, 1, 1)) { Opacity = opacity });
     }
 
     /// <summary>A rectangle of the canvas's device space as the page has it, in default user space.</summary>
