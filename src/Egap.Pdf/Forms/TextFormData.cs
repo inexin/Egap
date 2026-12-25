@@ -35,7 +35,6 @@ internal static class TextFormData
             {
                 if (names[c].Length > 0 && !data.Add(new PdfFormValue(names[c], c < row.Count ? row[c] : "")))
                 {
-                    data.Warn(PdfWarningCode.FormDataIgnored, $"Only the first {PdfFormData.MaxFields} values were read.");
                     return;
                 }
             }

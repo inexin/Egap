@@ -63,19 +63,7 @@ public sealed partial class PdfForm : IReadOnlyList<PdfField>
     /// <summary>Every field of the tree, parents before their kids, in <c>/Fields</c> and <c>/Kids</c> order.</summary>
     public IReadOnlyList<PdfField> GetAllFields()
     {
-        List<PdfField> all = [];
-        Stack<PdfField> pending = new(Roots().AsEnumerable().Reverse());
-        while (pending.TryPop(out PdfField? field))
-        {
-            all.Add(field);
-            IReadOnlyList<PdfField> kids = field.Kids;
-            for (int i = kids.Count - 1; i >= 0; i--)
-            {
-                pending.Push(kids[i]);
-            }
-        }
-
-        return all;
+        return [.. Walk(Roots())];
     }
 
     /// <summary>The terminal fields, those that hold values and have widgets, in tree order.</summary>
@@ -100,7 +88,7 @@ public sealed partial class PdfForm : IReadOnlyList<PdfField>
     /// </summary>
     public void Reset(IEnumerable<PdfField>? fields = null)
     {
-        IEnumerable<PdfField> chosen = fields is null ? GetTerminalFields() : fields.SelectMany(Terminals).Distinct();
+        IEnumerable<PdfField> chosen = fields is null ? GetTerminalFields() : Terminals(fields);
         foreach (PdfField field in chosen.ToList())
         {
             PdfObject? reset = field.RawDefaultValue switch
@@ -120,7 +108,7 @@ public sealed partial class PdfForm : IReadOnlyList<PdfField>
     /// Flattens fields (Phase 2 Q13): their widgets' appearances are drawn into the pages' content and the fields and widgets
     /// removed; with no fields given, all of them, and the form itself. Missing appearances are drawn first, and all text and
     /// choice appearances are redrawn when <see cref="NeedAppearances"/> asks viewers to; hidden widgets are removed without
-    /// being drawn.
+    /// being drawn. A widget whose text cannot be drawn keeps the appearance it has.
     /// </summary>
     /// <returns>How many widgets were drawn.</returns>
     public int Flatten(IEnumerable<PdfField>? fields = null)
@@ -130,15 +118,23 @@ public sealed partial class PdfForm : IReadOnlyList<PdfField>
             return 0;
         }
 
-        List<PdfField> chosen = [.. (fields is null ? GetTerminalFields() : fields.SelectMany(Terminals)).Distinct()];
+        List<PdfField> chosen = [.. fields is null ? GetTerminalFields() : Terminals(fields)];
         bool redraw = NeedAppearances;
         foreach (PdfField field in chosen)
         {
-            if (redraw ? field is PdfTextField or PdfChoiceField || field.Widgets.Any(w => w.GetAppearance() is null) : field.Widgets.Any(w => w.GetAppearance() is null))
+            bool text = field is PdfTextField or PdfChoiceField;
+            if ((redraw && text) || field.Widgets.Any(w => w.GetAppearance() is null))
             {
                 try
                 {
-                    field.UpdateAppearances();
+                    if (text)
+                    {
+                        Forms.FieldAppearance.Redraw(field, onlyMissing: !redraw);
+                    }
+                    else
+                    {
+                        field.UpdateAppearances();
+                    }
                 }
                 catch (PdfException e)
                 {
@@ -234,21 +230,32 @@ public sealed partial class PdfForm : IReadOnlyList<PdfField>
         }
     }
 
-    /// <summary>A field if it is terminal, else the terminal fields below it.</summary>
-    private static IEnumerable<PdfField> Terminals(PdfField field)
+    /// <summary>Of the fields and those below them, the terminal ones, each once.</summary>
+    private static IEnumerable<PdfField> Terminals(IEnumerable<PdfField> fields)
     {
-        Stack<PdfField> pending = new([field]);
-        while (pending.TryPop(out PdfField? next))
+        return Walk(fields).Where(f => f.IsTerminal);
+    }
+
+    /// <summary>
+    /// The fields and all below them, parents before their kids, each field dictionary once: a field that several parents
+    /// list is not followed again, so the walk is no longer than the file.
+    /// </summary>
+    private static IEnumerable<PdfField> Walk(IEnumerable<PdfField> fields)
+    {
+        HashSet<PdfDictionary> visited = new(ReferenceEqualityComparer.Instance);
+        Stack<PdfField> pending = new(fields.Reverse());
+        while (pending.TryPop(out PdfField? field))
         {
-            if (next.IsTerminal)
+            if (!visited.Add(field.Dictionary))
             {
-                yield return next;
                 continue;
             }
 
-            foreach (PdfField kid in next.Kids.Reverse())
+            yield return field;
+            IReadOnlyList<PdfField> kids = field.KidsExcept(visited);
+            for (int i = kids.Count - 1; i >= 0; i--)
             {
-                pending.Push(kid);
+                pending.Push(kids[i]);
             }
         }
     }

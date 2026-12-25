@@ -18,25 +18,19 @@ internal static class FieldAppearance
     /// <summary>Acrobat's colour behind selected list box options.</summary>
     private static readonly double[] SelectionColor = [0.6, 0.757, 0.855];
 
+    /// <summary>The most lines one multi-line field is drawn with, far past what a box shows.</summary>
+    private const int MaxLines = 10_000;
+
     /// <summary>Draws every widget of a text or choice field; false when the text could not be drawn.</summary>
     public static bool Update(PdfField field)
     {
-        string? text = field switch
-        {
-            PdfTextField textField => textField.Value ?? "",
-            PdfComboBoxField combo => combo.Value is string value ? combo.Options.FirstOrDefault(o => o.ExportValue == value) is { DisplayText: string display } && combo.Options.Any(o => o.ExportValue == value) ? display : value : "",
-            PdfListBoxField => "",
-            _ => null,
-        };
-        if (text is null)
+        if (Lines(field) is not List<string> lines)
         {
             return false;
         }
 
         DefaultAppearance appearance = DefaultAppearance.Parse(field.DefaultAppearance);
-        List<string> lines = field is PdfListBoxField list ? [.. list.Options.Select(o => o.DisplayText)] : [Shown(field, text)];
-        FieldFont? font = FieldFont.Resolve(field.Document, appearance.Font, string.Concat(lines));
-        if (font is null)
+        if (Font(field, appearance, lines) is not FieldFont font)
         {
             field.Document.Log.Add(PdfWarningCode.AppearanceNotDrawn, $"Field {field.FullName} has text the standard 14 fonts cannot show; NeedAppearances was set so viewers draw it.");
             if (field.Document.Form.Dictionary is PdfDictionary form)
@@ -54,11 +48,74 @@ internal static class FieldAppearance
 
         foreach (PdfWidgetAnnotation widget in field.Widgets)
         {
-            widget.Dictionary["AP"] = new PdfDictionary { ["N"] = field.Document.Objects.Add(Draw(field, widget, appearance, font, lines)) };
-            widget.Dictionary.Remove("AS");
+            if (Drawable(widget, appearance))
+            {
+                Store(field, widget, Draw(field, widget, appearance, font, lines));
+            }
+            else
+            {
+                field.Document.Log.Add(PdfWarningCode.AppearanceNotDrawn, $"Field {field.FullName} has a widget or font size too large to draw.");
+                widget.Dictionary.Remove("AP");
+            }
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Draws a text or choice field's widgets before they are flattened: those without an appearance, or all of them. A
+    /// widget whose text cannot be drawn keeps the appearance it has.
+    /// </summary>
+    public static void Redraw(PdfField field, bool onlyMissing)
+    {
+        foreach (PdfWidgetAnnotation widget in field.Widgets)
+        {
+            bool stored = widget.GetAppearance() is not null;
+            if (stored && onlyMissing)
+            {
+                continue;
+            }
+
+            if (Build(field, widget) is PdfStream drawn)
+            {
+                Store(field, widget, drawn);
+            }
+            else
+            {
+                string outcome = stored ? "its stored appearance was kept" : "nothing was drawn for it";
+                field.Document.Log.Add(PdfWarningCode.AppearanceNotDrawn, $"Field {field.FullName} could not be drawn anew; {outcome}.");
+            }
+        }
+    }
+
+    private static void Store(PdfField field, PdfWidgetAnnotation widget, PdfStream appearance)
+    {
+        widget.Dictionary["AP"] = new PdfDictionary { ["N"] = field.Document.Objects.Add(appearance) };
+        widget.Dictionary.Remove("AS");
+    }
+
+    /// <summary>The lines a text or choice field shows, a list box's one per option; null for other fields.</summary>
+    private static List<string>? Lines(PdfField field)
+    {
+        return field switch
+        {
+            PdfTextField textField => [Shown(field, textField.Value ?? "")],
+            PdfComboBoxField combo => [Shown(field, combo.Value is string value ? combo.Options.FirstOrDefault(o => o.ExportValue == value).DisplayText ?? value : "")],
+            PdfListBoxField list => [.. list.Options.Select(o => OneLine(o.DisplayText))],
+            _ => null,
+        };
+    }
+
+    /// <summary>The font for a field's lines, line breaks aside, which are drawn as no character.</summary>
+    private static FieldFont? Font(PdfField field, DefaultAppearance appearance, List<string> lines)
+    {
+        string text = string.Concat(lines).Replace("\r", "", StringComparison.Ordinal).Replace("\n", "", StringComparison.Ordinal);
+        return FieldFont.Resolve(field.Document, appearance.Font, text);
+    }
+
+    private static bool Drawable(PdfWidgetAnnotation widget, DefaultAppearance appearance)
+    {
+        return AppearanceBuilder.InRange(widget) && AppearanceBuilder.InRange(appearance.Size ?? 0);
     }
 
     /// <summary>
@@ -67,24 +124,18 @@ internal static class FieldAppearance
     /// </summary>
     public static PdfStream? Build(PdfField field, PdfWidgetAnnotation widget)
     {
-        string? text = field switch
-        {
-            PdfTextField textField => textField.Value ?? "",
-            PdfComboBoxField combo => combo.Value is string value ? combo.Options.FirstOrDefault(o => o.ExportValue == value) is { DisplayText: string display } && combo.Options.Any(o => o.ExportValue == value) ? display : value : "",
-            PdfListBoxField => "",
-            _ => null,
-        };
-        if (text is null)
+        if (Lines(field) is not List<string> lines)
         {
             return null;
         }
 
         DefaultAppearance appearance = DefaultAppearance.Parse(field.DefaultAppearance);
-        List<string> lines = field is PdfListBoxField list ? [.. list.Options.Select(o => o.DisplayText)] : [Shown(field, text)];
-        return FieldFont.Resolve(field.Document, appearance.Font, string.Concat(lines)) is FieldFont font ? Draw(field, widget, appearance, font, lines) : null;
+        return Drawable(widget, appearance) && Font(field, appearance, lines) is FieldFont font ? Draw(field, widget, appearance, font, lines) : null;
     }
 
-    /// <summary>The text as shown: a password as asterisks, a single-line field's line breaks as spaces.</summary>
+    /// <summary>
+    /// The text as shown: a password as asterisks, tabs as spaces, and outside a multi-line field line breaks as spaces.
+    /// </summary>
     private static string Shown(PdfField field, string text)
     {
         if (field is PdfTextField { IsPassword: true })
@@ -92,7 +143,12 @@ internal static class FieldAppearance
             return new string('*', text.Length);
         }
 
-        return field is PdfTextField { IsMultiline: true } ? text : text.Replace("\r\n", " ", StringComparison.Ordinal).Replace('\r', ' ').Replace('\n', ' ');
+        return field is PdfTextField { IsMultiline: true } ? text.Replace('\t', ' ') : OneLine(text);
+    }
+
+    private static string OneLine(string text)
+    {
+        return text.Replace("\r\n", " ", StringComparison.Ordinal).Replace('\r', ' ').Replace('\n', ' ').Replace('\t', ' ');
     }
 
     private static PdfStream Draw(PdfField field, PdfWidgetAnnotation widget, DefaultAppearance appearance, FieldFont font, List<string> lines)
@@ -246,10 +302,16 @@ internal static class FieldAppearance
     {
         double leading = size * (font.Ascent - font.Descent) / 1000;
         double y = inner.Top - (font.Ascent / 1000 * size);
+        int drawn = 0;
         foreach (string paragraph in text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n'))
         {
             foreach (string line in Wrap(font, paragraph, size, inner.Width - 2))
             {
+                if (drawn++ == MaxLines)
+                {
+                    return;
+                }
+
                 Line(content, font, appearance, size, line, inner.Left + 1, y, inner.Width - 2, alignment);
                 y -= leading;
             }
@@ -257,28 +319,38 @@ internal static class FieldAppearance
     }
 
     /// <summary>A paragraph split into lines that fit a width, between words where it can be, inside a long word where not.</summary>
-    private static List<string> Wrap(FieldFont font, string paragraph, double size, double width)
+    private static IEnumerable<string> Wrap(FieldFont font, string paragraph, double size, double width)
     {
-        List<string> lines = [];
-        string rest = paragraph;
-        while (rest.Length > 0)
+        // Each character's width is added once, as WinAnsi has one code for each; text it cannot encode stays one line.
+        byte[]? codes = FieldFont.Encode(paragraph);
+        if (paragraph.Length == 0 || codes is null)
         {
-            int fits = 1;
-            while (fits < rest.Length && font.Measure(rest[..(fits + 1)], size) <= width)
-            {
-                fits++;
-            }
-
-            if (fits < rest.Length && rest.LastIndexOf(' ', fits) is int space and > 0)
-            {
-                fits = space;
-            }
-
-            lines.Add(rest[..fits]);
-            rest = rest[fits..].TrimStart(' ');
+            yield return paragraph;
+            yield break;
         }
 
-        return lines.Count == 0 ? [""] : lines;
+        int start = 0;
+        while (start < paragraph.Length)
+        {
+            double used = font.Units(codes[start]);
+            int end = start + 1;
+            while (end < paragraph.Length && (used += font.Units(codes[end])) / 1000 * size <= width)
+            {
+                end++;
+            }
+
+            if (end < paragraph.Length && paragraph.AsSpan(start + 1, end - start).LastIndexOf(' ') is int space and >= 0)
+            {
+                end = start + 1 + space;
+            }
+
+            yield return paragraph[start..end];
+            start = end;
+            while (start < paragraph.Length && paragraph[start] == ' ')
+            {
+                start++;
+            }
+        }
     }
 
     /// <summary>One character centred in each of <paramref name="cells"/> equal cells across the box (12.7.5.3, comb).</summary>
@@ -366,6 +438,12 @@ internal sealed class FieldFont
         return WinAnsiEncoding.TryEncode(text);
     }
 
+    /// <summary>The width of one code, in thousandths of the font size.</summary>
+    public double Units(byte code)
+    {
+        return width(code);
+    }
+
     /// <summary>The width of codes at a size.</summary>
     public double Measure(ReadOnlySpan<byte> codes, double size)
     {
@@ -405,12 +483,14 @@ internal sealed class FieldFont
 
         Standard14Font? standard = Standard14Font.Get(font.GetName("BaseFont")?.Value);
         PdfDictionary? descriptor = font.Get<PdfDictionary>("FontDescriptor");
-        double ascent = descriptor?.GetNumber("Ascent") is double a and > 0 ? a : standard?.Ascent ?? 800;
-        double descent = descriptor?.GetNumber("Descent") is double d and < 0 ? d : standard?.Descent ?? -200;
+        // Metrics are kept to what text can be placed with, however large the file's numbers are.
+        static double Metric(double value) => Math.Clamp(value, -1e6, 1e6);
+        double ascent = descriptor?.GetNumber("Ascent") is double a and > 0 ? Metric(a) : standard?.Ascent ?? 800;
+        double descent = descriptor?.GetNumber("Descent") is double d and < 0 ? Metric(d) : standard?.Descent ?? -200;
         if (font.Get<PdfArray>("Widths") is PdfArray widths && font.GetInt("FirstChar") is long first)
         {
             double missing = descriptor?.GetNumber("MissingWidth") ?? 0;
-            return new FieldFont(name, stored, code => code - first is long i and >= 0 && i < widths.Count && widths.GetNumber((int)i) is double w ? w : missing, ascent, descent);
+            return new FieldFont(name, stored, code => Metric(code - first is long i and >= 0 && i < widths.Count && widths.GetNumber((int)i) is double w ? w : missing), ascent, descent);
         }
 
         return standard is { IsSymbolic: false } ? new FieldFont(name, stored, code => standard.Width(code), ascent, descent) : null;

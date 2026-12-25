@@ -41,12 +41,12 @@ internal static class FdfFormat
 
             if (fdf.Get<PdfArray>("Fields") is PdfArray fields)
             {
-                ReadFields(fields, "", data, 0, new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance));
+                ReadFields(fields, "", data, 0, new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance), new Dictionary<PdfObject, string>(ReferenceEqualityComparer.Instance));
             }
 
             if (fdf.Get<PdfArray>("Annots") is PdfArray annots)
             {
-                ReadAnnots(annots, data);
+                ReadAnnots(annots, data, CommentCopy.MaxSharedObjects + bytes.Length);
             }
         }
     }
@@ -154,12 +154,13 @@ internal static class FdfFormat
     /// Reads <c>/Annots</c>: markup annotations Egap carries become comments on the page their <c>/Page</c> names, popups
     /// are folded into the annotation they belong to, and <c>/IRT</c> links them to the comment they reply to.
     /// </summary>
-    private static void ReadAnnots(PdfArray annots, PdfFormData data)
+    private static void ReadAnnots(PdfArray annots, PdfFormData data, long budget)
     {
         Dictionary<PdfDictionary, PdfFormComment> comments = new(ReferenceEqualityComparer.Instance);
         List<(PdfDictionary From, PdfFormComment To)> read = [];
         List<PdfDictionary> popups = [];
         int skipped = 0;
+        int tooLarge = 0;
         for (int i = 0; i < annots.Count; i++)
         {
             if (annots.Get(i) is not PdfDictionary annotation || comments.ContainsKey(annotation))
@@ -175,10 +176,15 @@ internal static class FdfFormat
             }
 
             if (!PdfFormComment.Subtypes.Contains(subtype) || annotation.GetInt("Page") is not long page || page < 0 || page > int.MaxValue
-                || PdfRectangle.FromArray(annotation.Get<PdfArray>("Rect")) is null || data.Comments.Count >= PdfFormData.MaxComments
-                || CommentCopy.Copy(annotation) is not PdfMarkupAnnotation copy)
+                || PdfRectangle.FromArray(annotation.Get<PdfArray>("Rect")) is null || data.Comments.Count >= PdfFormData.MaxComments)
             {
                 skipped++;
+                continue;
+            }
+
+            if (CommentCopy.Copy(annotation, ref budget) is not PdfMarkupAnnotation copy)
+            {
+                tooLarge++;
                 continue;
             }
 
@@ -214,6 +220,11 @@ internal static class FdfFormat
             {
                 Popup(popup, comment);
             }
+        }
+
+        if (tooLarge > 0)
+        {
+            data.Warn(PdfWarningCode.FormDataIgnored, $"{tooLarge} of the FDF's comments were not read: they hold more data than is taken from one file.");
         }
 
         if (skipped > 0)
@@ -280,7 +291,7 @@ internal static class FdfFormat
         return xref.Trailer.Get<PdfDictionary>("Root")?.Get<PdfDictionary>("FDF");
     }
 
-    private static void ReadFields(PdfArray fields, string prefix, PdfFormData data, int depth, HashSet<PdfDictionary> seen)
+    private static void ReadFields(PdfArray fields, string prefix, PdfFormData data, int depth, HashSet<PdfDictionary> seen, Dictionary<PdfObject, string> texts)
     {
         if (depth >= PdfFormData.MaxDepth)
         {
@@ -288,44 +299,57 @@ internal static class FdfFormat
             return;
         }
 
-        for (int i = 0; i < fields.Count; i++)
+        for (int i = 0; i < fields.Count && !data.IsFull; i++)
         {
             if (fields.Get(i) is not PdfDictionary field || !seen.Add(field))
             {
                 continue;
             }
 
-            string partial = field.GetText("T") ?? "";
-            string name = prefix.Length == 0 ? partial : partial.Length == 0 ? prefix : $"{prefix}.{partial}";
-            if (Value(field, out bool isName) is { } values && name.Length > 0)
+            // A name's bytes are looked at before it is decoded: a long one that many fields share is decoded for none.
+            string? partial = field.Get("T") is PdfString t && t.Bytes.Length > (2 * PdfFormData.MaxNameLength) + 2 ? null : field.GetText("T") ?? "";
+            if (partial is null || PdfFormData.FullName(prefix, partial) is not string name)
             {
-                if (!data.Add(new PdfFormValue(name, values) { IsName = isName }))
-                {
-                    data.Warn(PdfWarningCode.FormDataIgnored, $"Only the first {PdfFormData.MaxFields} values were read.");
-                    return;
-                }
+                data.WarnLongName();
+                continue;
+            }
+
+            if (name.Length > 0 && Value(field, texts, out bool isName) is { } values && !data.Add(new PdfFormValue(name, values) { IsName = isName }))
+            {
+                return;
             }
 
             if (field.Get<PdfArray>("Kids") is PdfArray kids)
             {
-                ReadFields(kids, name, data, depth + 1, seen);
+                ReadFields(kids, name, data, depth + 1, seen, texts);
             }
         }
     }
 
     /// <summary>A field's values: <c>/V</c> as a string, name, text stream or array of them, else <c>/RV</c> as plain text.</summary>
-    private static List<string>? Value(PdfDictionary field, out bool isName)
+    private static List<string>? Value(PdfDictionary field, Dictionary<PdfObject, string> texts, out bool isName)
     {
+        // A string or stream that several fields share is turned into text once.
+        string Cached(PdfObject value, Func<PdfObject, string> read)
+        {
+            if (!texts.TryGetValue(value, out string? text))
+            {
+                texts[value] = text = read(value);
+            }
+
+            return text;
+        }
+
         isName = false;
         switch (field.Get("V"))
         {
             case PdfString text:
-                return [text.ToText()];
+                return [Cached(text, v => ((PdfString)v).ToText())];
             case PdfName name:
                 isName = true;
                 return [name.Value];
             case PdfStream stream:
-                return [PdfString.FromBytes(stream.GetDecodedBytes()).ToText()];
+                return [Cached(stream, v => PdfTextField.Text(v)!)];
             case PdfArray array:
                 List<string> values = [];
                 for (int i = 0; i < array.Count; i++)
@@ -333,7 +357,7 @@ internal static class FdfFormat
                     switch (array.Get(i))
                     {
                         case PdfString item:
-                            values.Add(item.ToText());
+                            values.Add(Cached(item, v => ((PdfString)v).ToText()));
                             break;
                         case PdfName item:
                             values.Add(item.Value);
@@ -344,7 +368,9 @@ internal static class FdfFormat
                 return values;
         }
 
-        return PdfTextField.Text(field.Get("RV")) is string rich ? [RichText.ToPlain(rich)] : null;
+        return field.Get("RV") is PdfObject rich and (PdfString or PdfStream)
+            ? [Cached(rich, v => RichText.ToPlain(PdfTextField.Text(v)!))]
+            : null;
     }
 
     /// <summary>A file specification's name: a string, or a dictionary's <c>/UF</c> or <c>/F</c>.</summary>
