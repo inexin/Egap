@@ -104,6 +104,8 @@ pdf.Pages[0].Annotations.Add(new PdfRedactAnnotation(new PdfRectangle(72, 700, 3
 pdf.ApplyRedactions();                                            // covered text, paths and pixels removed for real
 pdf.Save(&quot;redacted.pdf&quot;);
 </code></pre>
+<p>A signature or timestamp is added to the saved file, not to the document it was redacted or sanitized in: an update would
+keep the original bytes. Open <code>redacted.pdf</code> and sign that.</p>
 <p><code>RedactText</code> finds a phrase or a regular expression and redacts every match in one call; <code>MarkRedactions</code> only adds the
 marks, so they can be checked in a viewer before <code>ApplyRedactions</code>. <code>ReplaceText</code> swaps one text for another in the same
 font, size and colour. Where that font, often an embedded subset, has no glyph for a character of the new text, the match

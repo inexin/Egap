@@ -105,6 +105,9 @@ reported and the rest carry on, unless <code>--fail-fast</code>.</li>
 <li><strong>Outputs.</strong> <code>-o</code> takes a file, a folder, a template such as <code>out/{name}.pdf</code> (<code>{name}</code>, <code>{ext}</code>, <code>{dir}</code>, <code>{index}</code>,
 <code>{page}</code>) or <code>-</code> for standard output. egap never writes over an input unless you give <code>--in-place</code>, and every output
 is written to a temporary file first, so a failed command leaves the old file as it was.</li>
+<li><strong>Arguments from a file.</strong> On a command line, <code>@args.rsp</code> reads more arguments from the file <code>args.rsp</code>. An argument
+that names a file as written, such as <code>@2x.png</code>, has a wildcard or names an output (the value of <code>-o</code>) is taken as it
+stands. A call to the <code>mcp</code> server and a workflow file read no such files.</li>
 <li><strong>Pages.</strong> One syntax everywhere: <code>1,3,5-10</code>, <code>z</code> for the last page, <code>r2</code> for the second to last, <code>10-1</code> backwards,
 <code>:odd</code> and <code>:even</code>, <code>x</code> to leave pages out (<code>1-z,x5</code>). A file in <code>merge</code> takes its pages after a <code>#</code>.</li>
 <li><strong>Lengths and sizes.</strong> <code>12mm</code>, <code>1.5cm</code>, <code>1in</code> or <code>72pt</code>; page sizes <code>A3</code>, <code>A4</code>, <code>A5</code>, <code>Letter</code>, <code>Legal</code>, <code>Tabloid</code> or

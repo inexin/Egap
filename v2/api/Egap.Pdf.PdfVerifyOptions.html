@@ -228,9 +228,9 @@ list, and nothing is fetched from the network unless a revocation source says so
   <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Signatures/PdfSignatureReport.cs/#L44"><i class="bi bi-code-slash"></i></a>
   </h3>
 
-  <div class="markdown level1 summary"><p>Where revocation data the file does not hold comes from: <a class="xref" href="Egap.Pdf.PdfRevocationSource.html#Egap_Pdf_PdfRevocationSource_Online_System_Net_Http_HttpClient_">Online(HttpClient)</a> fetches it (the only
+  <div class="markdown level1 summary"><p>Where revocation data comes from when the file holds none that is current: <a class="xref" href="Egap.Pdf.PdfRevocationSource.html#Egap_Pdf_PdfRevocationSource_Online_System_Net_Http_HttpClient_">Online(HttpClient)</a> fetches it (the only
 way verification uses the network), <a class="xref" href="Egap.Pdf.PdfRevocationSource.html#Egap_Pdf_PdfRevocationSource_Offline_System_Collections_Generic_IEnumerable_System_ReadOnlyMemory_System_Byte___System_Collections_Generic_IEnumerable_System_ReadOnlyMemory_System_Byte___">Offline(IEnumerable&lt;ReadOnlyMemory&lt;byte&gt;&gt;?, IEnumerable&lt;ReadOnlyMemory&lt;byte&gt;&gt;?)</a> takes responses the caller has. Left
-out, only the file's own data (its DSS and its CMS) is used.</p>
+out, only the file's own data (its DSS, as far as 4,096 entries and 256 MiB, and its CMS) is used.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 

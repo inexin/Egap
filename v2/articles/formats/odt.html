@@ -237,8 +237,9 @@ OdtFormat.Save(asked, &quot;locked.odt&quot;, new OdtSaveOptions { Password = &q
 </tbody>
 </table>
 <p>A file whose key derivation asks for more work than any writer uses (more than 10,000,000 PBKDF2 iterations for one
-file or 20,000,000 for all, or Argon2id over more than 256 MiB) throws a <code>DocumentLimitException</code> instead of running for
-minutes.</p>
+file or 20,000,000 for all; Argon2id with more than 256 MiB, or passing over more than 1 GiB for one file or 4 GiB for all)
+throws a <code>DocumentLimitException</code> instead of running for minutes. Encrypted files are held to <code>MaxTotalSize</code> and
+<code>MaxCompressionRatio</code> by what they inflate to.</p>
 <h2 id="limits">Limits</h2>
 <p>An ODT package is read under <code>DocumentLimits</code> like DOCX: the number of entries, the size of each part and of all of them,
 the compression ratio and the nesting depth. Pass your own in <code>OdtLoadOptions.Limits</code>, or in <code>DocumentLoadOptions.Limits</code>

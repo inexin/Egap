@@ -484,7 +484,7 @@ the save is deterministic (Phase 2 Q9).</p>
 
   <h3 id="Egap_Pdf_PdfMetadata_CreateXmp" data-uid="Egap.Pdf.PdfMetadata.CreateXmp">
   CreateXmp()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Metadata/PdfMetadata.cs/#L110"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Metadata/PdfMetadata.cs/#L113"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Gives a document without one an XMP packet holding the current Info values, so later changes are written to both.
@@ -512,10 +512,11 @@ Does nothing when the document already has a packet.</p>
 
   <h3 id="Egap_Pdf_PdfMetadata_GetXmp" data-uid="Egap.Pdf.PdfMetadata.GetXmp">
   GetXmp()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Metadata/PdfMetadata.cs/#L92"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Metadata/PdfMetadata.cs/#L95"><i class="bi bi-code-slash"></i></a>
   </h3>
 
-  <div class="markdown level1 summary"><p>A copy of the XMP packet as XML, or <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> when there is none that parses.</p>
+  <div class="markdown level1 summary"><p>A copy of the XMP packet as XML, or <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> when there is none that parses; a packet whose elements nest
+more than 100 deep counts as one that does not.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -544,7 +545,7 @@ Does nothing when the document already has a packet.</p>
 
   <h3 id="Egap_Pdf_PdfMetadata_SetXmp_System_Xml_Linq_XDocument_" data-uid="Egap.Pdf.PdfMetadata.SetXmp(System.Xml.Linq.XDocument)">
   SetXmp(XDocument)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Metadata/PdfMetadata.cs/#L98"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Metadata/PdfMetadata.cs/#L101"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Replaces the XMP packet with the given XML, which must hold an <code>rdf:RDF</code> element.</p>
