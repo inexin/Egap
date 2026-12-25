@@ -124,8 +124,9 @@ its encryption.
 
 ## Saving
 
-By default a save appends only the changes to the original bytes (an incremental update), so signatures stay valid. A full
-rewrite writes a fresh, compact file:
+By default a save appends only the changes to the original bytes (an incremental update), so signatures stay valid. A save
+over the opened file under another name, such as a link or a network path, keeps its content. A full rewrite writes a
+fresh, compact file:
 
 ```csharp
 using Egap.Pdf;

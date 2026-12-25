@@ -24,6 +24,11 @@ internal static class LongTermWriter
         ArgumentNullException.ThrowIfNull(revocation);
         ArgumentNullException.ThrowIfNull(output);
         PdfSaveOptions save = new() { Mode = PdfSaveMode.Incremental, UpdateModificationDate = false };
+        if (document.Redacted)
+        {
+            throw new PdfException("Content was removed from the document, so validation data cannot be added as an update; save it (it is written whole), open the result and add it to that.");
+        }
+
         if (document.WritesWhole(save))
         {
             throw new PdfException("The file needed repair, so validation data cannot be added as an update.");

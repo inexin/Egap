@@ -5,6 +5,8 @@ using Egap.Pdf.IO;
 using Egap.Pdf.Objects;
 using Egap.Pdf.Parsing;
 
+using Microsoft.Win32.SafeHandles;
+
 namespace Egap.Pdf;
 
 /// <summary>
@@ -28,6 +30,9 @@ public sealed partial class PdfDocument : IDisposable
 
     /// <summary>The length of the file an incremental update goes after, and where its newest cross-reference section is.</summary>
     private long baseLength;
+
+    /// <summary>Whether a save replaced a file with a new one, after which nothing is appended in place.</summary>
+    private bool replacedOpenedFile;
     private (long Offset, bool IsStream) previousSection;
 
     private PdfDocument(PdfSource source, PdfReadOptions options)
@@ -236,7 +241,11 @@ public sealed partial class PdfDocument : IDisposable
     /// <param name="output">Where the signed file goes, from its current position.</param>
     /// <param name="cancellationToken">Cancels the signing.</param>
     /// <exception cref="ArgumentException">The options have no signer, or the field is not an unsigned signature field.</exception>
-    /// <exception cref="PdfException">The file needed repair, or the signature does not fit the reserved space.</exception>
+    /// <exception cref="PdfException">
+    /// The file needed repair, content was removed by <see cref="ApplyRedactions"/> or <see cref="Sanitize"/> (save the file
+    /// and sign the result; the same holds for the other methods that add an update), or the signature does not fit the reserved
+    /// space.
+    /// </exception>
     /// <example>
     /// <code>
     /// using PdfDocument pdf = PdfDocument.Open("contract.pdf");
@@ -343,7 +352,8 @@ public sealed partial class PdfDocument : IDisposable
     /// <summary>
     /// Applies the redaction annotations of every page (Phase 5 design Q9): the text, line art and images each one covers are
     /// removed for real, not hidden, and the annotations are deleted. Afterwards every save rewrites the file whole with unused
-    /// objects dropped, so nothing redacted survives in an earlier revision; that also breaks any signature.
+    /// objects dropped, so nothing redacted survives in an earlier revision; that also breaks any signature. To sign the result,
+    /// save it and open the saved file.
     /// </summary>
     /// <example>
     /// <code>
@@ -939,11 +949,13 @@ public sealed partial class PdfDocument : IDisposable
         options = Forced(options ?? PdfSaveOptions.Default);
         BeforeSave(options);
         string full = Path.GetFullPath(path);
-        bool sameFile = string.Equals(full, FilePath, StringComparison.OrdinalIgnoreCase);
+        bool sameFile = string.Equals(full, FilePath, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+        // A file that may be the opened one under another name is never truncated: it is replaced, as the opened one is.
+        bool replace = sameFile || MayBeOpenedFile(full);
         if (WritesWhole(options))
         {
             GuardSignatures(options, rewrite: true, null);
-            if (sameFile)
+            if (replace)
             {
                 ReplaceFile(full, output => Writing.RewriteWriter.Write(this, output, options));
             }
@@ -958,13 +970,17 @@ public sealed partial class PdfDocument : IDisposable
 
         (byte[] Bytes, long Xref)? update = Writing.IncrementalWriter.Update(this, baseLength, previousSection, EndsWithNewline(), options);
         GuardSignatures(options, rewrite: false, update?.Bytes);
-        if (sameFile && new FileInfo(full).Length == baseLength)
+        if (sameFile && !replacedOpenedFile && new FileInfo(full).Length == baseLength)
         {
             if (update is { } appended)
             {
                 AppendInPlace(full, appended.Bytes);
                 baseLength += appended.Bytes.Length;
                 previousSection = (appended.Xref, previousSection.IsStream);
+
+                // The appended section is a new revision, which signature checks must see.
+                Xref.Sections.Insert(0, new XrefSection(appended.Xref, previousSection.IsStream, Trailer));
+                revisions = null;
                 (source as BlockCache)?.Reset(baseLength);
                 Objects.MarkSaved();
                 trailerOwner.Reset();
@@ -973,7 +989,7 @@ public sealed partial class PdfDocument : IDisposable
             return;
         }
 
-        if (sameFile)
+        if (replace)
         {
             ReplaceFile(full, output => CopyWithUpdate(output, update?.Bytes));
             return;
@@ -1178,9 +1194,38 @@ public sealed partial class PdfDocument : IDisposable
         }
     }
 
-    /// <summary>Writes a new file next to <paramref name="path"/> and puts it in place of the one there, which may be open.</summary>
-    private static void ReplaceFile(string path, Action<Stream> write)
+    /// <summary>
+    /// Whether the file at <paramref name="path"/> may be the one the document reads, under another name (a link, another
+    /// spelling, a mapped or network path). Nothing tells two names of one file apart for certain, so any file of the
+    /// opened one's length counts.
+    /// </summary>
+    private bool MayBeOpenedFile(string path)
     {
+        PdfSource opened = source is OffsetSource shifted ? shifted.Inner : source;
+        if (opened is MemorySource)
+        {
+            return false;
+        }
+
+        // Devices and pipes show a length of 0 and are not opened here, which could block.
+        FileInfo target = new(File.Exists(path) ? File.ResolveLinkTarget(path, returnFinalTarget: true)?.FullName ?? path : path);
+        if (!target.Exists || target.Length == 0)
+        {
+            return false;
+        }
+
+        // The length of an open file is the true one; a hard link's directory entry can lag behind.
+        using SafeFileHandle handle = File.OpenHandle(target.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        return RandomAccess.GetLength(handle) == opened.Length;
+    }
+
+    /// <summary>
+    /// Writes a new file next to <paramref name="path"/> and puts it in place of the one there, which may be open. Through a
+    /// link, the file it leads to is replaced and the link stays.
+    /// </summary>
+    private void ReplaceFile(string path, Action<Stream> write)
+    {
+        path = File.ResolveLinkTarget(path, returnFinalTarget: true)?.FullName ?? path;
         string temporary = Path.Combine(Path.GetDirectoryName(path)!, $".{Path.GetFileName(path)}.{Guid.NewGuid():N}.tmp");
         try
         {
@@ -1204,6 +1249,7 @@ public sealed partial class PdfDocument : IDisposable
                 throw;
             }
 
+            replacedOpenedFile = true;
             File.Delete(aside);
         }
         finally
