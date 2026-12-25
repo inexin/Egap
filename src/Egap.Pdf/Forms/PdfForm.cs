@@ -83,13 +83,14 @@ public sealed partial class PdfForm : IReadOnlyList<PdfField>
     /// <summary>
     /// Resets fields to their default values, as a reset-form action does (12.7.6.3): each terminal field among
     /// <paramref name="fields"/> and their descendants, or every field when none are given, gets its <c>/DV</c> as its value,
-    /// or no value when it has none (<c>Off</c> for buttons); list boxes lose their <c>/I</c>; appearances are brought in
-    /// step.
+    /// or no value when it has none (<c>Off</c> for buttons); list boxes lose their <c>/I</c> and text fields their rich text
+    /// (<c>/RV</c>); appearances are brought in step. Signature fields and push buttons are left as they are, also when they
+    /// are among <paramref name="fields"/>, so a reset never removes a signature.
     /// </summary>
     public void Reset(IEnumerable<PdfField>? fields = null)
     {
         IEnumerable<PdfField> chosen = fields is null ? GetTerminalFields() : Terminals(fields);
-        foreach (PdfField field in chosen.ToList())
+        foreach (PdfField field in chosen.Where(f => f is not (PdfSignatureField or PdfPushButtonField)).ToList())
         {
             PdfObject? reset = field.RawDefaultValue switch
             {
@@ -99,6 +100,7 @@ public sealed partial class PdfForm : IReadOnlyList<PdfField>
             };
             field.Dictionary["V"] = reset ?? (field is PdfCheckBoxField or PdfRadioButtonField ? PdfName.Get("Off") : null);
             field.Dictionary.Remove("I");
+            field.Dictionary.Remove("RV");
             field.UpdateAppearances();
             Xfa?.Update(field);
         }

@@ -64,7 +64,11 @@ pdf.Form.ImportData(rows, new PdfFormImportOptions { Record = 1, SkipReadOnly = 
 
 Names are fully qualified (`customer.name`), however the format nests them. A list box takes several values; rich text
 is read as plain text. FDF JavaScript, page templates and embedded FDF files are not run or read: each leaves a
-`PdfWarning` in `PdfFormData.Warnings`.
+`PdfWarning` in `PdfFormData.Warnings`. So do nested names over 8,192 characters and a file that gives far more text or
+comment data than its size can account for: what is over the limit is not read.
+
+`Form.Reset` puts fields back to their default values. Signature fields and push buttons are left as they are, so a reset
+never removes a signature.
 
 ### Comments in FDF and XFDF
 

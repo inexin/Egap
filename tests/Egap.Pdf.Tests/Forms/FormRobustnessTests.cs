@@ -125,6 +125,26 @@ public sealed class FormRobustnessTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ResetKeepsSignaturesAndPushButtons(bool named)
+    {
+        using PdfDocument pdf = Open(
+            "/Fields [10 0 R 11 0 R 12 0 R] /DA (/Helv 10 Tf 0 g)",
+            (10, "<< /T (a) /FT /Tx /Ff 33554432 /V (typed) /RV (<body><p>typed</p></body>) /Subtype /Widget /Rect [0 0 100 20] >>"),
+            (11, "<< /T (signed) /FT /Sig /V 13 0 R /Subtype /Widget /Rect [0 30 100 50] >>"),
+            (12, "<< /T (go) /FT /Btn /Ff 65536 /V (kept) /Subtype /Widget /Rect [0 60 100 80] >>"),
+            (13, "<< /Type /Sig /Filter /Adobe.PPKLite /Contents <00> >>"));
+
+        pdf.Form.Reset(named ? [pdf.Form[0], pdf.Form[1], pdf.Form[2]] : null);
+
+        Assert.Null(Field(pdf).Value);
+        Assert.Null(Field(pdf).RichValue);
+        Assert.True(Assert.IsType<PdfSignatureField>(pdf.Form[1]).IsSigned);
+        Assert.NotNull(pdf.Form[2].RawValue);
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void FlattenKeepsAnAppearanceItCannotDrawAnew(bool needAppearances)
