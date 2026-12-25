@@ -19,17 +19,23 @@ internal static partial class Roles
     /// <summary>The share of a page's height at its top and foot where headers, footers and page numbers are looked for.</summary>
     private const double Margin = 0.12;
 
+    /// <summary>
+    /// The most text paragraphs a page may have for quotes to be looked for on it: each is judged against all the others,
+    /// and a page set in paragraphs has far fewer.
+    /// </summary>
+    private const int MaxQuoteCandidates = 5000;
+
     /// <summary>A note between a block's lines and a footnote: the raised marker glyph in the text and the note it points to.</summary>
     internal sealed record NoteLink(PageGlyph Marker, BlockDraft Note, IReadOnlyList<PageGlyph>? Rest = null);
 
     /// <summary>Gives roles to the untagged paragraphs of <paramref name="pages"/>, in place; returns the footnote links found.</summary>
-    public static List<NoteLink> Assign(IReadOnlyList<PageDraft> pages, IReadOnlyList<OutlineEntry> outline)
+    public static List<NoteLink> Assign(IReadOnlyList<PageDraft> pages, IReadOnlyList<OutlineEntry> outline, CancellationToken cancellationToken = default)
     {
         List<(PageDraft Page, BlockDraft Block)> all = [.. pages.SelectMany(p => p.Blocks.Where(b => b.Tag is null && !b.Fixed).Select(b => (p, b)))];
         Style.Cache = new(ReferenceEqualityComparer.Instance);
         try
         {
-            List<NoteLink> links = all.Count == 0 ? [] : Assign(pages, outline, all);
+            List<NoteLink> links = all.Count == 0 ? [] : Assign(pages, outline, all, cancellationToken);
             LinkNotes(pages, links);
             return links;
         }
@@ -39,10 +45,11 @@ internal static partial class Roles
         }
     }
 
-    private static List<NoteLink> Assign(IReadOnlyList<PageDraft> pages, IReadOnlyList<OutlineEntry> outline, List<(PageDraft Page, BlockDraft Block)> all)
+    private static List<NoteLink> Assign(IReadOnlyList<PageDraft> pages, IReadOnlyList<OutlineEntry> outline, List<(PageDraft Page, BlockDraft Block)> all,
+        CancellationToken cancellationToken)
     {
         Style body = BodyStyle(all.Select(a => a.Block));
-        Furniture(pages, all);
+        Furniture(all, body, cancellationToken);
         List<NoteLink> links = Footnotes(pages, body);
         foreach ((PageDraft page, BlockDraft block) in all.Where(a => a.Block.Role == LayoutRole.Text))
         {
@@ -68,14 +75,7 @@ internal static partial class Roles
         }
 
         Lists(pages);
-        foreach ((PageDraft page, BlockDraft block) in all.Where(a => a.Block.Role == LayoutRole.Text))
-        {
-            if (IsQuote(block, page, body))
-            {
-                block.Role = LayoutRole.Quote;
-            }
-        }
-
+        Quotes(all, body, cancellationToken);
         return links;
     }
 
@@ -147,12 +147,13 @@ internal static partial class Roles
 
     /// <summary>
     /// Page headers, footers and numbers: paragraphs of one or two lines in the top or bottom margin band that come back on
-    /// two pages or more, at most a size apart in height, with the same text once digits are set aside; or, on any page, a
-    /// margin paragraph that is only a page number.
+    /// two pages or more, at most a size apart in height, with the same text once page numbers are set aside; or a margin
+    /// line on one page that is only a page number, set no larger than body text, and either the outermost text of its page
+    /// or the page's own number.
     /// </summary>
-    private static void Furniture(IReadOnlyList<PageDraft> pages, List<(PageDraft Page, BlockDraft Block)> all)
+    private static void Furniture(List<(PageDraft Page, BlockDraft Block)> all, Style body, CancellationToken cancellationToken)
     {
-        List<(PageDraft Page, BlockDraft Block, bool Top)> candidates = [];
+        List<Candidate> candidates = [];
         foreach ((PageDraft page, BlockDraft block) in all)
         {
             double height = page.Content.Height;
@@ -161,34 +162,129 @@ internal static partial class Roles
                 continue;
             }
 
-            if (block.Box.Bottom < height * Margin)
+            PageBox box = block.Box;
+            bool top = box.Bottom < height * Margin;
+            if (top || box.Top > height * (1 - Margin))
             {
-                candidates.Add((page, block, true));
-            }
-            else if (block.Box.Top > height * (1 - Margin))
-            {
-                candidates.Add((page, block, false));
+                candidates.Add(new Candidate(page, block, box, block.Text.Trim(), top));
             }
         }
 
-        foreach ((PageDraft page, BlockDraft block, bool top) in candidates)
+        // Those at the same end of the page with the same text, by height: each needs only the nearest one of another page
+        // above and below it.
+        HashSet<Candidate> repeated = new(ReferenceEqualityComparer.Instance);
+        foreach (IGrouping<(bool Top, string Key), Candidate> group in candidates.GroupBy(c => (c.Top, Normalized(c.Text))))
         {
-            string key = Normalized(block.Text);
-            int pagesWith = candidates.Where(c => c.Top == top && c.Page != page && Math.Abs(c.Block.Box.CenterY - block.Box.CenterY) <= block.Lines[0].Size
-                && Normalized(c.Block.Text) == key).Select(c => c.Page).Distinct().Count();
-            bool number = PageNumber().IsMatch(block.Text.Trim());
-            if (pagesWith >= 1 || (number && block.Lines.Count == 1))
+            cancellationToken.ThrowIfCancellationRequested();
+            Candidate[] byHeight = [.. group.OrderBy(c => c.Box.CenterY)];
+            Candidate? other = null;
+            for (int i = 1; i < byHeight.Length; i++)
             {
-                block.Role = number ? LayoutRole.PageNumber : top ? LayoutRole.PageHeader : LayoutRole.PageFooter;
-                block.Confidence = pagesWith >= 1 ? 0.95 : 0.7;
+                other = byHeight[i - 1].Page != byHeight[i].Page ? byHeight[i - 1] : other;
+                if (other is not null && byHeight[i].Box.CenterY - other.Box.CenterY <= byHeight[i].Block.Lines[0].Size)
+                {
+                    repeated.Add(byHeight[i]);
+                }
+            }
+
+            other = null;
+            for (int i = byHeight.Length - 2; i >= 0; i--)
+            {
+                other = byHeight[i + 1].Page != byHeight[i].Page ? byHeight[i + 1] : other;
+                if (other is not null && other.Box.CenterY - byHeight[i].Box.CenterY <= byHeight[i].Block.Lines[0].Size)
+                {
+                    repeated.Add(byHeight[i]);
+                }
+            }
+        }
+
+        // Where each page's text reaches, found once for the pages that ask.
+        Dictionary<PageDraft, (double Top, double Bottom)> extents = new(ReferenceEqualityComparer.Instance);
+        foreach (Candidate c in candidates)
+        {
+            bool number = IsPageNumber(c.Text, out int value);
+            bool comesBack = repeated.Contains(c);
+            if (comesBack || (number && c.Block.Lines.Count == 1 && c.Block.Lines[0].Size <= body.Size * 1.05
+                && (value == c.Page.Content.Index + 1 || Outermost(c, extents))))
+            {
+                c.Block.Role = number ? LayoutRole.PageNumber : c.Top ? LayoutRole.PageHeader : LayoutRole.PageFooter;
+                c.Block.Confidence = comesBack ? 0.95 : 0.7;
             }
         }
     }
 
-    /// <summary>Text with every run of digits and roman numerals as one sign, so page-counting text compares equal.</summary>
+    /// <summary>A short paragraph in a page's top or bottom margin band.</summary>
+    private sealed record Candidate(PageDraft Page, BlockDraft Block, PageBox Box, string Text, bool Top);
+
+    /// <summary>Whether no text on the page stands further out than a margin paragraph, by more than half its size.</summary>
+    private static bool Outermost(Candidate candidate, Dictionary<PageDraft, (double Top, double Bottom)> extents)
+    {
+        if (!extents.TryGetValue(candidate.Page, out (double Top, double Bottom) extent))
+        {
+            PageBox all = PageBox.Around(candidate.Page.Blocks.Select(b => b.Box));
+            extents[candidate.Page] = extent = (all.Top, all.Bottom);
+        }
+
+        double half = candidate.Block.Lines[0].Size / 2;
+        return candidate.Top ? candidate.Box.Top <= extent.Top + half : candidate.Box.Bottom >= extent.Bottom - half;
+    }
+
+    /// <summary>
+    /// Whether text is only a page number: a number, or a roman numeral, alone, after "page", before "of 12" or "/ 12", or a
+    /// number between dashes; with the number it says.
+    /// </summary>
+    private static bool IsPageNumber(string text, out int value)
+    {
+        value = 0;
+        Match match = PageNumber().Match(text);
+        if (!match.Success)
+        {
+            return false;
+        }
+
+        string number = match.Groups[1].Success ? match.Groups[1].Value : match.Groups[2].Value;
+        if (int.TryParse(number, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out value))
+        {
+            return true;
+        }
+
+        value = Roman(number);
+        return value > 0;
+    }
+
+    /// <summary>
+    /// The value of a roman numeral as front matter numbers its pages: well formed, all small or all capital, from i to
+    /// cccxcix; 0 for anything else, so words such as "Civil" or "DVD" are no numbers.
+    /// </summary>
+    private static int Roman(string text)
+    {
+        if (!text.All(char.IsAsciiLetterLower) && !text.All(char.IsAsciiLetterUpper))
+        {
+            return 0;
+        }
+
+        string lower = text.ToLowerInvariant();
+        if (!RomanNumeral().IsMatch(lower))
+        {
+            return 0;
+        }
+
+        int value = 0;
+        for (int i = 0; i < lower.Length; i++)
+        {
+            int digit = Digit(lower[i]);
+            value += i + 1 < lower.Length && digit < Digit(lower[i + 1]) ? -digit : digit;
+        }
+
+        return value;
+
+        static int Digit(char c) => c switch { 'i' => 1, 'v' => 5, 'x' => 10, 'l' => 50, _ => 100 };
+    }
+
+    /// <summary>Text with every run of digits and every roman numeral as one sign, so page-counting text compares equal.</summary>
     private static string Normalized(string text)
     {
-        return Digits().Replace(text.Trim(), "#");
+        return Digits().Replace(text, m => char.IsDigit(m.Value[0]) || Roman(m.Value) > 0 ? "#" : m.Value);
     }
 
     /// <summary>
@@ -478,33 +574,130 @@ internal static partial class Roles
         static string Collapse(string s) => new([.. s.Where(char.IsLetterOrDigit)]);
     }
 
+    /// <summary>Gives the quote role to the paragraphs that are set as block quotes or pull quotes.</summary>
+    private static void Quotes(List<(PageDraft Page, BlockDraft Block)> all, Style body, CancellationToken cancellationToken)
+    {
+        // Each page's text paragraphs with their boxes, in reading order; one that becomes a quote is no text any more.
+        PageDraft? current = null;
+        List<(BlockDraft Block, PageBox Box)> text = [];
+        foreach ((PageDraft page, BlockDraft block) in all.Where(a => a.Block.Role == LayoutRole.Text))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (page != current)
+            {
+                current = page;
+                text = [.. page.Blocks.Where(b => b.Role == LayoutRole.Text).OrderBy(b => b.Order).Select(b => (b, b.Box))];
+            }
+
+            if (text.Count <= MaxQuoteCandidates && IsQuote(block, text, body))
+            {
+                block.Role = LayoutRole.Quote;
+                text.RemoveAll(t => t.Block == block);
+            }
+        }
+    }
+
     /// <summary>
     /// Whether a paragraph is set in on both sides within its column, or is set apart in a style of its own and centred: a
     /// block quote or a pull quote.
     /// </summary>
-    private static bool IsQuote(BlockDraft block, PageDraft page, Style body)
+    private static bool IsQuote(BlockDraft block, List<(BlockDraft Block, PageBox Box)> text, Style body)
     {
         double size = block.Lines[0].Size;
-        List<BlockDraft> text = [.. page.Blocks.Where(b => b != block && b.Role == LayoutRole.Text).OrderBy(b => b.Order)];
-        List<BlockDraft> over = [.. text.Where(b => Math.Min(b.Box.Right, block.Box.Right) > Math.Max(b.Box.Left, block.Box.Left))];
-
-        // A block quote: set in on both sides against the paragraphs just above and below it in its column.
-        BlockDraft? above = over.Where(b => b.Box.Bottom <= block.Box.Top + 1).MaxBy(b => b.Box.Bottom);
-        BlockDraft? below = over.Where(b => b.Box.Top >= block.Box.Bottom - 1).MinBy(b => b.Box.Top);
-        bool setIn = above is not null && below is not null && block.Lines.Count >= 2
-            && new[] { above, below }.All(n => block.Box.Left > n.Box.Left + (size * 1.5) && block.Box.Right < n.Box.Right - (size * 1.5));
-
-        // A pull quote: larger, bolder or italic, across the gutter between two columns of text that run beside each other,
-        // set in from both their outer edges.
         Style style = Style.Of(block);
         bool emphasised = style.Size > body.Size * 1.05 || (style.Bold && !body.Bold) || FontTraits.IsItalic(block.Lines[0].Words[0].Glyphs[0].Font);
-        bool across = emphasised && over.Any(a => over.Any(b => a.Box.Right < b.Box.Left && Math.Min(a.Box.Bottom, b.Box.Bottom) > Math.Max(a.Box.Top, b.Box.Top)
-            && block.Box.Left > a.Box.Left + (size * 2) && block.Box.Right < b.Box.Right - (size * 2) && block.Box.Left < a.Box.Right && block.Box.Right > b.Box.Left));
-        return setIn || across;
+        if (block.Lines.Count < 2 && !emphasised)
+        {
+            return false;
+        }
+
+        // A block quote: set in on both sides against the paragraphs just above and below it in its column.
+        // A pull quote: larger, bolder or italic, across the gutter between two columns of text that run beside each other,
+        // set in from both their outer edges.
+        PageBox box = block.Box;
+        PageBox? above = null, below = null;
+        List<PageBox> left = [], right = [];
+        foreach ((BlockDraft other, PageBox b) in text)
+        {
+            if (other == block || !(Math.Min(b.Right, box.Right) > Math.Max(b.Left, box.Left)))
+            {
+                continue;
+            }
+
+            if (b.Bottom <= box.Top + 1 && (above is null || b.Bottom > above.Value.Bottom))
+            {
+                above = b;
+            }
+
+            if (b.Top >= box.Bottom - 1 && (below is null || b.Top < below.Value.Top))
+            {
+                below = b;
+            }
+
+            if (emphasised && box.Left > b.Left + (size * 2) && box.Left < b.Right)
+            {
+                left.Add(b);
+            }
+
+            if (emphasised && box.Right < b.Right - (size * 2) && box.Right > b.Left)
+            {
+                right.Add(b);
+            }
+        }
+
+        bool setIn = above is PageBox a && below is PageBox c && block.Lines.Count >= 2
+            && SetIn(a) && SetIn(c);
+        return setIn || Beside(left, right);
+
+        bool SetIn(PageBox n) => box.Left > n.Left + (size * 1.5) && box.Right < n.Right - (size * 1.5);
     }
 
-    [GeneratedRegex(@"^\s*(?:page\s+)?(?:\d{1,4}|[ivxlcdm]{1,7})(?:\s*(?:of|/)\s*\d{1,4})?\s*$|^\s*[-\u2013\u2014]\s*\d{1,4}\s*[-\u2013\u2014]\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    /// <summary>
+    /// Whether a box of <paramref name="left"/> ends before one of <paramref name="right"/> begins while the two stand level:
+    /// the boxes taken from the top down, each against the reaching furthest of the other side still level with it.
+    /// </summary>
+    private static bool Beside(List<PageBox> left, List<PageBox> right)
+    {
+        if (left.Count == 0 || right.Count == 0)
+        {
+            return false;
+        }
+
+        // Bottoms queued so that the first to come out ends furthest left (left side) or starts furthest right (right side).
+        PriorityQueue<double, double> ends = new(), starts = new();
+        foreach ((PageBox box, bool isLeft) in left.Select(b => (b, true)).Concat(right.Select(b => (b, false))).Where(b => b.Item1.Bottom > b.Item1.Top)
+            .OrderBy(b => b.Item1.Top))
+        {
+            PriorityQueue<double, double> others = isLeft ? starts : ends;
+            double bottom, reach;
+            while (others.TryPeek(out bottom, out reach) && !(bottom > box.Top))
+            {
+                others.Dequeue();
+            }
+
+            if (others.TryPeek(out bottom, out reach) && (isLeft ? box.Right < -reach : reach < box.Left))
+            {
+                return true;
+            }
+
+            if (isLeft)
+            {
+                ends.Enqueue(box.Bottom, box.Right);
+            }
+            else
+            {
+                starts.Enqueue(box.Bottom, -box.Left);
+            }
+        }
+
+        return false;
+    }
+
+    [GeneratedRegex(@"^\s*(?:page\s+)?(\d{1,4}|[ivxlcdm]{1,7})(?:\s*(?:of|/)\s*\d{1,4})?\s*$|^\s*[-\u2013\u2014]\s*(\d{1,4})\s*[-\u2013\u2014]\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex PageNumber();
+
+    [GeneratedRegex(@"^c{0,3}(?:xc|xl|l?x{0,3})(?:ix|iv|v?i{0,3})$", RegexOptions.CultureInvariant)]
+    private static partial Regex RomanNumeral();
 
     [GeneratedRegex(@"\d+|\b[ivxlcdm]{1,7}\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Digits();

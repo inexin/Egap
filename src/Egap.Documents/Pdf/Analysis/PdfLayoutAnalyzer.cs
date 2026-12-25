@@ -30,7 +30,7 @@ public static class PdfLayoutAnalyzer
     /// </summary>
     /// <param name="document">The document.</param>
     /// <param name="options">How to analyse; <see cref="PdfLayoutOptions.Default"/> when null.</param>
-    /// <param name="cancellationToken">Stops between pages.</param>
+    /// <param name="cancellationToken">Stops the analysis.</param>
     public static IReadOnlyList<PdfPageLayout> Analyze(PdfDocument document, PdfLayoutOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(document);
@@ -69,19 +69,19 @@ public static class PdfLayoutAnalyzer
         foreach (int index in indices)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            drafts.Add(PageAnalysis.Analyze(document, index, tags, outline, options));
+            drafts.Add(PageAnalysis.Analyze(document, index, tags, outline, options, cancellationToken));
         }
 
-        return (drafts, Finish(drafts, outline));
+        return (drafts, Finish(drafts, outline, cancellationToken));
     }
 
     /// <summary>
     /// The document-level stages: roles over all pages, artifact blocks that are not furniture dropped, tables and paragraphs
     /// carried on across pages.
     /// </summary>
-    internal static List<Roles.NoteLink> Finish(List<PageDraft> drafts, IReadOnlyList<OutlineEntry> outline)
+    internal static List<Roles.NoteLink> Finish(List<PageDraft> drafts, IReadOnlyList<OutlineEntry> outline, CancellationToken cancellationToken = default)
     {
-        List<Roles.NoteLink> links = Roles.Assign(drafts, outline);
+        List<Roles.NoteLink> links = Roles.Assign(drafts, outline, cancellationToken);
         foreach (PageDraft draft in drafts)
         {
             draft.Blocks.RemoveAll(b => b.Artifact && b.Role is not (LayoutRole.PageHeader or LayoutRole.PageFooter or LayoutRole.PageNumber));
@@ -153,7 +153,7 @@ public static class PdfLayoutAnalyzer
                     placed ??= f.Images.Count > 0 ? Placed(page) : null;
                     List<PageLine> text = [.. draft.Content.Lines];
                     elements.Add(new LayoutFigure(PageAnalysis.Rect(f.Box), order, f.Tag is null ? 0.7 : 1, page,
-                        [.. f.Images.Select(i => new LayoutImage(Match(i, placed, draft.Content), PageAnalysis.Rect(i.Bounds), [.. i.Corners.Select(PageAnalysis.Point)]))],
+                        [.. f.Images.Select(i => new LayoutImage(Match(i, placed, draft.Content), PageAnalysis.Rect(i.Bounds), [.. i.Corners.Select(PageAnalysis.Point)], i.Changed))],
                         [.. f.Lines.Select(Line)], f.AltText, f.Decorative, FigureFinder.InLine(f, text), FigureFinder.Wrapped(f, text)));
                     break;
             }

@@ -79,4 +79,17 @@ public sealed class FormFieldExportTests
             return PdfDocument.Open(saved.ToArray());
         }
     }
+
+    [Theory]
+    [InlineData("2", "2")]
+    [InlineData("3", "1", "3")]
+    public void RadioButtonsWithRepeatedValuesStillBecomeOneGroup(params string[] values)
+    {
+        Document html = HtmlFormat.Parse(string.Concat(values.Select(v => $"<input type=\"radio\" name=\"q\" value=\"{v}\">")));
+
+        using PdfDocument pdf = Reopen(html.ToPdf(WithFields));
+
+        PdfRadioButtonField group = Assert.IsType<PdfRadioButtonField>(Assert.Single(pdf.Form.GetTerminalFields()));
+        Assert.Equal(values.Length, group.Options.Distinct().Count());
+    }
 }

@@ -28,7 +28,8 @@ public sealed class XslFoLoadOptions
 
     /// <summary>
     /// The limits on the file: <see cref="DocumentLimits.MaxPartSize"/> caps the file and each image, and
-    /// <see cref="DocumentLimits.MaxDepth"/> caps how deep elements nest.
+    /// <see cref="DocumentLimits.MaxDepth"/> caps how deep elements nest, in XSL-FO and in XML for a style sheet. The reader
+    /// also has fixed limits on how deep property expressions nest and on the columns and spanned cells of tables.
     /// </summary>
     public DocumentLimits Limits { get; init; } = new();
 
@@ -44,7 +45,8 @@ public sealed class XslFoLoadOptions
     /// <summary>
     /// Whether XML that is not XSL-FO and has no <see cref="Stylesheet"/> is transformed by the style sheet its
     /// <c>&lt;?xml-stylesheet type="text/xsl" href="..."?&gt;</c> instruction names, fetched (with its includes and imports)
-    /// through <see cref="ResourceResolver"/> relative to <see cref="BaseUri"/>. Off by default.
+    /// through <see cref="ResourceResolver"/> relative to <see cref="BaseUri"/>. A file that names itself as its style sheet is
+    /// refused. Off by default.
     /// </summary>
     public bool ApplyStylesheetInstruction { get; init; }
 
@@ -214,7 +216,7 @@ public static class XslFoFormat
                 throw new NotSupportedException("The file names an XSLT style sheet, which needs dynamic code; native AOT builds cannot run it.");
             }
 
-            bytes = FromInstruction(href, options).Transform(bytes, options.StylesheetParameters, options.Limits);
+            bytes = FromInstruction(href, bytes, options).Transform(bytes, options.StylesheetParameters, options.Limits);
         }
 
         return FoReader.Read(bytes, options, out warnings);
@@ -290,12 +292,18 @@ public static class XslFoFormat
 
     /// <summary>The style sheet an <c>xml-stylesheet</c> instruction names, fetched and compiled through the options' resolver.</summary>
     [RequiresDynamicCode(XslFoStylesheet.DynamicCode)]
-    private static XslFoStylesheet FromInstruction(string href, XslFoLoadOptions options)
+    private static XslFoStylesheet FromInstruction(string href, byte[] file, XslFoLoadOptions options)
     {
         Uri? address = options.BaseUri is { } baseUri ? (Uri.TryCreate(baseUri, href, out Uri? joined) ? joined : null) : Uri.TryCreate(href, UriKind.Absolute, out Uri? absolute) ? absolute : null;
         if (address is null || options.ResourceResolver is not { } fetch || fetch(address) is not { } bytes)
         {
             throw new DocumentException($"The style sheet the file names ({href}) could not be read.");
+        }
+
+        if (bytes.AsSpan().SequenceEqual(file))
+        {
+            // Such a file is data and program at once: running it is left to a caller who passes it as the style sheet.
+            throw new DocumentException($"The file names itself ({href}) as its style sheet.");
         }
 
         return XslFoStylesheet.Compile(bytes, address, XslFoStylesheet.ResolverFor(fetch));

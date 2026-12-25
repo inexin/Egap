@@ -54,8 +54,9 @@ internal static class ConvertCommand
             HelpName = "key=value",
             AllowMultipleArgumentsPerToken = false,
         };
-        Option<string?> xsl = new("--xsl") { Description = "XML to PDF: an XSLT 1.0 style sheet that turns the input into XSL-FO; its includes and imports are read from its own folder. XML with an xml-stylesheet instruction uses the style sheet it names without this.", HelpName = "style.xsl" };
-        Option<string[]> param = new("--param") { Description = "With --xsl: a style sheet parameter, as name=value; give it once per parameter.", HelpName = "name=value", AllowMultipleArgumentsPerToken = false };
+        Option<string?> xsl = new("--xsl") { Description = "XML to PDF: an XSLT 1.0 style sheet that turns the input into XSL-FO; its includes and imports are read from its own folder. XML that names its style sheet needs this or --apply-stylesheet-instruction.", HelpName = "style.xsl" };
+        Option<bool> applyStylesheet = new("--apply-stylesheet-instruction") { Description = "XML to PDF: run the style sheet the file's xml-stylesheet instruction names, read from the file's folder or --base-dir. A style sheet is a program: use this only for files you trust. Not offered over MCP." };
+        Option<string[]> param = new("--param") { Description = "With --xsl or --apply-stylesheet-instruction: a style sheet parameter, as name=value; give it once per parameter.", HelpName = "name=value", AllowMultipleArgumentsPerToken = false };
         Option<string?> baseDir = new("--base-dir") { Description = "HTML and Markdown: the folder images and style sheets are read from; the input's folder by default.", HelpName = "folder" };
         Option<string[]> allowPath = new("--allow-path") { Description = "HTML: a further folder resources may come from; give it once per folder.", HelpName = "folder", AllowMultipleArgumentsPerToken = false };
         Option<bool> allowNetwork = new("--allow-network") { Description = "HTML: fetch http and https resources (10 s and 50 MB each at most)." };
@@ -84,7 +85,7 @@ internal static class ConvertCommand
         inputs.AddTo(command);
         output.AddTo(command);
         command.Options.Add(to);
-        foreach (Option option in (Option[])[dpi, slides, hidden, print, handoutSlides, noNotes, pageSize, landscape, margins, header, footer, headerHtml, footerHtml, toc, letterhead, appendPdf, pdfa, tagged, set, xsl, param, baseDir, allowPath, allowNetwork, mode, attachments, embedSource, noGeo, ignoreSource, comments, revisions, balloons, pages.Pages, blankPages, tablesOnly])
+        foreach (Option option in (Option[])[dpi, slides, hidden, print, handoutSlides, noNotes, pageSize, landscape, margins, header, footer, headerHtml, footerHtml, toc, letterhead, appendPdf, pdfa, tagged, set, xsl, applyStylesheet, param, baseDir, allowPath, allowNetwork, mode, attachments, embedSource, noGeo, ignoreSource, comments, revisions, balloons, pages.Pages, blankPages, tablesOnly])
         {
             command.Options.Add(option);
         }
@@ -134,6 +135,7 @@ internal static class ConvertCommand
                 Password = secret,
                 Stylesheet = Stylesheet(session, result.GetValue(xsl)),
                 StylesheetParameters = StylesheetParameters(result.GetValue(param)),
+                ApplyStylesheetInstruction = result.GetValue(applyStylesheet),
             };
             options = options with
             {
@@ -385,6 +387,13 @@ internal static class ConvertCommand
                         return [path];
                     }
 
+                    if (options is { Stylesheet: null, ApplyStylesheetInstruction: false } && Path.GetExtension(file.Path).Equals(".xml", StringComparison.OrdinalIgnoreCase)
+                        && XslFoFormat.StylesheetInstruction(File.ReadAllBytes(file.Path)) is { } named)
+                    {
+                        // The library's message names its options; the command says which of its own to give.
+                        throw new DocumentException($"{file.Display} names a style sheet ({named}), which was not run. A style sheet is a program, so run it only if you trust where the file came from: with --apply-stylesheet-instruction on the command line, or with --xsl (the xsl argument over MCP, after asking the user).");
+                    }
+
                     PdfConvertOptions told = WithLayoutWarnings(session, options, file.Display);
                     using PdfDocument pdf = mail is { } drawn && EmailFiles.IsMessage(file.Path)
                         ? PdfConvert.FromDocument(LoadMessage(session, file, drawn), told)
@@ -634,7 +643,7 @@ internal static class ConvertCommand
         _ => PresentationFormat.Pptx,
     };
 
-    /// <summary>A PDF read through layout analysis; an encrypted one is opened with its password and decrypted first.</summary>
+    /// <summary>A PDF read through layout analysis; an encrypted one is opened with its password.</summary>
     internal static Document FromPdf(EgapSession session, InputFile file, string? password, PdfToDocumentMode mode, EmbeddedSourceMode embedded)
     {
         PdfToDocumentOptions options = new()
@@ -644,15 +653,8 @@ internal static class ConvertCommand
             OnWarning = warning => session.Warn($"{file.Display}: {warning}"),
         };
         using PdfDocument pdf = PdfInput.Open(session, file, password);
-        if (!pdf.IsEncrypted)
-        {
-            return PdfToDocument.LoadPdf(file.Path!, options);
-        }
-
-        using MemoryStream plain = new();
-        pdf.Save(plain, PdfSaveOptions.Default with { Encryption = PdfEncryption.None });
-        plain.Position = 0;
-        return PdfToDocument.LoadPdf(plain, options);
+        // Read as opened: a decrypted copy would be a file saved again, whose embedded source is not used.
+        return pdf.IsEncrypted ? PdfToDocument.Convert(pdf, options) : PdfToDocument.LoadPdf(file.Path!, options);
     }
 
     /// <summary>
