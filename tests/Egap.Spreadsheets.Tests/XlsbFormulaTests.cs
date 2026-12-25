@@ -69,6 +69,52 @@ public sealed class XlsbFormulaTests
     }
 
     [Fact]
+    public void WritesALongCallAndItsRangeAsAShortOne()
+    {
+        XlsLinks links = new();
+        links.SheetNames.Add("Deals");
+        links.Books.Add(new XlsSupBook { Kind = XlsSupBookKind.Self });
+        links.Sheets.Add((0, 0, 0));
+
+        // SUM of 40 texts and of a range whose right side is a long chain, past the length joined at once.
+        string word = new('w', 20);
+        byte[] text = [0x17, 20, 0, .. System.Text.Encoding.Unicode.GetBytes(word)];
+        List<byte> tokens = [];
+        for (int i = 0; i < 40; i++)
+        {
+            tokens.AddRange(text);
+        }
+
+        tokens.AddRange([0x42, 40, 4, 0]);
+        string quoted = "\"" + word + "\"";
+        Assert.Equal("SUM(" + string.Join(',', Enumerable.Repeat(quoted, 40)) + ")", XlsbFormula.Decode(links, tokens.ToArray(), [], 0, 0));
+
+        tokens.Clear();
+        tokens.AddRange(Convert.FromHexString("3A0000" + "050000000500"));
+        tokens.AddRange(Convert.FromHexString("3A0000" + "070000000500"));
+        for (int i = 0; i < 40; i++)
+        {
+            tokens.AddRange(text);
+            tokens.Add(0x08);
+        }
+
+        tokens.Add(0x11);
+        Assert.Equal("Deals!$F$6:'Deals'!$F$8" + string.Concat(Enumerable.Repeat("&" + quoted, 40)), XlsbFormula.Decode(links, tokens.ToArray(), [], 0, 0));
+    }
+
+    [Theory]
+    [InlineData(2, 0, 2, "Sales[[Jan]:[Mar]]")]
+    [InlineData(2, 1, 1, "Sales[Feb]")]
+    [InlineData(1, 0, 0, "Sales[Jan]")]
+    public void KeepsTheOuterBracketsOfARangeOfColumns(int columns, int first, int last, string expected)
+    {
+        XlsLinks links = new();
+        links.Tables[1] = ("Sales", ["Jan", "Feb", "Mar"]);
+        byte[] tokens = [0x18, 0x19, 0, 0, (byte)columns, 0, 1, 0, 0, 0, (byte)first, 0, (byte)last, 0];
+        Assert.Equal(expected, XlsbFormula.Decode(links, tokens, [], 0, 0));
+    }
+
+    [Fact]
     public void QuotesTheSheetAfterARangesColon()
     {
         XlsLinks links = new();
