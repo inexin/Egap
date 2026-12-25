@@ -3,8 +3,8 @@ using System.Diagnostics;
 namespace Egap.Cli.Tests;
 
 /// <summary>
-/// XSL-FO whose expressions go up through many ancestors, converted by the tool in a process of its own: running out of
-/// stack ends a process, which no test can catch from inside it.
+/// XSL-FO whose expressions go up through many ancestors, converted by the tool in a process of its own, so a conversion
+/// that fails to come back cannot take the test run with it.
 /// </summary>
 public sealed class XslFoExpressionTests : IDisposable
 {
