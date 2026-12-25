@@ -498,7 +498,7 @@ internal static class ConvertCommand
             return null;
         }
 
-        string[] files = [.. value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(f => Checked(session, f, "--letterhead"))];
+        string[] files = [.. value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(f => NotEncrypted(session, Checked(session, f, "--letterhead"), f, "--letterhead"))];
         return files.Length switch
         {
             1 => PdfLetterhead.FromFile(files[0]),
@@ -527,10 +527,32 @@ internal static class ConvertCommand
                 range = PageOption.Parse(value[(hash + 1)..], $"--append-pdf '{value}':");
             }
 
-            appends.Add(new PdfAppendFile(Checked(session, file, "--append-pdf"), new PdfAppendOptions { Pages = range }));
+            appends.Add(new PdfAppendFile(NotEncrypted(session, Checked(session, file, "--append-pdf"), file, "--append-pdf"), new PdfAppendOptions { Pages = range }));
         }
 
         return appends;
+    }
+
+    /// <summary>
+    /// The path of a PDF whose pages go into the new one, refused when it is encrypted, with or without a password to open
+    /// it: the new PDF would not be (<see cref="EncryptionRule"/>).
+    /// </summary>
+    private static string NotEncrypted(EgapSession session, string full, string name, string option)
+    {
+        try
+        {
+            using PdfDocument document = PdfDocument.Open(full, session.ReadOptions with { Strict = false });
+            if (!document.IsEncrypted)
+            {
+                return full;
+            }
+        }
+        catch (PdfPasswordException)
+        {
+            // It needs a password to open, so it is encrypted.
+        }
+
+        throw EncryptionRule.Refusal($"{option}: {name} is encrypted and the new PDF would not be. Decrypt it first (egap decrypt), then give the decrypted file.");
     }
 
     /// <summary>The full path of a file an option names, checked against the folders the session may read.</summary>

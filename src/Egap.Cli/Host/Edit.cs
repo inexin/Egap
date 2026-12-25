@@ -56,8 +56,16 @@ internal sealed class EditContext(EgapSession session, InputFile file) : IDispos
     /// </summary>
     public PdfSaveOptions Apply(PdfDocument document, PdfSaveOptions options)
     {
+        bool keeps = FromEncrypted && Encryption.Kind == PdfEncryptionKind.Keep && options.Encryption.Kind == PdfEncryptionKind.Keep;
+
+        // A document made PDF/A or PDF/X is saved without encryption, whatever it was opened with.
+        if (keeps && (document.WriterConformance != PdfAConformance.None || document.WriterPdfX != PdfXConformance.None))
+        {
+            throw EncryptionRule.Refusal("The input is encrypted, and a PDF/A or PDF/X file cannot be. Decrypt the file first (egap decrypt, or a decrypt step in egap run).");
+        }
+
         // A document that replaced the opened one, such as an imposed one, has none of its encryption.
-        if (FromEncrypted && !document.IsEncrypted && Encryption.Kind == PdfEncryptionKind.Keep && options.Encryption.Kind == PdfEncryptionKind.Keep)
+        if (keeps && !document.IsEncrypted)
         {
             throw EncryptionRule.Refusal("The input is encrypted and the output would not be. To remove the encryption, decrypt the file first (egap decrypt, or a decrypt step in egap run); to encrypt the output, add an encrypt step in egap run.");
         }

@@ -42,10 +42,11 @@ Every command follows the same rules, which are those of Egami's `egami` command
   safety limit.
 - **Safety limits.** `--limit objects=2M,decoded=512MB,ratio=200,depth=64,xref=512` or `EGAP_LIMITS`, and for PostScript
   `steps=500M,memory=1GB`; `--strict` refuses damaged files instead of repairing them.
-- **Encrypted files.** What egap makes from an encrypted PDF keeps its encryption, or nothing is written. `split` and
-  `merge` make new files, so they refuse encrypted ones; `impose`, the `append` step and `ocr` (which writes PDF/A by
-  default) refuse to write without encryption. Decrypt first with `egap decrypt` or a `decrypt` step, encrypt the result
-  with an `encrypt` step, or give `ocr --pdfa none`.
+- **Encrypted files.** A PDF egap makes from an encrypted PDF keeps its encryption, or nothing is written. `split` and
+  `merge` make new files, so they refuse encrypted ones, as `convert --append-pdf` and `--letterhead` do; `impose` and
+  the `append` step refuse to write without encryption. A PDF/A or PDF/X file cannot be encrypted, so `pdfa convert`,
+  `pdfx convert`, `invoice embed` and `ocr` (which writes PDF/A by default) refuse encrypted input too. Decrypt first with
+  `egap decrypt` or a `decrypt` step, encrypt an imposed file with an `encrypt` step, or give `ocr --pdfa none`.
 - **Network.** None, except a timestamp authority and OCSP or CRL fetches while signing, and remote HTML resources with
   `--allow-network`.
 

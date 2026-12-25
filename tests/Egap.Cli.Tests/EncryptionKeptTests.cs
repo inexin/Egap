@@ -38,6 +38,71 @@ public sealed class EncryptionKeptTests : IDisposable
     }
 
     [Theory]
+    [InlineData("pdfa", "convert", "locked.pdf", "-o", "out.pdf")]
+    [InlineData("pdfx", "convert", "locked.pdf", "--level", "x-4", "-o", "out.pdf")]
+    [InlineData("run", "locked.pdf", "pdfa", "+", "save", "out.pdf")]
+    [InlineData("run", "locked.pdf", "pdfx", "--level", "x-4", "+", "save", "out.pdf")]
+    [InlineData("run", "--workflow", "w.json", "locked.pdf")]
+    [InlineData("invoice", "embed", "locked.pdf", "--xml", "invoice.xml", "-o", "out.pdf")]
+    public void APdfAOrPdfXFileIsNotMadeFromAnEncryptedOne(params string[] command)
+    {
+        Make("locked.pdf", PdfEncryption.Aes256("open", "owner", PdfPermissions.Print));
+        _tool.Write("w.json", """{ "egap": 1, "steps": [ { "op": "pdfa" }, { "op": "save", "path": "out.pdf" } ] }"""u8.ToArray());
+        _tool.Write("invoice.xml", """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <rsm:CrossIndustryInvoice xmlns:rsm="urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100" xmlns:ram="urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100">
+              <rsm:ExchangedDocumentContext>
+                <ram:GuidelineSpecifiedDocumentContextParameter><ram:ID>urn:cen.eu:en16931:2017</ram:ID></ram:GuidelineSpecifiedDocumentContextParameter>
+              </rsm:ExchangedDocumentContext>
+              <rsm:ExchangedDocument><ram:ID>2026-118</ram:ID><ram:TypeCode>380</ram:TypeCode></rsm:ExchangedDocument>
+            </rsm:CrossIndustryInvoice>
+            """u8.ToArray());
+        string[] words = command[0] switch
+        {
+            "run" => WithPassword(command),
+            _ => [.. command, "--password-env", "PW"],
+        };
+
+        ToolRun run = _tool.Run(words);
+
+        Assert.True(run.Code == ExitCodes.Failed, run.Error);
+        Assert.Contains("egap decrypt", run.Error, StringComparison.Ordinal);
+        Assert.Empty(Directory.GetFiles(_tool.Folder, "out*"));
+    }
+
+    [Theory]
+    [InlineData("run", "locked.pdf", "decrypt", "+", "pdfa", "+", "save", "out.pdf")]
+    [InlineData("run", "locked.pdf", "pdfa", "+", "decrypt", "+", "save", "out.pdf")]
+    public void ADecryptStepLetsAPdfAFileBeMade(params string[] command)
+    {
+        Make("locked.pdf", PdfEncryption.Aes256("open", "owner", PdfPermissions.All));
+
+        ToolRun run = _tool.Run(WithPassword(command));
+
+        Assert.True(run.Code == ExitCodes.Success, run.Error);
+        using PdfDocument output = PdfDocument.Open(_tool.PathOf("out.pdf"));
+        Assert.False(output.IsEncrypted);
+        Assert.NotEqual(PdfAConformance.None, output.Conformance);
+    }
+
+    [Theory]
+    [InlineData("--append-pdf", "")]
+    [InlineData("--append-pdf", "open")]
+    [InlineData("--letterhead", "")]
+    [InlineData("--letterhead", "open")]
+    public void ConvertTakesNoEncryptedPagesIntoAnUnencryptedFile(string option, string userPassword)
+    {
+        Make("locked.pdf", PdfEncryption.Aes256(userPassword, "owner", PdfPermissions.Print));
+        _tool.Write("a.md", "# Letter\n"u8.ToArray());
+
+        ToolRun run = _tool.Run("convert", "a.md", option, "locked.pdf", "-o", "out.pdf");
+
+        Assert.True(run.Code == ExitCodes.Failed, run.Error);
+        Assert.Contains("egap decrypt", run.Error, StringComparison.Ordinal);
+        Assert.Empty(Directory.GetFiles(_tool.Folder, "out*"));
+    }
+
+    [Theory]
     [InlineData("run", "locked.pdf", "decrypt", "+", "impose", "--nup", "2x1", "+", "save", "out.pdf")]
     [InlineData("run", "locked.pdf", "impose", "--nup", "2x1", "+", "decrypt", "+", "save", "out.pdf")]
     public void ADecryptStepRemovesTheEncryption(params string[] command)
