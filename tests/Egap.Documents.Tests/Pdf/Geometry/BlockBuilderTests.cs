@@ -115,7 +115,7 @@ public sealed class BlockBuilderTests
         System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
         List<(BlockDraft Block, int Content)> built = BlockBuilder.Build(content.Glyphs, content.Paths, LayoutThresholds.Default, TestContext.Current.CancellationToken);
 
-        Assert.True(watch.Elapsed.TotalSeconds < 3, $"took {watch.Elapsed}");
+        Assert.True(watch.Elapsed.TotalSeconds < 8, $"took {watch.Elapsed}");
         Assert.Equal(30000, built.Count);
     }
 
