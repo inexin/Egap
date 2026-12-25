@@ -357,7 +357,7 @@ internal sealed partial class ChartRenderer
             return 0;
         }
 
-        return ((plot.Series.Count + 1) * TableRow()) + TableInset;
+        return ((SeriesIn(plot).Count + 1) * TableRow()) + TableInset;
     }
 
     private float TableRow() => Measure("0", LookOf(chart.TextFormat, baseSize)).Height * TableRowShare;
@@ -365,7 +365,7 @@ internal sealed partial class ChartRenderer
     /// <summary>A 3D chart's data table: a row of categories over a row for each series, the width of the chart.</summary>
     private void DrawDataTable(ChartPlot plot, List<ChartSeries> series, DrawnAxis across)
     {
-        if (DataTableOf() is not { } table || across.Count == 0)
+        if (DataTableOf() is not { } table || across.Count == 0 || series.Count == 0)
         {
             return;
         }
@@ -426,7 +426,7 @@ internal sealed partial class ChartRenderer
             }
 
             TextAt(SeriesName(series[k]), look, x, y + capDrop, Egami.Fonts.Layout.TextAlign.Left);
-            IReadOnlyList<double?> values = series[k].Values.Numbers;
+            IReadOnlyList<double?> values = Data(series[k]).Values;
             for (int i = 0; i < across.Count && i < values.Count; i++)
             {
                 if (values[i] is { } value)
@@ -608,7 +608,7 @@ internal sealed partial class ChartRenderer
         float total = (float)(bar * (slots - ((slots - 1) * overlap)));
         float cell = view.Depth / rows;
         float thick = cell / (1 + gapDepth);
-        int categories = series.Max(s => s.Values.Count);
+        int categories = series.Max(s => Data(s).Values.Count);
         double[] positive = new double[categories];
         double[] negative = new double[categories];
         double[] sums = new double[categories];
@@ -616,7 +616,7 @@ internal sealed partial class ChartRenderer
         {
             foreach (ChartSeries s in series)
             {
-                IReadOnlyList<double?> values = s.Values.Numbers;
+                IReadOnlyList<double?> values = Data(s).Values;
                 for (int i = 0; i < values.Count; i++)
                 {
                     sums[i] += Math.Abs(values[i] ?? 0);
@@ -630,8 +630,9 @@ internal sealed partial class ChartRenderer
         for (int k = 0; k < series.Count; k++)
         {
             ChartSeries s = series[k];
-            IReadOnlyList<double?> values = s.Values.Numbers;
+            IReadOnlyList<double?> values = Data(s).Values;
             Rgba8 own = SeriesColor(s);
+            ChartBarShape shape = ChartPlot.ShapeOf(s) ?? shapeOfPlot;
             int slot = stacked || standard ? 0 : k;
             float z = (standard ? (k + 0.5f) * cell : cell / 2) - (thick / 2);
             for (int i = 0; i < values.Count; i++)
@@ -665,7 +666,13 @@ internal sealed partial class ChartRenderer
                 ChartPoint? point = PointOf(s, i);
                 ChartFormat format = point is not null && Has(point.Format) ? point.Format : s.Format;
                 Rgba8 color = SolidColor(format, vary ? PointColor(i, values.Count) : own);
-                ChartBarShape shape = ChartPlot.ShapeOf(s) ?? shapeOfPlot;
+                // Labels go by the face looking at the eye.
+                float face = view.FromFront ? z : z + thick;
+                Vector2 foot = sideways ? view.At(a, middle, face) : view.At(middle, a, face);
+                Vector2 head = sideways ? view.At(b, middle, face) : view.At(middle, b, face);
+                marks[(s, i)] = sideways
+                    ? new Mark(MarkKind.Bar, default, (foot.Y + head.Y) / 2, foot.X, head.X, false)
+                    : new Mark(MarkKind.Bar, default, (foot.X + head.X) / 2, foot.Y, head.Y);
                 float tip = shape is ChartBarShape.ConeToMax or ChartBarShape.PyramidToMax ? along2 : b;
                 if (shape is ChartBarShape.Box)
                 {
@@ -761,7 +768,7 @@ internal sealed partial class ChartRenderer
         ChartGrouping grouping = plot.Grouping ?? ChartGrouping.Standard;
         bool stacked = grouping is ChartGrouping.Stacked or ChartGrouping.PercentStacked;
         bool percent = grouping == ChartGrouping.PercentStacked;
-        int count = series.Count == 0 ? 0 : series.Max(s => s.Values.Count);
+        int count = series.Count == 0 ? 0 : series.Max(s => Data(s).Values.Count);
         if (count == 0)
         {
             return;
@@ -775,9 +782,10 @@ internal sealed partial class ChartRenderer
         {
             foreach (ChartSeries s in series)
             {
-                for (int i = 0; i < s.Values.Count; i++)
+                IReadOnlyList<double?> values = Data(s).Values;
+                for (int i = 0; i < values.Count; i++)
                 {
-                    totals[i] += Math.Abs(s.Values.Numbers[i] ?? 0);
+                    totals[i] += Math.Abs(values[i] ?? 0);
                 }
             }
         }
@@ -791,9 +799,10 @@ internal sealed partial class ChartRenderer
             float front = view.FromFront ? z0 : z1;
             double[] low = new double[count];
             double[] high = new double[count];
+            IReadOnlyList<double?> given = Data(s).Values;
             for (int i = 0; i < count; i++)
             {
-                double v = i < s.Values.Count && s.Values.Numbers[i] is { } n && double.IsFinite(n) ? n : 0;
+                double v = i < given.Count && given[i] is { } n && double.IsFinite(n) ? n : 0;
                 if (percent && totals[i] > 0)
                 {
                     v /= totals[i];
@@ -838,6 +847,11 @@ internal sealed partial class ChartRenderer
             for (int i = 0; i < count; i++)
             {
                 face.Add(view.At(X(i), Y(high[i]), front));
+                if (i < given.Count && given[i] is { } shown && double.IsFinite(shown))
+                {
+                    Vector2 foot = view.At(X(i), Y(low[i]), front);
+                    marks[(s, i)] = new Mark(MarkKind.Area, default, face[^1].X, foot.Y, face[^1].Y);
+                }
             }
 
             for (int i = count - 1; i >= 0; i--)
@@ -861,7 +875,16 @@ internal sealed partial class ChartRenderer
             Rgba8 color = LineOf(s.Format, SeriesColor(s), 2.25f)?.Color ?? SeriesColor(s);
             float z0 = (standard ? (k + 0.5f) * cell : cell / 2) - (thick / 2);
             float z1 = z0 + thick;
-            IReadOnlyList<double?> values = s.Values.Numbers;
+            IReadOnlyList<double?> values = Data(s).Values;
+            for (int i = 0; i < values.Count; i++)
+            {
+                if (values[i] is { } v && double.IsFinite(v))
+                {
+                    Vector2 at = view.At((float)CategoryOn(across, i) * view.Width, (float)PlaceOn(up, v) * view.Height, view.FromFront ? z0 : z1);
+                    marks[(s, i)] = new Mark(MarkKind.Point, at, at.X);
+                }
+            }
+
             for (int i = 0; i + 1 < values.Count; i++)
             {
                 if (values[i] is not { } a || values[i + 1] is not { } b || !double.IsFinite(a) || !double.IsFinite(b))
@@ -902,7 +925,8 @@ internal sealed partial class ChartRenderer
             return;
         }
 
-        int columns = series.Max(s => s.Values.Count);
+        IReadOnlyList<double?>[] given = [.. series.Select(s => Data(s).Values)];
+        int columns = given.Max(v => v.Count);
         if (columns == 0)
         {
             return;
@@ -918,23 +942,35 @@ internal sealed partial class ChartRenderer
         bool flat = Math.Abs(view.At(0, 0, 0).Y - view.At(0, view.Height, 0).Y) < 0.5f;
         float Z(int k) => series.Count > 1 ? (seriesAxis?.Reversed == true ? series.Count - 1 - k : k) / (float)(series.Count - 1) * view.Depth : view.Depth / 2;
         float X(int i) => columns > 1 ? i / (float)(columns - 1) * view.Width : view.Width / 2;
-        double V(int k, int i) => i < series[k].Values.Count && series[k].Values.Numbers[i] is { } n && double.IsFinite(n) ? n : 0;
+        double V(int k, int i) => i < given[k].Count && given[k][i] is { } n && double.IsFinite(n) ? n : 0;
         int rows = Math.Max(series.Count - 1, 1);
+
+        // A surface of more cells than can be told apart draws every few columns: each cell is four triangles, cut at every level.
+        int bands = Math.Max(levels.Count - 1, 1);
+        int cells = Math.Clamp(SurfacePieces / bands, SurfaceLeastCells, SurfaceMostCells);
+        int shown = Math.Min(columns - 1, Math.Max(cells / rows, 1));
+        Rgba8[] colors = [.. Enumerable.Range(0, bands).Select(band => BandColor(plot, band, levels.Count - 1))];
         for (int k = 0; k < rows; k++)
         {
             int next = Math.Min(k + 1, series.Count - 1);
-            for (int i = 0; i + 1 < columns; i++)
+            for (int j = 0; j < shown; j++)
             {
+                int i = (int)((long)j * (columns - 1) / shown);
+                int after = (int)((long)(j + 1) * (columns - 1) / shown);
                 // A cell's two triangles meet at its middle.
                 Vector3 a = new(X(i), (float)V(k, i), Z(k));
-                Vector3 b = new(X(i + 1), (float)V(k, i + 1), Z(k));
-                Vector3 c = new(X(i + 1), (float)V(next, i + 1), Z(next));
+                Vector3 b = new(X(after), (float)V(k, after), Z(k));
+                Vector3 c = new(X(after), (float)V(next, after), Z(next));
                 Vector3 d = new(X(i), (float)V(next, i), Z(next));
                 Vector3 m = (a + b + c + d) / 4;
                 foreach ((Vector3 p, Vector3 q) in new[] { (a, b), (b, c), (c, d), (d, a) })
                 {
                     List<Vector3> triangle = [p, q, m];
-                    for (int band = 0; band + 1 < levels.Count; band++)
+
+                    // Only the bands the triangle's heights reach.
+                    float lowest = Math.Min(Math.Min(p.Y, q.Y), m.Y);
+                    float highest = Math.Max(Math.Max(p.Y, q.Y), m.Y);
+                    for (int band = FirstBand(levels, lowest); band + 1 < levels.Count && (float)levels[band] <= highest; band++)
                     {
                         List<Vector3> piece = ClipBand(triangle, levels[band], levels[band + 1]);
                         if (piece.Count < 3)
@@ -946,7 +982,7 @@ internal sealed partial class ChartRenderer
                         Vector3[] world = [.. piece.Select(lift)];
                         Vector3 normal = Vector3.Cross(world[1] - world[0], world[2] - world[0]);
                         Vector2[] corners = [.. world.Select(v => view.At(v.X, v.Y, v.Z))];
-                        Rgba8 color = BandColor(plot, band, levels.Count - 1);
+                        Rgba8 color = colors[band];
                         Vector3 mid = world.Aggregate(Vector3.Zero, (t, v) => t + v) / world.Length;
                         float far = view.Far(mid.X, mid.Y, mid.Z);
                         if (wire)
@@ -961,6 +997,31 @@ internal sealed partial class ChartRenderer
                 }
             }
         }
+    }
+
+    private const int SurfacePieces = 400_000;
+    private const int SurfaceLeastCells = 400;
+    private const int SurfaceMostCells = 20_000;
+
+    /// <summary>The first band, between a level and the next, that reaches up to a height.</summary>
+    private static int FirstBand(List<double> levels, float height)
+    {
+        int low = 0;
+        int high = levels.Count - 1;
+        while (low < high)
+        {
+            int middle = (low + high) / 2;
+            if ((float)levels[middle + 1] < height)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle;
+            }
+        }
+
+        return low;
     }
 
     /// <summary>A surface's facet is brightest looking up at the eye and dims as it turns away.</summary>
@@ -1121,13 +1182,13 @@ internal sealed partial class ChartRenderer
     /// <summary>A 3D pie: a tilted disc on a rim, in the whole of the room the chart leaves.</summary>
     private void DrawPie3D(ChartPlot plot, RectF room)
     {
-        if (plot.Series.Count == 0)
+        if (SeriesIn(plot).Count == 0)
         {
             return;
         }
 
         ChartSeries s = Ordered(plot)[0];
-        IReadOnlyList<double?> values = s.Values.Numbers;
+        IReadOnlyList<double?> values = Data(s).Values;
         double total = values.Sum(v => v is > 0 ? v.Value : 0);
         if (!(total > 0))
         {
@@ -1145,7 +1206,7 @@ internal sealed partial class ChartRenderer
         Vector2 center = new(room.Left + (room.Width / 2), room.Top + ((room.Height - rim) / 2));
         double start = (view.RotationY ?? plot.FirstSliceAngle ?? 0) - 90;
         bool vary = plot.VaryColors != false;
-        List<(double From, double Sweep, Rgba8 Color, ChartFormat Format, Vector2 Push)> slices = [];
+        List<(double From, double Sweep, Rgba8 Color, ChartFormat Format, Vector2 Push, int Point)> slices = [];
         int largest = s.Points.Select(p => p.Explosion ?? 0).Append(s.Explosion ?? 0).Max();
         double angle = start;
         for (int i = 0; i < values.Count; i++)
@@ -1162,7 +1223,7 @@ internal sealed partial class ChartRenderer
             float pushBy = Math.Clamp(point?.Explosion ?? s.Explosion ?? 0, 0, 400) / 100f;
             double middle = (angle + (sweep / 2)) * Math.PI / 180;
             Vector2 push = new((float)Math.Cos(middle) * rx * pushBy, (float)Math.Sin(middle) * ry * pushBy);
-            slices.Add((angle, sweep, color, format, push));
+            slices.Add((angle, sweep, color, format, push, i));
             angle += sweep;
         }
 
@@ -1172,7 +1233,7 @@ internal sealed partial class ChartRenderer
             rx /= shrink;
             ry /= shrink;
             rim /= shrink;
-            slices = [.. slices.Select(x => (x.From, x.Sweep, x.Color, x.Format, x.Push / shrink))];
+            slices = [.. slices.Select(x => (x.From, x.Sweep, x.Color, x.Format, x.Push / shrink, x.Point))];
         }
 
         Vector2 E(Vector2 at, double degrees, float drop) => at + new Vector2((float)Math.Cos(degrees * Math.PI / 180) * rx, ((float)Math.Sin(degrees * Math.PI / 180) * ry) + drop);
@@ -1182,7 +1243,7 @@ internal sealed partial class ChartRenderer
         if (largest > 0)
         {
             List<(float Depth, Vector2[] Corners, Rgba8 Color)> walls = [];
-            foreach ((double from, double sweep, Rgba8 color, _, Vector2 push) in slices)
+            foreach ((double from, double sweep, Rgba8 color, _, Vector2 push, _) in slices)
             {
                 Vector2 at = center + push;
                 foreach ((double edge, bool facing) in new[] { (from, Math.Cos(from * Math.PI / 180) < 0), (from + sweep, Math.Cos((from + sweep) * Math.PI / 180) > 0) })
@@ -1202,7 +1263,7 @@ internal sealed partial class ChartRenderer
         }
 
         // The rims that face the eye: the disc's lower half, whichever slices it falls in.
-        foreach ((double from, double sweep, Rgba8 color, _, Vector2 push) in slices.OrderBy(x => Math.Abs(Math.Sin((x.From + (x.Sweep / 2)) * Math.PI / 180))))
+        foreach ((double from, double sweep, Rgba8 color, _, Vector2 push, _) in slices.OrderBy(x => Math.Abs(Math.Sin((x.From + (x.Sweep / 2)) * Math.PI / 180))))
         {
             // Only what lies on the disc's lower half: at most two runs for a slice that wraps round the far side.
             for (int turn = -1; turn <= 1; turn++)
@@ -1236,9 +1297,10 @@ internal sealed partial class ChartRenderer
             }
         }
 
-        foreach ((double from, double sweep, Rgba8 color, ChartFormat format, Vector2 push) in slices)
+        foreach ((double from, double sweep, Rgba8 color, ChartFormat format, Vector2 push, int point) in slices)
         {
             Vector2 at = center + push;
+            marks[(s, point)] = new Mark(MarkKind.Slice, at, Radius: rx, Middle: (float)((from + (sweep / 2)) * Math.PI / 180), Sweep: (float)(sweep * Math.PI / 180), Squash: ry / rx, Drop: rim);
             int steps = Math.Max((int)Math.Ceiling(sweep / 2), 1);
             List<Vector2> edge = [at];
             for (int i = 0; i <= steps; i++)
@@ -1258,13 +1320,13 @@ internal sealed partial class ChartRenderer
     /// <summary>A pie with a second plot: the slices it takes out of the first go on a smaller pie or a bar, with lines between.</summary>
     private void DrawPieOfPie(ChartPlot plot, RectF room)
     {
-        if (plot.Series.Count == 0)
+        if (SeriesIn(plot).Count == 0)
         {
             return;
         }
 
         ChartSeries s = Ordered(plot)[0];
-        IReadOnlyList<double?> values = s.Values.Numbers;
+        IReadOnlyList<double?> values = Data(s).Values;
         int count = values.Count;
         bool[] second = SecondPlotPoints(plot, values);
         double total = values.Sum(v => v is > 0 ? v.Value : 0);

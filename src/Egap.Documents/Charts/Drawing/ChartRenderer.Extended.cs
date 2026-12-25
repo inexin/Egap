@@ -65,7 +65,7 @@ internal sealed partial class ChartRenderer
             canvas.StrokeRect(new RectF(inset, inset, width - frame.Stroke.Width, height - frame.Stroke.Width), frame.Stroke, frame.Color);
         }
 
-        ChartPlot? plot = plots.FirstOrDefault(p => p.Series.Count > 0);
+        ChartPlot? plot = plots.FirstOrDefault(p => SeriesIn(p).Count > 0);
         if (plot is null)
         {
             DrawExtendedTitle();
@@ -208,9 +208,9 @@ internal sealed partial class ChartRenderer
     /// <summary>The colour a point draws in: its own, its series's or <paramref name="automatic"/>.</summary>
     private Paint PointPaint(ChartSeries series, int index, RectF box, Rgba8 automatic)
     {
-        foreach (ChartPoint point in series.Points)
+        foreach (ChartPoint point in Data(series).PointsAt(index))
         {
-            if (point.Index == index && Fill(point.Format, box, NoColor) is { } own)
+            if (Fill(point.Format, box, NoColor) is { } own)
             {
                 return own;
             }
@@ -219,7 +219,7 @@ internal sealed partial class ChartRenderer
         return Fill(series.Format, box, automatic) ?? new SolidPaint(NoColor);
     }
 
-    private static double[] Finite(ChartSeries series) => [.. series.Values.Numbers.Where(v => v is { } n && double.IsFinite(n)).Select(v => v!.Value)];
+    private double[] Finite(ChartSeries series) => [.. Data(series).Values.Where(v => v is { } n && double.IsFinite(n)).Select(v => v!.Value)];
 
     private static bool LabelsShow(ChartSeries series) => series.HasDataLabels;
 
@@ -311,21 +311,63 @@ internal sealed partial class ChartRenderer
     /// <summary>A label cut to fit a width, with an ellipsis for what is left out.</summary>
     private string FitTo(string text, Look look, float room)
     {
-        if (Measure(text, look).Width <= room)
+        // No character fits room this narrow.
+        if (room < look.Size * NarrowestText)
+        {
+            return "";
+        }
+
+        // A long label is tried at its start first, so that one far too long is never laid out whole.
+        if ((text.Length <= LongLabel || Measure(text[..LongLabel], look).Width <= room) && Measure(text, look).Width <= room)
         {
             return text;
         }
 
-        for (int n = text.Length - 1; n > 0; n--)
+        int kept = LongestFit(1, text.Length - 1, n => Measure(text[..n].TrimEnd() + "…", look).Width <= room);
+        return kept > 0 ? text[..kept].TrimEnd() + "…" : "";
+    }
+
+    private const float NarrowestText = 0.1f;
+    private const int LongLabel = 256;
+
+    /// <summary>
+    /// The largest length from <paramref name="least"/> to <paramref name="most"/> that fits, or one less than
+    /// <paramref name="least"/> when none does. Short lengths are tried first, then half as far each time.
+    /// </summary>
+    private static int LongestFit(int least, int most, Func<int, bool> fits)
+    {
+        int fit = least - 1;
+        int over = most + 1;
+        for (int step = 8; over > most && fit < most; step *= 2)
         {
-            string cut = text[..n].TrimEnd() + "…";
-            if (Measure(cut, look).Width <= room)
+            int next = Math.Min(least - 1 + step, most);
+            if (next > fit)
             {
-                return cut;
+                if (fits(next))
+                {
+                    fit = next;
+                }
+                else
+                {
+                    over = next;
+                }
             }
         }
 
-        return "";
+        while (over - fit > 1)
+        {
+            int middle = fit + ((over - fit) / 2);
+            if (fits(middle))
+            {
+                fit = middle;
+            }
+            else
+            {
+                over = middle;
+            }
+        }
+
+        return fit;
     }
 
     private static double GapOf(ChartPlot plot, double otherwise) =>
@@ -339,9 +381,9 @@ internal sealed partial class ChartRenderer
 
     private void DrawWaterfall(ChartPlot plot)
     {
-        ChartSeries series = plot.Series[0];
-        IReadOnlyList<double?> numbers = series.Values.Numbers;
-        IReadOnlyList<string?> names = series.Categories.Text;
+        ChartSeries series = SeriesIn(plot)[0];
+        IReadOnlyList<double?> numbers = Data(series).Values;
+        IReadOnlyList<string?> names = Data(series).CategoryText;
         HashSet<int> totals = [.. series.Subtotals];
         int count = numbers.Count;
         double[] from = new double[count];
@@ -436,8 +478,8 @@ internal sealed partial class ChartRenderer
             // A category's values add up.
             Dictionary<string, double> sums = new(StringComparer.Ordinal);
             List<string> order = [];
-            IReadOnlyList<string?> names = series.Categories.Text;
-            IReadOnlyList<double?> numbers = series.Values.Numbers;
+            IReadOnlyList<string?> names = Data(series).CategoryText;
+            IReadOnlyList<double?> numbers = Data(series).Values;
             for (int i = 0; i < numbers.Count; i++)
             {
                 string name = i < names.Count ? names[i] ?? "" : "";
@@ -473,7 +515,7 @@ internal sealed partial class ChartRenderer
         double[] heights = new double[count + (binning.Underflow is null ? 0 : 1) + (binning.Overflow is null ? 0 : 1)];
         List<string> labels = [];
         int shift = binning.Underflow is null ? 0 : 1;
-        string code = series.Values.FormatCode ?? "General";
+        string code = Data(series).ValueFormat ?? "General";
         if (shift == 1)
         {
             labels.Add("≤" + " " + Number(start, code));
@@ -529,7 +571,7 @@ internal sealed partial class ChartRenderer
 
     private void DrawBins(ChartPlot plot)
     {
-        ChartSeries series = plot.Series[0];
+        ChartSeries series = SeriesIn(plot)[0];
         bool pareto = plot.Type == ChartType.Pareto;
         (string[] names, double[] heights) = BinsOf(series);
         if (pareto && !series.HasBinning)
@@ -539,7 +581,7 @@ internal sealed partial class ChartRenderer
             heights = [.. order.Select(i => heights[i])];
         }
 
-        ChartSeries? line = pareto ? plot.Series.FirstOrDefault(s => s != series) : null;
+        ChartSeries? line = pareto ? SeriesIn(plot).FirstOrDefault(s => s != series) : null;
         List<(string Text, Rgba8 Color)> entries = pareto
             ? [(SeriesName(series), Accent(0)), (line is null ? "Pareto" : SeriesName(line), Accent(1))]
             : [(SeriesName(series), Accent(0))];
@@ -650,26 +692,28 @@ internal sealed partial class ChartRenderer
 
     private void DrawBoxes(ChartPlot plot)
     {
+        List<ChartSeries> all = SeriesIn(plot);
         List<string> names = [];
-        Dictionary<(int Series, string Name), List<double>> groups = [];
-        for (int s = 0; s < plot.Series.Count; s++)
+        Dictionary<string, int> columns = new(StringComparer.Ordinal);
+        Dictionary<(int Series, int Column), List<double>> groups = [];
+        for (int s = 0; s < all.Count; s++)
         {
-            ChartSeries series = plot.Series[s];
-            IReadOnlyList<string?> text = series.Categories.Text;
-            IReadOnlyList<double?> numbers = series.Values.Numbers;
+            IReadOnlyList<string?> text = Data(all[s]).CategoryText;
+            IReadOnlyList<double?> numbers = Data(all[s]).Values;
             for (int i = 0; i < numbers.Count; i++)
             {
                 string name = i < text.Count ? text[i] ?? "" : "";
-                if (!names.Contains(name, StringComparer.Ordinal))
+                if (!columns.TryGetValue(name, out int column))
                 {
+                    columns[name] = column = names.Count;
                     names.Add(name);
                 }
 
                 if (numbers[i] is { } n && double.IsFinite(n))
                 {
-                    if (!groups.TryGetValue((s, name), out List<double>? list))
+                    if (!groups.TryGetValue((s, column), out List<double>? list))
                     {
-                        groups[(s, name)] = list = [];
+                        groups[(s, column)] = list = [];
                     }
 
                     list.Add(n);
@@ -677,20 +721,18 @@ internal sealed partial class ChartRenderer
             }
         }
 
-        BoxStats?[,] stats = new BoxStats?[plot.Series.Count, names.Count];
+        // Only the groups that hold values, not every series against every category.
+        List<(int Column, BoxStats Stats)>[] stats = [.. all.Select(_ => new List<(int, BoxStats)>())];
+        bool[] exclusive = [.. all.Select(s => s.QuartileMethod != ChartQuartileMethod.Inclusive)];
         double low = double.PositiveInfinity;
         double high = double.NegativeInfinity;
-        for (int s = 0; s < plot.Series.Count; s++)
+        foreach (((int s, int column), List<double> list) in groups.OrderBy(g => g.Key.Series).ThenBy(g => g.Key.Column))
         {
-            bool exclusive = plot.Series[s].QuartileMethod != ChartQuartileMethod.Inclusive;
-            for (int c = 0; c < names.Count; c++)
+            if (StatsOf(list, exclusive[s]) is { } st)
             {
-                if (groups.TryGetValue((s, names[c]), out List<double>? list) && StatsOf(list, exclusive) is { } st)
-                {
-                    stats[s, c] = st;
-                    low = Math.Min(low, list.Min());
-                    high = Math.Max(high, list.Max());
-                }
+                stats[s].Add((column, st));
+                low = Math.Min(low, list.Min());
+                high = Math.Max(high, list.Max());
             }
         }
 
@@ -699,32 +741,27 @@ internal sealed partial class ChartRenderer
             low = high = 0;
         }
 
-        List<(string Text, Rgba8 Color)> entries = [.. plot.Series.Select((s, i) => (SeriesName(s), Accent(i)))];
-        (ChartScale scale, string? code) = ExtendedScale(plot, plot.Series[0], low, high);
+        List<(string Text, Rgba8 Color)> entries = [.. all.Select((s, i) => (SeriesName(s), Accent(i)))];
+        (ChartScale scale, string? code) = ExtendedScale(plot, all[0], low, high);
         RectF box = DrawValueFrame(plot, scale, code, names, 0, entries);
         float Y(double v) => box.Bottom - (float)(scale.Place(v) * box.Height);
         if (names.Count > 0)
         {
             float band = box.Width / names.Count;
             float cluster = band / (float)(1 + GapOf(plot, 1));
-            float pitch = cluster / plot.Series.Count;
+            float pitch = cluster / all.Count;
             float wide = Math.Max(pitch - BoxShrink, 1);
             canvas.Save();
             canvas.ClipRect(box);
-            for (int s = 0; s < plot.Series.Count; s++)
+            for (int s = 0; s < all.Count; s++)
             {
-                ChartSeries series = plot.Series[s];
+                ChartSeries series = all[s];
                 Rgba8 color = series.Format.FillColor is { } own ? palette.Resolve(own) : Accent(s);
                 Rgba8 ink = LineOf(series.Format, Darker(color), ExtendedLine)?.Color ?? Darker(color);
                 Stroke stroke = LineOf(series.Format, Darker(color), ExtendedLine)?.Stroke ?? new Stroke(ExtendedLine);
                 List<Vector2> means = [];
-                for (int c = 0; c < names.Count; c++)
+                foreach ((int c, BoxStats st) in stats[s])
                 {
-                    if (stats[s, c] is not { } st)
-                    {
-                        continue;
-                    }
-
                     float middle = box.Left + (c * band) + ((band - cluster) / 2) + ((s + 0.5f) * pitch);
                     RectF rect = new(middle - (wide / 2), Y(st.Q3), wide, Math.Max(Y(st.Q1) - Y(st.Q3), 0));
                     canvas.DrawLine(new Vector2(middle, Y(st.High)), new Vector2(middle, rect.Top), stroke, ink);
@@ -786,6 +823,9 @@ internal sealed partial class ChartRenderer
         public int Group { get; set; }
 
         public List<TreeNode> Children { get; } = [];
+
+        /// <summary><see cref="Children"/> by name.</summary>
+        public Dictionary<string, TreeNode> Named { get; } = new(StringComparer.Ordinal);
     }
 
     /// <summary>
@@ -799,57 +839,56 @@ internal sealed partial class ChartRenderer
     /// The tree of categories: the outermost level at the top; the values add up towards it. Groups keep the order the file
     /// gives them. Past <see cref="MaxTreeLevels"/> levels, the innermost ones are kept.
     /// </summary>
-    private static List<TreeNode> TreeOf(ChartSeries series)
+    private List<TreeNode> TreeOf(ChartSeries series)
     {
-        IReadOnlyList<IReadOnlyList<string?>> levels = series.Categories.TextLevels;
+        IReadOnlyList<IReadOnlyList<string?>> levels = Data(series).CategoryLevels;
         if (levels.Count > MaxTreeLevels)
         {
             levels = [.. levels.Take(MaxTreeLevels)];
         }
 
-        IReadOnlyList<double?> numbers = series.Values.Numbers;
-        List<TreeNode> roots = [];
+        IReadOnlyList<double?> numbers = Data(series).Values;
+        TreeNode top = new("");
+
+        // The last name given at each level on the rows above.
+        string?[] above = new string?[levels.Count];
         for (int i = 0; i < numbers.Count; i++)
         {
-            if (numbers[i] is not { } value || !double.IsFinite(value) || value <= 0)
+            if (numbers[i] is { } value && double.IsFinite(value) && value > 0)
             {
-                continue;
+                Place(i, value);
             }
 
-            List<TreeNode> here = roots;
+            for (int level = 0; level < levels.Count; level++)
+            {
+                if (i < levels[level].Count && !string.IsNullOrEmpty(levels[level][i]))
+                {
+                    above[level] = levels[level][i];
+                }
+            }
+        }
+
+        for (int g = 0; g < top.Children.Count; g++)
+        {
+            Mark(top.Children[g], g);
+        }
+
+        return top.Children;
+
+        void Place(int i, double value)
+        {
+            TreeNode here = top;
             TreeNode? node = null;
-            string? held = null;
             for (int level = levels.Count - 1; level >= 0; level--)
             {
                 // A cell left empty goes on with the group above it, and an empty inner cell ends the path.
                 string? name = i < levels[level].Count ? levels[level][i] : null;
                 if (string.IsNullOrEmpty(name))
                 {
-                    if (level == levels.Count - 1)
+                    // Only a blank with something deeper on its row, or one of the outermost level, goes on with the name above it.
+                    if (level == levels.Count - 1 || level > 0)
                     {
-                        for (int back = i - 1; back >= 0 && string.IsNullOrEmpty(held); back--)
-                        {
-                            held = back < levels[level].Count ? levels[level][back] : null;
-                        }
-
-                        name = held;
-                    }
-                    else
-                    {
-                        for (int back = i - 1; back >= 0; back--)
-                        {
-                            // Only a blank with something deeper on its row goes on with the name above it.
-                            if (level > 0 && back < levels[level].Count && !string.IsNullOrEmpty(levels[level][back]))
-                            {
-                                name = levels[level][back];
-                                break;
-                            }
-
-                            if (level == 0)
-                            {
-                                break;
-                            }
-                        }
+                        name = above[level];
                     }
 
                     if (string.IsNullOrEmpty(name))
@@ -858,27 +897,20 @@ internal sealed partial class ChartRenderer
                     }
                 }
 
-                TreeNode? found = here.FirstOrDefault(n => n.Name == name);
-                if (found is null)
+                if (!here.Named.TryGetValue(name, out TreeNode? found))
                 {
                     found = new TreeNode(name);
-                    here.Add(found);
+                    here.Named[name] = found;
+                    here.Children.Add(found);
                 }
 
                 found.Size += value;
                 node = found;
-                here = found.Children;
+                here = found;
             }
 
             node?.Point = i;
         }
-
-        for (int g = 0; g < roots.Count; g++)
-        {
-            Mark(roots[g], g);
-        }
-
-        return roots;
 
         static void Mark(TreeNode node, int group)
         {
@@ -964,7 +996,7 @@ internal sealed partial class ChartRenderer
 
     private void DrawTreemap(ChartPlot plot)
     {
-        ChartSeries series = plot.Series[0];
+        ChartSeries series = SeriesIn(plot)[0];
         List<TreeNode> roots = TreeOf(series);
         List<(string Text, Rgba8 Color)> entries = [.. roots.Select((r, i) => (r.Name, Accent(i)))];
         RectF region = ExtendedRegion(RegionEdge, 5.9f, entries);
@@ -1042,7 +1074,7 @@ internal sealed partial class ChartRenderer
         string shown = name ? node.Name : "";
         if (value)
         {
-            string number = Number(node.Size, labels.NumberFormat ?? series.Values.FormatCode);
+            string number = Number(node.Size, labels.NumberFormat ?? Data(series).ValueFormat);
             shown = shown.Length > 0 ? shown + (labels.Separator ?? ", ") + number : number;
         }
 
@@ -1051,7 +1083,7 @@ internal sealed partial class ChartRenderer
 
     private void DrawSunburst(ChartPlot plot)
     {
-        ChartSeries series = plot.Series[0];
+        ChartSeries series = SeriesIn(plot)[0];
         List<TreeNode> roots = TreeOf(series);
         List<(string Text, Rgba8 Color)> entries = [.. roots.Select((r, i) => (r.Name, Accent(i)))];
         RectF region = ExtendedRegion(RegionEdge, 5.9f, entries);
@@ -1104,8 +1136,13 @@ internal sealed partial class ChartRenderer
         double along = middle * sweep * Math.PI / 180;
 
         // The label runs along the radius: it breaks to the ring's width, by the letter if it must, and has to fit the wedge's breadth.
-        List<string> lines = BrokenTo(text, look, ring - 2);
         float line = LineHeight(look);
+        if (line > along)
+        {
+            return;
+        }
+
+        List<string> lines = BrokenTo(text, look, ring - 2, (int)Math.Min(along / line, int.MaxValue - 1));
         if (lines.Count == 0 || lines.Count * line > along)
         {
             return;
@@ -1125,25 +1162,22 @@ internal sealed partial class ChartRenderer
         canvas.Restore();
     }
 
-    private List<string> BrokenTo(string text, Look look, float room)
+    /// <summary>A text broken into lines of a width: nothing when a letter does not fit, or past <paramref name="most"/> lines.</summary>
+    private List<string> BrokenTo(string text, Look look, float room, int most)
     {
         List<string> lines = [];
         int start = 0;
         while (start < text.Length)
         {
-            int end = text.Length;
-            while (end > start && Measure(text[start..end], look).Width > room)
-            {
-                end--;
-            }
-
-            if (end == start)
+            int from = start;
+            int length = LongestFit(1, text.Length - from, n => Measure(text.Substring(from, n), look).Width <= room);
+            if (length == 0 || lines.Count == most)
             {
                 return [];
             }
 
-            lines.Add(text[start..end].Trim());
-            start = end;
+            lines.Add(text.Substring(start, length).Trim());
+            start += length;
         }
 
         return lines;
@@ -1172,16 +1206,16 @@ internal sealed partial class ChartRenderer
 
     private void DrawFunnel(ChartPlot plot)
     {
-        ChartSeries series = plot.Series[0];
-        IReadOnlyList<string?> names = series.Categories.Text;
-        IReadOnlyList<double?> numbers = series.Values.Numbers;
+        ChartSeries series = SeriesIn(plot)[0];
+        IReadOnlyList<string?> names = Data(series).CategoryText;
+        IReadOnlyList<double?> numbers = Data(series).Values;
         int count = numbers.Count;
-        List<(string Text, Rgba8 Color)> entries = [.. plot.Series.Select((s, i) => (SeriesName(s), Accent(i)))];
+        List<(string Text, Rgba8 Color)> entries = [.. SeriesIn(plot).Select((s, i) => (SeriesName(s), Accent(i)))];
         ChartAxis? axis = plot.Axes.FirstOrDefault(a => a.Kind == ChartAxisKind.Category);
         Look look = ExtendedLook(axis?.TextFormat ?? chart.TextFormat, ExtendedTextSize);
         bool showNames = axis is null || (!axis.Hidden && axis.TickLabelPosition != ChartTickLabelPosition.None);
         string[] labels = [.. Enumerable.Range(0, count).Select(i => i < names.Count ? names[i] ?? "" : "")];
-        float widest = showNames && count > 0 ? labels.Max(l => Measure(l, look).Width) : 0;
+        float widest = showNames && count > 0 ? Measured(labels).Max(l => Measure(l, look).Width) : 0;
         RectF region = ExtendedRegion(0, PlotEdge, entries);
         float left = region.Left + (showNames ? ValueLabelEdge + widest + ValueLabelGap : PlotEdge);
         RectF box = new(left, region.Top, Math.Max(region.Right - PlotEdge - left, 1), Math.Max(region.Bottom - PlotEdge - region.Top, 1));
@@ -1207,7 +1241,7 @@ internal sealed partial class ChartRenderer
 
                 if (LabelsShow(series) && numbers[i] is { } shown)
                 {
-                    TextAt(Number(shown, series.DataLabels.NumberFormat ?? series.Values.FormatCode), valueLook, middle, y + (bar / 2) + capHeight, TextAlign.Center);
+                    TextAt(Number(shown, series.DataLabels.NumberFormat ?? Data(series).ValueFormat), valueLook, middle, y + (bar / 2) + capHeight, TextAlign.Center);
                 }
             }
 
