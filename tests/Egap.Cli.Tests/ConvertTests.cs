@@ -447,6 +447,24 @@ public sealed class ConvertTests : IDisposable
     }
 
     [Fact]
+    public void AnEncryptedHybridPdfGivesItsSourceBack()
+    {
+        Egap.Documents.Document document = new();
+        document.Properties.SetCustom("Origin", "model");
+        document.AddSection().Body.AddParagraph("Text");
+        document.SaveAsPdf(_tool.PathOf("secret.pdf"), new Egap.Documents.Pdf.PdfExportOptions
+        {
+            EmbedSource = true,
+            Save = PdfSaveOptions.Default with { Encryption = PdfEncryption.Aes256("pw", "owner") },
+        });
+
+        ToolRun run = _tool.Run("convert", "secret.pdf", "-o", "back.docx", "--password", "pw");
+
+        Assert.Equal(ExitCodes.Success, run.Code);
+        Assert.Equal("model", Egap.Documents.DocxFormat.Load(_tool.PathOf("back.docx")).Properties.GetCustom("Origin"));
+    }
+
+    [Fact]
     public void BetweenFlowFormats()
     {
         WriteInputs();

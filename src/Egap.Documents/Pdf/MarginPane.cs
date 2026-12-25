@@ -64,7 +64,7 @@ internal sealed class MarginPane
     private readonly List<(string Page, Item Item)> overflow = [];
     private Dictionary<string, int>? authors;
 
-    public MarginPane(DocumentLayout layout, LayoutOptions? layoutOptions, PdfTagger? tagger, bool comments, bool includeResolved, FormatDescriptionOptions? describe = null)
+    public MarginPane(DocumentLayout layout, LayoutOptions? layoutOptions, PdfTagger? tagger, bool comments, bool includeResolved, FormatDescriptionOptions? describe = null, CancellationToken cancellationToken = default)
     {
         this.layout = layout;
         this.layoutOptions = layoutOptions;
@@ -72,7 +72,7 @@ internal sealed class MarginPane
         this.describe = describe ?? new FormatDescriptionOptions();
         if (comments)
         {
-            AddComments(includeResolved);
+            AddComments(includeResolved, cancellationToken);
         }
 
         if (layout.Pages.Any(p => p.Balloons != RevisionBalloons.Inline))
@@ -482,9 +482,12 @@ internal sealed class MarginPane
         run.Format.Size = FontSize;
     }
 
-    private void AddComments(bool includeResolved)
+    private Dictionary<Comment, List<Comment>> replies = [];
+
+    private void AddComments(bool includeResolved, CancellationToken cancellationToken)
     {
-        CommentExport places = new(layout, [], null, includeResolved);
+        CommentExport places = new(layout, [], null, includeResolved, cancellationToken: cancellationToken);
+        replies = Replies(layout.Document);
         int number = 0;
         foreach (Comment comment in layout.Document.Descendants<Comment>())
         {
@@ -496,7 +499,7 @@ internal sealed class MarginPane
             // Word numbers the comments in order, each reply after the comment it answers: [BB1], then its reply [2R1].
             int own = ++number;
             labels[comment] = "Commented [" + comment.Initials + own.ToString(CultureInfo.InvariantCulture) + "]:";
-            foreach (Comment reply in Replies(comment))
+            foreach (Comment reply in RepliesTo(comment))
             {
                 labels[reply] = "Commented [" + reply.Initials + (++number).ToString(CultureInfo.InvariantCulture) + "R" + own.ToString(CultureInfo.InvariantCulture) + "]:";
             }
@@ -608,7 +611,7 @@ internal sealed class MarginPane
     /// <summary>A comment's balloon, then one for each reply, each filled in its author's light colour.</summary>
     private IEnumerable<Box> CommentBalloons(CommentItem thread)
     {
-        foreach (Comment comment in (IEnumerable<Comment>)[thread.Comment, .. Replies(thread.Comment)])
+        foreach (Comment comment in (IEnumerable<Comment>)[thread.Comment, .. RepliesTo(thread.Comment)])
         {
             Rgba8 color = comment == thread.Comment ? thread.Color : ColorOf(comment.Author);
             string label = labels.TryGetValue(comment, out string? found) ? found : "Commented:";
@@ -653,30 +656,28 @@ internal sealed class MarginPane
     }
 
     /// <summary>Every reply in the thread, in document order.</summary>
-    private static IEnumerable<Comment> Replies(Comment first)
-    {
-        List<Comment> all = [.. first.Document.Descendants<Comment>()];
-        Dictionary<int, Comment> byId = [];
-        foreach (Comment comment in all)
-        {
-            byId.TryAdd(comment.Id, comment);
-        }
+    private List<Comment> RepliesTo(Comment first) => replies.TryGetValue(first, out List<Comment>? found) ? found : [];
 
-        foreach (Comment reply in all.Where(c => c.ParentId is not null))
+    /// <summary>Every thread's replies, in document order, under the comment that starts it, found in one pass.</summary>
+    private static Dictionary<Comment, List<Comment>> Replies(Document document)
+    {
+        List<Comment> all = [.. document.Descendants<Comment>()];
+        Func<Comment, Comment?> first = CommentExport.Threads(all);
+        Dictionary<Comment, List<Comment>> found = [];
+        foreach (Comment reply in all)
         {
-            // A parent can be set to any comment, so the way up may come back to where it was: each is looked at once.
-            HashSet<Comment> seen = [reply];
-            for (Comment? at = Parent(reply); at is not null && seen.Add(at); at = Parent(at))
+            if (reply.ParentId is not null && first(reply) is { } thread)
             {
-                if (at == first)
+                if (!found.TryGetValue(thread, out List<Comment>? list))
                 {
-                    yield return reply;
-                    break;
+                    found[thread] = list = [];
                 }
+
+                list.Add(reply);
             }
         }
 
-        Comment? Parent(Comment comment) => comment.ParentId is int id ? byId.GetValueOrDefault(id) : null;
+        return found;
     }
 
     /// <summary>One balloon: how its text is written, its fill and edge, the comment it holds (null for a change), and once laid out its text.</summary>

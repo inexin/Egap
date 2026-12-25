@@ -643,7 +643,7 @@ internal static class ConvertCommand
         _ => PresentationFormat.Pptx,
     };
 
-    /// <summary>A PDF read through layout analysis; an encrypted one is opened with its password and decrypted first.</summary>
+    /// <summary>A PDF read through layout analysis; an encrypted one is opened with its password.</summary>
     internal static Document FromPdf(EgapSession session, InputFile file, string? password, PdfToDocumentMode mode, EmbeddedSourceMode embedded)
     {
         PdfToDocumentOptions options = new()
@@ -653,15 +653,8 @@ internal static class ConvertCommand
             OnWarning = warning => session.Warn($"{file.Display}: {warning}"),
         };
         using PdfDocument pdf = PdfInput.Open(session, file, password);
-        if (!pdf.IsEncrypted)
-        {
-            return PdfToDocument.LoadPdf(file.Path!, options);
-        }
-
-        using MemoryStream plain = new();
-        pdf.Save(plain, PdfSaveOptions.Default with { Encryption = PdfEncryption.None });
-        plain.Position = 0;
-        return PdfToDocument.LoadPdf(plain, options);
+        // Read as opened: a decrypted copy would be a file saved again, whose embedded source is not used.
+        return pdf.IsEncrypted ? PdfToDocument.Convert(pdf, options) : PdfToDocument.LoadPdf(file.Path!, options);
     }
 
     /// <summary>
