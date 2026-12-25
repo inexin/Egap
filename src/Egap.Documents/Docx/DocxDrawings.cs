@@ -113,6 +113,7 @@ internal static class DocxDrawings
                     drawImage(canvas, image, rect);
                 }
             },
-            Layout.PageDrawing.FontsOf(node.Document));
+            Layout.PageDrawing.FontsOf(node.Document),
+            TextBody: shape => DocxGroupText.Body(node.Document, shape));
     }
 }

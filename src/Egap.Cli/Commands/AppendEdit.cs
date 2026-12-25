@@ -41,6 +41,7 @@ internal sealed class AppendEdit : Edit
                 // The source stays open until the document is written, which ends this input's run.
                 PdfDocument source = PdfInput.Open(session, file, null);
                 context.KeepOpen(source);
+                context.FromEncrypted |= source.IsEncrypted;
                 document.Pages.Import(source, PageOption.Indices(source, range), options: options);
             }
 

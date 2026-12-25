@@ -24,7 +24,7 @@ Document.LoadDocx("handbook.docx").SaveAsEpub("handbook.epub");
 ## Reading
 
 A book is read into one document. Each file of the book's reading order (its spine) becomes a section that starts on a new
-page, read through the HTML reader with the book's own style sheets, for screen media unless `Media` says `"print"`. The
+page (a file the spine lists again is read once, with a warning), read through the HTML reader with the book's own style sheets, for screen media unless `Media` says `"print"`. The
 cover image gets a section of its own at the start unless the first chapter already shows it. Links from one chapter to
 another become links inside the document, and an id that two chapters both use is renamed in the second. Ruby, emphasis
 marks and `text-combine-upright` read and write as in [HTML](html.md#what-css-and-html-map-to), as Japanese and Chinese

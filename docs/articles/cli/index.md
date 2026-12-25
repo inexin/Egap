@@ -21,7 +21,8 @@ Every command follows the same rules, which are those of Egami's `egami` command
   reported and the rest carry on, unless `--fail-fast`.
 - **Outputs.** `-o` takes a file, a folder, a template such as `out/{name}.pdf` (`{name}`, `{ext}`, `{dir}`, `{index}`,
   `{page}`) or `-` for standard output. egap never writes over an input unless you give `--in-place`, and every output
-  is written to a temporary file first, so a failed command leaves the old file as it was.
+  is written to a temporary file first, so a failed command leaves the old file as it was. Two inputs that would be
+  written to the same file, or two records of `merge-data --each`, stop the command before anything is written.
 - **Arguments from a file.** On a command line, `@args.rsp` reads more arguments from the file `args.rsp`. An argument
   that names a file as written, such as `@2x.png`, has a wildcard or names an output (the value of `-o`) is taken as it
   stands. A call to the `mcp` server and a workflow file read no such files.
@@ -41,6 +42,11 @@ Every command follows the same rules, which are those of Egami's `egami` command
   safety limit.
 - **Safety limits.** `--limit objects=2M,decoded=512MB,ratio=200,depth=64,xref=512` or `EGAP_LIMITS`, and for PostScript
   `steps=500M,memory=1GB`; `--strict` refuses damaged files instead of repairing them.
+- **Encrypted files.** A PDF egap makes from an encrypted PDF keeps its encryption, or nothing is written. `split` and
+  `merge` make new files, so they refuse encrypted ones, as `convert --append-pdf` and `--letterhead` do; `impose` and
+  the `append` step refuse to write without encryption. A PDF/A or PDF/X file cannot be encrypted, so `pdfa convert`,
+  `pdfx convert`, `invoice embed` and `ocr` (which writes PDF/A by default) refuse encrypted input too. Decrypt first with
+  `egap decrypt` or a `decrypt` step, encrypt an imposed file with an `encrypt` step, or give `ocr --pdfa none`.
 - **Network.** None, except a timestamp authority and OCSP or CRL fetches while signing, and remote HTML resources with
   `--allow-network`.
 
@@ -234,6 +240,9 @@ egap portfolio create cover.pdf --file q1.pdf --file Reports/2026=q2.pdf --view 
 egap portfolio extract portfolio.pdf -o files/
 egap invoice embed invoice.pdf --xml factur-x.xml -o e-invoice.pdf
 ```
+
+The lengths of `redact --rect` are measured on the page as a viewer shows it: from the lower left corner of its crop box,
+after its rotation.
 
 ## Signing and checking
 

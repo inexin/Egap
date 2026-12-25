@@ -97,12 +97,21 @@ public sealed class FontFeatures : IReadOnlyList<(string Tag, int Value)>, IEqua
         List<(string Tag, int Value)> list = [];
         foreach ((string tag, int value) in features)
         {
-            string checkedTag = Tag(tag, tag);
-            list.RemoveAll(f => f.Tag == checkedTag);
-            list.Add((checkedTag, Math.Max(0, value)));
+            list.Add((Tag(tag, tag), Math.Max(0, value)));
         }
 
-        return list.Count == 0 ? None : new FontFeatures([.. list]);
+        // Each tag stays where it came last, with that value: found from the end, in one pass.
+        HashSet<string> seen = new(list.Count, StringComparer.Ordinal);
+        int first = list.Count;
+        for (int i = list.Count - 1; i >= 0; i--)
+        {
+            if (seen.Add(list[i].Tag))
+            {
+                list[--first] = list[i];
+            }
+        }
+
+        return list.Count == 0 ? None : new FontFeatures([.. list[first..]]);
     }
 
     /// <summary>This set with <paramref name="other"/>'s features added, its values winning where both have a tag.</summary>

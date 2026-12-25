@@ -49,7 +49,43 @@ internal static class ImageSize
             return Layout.PictureDrawers.PdfPageSize(image) ?? (100 * PointsPerPixel, 100 * PointsPerPixel);
         }
 
-        return Intrinsic(image.Bytes);
+        return image.ContentType == "image/svg+xml" ? Svg(image.Bytes) : Intrinsic(image.Bytes);
+    }
+
+    /// <summary>The sizes of the SVG drawings read, by their bytes: a drawing shown many times is read once.</summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<byte[], Tuple<int, int, double, double>> Drawings = new();
+
+    /// <summary>An SVG drawing's size in points, its user units being CSS pixels; 100 by 100 pixels when it cannot be read.</summary>
+    private static (double Width, double Height) Svg(ReadOnlyMemory<byte> bytes)
+    {
+        if (!System.Runtime.InteropServices.MemoryMarshal.TryGetArray(bytes, out ArraySegment<byte> part) || part.Array is not { } array)
+        {
+            array = bytes.ToArray();
+            part = new(array);
+        }
+
+        if (Drawings.TryGetValue(array, out Tuple<int, int, double, double>? read) && read.Item1 == part.Offset && read.Item2 == part.Count)
+        {
+            return (read.Item3, read.Item4);
+        }
+
+        (double Width, double Height) size = (100 * PointsPerPixel, 100 * PointsPerPixel);
+        try
+        {
+            using MemoryStream stream = new(array, part.Offset, part.Count, writable: false);
+            Egami.Svg.SvgDocument drawing = Egami.Svg.SvgDocument.Load(stream);
+            if (float.IsFinite(drawing.Size.X) && float.IsFinite(drawing.Size.Y))
+            {
+                size = (Math.Clamp(drawing.Size.X, 1, ushort.MaxValue) * PointsPerPixel, Math.Clamp(drawing.Size.Y, 1, ushort.MaxValue) * PointsPerPixel);
+            }
+        }
+        catch (Exception e) when (e is System.Xml.XmlException or EgamiException or InvalidDataException or ArgumentException or NotSupportedException or FormatException or OverflowException)
+        {
+            // Not a drawing that can be read: the size of a picture nothing is known about.
+        }
+
+        Drawings.AddOrUpdate(array, Tuple.Create(part.Offset, part.Count, size.Width, size.Height));
+        return size;
     }
 
     /// <summary>
@@ -66,6 +102,11 @@ internal static class ImageSize
         if (ImageData.GuessContentType(bytes.Span) == "application/postscript" && Layout.EpsPictures.Size(bytes) is { } box)
         {
             return box;
+        }
+
+        if (ImageData.GuessContentType(bytes.Span) == "image/svg+xml")
+        {
+            return Svg(bytes);
         }
 
         try

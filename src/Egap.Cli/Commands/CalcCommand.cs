@@ -20,7 +20,7 @@ internal static class CalcCommand
         {
             BatchOptions batch = inputs.Batch(session, result, output.IsInPlace(result));
             List<InputFile> files = inputs.Expand(session, result);
-            OutputTemplate? template = output.Template(session, result, files);
+            OutputTemplate? template = output.Template(session, result, files, extension: file => Path.GetExtension(file.Path!).TrimStart('.').ToLowerInvariant());
             return Batch.Run(session, files, batch, file =>
             {
                 Workbook book = WorkbookFiles.Load(file);

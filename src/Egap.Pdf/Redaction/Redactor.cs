@@ -28,6 +28,12 @@ internal static class Redactor
                 continue;
             }
 
+            // Before the pages change, for the same reason.
+            if (applied == 0)
+            {
+                SourceCopy.Remove(document);
+            }
+
             List<(PdfRectangle Area, PdfRgbColor? Fill)> marked = [.. redactions.SelectMany(r => Areas(r).Select(a => (a, r.InteriorColor))).Where(m => m.a.Width > 0 && m.a.Height > 0)];
             List<PdfRectangle> areas = [.. marked.Select(m => m.Area)];
             HashSet<PdfObject> used = new(ReferenceEqualityComparer.Instance);

@@ -276,6 +276,15 @@ public sealed partial class Document : Node
     public long Version { get; private set; }
 
     /// <summary>
+    /// As <see cref="Version"/>, but left alone by changes to nodes out of the tree: what numbering kept from a walk of the
+    /// document is good for.
+    /// </summary>
+    internal long TreeVersion { get; private set; }
+
+    /// <summary>Above zero while a node is being copied: filling the copy is not a change.</summary>
+    internal int Copying { get; set; }
+
+    /// <summary>
     /// Raised after every change to the document or any of its nodes, in or out of the tree, on the thread that made it. All
     /// changes go through one path, so nothing changes without it.
     /// </summary>
@@ -341,6 +350,7 @@ public sealed partial class Document : Node
         // The copy counts on from this document's versions: format extensions carried over remember the versions their nodes
         // had when read, and an edit of the copy must never land on one of those numbers by chance.
         copy.Version = Version;
+        copy.TreeVersion = TreeVersion;
         copy.FormattingVersion = FormattingVersion;
 
         copy.fileName = fileName;
@@ -380,19 +390,26 @@ public sealed partial class Document : Node
     /// </summary>
     internal void NotifyChanged(Node node, DocumentChangeKind kind, Node? where, int index = -1, string? property = null)
     {
-        // A node not in the tree (built but not inserted yet, or taken out) changes nothing the document shows.
         Node? at0 = where ?? node;
         while (at0 is not null && at0 != this)
         {
             at0 = at0.Parent;
         }
 
-        if (at0 is null)
+        // A node out of the tree (built but not inserted yet, or taken out) is stamped all the same, so that what was kept
+        // for it (markup read with it, resolved formats, layout) is not used once it is back.
+        bool inTree = at0 is not null;
+        if (!inTree && Copying > 0)
         {
             return;
         }
 
         long version = ++Version;
+        if (inTree)
+        {
+            TreeVersion++;
+        }
+
         // The paragraph a change is in, through hyperlinks and content controls but not out of a story (a text box or note).
         Node? at = where;
         while (at is not null and not Paragraph and not Story)
@@ -415,7 +432,7 @@ public sealed partial class Document : Node
             story.Version = version;
         }
 
-        Changed?.Invoke(this, new DocumentChangedEventArgs(node, kind, kind is DocumentChangeKind.NodeInserted or DocumentChangeKind.NodeRemoved ? where : node.Parent, index, property, version));
+        Changed?.Invoke(this, new DocumentChangedEventArgs(node, kind, !inTree ? null : kind is DocumentChangeKind.NodeInserted or DocumentChangeKind.NodeRemoved ? where : node.Parent, index, property, version));
     }
 
     private protected override VisitorAction VisitStart(DocumentVisitor visitor)
@@ -481,7 +498,10 @@ public sealed partial class Document : Node
         return GetBookmarks().FirstOrDefault(b => string.Equals(b.Name, name, StringComparison.OrdinalIgnoreCase));
     }
 
-    /// <summary>Every field in document order, nested ones after the field holding them; fields with no end are left out.</summary>
+    /// <summary>
+    /// Every field in document order, nested ones after the field holding them; fields with no end, or with more than 64
+    /// levels of fields inside them, are left out.
+    /// </summary>
     public IEnumerable<Field> GetFields()
     {
         return Descendants<FieldStart>().Select(s => s.GetField()).OfType<Field>();
@@ -494,6 +514,7 @@ public sealed partial class Document : Node
     internal void NotifyFormattingChanged(string property)
     {
         FormattingVersion++;
+        TreeVersion++;
         long version = ++Version;
         Changed?.Invoke(this, new DocumentChangedEventArgs(this, DocumentChangeKind.FormattingChanged, null, -1, property, version));
     }

@@ -146,6 +146,7 @@ internal static class RunCommand
                 throw new UsageException($"save {save.Path}: with {files.Count} inputs, give a template that names each, such as out/{{name}}.pdf.");
             }
 
+            OutputOptions.RequireDistinct(session, template, files);
             templates[save] = template;
         }
 
@@ -170,6 +171,7 @@ internal static class RunCommand
         List<string> written = [];
         using EditContext context = new(session, input) { AllowInvalidatingSignatures = plan.OfType<SaveStep>().Any(s => s.Options.AllowInvalidatingSignatures) };
         PdfDocument document = PdfInput.Open(session, input, password, inMemory: session.InPlace);
+        context.FromEncrypted = document.IsEncrypted;
         try
         {
             foreach (BoundStep step in plan)
@@ -178,7 +180,7 @@ internal static class RunCommand
                 if (step is SaveStep save)
                 {
                     string path = OutputOptions.PathFor(session, templates[save], input, "pdf");
-                    SaveOptions.Save(session, document, path, context.Apply(save.Options));
+                    SaveOptions.Save(session, document, path, context.Apply(document, save.Options));
                     written.Add(path);
                 }
                 else

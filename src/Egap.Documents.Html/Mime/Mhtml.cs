@@ -163,12 +163,14 @@ internal static class MhtmlWriter
                     return null;
                 }
 
-                string hash = Convert.ToHexString(SHA256.HashData(picture.Image.Bytes.Span));
+                // The media type too: it says which page of a PDF picture is shown.
+                string hash = Convert.ToHexString(SHA256.HashData(picture.Image.Bytes.Span)) + picture.Image.ContentType;
                 if (!written.TryGetValue(hash, out string? name))
                 {
-                    name = "image" + (resources.Count + 1).ToString(CultureInfo.InvariantCulture) + ImageExtension(picture.Image.ContentType);
+                    ImageData image = Shown(picture);
+                    name = "image" + (resources.Count + 1).ToString(CultureInfo.InvariantCulture) + ImageExtension(image.ContentType);
                     written[hash] = name;
-                    resources.Add((Root + name, picture.Image.ContentType, picture.Image.Bytes));
+                    resources.Add((Root + name, image.ContentType, image.Bytes));
                 }
 
                 return name;
@@ -242,6 +244,29 @@ internal static class MhtmlWriter
         [(byte)'w', (byte)'O', (byte)'F', (byte)'2', ..] => (".woff2", "font/woff2"),
         _ => (".ttf", "font/ttf"),
     };
+
+    /// <summary>
+    /// The picture in a format a browser shows: itself, else (EMF, WMF, TIFF, PDF, EPS) a PNG of it, or the PNG kept beside
+    /// it; itself when none can be made.
+    /// </summary>
+    private static ImageData Shown(Picture picture)
+    {
+        ImageData image = Layout.PictureDrawers.Viewable(picture.Image, picture.Document);
+        if (IsBrowserImage(image.ContentType))
+        {
+            return image;
+        }
+
+        if (picture.Fallback is { } fallback && IsBrowserImage(fallback.ContentType))
+        {
+            return fallback;
+        }
+
+        return EpubWriter.Png(image, picture) is { } png ? new ImageData(png, "image/png") : image;
+    }
+
+    private static bool IsBrowserImage(string contentType) => contentType.ToLowerInvariant()
+        is "image/png" or "image/jpeg" or "image/jpg" or "image/gif" or "image/svg+xml" or "image/webp" or "image/bmp";
 
     internal static string ImageExtension(string contentType) => contentType.ToLowerInvariant() switch
     {

@@ -387,9 +387,18 @@ internal sealed class ShapeGeometry
         /// </summary>
         private static Vector2 Arc(PathBuilder builder, Vector2 start, double rx, double ry, double startAngle, double sweepAngle, double angleRx, double angleRy)
         {
-            if (rx <= 0 || ry <= 0 || sweepAngle == 0)
+            if (rx <= 0 || ry <= 0 || sweepAngle == 0 || !double.IsFinite(startAngle) || !double.IsFinite(sweepAngle))
             {
                 return start;
+            }
+
+            // Angles go round in turns of 360 degrees. A sweep past a whole turn draws the whole ellipse and then what is left
+            // over, so one arc is never more than eight curves.
+            const double Turn = 360 * 60000;
+            startAngle %= Turn;
+            if (Math.Abs(sweepAngle) > Turn)
+            {
+                sweepAngle = Math.CopySign(Turn + Math.Abs(sweepAngle % Turn), sweepAngle);
             }
 
             double from = Parametric(startAngle / 60000 * Math.PI / 180, angleRx, angleRy);

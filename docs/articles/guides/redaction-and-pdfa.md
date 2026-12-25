@@ -8,7 +8,9 @@ is left in older revisions. What goes with them:
 - the original images and forms, unless something else still draws them;
 - the words that repeat the covered content (`/ActualText`, `/Alt` and `/E`) on its marked content and structure elements;
 - a covered form field with its value, when no other widget shows it;
-- the thumbnail and private application data of each redacted page.
+- the thumbnail and private application data of each redacted page;
+- the editable copy of the document that a [hybrid PDF](pdf-export-and-conversion.md) from Egap.Documents carries.
+  Other attachments stay. A PDF/A-4f file left without an attachment then claims PDF/A-4.
 
 A covered form that cannot be read is removed whole, as a covered image that cannot be decoded is.
 

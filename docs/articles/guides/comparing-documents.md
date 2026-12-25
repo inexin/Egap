@@ -37,7 +37,8 @@ below).
   alignment, becomes a format change. A format change keeps the old formatting, so rejecting it puts the old look back.
 - **Moves.** A run of paragraphs deleted in one place and inserted again elsewhere becomes a move, and so does a
   sentence or other run of words deleted and inserted again, the same, inside a paragraph or in another one. The run
-  needs at least six words, so a short line that repeats is not taken for a move. The source and the destination share a
+  needs at least six words, so a short line that repeats is not taken for a move, and the same punctuation and spacing
+  between its words. The source and the destination share a
   name (`Revision.MoveName`), and Word shows them as one move.
 - **Section breaks.** When both documents have as many sections, each section is compared with the one at the same
   place. Otherwise the text is compared as one run, and a break only in one document is tracked as a paragraph mark, as
@@ -50,6 +51,8 @@ below).
   documents have it, the note's or text box's text is compared as a story of its own. A note inserted or deleted with
   its reference has its text marked inserted or deleted too, as Word marks it. A shape whose kind or size changed is
   deleted and inserted.
+- **Links and content controls.** Each is one token, compared with all it holds, pictures and shapes included. Notes,
+  text boxes and formatting inside one that stays are compared too.
 - **Fields and pictures.** Each is one token. A field is compared by its code and result, or by its result only with
   `Fields = false`. A picture is compared by its image and size, so a resized picture is deleted and inserted. When the
   inputs come from different formats, a field that shows one word, such as a page number in a table of contents, equals
@@ -165,6 +168,8 @@ egap compare contract-v1.docx contract-v2.docx --redline contract-redline.pdf --
 ## Limits
 
 - A moved run of fewer than six words is a deletion and an insertion. Moved words that also changed are not a move.
+- In documents that repeat the same words or paragraphs very many times, the search for moved text stops at a fixed
+  amount of work. Text not looked at stays a deletion and an insertion, with the warning `EditLimitReached`.
 - A paragraph split into more than four pieces, or with a table between its pieces, is not taken as a split: one piece
   is compared with it and the others are inserted whole (and the same for a join).
 - Cells inserted into or deleted from a row are not tracked changes, as the model tracks whole rows only. A table with no

@@ -74,15 +74,12 @@ internal static class MergeDataCommand
                 throw new UsageException("With --each, give a template that names each record, such as out/letter-{index}.pdf.");
             }
 
-            string? field = result.GetValue(nameField);
+            string[] paths = Paths(session, records, result.GetValue(nameField), target, templatePath, extension);
             int index = 0;
             foreach (Document one in templateDocument.MailMerge(merged, options))
             {
                 session.Cancellation.ThrowIfCancellationRequested();
-                string name = field is not null && records[index].TryGetValue(field, out object? value) && value is not null
-                    ? Safe(Convert.ToString(value, CultureInfo.InvariantCulture)!) : Path.GetFileNameWithoutExtension(templatePath);
-                InputFile record = new(Path.Combine(Path.GetDirectoryName(templatePath)!, name + ".docx"), name, string.Empty, index);
-                Write(session, one, session.ResolvePath(target.Resolve(record, extension)), extension, saveOptions);
+                Write(session, one, paths[index], extension, saveOptions);
                 index++;
                 session.Progress?.Invoke(index, records.Count);
             }
@@ -90,6 +87,34 @@ internal static class MergeDataCommand
             return ExitCodes.Success;
         });
         return command;
+    }
+
+    /// <summary>
+    /// The file each record is written to with <c>--each</c>, all worked out before the first is written: a
+    /// <c>--name-field</c> no record has, or two records with one file, stop the merge.
+    /// </summary>
+    private static string[] Paths(EgapSession session, List<Dictionary<string, object?>> records, string? field, OutputTemplate target, string templatePath, string extension)
+    {
+        if (field is not null && !records.Any(record => record.ContainsKey(field)))
+        {
+            throw new UsageException($"--name-field: no record has a field '{field}'.");
+        }
+
+        string[] paths = new string[records.Count];
+        Dictionary<string, int> claimed = new(OutputOptions.PathComparer);
+        for (int index = 0; index < records.Count; index++)
+        {
+            string name = field is not null && records[index].TryGetValue(field, out object? value) && value is not null
+                ? Safe(Convert.ToString(value, CultureInfo.InvariantCulture)!) : Path.GetFileNameWithoutExtension(templatePath);
+            InputFile record = new(Path.Combine(Path.GetDirectoryName(templatePath)!, name + ".docx"), name, string.Empty, index);
+            paths[index] = session.ResolvePath(target.Resolve(record, extension));
+            if (!claimed.TryAdd(paths[index], index))
+            {
+                throw new InvalidOperationException($"Records {claimed[paths[index]] + 1} and {index + 1} would both be written to '{paths[index]}'; put {{index}} in -o, or give a --name-field whose values differ. Nothing was written.");
+            }
+        }
+
+        return paths;
     }
 
     private static void Write(EgapSession session, Document document, string path, string extension, PdfSaveOptions save)
