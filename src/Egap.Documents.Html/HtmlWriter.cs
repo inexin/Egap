@@ -400,7 +400,7 @@ internal sealed partial class HtmlWriter
                     WriteGrid(grid, depth);
                     break;
                 case BlockIsland island when island.Format == "html":
-                    body.Append(island.Markup).Append('\n');
+                    body.Append(RawMarkup(island.Markup)).Append('\n');
                     break;
                 case BlockIsland island:
                     warnings.Add(ConversionWarningKind.DrawingDropped, "equations, charts and other kept objects");
@@ -855,7 +855,16 @@ internal sealed partial class HtmlWriter
                     break;
                 case Hyperlink link:
                     string href = link.Address is { } address ? address + (link.Anchor is { } a ? "#" + a : "") : "#" + link.Anchor;
-                    body.Append("<a href=\"").Append(Attribute(href)).Append('"');
+                    body.Append("<a");
+                    if (ScriptLinks.IsScript(href))
+                    {
+                        warnings.Add(ConversionWarningKind.FormattingDropped, ScriptAddresses);
+                    }
+                    else
+                    {
+                        body.Append(" href=\"").Append(Attribute(href)).Append('"');
+                    }
+
                     if (link.Tooltip is { } tooltip)
                     {
                         body.Append(" title=\"").Append(Attribute(tooltip)).Append('"');
@@ -898,7 +907,7 @@ internal sealed partial class HtmlWriter
                     warnings.Add(ConversionWarningKind.CommentsDropped, "comments");
                     break;
                 case Island island when island.Format == "html":
-                    body.Append(island.Markup);
+                    body.Append(RawMarkup(island.Markup));
                     break;
                 case Island { Kind: IslandKind.Math } island when Documents.OfficeMath.MathIslands.Tree(island) is { } equation:
                     // MathML Core, which browsers draw; the namespace declaration is allowed on math in HTML.
@@ -1607,6 +1616,19 @@ internal sealed partial class HtmlWriter
         }
 
         return css.ToString();
+    }
+
+    private const string ScriptAddresses = "link addresses that run script";
+
+    private string RawMarkup(string markup)
+    {
+        string kept = ScriptLinks.Remove(markup, out bool removed);
+        if (removed)
+        {
+            warnings.Add(ConversionWarningKind.FormattingDropped, ScriptAddresses);
+        }
+
+        return kept;
     }
 
     private static string Text(string text)

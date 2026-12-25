@@ -32,6 +32,9 @@ internal sealed class OpcPackageWriter
     private readonly List<(string Name, string ContentType, byte[] Data)> parts = [];
     private readonly Dictionary<string, List<OpcRelationship>> relationships = new(StringComparer.OrdinalIgnoreCase);
 
+    // The names in parts, so that a package of thousands of pictures is not scanned for each name tried.
+    private readonly HashSet<string> names = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>The relationship ids used from each source, so that a new id is found without scanning them all.</summary>
     private readonly Dictionary<string, HashSet<string>> usedIds = new(StringComparer.OrdinalIgnoreCase);
 
@@ -39,7 +42,11 @@ internal sealed class OpcPackageWriter
     public void AddPart(string name, string contentType, byte[] data)
     {
         string normalized = OpcPackage.NormalizeName(name);
-        parts.RemoveAll(p => string.Equals(p.Name, normalized, StringComparison.OrdinalIgnoreCase));
+        if (!names.Add(normalized))
+        {
+            parts.RemoveAll(p => string.Equals(p.Name, normalized, StringComparison.OrdinalIgnoreCase));
+        }
+
         parts.Add((normalized, contentType, data));
     }
 
@@ -53,7 +60,11 @@ internal sealed class OpcPackageWriter
     public void RemovePart(string name)
     {
         string normalized = OpcPackage.NormalizeName(name);
-        parts.RemoveAll(p => string.Equals(p.Name, normalized, StringComparison.OrdinalIgnoreCase));
+        if (names.Remove(normalized))
+        {
+            parts.RemoveAll(p => string.Equals(p.Name, normalized, StringComparison.OrdinalIgnoreCase));
+        }
+
         relationships.Remove(normalized);
         usedIds.Remove(normalized);
     }
@@ -77,8 +88,7 @@ internal sealed class OpcPackageWriter
     /// <summary>Whether a part of this name was added.</summary>
     public bool HasPart(string name)
     {
-        string normalized = OpcPackage.NormalizeName(name);
-        return parts.Exists(p => string.Equals(p.Name, normalized, StringComparison.OrdinalIgnoreCase));
+        return names.Contains(OpcPackage.NormalizeName(name));
     }
 
     /// <summary>Adds a relationship from <paramref name="sourceName"/> ("/" for the package).</summary>

@@ -685,7 +685,8 @@ internal static class WordProperties
                 cell.VerticalMerge = (VerticalMerge)(int)value;
                 break;
             case WordTableProperty.CellGridSpan:
-                cell.GridSpan = value > 1 ? (int)value : null;
+                // A row has at most Word's 63 columns, so no cell spans more.
+                cell.GridSpan = value > 1 ? (int)Math.Min(value, MaxCells) : null;
                 break;
             case WordTableProperty.CellVerticalAlignment:
                 cell.VerticalAlignment = (VerticalAlignment)(int)value;
