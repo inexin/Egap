@@ -17,10 +17,10 @@ internal static class Numbering
     {
         Document document = paragraph.Document;
         State state = States.GetValue(document, _ => new State());
-        if (state.Version != document.Version || state.Labels is null)
+        if (state.Version != document.TreeVersion || state.Labels is null)
         {
             state.Labels = Compute(document);
-            state.Version = document.Version;
+            state.Version = document.TreeVersion;
         }
 
         return state.Labels.GetValueOrDefault(paragraph);

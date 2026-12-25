@@ -318,20 +318,29 @@ public abstract class Node : IFormatOwner
     /// <summary>A copy of this node in <paramref name="context"/>'s document, deep or shallow, without recursion.</summary>
     internal Node CloneInto(CloneContext context, bool deep, bool finish = true)
     {
-        Node copy = CloneShallow(context);
-        copy.extensions = extensions?.Copy();
-        CopyVersion(this, copy, context);
-
-        // A node without children (a run, a mark) is copied whole by its shallow copy, with no stack of children to walk.
-        if (deep && ChildCount > 0)
+        Node copy;
+        context.Target.Copying++;
+        try
         {
-            Stack<(Node Source, Node Copy)> pending = new();
-            pending.Push((this, copy));
-            while (pending.Count > 0)
+            copy = CloneShallow(context);
+            copy.extensions = extensions?.Copy();
+            CopyVersion(this, copy, context);
+
+            // A node without children (a run, a mark) is copied whole by its shallow copy, with no stack of children to walk.
+            if (deep && ChildCount > 0)
             {
-                (Node source, Node target) = pending.Pop();
-                source.CloneChildren(target, context, pending);
+                Stack<(Node Source, Node Copy)> pending = new();
+                pending.Push((this, copy));
+                while (pending.Count > 0)
+                {
+                    (Node source, Node target) = pending.Pop();
+                    source.CloneChildren(target, context, pending);
+                }
             }
+        }
+        finally
+        {
+            context.Target.Copying--;
         }
 
         if (finish)
@@ -354,12 +363,14 @@ public abstract class Node : IFormatOwner
     }
 
     /// <summary>
-    /// In a whole-document copy, carries over the versions that say when a paragraph, story or table was last edited, so
-    /// writers that keep the markup they read for unedited nodes still see the edits made before the copy.
+    /// Carries over the versions that say when a paragraph, story or table was last edited, so writers that keep the markup
+    /// they read for unedited nodes still see the edits made before the copy. A copy of less than a whole document takes
+    /// them only for nodes edited since they were read.
     /// </summary>
     private static void CopyVersion(Node source, Node copy, CloneContext context)
     {
-        if (!context.WholeDocument)
+        if (!context.WholeDocument && !(source.Extensions.Get<Docx.DocxExtension>(Docx.DocxExtension.Format) is { } read
+            && read.Version != source switch { Paragraph p => p.Version, Story s => s.Version, Table t => t.Stamp, _ => read.Version }))
         {
             return;
         }
