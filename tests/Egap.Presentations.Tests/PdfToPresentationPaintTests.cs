@@ -152,6 +152,12 @@ public sealed class PdfToPresentationPaintTests
     }
 
     [Fact]
+    public void ABlendedHairlineIsStillShown()
+    {
+        Assert.Equal("pic", Assert.Single(Painted(Convert("q /Mul gs 0 w 1 0 0 RG 100 100 m 300 100 l S Q"))).Name.LocalName);
+    }
+
+    [Fact]
     public void APictureInAFilledCellIsNotHiddenByTheTable()
     {
         StringBuilder content = new("0.8 g 100 400 200 30 re f 300 400 200 30 re f 0 g 1 w ");

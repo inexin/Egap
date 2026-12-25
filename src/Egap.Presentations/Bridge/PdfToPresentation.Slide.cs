@@ -615,9 +615,9 @@ internal static partial class PdfToPresentation
 
                 if (fit != ClipFit.Inside || paint.Blended)
                 {
-                    // The box with half the outline round it, within the clips' boxes.
-                    double half = shape.Stroked ? shape.LineWidth / 2 : 0;
+                    // The box with half the outline round it, within the clips' boxes; a line or a hairline bar gets a box to be seen in.
                     PageBox b = shape.Bounds;
+                    double half = Math.Max(shape.Stroked ? shape.LineWidth / 2 : 0, Math.Min(b.Width, b.Height) < 1 ? 0.5 : 0);
                     PageBox box = new(b.Left - half, b.Top - half, b.Right + half, b.Bottom + half);
                     foreach (PageClip clip in paint.Clips.Take(MaxClips))
                     {
