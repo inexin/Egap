@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+
 namespace Egap.Spreadsheets.Printing;
 
 /// <summary>
@@ -14,8 +16,9 @@ internal sealed class SheetGrid
     private readonly int defaultRow;
     private readonly Dictionary<int, int>? fittedRows;
     private int[]? specialRows;
-    private Dictionary<int, int>? hiddenRuns;
-    private Dictionary<(int First, int Last), double>? longRuns;
+    // Pages may be drawn on several threads at once.
+    private ConcurrentDictionary<int, int>? hiddenRuns;
+    private ConcurrentDictionary<(int First, int Last), double>? longRuns;
     private double scale = 1;
     private readonly double rowDotsPerPixel;
 
@@ -196,7 +199,7 @@ internal sealed class SheetGrid
 
             if (next - row > 64)
             {
-                (hiddenRuns ??= [])[row] = next;
+                (hiddenRuns ??= new())[row] = next;
             }
         }
 
@@ -273,7 +276,7 @@ internal sealed class SheetGrid
             total += Row(specialRows[i]) - row;
         }
 
-        (longRuns ??= [])[(first, last)] = total;
+        (longRuns ??= new())[(first, last)] = total;
         return total;
     }
 
