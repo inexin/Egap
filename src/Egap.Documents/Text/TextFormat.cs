@@ -239,7 +239,7 @@ internal sealed class PlainTextWriter(Document document, TextSaveOptions options
     }
 
     /// <summary>Appends blocks of a table cell to its line, those in containers in the order they read.</summary>
-    private void CellBlocks(IEnumerable<Block> blocks, StringBuilder text)
+    private void CellBlocks(NodeCollection<Block> blocks, StringBuilder text)
     {
         foreach (Block block in blocks)
         {

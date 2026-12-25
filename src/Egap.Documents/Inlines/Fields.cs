@@ -263,7 +263,7 @@ public sealed class Field
     public string Code => string.Concat(CodeNodes.Select(static n => n switch { Run r => r.Text, Tab => "\t", _ => null }));
 
     /// <summary>The kind, from the code's first word.</summary>
-    public FieldKind Kind => KindOf(CodeHead());
+    public FieldKind Kind => KindOf(CodeNodes is [Run only] ? only.Text : CodeHead());
 
     /// <summary>The start of <see cref="Code"/>, far enough to hold its first word, so naming the kind does not join all of it.</summary>
     private string CodeHead()

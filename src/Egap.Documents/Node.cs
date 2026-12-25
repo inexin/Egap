@@ -369,9 +369,25 @@ public abstract class Node : IFormatOwner
     /// </summary>
     private static void CopyVersion(Node source, Node copy, CloneContext context)
     {
-        if (!context.WholeDocument && !(source.extensions?.Get<Docx.DocxExtension>(Docx.DocxExtension.Format) is { } read
-            && read.Version != source switch { Paragraph p => p.Version, Story s => s.Version, Table t => t.Stamp, _ => read.Version }))
+        if (!context.WholeDocument)
         {
+            // Only that the copy must not pass for the node as read, whatever the node holds.
+            if (source.extensions?.Get<Docx.DocxExtension>(Docx.DocxExtension.Format) is { } read)
+            {
+                switch (source, copy)
+                {
+                    case (Paragraph from, Paragraph to) when from.Version != read.Version:
+                        to.Version = from.Version;
+                        break;
+                    case (Story from, Story to) when from.Version != read.Version:
+                        to.Version = from.Version;
+                        break;
+                    case (Table from, Table to) when from.Stamp != read.Version:
+                        to.Stamp = from.Stamp;
+                        break;
+                }
+            }
+
             return;
         }
 
