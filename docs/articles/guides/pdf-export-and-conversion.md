@@ -249,6 +249,8 @@ invoice.Save("invoice-paid.pdf");
 
 `PdfToDocument` analyses the pages into blocks, reading order, headings, lists, tables and figures, and builds a document you
 can save as DOCX, HTML or Markdown. Tagged PDFs, such as Word's, keep their tables' merged and nested cells.
+Lines of Chinese or Japanese text join without a space between them. A picture shows what the page shows: an image cut by
+a clipping path comes out cropped, and a scan with its writing painted over it keeps the writing.
 
 ```csharp
 using Egap.Documents;
@@ -263,8 +265,9 @@ flow.Save("paper.docx");
 A hybrid PDF carries the editable document inside it. Export with `PdfExportOptions.EmbedSource` (or
 `PdfConvertOptions.EmbedSource`) and a DOCX of the document is attached as the PDF's source, an associated file marked
 `/Source`. Loading the PDF then gives that document back, styles and all, instead of analysing the pages. The copy is used
-only when it is marked as the source, is a DOCX, was embedded by Egap and the PDF has not been changed or signed since;
-otherwise the pages are analysed and a `PdfToDocumentWarningKind.EmbeddedSourceSkipped` warning says why.
+only when it is marked as the source, is a DOCX, was embedded by Egap and the PDF has not been changed or signed since: it
+has not been saved again in any way, its pages are the ones that were written (also before the first save) and they were not
+imported into another PDF; otherwise the pages are analysed and a `PdfToDocumentWarningKind.EmbeddedSourceSkipped` warning says why.
 `PdfToDocumentOptions.EmbeddedSource` chooses `Prefer` (the default), `Ignore` or `Require`. PDF/A-1 and PDF/A-2 do not
 allow embedded files, so the export throws with them; PDF/A-3, PDF/A-4f and plain PDF carry the copy.
 
@@ -643,7 +646,9 @@ document.SaveAsPdf("manual.pdf", new PdfExportOptions { Tagged = true });
 The style sheet turns the XML into XSL-FO, which is laid out as any FO file is; compile it once and use it for every file.
 Only XSLT 1.0 runs, with `document()`, scripts and DTDs off; [XSL-FO](../formats/xsl-fo.md#xml-through-xslt) has the
 rest. From the command line: `egap convert manual.xml -o manual.pdf --xsl manual.xsl --param edition=2`. XML that names
-its style sheet in an `xml-stylesheet` instruction converts without `--xsl`.
+its style sheet in an `xml-stylesheet` instruction runs it only when asked: set
+`PdfConvertOptions.ApplyStylesheetInstruction`, or pass `--apply-stylesheet-instruction`. A style sheet is a program, so
+do this only for files you trust.
 
 ### Smaller PDFs with images
 

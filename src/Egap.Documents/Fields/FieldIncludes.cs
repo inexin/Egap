@@ -17,6 +17,12 @@ public sealed record FieldUpdateOptions
     /// files under one folder.
     /// </summary>
     public Func<FieldInclude, Document?>? IncludeResolver { get; init; }
+
+    /// <summary>
+    /// The most characters one update writes into results: a result over 1,024 characters that would go past it is left as
+    /// it was, and so are the REF and STYLEREF fields after it.
+    /// </summary>
+    internal int MaxResultCharacters { get; init; } = 16 * 1024 * 1024;
 }
 
 /// <summary>What an INCLUDETEXT field asks for, as <see cref="FieldUpdateOptions.IncludeResolver"/> gets it.</summary>

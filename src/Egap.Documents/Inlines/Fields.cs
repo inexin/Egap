@@ -298,37 +298,52 @@ public sealed class Field
     }
 
     /// <summary>The code with each nested field replaced by its result, as Word reads an IF's or a formula's operands.</summary>
-    internal string ResolvedCode
-    {
-        get
-        {
-            StringBuilder text = new();
-            Stack<bool> inCode = new();
-            int codeLevels = 0;
-            foreach (Inline inline in CodeNodes)
-            {
-                switch (inline)
-                {
-                    case FieldStart:
-                        inCode.Push(true);
-                        codeLevels++;
-                        break;
-                    case FieldSeparator when inCode.Count > 0 && inCode.Peek():
-                        inCode.Pop();
-                        inCode.Push(false);
-                        codeLevels--;
-                        break;
-                    case FieldEnd when inCode.Count > 0:
-                        codeLevels -= inCode.Pop() ? 1 : 0;
-                        break;
-                    case Run run when codeLevels == 0:
-                        text.Append(run.Text);
-                        break;
-                }
-            }
+    internal string ResolvedCode => Resolve(out _);
 
-            return text.ToString();
+    /// <summary>
+    /// <see cref="ResolvedCode"/>, and where in it each nested field's result is (null when the code has none), so that a
+    /// result can be read as one operand.
+    /// </summary>
+    internal string Resolve(out List<(int Start, int Length)>? nested)
+    {
+        nested = null;
+        StringBuilder text = new();
+        Stack<bool> inCode = new();
+        int codeLevels = 0;
+        int resultStart = 0;
+        foreach (Inline inline in CodeNodes)
+        {
+            switch (inline)
+            {
+                case FieldStart:
+                    if (inCode.Count == 0)
+                    {
+                        resultStart = text.Length;
+                    }
+
+                    inCode.Push(true);
+                    codeLevels++;
+                    break;
+                case FieldSeparator when inCode.Count > 0 && inCode.Peek():
+                    inCode.Pop();
+                    inCode.Push(false);
+                    codeLevels--;
+                    break;
+                case FieldEnd when inCode.Count > 0:
+                    codeLevels -= inCode.Pop() ? 1 : 0;
+                    if (inCode.Count == 0)
+                    {
+                        (nested ??= []).Add((resultStart, text.Length - resultStart));
+                    }
+
+                    break;
+                case Run run when codeLevels == 0:
+                    text.Append(run.Text);
+                    break;
+            }
         }
+
+        return text.ToString();
     }
 
     /// <summary>

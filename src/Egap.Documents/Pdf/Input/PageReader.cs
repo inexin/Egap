@@ -22,19 +22,31 @@ internal sealed class PageReader : PdfContentWalker
     private readonly List<PagePath> paths = [];
     private readonly List<PageImage> images = [];
     private readonly List<PageShading> shadings = [];
-    private readonly Stack<List<PageGlyph>?> spans = new();
-    private readonly Stack<string> actualTexts = new();
+    /// <summary>
+    /// What holds inside each open marked content, worked out as it opens so that no glyph walks the whole stack: the
+    /// innermost MCID, the artifact kind, and whether it is the one that opened the <c>/ActualText</c> span.
+    /// </summary>
+    private readonly Stack<(int Mcid, string? Artifact, bool Span)> open = new();
     private readonly Stack<PdfMatrix> forms = new();
     private readonly Dictionary<IReadOnlyList<PdfClipPath>, IReadOnlyList<PageClip>> clips = new(ReferenceEqualityComparer.Instance);
+    private readonly ClipMap clipMap;
+
+    /// <summary>The bounds of each list of clips met, by its last path: a list is the one before it and one path more.</summary>
+    private readonly Dictionary<PdfClipPath, (PageBox Box, bool Shaped)> clipped = new(ReferenceEqualityComparer.Instance);
     private Dictionary<object, int>? operations;
     private int painted;
     private int operation = -1;
     private int unmapped;
 
+    /// <summary>The glyphs of the open <c>/ActualText</c> span, and its text; null outside one.</summary>
+    private List<PageGlyph>? span;
+    private string spanText = "";
+
     private PageReader(PdfMatrix toDisplayed, PageBox bounds)
     {
         this.toDisplayed = toDisplayed;
         this.bounds = bounds;
+        clipMap = new ClipMap(toDisplayed);
     }
 
     /// <summary>Reads page <paramref name="index"/> of <paramref name="document"/>; <paramref name="outline"/> from <see cref="ReadOutline"/>.</summary>
@@ -151,7 +163,7 @@ internal sealed class PageReader : PdfContentWalker
         PageGlyph item = new(text, box, origin, end, dx, dy, font, size, State.FillColor, State.TextRenderMode, mcid, artifact, space / 1000 * size);
         operations?.Add(item, operation);
         // A glyph inside an /ActualText span belongs to it, however deep other marked content nests within the span.
-        if (spans.Count > 0 && spans.FirstOrDefault(s => s is not null) is List<PageGlyph> span)
+        if (span is not null)
         {
             span.Add(item);
         }
@@ -169,34 +181,43 @@ internal sealed class PageReader : PdfContentWalker
 
     protected override void OnBeginMarkedContent(PdfMarkedContent markedContent)
     {
-        // A span with ActualText inside another counts as part of the outer one.
-        bool outer = spans.Count == 0 || spans.All(s => s is null);
-        spans.Push(markedContent.ActualText is not null && outer ? [] : null);
-        if (markedContent.ActualText is string actual && outer)
+        (int mcid, string? artifact) = Marked();
+        mcid = markedContent.Mcid ?? mcid;
+        if (markedContent.Tag.Value == "Artifact")
         {
-            actualTexts.Push(actual);
+            artifact = markedContent.Properties?.GetName("Subtype")?.Value ?? markedContent.Properties?.GetName("Type")?.Value ?? artifact ?? "";
         }
+
+        // A span with ActualText inside another counts as part of the outer one.
+        bool starts = span is null && markedContent.ActualText is not null;
+        if (starts)
+        {
+            span = [];
+            spanText = markedContent.ActualText!;
+        }
+
+        open.Push((mcid, artifact, starts));
     }
 
     protected override void OnEndMarkedContent(PdfMarkedContent markedContent)
     {
-        if (spans.Count == 0 || spans.Pop() is not List<PageGlyph> span)
+        if (!open.TryPop(out (int Mcid, string? Artifact, bool Span) ended) || !ended.Span || span is not List<PageGlyph> replaced)
         {
             return;
         }
 
-        string text = actualTexts.Count > 0 ? actualTexts.Pop() : string.Empty;
-        if (span.Count == 0)
+        span = null;
+        if (replaced.Count == 0)
         {
             return;
         }
 
         // The span becomes one glyph with its actual text, over the boxes of the glyphs it replaces.
-        PageBox box = PageBox.Around(span.Select(g => g.Box));
+        PageBox box = PageBox.Around(replaced.Select(g => g.Box));
         if (Visible(box))
         {
-            PageGlyph whole = span[0] with { Text = text, Box = box, End = span[^1].End };
-            operations?.TryAdd(whole, operations.GetValueOrDefault(span[0], operation));
+            PageGlyph whole = replaced[0] with { Text = spanText, Box = box, End = replaced[^1].End };
+            operations?.TryAdd(whole, operations.GetValueOrDefault(replaced[0], operation));
             glyphs.Add(whole);
         }
     }
@@ -261,8 +282,24 @@ internal sealed class PageReader : PdfContentWalker
         // Image space has (0, 0) at the stored image's bottom left and (0, 1) at its top left.
         PdfPoint[] corners = [m.Transform(new PdfPoint(0, 1)), m.Transform(new PdfPoint(1, 1)), m.Transform(new PdfPoint(1, 0)), m.Transform(new PdfPoint(0, 0))];
         (int mcid, string? artifact) = Marked();
-        PageImage item = new(corners, PageBox.Around(corners), image, inlineImage, name?.Value, m, mcid, artifact)
+        PageBox box = PageBox.Around(corners), shown = box;
+        (PageBox clip, bool shaped) = Clipping();
+        if (State.Clips.Count > 0)
         {
+            // A clip that leaves the image whole, give or take a point, leaves its bounds as they are.
+            PageBox onPage = box.Intersect(bounds), left = box.Intersect(clip);
+            if (left.IsEmpty || left.Left > onPage.Left + 1 || left.Top > onPage.Top + 1 || left.Right < onPage.Right - 1 || left.Bottom < onPage.Bottom - 1)
+            {
+                shown = left;
+            }
+        }
+
+        PageImage item = new(corners, box, image, inlineImage, name?.Value, m, mcid, artifact)
+        {
+            Shown = shown,
+            Changed = shown != box || shaped || State.FillAlpha < 0.999 || State.SoftMask is not null || State.BlendMode.Value is not ("Normal" or "Compatible"),
+            PathsBefore = paths.Count,
+            ShadingsBefore = shadings.Count,
             Paint = operations is null ? null : Paint(1, false, true, false),
         };
         operations?.Add(item, operation);
@@ -271,14 +308,7 @@ internal sealed class PageReader : PdfContentWalker
 
     protected override void OnShading(PdfObject? shading, PdfName name)
     {
-        PageBox clip = bounds;
-        foreach (PdfClipPath c in State.Clips)
-        {
-            if (c.Path.GetBounds(c.Matrix * toDisplayed) is PdfRectangle r)
-            {
-                clip = clip.Intersect(new PageBox(r.Left, r.Bottom, r.Right, r.Top));
-            }
-        }
+        PageBox clip = Clipping().Box;
 
         (int mcid, string? artifact) = Marked();
         PageShading item = new(clip, mcid, artifact);
@@ -289,6 +319,124 @@ internal sealed class PageReader : PdfContentWalker
         }
 
         shadings.Add(item);
+    }
+
+    /// <summary>
+    /// The part of the page the clipping paths in force leave, by their bounds, and whether one of them is no rectangle.
+    /// </summary>
+    private (PageBox Box, bool Shaped) Clipping()
+    {
+        IReadOnlyList<PdfClipPath> list = State.Clips;
+        (PageBox Box, bool Shaped) all = (bounds, false);
+        int known = list.Count - 1;
+        while (known >= 0 && !clipped.TryGetValue(list[known], out all))
+        {
+            known--;
+        }
+
+        if (known < 0)
+        {
+            all = (bounds, false);
+        }
+
+        for (int i = known + 1; i < list.Count; i++)
+        {
+            PdfClipPath c = list[i];
+            if (c.Path.GetBounds(c.Matrix * toDisplayed) is PdfRectangle r)
+            {
+                all.Box = all.Box.Intersect(new PageBox(r.Left, r.Bottom, r.Right, r.Top));
+            }
+
+            all.Shaped = all.Shaped || !IsRectangle(c);
+            clipped[c] = all;
+        }
+
+        return all;
+    }
+
+    /// <summary>Whether a clipping path is a rectangle level with the displayed page.</summary>
+    private bool IsRectangle(PdfClipPath clip)
+    {
+        IReadOnlyList<PdfPathSegment> segments = clip.Path.Segments;
+        if (segments.Count is < 4 or > 6)
+        {
+            return false;
+        }
+
+        PdfMatrix m = clip.Matrix * toDisplayed;
+        PdfPoint last = m.Transform(segments[0].Point);
+        foreach (PdfPathSegment segment in segments)
+        {
+            if (segment.Verb == PdfPathVerb.CurveTo)
+            {
+                return false;
+            }
+
+            if (segment.Verb == PdfPathVerb.LineTo)
+            {
+                // Each side runs level or upright.
+                PdfPoint next = m.Transform(segment.Point);
+                if (Math.Abs(next.X - last.X) > 0.01 && Math.Abs(next.Y - last.Y) > 0.01)
+                {
+                    return false;
+                }
+
+                last = next;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Clipping paths in the displayed page's space, each mapped once.</summary>
+    private sealed class ClipMap(PdfMatrix toDisplayed)
+    {
+        private readonly Dictionary<PdfClipPath, PageClip> mapped = new(ReferenceEqualityComparer.Instance);
+
+        public PageClip Map(PdfClipPath clip)
+        {
+            if (mapped.TryGetValue(clip, out PageClip? known))
+            {
+                return known;
+            }
+
+            PdfMatrix m = clip.Matrix * toDisplayed;
+            List<PdfPathSegment> segments = new(clip.Path.Segments.Count);
+            PageBox box = PageBox.Empty;
+            foreach (PdfPathSegment segment in clip.Path.Segments)
+            {
+                PdfPathSegment s = segment with { Point = m.Transform(segment.Point), Control1 = m.Transform(segment.Control1), Control2 = m.Transform(segment.Control2) };
+                segments.Add(s);
+                if (segment.Verb != PdfPathVerb.Close)
+                {
+                    box = box.Union(PageBox.Around(s.Point));
+                }
+
+                if (segment.Verb == PdfPathVerb.CurveTo)
+                {
+                    box = box.Union(PageBox.Around(s.Control1, s.Control2));
+                }
+            }
+
+            return mapped[clip] = new PageClip(segments, box, clip.EvenOdd);
+        }
+    }
+
+    private sealed class ClipList(IReadOnlyList<PdfClipPath> paths, ClipMap map) : IReadOnlyList<PageClip>
+    {
+        public int Count => paths.Count;
+
+        public PageClip this[int index] => map.Map(paths[index]);
+
+        public IEnumerator<PageClip> GetEnumerator()
+        {
+            foreach (PdfClipPath path in paths)
+            {
+                yield return map.Map(path);
+            }
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
     protected override bool OnBeginForm(PdfStream form, PdfName name)
@@ -310,31 +458,8 @@ internal sealed class PageReader : PdfContentWalker
         PdfGraphicsState state = State;
         if (!clips.TryGetValue(state.Clips, out IReadOnlyList<PageClip>? mapped))
         {
-            List<PageClip> list = new(state.Clips.Count);
-            foreach (PdfClipPath clip in state.Clips)
-            {
-                PdfMatrix m = clip.Matrix * toDisplayed;
-                List<PdfPathSegment> segments = new(clip.Path.Segments.Count);
-                PageBox box = PageBox.Empty;
-                foreach (PdfPathSegment segment in clip.Path.Segments)
-                {
-                    PdfPathSegment s = segment with { Point = m.Transform(segment.Point), Control1 = m.Transform(segment.Control1), Control2 = m.Transform(segment.Control2) };
-                    segments.Add(s);
-                    if (segment.Verb != PdfPathVerb.Close)
-                    {
-                        box = box.Union(PageBox.Around(s.Point));
-                    }
-
-                    if (segment.Verb == PdfPathVerb.CurveTo)
-                    {
-                        box = box.Union(PageBox.Around(s.Control1, s.Control2));
-                    }
-                }
-
-                list.Add(new PageClip(segments, box, clip.EvenOdd));
-            }
-
-            mapped = list;
+            // A list over the state's own: each path is mapped once, when it is first asked for, however many lists hold it.
+            mapped = new ClipList(state.Clips, clipMap);
             clips[state.Clips] = mapped;
         }
 
@@ -380,18 +505,7 @@ internal sealed class PageReader : PdfContentWalker
     /// </summary>
     private (int Mcid, string? Artifact) Marked()
     {
-        int mcid = -1;
-        string? artifact = null;
-        foreach (PdfMarkedContent marked in MarkedContent)
-        {
-            mcid = marked.Mcid ?? mcid;
-            if (marked.Tag.Value == "Artifact")
-            {
-                artifact = marked.Properties?.GetName("Subtype")?.Value ?? marked.Properties?.GetName("Type")?.Value ?? artifact ?? "";
-            }
-        }
-
-        return (mcid, artifact);
+        return open.TryPeek(out (int Mcid, string? Artifact, bool Span) top) ? (top.Mcid, top.Artifact) : (-1, null);
     }
 
     private bool Visible(PageBox box)
@@ -475,7 +589,7 @@ internal sealed class PageReader : PdfContentWalker
         List<PageWord> words = [];
         List<PageGlyph> word = [];
         PageGlyph? previous = null;
-        foreach (PageGlyph glyph in Logical(line))
+        foreach (PageGlyph glyph in Egap.Pdf.Text.RightToLeftOrder.Logical(line, g => g.Text))
         {
             if (glyph.IsSpace || glyph.Text.Length == 0)
             {
@@ -512,56 +626,6 @@ internal sealed class PageReader : PdfContentWalker
         {
             lines.Add(new PageLine(words));
         }
-    }
-
-    /// <summary>
-    /// A line written right to left in the logical order text is read in, as Phase 3 gives it: the runs turned around, and the
-    /// glyphs within each right-to-left run; runs of Latin letters and digits keep their own order.
-    /// </summary>
-    private static List<PageGlyph> Logical(List<PageGlyph> line)
-    {
-        int rtl = 0, ltr = 0;
-        foreach (PageGlyph glyph in line)
-        {
-            foreach (char c in glyph.Text)
-            {
-                rtl += IsRtl(c) ? 1 : 0;
-                ltr += char.IsLetter(c) && !IsRtl(c) ? 1 : 0;
-            }
-        }
-
-        if (rtl == 0 || rtl < ltr)
-        {
-            return line;
-        }
-
-        List<List<PageGlyph>> runs = [];
-        bool? current = null;
-        foreach (PageGlyph glyph in line)
-        {
-            bool strongLtr = glyph.Text.Any(c => char.IsAsciiLetterOrDigit(c) || (char.IsLetterOrDigit(c) && !IsRtl(c) && c < 0x0590));
-            if (current != strongLtr || runs.Count == 0)
-            {
-                runs.Add([]);
-                current = strongLtr;
-            }
-
-            runs[^1].Add(glyph);
-        }
-
-        List<PageGlyph> logical = [];
-        for (int r = runs.Count - 1; r >= 0; r--)
-        {
-            bool isLtr = runs[r].Any(g => g.Text.Any(char.IsAsciiLetterOrDigit));
-            logical.AddRange(isLtr ? runs[r] : Enumerable.Reverse(runs[r]));
-        }
-
-        return logical;
-    }
-
-    private static bool IsRtl(char c)
-    {
-        return c is >= '\u0590' and <= '\u08FF' or >= '\uFB1D' and <= '\uFDFF' or >= '\uFE70' and <= '\uFEFF';
     }
 
     /// <summary>The page's visible annotations, popups left out, with link targets resolved.</summary>

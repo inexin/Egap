@@ -6,12 +6,16 @@ namespace Egap.Documents;
 /// Recomputes the fields Egap understands (Phase 6 design Q8): dates and times, document properties, REF, NOTEREF, SEQ,
 /// STYLEREF, HYPERLINK, IF, formulas (= fields), TOC and, after the others, INDEX. Nested fields are updated before the field holding them, so an IF
 /// or a formula reads their new results. Page fields (PAGE, NUMPAGES, SECTIONPAGES, PAGEREF) are left to
-/// the layout engine; locked fields and fields Egap does not know keep their stored result.
+/// the layout engine; locked fields and fields Egap does not know keep their stored result. What one update writes is
+/// bounded (<see cref="FieldUpdateOptions.MaxResultCharacters"/>).
 /// </summary>
 internal sealed partial class FieldUpdater
 {
     /// <summary>Word's result for a DOCVARIABLE field naming a variable the document does not have.</summary>
     internal const string NoDocumentVariable = "Error! No document variable supplied.";
+
+    /// <summary>The characters a result may have without counting against what is left of the update's limit.</summary>
+    private const int SmallResult = 1024;
 
     /// <summary>Word's result for a DOCVARIABLE field that names no variable.</summary>
     internal const string DocumentVariableNotDefined = "Error! Document Variable not defined.";
@@ -25,11 +29,21 @@ internal sealed partial class FieldUpdater
     private readonly Dictionary<FieldStart, int> sequenceValues = [];
     private Dictionary<string, Bookmark>? bookmarks;
 
+    // The updater of the whole update, which counts what it and the updaters of included text write.
+    private readonly FieldUpdater total;
+    private long written;
+    private bool full;
+
     // The INDEX fields met, built after every other field from layout; null in updates without one.
     private List<FieldStart>? indexes;
 
-    private FieldUpdater(Document document, DateTimeOffset now, FieldUpdateOptions? options = null, FieldInclude? including = null, int[]? includes = null)
+    // Lists of captions met while updating in order, built after the captions they copy, which mostly follow them.
+    private List<FieldStart>? captionLists;
+    private bool deferCaptionLists;
+
+    private FieldUpdater(Document document, DateTimeOffset now, FieldUpdateOptions? options = null, FieldInclude? including = null, int[]? includes = null, FieldUpdater? total = null)
     {
+        this.total = total ?? this;
         this.document = document;
         this.now = now;
         this.options = options ?? Defaults;
@@ -121,6 +135,7 @@ internal sealed partial class FieldUpdater
         }
 
         fields.Sort((a, b) => order.GetValueOrDefault(a.End).CompareTo(order.GetValueOrDefault(b.End)));
+        deferCaptionLists = true;
         for (int i = 0; i < fields.Count; i++)
         {
             Field field = fields[i].Start.GetField() ?? fields[i];
@@ -132,6 +147,16 @@ internal sealed partial class FieldUpdater
             if (Update(field))
             {
                 field.Start.IsDirty = false;
+                updated++;
+            }
+        }
+
+        deferCaptionLists = false;
+        foreach (FieldStart start in captionLists ?? [])
+        {
+            if (start.Parent is not null && start.GetField() is { } field && Update(field))
+            {
+                start.IsDirty = false;
                 updated++;
             }
         }
@@ -150,6 +175,9 @@ internal sealed partial class FieldUpdater
         FieldCode code = FieldCode.Parse(field.Code);
         switch (kind)
         {
+            case FieldKind.Toc when deferCaptionLists && code.Has("\\C"):
+                (captionLists ??= []).Add(field.Start);
+                return false;
             case FieldKind.Toc:
                 return TableOfContents.Build(field, code);
             case FieldKind.Index:
@@ -164,6 +192,11 @@ internal sealed partial class FieldUpdater
             case FieldKind.Include when code.Instruction == "INCLUDETEXT":
                 return IncludeText(field, code);
             case FieldKind.Page or FieldKind.NumPages or FieldKind.SectionPages or FieldKind.PageRef:
+                return false;
+            case FieldKind.Ref when code.Has("\\N") || code.Has("\\R") || code.Has("\\W") || code.Has("\\P"):
+                // A paragraph's number, or "above" and "below", is not worked out: the text would be the wrong result.
+                return false;
+            case FieldKind.Ref or FieldKind.StyleRef when total.full:
                 return false;
             case FieldKind.DocVariable when code.Arguments.Count == 0 || !document.Variables.ContainsKey(code.Arguments[0]):
                 // Word's texts for a field without a name and for a variable the document does not have; no switch changes them.
@@ -194,7 +227,7 @@ internal sealed partial class FieldUpdater
             FieldKind.Hyperlink => field.Result.Length > 0 ? null : code.Arguments.FirstOrDefault(),
             _ => null,
         };
-        if (result is null)
+        if (result is null || !Fits(result))
         {
             return false;
         }
@@ -233,10 +266,14 @@ internal sealed partial class FieldUpdater
             ?? (known is "TITLE" or "SUBJECT" or "AUTHOR" or "CREATOR" or "KEYWORDS" or "COMMENTS" or "DESCRIPTION" or "CATEGORY" or "LASTSAVEDBY" ? "" : null);
     }
 
-    /// <summary>SEQ values in document order: each name counts up, \r restarts, \c repeats the last value.</summary>
+    /// <summary>
+    /// SEQ values in document order: each name counts up, \r restarts, \c repeats the last value, and \s starts again
+    /// after a heading of its level or above.
+    /// </summary>
     private void NumberSequences(List<Field> fields)
     {
-        Dictionary<string, int> counters = new(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, (int Value, FieldStart Last)> counters = new(StringComparer.OrdinalIgnoreCase);
+        Dictionary<FieldStart, (int Headings, int[] LastAtLevel)>? positions = null;
         foreach (Field field in fields)
         {
             if (field.Kind != FieldKind.Seq)
@@ -251,19 +288,55 @@ internal sealed partial class FieldUpdater
             }
 
             string name = code.Arguments[0];
-            int value = counters.GetValueOrDefault(name);
+            bool counted = counters.TryGetValue(name, out (int Value, FieldStart Last) counter);
+            int value = counter.Value;
             if (code.Switch("\\R") is { } reset && int.TryParse(reset, CultureInfo.InvariantCulture, out int start))
             {
                 value = start;
             }
             else if (!code.Has("\\C"))
             {
+                if (counted && code.Switch("\\S") is { } heading && int.TryParse(heading, CultureInfo.InvariantCulture, out int level) && level is >= 1 and <= 9)
+                {
+                    positions ??= HeadingsBeforeFields();
+                    if (positions.TryGetValue(field.Start, out var here) && positions.TryGetValue(counter.Last, out var last)
+                        && here.LastAtLevel[level - 1] > last.Headings)
+                    {
+                        value = 0;
+                    }
+                }
+
                 value++;
             }
 
-            counters[name] = value;
+            counters[name] = (value, field.Start);
             sequenceValues[field.Start] = value;
         }
+    }
+
+    /// <summary>
+    /// For each field, how many body headings come before it and, for each level, which of them was the last of that level
+    /// or above.
+    /// </summary>
+    private Dictionary<FieldStart, (int Headings, int[] LastAtLevel)> HeadingsBeforeFields()
+    {
+        Dictionary<FieldStart, (int, int[])> positions = [];
+        int headings = 0;
+        int[] last = new int[9];
+        foreach (Node node in document.Descendants())
+        {
+            if (node is FieldStart start)
+            {
+                positions[start] = (headings, last);
+            }
+            else if (node is Paragraph paragraph && paragraph.GetEffectiveFormat().OutlineLevel is >= 0 and < 9 and int level && paragraph.OwnerStory is Body)
+            {
+                last = [.. last];
+                Array.Fill(last, ++headings, level, 9 - level);
+            }
+        }
+
+        return positions;
     }
 
     private string? Ref(FieldCode code)
@@ -314,8 +387,10 @@ internal sealed partial class FieldUpdater
     /// </summary>
     private bool UpdateCalculation(Field field, FieldKind kind)
     {
-        string resolved = field.ResolvedCode;
-        FieldCode code = FieldCode.Parse(resolved);
+        // An IF takes a nested field's result as one operand, whatever spaces and quotes it holds.
+        List<(int Start, int Length)>? nested = null;
+        string resolved = kind == FieldKind.If ? field.Resolve(out nested) : field.ResolvedCode;
+        FieldCode code = FieldCode.Parse(resolved, nested);
         string? result;
         if (kind == FieldKind.If)
         {
@@ -339,7 +414,7 @@ internal sealed partial class FieldUpdater
             return true;
         }
 
-        if (result is null)
+        if (result is null || !Fits(result))
         {
             return false;
         }
@@ -405,6 +480,22 @@ internal sealed partial class FieldUpdater
             (double result, string? error) = FormulaEvaluator.Evaluate(text, document, field.Start, Bookmark);
             return error is null ? result : null;
         }
+    }
+
+    /// <summary>
+    /// Counts a result against the update's limit, false when it is too long for what is left. Fields that copy text from
+    /// the document can double it at every step of a chain; small results are always written.
+    /// </summary>
+    private bool Fits(string result)
+    {
+        if (result.Length > SmallResult && total.written + result.Length > options.MaxResultCharacters)
+        {
+            total.full = true;
+            return false;
+        }
+
+        total.written += result.Length;
+        return true;
     }
 
     /// <summary>The bookmark named <paramref name="name"/>, as <see cref="Document.GetBookmark"/> finds it, from one walk of the document.</summary>

@@ -14,11 +14,15 @@ internal static partial class BlockBuilder
     /// <summary>Characters used as bullets: round, square, triangular and dash bullets, check marks and Symbol and Wingdings bullets.</summary>
     internal const string Bullets = "\u2022\u25E6\u25AA\u25AB\u25CF\u25CB\u25A0\u25A1\u25BA\u25B8\u2023\u2043\u2013\u2014\u00B7\u2713\u2714\u27A2\uF0B7\uF0A7\uF076\uF0D8*-o\u3009\u00BB\u203A\u2192\u27A4\u25B6\u25C6\u25C7\u2666";
 
+    /// <summary>From this many line pieces on a page, the pieces below one are looked up in an index; fewer are all looked at.</summary>
+    private const int Indexed = 256;
+
     /// <summary>A line piece with the place its first glyph has in the content stream.</summary>
     internal sealed record Piece(PageLine Line, int Content);
 
     /// <summary>The blocks of <paramref name="glyphs"/> (in content order), each with its lines top to bottom and its content place.</summary>
-    public static List<(BlockDraft Block, int Content)> Build(IReadOnlyList<PageGlyph> glyphs, IReadOnlyList<PagePath> paths, LayoutThresholds thresholds)
+    public static List<(BlockDraft Block, int Content)> Build(IReadOnlyList<PageGlyph> glyphs, IReadOnlyList<PagePath> paths, LayoutThresholds thresholds,
+        CancellationToken cancellationToken = default)
     {
         Dictionary<PageGlyph, int> place = new(ReferenceEqualityComparer.Instance);
         for (int i = 0; i < glyphs.Count; i++)
@@ -30,26 +34,25 @@ internal static partial class BlockBuilder
         double wordGap = WordGap(lines);
         List<Piece> pieces = [.. lines.SelectMany(l => Cut(l, wordGap, thresholds)).Select(l => new Piece(l, l.Words.SelectMany(w => w.Glyphs).Min(g => place[g])))];
         List<PageBox> rules = Rules(paths);
-        double pitch = Pitch(pieces, thresholds);
+        rules.Sort((x, y) => x.CenterY.CompareTo(y.CenterY));
+        int[] byTop = [.. Enumerable.Range(0, pieces.Count).OrderBy(i => pieces[i].Line.Box.Top)];
+        Below nearby = new(pieces, byTop, thresholds);
+        double pitch = Pitch(pieces, byTop, nearby, thresholds, cancellationToken);
 
         // Each piece's nearest piece below, and each piece's nearest piece above, among those it could join.
-        List<int> byTop = [.. Enumerable.Range(0, pieces.Count).OrderBy(i => pieces[i].Line.Box.Top)];
         int[] below = [.. Enumerable.Repeat(-1, pieces.Count)];
         int[] above = [.. Enumerable.Repeat(-1, pieces.Count)];
         double[] belowStep = new double[pieces.Count], aboveStep = new double[pieces.Count];
-        for (int k = 0; k < byTop.Count; k++)
+        for (int k = 0; k < byTop.Length; k++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             int a = byTop[k];
             PageLine upper = pieces[a].Line;
-            for (int m = k + 1; m < byTop.Count; m++)
+            int end = nearby.End(k, upper.Box.Bottom + (upper.Size * 4));
+            for (int m = nearby.Next(k + 1, end, upper); m < end; m = nearby.Next(m + 1, end, upper))
             {
                 int b = byTop[m];
                 PageLine lower = pieces[b].Line;
-                if (lower.Box.Top > upper.Box.Bottom + (upper.Size * 4))
-                {
-                    break;
-                }
-
                 double step = lower.Baseline - upper.Baseline;
                 if (step < upper.Size * 0.5 || !Compatible(upper, lower, thresholds))
                 {
@@ -207,22 +210,18 @@ internal static partial class BlockBuilder
     }
 
     /// <summary>The page's usual line pitch in text sizes: the median step from a piece to its nearest compatible piece below; 1.2 when there is none.</summary>
-    private static double Pitch(List<Piece> pieces, LayoutThresholds thresholds)
+    private static double Pitch(List<Piece> pieces, int[] byTop, Below nearby, LayoutThresholds thresholds, CancellationToken cancellationToken)
     {
         List<double> steps = [];
-        List<Piece> byTop = [.. pieces.OrderBy(p => p.Line.Box.Top)];
-        for (int k = 0; k < byTop.Count; k++)
+        for (int k = 0; k < byTop.Length; k++)
         {
-            PageLine upper = byTop[k].Line;
+            cancellationToken.ThrowIfCancellationRequested();
+            PageLine upper = pieces[byTop[k]].Line;
             double best = double.MaxValue;
-            for (int m = k + 1; m < byTop.Count; m++)
+            int end = nearby.End(k, upper.Box.Bottom + (upper.Size * 3));
+            for (int m = nearby.Next(k + 1, end, upper); m < end; m = nearby.Next(m + 1, end, upper))
             {
-                PageLine lower = byTop[m].Line;
-                if (lower.Box.Top > upper.Box.Bottom + (upper.Size * 3))
-                {
-                    break;
-                }
-
+                PageLine lower = pieces[byTop[m]].Line;
                 double step = lower.Baseline - upper.Baseline;
                 if (step >= upper.Size * 0.5 && Compatible(upper, lower, thresholds))
                 {
@@ -237,6 +236,101 @@ internal static partial class BlockBuilder
         }
 
         return steps.Count == 0 ? 1.2 : Median(steps);
+    }
+
+    /// <summary>
+    /// The pieces from the top down, and over them a tree of how far to each side and how large and small the pieces of each
+    /// span are, so that a piece is compared only with those that are neither wholly beside it nor of another size.
+    /// </summary>
+    private sealed class Below
+    {
+        private readonly double[] _tops;
+        private readonly (double Left, double Right, double Small, double Large)[]? _spans;
+        private readonly int _leaves;
+        private readonly LayoutThresholds _thresholds;
+
+        public Below(List<Piece> pieces, int[] byTop, LayoutThresholds thresholds)
+        {
+            _thresholds = thresholds;
+            _tops = [.. byTop.Select(i => pieces[i].Line.Box.Top)];
+            if (byTop.Length < Indexed)
+            {
+                return;
+            }
+
+            _leaves = (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)byTop.Length);
+            _spans = new (double, double, double, double)[2 * _leaves];
+            Array.Fill(_spans, (double.MaxValue, double.MinValue, double.MaxValue, double.MinValue));
+            for (int m = 0; m < byTop.Length; m++)
+            {
+                PageLine line = pieces[byTop[m]].Line;
+                _spans[_leaves + m] = (line.Box.Left, line.Box.Right, line.Size, line.Size);
+            }
+
+            for (int i = _leaves - 1; i > 0; i--)
+            {
+                (var a, var b) = (_spans[2 * i], _spans[(2 * i) + 1]);
+                _spans[i] = (Math.Min(a.Left, b.Left), Math.Max(a.Right, b.Right), Math.Min(a.Small, b.Small), Math.Max(a.Large, b.Large));
+            }
+        }
+
+        /// <summary>The place after the last piece that starts no lower than <paramref name="limit"/>, looking below place <paramref name="k"/>.</summary>
+        public int End(int k, double limit)
+        {
+            int low = k + 1, high = _tops.Length;
+            while (low < high)
+            {
+                int middle = (low + high) / 2;
+                (low, high) = _tops[middle] > limit ? (low, middle) : (middle + 1, high);
+            }
+
+            return low;
+        }
+
+        /// <summary>
+        /// The first place from <paramref name="from"/> whose piece may be compatible with <paramref name="upper"/>;
+        /// <paramref name="end"/> when there is none before it.
+        /// </summary>
+        public int Next(int from, int end, PageLine upper)
+        {
+            if (_spans is null || from >= end)
+            {
+                return from;
+            }
+
+            // Code lines may stand a little beside each other, and a page may be grouped with no overlap asked for.
+            double beside = _thresholds.Overlap <= 0 ? double.PositiveInfinity : FontTraits.IsMonospace(upper.Words[0].Font) ? 4 * upper.Size : 0;
+            double size = Math.Max(upper.Size, 0.01);
+            double small = size / _thresholds.SizeRatio * 0.999, large = size * _thresholds.SizeRatio * 1.001;
+            small = small <= 0.01 ? double.MinValue : small;
+            int i = _leaves + from;
+            while (true)
+            {
+                (double left, double right, double least, double most) = _spans[i];
+                if (right >= upper.Box.Left - beside && left <= upper.Box.Right + beside && most >= small && least <= large)
+                {
+                    if (i >= _leaves)
+                    {
+                        return Math.Min(i - _leaves, end);
+                    }
+
+                    i *= 2;
+                    continue;
+                }
+
+                while ((i & 1) == 1)
+                {
+                    i >>= 1;
+                }
+
+                if (i == 0)
+                {
+                    return end;
+                }
+
+                i++;
+            }
+        }
     }
 
     /// <summary>Whether two pieces could be lines of one block: both horizontal, sizes alike, overlapping side to side.</summary>
@@ -259,10 +353,26 @@ internal static partial class BlockBuilder
             || (FontTraits.IsMonospace(upper.Words[0].Font) && FontTraits.IsMonospace(lower.Words[0].Font) && overlap > -4 * upper.Size);
     }
 
+    /// <summary>Whether a rule runs between two pieces; <paramref name="rules"/> are in order of height.</summary>
     private static bool RuledBetween(PageBox upper, PageBox lower, List<PageBox> rules)
     {
         double left = Math.Max(upper.Left, lower.Left), right = Math.Min(upper.Right, lower.Right);
-        return rules.Any(r => r.CenterY > upper.Bottom - 1 && r.CenterY < lower.Top + 1 && r.Left < right && r.Right > left);
+        int low = 0, high = rules.Count;
+        while (low < high)
+        {
+            int middle = (low + high) / 2;
+            (low, high) = rules[middle].CenterY > upper.Bottom - 1 ? (low, middle) : (middle + 1, high);
+        }
+
+        for (int i = low; i < rules.Count && rules[i].CenterY < lower.Top + 1; i++)
+        {
+            if (rules[i].Left < right && rules[i].Right > left)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static int Find(int[] parent, int i)

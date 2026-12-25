@@ -223,4 +223,61 @@ public sealed class PdfConvertTests : IDisposable
         raster.Save(png, "png");
         return png.ToArray();
     }
+
+    [Fact]
+    public void ATextFooterIsPutInEverySection()
+    {
+        Document word = new();
+        word.AddSection().Body.AddParagraph("First");
+        word.AddSection().Body.AddParagraph("Second");
+        word.AddSection().Body.AddParagraph("Third");
+
+        using PdfDocument pdf = Reopen(PdfConvert.FromDocument(word, Isolated with { Footer = PageBand.Text(center: "Page {page} of {total-pages}") }));
+
+        Assert.Equal(3, pdf.Pages.Count);
+        for (int i = 0; i < 3; i++)
+        {
+            Assert.Contains($"Page {i + 1} of 3", pdf.Pages[i].ExtractText(), StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData(TableOfContentsMode.WithPageNumbers)]
+    [InlineData(TableOfContentsMode.WithoutPageNumbers)]
+    public void ATableOfContentsAtTheStartLeavesTheFirstHeadingAHeading(TableOfContentsMode mode)
+    {
+        Document word = new();
+        Body body = word.AddSection().Body;
+        body.AddParagraph("Report").Style = (ParagraphStyle)word.Styles.AddBuiltIn(BuiltInStyle.Heading1);
+        body.AddParagraph("Text");
+        body.AddParagraph("Second").Style = (ParagraphStyle)word.Styles.AddBuiltIn(BuiltInStyle.Heading1);
+
+        using PdfDocument pdf = Reopen(PdfConvert.FromDocument(word, Isolated with { TableOfContents = mode }));
+
+        Assert.Equal(["Report", "Second"], pdf.Outline.Children.Select(i => i.Title));
+    }
+
+    [Fact]
+    public void ShapesInTextBoxesAreTaggedOnce()
+    {
+        Document word = new();
+        Paragraph paragraph = word.AddSection().Body.AddParagraph("Outer");
+        for (int depth = 0; depth < 12; depth++)
+        {
+            Shape shape = paragraph.Inlines.Add(new Shape(word, ShapeKind.Rectangle, 300, 300));
+            paragraph = shape.AddTextBox().AddParagraph("Inner");
+        }
+
+        using PdfDocument pdf = word.ToPdf(new PdfExportOptions { Tagged = true, Layout = Isolated.Export!.Layout });
+
+        Assert.Equal(12, pdf.Structure.Root!.DescendantsAndSelf().Count(e => e.Type == new PdfStructureType("Div")));
+    }
+
+    [Theory]
+    [InlineData("a\0.png")]
+    [InlineData("\0")]
+    public void APathThatNoFileCanHaveReadsAsNoFile(string path)
+    {
+        Assert.Null(PdfConvert.ReadInside(folder, path));
+    }
 }

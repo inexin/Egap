@@ -174,6 +174,100 @@ public sealed class MailMergeTests
 
     private static void Write(Cell cell, string text) => cell.Paragraphs.First().AddRun(text);
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void ARegionMarkerSplitOverParagraphsOrLinksIsTakenOut(bool inLink, bool closed)
+    {
+        Document document = Template(out _);
+        Body body = document.AddSection().Body;
+        Paragraph first = body.AddParagraph("A");
+        Inline[] begin = [new FieldStart(document), new Run(document, " MERGEFIELD TableStart:Lines ")];
+        if (inLink)
+        {
+            Hyperlink link = new(document) { Anchor = "top" };
+            foreach (Inline inline in begin)
+            {
+                link.Inlines.Add(inline);
+            }
+
+            first.Inlines.Add(link);
+            first.Inlines.Add(new FieldEnd(document));
+        }
+        else
+        {
+            foreach (Inline inline in begin)
+            {
+                first.Inlines.Add(inline);
+            }
+
+            body.AddParagraph().Inlines.Add(new FieldEnd(document));
+        }
+
+        Fields(body.AddParagraph("B "), "Name");
+        if (closed)
+        {
+            Fields(body.AddParagraph(), "TableEnd:Lines");
+        }
+
+        // A marker met again and again changes the document each time: stop there rather than run for ever.
+        int changes = 0;
+        document.Changed += (_, _) => Assert.True(++changes < 2000, "The marker is met again and again.");
+
+        document.FillMergeFields(MergeData.From(new Dictionary<string, object?> { ["Lines"] = Array.Empty<IMergeData>(), ["Name"] = "n" }));
+
+        Assert.Empty(document.GetFields());
+        Assert.DoesNotContain(document.Descendants(), n => n is FieldStart or FieldSeparator or FieldEnd);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ARepeatedRowInANestedTableRepeatsAlone(bool outerRowNamesTheRegion)
+    {
+        Document document = Template(out _);
+        Table outer = document.AddSection().Body.AddTable(1, 2);
+        if (outerRowNamesTheRegion)
+        {
+            Fields(outer.Rows[0].Cells[0], "Lines.Name");
+        }
+
+        Table inner = outer.Rows[0].Cells[1].AddTable(1, 1);
+        Fields(inner.Rows[0].Cells[0], "Lines.Name", " x ", "Lines.Qty");
+
+        document.FillMergeFields(MergeData.FromObject(new Invoice([new Line("Bolts", 2), new Line("Nuts", 3), new Line("Screws", 4)])));
+
+        Assert.Equal(outerRowNamesTheRegion ? 3 : 1, outer.Rows.Count);
+        List<Table> nested = [.. document.Descendants<Table>().Where(t => t != outer)];
+        Assert.Equal(outerRowNamesTheRegion ? 3 : 1, nested.Count);
+        Assert.All(nested, table => Assert.Equal(outerRowNamesTheRegion ? 1 : 3, table.Rows.Count));
+    }
+
+    [Theory]
+    [InlineData("New York", "A")]
+    [InlineData("Los Angeles", "B")]
+    [InlineData("Rio de Janeiro", "B")]
+    [InlineData("12\" pipe", "B")]
+    [InlineData("", "B")]
+    public void AMergedValueInAConditionIsOneOperand(string city, string expected)
+    {
+        Document document = Template(out _);
+        Paragraph paragraph = document.AddSection().Body.AddParagraph();
+        paragraph.Inlines.Add(new FieldStart(document));
+        paragraph.AddRun(" IF ");
+        paragraph.AddField("MERGEFIELD City", "«City»");
+        paragraph.AddRun(" = \"New York\" \"A\" \"B\" ");
+        paragraph.Inlines.Add(new FieldSeparator(document));
+        paragraph.AddRun("old");
+        paragraph.Inlines.Add(new FieldEnd(document));
+
+        document.FillMergeFields(MergeData.From(new Dictionary<string, object?> { ["City"] = city }));
+
+        Assert.Empty(document.GetFields());
+        Assert.Equal(expected, paragraph.GetText().TrimEnd('\r'));
+    }
+
     private static void Fields(BlockContainer cell, params string[] parts) => Fields(cell.Paragraphs.First(), parts);
 
     /// <summary>Writes merge fields for names, and text for parts that start with a space or a bracket.</summary>
