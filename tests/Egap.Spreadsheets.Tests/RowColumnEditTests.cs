@@ -533,4 +533,30 @@ public sealed class RowColumnEditTests
         sheet.DeleteRows(0, 2);
         Assert.Equal(2, sheet.View.FrozenRows);
     }
+
+    [Theory]
+    [InlineData(false, 4, "A1:B2", 3)]
+    [InlineData(false, 6, "A1:B2", 1)]
+    [InlineData(true, 3, "A1:B3", 4)]
+    [InlineData(true, 4, "A1:B2", 3)]
+    public void DeletingAllOfATablesDataKeepsAnEmptyRow(bool totals, int count, string range, int below)
+    {
+        Worksheet sheet = Workbook.Create().Worksheets[0];
+        for (int r = 0; r < 8; r++)
+        {
+            sheet[r, 0].Value = r == 0 ? "Name" : "n" + r;
+            sheet[r, 1].Value = r == 0 ? "Qty" : (CellValue)r;
+        }
+
+        SheetTable table = sheet.Tables.Add("A1:B5");
+        table.ShowTotalsRow = totals;
+        sheet["B2"].NumberFormat = "0.00";
+        sheet.DeleteRows(1, count);
+        Assert.Equal(range, table.Range.ToString());
+        Assert.True(sheet["A2"].Value.IsEmpty);
+        Assert.True(sheet["B2"].Value.IsEmpty);
+        Assert.Equal("0.00", sheet["B2"].NumberFormat);
+        int last = 7 - count + 1;
+        Assert.Equal("n7", last >= below ? sheet[last, 0].Value.ToString() : "n7");
+    }
 }
