@@ -104,7 +104,8 @@ folders with <code>--recursive</code>, or <code>-</code> for standard input. Sev
 reported and the rest carry on, unless <code>--fail-fast</code>.</li>
 <li><strong>Outputs.</strong> <code>-o</code> takes a file, a folder, a template such as <code>out/{name}.pdf</code> (<code>{name}</code>, <code>{ext}</code>, <code>{dir}</code>, <code>{index}</code>,
 <code>{page}</code>) or <code>-</code> for standard output. egap never writes over an input unless you give <code>--in-place</code>, and every output
-is written to a temporary file first, so a failed command leaves the old file as it was.</li>
+is written to a temporary file first, so a failed command leaves the old file as it was. Two inputs that would be
+written to the same file, or two records of <code>merge-data --each</code>, stop the command before anything is written.</li>
 <li><strong>Arguments from a file.</strong> On a command line, <code>@args.rsp</code> reads more arguments from the file <code>args.rsp</code>. An argument
 that names a file as written, such as <code>@2x.png</code>, has a wildcard or names an output (the value of <code>-o</code>) is taken as it
 stands. A call to the <code>mcp</code> server and a workflow file read no such files.</li>
@@ -124,6 +125,11 @@ check found a problem (compare, verify, pdfa check, pdfx check, preflight), 2 a 
 safety limit.</li>
 <li><strong>Safety limits.</strong> <code>--limit objects=2M,decoded=512MB,ratio=200,depth=64,xref=512</code> or <code>EGAP_LIMITS</code>, and for PostScript
 <code>steps=500M,memory=1GB</code>; <code>--strict</code> refuses damaged files instead of repairing them.</li>
+<li><strong>Encrypted files.</strong> A PDF egap makes from an encrypted PDF keeps its encryption, or nothing is written. <code>split</code> and
+<code>merge</code> make new files, so they refuse encrypted ones, as <code>convert --append-pdf</code> and <code>--letterhead</code> do; <code>impose</code> and
+the <code>append</code> step refuse to write without encryption. A PDF/A or PDF/X file cannot be encrypted, so <code>pdfa convert</code>,
+<code>pdfx convert</code>, <code>invoice embed</code> and <code>ocr</code> (which writes PDF/A by default) refuse encrypted input too. Decrypt first with
+<code>egap decrypt</code> or a <code>decrypt</code> step, encrypt an imposed file with an <code>encrypt</code> step, or give <code>ocr --pdfa none</code>.</li>
 <li><strong>Network.</strong> None, except a timestamp authority and OCSP or CRL fetches while signing, and remote HTML resources with
 <code>--allow-network</code>.</li>
 </ul>
@@ -282,6 +288,8 @@ egap portfolio create cover.pdf --file q1.pdf --file Reports/2026=q2.pdf --view 
 egap portfolio extract portfolio.pdf -o files/
 egap invoice embed invoice.pdf --xml factur-x.xml -o e-invoice.pdf
 </code></pre>
+<p>The lengths of <code>redact --rect</code> are measured on the page as a viewer shows it: from the lower left corner of its crop box,
+after its rotation.</p>
 <h2 id="signing-and-checking">Signing and checking</h2>
 <p><code>sign</code> always appends its signature as an incremental update. The certificate comes from a PFX file, a PEM certificate
 and key, or the Windows and macOS certificate store.</p>
