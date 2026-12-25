@@ -52,10 +52,10 @@ internal abstract class ColorTarget
     public double[] Convert(ImageColorSpace space, ReadOnlySpan<double> components)
     {
         double[] target = new double[Components];
-        Span<double> padded = stackalloc double[Math.Max(space.Components, Math.Max(components.Length, 1))];
+        Span<double> padded = stackalloc double[Math.Max(space.Components, 1)];
         padded.Clear();
-        components.CopyTo(padded);
-        Convert(space, padded[..Math.Max(space.Components, 1)], target);
+        components[..Math.Min(components.Length, padded.Length)].CopyTo(padded);
+        Convert(space, padded, target);
         return target;
     }
 }
