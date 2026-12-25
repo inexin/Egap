@@ -89,7 +89,7 @@
 
 
   <h1 id="Egap_Documents_DoclingJson" data-uid="Egap.Documents.DoclingJson" class="text-break">
-Class DoclingJson  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Docling/DoclingJson.cs/#L26"><i class="bi bi-code-slash"></i></a>
+Class DoclingJson  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Docling/DoclingJson.cs/#L27"><i class="bi bi-code-slash"></i></a>
   </h1>
 
   <div class="facts text-secondary">
@@ -165,7 +165,7 @@ IReadOnlyList&lt;PdfPageLayout&gt; back = DoclingJson.Read(File.ReadAllText("rep
 
   <h3 id="Egap_Documents_DoclingJson_SchemaVersion" data-uid="Egap.Documents.DoclingJson.SchemaVersion">
   SchemaVersion
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Docling/DoclingJson.cs/#L29"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Docling/DoclingJson.cs/#L30"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The DoclingDocument schema version written, and the newest read.</p>
@@ -201,7 +201,7 @@ IReadOnlyList&lt;PdfPageLayout&gt; back = DoclingJson.Read(File.ReadAllText("rep
 
   <h3 id="Egap_Documents_DoclingJson_Read_System_IO_Stream_" data-uid="Egap.Documents.DoclingJson.Read(System.IO.Stream)">
   Read(Stream)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Docling/DoclingJson.cs/#L97"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Docling/DoclingJson.cs/#L99"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Reads DoclingDocument JSON from a UTF-8 stream; see <a class="xref" href="Egap.Documents.DoclingJson.html#Egap_Documents_DoclingJson_Read_System_String_">Read(string)</a>.</p>
@@ -238,7 +238,7 @@ IReadOnlyList&lt;PdfPageLayout&gt; back = DoclingJson.Read(File.ReadAllText("rep
 
   <h3 id="Egap_Documents_DoclingJson_Read_System_String_" data-uid="Egap.Documents.DoclingJson.Read(System.String)">
   Read(string)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Docling/DoclingJson.cs/#L79"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Docling/DoclingJson.cs/#L81"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Reads DoclingDocument JSON (from Docling or from <a class="xref" href="Egap.Documents.DoclingJson.html#Egap_Documents_DoclingJson_Write_System_Collections_Generic_IReadOnlyList_Egap_Documents_Pdf_PdfPageLayout__Egap_Documents_DoclingJsonOptions_">Write(IReadOnlyList&lt;PdfPageLayout&gt;, DoclingJsonOptions?)</a>) into page
@@ -275,6 +275,9 @@ Blocks have one line per text, its words spread over the box, since the JSON kee
     <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.text.json.jsonexception">JsonException</a></dt>
     <dd><p>The text is not JSON, or not a DoclingDocument.</p>
 </dd>
+    <dt><a class="xref" href="Egap.Documents.DocumentLimitException.html">DocumentLimitException</a></dt>
+    <dd><p>Items nest too deep, or tables are too large for their cells.</p>
+</dd>
   </dl>
 
 
@@ -283,7 +286,7 @@ Blocks have one line per text, its words spread over the box, since the JSON kee
 
   <h3 id="Egap_Documents_DoclingJson_ToDocument_System_String_" data-uid="Egap.Documents.DoclingJson.ToDocument(System.String)">
   ToDocument(string)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Docling/DoclingJson.cs/#L91"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Docling/DoclingJson.cs/#L93"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Reads DoclingDocument JSON into a flow document: texts as paragraphs in the styles of their roles, list items in lists,
@@ -322,7 +325,7 @@ section's header and footer, a section per page size.</p>
 
   <h3 id="Egap_Documents_DoclingJson_Write_System_Collections_Generic_IReadOnlyList_Egap_Documents_Pdf_PdfPageLayout__Egap_Documents_DoclingJsonOptions_" data-uid="Egap.Documents.DoclingJson.Write(System.Collections.Generic.IReadOnlyList{Egap.Documents.Pdf.PdfPageLayout},Egap.Documents.DoclingJsonOptions)">
   Write(IReadOnlyList&lt;PdfPageLayout&gt;, DoclingJsonOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Docling/DoclingJson.cs/#L32"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Docling/DoclingJson.cs/#L33"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The pages' layout as DoclingDocument JSON.</p>
@@ -361,7 +364,7 @@ section's header and footer, a section per page size.</p>
 
   <h3 id="Egap_Documents_DoclingJson_Write_System_Collections_Generic_IReadOnlyList_Egap_Documents_Pdf_PdfPageLayout__System_IO_Stream_Egap_Documents_DoclingJsonOptions_" data-uid="Egap.Documents.DoclingJson.Write(System.Collections.Generic.IReadOnlyList{Egap.Documents.Pdf.PdfPageLayout},System.IO.Stream,Egap.Documents.DoclingJsonOptions)">
   Write(IReadOnlyList&lt;PdfPageLayout&gt;, Stream, DoclingJsonOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Docling/DoclingJson.cs/#L58"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Docling/DoclingJson.cs/#L59"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Writes the pages' layout to <code class="paramref">output</code> as UTF-8 DoclingDocument JSON.</p>
@@ -403,7 +406,7 @@ section's header and footer, a section per page size.</p>
 
   <h3 id="Egap_Documents_DoclingJson_Write_System_Collections_Generic_IReadOnlyList_Egap_Documents_Pdf_PdfPageLayout__System_String_Egap_Documents_DoclingJsonOptions_" data-uid="Egap.Documents.DoclingJson.Write(System.Collections.Generic.IReadOnlyList{Egap.Documents.Pdf.PdfPageLayout},System.String,Egap.Documents.DoclingJsonOptions)">
   Write(IReadOnlyList&lt;PdfPageLayout&gt;, string, DoclingJsonOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Docling/DoclingJson.cs/#L43"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Docling/DoclingJson.cs/#L44"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Writes the pages' layout to a file, pictures with <a class="xref" href="Egap.Documents.DoclingImageMode.html#Egap_Documents_DoclingImageMode_Files">Files</a> into a folder beside it
@@ -440,7 +443,7 @@ section's header and footer, a section per page size.</p>
 </article>
 
         <div class="contribution d-print-none">
-          <a href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Docling/DoclingJson.cs/#L26" class="edit-link">Edit this page</a>
+          <a href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Docling/DoclingJson.cs/#L27" class="edit-link">Edit this page</a>
         </div>
 
 

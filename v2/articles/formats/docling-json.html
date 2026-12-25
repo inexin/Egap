@@ -161,8 +161,10 @@ the furniture layer. Egap's own role and confidence go in each item's <code>meta
 <h2 id="reading">Reading</h2>
 <p><code>DoclingJson.Read</code> gives page layouts: texts become blocks with their roles, tables keep their cells, pictures become
 figures, all in reading order. The JSON keeps no line breaks or fonts, so each text becomes one line with its words spread
-over its box. <code>DoclingJson.ToDocument</code>, and <code>Document.Load</code> for a file that names the <code>DoclingDocument</code> schema, give a flow
-document instead: texts as paragraphs in the styles of their roles, list items in lists, tables with their cells and spans,
+over its box. An item without provenance, as in JSON that Docling made from a file without pages, goes on the page of the
+item before it, with an empty box. Each item is read once. Items nested more than 256 deep, and tables far larger than
+their cells, throw <code>DocumentLimitException</code>. <code>DoclingJson.ToDocument</code>, and <code>Document.Load</code> for a file that names the <code>DoclingDocument</code> schema, give a flow
+document instead: texts as paragraphs in the styles of their roles, list items in lists (numbered ones keep their numbers), tables with their cells and spans,
 pictures with the images the JSON carries, and page headers and footers in each section's header and footer.</p>
 <p>Docling JSON holds page layouts, not flow documents, so <code>Document.Save</code> does not write it; use <code>DoclingJson.Write</code>.</p>
 

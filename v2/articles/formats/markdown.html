@@ -151,6 +151,8 @@ built from their nesting. Files are read as UTF-8, or in the encoding a byte ord
 
 Document readme = MarkdownFormat.Load(&quot;README.md&quot;, new MarkdownLoadOptions { Extensions = MarkdownExtensions.GitHub });
 </code></pre>
+<p>Each reference to a footnote holds the note's text. When many references to long notes would add up to far more than the
+file holds, later references are superscript numbers. Emphasis and links nested more than 128 deep are kept as text.</p>
 <p>Images are not fetched unless you pass <code>MarkdownLoadOptions.ImageResolver</code>, which gives the bytes for a URL or null. An
 image left unfetched becomes a picture that links to its URL. <code>PdfConvert.FromFile</code> reads a Markdown file's images from the
 file's own folder, and never from the network.</p>
@@ -203,7 +205,7 @@ quote instead, and <code>Omit</code> leaves text boxes out. Shapes without text 
 <tr>
 <td><code>FigureResolution</code></td>
 <td>150</td>
-<td>Dots per inch for vector figures (Word's EMF and WMF pictures) written as PNG</td>
+<td>Dots per inch for vector figures (Word's EMF and WMF pictures) written as PNG, lowered for a figure that would pass 16,384 pixels a side or 67 million in all</td>
 </tr>
 <tr>
 <td><code>VectorFiguresAsSvg</code></td>

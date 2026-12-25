@@ -291,7 +291,8 @@ foreach (ConversionWarning warning in warnings)
 </table>
 <p>An attachment Egap does not read, or one that fails to read, stays in the Attachments row and gets a
 <code>ConversionWarningKind.AttachmentNotShown</code> warning. Attached messages are drawn at most eight deep, a PDF attachment's
-pages at most 2,000, and every attachment counts toward <code>Limits</code>.</p>
+pages at most 2,000, and every attachment counts toward <code>Limits</code>. An attached message's whole bytes count toward
+<code>MaxTotalSize</code> when the message is read, though <code>EmailAttachment.Data</code> writes them only when first asked for.</p>
 <p><code>EmailAttachmentOptions.Embed</code> puts each attachment on <code>Document.Attachments</code>, which PDF export embeds as file
 attachments, attached messages as <code>.eml</code> or <code>.msg</code> files. A plain PDF, PDF/A-3 and PDF/A-4f may embed files; under other
 PDF/A and PDF/X conformance levels they are left out with a <code>LayoutWarningKind.AttachmentNotEmbedded</code> warning. The other
@@ -307,7 +308,9 @@ not TNEF stays an attachment.</p>
 content, and opaque <code>application/pkcs7-mime</code> signed data, unwrapped with Egap.Pdf's CMS reader; Outlook's MSG files of
 class <code>IPM.Note.SMIME.*</code> are read the same way. <code>EmailMessage.Signatures</code> names the signers from their certificates, with
 the signing time; the signatures are not checked. An encrypted part is left out with a
-<code>ConversionWarningKind.EncryptedContentDropped</code> warning and <code>EmailMessage.IsEncrypted</code> set, since Egap does not decrypt.</p>
+<code>ConversionWarningKind.EncryptedContentDropped</code> warning and <code>EmailMessage.IsEncrypted</code> set, since Egap does not decrypt.
+Opaque signed content inside opaque signed content, directly or through attached messages, is unwrapped eight deep; past
+that it stays an attachment.</p>
 <pre><code class="lang-csharp">using Egap.Documents;
 
 EmailMessage signed = EmailFormat.ReadMessage(&quot;signed.eml&quot;);
@@ -340,7 +343,7 @@ Document printed = Document.LoadMsg(&quot;meeting.msg&quot;);              // he
 </code></pre>
 <ul>
 <li>Senders and recipients come from the sent-representing and sender properties and the recipient table, To, Cc and Bcc by
-their recipient type. A message Outlook received keeps its transport headers, which give <code>Headers</code>, <code>ReplyTo</code> and the
+their recipient type; a name or address is cut at 4,096 characters. A message Outlook received keeps its transport headers, which give <code>Headers</code>, <code>ReplyTo</code> and the
 sender's UTC offset on <code>Date</code>.</li>
 <li>The body is the HTML one when the file has one. Else it is the compressed RTF body ([MS-OXRTFCP], its CRC checked and its
 size bounded by <code>Limits.MaxPartSize</code>): HTML or plain text that Outlook wrapped in RTF ([MS-OXRTFEX]) is taken back out,
