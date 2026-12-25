@@ -5097,7 +5097,7 @@
       "Uid": null,
       "IsMRef": true,
       "Title": "Egap.Documents.TextMatch",
-      "Summary": "<p sourcefile=\"api/Egap.Documents.TextMatch.yml\" sourcestartlinenumber=\"1\">A match <xref href=\"Egap.Documents.Node.Find(System.String%2cEgap.Documents.FindOptions)\" data-throw-if-not-resolved=\"false\"></xref> found: where it is in its paragraph's text as Find sees it (runs\njoined, a tab as \\t, a line break as \\v, deleted text left out unless the options keep it) and the text it matched.</p>\n"
+      "Summary": "<p sourcefile=\"api/Egap.Documents.TextMatch.yml\" sourcestartlinenumber=\"1\">A match <xref href=\"Egap.Documents.Node.Find(System.String%2cEgap.Documents.FindOptions)\" data-throw-if-not-resolved=\"false\"></xref> found: where it is in its paragraph's text as Find sees it (runs\njoined, a tab as \\t, a line break as \\v, field codes left out, deleted text left out unless the options keep it) and the\ntext it matched.</p>\n"
     },
     {
       "type": "ManagedReference",

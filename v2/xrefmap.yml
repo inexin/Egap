@@ -24273,6 +24273,19 @@ references:
   isSpec: "True"
   fullName: Egap.Documents.Pdf.PdfConvertOptions.AppendPdfs
   nameWithType: PdfConvertOptions.AppendPdfs
+- uid: Egap.Documents.Pdf.PdfConvertOptions.ApplyStylesheetInstruction
+  name: ApplyStylesheetInstruction
+  href: api/Egap.Documents.Pdf.PdfConvertOptions.html#Egap_Documents_Pdf_PdfConvertOptions_ApplyStylesheetInstruction
+  commentId: P:Egap.Documents.Pdf.PdfConvertOptions.ApplyStylesheetInstruction
+  fullName: Egap.Documents.Pdf.PdfConvertOptions.ApplyStylesheetInstruction
+  nameWithType: PdfConvertOptions.ApplyStylesheetInstruction
+- uid: Egap.Documents.Pdf.PdfConvertOptions.ApplyStylesheetInstruction*
+  name: ApplyStylesheetInstruction
+  href: api/Egap.Documents.Pdf.PdfConvertOptions.html#Egap_Documents_Pdf_PdfConvertOptions_ApplyStylesheetInstruction_
+  commentId: Overload:Egap.Documents.Pdf.PdfConvertOptions.ApplyStylesheetInstruction
+  isSpec: "True"
+  fullName: Egap.Documents.Pdf.PdfConvertOptions.ApplyStylesheetInstruction
+  nameWithType: PdfConvertOptions.ApplyStylesheetInstruction
 - uid: Egap.Documents.Pdf.PdfConvertOptions.BaseDirectory
   name: BaseDirectory
   href: api/Egap.Documents.Pdf.PdfConvertOptions.html#Egap_Documents_Pdf_PdfConvertOptions_BaseDirectory

@@ -160,7 +160,7 @@ Class PdfConvertOptions  <a class="header-action link-secondary" title="View sou
 
   <h3 id="Egap_Documents_Pdf_PdfConvertOptions_AppendPdfs" data-uid="Egap.Documents.Pdf.PdfConvertOptions.AppendPdfs">
   AppendPdfs
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfConvert.cs/#L103"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfConvert.cs/#L111"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Gets the PDF files whose pages follow the document, each page at its own size with its form fields and links (see
@@ -179,6 +179,41 @@ Class PdfConvertOptions  <a class="header-action link-secondary" title="View sou
   <h4 class="section">Property Value</h4>
   <dl class="parameters">
     <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="Egap.Documents.Pdf.PdfAppendFile.html">PdfAppendFile</a>&gt;</dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="Egap_Documents_Pdf_PdfConvertOptions_ApplyStylesheetInstruction_" data-uid="Egap.Documents.Pdf.PdfConvertOptions.ApplyStylesheetInstruction*"></a>
+
+  <h3 id="Egap_Documents_Pdf_PdfConvertOptions_ApplyStylesheetInstruction" data-uid="Egap.Documents.Pdf.PdfConvertOptions.ApplyStylesheetInstruction">
+  ApplyStylesheetInstruction
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfConvert.cs/#L66"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets whether an <code>.xml</code> file is transformed by the XSLT style sheet its
+<code>&lt;?xml-stylesheet type=&quot;text/xsl&quot; href=&quot;...&quot;?&gt;</code> instruction names, read (with its includes and imports)
+from the input's folder, or from <a class="xref" href="Egap.Documents.Pdf.PdfConvertOptions.html#Egap_Documents_Pdf_PdfConvertOptions_BaseDirectory">BaseDirectory</a>. Off by default: converting such a file then fails
+unless <a class="xref" href="Egap.Documents.Pdf.PdfConvertOptions.html#Egap_Documents_Pdf_PdfConvertOptions_Stylesheet">Stylesheet</a> is set. A style sheet is a program, so turn this on only for files you trust.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public bool ApplyStylesheetInstruction { get; init; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
     <dd></dd>
   </dl>
 
@@ -227,7 +262,7 @@ are read, and nothing from the network.</p>
 
   <h3 id="Egap_Documents_Pdf_PdfConvertOptions_Conformance" data-uid="Egap.Documents.Pdf.PdfConvertOptions.Conformance">
   Conformance
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfConvert.cs/#L106"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfConvert.cs/#L114"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Gets the PDF/A level to write; <a class="xref" href="Egap.Pdf.PdfAConformance.html#Egap_Pdf_PdfAConformance_None">None</a> (the default) for none.</p>
@@ -291,7 +326,7 @@ are read, and nothing from the network.</p>
 
   <h3 id="Egap_Documents_Pdf_PdfConvertOptions_EmbedSource" data-uid="Egap.Documents.Pdf.PdfConvertOptions.EmbedSource">
   EmbedSource
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfConvert.cs/#L119"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfConvert.cs/#L127"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Gets whether a DOCX of the document is embedded as the PDF's source, as <a class="xref" href="Egap.Documents.Pdf.PdfExportOptions.html#Egap_Documents_Pdf_PdfExportOptions_EmbedSource">EmbedSource</a> says. Defaults to false.</p>
@@ -323,7 +358,7 @@ are read, and nothing from the network.</p>
 
   <h3 id="Egap_Documents_Pdf_PdfConvertOptions_Export" data-uid="Egap.Documents.Pdf.PdfConvertOptions.Export">
   Export
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfConvert.cs/#L125"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfConvert.cs/#L133"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Gets the rest of the export settings (outline, links, layout and save options); null for the defaults.
@@ -356,7 +391,7 @@ are read, and nothing from the network.</p>
 
   <h3 id="Egap_Documents_Pdf_PdfConvertOptions_Footer" data-uid="Egap.Documents.Pdf.PdfConvertOptions.Footer">
   Footer
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfConvert.cs/#L85"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfConvert.cs/#L93"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Gets the footer put in the bottom margin of every page, in place of the input's own footers and bottom margin boxes;
@@ -389,7 +424,7 @@ null (the default) to keep those.</p>
 
   <h3 id="Egap_Documents_Pdf_PdfConvertOptions_Header" data-uid="Egap.Documents.Pdf.PdfConvertOptions.Header">
   Header
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfConvert.cs/#L79"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfConvert.cs/#L87"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Gets the header put in the top margin of every page, in place of the input's own headers and top margin boxes;
@@ -422,7 +457,7 @@ null (the default) to keep those.</p>
 
   <h3 id="Egap_Documents_Pdf_PdfConvertOptions_KeepGeoReference" data-uid="Egap.Documents.Pdf.PdfConvertOptions.KeepGeoReference">
   KeepGeoReference
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfConvert.cs/#L113"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfConvert.cs/#L121"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Gets whether an image converted to PDF that carries a georeference, such as a GeoTIFF, keeps its coordinates as a
@@ -456,7 +491,7 @@ converted document (<a class="xref" href="Egap.Documents.Pdf.PdfExportOptions.ht
 
   <h3 id="Egap_Documents_Pdf_PdfConvertOptions_Letterhead" data-uid="Egap.Documents.Pdf.PdfConvertOptions.Letterhead">
   Letterhead
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfConvert.cs/#L97"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfConvert.cs/#L105"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Gets the letterhead put behind the text of every page (see <a class="xref" href="Egap.Documents.Section.html#Egap_Documents_Section_SetLetterhead_Egap_Documents_PdfLetterhead_">SetLetterhead(PdfLetterhead)</a>): its first page on the
@@ -586,7 +621,7 @@ document's first page, its other pages on the rest; null (the default) for none.
 
   <h3 id="Egap_Documents_Pdf_PdfConvertOptions_PostScript" data-uid="Egap.Documents.Pdf.PdfConvertOptions.PostScript">
   PostScript
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfConvert.cs/#L66"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfConvert.cs/#L74"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Gets how a PostScript or EPS file is run: the pages to keep, the limits on its work and memory and what finds its
@@ -625,8 +660,8 @@ PDF/A do.</p>
   </h3>
 
   <div class="markdown level1 summary"><p>Gets an XSLT 1.0 style sheet that turns the input, XML of any vocabulary, into XSL-FO, which is then laid out; null
-(the default) to read the input by its kind. XML with an <code>xml-stylesheet</code> instruction is transformed by the
-style sheet it names, from the input's folder, without one.</p>
+(the default) to read the input by its kind. XML that names a style sheet in an <code>xml-stylesheet</code> instruction
+converts with this one, or with <a class="xref" href="Egap.Documents.Pdf.PdfConvertOptions.html#Egap_Documents_Pdf_PdfConvertOptions_ApplyStylesheetInstruction">ApplyStylesheetInstruction</a> on.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -658,7 +693,7 @@ style sheet it names, from the input's folder, without one.</p>
   <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfConvert.cs/#L58"><i class="bi bi-code-slash"></i></a>
   </h3>
 
-  <div class="markdown level1 summary"><p>Gets the values of <a class="xref" href="Egap.Documents.Pdf.PdfConvertOptions.html#Egap_Documents_Pdf_PdfConvertOptions_Stylesheet">Stylesheet</a>'s top-level parameters, by name; none by default.</p>
+  <div class="markdown level1 summary"><p>Gets the values of the style sheet's top-level parameters, by name; none by default.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -687,7 +722,7 @@ style sheet it names, from the input's folder, without one.</p>
 
   <h3 id="Egap_Documents_Pdf_PdfConvertOptions_TableOfContents" data-uid="Egap.Documents.Pdf.PdfConvertOptions.TableOfContents">
   TableOfContents
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfConvert.cs/#L91"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfConvert.cs/#L99"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Gets whether the PDF gets a table of contents built from the headings, at HTML's <code>&lt;nav data-toc&gt;</code>, a
@@ -720,7 +755,7 @@ Markdown <code>[TOC]</code> paragraph or the start; <a class="xref" href="Egap.D
 
   <h3 id="Egap_Documents_Pdf_PdfConvertOptions_Tagged" data-uid="Egap.Documents.Pdf.PdfConvertOptions.Tagged">
   Tagged
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfConvert.cs/#L116"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfConvert.cs/#L124"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Gets whether the PDF is tagged for accessibility. Defaults to false.</p>
@@ -752,7 +787,7 @@ Markdown <code>[TOC]</code> paragraph or the start; <a class="xref" href="Egap.D
 
   <h3 id="Egap_Documents_Pdf_PdfConvertOptions_Xps" data-uid="Egap.Documents.Pdf.PdfConvertOptions.Xps">
   Xps
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfConvert.cs/#L73"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfConvert.cs/#L81"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Gets how an XPS or OpenXPS file is converted: the pages to keep and whether links, the outline and the structure are

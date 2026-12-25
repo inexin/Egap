@@ -252,11 +252,15 @@ share. Options every command takes: <code>--help</code>, <code>--verbose</code>,
 </tr>
 <tr>
 <td><code>--xsl &lt;style.xsl&gt;</code></td>
-<td>XML to PDF: an XSLT 1.0 style sheet that turns the input into XSL-FO; its includes and imports are read from its own folder. XML with an xml-stylesheet instruction uses the style sheet it names without this.</td>
+<td>XML to PDF: an XSLT 1.0 style sheet that turns the input into XSL-FO; its includes and imports are read from its own folder. XML that names its style sheet needs this or --apply-stylesheet-instruction.</td>
+</tr>
+<tr>
+<td><code>--apply-stylesheet-instruction</code></td>
+<td>XML to PDF: run the style sheet the file's xml-stylesheet instruction names, read from the file's folder or --base-dir. A style sheet is a program: use this only for files you trust. Not offered over MCP.</td>
 </tr>
 <tr>
 <td><code>--param &lt;name=value&gt;</code></td>
-<td>With --xsl: a style sheet parameter, as name=value; give it once per parameter.</td>
+<td>With --xsl or --apply-stylesheet-instruction: a style sheet parameter, as name=value; give it once per parameter.</td>
 </tr>
 <tr>
 <td><code>--base-dir &lt;folder&gt;</code></td>

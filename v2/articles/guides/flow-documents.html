@@ -124,7 +124,8 @@ options and what it keeps.</p>
 <p><code>Replace</code> and <code>Find</code> on a document cover every story in it: the body, tables (nested ones too), the headers and footers
 of each section, and the text in text boxes and shapes. Called on a node, such as a table or a paragraph, they cover what
 is under that node. Each paragraph is matched as one string, so a placeholder that Word split over several runs is still
-found, and the replacement takes the formatting of the first run the match touches. Matches never cross paragraphs.
+found, and the replacement takes the formatting of the first run the match touches. Matches never cross paragraphs. As in
+Word, field codes are not text: a field's result is matched and changed, its code is left alone.
 <code>FindOptions</code> sets <code>MatchCase</code>, <code>WholeWord</code> and whether text with a tracked deletion is skipped (<code>SkipDeletedText</code>, on by
 default).</p>
 <pre><code class="lang-csharp">using System.Text.RegularExpressions;
@@ -287,7 +288,7 @@ and <code>JAN8</code>, <code>UPCA</code>, <code>UPCE</code>, <code>ITF14</code> 
 </tr>
 <tr>
 <td><code>\h n</code></td>
-<td>Height in twips: a linear symbol's bars, or a QR Code's side.</td>
+<td>Height in twips: a linear symbol's bars, or a QR Code's side; at most 31680 (22 inches).</td>
 </tr>
 <tr>
 <td><code>\r n</code></td>
@@ -340,6 +341,10 @@ IF, formulas, TOC, INDEX and, with a resolver you give, INCLUDETEXT. Fields are 
 an IF or a formula reads their new results. Page fields (PAGE, NUMPAGES, SECTIONPAGES, PAGEREF) are filled in by layout;
 locked fields and fields Egap does not know keep the result they have. A field's <code>\*</code> format (<code>Upper</code>, <code>ROMAN</code>, <code>CardText</code>
 and the rest) and <code>\#</code> numeric picture apply to its new result.</p>
+<p>A SEQ field with <code>\s n</code> starts again at 1 after a heading of level 1 to n, as chapter numbering of captions does. A REF
+field that shows a paragraph's number or position (<code>\n</code>, <code>\r</code>, <code>\w</code> or <code>\p</code>) keeps the result it has. One update writes at
+most 16 million characters into results longer than 1,024 characters; a field past that keeps its result, and so do the
+REF and STYLEREF fields after it.</p>
 <p>A <code>\#</code> picture works as Word's: <code>0</code> shows a digit or a zero, <code>#</code> a digit or a space, <code>x</code> drops the digits to its left (after
 the decimal point it rounds there), a comma groups the digits by thousands, <code>-</code> and <code>+</code> show the sign, text in apostrophes
 and other characters show as they are, and semicolons split the picture into the positive, negative and zero cases:
@@ -359,7 +364,8 @@ does. The decimal symbol and the separator between a function's arguments are th
 and <code>listSeparator</code> settings), a period and a comma unless the file names others. Without a <code>\#</code> picture a result shows
 at most two decimals, its digits grouped when a cell number it read was, and a negative result in parentheses when a
 cell number was written so. A formula that cannot be worked out shows Word's error text, such as <code>!Zero Divide</code>,
-<code>!Syntax Error, $</code> or <code>!Undefined Bookmark, TOTAL</code>.</p>
+<code>!Syntax Error, $</code> or <code>!Undefined Bookmark, TOTAL</code>. So does one whose parentheses, signs, functions and powers nest
+more than 256 deep.</p>
 <pre><code class="lang-csharp">using Egap.Documents;
 
 Document invoice = new();
@@ -375,6 +381,7 @@ Console.WriteLine(total.Start.GetField()!.Result); // $1,204.50
 </code></pre>
 <p>An IF field compares numbers as numbers: a formula, a nested field's result or a bookmark holding one, as in
 <code>IF { = SUM(ABOVE) } &gt; 100 &quot;Yes&quot; &quot;No&quot;</code>. Other operands compare as text, <code>=</code> and <code>&lt;&gt;</code> with Word's <code>*</code> and <code>?</code> wildcards. A
+nested field's result is one operand, with or without quotes around the field, also when it has spaces or is empty. A
 mail merge works out its IF fields the same way.</p>
 <h3 id="document-variables">Document variables</h3>
 <p><code>Document.Variables</code> holds a document's variables (Word's document variables): text values by name, which a DOCVARIABLE
@@ -524,8 +531,8 @@ IReadOnlyList&lt;ConversionWarning&gt; missing = letter.FillMergeFields(MergeDat
 letter.Save(&quot;letter-kari.docx&quot;);
 </code></pre>
 <p>A region repeats once per record of a sequence in the data: the rows or paragraphs from a <code>TableStart:Lines</code> merge field to
-a <code>TableEnd:Lines</code> one, or a table row whose fields are all named <code>Lines.Something</code>. Regions nest, and a field a line does
-not have is read from the record around it. <code>MailMerge</code> makes one document per record, as the sequence is read, and
+a <code>TableEnd:Lines</code> one, or a table row whose fields are all named <code>Lines.Something</code> (with a table inside a table, the
+innermost such row). Regions nest, and a field a line does not have is read from the record around it. <code>MailMerge</code> makes one document per record, as the sequence is read, and
 <code>MailMergeAll</code> one document of them all, each record starting on a new page (or as <code>Separator</code> says).</p>
 <pre><code class="lang-csharp">using Egap.Documents;
 
@@ -670,6 +677,9 @@ body.AddParagraph(&quot;nce upon a time, the first letter of this paragraph sat 
 </code></pre>
 <p><code>InsertTableOfContents</code> writes a TOC field and builds its entries from the headings, each linked to its heading. Layout
 fills in the page numbers, as it does for every PAGEREF field. HTML's <code>&lt;nav data-toc&gt;</code> is read as such a field.</p>
+<p>An entry of a numbered heading starts with its number. A TOC field without <code>\o</code>, <code>\u</code>, <code>\t</code> or <code>\c</code> lists the headings of
+every level, and one with <code>\c &quot;Figure&quot;</code> (Word's table of figures) the captions that <code>SEQ Figure</code> fields number. A TOC
+field whose entries only <code>\a</code>, <code>\b</code>, <code>\f</code> or <code>\l</code> choose keeps its result.</p>
 <pre><code class="lang-csharp">using Egap.Documents;
 
 Document handbook = Document.Load(&quot;handbook.docx&quot;);

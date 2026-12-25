@@ -154,12 +154,13 @@ Class XslFoLoadOptions  <a class="header-action link-secondary" title="View sour
 
   <h3 id="Egap_Documents_XslFoLoadOptions_ApplyStylesheetInstruction" data-uid="Egap.Documents.XslFoLoadOptions.ApplyStylesheetInstruction">
   ApplyStylesheetInstruction
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/XslFo/XslFoFormat.cs/#L49"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/XslFo/XslFoFormat.cs/#L51"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Whether XML that is not XSL-FO and has no <a class="xref" href="Egap.Documents.XslFoLoadOptions.html#Egap_Documents_XslFoLoadOptions_Stylesheet">Stylesheet</a> is transformed by the style sheet its
 <code>&lt;?xml-stylesheet type=&quot;text/xsl&quot; href=&quot;...&quot;?&gt;</code> instruction names, fetched (with its includes and imports)
-through <a class="xref" href="Egap.Documents.XslFoLoadOptions.html#Egap_Documents_XslFoLoadOptions_ResourceResolver">ResourceResolver</a> relative to <a class="xref" href="Egap.Documents.XslFoLoadOptions.html#Egap_Documents_XslFoLoadOptions_BaseUri">BaseUri</a>. Off by default.</p>
+through <a class="xref" href="Egap.Documents.XslFoLoadOptions.html#Egap_Documents_XslFoLoadOptions_ResourceResolver">ResourceResolver</a> relative to <a class="xref" href="Egap.Documents.XslFoLoadOptions.html#Egap_Documents_XslFoLoadOptions_BaseUri">BaseUri</a>. A file that names itself as its style sheet is
+refused. Off by default.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -220,11 +221,12 @@ through <a class="xref" href="Egap.Documents.XslFoLoadOptions.html#Egap_Document
 
   <h3 id="Egap_Documents_XslFoLoadOptions_Limits" data-uid="Egap.Documents.XslFoLoadOptions.Limits">
   Limits
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/XslFo/XslFoFormat.cs/#L33"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/XslFo/XslFoFormat.cs/#L34"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The limits on the file: <a class="xref" href="Egap.Documents.DocumentLimits.html#Egap_Documents_DocumentLimits_MaxPartSize">MaxPartSize</a> caps the file and each image, and
-<a class="xref" href="Egap.Documents.DocumentLimits.html#Egap_Documents_DocumentLimits_MaxDepth">MaxDepth</a> caps how deep elements nest.</p>
+<a class="xref" href="Egap.Documents.DocumentLimits.html#Egap_Documents_DocumentLimits_MaxDepth">MaxDepth</a> caps how deep elements nest, in XSL-FO and in XML for a style sheet. The reader
+also has fixed limits on how deep property expressions nest and on the columns and spanned cells of tables.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -320,7 +322,7 @@ measured at; 72 by default, so a pixel is a point, as XSL formatters commonly ta
 
   <h3 id="Egap_Documents_XslFoLoadOptions_Stylesheet" data-uid="Egap.Documents.XslFoLoadOptions.Stylesheet">
   Stylesheet
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/XslFo/XslFoFormat.cs/#L39"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/XslFo/XslFoFormat.cs/#L40"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>An XSLT 1.0 style sheet that turns the file, XML of any vocabulary, into XSL-FO before it is read; null to read the
@@ -353,7 +355,7 @@ file as XSL-FO (or by its <code>xml-stylesheet</code> instruction, with <a class
 
   <h3 id="Egap_Documents_XslFoLoadOptions_StylesheetParameters" data-uid="Egap.Documents.XslFoLoadOptions.StylesheetParameters">
   StylesheetParameters
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/XslFo/XslFoFormat.cs/#L42"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/XslFo/XslFoFormat.cs/#L43"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The values of the style sheet's top-level parameters (<code>xsl:param</code>), by name, as strings; none by default.</p>

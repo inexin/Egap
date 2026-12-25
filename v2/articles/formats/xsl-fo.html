@@ -120,6 +120,17 @@ Document invoice = XslFoFormat.Parse(File.ReadAllText(&quot;invoice.fo&quot;), n
 });
 </code></pre>
 <p>The reader refuses document type definitions and external entities, so an FO file cannot make it read other files.</p>
+<p>A file is also held to fixed limits, far above what documents use. Past one of these the load throws a
+<code>DocumentLimitException</code>:</p>
+<ul>
+<li>brackets and functions in property expressions nest at most 128 deep, counting the expressions of ancestors that a
+property function such as <code>from-parent()</code> computes on the way;</li>
+<li>a table has at most 2,000 columns;</li>
+<li>the cells that cells spanning rows continue into, and each table's columns past its first 64, come to at most 250,000
+in the whole file.</li>
+</ul>
+<p>The retrieve-markers of a file copy at most 8,000,000 characters of marker content (each element counting as 100); markers
+past that are left out with a warning. A number or length larger than 10,000,000 is read as 10,000,000.</p>
 <h2 id="xml-through-xslt">XML through XSLT</h2>
 <p>Most XSL-FO is made from XML by an XSLT style sheet. Egap runs XSLT 1.0 style sheets itself, through .NET's
 <code>XslCompiledTransform</code>, so the XML goes straight to a document: compile the style sheet once with <code>XslFoStylesheet.Load</code>
@@ -141,6 +152,7 @@ Document invoice = XslFoFormat.Load(&quot;invoice-117.xml&quot;, new XslFoLoadOp
 <li><code>xsl:include</code> and <code>xsl:import</code> read nothing unless you pass a resolver: <code>XslFoStylesheet.FolderResolver(folder)</code> reads
 them from one folder and the folders below it, and any other <code>XmlResolver</code> reads what it allows.</li>
 <li>Document type definitions are refused, in the style sheet and in the XML.</li>
+<li>The XML may not nest deeper than <code>Limits.MaxDepth</code>, 256 elements by default.</li>
 <li>The XSL-FO the style sheet writes is held to <code>Limits.MaxPartSize</code>, and the transform stops when the limits'
 cancellation token is cancelled.</li>
 </ul>
@@ -149,10 +161,14 @@ cancellation token is cancelled.</li>
 dynamic code, so native AOT builds cannot use style sheets.</p>
 <p>XML that names its style sheet in an <code>&lt;?xml-stylesheet type=&quot;text/xsl&quot; href=&quot;...&quot;?&gt;</code> instruction is transformed by it
 when <code>ApplyStylesheetInstruction</code> is on: the style sheet, its includes and its imports are fetched through
-<code>ResourceResolver</code> relative to <code>BaseUri</code>, as graphics are. <code>PdfConvert.FromFile</code> turns it on for <code>.xml</code> files, reading
-from the file's folder. From the command line, <code>egap convert data.xml -o data.pdf --xsl style.xsl --param name=value</code>
-does the same, reading the style sheet's includes from its own folder; the MCP server's convert tool takes <code>xsl</code> and
-<code>param</code>.</p>
+<code>ResourceResolver</code> relative to <code>BaseUri</code>, as graphics are. A file that names itself as its style sheet is refused.</p>
+<p>Converting a file does not run the style sheet it names unless you ask. <code>PdfConvert.FromFile</code> fails for such an <code>.xml</code>
+file with a <code>DocumentException</code>, unless <code>PdfConvertOptions.Stylesheet</code> passes a style sheet or
+<code>PdfConvertOptions.ApplyStylesheetInstruction</code> is on; the named one is then read from the file's folder. A style sheet is a
+program, so turn it on only for files you trust. From the command line,
+<code>egap convert data.xml -o data.pdf --xsl style.xsl --param name=value</code> passes a style sheet, whose includes are read from
+its own folder, and <code>--apply-stylesheet-instruction</code> runs the named one. The MCP server's convert tool takes <code>xsl</code> and
+<code>param</code>, and never runs a named style sheet.</p>
 <h2 id="fop-extensions">FOP extensions</h2>
 <p>Apache FOP's extensions in the namespace <code>http://xmlgraphics.apache.org/fop/extensions</code> (prefix <code>fox</code>) that FO files
 made for FOP use most are read:</p>

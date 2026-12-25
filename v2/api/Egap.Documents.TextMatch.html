@@ -6,7 +6,7 @@
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
       <meta name="title" content="Class TextMatch | Egap ">
       
-      <meta name="description" content="A match  found: where it is in its paragraph&#39;s text as Find sees it (runs joined, a tab as \t, a line break as \v, deleted text left out unless the options keep it) and the text it matched.">
+      <meta name="description" content="A match  found: where it is in its paragraph&#39;s text as Find sees it (runs joined, a tab as \t, a line break as \v, field codes left out, deleted text left out unless the options keep it) and the text it matched.">
       <link rel="icon" href="../images/favicon.ico">
       <link rel="stylesheet" href="../public/docfx.min.css">
       <link rel="stylesheet" href="../public/main.css">
@@ -89,7 +89,7 @@
 
 
   <h1 id="Egap_Documents_TextMatch" data-uid="Egap.Documents.TextMatch" class="text-break">
-Class TextMatch  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/FindReplace.cs/#L27"><i class="bi bi-code-slash"></i></a>
+Class TextMatch  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/FindReplace.cs/#L29"><i class="bi bi-code-slash"></i></a>
   </h1>
 
   <div class="facts text-secondary">
@@ -98,7 +98,8 @@ Class TextMatch  <a class="header-action link-secondary" title="View source" hre
   </div>
 
   <div class="markdown summary"><p>A match <a class="xref" href="Egap.Documents.Node.html#Egap_Documents_Node_Find_System_String_Egap_Documents_FindOptions_">Find(string, FindOptions?)</a> found: where it is in its paragraph's text as Find sees it (runs
-joined, a tab as \t, a line break as \v, deleted text left out unless the options keep it) and the text it matched.</p>
+joined, a tab as \t, a line break as \v, field codes left out, deleted text left out unless the options keep it) and the
+text it matched.</p>
 </div>
   <div class="markdown conceptual"></div>
 
@@ -161,11 +162,12 @@ joined, a tab as \t, a line break as \v, deleted text left out unless the option
 
   <h3 id="Egap_Documents_TextMatch__ctor_Egap_Documents_Paragraph_System_Int32_System_Int32_System_String_" data-uid="Egap.Documents.TextMatch.#ctor(Egap.Documents.Paragraph,System.Int32,System.Int32,System.String)">
   TextMatch(Paragraph, int, int, string)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/FindReplace.cs/#L27"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/FindReplace.cs/#L29"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>A match <a class="xref" href="Egap.Documents.Node.html#Egap_Documents_Node_Find_System_String_Egap_Documents_FindOptions_">Find(string, FindOptions?)</a> found: where it is in its paragraph's text as Find sees it (runs
-joined, a tab as \t, a line break as \v, deleted text left out unless the options keep it) and the text it matched.</p>
+joined, a tab as \t, a line break as \v, field codes left out, deleted text left out unless the options keep it) and the
+text it matched.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -208,7 +210,7 @@ joined, a tab as \t, a line break as \v, deleted text left out unless the option
 
   <h3 id="Egap_Documents_TextMatch_Length" data-uid="Egap.Documents.TextMatch.Length">
   Length
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/FindReplace.cs/#L27"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/FindReplace.cs/#L29"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>How many characters it covers.</p>
@@ -240,7 +242,7 @@ joined, a tab as \t, a line break as \v, deleted text left out unless the option
 
   <h3 id="Egap_Documents_TextMatch_Paragraph" data-uid="Egap.Documents.TextMatch.Paragraph">
   Paragraph
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/FindReplace.cs/#L27"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/FindReplace.cs/#L29"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The paragraph the match is in; matches never span paragraphs.</p>
@@ -272,7 +274,7 @@ joined, a tab as \t, a line break as \v, deleted text left out unless the option
 
   <h3 id="Egap_Documents_TextMatch_Start" data-uid="Egap.Documents.TextMatch.Start">
   Start
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/FindReplace.cs/#L27"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/FindReplace.cs/#L29"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Where the match starts in the paragraph's text as Find sees it.</p>
@@ -304,7 +306,7 @@ joined, a tab as \t, a line break as \v, deleted text left out unless the option
 
   <h3 id="Egap_Documents_TextMatch_Value" data-uid="Egap.Documents.TextMatch.Value">
   Value
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/FindReplace.cs/#L27"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/FindReplace.cs/#L29"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The text it matched.</p>
@@ -336,7 +338,7 @@ joined, a tab as \t, a line break as \v, deleted text left out unless the option
 </article>
 
         <div class="contribution d-print-none">
-          <a href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/FindReplace.cs/#L27" class="edit-link">Edit this page</a>
+          <a href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/FindReplace.cs/#L29" class="edit-link">Edit this page</a>
         </div>
 
 
