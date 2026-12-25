@@ -22,14 +22,21 @@ internal sealed class PageReader : PdfContentWalker
     private readonly List<PagePath> paths = [];
     private readonly List<PageImage> images = [];
     private readonly List<PageShading> shadings = [];
-    private readonly Stack<List<PageGlyph>?> spans = new();
-    private readonly Stack<string> actualTexts = new();
+    /// <summary>
+    /// What holds inside each open marked content, worked out as it opens so that no glyph walks the whole stack: the
+    /// innermost MCID, the artifact kind, and whether it is the one that opened the <c>/ActualText</c> span.
+    /// </summary>
+    private readonly Stack<(int Mcid, string? Artifact, bool Span)> open = new();
     private readonly Stack<PdfMatrix> forms = new();
     private readonly Dictionary<IReadOnlyList<PdfClipPath>, IReadOnlyList<PageClip>> clips = new(ReferenceEqualityComparer.Instance);
     private Dictionary<object, int>? operations;
     private int painted;
     private int operation = -1;
     private int unmapped;
+
+    /// <summary>The glyphs of the open <c>/ActualText</c> span, and its text; null outside one.</summary>
+    private List<PageGlyph>? span;
+    private string spanText = "";
 
     private PageReader(PdfMatrix toDisplayed, PageBox bounds)
     {
@@ -151,7 +158,7 @@ internal sealed class PageReader : PdfContentWalker
         PageGlyph item = new(text, box, origin, end, dx, dy, font, size, State.FillColor, State.TextRenderMode, mcid, artifact, space / 1000 * size);
         operations?.Add(item, operation);
         // A glyph inside an /ActualText span belongs to it, however deep other marked content nests within the span.
-        if (spans.Count > 0 && spans.FirstOrDefault(s => s is not null) is List<PageGlyph> span)
+        if (span is not null)
         {
             span.Add(item);
         }
@@ -169,34 +176,43 @@ internal sealed class PageReader : PdfContentWalker
 
     protected override void OnBeginMarkedContent(PdfMarkedContent markedContent)
     {
-        // A span with ActualText inside another counts as part of the outer one.
-        bool outer = spans.Count == 0 || spans.All(s => s is null);
-        spans.Push(markedContent.ActualText is not null && outer ? [] : null);
-        if (markedContent.ActualText is string actual && outer)
+        (int mcid, string? artifact) = Marked();
+        mcid = markedContent.Mcid ?? mcid;
+        if (markedContent.Tag.Value == "Artifact")
         {
-            actualTexts.Push(actual);
+            artifact = markedContent.Properties?.GetName("Subtype")?.Value ?? markedContent.Properties?.GetName("Type")?.Value ?? artifact ?? "";
         }
+
+        // A span with ActualText inside another counts as part of the outer one.
+        bool starts = span is null && markedContent.ActualText is not null;
+        if (starts)
+        {
+            span = [];
+            spanText = markedContent.ActualText!;
+        }
+
+        open.Push((mcid, artifact, starts));
     }
 
     protected override void OnEndMarkedContent(PdfMarkedContent markedContent)
     {
-        if (spans.Count == 0 || spans.Pop() is not List<PageGlyph> span)
+        if (!open.TryPop(out (int Mcid, string? Artifact, bool Span) ended) || !ended.Span || span is not List<PageGlyph> replaced)
         {
             return;
         }
 
-        string text = actualTexts.Count > 0 ? actualTexts.Pop() : string.Empty;
-        if (span.Count == 0)
+        span = null;
+        if (replaced.Count == 0)
         {
             return;
         }
 
         // The span becomes one glyph with its actual text, over the boxes of the glyphs it replaces.
-        PageBox box = PageBox.Around(span.Select(g => g.Box));
+        PageBox box = PageBox.Around(replaced.Select(g => g.Box));
         if (Visible(box))
         {
-            PageGlyph whole = span[0] with { Text = text, Box = box, End = span[^1].End };
-            operations?.TryAdd(whole, operations.GetValueOrDefault(span[0], operation));
+            PageGlyph whole = replaced[0] with { Text = spanText, Box = box, End = replaced[^1].End };
+            operations?.TryAdd(whole, operations.GetValueOrDefault(replaced[0], operation));
             glyphs.Add(whole);
         }
     }
@@ -380,18 +396,7 @@ internal sealed class PageReader : PdfContentWalker
     /// </summary>
     private (int Mcid, string? Artifact) Marked()
     {
-        int mcid = -1;
-        string? artifact = null;
-        foreach (PdfMarkedContent marked in MarkedContent)
-        {
-            mcid = marked.Mcid ?? mcid;
-            if (marked.Tag.Value == "Artifact")
-            {
-                artifact = marked.Properties?.GetName("Subtype")?.Value ?? marked.Properties?.GetName("Type")?.Value ?? artifact ?? "";
-            }
-        }
-
-        return (mcid, artifact);
+        return open.TryPeek(out (int Mcid, string? Artifact, bool Span) top) ? (top.Mcid, top.Artifact) : (-1, null);
     }
 
     private bool Visible(PageBox box)

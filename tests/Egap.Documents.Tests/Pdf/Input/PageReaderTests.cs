@@ -18,6 +18,30 @@ public sealed class PageReaderTests
 
     public static TheoryData<string> Scenes => [.. SyntheticScenes.All.Keys];
 
+    [Fact]
+    public void NestedMarkedContentGivesEachGlyphItsInnermostIdAndArtifactKind()
+    {
+        using PdfDocument pdf = RawPdf.Page("BT /F1 12 Tf 72 700 Td /P <</MCID 1>> BDC (a) Tj /Artifact <</Type /Pagination>> BDC (b) Tj "
+            + "/Artifact BMC /Span <</MCID 2>> BDC (c) Tj EMC (d) Tj EMC EMC (e) Tj EMC (f) Tj "
+            + "/Span <</ActualText (AB)>> BDC /X BMC (x) Tj /Span <</ActualText (no)>> BDC (y) Tj EMC EMC EMC (g) Tj ET");
+
+        PageContent content = PageReader.Read(pdf, 0);
+
+        Assert.Equal([("a", 1, null), ("b", 1, "Pagination"), ("c", 2, "Pagination"), ("d", 1, "Pagination"), ("e", 1, null), ("f", -1, null), ("AB", -1, null), ("g", -1, (string?)null)],
+            content.Glyphs.Select(g => (g.Text, g.Mcid, g.Artifact)));
+    }
+
+    [Fact]
+    [Trait("Category", "Timing")]
+    public void DeeplyNestedMarkedContentIsReadQuickly()
+    {
+        using PdfDocument pdf = RawPdf.Page(string.Concat(Enumerable.Repeat("/A BMC ", 40_000)) + "BT /F1 0.01 Tf 72 700 Td (" + new string('a', 40_000) + ") Tj ET");
+
+        System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Equal(40_000, PageReader.Read(pdf, 0).Glyphs.Count);
+        Assert.True(watch.Elapsed.TotalSeconds < 3, $"took {watch.Elapsed}");
+    }
+
     [Theory]
     [MemberData(nameof(Scenes))]
     public void LinesMatchPhase3TextExtraction(string scene)
