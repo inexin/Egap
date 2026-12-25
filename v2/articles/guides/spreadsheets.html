@@ -747,6 +747,8 @@ CellValue words = sheet.Evaluate(&quot;COUNTWORDS(A1:A2)&quot;);      // 3
 removing are thread-safe, also while other threads calculate; a workbook compiles its formulas again on its next
 calculation after a change. Built-in functions cannot be replaced.</p>
 <h2 id="number-formats-and-cell-text">Number formats and cell text</h2>
+<p>Codes read as Excel reads them: up to four sections, for positive numbers, negative numbers, zero and text. A last section
+with <code>@</code> and no digits is for text wherever it stands, so <code>0.00;@</code> shows negative numbers and zero through <code>0.00</code>.</p>
 <p><code>cell.Text</code> is the value as Excel shows it in the cell, through the cell's number format: <code>1,234.50</code> for 1234.5 with
 <code>#,##0.00</code>, <code>2024-03-15</code> for the date serial 45366 with <code>yyyy-mm-dd</code>, <code>TRUE</code> for a boolean and <code>#DIV/0!</code> for an error. A
 formula shows its last calculated value. The text is not cut to the column's width, as Excel's <code>###</code> is.</p>
