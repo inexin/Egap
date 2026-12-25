@@ -96,6 +96,7 @@ public sealed class FunctionLimitTests
     [InlineData("CUMIPMT(0.1,1152921504606846976,1000,1152921504606846976,1152921504606846976,0)", "-9.0909090909")]
     [InlineData("CUMPRINC(0.1,1E16,1000,1E16,1E16,0)", "-90.9090909091")]
     [InlineData("CUMIPMT(0.1,2147483648,1000,2147483645,2147483646,0)", "-56.5671743733")]
+    [InlineData("LCM(SEQUENCE(1000))", "#NUM!")]
     public async Task PeriodsPastWhatCanBeCountedStillAnswer(string formula, string expected) =>
         Assert.Equal(expected, await Soon(() => Answer(formula)));
 
@@ -231,21 +232,28 @@ public sealed class FunctionLimitTests
         Assert.Equal(expected, actual);
     }
 
-    [Fact]
-    public void ADeepLambdaUnderASortByValuesAnswers()
+    [Theory]
+    [InlineData("GROUPBY({\"a\";\"b\"},{1;2},LAMBDA(x,EGAPTEST.PLACE(SUM(x))),0,0,2)")]
+    [InlineData("GROUPBY({\"a\";\"b\"},{1;2},LAMBDA(x,EGAPTEST.PLACE(SUM(x))),0,0,2,,1)")]
+    public void ASortByValuesWorksThemOutBeforeItSorts(string formula)
     {
-        Workbook book = Workbook.Create();
-        book.Names.Add("F", "=LAMBDA(n,IF(n=0,1,INDEX(GROUPBY({\"a\";\"b\"},{1;2},LAMBDA(x,F(n-1)),0,0,2),1,2)))");
-        Worksheet sheet = book.Worksheets[0];
-        sheet["A1"].Formula = "F(600)";
-
-        OnSmallStack(() =>
+        // A sort wraps what its comparisons throw, so a LAMBDA run inside one could not ask for a larger stack.
+        bool compared = false;
+        FunctionRegistry.Add("EGAPTEST.PLACE", 1, 1, arguments =>
         {
-            book.CalculateFull();
-            return "";
+            compared |= Environment.StackTrace.Contains("Compare", StringComparison.Ordinal);
+            return arguments[0].Value;
         });
-
-        Assert.True(Text(sheet["A1"].Value) is "1" or "#NUM!");
+        try
+        {
+            Worksheet sheet = Workbook.Create().Worksheets[0];
+            Assert.Equal("a", Text(sheet.Evaluate(formula)));
+            Assert.False(compared);
+        }
+        finally
+        {
+            FunctionRegistry.Remove("EGAPTEST.PLACE");
+        }
     }
 
     private static readonly (string From, string To)[] Damage =
@@ -359,7 +367,7 @@ public sealed class FunctionLimitTests
     [Theory]
     [InlineData("FILTERXML(\"<a/>\",\"id('x')\")")]
     [InlineData("FILTERXML(\"<a><b>1</b></a>\",\"//*[id('x')]\")")]
-    [InlineData("FILTERXML(\"<r>\"&REPT(\"<a>1</a>\",400)&\"</r>\",\"//*[count(//*[count(//*)>1])>1]\")")]
+    [InlineData("FILTERXML(\"<r>\"&REPT(\"<a>1</a>\",400)&\"</r>\",\"//a[count(//*[count(//*)>1])>1]\")")]
     public void AnXPathThatCannotRunOrRunsTooLongIsAValueError(string formula) => Assert.Equal("#VALUE!", Answer(formula));
 
     [Theory]
