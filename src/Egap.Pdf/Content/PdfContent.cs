@@ -113,12 +113,21 @@ public sealed class PdfContent : IList<PdfOperation>, IReadOnlyList<PdfOperation
         List<(PdfStream Stream, PdfObject Entry)> streams = ContentStreams(page, log);
         List<byte[]> parts = [];
         List<(PdfStream Stream, PdfObject Entry)> read = [];
+
+        // A stream the array names again is decoded once.
         long total = 0;
+        Dictionary<PdfStream, byte[]>? decoded = streams.Count > 1 ? new(ReferenceEqualityComparer.Instance) : null;
         foreach ((PdfStream stream, PdfObject entry) in streams)
         {
             try
             {
-                parts.Add(stream.GetDecodedBytes());
+                if (decoded is null || !decoded.TryGetValue(stream, out byte[]? bytes))
+                {
+                    bytes = stream.GetDecodedBytes();
+                    decoded?.Add(stream, bytes);
+                }
+
+                parts.Add(bytes);
                 read.Add((stream, entry));
                 total += parts[^1].Length + 1;
                 CheckJoinedLength(total, options);

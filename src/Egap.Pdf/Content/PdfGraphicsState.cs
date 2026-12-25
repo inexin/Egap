@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+
 namespace Egap.Pdf;
 
 /// <summary>
@@ -42,6 +44,9 @@ public sealed class PdfGraphicsState
 {
     private static readonly PdfName Normal = PdfName.Get("Normal");
     private static readonly PdfName RelativeColorimetric = PdfName.Get("RelativeColorimetric");
+
+    /// <summary>Past this many clips the list shares its front with the states saved before, instead of being copied.</summary>
+    private const int CopiedClips = 32;
 
     internal PdfGraphicsState(PdfMatrix matrix)
     {
@@ -157,6 +162,13 @@ public sealed class PdfGraphicsState
 
     internal void AddClip(PdfClipPath clip)
     {
-        Clips = [.. Clips, clip];
+        // A short list is copied, which is the smallest and fastest; a long one is a tree that saved states share, so
+        // thousands of clips do not take memory for every list there ever was.
+        Clips = Clips switch
+        {
+            ImmutableList<PdfClipPath> shared => shared.Add(clip),
+            { Count: < CopiedClips } => [.. Clips, clip],
+            _ => ImmutableList.CreateRange(Clips).Add(clip),
+        };
     }
 }

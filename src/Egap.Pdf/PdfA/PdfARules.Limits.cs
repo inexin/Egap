@@ -158,7 +158,7 @@ internal sealed partial class PdfARules
                 length = data.Length - at;
             }
 
-            if (length < header || at + length > data.Length)
+            if (length < header || length > data.Length - at)
             {
                 return null;
             }
@@ -188,7 +188,7 @@ internal sealed partial class PdfARules
         {
             int length = (int)BinaryPrimitives.ReadUInt32BigEndian(header[at..]);
             uint type = BinaryPrimitives.ReadUInt32BigEndian(header[(at + 4)..]);
-            if (length < 8 || at + length > header.Length)
+            if (length < 8 || length > header.Length - at)
             {
                 break;
             }

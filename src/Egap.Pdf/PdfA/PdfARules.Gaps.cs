@@ -222,19 +222,70 @@ internal sealed partial class PdfARules
         }
     }
 
-    /// <summary>Whether two parts of colour spaces are the same: one object, or equal names, numbers and arrays of them.</summary>
-    private static bool Same(PdfObject a, PdfObject b)
-    {
-        if (ReferenceEquals(a, b) || (a is PdfReference ra && b is PdfReference rb && ra.Equals(rb)))
-        {
-            return true;
-        }
+    /// <summary>The most items of arrays one document's spaces are compared over; spaces past it are taken to disagree.</summary>
+    private const int MaxComparedItems = 1_000_000;
 
-        PdfObject x = a.Resolve() ?? a, y = b.Resolve() ?? b;
-        return ReferenceEquals(x, y) || (x, y) switch
+    private int compared;
+
+    /// <summary>
+    /// Whether two parts of colour spaces are the same: one object, or equal names, numbers and arrays of them. Arrays are
+    /// compared without recursion, each pair once, so arrays that hold each other or are named many times end.
+    /// </summary>
+    private bool Same(PdfObject a, PdfObject b)
+    {
+        Stack<(PdfObject, PdfObject)>? pending = null;
+        HashSet<(PdfArray, PdfArray)>? arrays = null;
+        while (true)
+        {
+            if (!ReferenceEquals(a, b) && !(a is PdfReference ra && b is PdfReference rb && ra.Equals(rb)))
+            {
+                PdfObject x = a.Resolve() ?? a, y = b.Resolve() ?? b;
+                if (!ReferenceEquals(x, y))
+                {
+                    if (x is PdfArray p && y is PdfArray q)
+                    {
+                        if (p.Count != q.Count)
+                        {
+                            return false;
+                        }
+
+                        // A pair met again is being compared already: any difference under it ends the whole comparison.
+                        if ((arrays ??= []).Add((p, q)))
+                        {
+                            if (p.Count > MaxComparedItems - compared)
+                            {
+                                return false;
+                            }
+
+                            compared += p.Count;
+                            pending ??= new();
+                            for (int i = 0; i < p.Count; i++)
+                            {
+                                pending.Push((p[i], q[i]));
+                            }
+                        }
+                    }
+                    else if (!SameValue(x, y))
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            if (pending is null || !pending.TryPop(out (PdfObject, PdfObject) next))
+            {
+                return true;
+            }
+
+            (a, b) = next;
+        }
+    }
+
+    private static bool SameValue(PdfObject x, PdfObject y)
+    {
+        return (x, y) switch
         {
             (PdfName p, PdfName q) => p.Value == q.Value,
-            (PdfArray p, PdfArray q) => p.Count == q.Count && Enumerable.Range(0, p.Count).All(i => Same(p[i], q[i])),
             (PdfStream p, PdfStream q) => p.Dictionary.ToString() == q.Dictionary.ToString() && SameBytes(p, q),
             (PdfDictionary p, PdfDictionary q) => p.ToString() == q.ToString(),
             _ => x.ToString() == y.ToString(),

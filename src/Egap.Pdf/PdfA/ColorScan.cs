@@ -11,6 +11,9 @@ internal sealed class ColorScan(PdfDocument document)
 {
     private const int MaxDepth = 16;
 
+    /// <summary>The colourant dictionaries read, with the resources they were read with and the depth: each is read once.</summary>
+    private Dictionary<(PdfDictionary Colorants, PdfDictionary? Resources), int>? read;
+
     /// <summary>Whether DeviceRGB paints anything.</summary>
     public bool UsesRgb { get; private set; }
 
@@ -45,7 +48,7 @@ internal sealed class ColorScan(PdfDocument document)
     }
 
     /// <summary>Scans every page and the given content streams (forms, appearances, patterns, groups).</summary>
-    public void Run(IEnumerable<PdfStream> streams)
+    public void Run(IEnumerable<PdfStream> streams, Func<PdfStream, PdfDictionary?>? resourcesOf = null)
     {
         for (int i = 0; i < document.Pages.Count; i++)
         {
@@ -56,7 +59,7 @@ internal sealed class ColorScan(PdfDocument document)
 
         foreach (PdfStream stream in streams)
         {
-            PdfDictionary? resources = stream.Dictionary.Get<PdfDictionary>("Resources");
+            PdfDictionary? resources = resourcesOf is null ? stream.Dictionary.Get<PdfDictionary>("Resources") : resourcesOf(stream);
             Content(Parse(() => PdfContent.Parse(stream.GetDecodedBytes())), resources);
             Group(stream.Dictionary, resources);
         }
@@ -182,7 +185,8 @@ internal sealed class ColorScan(PdfDocument document)
                         Space(array[2], resources, depth + 1);
 
                         // A DeviceN space's colourants are Separation spaces with alternates of their own (8.6.6.5).
-                        if (family == "DeviceN" && array.Count > 4 && array.Get<PdfDictionary>(4)?.Get<PdfDictionary>("Colorants") is PdfDictionary colorants)
+                        if (family == "DeviceN" && array.Count > 4 && array.Get<PdfDictionary>(4)?.Get<PdfDictionary>("Colorants") is PdfDictionary colorants
+                            && NotRead(colorants, resources, depth))
                         {
                             foreach ((PdfName _, PdfObject colorant) in colorants.Entries)
                             {
@@ -198,5 +202,21 @@ internal sealed class ColorScan(PdfDocument document)
 
                 break;
         }
+    }
+
+    /// <summary>
+    /// Whether colourants are still to be read here: not read before, or only nearer the depth limit, which cut off some of
+    /// what they reach.
+    /// </summary>
+    private bool NotRead(PdfDictionary colorants, PdfDictionary? resources, int depth)
+    {
+        read ??= [];
+        if (read.TryGetValue((colorants, resources), out int before) && before <= depth)
+        {
+            return false;
+        }
+
+        read[(colorants, resources)] = depth;
+        return true;
     }
 }
