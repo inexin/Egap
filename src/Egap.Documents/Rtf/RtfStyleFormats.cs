@@ -139,20 +139,22 @@ internal static class RtfStyleFormats
 
         for (int i = 0; i < direct.PropertyCount; i++)
         {
-            object? value = direct.GetRaw(i);
-            if (value is null)
+            if (direct.GetRaw(i) is { } value)
             {
-                continue;
+                Subtract(direct, given, i, value);
             }
+        }
+    }
 
-            if (direct is ParagraphFormat && i == ParagraphFormat.TabStopsId)
-            {
-                direct.SetRawSilently(i, TabChanges((IReadOnlyList<TabStop>)value, (given as ParagraphFormat)?.TabStops ?? []));
-            }
-            else if (Equals(value, given.GetRaw(i)))
-            {
-                direct.SetRawSilently(i, null);
-            }
+    private static void Subtract(FormatBase direct, FormatBase given, int id, object value)
+    {
+        if (id == ParagraphFormat.TabStopsId && direct is ParagraphFormat)
+        {
+            direct.SetRawSilently(id, TabChanges((IReadOnlyList<TabStop>)value, (given as ParagraphFormat)?.TabStops ?? []));
+        }
+        else if (Equals(value, given.GetRaw(id)))
+        {
+            direct.SetRawSilently(id, null);
         }
     }
 
@@ -163,16 +165,22 @@ internal static class RtfStyleFormats
     /// </summary>
     public static void SubtractFromText(FormatBase direct, FormatBase given, FormatBase defaults)
     {
-        for (int i = 0; i < given.PropertyCount; i++)
+        // Every run and paragraph read comes through here: one pass, and a bit test rules most properties out.
+        long defaulted = direct is RunFormat ? RunDefaults : ParagraphDefaults;
+        int count = direct.PropertyCount;
+        for (int i = 0; i < count; i++)
         {
-            if (given.GetRaw(i) is { } value && direct.GetRaw(i) is null && Default(direct, given, i) is { } rtf
-                && (defaults.GetRaw(i) ?? rtf) is { } fallback && !fallback.Equals(value))
+            object? value = direct.GetRaw(i);
+            if (value is not null)
+            {
+                Subtract(direct, given, i, value);
+            }
+            else if ((defaulted & (1L << i)) != 0 && given.GetRaw(i) is { } styled && Default(direct, given, i) is { } rtf
+                && (defaults.GetRaw(i) ?? rtf) is { } fallback && !fallback.Equals(styled))
             {
                 direct.SetRawSilently(i, fallback);
             }
         }
-
-        Subtract(direct, given);
     }
 
     private static readonly object Off = false;
@@ -186,6 +194,20 @@ internal static class RtfStyleFormats
     private static readonly object AutoColor = DocumentColor.Auto;
     private static readonly object NoHighlight = HighlightColor.None;
     private static readonly object Baseline = VerticalTextPosition.Baseline;
+
+    private const long RunDefaults = (1L << RunFormat.BoldId) | (1L << RunFormat.ItalicId) | (1L << RunFormat.BoldComplexScriptId)
+        | (1L << RunFormat.ItalicComplexScriptId) | (1L << RunFormat.UnderlineId) | (1L << RunFormat.StrikethroughId)
+        | (1L << RunFormat.DoubleStrikethroughId) | (1L << RunFormat.AllCapsId) | (1L << RunFormat.SmallCapsId)
+        | (1L << RunFormat.HiddenId) | (1L << RunFormat.EmbossId) | (1L << RunFormat.ImprintId) | (1L << RunFormat.OutlineId)
+        | (1L << RunFormat.ShadowId) | (1L << RunFormat.SizeId) | (1L << RunFormat.SizeComplexScriptId) | (1L << RunFormat.ColorId)
+        | (1L << RunFormat.HighlightId) | (1L << RunFormat.VerticalPositionId) | (1L << RunFormat.PositionId)
+        | (1L << RunFormat.SpacingId) | (1L << RunFormat.ScaleId) | (1L << RunFormat.KerningId);
+
+    private const long ParagraphDefaults = (1L << ParagraphFormat.AlignmentId) | (1L << ParagraphFormat.LeftIndentId)
+        | (1L << ParagraphFormat.RightIndentId) | (1L << ParagraphFormat.FirstLineIndentId) | (1L << ParagraphFormat.SpaceBeforeId)
+        | (1L << ParagraphFormat.SpaceAfterId) | (1L << ParagraphFormat.SpaceBeforeAutoId) | (1L << ParagraphFormat.SpaceAfterAutoId)
+        | (1L << ParagraphFormat.LineSpacingId) | (1L << ParagraphFormat.LineSpacingRuleId) | (1L << ParagraphFormat.KeepWithNextId)
+        | (1L << ParagraphFormat.KeepTogetherId) | (1L << ParagraphFormat.PageBreakBeforeId) | (1L << ParagraphFormat.ContextualSpacingId);
 
     /// <summary>
     /// RTF's default for property <paramref name="id"/>, or null where it has none that the writer would write back (fonts,
@@ -204,7 +226,8 @@ internal static class RtfStyleFormats
                 RunFormat.VerticalPositionId => Baseline,
                 RunFormat.PositionId or RunFormat.SpacingId or RunFormat.KerningId => Zero,
                 RunFormat.ScaleId => Hundred,
-                _ => Array.IndexOf(RunFormat.Toggles, id) >= 0 ? Off : null,
+                // The rest of the run's defaulted properties are on or off ones.
+                _ => Off,
             };
         }
 
