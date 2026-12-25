@@ -286,7 +286,7 @@ public sealed class ReadLimitTests
     }
 
     [Fact]
-    public void RefusesSharedStringsThatNestTooDeepWhenStreaming()
+    public void RefusesAStringThatNestsTooDeepWhenStreaming()
     {
         MemoryStream file = XlsxFile("<row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is>" + Nested(2000) + "</is></c></row>");
         Assert.Throws<DocumentLimitException>(() =>
