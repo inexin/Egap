@@ -113,6 +113,7 @@ internal static class OutlineReader
                 {
                     pending.Push(default);
                     deeper = true;
+                    depth++;
                 }
 
                 pending.Push((item, reference));
