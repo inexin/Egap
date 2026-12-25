@@ -383,7 +383,11 @@ public sealed partial class Worksheet
     /// <summary>Stores a number without the checks <see cref="CellValue"/> makes; the fast path for <see cref="Cell.SetNumber"/>.</summary>
     internal void SetNumber(int row, int column, double number)
     {
-        SpillOverwritten(row, column);
+        if (spills.Count != 0)
+        {
+            SpillOverwritten(row, column);
+        }
+
         Changed(row, column);
         ref readonly CellRecord old = ref store.Get(row, column);
         if (old.Kind == CellKind.Formula)
@@ -677,7 +681,11 @@ public sealed partial class Worksheet
 
     internal void Clear(int row, int column)
     {
-        SpillOverwritten(row, column);
+        if (spills.Count != 0)
+        {
+            SpillOverwritten(row, column);
+        }
+
         Changed(row, column);
         ref readonly CellRecord old = ref store.Get(row, column);
         if (old.Kind == CellKind.Formula)

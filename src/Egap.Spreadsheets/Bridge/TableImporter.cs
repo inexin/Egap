@@ -175,6 +175,7 @@ internal static class TableImporter
     private static void Fill(Worksheet sheet, TableGrid grid, TypeDetector? detector, PdfValues? reader)
     {
         Dictionary<int, int> widths = [];
+        Dictionary<string, int> formats = [];
         foreach (GridCell source in grid.Cells)
         {
             if (source.Row >= CellAddress.MaxRows || source.Column >= CellAddress.MaxColumns)
@@ -190,7 +191,13 @@ internal static class TableImporter
                     sheet.SetValue(source.Row, source.Column, read);
                     if (format is not null)
                     {
-                        sheet[source.Row, source.Column].UpdateStyle(style => style with { NumberFormat = format });
+                        // The sheet is new, so a cell has no other style to keep.
+                        if (!formats.TryGetValue(format, out int index))
+                        {
+                            formats[format] = index = sheet.Workbook.Styles.Add(CellStyle.Default with { NumberFormat = format });
+                        }
+
+                        sheet.SetStyleIndex(source.Row, source.Column, index);
                     }
                 }
                 else if (detector?.Detect(text) is ({ } value, int style))
