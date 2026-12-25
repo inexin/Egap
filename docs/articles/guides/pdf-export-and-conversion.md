@@ -252,6 +252,12 @@ can save as DOCX, HTML or Markdown. Tagged PDFs, such as Word's, keep their tabl
 Lines of Chinese or Japanese text join without a space between them. A picture shows what the page shows: an image cut by
 a clipping path comes out cropped, and a scan with its writing painted over it keeps the writing.
 
+Comments, filled form fields and text typed on the page (free text annotations) come along, also on pages that are only a
+table or a form. Numbered clauses such as 3.1 and 3.2 keep their numbers. To keep conversion time and memory in bounds, a
+page whose tagged table cells span very many rows and columns is analysed from its layout instead of its tags, a code
+line's indent is at most 200 spaces, and on a page with very many drawn bars or links, later text can lose its underlines
+and links.
+
 ```csharp
 using Egap.Documents;
 using Egap.Pdf;
