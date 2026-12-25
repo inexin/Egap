@@ -511,7 +511,7 @@ leave those out. Links to files and scripts are not carried over.</p>
 <p><code>PdfConvert.FromFile</code> and <code>egap convert</code> take XPS files too, and know them by what they hold, whatever they are named.
 <code>PdfConvertOptions.Xps</code> takes the options above. From the command line: <code>egap convert report.oxps -o report.pdf</code>.</p>
 <p>A broken page, font or picture is left out with an <code>XpsContentSkipped</code> warning, and so is what a file built to repeat its
-content without end would draw past a limit. A colour whose profile cannot be used is read by its number of channels, with
+content without end would draw past a limit, and canvases nested more than 512 deep. A colour whose profile cannot be used is read by its number of channels, with
 an <code>XpsFeatureIgnored</code> warning. Digital signatures are not checked or carried over. Print settings, signature requests and 3D
 content are left out without a warning.</p>
 <h3 id="turn-postscript-or-eps-into-pdf">Turn PostScript or EPS into PDF</h3>
