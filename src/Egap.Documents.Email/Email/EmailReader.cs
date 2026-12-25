@@ -428,11 +428,14 @@ internal sealed partial class EmailReader
         bool inline = entity.ContentDisposition?.Disposition?.Equals(ContentDisposition.Inline, StringComparison.OrdinalIgnoreCase) == true;
         if (entity is MessagePart { Message: { } inner })
         {
+            // Its bytes count toward the total now, though they are kept only when asked for: what reads every attachment
+            // at every level then holds no more than the limit.
+            long length = Measure(inner);
             depth++;
             EmailMessage nested = Message(inner);
             depth--;
             string name = entity.ContentDisposition?.FileName ?? entity.ContentType.Name ?? nested.Subject ?? "";
-            return new EmailAttachment(Clean(name) is { Length: > 0 } clean ? clean : "message", type, () => Raw(inner))
+            return new EmailAttachment(Clean(name) is { Length: > 0 } clean ? clean : "message", type, () => Raw(inner), length)
             {
                 ContentId = MimeInput.ContentId(entity),
                 ContentLocation = MimeInput.ContentLocation(entity),
@@ -470,6 +473,56 @@ internal sealed partial class EmailReader
         byte[] data = MimeInput.Body(part, limits);
         Count(data.Length);
         return data;
+    }
+
+    /// <summary>Counts an attached message's bytes toward the limit without keeping them, and returns how many they are.</summary>
+    private long Measure(MimeMessage message)
+    {
+        using Tally tally = new(this);
+        message.WriteTo(tally);
+        return tally.Length;
+    }
+
+    /// <summary>A stream that keeps nothing: it counts what is written toward the limit, stopping the write once past it.</summary>
+    private sealed class Tally(EmailReader reader) : Stream
+    {
+        private long length;
+
+        public override bool CanRead => false;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => true;
+
+        public override long Length => length;
+
+        public override long Position
+        {
+            get => length;
+            set => throw new NotSupportedException();
+        }
+
+        public override void Write(byte[] buffer, int offset, int count) => Add(count);
+
+        public override void Write(ReadOnlySpan<byte> buffer) => Add(buffer.Length);
+
+        public override void WriteByte(byte value) => Add(1);
+
+        public override void Flush()
+        {
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        private void Add(int count)
+        {
+            length += count;
+            reader.Count(count);
+        }
     }
 
     private void Count(long length)

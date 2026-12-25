@@ -420,12 +420,9 @@ internal sealed partial class MsgReader
                     {
                         EmailMessage inner = Message(embedded.Path, 24, depth + 1);
 
-                        // Its file is written only when asked for: a copy kept at each level of messages inside each other
-                        // would take their size times their number. Its streams count here, as if it had been written.
-                        if (depth == 0)
-                        {
-                            CountStorage(embedded);
-                        }
+                        // Its file is written only when asked for. Its streams count here all the same, at each level: what
+                        // reads every attachment at every level then holds no more than the limit.
+                        CountStorage(embedded);
 
                         string name = Name(display ?? inner.Subject, "message");
                         result = new EmailAttachment(name, "application/vnd.ms-outlook", () => StorageFile(embedded, message: true)) { Message = inner, ContentId = contentId, ContentLocation = location, Rendering = rendering, RenderingPosition = position, Hidden = hidden };
@@ -570,19 +567,21 @@ internal sealed partial class MsgReader
         return data;
     }
 
-    /// <summary>Counts every stream under a storage, without reading them.</summary>
+    /// <summary>Counts every stream under a storage, without reading them: the size of its file, about.</summary>
     private void CountStorage(CompoundFileEntry storage)
     {
         string prefix = storage.Path + "/";
         foreach (CompoundFileEntry entry in file.Entries)
         {
-            if (entry.Type == CompoundFileEntryType.Stream && entry.Path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && counted.Add(entry))
+            if (entry.Type == CompoundFileEntryType.Stream && entry.Path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
             {
                 if (entry.Size > limits.MaxPartSize)
                 {
                     throw new DocumentLimitException($"The compound file's stream \"{entry.Path}\" is {entry.Size} bytes, more than the limit of {limits.MaxPartSize}.");
                 }
 
+                // Counted now, so not again when the message's properties are read.
+                counted.Add(entry);
                 Count(entry.Size);
             }
         }

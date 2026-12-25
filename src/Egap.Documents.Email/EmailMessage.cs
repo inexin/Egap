@@ -250,6 +250,7 @@ public sealed class EmailAttachment
 {
     private readonly ReadOnlyMemory<byte> data;
     private readonly Lazy<byte[]>? later;
+    private readonly long length;
 
     internal EmailAttachment(string fileName, string contentType, ReadOnlyMemory<byte> data)
     {
@@ -258,12 +259,16 @@ public sealed class EmailAttachment
         this.data = data;
     }
 
-    /// <summary>An attachment whose bytes are written when first asked for, as an attached message's are.</summary>
-    internal EmailAttachment(string fileName, string contentType, Func<byte[]> data)
+    /// <summary>
+    /// An attachment whose bytes are written when first asked for, as an attached message's are; <paramref name="length"/>
+    /// is how many they are when that is known without writing them.
+    /// </summary>
+    internal EmailAttachment(string fileName, string contentType, Func<byte[]> data, long? length = null)
     {
         FileName = fileName;
         ContentType = contentType;
         later = new Lazy<byte[]>(data);
+        this.length = length ?? -1;
     }
 
     /// <summary>
@@ -278,7 +283,7 @@ public sealed class EmailAttachment
     public string ContentType { get; }
 
     /// <summary>The size of the decoded file in bytes.</summary>
-    public long Size => Data.Length;
+    public long Size => later is null ? data.Length : length >= 0 ? length : later.Value.Length;
 
     /// <summary>The Content-ID without its angle brackets, or null.</summary>
     public string? ContentId { get; internal init; }

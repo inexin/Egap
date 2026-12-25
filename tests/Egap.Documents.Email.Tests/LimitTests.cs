@@ -163,9 +163,13 @@ public sealed class LimitTests
         EmailMessage? message = null;
         Assert.True(Allocated(() => message = EmailFormat.ReadMessage(bytes)) < 20_000_000);
 
+        // The levels still count toward the total, as their bytes did when each was kept.
+        Assert.Throws<DocumentLimitException>(() => EmailFormat.ReadMessage(bytes, new EmailLoadOptions { Limits = new DocumentLimits { MaxTotalSize = 10_000_000 } }));
+
         // Each level's bytes are there when asked for.
         EmailAttachment attachment = Assert.Single(message!.Attachments);
         Assert.InRange(attachment.Size, 1_000_000, bytes.Length);
+        Assert.Equal(attachment.Data.Length, attachment.Size);
         Assert.Single(EmailFormat.ReadMessage(attachment.Data.ToArray()).Attachments);
     }
 
@@ -254,6 +258,8 @@ public sealed class LimitTests
         byte[] bytes = msg.Build();
         EmailMessage? message = null;
         Assert.True(Allocated(() => message = EmailFormat.ReadMessage(bytes)) < 20_000_000);
+
+        Assert.Throws<DocumentLimitException>(() => EmailFormat.ReadMessage(bytes, new EmailLoadOptions { Limits = new DocumentLimits { MaxTotalSize = 10_000_000 } }));
 
         EmailAttachment attachment = Assert.Single(message!.Attachments);
         Assert.True(attachment.Size > 1 << 20);
