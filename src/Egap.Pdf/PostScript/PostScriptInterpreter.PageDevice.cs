@@ -165,7 +165,7 @@ internal sealed partial class PostScriptInterpreter
         PsObject copy = NewDictionary(device.Entries.Count + 2);
         foreach (KeyValuePair<PsObject, PsObject> entry in device.Entries.Entries)
         {
-            copy.AsDictionary.Entries[entry.Key] = entry.Value;
+            copy.AsDictionary.Entries[entry.Key] = OwnArray(entry.Value);
         }
 
         copy.AsDictionary.Entries[NameObject("PageCount")] = PsObject.Integer(device.ShowPageCount);
@@ -306,7 +306,9 @@ internal sealed partial class PostScriptInterpreter
 
             if (name is not null && PageDeviceParameters.ContainsKey(name) && (name != "OutputDevice" || Describe(value) == Describe(d.Entries[key])))
             {
-                d.Entries[key] = value;
+                GlobalAllocation = true;
+                d.Entries[key] = OwnArray(value);
+                GlobalAllocation = global;
                 continue;
             }
 
@@ -329,6 +331,10 @@ internal sealed partial class PostScriptInterpreter
         Place(made);
         return PsError.None;
     }
+
+    // The arrays the device keeps and hands out are copies, so writing into one changes nothing here.
+    private PsObject OwnArray(in PsObject value) =>
+        value.Type is PsType.Array or PsType.PackedArray && !value.IsExecutable ? MakeArray(value.ArraySpan) : value;
 
     private int PolicyOf(PsDictionary parameters, in PsObject key)
     {
@@ -462,12 +468,19 @@ internal sealed partial class PostScriptInterpreter
         PsError error = EndPage(2, out bool transmit);
         if (error == PsError.None && transmit && device.HasMarks)
         {
-            device.TransmitPage();
-            Charge(1000);
+            Transmit(device);
             transmitted = true;
         }
 
         return error;
+    }
+
+    /// <summary>Transmits the page; every page transmitted is kept, so its bytes count against MaxMemory.</summary>
+    private void Transmit(PostScriptDevice device)
+    {
+        long kept = device.TransmitPage();
+        Charge(1000);
+        Allocate(kept, global: true);
     }
 
     private void ErasePage()
@@ -572,8 +585,7 @@ internal sealed partial class PostScriptInterpreter
 
         if (transmit)
         {
-            device.TransmitPage();
-            Charge(1000);
+            Transmit(device);
         }
 
         if (erase)

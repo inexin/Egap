@@ -84,6 +84,9 @@ internal sealed partial class PostScriptInterpreter
     private PsObject? savedOperandStack;
     private int callDepth;
 
+    /// <summary>Whether a data procedure may take operands from the stack: true where no operator holds its operands there.</summary>
+    private bool dataTakesOperands;
+
     public PostScriptInterpreter(PostScriptLimits? limits = null, CancellationToken cancellationToken = default)
     {
         this.limits = limits ?? PostScriptLimits.Default;
@@ -229,6 +232,8 @@ internal sealed partial class PostScriptInterpreter
         }
 
         callDepth++;
+        bool takes = dataTakesOperands;
+        dataTakesOperands = false;
         int floor = frameCount;
         PushFrame(new ExecFrame { Kind = FrameKind.Barrier });
         PsError error = ExecuteValue(procedure, procedure);
@@ -243,6 +248,7 @@ internal sealed partial class PostScriptInterpreter
 
         frameCount = floor;
         callDepth--;
+        dataTakesOperands = takes;
         return error;
     }
 
@@ -251,6 +257,27 @@ internal sealed partial class PostScriptInterpreter
     /// leaves. Null without an error when the program quit in it.
     /// </summary>
     public PsError CallForString(in PsObject procedure, out PsObject text, params ReadOnlySpan<PsObject> operands)
+    {
+        if (dataTakesOperands)
+        {
+            return CallForStringUnheld(procedure, out text, operands);
+        }
+
+        // The operator that asked for the data still has its operands on the stack: a procedure may not take them.
+        int held = operandCount;
+        TopOperands saved = default;
+        SaveTop(ref saved);
+        PsError error = CallForStringUnheld(procedure, out text, operands);
+        if (RestoreIfTaken(held, saved) && error == PsError.None && !quit)
+        {
+            text = PsObject.Null;
+            return PsError.StackUnderflow;
+        }
+
+        return error;
+    }
+
+    private PsError CallForStringUnheld(in PsObject procedure, out PsObject text, scoped ReadOnlySpan<PsObject> operands)
     {
         text = PsObject.Null;
         if (!HasRoom(operands.Length))
@@ -287,6 +314,33 @@ internal sealed partial class PostScriptInterpreter
         text = Peek();
         Pop(1);
         return PsError.None;
+    }
+
+    /// <summary>The topmost operands, more than any operator that runs a procedure has.</summary>
+    [InlineArray(8)]
+    private struct TopOperands
+    {
+        private PsObject first;
+    }
+
+    private void SaveTop(ref TopOperands saved)
+    {
+        int n = Math.Min(operandCount, 8);
+        operands.AsSpan(operandCount - n, n).CopyTo(saved);
+    }
+
+    /// <summary>Puts the operands back when a procedure left fewer than the <paramref name="count"/> there were.</summary>
+    private bool RestoreIfTaken(int count, in TopOperands saved)
+    {
+        if (operandCount >= count)
+        {
+            return false;
+        }
+
+        int n = Math.Min(count, 8);
+        ((ReadOnlySpan<PsObject>)saved)[..n].CopyTo(operands.AsSpan(count - n, n));
+        operandCount = count;
+        return true;
     }
 
     /// <summary>An empty string object.</summary>
@@ -483,7 +537,9 @@ internal sealed partial class PostScriptInterpreter
         }
 
         long before = file.Offset;
+        dataTakesOperands = true;
         PsError error = ScanObject(file, out PsObject obj, out bool end);
+        dataTakesOperands = false;
         Charge((file.Offset - before) / 16);
         if (error != PsError.None)
         {
@@ -1094,6 +1150,12 @@ internal sealed partial class PostScriptInterpreter
 
     public PsObject NameObject(ReadOnlySpan<byte> bytes, bool executable = false)
     {
+        // Looking a name up reads all of it.
+        if (bytes.Length > 64)
+        {
+            Charge(bytes.Length / 16);
+        }
+
         int before = Names.Count;
         PsName name = Names.Get(bytes);
         if (Names.Count != before)
@@ -1142,7 +1204,8 @@ internal sealed partial class PostScriptInterpreter
 
     private PsDictionary NewDictionaryStorage(int capacity)
     {
-        Allocate(64 + (Math.Min(capacity, 1024) * 8L));
+        // About what a preallocated entry takes: its key, value and bucket.
+        Allocate(64 + (Math.Min(capacity, 1024) * 64L));
         return new PsDictionary(capacity, GlobalAllocation, SaveLevel);
     }
 
@@ -1169,11 +1232,18 @@ internal sealed partial class PostScriptInterpreter
         }
     }
 
+    /// <summary>Gives back bytes of global VM that are no longer held.</summary>
+    public void Release(long bytes)
+    {
+        globalMemory -= bytes;
+    }
+
     /// <summary>Counts <paramref name="units"/> steps of work against <see cref="PostScriptLimits.MaxSteps"/>.</summary>
     public void Charge(long units)
     {
-        // Compared before adding, so a job without a limit (long.MaxValue) does not wrap around.
-        bool tooMany = units > limits.MaxSteps - steps;
+        // Compared before adding, so a job without a limit (long.MaxValue) does not wrap around; unsigned, so that a negative
+        // amount, which only an overflow could give, ends the job rather than giving steps back.
+        bool tooMany = (ulong)units > (ulong)Math.Max(0, limits.MaxSteps - steps);
         steps = tooMany ? limits.MaxSteps : steps + units;
         if (tooMany)
         {
@@ -1351,7 +1421,8 @@ internal sealed partial class PostScriptInterpreter
         }
 
         // Everything the stacks hold is looked at, which a loop of saves over a deep stack would do without end.
-        Charge((operandCount + dictionaryCount) / 64);
+        // Frames are large, so each counts for more than an operand does.
+        Charge(((operandCount + dictionaryCount) / 64) + (frameCount / 8));
         if (HoldsNewer(operands.AsSpan(0, operandCount), save.Level) || HoldsNewer(dictionaries.AsSpan(0, dictionaryCount), save.Level))
         {
             return PsError.InvalidRestore;

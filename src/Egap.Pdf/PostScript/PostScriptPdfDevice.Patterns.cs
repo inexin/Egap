@@ -27,6 +27,7 @@ internal sealed partial class PostScriptPdfDevice
         }
 
         EndText();
+        Account(interpreter);
         ApplyClip(state.Clip);
         SetGraphicsState(state);
         PdfReference made = ShadingObject(interpreter, shading, TransferOf(interpreter, state));

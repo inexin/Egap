@@ -11,6 +11,12 @@ internal abstract class PsDecoder(PostScriptInterpreter interpreter)
 {
     public PostScriptInterpreter Interpreter { get; } = interpreter;
 
+    /// <summary>How many filters read one another down from this one.</summary>
+    public virtual int Depth => 1;
+
+    /// <summary>Ends the data with an error found outside the decoder.</summary>
+    public void Fail(PsError error) => End(error);
+
     /// <summary>Whether the end of the data was reached, by its marker, the end of the source or an <see cref="Error"/>.</summary>
     public bool Ended { get; private set; }
 
@@ -94,6 +100,8 @@ internal abstract class PsDecoder(PostScriptInterpreter interpreter)
 internal abstract class PsFilterDecoder(PostScriptInterpreter interpreter, PsFile source) : PsDecoder(interpreter)
 {
     public PsFile Source { get; } = source;
+
+    public override int Depth => Source.Depth + 1;
 
     /// <summary>The end of the data at its marker: a source that is itself at its end is closed, its own marker taken.</summary>
     protected int EndOfData(int extra = 0)
@@ -672,8 +680,9 @@ internal sealed class FlateDecoder : PsFilterDecoder
         {
             n = inflater.Read(into);
         }
-        catch (InvalidDataException)
+        catch (Exception e) when (e is InvalidDataException or IOException)
         {
+            // IOException: data that asks for a preset dictionary, which there is none of.
             inflater.Dispose();
             return feed.SourceEnded ? EndOfSource() : End(PsError.IOError);
         }
@@ -745,7 +754,7 @@ internal sealed class FlateDecoder : PsFilterDecoder
 
             return bytes.Given;
         }
-        catch (InvalidDataException)
+        catch (Exception e) when (e is InvalidDataException or IOException)
         {
             return last.Length;
         }
@@ -875,6 +884,8 @@ internal sealed class PredictorDecoder : PsDecoder
         at += n;
         return n;
     }
+
+    public override int Depth => inner.Depth;
 
     private bool NextRow()
     {

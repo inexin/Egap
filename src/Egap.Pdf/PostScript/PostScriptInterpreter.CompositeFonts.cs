@@ -682,6 +682,12 @@ internal sealed partial class PostScriptInterpreter
                     }
 
                     Charge(number / 8);
+                    // A code or remainder past the integer range selects nothing.
+                    if (value > int.MaxValue)
+                    {
+                        return PsError.RangeCheck;
+                    }
+
                     (code, rest) = ((int)value, (int)left);
                     break;
                 }
@@ -743,6 +749,11 @@ internal sealed partial class PostScriptInterpreter
         }
         else
         {
+            if (at >= text.Length)
+            {
+                return PsError.RangeCheck;
+            }
+
             (code, length) = cmap.Next(text, at);
             length = Math.Clamp(length, 1, text.Length - at);
             at += length;

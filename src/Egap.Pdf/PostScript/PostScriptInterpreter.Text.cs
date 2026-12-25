@@ -707,7 +707,7 @@ internal sealed partial class PostScriptInterpreter
         double x = graphics.Path.CurrentX + dx, y = graphics.Path.CurrentY + dy;
         if (FitsReal(x) && FitsReal(y))
         {
-            graphics.WritablePath().MoveTo(x, y);
+            WritablePath().MoveTo(x, y);
         }
     }
 
@@ -992,12 +992,12 @@ internal sealed partial class PostScriptInterpreter
                 return PsError.LimitCheck;
             }
 
-            PsPath target = charPathTarget ?? graphics.WritablePath();
+            PsPath target = charPathTarget ?? WritablePath();
             double cx = graphics.Path.CurrentX, cy = graphics.Path.CurrentY;
             target.Append(outline);
             if (charPathTarget is null)
             {
-                graphics.WritablePath().MoveTo(cx, cy);
+                WritablePath().MoveTo(cx, cy);
             }
 
             return PsError.None;
@@ -1320,7 +1320,7 @@ internal sealed partial class PostScriptInterpreter
         if (gathered is not null)
         {
             Charge(gathered.PointCount);
-            PsPath target = outerTarget ?? graphics.WritablePath();
+            PsPath target = outerTarget ?? WritablePath();
             if (target.PointCount + gathered.PointCount > limits.MaxPathPoints)
             {
                 return PsError.LimitCheck;
@@ -1329,7 +1329,7 @@ internal sealed partial class PostScriptInterpreter
             target.Append(gathered);
             if (outerTarget is null)
             {
-                graphics.WritablePath().MoveTo(ox, oy);
+                WritablePath().MoveTo(ox, oy);
             }
         }
         else if (captured is { } shown)

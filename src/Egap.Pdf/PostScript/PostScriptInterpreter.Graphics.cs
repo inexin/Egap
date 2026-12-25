@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 namespace Egap.Pdf.PostScript;
 
 /// <summary>
@@ -86,6 +87,83 @@ internal sealed partial class PostScriptInterpreter
         Define("invertmatrix", static ip => ip.InvertMatrix());
 
         InstallDeviceParameterOperators();
+    }
+
+    /// <summary>The largest path copied without adding up what all of them hold.</summary>
+    private const long SmallPathBytes = 1 << 16;
+
+    /// <summary>The gstate objects and patterns, which keep graphics states, and so paths, outside the stack.</summary>
+    private readonly ConditionalWeakTable<PsGState, object?> gstates = [];
+    private readonly HashSet<PsPath> heldPaths = new(ReferenceEqualityComparer.Instance);
+
+    // ----- paths shared between graphics states -----
+
+    /// <summary>The current path, ready to change: copied first when a saved state shares it.</summary>
+    private PsPath WritablePath()
+    {
+        if (graphics.PathShared)
+        {
+            ChargePathCopy(graphics.Path);
+        }
+
+        return graphics.WritablePath();
+    }
+
+    /// <summary>
+    /// Before a path is copied: counts the work, and stops the job when a large copy would take what graphics states hold in
+    /// paths past the memory left.
+    /// </summary>
+    private void ChargePathCopy(PsPath path)
+    {
+        Charge(path.PointCount / 4);
+        if (path.Bytes <= SmallPathBytes)
+        {
+            return;
+        }
+
+        long held = path.Bytes;
+        Hold(graphics, ref held);
+        foreach (GraphicsEntry entry in graphicsStack)
+        {
+            Hold(entry.State, ref held);
+        }
+
+        foreach (KeyValuePair<PsGState, object?> kept in gstates)
+        {
+            Hold(kept.Key.State, ref held);
+        }
+
+        Charge(heldPaths.Count);
+        heldPaths.Clear();
+        if (held > MemoryLeft)
+        {
+            throw new PdfLimitException(nameof(PostScriptLimits.MaxMemory), $"The PostScript program made more than {limits.MaxMemory:N0} bytes.");
+        }
+    }
+
+    private void Hold(PsGraphicsState state, ref long held)
+    {
+        Count(state.Path, ref held);
+        for (PsClip? clip = state.Clip; clip is not null; clip = clip.Parent)
+        {
+            Count(clip.Path, ref held);
+        }
+
+        for (PsClipStack? stack = state.ClipStack; stack is not null; stack = stack.Next)
+        {
+            for (PsClip? clip = stack.Clip; clip is not null; clip = clip.Parent)
+            {
+                Count(clip.Path, ref held);
+            }
+        }
+
+        void Count(PsPath path, ref long total)
+        {
+            if (path.PointCount > 0 && heldPaths.Add(path))
+            {
+                total += path.Bytes;
+            }
+        }
     }
 
     // ----- the graphics state stack -----
@@ -274,7 +352,9 @@ internal sealed partial class PostScriptInterpreter
         }
 
         Allocate(512);
-        Push(PsObject.GState(new PsGState(graphics.Copy(), GlobalAllocation, SaveLevel)));
+        PsGState made = new(graphics.Copy(), GlobalAllocation, SaveLevel);
+        gstates.Add(made, null);
+        Push(PsObject.GState(made));
         return PsError.None;
     }
 

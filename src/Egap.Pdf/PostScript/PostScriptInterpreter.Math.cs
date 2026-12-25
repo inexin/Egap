@@ -208,9 +208,12 @@ internal sealed partial class PostScriptInterpreter
             if (operands[i].Type == PsType.Mark)
             {
                 n = operandCount - 1 - i;
+                Charge(n / 8);
                 return true;
             }
         }
+
+        Charge(operandCount / 8);
 
         n = 0;
         return false;

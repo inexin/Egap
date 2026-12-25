@@ -14,6 +14,9 @@ internal abstract class PsSink(PostScriptInterpreter interpreter)
 {
     public PostScriptInterpreter Interpreter { get; } = interpreter;
 
+    /// <summary>How many filters write into one another down from this sink.</summary>
+    public virtual int Depth => 0;
+
     public abstract PsError Write(ReadOnlySpan<byte> bytes);
 
     /// <summary><c>flushfile</c>: passes on what is held back, as far as the encoding allows.</summary>
@@ -26,9 +29,11 @@ internal abstract class PsSink(PostScriptInterpreter interpreter)
 /// <summary>A file as data target, which is left open.</summary>
 internal sealed class FileSink(PostScriptInterpreter interpreter, PsFile target) : PsSink(interpreter)
 {
+    public override int Depth => target.Depth;
+
     public override PsError Write(ReadOnlySpan<byte> bytes) => Interpreter.WriteToFile(target, bytes);
 
-    public override PsError Flush() => target.Closed ? PsError.IOError : target.Sink?.Flush() ?? PsError.None;
+    public override PsError Flush() => target.Closed ? PsError.IOError : Interpreter.FlushSink(target);
 }
 
 /// <summary>A string as data target: an <c>ioerror</c> when it is full.</summary>
@@ -114,6 +119,8 @@ internal sealed class ProcedureSink(PostScriptInterpreter interpreter, PsObject 
 internal abstract class PsEncoder(PostScriptInterpreter interpreter, PsSink target) : PsSink(interpreter)
 {
     protected PsSink Target { get; } = target;
+
+    public override int Depth => Target.Depth + 1;
 
     public override PsError Flush() => Target.Flush();
 
