@@ -1,11 +1,12 @@
 using System.Text;
+using System.Xml;
 using System.Xml.Linq;
 
 namespace Egap.Documents.OfficeMath;
 
 /// <summary>
 /// Writes a math tree as MathML Core (W3C, 2023): presentation elements only, so browsers draw it and a tagged PDF can carry it
-/// as a formula's associated file.
+/// as a formula's associated file. The one element outside Core is MathML 3's <c>maligngroup</c>, which draws nothing.
 /// </summary>
 internal static class MathMLWriter
 {
@@ -24,7 +25,7 @@ internal static class MathMLWriter
         if (node is MathParagraph paragraph)
         {
             math.SetAttributeValue("display", "block");
-            List<MathZone> zones = [.. paragraph.Items.OfType<MathZone>()];
+            List<MathZone> zones = [.. paragraph.Zones()];
             if (zones.Count == 1)
             {
                 math.Add(Row(zones[0].Content, 1));
@@ -52,7 +53,7 @@ internal static class MathMLWriter
         return math;
     }
 
-    private static XElement Row(MathRow row, int depth)
+    private static XElement Row(MathRow row, int depth, bool aligned = false)
     {
         XElement mrow = new(Ns + "mrow");
         if (depth > MaxDepth)
@@ -62,17 +63,16 @@ internal static class MathMLWriter
 
         foreach (MathNode item in row.Items)
         {
-            switch (item)
+            if (item is MathOther { Content: { } content })
             {
-                case MathRun run:
-                    mrow.Add(Run(run));
-                    break;
-                case MathObject obj:
-                    mrow.Add(Object(obj, depth + 1));
-                    break;
-                case MathZone zone:
-                    mrow.Add(Row(zone.Content, depth + 1));
-                    break;
+                foreach (MathNode inner in content)
+                {
+                    Add(mrow, inner, depth, aligned);
+                }
+            }
+            else
+            {
+                Add(mrow, item, depth, aligned);
             }
         }
 
@@ -80,9 +80,29 @@ internal static class MathMLWriter
         return mrow.Elements().Count() == 1 ? mrow.Elements().First() : mrow;
     }
 
-    private static IEnumerable<XElement> Run(MathRun run)
+    private static void Add(XElement mrow, MathNode item, int depth, bool aligned)
     {
-        string text = run.Text;
+        switch (item)
+        {
+            case MathRun run:
+                mrow.Add(Run(run, aligned));
+                break;
+            case MathObject obj:
+                mrow.Add(Object(obj, depth + 1));
+                break;
+            case MathZone zone:
+                mrow.Add(Row(zone.Content, depth + 1));
+                break;
+        }
+    }
+
+    /// <summary>
+    /// The elements of a run. An <c>&amp;</c> marks an alignment point and is not written; in a row of an equation array
+    /// (<paramref name="aligned"/>) it is MathML's <c>maligngroup</c>, which draws nothing.
+    /// </summary>
+    internal static IEnumerable<XElement> Run(MathRun run, bool aligned = false)
+    {
+        string text = Clean(run.Text);
         if (run.Normal)
         {
             yield return new XElement(Ns + "mtext", text);
@@ -96,12 +116,18 @@ internal static class MathMLWriter
         {
             Rune rune = Rune.GetRuneAt(text, i);
             int c = rune.Value;
-            if (Rune.IsDigit(rune) || c == '.' && i + 1 < text.Length && char.IsDigit(text[i + 1]))
+            if (Rune.IsDigit(rune) || c == '.' && DigitLength(text, i + 1) > 0)
             {
                 int start = i;
-                while (i < text.Length && (char.IsDigit(text[i]) || text[i] == '.' && i + 1 < text.Length && char.IsDigit(text[i + 1])))
+                while (i < text.Length)
                 {
-                    i++;
+                    int length = text[i] == '.' && DigitLength(text, i + 1) > 0 ? 1 : DigitLength(text, i);
+                    if (length == 0)
+                    {
+                        break;
+                    }
+
+                    i += length;
                 }
 
                 yield return new XElement(Ns + "mn", text[start..i]);
@@ -139,6 +165,16 @@ internal static class MathMLWriter
                 continue;
             }
 
+            if (c == '&' && !run.Literal)
+            {
+                if (aligned)
+                {
+                    yield return new XElement(Ns + "maligngroup");
+                }
+
+                continue;
+            }
+
             yield return new XElement(Ns + "mo", c == '-' ? char.ConvertFromUtf32(0x2212) : rune.ToString());
         }
     }
@@ -171,7 +207,50 @@ internal static class MathMLWriter
         };
     }
 
-    private static XElement Mo(string text, params object[] attributes) => new(Ns + "mo", attributes, text);
+    private static XElement Mo(string text, params object[] attributes) => new(Ns + "mo", attributes, Clean(text));
+
+    /// <summary>The length of the digit at <paramref name="i"/>, one or two chars; 0 when there is none.</summary>
+    private static int DigitLength(string text, int i) =>
+        i < text.Length && Rune.TryGetRuneAt(text, i, out Rune rune) && Rune.IsDigit(rune) ? rune.Utf16SequenceLength : 0;
+
+    /// <summary>
+    /// The text without the characters XML does not allow, and with U+FFFD for a surrogate that has no partner; the same
+    /// string when there is nothing to change.
+    /// </summary>
+    internal static string Clean(string text)
+    {
+        int i = 0;
+        while (i < text.Length && XmlConvert.IsXmlChar(text[i]))
+        {
+            i++;
+        }
+
+        if (i == text.Length)
+        {
+            return text;
+        }
+
+        StringBuilder clean = new(text.Length);
+        clean.Append(text, 0, i);
+        for (; i < text.Length; i++)
+        {
+            char c = text[i];
+            if (XmlConvert.IsXmlChar(c))
+            {
+                clean.Append(c);
+            }
+            else if (char.IsHighSurrogate(c) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+            {
+                clean.Append(c).Append(text[++i]);
+            }
+            else if (char.IsSurrogate(c))
+            {
+                clean.Append('\uFFFD');
+            }
+        }
+
+        return clean.ToString();
+    }
 
     private static XElement Object(MathObject o, int depth)
     {
@@ -210,7 +289,7 @@ internal static class MathMLWriter
 
                     bool sub = !(p?.On("subHide") ?? false);
                     bool sup = !(p?.On("supHide") ?? false);
-                    bool under = (p?.Get("limLoc") ?? (MathAlphabets.IsIntegral(chr.Length > 0 ? char.ConvertToUtf32(chr, 0) : 0) ? "subSup" : "undOvr")) == "undOvr";
+                    bool under = (p?.Get("limLoc") ?? (MathAlphabets.IsIntegral(chr.Length > 0 ? MathAlphabets.CodePoint(chr) : 0) ? "subSup" : "undOvr")) == "undOvr";
                     XElement scripted = (sub, sup) switch
                     {
                         (true, true) => new XElement(Ns + (under ? "munderover" : "msubsup"), op, A("sub"), A("sup")),
@@ -275,7 +354,7 @@ internal static class MathMLWriter
             case MathKind.Phantom:
                 return p?.On("show", absent: true) ?? true ? A("e") : new XElement(Ns + "mphantom", A("e"));
             case MathKind.EquationArray:
-                return new XElement(Ns + "mtable", o.All("e").Select(e => new XElement(Ns + "mtr", new XElement(Ns + "mtd", Row(e, depth)))));
+                return new XElement(Ns + "mtable", o.All("e").Select(e => new XElement(Ns + "mtr", new XElement(Ns + "mtd", Row(e, depth, aligned: true)))));
             case MathKind.Matrix:
                 return new XElement(Ns + "mtable", o.Rows.Select(r => new XElement(Ns + "mtr", r.Select(c => new XElement(Ns + "mtd", Row(c, depth))))));
             default:

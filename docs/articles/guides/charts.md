@@ -124,7 +124,16 @@ title and the spacing of a legend. Column, bar, line, area, pie, doughnut, scatt
 histogram, Pareto, box and whisker, treemap, sunburst and funnel charts, 3D charts with the view their part sets (right-angle
 or turned, with perspective), surfaces, and a pie of pie or bar of pie. A region map draws nothing, because its shapes come from a
 map service: a Word document shows the picture saved with it. A `cx:` chart that sets no look of its own draws with the look of its
-style part.
+style part. A scatter series that shares a category axis, as beside columns, has its points at the categories, in order.
+3D charts show their data labels. A format code longer than Excel's 255 characters reads as General.
+
+A chart draws as far as its data can be told apart:
+
+- The first 255 series, Excel's most.
+- Where a series' saved data claims far more points than it holds, up to 10,000 points, and past that up to where its
+  points reach, by at most 100 places for each point it holds.
+- A surface with very many cells is drawn through every few of its columns.
+- An axis with more than 2,000 labels makes room for them from a sample.
 
 ```csharp
 using Egami;

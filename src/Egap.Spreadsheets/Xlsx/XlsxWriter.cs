@@ -2,6 +2,7 @@ using System.Text;
 using System.Xml;
 using System.Xml.Linq;
 
+using Egap.Documents;
 using Egap.Documents.Docx;
 using Egap.Spreadsheets.Formulas;
 using Egap.Spreadsheets.Storage;
@@ -17,6 +18,7 @@ internal static class XlsxWriter
 {
     private const string OfficeDocument = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument";
     private const string VbaProject = "http://schemas.microsoft.com/office/2006/relationships/vbaProject";
+    private const string ThemeType = "application/vnd.openxmlformats-officedocument.theme+xml";
 
     public static void Write(Workbook book, Stream stream, WorkbookFormat format)
     {
@@ -86,16 +88,33 @@ internal static class XlsxWriter
             }
         }
 
+        int nextId = 1;
         string NextId()
         {
-            for (int i = 1; ; i++)
+            for (int i = nextId; ; i++)
             {
+                nextId = i;
                 string id = "rId" + XlsxNames.Integer(i);
                 if (usedIds.Add(id))
                 {
                     return id;
                 }
             }
+        }
+
+        // The theme of a file whose parts were not kept: the colours the styles name are its own.
+        if (source is null && book.KeptTheme is { } theme && IsXml(theme.Data))
+        {
+            const string themeName = "/xl/theme/theme1.xml";
+            List<OpcRelationship> pictures = [];
+            foreach ((string id, string type, string name, string contentType, byte[] data) in theme.Pictures)
+            {
+                Add(new OutPart(name, contentType, data, []));
+                pictures.Add(new OpcRelationship(id, type, RelativeTarget(themeName, name), false, name));
+            }
+
+            Add(new OutPart(themeName, ThemeType, theme.Data, pictures));
+            workbookRels.Add(new OpcRelationship(NextId(), OpcRelationshipTypes.Theme, RelativeTarget(workbookName, themeName), false, themeName));
         }
 
         // A dynamic array formula set through the API is marked with cell metadata that says so.
@@ -307,6 +326,20 @@ internal static class XlsxWriter
         }
 
         writer.Save(stream);
+    }
+
+    /// <summary>Whether a theme kept as its bytes is XML, so that the saved workbook opens.</summary>
+    private static bool IsXml(byte[] data)
+    {
+        try
+        {
+            SafeXml.Load(data, new DocumentLimits());
+            return true;
+        }
+        catch (XmlException)
+        {
+            return false;
+        }
     }
 
     private static string? RelatedName(WorkbookSource? source, string type) =>

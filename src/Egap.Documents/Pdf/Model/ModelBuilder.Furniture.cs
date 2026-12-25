@@ -43,6 +43,46 @@ internal sealed partial class ModelBuilder
         {
             List<List<BlockDraft>> furniture = [.. run.Select(p => p.Blocks.Where(b => Furniture(b) && (b.Box.Top < p.Content.Height / 2) == header).OrderBy(b => b.Box.Top).ToList())];
             List<string> keys = [.. furniture.Select(Key)];
+            ILookup<string, int> alike = Enumerable.Range(0, run.Count).ToLookup(i => keys[i]);
+            List<PageWord>?[] words = new List<PageWord>?[run.Count];
+            List<PageWord> Words(int i) => words[i] ??= [.. furniture[i].SelectMany(b => b.Lines).SelectMany(l => l.Words)];
+
+            void Story(HeaderFooterKind kind, int at) => Fill(section, kind, furniture[at], frame, Fields(at));
+
+            // The words of one page's furniture that count: the page number where the same word on the pages with the same
+            // text counts with the page, and the page count where it follows that number ("3 of 12", "3 / 12").
+            Dictionary<PageWord, string> Fields(int at)
+            {
+                Dictionary<PageWord, string> fields = new(ReferenceEqualityComparer.Instance);
+                if (numbering is not (int offset, NumberStyle style))
+                {
+                    return fields;
+                }
+
+                List<PageWord> template = Words(at);
+                string number = Label(run[at].Content.Index + 1 + offset, style);
+                string total = run.Count.ToString(CultureInfo.InvariantCulture);
+                List<int> peers = [.. alike[keys[at]].Where(i => i != at && Words(i).Count == template.Count)];
+                for (int k = 0; k < template.Count; k++)
+                {
+                    if (Core(template[k].Text) is not string core)
+                    {
+                        continue;
+                    }
+
+                    if (core == total && k >= 2 && fields.GetValueOrDefault(template[k - 2]) == "PAGE" && template[k - 1].Text.Length <= 3)
+                    {
+                        fields[template[k]] = "NUMPAGES";
+                    }
+                    else if (core == number && peers.Count(i => Core(Words(i)[k].Text) == Label(run[i].Content.Index + 1 + offset, style)) * 2 >= peers.Count)
+                    {
+                        fields[template[k]] = "PAGE";
+                    }
+                }
+
+                return fields;
+            }
+
             string? primary = keys.Where(k => k.Length > 0).GroupBy(k => k).OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault();
             if (primary is null)
             {
@@ -69,24 +109,72 @@ internal sealed partial class ModelBuilder
             if (alternate)
             {
                 document.Settings.EvenAndOddHeaders = true;
-                Fill(section, header ? HeaderFooterKind.HeaderEven : HeaderFooterKind.FooterEven, furniture[rest.First(i => keys[i] == even)], frame, numbering, run.Count);
-                Fill(section, header ? HeaderFooterKind.HeaderPrimary : HeaderFooterKind.FooterPrimary, furniture[rest.First(i => keys[i] == odd)], frame, numbering, run.Count);
+                Story(header ? HeaderFooterKind.HeaderEven : HeaderFooterKind.FooterEven, rest.First(i => keys[i] == even));
+                Story(header ? HeaderFooterKind.HeaderPrimary : HeaderFooterKind.FooterPrimary, rest.First(i => keys[i] == odd));
             }
             else
             {
-                Fill(section, header ? HeaderFooterKind.HeaderPrimary : HeaderFooterKind.FooterPrimary, furniture[keys.IndexOf(primary)], frame, numbering, run.Count);
+                Story(header ? HeaderFooterKind.HeaderPrimary : HeaderFooterKind.FooterPrimary, keys.IndexOf(primary));
             }
 
             if (keys[0] != primary && !(alternate && (keys[0] == even || keys[0] == odd)) && run.Count > 1)
             {
                 section.PageSetup.DifferentFirstPage = true;
-                Fill(section, header ? HeaderFooterKind.HeaderFirst : HeaderFooterKind.FooterFirst, furniture[0], frame, numbering, run.Count);
+                Story(header ? HeaderFooterKind.HeaderFirst : HeaderFooterKind.FooterFirst, 0);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Fills in the first-page and even-page headers and footers a section lacks. Turning either kind on applies to headers
+    /// and footers alike, so the one that does not differ is the primary one again.
+    /// </summary>
+    private void FillHeaderKinds()
+    {
+        foreach (Section section in document.Sections)
+        {
+            foreach ((HeaderFooterKind primary, HeaderFooterKind even, HeaderFooterKind first) in ((HeaderFooterKind, HeaderFooterKind, HeaderFooterKind)[])
+                [(HeaderFooterKind.HeaderPrimary, HeaderFooterKind.HeaderEven, HeaderFooterKind.HeaderFirst), (HeaderFooterKind.FooterPrimary, HeaderFooterKind.FooterEven, HeaderFooterKind.FooterFirst)])
+            {
+                if (section.HeadersFooters[primary] is not HeaderFooter source)
+                {
+                    continue;
+                }
+
+                if (document.Settings.EvenAndOddHeaders)
+                {
+                    Copy(section, source, even);
+                }
+
+                if (section.PageSetup.DifferentFirstPage == true)
+                {
+                    Copy(section, source, first);
+                }
+            }
+        }
+
+        static void Copy(Section section, HeaderFooter source, HeaderFooterKind kind)
+        {
+            if (section.HeadersFooters[kind] is not null)
+            {
+                return;
+            }
+
+            HeaderFooter copy = section.HeadersFooters.GetOrAdd(kind);
+            foreach (Block old in copy.Blocks.ToList())
+            {
+                old.Remove();
+            }
+
+            foreach (Block block in source.Blocks)
+            {
+                copy.Blocks.Add((Block)block.Clone());
             }
         }
     }
 
     /// <summary>Fills a header or footer from one page's furniture: a paragraph per line, blocks on one line apart by centre and right tabs.</summary>
-    private void Fill(Section section, HeaderFooterKind kind, List<BlockDraft> blocks, Frame frame, (int Offset, NumberStyle Style)? numbering, int count)
+    private void Fill(Section section, HeaderFooterKind kind, List<BlockDraft> blocks, Frame frame, Dictionary<PageWord, string> fields)
     {
         HeaderFooter part = section.HeadersFooters.GetOrAdd(kind);
         foreach (Block old in part.Blocks.ToList())
@@ -94,10 +182,7 @@ internal sealed partial class ModelBuilder
             old.Remove();
         }
 
-        int page = blocks.Count > 0 && pageOf.TryGetValue(blocks[0], out PageDraft? draft) ? draft.Content.Index : 0;
-        string? number = numbering is (int offset, NumberStyle style) ? Label(page + 1 + offset, style) : null;
-        string total = count.ToString(CultureInfo.InvariantCulture);
-        writer.Fields = w => Core(w.Text) is string core ? core == number ? "PAGE" : core == total && core != number ? "NUMPAGES" : null : null;
+        writer.Fields = fields.GetValueOrDefault;
         try
         {
             List<List<BlockDraft>> rows = [];
@@ -117,25 +202,40 @@ internal sealed partial class ModelBuilder
             foreach (List<BlockDraft> row in rows)
             {
                 row.Sort((a, b) => a.Box.Left.CompareTo(b.Box.Left));
-                StyleEntry entry = styles.For(row[0]);
-                Paragraph paragraph = new(document) { Style = entry.Style };
-                paragraph.Format.SpaceBefore = 0;
-                paragraph.Format.SpaceAfter = 0;
-                paragraph.Format.LeftIndent = 0;
-                paragraph.Format.FirstLineIndent = 0;
                 if (row.Count == 1)
                 {
+                    StyleEntry entry = styles.For(row[0]);
+                    Paragraph paragraph = Line(entry);
                     PageBox box = row[0].Box;
                     paragraph.Format.Alignment = Math.Abs(((box.Left + box.Right) / 2) - center) < frame.Width * 0.05 ? ParagraphAlignment.Center
                         : box.Left > center && frame.Right - box.Right < frame.Width * 0.1 ? ParagraphAlignment.Right : ParagraphAlignment.Left;
                     writer.Write(paragraph, row[0].Lines, entry.Font);
+                    part.Blocks.Add(paragraph);
+                    continue;
                 }
-                else
+
+                // Blocks side by side, line by line: a block of two lines gives a second paragraph.
+                List<List<(PageLine Line, BlockDraft Block)>> across = [];
+                foreach ((PageLine Line, BlockDraft Block) item in row.SelectMany(b => b.Lines.Select(l => (l, b))).OrderBy(i => i.l.Baseline))
                 {
+                    if (across.Count > 0 && Math.Abs(across[^1][0].Line.Baseline - item.Line.Baseline) < item.Line.Size * 0.5)
+                    {
+                        across[^1].Add(item);
+                    }
+                    else
+                    {
+                        across.Add([item]);
+                    }
+                }
+
+                foreach (List<(PageLine Line, BlockDraft Block)> line in across)
+                {
+                    StyleEntry entry = styles.For(line[0].Block);
+                    Paragraph paragraph = Line(entry);
                     paragraph.Format.Alignment = ParagraphAlignment.Left;
                     paragraph.Format.TabStops = [new TabStop(Math.Round(frame.Width / 2), TabAlignment.Center), new TabStop(Math.Round(frame.Width), TabAlignment.Right)];
                     int stop = 0;
-                    foreach (BlockDraft block in row)
+                    foreach ((PageLine text, BlockDraft block) in line.OrderBy(i => i.Line.Box.Left))
                     {
                         PageBox box = block.Box;
                         int at = Math.Abs(((box.Left + box.Right) / 2) - center) < frame.Width * 0.1 ? 1 : box.Left > center ? 2 : 0;
@@ -144,11 +244,11 @@ internal sealed partial class ModelBuilder
                             paragraph.AddTab();
                         }
 
-                        writer.Write(paragraph, [block.Lines[0]], entry.Font);
+                        writer.Write(paragraph, [text], entry.Font);
                     }
-                }
 
-                part.Blocks.Add(paragraph);
+                    part.Blocks.Add(paragraph);
+                }
             }
         }
         finally
@@ -160,6 +260,16 @@ internal sealed partial class ModelBuilder
         {
             part.Blocks.Add(new Paragraph(document));
         }
+    }
+
+    private Paragraph Line(StyleEntry entry)
+    {
+        Paragraph paragraph = new(document) { Style = entry.Style };
+        paragraph.Format.SpaceBefore = 0;
+        paragraph.Format.SpaceAfter = 0;
+        paragraph.Format.LeftIndent = 0;
+        paragraph.Format.FirstLineIndent = 0;
+        return paragraph;
     }
 
     /// <summary>A page's furniture as text with digits as one sign, to compare across pages.</summary>

@@ -37,6 +37,7 @@ internal static class XlsxReader
         XNamespace ns = XlsxNames.Main;
         XElement root = workbookXml.Root is { } r && r.Name == ns + "workbook" ? r : throw new DocumentException("The workbook part has no workbook element.");
         WorkbookSource source = new(package, workbookPart, workbookXml);
+        source.Reads = new PartReads(limits);
         book.Source = source;
         book.Format = format;
         book.Date1904 = XlsxNames.Bool((string?)root.Element(ns + "workbookPr")?.Attribute("date1904"), false);
@@ -52,11 +53,17 @@ internal static class XlsxReader
         // Each sheet element by position, for the names local to a sheet: a worksheet, or the index of a kept sheet.
         List<(Worksheet? Sheet, int Kept)> positions = [];
         Worksheet? last = null;
+        HashSet<OpcPart> sheetParts = [];
         foreach (XElement entry in root.Element(ns + "sheets")?.Elements(ns + "sheet") ?? [])
         {
             string id = (string?)entry.Attribute(XlsxNames.R + "id") ?? "";
             OpcRelationship? relationship = workbookPart.GetRelationship(id);
             OpcPart? part = relationship is { External: false } ? package.GetPart(relationship.TargetName) : null;
+            if (part is not null && !sheetParts.Add(part))
+            {
+                throw new DocumentException($"Two sheets of the workbook use the part {part.Name}.");
+            }
+
             if (part is null || relationship is null || !XlsxNames.SameType(relationship.Type, XlsxNames.WorksheetRelationship))
             {
                 source.KeptSheets.Add(new KeptSheet(new XElement(entry), last));
@@ -105,6 +112,8 @@ internal static class XlsxReader
             bool isLink = relationship is { External: false } && XlsxNames.SameType(relationship.Type, XlsxNames.ExternalLinkRelationship);
             book.ExternalBooks.Add(new ExternalBook(book, isLink ? package.GetPart(relationship!.TargetName) : null));
         }
+
+        source.Reads = null;
     }
 
     /// <summary>The calculation settings of <c>calcPr</c> (ECMA-376 Part 1, 18.2.2); values out of range keep their defaults.</summary>
@@ -208,6 +217,7 @@ internal static class XlsxReader
                 if (reader.NodeType == XmlNodeType.Element && reader.Depth == 1 && reader.LocalName == "si")
                 {
                     XElement si = (XElement)XNode.ReadFrom(reader);
+                    StrictNamespaces.CheckDepth(si, package.Limits.MaxDepth);
                     XNamespace ns = si.Name.Namespace;
                     if (!si.HasAttributes && si.Elements().Count() == 1 && si.Element(ns + "t") is { } plain)
                     {
@@ -272,11 +282,14 @@ internal static class XlsxReader
                 if (reader.LocalName == "sheetData" && XlsxNames.IsMain(reader.NamespaceURI))
                 {
                     rank = WorksheetOrder.Rank("sheetData");
-                    SheetDataReader.Read(book, sheet, reader, workbookSource);
+                    SheetDataReader.Read(book, sheet, reader, workbookSource, package.Limits.MaxDepth);
                     continue;
                 }
 
                 XElement element = (XElement)XNode.ReadFrom(reader);
+
+                // Kept elements are copied on a save, which goes as deep as they nest.
+                StrictNamespaces.CheckDepth(element, package.Limits.MaxDepth);
                 int known = WorksheetOrder.Rank(element.Name);
                 if (known >= 0)
                 {
@@ -509,7 +522,7 @@ internal static class SheetDataReader
     private static readonly DateTime Epoch1900 = new(1899, 12, 30, 0, 0, 0, DateTimeKind.Unspecified);
     private static readonly DateTime Epoch1904 = new(1904, 1, 1, 0, 0, 0, DateTimeKind.Unspecified);
 
-    public static void Read(Workbook book, Worksheet sheet, XmlReader reader, WorkbookSource source)
+    public static void Read(Workbook book, Worksheet sheet, XmlReader reader, WorkbookSource source, int maxDepth)
     {
         if (reader.IsEmptyElement)
         {
@@ -524,7 +537,7 @@ internal static class SheetDataReader
         {
             if (reader.NodeType == XmlNodeType.Element && reader.LocalName == "row")
             {
-                nextRow = ReadRow(book, sheet, reader, nextRow, source) + 1;
+                nextRow = ReadRow(book, sheet, reader, nextRow, source, maxDepth) + 1;
             }
             else
             {
@@ -538,7 +551,7 @@ internal static class SheetDataReader
         }
     }
 
-    private static int ReadRow(Workbook book, Worksheet sheet, XmlReader reader, int row, WorkbookSource source)
+    private static int ReadRow(Workbook book, Worksheet sheet, XmlReader reader, int row, WorkbookSource source, int maxDepth)
     {
         RowRecord record = new();
         List<XAttribute>? extra = null;
@@ -597,6 +610,10 @@ internal static class SheetDataReader
         }
 
         reader.MoveToElement();
+
+        // A row with no number of its own after the sheet's last row is past the sheet: it is not kept, and of its cells only
+        // those that name their own place are.
+        bool past = row >= CellAddress.MaxRows;
         if (height is not null)
         {
             if (customHeight && XlsxNames.TryNumber(height, out double points) && points is >= 0 and <= 409.5)
@@ -625,15 +642,16 @@ internal static class SheetDataReader
         }
 
         record.Extra = extra?.ToArray();
-        if (!record.IsDefault)
+        if (!record.IsDefault && !past)
         {
             sheet.RowRecords[row] = record;
         }
 
+        int last = Math.Min(row, CellAddress.MaxRows - 1);
         if (reader.IsEmptyElement)
         {
             reader.Read();
-            return row;
+            return last;
         }
 
         int depth = reader.Depth;
@@ -643,7 +661,7 @@ internal static class SheetDataReader
         {
             if (reader.NodeType == XmlNodeType.Element && reader.LocalName == "c")
             {
-                nextColumn = ReadCell(book, sheet, reader, row, nextColumn, source) + 1;
+                nextColumn = ReadCell(book, sheet, reader, row, nextColumn, source, maxDepth) + 1;
             }
             else
             {
@@ -656,10 +674,10 @@ internal static class SheetDataReader
             reader.Read();
         }
 
-        return row;
+        return last;
     }
 
-    private static int ReadCell(Workbook book, Worksheet sheet, XmlReader reader, int row, int column, WorkbookSource source)
+    private static int ReadCell(Workbook book, Worksheet sheet, XmlReader reader, int row, int column, WorkbookSource source, int maxDepth)
     {
         string? type = null;
         int style = 0;
@@ -699,6 +717,14 @@ internal static class SheetDataReader
         }
 
         reader.MoveToElement();
+
+        // A cell with no reference of its own after the sheet's last row or column is past the sheet.
+        if (row >= CellAddress.MaxRows || column >= CellAddress.MaxColumns)
+        {
+            reader.Skip();
+            return Math.Min(column, CellAddress.MaxColumns - 1);
+        }
+
         string? value = null;
         string? formula = null;
         XAttribute[]? formulaAttributes = null;
@@ -728,7 +754,11 @@ internal static class SheetDataReader
                         List<XAttribute> attributes = [];
                         while (reader.MoveToNextAttribute())
                         {
-                            attributes.Add(new XAttribute(XNamespace.Get(reader.NamespaceURI) + reader.LocalName, reader.Value));
+                            // A namespace declaration says nothing about the formula.
+                            if (reader.NamespaceURI != "http://www.w3.org/2000/xmlns/")
+                            {
+                                attributes.Add(new XAttribute(XNamespace.Get(reader.NamespaceURI) + reader.LocalName, reader.Value));
+                            }
                         }
 
                         reader.MoveToElement();
@@ -737,11 +767,18 @@ internal static class SheetDataReader
                         break;
                     case "is" when XlsxNames.IsMain(reader.NamespaceURI):
                         XElement text = (XElement)XNode.ReadFrom(reader);
+                        StrictNamespaces.CheckDepth(text, maxDepth);
                         XNamespace ns = text.Name.Namespace;
                         inline = XlsxNames.Decode(string.Concat(text.Elements(ns + "t").Concat(text.Elements(ns + "r").Elements(ns + "t")).Select(t => t.Value)));
                         break;
                     default:
-                        (extra ??= []).Add(XNode.ReadFrom(reader));
+                        XNode other = XNode.ReadFrom(reader);
+                        if (other is XElement unknown)
+                        {
+                            StrictNamespaces.CheckDepth(unknown, maxDepth);
+                        }
+
+                        (extra ??= []).Add(other);
                         break;
                 }
             }

@@ -50,11 +50,17 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
         }
 
         Resolve();
-        HashSet<CellAddress> visible = state.Target(part, vmlId) is { } vml ? SheetObjectReader.VisibleNotes(vml) : [];
+        HashSet<CellAddress> visible = [];
+        if (state.Target(part, vmlId) is { } vml)
+        {
+            state.Reads.Count(vml);
+            visible = SheetObjectReader.VisibleNotes(vml);
+        }
+
         state.ReadComments(sheet, part, visible);
         if (state.Target(part, drawingId) is { } drawing)
         {
-            XlsbDrawings.Read(sheet, drawing, state.Package);
+            XlsbDrawings.Read(sheet, drawing, state.Package, state.Reads);
         }
     }
 
@@ -396,7 +402,7 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
             return;
         }
 
-        FinishFormula(row, column, style, XlsbFormula.Decode(state.Links, tokens, extra, row, column), result);
+        FinishFormula(row, column, style, state.Decode(tokens, extra, row, column), result);
     }
 
     private void FinishFormula(int r, int c, int style, string? text, CellValue result)
@@ -425,7 +431,7 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
             if (arrays.TryGetValue(cell.Anchor, out var array))
             {
                 if (cell.Row == cell.Anchor.Row && cell.Column == cell.Anchor.Column
-                    && XlsbFormula.Decode(state.Links, array.Tokens, array.Extra, cell.Row, cell.Column) is { } arrayText)
+                    && state.Decode(array.Tokens, array.Extra, cell.Row, cell.Column) is { } arrayText)
                 {
                     FormulaEntry entry = new(arrayText, cell.Result)
                     {
@@ -437,7 +443,7 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
             }
             else if (SharedFormula(cell.Anchor, cell.Row, cell.Column) is { } shared)
             {
-                text = XlsbFormula.Decode(state.Links, shared.Tokens, shared.Extra, cell.Row, cell.Column);
+                text = state.Decode(shared.Tokens, shared.Extra, cell.Row, cell.Column);
             }
 
             FinishFormula(cell.Row, cell.Column, cell.Style, text, cell.Result);

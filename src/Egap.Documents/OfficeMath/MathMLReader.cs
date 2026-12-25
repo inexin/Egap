@@ -13,6 +13,9 @@ internal static class MathMLReader
 {
     private const int MaxDepth = 64;
 
+    /// <summary>The empty cells a ragged table is always filled out with, however few cells it has.</summary>
+    private const int MaxFilledCells = 1000;
+
     private static readonly XNamespace Ns = MathMLWriter.Ns;
 
     /// <summary>
@@ -47,6 +50,7 @@ internal static class MathMLReader
         }
 
         List<XElement> items = [.. elements.Where(e => e.Name.Namespace == Ns)];
+        int[]? partners = null;
         for (int i = 0; i < items.Count; i++)
         {
             XElement element = items[i];
@@ -81,8 +85,9 @@ internal static class MathMLReader
                 continue;
             }
 
-            // An opening fence and its matching closing fence in the same row hold a delimiter.
-            if (Closing(items, i) is int end && Fenced(items[i..(end + 1)], depth) is { } delimiter)
+            // An opening fence and its matching closing fence in the same row hold a delimiter, one level deeper.
+            if (depth < MaxDepth - 1 && IsOpening(element) && (partners ??= Partners(items))[i] is > 0 and int end
+                && Fenced(items[i..(end + 1)], depth + 1) is { } delimiter)
             {
                 row.Items.Add(delimiter);
                 i = end;
@@ -148,6 +153,8 @@ internal static class MathMLReader
                 return Normal("\"" + Text(element) + "\"");
             case "mspace":
                 return Space(element);
+            case "maligngroup" or "malignmark":
+                return Token("&", null);
             case "mrow" or "mstyle" or "mpadded" or "merror" or "math":
                 return (MathNode?)Fenced(children, depth) ?? Row(children, depth);
             case "semantics" or "maction":
@@ -233,7 +240,8 @@ internal static class MathMLReader
     private static string Text(XElement element)
     {
         string text = element.Value.Trim();
-        return text.Length > 1024 ? text[..1024] : text;
+        // The cut keeps a surrogate pair whole.
+        return text.Length > 1024 ? text[..(char.IsHighSurrogate(text[1023]) ? 1023 : 1024)] : text;
     }
 
     private static MathRun? Token(string text, MathProperties? properties)
@@ -344,7 +352,7 @@ internal static class MathMLReader
     private static string? OperatorText(XElement? element) => element?.Name == Ns + "mo" ? Text(element) : null;
 
     private static bool IsOperatorToken(XElement element) =>
-        OperatorText(element) is { Length: > 0 } text && MathAlphabets.Classify(char.ConvertToUtf32(text, 0)) is MathClass.Relation or MathClass.Binary or MathClass.Close or MathClass.Punctuation;
+        OperatorText(element) is { Length: > 0 } text && MathAlphabets.Classify(MathAlphabets.CodePoint(text)) is MathClass.Relation or MathClass.Binary or MathClass.Close or MathClass.Punctuation;
 
     private static bool IsApply(XElement element) => OperatorText(element) == "\u2061";
 
@@ -352,7 +360,7 @@ internal static class MathMLReader
 
     /// <summary>Whether a character is an n-ary operator (sums, products, integrals, big unions …).</summary>
     private static bool IsNaryChar(string? text) =>
-        text is { Length: > 0 } && char.ConvertToUtf32(text, 0) is var c && text.Length == char.ConvertFromUtf32(c).Length
+        text is { Length: > 0 } && Rune.DecodeFromUtf16(text, out Rune rune, out int length) == System.Buffers.OperationStatus.Done && length == text.Length && rune.Value is var c
         && (MathAlphabets.IsIntegral(c) || c is >= 0x220F and <= 0x2211 || c is >= 0x22C0 and <= 0x22C3 || c is >= 0x2A00 and <= 0x2A0A);
 
     /// <summary>
@@ -528,33 +536,33 @@ internal static class MathMLReader
         return delimiter;
     }
 
-    /// <summary>The index of the fence that closes the opening fence at <paramref name="i"/>; null when it is no such fence or none closes it.</summary>
-    private static int? Closing(List<XElement> items, int i)
-    {
-        if (OperatorText(items[i]) is not { } open || open is "|" or "\u2016" || !IsFence(items[i], open, opening: true))
-        {
-            return null;
-        }
+    /// <summary>Whether an element is an opening fence that a closing one can pair with (a bar opens and closes alike, so it does not).</summary>
+    private static bool IsOpening(XElement element) =>
+        OperatorText(element) is { } text && text is not ("|" or "\u2016") && IsFence(element, text, opening: true);
 
-        int level = 0;
-        for (int j = i + 1; j < items.Count; j++)
+    /// <summary>For each opening fence of a row the index of the fence that closes it, and 0 for every other element.</summary>
+    private static int[] Partners(List<XElement> items)
+    {
+        int[] partners = new int[items.Count];
+        Stack<int> open = new();
+        for (int i = 0; i < items.Count; i++)
         {
-            if (OperatorText(items[j]) is not { } text || text is "|" or "\u2016")
+            if (OperatorText(items[i]) is not { } text || text is "|" or "\u2016")
             {
                 continue;
             }
 
-            if (IsFence(items[j], text, opening: true))
+            if (IsFence(items[i], text, opening: true))
             {
-                level++;
+                open.Push(i);
             }
-            else if (IsFence(items[j], text, opening: false) && level-- == 0)
+            else if (IsFence(items[i], text, opening: false) && open.TryPop(out int start))
             {
-                return j;
+                partners[start] = i;
             }
         }
 
-        return null;
+        return partners;
     }
 
     private static bool IsFence(XElement element, string text, bool opening)
@@ -634,10 +642,13 @@ internal static class MathMLReader
             return array;
         }
 
+        // Short rows are filled out to the widest, unless that would mostly make up cells the file does not have.
+        int present = rows.Sum(r => r.Count);
+        bool fill = ((long)columns * rows.Count) - present <= Math.Max(present, MaxFilledCells);
         MathObject matrix = new(MathKind.Matrix);
         foreach (List<MathRow> row in rows)
         {
-            while (row.Count < columns)
+            while (fill && row.Count < columns)
             {
                 row.Add(new MathRow());
             }

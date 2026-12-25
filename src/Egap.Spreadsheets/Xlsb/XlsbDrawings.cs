@@ -15,8 +15,9 @@ internal static class XlsbDrawings
     private static readonly XNamespace Xdr = SheetObjectReader.Xdr;
     private static readonly XNamespace A = SheetObjectReader.A;
 
-    public static void Read(Worksheet sheet, OpcPart part, OpcPackage package)
+    public static void Read(Worksheet sheet, OpcPart part, OpcPackage package, PartReads reads)
     {
+        reads.Count(part);
         if (SafeXml.TryLoad(part)?.Root is not { } root || root.Name != Xdr + "wsDr")
         {
             return;
@@ -31,7 +32,15 @@ internal static class XlsbDrawings
                 "absoluteAnchor" => DrawingAnchorKind.Absolute,
                 _ => null,
             };
-            if (anchor.Name.Namespace != Xdr || kind is null || SheetObjectReader.ObjectOf(anchor) is not { } content)
+            if (anchor.Name.Namespace != Xdr || kind is null || SheetObjectReader.ObjectOf(anchor) is not { } placed)
+            {
+                continue;
+            }
+
+            // Objects a reader may not know, such as the newer chart types and shapes with equations, come in a
+            // markup-compatibility block: its first choice is the object.
+            XElement? content = placed.Name == SheetObjectReader.Mc + "AlternateContent" ? placed.Elements().FirstOrDefault()?.Elements().FirstOrDefault() : placed;
+            if (content is null)
             {
                 continue;
             }
@@ -39,7 +48,7 @@ internal static class XlsbDrawings
             SheetDrawing? made = content.Name.LocalName switch
             {
                 "pic" => Picture(content, part, package),
-                "graphicFrame" => Chart(content, part, package),
+                "graphicFrame" => Chart(content, part, package, reads),
                 "sp" or "grpSp" or "cxnSp" => Shape(anchor, content),
                 _ => null,
             };
@@ -82,8 +91,9 @@ internal static class XlsbDrawings
     }
 
     /// <summary>The first chart of a drawing part, such as a chart sheet's.</summary>
-    public static Chart? FirstChart(OpcPart part, OpcPackage package)
+    public static Chart? FirstChart(OpcPart part, OpcPackage package, PartReads reads)
     {
+        reads.Count(part);
         if (SafeXml.TryLoad(part)?.Root is not { } root)
         {
             return null;
@@ -91,7 +101,7 @@ internal static class XlsbDrawings
 
         foreach (XElement frame in root.Descendants(Xdr + "graphicFrame"))
         {
-            if (ChartPart(frame, part, package) is { } chartPart && Documents.Charts.Chart.Read(chartPart) is { } chart)
+            if (ChartPart(frame, part, package) is { } chartPart && Read(chartPart, reads) is { } chart)
             {
                 return chart;
             }
@@ -104,6 +114,31 @@ internal static class XlsbDrawings
         SheetObjectReader.ChartReference(frame)?.Attribute(XlsxNames.R + "id")?.Value is { } id && part.GetRelationship(id) is { External: false } relationship
             ? package.GetPart(relationship.TargetName)
             : null;
+
+    /// <summary>
+    /// A markup-compatibility choice names the namespaces it needs by prefix (ECMA-376 Part 3), which the drawing may declare
+    /// further out than the anchor: the kept copy declares them on the choice.
+    /// </summary>
+    private static void KeepPrefixes(XElement anchor, XElement kept)
+    {
+        foreach ((XElement from, XElement to) in anchor.Descendants(SheetObjectReader.Mc + "Choice").Zip(kept.Descendants(SheetObjectReader.Mc + "Choice")))
+        {
+            foreach (string prefix in ((string?)from.Attribute("Requires") ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (from.GetNamespaceOfPrefix(prefix) is { } ns)
+                {
+                    to.SetAttributeValue(XNamespace.Xmlns + prefix, ns.NamespaceName);
+                }
+            }
+        }
+    }
+
+    /// <summary>A frame's chart, its own copy to change; each frame after the first that names a part reads it again.</summary>
+    private static Chart? Read(OpcPart chartPart, PartReads reads)
+    {
+        reads.Count(chartPart);
+        return Documents.Charts.Chart.Read(chartPart);
+    }
 
     private static SheetDrawing? Picture(XElement content, OpcPart part, OpcPackage package)
     {
@@ -118,9 +153,9 @@ internal static class XlsbDrawings
         return picture;
     }
 
-    private static SheetDrawing? Chart(XElement content, OpcPart part, OpcPackage package)
+    private static SheetDrawing? Chart(XElement content, OpcPart part, OpcPackage package, PartReads reads)
     {
-        if (ChartPart(content, part, package) is not { } chartPart || Documents.Charts.Chart.Read(chartPart) is not { } chart)
+        if (ChartPart(content, part, package) is not { } chartPart || Read(chartPart, reads) is not { } chart)
         {
             return null;
         }
@@ -137,6 +172,7 @@ internal static class XlsbDrawings
     private static SheetDrawing? Shape(XElement anchor, XElement content)
     {
         XElement kept = new(anchor);
+        KeepPrefixes(anchor, kept);
         kept.Descendants(Xdr + "graphicFrame").Remove();
         foreach (XElement element in kept.DescendantsAndSelf())
         {

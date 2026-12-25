@@ -82,6 +82,7 @@ internal static class SheetObjectReader
         }
 
         source.CommentsPart = part;
+        Count(sheet, part);
         XElement? root = part.LoadXml().Root;
         if (root is null)
         {
@@ -90,6 +91,11 @@ internal static class SheetObjectReader
 
         XNamespace ns = root.Name.Namespace;
         string[] authors = [.. root.Element(ns + "authors")?.Elements(ns + "author").Select(a => a.Value) ?? []];
+        if (source.VmlPart is { } vml)
+        {
+            Count(sheet, vml);
+        }
+
         HashSet<CellAddress> visible = VisibleNotes(source.VmlPart);
         foreach (XElement comment in root.Element(ns + "commentList")?.Elements(ns + "comment") ?? [])
         {
@@ -118,6 +124,8 @@ internal static class SheetObjectReader
     public static List<RangeAddress> PivotTables(Worksheet sheet) => [.. sheet.PivotTables.Select(t => t.Range)];
 
     private static OpcPackage Package(Worksheet sheet) => sheet.Workbook.Source!.Package;
+
+    private static void Count(Worksheet sheet, OpcPart part) => sheet.Workbook.Source!.Reads?.Count(part);
 
     private static OpcPart? Related(Worksheet sheet, string? id)
     {
@@ -300,7 +308,14 @@ internal static class SheetObjectReader
 
     private static void ReadTable(Worksheet sheet, string? id)
     {
-        if (Related(sheet, id) is not { } part || part.LoadXml().Root is not { } root || !RangeAddress.TryParse((string?)root.Attribute("ref"), out RangeAddress range))
+        // A part the sheet names twice gives its table once.
+        if (Related(sheet, id) is not { } part || !(sheet.Source!.TableSources ??= []).Add(part))
+        {
+            return;
+        }
+
+        Count(sheet, part);
+        if (part.LoadXml().Root is not { } root || !RangeAddress.TryParse((string?)root.Attribute("ref"), out RangeAddress range))
         {
             return;
         }
@@ -344,7 +359,19 @@ internal static class SheetObjectReader
 
     private static bool ReadDrawing(Worksheet sheet, XElement element)
     {
-        if (Related(sheet, (string?)element.Attribute(XlsxNames.R + "id")) is not { } part || part.LoadXml().Root is not { } root || root.Name != Xdr + "wsDr")
+        // A sheet has one drawing; the schema allows no second element.
+        if (sheet.Source!.Drawing is not null)
+        {
+            return true;
+        }
+
+        if (Related(sheet, (string?)element.Attribute(XlsxNames.R + "id")) is not { } part)
+        {
+            return false;
+        }
+
+        Count(sheet, part);
+        if (part.LoadXml().Root is not { } root || root.Name != Xdr + "wsDr")
         {
             return false;
         }

@@ -28,7 +28,19 @@ internal sealed partial class ModelBuilder
 
         List<double> edges = Edges(draft);
         int headers = 0;
-        while (headers < draft.Rows && draft.Cells.Where(c => c.Row == headers).All(c => c.Header) && draft.Cells.Any(c => c.Row == headers))
+        int plain = draft.Rows;
+        foreach (CellDraft cell in draft.Cells)
+        {
+            plain = cell.Header ? plain : Math.Min(plain, cell.Row);
+        }
+
+        bool[] present = new bool[plain];
+        foreach (CellDraft cell in draft.Cells.Where(c => c.Row < plain))
+        {
+            present[cell.Row] = true;
+        }
+
+        while (headers < plain && present[headers])
         {
             headers++;
         }
@@ -38,10 +50,11 @@ internal sealed partial class ModelBuilder
         if (earlier is not null)
         {
             table = earlier;
+            ILookup<int, CellDraft> byRow = draft.Cells.ToLookup(c => c.Row);
 
             // The rows that repeat the first part's header, word for word, are left out.
             while (draft.RepeatsHeader && from < draft.Rows && from < table.Rows.Count
-                && Squash(string.Concat(draft.Cells.Where(c => c.Row == from).OrderBy(c => c.Column).Select(c => Paragraphs.Text(c.Lines)))) == Squash(table.Rows[from].GetText()))
+                && Squash(string.Concat(byRow[from].OrderBy(c => c.Column).Select(c => Paragraphs.Text(c.Lines)))) == Squash(table.Rows[from].GetText()))
             {
                 from++;
             }
@@ -51,7 +64,7 @@ internal sealed partial class ModelBuilder
                 && ((draft.RowTags?.ElementAtOrDefault(from) is TagNode split && tagged.TryGetValue(draft.Tag, out var before) && before.LastRow == split)
                     || draft.Pieces?.Contains(from) == true))
             {
-                JoinRow(table.Rows[^1], draft.Cells.Where(c => c.Row == from));
+                JoinRow(table.Rows[^1], byRow[from]);
                 from++;
             }
         }
@@ -235,7 +248,9 @@ internal sealed partial class ModelBuilder
 
         if (paragraphs.Count == 0 && source.Tables.Count == 0)
         {
-            cell.Blocks.Add(new Paragraph(document) { Style = styles.Normal.Style });
+            Paragraph empty = new(document) { Style = styles.Normal.Style };
+            cell.Blocks.Add(empty);
+            Place(empty, source.Box);
             return;
         }
 
@@ -267,6 +282,7 @@ internal sealed partial class ModelBuilder
 
             writer.Write(paragraph, part, styles.Normal.Font);
             cell.Blocks.Add(paragraph);
+            Place(paragraph, source.Box);
         }
 
         foreach (TableDraft table in nested)
@@ -277,6 +293,18 @@ internal sealed partial class ModelBuilder
         if (cell.Blocks.Count == 0 || cell.Blocks[^1] is Table)
         {
             cell.Blocks.Add(new Paragraph(document) { Style = styles.Normal.Style });
+        }
+    }
+
+    /// <summary>
+    /// Notes where a cell's paragraph is on the page, for comments, field values and links. Not in Exact mode, where tables
+    /// stand in frames, which hold no comments.
+    /// </summary>
+    private void Place(Paragraph paragraph, PageBox box)
+    {
+        if (annotated && options.Mode != PdfToDocumentMode.Exact && !box.IsEmpty)
+        {
+            written.Add(new(currentPage, box, paragraph, Inline: true));
         }
     }
 
@@ -297,13 +325,22 @@ internal sealed partial class ModelBuilder
     /// <summary>The x of each grid line: where cells starting in each column start, the table's right after the last.</summary>
     private static List<double> Edges(TableDraft table)
     {
-        List<double> edges = [];
-        for (int c = 0; c <= table.Columns; c++)
+        List<double> edges = [.. Enumerable.Repeat(double.NaN, table.Columns + 1)];
+        double end = double.NaN;
+        foreach (CellDraft cell in table.Cells.Where(x => !x.Box.IsEmpty))
         {
-            IEnumerable<double> starts = c < table.Columns ? table.Cells.Where(x => x.Column == c && !x.Box.IsEmpty).Select(x => x.Box.Left)
-                : table.Cells.Where(x => x.Column + x.ColumnSpan == c && !x.Box.IsEmpty).Select(x => x.Box.Right);
-            edges.Add(starts.DefaultIfEmpty(double.NaN).Min());
+            if (cell.Column < table.Columns)
+            {
+                edges[cell.Column] = double.IsNaN(edges[cell.Column]) ? cell.Box.Left : Math.Min(edges[cell.Column], cell.Box.Left);
+            }
+
+            if (cell.Column + cell.ColumnSpan == table.Columns)
+            {
+                end = double.IsNaN(end) ? cell.Box.Right : Math.Min(end, cell.Box.Right);
+            }
         }
+
+        edges[table.Columns] = end;
 
         // Columns no cell starts in sit evenly between their neighbours.
         double left = double.IsFinite(table.Box.Left) ? table.Box.Left : 0, right = double.IsFinite(table.Box.Right) && table.Box.Right > left ? table.Box.Right : left + (table.Columns * 36);
@@ -317,11 +354,11 @@ internal sealed partial class ModelBuilder
             edges[^1] = right;
         }
 
-        for (int c = 1; c < edges.Count; c++)
+        for (int c = 1, next = 0; c < edges.Count; c++)
         {
             if (double.IsNaN(edges[c]))
             {
-                int next = edges.FindIndex(c, e => !double.IsNaN(e));
+                next = next > c ? next : edges.FindIndex(c, e => !double.IsNaN(e));
                 edges[c] = edges[c - 1] + ((edges[next] - edges[c - 1]) / (next - c + 1));
             }
 

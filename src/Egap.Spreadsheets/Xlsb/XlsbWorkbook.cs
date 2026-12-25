@@ -52,6 +52,26 @@ internal static class XlsbWorkbook
 
         public XlsbStyles Styles { get; } = new();
 
+        /// <summary>What has been read of the package's parts.</summary>
+        public PartReads Reads { get; } = new(package.Limits);
+
+        /// <summary>The characters of formula text the load may still make: what takes <see cref="DocumentLimits.MaxTotalSize"/> bytes.</summary>
+        private long formulaText = package.Limits.MaxTotalSize / 2;
+
+        /// <summary>A formula's text, as <see cref="XlsbFormula.Decode"/> gives it, counted against the load's limit.</summary>
+        /// <exception cref="DocumentLimitException">The formulas' texts add up past the limit.</exception>
+        public string? Decode(ReadOnlySpan<byte> tokens, ReadOnlySpan<byte> extra, int row, int column, bool name = false)
+        {
+            string? text = XlsbFormula.Decode(Links, tokens, extra, row, column, name);
+            if (text is not null && (formulaText -= text.Length) < 0)
+            {
+                throw new DocumentLimitException(
+                    $"The workbook's formulas add up to more than {package.Limits.MaxTotalSize / 2} characters of text.");
+            }
+
+            return text;
+        }
+
         /// <summary>The width of the normal font's widest digit, in pixels, for default column widths.</summary>
         public int Digit => digit ??= Math.Max(1, new Printing.TextMeter(book).MaxDigitWidth);
 
@@ -70,6 +90,7 @@ internal static class XlsbWorkbook
                 XlsxStyles.Read(book.Styles, null);
             }
 
+            ReadTheme();
             if (Related(workbookPart, XlsxNames.SharedStringsRelationship) is { } strings)
             {
                 ReadSharedStrings(strings.Data);
@@ -77,15 +98,21 @@ internal static class XlsbWorkbook
 
             // The sheets in tab order: worksheets get their place now, so names and formulas can refer to them.
             var sheets = new (Worksheet? Sheet, OpcPart? Part, bool Chart)[bundles.Count];
+            HashSet<OpcPart> sheetParts = [];
             for (int i = 0; i < bundles.Count; i++)
             {
                 (int visibility, string id, string name) = bundles[i];
-                Links.SheetNames.Add(name);
+                Links.SheetNames.Add(XlsbSheet.Cap(name));
                 OpcRelationship? relationship = workbookPart.GetRelationship(id);
                 OpcPart? part = relationship is { External: false } ? package.GetPart(relationship.TargetName) : null;
                 if (part is null)
                 {
                     continue;
+                }
+
+                if (!sheetParts.Add(part))
+                {
+                    throw new DocumentException($"Two sheets of the workbook use the part {part.Name}.");
                 }
 
                 if (XlsxNames.SameType(relationship!.Type, XlsxNames.WorksheetRelationship))
@@ -122,6 +149,27 @@ internal static class XlsbWorkbook
                     ReadChartSheet(bundles[i].Name, bundles[i].Visibility, chartPart, after);
                 }
             }
+        }
+
+        /// <summary>The theme part and the pictures it names, which drawing the workbook and saving it need.</summary>
+        private void ReadTheme()
+        {
+            if (Related(workbookPart, OpcRelationshipTypes.Theme) is not { } part)
+            {
+                return;
+            }
+
+            List<(string Id, string Type, string Name, string ContentType, byte[] Data)> pictures = [];
+            foreach (OpcRelationship relationship in part.Relationships)
+            {
+                if (!relationship.External && XlsxNames.SameType(relationship.Type, SheetObjectReader.ImageRelationship)
+                    && package.GetPart(relationship.TargetName) is { } picture)
+                {
+                    pictures.Add((relationship.Id, relationship.Type, picture.Name, picture.ContentType, picture.Data));
+                }
+            }
+
+            book.KeptTheme = new KeptTheme(part.Data, pictures);
         }
 
         private static SheetVisibility Visibility(int state) => state switch
@@ -184,7 +232,7 @@ internal static class XlsbWorkbook
                         Links.Books.Add(new XlsSupBook { Kind = XlsSupBookKind.AddIn });
                         break;
                     case 361 when Links.Books.Count > 0: // BrtPlaceholderName: a name an add-in gives a function.
-                        Links.Books[^1].Names.Add(record.WideString());
+                        Links.Books[^1].Names.Add(XlsbSheet.Cap(record.WideString()));
                         break;
                     case 355: // BrtSupBookSrc
                         ReadExternalLink(Target(workbookPart, record.WideString()));
@@ -243,7 +291,7 @@ internal static class XlsbWorkbook
             string name = record.WideString();
             (byte[] tokens, byte[] extra) = record.Formula();
             string? comment = record.Remaining >= 4 ? record.NullableWideString() : null;
-            Links.Names.Add(name);
+            Links.Names.Add(XlsbSheet.Cap(name));
             Links.NameSheets.Add(sheet == uint.MaxValue ? -1 : (int)Math.Min(sheet, int.MaxValue));
             names.Add((name, sheet, tokens, extra, (flags & 0x01) != 0, comment));
         }
@@ -254,7 +302,7 @@ internal static class XlsbWorkbook
             {
                 // Excel's newer functions are names of an older file's sort, which an XLSX file does not list.
                 if (name.StartsWith("_xlfn.", StringComparison.OrdinalIgnoreCase) || name.StartsWith("_xleta.", StringComparison.OrdinalIgnoreCase)
-                    || tokens.Length == 0 || XlsbFormula.Decode(Links, tokens, extra, 0, 0, name: true) is not { Length: > 0 } formula)
+                    || tokens.Length == 0 || Decode(tokens, extra, 0, 0, name: true) is not { Length: > 0 } formula)
                 {
                     continue;
                 }
@@ -271,7 +319,7 @@ internal static class XlsbWorkbook
                 }
 
                 string full = IsBuiltIn(name) ? "_xlnm." + name : name;
-                if (book.Names.Any(n => n.Name.Equals(full, StringComparison.OrdinalIgnoreCase) && n.Sheet == sheet))
+                if (book.Names.TryGet(full, sheet, out _))
                 {
                     continue;
                 }
@@ -297,6 +345,7 @@ internal static class XlsbWorkbook
                 return;
             }
 
+            Reads.Count(part);
             string? file = null;
             List<string> sheetNames = [];
             List<string> names = [];
@@ -319,14 +368,14 @@ internal static class XlsbWorkbook
                             uint count = record.UInt32();
                             for (uint i = 0; i < count && record.Remaining >= 4; i++)
                             {
-                                sheetNames.Add(record.WideString());
+                                sheetNames.Add(XlsbSheet.Cap(record.WideString()));
                             }
 
                             break;
                         }
 
                     case 577: // BrtSupNameStart: a name the linked file defines, which formulas call by number.
-                        names.Add(record.WideString());
+                        names.Add(XlsbSheet.Cap(record.WideString()));
                         nameSheets.Add(-1);
                         break;
                     case 586 when nameSheets.Count > 0 && record.Remaining >= 6: // BrtSupNameBits: the name's sheet, from 1; 0 for the workbook.
@@ -510,16 +559,18 @@ internal static class XlsbWorkbook
         private void ReadTableParts(OpcPart sheetPart)
         {
             List<(uint, XlsbTable)> list = [];
+            HashSet<OpcPart> read = [];
             foreach (OpcRelationship relationship in sheetPart.Relationships)
             {
-                if (relationship.External || !XlsxNames.SameType(relationship.Type, TableRelationship) || package.GetPart(relationship.TargetName) is not { } part)
+                if (relationship.External || !XlsxNames.SameType(relationship.Type, TableRelationship) || package.GetPart(relationship.TargetName) is not { } part || !read.Add(part))
                 {
                     continue;
                 }
 
+                Reads.Count(part);
                 if (XlsbTable.Read(part.Data) is { } table)
                 {
-                    Links.Tables.TryAdd(table.Id, (table.DisplayName, [.. table.Columns.Select(c => c.Name)]));
+                    Links.Tables.TryAdd(table.Id, (XlsbSheet.Cap(table.DisplayName), [.. table.Columns.Select(c => XlsbSheet.Cap(c.Name))]));
                     list.Add((table.Id, table));
                 }
             }
@@ -570,6 +621,7 @@ internal static class XlsbWorkbook
                 return;
             }
 
+            Reads.Count(part);
             string? drawingId = null;
             XlsbRecords records = new(part.Data);
             while (records.Next())
@@ -580,7 +632,7 @@ internal static class XlsbWorkbook
                 }
             }
 
-            if (Target(part, drawingId) is { } drawing && XlsbDrawings.FirstChart(drawing, package) is { } chart)
+            if (Target(part, drawingId) is { } drawing && XlsbDrawings.FirstChart(drawing, package, Reads) is { } chart)
             {
                 book.ChartSheetList.Add(new ChartSheet(book, name, Visibility(visibility), chart, after));
             }
@@ -594,6 +646,7 @@ internal static class XlsbWorkbook
                 return;
             }
 
+            Reads.Count(part);
             List<string> authors = [];
             (int Row, int Column, int Author)? current = null;
             XlsbRecords records = new(part.Data);
