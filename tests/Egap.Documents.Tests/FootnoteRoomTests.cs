@@ -64,6 +64,23 @@ public class FootnoteRoomTests
     }
 
     [Fact]
+    public void AFootnoteIsPrintedOnItsOwnPageOnly()
+    {
+        (Document document, Body body) = Page();
+        body.AddParagraph("text").AddFootnote(" the note");
+        for (int i = 0; i < 30; i++)
+        {
+            body.AddParagraph("line " + i);
+        }
+
+        DocumentLayout layout = document.Layout(Isolated);
+
+        Assert.True(layout.Pages.Count > 1);
+        Assert.Equal(1, layout.Pages.Sum(p => NoteLines(p).Count(l => l.Text == "1 the note")));
+        Assert.Single(NoteLines(layout.Pages[0]));
+    }
+
+    [Fact]
     public void TableRowsLeaveRoomForTheirFootnotes()
     {
         (Document document, Body body) = Page();
