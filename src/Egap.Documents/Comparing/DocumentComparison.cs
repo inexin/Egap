@@ -135,8 +135,8 @@ public enum DocumentCompareWarningKind
     ExistingRevisionsAccepted,
 
     /// <summary>
-    /// The documents differ so much that a stretch was marked as deleted and inserted whole instead of word by word, to keep
-    /// the comparison fast.
+    /// The documents differ so much that a stretch was marked as deleted and inserted whole instead of word by word, or the
+    /// search for moved text stopped and left text deleted and inserted, to keep the comparison fast.
     /// </summary>
     EditLimitReached,
 

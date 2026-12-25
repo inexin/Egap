@@ -58,6 +58,7 @@ internal sealed partial class BlockComparer
         this.warnings = warnings;
         table = new TokenTable(options.Granularity == CompareGranularity.Character, !options.CaseChanges, !options.Whitespace, options.Fields, acrossFormats);
         this.options = options;
+        moveWork = options.MoveWorkLimit;
         placed = options.Comments && !baseIsRevised ? [] : null;
         insertion = new Revision(RevisionKind.Insertion, options.Author, options.Date);
         deletion = new Revision(RevisionKind.Deletion, options.Author, options.Date);
@@ -268,6 +269,10 @@ internal sealed partial class BlockComparer
                         // Across formats too: a field on one side may equal plain text on the other, and its frame is tracked.
                         CompareFormatting(a[i + k], b[j + k]);
                     }
+                    else if (options.Notes || options.TextBoxes)
+                    {
+                        CompareStories(a[i + k], b[j + k]);
+                    }
 
                     Placed(baseIsRevised ? a[i + k] : b[j + k], baseIsRevised ? b[j + k] : a[i + k]);
                     emit(baseIsRevised ? b[j + k] : a[i + k], true);
@@ -352,18 +357,29 @@ internal sealed partial class BlockComparer
             return null;
         }
 
+        // The words from a deleted paragraph to the end of its run of deleted paragraphs, as far as a move needs: where there
+        // are too few, no run from there is one. Counted only for paragraphs that have a candidate, each once; -1 before.
+        int[]? reach = null;
+
+        moveWork += 16L * (a.Count + b.Count);
         int[] movesA = new int[a.Count], movesB = new int[b.Count];
         bool any = false;
-        for (int x = 0; x < a.Count; x++)
+        for (int x = 0; x < a.Count && moveWork > 0; x++)
         {
-            if (!deleted[x] || movesA[x] != 0 || a[x] is not Paragraph || !where.TryGetValue(keysA[x], out List<int>? candidates))
+            if (!deleted[x] || movesA[x] != 0 || a[x] is not Paragraph || !where.TryGetValue(keysA[x], out List<int>? candidates) || Reach(x) < MoveWords)
             {
                 continue;
             }
 
-            int best = 0, bestAt = -1;
+            int best = 0, bestAt = -1, tried = 0;
             foreach (int y in candidates)
             {
+                if (movesB[y] != 0)
+                {
+                    moveWork--;
+                    continue;
+                }
+
                 int n = 0;
                 while (x + n < a.Count && y + n < b.Count && deleted[x + n] && inserted[y + n] && movesA[x + n] == 0 && movesB[y + n] == 0
                     && a[x + n] is Paragraph && keysA[x + n] == keysB[y + n])
@@ -371,13 +387,25 @@ internal sealed partial class BlockComparer
                     n++;
                 }
 
+                moveWork -= n + 1;
                 if (n > best)
                 {
                     (best, bestAt) = (n, y);
                 }
+
+                if (++tried == MostMoveCandidates || moveWork <= 0)
+                {
+                    break;
+                }
             }
 
-            if (best == 0 || Enumerable.Range(x, best).Sum(k => CountWords((Paragraph)a[k])) < MoveWords)
+            int moved = 0;
+            for (int k = x; k < x + best && moved < MoveWords; k++)
+            {
+                moved += CountWords((Paragraph)a[k]);
+            }
+
+            if (moved < MoveWords)
             {
                 continue;
             }
@@ -395,7 +423,31 @@ internal sealed partial class BlockComparer
             x += best - 1;
         }
 
+        limitReached |= moveWork <= 0;
         return any ? (movesA, movesB) : null;
+
+        int Reach(int from)
+        {
+            if (reach is null)
+            {
+                reach = new int[a.Count];
+                Array.Fill(reach, -1);
+            }
+
+            int end = from;
+            while (end < a.Count && reach[end] < 0 && deleted[end] && a[end] is Paragraph)
+            {
+                end++;
+            }
+
+            int words = end < a.Count && reach[end] > 0 ? reach[end] : 0;
+            for (int k = end - 1; k >= from; k--)
+            {
+                reach[k] = words = Math.Min(MoveWords, words + CountWords((Paragraph)a[k]));
+            }
+
+            return reach[from];
+        }
     }
 
     /// <summary>
@@ -1082,15 +1134,7 @@ internal sealed partial class BlockComparer
             return null;
         }
 
-        foreach (ParagraphPiece piece in tokens.Pieces)
-        {
-            if (piece.Kind == PieceKind.Atom && piece.Start == at)
-            {
-                return piece.First is FieldStart ? piece : null;
-            }
-        }
-
-        return null;
+        return PieceAt(tokens, at) is { First: FieldStart } piece ? piece : null;
     }
 
     /// <summary>
@@ -1158,9 +1202,46 @@ internal sealed partial class BlockComparer
     /// </summary>
     private void CompareFormatting(Block a, Block b)
     {
+        ForEachParagraphPair(a, b, static (comparer, pa, pb) => comparer.MergeEqual(pa, pb));
+    }
+
+    /// <summary>Compares only the notes and text boxes in blocks whose text is the same, when formatting is not compared.</summary>
+    private void CompareStories(Block a, Block b)
+    {
+        ForEachParagraphPair(a, b, static (comparer, pa, pb) => comparer.CompareStories(pa, pb));
+    }
+
+    private void CompareStories(Paragraph a, Paragraph b)
+    {
+        int before = changes.Count;
+        using IEnumerator<Inline> inB = Leaves(b.Inlines).Where(HoldsStory).GetEnumerator();
+        foreach (Inline atomA in Leaves(a.Inlines).Where(HoldsStory))
+        {
+            if (!inB.MoveNext())
+            {
+                break;
+            }
+
+            CompareStory(atomA, inB.Current);
+        }
+
+        if (changes.Count > before)
+        {
+            paragraphsTouched++;
+        }
+
+        static bool HoldsStory(Inline inline)
+        {
+            return inline is Footnote or Shape { TextBox: not null };
+        }
+    }
+
+    /// <summary>The paragraphs of two blocks of the same text, pair by pair.</summary>
+    private void ForEachParagraphPair(Block a, Block b, Action<BlockComparer, Paragraph, Paragraph> compare)
+    {
         if (a is Paragraph pa && b is Paragraph pb)
         {
-            MergeEqual(pa, pb);
+            compare(this, pa, pb);
             return;
         }
 
@@ -1174,7 +1255,7 @@ internal sealed partial class BlockComparer
             {
                 for (int k = 0; k < paragraphsA.Count; k++)
                 {
-                    MergeEqual(paragraphsA[k], paragraphsB[k]);
+                    compare(this, paragraphsA[k], paragraphsB[k]);
                 }
             }
         }
@@ -1333,7 +1414,7 @@ internal sealed partial class BlockComparer
     /// </summary>
     private bool CompareAtoms(ParagraphTokens a, ParagraphTokens b, int i, int j, int count)
     {
-        if (!options.Notes && !options.TextBoxes)
+        if (!options.Notes && !options.TextBoxes && !formatting)
         {
             return false;
         }
@@ -1347,19 +1428,141 @@ internal sealed partial class BlockComparer
                 continue;
             }
 
-            Inline target = baseIsRevised ? atomB : atomA;
-            switch (atomA, atomB)
+            if (atomA is CompositeInline compositeA && atomB is CompositeInline compositeB)
             {
-                case (Footnote noteA, Footnote noteB) when options.Notes:
-                    CompareContainer(noteA.Story.Blocks, noteB.Story.Blocks, ((Footnote)target).Story.Blocks);
-                    break;
-                case (Shape { TextBox: { } boxA }, Shape { TextBox: { } boxB }) when options.TextBoxes:
-                    CompareContainer(boxA.Blocks, boxB.Blocks, ((Shape)target).TextBox!.Blocks);
-                    break;
+                CompareInside(compositeA, compositeB, (baseIsRevised ? b : a).Paragraph);
+            }
+            else
+            {
+                CompareStory(atomA, atomB);
             }
         }
 
         return changes.Count > before;
+    }
+
+    /// <summary>A note's or text box's text, compared as a story of its own into the base's.</summary>
+    private void CompareStory(Inline a, Inline b)
+    {
+        Inline target = baseIsRevised ? b : a;
+        switch (a, b)
+        {
+            case (Footnote noteA, Footnote noteB) when options.Notes:
+                CompareContainer(noteA.Story.Blocks, noteB.Story.Blocks, ((Footnote)target).Story.Blocks);
+                break;
+            case (Shape { TextBox: { } boxA }, Shape { TextBox: { } boxB }) when options.TextBoxes:
+                CompareContainer(boxA.Blocks, boxB.Blocks, ((Shape)target).TextBox!.Blocks);
+                break;
+        }
+    }
+
+    /// <summary>The inlines of a paragraph or composite that hold no others, in order, those in composites in their place.</summary>
+    private static IEnumerable<Inline> Leaves(NodeCollection<Inline> inlines)
+    {
+        Stack<(NodeCollection<Inline> Inlines, int Next)> outer = [];
+        for (int i = 0; ; i++)
+        {
+            while (i == inlines.Count)
+            {
+                if (!outer.TryPop(out var up))
+                {
+                    yield break;
+                }
+
+                (inlines, i) = up;
+            }
+
+            if (inlines[i] is CompositeInline composite)
+            {
+                outer.Push((inlines, i + 1));
+                (inlines, i) = (composite.Inlines, -1);
+            }
+            else
+            {
+                yield return inlines[i];
+            }
+        }
+    }
+
+    /// <summary>
+    /// What two composites that compare equal (a link, a content control, a ruby) hold: their notes and text boxes, and the
+    /// formatting of their text, which is marked on the base's runs, cut where the other's runs change.
+    /// </summary>
+    private void CompareInside(CompositeInline a, CompositeInline b, Paragraph paragraph)
+    {
+        List<Inline> own = [.. Leaves((baseIsRevised ? b : a).Inlines).Where(i => !IsMarker(i))];
+        List<Inline> others = [.. Leaves((baseIsRevised ? a : b).Inlines).Where(i => !IsMarker(i))];
+
+        // Across formats equal links may differ in their white space, and then their runs do not line up.
+        bool looks = formatting && string.Equals(TextOfRuns(own), TextOfRuns(others), StringComparison.Ordinal);
+        int j = 0, at = 0;
+        foreach (Inline inline in own)
+        {
+            if (inline is not Run run)
+            {
+                while (j < others.Count && others[j] is Run)
+                {
+                    (j, at) = (j + 1, 0);
+                }
+
+                if (j < others.Count)
+                {
+                    CompareStory(baseIsRevised ? others[j] : inline, baseIsRevised ? inline : others[j]);
+                    (j, at) = (j + 1, 0);
+                }
+
+                continue;
+            }
+
+            if (!looks)
+            {
+                continue;
+            }
+
+            while (run.Text.Length > 0 && j < others.Count && others[j] is Run other)
+            {
+                int left = other.Text.Length - at;
+                if (left == 0)
+                {
+                    (j, at) = (j + 1, 0);
+                    continue;
+                }
+
+                Run? rest = null;
+                if (run.Text.Length > left)
+                {
+                    rest = CopyRun(run);
+                    rest.Text = run.Text[left..];
+                }
+
+                Run runA = baseIsRevised ? other : run, runB = baseIsRevised ? run : other;
+                bool differs = !SameFormatting(runA, runB);
+                if (rest is not null)
+                {
+                    run.Text = run.Text[..left];
+                    NodeCollection<Inline> siblings = ((CompositeInline)run.Parent!).Inlines;
+                    siblings.Insert(siblings.IndexOf(run) + 1, rest);
+                }
+
+                at += run.Text.Length;
+                if (differs)
+                {
+                    MarkFormat([run], runA, runB, paragraph);
+                }
+
+                if (rest is null)
+                {
+                    break;
+                }
+
+                run = rest;
+            }
+        }
+
+        static string TextOfRuns(List<Inline> inlines)
+        {
+            return string.Concat(inlines.OfType<Run>().Select(r => r.Text));
+        }
     }
 
     /// <summary>
@@ -1373,6 +1576,12 @@ internal sealed partial class BlockComparer
 
     /// <summary>The single inline of the atom at <paramref name="start"/> in a paragraph's text, if it is one inline.</summary>
     private static Inline? AtomAt(ParagraphTokens paragraph, int start)
+    {
+        return PieceAt(paragraph, start) is { Count: 1 } piece ? piece.First : null;
+    }
+
+    /// <summary>The atom at <paramref name="start"/> in a paragraph's text.</summary>
+    private static ParagraphPiece? PieceAt(ParagraphTokens paragraph, int start)
     {
         ParagraphPiece[] pieces = paragraph.Pieces;
         int low = 0, high = pieces.Length - 1;
@@ -1390,7 +1599,7 @@ internal sealed partial class BlockComparer
             }
             else
             {
-                return piece.Kind == PieceKind.Atom && piece.Count == 1 ? piece.First : null;
+                return piece.Kind == PieceKind.Atom ? piece : null;
             }
         }
 

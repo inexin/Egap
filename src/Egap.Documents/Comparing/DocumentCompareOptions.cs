@@ -66,6 +66,9 @@ public sealed record DocumentCompareOptions
     /// <summary>The date every tracked change is stamped with, or null (the default) to write none.</summary>
     public DateTimeOffset? Date { get; init; }
 
+    /// <summary>The comparisons spent looking for moved text before it gives up, besides 16 for each word or paragraph.</summary>
+    internal long MoveWorkLimit { get; init; } = 1 << 23;
+
     /// <summary>Which input the result is built on. Default <see cref="CompareBase.Revised"/>.</summary>
     public CompareBase Base { get; init; } = CompareBase.Revised;
 
