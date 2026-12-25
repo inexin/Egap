@@ -25,6 +25,9 @@ internal sealed partial class DocxWriter
     private readonly WarningCollector warnings = new();
     private readonly HashSet<string> writtenParts = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<ImageData, string> media = [];
+
+    // The number to try next for each new part name: every one below it is taken.
+    private readonly Dictionary<(string Stem, string Extension), int> partNumbers = [];
     private readonly Dictionary<string, string> rebased = new(StringComparer.OrdinalIgnoreCase);
 
     // Parts of other packages copied into this one, for markup imported from another DOCX.
@@ -41,6 +44,7 @@ internal sealed partial class DocxWriter
     // The tracked change of the hyperlink or content control being written, for its inlines that have none of their own.
     private Revision? containerRevision;
     private int nextParaId = 0x10000000;
+    private HashSet<string>? usedParaIds;
 
     // The part being written, whose relationships new hyperlinks and images go into.
     private string currentPart;
@@ -281,6 +285,7 @@ internal sealed partial class DocxWriter
             }
         }
 
+        RemoveReplacedStories(root);
         DeclarePrefixes(root);
         package.AddXmlPart(mainName, mainContentType, new XDocument(new XDeclaration("1.0", "UTF-8", "yes"), root));
         if (KindOf(mainContentType) is DocxKind.Document or DocxKind.Template)
@@ -288,6 +293,48 @@ internal sealed partial class DocxWriter
             DropMacros();
         }
         writtenParts.Add(mainName);
+    }
+
+    /// <summary>
+    /// A header or footer that was read and then changed or removed is in a new part or gone: the part it was read from goes,
+    /// unless a section still names it, so the file does not keep what was replaced.
+    /// </summary>
+    private void RemoveReplacedStories(XElement root)
+    {
+        if (data is null)
+        {
+            return;
+        }
+
+        List<OpcRelationship> stories = [.. package.RelationshipsOf(mainName).Where(r => !r.External
+            && (OpcRelationshipTypes.Same(r.Type, OpcRelationshipTypes.Header) || OpcRelationshipTypes.Same(r.Type, OpcRelationshipTypes.Footer))
+            && data.MappedParts.Contains(OpcPackage.ResolveTarget(mainName, r.Target)) && !writtenParts.Contains(OpcPackage.ResolveTarget(mainName, r.Target)))];
+        if (stories.Count == 0)
+        {
+            return;
+        }
+
+        // The names are made once: making one for each element costs more than the rest of the walk.
+        XName header = Ns.W + "headerReference";
+        XName footer = Ns.W + "footerReference";
+        XName id = Ns.R + "id";
+        HashSet<string?> named = [.. root.Descendants().Where(e => e.Name == header || e.Name == footer).Select(e => (string?)e.Attribute(id))];
+        HashSet<string> kept = new(package.RelationshipsOf(mainName).Where(r => !r.External && named.Contains(r.Id)).Select(r => OpcPackage.ResolveTarget(mainName, r.Target)), StringComparer.OrdinalIgnoreCase);
+        HashSet<string> dropped = new(StringComparer.Ordinal);
+        foreach (OpcRelationship relationship in stories)
+        {
+            string part = OpcPackage.ResolveTarget(mainName, relationship.Target);
+            if (!kept.Contains(part))
+            {
+                package.RemovePart(part);
+                dropped.Add(relationship.Id);
+            }
+        }
+
+        if (dropped.Count > 0)
+        {
+            package.RemoveRelationships(mainName, r => dropped.Contains(r.Id));
+        }
     }
 
     /// <summary>The content type of the main part for a kind.</summary>
@@ -532,7 +579,7 @@ internal sealed partial class DocxWriter
             string previous = currentPart;
             currentPart = name;
             XElement root = kept is { Original: { } original } ? new XElement(original.Name, original.Attributes()) : NewRoot(header ? "hdr" : "ftr");
-            root.Add(WriteBlocks(story.Blocks, ensureParagraph: kept is null));
+            root.Add(WriteBlocks(story.Blocks, ensureParagraph: true));
             DeclarePrefixes(root);
             currentPart = previous;
             package.AddXmlPart(name, $"application/vnd.openxmlformats-officedocument.wordprocessingml.{kind}+xml", new XDocument(new XDeclaration("1.0", "UTF-8", "yes"), root));
@@ -581,9 +628,12 @@ internal sealed partial class DocxWriter
             }
         }
 
+        // One pass over everything below: asking each inner paragraph the same question again would double the work with
+        // every level of text boxes inside text boxes.
         foreach (Paragraph inner in paragraph.Descendants<Paragraph>())
         {
-            if (inner.GetAncestor<Shape>() is not null && !ParagraphUnchanged(inner, partName))
+            if (inner.GetAncestor<Shape>() is not null
+                && (Kept(inner) is not { Original: not null } innerKept || inner.Version != innerKept.Version || !string.Equals(innerKept.PartName, partName, StringComparison.OrdinalIgnoreCase)))
             {
                 return false;
             }
@@ -594,11 +644,12 @@ internal sealed partial class DocxWriter
 
     private string UniquePartName(string stem, string extension)
     {
-        for (int i = 1; ; i++)
+        for (int i = partNumbers.GetValueOrDefault((stem, extension), 1); ; i++)
         {
             string name = stem + i.ToString(CultureInfo.InvariantCulture) + extension;
             if (!package.HasPart(name) && !writtenParts.Contains(name))
             {
+                partNumbers[(stem, extension)] = i;
                 return name;
             }
         }
@@ -707,6 +758,11 @@ internal sealed partial class DocxWriter
                 return Parse(island.Markup) is { } markup ? Rebase(markup, Kept(island)?.PartName, copy: false) : new XElement(Ns.W + "p");
             default:
                 // An island of another format has no place in DOCX: an empty paragraph keeps the block count.
+                if (block is BlockIsland)
+                {
+                    warnings.Add(ConversionWarningKind.DrawingDropped, "A block kept from another format has no place in a Word document and was left out.");
+                }
+
                 return new XElement(Ns.W + "p");
         }
     }
@@ -732,7 +788,8 @@ internal sealed partial class DocxWriter
             p.Add(attributes.Select(a => new XAttribute(a)));
         }
 
-        XElement? markProperties = DocxPropertyWriter.Run(paragraph.MarkFormat, null, kept?.UnknownProperties?.GetValueOrDefault("pPr/rPr"), RevisionElement(paragraph.MarkRevision, mark: true));
+        XElement? markProperties = DocxPropertyWriter.Run(paragraph.MarkFormat, null, kept?.UnknownProperties?.GetValueOrDefault("pPr/rPr"),
+            RevisionElement(paragraph.MarkRevision?.Insertion, mark: true), RevisionElement(paragraph.MarkRevision, mark: true));
         XElement? change = null;
         if (paragraph.FormatRevision is { OldFormat: ParagraphFormat old } revision)
         {
@@ -848,6 +905,7 @@ internal sealed partial class DocxWriter
             : new XElement(Ns.W + "tblGrid", (table.Grid ?? (kept is null ? GuessGrid(table) : [])).Select(w => new XElement(Ns.W + "gridCol", new XAttribute(Ns.W + "w", DocxUnits.Twips(w)))),
                 kept?.UnknownProperties?.GetValueOrDefault("tblGrid")?.Select(e => new XElement(e)));
         tbl.Add(grid);
+        List<(XElement Element, DocxExtension? Kept)> rows = [];
         foreach (Row row in table.Rows)
         {
             DocxExtension? rowKept = Kept(row);
@@ -864,12 +922,14 @@ internal sealed partial class DocxWriter
 
             XElement? trPr = stampSame && rowKept?.Original?.Element(Ns.W + "trPr") is { } originalTrPr
                 ? new XElement(originalTrPr)
-                : DocxPropertyWriter.Row(row.Format, rowKept?.UnknownProperties?.GetValueOrDefault("trPr"), RevisionElement(row.Revision, mark: true));
+                : DocxPropertyWriter.Row(row.Format, rowKept?.UnknownProperties?.GetValueOrDefault("trPr"),
+                    RevisionElement(row.Revision?.Insertion, mark: true), RevisionElement(row.Revision, mark: true));
             if (trPr is not null)
             {
                 tr.Add(trPr);
             }
 
+            List<(XElement Element, DocxExtension? Kept)> cells = [];
             foreach (Cell cell in row.Cells)
             {
                 DocxExtension? cellKept = Kept(cell);
@@ -888,20 +948,102 @@ internal sealed partial class DocxWriter
                 }
 
                 List<XElement> content = [.. WriteBlocks(cell.Blocks)];
-                if (cellKept is null && (content.Count == 0 || content[^1].Name == Ns.W + "tbl"))
+                if (!EndsWithParagraph(content) && !(cellKept?.Snapshot is Node[] read && read.SequenceEqual(cell.Blocks) && cell.Blocks.All(BlockUnchanged)))
                 {
-                    // Word wants a cell to end with a paragraph; a cell read from a file keeps what it had.
+                    // Word wants a cell to end with a paragraph; a cell left as it was read keeps what it had.
                     content.Add(new XElement(Ns.W + "p"));
                 }
 
                 tc.Add(content);
-                tr.Add(tc);
+                cells.Add((tc, cellKept));
             }
 
-            tbl.Add(tr);
+            tr.Add(InControls(cells));
+            rows.Add((tr, rowKept));
         }
 
+        tbl.Add(InControls(rows));
         return tbl;
+    }
+
+    private static bool EndsWithParagraph(IEnumerable<XElement> content)
+    {
+        XElement? last = content.LastOrDefault(e => e.Name.LocalName is "p" or "tbl" or "sdt" or "customXml" or "AlternateContent");
+        return last?.Name.LocalName switch
+        {
+            "p" or "AlternateContent" => true,
+            "sdt" => EndsWithParagraph(last.Element(Ns.W + "sdtContent")?.Elements() ?? []),
+            "customXml" => EndsWithParagraph(last.Elements()),
+            _ => false,
+        };
+    }
+
+    /// <summary>
+    /// Rows or cells back inside the content controls (and w:customXml) they were read from: neighbours that shared one share
+    /// it again.
+    /// </summary>
+    private static List<XElement> InControls(List<(XElement Element, DocxExtension? Kept)> items)
+    {
+        List<XElement> result = [];
+        List<(XElement Source, XElement Content, HashSet<XElement> Held)> open = [];
+        HashSet<XElement> written = [];
+        foreach ((XElement element, DocxExtension? kept) in items)
+        {
+            XElement[] controls = (kept as DocxWrappedExtension)?.Controls ?? [];
+            XElement? original = kept?.Original;
+
+            // A copy of a row or cell already inside starts a control of its own.
+            int same = 0;
+            while (same < open.Count && same < controls.Length && open[same].Source == controls[same] && !open[same].Held.Contains(original!))
+            {
+                same++;
+            }
+
+            open.RemoveRange(same, open.Count - same);
+            for (int i = same; i < controls.Length; i++)
+            {
+                XElement control = controls[i];
+                XElement shell = new(control.Name, control.Attributes(), control.Elements().Where(e => e.Name.LocalName is "sdtPr" or "sdtEndPr" or "customXmlPr").Select(e => new XElement(e)));
+                if (!written.Add(control))
+                {
+                    // A second copy of the control takes no id of its own with it: two may not share one.
+                    shell.Element(Ns.W + "sdtPr")?.Element(Ns.W + "id")?.Remove();
+                }
+
+                XElement content = shell;
+                if (control.Name == Ns.W + "sdt")
+                {
+                    content = new XElement(Ns.W + "sdtContent");
+                    shell.Add(content);
+                }
+
+                if (i == 0)
+                {
+                    result.Add(shell);
+                }
+                else
+                {
+                    open[i - 1].Content.Add(shell);
+                }
+
+                open.Add((control, content, []));
+            }
+
+            if (open.Count == 0)
+            {
+                result.Add(element);
+                continue;
+            }
+
+            foreach ((XElement _, XElement _, HashSet<XElement> held) in open)
+            {
+                held.Add(original!);
+            }
+
+            open[^1].Content.Add(element);
+        }
+
+        return result;
     }
 
     /// <summary>
@@ -1036,8 +1178,16 @@ internal sealed partial class DocxWriter
             RevisionKind.MoveTo => "moveTo",
             _ => "ins",
         };
-        _ = mark;
-        return new XElement(Ns.W + name, new XAttribute(Ns.W + "id", nextRevisionId++), RevisionAttributes(revision.Author, revision.Date));
+        XElement element = new(Ns.W + name, new XAttribute(Ns.W + "id", nextRevisionId++), RevisionAttributes(revision.Author, revision.Date));
+
+        // Around content, a deletion of inserted content sits inside the insertion; on a mark or row the two stand side by side.
+        if (!mark && RevisionElement(revision.Insertion, mark: false) is { } insertion)
+        {
+            insertion.Add(element);
+            return insertion;
+        }
+
+        return element;
     }
 
     private static IEnumerable<XAttribute> RevisionAttributes(string author, DateTimeOffset? date)
@@ -1049,9 +1199,33 @@ internal sealed partial class DocxWriter
         }
     }
 
+    /// <summary>A paragraph id no paragraph or row of the file read has.</summary>
     private string NextParaId()
     {
-        return (nextParaId++).ToString("X8", CultureInfo.InvariantCulture);
+        usedParaIds ??= ReadParaIds();
+        string id;
+        do
+        {
+            id = (nextParaId++).ToString("X8", CultureInfo.InvariantCulture);
+        }
+        while (!usedParaIds.Add(id));
+
+        return id;
+    }
+
+    private HashSet<string> ReadParaIds()
+    {
+        HashSet<string> ids = new(StringComparer.OrdinalIgnoreCase);
+        foreach (Node node in document.Descendants())
+        {
+            if (node is Paragraph or Row && Kept(node)?.Attributes?.Find(a => a.Name == Ns.W14 + "paraId") is { } attribute)
+            {
+                ids.Add(attribute.Value);
+            }
+        }
+
+        ids.UnionWith((data?.Unreferenced ?? []).SelectMany(e => e.DescendantsAndSelf()).Select(e => (string?)e.Attribute(Ns.W14 + "paraId")).OfType<string>());
+        return ids;
     }
 
     private static string RelationshipTarget(string sourcePart, string targetPart)

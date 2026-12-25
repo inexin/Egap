@@ -457,12 +457,16 @@ internal sealed class PsNameTable
         }
     }
 
-    // Seeded anew each process, so a program cannot be written with names that all collide.
+    // .NET's string hash, which is seeded anew each process, over the bytes taken two at a time; an odd last byte is mixed in.
     private static int Hash(ReadOnlySpan<byte> bytes)
     {
-        HashCode hash = default;
-        hash.AddBytes(bytes);
-        return hash.ToHashCode() & 0x7fffffff;
+        int hash = string.GetHashCode(MemoryMarshal.Cast<byte, char>(bytes));
+        if ((bytes.Length & 1) != 0)
+        {
+            hash = (hash ^ (bytes[^1] + 1)) * 16777619;
+        }
+
+        return hash & 0x7fffffff;
     }
 }
 

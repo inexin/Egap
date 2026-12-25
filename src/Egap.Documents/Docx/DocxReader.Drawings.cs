@@ -382,8 +382,8 @@ internal sealed partial class DocxReader
 
     private static FloatingPlacement ReadAnchor(XElement anchor)
     {
-        XElement? positionH = anchor.Element(Ns.Wp + "positionH");
-        XElement? positionV = anchor.Element(Ns.Wp + "positionV");
+        XElement? positionH = Position(anchor, Ns.Wp + "positionH");
+        XElement? positionV = Position(anchor, Ns.Wp + "positionV");
         (WrapMode wrap, WrapSide side, IReadOnlyList<(double X, double Y)>? polygon) = ReadWrap(anchor);
         return new FloatingPlacement
         {
@@ -451,6 +451,34 @@ internal sealed partial class DocxReader
         }
     }
 
+    /// <summary>
+    /// An anchor's position, directly or in an <c>mc:AlternateContent</c>: the first branch that gives an offset or an
+    /// alignment (Word puts a percentage in its choice and the offset in the fallback), else the first branch's.
+    /// </summary>
+    private static XElement? Position(XElement anchor, XName name)
+    {
+        if (anchor.Element(name) is { } direct)
+        {
+            return direct;
+        }
+
+        XElement? first = null;
+        foreach (XElement alternate in anchor.Elements(MarkupCompatibility.Mc + "AlternateContent"))
+        {
+            foreach (XElement candidate in alternate.Elements().Elements(name))
+            {
+                if (candidate.Element(Ns.Wp + "posOffset") is not null || candidate.Element(Ns.Wp + "align") is not null)
+                {
+                    return candidate;
+                }
+
+                first ??= candidate;
+            }
+        }
+
+        return first;
+    }
+
     private static (WrapMode Wrap, WrapSide Side, IReadOnlyList<(double X, double Y)>? Polygon) ReadWrap(XElement anchor)
     {
         bool behind = (string?)anchor.Attribute("behindDoc") is "1" or "true";
@@ -507,7 +535,7 @@ internal sealed partial class DocxReader
     /// <summary>VML in w:pict or w:object: a picture, a text box, or an island with the picture the file stores for it.</summary>
     private void ReadVml(XElement element, NodeCollection<Inline> inlines, InlineState state, IslandKind kind)
     {
-        XElement? shape = element.Elements().FirstOrDefault(e => e.Name.Namespace == Ns.V && e.Name.LocalName is "shape" or "rect" or "roundrect" or "oval");
+        XElement? shape = element.Elements().FirstOrDefault(e => e.Name.Namespace == Ns.V && e.Name.LocalName is "shape" or "rect" or "roundrect" or "oval" or "group");
         string? style = (string?)shape?.Attribute("style");
         double width = Math.Max(0, CssLength(style, "width") ?? 0);
         double height = Math.Max(0, CssLength(style, "height") ?? 0);

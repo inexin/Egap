@@ -76,7 +76,7 @@ internal sealed partial class DocxWriter
         {
             XElement e = Kept(note.Story)?.Original is { } keptNote ? new XElement(keptNote.Name, keptNote.Attributes()) : new XElement(Ns.W + element);
             e.SetAttributeValue(Ns.W + "id", noteIds[note]);
-            List<XElement> blocks = [.. WriteBlocks(note.Story.Blocks, ensureParagraph: Kept(note.Story) is null)];
+            List<XElement> blocks = [.. WriteBlocks(note.Story.Blocks, ensureParagraph: true)];
             EnsureMarker(blocks, endnote ? "endnoteRef" : "footnoteRef", endnote ? "EndnoteReference" : "FootnoteReference");
             e.Add(blocks);
             root.Add(e);
@@ -130,8 +130,31 @@ internal sealed partial class DocxWriter
     private void WriteComments()
     {
         // Comments in the order the file had them, new ones after in document order.
+        // Where each comment element sat in its part, numbered once for the part.
+        Dictionary<XElement, int> positions = [];
+        int PositionOf(XElement element)
+        {
+            if (element.Parent is not { } parent)
+            {
+                return int.MaxValue;
+            }
+
+            if (!positions.TryGetValue(element, out int position))
+            {
+                int next = 0;
+                foreach (XElement sibling in parent.Elements())
+                {
+                    positions[sibling] = next++;
+                }
+
+                position = positions[element];
+            }
+
+            return position;
+        }
+
         List<Comment> comments = [.. document.Descendants<Comment>().Select((c, i) => (c, i))
-            .OrderBy(x => Kept(x.c.Story)?.Original is { } e && e.Parent is { } parent ? e.ElementsBeforeSelf().Count() : int.MaxValue).ThenBy(x => x.i).Select(x => x.c)];
+            .OrderBy(x => Kept(x.c.Story)?.Original is { } e ? PositionOf(e) : int.MaxValue).ThenBy(x => x.i).Select(x => x.c)];
         OpcPart? original = OriginalPart(OpcRelationshipTypes.Comments);
         OpcPart? originalExtended = OriginalPart(OpcRelationshipTypes.CommentsExtended);
         if (comments.Count == 0 && original is null)
@@ -152,6 +175,7 @@ internal sealed partial class DocxWriter
         XElement root = original?.LoadXml().Root is { } originalRoot ? new XElement(originalRoot.Name, originalRoot.Attributes()) : NewRoot("comments");
         List<(int Index, XElement Element)> written = [];
         Dictionary<Comment, string> paraIds = [];
+        HashSet<string> givenIds = new(StringComparer.OrdinalIgnoreCase);
         bool extendedNeeded = comments.Exists(c => c.Done || c.ParentId is not null) || originalExtended is not null;
         foreach (Comment comment in comments)
         {
@@ -166,21 +190,22 @@ internal sealed partial class DocxWriter
             }
 
             e.SetAttributeValue(Ns.W + "initials", comment.Initials);
-            List<XElement> blocks = [.. WriteBlocks(comment.Story.Blocks, ensureParagraph: Kept(comment.Story) is null)];
+            List<XElement> blocks = [.. WriteBlocks(comment.Story.Blocks, ensureParagraph: true)];
             EnsureMarker(blocks, "annotationRef", "CommentReference");
             if (extendedNeeded && blocks.LastOrDefault(b => b.Name == Ns.W + "p") is { } last)
             {
-                string paraId = (string?)last.Attribute(Ns.W14 + "paraId") ?? NextParaId();
+                string? had = (string?)last.Attribute(Ns.W14 + "paraId");
+                string paraId = had is not null && givenIds.Add(had) ? had : NextParaId();
                 last.SetAttributeValue(Ns.W14 + "paraId", paraId);
                 paraIds[comment] = paraId;
             }
 
             e.Add(blocks);
-            written.Add((Kept(comment.Story)?.Original is { Parent: not null } keptElement ? keptElement.ElementsBeforeSelf().Count() : int.MaxValue, e));
+            written.Add((Kept(comment.Story)?.Original is { } keptElement ? PositionOf(keptElement) : int.MaxValue, e));
         }
 
         // Comments the text does not name go back where the file had them.
-        written.AddRange(data?.Unreferenced.Where(n => n.Name.LocalName == "comment").Select(n => (n.Parent is null ? int.MaxValue : n.ElementsBeforeSelf().Count(), new XElement(n))) ?? []);
+        written.AddRange(data?.Unreferenced.Where(n => n.Name.LocalName == "comment").Select(n => (PositionOf(n), new XElement(n))) ?? []);
         root.Add(written.Select((w, i) => (w, i)).OrderBy(x => x.w.Index).ThenBy(x => x.i).Select(x => x.w.Element));
         currentPart = previous;
         DeclarePrefixes(root);
@@ -194,6 +219,12 @@ internal sealed partial class DocxWriter
                 ? new XElement(extendedRoot.Name, extendedRoot.Attributes())
                 : new XElement(Ns.W15 + "commentsEx", new XAttribute(XNamespace.Xmlns + "w15", Ns.W15.NamespaceName), new XAttribute(XNamespace.Xmlns + "mc", MarkupCompatibility.Mc.NamespaceName),
                     new XAttribute(MarkupCompatibility.Mc + "Ignorable", "w15"));
+            Dictionary<int, Comment> byId = [];
+            foreach (Comment comment in document.Descendants<Comment>())
+            {
+                byId.TryAdd(comment.Id, comment);
+            }
+
             foreach (Comment comment in comments)
             {
                 if (!paraIds.TryGetValue(comment, out string? paraId))
@@ -203,7 +234,7 @@ internal sealed partial class DocxWriter
 
                 XNamespace w15 = extended.Name.Namespace;
                 XElement entry = new(w15 + "commentEx", new XAttribute(w15 + "paraId", paraId));
-                if (comment.ParentComment is { } parent && paraIds.TryGetValue(parent, out string? parentId))
+                if (comment.ParentId is int answered && byId.TryGetValue(answered, out Comment? parent) && paraIds.TryGetValue(parent, out string? parentId))
                 {
                     entry.SetAttributeValue(w15 + "paraIdParent", parentId);
                 }
@@ -233,7 +264,30 @@ internal sealed partial class DocxWriter
             }
         }
 
-        // Done and replies live in commentsExtended, written again only when they changed.
+        // Done and replies live in commentsExtended, written again only when they changed. The part and the comments are
+        // indexed once for all of them.
+        Dictionary<string, (string? Parent, bool Done)> entries = new(StringComparer.Ordinal);
+        if (OriginalPart(OpcRelationshipTypes.CommentsExtended)?.LoadXml().Root is { } extendedRoot)
+        {
+            XNamespace w15 = extendedRoot.Name.Namespace;
+            foreach (XElement entry in extendedRoot.Elements(w15 + "commentEx"))
+            {
+                if ((string?)entry.Attribute(w15 + "paraId") is { } paraId)
+                {
+                    entries.TryAdd(paraId, ((string?)entry.Attribute(w15 + "paraIdParent"), (string?)entry.Attribute(w15 + "done") is "1" or "true"));
+                }
+            }
+        }
+
+        Dictionary<string, int> idsByParaId = new(StringComparer.Ordinal);
+        foreach (Comment comment in comments)
+        {
+            if (LastParaId(comment) is { } paraId)
+            {
+                idsByParaId.TryAdd(paraId, comment.Id);
+            }
+        }
+
         return !comments.Exists(c => c.Done != WasDone(c) || c.ParentId != WasParent(c));
 
         bool WasDone(Comment comment)
@@ -244,19 +298,12 @@ internal sealed partial class DocxWriter
         int? WasParent(Comment comment)
         {
             string? parentParaId = ExtendedOf(comment)?.Parent;
-            return parentParaId is null ? null : comments.Find(c => LastParaId(c) == parentParaId)?.Id;
+            return parentParaId is not null && idsByParaId.TryGetValue(parentParaId, out int id) ? id : null;
         }
 
         (string? Parent, bool Done)? ExtendedOf(Comment comment)
         {
-            if (LastParaId(comment) is not { } paraId || OriginalPart(OpcRelationshipTypes.CommentsExtended)?.LoadXml().Root is not { } root)
-            {
-                return null;
-            }
-
-            XNamespace w15 = root.Name.Namespace;
-            XElement? entry = root.Elements(w15 + "commentEx").FirstOrDefault(e => (string?)e.Attribute(w15 + "paraId") == paraId);
-            return entry is null ? null : ((string?)entry.Attribute(w15 + "paraIdParent"), (string?)entry.Attribute(w15 + "done") is "1" or "true");
+            return LastParaId(comment) is { } paraId && entries.TryGetValue(paraId, out (string? Parent, bool Done) entry) ? entry : null;
         }
 
         string? LastParaId(Comment comment)

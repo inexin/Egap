@@ -313,7 +313,7 @@ internal static class DocxProperties
             {
                 case "tblW": format.Width = Width(e); break;
                 case "jc": Measure(format, WordTableProperty.TableAlignment, (int?)TableAlignmentOf(e.Val())); break;
-                case "tblInd": Measure(format, WordTableProperty.Indent, WidthTwips(e)); break;
+                case "tblInd": Measure(format, WordTableProperty.Indent, SignedWidthTwips(e)); break;
                 case "tblLayout":
                     WordProperties.Set(format, WordTableProperty.Layout, (int)(e.W("type") == "fixed" ? TableLayoutKind.Fixed : TableLayoutKind.Autofit));
                     break;
@@ -999,6 +999,17 @@ internal static class DocxProperties
     private static int? GridColumns(XElement e)
     {
         return int.TryParse(e.Val(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int columns) && columns >= 0 ? Math.Min(columns, 63) : null;
+    }
+
+    /// <summary>A width that may be negative, as a table's indent into the margin is; null for an automatic or percentage width.</summary>
+    private static double? SignedWidthTwips(XElement e)
+    {
+        return e.W("type") switch
+        {
+            "auto" or "pct" => null,
+            "nil" => 0,
+            _ => DocxUnits.Raw(e.W("w")),
+        };
     }
 
     /// <summary>A width given in twips (or nil, for 0), never below 0; null for an automatic or percentage width.</summary>
