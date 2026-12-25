@@ -69,14 +69,25 @@ internal sealed class EpubReader
         ReadFonts();
         WarnMedia();
 
+        HashSet<string> read = new(StringComparer.Ordinal);
         foreach (EpubSpineItem item in package.Spine)
         {
             options.Limits.Cancellation.ThrowIfCancellationRequested();
 
             // The navigation document out of the reading order is the table of contents, read as the outline below.
-            if (!(item.Item.Has("nav") && !item.Linear))
+            if (item.Item.Has("nav") && !item.Linear)
+            {
+                continue;
+            }
+
+            // A file is read once: each reading of one listed again would add all of it again.
+            if (read.Add(container.RealName(item.Item.Name)))
             {
                 ReadChapter(item);
+            }
+            else
+            {
+                Warn(ConversionWarningKind.FormattingDropped, "Chapters the spine lists again, which are read once");
             }
         }
 
@@ -530,6 +541,9 @@ internal sealed class EpubReader
     /// </summary>
     private void ReadNavigation()
     {
+        // Where the walk past empty paragraphs from each one ends, so that many entries do not walk the same ones again.
+        Dictionary<Paragraph, Paragraph> ends = [];
+        List<Paragraph> walked = [];
         foreach (EpubNavEntry entry in package.ReadNavigation(container, out _))
         {
             if (entry.Target is null || BookmarkFor(entry.Target, entry.Fragment) is not { } name)
@@ -543,9 +557,28 @@ internal sealed class EpubReader
             }
 
             // An empty anchor paragraph (a bare <a id>) marks the paragraph after it.
-            while (paragraph.GetText().Trim().Length == 0 && paragraph.NextSibling as Paragraph is { } next)
+            walked.Clear();
+            while (true)
             {
+                options.Limits.Cancellation.ThrowIfCancellationRequested();
+                if (ends.TryGetValue(paragraph, out Paragraph? end))
+                {
+                    paragraph = end;
+                    break;
+                }
+
+                walked.Add(paragraph);
+                if (paragraph.GetText().Trim().Length != 0 || paragraph.NextSibling as Paragraph is not { } next)
+                {
+                    break;
+                }
+
                 paragraph = next;
+            }
+
+            foreach (Paragraph passed in walked)
+            {
+                ends[passed] = paragraph;
             }
 
             if (paragraph.GetEffectiveFormat().OutlineLevel >= 9)

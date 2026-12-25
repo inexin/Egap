@@ -17,6 +17,11 @@ internal static class LayoutDocument
         PdfPageLayout? previous = null;
         List? list = null;
         Paragraph? last = null;
+
+        // Numbered items: their numbers and punctuation are kept, and the last marker at each level tells a letter from a
+        // roman numeral.
+        ListBuilder lists = new(document);
+        Dictionary<int, Marker> markers = [];
         foreach (PdfPageLayout page in pages)
         {
             if (section is null || previous is null || Math.Abs(page.Width - previous.Width) >= 1 || Math.Abs(page.Height - previous.Height) >= 1)
@@ -48,9 +53,19 @@ internal static class LayoutDocument
                         string text = block.Text;
                         if (block.Role == LayoutRole.ListItem)
                         {
-                            Marker? marker = block.ListMarker is string m ? ListBuilder.Parse(m, true) : null;
-                            list ??= marker is { Style: not NumberStyle.Bullet } ? document.Lists.AddNumbered() : document.Lists.AddBulleted();
-                            paragraph.SetList(list, Math.Clamp(block.Level - 1, 0, 8));
+                            int level = Math.Clamp(block.Level - 1, 0, 8);
+                            if (Read(block.ListMarker, markers.GetValueOrDefault(level)) is { Style: not NumberStyle.Bullet } marker)
+                            {
+                                markers[level] = marker;
+                                lists.Add(paragraph, marker, level, (36 * (level + 1)) - 18, 36 * (level + 1));
+                                list = paragraph.ListLabel?.List;
+                            }
+                            else
+                            {
+                                list ??= document.Lists.AddBulleted();
+                                paragraph.SetList(list, level);
+                            }
+
                             if (block.ListMarker is string written && text.StartsWith(written, StringComparison.Ordinal))
                             {
                                 text = text[written.Length..].TrimStart();
@@ -59,6 +74,7 @@ internal static class LayoutDocument
                         else
                         {
                             list = null;
+                            lists.Break();
                         }
 
                         paragraph.AddRun(text);
@@ -66,17 +82,21 @@ internal static class LayoutDocument
                         break;
                     case LayoutTable table:
                         Table(section.Body, table);
+                        lists.Break();
                         list = null;
                         last = null;
                         break;
                     case LayoutFigure { Embedded: (ImageData image, _, _) } figure:
                         Paragraph holder = section.Body.AddParagraph();
-                        Picture picture = holder.AddPicture(image, Math.Round(figure.Bounds.Width, 2), Math.Round(figure.Bounds.Height, 2));
+                        (double width, double height) = figure.Bounds.Width > 0 && figure.Bounds.Height > 0
+                            ? (figure.Bounds.Width, figure.Bounds.Height) : OwnSize(image, section);
+                        Picture picture = holder.AddPicture(image, Math.Round(width, 2), Math.Round(height, 2));
                         if (figure.AltText is string alt)
                         {
                             picture.Description = alt;
                         }
 
+                        lists.Break();
                         list = null;
                         last = null;
                         break;
@@ -92,6 +112,43 @@ internal static class LayoutDocument
         }
 
         return document;
+    }
+
+    /// <summary>A list item's marker, a single letter read as the one that follows <paramref name="previous"/>.</summary>
+    private static Marker? Read(string? written, Marker previous)
+    {
+        if (written is null || ListBuilder.Parse(written, false) is not { } letter)
+        {
+            return null;
+        }
+
+        // Only a letter may be a roman numeral too.
+        if (letter.Style is not (NumberStyle.LowerLetter or NumberStyle.UpperLetter)
+            || ListBuilder.Parse(written, true) is not { } roman || letter == roman)
+        {
+            return letter;
+        }
+
+        if (previous.Style == letter.Style && letter.Value == previous.Value + 1)
+        {
+            return letter;
+        }
+
+        // Else a numeral that carries one on, or starts one at "i".
+        return (previous.Style == roman.Style && roman.Value == previous.Value + 1) || letter.Value == 'I' - 'A' + 1 ? roman : letter;
+    }
+
+    /// <summary>The size of a picture with no box: its own, scaled down to the page.</summary>
+    private static (double Width, double Height) OwnSize(ImageData image, Section section)
+    {
+        (double width, double height) = ImageSize.Intrinsic(image);
+        if (!(width > 0 && height > 0 && double.IsFinite(width) && double.IsFinite(height)))
+        {
+            return (72, 72);
+        }
+
+        double scale = Math.Min(1, Math.Min((section.PageSetup.PageWidth ?? 612) * 0.8 / width, (section.PageSetup.PageHeight ?? 792) * 0.8 / height));
+        return (width * scale, height * scale);
     }
 
     private static ParagraphStyle Style(Document document, LayoutBlock block)

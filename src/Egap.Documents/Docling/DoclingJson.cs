@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -76,6 +77,7 @@ public static class DoclingJson
     /// Blocks have one line per text, its words spread over the box, since the JSON keeps no line breaks or fonts.
     /// </summary>
     /// <exception cref="JsonException">The text is not JSON, or not a DoclingDocument.</exception>
+    /// <exception cref="DocumentLimitException">Items nest too deep, or tables are too large for their cells.</exception>
     public static IReadOnlyList<PdfPageLayout> Read(string json)
     {
         ArgumentNullException.ThrowIfNull(json);
@@ -572,7 +574,28 @@ internal sealed class DoclingWriter(IReadOnlyList<PdfPageLayout> pages, DoclingJ
 /// <summary>Reads a DoclingDocument back into page layouts, walking the body from its children in order.</summary>
 internal static class DoclingReader
 {
+    /// <summary>The farthest from the page's corner a size or a position is taken to be, in points.</summary>
+    private const double MaxCoordinate = 100_000;
+
+    /// <summary>
+    /// The most grid positions, and the most positions spanned, over all tables, past four for each cell the file holds.
+    /// </summary>
+    private const long FreeTableArea = 200_000;
+
     public static IReadOnlyList<PdfPageLayout> Read(JsonElement root)
+    {
+        try
+        {
+            return ReadDocument(root);
+        }
+        catch (Exception e) when (e is KeyNotFoundException or InvalidOperationException or FormatException or ArgumentException)
+        {
+            // A member that is missing or holds a value of another kind.
+            throw new JsonException("The DoclingDocument is missing a value or holds one of the wrong kind: " + e.Message, e);
+        }
+    }
+
+    private static IReadOnlyList<PdfPageLayout> ReadDocument(JsonElement root)
     {
         if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("body", out JsonElement body))
         {
@@ -585,16 +608,28 @@ internal static class DoclingReader
             foreach (JsonProperty page in pages.EnumerateObject())
             {
                 JsonElement size = page.Value.GetProperty("size");
-                sizes[page.Value.GetProperty("page_no").GetInt32()] = ((float)Number(size, "width"), (float)Number(size, "height"));
+                sizes[page.Value.GetProperty("page_no").GetInt32()] = (PageSide(Number(size, "width"), 612), PageSide(Number(size, "height"), 792));
             }
         }
 
         Dictionary<int, List<LayoutElement>> elements = [];
-        void Walk(JsonElement node, LayoutRole? within)
+
+        // Each item is read once, so that items listing each other end; the page an item without provenance goes on is the
+        // one of the item before it.
+        ReadItems read = new(root);
+        int lastPage = sizes.Count > 0 ? sizes.Keys.Min() : 1;
+        TableArea area = new();
+        int maxDepth = new DocumentLimits().MaxDepth;
+        void Walk(JsonElement node, LayoutRole? within, int depth)
         {
+            if (depth > maxDepth)
+            {
+                throw new DocumentLimitException($"The DoclingDocument's items nest more than {maxDepth} deep.");
+            }
+
             foreach (JsonElement child in Children(node))
             {
-                if (Resolve(root, child) is not JsonElement item)
+                if (Resolve(root, child) is not (JsonElement item, string path) || !read.Add(path))
                 {
                     continue;
                 }
@@ -602,16 +637,22 @@ internal static class DoclingReader
                 string pointer = item.TryGetProperty("self_ref", out JsonElement s) ? s.GetString() ?? "" : "";
                 if (pointer.StartsWith("#/groups/", StringComparison.Ordinal))
                 {
-                    Walk(item, Text(item, "label") is "list" or "ordered_list" ? LayoutRole.ListItem : within);
+                    Walk(item, Text(item, "label") is "list" or "ordered_list" ? LayoutRole.ListItem : within, depth + 1);
                     continue;
                 }
 
-                if (Element(item, pointer, sizes, elements) is (int page, LayoutElement element))
+                if (Element(item, pointer, sizes, lastPage, area) is (int page, LayoutElement element))
                 {
-                    elements[page].Add(element);
+                    if (!elements.TryGetValue(page, out List<LayoutElement>? onPage))
+                    {
+                        elements[page] = onPage = [];
+                    }
+
+                    onPage.Add(element);
+                    lastPage = page;
                 }
 
-                Walk(item, within);
+                Walk(item, within, depth + 1);
             }
         }
 
@@ -619,7 +660,7 @@ internal static class DoclingReader
         Dictionary<int, List<LayoutElement>> after = [];
         if (root.TryGetProperty("furniture", out JsonElement furniture))
         {
-            Walk(furniture, null);
+            Walk(furniture, null, 0);
             foreach ((int page, List<LayoutElement> found) in elements)
             {
                 float height = sizes.TryGetValue(page, out (float Width, float Height) size) ? size.Height : 792f;
@@ -628,7 +669,8 @@ internal static class DoclingReader
             }
         }
 
-        Walk(body, null);
+        lastPage = sizes.Count > 0 ? sizes.Keys.Min() : 1;
+        Walk(body, null, 0);
         foreach ((int page, List<LayoutElement> footers) in after)
         {
             elements[page].AddRange(footers);
@@ -642,22 +684,80 @@ internal static class DoclingReader
         })];
     }
 
-    /// <summary>One item as a layout element on its page; null for an item with no provenance or of a kind with no counterpart.</summary>
-    private static (int Page, LayoutElement Element)? Element(JsonElement item, string pointer, Dictionary<int, (float Width, float Height)> sizes,
-        Dictionary<int, List<LayoutElement>> elements)
-    {
-        if (!item.TryGetProperty("prov", out JsonElement prov) || prov.ValueKind != JsonValueKind.Array || prov.GetArrayLength() == 0)
-        {
-            return null;
-        }
+    private static float PageSide(double value, float fallback) =>
+        double.IsFinite(value) && value > 0 ? (float)Math.Min(value, MaxCoordinate) : fallback;
 
-        JsonElement first = prov[0];
-        int page = first.GetProperty("page_no").GetInt32();
-        float height = sizes.TryGetValue(page, out (float Width, float Height) size) ? size.Height : 792f;
-        RectF bounds = Box(first.GetProperty("bbox"), height);
-        if (!elements.ContainsKey(page))
+    /// <summary>
+    /// The items read so far. Nearly all are named <c>#/collection/index</c>, and take a bit each; others are kept by name.
+    /// </summary>
+    private sealed class ReadItems(JsonElement root)
+    {
+        private readonly Dictionary<string, BitArray> collections = new(StringComparer.Ordinal);
+        private HashSet<string>? others;
+
+        /// <summary>False for an item added before. <paramref name="path"/> names an item that is there.</summary>
+        public bool Add(string path)
         {
-            elements[page] = [];
+            int slash = path.LastIndexOf('/');
+            ReadOnlySpan<char> name = slash > 2 ? path.AsSpan(2, slash - 2) : default;
+            if (name.IsEmpty || name.Contains('/') || !int.TryParse(path.AsSpan(slash + 1), NumberStyles.None, CultureInfo.InvariantCulture, out int index))
+            {
+                return (others ??= new(StringComparer.Ordinal)).Add(path);
+            }
+
+            if (!collections.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(name, out BitArray? bits))
+            {
+                string collection = name.ToString();
+                if (!root.TryGetProperty(collection, out JsonElement array) || array.ValueKind != JsonValueKind.Array)
+                {
+                    return (others ??= new(StringComparer.Ordinal)).Add(path);
+                }
+
+                collections[collection] = bits = new BitArray(array.GetArrayLength());
+            }
+
+            bool added = !bits[index];
+            bits[index] = true;
+            return added;
+        }
+    }
+
+    /// <summary>What the tables read so far take, against the limit.</summary>
+    private sealed class TableArea
+    {
+        private long cells;
+        private long grid;
+        private long spanned;
+
+        public void Add(int cellCount, long positions, long spans)
+        {
+            cells += cellCount;
+            grid += positions;
+            spanned += spans;
+            long limit = FreeTableArea + (4 * cells);
+            if (grid > limit || spanned > limit)
+            {
+                throw new DocumentLimitException("The DoclingDocument's tables are larger than their cells can account for.");
+            }
+        }
+    }
+
+    /// <summary>
+    /// One item as a layout element on its page; null for an item of a kind with no counterpart. An item without provenance
+    /// goes on <paramref name="lastPage"/> with an empty box.
+    /// </summary>
+    private static (int Page, LayoutElement Element)? Element(JsonElement item, string pointer, Dictionary<int, (float Width, float Height)> sizes,
+        int lastPage, TableArea area)
+    {
+        int page = lastPage;
+        RectF bounds = default;
+        float height = sizes.TryGetValue(page, out (float Width, float Height) size) ? size.Height : 792f;
+        if (item.TryGetProperty("prov", out JsonElement prov) && prov.ValueKind == JsonValueKind.Array && prov.GetArrayLength() > 0)
+        {
+            JsonElement first = prov[0];
+            page = first.GetProperty("page_no").GetInt32();
+            height = sizes.TryGetValue(page, out size) ? size.Height : 792f;
+            bounds = Box(first.GetProperty("bbox"), height);
         }
 
         JsonElement meta = item.TryGetProperty("meta", out JsonElement m) && m.ValueKind == JsonValueKind.Object ? m : default;
@@ -667,19 +767,25 @@ internal static class DoclingReader
         if (pointer.StartsWith("#/tables/", StringComparison.Ordinal))
         {
             JsonElement data = item.GetProperty("data");
-            int rows = data.TryGetProperty("num_rows", out JsonElement r) ? r.GetInt32() : 0, columns = data.TryGetProperty("num_cols", out JsonElement cs) ? cs.GetInt32() : 0;
+            int rows = data.TryGetProperty("num_rows", out JsonElement r) ? Math.Max(0, r.GetInt32()) : 0, columns = data.TryGetProperty("num_cols", out JsonElement cs) ? Math.Max(0, cs.GetInt32()) : 0;
             List<LayoutTableCell> cells = [];
+            long spans = 0;
             foreach (JsonElement cell in data.GetProperty("table_cells").EnumerateArray())
             {
                 RectF box = cell.TryGetProperty("bbox", out JsonElement bb) && bb.ValueKind == JsonValueKind.Object ? Box(bb, height) : default;
                 string text = Text(cell, "text") ?? "";
-                int row = cell.GetProperty("start_row_offset_idx").GetInt32(), column = cell.GetProperty("start_col_offset_idx").GetInt32();
-                int rowSpan = Math.Max(1, cell.GetProperty("end_row_offset_idx").GetInt32() - row);
-                int columnSpan = Math.Max(1, cell.GetProperty("end_col_offset_idx").GetInt32() - column);
+                int row = Math.Max(0, cell.GetProperty("start_row_offset_idx").GetInt32()), column = Math.Max(0, cell.GetProperty("start_col_offset_idx").GetInt32());
+
+                // A span ends where the table does.
+                int rowSpan = (int)Math.Clamp((long)cell.GetProperty("end_row_offset_idx").GetInt32() - row, 1, Math.Max(1, (long)rows - row));
+                int columnSpan = (int)Math.Clamp((long)cell.GetProperty("end_col_offset_idx").GetInt32() - column, 1, Math.Max(1, (long)columns - column));
+                spans += (long)rowSpan * columnSpan;
                 bool header = cell.TryGetProperty("column_header", out JsonElement h) && h.ValueKind == JsonValueKind.True;
                 cells.Add(new LayoutTableCell(row, column, rowSpan, columnSpan, header, text, box, text.Length == 0 ? [] : [Line(text, box)]));
             }
 
+            // A table without columns still has its rows, and one without rows its columns.
+            area.Add(cells.Count, rows == 0 && columns == 0 ? 0 : (long)Math.Max(1, rows) * Math.Max(1, columns), spans);
             return (page, new LayoutTable(bounds, 0, confidence, rows, columns, egapRole == "ruled_table", continues, false, [.. cells.OrderBy(x => x.Row).ThenBy(x => x.Column)]));
         }
 
@@ -774,10 +880,16 @@ internal static class DoclingReader
     /// <summary>A box in displayed page space (y down from the top), from Docling's box in either origin.</summary>
     private static RectF Box(JsonElement box, float height)
     {
-        double l = Number(box, "l"), t = Number(box, "t"), r = Number(box, "r"), b = Number(box, "b");
+        double l = Coordinate(box, "l"), t = Coordinate(box, "t"), r = Coordinate(box, "r"), b = Coordinate(box, "b");
         bool bottomLeft = Text(box, "coord_origin") == "BOTTOMLEFT";
         double top = bottomLeft ? height - Math.Max(t, b) : Math.Min(t, b), bottom = bottomLeft ? height - Math.Min(t, b) : Math.Max(t, b);
         return new RectF((float)Math.Min(l, r), (float)top, (float)Math.Abs(r - l), (float)(bottom - top));
+    }
+
+    private static double Coordinate(JsonElement box, string name)
+    {
+        double value = Number(box, name);
+        return double.IsFinite(value) ? Math.Clamp(value, -MaxCoordinate, MaxCoordinate) : 0;
     }
 
     private static List<JsonElement> Children(JsonElement node)
@@ -785,8 +897,8 @@ internal static class DoclingReader
         return node.TryGetProperty("children", out JsonElement children) && children.ValueKind == JsonValueKind.Array ? [.. children.EnumerateArray()] : [];
     }
 
-    /// <summary>The item a JSON pointer such as <c>#/texts/3</c> names.</summary>
-    private static JsonElement? Resolve(JsonElement root, JsonElement reference)
+    /// <summary>The item a JSON pointer such as <c>#/texts/3</c> names, and the pointer written one way.</summary>
+    private static (JsonElement Item, string Path)? Resolve(JsonElement root, JsonElement reference)
     {
         if (!reference.TryGetProperty("$ref", out JsonElement pointer) || pointer.GetString() is not string path || !path.StartsWith("#/", StringComparison.Ordinal))
         {
@@ -794,8 +906,11 @@ internal static class DoclingReader
         }
 
         JsonElement at = root;
-        foreach (string part in path[2..].Split('/'))
+        bool padded = false;
+        string[] parts = path[2..].Split('/');
+        for (int n = 0; n < parts.Length; n++)
         {
+            string part = parts[n];
             if (at.ValueKind == JsonValueKind.Object && at.TryGetProperty(part, out JsonElement next))
             {
                 at = next;
@@ -803,6 +918,11 @@ internal static class DoclingReader
             else if (at.ValueKind == JsonValueKind.Array && int.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out int i) && i < at.GetArrayLength())
             {
                 at = at[i];
+                if (part.Length > 1 && part[0] == '0')
+                {
+                    parts[n] = i.ToString(CultureInfo.InvariantCulture);
+                    padded = true;
+                }
             }
             else
             {
@@ -810,7 +930,8 @@ internal static class DoclingReader
             }
         }
 
-        return at;
+        // "01" and "1" name one item.
+        return (at, padded ? "#/" + string.Join('/', parts) : path);
     }
 
     private static string? Text(JsonElement element, string name)

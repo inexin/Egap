@@ -117,6 +117,9 @@ internal sealed class EpubContainer
 
     public bool Contains(string name) => entries.ContainsKey(name) || folded.ContainsKey(name);
 
+    /// <summary>The entry's own name, for a name that may differ from it in case.</summary>
+    public string RealName(string name) => !entries.ContainsKey(name) && folded.TryGetValue(name, out string? real) ? real : name;
+
     public XDocument? GetXml(string? name)
     {
         return Get(name) is { } bytes ? LoadXml(bytes, Limits) : null;
@@ -245,8 +248,6 @@ internal sealed class EpubContainer
             }
         }
     }
-
-    private string RealName(string name) => folded.TryGetValue(name, out string? real) ? real : name;
 
     /// <summary>The DRM scheme the container's files name: Adobe ADEPT, Readium LCP, Apple FairPlay, or the algorithm.</summary>
     private string DrmScheme(string algorithm)

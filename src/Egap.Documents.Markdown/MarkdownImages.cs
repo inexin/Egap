@@ -124,6 +124,9 @@ internal sealed class MarkdownImages(MarkdownSaveOptions options, string? folder
         }
     }
 
+    /// <summary>The most pixels a side, and in all, of a figure drawn as PNG: an A4 page at 600 dpi is about half of the latter.</summary>
+    private const int MaxFigureSide = 16384, MaxFigurePixels = 8192 * 8192;
+
     /// <summary>A Word figure played back as PNG at <see cref="MarkdownSaveOptions.FigureResolution"/>, or as SVG.</summary>
     private Prepared Metafile(byte[] bytes, Picture picture)
     {
@@ -141,7 +144,10 @@ internal sealed class MarkdownImages(MarkdownSaveOptions options, string? folder
             return new Prepared(svg.ToArray(), "image/svg+xml", ".svg");
         }
 
-        float scale = (float)(options.FigureResolution / 72);
+        // The resolution, lowered for a figure so large that its pixels would pass the most a side or the whole may have.
+        double wanted = options.FigureResolution / 72;
+        double fitting = Math.Min(MaxFigureSide / (double)Math.Max(width, height), Math.Sqrt(MaxFigurePixels / ((double)width * height)));
+        float scale = (float)Math.Min(wanted, fitting);
         using Raster<Rgba8> raster = Raster.Create(Math.Max(1, (int)Math.Ceiling(width * scale)), Math.Max(1, (int)Math.Ceiling(height * scale)), new Rgba8(0, 0, 0, 0));
         using (RasterCanvas<Rgba8> canvas = new(raster))
         {
