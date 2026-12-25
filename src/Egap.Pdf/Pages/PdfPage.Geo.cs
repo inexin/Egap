@@ -5,6 +5,8 @@ namespace Egap.Pdf;
 
 public sealed partial class PdfPage
 {
+    private const int MaxGeoCandidates = 64;
+
     /// <summary>
     /// Returns the geospatial registrations images on the page carry themselves (an image XObject's GEO <c>/Measure</c>,
     /// ISO 32000-2 12.10.2), each as a viewport over the rectangle the image is drawn in: its unit square is the image's, so
@@ -15,16 +17,33 @@ public sealed partial class PdfPage
     public IReadOnlyList<PdfGeoViewport> GetImageGeoViewports()
     {
         List<PdfGeoViewport> viewports = [];
+
+        // One copy of each image's measure serves all its placements, which can be thousands.
+        Dictionary<PdfDictionary, PdfDictionary> copies = new(ReferenceEqualityComparer.Instance);
         foreach (PdfPlacedImage placed in GetImages())
         {
             if (placed.Image.Stream?.Dictionary.Get<PdfDictionary>("Measure") is { } measure && measure.GetName("Subtype")?.Value == "GEO")
             {
+                // A matrix that overflowed places the image nowhere a number can say.
+                PdfRectangle box = placed.Matrix.Transform(new PdfRectangle(0, 0, 1, 1));
+                if (!double.IsFinite(box.Left) || !double.IsFinite(box.Bottom) || !double.IsFinite(box.Right) || !double.IsFinite(box.Top))
+                {
+                    continue;
+                }
+
+                if (!copies.TryGetValue(measure, out PdfDictionary? copy))
+                {
+                    copies.Add(measure, copy = measure.Clone());
+                }
+
                 PdfDictionary viewport = new()
                 {
                     ["Type"] = PdfName.Get("Viewport"),
-                    ["BBox"] = placed.Matrix.Transform(new PdfRectangle(0, 0, 1, 1)).ToArray(),
-                    ["Measure"] = measure.Clone(),
+                    ["BBox"] = box.ToArray(),
                 };
+
+                // Put there without taking ownership, as one dictionary can have only one.
+                viewport.ReplaceParsed("Measure", copy);
                 if (placed.Name is { Length: > 0 } name)
                 {
                     viewport["Name"] = PdfString.FromText(name);
@@ -50,6 +69,13 @@ public sealed partial class PdfPage
         }
 
         IReadOnlyList<PdfGeoViewport> candidates = Dictionary.ContainsKey("VP") ? [.. GeoViewports] : HasImageMeasure() ? GetImageGeoViewports() : [];
+
+        // A render of a page with many maps has no one place, and each candidate costs a fit of all its points.
+        if (candidates.Count > MaxGeoCandidates)
+        {
+            return null;
+        }
+
         GeoReference? found = null;
         foreach (PdfGeoViewport viewport in candidates)
         {

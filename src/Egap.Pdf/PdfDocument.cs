@@ -513,7 +513,7 @@ public sealed partial class PdfDocument : IDisposable
     /// </example>
     /// <exception cref="ArgumentNullException"><paramref name="stamp"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">An option is outside what it can mean.</exception>
-    /// <exception cref="InvalidOperationException">The document is PDF/A and the stamp would break it: text without an embedded font, transparency in PDF/A-1, or an image without an RGB output intent. Text colours take the output intent's device space; a PDF/A file without an output intent gets an sRGB one.</exception>
+    /// <exception cref="InvalidOperationException">A tiled stamp would put more than 10,000 copies on a page, or the document is PDF/A and the stamp would break it: text without an embedded font, transparency in PDF/A-1, or an image without an RGB output intent. Text colours take the output intent's device space; a PDF/A file without an output intent gets an sRGB one.</exception>
     public PdfStampResult Stamp(PdfStamp stamp)
     {
         ArgumentNullException.ThrowIfNull(stamp);

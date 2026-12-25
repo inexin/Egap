@@ -189,8 +189,8 @@ public abstract class PdfOutlineNode
 /// <summary>
 /// The document outline (bookmarks, 12.3.3), from the catalog's <c>/Outlines</c>. A broken outline (chains that loop, wrong
 /// <c>/Prev</c>, <c>/Parent</c> or <c>/Last</c>, kids that are not dictionaries) is repaired in memory on first use with
-/// <see cref="PdfWarningCode.MalformedOutline"/> warnings, as pdf.js and qpdf read it. The outline dictionary is created by
-/// the first item added.
+/// <see cref="PdfWarningCode.MalformedOutline"/> warnings, as pdf.js and qpdf read it; items more than 256 levels deep are
+/// cut off the same way. The outline dictionary is created by the first item added.
 /// </summary>
 public sealed class PdfOutline : PdfOutlineNode
 {

@@ -35,7 +35,7 @@ drawn whole and re-encoded. The export options `Optimize` of Egap.Documents and 
 
 Stamps are page numbers, headers and footers, Bates numbers, watermarks, text, images or whole pages. They are written as
 pagination artifacts, so a viewer or a later pass can tell them from the content. `PdfImpose` places pages onto sheets:
-N-up, booklets, posters, grids and fit to a page size.
+N-up, booklets, posters, grids and fit to a page size. A poster takes at most 10,000 sheets for one page and 100,000 in all.
 
 Text stamps fill placeholders per page: `{page}`, `{total-pages}` (or `{pages}`), `{label}`, `{date}`, `{time}`, `{title}`
 and `{file}`, with an optional format such as `{page:000}` or `{date:yyyy-MM-dd}`. `PdfPlaceholders.Fill` fills the same
@@ -85,7 +85,8 @@ IReadOnlyList<int> evenPages = PdfPageRange.Parse("1-z:even").Resolve(report.Pag
 ## Compare
 
 `PdfCompare` finds what changed between two versions, word by word with pages aligned, and also compares the rendered pages
-pixel by pixel. It can write a copy of the new document with each change marked.
+pixel by pixel. It can write a copy of the new document with each change marked. Where long texts differ in thousands of
+words, the changes are still complete but may not be the fewest possible.
 
 ```csharp
 using Egap.Pdf;
@@ -124,7 +125,8 @@ pdf.Save("report-numbered.pdf");
 
 `Tile` repeats a stamp in a grid over each page, with the gaps between copies in points. Each copy is turned about its own
 centre; the grid runs through the place the anchor gives, so a centred stamp is centred on the page. The stamp is written
-once per page and placed for each copy, so the file stays small, and `RemoveStamps` takes the whole grid off.
+once per page and placed for each copy, so the file stays small, and `RemoveStamps` takes the whole grid off. A page takes
+at most 10,000 copies.
 
 ```csharp
 using Egap.Pdf;

@@ -227,23 +227,24 @@ internal static partial class Stamper
         double boundsX = (width * cos) + (height * sin), boundsY = (width * sin) + (height * cos);
         double stepX = Math.Max(boundsX + gap.X, 1), stepY = Math.Max(boundsY + gap.Y, 1);
 
-        // Copy i's bounds, centred at cx + i * stepX, overlap 0 to pageWidth when i lies strictly between these.
-        int firstX = (int)Math.Floor((-boundsX / 2 - cx) / stepX) + 1, lastX = (int)Math.Ceiling((pageWidth + (boundsX / 2) - cx) / stepX) - 1;
-        int firstY = (int)Math.Floor((-boundsY / 2 - cy) / stepY) + 1, lastY = (int)Math.Ceiling((pageHeight + (boundsY / 2) - cy) / stepY) - 1;
-        long copies = (long)Math.Max(0, lastX - firstX + 1) * Math.Max(0, lastY - firstY + 1);
-        if (copies > MaxTiles)
+        // Copy i's bounds, centred at cx + i * stepX, overlap 0 to pageWidth when i lies strictly between these. Counted as
+        // doubles: a huge page or offset has indexes and counts that an integer does not hold.
+        double firstX = Math.Floor((-boundsX / 2 - cx) / stepX) + 1, lastX = Math.Ceiling((pageWidth + (boundsX / 2) - cx) / stepX) - 1;
+        double firstY = Math.Floor((-boundsY / 2 - cy) / stepY) + 1, lastY = Math.Ceiling((pageHeight + (boundsY / 2) - cy) / stepY) - 1;
+        double columns = Math.Max(0, lastX - firstX + 1), rows = Math.Max(0, lastY - firstY + 1), copies = columns * rows;
+        if (!(copies <= MaxTiles))
         {
-            throw new InvalidOperationException($"A tiled stamp would put {copies} copies on a page; at most {MaxTiles} are allowed. Make the gaps larger.");
+            throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture, $"A tiled stamp would put {copies} copies on a page; at most {MaxTiles} are allowed. Make the gaps larger."));
         }
 
         PdfMatrix back = shown.TryInvert(out PdfMatrix inverse) ? inverse : PdfMatrix.Identity;
         PdfMatrix box = PdfMatrix.Translation(-width / 2, -height / 2) * PdfMatrix.Rotation(stamp.Rotation);
         List<PdfMatrix> tiles = new((int)copies);
-        for (int j = firstY; j <= lastY; j++)
+        for (int j = 0; j < (int)rows; j++)
         {
-            for (int i = firstX; i <= lastX; i++)
+            for (int i = 0; i < (int)columns; i++)
             {
-                tiles.Add(box * PdfMatrix.Translation(cx + (i * stepX), cy + (j * stepY)) * back);
+                tiles.Add(box * PdfMatrix.Translation(cx + ((firstX + i) * stepX), cy + ((firstY + j) * stepY)) * back);
             }
         }
 

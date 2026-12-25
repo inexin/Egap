@@ -5,7 +5,8 @@ namespace Egap.Pdf.Writing;
 /// object many pages share, such as a font or an image, is copied once (Q4). Streams keep their encoded data as the source
 /// holds it, read only when the target is written, so the source must stay open until then. Pages are copied only through
 /// <see cref="MapPage"/>: a reference to any other page, or to a page tree node, becomes null, so following a link or an
-/// annotation's <c>/P</c> never pulls in the rest of the source.
+/// annotation's <c>/P</c> never pulls in the rest of the source. A page imported again gets its annotations and fields
+/// copied anew (<see cref="BeginPage"/>).
 /// </summary>
 internal sealed class ObjectCopier
 {
@@ -15,6 +16,7 @@ internal sealed class ObjectCopier
     private readonly PdfDocument target;
     private readonly Dictionary<(int, int), PdfReference> map = [];
     private readonly Queue<(PdfReference From, PdfReference To)> pending = [];
+    private readonly HashSet<PdfDictionary> imported = new(ReferenceEqualityComparer.Instance);
 
     public ObjectCopier(PdfDocument source, PdfDocument target)
     {
@@ -27,6 +29,85 @@ internal sealed class ObjectCopier
 
     /// <summary>Whether the source's attachments and outline were brought along already, which happens once per source.</summary>
     public bool ExtrasBrought { get; set; }
+
+    /// <summary>
+    /// Records that a source page is about to be copied to <paramref name="targetPage"/>. When it was copied before, what
+    /// belongs to the page is forgotten first, so this copy gets annotations, fields and appearances of its own, as the
+    /// source has them now; fonts, images, layers and embedded files stay shared.
+    /// </summary>
+    public void BeginPage(PdfPage page, PdfReference targetPage)
+    {
+        if (!imported.Add(page.Dictionary))
+        {
+            if (page.Reference is PdfReference reference)
+            {
+                map.Remove((reference.ObjectNumber, reference.Generation));
+                MapPage(reference, targetPage);
+            }
+
+            Forget(page.Dictionary["Annots"]);
+        }
+    }
+
+    /// <summary>Takes what <paramref name="value"/> reaches out of the map, apart from what pages share.</summary>
+    private void Forget(PdfObject? value)
+    {
+        Stack<PdfObject> pendingValues = new();
+        HashSet<(int, int)> seen = [];
+        if (value is not null)
+        {
+            pendingValues.Push(value);
+        }
+
+        while (pendingValues.TryPop(out PdfObject? at))
+        {
+            if (at is PdfReference reference)
+            {
+                (int, int) key = (reference.ObjectNumber, reference.Generation);
+                if (!seen.Add(key))
+                {
+                    continue;
+                }
+
+                at = Follow(source.Objects[reference]);
+                if (IsShared(at))
+                {
+                    continue;
+                }
+
+                map.Remove(key);
+            }
+
+            switch (at)
+            {
+                case PdfArray array:
+                    for (int i = 0; i < array.Count; i++)
+                    {
+                        pendingValues.Push(array[i]);
+                    }
+
+                    break;
+                case PdfDictionary dictionary:
+                    foreach ((PdfName _, PdfObject item) in dictionary.Entries)
+                    {
+                        pendingValues.Push(item);
+                    }
+
+                    break;
+                case PdfStream stream:
+                    pendingValues.Push(stream.Dictionary);
+                    break;
+            }
+        }
+    }
+
+    private static bool IsShared(PdfObject value)
+    {
+        PdfDictionary? dictionary = value is PdfStream stream ? stream.Dictionary : value as PdfDictionary;
+        return dictionary is not null
+            && (dictionary.GetName(TypeKey)?.Value is "Page" or "Pages" or "Catalog" or "Font" or "FontDescriptor" or "OCG" or "OCMD" or "Filespec"
+                || dictionary.GetName("Subtype")?.Value == "Image");
+    }
 
     /// <summary>Makes references to a source page lead to a target page; the first mapping of a page stays.</summary>
     public void MapPage(PdfReference sourcePage, PdfReference targetPage)

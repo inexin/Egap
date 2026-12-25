@@ -29,7 +29,7 @@ public sealed class PdfGeoViewport
 
     /// <summary>
     /// Gets the viewport dictionary, an entry of the page's <c>/VP</c> array; for an image's measure, a dictionary made for it
-    /// with the image's placed rectangle as <c>/BBox</c> and a copy of the image's own <c>/Measure</c>.
+    /// with the image's placed rectangle as <c>/BBox</c> and a copy of the image's own <c>/Measure</c>, one for all its placements.
     /// </summary>
     public PdfDictionary Dictionary { get; }
 

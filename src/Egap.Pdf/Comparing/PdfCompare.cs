@@ -201,7 +201,7 @@ public static class PdfCompare
     /// <param name="oldDocument">The document as it was.</param>
     /// <param name="newDocument">The document as it is now.</param>
     /// <param name="options">What to compare; null for <see cref="PdfCompareOptions.Default"/>.</param>
-    /// <param name="cancellationToken">Stops the comparison between pages.</param>
+    /// <param name="cancellationToken">Stops the comparison, between pages and while the words are compared.</param>
     /// <exception cref="ArgumentNullException">A document is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">An option is outside what it can mean.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
@@ -217,7 +217,7 @@ public static class PdfCompare
 
         List<PdfComparedWord> oldWords = TextCompare.Words(oldDocument, cancellationToken), newWords = TextCompare.Words(newDocument, cancellationToken);
         List<(int Old, int New)> equal = [];
-        List<PdfTextChange> text = TextCompare.Changes(oldWords, newWords, equal);
+        List<PdfTextChange> text = TextCompare.Changes(oldWords, newWords, equal, cancellationToken);
         IReadOnlyList<PdfPageMatch> pages = TextCompare.Match(oldDocument.Pages.Count, newDocument.Pages.Count, equal, oldWords, newWords);
         List<PdfVisualChange> visual = options.Visual ? VisualCompare.Run(oldDocument, newDocument, pages, options, cancellationToken) : [];
         return new PdfComparison(newDocument, options.Text ? text : [], pages, visual);
