@@ -362,18 +362,7 @@ internal sealed class SheetPaginator
         return last;
     }
 
-    private static bool InMerge(Worksheet sheet, int row, int column)
-    {
-        foreach (RangeAddress merged in sheet.MergedCells)
-        {
-            if (merged.Contains(new CellAddress(row, column)))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
+    private static bool InMerge(Worksheet sheet, int row, int column) => sheet.MergedCells.Find(new CellAddress(row, column)) is not null;
 
     private static RangeAddress? ShowingCells(Worksheet sheet)
     {
