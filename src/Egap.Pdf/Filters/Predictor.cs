@@ -17,7 +17,8 @@ internal static class Predictor
         long colors = parameters!.GetInt("Colors") ?? 1;
         long bits = parameters.GetInt("BitsPerComponent") ?? 8;
         long columns = parameters.GetInt("Columns") ?? 1;
-        if (predictor is not (2 or (>= 10 and <= 15)) || colors is < 1 or > 256 || bits is not (1 or 2 or 4 or 8 or 16) || columns < 1
+        // Columns is bounded before the product, which would otherwise wrap around.
+        if (predictor is not (2 or (>= 10 and <= 15)) || colors is < 1 or > 256 || bits is not (1 or 2 or 4 or 8 or 16) || columns is < 1 or > int.MaxValue
             || colors * bits * columns > int.MaxValue)
         {
             context.Warn(PdfWarningCode.MalformedFilterParameters, $"Predictor {predictor} with Colors {colors}, BitsPerComponent {bits} and Columns {columns} is not valid; the data was left as decoded.");

@@ -288,6 +288,8 @@ internal sealed class RewriteWriter
     private static bool Structural(PdfDictionary dictionary)
     {
         return dictionary.GetName("Type")?.Value is "Catalog" or "Pages" or "Page" or "Annot" or "Outlines" or "Sig"
+            // Layers are told apart by which object they are, not by what they hold.
+            or "OCG" or "OCMD"
             || dictionary.Get("Parent") is not null || dictionary.Get("Kids") is not null || dictionary.Get("FT") is not null
             || dictionary.Get("T") is not null || dictionary.Get("Subtype") is PdfName { Value: "Widget" };
     }
@@ -500,7 +502,7 @@ internal sealed class RewriteWriter
 
     private PdfObject Encrypted(PdfObject value, int number, int generation)
     {
-        return security is null ? value : Security.ObjectEncryption.EncryptedCopy(value, number, generation, security, options.Deterministic);
+        return security is null ? value : Security.ObjectEncryption.EncryptedCopy(value, number, generation, security, options.Deterministic, newEncryption);
     }
 
     /// <summary>

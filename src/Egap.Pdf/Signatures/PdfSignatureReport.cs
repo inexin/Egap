@@ -37,9 +37,9 @@ public sealed record PdfVerifyOptions
     public IReadOnlyList<X509Certificate2> ExtraCertificates { get; init; } = [];
 
     /// <summary>
-    /// Where revocation data the file does not hold comes from: <see cref="PdfRevocationSource.Online"/> fetches it (the only
+    /// Where revocation data comes from when the file holds none that is current: <see cref="PdfRevocationSource.Online"/> fetches it (the only
     /// way verification uses the network), <see cref="PdfRevocationSource.Offline"/> takes responses the caller has. Left
-    /// out, only the file's own data (its DSS and its CMS) is used.
+    /// out, only the file's own data (its DSS, as far as 4,096 entries and 256 MiB, and its CMS) is used.
     /// </summary>
     public PdfRevocationSource? Revocation { get; init; }
 

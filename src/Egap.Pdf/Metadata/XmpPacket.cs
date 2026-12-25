@@ -26,6 +26,7 @@ internal sealed class XmpPacket
 
     /// <summary>The most bytes an XMP packet is read from, against packets built to exhaust memory.</summary>
     private const int MaxBytes = 16 << 20;
+    private const int MaxElementDepth = 100;
 
     private XmpPacket(XDocument document, int length)
     {
@@ -59,12 +60,33 @@ internal sealed class XmpPacket
             using MemoryStream stream = new(bytes.ToArray(), writable: false);
             using XmlReader reader = XmlReader.Create(stream, settings);
             XDocument document = XDocument.Load(reader, LoadOptions.PreserveWhitespace);
-            return document.Descendants(Rdf + "RDF").Any() ? new XmpPacket(document, bytes.Length) : null;
+            return !TooDeep(document) && document.Descendants(Rdf + "RDF").Any() ? new XmpPacket(document, bytes.Length) : null;
         }
         catch (XmlException)
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// Whether elements nest deeper than any XMP does. Copying a document recurses once a level, so such a packet is read
+    /// as no packet.
+    /// </summary>
+    private static bool TooDeep(XDocument document)
+    {
+        foreach (XElement element in document.Descendants())
+        {
+            int depth = 0;
+            for (XElement? at = element; at is not null; at = at.Parent)
+            {
+                if (++depth > MaxElementDepth)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /// <summary>A new packet with an empty description, as Acrobat writes one.</summary>

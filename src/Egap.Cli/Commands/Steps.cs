@@ -10,7 +10,8 @@ namespace Egap.Cli.Commands;
 /// <summary>One step of <c>egap run</c> as written: its name and its words (CLI design Q4).</summary>
 /// <param name="Name">The step's name, such as <c>pages</c> or <c>save</c>.</param>
 /// <param name="Words">The step's options and arguments, as on the command line.</param>
-internal sealed record StepWords(string Name, IReadOnlyList<string> Words);
+/// <param name="Typed">Whether the words were typed on a command line, not given by a workflow.</param>
+internal sealed record StepWords(string Name, IReadOnlyList<string> Words, bool Typed = false);
 
 /// <summary>A step ready to run: an edit, or a save to a path.</summary>
 internal abstract record BoundStep(StepWords Source);
@@ -72,7 +73,7 @@ internal static class Steps
     public static BoundStep Bind(EgapSession session, StepWords step)
     {
         Command command = CommandOf(step.Name, out Edit? edit, out SaveOptions? save);
-        ParseResult result = command.Parse([.. step.Words], new ParserConfiguration { EnablePosixBundling = false });
+        ParseResult result = command.Parse([.. step.Words], Configuration(session, step));
         if (result.Errors.Count > 0)
         {
             throw new UsageException($"{step.Name}: {string.Join(" ", result.Errors.Select(e => e.Message))} 'egap run --list {step.Name}' shows its options.");
@@ -86,6 +87,12 @@ internal static class Steps
         string path = result.GetValue<string>("path") ?? throw new UsageException("save needs a path, such as save out/{name}.pdf.");
         return new SaveStep(step, path, save!.Build(result));
     }
+
+    /// <summary>Only typed words may name response files; a save's path, its first word, is an output.</summary>
+    private static ParserConfiguration Configuration(EgapSession session, StepWords step)
+        => step.Typed
+            ? ResponseFiles.Configure(session, step.Words, step.Name == "save" && step.Words.Count > 0 ? step.Words[0] : null)
+            : ResponseFiles.None();
 
     /// <summary>Lists the steps, or one step's options.</summary>
     public static void List(TextWriter output, string? name)
@@ -168,7 +175,7 @@ internal static class Steps
     public static void ToJson(Utf8JsonWriter json, StepWords step, EgapSession session)
     {
         Command command = CommandOf(step.Name, out _, out _);
-        ParseResult result = command.Parse([.. step.Words]);
+        ParseResult result = command.Parse([.. step.Words], Configuration(session, step));
         json.WriteStartObject();
         json.WriteString("op", step.Name);
         foreach (SymbolResult child in result.CommandResult.Children)

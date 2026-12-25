@@ -278,9 +278,18 @@ internal static class Ocsp
 /// <summary>Certificate revocation lists (RFC 5280, 5), read with System.Formats.Asn1 and trusted when the issuer's key signed them.</summary>
 internal static class Crl
 {
+    private const string DeltaCrlIndicator = "2.5.29.27";
+    private const string IssuingDistributionPoint = "2.5.29.28";
+    private const string CrlDistributionPoints = "2.5.29.31";
+
+    private static readonly Asn1Tag Context0 = new(TagClass.ContextSpecific, 0);
+    private static readonly Asn1Tag Context1 = new(TagClass.ContextSpecific, 1);
+
     /// <summary>
     /// The status the CRL gives <paramref name="certificate"/>, after checking it is the issuer's and signed by it; null when
-    /// it is another issuer's or the signature does not verify.
+    /// it is another issuer's or the signature does not verify, and when it says nothing about the certificate: a delta or
+    /// indirect CRL, one with a critical extension Egap does not know, or one whose issuing distribution point leaves the
+    /// certificate out (RFC 5280, 6.3.3). A partial CRL that lists the certificate still says it is revoked.
     /// </summary>
     public static RevocationAnswer? Read(ReadOnlyMemory<byte> crl, X509Certificate2 certificate, X509Certificate2 issuer)
     {
@@ -306,26 +315,146 @@ internal static class Crl
 
             DateTimeOffset thisUpdate = ReadTime(tbs);
             DateTimeOffset? nextUpdate = tbs.HasData && (tbs.PeekTag().HasSameClassAndValue(Asn1Tag.UtcTime) || tbs.PeekTag().HasSameClassAndValue(Asn1Tag.GeneralizedTime)) ? ReadTime(tbs) : null;
-            BigInteger serial = new(certificate.SerialNumberBytes.Span, isUnsigned: false, isBigEndian: true);
-            if (tbs.HasData && tbs.PeekTag().HasSameClassAndValue(Asn1Tag.Sequence))
+            AsnReader? revoked = tbs.HasData && tbs.PeekTag().HasSameClassAndValue(Asn1Tag.Sequence) ? tbs.ReadSequence() : null;
+            if (ReadScope(tbs, certificate) is not bool complete)
             {
-                AsnReader revoked = tbs.ReadSequence();
-                while (revoked.HasData)
+                return null;
+            }
+
+            BigInteger serial = new(certificate.SerialNumberBytes.Span, isUnsigned: false, isBigEndian: true);
+            while (revoked is { HasData: true })
+            {
+                AsnReader entry = revoked.ReadSequence();
+                if (entry.ReadInteger() == serial)
                 {
-                    AsnReader entry = revoked.ReadSequence();
-                    if (entry.ReadInteger() == serial)
-                    {
-                        return new RevocationAnswer(RevocationStatus.Revoked, thisUpdate, nextUpdate, ReadTime(entry), "CRL");
-                    }
+                    return new RevocationAnswer(RevocationStatus.Revoked, thisUpdate, nextUpdate, ReadTime(entry), "CRL");
                 }
             }
 
-            return new RevocationAnswer(RevocationStatus.Good, thisUpdate, nextUpdate, null, "CRL");
+            return complete ? new RevocationAnswer(RevocationStatus.Good, thisUpdate, nextUpdate, null, "CRL") : null;
         }
         catch (Exception e) when (e is AsnContentException or CryptographicException or ArgumentException)
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// What the CRL's extensions say about its reach: true when not being listed means the certificate is not revoked, false
+    /// when only a listing counts (it covers some revocation reasons only), null when the CRL does not speak for the certificate.
+    /// </summary>
+    private static bool? ReadScope(AsnReader tbs, X509Certificate2 certificate)
+    {
+        bool complete = true;
+        if (!tbs.HasData || !tbs.PeekTag().HasSameClassAndValue(Context0))
+        {
+            return complete;
+        }
+
+        AsnReader extensions = tbs.ReadSequence(Context0).ReadSequence();
+        while (extensions.HasData)
+        {
+            AsnReader extension = extensions.ReadSequence();
+            string oid = extension.ReadObjectIdentifier();
+            bool critical = extension.PeekTag().HasSameClassAndValue(Asn1Tag.Boolean) && extension.ReadBoolean();
+            byte[] value = extension.ReadOctetString();
+            if (oid == DeltaCrlIndicator || (critical && oid != IssuingDistributionPoint))
+            {
+                return null;
+            }
+
+            if (oid != IssuingDistributionPoint)
+            {
+                continue;
+            }
+
+            AsnReader point = new AsnReader(value, AsnEncodingRules.BER).ReadSequence();
+            while (point.HasData)
+            {
+                Asn1Tag tag = point.PeekTag();
+                if (tag.TagClass != TagClass.ContextSpecific)
+                {
+                    return null;
+                }
+
+                if (tag.TagValue == 0)
+                {
+                    if (!SharesName(point.ReadSequence(Context0), certificate))
+                    {
+                        return null;
+                    }
+
+                    continue;
+                }
+
+                if (tag.TagValue == 3)
+                {
+                    point.ReadEncodedValue();
+                    complete = false;
+                    continue;
+                }
+
+                if (!point.ReadBoolean(tag))
+                {
+                    continue;
+                }
+
+                bool authority = certificate.Extensions.OfType<X509BasicConstraintsExtension>().Any(c => c.CertificateAuthority);
+                bool inScope = tag.TagValue switch
+                {
+                    1 => !authority,
+                    2 => authority,
+                    _ => false,     // Indirect CRLs and attribute certificate CRLs.
+                };
+                if (!inScope)
+                {
+                    return null;
+                }
+            }
+        }
+
+        return complete;
+    }
+
+    /// <summary>Whether a DistributionPointName of the CRL names one of the certificate's distribution points.</summary>
+    private static bool SharesName(AsnReader crlPoint, X509Certificate2 certificate)
+    {
+        HashSet<string> names = [.. Names(crlPoint)];
+        if (certificate.Extensions[CrlDistributionPoints] is not { } extension)
+        {
+            return false;
+        }
+
+        AsnReader points = new AsnReader(extension.RawData, AsnEncodingRules.BER).ReadSequence();
+        while (points.HasData)
+        {
+            AsnReader point = points.ReadSequence();
+            if (point.HasData && point.PeekTag().HasSameClassAndValue(Context0) && Names(point.ReadSequence(Context0)).Any(names.Contains))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>The names of a DistributionPointName, each as its encoding: every GeneralName of fullName, or the relative name.</summary>
+    private static List<string> Names(AsnReader name)
+    {
+        List<string> names = [];
+        if (name.PeekTag().HasSameClassAndValue(Context1))
+        {
+            names.Add(Convert.ToHexString(name.ReadEncodedValue().Span));
+            return names;
+        }
+
+        AsnReader full = name.ReadSequence(Context0);
+        while (full.HasData)
+        {
+            names.Add(Convert.ToHexString(full.ReadEncodedValue().Span));
+        }
+
+        return names;
     }
 
     private static DateTimeOffset ReadTime(AsnReader reader)

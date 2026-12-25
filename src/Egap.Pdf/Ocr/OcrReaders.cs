@@ -23,7 +23,10 @@ internal static class OcrXml
         try
         {
             using XmlReader reader = XmlReader.Create(stream, settings);
-            return XDocument.Load(reader);
+            XDocument document = XDocument.Load(reader);
+            return document.Root is XElement root && Forms.XmlDepth.TooDeep(root)
+                ? throw new PdfException($"The OCR file's XML is nested deeper than {Forms.XmlDepth.Max} elements.")
+                : document;
         }
         catch (XmlException e)
         {
@@ -51,26 +54,41 @@ internal static partial class HocrReader
         }
 
         Map map = new(pixels.Item1, pixels.Item2, pixels.Item3, pixels.Item4, pageBox);
-        List<PdfOcrLine> lines = [];
-        foreach (XElement line in page.Descendants().Where(e => Classes(e).Any(LineClasses.Contains)))
+        // One walk, in document order: each word goes to the nearest line around it, once.
+        List<List<PdfOcrWord>> lines = [];
+        Stack<(XElement Element, List<PdfOcrWord>? Line)> pending = new();
+        Push(page, null);
+        while (pending.TryPop(out (XElement Element, List<PdfOcrWord>? Line) next))
         {
-            List<PdfOcrWord> words = [];
-            foreach (XElement word in line.Descendants().Where(e => HasClass(e, "ocrx_word")))
+            (XElement element, List<PdfOcrWord>? line) = next;
+            string[] classes = Classes(element);
+            bool word = line is not null && classes.Contains("ocrx_word");
+            if (word && element.Value.Trim() is { Length: > 0 } text && Box(element) is (double x0, double y0, double x1, double y1))
             {
-                string text = word.Value.Trim();
-                if (text.Length > 0 && Box(word) is (double x0, double y0, double x1, double y1))
-                {
-                    words.Add(new PdfOcrWord(text, map.ToPage(x0, y0, x1, y1), Language(word)));
-                }
+                line!.Add(new PdfOcrWord(text, map.ToPage(x0, y0, x1, y1), Language(element)));
             }
 
-            if (words.Count > 0)
+            if (classes.Any(LineClasses.Contains))
             {
-                lines.Add(new PdfOcrLine(words));
+                lines.Add(line = []);
+            }
+
+            // What is inside a word is its text.
+            if (!word)
+            {
+                Push(element, line);
             }
         }
 
-        return lines;
+        return [.. lines.Where(l => l.Count > 0).Select(l => new PdfOcrLine(l))];
+
+        void Push(XElement parent, List<PdfOcrWord>? line)
+        {
+            foreach (XElement child in parent.Elements().Reverse())
+            {
+                pending.Push((child, line));
+            }
+        }
     }
 
     private static string? Language(XElement element)
@@ -105,11 +123,20 @@ internal static partial class HocrReader
             return null;
         }
 
-        double[] values = [.. Enumerable.Range(1, 4).Select(i => double.Parse(match.Groups[i].Value, CultureInfo.InvariantCulture))];
+        Span<double> values = stackalloc double[4];
+        for (int i = 0; i < 4; i++)
+        {
+            if (!double.TryParse(match.Groups[i + 1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out values[i])
+                || !Annotations.AppearanceBuilder.InRange(values[i]))
+            {
+                return null;
+            }
+        }
+
         return (values[0], values[1], values[2], values[3]);
     }
 
-    [GeneratedRegex(@"(?:^|;)\s*bbox\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?:^|;)\s*bbox\s+(-?[0-9]+(?:\.[0-9]+)?)\s+(-?[0-9]+(?:\.[0-9]+)?)\s+(-?[0-9]+(?:\.[0-9]+)?)\s+(-?[0-9]+(?:\.[0-9]+)?)", RegexOptions.CultureInvariant)]
     private static partial Regex BboxPattern();
 }
 
@@ -154,7 +181,7 @@ internal static class AltoReader
 
     private static double? Number(XElement element, string name)
     {
-        return double.TryParse((string?)element.Attribute(name), NumberStyles.Float, CultureInfo.InvariantCulture, out double value) && double.IsFinite(value) ? value : null;
+        return double.TryParse((string?)element.Attribute(name), NumberStyles.Float, CultureInfo.InvariantCulture, out double value) && Annotations.AppearanceBuilder.InRange(value) ? value : null;
     }
 }
 

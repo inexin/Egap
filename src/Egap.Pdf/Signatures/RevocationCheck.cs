@@ -27,7 +27,8 @@ internal static class RevocationCheck
             return store;
         }
 
-        foreach (byte[] bytes in Streams(dss.Get<PdfArray>("Certs")))
+        DssStreams streams = new();
+        foreach ((_, byte[] bytes) in streams.Read(dss.Get<PdfArray>("Certs")))
         {
             try
             {
@@ -38,8 +39,8 @@ internal static class RevocationCheck
             }
         }
 
-        store.Ocsps.AddRange(Streams(dss.Get<PdfArray>("OCSPs")).Select(b => (ReadOnlyMemory<byte>)b));
-        store.Crls.AddRange(Streams(dss.Get<PdfArray>("CRLs")).Select(b => (ReadOnlyMemory<byte>)b));
+        store.Ocsps.AddRange(streams.Read(dss.Get<PdfArray>("OCSPs")).Select(s => (ReadOnlyMemory<byte>)s.Bytes));
+        store.Crls.AddRange(streams.Read(dss.Get<PdfArray>("CRLs")).Select(s => (ReadOnlyMemory<byte>)s.Bytes));
         return store;
     }
 
@@ -72,12 +73,15 @@ internal static class RevocationCheck
                 continue;
             }
 
-            RevocationData? data = PdfRevocationSource.FirstAnswer(ocsps, crls, certificate, issuer);
-            if (data is null && options.Revocation is { } source)
+            RevocationData? data = PdfRevocationSource.Best(PdfRevocationSource.Answers(ocsps, crls, certificate, issuer), time);
+            if ((data is null || !Settles(data.Answer, time)) && options.Revocation is { } source)
             {
                 try
                 {
-                    data = source.GetAsync(certificate, issuer, CancellationToken.None).GetAwaiter().GetResult();
+                    if (source.GetAsync(certificate, issuer, CancellationToken.None).GetAwaiter().GetResult() is { } asked)
+                    {
+                        data = PdfRevocationSource.Best(data is null ? [asked] : [data, asked], time);
+                    }
                 }
                 catch (HttpRequestException e)
                 {
@@ -121,6 +125,12 @@ internal static class RevocationCheck
         return verdict;
     }
 
+    /// <summary>Whether no other answer is needed: a revocation, or a good status that is not out of date at <paramref name="time"/>.</summary>
+    private static bool Settles(RevocationAnswer answer, DateTimeOffset time)
+    {
+        return answer.Status == RevocationStatus.Revoked || (answer.Status == RevocationStatus.Good && PdfRevocationSource.Covers(answer, time));
+    }
+
     private static PdfVerdict Worse(PdfVerdict a, PdfVerdict b)
     {
         return a == PdfVerdict.Invalid || b == PdfVerdict.Invalid ? PdfVerdict.Invalid : a == PdfVerdict.Indeterminate || b == PdfVerdict.Indeterminate ? PdfVerdict.Indeterminate : PdfVerdict.Valid;
@@ -139,6 +149,12 @@ internal static class RevocationCheck
                     while (archival.HasData)
                     {
                         Asn1Tag tag = archival.PeekTag();
+                        if (tag.TagClass != TagClass.ContextSpecific || tag.TagValue > 1)
+                        {
+                            archival.ReadEncodedValue();
+                            continue;
+                        }
+
                         AsnReader items = archival.ReadSequence(tag).ReadSequence();
                         while (items.HasData)
                         {
@@ -146,32 +162,54 @@ internal static class RevocationCheck
                         }
                     }
                 }
-                catch (AsnContentException)
+                catch (Exception e) when (e is AsnContentException or ArgumentException)
                 {
                 }
             }
         }
     }
+}
 
-    private static IEnumerable<byte[]> Streams(PdfArray? array)
+/// <summary>
+/// Reads the streams a Document Security Store lists, each once: the store is not signed, so how many there are and what they
+/// decode to in all is limited, far above what validation data takes.
+/// </summary>
+internal sealed class DssStreams
+{
+    internal const int MaxEntries = 4096;
+    internal const long MaxBytes = 256 << 20;
+
+    private readonly HashSet<PdfReference> read = [];
+    private long bytes;
+
+    public IEnumerable<(PdfReference Reference, byte[] Bytes)> Read(PdfArray? array)
     {
         foreach (PdfObject item in array ?? [])
         {
-            if (item.Resolve() is PdfStream stream)
+            if (read.Count >= MaxEntries || bytes >= MaxBytes)
             {
-                byte[]? bytes = null;
-                try
-                {
-                    bytes = stream.GetDecodedBytes();
-                }
-                catch (PdfException)
-                {
-                }
+                yield break;
+            }
 
-                if (bytes is not null)
-                {
-                    yield return bytes;
-                }
+            if (item is not PdfReference reference || !read.Add(reference) || reference.Resolve() is not PdfStream stream)
+            {
+                continue;
+            }
+
+            byte[] decoded;
+            try
+            {
+                decoded = stream.GetDecodedBytes();
+            }
+            catch (PdfException)
+            {
+                continue;
+            }
+
+            bytes += decoded.Length;
+            if (bytes <= MaxBytes)
+            {
+                yield return (reference, decoded);
             }
         }
     }

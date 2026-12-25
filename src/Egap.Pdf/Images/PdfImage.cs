@@ -254,6 +254,9 @@ public sealed class PdfImage
         }
 
         Stream.SetEncodedBytes(encoded.GetEncodedBytes());
+
+        // A page rendered before keeps the old pixels of this same stream.
+        Document!.ResetRenderCache();
     }
 
     internal (byte[] Data, PdfName? Codec) DecodeFilters()

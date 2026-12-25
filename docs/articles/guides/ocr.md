@@ -28,7 +28,8 @@ pdf.Save("searchable.pdf");
 ```
 
 A page that is one scanned image covering the page, at 150 dpi or more, is read as its own pixels, with no render and no
-resampling. Other pages are rendered at `Dpi` (300 by default). Each word is placed along its own baseline and scaled to its
+resampling; a page's `/Rotate` and a turned or mirrored placement are undone, so the engine reads it the way the page shows
+it. Other pages are rendered at `Dpi` (300 by default). Each word is placed along its own baseline and scaled to its
 width, so selection follows rotated and skewed words. In a tagged document each word's language goes on its text.
 
 | Option | Default | Does |
