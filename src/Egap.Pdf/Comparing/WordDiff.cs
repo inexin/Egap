@@ -27,8 +27,8 @@ internal static class WordDiff
     /// <summary>The edit script from <paramref name="a"/> to <paramref name="b"/>: each step and how many items it covers.</summary>
     public static List<(Step Step, int Count)> Diff(int[] a, int[] b, int maxEdits = MaxEdits, CancellationToken cancellationToken = default)
     {
-        // Inputs this short cannot differ by more than the search covers.
-        if ((long)a.Length + b.Length <= 2L * maxEdits)
+        // Shorter inputs are searched as they are: with the search capped, that is bounded work whatever they hold.
+        if ((long)a.Length + b.Length <= 8L * maxEdits)
         {
             return Search(a, b, maxEdits, cancellationToken);
         }
