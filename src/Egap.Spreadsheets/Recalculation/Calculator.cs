@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Xml.Linq;
@@ -28,6 +29,15 @@ internal sealed class Calculator
     /// <summary>The most cells an array formula's range may have to be calculated: 4,194,304.</summary>
     private const long MaxArrayCells = 1 << 22;
 
+    /// <summary>How many times over a calculation goes on for formulas that read a formula too soon.</summary>
+    private const int MaxReadPasses = 4;
+
+    /// <summary>How many areas one formula's reads are kept as before those of each sheet become the one box around them.</summary>
+    private const int MaxReadAreas = 32;
+
+    private readonly ConcurrentQueue<(CellKey Cell, Precedent[]? Areas)> reads = new();
+    private long arrayCells;
+
     private readonly Workbook book;
     private readonly DependencyGraph graph = new();
     private readonly Dictionary<long, FormulaCell> cells = [];
@@ -43,6 +53,12 @@ internal sealed class Calculator
     {
         this.book = book;
     }
+
+    /// <summary>
+    /// The most cells the array formulas and spills of the workbook may fill together: 16,777,216, four whole columns of
+    /// 4,194,304. An array formula past it keeps what its cells hold, and a spill past it gives #SPILL!.
+    /// </summary>
+    internal long ArrayCellLimit { get; set; } = 1 << 24;
 
     /// <summary>Notes that a cell's value or formula changes; it is read again at the next calculation.</summary>
     public void Noted(Worksheet sheet, int row, int column)
@@ -108,11 +124,20 @@ internal sealed class Calculator
             }
 
             spillsMoved.Clear();
-            outcome = Recalculator.Run(graph.Plan(), Calculate, settings, settings.Concurrent, key => cells[key.Packed].Output is not null);
-            calculated += outcome.Calculated;
+            reads.Clear();
+            CalculationPlan plan = graph.Plan();
+            while (graph.GiveUpRuntimeCycles(plan))
+            {
+                plan = graph.Plan();
+            }
 
-            // A spill that moved has new cells, and what reads them may have run before it: they are calculated again.
-            if (spillsMoved.Count == 0 || ++pass == MaxSpillPasses)
+            outcome = Recalculator.Run(plan, Calculate, settings, settings.Concurrent, key => cells[key.Packed].Output is not null);
+            calculated += outcome.Calculated;
+            bool readTooSoon = RecordReads(plan, outcome.Circular) && pass < MaxReadPasses;
+
+            // A spill that moved has new cells, and what reads them may have run before it: they are calculated again, as is
+            // a formula that was seen to read a formula of this plan, which may have run after it.
+            if ((spillsMoved.Count == 0 && !readTooSoon) || ++pass == MaxSpillPasses)
             {
                 break;
             }
@@ -125,6 +150,65 @@ internal sealed class Calculator
 
         List<IReadOnlyList<Cell>> circular = [.. outcome.Circular.Select(ring => (IReadOnlyList<Cell>)[.. ring.Select(k => sheets[k.Sheet][k.Row, k.Column])])];
         return new CalculationResult(calculated, circular, outcome.Iterations, outcome.Settled);
+    }
+
+    /// <summary>
+    /// Enters what INDIRECT, OFFSET and INDEX were seen to read, so those cells are calculated first from now on; true when
+    /// one of them read a formula calculated in this plan, and is to be calculated again.
+    /// </summary>
+    private bool RecordReads(CalculationPlan plan, IReadOnlyList<CellKey[]> circular)
+    {
+        // A cycle's formulas are ordered by the cycle; what they read as they run adds nothing to that.
+        HashSet<CellKey> rings = reads.IsEmpty ? [] : [.. circular.SelectMany(ring => ring)];
+        Dictionary<(int Sheet, int Column), List<int>>? planned = null;
+        bool again = false;
+        while (reads.TryDequeue(out (CellKey Cell, Precedent[]? Areas) read))
+        {
+            if (read.Areas is null)
+            {
+                again |= graph.SetReadsItself(read.Cell);
+                continue;
+            }
+
+            if (rings.Contains(read.Cell) || !graph.SetRuntime(read.Cell, read.Areas))
+            {
+                continue;
+            }
+
+            planned ??= DependencyGraph.Planned(plan);
+            if (ReadsOneOf(read.Cell, read.Areas, planned))
+            {
+                graph.Changed(read.Cell);
+                again = true;
+            }
+        }
+
+        return again;
+    }
+
+    private static bool ReadsOneOf(CellKey reader, Precedent[] areas, Dictionary<(int Sheet, int Column), List<int>> planned)
+    {
+        foreach (((int sheet, int column), List<int> rows) in planned)
+        {
+            foreach (Precedent area in areas)
+            {
+                if (area.Sheet != sheet || column < area.Range.First.Column || column > area.Range.Last.Column)
+                {
+                    continue;
+                }
+
+                int at = rows.BinarySearch(area.Range.First.Row);
+                for (at = at < 0 ? ~at : at; at < rows.Count && rows[at] <= area.Range.Last.Row; at++)
+                {
+                    if (sheet != reader.Sheet || column != reader.Column || rows[at] != reader.Row)
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
     }
 
     /// <summary>What a formula can read besides cells: the sheets in order, the names and their formulas, and the tables.</summary>
@@ -158,12 +242,9 @@ internal sealed class Calculator
     /// <summary>Starts again: every sheet's formulas compiled and entered into an empty graph.</summary>
     private void Build()
     {
-        foreach (long packed in cells.Keys.ToList())
-        {
-            graph.Remove(CellKey.Unpack(packed));
-        }
-
+        graph.Clear();
         cells.Clear();
+        arrayCells = 0;
         blockedSpills.Clear();
         ids.Clear();
         sheets.Clear();
@@ -206,7 +287,13 @@ internal sealed class Calculator
     {
         CellKey key = new(ids[sheet], row, column);
         ref readonly CellRecord record = ref sheet.Store.Get(row, column);
+        if (cells.TryGetValue(key.Packed, out FormulaCell? old) && old.Output is { } filled)
+        {
+            arrayCells -= filled.CellCount;
+        }
+
         FormulaCell? cell = record.Kind == CellKind.Formula ? Compile(sheet, row, column, sheet.Formulas[(int)record.Payload]) : null;
+        arrayCells += cell?.Output?.CellCount ?? 0;
         if (cell is null)
         {
             if (cells.Remove(key.Packed))
@@ -260,9 +347,9 @@ internal sealed class Calculator
         }
 
         RangeAddress? output = entry.ArrayRange is { } range && range.First == at && (range.CellCount > 1 || sheet.IsDynamic(entry)) ? range : null;
-        if (output is { CellCount: > MaxArrayCells })
+        if (output is { CellCount: var size } && (size > MaxArrayCells || arrayCells + size > ArrayCellLimit))
         {
-            // A range this large is not something Excel fills either; the cells keep what they hold.
+            // Too large a range, or too many in the workbook; the cells keep what they hold.
             return null;
         }
 
@@ -296,6 +383,12 @@ internal sealed class Calculator
     /// </summary>
     private void Analyze(FormulaNode node, EvalContext context, List<Precedent> precedents, ref bool isVolatile)
     {
+        if (!DeepFormula.HasStack)
+        {
+            AnalyzeOnLargeStack(node, context, precedents, ref isVolatile);
+            return;
+        }
+
         switch (node)
         {
             case ReferenceNode reference:
@@ -316,9 +409,9 @@ internal sealed class Calculator
                     AnalyzeName(new NameNode(null, function.Name), context, precedents, ref isVolatile);
                 }
 
-                foreach (Argument argument in function.Arguments)
+                for (int i = 0; i < function.Arguments.Length; i++)
                 {
-                    Analyze(argument.Node, context, precedents, ref isVolatile);
+                    AnalyzeArgument(called, function.Arguments, i, context, precedents, ref isVolatile);
                 }
 
                 break;
@@ -351,9 +444,99 @@ internal sealed class Calculator
                 if (binary.Operator == BinaryOperator.Range)
                 {
                     Span(precedents, start);
+                    if (IsIndex(binary.Left) || IsIndex(binary.Right))
+                    {
+                        LeaveOutOwnCell(context, precedents, start);
+                    }
                 }
 
                 break;
+        }
+    }
+
+    private void AnalyzeOnLargeStack(FormulaNode node, EvalContext context, List<Precedent> precedents, ref bool isVolatile)
+    {
+        bool found = isVolatile;
+        DeepFormula.Continue(() => Analyze(node, context, precedents, ref found));
+        isVolatile = found;
+    }
+
+    /// <summary>
+    /// An argument's reads. A function that only asks where a reference is reads none of its cells: =ROW(A1) in A1 reads
+    /// nothing. OFFSET reads none of the reference it starts from; INDEX's may hold the formula's own cell without it being
+    /// read, so that cell is left out, and it counts when INDEX gives it (see <see cref="Calculate(CellKey)"/>).
+    /// </summary>
+    private void AnalyzeArgument(string called, Argument[] arguments, int index, EvalContext context, List<Precedent> precedents, ref bool isVolatile)
+    {
+        FormulaNode node = arguments[index].Node;
+        bool reference = IsPlainReference(node);
+        if (reference && (called is "ROW" or "ROWS" or "COLUMN" or "COLUMNS" or "AREAS" or "ISREF" or "SHEET"
+            || (called == "OFFSET" && index == 0)
+            || (called == "CELL" && index == 1 && arguments[0].Node is StringNode info && AsksWhere(info.Value))))
+        {
+            return;
+        }
+
+        int start = precedents.Count;
+        Analyze(node, context, precedents, ref isVolatile);
+        if (reference && index == 0 && called == "INDEX")
+        {
+            LeaveOutOwnCell(context, precedents, start);
+        }
+        else if (reference && called is "FORMULATEXT" or "ISFORMULA")
+        {
+            LeaveOutOwnCell(context, precedents, start);
+        }
+    }
+
+    private static bool IsPlainReference(FormulaNode node) => node switch
+    {
+        ReferenceNode or StructuredNode => true,
+        BinaryNode { Operator: BinaryOperator.Range } range => IsPlainReference(range.Left) && IsPlainReference(range.Right),
+        ParenthesesNode parentheses => parentheses.Items.All(item => IsPlainReference(item.Node)),
+        _ => false,
+    };
+
+    private static bool IsIndex(FormulaNode node) => node is FunctionNode function && FormulaCompiler.FunctionName(function.Name) == "INDEX";
+
+    /// <summary>The kinds of CELL's information that are not the cell's value.</summary>
+    private static bool AsksWhere(string info) => info.ToUpperInvariant() is
+        "ADDRESS" or "COL" or "COLOR" or "FILENAME" or "FORMAT" or "PARENTHESES" or "PROTECT" or "ROW" or "WIDTH";
+
+    /// <summary>Takes the formula's own cell out of the ranges from <paramref name="start"/> on, leaving the parts around it.</summary>
+    private void LeaveOutOwnCell(EvalContext context, List<Precedent> precedents, int start)
+    {
+        CellAddress own = new(context.Row, context.Column);
+        int sheet = ids[context.Home];
+        for (int i = precedents.Count - 1; i >= start; i--)
+        {
+            (int on, RangeAddress range) = precedents[i];
+            if (on != sheet || !range.Contains(own))
+            {
+                continue;
+            }
+
+            precedents.RemoveAt(i);
+            (CellAddress first, CellAddress last) = (range.First, range.Last);
+            if (first.Row < own.Row)
+            {
+                precedents.Add(new Precedent(on, new RangeAddress(first.Row, first.Column, own.Row - 1, last.Column)));
+            }
+
+            if (last.Row > own.Row)
+            {
+                precedents.Add(new Precedent(on, new RangeAddress(own.Row + 1, first.Column, last.Row, last.Column)));
+            }
+
+            if (first.Column < own.Column)
+            {
+                precedents.Add(new Precedent(on, new RangeAddress(own.Row, first.Column, own.Row, own.Column - 1)));
+            }
+
+            if (last.Column > own.Column)
+            {
+                precedents.Add(new Precedent(on, new RangeAddress(own.Row, own.Column + 1, own.Row, last.Column)));
+            }
         }
     }
 
@@ -437,13 +620,44 @@ internal sealed class Calculator
     {
         FormulaCell cell = cells[key.Packed];
         EvalContext context = EvalContext.ForCell(cell.Sheet, cell.Row, cell.Column, cell.Origin, names, cell.ArrayMode);
+        double change;
         if (cell.Output is not { } output)
         {
             CellValue result = FormulaEvaluator.Evaluate(cell.Compiled, context);
-            return Move(ref cell.Entry.Result, result);
+            if (context.ReadsOwnCell)
+            {
+                // INDEX gave the formula's own cell: a circular reference, so the cell keeps its value.
+                reads.Enqueue((key, null));
+                return 0;
+            }
+
+            change = Move(ref cell.Entry.Result, result);
+        }
+        else
+        {
+            change = cell.Sheet.IsDynamic(cell.Entry) ? Spill(key, cell, context, output) : FillArray(cell, context, output);
         }
 
-        return cell.Sheet.IsDynamic(cell.Entry) ? Spill(key, cell, context, output) : FillArray(cell, context, output);
+        if (context.ReadAsItRan is { } areas)
+        {
+            reads.Enqueue((key, Areas(areas)));
+        }
+
+        return change;
+    }
+
+    /// <summary>The areas a formula was seen to read, each once and in order; many of them become one box for each sheet.</summary>
+    private Precedent[] Areas(List<SheetArea> read)
+    {
+        IEnumerable<Precedent> areas = read.Where(a => ids.ContainsKey(a.Sheet)).Select(a => new Precedent(ids[a.Sheet], a.Range));
+        if (read.Count > MaxReadAreas)
+        {
+            areas = areas.GroupBy(a => a.Sheet).Select(g => new Precedent(g.Key, new RangeAddress(
+                g.Min(p => p.Range.First.Row), g.Min(p => p.Range.First.Column), g.Max(p => p.Range.Last.Row), g.Max(p => p.Range.Last.Column))));
+        }
+
+        return [.. areas.Distinct().OrderBy(a => a.Sheet).ThenBy(a => a.Range.First.Row).ThenBy(a => a.Range.First.Column)
+            .ThenBy(a => a.Range.Last.Row).ThenBy(a => a.Range.Last.Column)];
     }
 
     /// <summary>Calculates an array formula, which fills its range: a single row or column stretches across it, and #N/A goes past the array's end.</summary>
@@ -501,7 +715,7 @@ internal sealed class Calculator
             if (!blocked)
             {
                 target = new RangeAddress(cell.Row, cell.Column, (int)lastRow, (int)lastColumn);
-                blocked = InTheWay(cell.Sheet, target, old, own);
+                blocked = InTheWay(cell.Sheet, target, old, own) || arrayCells - old.CellCount + target.CellCount > ArrayCellLimit;
             }
         }
 
@@ -539,6 +753,7 @@ internal sealed class Calculator
 
             cell.Entry.Attributes = [new XAttribute("t", "array"), new XAttribute("ref", target.ToString())];
             cells[key.Packed] = cell with { Output = target };
+            arrayCells += target.CellCount - old.CellCount;
             graph.SetOutput(key, target);
             change = double.PositiveInfinity;
         }

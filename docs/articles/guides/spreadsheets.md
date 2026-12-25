@@ -626,6 +626,18 @@ whose result fills the range; a single row or column is repeated across it and c
 Cells sharing a formula in an XLSX file are calculated from the first cell's formula, and `cell.Formula` gives each the
 formula moved to it.
 
+What `INDIRECT` and `OFFSET` refer to is only known as they run; a formula that turns out to have read another too soon is
+calculated again. `ROW`, `ROWS`, `COLUMN`, `COLUMNS` and the other functions that only ask where a reference is read none of
+its cells, so `=ROW(A1)` in A1 is not circular. `ROW` of several rows gives each row's number, and `COLUMN` of several
+columns each column's.
+
+One calculation keeps within these limits, well above what Excel's own are:
+
+- A formula may have 8,192 operators; one with more is not read, and keeps the result it was saved with.
+- The text in the arrays one cell's formula makes may be 134,217,728 characters; past that the formula gives `#VALUE!`.
+- The array formulas and spills of a workbook may fill 16,777,216 cells together. Past that an array formula leaves its
+  cells as they are, and a spill gives `#SPILL!`.
+
 Formulas that read each other in a ring are circular references. With `book.Calculation.Iterate` off, as Excel starts,
 `result.CircularReferences` lists them and their cells keep their values. With it on, each ring is calculated over and
 over until no value moves by more than `Calculation.MaxChange` or `Calculation.MaxIterations` passes have run;
@@ -702,7 +714,8 @@ book.Calculate();
 
 A LAMBDA in a name may call itself. Excel's limit on how deep that goes depends on the formula, as its stack is what runs out,
 at 5,000 to 9,000 calls in what we measured; here calls end with `#NUM!` at 8,192 deep, and a recursion that branches ends
-with `#NUM!` after about 5,000,000 calls, fewer the deeper they are. A LAMBDA left in a cell shows `#CALC!`. Files store these with prefixes on names (`_xlpm.x`), which Egap reads and
+with `#NUM!` after about 5,000,000 calls from inside LAMBDAs in one cell's formula, fewer the deeper they are; each call
+`MAP` and the others make for an element allows a few more. A LAMBDA left in a cell shows `#CALC!`. Files store these with prefixes on names (`_xlpm.x`), which Egap reads and
 writes as Excel does.
 
 ### Structured references
