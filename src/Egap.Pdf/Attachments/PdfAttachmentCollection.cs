@@ -113,13 +113,18 @@ public sealed class PdfAttachmentCollection : IReadOnlyList<PdfAttachment>
         PdfReference reference = attachment.Reference!;
         PdfDictionary spec = (PdfDictionary)document.Objects[reference];
         spec["AFRelationship"] = PdfName.Get(relationship.ToString());
-        PdfArray associated = document.Catalog.Get<PdfArray>("AF") ?? [];
+        // The array is stored only when new: one already there may be an indirect object, which cannot be stored again.
+        if (document.Catalog.Get<PdfArray>("AF") is not PdfArray associated)
+        {
+            associated = [];
+            document.Catalog["AF"] = associated;
+        }
+
         if (!associated.Any(a => a is PdfReference r && r.ObjectNumber == reference.ObjectNumber))
         {
             associated.Add(reference);
         }
 
-        document.Catalog["AF"] = associated;
         return attachment;
     }
 

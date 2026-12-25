@@ -251,6 +251,12 @@ internal static class SignatureWriter
         document.ThrowIfReadOnly();
         // A signature changes only what signing needs: no modification date, which a certification signature might forbid.
         PdfSaveOptions save = new() { Mode = PdfSaveMode.Incremental, UpdateModificationDate = false };
+        if (document.Redacted)
+        {
+            // An update keeps the original bytes, and with them what was removed.
+            throw new PdfException("Content was removed from the document, so a signature cannot be added as an update; save it (it is written whole), open the result and sign that.");
+        }
+
         if (document.WritesWhole(save))
         {
             throw new PdfException("The file needed repair, so a signature cannot be added as an update; save it (it is written whole), open the result and sign that.");

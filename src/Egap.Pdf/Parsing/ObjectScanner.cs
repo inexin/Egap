@@ -26,16 +26,17 @@ internal sealed class ObjectScanner
     {
         Dictionary<int, (long, int)> objects = [];
         List<long> trailers = [];
-        byte[] buffer = new byte[Window + 64];
+        byte[] buffer = new byte[64 + Window + 8];
         for (long start = 0; start < source.Length; start += Window)
         {
-            // Windows overlap by 64 bytes so a header across the boundary is seen whole; matches are taken only from the
-            // window's own part.
+            // Each window is read with 64 bytes before it, for a header's numbers, and 8 after it, so a keyword across the
+            // boundary is seen whole. A keyword belongs to the window it starts in.
             long from = Math.Max(0, start - 64);
-            int count = source.Read(from, buffer.AsSpan(0, (int)Math.Min(buffer.Length, source.Length - from)));
-            Span<byte> span = buffer.AsSpan(0, count);
             int skip = (int)(start - from);
-            for (int at = span[skip..].IndexOf("obj"u8); at >= 0;)
+            int count = source.Read(from, buffer.AsSpan(0, (int)Math.Min(skip + Window + 8, source.Length - from)));
+            Span<byte> span = buffer.AsSpan(0, count);
+            int end = skip + Window;
+            for (int at = span[skip..].IndexOf("obj"u8); at >= 0 && skip + at < end;)
             {
                 int position = skip + at;
                 if (Header(span, position) is (long offset, int number, int generation))
@@ -52,7 +53,7 @@ internal sealed class ObjectScanner
                 at = next < 0 ? -1 : position + 3 + next - skip;
             }
 
-            for (int at = span[skip..].IndexOf("trailer"u8); at >= 0;)
+            for (int at = span[skip..].IndexOf("trailer"u8); at >= 0 && skip + at < end;)
             {
                 int position = skip + at;
                 if (position == 0 || !CharClass.IsRegular(span[position - 1]))

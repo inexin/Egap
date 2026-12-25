@@ -135,7 +135,7 @@ internal static class BilevelEncoder
             {
                 bool fax = image.ImageCodec is not null;
                 byte[]? data = fax ? ImageDecoder.ReadFaxRows(image) : image.GetDecodedBytes();
-                if (data is null || data.Length < rowBytes * height)
+                if (data is null || data.Length < (long)rowBytes * height)
                 {
                     return null;
                 }

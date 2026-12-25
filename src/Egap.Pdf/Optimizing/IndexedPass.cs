@@ -69,7 +69,9 @@ internal static class IndexedPass
             }
         }
 
-        PdfArray indexed = [PdfName.Get("Indexed"), original, new PdfInteger(count - 1), PdfString.FromBytes(table)];
+        // An array of the image's own already has its place: a reference goes in as it is, an array as a copy.
+        PdfObject colours = stream.Dictionary["ColorSpace"] is PdfReference reference ? reference : original is PdfArray array ? array.Clone() : original;
+        PdfArray indexed = [PdfName.Get("Indexed"), colours, new PdfInteger(count - 1), PdfString.FromBytes(table)];
         byte[] numbers = census.Numbers(stored.Data, components);
         PdfStream encoded = ImageEncoder.PackedStream(IndexedEncoder.Pack(numbers, image.Width, image.Height, bits, 0), image.Width, image.Height, bits, indexed);
 

@@ -241,10 +241,20 @@ internal sealed class ObjectParser
         }
 
         // The length is missing, wrong or unreadable: the data runs to the next endstream (or endobj, or the end of the file
-        // section). The search stops at the next %%EOF, so an update appended to the file never becomes part of the data.
-        long sectionEnd = SourceSearch.IndexOf(source, "%%EOF"u8, start);
-        sectionEnd = sectionEnd < 0 ? source.Length : sectionEnd;
-        long end = SourceSearch.IndexOf(source, "endstream"u8, start, sectionEnd);
+        // section). A %%EOF before that ends the section, so an update appended to the file never becomes part of the data.
+        // It is looked for only up to the endstream found, so that one stream does not cost a read of the whole file.
+        long end = SourceSearch.IndexOf(source, "endstream"u8, start);
+        reader.Touch(end < 0 ? source.Length : end);
+        long sectionEnd = SourceSearch.IndexOf(source, "%%EOF"u8, start, end < 0 ? source.Length : end);
+        if (sectionEnd >= 0)
+        {
+            end = -1;
+        }
+        else
+        {
+            sectionEnd = source.Length;
+        }
+
         if (end >= 0)
         {
             Warn(PdfWarningCode.WrongStreamLength, length is null ? "The stream has no usable /Length; the data was found by searching for 'endstream'." : $"The stream's /Length {length} is wrong; the data was found by searching for 'endstream'.", objectStart);

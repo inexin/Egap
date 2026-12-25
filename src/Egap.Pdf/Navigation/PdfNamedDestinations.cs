@@ -147,7 +147,13 @@ public sealed class PdfNamedDestinations
 
     private NameTree? Tree()
     {
-        return document.Catalog.Get<PdfDictionary>("Names")?.Get<PdfDictionary>("Dests") is PdfDictionary root ? new(root, document.Objects, document.Log) : null;
+        if (document.Catalog.Get<PdfDictionary>("Names")?.Get<PdfDictionary>("Dests") is not PdfDictionary root)
+        {
+            return null;
+        }
+
+        // Kept, so that what one lookup checked or read serves the next.
+        return document.DestinationTree?.Root == root ? document.DestinationTree : document.DestinationTree = new(root, document.Objects, document.Log);
     }
 
     private NameTree Create()
