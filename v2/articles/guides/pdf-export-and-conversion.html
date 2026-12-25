@@ -545,10 +545,12 @@ PdfConvert.FromFile(&quot;paper.ps&quot;, &quot;paper.pdf&quot;, new PdfConvertO
     Export = new PdfExportOptions { Optimize = PdfOptimizeOptions.Ebook },
 });
 </code></pre>
-<p>The program cannot reach the disk or the network. <code>MaxSteps</code> and <code>MaxMemory</code> stop one that loops or eats memory; a
-program that stops with an error or at a limit keeps the pages it finished, with a <code>PostScriptError</code> or
-<code>PostScriptLimitReached</code> warning. Transfer functions are worked into the colours, images and shadings they change. Halftone
-screens, which a PDF has no place for, are left out with a <code>PostScriptFeatureIgnored</code> warning.</p>
+<p>The program cannot reach the disk or the network. <code>MaxSteps</code> limits its work and <code>MaxMemory</code> what the job keeps: the
+program's own values and the pages, images, colour spaces and fonts made for it. A job that needs more, such as one with
+very many large pages, can raise them. A program that stops with an error or at a limit keeps the pages it finished, with
+a <code>PostScriptError</code> or <code>PostScriptLimitReached</code> warning. Transfer functions are worked into the colours, images and
+shadings they change. Halftone screens, which a PDF has no place for, are left out with a <code>PostScriptFeatureIgnored</code>
+warning.</p>
 <p><code>setpagedevice</code> works as on a printer: the page size, <code>Orientation</code>, <code>PageOffset</code>, the <code>Install</code>, <code>BeginPage</code> and <code>EndPage</code>
 procedures (so a job that puts several pages on a sheet does) and <code>Policies</code>. What only a printer can do, such as stapling
 or choosing a tray, is accepted and has no effect. The names older jobs use in <code>statusdict</code> (<code>a4tray</code>, <code>setduplexmode</code>,

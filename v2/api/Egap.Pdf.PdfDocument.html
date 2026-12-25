@@ -2036,7 +2036,7 @@ scans.Save("scans.pdf");</code></pre>
 
   <h3 id="Egap_Pdf_PdfDocument_FromPostScript_System_IO_Stream_Egap_Pdf_PdfPostScriptOptions_System_Threading_CancellationToken_" data-uid="Egap.Pdf.PdfDocument.FromPostScript(System.IO.Stream,Egap.Pdf.PdfPostScriptOptions,System.Threading.CancellationToken)">
   FromPostScript(Stream, PdfPostScriptOptions?, CancellationToken)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/PostScriptPages.cs/#L116"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/PostScriptPages.cs/#L118"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>A new document from a PostScript or EPS file read from a stream, as
@@ -2094,7 +2094,7 @@ scans.Save("scans.pdf");</code></pre>
 
   <h3 id="Egap_Pdf_PdfDocument_FromPostScript_System_ReadOnlyMemory_System_Byte__Egap_Pdf_PdfPostScriptOptions_System_Threading_CancellationToken_" data-uid="Egap.Pdf.PdfDocument.FromPostScript(System.ReadOnlyMemory{System.Byte},Egap.Pdf.PdfPostScriptOptions,System.Threading.CancellationToken)">
   FromPostScript(ReadOnlyMemory&lt;byte&gt;, PdfPostScriptOptions?, CancellationToken)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/PostScriptPages.cs/#L134"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/PostScriptPages.cs/#L136"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>A new document from a PostScript or EPS file held in memory, as
@@ -2149,7 +2149,7 @@ scans.Save("scans.pdf");</code></pre>
 
   <h3 id="Egap_Pdf_PdfDocument_FromPostScript_System_String_Egap_Pdf_PdfPostScriptOptions_System_Threading_CancellationToken_" data-uid="Egap.Pdf.PdfDocument.FromPostScript(System.String,Egap.Pdf.PdfPostScriptOptions,System.Threading.CancellationToken)">
   FromPostScript(string, PdfPostScriptOptions?, CancellationToken)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/PostScriptPages.cs/#L99"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/PostScriptPages.cs/#L101"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>A new document from a PostScript or Encapsulated PostScript file: the program is run by Egap's PostScript interpreter
@@ -2157,8 +2157,9 @@ scans.Save("scans.pdf");</code></pre>
 clips as PDF vectors and its colours in their own spaces: gray, RGB and CMYK as they are, CIE-based colours as Lab,
 spot colours as Separation and DeviceN with their tint transforms, overprint kept. Pages are the size
 <code>setpagedevice</code> sets, or else the size the file's <code>%%BoundingBox</code> comment gives when it starts at the
-origin, else US Letter; an EPS file is one page the size of its bounding box (<code>%%HiResBoundingBox</code> first), and a DOS
-EPS binary header is followed to the PostScript. The title and creator comments go into the document information.</p>
+origin, else US Letter; an EPS file is one page the size of its bounding box (<code>%%HiResBoundingBox</code> first;
+a box with a side or a corner past 1,000,000 points gives US Letter), and a DOS EPS binary header is followed to the
+PostScript. The title and creator comments go into the document information.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 

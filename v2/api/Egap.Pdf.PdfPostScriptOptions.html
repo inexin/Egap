@@ -192,7 +192,7 @@ Class PdfPostScriptOptions  <a class="header-action link-secondary" title="View 
 
   <h3 id="Egap_Pdf_PdfPostScriptOptions_FontResolver" data-uid="Egap.Pdf.PdfPostScriptOptions.FontResolver">
   FontResolver
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/PostScriptPages.cs/#L60"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/PostScriptPages.cs/#L61"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Gets what finds a font the program uses but does not include: called with the font's PostScript name (such as
@@ -235,10 +235,11 @@ same way with a <a class="xref" href="Egap.Pdf.PdfWarningCode.html#Egap_Pdf_PdfW
 
   <h3 id="Egap_Pdf_PdfPostScriptOptions_MaxMemory" data-uid="Egap.Pdf.PdfPostScriptOptions.MaxMemory">
   MaxMemory
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/PostScriptPages.cs/#L38"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Pages/PostScriptPages.cs/#L39"><i class="bi bi-code-slash"></i></a>
   </h3>
 
-  <div class="markdown level1 summary"><p>Gets the bytes the program's strings, arrays and dictionaries may take. A program that makes more is stopped with a
+  <div class="markdown level1 summary"><p>Gets the bytes the job may keep: the program's strings, arrays and dictionaries, and what is kept for it, such as the
+content of its pages, its images, colour spaces, fonts and copies of its paths. A job that keeps more is stopped with a
 <a class="xref" href="Egap.Pdf.PdfWarningCode.html#Egap_Pdf_PdfWarningCode_PostScriptLimitReached">PostScriptLimitReached</a> warning, keeping the pages it finished. Defaults to 1 GiB.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
