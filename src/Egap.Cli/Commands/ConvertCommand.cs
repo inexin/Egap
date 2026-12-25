@@ -391,7 +391,7 @@ internal static class ConvertCommand
                         && XslFoFormat.StylesheetInstruction(File.ReadAllBytes(file.Path)) is { } named)
                     {
                         // The library's message names its options; the command says which of its own to give.
-                        throw new DocumentException($"{file.Display} names a style sheet ({named}), which was not run. Pass a style sheet with --xsl (the xsl argument over MCP), or add --apply-stylesheet-instruction on the command line.");
+                        throw new DocumentException($"{file.Display} names a style sheet ({named}), which was not run. A style sheet is a program, so run it only if you trust where the file came from: with --apply-stylesheet-instruction on the command line, or with --xsl (the xsl argument over MCP, after asking the user).");
                     }
 
                     PdfConvertOptions told = WithLayoutWarnings(session, options, file.Display);
