@@ -26,9 +26,16 @@ internal static class FilterChain
         return dictionary.Get("DecodeParms") switch
         {
             PdfDictionary parameters when index == 0 => parameters,
-            PdfArray array when index < array.Count => array.Get<PdfDictionary>(index),
+            PdfArray array when index >= 0 && index < array.Count => array.Get<PdfDictionary>(index),
             _ => null,
         };
+    }
+
+    /// <summary>The parameters of the image codec, the first image filter; /DecodeParms is one dictionary or an array beside the filters.</summary>
+    public static PdfDictionary? CodecParameters(PdfDictionary dictionary)
+    {
+        // One dictionary beside several filters is taken as the codec's, as some files write it.
+        return dictionary.Get("DecodeParms") as PdfDictionary ?? Parameters(dictionary, Filters(dictionary).FindIndex(IsImageFilter));
     }
 
     /// <summary>

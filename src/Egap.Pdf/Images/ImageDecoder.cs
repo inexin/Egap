@@ -9,6 +9,8 @@ using Egami.Formats.Jpeg;
 using Egami.Formats.Jpeg2000;
 using Egami.Pixels;
 
+using Egap.Pdf.Filters;
+
 namespace Egap.Pdf.Images;
 
 /// <summary>
@@ -185,7 +187,7 @@ internal static class ImageDecoder
         if (options.ApplyMasks && options.KeepFinerMasks && depth == 0 && ownAlpha is null
             && (d.Get("SMask")?.Resolve() as PdfStream ?? d.Get("Mask")?.Resolve() as PdfStream) is PdfStream finer
             && finer.Dictionary.GetInt("Width") is long maskWidth && finer.Dictionary.GetInt("Height") is long maskHeight
-            && (maskWidth > width || maskHeight > height) && maskWidth * maskHeight <= MaxStretchedPixels)
+            && (maskWidth > width || maskHeight > height) && Stretchable(Math.Max(maskWidth, width), Math.Max(maskHeight, height), samples))
         {
             samples = Stretch(samples, (int)Math.Max(maskWidth, width), (int)Math.Max(maskHeight, height));
             (width, height) = (samples.Width, samples.Height);
@@ -526,7 +528,7 @@ internal static class ImageDecoder
             case "DCTDecode":
                 return (FromRaster(Jpeg(data, minimum)), null, null);
             case "JBIG2Decode":
-                Jbig2Globals? globals = d.Get<PdfDictionary>("DecodeParms")?.Get("JBIG2Globals")?.Resolve() is PdfStream g ? Jbig2Globals.Parse(g.GetDecodedBytes()) : null;
+                Jbig2Globals? globals = FilterChain.CodecParameters(d)?.Get("JBIG2Globals")?.Resolve() is PdfStream g ? Jbig2Globals.Parse(g.GetDecodedBytes()) : null;
                 Raster bilevel = Raster.Load(data, Jbig2Format.Info, options: new Jbig2ReaderOptions { Globals = globals });
                 return (FromRaster(bilevel, bilevelBits: true), null, null);
             case "CCITTFaxDecode":
@@ -664,7 +666,7 @@ internal static class ImageDecoder
     /// <summary>CCITT fax data decoded by Egami with the filter's parameters, as PDF samples (1 = white unless BlackIs1).</summary>
     private static Samples Ccitt(byte[] data, PdfDictionary d, int width, int height)
     {
-        PdfDictionary parms = d.Get<PdfDictionary>("DecodeParms") ?? [];
+        PdfDictionary parms = FilterChain.CodecParameters(d) ?? [];
         int columns = (int)(parms.GetInt("Columns") ?? 1728);
         int rows = (int)(parms.GetInt("Rows") ?? height);
         CcittFaxParameters parameters = new()
@@ -788,6 +790,13 @@ internal static class ImageDecoder
     /// <summary>Packed samples, rows padded to whole bytes as PDF stores them (8.9.3).</summary>
     /// <summary>The most pixels an image is stretched to for a finer mask.</summary>
     private const long MaxStretchedPixels = 1L << 26;
+
+    /// <summary>Whether samples may be stretched to a size: its pixels, and the bytes they take, within the limits.</summary>
+    private static bool Stretchable(long width, long height, Samples samples)
+    {
+        return width <= MaxStretchedPixels && height <= MaxStretchedPixels && width * height <= MaxStretchedPixels
+            && width * height * samples.Components * samples.Bits / 8 <= MaxPixels;
+    }
 
     /// <summary>The samples stretched to a larger size by nearest neighbour, at the same depth.</summary>
     private static Samples Stretch(Samples samples, int width, int height)
