@@ -1,7 +1,10 @@
 using System.Text;
+
 using Egami;
 using Egami.Pixels;
+
 using Egap.Documents.Layout;
+
 using Xunit;
 
 namespace Egap.Documents.Tests;

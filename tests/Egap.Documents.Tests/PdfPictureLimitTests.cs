@@ -1,8 +1,10 @@
 using System.Diagnostics;
+
 using Egap.Documents.Layout;
 using Egap.Documents.Pdf;
 using Egap.Documents.Tests.Pdf;
 using Egap.Pdf;
+
 using Xunit;
 
 namespace Egap.Documents.Tests;
