@@ -102,7 +102,7 @@ internal static class PageAnalysis
             List<TableHint> hints = [];
             if (options.Tables != TableDetection.None && options.TableDetector is null)
             {
-                (List<TableDraft> ruled, hints) = RuledTables.Find(content.Paths, pool, content.Images);
+                (List<TableDraft> ruled, hints) = RuledTables.Find(content.Paths, pool, content.Images, cancellationToken);
                 tables.AddRange(ruled);
                 Take(pool, [.. ruled.SelectMany(Glyphs)]);
             }

@@ -26,15 +26,38 @@ internal static class RuledTables
     /// <summary>How close, in points, two rules must be to meet or to be one line.</summary>
     private const double Tolerance = 1.5;
 
+    /// <summary>The most rules, once merged, a page may draw and still be looked at for tables; a page of tables has some hundreds.</summary>
+    private const int MaxRules = 20_000;
+
+    /// <summary>The most rows times columns a grid may have to be a table.</summary>
+    private const int MaxSquares = 100_000;
+
+    /// <summary>The most grids, and the most partly ruled stacks, looked into on a page.</summary>
+    private const int MaxTables = 2000;
+
+    /// <summary>The most times the text between two stacked rules is looked at on a page; later rules are taken to belong together.</summary>
+    private const int MaxSplitChecks = 2000;
+
     /// <summary>A rule: horizontal (a constant y from <see cref="From"/> to <see cref="To"/> in x) or vertical.</summary>
     internal sealed record Rule(bool Horizontal, double At, double From, double To);
 
     /// <summary>The ruled tables among <paramref name="glyphs"/> and the page's paths, with hints for partly ruled ones.</summary>
-    public static (List<TableDraft> Tables, List<TableHint> Hints) Find(IReadOnlyList<PagePath> paths, IReadOnlyList<PageGlyph> glyphs, IReadOnlyList<PageImage>? images = null)
+    public static (List<TableDraft> Tables, List<TableHint> Hints) Find(IReadOnlyList<PagePath> paths, IReadOnlyList<PageGlyph> glyphs, IReadOnlyList<PageImage>? images = null,
+        CancellationToken cancellationToken = default)
     {
         List<Rule> rules = Merge(Rules(paths));
-        List<TableDraft> tables = Nested([.. Candidates(rules, glyphs).Where(t => Rejection(t, paths, glyphs, images) is null)]);
+        if (rules.Count > MaxRules)
+        {
+            return ([], []);
+        }
+
+        List<TableDraft> tables = Nested([.. Candidates(rules, glyphs, cancellationToken: cancellationToken).Where(t =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Rejection(t, paths, glyphs, images) is null;
+        })]);
         List<TableHint> hints = [];
+        int checks = 0;
 
         // Horizontal rules no grid used, stacked over the same span with text between them: a partly ruled table's rules.
         HashSet<Rule> used = [.. tables.SelectMany(t => rules.Where(r => Inside(r, t.Box)))];
@@ -42,11 +65,17 @@ internal static class RuledTables
         foreach (IGrouping<(int, int), Rule> stack in rules.Where(r => r.Horizontal && !used.Contains(r) && r.To - r.From > 40)
             .GroupBy(r => ((int)Math.Round(r.From / 4), (int)Math.Round(r.To / 4))))
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (hints.Count >= MaxTables)
+            {
+                break;
+            }
+
             // A stack splits where the text between two rules is not a table's: a caption, or body text set right across.
             List<Rule> rows = [];
             foreach (Rule rule in stack.OrderBy(r => r.At))
             {
-                if (rows.Count > 0 && Between(rows[^1], rule, glyphs, wordGap ??= Math.Min(BlockBuilder.WordGap(PageReader.Lines(glyphs)), MaxWordGap)))
+                if (rows.Count > 0 && checks++ < MaxSplitChecks && Between(rows[^1], rule, glyphs, wordGap ??= Math.Min(BlockBuilder.WordGap(PageReader.Lines(glyphs)), MaxWordGap)))
                 {
                     Hint(rows, glyphs, hints);
                     rows = [];
@@ -98,13 +127,24 @@ internal static class RuledTables
     }
 
     /// <summary>Every grid the rules draw, before the checks that tell tables from charts and frames.</summary>
-    internal static List<TableDraft> Candidates(List<Rule> rules, IReadOnlyList<PageGlyph> glyphs, bool empty = false)
+    internal static List<TableDraft> Candidates(List<Rule> rules, IReadOnlyList<PageGlyph> glyphs, bool empty = false, CancellationToken cancellationToken = default)
     {
         List<TableDraft> grids = [];
-        foreach (List<Rule> group in Stacked(Groups(rules)))
+        if (rules.Count > MaxRules)
         {
+            return grids;
+        }
+
+        foreach (List<Rule> group in Stacked(Groups(rules, cancellationToken), cancellationToken))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (grids.Count >= MaxTables)
+            {
+                break;
+            }
+
             List<Rule> horizontal = [.. group.Where(r => r.Horizontal)], vertical = [.. group.Where(r => !r.Horizontal)];
-            if (horizontal.Count >= 2 && vertical.Count >= 2 && Grid(horizontal, vertical, glyphs, empty) is TableDraft table)
+            if (horizontal.Count >= 2 && vertical.Count >= 2 && Grid(horizontal, vertical, glyphs, empty, cancellationToken) is TableDraft table)
             {
                 grids.Add(table);
             }
@@ -216,7 +256,8 @@ internal static class RuledTables
             List<List<Rule>> lines = [];
             foreach (Rule rule in sorted)
             {
-                List<Rule>? line = lines.LastOrDefault(l => Math.Abs(l[0].At - rule.At) <= Tolerance);
+                // The rules come by height, so only the last line can be near enough.
+                List<Rule>? line = lines.Count > 0 && Math.Abs(lines[^1][0].At - rule.At) <= Tolerance ? lines[^1] : null;
                 if (line is null)
                 {
                     lines.Add([rule]);
@@ -253,11 +294,12 @@ internal static class RuledTables
     }
 
     /// <summary>Rules joined where a horizontal one meets a vertical one; each group of two rules or more.</summary>
-    private static List<List<Rule>> Groups(List<Rule> rules)
+    private static List<List<Rule>> Groups(List<Rule> rules, CancellationToken cancellationToken)
     {
         int[] parent = [.. Enumerable.Range(0, rules.Count)];
         for (int i = 0; i < rules.Count; i++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             for (int j = i + 1; j < rules.Count; j++)
             {
                 if (rules[i].Horizontal != rules[j].Horizontal && Meet(rules[i], rules[j]))
@@ -274,29 +316,45 @@ internal static class RuledTables
     /// Groups stacked one above the other with the same columns joined into one: a table whose rows are ruled or shaded one
     /// by one, with plain rows or small gaps between them. The columns' rules are carried across the gaps.
     /// </summary>
-    private static List<List<Rule>> Stacked(List<List<Rule>> groups)
+    private static List<List<Rule>> Stacked(List<List<Rule>> groups, CancellationToken cancellationToken)
     {
         List<(List<Rule> Rules, List<double> Xs, PageBox Box)> stack = [.. groups.Select(g => (g, Distinct(g.Where(r => !r.Horizontal).Select(r => r.At)), Bounds(g)))
             .OrderBy(g => g.Item3.Top)];
         for (int i = 0; i < stack.Count; i++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            double row = TallestRow(stack[i].Rules);
             for (int j = i + 1; j < stack.Count; j++)
             {
                 (List<Rule> a, List<double> ax, PageBox ab) = stack[i];
                 (List<Rule> b, List<double> bx, PageBox bb) = stack[j];
-                double gap = bb.Top - ab.Bottom, row = Distinct(a.Where(r => r.Horizontal).Select(r => r.At)) is { Count: >= 2 } ys ? ys.Zip(ys.Skip(1)).Max(p => p.Second - p.First) : 0;
+                double gap = bb.Top - ab.Bottom;
+
+                // Those after start lower still, so none of them is near enough either.
+                if (gap > Math.Max(row * 1.5, Tolerance * 2))
+                {
+                    break;
+                }
+
                 bool sameColumns = ax.Count >= 2 && ax.Count == bx.Count && ax.Zip(bx).All(p => Math.Abs(p.First - p.Second) <= Tolerance * 2);
                 if (sameColumns && gap >= -Tolerance && gap <= Math.Max(row * 1.5, Tolerance * 2))
                 {
                     List<Rule> joined = [.. a, .. b, .. ax.Select(x => new Rule(false, x, ab.Bottom, bb.Top)), new Rule(true, ab.Bottom, ab.Left, ab.Right), new Rule(true, bb.Top, bb.Left, bb.Right)];
                     stack[i] = (Merge(joined), ax, ab.Union(bb));
                     stack.RemoveAt(j);
+                    row = TallestRow(stack[i].Rules);
                     j = i;
                 }
             }
         }
 
         return [.. stack.Select(s => s.Rules)];
+    }
+
+    /// <summary>The greatest step between a group's horizontal rules; 0 for fewer than two heights.</summary>
+    private static double TallestRow(List<Rule> rules)
+    {
+        return Distinct(rules.Where(r => r.Horizontal).Select(r => r.At)) is { Count: >= 2 } ys ? ys.Zip(ys.Skip(1)).Max(p => p.Second - p.First) : 0;
     }
 
     private static PageBox Bounds(List<Rule> rules)
@@ -314,19 +372,22 @@ internal static class RuledTables
     /// The table a group of rules draws: rows and columns between its distinct heights and offsets, cells joined across
     /// missing rules, and the text inside each cell. Null for a single cell, or when no cell holds text.
     /// </summary>
-    private static TableDraft? Grid(List<Rule> horizontal, List<Rule> vertical, IReadOnlyList<PageGlyph> glyphs, bool empty = false)
+    private static TableDraft? Grid(List<Rule> horizontal, List<Rule> vertical, IReadOnlyList<PageGlyph> glyphs, bool empty, CancellationToken cancellationToken)
     {
         List<double> ys = Distinct(horizontal.Select(r => r.At)), xs = Distinct(vertical.Select(r => r.At));
         int rows = ys.Count - 1, columns = xs.Count - 1;
-        if (rows < 1 || columns < 1 || rows * columns < 2)
+        if (rows < 1 || columns < 1 || (long)rows * columns is < 2 or > MaxSquares)
         {
             return null;
         }
 
         // Each grid square joins the one to its right when no rule runs between them, and the one below likewise.
         int[] parent = [.. Enumerable.Range(0, rows * columns)];
+        horizontal = [.. horizontal.OrderBy(r => r.At)];
+        vertical = [.. vertical.OrderBy(r => r.At)];
         for (int r = 0; r < rows; r++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             for (int c = 0; c < columns; c++)
             {
                 if (c + 1 < columns && !Covered(vertical, xs[c + 1], ys[r], ys[r + 1]))
@@ -405,11 +466,12 @@ internal static class RuledTables
         }
 
         // A word whose glyphs fall in two cells has a rule through it: the lines are drawn over text, not around it.
+        Func<PageGlyph, int> cellOf = CellLookup(table);
         int words = 0, cut = 0;
         foreach (PageWord word in PageReader.Lines(glyphs.Where(g => box.Contains(g.Box.CenterX, g.Box.CenterY))).SelectMany(l => l.Words))
         {
             words++;
-            cut += word.Glyphs.Select(g => table.Cells.FindIndex(c => c.Box.Contains(g.Box.CenterX, g.Box.CenterY))).Distinct().Count() > 1 ? 1 : 0;
+            cut += word.Glyphs.Select(cellOf).Distinct().Count() > 1 ? 1 : 0;
         }
 
         if (cut * 10 > words)
@@ -427,6 +489,40 @@ internal static class RuledTables
         return images?.Any(i => i.Shown.Overlap(box) > box.Area * 0.1) == true ? "picture" : null;
     }
 
+    /// <summary>
+    /// The first cell of a table that holds a glyph's middle, or -1. With many cells they are found through the grid of their
+    /// edges rather than one by one.
+    /// </summary>
+    private static Func<PageGlyph, int> CellLookup(TableDraft table)
+    {
+        if (table.Cells.Count <= 64)
+        {
+            return g => table.Cells.FindIndex(c => c.Box.Contains(g.Box.CenterX, g.Box.CenterY));
+        }
+
+        List<double> xs = [.. table.Cells.SelectMany(c => new[] { c.Box.Left, c.Box.Right }).Distinct().Order()];
+        List<double> ys = [.. table.Cells.SelectMany(c => new[] { c.Box.Top, c.Box.Bottom }).Distinct().Order()];
+        int columns = xs.Count - 1, rows = ys.Count - 1;
+        if (columns < 1 || rows < 1)
+        {
+            return _ => -1;
+        }
+
+        int[] squares = [.. Enumerable.Repeat(-1, rows * columns)];
+        for (int i = table.Cells.Count - 1; i >= 0; i--)
+        {
+            PageBox box = table.Cells[i].Box;
+            for (int r = ys.BinarySearch(box.Top); r < ys.BinarySearch(box.Bottom); r++)
+            {
+                int left = xs.BinarySearch(box.Left);
+                squares.AsSpan((r * columns) + left, xs.BinarySearch(box.Right) - left).Fill(i);
+            }
+        }
+
+        PageBox all = table.Box;
+        return g => all.Contains(g.Box.CenterX, g.Box.CenterY) ? squares[(Index(ys, g.Box.CenterY) * columns) + Index(xs, g.Box.CenterX)] : -1;
+    }
+
     /// <summary>The grid row or column a coordinate falls in, given the sorted rule positions (clamped to the grid).</summary>
     private static int Index(List<double> edges, double at)
     {
@@ -435,12 +531,23 @@ internal static class RuledTables
         return Math.Clamp(i, 0, edges.Count - 2);
     }
 
-    /// <summary>Whether rules at <paramref name="at"/> cover most of the span from <paramref name="from"/> to <paramref name="to"/>.</summary>
+    /// <summary>
+    /// Whether rules at <paramref name="at"/> cover most of the span from <paramref name="from"/> to <paramref name="to"/>;
+    /// <paramref name="rules"/> are in order of where they stand.
+    /// </summary>
     private static bool Covered(List<Rule> rules, double at, double from, double to)
     {
         double covered = 0;
-        foreach (Rule rule in rules.Where(r => Math.Abs(r.At - at) <= Tolerance))
+        int low = 0, high = rules.Count;
+        while (low < high)
         {
+            int middle = (low + high) / 2;
+            (low, high) = rules[middle].At >= at - Tolerance ? (low, middle) : (middle + 1, high);
+        }
+
+        for (int i = low; i < rules.Count && rules[i].At <= at + Tolerance; i++)
+        {
+            Rule rule = rules[i];
             covered += Math.Max(0, Math.Min(rule.To, to) - Math.Max(rule.From, from));
         }
 
