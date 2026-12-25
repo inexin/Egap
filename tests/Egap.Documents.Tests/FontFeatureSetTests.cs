@@ -18,7 +18,7 @@ public class FontFeatureSetTests
     [Trait("Category", "Timing")]
     public void ManyTagsAreGatheredQuickly()
     {
-        (string, int)[] tags = [.. Enumerable.Range(0, 60_000).Select(i => (i.ToString("x4"), 1))];
+        (string, int)[] tags = [.. Enumerable.Range(0, 60_000).Select(i => (i.ToString("x4", System.Globalization.CultureInfo.InvariantCulture), 1))];
 
         Stopwatch watch = Stopwatch.StartNew();
         Assert.Equal(60_000, FontFeatures.Of(tags).Count);
