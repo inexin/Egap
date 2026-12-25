@@ -89,7 +89,7 @@
 
 
   <h1 id="Egap_Documents_ImageData" data-uid="Egap.Documents.ImageData" class="text-break">
-Class ImageData  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Extensions.cs/#L172"><i class="bi bi-code-slash"></i></a>
+Class ImageData  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Extensions.cs/#L191"><i class="bi bi-code-slash"></i></a>
   </h1>
 
   <div class="facts text-secondary">
@@ -160,7 +160,7 @@ Class ImageData  <a class="header-action link-secondary" title="View source" hre
 
   <h3 id="Egap_Documents_ImageData__ctor_System_ReadOnlyMemory_System_Byte__System_String_" data-uid="Egap.Documents.ImageData.#ctor(System.ReadOnlyMemory{System.Byte},System.String)">
   ImageData(ReadOnlyMemory&lt;byte&gt;, string)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Extensions.cs/#L172"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Extensions.cs/#L191"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Image bytes as a file stores them, with their media type, such as image/png or image/x-emf.</p>
@@ -200,7 +200,7 @@ Class ImageData  <a class="header-action link-secondary" title="View source" hre
 
   <h3 id="Egap_Documents_ImageData_Bytes" data-uid="Egap.Documents.ImageData.Bytes">
   Bytes
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Extensions.cs/#L172"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Extensions.cs/#L191"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The encoded image.</p>
@@ -232,7 +232,7 @@ Class ImageData  <a class="header-action link-secondary" title="View source" hre
 
   <h3 id="Egap_Documents_ImageData_ContentType" data-uid="Egap.Documents.ImageData.ContentType">
   ContentType
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Extensions.cs/#L172"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Extensions.cs/#L191"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The media type.</p>
@@ -268,7 +268,7 @@ Class ImageData  <a class="header-action link-secondary" title="View source" hre
 
   <h3 id="Egap_Documents_ImageData_FromBytes_System_Byte___" data-uid="Egap.Documents.ImageData.FromBytes(System.Byte[])">
   FromBytes(byte[])
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Extensions.cs/#L175"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Extensions.cs/#L194"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Image data from a file's bytes, the media type guessed from its first bytes (PNG, JPEG, GIF, BMP, TIFF, WebP, EMF, WMF, EPS, SVG).</p>
@@ -305,7 +305,7 @@ Class ImageData  <a class="header-action link-secondary" title="View source" hre
 
   <h3 id="Egap_Documents_ImageData_FromPdf_System_ReadOnlyMemory_System_Byte__System_Int32_Egap_Pdf_PdfPageBox_" data-uid="Egap.Documents.ImageData.FromPdf(System.ReadOnlyMemory{System.Byte},System.Int32,Egap.Pdf.PdfPageBox)">
   FromPdf(ReadOnlyMemory&lt;byte&gt;, int, PdfPageBox)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Extensions.cs/#L198"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Extensions.cs/#L217"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>A page of a PDF file as a picture: <code class="paramref">pdf</code> with the media type <code>application/pdf; page=N</code> (and a
@@ -363,7 +363,7 @@ ImageData second = ImageData.FromPdf(pdf, 2, PdfPageBox.TrimBox);</code></pre>
 
   <h3 id="Egap_Documents_ImageData_GuessContentType_System_ReadOnlySpan_System_Byte__" data-uid="Egap.Documents.ImageData.GuessContentType(System.ReadOnlySpan{System.Byte})">
   GuessContentType(ReadOnlySpan&lt;byte&gt;)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Extensions.cs/#L210"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Extensions.cs/#L229"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The media type of the image in <code class="paramref">bytes</code>, by its signature; application/octet-stream when unknown.</p>
@@ -400,7 +400,7 @@ ImageData second = ImageData.FromPdf(pdf, 2, PdfPageBox.TrimBox);</code></pre>
 </article>
 
         <div class="contribution d-print-none">
-          <a href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Extensions.cs/#L172" class="edit-link">Edit this page</a>
+          <a href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Extensions.cs/#L191" class="edit-link">Edit this page</a>
         </div>
 
 

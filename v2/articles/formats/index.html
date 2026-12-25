@@ -295,6 +295,9 @@ in the format's load options (<code>DocxLoadOptions.Limits</code>, <code>RtfLoad
 </tr>
 </tbody>
 </table>
+<p>A DOCX file can name one thing many times: a header that several sections use, a note referred to more than once, an
+embedded RTF part. Each use is read into the document. After the first, these reads may together come to a 32nd of
+<code>MaxTotalSize</code> (64 MiB by default); an RTF part counts as sixteen times its size.</p>
 <p>DOC files take the same limits in <code>DocumentLoadOptions.Limits</code> (see <a href="doc.html#limits">DOC</a>). XML is read with DTDs
 prohibited and no resolver, so a file cannot reach other files or the network through its markup. Pictures are decoded
 under Egami's <code>SafetyLimits</code> (by default at most 268 million pixels a frame and 2 GiB in all); to tighten them, set
