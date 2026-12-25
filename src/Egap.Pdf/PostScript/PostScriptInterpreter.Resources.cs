@@ -483,13 +483,22 @@ internal sealed partial class PostScriptInterpreter
         }
 
         PsObject cvs = SystemOperator("cvs"), exec = SystemOperator("exec");
+        // The template is read once; each key is then matched against it.
+        Charge(pattern.Length);
+        if (CheckRoom(pattern.Length * 8L) != PsError.None)
+        {
+            return PsError.LimitCheck;
+        }
+
+        List<(char C, bool Literal)> tokens = Tokens(pattern);
         List<PsObject> body = [];
         foreach (PsObject key in keys)
         {
             if (key.Type is PsType.Name or PsType.String)
             {
                 string text = key.Type == PsType.Name ? key.AsName.ToString() : System.Text.Encoding.Latin1.GetString(key.StringSpan);
-                if (!Matches(pattern, text))
+                Charge((long)text.Length * Math.Min(tokens.Count, text.Length) / 256);
+                if (!Matches(tokens, text))
                 {
                     continue;
                 }
@@ -524,13 +533,9 @@ internal sealed partial class PostScriptInterpreter
         return error;
     }
 
-    /// <summary>
-    /// The template match of <c>resourceforall</c>: <c>*</c> any run, <c>?</c> one character, <c>\</c> a literal. Greedy
-    /// with one backtrack point, so it takes time in proportion to the lengths' product at worst.
-    /// </summary>
-    private static bool Matches(string pattern, string text)
+    private static List<(char C, bool Literal)> Tokens(string pattern)
     {
-        List<(char C, bool Literal)> tokens = [];
+        List<(char C, bool Literal)> tokens = new(pattern.Length);
         for (int i = 0; i < pattern.Length; i++)
         {
             if (pattern[i] == '\\' && i + 1 < pattern.Length)
@@ -543,6 +548,15 @@ internal sealed partial class PostScriptInterpreter
             }
         }
 
+        return tokens;
+    }
+
+    /// <summary>
+    /// The template match of <c>resourceforall</c>: <c>*</c> any run, <c>?</c> one character, <c>\</c> a literal. Greedy
+    /// with one backtrack point, so it takes time in proportion to the lengths' product at worst.
+    /// </summary>
+    private static bool Matches(List<(char C, bool Literal)> tokens, string text)
+    {
         int p = 0, t = 0, star = -1, mark = 0;
         while (t < text.Length)
         {

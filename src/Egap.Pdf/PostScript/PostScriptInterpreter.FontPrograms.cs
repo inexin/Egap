@@ -331,7 +331,7 @@ internal sealed partial class PostScriptInterpreter
         dict.AsDictionary.Entries[NameObject("WMode")] = PsObject.Integer(cmap.IsVertical ? 1 : 0);
         dict.AsDictionary.Entries[NameObject("CIDSystemInfo")] = info;
         dict.AsDictionary.Access = PsAccess.ReadOnly;
-        cmaps[dict.AsDictionary] = cmap;
+        cmaps.AddOrUpdate(dict.AsDictionary, cmap);
         predefinedCMapDictionaries[name] = dict;
         return dict;
     }
@@ -369,7 +369,7 @@ internal sealed partial class PostScriptInterpreter
                 return PsError.Undefined;
             }
 
-            if (!selectors.TryUse(cmapSelectors.GetValueOrDefault(Peek().AsDictionary)))
+            if (!selectors.TryUse(cmapSelectors.TryGetValue(Peek().AsDictionary, out CMapSelectors? from) ? from : null))
             {
                 return PsError.LimitCheck;
             }
@@ -433,12 +433,12 @@ internal sealed partial class PostScriptInterpreter
     private void AppendCMapToken(StringBuilder text, in PsObject o, bool inArray = false)
     {
         Charge(1);
+        int before = text.Length;
         switch (o.Type)
         {
             case PsType.String:
                 // A code is at most 4 bytes and its Unicode text at most 512 (5014, bfchar).
                 ReadOnlySpan<byte> bytes = o.StringSpan[..Math.Min(o.Length, 512)];
-                Allocate((bytes.Length * 4) + 8);
                 text.Append('<');
                 foreach (byte b in bytes)
                 {
@@ -465,8 +465,13 @@ internal sealed partial class PostScriptInterpreter
                 }
 
                 text.Append(']');
-                break;
+                return;
         }
+
+        // The text is kept past restore, so it counts as global VM.
+        int grown = text.Length - before;
+        Charge(grown / 16);
+        Allocate((grown * 2L) + 8, global: true);
     }
 
     /// <summary><c>endcmap</c>: the CMap written so far is read and kept with the current dictionary (the CMap's).</summary>
@@ -485,16 +490,17 @@ internal sealed partial class PostScriptInterpreter
         }
 
         header.Append(cmapText);
+        Charge(header.Length / 16);
         CMap cmap = CMap.Parse(Encoding.Latin1.GetBytes(header.ToString()));
         if (cmapParent is not null)
         {
             cmap.Include(cmapParent);
         }
 
-        cmaps[current] = cmap;
+        cmaps.AddOrUpdate(current, cmap);
         if (selectors is not null)
         {
-            cmapSelectors[current] = selectors;
+            cmapSelectors.AddOrUpdate(current, selectors);
         }
 
         selectors = null;
@@ -691,7 +697,7 @@ internal sealed partial class PostScriptInterpreter
             info.AsDictionary.Entries[NameObject("Supplement")] = PsObject.Integer(system.Supplement);
             d.Entries[NameObject("CIDSystemInfo")] = info;
             d.Entries[NameObject("CIDCount")] = PsObject.Integer(face.GlyphCount);
-            outlineFaces[d] = outline;
+            outlineFaces.AddOrUpdate(d, outline);
         }
         else
         {
@@ -714,10 +720,10 @@ internal sealed partial class PostScriptInterpreter
             d.Entries[NameObject("CharStrings")] = charStrings;
             PsObject priv = NewDictionary(1);
             d.Entries[NameObject("Private")] = priv;
-            outlineFaces[charStrings.AsDictionary] = outline;
+            outlineFaces.AddOrUpdate(charStrings.AsDictionary, outline);
 
             // What a copy with a changed CharStrings finds the outlines by.
-            outlineFaces[priv.AsDictionary] = outline;
+            outlineFaces.AddOrUpdate(priv.AsDictionary, outline);
         }
 
         Push(NameObject(fontName));

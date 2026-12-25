@@ -53,6 +53,9 @@ internal sealed partial class PostScriptInterpreter
     }
 
     /// <summary>One glyph a string selects: the font that draws it, its glyph-to-user matrix, its code and what selects it.</summary>
+    // About what one decoded glyph of a string takes in the list that holds them.
+    private const long GlyphBytes = 112;
+
     private readonly record struct Glyph(PsDictionary Leaf, PsMatrix Matrix, int Code, int Selector, int WMode, bool Composite, string? CodeText, string? Name = null);
 
     private enum TextMode
@@ -224,19 +227,42 @@ internal sealed partial class PostScriptInterpreter
         PsObject text = Peek(), proc = Peek(1);
         Pop(2);
         PsObject font = graphics.Font;
-        List<Glyph> glyphs = [];
-        error = Decode(font.AsDictionary, FontMatrixOf(font.AsDictionary), text.StringSpan, glyphs);
-        if (error != PsError.None)
+        // The glyphs are held while the procedure runs, which may show text of its own.
+        long held = HoldGlyphs(text.Length);
+        try
         {
-            return error;
+            List<Glyph> glyphs = [];
+            error = Decode(font.AsDictionary, FontMatrixOf(font.AsDictionary), text.StringSpan, glyphs);
+            return error != PsError.None ? error : CShowGlyphs(glyphs, proc);
         }
+        finally
+        {
+            Release(held);
+        }
+    }
 
+    // Counts the glyph list of a string before it is made, a glyph a byte at most.
+    private long HoldGlyphs(int length)
+    {
+        long bytes = length * GlyphBytes;
+        Allocate(bytes, global: true);
+        return bytes;
+    }
+
+    private PsError CShowGlyphs(List<Glyph> glyphs, PsObject proc)
+    {
+        PsError error;
         foreach (Glyph g in glyphs)
         {
             error = ShowGlyph(g, null, TextMode.Measure, out double wx, out double wy);
             if (error != PsError.None)
             {
                 return error;
+            }
+
+            if (!FitsReal(wx) || !FitsReal(wy))
+            {
+                return PsError.UndefinedResult;
             }
 
             if (!HasRoom(3))
@@ -289,6 +315,8 @@ internal sealed partial class PostScriptInterpreter
         List<double> values = [];
         if (numbers.Type is PsType.Array or PsType.PackedArray)
         {
+            Charge(numbers.Length / 4);
+            values.Capacity = numbers.Length;
             foreach (PsObject n in numbers.ArraySpan)
             {
                 if (!n.IsNumber)
@@ -301,6 +329,7 @@ internal sealed partial class PostScriptInterpreter
         }
         else if (numbers.Type == PsType.String)
         {
+            Charge(numbers.Length / 8);
             PsError decoded = DecodeNumberString(numbers.StringSpan, values);
             if (decoded != PsError.None)
             {
@@ -388,6 +417,11 @@ internal sealed partial class PostScriptInterpreter
 
         Pop(1);
         error = Show(text, TextMode.Measure, 0, 0, 0, 0, -1, PsObject.Null, null, false, false, out double wx, out double wy);
+        if (error == PsError.None && (!FitsReal(wx) || !FitsReal(wy)))
+        {
+            error = PsError.UndefinedResult;
+        }
+
         if (error != PsError.None)
         {
             Push(text);
@@ -528,7 +562,7 @@ internal sealed partial class PostScriptInterpreter
     /// <summary>A CIDFontType 0 font's glyph matrix: its first FDArray entry's FontMatrix before the CIDFont's own.</summary>
     private PsMatrix CidMatrix(PsDictionary font, PsMatrix matrix)
     {
-        if (Lookup(font, "FontType") is { Type: PsType.Integer, IntegerValue: 9 } && !outlineFaces.ContainsKey(font)
+        if (Lookup(font, "FontType") is { Type: PsType.Integer, IntegerValue: 9 } && !outlineFaces.TryGetValue(font, out _)
             && Lookup(font, "FDArray") is { Type: PsType.Array or PsType.PackedArray } fd && fd.Length > 0
             && fd.ArraySpan[0].Type == PsType.Dictionary)
         {
@@ -593,7 +627,7 @@ internal sealed partial class PostScriptInterpreter
 
         if (Lookup(dict.AsDictionary, "CMapName") is { } name && PredefinedCMaps.Get(Describe(name).TrimStart('/')) is CMap predefined)
         {
-            cmaps[dict.AsDictionary] = predefined;
+            cmaps.AddOrUpdate(dict.AsDictionary, predefined);
             return predefined;
         }
 
@@ -608,6 +642,19 @@ internal sealed partial class PostScriptInterpreter
     /// stringwidth.
     /// </summary>
     private PsError Show(in PsObject text, TextMode mode, double ax, double ay, double cx, double cy, int ch, PsObject kproc, List<double>? numbers, bool xNumbers, bool yNumbers, out double totalX, out double totalY)
+    {
+        long held = HoldGlyphs(text.Length);
+        try
+        {
+            return ShowHeld(text, mode, ax, ay, cx, cy, ch, kproc, numbers, xNumbers, yNumbers, out totalX, out totalY);
+        }
+        finally
+        {
+            Release(held);
+        }
+    }
+
+    private PsError ShowHeld(in PsObject text, TextMode mode, double ax, double ay, double cx, double cy, int ch, PsObject kproc, List<double>? numbers, bool xNumbers, bool yNumbers, out double totalX, out double totalY)
     {
         totalX = totalY = 0;
         PsDictionary font = graphics.Font.AsDictionary;

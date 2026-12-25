@@ -1056,7 +1056,8 @@ internal sealed class SubFileDecoder(PostScriptInterpreter interpreter, PsFile s
         }
 
         ReadOnlySpan<byte> window = input[..(int)Math.Min(input.Length, (long)wanted + eod.Length)];
-        int found = window.IndexOf(eod);
+        Interpreter.Charge(eod.Length / 64);
+        int found = PsSearch.IndexOf(window, eod);
         if (found < 0)
         {
             pass = window.Length < eod.Length ? window.Length : window.Length - eod.Length + 1;

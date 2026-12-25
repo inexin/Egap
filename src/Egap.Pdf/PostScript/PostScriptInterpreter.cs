@@ -1408,6 +1408,7 @@ internal sealed partial class PostScriptInterpreter
         }
 
         CloseNewFilters(save.Level);
+        DropBitmapFonts(save.Level);
         SaveLevel = save.Level - 1;
         RestoreGraphics(save.Level);
         return ReturnToDevice(left);
