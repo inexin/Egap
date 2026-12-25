@@ -390,7 +390,7 @@ internal sealed partial class RtfWriter
             Word("levellegal", 1);
         }
 
-        if (level.RestartAfterLevel == 0)
+        if (level.RestartAfterLevel == -1)
         {
             Word("levelnorestart", 1);
         }

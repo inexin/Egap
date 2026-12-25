@@ -134,8 +134,13 @@ internal sealed partial class PageRenderer
             // BC defaults to zero in every component of the group's space (11.6.5.2): black for gray and RGB but white for
             // CMYK, as PDFium, pdf.js and MuPDF read it.
             PdfDictionary? groupResources = group.Dictionary.Get<PdfDictionary>("Resources") ?? Resources;
-            int components = ImageColorSpace.Read(groupSpace, groupResources, null).Components;
-            if (components == 4)
+            ImageColorSpace? read = colors.Space(groupSpace, groupResources, ColorContext.IntentOf(State.RenderingIntent));
+            if (read is null)
+            {
+                Warn(PdfWarningCode.MalformedContent, "A soft mask group's colour space could not be read; its backdrop was taken as black.");
+            }
+
+            if (read?.Components == 4)
             {
                 backdrop = colors.ToRgb(new PdfColor(groupSpace, [0, 0, 0, 0]), groupResources, ColorContext.IntentOf(State.RenderingIntent));
             }
@@ -174,7 +179,7 @@ internal sealed partial class PageRenderer
     private void DrawMaskGroup(Canvas target, System.Numerics.Matrix3x2 layer, PdfStream group, PdfMatrix matrix, PdfDictionary? resources)
     {
         System.Numerics.Matrix3x2 offset = System.Numerics.Matrix3x2.Invert(layer, out System.Numerics.Matrix3x2 fromLayer) ? fromLayer * target.Matrix : System.Numerics.Matrix3x2.Identity;
-        PageRenderer inner = new(target, pageToDevice * offset, settings, cache) { maskDepth = maskDepth + 1 };
+        PageRenderer inner = new(target, pageToDevice * offset, settings, cache) { maskDepth = maskDepth + 1, replayed = replayed };
         PdfContent content = [];
         if (PdfRectangle.FromArray(group.Dictionary.Get<PdfArray>("BBox")) is PdfRectangle box)
         {
@@ -193,6 +198,7 @@ internal sealed partial class PageRenderer
             {
                 Collected.AddRange(inner.Collected);
                 operations += inner.operations;
+                replayed = inner.replayed;
             }
         }
         catch (PdfException e) when (e is not PdfLimitException && readOptions?.Strict != true)

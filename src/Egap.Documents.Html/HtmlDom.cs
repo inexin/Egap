@@ -69,6 +69,9 @@ internal sealed class HtmlDocument : HtmlNode
     /// <summary>The quirks mode the doctype chose.</summary>
     public HtmlQuirksMode QuirksMode { get; set; }
 
+    /// <summary>Whether tags past <see cref="HtmlNestingGuard"/>'s limits were left out of the page before it was parsed.</summary>
+    public bool TagsLeftOut { get; set; }
+
     /// <summary>The root element (html), or null.</summary>
     public HtmlElement? DocumentElement => Children.OfType<HtmlElement>().FirstOrDefault();
 

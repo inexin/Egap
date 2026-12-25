@@ -578,7 +578,7 @@ internal sealed class EpubWriter
             string name = "fonts/font" + (i + 1).ToString(CultureInfo.InvariantCulture) + extension;
             byte[] obfuscated = EpubContainer.Deobfuscate(data, "idpf:" + identifier);
             resources.Add(new Resource("font" + (i + 1).ToString(CultureInfo.InvariantCulture), name, type, obfuscated, "obfuscated"));
-            css.Append("@font-face { font-family: \"").Append(font.Family.Replace("\"", "", StringComparison.Ordinal)).Append("\"; src: url(\"../")
+            css.Append("@font-face { font-family: ").Append(HtmlWriter.CssQuote(font.Family.Replace("\"", "", StringComparison.Ordinal))).Append("; src: url(\"../")
                 .Append(name).Append("\"); font-weight: ").Append(font.Bold ? "bold" : "normal").Append("; font-style: ")
                 .Append(font.Italic ? "italic" : "normal").Append("; }\n");
         }

@@ -10,6 +10,9 @@ internal sealed partial class OdtWriter
 {
     private int tableCount;
 
+    /// <summary>The most columns a table is written with, far more than any text table has; a row with more cells keeps them all.</summary>
+    private const int MaxColumns = 1024;
+
     private void WriteTable(Table table, BlockTarget target)
     {
         if (table.Rows.Count == 0)
@@ -108,18 +111,13 @@ internal sealed partial class OdtWriter
             int column = 0;
             foreach ((Cell cell, int start, int span) in layout[r])
             {
-                for (; column < start; column++)
-                {
-                    rowElement.Add(new XElement(TableNs + "covered-table-cell"));
-                }
+                Cover(rowElement, start - column);
+                column = start;
 
                 CellFormat cellFormat = cell.GetEffectiveFormat();
                 if (continued.Contains(cell))
                 {
-                    for (int i = 0; i < span; i++)
-                    {
-                        rowElement.Add(new XElement(TableNs + "covered-table-cell"));
-                    }
+                    Cover(rowElement, span);
 
                     column += span;
                     continue;
@@ -154,18 +152,12 @@ internal sealed partial class OdtWriter
                     MarkEmptyCell(cellElement, tracked);
                 }
                 rowElement.Add(cellElement);
-                for (int i = 1; i < span; i++)
-                {
-                    rowElement.Add(new XElement(TableNs + "covered-table-cell"));
-                }
+                Cover(rowElement, span - 1);
 
                 column = start + span;
             }
 
-            for (; column < grid.Count; column++)
-            {
-                rowElement.Add(new XElement(TableNs + "covered-table-cell"));
-            }
+            Cover(rowElement, grid.Count - column);
 
             if (!rowElement.Elements().Any(e => e.Name.Namespace == TableNs && e.Name.LocalName.EndsWith("cell", StringComparison.Ordinal)))
             {
@@ -189,6 +181,21 @@ internal sealed partial class OdtWriter
         }
 
         target.Container.Add(element);
+    }
+
+    /// <summary>Adds covered cells; a run longer than any table Word makes is written as one element that repeats.</summary>
+    private static void Cover(XElement row, int count)
+    {
+        if (count > 63)
+        {
+            row.Add(new XElement(TableNs + "covered-table-cell", new XAttribute(TableNs + "number-columns-repeated", Int(count))));
+            return;
+        }
+
+        for (int i = 0; i < count; i++)
+        {
+            row.Add(new XElement(TableNs + "covered-table-cell"));
+        }
     }
 
     /// <summary>An empty cell of a tracked row gets an empty change, so a reader still finds the row's change.</summary>
@@ -219,15 +226,21 @@ internal sealed partial class OdtWriter
     {
         List<(Cell, int, int)> cells = [];
         int column = 0;
-        foreach (Cell cell in row.Cells)
+        NodeCollection<Cell> each = row.Cells;
+        int after = each.Count;
+        foreach (Cell cell in each)
         {
-            int span = Math.Clamp(cell.Format.GridSpan ?? 1, 1, 1000);
+            // Every cell after this one keeps a column of its own.
+            after--;
+            int span = Math.Min(Span(cell), Math.Max(1, MaxColumns - column - after));
             cells.Add((cell, column, span));
             column += span;
         }
 
         return cells;
     }
+
+    private static int Span(Cell cell) => Math.Clamp(cell.Format.GridSpan ?? 1, 1, 1000);
 
     /// <summary>
     /// The cells that continue a vertical merge from the cell above: same grid column and span as a cell above that starts or
@@ -253,10 +266,21 @@ internal sealed partial class OdtWriter
     }
 
     /// <summary>The table's column widths: its grid, else its first row's cell widths, else the text width shared out.</summary>
-    private static List<double> Grid(Table table, double textWidth)
+    private List<double> Grid(Table table, double textWidth)
     {
-        int columns = table.Rows.Max(r => r.Cells.Sum(c => Math.Clamp(c.Format.GridSpan ?? 1, 1, 1000)));
-        columns = Math.Max(columns, 1);
+        int columns = 1;
+        foreach (Row row in table.Rows)
+        {
+            NodeCollection<Cell> cells = row.Cells;
+            int spanned = cells.Sum(Span);
+            int written = Math.Min(spanned, Math.Max(MaxColumns, cells.Count));
+            if (written < spanned)
+            {
+                warnings.Add(ConversionWarningKind.LayoutApproximated, "Table cells spanning past 1,024 columns were narrowed.");
+            }
+
+            columns = Math.Max(columns, written);
+        }
         List<double> grid = table.Grid is { Count: > 0 } g ? [.. g.Take(columns)] : [];
         if (grid.Count < columns)
         {

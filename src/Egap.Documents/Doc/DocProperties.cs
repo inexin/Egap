@@ -657,6 +657,8 @@ internal static class DocProperties
     // PChgTabsPapxOperand and PChgTabsOperand ([MS-DOC] 2.9.183, 2.9.184): the size, the deletions (and, for sprmPChgTabs,
     // the range each deletion clears), then the additions with a TBD each (jc in bits 0-2, tlc in bits 3-5). A deletion is
     // kept as a clearing tab, so the paragraph can take away a style's tab.
+    private const int MaxTabStops = 1024;
+
     private static void ChangeTabs(ParagraphFormat format, ReadOnlySpan<byte> operand, bool close)
     {
         if (operand.Length < 2)
@@ -667,13 +669,13 @@ internal static class DocProperties
         ReadOnlySpan<byte> rest = operand[1..];
         int deleted = rest[0];
         int at = 1;
+        // The stops are kept in position order: each change finds its place rather than looking through them all.
         List<TabStop> stops = [.. format.TabStops ?? []];
         int width = close ? 4 : 2;
         for (int i = 0; i < deleted && at + (2 * i) + 2 <= rest.Length; i++)
         {
             int position = BinaryPrimitives.ReadInt16LittleEndian(rest[(at + (2 * i))..]);
-            stops.RemoveAll(t => t.Position == WordProperties.Twips(position));
-            stops.Add(new TabStop(WordProperties.Twips(position), TabAlignment.Clear));
+            PutTab(stops, new TabStop(WordProperties.Twips(position), TabAlignment.Clear));
         }
 
         at += width * deleted;
@@ -702,14 +704,39 @@ internal static class DocProperties
                     5 => TabLeader.MiddleDot,
                     _ => TabLeader.None,
                 };
-                double place = WordProperties.Twips(position);
-                stops.RemoveAll(t => t.Position == place);
-                stops.Add(new TabStop(place, alignment, leader));
+                PutTab(stops, new TabStop(WordProperties.Twips(position), alignment, leader));
             }
         }
 
-        stops.Sort((a, b) => a.Position.CompareTo(b.Position));
         WordProperties.SetTabStops(format, stops);
+    }
+
+    // Puts a stop in place of any at its position. Word allows 64 stops in a paragraph; far more than that are left out.
+    private static void PutTab(List<TabStop> stops, TabStop stop)
+    {
+        int low = 0;
+        int high = stops.Count;
+        while (low < high)
+        {
+            int middle = (low + high) >>> 1;
+            if (stops[middle].Position < stop.Position)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle;
+            }
+        }
+
+        if (low < stops.Count && stops[low].Position == stop.Position)
+        {
+            stops[low] = stop;
+        }
+        else if (stops.Count < MaxTabStops)
+        {
+            stops.Insert(low, stop);
+        }
     }
 
     // ---- Sections ([MS-DOC] 2.6.4) ----

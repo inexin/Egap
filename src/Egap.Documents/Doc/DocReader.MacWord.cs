@@ -17,6 +17,8 @@ internal sealed partial class DocReader
     /// <summary>The places of the section marks ($0C) of a Word 4 or 5 document: the others are page breaks.</summary>
     private readonly HashSet<int> macSectionMarks = [];
 
+    private readonly Dictionary<int, ImageData> macPictures = [];
+
     private DocReader(MacWordDocument mac, DocumentLimits limits, WarningCollector warnings)
     {
         this.warnings = warnings;
@@ -44,7 +46,7 @@ internal sealed partial class DocReader
 
             byte[] data = wrapper == MacWordContainer.Wrapper.None ? bytes : fork.ToArray();
             MacWordDocument parsed = MacWordParser.Parse(data, limits, collector);
-            DocReader reader = new(parsed, limits, collector);
+            DocReader reader = new(parsed, limits, collector) { fileLength = bytes.Length };
             reader.ReadMacDocument(parsed);
             warnings = collector.ToList();
             return reader.document;
@@ -308,6 +310,13 @@ internal sealed partial class DocReader
         double width = Math.Clamp(right - left, 0, 31680);
         double height = Math.Clamp(bottom - top, 0, 31680);
         warnings.Add(ConversionWarningKind.PictureDropped, "A Macintosh PICT picture of the Word document is kept but not drawn: Egap does not draw PICT yet.");
-        return new Picture(document, new ImageData(record.Slice(30, (int)length - 30).ToArray(), "image/x-pict"), width, height);
+        if (!macPictures.TryGetValue(location, out ImageData? image))
+        {
+            Pictures.Count(length - 30);
+            image = new ImageData(record.Slice(30, (int)length - 30).ToArray(), "image/x-pict");
+            macPictures[location] = image;
+        }
+
+        return new Picture(document, image, width, height);
     }
 }

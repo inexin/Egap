@@ -218,7 +218,7 @@ internal sealed partial class PdfARules
     /// states and shadings the resources lack, are removed, which viewers skip anyway; text in a font the resources lack is
     /// an unmet rule.
     /// </summary>
-    private void ContentStreams(List<PdfStream> forms)
+    private void ContentStreams(List<PdfDictionary> resources, List<PdfStream> forms)
     {
         for (int i = 0; i < document.Pages.Count; i++)
         {
@@ -229,13 +229,143 @@ internal sealed partial class PdfARules
             }
         }
 
+        Dictionary<PdfStream, List<PdfDictionary>>? drawers = null;
         foreach (PdfStream form in forms)
         {
             if (TryParse(() => PdfContent.Parse(form.GetDecodedBytes())) is PdfContent content)
             {
-                Content(content, form.Dictionary.Get<PdfDictionary>("Resources"), "a form XObject", () => form.SetDecodedBytes(content.ToBytes()), null);
+                PdfDictionary? own = form.Dictionary.Get<PdfDictionary>("Resources");
+                if (own is null && form.Dictionary.GetName("Subtype")?.Value == "Form" && (drawers ??= Drawers(resources)).TryGetValue(form, out List<PdfDictionary>? from))
+                {
+                    own = Inherit(form, content, from);
+                }
+
+                Content(content, own, "a form XObject", () => form.SetDecodedBytes(content.ToBytes()), null);
             }
         }
+    }
+
+    /// <summary>The resource dictionaries that name each form, as an XObject to draw or as a soft mask's group.</summary>
+    private static Dictionary<PdfStream, List<PdfDictionary>> Drawers(List<PdfDictionary> resources)
+    {
+        Dictionary<PdfStream, List<PdfDictionary>> drawers = new(ReferenceEqualityComparer.Instance);
+        foreach (PdfDictionary dictionary in resources)
+        {
+            foreach (PdfObject value in ResourceWalker.Values(dictionary.Get<PdfDictionary>("XObject")))
+            {
+                Note(value, dictionary);
+            }
+
+            foreach (PdfObject value in ResourceWalker.Values(dictionary.Get<PdfDictionary>("ExtGState")))
+            {
+                if (value is PdfDictionary state && state.Get<PdfDictionary>("SMask")?.Get<PdfStream>("G") is PdfStream group)
+                {
+                    Note(group, dictionary);
+                }
+            }
+        }
+
+        return drawers;
+
+        void Note(PdfObject value, PdfDictionary dictionary)
+        {
+            if (value is PdfStream stream && stream.Dictionary.GetName("Subtype")?.Value == "Form" && !stream.Dictionary.ContainsKey("Resources"))
+            {
+                if (!drawers.TryGetValue(stream, out List<PdfDictionary>? list))
+                {
+                    drawers[stream] = list = [];
+                }
+
+                list.Add(dictionary);
+            }
+        }
+    }
+
+    /// <summary>
+    /// A form without resources takes the names it uses from those of what draws it (ISO 32000-1 7.8.3), and PDF/A asks that
+    /// it have them itself (ISO 19005-2 6.2.2): they are gathered and written on it. Null when what draws it has none of them.
+    /// </summary>
+    private PdfDictionary? Inherit(PdfStream form, PdfContent content, List<PdfDictionary> from)
+    {
+        PdfDictionary gathered = [];
+        HashSet<string> differing = [];
+        foreach (PdfOperation operation in content)
+        {
+            if (Reference(operation) is (string category, PdfName name) && gathered.Get<PdfDictionary>(category)?.Get(name) is null)
+            {
+                Gather(category, name);
+            }
+        }
+
+        if (gathered.Count == 0)
+        {
+            return null;
+        }
+
+        // With resources of its own the form no longer looks in the others, so their default colour spaces come along.
+        foreach (string space in (string[])["DefaultGray", "DefaultRGB", "DefaultCMYK"])
+        {
+            Gather("ColorSpace", PdfName.Get(space));
+        }
+
+        inherited[form] = gathered;
+        if (differing.Count > 0)
+        {
+            Issue("6.2.2", $"a form XObject has no resources of its own and is drawn where the same name means different things ({string.Join(", ", differing.Take(5))})");
+        }
+        else
+        {
+            Issue("6.2.2", "a form XObject uses the resources of what draws it and has none of its own; they are written on it", () => form.Dictionary["Resources"] = gathered);
+        }
+
+        return gathered;
+
+        void Gather(string category, PdfName name)
+        {
+            PdfObject? entry = null;
+            foreach (PdfDictionary dictionary in from)
+            {
+                if (dictionary.Get<PdfDictionary>(category)?[name] is PdfObject found && found.Resolve() is not (null or PdfNull))
+                {
+                    if (entry is null)
+                    {
+                        entry = found;
+                    }
+                    else if (!Same(entry, found))
+                    {
+                        differing.Add(name.Value);
+                    }
+                }
+            }
+
+            if (entry is not null)
+            {
+                if (gathered.Get<PdfDictionary>(category) is not PdfDictionary entries)
+                {
+                    gathered[category] = entries = [];
+                }
+
+                // A stream is kept as its reference; an array or dictionary written directly is copied.
+                entries[name] = entry switch { PdfArray array => array.Clone(), PdfDictionary direct => direct.Clone(), _ => entry };
+            }
+        }
+    }
+
+    /// <summary>The resource an operator names: its category and name, or null when it names none.</summary>
+    private static (string Category, PdfName Name)? Reference(PdfOperation operation)
+    {
+        (string? category, int index) = operation.Operator switch
+        {
+            "Do" => ("XObject", 0),
+            "gs" => ("ExtGState", 0),
+            "sh" => ("Shading", 0),
+            "Tf" => ("Font", 0),
+            "cs" or "CS" when operation.GetName(0)?.Value is not ("DeviceGray" or "DeviceRGB" or "DeviceCMYK" or "Pattern") => ("ColorSpace", 0),
+            "scn" or "SCN" when operation.Operands.Count > 0 && operation.Operands[^1] is PdfName => ("Pattern", operation.Operands.Count - 1),
+            "BDC" or "DP" when operation.Operands.Count > 1 && operation.Operands[1] is PdfName => ("Properties", 1),
+            _ => ((string?)null, 0),
+        };
+        return category is not null && operation.GetName(index) is PdfName name ? (category, name) : null;
     }
 
     private void Content(PdfContent content, PdfDictionary? resources, string where, Action write, int? page)
@@ -255,18 +385,7 @@ internal sealed partial class PdfARules
                 continue;
             }
 
-            (string? category, int index) = operation.Operator switch
-            {
-                "Do" => ("XObject", 0),
-                "gs" => ("ExtGState", 0),
-                "sh" => ("Shading", 0),
-                "Tf" => ("Font", 0),
-                "cs" or "CS" when operation.GetName(0)?.Value is not ("DeviceGray" or "DeviceRGB" or "DeviceCMYK" or "Pattern") => ("ColorSpace", 0),
-                "scn" or "SCN" when operation.Operands.Count > 0 && operation.Operands[^1] is PdfName => ("Pattern", operation.Operands.Count - 1),
-                "BDC" or "DP" when operation.Operands.Count > 1 && operation.Operands[1] is PdfName => ("Properties", 1),
-                _ => ((string?)null, 0),
-            };
-            if (category is not null && operation.GetName(index) is PdfName name && resources?.Get<PdfDictionary>(category)?.Get(name)?.Resolve() is null)
+            if (Reference(operation) is (string category, PdfName name) && resources?.Get<PdfDictionary>(category)?.Get(name)?.Resolve() is null)
             {
                 if (category is "Font" or "ColorSpace" or "Pattern" or "Properties")
                 {
@@ -288,9 +407,13 @@ internal sealed partial class PdfARules
         {
             Issue("6.2.6", $"{where} sets rendering intents PDF does not define ({string.Join(", ", intents.Select(o => o.GetName(0)!.Value).Distinct().Take(5))}); they are set to RelativeColorimetric", () =>
             {
-                foreach (PdfOperation operation in intents)
+                HashSet<PdfOperation> found = new(intents, ReferenceEqualityComparer.Instance);
+                for (int i = 0; i < content.Count; i++)
                 {
-                    content[content.IndexOf(operation)] = new PdfOperation("ri", [PdfName.Get("RelativeColorimetric")]);
+                    if (found.Contains(content[i]))
+                    {
+                        content[i] = new PdfOperation("ri", [PdfName.Get("RelativeColorimetric")]);
+                    }
                 }
 
                 write();
@@ -303,11 +426,11 @@ internal sealed partial class PdfARules
             string missing = dangling.Count > 0 ? $"references to resources it lacks ({string.Join(", ", dangling.Select(o => o.GetName(0)?.Value).Distinct().Take(5))})" : "";
             Issue("6.2.2", $"{where} has {string.Join(" and ", new[] { what, missing }.Where(t => t.Length > 0))}; they are removed", () =>
             {
-                foreach (PdfOperation operation in unknown.Concat(dangling))
-                {
-                    content.Remove(operation);
-                }
-
+                // All in one pass: taking them out one at a time would search and shift the list once for each.
+                HashSet<PdfOperation> removed = new(unknown.Concat(dangling), ReferenceEqualityComparer.Instance);
+                PdfOperation[] kept = [.. content.Where(o => !removed.Contains(o))];
+                content.Clear();
+                content.AddRange(kept);
                 write();
             }, page);
         }

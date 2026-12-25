@@ -156,7 +156,8 @@ if (report.Succeeded)
 - Expecting every CSS layout feature: `position: sticky`, subgrid, masonry, named grid lines and inline flex and grid
   boxes are not laid out as such.
 - Deep or huge pages: `HtmlLoadOptions.Limits` (`DocumentLimits`) bounds page size and nesting; deeper elements are kept as
-  plain text and a page past a limit throws a `DocumentLimitException`.
+  plain text and a page past a limit throws a `DocumentLimitException`. Extreme lengths, font sizes, row spans and runs of
+  unclosed formatting tags are held to a fixed most instead, and the text is kept.
 - Books under DRM are refused when an EPUB is loaded.
 
 ## More

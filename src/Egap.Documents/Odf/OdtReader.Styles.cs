@@ -187,14 +187,34 @@ internal sealed partial class OdtReader
         return style.ParentName is { } parent && parent != style.Name ? Find(style.Family, parent) : null;
     }
 
-    /// <summary>The style and its parents, nearest first, stopping at a loop.</summary>
-    private IEnumerable<OdfStyle> Chain(OdfStyle? style)
+    /// <summary>The most styles of a chain of parents that are followed, far more than any real document nests.</summary>
+    private const int MaxStyleChain = 64;
+
+    // Each style's chain, walked once: every paragraph of the style asks for it again. A parent's name can mean another
+    // style in another scope, so the scope is part of the key.
+    private readonly Dictionary<(Dictionary<(string Family, string Name), OdfStyle> Scope, OdfStyle Style), OdfStyle[]> chains = [];
+
+    /// <summary>The style and its parents, nearest first, stopping at a loop or after <see cref="MaxStyleChain"/> of them.</summary>
+    private OdfStyle[] Chain(OdfStyle? style)
     {
-        HashSet<OdfStyle> seen = [];
-        for (OdfStyle? s = style; s is not null && seen.Add(s); s = ParentOf(s))
+        if (style is null)
         {
-            yield return s;
+            return [];
         }
+
+        if (!chains.TryGetValue((autoScope, style), out OdfStyle[]? chain))
+        {
+            HashSet<OdfStyle> seen = [];
+            List<OdfStyle> found = [];
+            for (OdfStyle? s = style; s is not null && found.Count < MaxStyleChain && seen.Add(s); s = ParentOf(s))
+            {
+                found.Add(s);
+            }
+
+            chains[(autoScope, style)] = chain = [.. found];
+        }
+
+        return chain;
     }
 
     /// <summary>An attribute of a properties element, from the style, its parents or the family's default style.</summary>
@@ -261,7 +281,8 @@ internal sealed partial class OdtReader
 
         foreach (OdfStyle style in made)
         {
-            if (ParentOf(style) is { Model: { } parent } && parent.Type == style.Model!.Type)
+            // A style whose chain is as long as the reader follows, or longer, stands alone.
+            if (ParentOf(style) is { Model: { } parent } && parent.Type == style.Model!.Type && Chain(style).Length < MaxStyleChain)
             {
                 try
                 {
@@ -463,7 +484,8 @@ internal sealed partial class OdtReader
             automatic.Add(s);
         }
 
-        for (int i = automatic.Count - 1; i >= 0; i--)
+        // Automatic styles build on common ones (ODF 1.3 Part 3, 19.510): the few nearest of a longer chain are applied.
+        for (int i = Math.Min(automatic.Count, 8) - 1; i >= 0; i--)
         {
             if (paragraph is not null)
             {
@@ -1174,7 +1196,7 @@ internal sealed partial class OdtReader
     {
         if (Shown(master.Element(StyleNs + what)) is { } main)
         {
-            ReadStory(main, section.HeadersFooters.GetOrAdd(primary).Blocks);
+            ReadMasterStory(main, section.HeadersFooters.GetOrAdd(primary).Blocks);
             headerFootersSeen.Add(primary);
         }
         else if (headerFootersSeen.Contains(primary))
@@ -1190,17 +1212,17 @@ internal sealed partial class OdtReader
         if (Shown(master.Element(StyleNs + what + "-left")) is { } left)
         {
             document.Settings.EvenAndOddHeaders = true;
-            ReadStory(left, section.HeadersFooters.GetOrAdd(even).Blocks);
+            ReadMasterStory(left, section.HeadersFooters.GetOrAdd(even).Blocks);
         }
         else if (document.Settings.EvenAndOddHeaders && Shown(master.Element(StyleNs + what)) is { } same)
         {
-            ReadStory(same, section.HeadersFooters.GetOrAdd(even).Blocks);
+            ReadMasterStory(same, section.HeadersFooters.GetOrAdd(even).Blocks);
         }
 
         if (Shown(master.Element(StyleNs + what + "-first")) is { } firstPage)
         {
             section.PageSetup.DifferentFirstPage = true;
-            ReadStory(firstPage, section.HeadersFooters.GetOrAdd(first).Blocks);
+            ReadMasterStory(firstPage, section.HeadersFooters.GetOrAdd(first).Blocks);
         }
     }
 
@@ -1210,7 +1232,7 @@ internal sealed partial class OdtReader
         story.Blocks.Clear();
         if (Shown(master.Element(StyleNs + what)) is { } content)
         {
-            ReadStory(content, story.Blocks);
+            ReadMasterStory(content, story.Blocks);
         }
 
         if (story.Blocks.Count == 0)

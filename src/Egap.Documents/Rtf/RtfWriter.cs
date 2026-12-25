@@ -384,6 +384,7 @@ internal sealed partial class RtfWriter
                 full.SetRawSilently(id, resolved.GetRaw(id));
             }
 
+            full.Size ??= 10;
             return full;
         }
 

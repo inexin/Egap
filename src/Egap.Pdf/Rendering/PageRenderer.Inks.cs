@@ -289,6 +289,43 @@ internal sealed partial class PageRenderer
         }
     }
 
+    /// <summary>The furthest tile from a pattern's origin, in steps, that is drawn.</summary>
+    private const double MaxTileIndex = 1e15;
+
+    /// <summary>
+    /// The most operators one render replays in tiles on plates: each fill keeps to <see cref="MaxInkTiles"/>, but the cells
+    /// of patterns inside patterns multiply.
+    /// </summary>
+    internal const long MaxReplayedOperators = 50_000_000;
+
+    private long replayed;
+
+    private bool replaysLeftOut;
+
+    /// <summary>Counts the operators a fill's tiles replay; false when that passes the limit, and the fill is left out.</summary>
+    private bool Replays(long amount)
+    {
+        if (amount <= MaxReplayedOperators - replayed)
+        {
+            replayed += amount;
+            return true;
+        }
+
+        string message = $"The page's tiling patterns draw more than {MaxReplayedOperators:N0} operators in their tiles; some fills were left out.";
+        if (settings.Strict)
+        {
+            throw new PdfLimitException(nameof(MaxReplayedOperators), message);
+        }
+
+        if (!replaysLeftOut)
+        {
+            replaysLeftOut = true;
+            Warn(PdfWarningCode.MalformedContent, message);
+        }
+
+        return false;
+    }
+
     /// <summary>Whether a colour is a pattern drawn on plates by clipping to the shape and replaying the pattern there.</summary>
     private bool PatternOnPlates(PdfColor color)
     {
@@ -340,6 +377,11 @@ internal sealed partial class PageRenderer
 
         PdfMatrix local = space * fromUser;
         Matrix3x2 toUser = new((float)local.A, (float)local.B, (float)local.C, (float)local.D, (float)local.E, (float)local.F);
+        if (!Finite(toUser))
+        {
+            return false;
+        }
+
         if (dictionary.GetInt("PatternType") == 2)
         {
             if (dictionary.Get("Shading")?.Resolve() is not PdfObject shading || Shading(shading) is not ShadingPaint ready)
@@ -400,7 +442,7 @@ internal sealed partial class PageRenderer
             tint = colors.ToRgb(new PdfColor(under, color.Components), Resources, ColorContext.IntentOf(State.RenderingIntent)) ?? default;
         }
 
-        if (Cell(stream, cellBox, tint, uncoloredPattern, inkTint) is not Picture cell)
+        if (Cell(stream, cellBox, tint, uncoloredPattern, inkTint, out long cost) is not Picture cell)
         {
             return false;
         }
@@ -424,7 +466,17 @@ internal sealed partial class PageRenderer
             return false;
         }
 
+        // Tiles far from the pattern's origin have numbers an integer cannot count through, nor a float place.
+        if (!(Math.Max(Math.Abs(west), Math.Abs(east)) <= MaxTileIndex && Math.Max(Math.Abs(south), Math.Abs(north)) <= MaxTileIndex))
+        {
+            return false;
+        }
+
         long i0 = (long)west, i1 = (long)east, j0 = (long)south, j1 = (long)north;
+        if (!Replays((i1 - i0 + 1) * (j1 - j0 + 1) * cost))
+        {
+            return true;
+        }
 
         int restore = canvas.Save();
         canvas.ClipPath(path, ClipOp.Intersect, smooth);

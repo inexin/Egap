@@ -40,6 +40,7 @@ internal sealed class RtfTokenizer
     private readonly Dictionary<string, string> interned = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string>.AlternateLookup<ReadOnlySpan<char>> lookup;
     private int position;
+    private long raw;
     private int textStart;
     private int textLength;
 
@@ -74,6 +75,12 @@ internal sealed class RtfTokenizer
 
     /// <summary>The control word's parameter, clamped to <see cref="int"/>; 0 when it has none.</summary>
     public int Parameter { get; private set; }
+
+    /// <summary>
+    /// The parameter as the 32 bits the file gives, for words that name a value rather than a measure: a list id or a date
+    /// (DTTM, its weekday in the top bits). Valid when <see cref="HasParameter"/> is set.
+    /// </summary>
+    public int RawParameter => unchecked((int)Math.Clamp(raw, int.MinValue, uint.MaxValue));
 
     /// <summary>The control symbol's character.</summary>
     public char Symbol { get; private set; }
@@ -254,7 +261,8 @@ internal sealed class RtfTokenizer
             if (at > digitsStart)
             {
                 HasParameter = true;
-                Parameter = (int)Math.Clamp(negative ? -value : value, -MaxParameter, MaxParameter);
+                raw = negative ? -value : value;
+                Parameter = (int)Math.Clamp(raw, -MaxParameter, MaxParameter);
                 position = at;
             }
         }

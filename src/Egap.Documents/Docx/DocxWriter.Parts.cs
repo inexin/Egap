@@ -566,7 +566,7 @@ internal sealed partial class DocxWriter
         e.Add(DocxPropertyWriter.Val("numFmt", DocxPropertyWriter.NumberFormatName(level.NumberStyle)));
         if (level.RestartAfterLevel is int restart)
         {
-            e.Add(DocxPropertyWriter.Val("lvlRestart", restart.ToString(CultureInfo.InvariantCulture)));
+            e.Add(DocxPropertyWriter.Val("lvlRestart", (restart + 1).ToString(CultureInfo.InvariantCulture)));
         }
 
         if (level.LinkedStyle is { } style)
