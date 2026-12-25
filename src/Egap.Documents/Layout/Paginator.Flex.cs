@@ -388,11 +388,13 @@ internal sealed partial class Paginator
                 }
                 else
                 {
-                    // The line starts the container's next part, in the next column or on the next page.
+                    // The line starts the container's next part, in the next column or on the next page, where it is looked
+                    // at again, to split if it is still too tall.
                     EndPart();
                     partAtTop = true;
                     at = y;
-                    before = 0;
+                    index--;
+                    continue;
                 }
             }
 
