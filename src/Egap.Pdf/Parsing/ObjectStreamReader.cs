@@ -50,6 +50,9 @@ internal static class ObjectStreamReader
 
         StoredObject?[] objects = new StoredObject?[pairs.Count];
         ObjectParser parser = new(lexer, options, resolver);
+        // Objects in a stream do not overlap, so reading them all takes little more than the data itself (a number looks two
+        // tokens ahead, into its neighbours). Entries that keep reading the same bytes are cut off.
+        long budget = (4L * data.Length) + 65_536;
         for (int i = 0; i < pairs.Count; i++)
         {
             (long number, long offset) = pairs[i];
@@ -61,7 +64,14 @@ internal static class ObjectStreamReader
 
             lexer.Position = first + offset;
             lexer.ObjectNumber = (int)number;
+            lexer.Reader.ResetFurthest();
             objects[i] = new StoredObject((int)number, parser.ParseObject());
+            budget -= lexer.Reader.Furthest - (first + offset);
+            if (budget < 0 && i + 1 < pairs.Count)
+            {
+                log.Add(PdfWarningCode.MalformedObjectStream, $"The object stream's entries overlap; those after entry {i} were not read.", null, streamNumber);
+                break;
+            }
         }
 
         return objects;
