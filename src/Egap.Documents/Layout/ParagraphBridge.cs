@@ -55,6 +55,34 @@ internal sealed class ParagraphContent
     /// <summary>Text indices just after a page or column break.</summary>
     public required IReadOnlyList<(int Index, BreakKind Kind)> Breaks { get; init; }
 
+    /// <summary>The page or column break at <paramref name="index"/> of the text, the breaks being in its order.</summary>
+    internal bool TryGetBreak(int index, out BreakKind kind)
+    {
+        int low = 0, high = Breaks.Count - 1;
+        while (low <= high)
+        {
+            int middle = (low + high) / 2;
+            int at = Breaks[middle].Index;
+            if (at == index)
+            {
+                kind = Breaks[middle].Kind;
+                return true;
+            }
+
+            if (at < index)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle - 1;
+            }
+        }
+
+        kind = default;
+        return false;
+    }
+
     /// <summary>Inline objects by placeholder index, in text order.</summary>
     public required IReadOnlyList<Inline> InlineObjects { get; init; }
 
