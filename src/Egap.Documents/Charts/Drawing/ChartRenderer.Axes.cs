@@ -818,6 +818,8 @@ internal sealed partial class ChartRenderer
                 axis.LabelRoom = axis.Wrap + VerticalLabelPadding;
             }
 
+            // Outer levels of categories stand in a column each beside them.
+            axis.LabelRoom += axis.Levels.Count * (lineHeight + 2);
             return;
         }
 
@@ -1103,6 +1105,25 @@ internal sealed partial class ChartRenderer
             }
 
             DrawOneLabel(axis, text, look, along, edge, far, lineHeight);
+        }
+
+        if (axis.Levels.Count > 0 && !axis.Horizontal)
+        {
+            // Turned to read upwards, as Excel writes them, past the innermost labels.
+            float offset = axis.LabelRoom - (axis.Levels.Count * (lineHeight + 2)) - VerticalLabelPadding + SideLabelGap + 2;
+            foreach (List<(string Text, int Start, int Span)> level in axis.Levels)
+            {
+                foreach ((string text, int start, int span) in level)
+                {
+                    float from = axis.Category(start, plot);
+                    float to = axis.Category(start + span - 1, plot);
+                    float half = axis.Band(plot) / 2;
+                    float left = far ? edge + offset : edge - offset - lineHeight;
+                    DrawTextIn(text, look, new RectF(left, Math.Min(from, to) - half, lineHeight, Math.Abs(to - from) + (2 * half)), -90);
+                }
+
+                offset += lineHeight + 2;
+            }
         }
 
         if (axis.Levels.Count > 0 && axis.Horizontal)
