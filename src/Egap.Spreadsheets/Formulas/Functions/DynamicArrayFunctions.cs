@@ -400,16 +400,24 @@ internal static partial class FormulaFunctions
     }
 
     /// <summary>The position in a line of values that a lookup with a match mode and a search mode finds, or -1.</summary>
-    private static int LookupIndex(Func<int, EvalValue> item, int count, in EvalValue wanted, int matchMode, int searchMode, EvalContext context)
+    private static int LookupIndex(Grid line, in EvalValue wanted, int matchMode, int searchMode, EvalContext context)
     {
+        bool byRow = line.Columns == 1;
+        int count = byRow ? line.Rows : line.Columns;
+        Func<int, EvalValue> item = byRow ? i => line[i, 0] : i => line[0, i];
         if (searchMode is 2 or -2)
         {
             return BinaryIndex(item, count, wanted, matchMode, searchMode == -2, context);
         }
 
+        // Past the cells in use every item is blank, so one blank stands for them all.
+        int used = LimitLines(line, count, byRow);
+        int reach = used < count ? used + 1 : count;
+
         if (matchMode == 3)
         {
-            return RegexIndex(item, count, wanted, searchMode, context);
+            int match = RegexIndex(item, reach, wanted, searchMode, context);
+            return searchMode == -1 && match == used && used < count ? count - 1 : match;
         }
 
         bool wildcards = matchMode == 2 && wanted.Kind == EvalKind.Text && Wildcard.Has(wanted.Text);
@@ -417,13 +425,14 @@ internal static partial class FormulaFunctions
         EvalValue goal = wildcards ? EvalValue.FromText(LoseLastTilde(wanted.Text)) : wanted;
         int best = -1;
         EvalValue bestValue = default;
-        for (int n = 0; n < count; n++)
+        for (int n = 0; n < reach; n++)
         {
-            int i = searchMode == -1 ? count - 1 - n : n;
+            int i = searchMode == -1 ? reach - 1 - n : n;
             EvalValue value = item(i);
             if (blank ? value.Kind == EvalKind.Blank : LookupEquals(value, goal, wildcards))
             {
-                return i;
+                // Searching from the end, the last of the blanks past the cells in use is met first.
+                return searchMode == -1 && i == used && used < count ? count - 1 : i;
             }
 
             if (matchMode is -1 or 1 && value.Kind == goal.Kind)
@@ -466,7 +475,7 @@ internal static partial class FormulaFunctions
             {
                 int i = searchMode == -1 ? count - 1 - n : n;
                 EvalValue value = item(i);
-                if (!value.IsError && ExcelValues.TryText(value, context.Culture, out string text, out _) && regex.For(text).IsMatch(text))
+                if (!value.IsError && ExcelValues.TryText(value, context.Culture, out string text, out _) && regex.IsMatch(text))
                 {
                     return i;
                 }
@@ -480,15 +489,34 @@ internal static partial class FormulaFunctions
         return -1;
     }
 
-    /// <summary>A search by bisection of a line in order, ascending or descending.</summary>
+    /// <summary>
+    /// A search by bisection of a line in order, ascending or descending. A blank counts as greater than every value, as Excel
+    /// has it, so the blank cells under sorted data send the search back to the data.
+    /// </summary>
     private static int BinaryIndex(Func<int, EvalValue> item, int count, in EvalValue wanted, int matchMode, bool descending, EvalContext context)
     {
+        if (wanted.Kind is EvalKind.Blank or EvalKind.Missing)
+        {
+            // Looking for a blank: the first of the blanks that end the line, or searching downwards the last.
+            int first = 0, end = count;
+            while (first < end)
+            {
+                int middle = first + ((end - first) / 2);
+                (first, end) = item(middle).Kind == EvalKind.Blank ? (first, middle) : (middle + 1, end);
+            }
+
+            if (first < count)
+            {
+                return descending ? count - 1 : first;
+            }
+        }
+
         int low = 0, high = count - 1, below = -1, above = -1;
         while (low <= high)
         {
             int middle = low + ((high - low) / 2);
             EvalValue value = item(middle);
-            int order = value.IsError ? 1 : ExcelValues.Compare(value, wanted, context);
+            int order = value.IsError || value.Kind == EvalKind.Blank ? 1 : ExcelValues.Compare(value, wanted, context);
             if (order == 0 && value.Kind == wanted.Kind)
             {
                 return middle;
@@ -552,8 +580,7 @@ internal static partial class FormulaFunctions
             return arguments[0];
         }
 
-        bool byRow = line.Columns == 1;
-        int index = LookupIndex(i => byRow ? line[i, 0] : line[0, i], byRow ? line.Rows : line.Columns, arguments[0], matchMode, searchMode, context);
+        int index = LookupIndex(line, arguments[0], matchMode, searchMode, context);
         return index == -2 ? Error(CellError.Value) : index < 0 ? Error(CellError.NotAvailable) : Number(index + 1);
     }
 
@@ -580,7 +607,7 @@ internal static partial class FormulaFunctions
             return Error(CellError.Value);
         }
 
-        int index = LookupIndex(i => byRow ? line[i, 0] : line[0, i], byRow ? line.Rows : line.Columns, arguments[0], matchMode, searchMode, context);
+        int index = LookupIndex(line, arguments[0], matchMode, searchMode, context);
         if (index == -2)
         {
             return Error(CellError.Value);
@@ -765,8 +792,11 @@ internal static partial class FormulaFunctions
             return EvalValue.FromText((instance > 0) == before ? "" : text);
         }
 
-        (int At, int Length)? found = Delimiter(text, delimiters, instance, comparison);
-        if (found is null && end == 1 && Math.Abs(instance) == Count(text, delimiters, comparison) + 1)
+        // One scan gives every place, so both the instance asked for and how many there are.
+        List<(int At, int Length)> places = Places(text, delimiters, comparison);
+        int index = instance > 0 ? instance - 1 : places.Count + instance;
+        (int At, int Length)? found = index >= 0 && index < places.Count ? places[index] : null;
+        if (found is null && end == 1 && Math.Abs(instance) == places.Count + 1)
         {
             found = instance > 0 ? (text.Length, 0) : (0, 0);
         }
@@ -779,32 +809,32 @@ internal static partial class FormulaFunctions
         return EvalValue.FromText(before ? text[..place.At] : text[(place.At + place.Length)..]);
     }
 
-    private static int Count(string text, string[] delimiters, StringComparison comparison)
+    /// <summary>Where the delimiters are, from the start, each search going on past the one before.</summary>
+    private static List<(int At, int Length)> Places(string text, string[] delimiters, StringComparison comparison)
     {
-        int count = 0;
-        while (Delimiter(text, delimiters, count + 1, comparison) is not null)
+        // Where each delimiter is next, looked for again only once that place is passed: -1 when it is nowhere further on.
+        int[] next = new int[delimiters.Length];
+        for (int i = 0; i < next.Length; i++)
         {
-            count++;
+            next[i] = text.IndexOf(delimiters[i], comparison);
         }
 
-        return count;
-    }
-
-    /// <summary>Where the given occurrence of any delimiter is, counted from the start, or from the end when negative.</summary>
-    private static (int At, int Length)? Delimiter(string text, string[] delimiters, int instance, StringComparison comparison)
-    {
-        List<(int At, int Length)> all = [];
+        List<(int At, int Length)> places = [];
         int start = 0;
         while (start <= text.Length)
         {
             int at = -1, length = 0;
-            foreach (string delimiter in delimiters)
+            for (int i = 0; i < next.Length; i++)
             {
-                int found = text.IndexOf(delimiter, start, comparison);
-                if (found >= 0 && (at < 0 || found < at))
+                if (next[i] >= 0 && next[i] < start)
                 {
-                    at = found;
-                    length = delimiter.Length;
+                    next[i] = text.IndexOf(delimiters[i], start, comparison);
+                }
+
+                if (next[i] >= 0 && (at < 0 || next[i] < at))
+                {
+                    at = next[i];
+                    length = delimiters[i].Length;
                 }
             }
 
@@ -813,12 +843,11 @@ internal static partial class FormulaFunctions
                 break;
             }
 
-            all.Add((at, length));
+            places.Add((at, length));
             start = at + length;
         }
 
-        int index = instance > 0 ? instance - 1 : all.Count + instance;
-        return index >= 0 && index < all.Count ? all[index] : null;
+        return places;
     }
 
     private static EvalValue Stack(EvalValue[] arguments, bool vertical)

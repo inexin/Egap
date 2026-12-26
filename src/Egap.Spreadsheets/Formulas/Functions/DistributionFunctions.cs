@@ -240,10 +240,51 @@ internal static partial class FormulaFunctions
             return DistBinomial(last, n, p, true) - (first > 0 ? DistBinomial(first - 1, n, p, true) : 0);
         }
 
-        double total = 0;
-        for (double k = first; k <= last; k++)
+        if (last - first < 64)
         {
-            total += DistMath.BinomialTerm(k, n, p, q);
+            double sum = 0;
+            for (double k = first; k <= last; k++)
+            {
+                sum += DistMath.BinomialTerm(k, n, p, q);
+            }
+
+            return sum;
+        }
+
+        return Math.Min(1, DistBinomialTerms(first, last, n, p, q));
+    }
+
+    /// <summary>
+    /// The sum of the binomial terms from <paramref name="first"/> to <paramref name="last"/>, from the largest outwards until
+    /// they no longer count, each the one before times their ratio.
+    /// </summary>
+    private static double DistBinomialTerms(double first, double last, double n, double p, double q)
+    {
+        double peak = Math.Clamp(Math.Floor((n + 1) * p), first, last);
+        double largest = DistMath.BinomialTerm(peak, n, p, q);
+
+        // A range so far out that its largest term has lost digits is summed term by term; they soon run down to nothing.
+        bool exact = largest < 2.2250738585072014E-308;
+        double total = largest, term = largest;
+        for (double k = peak; k < last; k++)
+        {
+            term = exact ? DistMath.BinomialTerm(k + 1, n, p, q) : term * ((n - k) / (k + 1) * p / q);
+            total += term;
+            if (term <= 1e-20 * total)
+            {
+                break;
+            }
+        }
+
+        term = largest;
+        for (double k = peak; k > first; k--)
+        {
+            term = exact ? DistMath.BinomialTerm(k - 1, n, p, q) : term * (k / (n - k + 1) * q / p);
+            total += term;
+            if (term <= 1e-20 * total)
+            {
+                break;
+            }
         }
 
         return total;
@@ -259,7 +300,8 @@ internal static partial class FormulaFunctions
 
         double q = 1 - p;
         double first = Math.Exp(n * Math.Log(q));
-        if (n <= 1000 && first > 0)
+        // A first term below the normal numbers has too few digits to build the others from.
+        if (n <= 1000 && first >= 2.2250738585072014E-308)
         {
             // The first term by its logarithm and compared strictly, the others not, as Excel's results at exact hits show.
             double term = first, total = first;
@@ -536,17 +578,22 @@ internal static partial class FormulaFunctions
                 continue;
             }
 
-            int slot = bins.Count;
-            foreach (int i in order)
+            // The first bin not below the value, by bisection of the bins in order; past them all the last slot.
+            int low = 0, high = order.Length;
+            while (low < high)
             {
-                if (value <= bins[i])
+                int middle = low + ((high - low) / 2);
+                if (value <= bins[order[middle]])
                 {
-                    slot = i;
-                    break;
+                    high = middle;
+                }
+                else
+                {
+                    low = middle + 1;
                 }
             }
 
-            counts[slot]++;
+            counts[low < order.Length ? order[low] : bins.Count]++;
         }
 
         return EvalValue.FromArray(new EvalArray(counts.Length, 1, [.. counts.Select(Number)]));
@@ -622,7 +669,7 @@ internal static partial class FormulaFunctions
             for (double i = s; i >= lowest; i--)
             {
                 sum += term;
-                if (term < 1e-20 * sum)
+                if (term < 1e-20 * sum || term < 2.2250738585072014E-308)
                 {
                     break;
                 }
@@ -638,7 +685,7 @@ internal static partial class FormulaFunctions
             for (double i = s + 1; i <= highest; i++)
             {
                 sum += term;
-                if (term < 1e-20 * sum)
+                if (term < 1e-20 * sum || term < 2.2250738585072014E-308)
                 {
                     break;
                 }

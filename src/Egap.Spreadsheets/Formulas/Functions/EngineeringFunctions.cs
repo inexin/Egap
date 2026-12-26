@@ -703,9 +703,23 @@ internal static partial class FormulaFunctions
         }
 
         double k1 = EngBesselKIntegral(x, 1);
-        for (int k = 1; k < n && double.IsFinite(k1); k++)
+        // While 2k/x of the larger of the two is below the smallest normal number each step is flushed to 0 and the two only
+        // change places, so those steps are passed over, keeping their odd or even count.
+        int from = 1;
+        double larger = Math.Max(k0, k1);
+        if (larger < 2.2250738585072014E-308)
         {
-            (k0, k1) = (k1, k0 + EngFlush(2 * k / x * k1));
+            int skipped = (int)Math.Clamp(Math.Floor(2.2250738585072014E-308 / larger * x / 2) - 2, 0, n - 1);
+            from += skipped;
+            if (skipped % 2 == 1)
+            {
+                (k0, k1) = (k1, k0);
+            }
+        }
+
+        for (int k = from; k < n && double.IsFinite(k1); k++)
+        {
+            (k0, k1) = (k1, k0 + EngFlush(2.0 * k / x * k1));
         }
 
         return k1;

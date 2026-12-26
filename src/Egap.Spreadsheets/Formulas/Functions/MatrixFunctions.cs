@@ -92,6 +92,12 @@ internal static partial class FormulaFunctions
         return EvalValue.FromArray(new EvalArray(rows, columns, items));
     }
 
+    /// <summary>
+    /// Counts the multiplications a matrix function is about to make; false once one formula's matrix functions would make
+    /// more than 4,294,967,296 (a product of two 1625 by 1625 matrices).
+    /// </summary>
+    private static bool CountMatrixWork(EvalContext context, long multiplications) => (context.Total.MatrixWork += multiplications) <= 1L << 32;
+
     /// <summary>LU decomposition with partial pivoting in place; the sign of the row swaps, or 0 when a pivot is 0.</summary>
     private static int Decompose(double[,] matrix, int[] order)
     {
@@ -180,6 +186,11 @@ internal static partial class FormulaFunctions
             return Error(CellError.Value);
         }
 
+        if (!CountMatrixWork(context, (long)size * size * size))
+        {
+            return Error(CellError.Number);
+        }
+
         int[] order = new int[size];
         if (Decompose(matrix, order) == 0)
         {
@@ -236,7 +247,7 @@ internal static partial class FormulaFunctions
         }
 
         int rows = a.GetLength(0), columns = b.GetLength(1), inner = a.GetLength(1);
-        if (inner != b.GetLength(0) || (long)rows * columns > EvalContext.MaxArrayCells)
+        if (inner != b.GetLength(0) || (long)rows * columns > EvalContext.MaxArrayCells || !CountMatrixWork(context, (long)rows * columns * inner))
         {
             return Error(CellError.Value);
         }
@@ -244,15 +255,14 @@ internal static partial class FormulaFunctions
         double[,] product = new double[rows, columns];
         for (int row = 0; row < rows; row++)
         {
-            for (int column = 0; column < columns; column++)
+            // Along the rows of both matrices, which memory reads in order; each sum still adds its terms from the first.
+            for (int k = 0; k < inner; k++)
             {
-                double total = 0;
-                for (int k = 0; k < inner; k++)
+                double factor = a[row, k];
+                for (int column = 0; column < columns; column++)
                 {
-                    total += a[row, k] * b[k, column];
+                    product[row, column] += factor * b[k, column];
                 }
-
-                product[row, column] = total;
             }
         }
 
