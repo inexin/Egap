@@ -201,7 +201,7 @@ IReadOnlyList&lt;PdfPageLayout&gt; back = DoclingJson.Read(File.ReadAllText("rep
 
   <h3 id="Egap_Documents_DoclingJson_Read_System_IO_Stream_" data-uid="Egap.Documents.DoclingJson.Read(System.IO.Stream)">
   Read(Stream)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Docling/DoclingJson.cs/#L99"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Docling/DoclingJson.cs/#L100"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Reads DoclingDocument JSON from a UTF-8 stream; see <a class="xref" href="Egap.Documents.DoclingJson.html#Egap_Documents_DoclingJson_Read_System_String_">Read(string)</a>.</p>
@@ -286,12 +286,13 @@ Blocks have one line per text, its words spread over the box, since the JSON kee
 
   <h3 id="Egap_Documents_DoclingJson_ToDocument_System_String_" data-uid="Egap.Documents.DoclingJson.ToDocument(System.String)">
   ToDocument(string)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Docling/DoclingJson.cs/#L93"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Docling/DoclingJson.cs/#L94"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Reads DoclingDocument JSON into a flow document: texts as paragraphs in the styles of their roles, list items in lists,
 tables with their cells and spans, pictures with the images the JSON carries, page headers and footers in each
-section's header and footer, a section per page size.</p>
+section's header and footer, a section per page size. A list group inside a list nests a level further in, line
+feeds become line breaks, and code is in Courier New.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 

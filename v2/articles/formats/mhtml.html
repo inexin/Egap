@@ -103,8 +103,9 @@ Document.LoadDocx(&quot;report.docx&quot;).SaveAsMhtml(&quot;report.mhtml&quot;)
 </code></pre>
 <h2 id="reading">Reading</h2>
 <p>Archives in Chromium's shape and in Word's are both read. The page is the part the archive's <code>start</code> parameter names, or
-else its first HTML part, decoded in the charset the part names. Its links find the archive's other parts by their
-<code>Content-Location</code> or by <code>cid:</code> URL, base64 and quoted-printable bodies alike. What the archive does not hold is fetched
+else its first HTML part, decoded in the charset the part names; a byte order mark wins over the charset, and
+<code>iso-8859-1</code> and <code>us-ascii</code> are read as windows-1252, as browsers read them. Its links find the archive's other parts by
+their <code>Content-Location</code> (a relative one needs no base) or by <code>cid:</code> URL, base64 and quoted-printable bodies alike. What the archive does not hold is fetched
 only through <code>HtmlLoadOptions.ResourceResolver</code>, and never when you give none:</p>
 <pre><code class="lang-csharp">using Egap.Documents;
 

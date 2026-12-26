@@ -322,7 +322,7 @@ left out.</p>
 <tr>
 <td><code>WritePageSetup</code></td>
 <td><code>true</code></td>
-<td>Writes the page size, margins and simple headers and footers as <code>@page</code> rules</td>
+<td>Writes the page size, margins and simple headers and footers as <code>@page</code> rules (first and even pages' own as <code>@page :first</code> and <code>:left</code>)</td>
 </tr>
 <tr>
 <td><code>RevisionView</code></td>
@@ -333,12 +333,17 @@ left out.</p>
 </table>
 <p>A page colour (<code>Document.PageColor</code>) is written as the body's <code>background-color</code>. A numbered list keeps its numbers
 (<code>start</code> and <code>value</code>), right-to-left paragraphs and lists get <code>dir=&quot;rtl&quot;</code>, and a paragraph with leading or repeated spaces
-is written with <code>white-space: pre-wrap</code>.</p>
+is written with <code>white-space: pre-wrap</code>. A table that runs right to left is
+written with <code>dir=&quot;rtl&quot;</code>.</p>
+<p>The page rule comes from the first section: a later section with another page setup or its own headers and footers gives a
+<code>PageLayoutDropped</code> warning. A cropped picture is written cut to the part it shows (as PNG, or JPEG for a JPEG). A cropped
+picture written by its address (<code>ImageWriter</code> or a linked picture) is the file as it is; a linked one gives a warning.</p>
 <p>A link whose address runs script (<code>javascript:</code>, <code>vbscript:</code>, or <code>data:</code> of HTML or XML, SVG included) keeps its text and
 is written without the address, with a warning, in HTML, MHTML and EPUB.</p>
 <p>In <code>Markup</code>, inserted text is in <code>&lt;ins&gt;</code> and deleted text in <code>&lt;del&gt;</code>, each with <code>data-author</code> and <code>datetime</code> and a class
 <code>egap-author-1</code>, <code>egap-author-2</code> and so on that colours it per author, in the colours of PDF markup. A deleted paragraph is
-a <code>&lt;p&gt;</code> holding a <code>&lt;del&gt;</code>. Text whose formatting changed is in a <code>&lt;span class=&quot;egap-format-change&quot;&gt;</code> whose <code>title</code> names
+a <code>&lt;p&gt;</code> holding a <code>&lt;del&gt;</code>. A deleted or inserted table row is a <code>&lt;tr&gt;</code> with the class <code>egap-row-deleted</code> or
+<code>egap-row-inserted</code>; <code>Final</code> leaves deleted rows out. Text whose formatting changed is in a <code>&lt;span class=&quot;egap-format-change&quot;&gt;</code> whose <code>title</code> names
 the formatting before, such as &quot;Formatted. Was: not bold, 12 pt&quot;. MHTML and EPUB (<code>EpubSaveOptions.RevisionView</code>) write
 the same.</p>
 <h2 id="html-to-pdf">HTML to PDF</h2>

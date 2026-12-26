@@ -164,7 +164,8 @@ foreach (EmailAttachment attachment in mail.Attachments)
 last of HTML, plain text and enriched text; a <code>multipart/related</code> part's root, with the pictures it links to by <code>cid:</code> URL
 or by <code>Content-Location</code>; and the first such body of a <code>multipart/mixed</code>, the other parts being attachments. A text part
 whose charset is missing is read as UTF-8 when it is valid UTF-8, then by an HTML body's own <code>&lt;meta charset&gt;</code>, and else as
-Windows-1252.</p>
+Windows-1252. A part that says <code>iso-8859-1</code> or <code>us-ascii</code> is read as Windows-1252, and a byte order mark wins over the
+charset.</p>
 <h2 id="the-document">The document</h2>
 <p>The document starts with a header block in the shape of classic Outlook's memo print: the sender's name in large bold
 type over a thick rule, then a row each for From, Sent, To, Cc, Subject and Attachments, the label in bold. Recipients
