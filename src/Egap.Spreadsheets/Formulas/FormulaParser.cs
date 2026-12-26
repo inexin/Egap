@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 
 namespace Egap.Spreadsheets.Formulas;
 
@@ -880,6 +881,7 @@ internal sealed class FormulaParser
     }
 
     /// <summary>Whether a name, or a reference, goes on with a unit.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static bool IsWordChar(char c) => char.IsLetterOrDigit(c) || c is '_' or '.' or '\\' or '?' or '$' || (c > '\x7F' && IsMarkOrPair(c));
 
     /// <summary>Whether a name can start with a unit: a letter, one half of a letter beyond U+FFFF, '_' or a backslash.</summary>
