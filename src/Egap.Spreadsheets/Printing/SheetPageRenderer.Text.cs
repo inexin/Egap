@@ -21,7 +21,7 @@ internal sealed partial class SheetPageRenderer
         ForEachCell(rowSegment, columnSegment, (r, c, rect, merged) =>
         {
             bool showFormulas = sheet.View.ShowFormulas;
-            CellValue value = showFormulas && sheet.GetFormula(r, c) is { } formula ? CellValue.FromText("=" + formula) : sheet.GetValue(r, c);
+            CellValue value = showFormulas && sheet.GetFormula(r, c) is { } formula ? FormulaText(formula) : sheet.GetValue(r, c);
             if (value.IsEmpty)
             {
                 return;
@@ -54,14 +54,25 @@ internal sealed partial class SheetPageRenderer
         DrawRunningText(rowSegment, columnSegment, segment);
     }
 
+    /// <summary>A formula as a shown formula prints it, cut to the characters a cell holds.</summary>
+    private static CellValue FormulaText(string formula)
+    {
+        int length = Math.Min(formula.Length, CellValue.MaxTextLength - 1);
+        if (length < formula.Length && char.IsHighSurrogate(formula[length - 1]))
+        {
+            length--;
+        }
+
+        return CellValue.TextUnchecked(string.Concat("=", formula.AsSpan(0, length)));
+    }
+
     /// <summary>The text of cells on the pages to the left that runs on over the empty cells at the start of this one.</summary>
     private void DrawRunningText(Segment rowSegment, Segment columnSegment, RectF segment)
     {
         double y = rowSegment.Start;
-        for (int r = rowSegment.First; r <= rowSegment.Last; r++)
+        for (int r = rowSegment.First; grid.ShownRow(ref r, rowSegment.Last, out double height); r++)
         {
-            double height = grid.Row(r);
-            if (height > 0 && IsFree(r, columnSegment.First) && LastBefore(r, columnSegment.First) is var c and >= 0 && grid.Column(c) > 0)
+            if (IsFree(r, columnSegment.First) && LastBefore(r, columnSegment.First) is var c and >= 0 && grid.Column(c) > 0)
             {
                 CellValue value = sheet.GetValue(r, c);
                 CellStyle style = StyleAt(r, c);
@@ -77,7 +88,7 @@ internal sealed partial class SheetPageRenderer
                 }
             }
 
-            y += Math.Max(0, height);
+            y += height;
         }
     }
 
@@ -101,6 +112,17 @@ internal sealed partial class SheetPageRenderer
     private void DrawCellText(int row, int column, RectF cell, RangeAddress? merged, CellValue value, string text, CellStyle style, Rgba8 color, RectF segment, Segment columnSegment)
     {
         CellAlignment alignment = style.Alignment;
+        // Text centred across a selection has the empty cells to its right that ask for the same as its box.
+        int last = column;
+        if (alignment.Horizontal == CellHorizontalAlignment.CenterContinuous && merged is null && alignment.TextRotation == 0 && !alignment.WrapText)
+        {
+            last = paginator.CenteredThrough(row, column);
+            if (last > column)
+            {
+                cell = new RectF(cell.X, cell.Y, (float)(cell.Width + grid.Columns(column + 1, last)), cell.Height);
+            }
+        }
+
         bool wrap = alignment.WrapText || alignment.Horizontal is CellHorizontalAlignment.Justify or CellHorizontalAlignment.Distributed
             || alignment.Vertical is CellVerticalAlignment.Justify or CellVerticalAlignment.Distributed;
         int rotation = alignment.TextRotation;
@@ -129,7 +151,17 @@ internal sealed partial class SheetPageRenderer
 
         if (rotation != 0)
         {
-            DrawRotated(cell, Strip(text), textStyle, rotation, horizontal, alignment.Vertical, segment);
+            // Text turned by an angle runs on past its column, over whatever is beside it, and stays within its row.
+            bool runs = rotation is not (90 or 180 or 255) && value.Kind == CellValueKind.Text && merged is null && !wrap && !alignment.ShrinkToFit;
+            if (alignment.Horizontal == CellHorizontalAlignment.General)
+            {
+                // Stacked letters centre; an angled line starts at the left going up and at the right going down.
+                horizontal = rotation == 255 ? CellHorizontalAlignment.Center
+                    : runs ? (rotation < 90 ? CellHorizontalAlignment.Left : CellHorizontalAlignment.Right)
+                    : horizontal;
+            }
+
+            DrawRotated(cell, Strip(text), textStyle, rotation, horizontal, alignment.Vertical, segment, runs);
             return;
         }
 
@@ -167,16 +199,28 @@ internal sealed partial class SheetPageRenderer
             }
         }
 
+        // The part of the cell this page shows, from where the text starts: a long fill is only built for that part.
+        double from = Math.Max(cell.X, segment.X) - innerLeft;
+        double to = Math.Min(cell.X + cell.Width, segment.X + segment.Width) - innerLeft;
+        double skipped = 0;
         if (fill >= 0 && !wrap)
         {
-            shown = Filled(text, fill, textStyle, innerWidth);
+            shown = Filled(text, fill, textStyle, innerWidth, from, to, out skipped);
             layout = Layout(shown, textStyle, 1e6, TextAlign.Left);
             horizontal = CellHorizontalAlignment.Left;
         }
 
         if (horizontal == CellHorizontalAlignment.Fill && !wrap && layout!.LongestLine > 0)
         {
-            int copies = Math.Max(1, (int)(innerWidth / layout.LongestLine));
+            double one = layout.LongestLine;
+            int copies = Math.Max(1, (int)Math.Min(innerWidth / one, int.MaxValue));
+            if ((long)copies * shown.Length > LongFill)
+            {
+                (int first, int end) = Visible(copies, one, from, to, LongFill / Math.Max(1, shown.Length));
+                skipped = first * one;
+                copies = end - first;
+            }
+
             shown = string.Concat(Enumerable.Repeat(shown, copies));
             layout = Layout(shown, textStyle, 1e6, TextAlign.Left);
             horizontal = CellHorizontalAlignment.Left;
@@ -198,11 +242,12 @@ internal sealed partial class SheetPageRenderer
                 CellHorizontalAlignment.Center or CellHorizontalAlignment.CenterContinuous => innerLeft + ((innerWidth - width) / 2),
                 _ => innerLeft,
             };
+            x += skipped;
             if (merged is null && !isNumber && width > innerWidth)
             {
                 if (horizontal is CellHorizontalAlignment.Left or CellHorizontalAlignment.Center or CellHorizontalAlignment.CenterContinuous or CellHorizontalAlignment.Justify or CellHorizontalAlignment.Distributed)
                 {
-                    clipRight = Overflow(row, column, +1, cell.X + cell.Width, x + width + Padding, columnSegment);
+                    clipRight = Overflow(row, last, +1, cell.X + cell.Width, x + width + Padding, columnSegment);
                 }
 
                 if (horizontal is CellHorizontalAlignment.Right or CellHorizontalAlignment.Center or CellHorizontalAlignment.CenterContinuous)
@@ -271,16 +316,40 @@ internal sealed partial class SheetPageRenderer
         return mark < 0 ? text : text.Remove(mark, Math.Min(2, text.Length - mark)).Replace(NumberFormatCode.FillMark.ToString(), "", StringComparison.Ordinal);
     }
 
-    /// <summary>The text with its <c>*</c> fill repeated to take up the room the rest leaves, as accounting formats show.</summary>
-    private string Filled(string text, int mark, TextStyle style, double width)
+    /// <summary>
+    /// The run of <paramref name="count"/> repeats, each <paramref name="one"/> wide, that shows between
+    /// <paramref name="from"/> and <paramref name="to"/>, at most <paramref name="most"/> of them.
+    /// </summary>
+    private static (int First, int End) Visible(int count, double one, double from, double to, int most)
+    {
+        int first = (int)Math.Clamp(Math.Floor(from / one), 0, count);
+        int end = (int)Math.Clamp(Math.Ceiling(to / one), first, count);
+        return (first, (int)Math.Min(end, first + (long)Math.Max(1, most)));
+    }
+
+    /// <summary>
+    /// The text with its <c>*</c> fill repeated to take up the room the rest leaves, as accounting formats show. Of a very long
+    /// fill, only what shows between <paramref name="from"/> and <paramref name="to"/> is built, to draw
+    /// <paramref name="skipped"/> further right.
+    /// </summary>
+    private string Filled(string text, int mark, TextStyle style, double width, double from, double to, out double skipped)
     {
         string before = text[..mark];
         char repeat = mark + 1 < text.Length ? text[mark + 1] : ' ';
         string after = Strip(text[Math.Min(text.Length, mark + 2)..]);
         double used = Measure(before + after, style);
         double one = Measure(repeat.ToString(), style);
-        int count = one > 0 ? Math.Max(0, (int)((width - used) / one)) : 0;
-        return before + new string(repeat, count) + after;
+        int count = one > 0 ? (int)Math.Clamp((width - used) / one, 0, int.MaxValue) : 0;
+        skipped = 0;
+        if (count <= LongFill)
+        {
+            return before + new string(repeat, count) + after;
+        }
+
+        double lead = Measure(before, style);
+        (int first, int end) = Visible(count, one, from - lead, to - lead, LongFill);
+        skipped = first == 0 ? 0 : lead + (first * one);
+        return (first == 0 ? before : "") + new string(repeat, end - first) + (end == count ? after : "");
     }
 
     private double Measure(string text, TextStyle style) => text.Length == 0 ? 0 : Layout(text, style, 1e6, TextAlign.Left).LongestLine;
@@ -385,7 +454,7 @@ internal sealed partial class SheetPageRenderer
     /// Text turned by <paramref name="rotation"/>: 1 to 90 degrees up, 91 to 180 down by the amount past 90, 255 for letters
     /// stacked top to bottom.
     /// </summary>
-    private void DrawRotated(RectF cell, string text, TextStyle style, int rotation, CellHorizontalAlignment horizontal, CellVerticalAlignment vertical, RectF segment)
+    private void DrawRotated(RectF cell, string text, TextStyle style, int rotation, CellHorizontalAlignment horizontal, CellVerticalAlignment vertical, RectF segment, bool runs)
     {
         bool stacked = rotation == 255;
         if (stacked)
@@ -399,10 +468,17 @@ internal sealed partial class SheetPageRenderer
             text = lines.ToString().TrimEnd('\n');
         }
 
-        TextLayout layout = Layout(text, style, stacked ? 1e6 : 1e6, stacked ? TextAlign.Center : TextAlign.Left);
+        TextLayout layout = Layout(text, style, 1e6, TextAlign.Left);
+        double w = layout.LongestLine;
+        if (stacked)
+        {
+            // Centred lines need the width of the longest, not the unbounded one that found it.
+            w += 0.5;
+            layout = Layout(text, style, w, TextAlign.Center);
+        }
+
         double degrees = stacked ? 0 : rotation <= 90 ? rotation : -(rotation - 90);
         double radians = degrees * Math.PI / 180;
-        double w = stacked ? layout.LongestLine : layout.LongestLine;
         double h = layout.Height;
         double boxWidth = Math.Abs(w * Math.Cos(radians)) + Math.Abs(h * Math.Sin(radians));
         double boxHeight = Math.Abs(w * Math.Sin(radians)) + Math.Abs(h * Math.Cos(radians));
@@ -420,8 +496,9 @@ internal sealed partial class SheetPageRenderer
         };
 
         canvas.Save();
-        RectF clip = RectF.FromEdges(Math.Max(cell.X, segment.X), Math.Max(cell.Y, segment.Y),
-            Math.Min(cell.X + cell.Width, segment.X + segment.Width), Math.Min(cell.Y + cell.Height, segment.Y + segment.Height));
+        RectF clip = RectF.FromEdges(runs ? segment.X : Math.Max(cell.X, segment.X), Math.Max(cell.Y, segment.Y),
+            runs ? segment.X + segment.Width : Math.Min(cell.X + cell.Width, segment.X + segment.Width),
+            Math.Min(cell.Y + cell.Height, segment.Y + segment.Height));
         if (clip.Width > 0 && clip.Height > 0)
         {
             canvas.ClipRect(clip);

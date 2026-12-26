@@ -61,7 +61,8 @@ out, as Excel does.
 `WorkbookLoadOptions.Password` opens an encrypted XLSX, XLSM, XLTX or XLTM file, with agile encryption (Excel 2010 and
 later) or standard encryption (Excel 2007), and `WorkbookSaveOptions.Password` encrypts one when saved. Egap writes
 agile encryption, AES-256 with SHA-512 and 100,000 spins as Excel writes it, unless `WorkbookSaveOptions.Encryption`
-asks for `WorkbookEncryption.Standard`. Excel opens Egap's encrypted files with the password.
+asks for `WorkbookEncryption.Standard`. Excel opens Egap's encrypted files with the password. CSV and TSV files cannot be
+encrypted: saving one with a password throws `NotSupportedException`.
 
 ```csharp
 using Egap.Spreadsheets;
@@ -181,9 +182,15 @@ Workbook again = Workbook.Load("budget.ods", new WorkbookLoadOptions { Password 
 count, part and total size, compression ratio, XML depth) so a hostile file cannot use up memory; a file that goes past a
 limit throws a `DocumentLimitException`, and one that is not a workbook a `DocumentException`, both from Egap.Documents.
 `MaxTotalSize` also bounds the work of XLSX and XLSB files that name one part many times, and the formula text an XLSB
-may hold. A file in which two sheets name the same part is not a workbook. Rows and cells past Excel's last row and column
-are left out. An ODS file's groups and header sections of rows and columns may nest as deep as XML may, and it may repeat
-hidden, grouped or styled rows, and formulas, up to 8,388,608 times each.
+or XLS may hold. It bounds the pictures an XLS keeps compressed too, as `MaxPartSize` and `MaxCompressionRatio` do. A file
+in which two sheets name the same part, or an XLS whose sheets share more records than twice its size, is not a workbook.
+Rows and cells past Excel's last row and column are left out.
+An ODS file's groups and header sections of rows and columns may nest as deep as XML may, and it may repeat hidden,
+grouped or styled rows, and formulas, up to 8,388,608 times each.
+
+From a damaged or oversized XLS, a formula whose text passes 65,536 characters keeps its value only, and a chart keeps its
+first 255 series. A shape is read from its older records when its newer XML does not read, or when that XML adds up to more
+than a 64th of `MaxTotalSize` (32 MiB by default) over all shapes.
 
 ## Workbooks and sheets
 
@@ -359,6 +366,7 @@ New rows take the formatting of the row above, and new columns that of the colum
 Columns put in inside a table become columns of the table named `Column1`, `Column2` and so on, and a structured reference
 to a table column that is taken out becomes `#REF!`. The edits refuse what Excel refuses: pushing cells with a value or a
 style off the end of the sheet, changing part of an array formula, and taking a table's header row without the rest of it.
+Deleting all of a table's data rows but not its header keeps the first of them, emptied, as a table needs a data row.
 An edit that would move or change a pivot table is refused too, while a pivot table's source follows the edit. Sheet protection does not block the edits, as it does not block writing cells: it guards what a person does in Excel. References from other
 workbooks, references across several sheets (`Sheet1:Sheet3!A1`) and the anchors of form controls stay as they were.
 
@@ -394,7 +402,7 @@ refers to the cells that move follows them; a reference to a cell written over b
 another sheet name the sheet they left. A range with only a strip along one edge in the cells that move, or in the cells
 written over, changes as in Excel: moved to another sheet, it loses the strip; moved straight along its rows or columns on
 the sheet, its ends follow the cells that move and pull back from the cells written over; a range wider than the cells
-that move loses a strip they are written over. Merges the cells land on are unmerged. A table moves with the cells when all of it is in them, on its own sheet.
+that move loses a strip they are written over. Merges the cells land on are unmerged. A table moves with the cells when all of it is in them, on its own sheet, and not onto another table.
 
 The pastes refuse what Excel refuses: taking or writing over part of an array formula, a move that takes part of a
 merged cell or table, a copy that writes over part of a merged cell, a copy onto its own cells that cuts a merge, and a
@@ -488,7 +496,9 @@ in Excel's header codes.
 from A1), page order, manual breaks, scale or fit to pages, print titles on every page, gridlines and headings, and the
 header and footer with their fields filled in. Cells draw with their fills, borders, fonts, alignment, wrapping,
 rotation, shrinking and overflow into empty neighbours, number formats (`###` where a number does not fit), colour
-scales, data bars, icon sets and pictures.
+scales, data bars, icon sets and pictures. Text centred across a selection is centred over the empty cells that share the
+setting, and text turned at an angle runs on past its column within its row's height. A picture that cannot be decoded is
+left out. A print of more than 200,000 pages throws a `DocumentLimitException`.
 
 ```csharp
 using Egami;
@@ -874,7 +884,9 @@ rows or fields than a sheet holds, or a field longer than 32,767 characters, thr
 Writing shows each value as its cell does (`cell.Text`), as Excel saves CSV; set `WriteFormattedText` to false to write
 numbers in full and dates as serial numbers. It writes UTF-8 with a byte order mark, so Excel reads it as UTF-8, uses the
 culture's list separator unless you name one (a semicolon where the comma is the decimal separator), ends rows with
-`\r\n` and pads every row to the same number of fields. `WriteSeparatorHint` adds a `sep=` line for Excel.
+`\r\n` and pads every row to the same number of fields. `WriteSeparatorHint` adds a `sep=` line for Excel. A very large
+sheet that is nearly all empty, more than 67 million fields and more than 64 for each value, ends at its last value;
+when the values alone lie that far apart, saving throws `InvalidOperationException`.
 
 `Workbook.Load` and `Workbook.Save` take `.csv`, `.tsv` and `.tab` paths too, with `WorkbookLoadOptions.Csv` and
 `WorkbookSaveOptions.Csv` for the options; saving writes the first visible sheet.

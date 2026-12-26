@@ -275,4 +275,16 @@ public sealed class AutoFitTests
         book.Culture = Locale;
         return book.Worksheets[sheetName];
     }
+
+    [Theory]
+    [InlineData("a\n\nb")]
+    [InlineData("a\n")]
+    public void WrappedTextWithAnEmptyLineFitsInAColumnOfNoWidth(string text)
+    {
+        Worksheet sheet = Workbook.Create().Worksheets[0];
+        sheet.Columns[0].Width = 0;
+        sheet["A1"].Value = text;
+        sheet["A1"].Style = sheet["A1"].Style with { Alignment = sheet["A1"].Style.Alignment with { WrapText = true } };
+        Assert.Null(Record.Exception(() => sheet.Rows[0].AutoFit()));
+    }
 }

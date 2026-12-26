@@ -589,4 +589,18 @@ public sealed class RangeCopyTests
         Assert.Equal("Sheet1!B1+Sheet1!$E$6", totals["A1"].Formula);
         Assert.Equal("40", totals["A1"].Text);
     }
+
+    [Theory]
+    [InlineData("E1")]
+    [InlineData("F1")]
+    public void ATableDoesNotMoveOntoAnother(string destination)
+    {
+        Worksheet sheet = Workbook.Create().Worksheets[0];
+        sheet.Tables.Add("A1:B5");
+        sheet.Tables.Add("E1:F5");
+        Assert.Throws<InvalidOperationException>(() => sheet.Range("A1:B5").MoveTo(sheet[destination]));
+        Assert.Equal(["A1:B5", "E1:F5"], sheet.Tables.Select(t => t.Range.ToString()));
+        sheet.Range("A1:F5").MoveTo(sheet["B1"]);
+        Assert.Equal(["B1:C5", "F1:G5"], sheet.Tables.Select(t => t.Range.ToString()));
+    }
 }

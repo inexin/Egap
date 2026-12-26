@@ -26,6 +26,8 @@ public sealed partial class Worksheet
     /// <summary>
     /// Takes rows out, as Excel's Delete does: their cells go, the cells below move up, and whatever refers to the cells that
     /// move follows. A reference to a cell that goes becomes <c>#REF!</c>, and a range loses the rows it had among them.
+    /// A table needs a data row: when the rows are all of a table's data but not its header, the first of them stays,
+    /// emptied, and one row fewer is taken out.
     /// </summary>
     /// <param name="row">The zero-based first row to take out.</param>
     /// <param name="count">How many rows to take out.</param>
@@ -94,6 +96,18 @@ public sealed partial class Worksheet
         Workbook book = Workbook;
         Check(edit);
 
+        if (TakesAllTableData(edit))
+        {
+            // A table needs a data row: the first one stays, emptied, as Excel does.
+            EmptyRow(edit.At);
+            if (edit.Count == 1)
+            {
+                return;
+            }
+
+            edit = new SheetEdit(true, edit.At + 1, edit.Count - 1, false);
+        }
+
         // Each cell gets its own formula, as the cells of a shared formula need not move alike.
         UnshareAll(false);
         foreach (Worksheet other in book.Worksheets)
@@ -118,6 +132,32 @@ public sealed partial class Worksheet
         }
 
         sharedMasters = null;
+    }
+
+    /// <summary>Whether deleting rows would take every data row of a table and leave its header.</summary>
+    private bool TakesAllTableData(SheetEdit edit) => edit.Rows && !edit.Insert && Tables.Any(t =>
+        t.ShowHeaderRow && edit.At == t.Range.First.Row + 1 && t.Range.Last.Row - (t.ShowTotalsRow ? 1 : 0) is var last && last >= edit.At && edit.End >= last);
+
+    /// <summary>Takes out what a row holds, keeping its formatting.</summary>
+    private void EmptyRow(int row)
+    {
+        foreach ((int r, int c) in store.Occupied(new RangeAddress(row, 0, row, CellAddress.MaxColumns - 1)).ToList())
+        {
+            if (HasFormula(r, c) || GetKind(r, c) != CellValueKind.Empty)
+            {
+                SetValue(r, c, CellValue.Empty);
+            }
+        }
+
+        foreach (CellComment comment in Comments.Where(c => c.Cell.Row == row).ToList())
+        {
+            Comments.Remove(comment);
+        }
+
+        foreach (Hyperlink link in Hyperlinks.Where(h => h.Range.First.Row == row && h.Range.Last.Row == row).ToList())
+        {
+            Hyperlinks.Remove(link);
+        }
     }
 
     /// <summary>Refuses an edit Excel refuses.</summary>

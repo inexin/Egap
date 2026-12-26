@@ -203,4 +203,51 @@ public sealed class SpillTests
         string xml = new StreamReader(zip.GetEntry("xl/worksheets/sheet1.xml")!.Open()).ReadToEnd();
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(xml, "cm=\"1\""));
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void WritingANumberOrClearingAtTheFormulaEmptiesItsSpill(bool clear)
+    {
+        Workbook book = Workbook.Create();
+        Worksheet sheet = book.Worksheets[0];
+        sheet["A1"].Formula = "SEQUENCE(3)";
+        book.Calculate();
+        if (clear)
+        {
+            sheet["A1"].Clear();
+        }
+        else
+        {
+            sheet["A1"].SetNumber(5);
+        }
+
+        Assert.True(sheet["A2"].Value.IsEmpty);
+        Assert.True(sheet["A3"].Value.IsEmpty);
+    }
+
+    [Fact]
+    public void WritingANumberOverASpilledCellStopsTheSpill()
+    {
+        Workbook book = Workbook.Create();
+        Worksheet sheet = book.Worksheets[0];
+        sheet["A1"].Formula = "SEQUENCE(3)";
+        book.Calculate();
+        sheet["A2"].SetNumber(7);
+        book.Calculate();
+        Assert.Equal(CellError.Spill, sheet["A1"].Value.Error);
+        Assert.Equal(7, sheet["A2"].Value.Number);
+    }
+
+    [Fact]
+    public void WritingInAVeryLargeArrayRangeTouchesOnlyTheCellsThatHoldSomething()
+    {
+        // Large enough to tell the cells held from the cells covered, small enough to finish either way.
+        using MemoryStream file = WorkbookPackages.XlsxFile("<row r=\"1\"><c r=\"A1\" cm=\"1\"><f t=\"array\" ref=\"A1:XFD200\">1</f><v>1</v></c></row>");
+        Workbook book = Workbook.Load(file);
+        Worksheet sheet = book.Worksheets[0];
+        long before = book.ChangeCount;
+        sheet["C3"].Value = 1;
+        Assert.InRange(book.ChangeCount - before, 1, 10);
+    }
 }
