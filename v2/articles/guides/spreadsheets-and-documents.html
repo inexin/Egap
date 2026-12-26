@@ -106,7 +106,7 @@ Document same = book.ToDocument();
 bold, italic, alignment and hyperlinks carry over; the layout finds column widths from the text. Formulas show the values
 saved with the file, and a workbook saved with no values is calculated first. CSV fields show exactly as written, and a CSV
 file has no heading. Pictures, charts and notes are left out with a <code>ConversionWarning</code>, and a sheet stops at two million
-table cells with one too.</p>
+table cells, and the workbook at four million, with one too.</p>
 <h2 id="tables-as-spreadsheets">Tables as spreadsheets</h2>
 <p><code>Workbook.FromTables</code> goes the other way: one sheet per table of a document or a PDF, named <code>Table 1</code>, <code>Table 2</code> and so on.
 Text becomes numbers, dates and logical values as CSV reading makes them, in the culture of <code>TableImportOptions</code>. Header rows
@@ -133,11 +133,12 @@ as <code>&amp;P</code>.</p>
 <p>Text becomes numbers, percentages, dates, times and amounts of money, such as <code>$1,234.50</code>, <code>(1,234.50)</code> and <code>1.234,50 kr</code>,
 each with a number format that shows it as written. With no <code>Culture</code>, the decimal and thousands separators and the order
 of day and month are guessed from the document's own numbers and dates; <code>DecimalSeparator</code> and <code>ThousandsSeparator</code>
-override either. <code>Layout</code> puts every page on one sheet instead, with a table that runs on across pages joined without its
+override either. A number of more than 15 significant digits, such as a card or account number, stays text. <code>Layout</code> puts every page on one sheet instead, with a table that runs on across pages joined without its
 repeated header, or each table on a sheet of its own as <code>FromTables</code> does.</p>
 <p>The page's look carries over too. Table rules and lines drawn between cells become cell borders on the sides they run
 along, thin, medium or thick by their width, dashed or dotted as drawn, in their colour, and two thin rules close together
-a double border. Shaded boxes fill the cells they cover, empty ones too. Pictures and drawn figures go over the cells at
+a double border. Shaded boxes fill the cells they cover, empty ones too; past a million shaded or bordered cells, the rest
+are left plain, with a warning. Pictures and drawn figures go over the cells at
 their place and size on the page: a lone image keeps its stored bytes when it is a JPEG and its pixels as a PNG, anything
 else is drawn from the page at <code>FigureResolution</code> dots per inch. A scanned page with no text becomes a picture, reported
 through <code>OnWarning</code>; <code>FromPdfAsync</code> with an <code>OcrEngine</code> reads its text into cells instead, as the
