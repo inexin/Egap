@@ -280,4 +280,65 @@ public sealed class RewriteTests
         Assert.Equal("Pages", rewritten.Catalog.Get<PdfDictionary>("Pages")!.GetName("Type")!.Value);
         Assert.Equal("Direct", rewritten.Trailer.Get<PdfDictionary>("Info")!.GetText("Title"));
     }
+
+    [Theory]
+    [InlineData("Info")]
+    [InlineData("Root")]
+    public void ADirectTrailerDictionaryKeepsItsNumberToItself(string direct)
+    {
+        FileBuilder file = new FileBuilder("%PDF-1.5\n")
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R /Twins [3 0 R 4 0 R] >>")
+            .Object(2, "<< /Type /Pages /Kids [] /Count 0 >>")
+            .Object(3, "<< /Same 1 >>")
+            .Object(4, "<< /Same 1 >>");
+        string trailer = direct == "Info"
+            ? "/Size 5 /Root 1 0 R /Info << /Title (Kept) >>"
+            : "/Size 5 /Root << /Type /Catalog /Pages 2 0 R /Twins [3 0 R 4 0 R] >> /Info << /Title (Kept) >>";
+        using PdfDocument pdf = PdfDocument.Open(file.StartXref(file.XrefTable(trailer)).ToArray());
+
+        using PdfDocument saved = PdfDocument.Open(Save(pdf, new PdfSaveOptions { Mode = PdfSaveMode.Rewrite, Compression = PdfCompression.Compact }));
+
+        Assert.Equal("Kept", saved.Metadata.Title);
+        Assert.Equal("Catalog", saved.Catalog.GetName("Type")?.Value);
+        Assert.Equal(2, saved.Catalog.Get<PdfArray>("Twins")!.Count);
+    }
+
+    [Fact]
+    public void StructureElementsAndAnnotationsWithoutATypeStayApart()
+    {
+        using PdfDocument pdf = PdfDocument.Create();
+        PdfReference Add(PdfDictionary dictionary) => pdf.Objects.Add(dictionary);
+        PdfReference row = Add(new PdfDictionary { ["S"] = PdfName.Get("TR") });
+        PdfArray cells = new([.. Enumerable.Range(0, 3).Select(_ => (PdfObject)Add(new PdfDictionary { ["S"] = PdfName.Get("TD"), ["P"] = row }))]);
+        PdfArray links = new([.. Enumerable.Range(0, 2).Select(_ => (PdfObject)Add(new PdfDictionary { ["Subtype"] = PdfName.Get("Link"), ["Rect"] = new PdfArray([0, 0, 1, 1]) }))]);
+        pdf.Catalog["Cells"] = cells;
+        pdf.Catalog["Links"] = links;
+        pdf.Pages.AddBlank(new PdfRectangle(0, 0, 10, 10));
+
+        using PdfDocument saved = PdfDocument.Open(Save(pdf, new PdfSaveOptions { Mode = PdfSaveMode.Rewrite, Compression = PdfCompression.Compact }));
+
+        Assert.Equal(3, saved.Catalog.Get<PdfArray>("Cells")!.Select(c => ((PdfReference)c).ObjectNumber).Distinct().Count());
+        Assert.Equal(2, saved.Catalog.Get<PdfArray>("Links")!.Select(c => ((PdfReference)c).ObjectNumber).Distinct().Count());
+    }
+
+    [Theory]
+    [InlineData(2_000_000, PdfCompression.None)]
+    [InlineData(2_000_000, PdfCompression.Compact)]
+    [InlineData(int.MaxValue, PdfCompression.None)]
+    [InlineData(int.MaxValue, PdfCompression.Compact)]
+    public void AKeptNumberFarFromTheRestCostsNothing(int number, PdfCompression compression)
+    {
+        FileBuilder file = new FileBuilder("%PDF-1.5\n")
+            .Object(1, $"<< /Type /Catalog /Pages 2 0 R /Far {number} 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [] /Count 0 >>")
+            .Object(number, "(far)");
+        using PdfDocument pdf = PdfDocument.Open(file.StartXref(file.XrefTable($"/Size 3 /Root 1 0 R")).ToArray());
+
+        byte[] bytes = Save(pdf, new PdfSaveOptions { Mode = PdfSaveMode.Rewrite, Compression = compression, KeepObjectNumbers = true });
+
+        Assert.InRange(bytes.Length, 1, 2000);
+        using PdfDocument saved = PdfDocument.Open(bytes);
+        Assert.Equal("far", saved.Catalog.Get<PdfString>("Far")!.ToText());
+        Assert.DoesNotContain(saved.Log.ToArray(), w => w.Code is PdfWarningCode.XrefRebuilt or PdfWarningCode.MalformedXref);
+    }
 }

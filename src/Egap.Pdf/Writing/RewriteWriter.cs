@@ -22,6 +22,9 @@ internal sealed class RewriteWriter
     private readonly Dictionary<(int, int), PdfReference> numbers = [];
     private readonly List<(PdfReference Old, PdfReference New)> order = [];
     private Security.StandardSecurityHandler? security;
+    private HashSet<int> taken = [];
+    private int highest;
+    private int lowest = 1;
 
     /// <summary>A direct /Root or /Info made into an object of its own, as the spec requires of /Root (7.5.5).</summary>
     private readonly Dictionary<string, (PdfReference Reference, PdfDictionary Value)> madeIndirect = [];
@@ -63,6 +66,7 @@ internal sealed class RewriteWriter
             writer.MergeIdentical();
         }
 
+        writer.NumberMadeObjects();
         writer.Emit(output);
     }
 
@@ -104,12 +108,34 @@ internal sealed class RewriteWriter
             }
         }
 
-        // The direct dictionaries made into objects take the numbers after every other object's.
-        int next = (order.Count == 0 ? 0 : order.Max(o => o.New.ObjectNumber)) + 1;
+    }
+
+    /// <summary>The direct dictionaries made into objects take the numbers after every other object's, once merging has set those.</summary>
+    private void NumberMadeObjects()
+    {
+        taken = [.. order.Select(o => o.New.ObjectNumber)];
+        highest = taken.Count == 0 ? 0 : taken.Max();
         foreach (string key in madeIndirect.Keys.ToArray())
         {
-            madeIndirect[key] = (new PdfReference(next++, 0), madeIndirect[key].Value);
+            madeIndirect[key] = (new PdfReference(NewNumber(), 0), madeIndirect[key].Value);
         }
+    }
+
+    /// <summary>A number for an object of the writer's own: after the highest, or the lowest unused one when kept numbers reach the top.</summary>
+    private int NewNumber()
+    {
+        if (highest < int.MaxValue)
+        {
+            taken.Add(++highest);
+            return highest;
+        }
+
+        while (!taken.Add(lowest))
+        {
+            lowest++;
+        }
+
+        return lowest;
     }
 
     /// <summary>
@@ -287,11 +313,14 @@ internal sealed class RewriteWriter
     /// <summary>Whether a dictionary is part of the document's structure, which merging must not share.</summary>
     private static bool Structural(PdfDictionary dictionary)
     {
-        return dictionary.GetName("Type")?.Value is "Catalog" or "Pages" or "Page" or "Annot" or "Outlines" or "Sig"
+        return dictionary.GetName("Type")?.Value is "Catalog" or "Pages" or "Page" or "Annot" or "Outlines" or "Sig" or "StructTreeRoot" or "StructElem"
             // Layers are told apart by which object they are, not by what they hold.
             or "OCG" or "OCMD"
             || dictionary.Get("Parent") is not null || dictionary.Get("Kids") is not null || dictionary.Get("FT") is not null
-            || dictionary.Get("T") is not null || dictionary.Get("Subtype") is PdfName { Value: "Widget" };
+            || dictionary.Get("T") is not null || dictionary.Get("Subtype") is PdfName { Value: "Widget" }
+            // Structure elements and annotations need no /Type: each is its own place in a tree or on a page.
+            || (dictionary.Get("S") is not null && dictionary.Get("P") is not null)
+            || (dictionary.Get("Subtype") is not null && dictionary.Get("Rect") is not null);
     }
 
     /// <summary>Finds the references in a value, numbering each new one and queuing its object.</summary>
@@ -394,8 +423,6 @@ internal sealed class RewriteWriter
 
         Dictionary<int, XrefWriterEntry> entries = [];
         List<(PdfReference Number, PdfObject Value)> compressible = [];
-        int next = order.Count == 0 ? 1 : order.Max(o => o.New.ObjectNumber) + 1;
-        next += madeIndirect.Count;
         if (madeIndirect.TryGetValue("Root", out (PdfReference Reference, PdfDictionary Value) madeRoot))
         {
             rootNumber = madeRoot.Reference.ObjectNumber;
@@ -430,14 +457,14 @@ internal sealed class RewriteWriter
         // The encryption dictionary is an object of its own, never encrypted.
         if (encryptDictionary is not null)
         {
-            encryptReference = new PdfReference(next++, 0);
+            encryptReference = new PdfReference(NewNumber(), 0);
             entries[encryptReference.ObjectNumber] = new XrefWriterEntry(1, position, 0);
             Put(Indirect(encryptReference.ObjectNumber, 0, encryptDictionary));
         }
 
         for (int start = 0; start < compressible.Count; start += ObjectsPerStream)
         {
-            int streamNumber = next++;
+            int streamNumber = NewNumber();
             List<(PdfReference Number, PdfObject Value)> group = compressible.GetRange(start, Math.Min(ObjectsPerStream, compressible.Count - start));
             ByteWriter header = new();
             ByteWriter body = new();
@@ -459,17 +486,18 @@ internal sealed class RewriteWriter
 
         if (xrefStream)
         {
-            int number = next++;
+            int number = NewNumber();
             entries[number] = new XrefWriterEntry(1, position, 0);
             long xref = position;
             byte[] contentHash = md5.GetHashAndReset();
-            PdfStream stream = XrefWriter.Stream(XrefWriter.WithFreeList(entries, number + 1), Trailer(number + 1, contentHash));
+            long size = highest + 1L;
+            PdfStream stream = XrefWriter.Stream(XrefWriter.WithFreeList(entries, size), Trailer(size, contentHash));
             output.Write(Indirect(number, 0, stream));
             output.Write(Encoding.ASCII.GetBytes(string.Create(CultureInfo.InvariantCulture, $"startxref\n{xref}\n%%EOF\n")));
         }
         else
         {
-            int size = entries.Count == 0 ? 1 : entries.Keys.Max() + 1;
+            long size = entries.Count == 0 ? 1 : entries.Keys.Max() + 1L;
             long xref = position;
             Put(XrefWriter.Table(XrefWriter.WithFreeList(entries, size)));
             byte[] contentHash = md5.GetHashAndReset();
@@ -642,7 +670,7 @@ internal sealed class RewriteWriter
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5351", Justification = "The file ID is an identifier, not security; the spec suggests MD5 (14.4).")]
-    private PdfDictionary Trailer(int size, byte[] contentHash)
+    private PdfDictionary Trailer(long size, byte[] contentHash)
     {
         PdfDictionary trailer = new() { ["Size"] = size };
         foreach ((PdfName key, PdfObject value) in document.Trailer.Entries)

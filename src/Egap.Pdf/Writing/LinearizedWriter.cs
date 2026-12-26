@@ -200,6 +200,7 @@ internal sealed class LinearizedWriter
         }
 
         List<List<Item>> pageObjects = [];
+        List<Item> thumbnails = [];
         for (int i = 0; i < pageCount; i++)
         {
             Item pageItem = ItemFor(pages[i].Reference!);
@@ -208,7 +209,15 @@ internal sealed class LinearizedWriter
             pageObjects.Add(reached);
             foreach (Item item in reached)
             {
-                UseOf(item).Pages.Add(i);
+                Use use = UseOf(item);
+                if (i == 0)
+                {
+                    use.FirstPage = true;
+                }
+                else
+                {
+                    use.OtherPages++;
+                }
             }
 
             // A page's thumbnail is used by the thumbnail, not the page (qpdf keeps them apart).
@@ -217,6 +226,7 @@ internal sealed class LinearizedWriter
                 foreach (Item item in Reach(thumbnail, null, pageDictionaries, []))
                 {
                     UseOf(item).Thumbnails++;
+                    thumbnails.Add(item);
                 }
             }
         }
@@ -274,8 +284,8 @@ internal sealed class LinearizedWriter
             }
 
             Use use = UseOf(item);
-            int otherPages = use.Pages.Count(p => p != 0);
-            bool firstPage = use.Pages.Contains(0);
+            int otherPages = use.OtherPages;
+            bool firstPage = use.FirstPage;
             return use.Outline ? Kind.Outline
                 : use.OpenDocument ? Kind.OpenDocument
                 : firstPage ? Kind.FirstPage
@@ -311,6 +321,33 @@ internal sealed class LinearizedWriter
             if (placed.Add(item.Key))
             {
                 part9.Add(item);
+            }
+        }
+
+        // The page walks stop before thumbnails and /Parent, and the catalog's stops at the pages: thumbnails join part 9
+        // here, and so does a parent nothing else leads to, such as a field left out of the form's /Fields.
+        part9.AddRange(thumbnails.Where(i => placed.Add(i.Key)));
+        List<Item> withParents = [.. part4, .. part6, .. outline, .. part7.SelectMany(s => s), .. part8, .. part9];
+        for (int i = 0; i < withParents.Count; i++)
+        {
+            PdfDictionary? dictionary = withParents[i].Value switch
+            {
+                PdfStream stream => stream.Dictionary,
+                PdfDictionary plain => plain,
+                _ => null,
+            };
+            if (dictionary?["Parent"] is not PdfReference parent)
+            {
+                continue;
+            }
+
+            foreach (Item item in Reach(new PdfArray([parent]), null, [], [.. placed], stopAtPageTree: false))
+            {
+                if (placed.Add(item.Key))
+                {
+                    part9.Add(item);
+                    withParents.Add(item);
+                }
             }
         }
 
@@ -429,7 +466,10 @@ internal sealed class LinearizedWriter
     /// <summary>What uses an object, as qpdf classifies objects for linearization.</summary>
     private sealed class Use
     {
-        public HashSet<int> Pages { get; } = [];
+        public bool FirstPage { get; set; }
+
+        /// <summary>How many pages after the first use it.</summary>
+        public int OtherPages { get; set; }
 
         public bool OpenDocument { get; set; }
 
