@@ -79,10 +79,12 @@ public abstract class PdfOutlineNode
     /// <summary>Puts an item, not linked anywhere, among the children at an index, and fixes the counts above.</summary>
     internal void LinkChild(PdfOutlineItem item, int index, IReadOnlyList<PdfOutlineItem> children)
     {
+        // First, as it puts an outline written directly in the catalog in an object of its own.
+        PdfReference reference = SelfReference;
         PdfDictionary self = Dictionary!;
         PdfOutlineItem? previous = index > 0 ? children[index - 1] : null;
         PdfOutlineItem? next = index < children.Count ? children[index] : null;
-        item.Dictionary[ParentKey] = SelfReference;
+        item.Dictionary[ParentKey] = reference;
         item.Dictionary[PrevKey] = previous?.Reference;
         item.Dictionary[NextKey] = next?.Reference;
         if (previous is null)
@@ -106,12 +108,21 @@ public abstract class PdfOutlineNode
         UpdateCountsFromHere();
     }
 
-    /// <summary>Takes a child out of the chain of children and fixes the counts above.</summary>
+    /// <summary>
+    /// Takes a child out of the chain of children and fixes the counts above; does nothing for an item that is not in the
+    /// chain, such as one removed already.
+    /// </summary>
     internal void UnlinkChild(PdfOutlineItem item)
     {
-        PdfDictionary self = Dictionary!;
+        PdfDictionary? self = Dictionary;
         PdfObject? previous = item.Dictionary[PrevKey];
         PdfObject? next = item.Dictionary[NextKey];
+        PdfObject? link = previous?.Resolve() is PdfDictionary sibling ? sibling[NextKey] : self?[FirstKey];
+        if (self is null || !ReferenceEquals(link?.Resolve(), item.Dictionary))
+        {
+            return;
+        }
+
         if (previous?.Resolve() is PdfDictionary before)
         {
             before[NextKey] = next;
@@ -380,10 +391,10 @@ public sealed class PdfOutlineItem : PdfOutlineNode, IEquatable<PdfOutlineItem>
             }
         }
 
+        // The index is checked before the item leaves its place, so a refused call changes nothing.
+        ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)index, (uint)parent.Children.Count(c => !c.Equals(this)), nameof(index));
         Parent.UnlinkChild(this);
-        IReadOnlyList<PdfOutlineItem> children = parent.Children;
-        ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)index, (uint)children.Count, nameof(index));
-        parent.LinkChild(this, index, children);
+        parent.LinkChild(this, index, parent.Children);
     }
 
     /// <summary>Whether both views wrap the same item dictionary.</summary>

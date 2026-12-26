@@ -369,7 +369,7 @@ public sealed partial class PdfDocument : IDisposable
     /// pdf.Save("clean.pdf");
     /// </code>
     /// </example>
-    /// <exception cref="ArgumentOutOfRangeException"><see cref="PdfRedactionOptions.GlyphOverlap"/> is outside 0 to 1.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><see cref="PdfRedactionOptions.GlyphOverlap"/> is outside 0 to 1, or <see cref="PdfRedactionOptions.RasterizeDpi"/> is not a positive number; nothing is changed then.</exception>
     public PdfRedactionResult ApplyRedactions(PdfRedactionOptions? options = null)
     {
         ThrowIfReadOnly();

@@ -48,7 +48,7 @@ internal sealed class RedactEdit : Edit
     public override EditAction Bind(EgapSession session, ParseResult result)
     {
         string[] phrases = result.GetValue(_text) ?? [];
-        Regex[] patterns = [.. (result.GetValue(_regex) ?? []).Select(Pattern)];
+        Regex[] patterns = [.. (result.GetValue(_regex) ?? []).Select(text => Pattern(text, session.RegexTimeout))];
         List<(int Page, PdfRectangle Box)> areas = [.. (result.GetValue(_rect) ?? []).Select(Area)];
         if (phrases.Length + patterns.Length + areas.Count == 0)
         {
@@ -77,14 +77,32 @@ internal sealed class RedactEdit : Edit
         return (document, context) =>
         {
             int marked = 0;
+            // A search that matches nothing leaves the text it was meant to remove, so it is never silent.
+            void Found(int count, string what)
+            {
+                if (count == 0)
+                {
+                    session.Warn($"{context.File.Display}: {what} matched nothing");
+                }
+
+                marked += count;
+            }
+
             foreach (string phrase in phrases)
             {
-                marked += document.MarkRedactions(phrase, find).Count;
+                Found(document.MarkRedactions(phrase, find).Count, $"--text '{phrase}'");
             }
 
             foreach (Regex pattern in patterns)
             {
-                marked += document.MarkRedactions(pattern, find).Count;
+                try
+                {
+                    Found(document.MarkRedactions(pattern, find).Count, $"--regex '{pattern}'");
+                }
+                catch (RegexMatchTimeoutException)
+                {
+                    throw new InvalidOperationException($"--regex '{pattern}' ran longer than {session.RegexTimeout.TotalSeconds.ToString(CultureInfo.InvariantCulture)} s; give a simpler pattern. Nothing was written.");
+                }
             }
 
             foreach ((int page, PdfRectangle box) in areas)
@@ -112,11 +130,11 @@ internal sealed class RedactEdit : Edit
         };
     }
 
-    private static Regex Pattern(string text)
+    private static Regex Pattern(string text, TimeSpan timeout)
     {
         try
         {
-            return new Regex(text, RegexOptions.CultureInvariant, TimeSpan.FromSeconds(10));
+            return new Regex(text, RegexOptions.CultureInvariant, timeout);
         }
         catch (ArgumentException error)
         {

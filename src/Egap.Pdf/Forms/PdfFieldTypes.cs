@@ -299,6 +299,12 @@ public sealed class PdfListBoxField : PdfChoiceField
     /// <exception cref="ArgumentException">A value is not an option, or several are given to a list box that is not multi-select.</exception>
     public void Select(params IReadOnlyList<string> values)
     {
+        Select(values, updateData: true);
+    }
+
+    /// <summary>Selects options and redraws the widgets; the XFA data follows when asked.</summary>
+    internal void Select(IReadOnlyList<string> values, bool updateData)
+    {
         ArgumentNullException.ThrowIfNull(values);
         IReadOnlyList<PdfChoiceOption> options = Options;
         List<int> indices = [];
@@ -327,7 +333,10 @@ public sealed class PdfListBoxField : PdfChoiceField
         };
         Dictionary["I"] = indices.Count == 0 ? null : new PdfArray(indices.Select(i => (PdfObject)new PdfInteger(i)));
         UpdateAppearances();
-        Document.Form.Xfa?.Update(this);
+        if (updateData)
+        {
+            Document.Form.Xfa?.Update(this);
+        }
     }
 }
 
