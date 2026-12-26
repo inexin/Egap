@@ -86,7 +86,7 @@ internal static class AttachCommands
         SecretOptions password = new("password", "password that opens encrypted inputs");
         Option<string?> output = new("--output", "-o") { Description = "The folder to write into; with several inputs, a template such as out/{name}/.", HelpName = "folder", Required = true };
         Option<string[]> names = new("--name") { Description = "Extract only this attachment; give it more than once.", HelpName = "name", AllowMultipleArgumentsPerToken = false };
-        Command command = new("extract", "Write embedded files out, each under its own name, byte for byte.");
+        Command command = new("extract", "Write embedded files out, each under its own name, byte for byte. A file already there is kept and the new one numbered.");
         inputs.AddTo(command);
         command.Options.Add(output);
         command.Options.Add(names);
@@ -108,6 +108,7 @@ internal static class AttachCommands
                 using PdfDocument document = PdfInput.Open(session, file, secret);
                 string target = session.ResolvePath(folder.Resolve(file, "pdf"));
                 List<string> written = [];
+                Dictionary<string, int> numbers = new(OutputOptions.PathComparer);
                 foreach (string name in wanted)
                 {
                     if (!document.Attachments.Any(a => a.FileName == name || a.Name == name))
@@ -132,18 +133,13 @@ internal static class AttachCommands
                     }
 
                     byte[] bytes = attachment.GetBytes() ?? throw new InvalidOperationException($"The attachment '{attachment.FileName}' has no data.");
-                    string path = Unused(Path.Combine(target, safe), written);
-                    if (!path.EndsWith(safe, StringComparison.Ordinal))
+                    string wantedPath = Path.Combine(target, safe);
+                    string path = OutputOptions.WriteNew(session, wantedPath, bytes, numbers);
+                    if (path != wantedPath)
                     {
-                        session.Warn($"{file.Display}: two attachments are named {safe}; one is written to {path}");
+                        session.Warn($"{file.Display}: {wantedPath} is taken; written to {path}");
                     }
 
-                    if (session.InputAt(path) is { } input)
-                    {
-                        throw new InvalidOperationException($"'{path}' is the input {input}; egap never writes over an input. Give another folder with -o.");
-                    }
-
-                    Output.Write(session, path, stream => stream.Write(bytes));
                     written.Add(path);
                 }
 
@@ -151,18 +147,6 @@ internal static class AttachCommands
             });
         });
         return command;
-    }
-
-    /// <summary><paramref name="path"/>, numbered -2, -3 and so on when this file's extraction has written it already.</summary>
-    private static string Unused(string path, List<string> written)
-    {
-        string candidate = path;
-        for (int number = 2; written.Contains(candidate, OutputOptions.PathComparer); number++)
-        {
-            candidate = Path.Combine(Path.GetDirectoryName(path)!, $"{Path.GetFileNameWithoutExtension(path)}-{number.ToString(CultureInfo.InvariantCulture)}{Path.GetExtension(path)}");
-        }
-
-        return candidate;
     }
 
     private static Command ReadInvoice(EgapSession session)

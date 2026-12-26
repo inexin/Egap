@@ -839,7 +839,7 @@ Embed files in PDFs; --relationship makes them PDF/A-3 associated files.
 
 `egap attach extract <inputs>... [options]`
 
-Write embedded files out, each under its own name, byte for byte.
+Write embedded files out, each under its own name, byte for byte. A file already there is kept and the new one numbered.
 
 | Argument or option | What it does |
 | --- | --- |
@@ -974,7 +974,7 @@ List a portfolio: its view, columns, sort order and folders, and each file with 
 
 `egap portfolio extract <inputs>... [options]`
 
-Write a portfolio's files out, byte for byte, in folders as the portfolio has them.
+Write a portfolio's files out, byte for byte, in folders as the portfolio has them. A file already there is kept and the new one numbered.
 
 | Argument or option | What it does |
 | --- | --- |

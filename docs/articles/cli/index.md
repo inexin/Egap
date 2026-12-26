@@ -243,8 +243,9 @@ egap portfolio extract portfolio.pdf -o files/
 egap invoice embed invoice.pdf --xml factur-x.xml -o e-invoice.pdf
 ```
 
-`redact` warns of each `--text` or `--regex` that matched nothing. `attach extract` numbers a second file of the same
-name (`report-2.txt`), and `attach add` and `portfolio create` refuse two files that would share one name in the PDF.
+`redact` warns of each `--text` or `--regex` that matched nothing. `attach extract` and `portfolio extract` replace no
+file: when a name is taken in the output folder, the new file is numbered (`report-2.txt`, then `report-3.txt`) and a
+warning says so. `attach add` and `portfolio create` refuse two files that would share one name in the PDF.
 
 The lengths of `redact --rect` are measured on the page as a viewer shows it: from the lower left corner of its crop box,
 after its rotation.

@@ -1,4 +1,5 @@
 using System.CommandLine;
+using System.Globalization;
 
 namespace Egap.Cli.Host;
 
@@ -143,6 +144,59 @@ internal sealed class OutputOptions
         {
             throw new UsageException($"'{shown}' is the input {input}; egap never writes over an input unless --in-place is given.");
         }
+    }
+
+    /// <summary>
+    /// Writes <paramref name="bytes"/> to <paramref name="path"/> without replacing anything: when the name is taken, the
+    /// file gets -2, -3 and so on, up to <paramref name="last"/>. Returns the path written. <paramref name="next"/> keeps
+    /// the number each name has come to, so that many files of one name do not search from the start again.
+    /// </summary>
+    public static string WriteNew(EgapSession session, string path, ReadOnlySpan<byte> bytes, Dictionary<string, int> next, int last = 10_000)
+    {
+        session.Paths?.Check(path);
+        string folder = Path.GetDirectoryName(path)!;
+        Directory.CreateDirectory(folder);
+        string temporary = Path.Combine(folder, $".{Path.GetFileName(path)}.{Environment.ProcessId}.{Environment.CurrentManagedThreadId}.{session.ToolName}-tmp");
+        try
+        {
+            using (FileStream file = new(temporary, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16))
+            {
+                file.Write(bytes);
+            }
+
+            for (int number = next.GetValueOrDefault(path, 1); number <= last; number++)
+            {
+                string candidate = number == 1 ? path
+                    : Path.Combine(folder, $"{Path.GetFileNameWithoutExtension(path)}-{number.ToString(CultureInfo.InvariantCulture)}{Path.GetExtension(path)}");
+                if (IsTaken(candidate))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    // Fails instead of replacing when another writer took the name since it was looked at.
+                    File.Move(temporary, candidate, overwrite: false);
+                }
+                catch (IOException) when (IsTaken(candidate))
+                {
+                    continue;
+                }
+
+                next[path] = number + 1;
+                session.Written.Enqueue(candidate);
+                session.Info($"wrote {candidate}");
+                return candidate;
+            }
+
+            throw new InvalidOperationException($"'{path}' and its numbered names are all taken; give another folder with -o.");
+        }
+        finally
+        {
+            File.Delete(temporary);
+        }
+
+        static bool IsTaken(string name) => File.Exists(name) || Directory.Exists(name) || new FileInfo(name).LinkTarget is not null;
     }
 
     /// <summary>The extension an output path asks for, lower case and without its dot, or <see langword="null"/>.</summary>

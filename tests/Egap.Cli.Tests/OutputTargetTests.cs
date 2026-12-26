@@ -1,5 +1,6 @@
 using System.Text;
 
+using Egap.Cli.Host;
 using Egap.Pdf;
 using Egap.Spreadsheets;
 
@@ -30,23 +31,10 @@ public sealed class OutputTargetTests : IDisposable
         Assert.Equal(other, Bytes("a-2.pdf"));
     }
 
-    [Fact]
-    public void AttachExtractKeepsBothFilesOfOneName()
-    {
-        TwoAttachmentsNamed("a.pdf", "report.txt");
-
-        ToolRun run = _tool.Run("attach", "extract", "a.pdf", "-o", "out");
-
-        Assert.True(run.Code == ExitCodes.Success, run.Error);
-        Assert.Equal("one", File.ReadAllText(_tool.PathOf("out/report.txt")));
-        Assert.Equal("two", File.ReadAllText(_tool.PathOf("out/report-2.txt")));
-        Assert.Contains("report-2.txt", run.Error, StringComparison.Ordinal);
-    }
-
     [Theory]
-    [InlineData("attach", "extract")]
-    [InlineData("portfolio", "extract")]
-    public void ExtractNeverReplacesItsInput(string command, string verb)
+    [InlineData("attach")]
+    [InlineData("portfolio")]
+    public void ExtractNeverReplacesItsInput(string command)
     {
         MakePdf("in.pdf");
         using (PdfDocument document = PdfDocument.Open(Bytes("in.pdf")))
@@ -57,11 +45,65 @@ public sealed class OutputTargetTests : IDisposable
 
         byte[] before = Bytes("in.pdf");
 
-        ToolRun run = _tool.Run(command, verb, "in.pdf", "-o", ".");
+        ToolRun run = _tool.Run(command, "extract", "in.pdf", "-o", ".");
 
-        Assert.Equal(ExitCodes.Failed, run.Code);
-        Assert.Contains("is the input", run.Error, StringComparison.Ordinal);
+        Assert.True(run.Code == ExitCodes.Success, run.Error);
         Assert.Equal(before, Bytes("in.pdf"));
+        Assert.Equal("not a PDF", File.ReadAllText(_tool.PathOf("in-2.pdf")));
+        Assert.Contains("in-2.pdf", run.Error, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("attach")]
+    [InlineData("portfolio")]
+    public void ExtractKeepsFilesAlreadyThere(string command)
+    {
+        MakePdf("a.pdf");
+        using (PdfDocument document = PdfDocument.Open(Bytes("a.pdf")))
+        {
+            document.Attachments.Add("report.txt", "new"u8);
+            document.Save(_tool.PathOf("a.pdf"));
+        }
+
+        _tool.Write("out/report.txt", "mine"u8.ToArray());
+        _tool.Write("out/report-2.txt", "also mine"u8.ToArray());
+
+        ToolRun run = _tool.Run(command, "extract", "a.pdf", "-o", "out");
+
+        Assert.True(run.Code == ExitCodes.Success, run.Error);
+        Assert.Equal("mine", File.ReadAllText(_tool.PathOf("out/report.txt")));
+        Assert.Equal("also mine", File.ReadAllText(_tool.PathOf("out/report-2.txt")));
+        Assert.Equal("new", File.ReadAllText(_tool.PathOf("out/report-3.txt")));
+        Assert.Contains("report-3.txt", run.Error, StringComparison.Ordinal);
+        Assert.Equal(3, Directory.GetFiles(_tool.PathOf("out")).Length);
+    }
+
+    [Theory]
+    [InlineData("attach")]
+    [InlineData("portfolio")]
+    public void ExtractKeepsBothFilesOfOneName(string command)
+    {
+        TwoAttachmentsNamed("a.pdf", "report.txt");
+
+        ToolRun run = _tool.Run(command, "extract", "a.pdf", "-o", "out");
+
+        Assert.True(run.Code == ExitCodes.Success, run.Error);
+        Assert.Equal("one", File.ReadAllText(_tool.PathOf("out/report.txt")));
+        Assert.Equal("two", File.ReadAllText(_tool.PathOf("out/report-2.txt")));
+        Assert.Contains("report-2.txt", run.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ANumberedNameIsLookedForOnlySoFar()
+    {
+        EgapSession session = new(new CliConsole(() => Stream.Null, () => Stream.Null, TextWriter.Null, TextWriter.Null), _tool.Folder, _ => null);
+        _tool.Write("out/a.txt", "one"u8.ToArray());
+        Directory.CreateDirectory(_tool.PathOf("out/a-2.txt"));
+        string path = Path.Combine(_tool.PathOf("out"), "a.txt");
+
+        Assert.Throws<InvalidOperationException>(() => OutputOptions.WriteNew(session, path, "new"u8, [], last: 2));
+        Assert.Single(Directory.GetFiles(_tool.PathOf("out")));
+        Assert.Equal(Path.Combine(_tool.PathOf("out"), "a-3.txt"), OutputOptions.WriteNew(session, path, "new"u8, [], last: 3));
     }
 
     [Theory]
