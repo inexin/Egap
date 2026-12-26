@@ -586,7 +586,7 @@ internal sealed partial class HtmlReader
 
         for (HtmlStyle? at = style; at is not null; at = InlineParent(at))
         {
-            if (at.Keyword("display") is not ("block" or "list-item" or "table-cell") && (ReferenceEquals(at, style) || IsInline(at)) && at.Color("background-color") is { } background)
+            if (at.Keyword("display") is not ("block" or "list-item" or "table-cell") && (ReferenceEquals(at, style) || IsInline(at) || IsInlineBox(at)) && at.Color("background-color") is { } background)
             {
                 format.Shading = Shading.Solid(background);
                 break;
@@ -638,6 +638,9 @@ internal sealed partial class HtmlReader
     }
 
     private static bool IsInline(HtmlStyle style) => (style.Keyword("display") ?? "inline") is "inline" or "contents" or "ruby" or "ruby-text";
+
+    /// <summary>A box that sits in a line, whose background is behind the text in it as an inline element's is.</summary>
+    private static bool IsInlineBox(HtmlStyle style) => style.Keyword("display") is "inline-block" or "inline-flex" or "inline-grid" or "inline-table";
 
     /// <summary>The element around an inline one, or null when the element is a box of its own.</summary>
     private static HtmlStyle? InlineParent(HtmlStyle style) => IsInline(style) ? style.Parent : null;

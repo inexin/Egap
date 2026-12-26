@@ -39,6 +39,17 @@ public class HtmlReaderTests
             .Select(p => p.ListLabel!.Text)));
     }
 
+    [Theory]
+    [InlineData("inline-block")]
+    [InlineData("inline-flex")]
+    public void TheBackgroundOfAnInlineBoxReachesTheTextOfElementsInIt(string display)
+    {
+        Document document = HtmlFormat.Parse($"<p><a href='https://e.com' style='display:{display};background:#007bff;color:#fff'><strong>Buy now</strong></a></p>");
+
+        Run run = Assert.Single(document.Descendants().OfType<Run>(), r => r.Text == "Buy now");
+        Assert.NotNull(run.Format.Shading);
+    }
+
     [Fact]
     public void ATableOfAFixedWidthInACellKeepsItsWidth()
     {
