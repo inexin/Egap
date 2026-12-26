@@ -437,4 +437,24 @@ public sealed class BinaryLoadTests
             Assert.Single(XlsxSeed.Xml(parts, drawing).Root!.Elements());
         }
     }
+
+    [Fact]
+    public void KeepsAnXlsbCustomViewsPageSetupAndBreaksOffTheSheet()
+    {
+        byte[] view =
+        [
+            .. Record(422),
+            .. Record(392), .. Record(396, 5, 0, 16383, 1), .. Record(393),
+            .. Record(476, 2.0, 2.0, 2.0, 2.0, 1.0, 1.0),
+            .. Record(479, (ushort)0, "view header", "view footer"), .. Record(480),
+            .. Record(425),
+        ];
+        Workbook book = Workbook.Load(XlsbFile(after: view));
+
+        PageSetup page = book.Worksheets[0].PageSetup;
+        Assert.Empty(page.RowBreaks);
+        Assert.Equal(0.7, page.LeftMargin);
+        Assert.Null(page.Header);
+        Assert.Null(page.Footer);
+    }
 }

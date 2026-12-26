@@ -271,6 +271,8 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
             case 425: // BrtEndUserShViews
                 userViews = false;
                 break;
+            case (392 or 394 or 396 or 476 or 477 or 478 or 479) when userViews: // A custom view's page setup and breaks are not the sheet's.
+                break;
             case 161 when !userViews && sheet.AutoFilter is null: // BrtBeginAFilter
                 filter = XlsbFilter.Begin(ref record);
                 break;
