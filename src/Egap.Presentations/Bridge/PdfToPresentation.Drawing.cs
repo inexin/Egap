@@ -94,6 +94,9 @@ internal static partial class PdfToPresentation
 
     private sealed partial class SlideWriter
     {
+        /// <summary>The most subpaths a filled path is compared part by part through; one of more is kept as a picture.</summary>
+        private const int MaxComparedParts = 20_000;
+
         /// <summary>The most clipping paths a drawing is read through to make a shape of it; one under more is kept as a picture.</summary>
         private const int MaxClips = 1000;
 
@@ -110,7 +113,7 @@ internal static partial class PdfToPresentation
         {
             if (figure.Images.Count == 1 && figure.Paths.Count == 0 && shadings.Count == 0)
             {
-                return Image(figure.Images[0], figure.AltText);
+                return Loose(figure.Images[0], figure.AltText);
             }
 
             int count = figure.Paths.Count + figure.Images.Count + shadings.Count;
@@ -233,7 +236,7 @@ internal static partial class PdfToPresentation
                     fill = Solid(colour, paint.FillAlpha);
                 }
 
-                if (fill is null || (!paint.EvenOdd && Overlapping(path.Segments)))
+                if (fill is null || (!paint.EvenOdd && Overlapping(path.Segments, cancellationToken)))
                 {
                     return (false, null);
                 }
@@ -336,15 +339,16 @@ internal static partial class PdfToPresentation
         }
 
         /// <summary>An image in a figure as a picture, cut by rectangular clips; not ok when a clip of another shape or a blend changes it.</summary>
-        private (bool Ok, XElement? Shape) Drawn(PageImage image)
+        private (bool Ok, XElement? Shape) Drawn(PageImage image, string? description = null)
         {
             PagePaint? paint = image.Paint;
-            if (paint is null || paint.Blended || Stored(Match(image)) is null)
+            if (paint is null || paint.Blended || pictures.Of(Match(image)) is null)
             {
                 return (false, null);
             }
 
-            (ClipFit fit, PageBox cut) = Fit(paint.Clips, image.Bounds);
+            // Only what clips cut of the part on the page matters.
+            (ClipFit fit, PageBox cut) = Fit(paint.Clips, Seen(image.Bounds));
             if (fit == ClipFit.Outside)
             {
                 return (true, null);
@@ -355,7 +359,7 @@ internal static partial class PdfToPresentation
                 return (false, null);
             }
 
-            XElement? picture = Image(image, null, fit == ClipFit.Cut ? cut : null);
+            XElement? picture = Image(image, description, fit == ClipFit.Cut ? cut : null);
             if (picture is not null && paint.FillAlpha < 0.999)
             {
                 picture.Descendants(A + "blip").FirstOrDefault()?.Add(new XElement(A + "alphaModFix", new XAttribute("amt", PptxNames.Text(Share(paint.FillAlpha)))));
@@ -651,6 +655,11 @@ internal static partial class PdfToPresentation
                 return (ClipFit.Unknown, default);
             }
 
+            if (clips.Count == 0)
+            {
+                return (ClipFit.Inside, bounds);
+            }
+
             PageBox box = bounds;
             bool cut = false;
             foreach (PageClip clip in clips)
@@ -686,12 +695,15 @@ internal static partial class PdfToPresentation
             return cut ? (ClipFit.Cut, box) : (ClipFit.Inside, bounds);
         }
 
-        /// <summary>Whether <paramref name="outer"/> holds <paramref name="inner"/>, give or take a quarter point.</summary>
-        private static bool Holds(PageBox outer, PageBox inner)
+        /// <summary>Whether <paramref name="outer"/> holds <paramref name="inner"/>, give or take <paramref name="slack"/> points.</summary>
+        private static bool Holds(PageBox outer, PageBox inner, double slack = 0.25)
         {
-            const double Slack = 0.25;
-            return inner.Left >= outer.Left - Slack && inner.Top >= outer.Top - Slack && inner.Right <= outer.Right + Slack && inner.Bottom <= outer.Bottom + Slack;
+            return inner.Left >= outer.Left - slack && inner.Top >= outer.Top - slack && inner.Right <= outer.Right + slack && inner.Bottom <= outer.Bottom + slack;
         }
+
+        /// <summary>Whether two boxes share more than their edges; a line, which has no width or no height, when it runs inside the other.</summary>
+        private static bool Meets(PageBox a, PageBox b) =>
+            a.Left < b.Right - 0.5 && a.Right > b.Left + 0.5 && a.Top < b.Bottom - 0.5 && a.Bottom > b.Top + 0.5;
 
         /// <summary>Whether a clip holds a box's corners and the middles of its edges and its centre.</summary>
         private static bool Covers(PageClip clip, PageBox box)
@@ -790,16 +802,17 @@ internal static partial class PdfToPresentation
 
         /// <summary>
         /// Whether a path filled by the nonzero rule has a subpath inside another turning the same way: PowerPoint fills a
-        /// shape's subpaths by the even-odd rule, which would leave a hole there.
+        /// shape's subpaths by the even-odd rule, which would leave a hole there. True too for a path of more subpaths than
+        /// <see cref="MaxComparedParts"/>.
         /// </summary>
-        private static bool Overlapping(IReadOnlyList<PdfPathSegment> segments)
+        private static bool Overlapping(IReadOnlyList<PdfPathSegment> segments, CancellationToken cancellationToken)
         {
             int moves = 0;
             foreach (PdfPathSegment segment in segments)
             {
-                if (segment.Verb == PdfPathVerb.MoveTo && ++moves > 1)
+                if (segment.Verb == PdfPathVerb.MoveTo && ++moves > MaxComparedParts)
                 {
-                    break;
+                    return true;
                 }
             }
 
@@ -810,12 +823,31 @@ internal static partial class PdfToPresentation
 
             List<List<PdfPoint>> rings = Flatten(segments);
             List<(PageBox Box, double Area)> parts = [.. rings.Select(r => (PageBox.Around(r.ToArray()), Area(r)))];
+            if (parts.Count > MaxComparedParts)
+            {
+                return true;
+            }
+
+            // Only a part that starts within another's width can be held by it: go through them from left to right.
+            double[] lefts = [.. parts.Select(p => p.Box.Left)];
+            int[] order = [.. Enumerable.Range(0, parts.Count)];
+            Array.Sort(lefts, order);
             for (int i = 0; i < parts.Count; i++)
             {
-                for (int j = 0; j < parts.Count; j++)
+                cancellationToken.ThrowIfCancellationRequested();
+                (PageBox box, double area) = parts[i];
+                int start = Array.BinarySearch(lefts, box.Left - 0.25);
+                start = start < 0 ? ~start : start;
+                while (start > 0 && lefts[start - 1] >= box.Left - 0.25)
                 {
-                    if (i != j && Math.Sign(parts[i].Area) == Math.Sign(parts[j].Area) && Math.Abs(parts[j].Area) > 1e-6 && parts[i].Box.Intersect(parts[j].Box).Area > 1e-6
-                        && Holds(parts[i].Box, parts[j].Box))
+                    start--;
+                }
+
+                for (int k = start; k < lefts.Length && lefts[k] <= box.Right + 0.25; k++)
+                {
+                    int j = order[k];
+                    if (i != j && Math.Sign(area) == Math.Sign(parts[j].Area) && Math.Abs(parts[j].Area) > 1e-6 && box.Intersect(parts[j].Box).Area > 1e-6
+                        && Holds(box, parts[j].Box))
                     {
                         return true;
                     }

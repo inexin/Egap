@@ -314,7 +314,8 @@ public sealed partial class Worksheet
             int start = 0;
             do
             {
-                if (Fits(paragraph, start, paragraph.Length))
+                // An empty line takes a line of its own, however narrow the column.
+                if (paragraph.Length == 0 || Fits(paragraph, start, paragraph.Length))
                 {
                     lines.Add(paragraph[start..]);
                     break;

@@ -73,6 +73,9 @@ internal sealed class BiffStream(byte[] data)
     /// <summary>The current record's data.</summary>
     public ReadOnlySpan<byte> Body => data.AsSpan(Start, Length);
 
+    /// <summary>Where the next record starts.</summary>
+    public int Position => next;
+
     /// <summary>Moves to the record at <paramref name="offset"/>; the next <see cref="Read"/> reads it.</summary>
     public void Seek(int offset) => next = offset;
 
@@ -100,7 +103,11 @@ internal sealed class BiffStream(byte[] data)
         List<(int Start, int Length)> segments = [(Start, Length)];
         while (PeekType() == BiffType.Continue && Read())
         {
-            segments.Add((Start, Length));
+            // An empty one holds nothing to read.
+            if (Length > 0)
+            {
+                segments.Add((Start, Length));
+            }
         }
 
         return new RecordReader(data, segments);
@@ -120,20 +127,22 @@ internal sealed class RecordReader(byte[] data, List<(int Start, int Length)> se
     private int position = segments[0].Start;
     private int end = segments[0].Start + segments[0].Length;
 
-    /// <summary>The bytes left to read in all segments.</summary>
-    public int Remaining
-    {
-        get
-        {
-            int left = end - position;
-            for (int i = segment + 1; i < segments.Count; i++)
-            {
-                left += segments[i].Length;
-            }
+    // The bytes of the segments after the current one, kept so that Remaining does not add them up at each call.
+    private int later = After(segments);
 
-            return left;
+    private static int After(List<(int Start, int Length)> segments)
+    {
+        int sum = 0;
+        for (int i = 1; i < segments.Count; i++)
+        {
+            sum += segments[i].Length;
         }
+
+        return sum;
     }
+
+    /// <summary>The bytes left to read in all segments.</summary>
+    public int Remaining => end - position + later;
 
     /// <summary>The bytes left in the current segment.</summary>
     public int SegmentRemaining => end - position;
@@ -248,5 +257,6 @@ internal sealed class RecordReader(byte[] data, List<(int Start, int Length)> se
         segment++;
         position = segments[segment].Start;
         end = position + segments[segment].Length;
+        later -= segments[segment].Length;
     }
 }

@@ -243,6 +243,10 @@ internal sealed class XlsPivots
     {
         Dictionary<int, (XDocument Definition, XDocument? Records, string? File, List<string> Fields)?> made = [];
         List<(Worksheet Sheet, XDocument Table, int Cache, bool Filtered)> tables = [];
+
+        // The cells the caches' records may still take: each value of a record needs a byte of its cache's stream or more,
+        // so sound caches never have more cells than their streams have bytes.
+        long cells = streams.Values.Sum(s => (long)s.Length) + 65536;
         foreach ((Worksheet sheet, List<(int Type, byte[] Body)> records) in views)
         {
             for (int start = 0; start < records.Count; start++)
@@ -269,7 +273,7 @@ internal sealed class XlsPivots
                     if (!made.TryGetValue(view.Cache, out var cache))
                     {
                         CacheSource source = sources[view.Cache];
-                        cache = streams.TryGetValue(source.StreamId, out byte[]? stream) ? CacheParts(source, stream) : null;
+                        cache = streams.TryGetValue(source.StreamId, out byte[]? stream) ? CacheParts(source, stream, ref cells) : null;
                         made[view.Cache] = cache;
                     }
 
@@ -365,7 +369,7 @@ internal sealed class XlsPivots
     /// A cache stream as a pivot cache definition and its records. Null for a cache Egap does not turn into parts: one that
     /// does not read a range or name of a worksheet, or has calculated or grouped fields.
     /// </summary>
-    private static (XDocument Definition, XDocument? Records, string? File, List<string> Fields)? CacheParts(CacheSource source, byte[] stream)
+    private static (XDocument Definition, XDocument? Records, string? File, List<string> Fields)? CacheParts(CacheSource source, byte[] stream, ref long cells)
     {
         bool consolidated = source.Kind == 4 && source.Consolidation is { } c && c.RangeCount > 0 && c.Ranges.Count == c.RangeCount
             && c.Ranges.All(r => r.Range is not null && r.Sheet is not null && r.File is null) && c.Items.Count == c.RangeCount && c.Pages.Count == c.PageCount;
@@ -400,6 +404,7 @@ internal sealed class XlsPivots
         List<CacheValue[]> rows = [];
         CacheValue[]? row = null;
         int next = 0;
+        int indexBytes = -1;
         while (biff.Read() && biff.Type != BiffType.Eof)
         {
             ReadOnlySpan<byte> body = biff.Body;
@@ -465,6 +470,17 @@ internal sealed class XlsPivots
                     rows.Add(row);
                 }
 
+                if (indexBytes < 0)
+                {
+                    indexBytes = fields.Sum(f => !f.Shared ? 0 : f.Wide ? 2 : 1);
+                }
+
+                // A record too short for its indexes, or more cells than the streams hold: the cache is damaged.
+                if (body.Length < indexBytes || (cells -= sourceFields) < 0)
+                {
+                    return null;
+                }
+
                 row = new CacheValue[sourceFields];
                 next = 0;
                 int at = 0;
@@ -476,7 +492,7 @@ internal sealed class XlsPivots
                     }
 
                     int size = fields[f].Wide ? 2 : 1;
-                    int index = at + size <= body.Length ? (size == 2 ? BinaryPrimitives.ReadUInt16LittleEndian(body[at..]) : body[at]) : 0;
+                    int index = size == 2 ? BinaryPrimitives.ReadUInt16LittleEndian(body[at..]) : body[at];
                     at += size;
                     row[f] = new CacheValue(CacheKind.Index, index, null);
                     if (index < fields[f].Items.Count)
@@ -499,6 +515,11 @@ internal sealed class XlsPivots
                 if (fields.Any(f => f.Shared))
                 {
                     continue;
+                }
+
+                if ((cells -= sourceFields) < 0)
+                {
+                    return null;
                 }
 
                 row = new CacheValue[sourceFields];
@@ -881,8 +902,8 @@ internal sealed class XlsPivots
             PivotView view = new();
             Reader head = new(records[0].Body);
             int rowFirst = head.UInt16(), rowLast = head.UInt16(), columnFirst = head.UInt16(), columnLast = head.UInt16();
-            view.range = new RangeAddress(Math.Min(rowFirst, CellAddress.MaxRows - 1), Math.Min(columnFirst, CellAddress.MaxColumns - 1),
-                Math.Clamp(rowLast, rowFirst, CellAddress.MaxRows - 1), Math.Clamp(columnLast, columnFirst, CellAddress.MaxColumns - 1));
+            int top = Math.Min(rowFirst, CellAddress.MaxRows - 1), left = Math.Min(columnFirst, CellAddress.MaxColumns - 1);
+            view.range = new RangeAddress(top, left, Math.Clamp(rowLast, top, CellAddress.MaxRows - 1), Math.Clamp(columnLast, left, CellAddress.MaxColumns - 1));
             view.headRow = head.UInt16() - rowFirst;
             view.dataRow = head.UInt16() - rowFirst;
             view.dataColumn = head.UInt16() - columnFirst;

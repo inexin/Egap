@@ -103,7 +103,7 @@ public sealed partial class Worksheet
             else
             {
                 detector ??= new TypeDetector(Workbook.Culture, Workbook);
-                SetValue(row, column, detector.Detect(replaced)?.Value ?? CellValue.FromText(replaced));
+                SetValue(row, column, detector.Detect(replaced)?.Value ?? DateAsTyped(replaced, cell) ?? CellValue.FromText(replaced));
             }
 
             changed++;
@@ -116,6 +116,36 @@ public sealed partial class Worksheet
 
         return changed;
     }
+
+    /// <summary>
+    /// The serial number of a date or time cell's text in the forms <see cref="FormulaBar"/> writes it, or null when the
+    /// cell holds no date or time or the text is not one.
+    /// </summary>
+    private CellValue? DateAsTyped(string text, Cell cell)
+    {
+        if (cell.Value.Kind != CellValueKind.Number || !NumberFormatCode.Get(cell.NumberFormat).IsDateTime)
+        {
+            return null;
+        }
+
+        CultureInfo culture = Workbook.Culture;
+        (string day, string time) = DatePatterns(culture);
+        const DateTimeStyles Styles = DateTimeStyles.NoCurrentDateDefault;
+        if (DateTime.TryParseExact(text, time, culture, Styles, out DateTime clock))
+        {
+            return CellValue.FromNumber(clock.TimeOfDay.TotalDays);
+        }
+
+        return DateTime.TryParseExact(text, [day, day + " " + time], culture, Styles, out DateTime date)
+            && ExcelValues.Serial(date.Date, Workbook.Date1904) is double serial
+                ? CellValue.FromNumber(serial + date.TimeOfDay.TotalDays)
+                : null;
+    }
+
+    /// <summary>The patterns the formula bar writes a date and a time in.</summary>
+    private static (string Date, string Time) DatePatterns(CultureInfo culture) => culture.Equals(CultureInfo.InvariantCulture)
+        ? ("M/d/yyyy", "h:mm:ss tt")
+        : (culture.DateTimeFormat.ShortDatePattern, culture.DateTimeFormat.LongTimePattern);
 
     private static int CheckReplace(string what, string replacement, FindOptions options)
     {
@@ -205,14 +235,14 @@ public sealed partial class Worksheet
     /// <summary>A number as Excel's formula bar shows it: dates and times in the culture's short form, percents with %, else in full.</summary>
     internal static string FormulaBar(double number, NumberFormatCode format, CultureInfo culture, bool date1904)
     {
-        bool invariant = culture.Equals(CultureInfo.InvariantCulture);
         if (format.IsDateTime && number >= 0 && number < 2958466)
         {
             double seconds = Math.Round(number * 86400);
             DateTime date = date1904 ? new DateTime(1904, 1, 1) : number < 61 ? new DateTime(1899, 12, 31) : new DateTime(1899, 12, 30);
             date = date.AddSeconds(seconds);
-            string day = date.ToString(invariant ? "M/d/yyyy" : culture.DateTimeFormat.ShortDatePattern, culture);
-            string time = date.ToString(invariant ? "h:mm:ss tt" : culture.DateTimeFormat.LongTimePattern, culture);
+            (string dayPattern, string timePattern) = DatePatterns(culture);
+            string day = date.ToString(dayPattern, culture);
+            string time = date.ToString(timePattern, culture);
             return number < 1 ? time : number % 1 == 0 ? day : day + " " + time;
         }
 

@@ -153,13 +153,20 @@ internal sealed class XlsObjects(Worksheet sheet)
             return;
         }
 
-        if (HyperlinkObject.Read(body[24..].ToArray()) is not { } target || (target.Address is null && target.Location is null))
+        if (HyperlinkObject.Read(body[24..].ToArray()) is not { } target)
+        {
+            return;
+        }
+
+        // An address of nothing but characters XML cannot hold is no address.
+        string? address = XmlChars.CleanOrNull(target.Address) is { Length: > 0 } clean ? clean : null;
+        if (address is null && target.Location is null)
         {
             return;
         }
 
         // Excel writes a space in a link's address as %20 when it saves the workbook as XLSX.
-        Hyperlink link = new(new RangeAddress(firstRow, firstColumn, lastRow, lastColumn), target.Address?.Replace(" ", "%20", StringComparison.Ordinal), target.Location)
+        Hyperlink link = new(new RangeAddress(firstRow, firstColumn, lastRow, lastColumn), address?.Replace(" ", "%20", StringComparison.Ordinal), target.Location)
         {
             Display = target.Display,
         };
@@ -323,7 +330,9 @@ internal readonly record struct HyperlinkObject(string? Address, string? Locatio
         int up = BinaryPrimitives.ReadUInt16LittleEndian(data[position..]);
         int ansiLength = (int)Math.Min(BinaryPrimitives.ReadUInt32LittleEndian(data[(position + 2)..]), int.MaxValue);
         position += 6;
-        if (ansiLength > data.Length - position)
+
+        // A path Excel can hold is at most 260 characters, which leaves no room for more "..\" than this.
+        if (up > 260 / 3 || ansiLength > data.Length - position)
         {
             return null;
         }

@@ -18,11 +18,13 @@ internal sealed partial class PdfValues
 
     private readonly TypeDetector detector;
     private readonly Workbook book;
+    private readonly string? datePattern;
     private readonly NumberFormatInfo format;
 
     private PdfValues(CultureInfo culture, string? datePattern, Workbook book)
     {
         this.book = book;
+        this.datePattern = datePattern;
         Culture = culture;
         format = culture.NumberFormat;
         detector = new TypeDetector(culture, book, datePattern);
@@ -88,6 +90,9 @@ internal sealed partial class PdfValues
         return new PdfValues(chosen, datePattern, book);
     }
 
+    /// <summary>A reader with the same separators and date order, for the cells of another workbook.</summary>
+    public PdfValues For(Workbook other) => new(Culture, datePattern, other);
+
     /// <summary>The value of <paramref name="text"/> with the number format that shows it as written (null for General), or null to keep it as text.</summary>
     public (CellValue Value, string? Format)? Read(string text)
     {
@@ -99,11 +104,51 @@ internal sealed partial class PdfValues
 
         if (detector.Detect(text) is (CellValue plain, int style))
         {
-            return (plain, style != 0 ? book.Styles[style].NumberFormat : plain.Kind == CellValueKind.Number ? AsWritten(text) : null);
+            if (plain.Kind != CellValueKind.Number)
+            {
+                return (plain, style != 0 ? book.Styles[style].NumberFormat : null);
+            }
+
+            string? code = style != 0 ? book.Styles[style].NumberFormat : null;
+            if (code is not null && NumberFormatCode.Get(code).IsDateTime)
+            {
+                return (plain, code);
+            }
+
+            return TooLong(text) ? null : (plain, code ?? AsWritten(text) ?? Whole(text, plain.Number));
         }
 
         return Amount(text) ?? Padded(text) ?? Named(text) ?? Stamped(text);
     }
+
+    /// <summary>
+    /// Whether a number is written with more significant digits than a cell's number holds, so that it stays text: a card,
+    /// account or tracking number, or a very precise figure.
+    /// </summary>
+    private static bool TooLong(string text)
+    {
+        // Only the number's own digits: an exponent's do not count, and zeros at either end are not lost.
+        int exponent = text.IndexOf('E', StringComparison.OrdinalIgnoreCase);
+        int digits = 0, zeros = 0;
+        foreach (char c in text.AsSpan(0, exponent < 0 ? text.Length : exponent))
+        {
+            if (c == '0')
+            {
+                zeros += digits > 0 ? 1 : 0;
+            }
+            else if (char.IsAsciiDigit(c))
+            {
+                digits += zeros + 1;
+                zeros = 0;
+            }
+        }
+
+        return digits > 15;
+    }
+
+    /// <summary>The format <c>0</c> for a whole number that General would show with an exponent: 12 digits or more.</summary>
+    private static string? Whole(string text, double number) =>
+        Math.Abs(number) >= 1e11 && !text.AsSpan().ContainsAny('E', 'e') && number == Math.Floor(number) ? "0" : null;
 
     /// <summary>A whole number written with leading zeros, such as <c>007</c>, kept as written with a format of as many zeros.</summary>
     private static (CellValue, string?)? Padded(string text)
@@ -251,7 +296,7 @@ internal sealed partial class PdfValues
         }
 
         string number = core.ToString();
-        if (detector.Detect(number) is not (CellValue value, int style) || value.Kind != CellValueKind.Number)
+        if (detector.Detect(number) is not (CellValue value, int style) || value.Kind != CellValueKind.Number || TooLong(number))
         {
             return null;
         }
@@ -418,9 +463,9 @@ internal sealed partial class PdfValues
     [GeneratedRegex(@"^([0-9]{1,2})([./-])([0-9]{1,2})\2[0-9]{4}$", RegexOptions.CultureInvariant)]
     private static partial Regex DateLike();
 
-    [GeneratedRegex(@"^[0-9]{1,3}(?:([,. '])[0-9]{3})(?:\1[0-9]{3})*([.,][0-9]+)?$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^[1-9][0-9]{0,2}(?:([,. '])[0-9]{3})(?:\1[0-9]{3})*([.,][0-9]+)?$", RegexOptions.CultureInvariant)]
     private static partial Regex GroupedLike();
 
-    [GeneratedRegex(@"^[0-9]+([.,])(?:[0-9]{1,2}|[0-9]{4,})$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(?:[0-9]+(?=[.,](?:[0-9]{1,2}|[0-9]{4,})$)|0(?=[.,][0-9]+$))([.,])[0-9]+$", RegexOptions.CultureInvariant)]
     private static partial Regex DecimalLike();
 }
