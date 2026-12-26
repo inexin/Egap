@@ -21,6 +21,16 @@ public sealed class PdfReadingFidelityTests
     }
 
     [Fact]
+    public void VerticalColumnsReadFromTheRight()
+    {
+        using PdfDocument pdf = Vertical("BT /V 20 Tf 300 700 Td <00410042004300440045> Tj -40 0 Td <0046004700480049004A> Tj ET");
+
+        string text = string.Join(" ", PdfLayoutAnalyzer.Analyze(pdf, cancellationToken: TestContext.Current.CancellationToken)[0].Blocks.Select(b => b.Text));
+
+        Assert.True(text.IndexOf("ABCDE", StringComparison.Ordinal) < text.IndexOf("FGHIJ", StringComparison.Ordinal), text);
+    }
+
+    [Fact]
     public void RightToLeftWordsWithoutSpaceGlyphsAreSeparated()
     {
         // Visual order: two words of four letters, set apart by moving the text position.

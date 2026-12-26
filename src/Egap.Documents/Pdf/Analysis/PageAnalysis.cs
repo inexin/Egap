@@ -179,7 +179,7 @@ internal static class PageAnalysis
         double size = content.Lines.Count == 0 ? 10 : content.Lines.Select(l => l.Size).Order().ElementAt(content.Lines.Count / 2);
         List<int> order = options.ReadingOrderDetector is IReadingOrderDetector reader
             ? [.. reader.Order([.. boxes.Select(Rect)], contentOrder)]
-            : ReadingOrder.Order(boxes, contentOrder, size, options.Thresholds, cancellationToken);
+            : ReadingOrder.Order(RunsDown(content) ? [.. boxes.Select(Mirrored)] : boxes, contentOrder, size, options.Thresholds, cancellationToken);
 
         // The tagged items keep their order; the geometric ones go in among them.
         List<object> sequence = [.. draft.Blocks.Where(b => b.Tag is not null).Cast<object>().Concat(draft.Tables.Where(t => t.Tag is not null))
@@ -201,6 +201,31 @@ internal static class PageAnalysis
                 case FigureDraft f: f.Order = k; break;
             }
         }
+    }
+
+    /// <summary>Whether most of the page's text runs down it, as vertical writing does: its columns then follow right to left.</summary>
+    private static bool RunsDown(PageContent content)
+    {
+        int down = 0, all = 0;
+        foreach (PageLine line in content.Lines)
+        {
+            int length = 0;
+            foreach (PageWord word in line.Words)
+            {
+                length += word.Glyphs.Count;
+            }
+
+            all += length;
+            down += line.Direction.Dy > 0.99 ? length : 0;
+        }
+
+        return down * 2 > all;
+    }
+
+    /// <summary>A box seen in a mirror, so that ordering it left to right orders the page right to left.</summary>
+    private static PageBox Mirrored(PageBox box)
+    {
+        return new PageBox(-box.Right, box.Top, -box.Left, box.Bottom);
     }
 
     /// <summary>Splits the geometric blocks into paragraphs and joins paragraphs a column break or a pull quote interrupts.</summary>
