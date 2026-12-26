@@ -432,6 +432,22 @@ public class DocxSaveKeepsTests
     }
 
     [Fact]
+    public void AFlexRowOfMoreItemsThanATableRowHoldsGoesOnInTheNext()
+    {
+        Document document = new();
+        FlexContainer flex = document.AddSection().Body.Blocks.Add(new FlexContainer(document));
+        for (int i = 0; i < 100; i++)
+        {
+            flex.AddItem("item " + i);
+        }
+
+        Table table = DocxFormat.Load(new MemoryStream(Save(document))).Descendants<Table>().Single();
+
+        Assert.All(table.Rows, row => Assert.InRange(row.Cells.Count, 1, 63));
+        Assert.Equal(Enumerable.Range(0, 100).Select(i => "item " + i), table.Rows.SelectMany(r => r.Cells).Select(c => c.GetText().Trim()));
+    }
+
+    [Fact]
     public void BuiltInStylesAreFoundByNameAndByDefault()
     {
         Document document = Load("<w:p/>", [("/word/styles.xml", WordType + "styles+xml", "<w:styles " + Namespaces + ">"

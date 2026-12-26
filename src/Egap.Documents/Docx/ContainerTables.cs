@@ -112,7 +112,8 @@ internal static class ContainerTables
             used += given[i];
         }
 
-        int columns = rows.Max(r => r.Count);
+        // A row of a Word table holds 63 cells: a longer line goes on in the next, its items as wide as in one.
+        int columns = Math.Min(rows.Max(r => r.Count), WordProperties.MaxCells);
         double[] grid = new double[columns];
         foreach (List<int> row in rows)
         {
@@ -122,8 +123,13 @@ internal static class ContainerTables
             {
                 int i = row[c];
                 double share = given[i] > 0 ? given[i] : Math.Max(0, width - fixedWidth) * Math.Max(items[i].Grow, 1) / Math.Max(weight, 1);
-                grid[c] = Math.Max(grid[c], share);
+                grid[c % columns] = Math.Max(grid[c % columns], share);
             }
+        }
+
+        if (rows.Any(r => r.Count > columns))
+        {
+            rows = [.. rows.SelectMany(r => r.Chunk(columns).Select(chunk => chunk.ToList()))];
         }
 
         table.Grid = grid;

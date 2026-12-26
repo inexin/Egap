@@ -26,10 +26,20 @@ internal static class DocxGroupText
 
         XElement body = new(A + "txBody", BodyProperties(shape.Element(Ns.Wps + "bodyPr")));
 
-        // The box's own paragraphs, not those of a text box drawn inside one of them.
-        foreach (XElement p in content.Descendants(Ns.W + "p").Where(p => p.Ancestors(Ns.W + "txbxContent").First() == content))
+        // Drawing changes nothing in the document: the paragraphs built to read the formats are its own only for the moment.
+        Document? outer = Document.Scratching;
+        Document.Scratching = document;
+        try
         {
-            body.Add(ParagraphOf(document, p));
+            // The box's own paragraphs, not those of a text box drawn inside one of them.
+            foreach (XElement p in content.Descendants(Ns.W + "p").Where(p => p.Ancestors(Ns.W + "txbxContent").First() == content))
+            {
+                body.Add(ParagraphOf(document, p));
+            }
+        }
+        finally
+        {
+            Document.Scratching = outer;
         }
 
         return body;

@@ -122,7 +122,15 @@ public sealed class DrawingLimitsTests
         stream.Position = 0;
         Document document = DocxFormat.Load(stream);
 
+        long version = document.Version;
+        int changes = 0;
+        document.Changed += (_, _) => changes++;
+
         using Raster<Rgba8> page = document.Layout(new LayoutOptions { Fonts = new FontSettings { UseSystemFonts = false } }).Pages[0].Render(72);
+
+        // Drawing the text changes nothing in the document.
+        Assert.Equal(0, changes);
+        Assert.Equal(version, document.Version);
 
         int red = 0;
         for (int y = 0; y < page.Height; y++)
