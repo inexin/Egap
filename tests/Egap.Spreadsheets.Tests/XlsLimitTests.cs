@@ -216,6 +216,23 @@ public sealed class XlsLimitTests
     }
 
     [Fact]
+    public void KeepsHowManyItemsAPivotFieldShowsAndWhatRanksThem()
+    {
+        // SXVDEx: sorted by a data field, showing its top 5 by the first data field.
+        byte[] extra = [.. U32((5u << 24) | 0x1A00), .. U16(0), .. U16(0), .. U16(0)];
+        Workbook book = Load(Pivot(fields: 1, shared: true, records: 1, recordBytes: 1, fieldExtra: extra));
+        using MemoryStream saved = new();
+
+        book.Save(saved, new WorkbookSaveOptions { Format = WorkbookFormat.Xlsx });
+
+        using ZipArchive zip = new(new MemoryStream(saved.ToArray()), ZipArchiveMode.Read);
+        XDocument table = XDocument.Load(zip.GetEntry("xl/pivotTables/pivotTable1.xml")!.Open());
+        XElement field = table.Descendants().First(e => e.Name.LocalName == "pivotField");
+        Assert.Equal("5", (string?)field.Attribute("itemPageCount"));
+        Assert.Equal("0", (string?)field.Attribute("rankBy"));
+    }
+
+    [Fact]
     public void ReadsAPivotViewThatStartsPastTheLastColumn()
     {
         Workbook book = Load(Pivot(fields: 1, shared: true, records: 1, recordBytes: 1, column: 20_000));
@@ -344,7 +361,7 @@ public sealed class XlsLimitTests
     }
 
     /// <summary>A workbook with a pivot table of <paramref name="fields"/> fields over its first sheet.</summary>
-    private static byte[] Pivot(int fields, bool shared, int records, int recordBytes, int column = 0)
+    private static byte[] Pivot(int fields, bool shared, int records, int recordBytes, int column = 0, byte[]? fieldExtra = null)
     {
         XlsBuilder builder = new XlsBuilder()
             .Global(0x00D5, U16(1))
@@ -356,6 +373,10 @@ public sealed class XlsLimitTests
         for (int i = 0; i < fields; i++)
         {
             builder.Cell(0x00B1, U16(0), U16(1), U16(1), U16(0), U16(0xFFFF));
+            if (i == 0 && fieldExtra is not null)
+            {
+                builder.Cell(0x0100, fieldExtra);
+            }
         }
 
         List<byte[]> cache = [Record(0x00C6, U32((uint)records), U16(1), U16(1), U16(0), U16(fields), U16(fields), U16(0), U16(0), U16(0xFFFF))];

@@ -3,8 +3,13 @@ namespace Egap.Spreadsheets.Xlsb;
 /// <summary>A table part of an XLSB file ([MS-XLSB] 2.1.7.56): the table's range, name, columns and style.</summary>
 internal sealed class XlsbTable
 {
-    /// <summary>A column: its name and what its totals row shows.</summary>
-    public sealed record Column(string Name, TableTotalsFunction Function, string? Label);
+    /// <summary>A column: its name, what its totals row shows, and the formulas of its cells, as parsed tokens.</summary>
+    public sealed record Column(string Name, TableTotalsFunction Function, string? Label)
+    {
+        public (byte[] Tokens, byte[] Extra)? Calculated { get; set; }
+
+        public (byte[] Tokens, byte[] Extra)? Totals { get; set; }
+    }
 
     /// <summary>The table's id, which structured references name.</summary>
     public uint Id { get; private init; }
@@ -20,6 +25,9 @@ internal sealed class XlsbTable
     public List<Column> Columns { get; } = [];
 
     public bool HasFilter { get; private set; }
+
+    /// <summary>The filter's columns and their criteria.</summary>
+    public XlsbFilter? Filter { get; private set; }
 
     public bool HasStyleInfo { get; private set; }
 
@@ -37,6 +45,7 @@ internal sealed class XlsbTable
     public static XlsbTable? Read(ReadOnlySpan<byte> data)
     {
         XlsbTable? table = null;
+        XlsbFilter? filter = null;
         XlsbRecords records = new(data);
         while (records.Next())
         {
@@ -71,7 +80,31 @@ internal sealed class XlsbTable
 
                 case 161 when table is not null: // BrtBeginAFilter
                     table.HasFilter = true;
+                    filter = XlsbFilter.Begin(ref record);
                     break;
+                case 162 when table is not null: // BrtEndAFilter
+                    table.Filter = filter;
+                    filter = null;
+                    break;
+                case >= 163 and <= 175 when filter is not null:
+                    filter.Read(records.Type, ref record);
+                    break;
+                case 351 or 352 when table is { Columns.Count: > 0 }: // BrtListCCFmla, BrtListTrFmla: the column's formulas.
+                    {
+                        record.Byte();
+                        (byte[], byte[]) formula = record.Formula();
+                        if (records.Type == 351)
+                        {
+                            table.Columns[^1].Calculated = formula;
+                        }
+                        else
+                        {
+                            table.Columns[^1].Totals = formula;
+                        }
+
+                        break;
+                    }
+
                 case 347 when table is not null: // BrtBeginListCol
                     {
                         record.UInt32();

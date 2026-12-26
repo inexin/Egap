@@ -18,7 +18,7 @@ internal static class ChartPrinting
         if (chart.Series.Any(s => s.Values.Count == 0 && s.Values.Reference is not null))
         {
             shown = chart.Clone();
-            ChartCells.Fill(shown, book);
+            ChartCells.Fill(shown, book, kept: false);
         }
 
         shown.Draw(canvas, rect, new ChartDrawOptions { Theme = colors.ChartTheme, Provider = fonts.Provider });

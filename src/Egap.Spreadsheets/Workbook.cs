@@ -119,6 +119,12 @@ public sealed partial class Workbook
     /// <summary>The package a loaded workbook came from, whose other parts are written back; null for a workbook made in code.</summary>
     internal WorkbookSource? Source { get; set; }
 
+    /// <summary>How many cells' values each chart of the workbook was last filled with; the charts keep them in memory.</summary>
+    /// <summary>Whether a dynamic array formula was read from a file that did not mark it the way an XLSX file does.</summary>
+    internal bool UnmarkedSpills { get; set; }
+
+    internal Dictionary<Egap.Documents.Charts.Chart, long> FilledChartCells { get; } = [];
+
     /// <summary>The pivot tables and caches read from the file, read when first needed.</summary>
     internal PivotModel Pivots => pivots ??= PivotModel.Load(this);
 
@@ -213,14 +219,14 @@ public sealed partial class Workbook
 
             foreach (SheetDrawing drawing in sheet.Drawings)
             {
-                if (drawing.Chart is { } chart)
+                foreach (Egap.Documents.Charts.Chart chart in drawing.Charts)
                 {
                     chart.RewriteReferences(Renamed);
                 }
             }
 
             // Newer rules and sparklines the model does not read, in the sheet's extension list.
-            foreach ((_, System.Xml.Linq.XElement kept) in sheet.Source?.Kept ?? [])
+            foreach ((_, System.Xml.Linq.XElement kept) in sheet.Kept)
             {
                 foreach (System.Xml.Linq.XElement formula in kept.Descendants(ExcelMain + "f"))
                 {
@@ -332,10 +338,13 @@ public sealed partial class Workbook
 
             foreach (SheetDrawing drawing in sheet.Drawings)
             {
-                drawing.Chart?.RewriteReferences(text => Shift(text, default, sheet));
+                foreach (Egap.Documents.Charts.Chart chart in drawing.Charts)
+                {
+                    chart.RewriteReferences(text => Shift(text, default, sheet));
+                }
             }
 
-            foreach ((_, System.Xml.Linq.XElement kept) in sheet.Source?.Kept ?? [])
+            foreach ((_, System.Xml.Linq.XElement kept) in sheet.Kept)
             {
                 foreach (System.Xml.Linq.XElement formula in kept.DescendantsAndSelf().Where(e => e.Name.LocalName == "f"))
                 {
@@ -417,10 +426,13 @@ public sealed partial class Workbook
 
             foreach (SheetDrawing drawing in sheet.Drawings)
             {
-                drawing.Chart?.RewriteReferences(text => Move(text, default, sheet));
+                foreach (Egap.Documents.Charts.Chart chart in drawing.Charts)
+                {
+                    chart.RewriteReferences(text => Move(text, default, sheet));
+                }
             }
 
-            foreach ((_, System.Xml.Linq.XElement kept) in sheet.Source?.Kept ?? [])
+            foreach ((_, System.Xml.Linq.XElement kept) in sheet.Kept)
             {
                 foreach (System.Xml.Linq.XElement formula in kept.DescendantsAndSelf().Where(e => e.Name.LocalName == "f"))
                 {

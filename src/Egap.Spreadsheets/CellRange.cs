@@ -155,7 +155,7 @@ public readonly struct CellRange : IEnumerable<Cell>, IEquatable<CellRange>
             int from = owner.GetStyleIndex(row, column);
             if (!changed.TryGetValue(from, out int to))
             {
-                to = styles.Add(change(styles[from]));
+                to = styles.Add(change(styles[from]), from);
                 changed.Add(from, to);
             }
 

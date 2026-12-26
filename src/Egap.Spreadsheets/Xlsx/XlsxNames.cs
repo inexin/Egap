@@ -24,6 +24,8 @@ internal static class XlsxNames
     public const string ChartsheetRelationship = Office + "chartsheet";
     public const string ExternalLinkRelationship = Office + "externalLink";
     public const string ExternalLinkPathRelationship = Office + "externalLinkPath";
+
+    public const string OleObjectRelationship = Office + "oleObject";
     public const string SharedStringsRelationship = Office + "sharedStrings";
     public const string StylesRelationship = Office + "styles";
     /// <summary>

@@ -104,7 +104,7 @@ internal sealed class XlsStyles
         : Printing.SheetColors.DefaultPalette[index];
 
     /// <summary>The number format code of a format id, as the file defines it or as Excel builds it in.</summary>
-    public string FormatCode(int id) => formats.GetValueOrDefault(id) ?? NumberFormatTable.BuiltIn(id) ?? BuiltInCurrency(id) ?? "General";
+    public string FormatCode(int id) => formats.GetValueOrDefault(id) ?? NumberFormatTable.BuiltIn(id) ?? NumberFormatTable.Implied(id) ?? "General";
 
     /// <summary>Whether an XF is a cell XF of the file.</summary>
     public bool IsCellXf(int xf) => (uint)xf < (uint)xfs.Count && (xfs[xf].Flags & 0x04) == 0;
@@ -211,18 +211,4 @@ internal sealed class XlsStyles
 
         return CellColor.FromIndex(index);
     }
-
-    /// <summary>The currency and accounting formats Excel builds in with the system's currency, as an en-US Excel shows them.</summary>
-    private static string? BuiltInCurrency(int id) => id switch
-    {
-        5 => "\"$\"#,##0_);\\(\"$\"#,##0\\)",
-        6 => "\"$\"#,##0_);[Red]\\(\"$\"#,##0\\)",
-        7 => "\"$\"#,##0.00_);\\(\"$\"#,##0.00\\)",
-        8 => "\"$\"#,##0.00_);[Red]\\(\"$\"#,##0.00\\)",
-        41 => "_(* #,##0_);_(* \\(#,##0\\);_(* \"-\"_);_(@_)",
-        42 => "_(\"$\"* #,##0_);_(\"$\"* \\(#,##0\\);_(\"$\"* \"-\"_);_(@_)",
-        43 => "_(* #,##0.00_);_(* \\(#,##0.00\\);_(* \"-\"??_);_(@_)",
-        44 => "_(\"$\"* #,##0.00_);_(\"$\"* \\(#,##0.00\\);_(\"$\"* \"-\"??_);_(@_)",
-        _ => null,
-    };
 }

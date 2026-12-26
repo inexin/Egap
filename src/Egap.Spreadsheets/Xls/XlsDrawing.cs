@@ -174,11 +174,9 @@ internal static class XlsDrawing
             return null;
         }
 
-        int header = (instance == single ? 16 : 32) + (metafile ? 34 : 1);
-        if (type == 0xF02A)
-        {
-            header = (instance == 0x6E2 ? 16 : 32) + 1;
-        }
+        // A JPEG has a second instance for CMYK colour ([MS-ODRAW] 2.2.27).
+        bool one = instance == single || (single == 0x46A && instance == 0x6E2);
+        int header = (one ? 16 : 32) + (metafile ? 34 : 1);
 
         if (data.Length <= header)
         {
@@ -373,6 +371,7 @@ internal static class XlsDrawing
             }
         }
 
+        Offsets offsets = new(sheet, digit);
         foreach (Shape shape in shapes)
         {
             (int id, int kind, _) = shape.Object;
@@ -394,7 +393,7 @@ internal static class XlsDrawing
                 // WordArt keeps its text in the shape's own gtextUNICODE property, with no TXO record.
                 Line or Rectangle or Oval or Arc or TextBox or Polygon or OfficeArt => MakeShape(shape, kind, objects.Texts.GetValueOrDefault(id) ?? Text(shape, 0x00C0), styles),
                 Chart when objects.Charts.TryGetValue(id, out Documents.Charts.Chart? chart) => MakeChart(shape, chart),
-                Group when shape.Children is { Count: > 0 } => MakeGroup(sheet, shape, anchor, objects, blips, digit, styles),
+                Group when shape.Children is { Count: > 0 } => MakeGroup(shape, Box(offsets, anchor), objects, blips, styles),
                 _ => null,
             };
             if (made is null)
@@ -405,6 +404,21 @@ internal static class XlsDrawing
             made.AnchorKind = DrawingAnchorKind.TwoCell;
             made.From = Position(sheet, anchor[1], anchor[2], anchor[3], anchor[4], digit);
             made.To = Position(sheet, anchor[5], anchor[6], anchor[7], anchor[8], digit);
+            if (kind is not (Group or Chart) && Turned(shape))
+            {
+                (long x, long y, long width, long height) = Box(offsets, anchor);
+                XElement transform = Transform(shape, x, y, width, height);
+                if (made.Source?.Element(Xdr + "sp")?.Element(Xdr + "spPr") is { } properties)
+                {
+                    properties.AddFirst(transform);
+                }
+                else if (made.Kind == SheetDrawingKind.Picture)
+                {
+                    made.Source = new XElement(Xdr + "twoCellAnchor", PictureElement(shape, made, "", transform), new XElement(Xdr + "clientData"));
+                    made.ImageChanged = true;
+                }
+            }
+
             sheet.Drawings.AddRead(made);
         }
 
@@ -494,20 +508,17 @@ internal static class XlsDrawing
 
     /// <summary>
     /// A group as DrawingML: an <c>xdr:grpSp</c> whose own coordinates are the group's (OfficeArtFSPGR) and whose shapes keep
-    /// their child anchors, as Excel writes it. A picture in a group takes the drawing's image, so a group keeps one picture.
+    /// their child anchors, as Excel writes it. The group's first picture is the drawing's image; its further pictures and its
+    /// charts are kept with it.
     /// </summary>
-    private static SheetDrawing MakeGroup(Worksheet sheet, Shape shape, ushort[] anchor, XlsObjects objects, IReadOnlyList<Blip?> blips, int digit, XlsStyles styles)
+    private static SheetDrawing MakeGroup(Shape shape, (long X, long Y, long Width, long Height) box, XlsObjects objects, IReadOnlyList<Blip?> blips, XlsStyles styles)
     {
         SheetDrawing made = new(SheetDrawingKind.Group)
         {
             Name = Name(shape) ?? "Group " + (shape.Id & 0x3FF).ToString(System.Globalization.CultureInfo.InvariantCulture),
             Description = Text(shape, 0x0381),
         };
-        long left = Offset(sheet, anchor[1], anchor[2], digit, columns: true);
-        long top = Offset(sheet, anchor[3], anchor[4], digit, columns: false);
-        long right = Offset(sheet, anchor[5], anchor[6], digit, columns: true);
-        long bottom = Offset(sheet, anchor[7], anchor[8], digit, columns: false);
-        XElement group = GroupElement(shape, made.Name, made.Description, (left, top, Math.Max(0, right - left), Math.Max(0, bottom - top)), made, objects, blips, styles, 0);
+        XElement group = GroupElement(shape, made.Name, made.Description, box, made, objects, blips, styles, 0);
         made.Source = new XElement(Xdr + "twoCellAnchor", group, new XElement(Xdr + "clientData"));
         return made;
     }
@@ -515,15 +526,15 @@ internal static class XlsDrawing
     private static XElement GroupElement(Shape shape, string? name, string? description, (long X, long Y, long Width, long Height) box, SheetDrawing made, XlsObjects objects, IReadOnlyList<Blip?> blips, XlsStyles styles, int depth)
     {
         int[] rect = shape.GroupRect ?? [0, 0, 0, 0];
+        XElement transform = Transform(shape, box.X, box.Y, box.Width, box.Height);
+        transform.Add(
+            new XElement(A + "chOff", new XAttribute("x", rect[0]), new XAttribute("y", rect[1])),
+            new XElement(A + "chExt", new XAttribute("cx", Math.Max(0L, (long)rect[2] - rect[0])), new XAttribute("cy", Math.Max(0L, (long)rect[3] - rect[1]))));
         XElement group = new(Xdr + "grpSp",
             new XElement(Xdr + "nvGrpSpPr",
                 new XElement(Xdr + "cNvPr", new XAttribute("id", shape.Id & 0xFFFF), new XAttribute("name", name ?? "Group " + (shape.Id & 0x3FF).ToString(System.Globalization.CultureInfo.InvariantCulture)), description is null ? null : new XAttribute("descr", description)),
                 new XElement(Xdr + "cNvGrpSpPr")),
-            new XElement(Xdr + "grpSpPr", new XElement(A + "xfrm",
-                new XElement(A + "off", new XAttribute("x", box.X), new XAttribute("y", box.Y)),
-                new XElement(A + "ext", new XAttribute("cx", box.Width), new XAttribute("cy", box.Height)),
-                new XElement(A + "chOff", new XAttribute("x", rect[0]), new XAttribute("y", rect[1])),
-                new XElement(A + "chExt", new XAttribute("cx", Math.Max(0L, (long)rect[2] - rect[0])), new XAttribute("cy", Math.Max(0L, (long)rect[3] - rect[1]))))));
+            new XElement(Xdr + "grpSpPr", transform));
         foreach (Shape child in shape.Children ?? [])
         {
             if (Skipped(child) || child.ChildAnchor is not { } place)
@@ -531,52 +542,128 @@ internal static class XlsDrawing
                 continue;
             }
 
-            (long X, long Y, long Width, long Height) at = (place[0], place[1], Math.Max(0L, (long)place[2] - place[0]), Math.Max(0L, (long)place[3] - place[1]));
-            XElement Transform() => new(A + "xfrm", new XElement(A + "off", new XAttribute("x", at.X), new XAttribute("y", at.Y)), new XElement(A + "ext", new XAttribute("cx", at.Width), new XAttribute("cy", at.Height)));
+            XElement Placed() => Transform(child, place[0], place[1], Math.Max(0L, (long)place[2] - place[0]), Math.Max(0L, (long)place[3] - place[1]));
             (int id, int kind, _) = child.Object;
             if (child.Children is { Count: > 0 })
             {
                 if (depth < 16)
                 {
-                    group.Add(GroupElement(child, Name(child), Text(child, 0x0381), at, made, objects, blips, styles, depth + 1));
+                    group.Add(GroupElement(child, Name(child), Text(child, 0x0381), (place[0], place[1], Math.Max(0L, (long)place[2] - place[0]), Math.Max(0L, (long)place[3] - place[1])), made, objects, blips, styles, depth + 1));
                 }
             }
             else if (kind is Line or Rectangle or Oval or Arc or TextBox or Polygon or OfficeArt)
             {
                 XElement element = MakeShape(child, kind, objects.Texts.GetValueOrDefault(id) ?? Text(child, 0x00C0), styles).Source!.Element(Xdr + "sp")!;
-                element.Element(Xdr + "spPr")?.AddFirst(Transform());
+                element.Element(Xdr + "spPr")?.AddFirst(Placed());
                 group.Add(element);
             }
-            else if (kind == Picture && made.ImageData is null && MakePicture(child, blips) is { ImageData: { } image } picture)
+            else if (kind == Picture && MakePicture(child, blips) is { ImageData: { } image } picture)
             {
-                made.SetImageRead(image, picture.ImageContentType!);
-                made.ImageChanged = true;
-                group.Add(new XElement(Xdr + "pic",
-                    new XElement(Xdr + "nvPicPr",
-                        new XElement(Xdr + "cNvPr", new XAttribute("id", child.Id & 0xFFFF), new XAttribute("name", picture.Name), picture.Description is null ? null : new XAttribute("descr", picture.Description)),
-                        new XElement(Xdr + "cNvPicPr", new XElement(A + "picLocks", new XAttribute("noChangeAspect", "1")))),
-                    new XElement(Xdr + "blipFill",
-                        new XElement(A + "blip", new XAttribute(XNamespace.Xmlns + "r", Xlsx.XlsxNames.RUri), new XAttribute(Xlsx.XlsxNames.R + "embed", "")),
-                        new XElement(A + "stretch", new XElement(A + "fillRect"))),
-                    new XElement(Xdr + "spPr", Transform(), new XElement(A + "prstGeom", new XAttribute("prst", "rect"), new XElement(A + "avLst")))));
+                string embed = "";
+                if (made.ImageData is null)
+                {
+                    made.SetImageRead(image, picture.ImageContentType!);
+                    made.ImageChanged = true;
+                }
+                else
+                {
+                    embed = StandIn(made, image, picture.ImageContentType, null);
+                }
+
+                group.Add(PictureElement(child, picture, embed, Placed()));
+            }
+            else if (kind == Chart && objects.Charts.TryGetValue(id, out Documents.Charts.Chart? chart))
+            {
+                XElement frame = Placed();
+                frame.Name = Xdr + "xfrm";
+                XNamespace c = Xlsx.SheetObjectReader.C;
+                group.Add(new XElement(Xdr + "graphicFrame",
+                    new XAttribute("macro", ""),
+                    new XElement(Xdr + "nvGraphicFramePr",
+                        new XElement(Xdr + "cNvPr", new XAttribute("id", child.Id & 0xFFFF), new XAttribute("name", Name(child) ?? "Chart " + (child.Id & 0x3FF).ToString(System.Globalization.CultureInfo.InvariantCulture)), Text(child, 0x0381) is { } about ? new XAttribute("descr", about) : null),
+                        new XElement(Xdr + "cNvGraphicFramePr")),
+                    frame,
+                    new XElement(A + "graphic", new XElement(A + "graphicData",
+                        new XAttribute("uri", c.NamespaceName),
+                        new XElement(c + "chart", new XAttribute(XNamespace.Xmlns + "c", c.NamespaceName), new XAttribute(XNamespace.Xmlns + "r", Xlsx.XlsxNames.RUri), new XAttribute(Xlsx.XlsxNames.R + "id", StandIn(made, null, null, chart)))))));
             }
         }
 
         return group;
     }
 
-    /// <summary>The distance from the sheet's left or top edge to a place given as a cell and its fraction, in EMUs.</summary>
-    private static long Offset(Worksheet sheet, int cell, int fraction, int digit, bool columns)
+    // A stand-in for the relationship id of a group's picture or chart, which the save makes.
+    private static string StandIn(SheetDrawing group, byte[]? image, string? contentType, Documents.Charts.Chart? chart)
     {
-        long pixels = 0;
-        int last = Math.Min(cell, columns ? CellAddress.MaxColumns - 1 : CellAddress.MaxRows - 1);
-        for (int i = 0; i < last; i++)
+        List<(string Id, byte[]? Image, string? ContentType, Documents.Charts.Chart? Chart)> parts = group.GroupParts ??= [];
+        string id = "#" + parts.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        parts.Add((id, image, contentType, chart));
+        return id;
+    }
+
+    private static XElement PictureElement(Shape shape, SheetDrawing picture, string embed, XElement transform) =>
+        new(Xdr + "pic",
+            new XElement(Xdr + "nvPicPr",
+                new XElement(Xdr + "cNvPr", new XAttribute("id", shape.Id & 0xFFFF), new XAttribute("name", picture.Name), picture.Description is null ? null : new XAttribute("descr", picture.Description)),
+                new XElement(Xdr + "cNvPicPr", new XElement(A + "picLocks", new XAttribute("noChangeAspect", "1")))),
+            new XElement(Xdr + "blipFill",
+                new XElement(A + "blip", new XAttribute(XNamespace.Xmlns + "r", Xlsx.XlsxNames.RUri), new XAttribute(Xlsx.XlsxNames.R + "embed", embed)),
+                new XElement(A + "stretch", new XElement(A + "fillRect"))),
+            new XElement(Xdr + "spPr", transform, new XElement(A + "prstGeom", new XAttribute("prst", "rect"), new XElement(A + "avLst"))));
+
+    // Flipped (OfficeArtFSP fFlipH and fFlipV) or rotated (property 0x0004, 16.16 degrees).
+    private static bool Turned(Shape shape) => (shape.Flags & 0xC0) != 0 || (shape.Properties.TryGetValue(0x0004, out var turn) && turn.Value != 0);
+
+    /// <summary>
+    /// The DrawingML transform of a shape in a box: the box, the flips and the rotation. The file gives a shape turned nearer
+    /// to a side than to upright the box it covers when turned, so its width and height change places around its centre.
+    /// </summary>
+    private static XElement Transform(Shape shape, long x, long y, long width, long height)
+    {
+        double degrees = shape.Properties.TryGetValue(0x0004, out var turn) ? (int)turn.Value / 65536.0 : 0;
+        degrees = ((degrees % 360) + 360) % 360;
+        if (degrees is (>= 45 and < 135) or (>= 225 and < 315))
         {
-            pixels += columns ? ColumnPixels(sheet, i, digit) : RowPixels(sheet, i);
+            (x, y, width, height) = (x + ((width - height) / 2), y + ((height - width) / 2), height, width);
         }
 
-        DrawingPosition at = columns ? Position(sheet, last, fraction, 0, 0, digit) : Position(sheet, 0, 0, last, fraction, digit);
-        return (pixels * EmuPerPixel) + (columns ? at.OffsetX : at.OffsetY);
+        return new XElement(A + "xfrm",
+            degrees == 0 ? null : new XAttribute("rot", (long)Math.Round(degrees * 60000)),
+            (shape.Flags & 0x40) == 0 ? null : new XAttribute("flipH", "1"),
+            (shape.Flags & 0x80) == 0 ? null : new XAttribute("flipV", "1"),
+            new XElement(A + "off", new XAttribute("x", x), new XAttribute("y", y)),
+            new XElement(A + "ext", new XAttribute("cx", width), new XAttribute("cy", height)));
+    }
+
+    /// <summary>A client anchor's place and size in the sheet, in EMUs.</summary>
+    private static (long X, long Y, long Width, long Height) Box(Offsets offsets, ushort[] anchor)
+    {
+        long left = offsets.Of(anchor[1], anchor[2], columns: true);
+        long top = offsets.Of(anchor[3], anchor[4], columns: false);
+        long right = offsets.Of(anchor[5], anchor[6], columns: true);
+        long bottom = offsets.Of(anchor[7], anchor[8], columns: false);
+        return (left, top, Math.Max(0, right - left), Math.Max(0, bottom - top));
+    }
+
+    /// <summary>The distances from a sheet's left and top edges to places given as a cell and its fraction.</summary>
+    private sealed class Offsets(Worksheet sheet, int digit)
+    {
+        // The pixels before each column and row asked for so far, summed once for all the sheet's shapes.
+        private readonly List<long> columnStarts = [0];
+        private readonly List<long> rowStarts = [0];
+
+        public long Of(int cell, int fraction, bool columns)
+        {
+            int last = Math.Min(cell, columns ? CellAddress.MaxColumns - 1 : CellAddress.MaxRows - 1);
+            List<long> starts = columns ? columnStarts : rowStarts;
+            while (starts.Count <= last)
+            {
+                starts.Add(starts[^1] + (columns ? ColumnPixels(sheet, starts.Count - 1, digit) : RowPixels(sheet, starts.Count - 1)));
+            }
+
+            DrawingPosition at = columns ? Position(sheet, last, fraction, 0, 0, digit) : Position(sheet, 0, 0, last, fraction, digit);
+            return (starts[last] * EmuPerPixel) + (columns ? at.OffsetX : at.OffsetY);
+        }
     }
 
     private static SheetDrawing MakeChart(Shape shape, Documents.Charts.Chart chart)

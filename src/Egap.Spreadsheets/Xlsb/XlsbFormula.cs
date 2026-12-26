@@ -205,7 +205,7 @@ internal static class XlsbFormula
 
                 case 0x22:
                     {
-                        int count = tokens[at] & 0x7F;
+                        int count = tokens[at];
                         int number = BinaryPrimitives.ReadUInt16LittleEndian(tokens[(at + 1)..]) & 0x7FFF;
                         at += 3;
                         if (number == 255)
@@ -454,6 +454,7 @@ internal static class XlsbFormula
 
         (int bookIndex, int first, _) = links.Sheets[sheet];
         XlsSupBook book = links.Books[bookIndex];
+
         List<string> names = book.Kind == XlsSupBookKind.Self ? links.Names : book.Names;
         if ((uint)index >= (uint)names.Count)
         {
