@@ -8,7 +8,7 @@ namespace Egap.Documents.Pdf;
 /// it sits in: its MCID for the structure tree (-1 for none), and for an artifact its <c>/Subtype</c> or <c>/Type</c>
 /// (Header, Footer, Watermark, Pagination, Layout...; empty when it says neither), null when it is not one.
 /// </summary>
-internal sealed record PageGlyph(string Text, PageBox Box, PdfPoint Origin, PdfPoint End, double Dx, double Dy, PdfFont? Font, double Size,
+internal record PageGlyph(string Text, PageBox Box, PdfPoint Origin, PdfPoint End, double Dx, double Dy, PdfFont? Font, double Size,
     PdfColor Color, int RenderMode, int Mcid, string? Artifact, double SpaceWidth)
 {
     /// <summary>Whether the glyph is marked as an artifact (page furniture, not content).</summary>
@@ -19,6 +19,23 @@ internal sealed record PageGlyph(string Text, PageBox Box, PdfPoint Origin, PdfP
 
     /// <summary>Render mode 3 or 7: text that is not drawn, such as an OCR layer over a scan; it still counts as text.</summary>
     public bool IsInvisible => RenderMode is 3 or 7;
+
+    /// <summary>The constant alpha it is painted with; 1 unless the reader tracks operations.</summary>
+    public virtual double Alpha => 1;
+}
+
+/// <summary>A glyph that is less than opaque: a type of its own, so that other glyphs take no more room.</summary>
+internal sealed record SeeThroughPageGlyph : PageGlyph
+{
+    private readonly double alpha;
+
+    public SeeThroughPageGlyph(PageGlyph glyph, double alpha)
+        : base(glyph)
+    {
+        this.alpha = alpha;
+    }
+
+    public override double Alpha => alpha;
 }
 
 /// <summary>A word: glyphs between spaces or wide gaps, in reading order within the line.</summary>

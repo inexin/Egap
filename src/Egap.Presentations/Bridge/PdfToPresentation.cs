@@ -123,7 +123,7 @@ internal static partial class PdfToPresentation
 
             if (options.EmbedFonts)
             {
-                EmbedFonts(deck, drafts, measurer);
+                EmbedFonts(deck, drafts, measurer, warnings);
             }
         }
 
@@ -206,6 +206,25 @@ internal static partial class PdfToPresentation
             key.Image is PdfInlineImage inline ? inline.Data.Length : RuntimeHelpers.GetHashCode(key.Image);
     }
 
+    /// <summary>Whether an image's <c>/Decode</c> leaves its samples as they are: it has none, or 0 1 for each component.</summary>
+    private static bool SamplesAsStored(PdfImage image, int components)
+    {
+        if (image.Parameters.Get("Decode")?.Resolve() is not PdfArray decode || decode.Count < 2 * components)
+        {
+            return true;
+        }
+
+        for (int i = 0; i < 2 * components; i++)
+        {
+            if (decode.GetNumber(i) is not double value || value != i % 2)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     /// <summary>A raster as PNG bytes.</summary>
     internal static byte[] Png(Raster raster)
     {
@@ -243,7 +262,7 @@ internal static partial class PdfToPresentation
     }
 
     /// <summary>
-    /// A stored image as a slide can hold it: a JPEG's own bytes (one DCT filter, RGB or gray, no mask), other images' pixels
+    /// A stored image as a slide can hold it: a JPEG's own bytes (one DCT filter, RGB or gray, no mask or <c>/Decode</c> change), other images' pixels
     /// as a PNG with their masks as alpha; null for one that will not decode or is a stencil mask.
     /// </summary>
     internal static byte[]? Stored(PdfImage? image)
@@ -261,7 +280,8 @@ internal static partial class PdfToPresentation
             }
 
             bool masked = image.Stream?.Dictionary.Get("SMask") is not null || image.Stream?.Dictionary.Get("Mask") is not null;
-            if (!masked && image.Filters.Count == 1 && image.Filters[0].Value == "DCTDecode" && image.ColorSpace is PdfName { Value: "DeviceRGB" or "DeviceGray" })
+            if (!masked && image.Filters.Count == 1 && image.Filters[0].Value == "DCTDecode" && image.ColorSpace is PdfName { Value: "DeviceRGB" or "DeviceGray" } space
+                && SamplesAsStored(image, space.Value == "DeviceRGB" ? 3 : 1))
             {
                 return image.GetRawBytes();
             }

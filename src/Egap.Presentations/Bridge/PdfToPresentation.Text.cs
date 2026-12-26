@@ -19,7 +19,7 @@ internal static partial class PdfToPresentation
 
     /// <summary>A run's look: the character formatting PowerPoint gives it, and the link it is in.</summary>
     private readonly record struct RunStyle(string Family, double Size, bool Bold, bool Italic, Rgba8 Color, bool Invisible, int Baseline, bool Underline,
-        bool Strike, SceneLink? Link, int Pitch = 0);
+        bool Strike, SceneLink? Link, int Pitch = 0, double Alpha = 1);
 
     /// <summary>A line's place in its writing direction: where it starts (and its text, after a list marker), ends and sits.</summary>
     private readonly record struct LineSpan(PageLine Line, double Start, double TextStart, double End, double Base);
@@ -491,8 +491,7 @@ internal static partial class PdfToPresentation
             }
 
             properties.Add(new XAttribute("dirty", "0"));
-            Rgba8 colour = style.Invisible ? new Rgba8(style.Color.R, style.Color.G, style.Color.B, 0) : style.Color;
-            properties.Add(SolidFill(colour));
+            properties.Add(style.Invisible ? SolidFill(new Rgba8(style.Color.R, style.Color.G, style.Color.B, 0)) : Solid(style.Color, style.Alpha));
             if (style.Family.Length > 0)
             {
                 // The pitch and family tell PowerPoint what to put in place of a font it does not have: a serif for a serif.
@@ -517,7 +516,7 @@ internal static partial class PdfToPresentation
             double size = raised != 0 ? line.Size : glyph.Size;
             (bool under, bool strike) = Decorations(glyph, line);
             return new RunStyle(measurer.Family(glyph.Font), Math.Round(size, 1), FontTraits.IsBold(glyph), FontTraits.IsItalic(glyph.Font), ModelColors.Exact(glyph.Color),
-                glyph.IsInvisible, raised, under, strike, link, measurer.Pitch(glyph.Font));
+                glyph.IsInvisible, raised, under, strike, link, measurer.Pitch(glyph.Font), glyph.Alpha);
         }
 
         /// <summary>The style of a line's first glyph, for an empty line's break.</summary>
@@ -632,7 +631,7 @@ internal static partial class PdfToPresentation
             long share = textSize > 0 ? Math.Clamp((long)Math.Round(glyph.Size / textSize * 100) * 1000, 25000, 400000) : 100000;
             return
             [
-                new XElement(A + "buClr", Color(ModelColors.Exact(glyph.Color))),
+                new XElement(A + "buClr", Solid(ModelColors.Exact(glyph.Color), glyph.Alpha).Elements()),
                 new XElement(A + "buSzPct", new XAttribute("val", PptxNames.Text(share))),
                 new XElement(A + "buFont", new XAttribute("typeface", measurer.Family(glyph.Font) is { Length: > 0 } family ? family : "Arial")),
                 new XElement(A + "buChar", new XAttribute("char", Clean(marker.Bullet))),

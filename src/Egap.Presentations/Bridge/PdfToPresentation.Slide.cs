@@ -599,7 +599,7 @@ internal static partial class PdfToPresentation
         /// </summary>
         private XElement? Shape(SceneShape shape)
         {
-            if (shape.Kind != SceneShapeKind.RoundedRectangle && Path(shape.Path) is (true, var drawn))
+            if (Path(shape.Path, roundedPreset: true) is (true, var drawn))
             {
                 // Null for a path that paints nothing the page shows.
                 return drawn;
@@ -672,9 +672,7 @@ internal static partial class PdfToPresentation
                     geometry = Preset("rect");
                     break;
                 case SceneShapeKind.RoundedRectangle:
-                    long adjust = Math.Clamp((long)Math.Round(shape.CornerRadius / Math.Max(Math.Min(b.Width, b.Height), 1e-6) * 100000), 0, 50000);
-                    geometry = new XElement(A + "prstGeom", new XAttribute("prst", "roundRect"),
-                        new XElement(A + "avLst", new XElement(A + "gd", new XAttribute("name", "adj"), new XAttribute("fmla", "val " + PptxNames.Text(adjust)))));
+                    geometry = RoundedRectangle(shape);
                     break;
                 case SceneShapeKind.Ellipse:
                     geometry = Preset("ellipse");
@@ -707,6 +705,13 @@ internal static partial class PdfToPresentation
                 new XElement(P + "nvSpPr", new XElement(P + "cNvPr", new XAttribute("id", PptxNames.Text(id)), new XAttribute("name", "Freeform " + PptxNames.Text(id - 1))),
                     new XElement(P + "cNvSpPr"), new XElement(P + "nvPr")),
                 spPr);
+        }
+
+        private static XElement RoundedRectangle(SceneShape shape)
+        {
+            long adjust = Math.Clamp((long)Math.Round(shape.CornerRadius / Math.Max(Math.Min(shape.Bounds.Width, shape.Bounds.Height), 1e-6) * 100000), 0, 50000);
+            return new XElement(A + "prstGeom", new XAttribute("prst", "roundRect"),
+                new XElement(A + "avLst", new XElement(A + "gd", new XAttribute("name", "adj"), new XAttribute("fmla", "val " + PptxNames.Text(adjust)))));
         }
 
         /// <summary>A path's segments as DrawingML's <c>a:custGeom</c>, in EMUs from its box's top left.</summary>

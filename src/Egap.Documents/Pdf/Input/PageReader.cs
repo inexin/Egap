@@ -185,6 +185,13 @@ internal sealed class PageReader : PdfContentWalker
         double space = font is not null && !font.IsComposite && font.GetWidth(32) is > 0 and var w ? w : 250;
         (int mcid, string? artifact) = Marked();
         PageGlyph item = new(text, box, origin, end, dx, dy, font, size, State.FillColor, State.TextRenderMode, mcid, artifact, space / 1000 * size);
+        // Stroked text (render modes 1 and 5) takes the stroke's alpha.
+        double alpha = State.TextRenderMode is 1 or 5 ? State.StrokeAlpha : State.FillAlpha;
+        if (operations is not null && alpha < 0.999)
+        {
+            item = new SeeThroughPageGlyph(item, alpha);
+        }
+
         operations?.Add(item, operation);
         // A glyph inside an /ActualText span belongs to it, however deep other marked content nests within the span.
         if (span is not null)
