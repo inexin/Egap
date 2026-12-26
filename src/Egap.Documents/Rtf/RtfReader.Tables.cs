@@ -27,6 +27,9 @@ internal sealed partial class RtfReader
         public List<Cell> Cells { get; } = [];
 
         public List<List<PlacedCell>> Rows { get; } = [];
+
+        /// <summary>The first row's left edge in twips, when the table's indent was taken from it.</summary>
+        public int? IndentLeft { get; set; }
     }
 
     private TableLevel LevelAt(int level)
@@ -127,6 +130,7 @@ internal sealed partial class RtfReader
         if (table.Rows.Count == 0)
         {
             ApplyTableFormat(table, definition);
+            level.IndentLeft = definition.Table.Indent is null ? definition.Left : null;
         }
 
         Row row = table.Rows.AddTrusted(new Row(document));
@@ -266,8 +270,26 @@ internal sealed partial class RtfReader
                         cell.Cell.Format.GridSpan = span;
                     }
                 }
+
+                // A row that starts right of the table's leftmost edge, or ends left of its rightmost, leaves grid columns
+                // empty there, as DOCX's gridBefore and gridAfter say.
+                if (row.Count > 0 && row[0].Cell.Parent is Row placed)
+                {
+                    int before = Array.BinarySearch(grid, row[0].Left);
+                    int after = grid.Length - 1 - Array.BinarySearch(grid, row[^1].Right);
+                    placed.Format.GridBefore = before > 0 ? before : placed.Format.GridBefore;
+                    placed.Format.GridAfter = after > 0 ? after : placed.Format.GridAfter;
+                }
+            }
+
+            // The indent, taken from the first row, goes to the grid's left edge.
+            if (level.IndentLeft is int indentLeft && grid[0] < indentLeft && table.Format.Indent is double indent)
+            {
+                table.Format.Indent = indent - (((long)indentLeft - grid[0]) / 20.0);
             }
         }
+
+        level.IndentLeft = null;
 
         level.Rows.Clear();
     }

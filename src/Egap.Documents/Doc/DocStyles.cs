@@ -72,7 +72,7 @@ internal sealed class DocStyles
     /// <summary>A style sheet made from entries built elsewhere (Word 4 and 5 for the Macintosh's), with the default font indexes.</summary>
     public static DocStyles FromEntries(List<DocStyleEntry?> entries, int[] defaultFonts) => new(entries, defaultFonts);
 
-    public static DocStyles Read(ReadOnlySpan<byte> stsh, bool word6, WarningCollector warnings)
+    public static DocStyles Read(ReadOnlySpan<byte> stsh, bool word6, int codePage, WarningCollector warnings)
     {
         List<DocStyleEntry?> entries = [];
         int[] defaultFonts = [0, 0, 0];
@@ -113,7 +113,7 @@ internal sealed class DocStyles
                 continue;
             }
 
-            entries.Add(ReadStd(stsh.Slice(at, cbStd), i, stdfSize, word6));
+            entries.Add(ReadStd(stsh.Slice(at, cbStd), i, stdfSize, word6, codePage));
             at += cbStd;
         }
 
@@ -122,7 +122,7 @@ internal sealed class DocStyles
 
     // An STD: the StdfBase (sti, stk and istdBase, cupx and istdNext, bchUpe, grfstd), Word 97's StdfPost2000 (istdLink and
     // iPriority) when the base is 18 bytes, the name, then the UPXs.
-    private static DocStyleEntry? ReadStd(ReadOnlySpan<byte> std, int istd, int stdfSize, bool word6)
+    private static DocStyleEntry? ReadStd(ReadOnlySpan<byte> std, int istd, int stdfSize, bool word6, int codePage)
     {
         if (std.Length < 8 || stdfSize < 8)
         {
@@ -154,7 +154,7 @@ internal sealed class DocStyles
         {
             // Word 6's name: a length byte, the 8-bit characters, a null.
             int length = Math.Min(std[at], std.Length - at - 1);
-            name = Encoding.Latin1.GetString(std.Slice(at + 1, Math.Max(0, length)));
+            name = DocCodePages.Decode(codePage, std.Slice(at + 1, Math.Max(0, length)));
             at += 1 + std[at] + 1;
         }
         else
@@ -325,6 +325,7 @@ internal sealed class DocStyles
                     DocRow row = new(context.Word6);
                     DocProperties.ApplyPap(new DocPap(), entry.Tapx, context, row);
                     table.TableFormat.CopyRaw(row.Build().Table);
+                    ReadConditions(table, entry, context);
                     if (entry.Sti == 105)
                     {
                         document.Styles.SetDefault(table);
@@ -368,6 +369,114 @@ internal sealed class DocStyles
             else if (style is CharacterStyle character && this[entry.Link]?.Style is ParagraphStyle linkedParagraph)
             {
                 character.Linked = linkedParagraph;
+            }
+        }
+    }
+
+    // A table style's formatting for one part of the table: sprmPCnf, sprmCCnf and sprmTCnf, each a CNFOperand
+    // ([MS-DOC] 2.9.41: its size, the condition, then the sprms that hold where it does).
+    private static void ReadConditions(TableStyle table, DocStyleEntry entry, DocContext context)
+    {
+        Dictionary<int, (DocPap Pap, DocChp Chp)> formats = [];
+        (DocPap Pap, DocChp Chp) At(TableStyleRegion region)
+        {
+            if (!formats.TryGetValue((int)region, out (DocPap, DocChp) found))
+            {
+                formats[(int)region] = found = (new DocPap(), new DocChp());
+            }
+
+            return found;
+        }
+
+        foreach ((byte[] grpprl, ushort wanted) in ((byte[], ushort)[])[(entry.Papx, 0xC666), (entry.Chpx, 0xCA85), (entry.Tapx, 0xD66A)])
+        {
+            DocSprms sprms = new(grpprl, context.Word6);
+            while (sprms.MoveNext())
+            {
+                ReadOnlySpan<byte> operand = sprms.Operand;
+                if (sprms.Sprm != wanted || operand.Length < 3 || Region(U16(operand[1..])) is not { } region)
+                {
+                    continue;
+                }
+
+                ReadOnlySpan<byte> inner = operand[3..];
+                switch (wanted)
+                {
+                    case 0xC666:
+                        DocProperties.ApplyPap(At(region).Pap, inner, context);
+                        break;
+                    case 0xCA85:
+                        DocProperties.ApplyChp(At(region).Chp, inner, context, _ => false);
+                        break;
+                    default:
+                        ConditionCells(table[region], inner, context);
+                        break;
+                }
+            }
+        }
+
+        foreach ((int region, (DocPap pap, DocChp chp)) in formats)
+        {
+            table[(TableStyleRegion)region].ParagraphFormat.CopyRaw(pap.Format);
+            table[(TableStyleRegion)region].RunFormat.CopyRaw(chp.Format);
+        }
+
+        static int U16(ReadOnlySpan<byte> value) => BinaryPrimitives.ReadUInt16LittleEndian(value);
+    }
+
+    private static TableStyleRegion? Region(int condition) => condition switch
+    {
+        0x0001 => TableStyleRegion.FirstRow,
+        0x0002 => TableStyleRegion.LastRow,
+        0x0004 => TableStyleRegion.FirstColumn,
+        0x0008 => TableStyleRegion.LastColumn,
+        0x0010 => TableStyleRegion.OddColumnBand,
+        0x0020 => TableStyleRegion.EvenColumnBand,
+        0x0040 => TableStyleRegion.OddRowBand,
+        0x0080 => TableStyleRegion.EvenRowBand,
+        0x0100 => TableStyleRegion.TopRightCell,
+        0x0200 => TableStyleRegion.TopLeftCell,
+        0x0400 => TableStyleRegion.BottomRightCell,
+        0x0800 => TableStyleRegion.BottomLeftCell,
+        _ => null,
+    };
+
+    // A sprmTCnf's cell shading (sprmTCellShdStyle), borders (sprmTCellBrc*Style) and vertical alignment, and the
+    // table borders it gives.
+    private static void ConditionCells(TableStyleConditional condition, ReadOnlySpan<byte> grpprl, DocContext context)
+    {
+        CellFormat cell = condition.CellFormat;
+        TableFormat table = condition.TableFormat;
+        DocSprms sprms = new(grpprl, context.Word6);
+        while (sprms.MoveNext())
+        {
+            ReadOnlySpan<byte> operand = sprms.Operand;
+            switch (sprms.Sprm)
+            {
+                case 0xD687 when operand.Length >= 11:
+                    cell.Shading = DocProperties.Shd(operand[1..]);
+                    break;
+                case 0xD47F when operand.Length >= 9:
+                    cell.BorderTop = DocProperties.Brc(operand[1..]);
+                    break;
+                case 0xD680 when operand.Length >= 9:
+                    cell.BorderBottom = DocProperties.Brc(operand[1..]);
+                    break;
+                case 0xD681 when operand.Length >= 9:
+                    cell.BorderLeft = DocProperties.Brc(operand[1..]);
+                    break;
+                case 0xD682 when operand.Length >= 9:
+                    cell.BorderRight = DocProperties.Brc(operand[1..]);
+                    break;
+                case 0xD683 when operand.Length >= 9:
+                    table.BorderInsideHorizontal = DocProperties.Brc(operand[1..]);
+                    break;
+                case 0xD684 when operand.Length >= 9:
+                    table.BorderInsideVertical = DocProperties.Brc(operand[1..]);
+                    break;
+                case 0x347C when operand.Length >= 1:
+                    cell.VerticalAlignment = operand[0] switch { 1 => VerticalAlignment.Center, 2 => VerticalAlignment.Bottom, _ => VerticalAlignment.Top };
+                    break;
             }
         }
     }

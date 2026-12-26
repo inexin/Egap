@@ -60,8 +60,11 @@ internal sealed class DocFib
     /// <summary>The wIdent of a Word 6 or Word 95 document.</summary>
     public const ushort Word6Ident = 0xA5DC;
 
-    /// <summary>The first nFib of Word 97.</summary>
-    public const ushort Word97 = 0x00C1;
+    /// <summary>
+    /// The first nFib read as Word 97: the empty document Word installs for new files says $00C0 ([MS-DOC] 2.5.2, to be
+    /// treated as $00C1).
+    /// </summary>
+    public const ushort Word97 = 0x00C0;
 
     /// <summary>The first nFib of Word 6.</summary>
     public const ushort Word6 = 0x0065;
@@ -113,6 +116,22 @@ internal sealed class DocFib
 
     /// <summary>The FIB's version number.</summary>
     public ushort NFib { get; }
+
+    /// <summary>The language (LID) of the program that wrote the file, at $06.</summary>
+    public int Lid => stream.Length >= 8 ? BinaryPrimitives.ReadUInt16LittleEndian(stream.AsSpan(6)) : 0;
+
+    /// <summary>
+    /// The version that wrote a Word 97 to 2003 file: FibRgCswNew's nFibNew when the FIB has one ([MS-DOC] 2.5.1), else
+    /// <see cref="NFib"/>.
+    /// </summary>
+    public int Version
+    {
+        get
+        {
+            int at = pairBase + (8 * pairCount);
+            return !IsWord6 && macCounts is null && Word(at) > 0 && at + 4 <= stream.Length ? Word(at + 2) : NFib;
+        }
+    }
 
     /// <summary>The FIB's flags at $0A: fDot, fComplex, fEncrypted, fWhichTblStm, fObfuscated and others.</summary>
     public ushort Flags { get; }

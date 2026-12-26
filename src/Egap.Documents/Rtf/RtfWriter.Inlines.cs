@@ -554,19 +554,21 @@ internal sealed partial class RtfWriter
     /// <summary>A DrawingML shape RTF has no type for as an EMF picture of it; false when Egap does not draw it.</summary>
     /// <remarks>Its own method, so that the closure is made for such shapes only, not for every inline.</remarks>
     private bool WriteShapeDrawing(Shape shape) =>
-        WriteDrawing(shape.Floating, shape.Width, shape.Height, shape.Title, shape.Description, (c, r) => Layout.PageDrawing.DrawDrawing(shape, c, r));
+        WriteDrawing(shape.Floating, shape.Width, shape.Height, shape.Title, shape.Description, (c, r) => Layout.PageDrawing.DrawDrawing(shape, c, r), shape);
 
     /// <summary>
     /// A drawing Egap draws itself (a chart, shape group, SmartArt or DrawingML shape, which RTF has no form of) written as an
     /// EMF picture, inline or floating as the drawing is; false, writing nothing, when it cannot be drawn.
     /// </summary>
-    private bool WriteDrawing(FloatingPlacement? floating, double width, double height, string? title, string? description, Func<Canvas, RectF, bool> draw)
+    private bool WriteDrawing(FloatingPlacement? floating, double width, double height, string? title, string? description, Func<Canvas, RectF, bool> draw, Inline? tracked = null)
     {
         if (Metafile(draw, width, height) is not { } emf)
         {
             return false;
         }
 
+        // A shape's tracked change goes around the picture; an island's is opened by its caller.
+        bool marked = tracked is not null && OpenMarked(tracked);
         if (floating is not null)
         {
             ShapeGroup(floating, width, height, 75, () =>
@@ -581,6 +583,7 @@ internal sealed partial class RtfWriter
             VectorPict(emf, draw, width, height, default, title, description, inShape: false);
         }
 
+        CloseMarked(marked);
         return true;
     }
 
@@ -696,10 +699,10 @@ internal sealed partial class RtfWriter
             Close();
         }
 
-        double left = Math.Clamp(crop.Left, 0, 0.99);
-        double right = Math.Clamp(crop.Right, 0, 0.99 - left);
-        double top = Math.Clamp(crop.Top, 0, 0.99);
-        double bottom = Math.Clamp(crop.Bottom, 0, 0.99 - top);
+        double left = Math.Clamp(crop.Left, -10, 0.99);
+        double right = Math.Clamp(crop.Right, -10, 0.99 - Math.Max(0, left));
+        double top = Math.Clamp(crop.Top, -10, 0.99);
+        double bottom = Math.Clamp(crop.Bottom, -10, 0.99 - Math.Max(0, top));
 
         // The goal size is the whole picture's; the crops come off it, so what shows is the width asked for.
         long goalWidth = Math.Max(1, Twips(width / Math.Max(0.01, 1 - left - right)));

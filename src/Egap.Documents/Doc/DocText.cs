@@ -29,9 +29,6 @@ internal sealed class DocText
 {
     private const int TextPerByte = 4;
     private const int MinTextRoom = 1 << 16;
-    private static readonly char[] Windows1252 = Table(1252);
-    private static char[]? macRoman;
-
     private DocText(List<DocPiece> pieces, List<byte[]> prcs, char[] chars)
     {
         Pieces = pieces;
@@ -70,7 +67,7 @@ internal sealed class DocText
             throw new DocumentException("The Word document has no piece table, so its text cannot be found.");
         }
 
-        return Make(document, pieces, prcs, length, fib.IsMac ? MacRoman : Windows1252, sentinel: false, warnings);
+        return Make(document, pieces, prcs, length, DocCodePages.Table(fib.IsMac ? DocCodePages.MacRoman : DocCodePages.Western), sentinel: false, warnings);
     }
 
     /// <summary>
@@ -80,7 +77,7 @@ internal sealed class DocText
     /// </summary>
     public static DocText ReadMacWord(byte[] document, List<DocPiece> pieces, List<byte[]> prcs, int length, WarningCollector warnings)
     {
-        return Make(document, pieces, prcs, length, MacRoman, sentinel: true, warnings);
+        return Make(document, pieces, prcs, length, DocCodePages.Table(DocCodePages.MacRoman), sentinel: true, warnings);
     }
 
     private static DocText Make(byte[] document, List<DocPiece> pieces, List<byte[]> prcs, int length, char[] bytes, bool sentinel, WarningCollector warnings)
@@ -249,23 +246,5 @@ internal sealed class DocText
         }
 
         return pieces;
-    }
-
-    private static char[] MacRoman => macRoman ??= Table(10000);
-
-    // An 8-bit code page as a table; bytes below $80 are ASCII, and a byte the code page leaves out stays itself.
-    private static char[] Table(int codePage)
-    {
-        char[] table = new char[256];
-        Encoding? encoding = CodePagesEncodingProvider.Instance.GetEncoding(codePage);
-        byte[] one = new byte[1];
-        for (int i = 0; i < 256; i++)
-        {
-            one[0] = (byte)i;
-            string decoded = i < 0x80 || encoding is null ? ((char)i).ToString() : encoding.GetString(one);
-            table[i] = decoded.Length == 1 && decoded[0] != '\uFFFD' ? decoded[0] : (char)i;
-        }
-
-        return table;
     }
 }

@@ -1,4 +1,4 @@
-using System.Buffers.Binary;
+﻿using System.Buffers.Binary;
 using System.Text;
 
 namespace Egap.Documents.Tests;
@@ -450,6 +450,59 @@ public sealed class MacWordTests
         Assert.Equal(warns, warnings.Any(w => w.Kind == ConversionWarningKind.FormattingDropped));
         Assert.Equal(Text(Load("w51-plain")), Text(document));
         Assert.True(fcMac > fcMin);
+    }
+
+    [Fact]
+    public void AStyleWithNoNameDoesNotTakeTheNamesAfterIt()
+    {
+        byte[] fork = MacWord.MacWordContainer.DataFork(File.ReadAllBytes(Bin("w51-plain")), out _, out _, out _).ToArray();
+
+        // A style sheet of three styles: Normal, one with no name of its own, and a named one.
+        byte[] names = [0, 0xFF, 4, (byte)'M', (byte)'i', (byte)'n', (byte)'e'];
+        byte[] blocks = [1, 0, 1, 1, 1, 2];
+        byte[] zone =
+        [
+            0, 0,
+            0, (byte)(names.Length + 2), .. names,
+            0, (byte)(blocks.Length + 2), .. blocks,
+            0, (byte)(blocks.Length + 2), .. blocks,
+            0, 0,
+        ];
+        byte[] bytes = [.. fork, .. zone];
+        BinaryPrimitives.WriteUInt32BigEndian(bytes.AsSpan(0x40), (uint)fork.Length);
+        BinaryPrimitives.WriteUInt16BigEndian(bytes.AsSpan(0x44), (ushort)zone.Length);
+
+        Document document = Doc.DocReader.ReadMacWord(bytes, new DocumentLimits(), out _);
+
+        Assert.Contains(document.Styles, s => s.Name == "Mine");
+    }
+
+    [Fact]
+    public void APageBreakIsNotRepeatedOnTheParagraphAfterIt()
+    {
+        byte[] fork = MacWord.MacWordContainer.DataFork(File.ReadAllBytes(Bin("w51-plain")), out _, out _, out _).ToArray();
+        int fcMin = BinaryPrimitives.ReadInt32BigEndian(fork.AsSpan(0x14));
+
+        // A break in the middle of the first paragraph, inside the run of its properties.
+        fork[fcMin + 2] = 0x0C;
+
+        Document document = Doc.DocReader.ReadMacWord(fork, new DocumentLimits(), out _);
+
+        Assert.All(document.Sections.SelectMany(s => s.Body.Descendants<Paragraph>()), p => Assert.False(p.GetEffectiveFormat().PageBreakBefore));
+    }
+
+    [Fact]
+    public void AutoSpacingNoBorderAndNoShadingAreSaidSoThatAStylesDoNotStay()
+    {
+        // Line spacing Auto, no top border and shading of 0 percent.
+        byte[] sprms = [0x14, 0, 0, 0x1E, 0, 0, 0x38, 2, 0, 0];
+
+        byte[] grpprl = MacWord.MacWordProperties.Paragraph(sprms, out int unknown);
+
+        Assert.Equal(-1, unknown);
+
+        // sprmPDyaLine 240 as a multiple, sprmPBrcTop80 with no line, sprmPShd80 with no pattern.
+        Assert.Equal(new byte[] { 0x12, 0x64, 240, 0, 1, 0, 0x24, 0x64, 0, 0, 0, 0, 0x2D, 0x44, 0, 0 }, grpprl);
     }
 
     // Fast Save property changes. The layout is fitted to real Word 5.0 files; these files are made here, with nothing from them.
