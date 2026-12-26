@@ -467,7 +467,7 @@ public sealed class OdsLimitTests
             return;
         }
 
-        const int Terms = 200_000;
+        const int Terms = 8_000;
         StringBuilder formula = new("of:=1");
         StringBuilder percents = new("of:=1");
         for (int i = 1; i < Terms; i++)

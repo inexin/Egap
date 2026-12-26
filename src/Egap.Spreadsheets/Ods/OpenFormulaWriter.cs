@@ -146,51 +146,19 @@ internal static class OpenFormulaWriter
 
     private sealed class Writer(StringBuilder output, Worksheet? sheet, CellAddress cell, Func<string, string?> files)
     {
-        /// <summary>How deep a chain of operators is followed by recursion before it takes a stack of its own.</summary>
-        private const int MaxRecursion = 64;
-
-        private int depth;
-
         /// <summary>A part had no OpenFormula form.</summary>
         public bool Failed { get; private set; }
 
+        private void NodeOnLargeStack(FormulaNode node) => DeepFormula.Continue(() => Node(node));
+
         public void Node(FormulaNode node)
         {
-            if (Open(node) is not { } left)
+            if (!DeepFormula.HasStack)
             {
+                NodeOnLargeStack(node);
                 return;
             }
 
-            // A chain of operators, such as 1+1+1 or 1%%%, leans left as far as the formula is long.
-            if (depth < MaxRecursion)
-            {
-                depth++;
-                Node(left);
-                depth--;
-                Close(node);
-                return;
-            }
-
-            Stack<FormulaNode> chain = new();
-            chain.Push(node);
-            while (Open(left) is { } next)
-            {
-                chain.Push(left);
-                left = next;
-            }
-
-            while (chain.TryPop(out FormulaNode? outer))
-            {
-                Close(outer);
-            }
-        }
-
-        /// <summary>
-        /// Writes a node, or for an operator the part before its left operand and gives that operand, for <see cref="Close"/>
-        /// to follow once it is written.
-        /// </summary>
-        private FormulaNode? Open(FormulaNode node)
-        {
             output.Append(node.Lead);
             switch (node)
             {
@@ -221,7 +189,11 @@ internal static class OpenFormulaWriter
                     Structured(structured);
                     break;
                 case InvokeNode invoke:
-                    return invoke.Callee;
+                    Node(invoke.Callee);
+                    output.Append('(');
+                    List(invoke.Arguments, ';');
+                    output.Append(')');
+                    break;
                 case FunctionNode function:
                     output.Append(FunctionName(function.Name)).Append('(');
                     List(function.Arguments, ';');
@@ -243,42 +215,25 @@ internal static class OpenFormulaWriter
                     break;
                 case PostfixNode { Operator: '#' } spill:
                     output.Append("COM.MICROSOFT.ANCHORARRAY(");
-                    return spill.Operand;
-                case PostfixNode postfix:
-                    return postfix.Operand;
-                case BinaryNode binary:
-                    return binary.Left;
-                default:
-                    Failed = true;
-                    break;
-            }
-
-            return null;
-        }
-
-        /// <summary>What an operator writes after its left operand.</summary>
-        private void Close(FormulaNode node)
-        {
-            switch (node)
-            {
-                case InvokeNode invoke:
-                    output.Append('(');
-                    List(invoke.Arguments, ';');
-                    output.Append(')');
-                    break;
-                case PostfixNode { Operator: '#' }:
+                    Node(spill.Operand);
                     output.Append(')');
                     break;
                 case PostfixNode postfix:
+                    Node(postfix.Operand);
                     output.Append(postfix.OperatorLead).Append(postfix.Operator);
                     break;
                 case BinaryNode { Operator: BinaryOperator.Intersection } intersection:
+                    Node(intersection.Left);
                     output.Append('!');
                     Node(intersection.Right);
                     break;
                 case BinaryNode binary:
+                    Node(binary.Left);
                     output.Append(binary.OperatorLead).Append(binary.OperatorText);
                     Node(binary.Right);
+                    break;
+                default:
+                    Failed = true;
                     break;
             }
         }

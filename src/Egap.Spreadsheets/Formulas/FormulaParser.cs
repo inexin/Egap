@@ -18,6 +18,12 @@ internal sealed class FormulaParser
     /// <summary>How deeply expressions may nest before the parser refuses the formula, well above Excel's 64 levels.</summary>
     private const int MaxDepth = 256;
 
+    /// <summary>
+    /// The most operators one formula may have. A chain such as <c>1+1+1</c> makes a tree as deep as it is long, which
+    /// compiling and printing walk by recursion. A formula of Excel's 8,192 characters can't have more.
+    /// </summary>
+    private const int MaxOperators = 8192;
+
     /// <summary>The most arguments a function takes in Excel.</summary>
     private const int MaxArguments = 255;
 
@@ -26,6 +32,7 @@ internal sealed class FormulaParser
     private readonly CellAddress origin;
     private int pos;
     private int depth;
+    private int operators;
 
     private FormulaParser(string text, bool r1c1, CellAddress origin)
     {
@@ -66,6 +73,10 @@ internal sealed class FormulaParser
     }
 
     private FormulaException Error(string message) => new(message, text, Math.Min(pos, text.Length));
+
+    /// <summary>An operator's node, counted against <see cref="MaxOperators"/>.</summary>
+    private T Chained<T>(T node)
+        where T : FormulaNode => ++operators > MaxOperators ? throw Error("The formula has too many operators.") : node;
 
     private char Peek(int offset = 0) => pos + offset < text.Length ? text[pos + offset] : '\0';
 
@@ -118,7 +129,7 @@ internal sealed class FormulaParser
             }
 
             pos += written.Length;
-            left = new BinaryNode(op, written, space, left, Concatenation());
+            left = Chained(new BinaryNode(op, written, space, left, Concatenation()));
         }
     }
 
@@ -136,7 +147,7 @@ internal sealed class FormulaParser
             }
 
             pos++;
-            left = new BinaryNode(BinaryOperator.Concatenate, "&", space, left, Additive());
+            left = Chained(new BinaryNode(BinaryOperator.Concatenate, "&", space, left, Additive()));
         }
     }
 
@@ -155,7 +166,7 @@ internal sealed class FormulaParser
             }
 
             pos++;
-            left = new BinaryNode(c == '+' ? BinaryOperator.Add : BinaryOperator.Subtract, c.ToString(), space, left, Multiplicative());
+            left = Chained(new BinaryNode(c == '+' ? BinaryOperator.Add : BinaryOperator.Subtract, c.ToString(), space, left, Multiplicative()));
         }
     }
 
@@ -174,7 +185,7 @@ internal sealed class FormulaParser
             }
 
             pos++;
-            left = new BinaryNode(c == '*' ? BinaryOperator.Multiply : BinaryOperator.Divide, c.ToString(), space, left, Power());
+            left = Chained(new BinaryNode(c == '*' ? BinaryOperator.Multiply : BinaryOperator.Divide, c.ToString(), space, left, Power()));
         }
     }
 
@@ -192,7 +203,7 @@ internal sealed class FormulaParser
             }
 
             pos++;
-            left = new BinaryNode(BinaryOperator.Power, "^", space, left, Percent());
+            left = Chained(new BinaryNode(BinaryOperator.Power, "^", space, left, Percent()));
         }
     }
 
@@ -210,7 +221,7 @@ internal sealed class FormulaParser
             }
 
             pos++;
-            node = new PostfixNode(node, '%', space);
+            node = Chained(new PostfixNode(node, '%', space));
         }
     }
 
@@ -249,7 +260,7 @@ internal sealed class FormulaParser
                 return left;
             }
 
-            left = new BinaryNode(BinaryOperator.Intersection, space, "", left, RangeOperator());
+            left = Chained(new BinaryNode(BinaryOperator.Intersection, space, "", left, RangeOperator()));
         }
     }
 
@@ -268,7 +279,7 @@ internal sealed class FormulaParser
         while (Peek() == ':')
         {
             pos++;
-            left = new BinaryNode(BinaryOperator.Range, ":", "", left, Spill());
+            left = Chained(new BinaryNode(BinaryOperator.Range, ":", "", left, Spill()));
         }
 
         return left;
@@ -279,7 +290,7 @@ internal sealed class FormulaParser
         FormulaNode node = Primary();
         while (Peek() == '(' && node is FunctionNode or ParenthesesNode or InvokeNode)
         {
-            node = new InvokeNode(node, Function("", pos).Arguments);
+            node = Chained(new InvokeNode(node, Function("", pos).Arguments));
         }
 
         // #REF!# is the spill of a cell an edit took out, as Excel writes it.

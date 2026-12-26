@@ -24,7 +24,7 @@ internal sealed class PptxPackage
 
     private readonly List<PackagePart> order = [];
     private readonly Dictionary<string, PackagePart> parts = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, List<OpcRelationship>> relationships = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, RelationshipList> relationships = new(StringComparer.OrdinalIgnoreCase);
 
     private PptxPackage(DocumentLimits limits)
     {
@@ -85,14 +85,16 @@ internal sealed class PptxPackage
     public XmlPart Xml(PackagePart part) => part.Xml ??= XmlPart.Load(part, this);
 
     /// <summary>The relationships from <paramref name="sourceName"/> ("/" for the package), targets resolved.</summary>
-    public IReadOnlyList<OpcRelationship> Relationships(string sourceName)
+    public IReadOnlyList<OpcRelationship> Relationships(string sourceName) => List(sourceName);
+
+    private RelationshipList List(string sourceName)
     {
-        if (relationships.TryGetValue(sourceName, out List<OpcRelationship>? cached))
+        if (relationships.TryGetValue(sourceName, out RelationshipList? cached))
         {
             return cached;
         }
 
-        List<OpcRelationship> list = [];
+        RelationshipList list = [];
         if (GetPart(OpcPackage.RelationshipsPartName(sourceName)) is { } rels)
         {
             foreach (XElement element in Xml(rels).Root.Elements())
@@ -113,7 +115,7 @@ internal sealed class PptxPackage
     }
 
     /// <summary>The relationship with <paramref name="id"/> from <paramref name="sourceName"/>, or null.</summary>
-    public OpcRelationship? Relationship(string sourceName, string id) => Relationships(sourceName).FirstOrDefault(r => r.Id == id);
+    public OpcRelationship? Relationship(string sourceName, string id) => List(sourceName).Find(id);
 
     /// <summary>The part the relationship <paramref name="id"/> from <paramref name="sourceName"/> points at, or null.</summary>
     public PackagePart? Target(string sourceName, string id)
@@ -140,22 +142,18 @@ internal sealed class PptxPackage
     {
         string relsName = OpcPackage.RelationshipsPartName(sourceName);
         PackagePart rels = GetPart(relsName) ?? AddXmlPart(relsName, RelationshipsContentType, new XDocument(new XElement(RelationshipsNs + "Relationships")), register: false);
-        XmlPart xml = Xml(rels);
-        HashSet<string> used = [.. Relationships(sourceName).Select(r => r.Id)];
+        Dictionary<string, OpcRelationship> used = List(sourceName).ById;
         string id;
         for (int i = used.Count + 1; ; i++)
         {
             id = "rId" + i.ToString(CultureInfo.InvariantCulture);
-            if (!used.Contains(id))
+            if (!used.ContainsKey(id))
             {
                 break;
             }
         }
 
-        string target = sourceName == "/" ? targetName[1..] : RelativeTarget(sourceName, targetName);
-        xml.Root.Add(new XElement(xml.Root.Name.Namespace + "Relationship", new XAttribute("Id", id), new XAttribute("Type", RelationshipType(type)), new XAttribute("Target", target)));
-        xml.MarkChanged();
-        relationships.Remove(sourceName);
+        AddRelationship(sourceName, type, targetName, id, external: false);
         return id;
     }
 
@@ -169,7 +167,8 @@ internal sealed class PptxPackage
         PackagePart rels = GetPart(relsName) ?? AddXmlPart(relsName, RelationshipsContentType, new XDocument(new XElement(RelationshipsNs + "Relationships")), register: false);
         XmlPart xml = Xml(rels);
         string written = external ? target : sourceName == "/" ? target[1..] : RelativeTarget(sourceName, target);
-        XElement element = new(xml.Root.Name.Namespace + "Relationship", new XAttribute("Id", id), new XAttribute("Type", RelationshipType(type)), new XAttribute("Target", written));
+        string writtenType = RelationshipType(type);
+        XElement element = new(xml.Root.Name.Namespace + "Relationship", new XAttribute("Id", id), new XAttribute("Type", writtenType), new XAttribute("Target", written));
         if (external)
         {
             element.Add(new XAttribute("TargetMode", "External"));
@@ -177,7 +176,12 @@ internal sealed class PptxPackage
 
         xml.Root.Add(element);
         xml.MarkChanged();
-        relationships.Remove(sourceName);
+
+        // The relationships already read gain the new one, rather than all being read again at the next lookup.
+        if (relationships.TryGetValue(sourceName, out RelationshipList? list))
+        {
+            list.Append(new OpcRelationship(id, writtenType, written, external, external ? written : OpcPackage.ResolveTarget(sourceName, written)));
+        }
     }
 
     /// <summary>Removes the relationship <paramref name="id"/> from <paramref name="sourceName"/>.</summary>
@@ -509,6 +513,53 @@ internal sealed class PptxPackage
         }
 
         xml.MarkChanged();
+    }
+}
+
+/// <summary>The relationships of one source, in order. A long list is looked up by an index (the first of a repeated id).</summary>
+internal sealed class RelationshipList : List<OpcRelationship>
+{
+    private Dictionary<string, OpcRelationship>? byId;
+
+    public Dictionary<string, OpcRelationship> ById
+    {
+        get
+        {
+            if (byId is null)
+            {
+                byId = new(StringComparer.Ordinal);
+                foreach (OpcRelationship relationship in this)
+                {
+                    byId.TryAdd(relationship.Id, relationship);
+                }
+            }
+
+            return byId;
+        }
+    }
+
+    public OpcRelationship? Find(string id)
+    {
+        if (byId is null && Count <= 8)
+        {
+            foreach (OpcRelationship relationship in this)
+            {
+                if (relationship.Id == id)
+                {
+                    return relationship;
+                }
+            }
+
+            return null;
+        }
+
+        return ById.GetValueOrDefault(id);
+    }
+
+    public void Append(OpcRelationship relationship)
+    {
+        Add(relationship);
+        byId?.TryAdd(relationship.Id, relationship);
     }
 }
 

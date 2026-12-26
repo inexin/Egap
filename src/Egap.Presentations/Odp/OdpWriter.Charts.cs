@@ -11,6 +11,8 @@ namespace Egap.Presentations.Odp;
 /// <summary>Charts as ODF chart objects.</summary>
 internal sealed partial class OdpWriter
 {
+    private long chartCells;
+
     /// <summary>
     /// A chart frame as a draw:frame holding a draw:object: an "Object N" sub-document with the chart and its data (ODF 1.3
     /// Part 3, 10.4.6), and a picture of the chart as Egap draws it in ObjectReplacements for applications that draw no charts.
@@ -24,7 +26,10 @@ internal sealed partial class OdpWriter
         }
 
         double points = ShapeTransform.EmusPerPoint;
-        (XElement content, XElement styles) = new OdpChartWriter(chart, sheet.Theme, own.Width / points, own.Height / points).Write();
+        // A chart is written again for each frame that shows it, so the deck's charts share one limit on their data cells.
+        OdpChartWriter writer = new(chart, sheet.Theme, own.Width / points, own.Height / points, (deck.Package.Limits.MaxEntries * 200L) - chartCells);
+        (XElement content, XElement styles) = writer.Write();
+        chartCells += writer.Cells;
         string folder = "Object " + (objects.Count + 1).ToString(CultureInfo.InvariantCulture);
         objects.Add((folder, content, styles));
 

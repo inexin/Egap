@@ -381,7 +381,7 @@ internal sealed class PptShapes(PptPart part, PptSheet sheet)
         }
 
         // A table (tableProperties' fIsTable): its cells and border lines made a DrawingML table.
-        if (self[0x39F] is uint table && (table & 1) != 0 && PptTable.From(group) is { } frame)
+        if (self[0x39F] is uint table && (table & 1) != 0 && PptTable.From(group, reader) is { } frame)
         {
             return frame;
         }
@@ -556,6 +556,18 @@ internal sealed class PptShapes(PptPart part, PptSheet sheet)
 
     private PptTextBlock? Text(PptRecord textbox)
     {
+        PptTextBlock? text = Block(textbox);
+        if (text is not null)
+        {
+            // Many shapes may name one outline text: what each takes of it counts.
+            reader.Count((text.Text.Length / 256) + text.Links.Count + text.Fields.Count);
+        }
+
+        return text;
+    }
+
+    private PptTextBlock? Block(PptRecord textbox)
+    {
         if (textbox.IsEmpty)
         {
             return null;
@@ -641,7 +653,7 @@ internal sealed class PptShapes(PptPart part, PptSheet sheet)
             }
         }
 
-        body.Add(PptText.Write(PptText.Paragraphs(text.Text, text.Style, text.Style9), sheet.Style, text.Fields, links));
+        body.Add(PptText.Write(PptText.Paragraphs(reader, text.Text, text.Style, text.Style9), sheet.Style, text.Fields, links));
         _ = shape;
         return body;
     }
@@ -733,7 +745,8 @@ internal sealed class PptShapes(PptPart part, PptSheet sheet)
                 {
                     // A pattern: the preset its bitmap's bits are, else its colours half and half.
                     uint fore = Rgb(color, props), behind = Rgb(back, props);
-                    if (props.Raw(0x186) is uint patternPib && reader.Blip((int)patternPib) is { } bitmap && PatternBits(bitmap.Bytes, fore, behind) is { } bits
+                    if (props.Raw(0x186) is uint patternPib && reader.Blip((int)patternPib) is { } bitmap && reader.PatternPixels(bitmap) is { } pixels
+                        && PatternBits(pixels, fore, behind) is { } bits
                         && Egap.Documents.DrawingML.DrawingPatterns.Find(bits) is { } preset)
                     {
                         return Egap.Documents.DrawingML.DrawingPatterns.FromShape(new XElement(A + "pattFill", new XAttribute("prst", preset),
@@ -797,57 +810,70 @@ internal sealed class PptShapes(PptPart part, PptSheet sheet)
         }
     }
 
-    /// <summary>
-    /// The 8 rows of a pattern's 8 by 8 picture ([MS-ODRAW] fillBlip of a pattern fill), a bit set where a pixel is nearer the
-    /// foreground colour than the background; null when the picture is not 8 by 8 or does not decode.
-    /// </summary>
-    private static byte[]? PatternBits(ReadOnlyMemory<byte> picture, uint fore, uint behind)
+    /// <summary>The 64 pixels of an 8 by 8 picture, row by row; null when the picture is not 8 by 8 or does not decode.</summary>
+    internal static Egami.Pixels.Rgba8[]? PatternPixels(ReadOnlyMemory<byte> picture)
     {
         try
         {
-            using Egami.Raster<Egami.Pixels.Rgba8> raster = Egami.Raster.Load<Egami.Pixels.Rgba8>(picture.ToArray(), Egap.Documents.Imaging.Context);
+            // The size first: a larger picture is not decoded.
+            byte[] bytes = picture.ToArray();
+            Egami.Formats.RasterInfo info = Egami.Raster.Probe(bytes, Egap.Documents.Imaging.Context);
+            if (info.Width != 8 || info.Height != 8)
+            {
+                return null;
+            }
+
+            using Egami.Raster<Egami.Pixels.Rgba8> raster = Egami.Raster.Load<Egami.Pixels.Rgba8>(bytes, Egap.Documents.Imaging.Context);
             if (raster.Width != 8 || raster.Height != 8)
             {
                 return null;
             }
 
-            static int Distance(Egami.Pixels.Rgba8 pixel, uint rgb) =>
-                Math.Abs(pixel.R - (int)(rgb & 0xFF)) + Math.Abs(pixel.G - (int)((rgb >> 8) & 0xFF)) + Math.Abs(pixel.B - (int)((rgb >> 16) & 0xFF));
-
-            // A black and white picture: white is the foreground. Otherwise each pixel is the colour it is nearer.
-            bool blackAndWhite = true;
-            for (int y = 0; y < 8 && blackAndWhite; y++)
-            {
-                foreach (Egami.Pixels.Rgba8 pixel in raster.Row(y))
-                {
-                    if (Distance(pixel, 0) > 48 && Distance(pixel, 0xFFFFFF) > 48)
-                    {
-                        blackAndWhite = false;
-                        break;
-                    }
-                }
-            }
-
-            byte[] rows = new byte[8];
+            Egami.Pixels.Rgba8[] pixels = new Egami.Pixels.Rgba8[64];
             for (int y = 0; y < 8; y++)
             {
-                ReadOnlySpan<Egami.Pixels.Rgba8> row = raster.Row(y);
-                for (int x = 0; x < 8; x++)
-                {
-                    bool foreground = blackAndWhite ? Distance(row[x], 0xFFFFFF) < Distance(row[x], 0) : Distance(row[x], fore) < Distance(row[x], behind);
-                    if (foreground)
-                    {
-                        rows[y] |= (byte)(0x80 >> x);
-                    }
-                }
+                raster.Row(y).CopyTo(pixels.AsSpan(y * 8));
             }
 
-            return rows;
+            return pixels;
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// The 8 rows of a pattern's 8 by 8 picture ([MS-ODRAW] fillBlip of a pattern fill), a bit set where a pixel is nearer the
+    /// foreground colour than the background.
+    /// </summary>
+    private static byte[] PatternBits(Egami.Pixels.Rgba8[] pixels, uint fore, uint behind)
+    {
+        static int Distance(Egami.Pixels.Rgba8 pixel, uint rgb) =>
+            Math.Abs(pixel.R - (int)(rgb & 0xFF)) + Math.Abs(pixel.G - (int)((rgb >> 8) & 0xFF)) + Math.Abs(pixel.B - (int)((rgb >> 16) & 0xFF));
+
+        // A black and white picture: white is the foreground. Otherwise each pixel is the colour it is nearer.
+        bool blackAndWhite = true;
+        foreach (Egami.Pixels.Rgba8 pixel in pixels)
+        {
+            if (Distance(pixel, 0) > 48 && Distance(pixel, 0xFFFFFF) > 48)
+            {
+                blackAndWhite = false;
+                break;
+            }
+        }
+
+        byte[] rows = new byte[8];
+        for (int i = 0; i < 64; i++)
+        {
+            bool foreground = blackAndWhite ? Distance(pixels[i], 0xFFFFFF) < Distance(pixels[i], 0) : Distance(pixels[i], fore) < Distance(pixels[i], behind);
+            if (foreground)
+            {
+                rows[i / 8] |= (byte)(0x80 >> (i % 8));
+            }
+        }
+
+        return rows;
     }
 
     /// <summary>
@@ -1008,7 +1034,7 @@ internal sealed class PptShapes(PptPart part, PptSheet sheet)
     /// </summary>
     private XElement? Metro(byte[] blob, (long X, long Y, long W, long H)? box, PptTextBlock? text, XElement? ph, XElement? click, bool inGroup)
     {
-        if (PptRoundTrip.Open(blob, reader.Limits) is not { } trip)
+        if (reader.RoundTrip(blob) is not { } trip)
         {
             return null;
         }
@@ -1077,7 +1103,7 @@ internal sealed class PptShapes(PptPart part, PptSheet sheet)
             // where the counts match.
             List<XElement?> kept = [.. txBody.Elements(A + "p").Select(p => p.Element(A + "pPr"))];
             txBody.Elements(A + "p").Remove();
-            List<XElement> paragraphs = [.. PptText.Write(PptText.Paragraphs(text.Text, text.Style, text.Style9), sheet.Style, text.Fields, links)];
+            List<XElement> paragraphs = [.. PptText.Write(PptText.Paragraphs(reader, text.Text, text.Style, text.Style9), sheet.Style, text.Fields, links)];
             if (kept.Count == paragraphs.Count)
             {
                 for (int i = 0; i < kept.Count; i++)

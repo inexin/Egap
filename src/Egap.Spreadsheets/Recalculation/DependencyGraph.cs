@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.InteropServices;
 
 namespace Egap.Spreadsheets.Recalculation;
@@ -24,25 +25,37 @@ internal readonly record struct Precedent(int Sheet, RangeAddress Range)
 
 /// <summary>
 /// Which formula cells read which cells, kept so a change can find the formulas it makes stale. A formula cell is a node with
-/// the ranges it reads; single cells are found through a hash table, small ranges through the 64-by-64 tiles they cover,
-/// and large ones (whole columns, say) through a short list per sheet. Changes are only noted when they happen; the formulas
-/// they make stale are worked out once, by <see cref="Plan"/>, so a thousand edits cost one walk of the graph. Not safe
-/// for use from more than one thread at a time.
+/// the ranges it reads; single cells are found through a hash table and small ranges through the 64-by-64 tiles they cover.
+/// A larger range is a node of its own, whose readers are the formulas, so it is read once however many formulas read it.
+/// It is found through blocks of its columns (or rows), of 1, 2, 4, 8... cells, which are nodes too: a cell then leads to at
+/// most some twenty blocks, so the edges of a plan grow with the cells and formulas, not with their product. Changes are only
+/// noted when they happen; the formulas they make stale are worked out once, by <see cref="Plan"/>, so a thousand edits
+/// cost one walk of the graph. Not safe for use from more than one thread at a time.
 /// </summary>
 internal sealed class DependencyGraph
 {
     private const int TileShift = 6;
-    private const int MaxTiles = 16;
+    /// <summary>The most cells a range may have to be found through tiles; each cell of a larger one leads to a node for the range.</summary>
+    private const int MaxTiledCells = 64;
+
+    /// <summary>The most columns (or rows) a range may have to be found through blocks of them; one that has more of both is tested against each cell of its sheet.</summary>
+    private const int MaxBlockedLines = 32;
 
     private readonly Dictionary<long, Node> nodes = [];
 
     // A cell or tile read by one formula holds the node itself; read by more, a List<Node>.
     private readonly Dictionary<long, object> cellReaders = [];
     private readonly Dictionary<long, object> tileReaders = [];
-    private readonly Dictionary<int, List<Node>> wideReaders = [];
+    private readonly Dictionary<(int Sheet, RangeAddress Range), Node> ranges = [];
+    private readonly Dictionary<long, Node> blocks = [];
+
+    // For each column and row that has blocks, a bit for each size of block it has.
+    private readonly Dictionary<long, int> levels = [];
+    private readonly Dictionary<int, HashSet<Node>> broad = [];
     private readonly HashSet<long> changed = [];
     private readonly HashSet<Node> volatiles = [];
     private bool all;
+    private bool anyRuntime;
     private int stamp;
 
     /// <summary>How many formula cells the graph holds.</summary>
@@ -64,11 +77,7 @@ internal sealed class DependencyGraph
         Remove(cell);
         Node node = new(cell, precedents.ToArray(), output);
         nodes.Add(cell.Packed, node);
-        foreach (Precedent precedent in node.Precedents)
-        {
-            Index(node, precedent, add: true);
-        }
-
+        IndexAll(node, add: true);
         if (isVolatile)
         {
             volatiles.Add(node);
@@ -84,13 +93,129 @@ internal sealed class DependencyGraph
             return false;
         }
 
-        foreach (Precedent precedent in node.Precedents)
-        {
-            Index(node, precedent, add: false);
-        }
-
+        IndexAll(node, add: false);
         volatiles.Remove(node);
         return true;
+    }
+
+    /// <summary>Forgets every formula and every change.</summary>
+    public void Clear()
+    {
+        nodes.Clear();
+        cellReaders.Clear();
+        tileReaders.Clear();
+        ranges.Clear();
+        blocks.Clear();
+        levels.Clear();
+        broad.Clear();
+        volatiles.Clear();
+        anyRuntime = false;
+        ForgetChanges();
+    }
+
+    /// <summary>
+    /// Records what the formula at <paramref name="cell"/> was seen to read as it ran, beyond what its text names, so it is
+    /// calculated after those cells; false when that is what was recorded before, or recording was given up for it.
+    /// </summary>
+    public bool SetRuntime(CellKey cell, Precedent[] runtime)
+    {
+        if (!nodes.TryGetValue(cell.Packed, out Node? node) || node.RuntimeIgnored || node.Runtime.AsSpan().SequenceEqual(runtime))
+        {
+            return false;
+        }
+
+        IndexAll(node, add: false);
+        node.Runtime = runtime;
+        anyRuntime = true;
+        IndexAll(node, add: true);
+        return true;
+    }
+
+    /// <summary>
+    /// Records that the formula at <paramref name="cell"/> was seen to read its own cell, a circular reference; false when
+    /// that is recorded already.
+    /// </summary>
+    public bool SetReadsItself(CellKey cell)
+    {
+        Precedent own = new(cell);
+        if (!nodes.TryGetValue(cell.Packed, out Node? node) || node.Precedents.Contains(own))
+        {
+            return false;
+        }
+
+        IndexAll(node, add: false);
+        node.Precedents = [.. node.Precedents, own];
+        IndexAll(node, add: true);
+        Changed(cell);
+        return true;
+    }
+
+    /// <summary>
+    /// For the formulas of a cycle of the plan that are there for what they were seen to read, gives that up: the order it
+    /// sets is for calculating them well, and must not make a cycle where their text names none. True when it gave up some,
+    /// and the plan's formulas are noted as changed, to be planned again.
+    /// </summary>
+    public bool GiveUpRuntimeCycles(CalculationPlan plan)
+    {
+        if (!anyRuntime)
+        {
+            return false;
+        }
+
+        bool gaveUp = false;
+        foreach (CalculationStep step in plan.Steps)
+        {
+            if (!step.Cycle)
+            {
+                continue;
+            }
+
+            foreach (CellKey cell in step.Cells)
+            {
+                if (nodes.TryGetValue(cell.Packed, out Node? node) && node.Runtime.Length > 0)
+                {
+                    IndexAll(node, add: false);
+                    node.Runtime = [];
+                    node.RuntimeIgnored = true;
+                    IndexAll(node, add: true);
+                    gaveUp = true;
+                }
+            }
+        }
+
+        if (gaveUp)
+        {
+            foreach (CalculationStep step in plan.Steps)
+            {
+                foreach (CellKey cell in step.Cells)
+                {
+                    Changed(cell);
+                }
+            }
+        }
+
+        return gaveUp;
+    }
+
+    /// <summary>The cells of the formulas the last plan calculates, by sheet and column, rows in order.</summary>
+    public static Dictionary<(int Sheet, int Column), List<int>> Planned(CalculationPlan plan)
+    {
+        Dictionary<(int, int), List<int>> planned = [];
+        foreach (CalculationStep step in plan.Steps)
+        {
+            foreach (CellKey cell in step.Cells)
+            {
+                ref List<int>? rows = ref CollectionsMarshal.GetValueRefOrAddDefault(planned, (cell.Sheet, cell.Column), out _);
+                (rows ??= []).Add(cell.Row);
+            }
+        }
+
+        foreach (List<int> rows in planned.Values)
+        {
+            rows.Sort();
+        }
+
+        return planned;
     }
 
     /// <summary>Notes that the value at <paramref name="cell"/> changed, so the formulas reading it are stale.</summary>
@@ -126,11 +251,28 @@ internal sealed class DependencyGraph
         if (nodes.TryGetValue(cell.Packed, out Node? node) && node.Output is { } output)
         {
             OutputReaders(cell, output, found);
-            HashSet<Node> once = [];
-            found.RemoveAll(n => !once.Add(n));
         }
 
-        return found.Select(n => n.Key);
+        HashSet<Node> once = [];
+        List<CellKey> dependents = [];
+        for (int i = 0; i < found.Count; i++)
+        {
+            if (!once.Add(found[i]))
+            {
+                continue;
+            }
+
+            if (found[i].Targets is { } targets)
+            {
+                found.AddRange(targets);
+            }
+            else
+            {
+                dependents.Add(found[i].Key);
+            }
+        }
+
+        return dependents;
     }
 
     /// <summary>
@@ -194,15 +336,22 @@ internal sealed class DependencyGraph
             }
         }
 
-        // Each stale formula once, in the order numbered: its readers become stale and are its edges.
+        // Each stale node once, in the order numbered: its readers become stale and are its edges.
         for (int i = 0; i < walk.Nodes.Count; i++)
         {
             found.Clear();
             Node source = walk.Nodes[i];
-            Readers(source.Key, found);
-            if (source.Output is { } output)
+            if (source.Targets is { } targets)
             {
-                OutputReaders(source.Key, output, found);
+                found.AddRange(targets);
+            }
+            else
+            {
+                Readers(source.Key, found);
+                if (source.Output is { } output)
+                {
+                    OutputReaders(source.Key, output, found);
+                }
             }
 
             walk.EdgeStart.Add(walk.Edges.Count);
@@ -254,21 +403,37 @@ internal sealed class DependencyGraph
             members[fill[component[i]]++] = i;
         }
 
+        // How many of a component's members are formulas; the rest are ranges and blocks, which take no step.
+        int Formulas(int c)
+        {
+            int formulas = 0;
+            for (int m = first[c]; m < first[c + 1]; m++)
+            {
+                if (walk.Nodes[members[m]].Targets is null)
+                {
+                    formulas++;
+                }
+            }
+
+            return formulas;
+        }
+
         // Tarjan numbers components in reverse topological order: a component is numbered after every component it
         // reaches, so readers come first. Steps go from the highest number down.
         int[] level = new int[components];
         int maxLevel = 0;
         for (int c = components - 1; c >= 0; c--)
         {
+            int after = level[c] + (Formulas(c) == 0 ? 0 : 1);
             for (int m = first[c]; m < first[c + 1]; m++)
             {
                 int i = members[m];
                 for (int e = edgeStart[i]; e < edgeEnd[i]; e++)
                 {
                     int target = component[edges[e]];
-                    if (target != c && level[target] <= level[c])
+                    if (target != c && level[target] < after)
                     {
-                        level[target] = level[c] + 1;
+                        level[target] = after;
                     }
                 }
             }
@@ -283,8 +448,8 @@ internal sealed class DependencyGraph
         {
             int size = first[c + 1] - first[c];
             int i = members[first[c]];
-            cycle[c] = size > 1 || edges[edgeStart[i]..edgeEnd[i]].Contains(i);
-            if (!cycle[c])
+            cycle[c] = Formulas(c) > 0 && (size > 1 || edges[edgeStart[i]..edgeEnd[i]].Contains(i));
+            if (!cycle[c] && Formulas(c) > 0)
             {
                 plainCount[level[c]]++;
             }
@@ -298,15 +463,18 @@ internal sealed class DependencyGraph
             int l = level[c];
             if (cycle[c])
             {
-                CellKey[] ring = new CellKey[first[c + 1] - first[c]];
-                for (int m = first[c]; m < first[c + 1]; m++)
+                CellKey[] ring = new CellKey[Formulas(c)];
+                for (int m = first[c], n = 0; m < first[c + 1]; m++)
                 {
-                    ring[m - first[c]] = walk.Nodes[members[m]].Key;
+                    if (walk.Nodes[members[m]].Targets is null)
+                    {
+                        ring[n++] = walk.Nodes[members[m]].Key;
+                    }
                 }
 
                 rings.Add((l, ring));
             }
-            else
+            else if (Formulas(c) > 0)
             {
                 plain[l] ??= new CellKey[plainCount[l]];
                 plain[l][plainFill[l]++] = walk.Nodes[members[first[c]]].Key;
@@ -408,10 +576,53 @@ internal sealed class DependencyGraph
         return component;
     }
 
-    /// <summary>Adds to <paramref name="found"/> the formulas whose ranges hold <paramref name="cell"/>, each once.</summary>
+    /// <summary>
+    /// Adds to <paramref name="found"/> what reads <paramref name="cell"/>: the formulas whose cells and small ranges hold it,
+    /// each once, and the nodes of the blocks and ranges it is in.
+    /// </summary>
     private void Readers(CellKey cell, List<Node> found)
     {
         int start = found.Count;
+        CellReaders(cell, found);
+
+        // A formula that reads the cell through two of its ranges is listed once.
+        if (found.Count - start > 1)
+        {
+            HashSet<Node> once = [];
+            int write = start;
+            for (int read = start; read < found.Count; read++)
+            {
+                if (once.Add(found[read]))
+                {
+                    found[write++] = found[read];
+                }
+            }
+
+            found.RemoveRange(write, found.Count - write);
+        }
+
+        if (levels.Count > 0)
+        {
+            Blocks(cell.Sheet, rows: false, cell.Column, cell.Row, cell.Row, found);
+            Blocks(cell.Sheet, rows: true, cell.Row, cell.Column, cell.Column, found);
+        }
+
+        if (broad.Count > 0 && broad.TryGetValue(cell.Sheet, out HashSet<Node>? wide))
+        {
+            CellAddress address = new(cell.Row, cell.Column);
+            foreach (Node node in wide)
+            {
+                if (node.Precedents[0].Range.Contains(address))
+                {
+                    found.Add(node);
+                }
+            }
+        }
+    }
+
+    /// <summary>The formulas that read the cell itself or a small range that holds it, some perhaps twice.</summary>
+    private void CellReaders(CellKey cell, List<Node> found)
+    {
         if (cellReaders.TryGetValue(cell.Packed, out object? direct))
         {
             Append(direct, found);
@@ -438,54 +649,92 @@ internal sealed class DependencyGraph
                 }
             }
         }
+    }
 
-        if (wideReaders.TryGetValue(cell.Sheet, out List<Node>? wide))
+    /// <summary>
+    /// Adds the nodes of the blocks of a column (or, with <paramref name="rows"/>, of a row) that hold any of the cells from
+    /// <paramref name="first"/> to <paramref name="last"/> along it.
+    /// </summary>
+    private void Blocks(int sheet, bool rows, int line, int first, int last, List<Node> found)
+    {
+        if (!levels.TryGetValue(LineKey(sheet, rows, line), out int mask))
         {
-            foreach (Node node in wide)
+            return;
+        }
+
+        for (int level = 0; mask != 0; level++, mask >>= 1)
+        {
+            if ((mask & 1) == 0)
             {
-                if (node.Reads(cell.Sheet, address))
+                continue;
+            }
+
+            for (int index = first >> level; index <= last >> level; index++)
+            {
+                if (blocks.TryGetValue(BlockKey(sheet, rows, line, level, index), out Node? block))
+                {
+                    found.Add(block);
+                }
+            }
+        }
+    }
+
+    /// <summary>Adds what reads any cell of an array formula's range but its own, each once.</summary>
+    private void OutputReaders(CellKey anchor, RangeAddress output, List<Node> found)
+    {
+        HashSet<Node> once = [.. found];
+        List<Node> one = [];
+        void Take()
+        {
+            foreach (Node node in one)
+            {
+                if (once.Add(node))
                 {
                     found.Add(node);
                 }
             }
+
+            one.Clear();
         }
 
-        // A formula that reads the cell through two of its ranges is listed once.
-        if (found.Count - start > 1)
-        {
-            HashSet<Node> once = [];
-            int write = start;
-            for (int read = start; read < found.Count; read++)
-            {
-                if (once.Add(found[read]))
-                {
-                    found[write++] = found[read];
-                }
-            }
-
-            found.RemoveRange(write, found.Count - write);
-        }
-    }
-
-    /// <summary>Adds the formulas reading any cell of an array formula's range but its own, each once.</summary>
-    private void OutputReaders(CellKey anchor, RangeAddress output, List<Node> found)
-    {
-        int start = found.Count;
         for (int row = output.First.Row; row <= output.Last.Row; row++)
         {
             for (int column = output.First.Column; column <= output.Last.Column; column++)
             {
                 if (row != anchor.Row || column != anchor.Column)
                 {
-                    Readers(new CellKey(anchor.Sheet, row, column), found);
+                    CellReaders(new CellKey(anchor.Sheet, row, column), one);
+                    Take();
                 }
             }
         }
 
-        if (found.Count - start > 1)
+        if (levels.Count > 0)
         {
-            HashSet<Node> once = [];
-            found.RemoveAll(n => !once.Add(n));
+            for (int column = output.First.Column; column <= output.Last.Column; column++)
+            {
+                Blocks(anchor.Sheet, rows: false, column, output.First.Row, output.Last.Row, one);
+            }
+
+            for (int row = output.First.Row; row <= output.Last.Row; row++)
+            {
+                Blocks(anchor.Sheet, rows: true, row, output.First.Column, output.Last.Column, one);
+            }
+
+            Take();
+        }
+
+        if (broad.TryGetValue(anchor.Sheet, out HashSet<Node>? wide))
+        {
+            foreach (Node node in wide)
+            {
+                if (node.Precedents[0].Range.Intersects(output))
+                {
+                    one.Add(node);
+                }
+            }
+
+            Take();
         }
     }
 
@@ -501,6 +750,19 @@ internal sealed class DependencyGraph
         }
     }
 
+    private void IndexAll(Node node, bool add)
+    {
+        foreach (Precedent precedent in node.Precedents)
+        {
+            Index(node, precedent, add);
+        }
+
+        foreach (Precedent precedent in node.Runtime)
+        {
+            Index(node, precedent, add);
+        }
+    }
+
     private void Index(Node node, Precedent precedent, bool add)
     {
         RangeAddress range = precedent.Range;
@@ -510,35 +772,96 @@ internal sealed class DependencyGraph
             return;
         }
 
-        int firstRow = range.First.Row >> TileShift, lastRow = range.Last.Row >> TileShift;
-        int firstColumn = range.First.Column >> TileShift, lastColumn = range.Last.Column >> TileShift;
-        if ((long)(lastRow - firstRow + 1) * (lastColumn - firstColumn + 1) > MaxTiles)
+        if (range.CellCount <= MaxTiledCells)
         {
-            ref List<Node>? wide = ref CollectionsMarshal.GetValueRefOrAddDefault(wideReaders, precedent.Sheet, out _);
-            wide ??= [];
-            if (add)
+            for (int row = range.First.Row >> TileShift; row <= range.Last.Row >> TileShift; row++)
             {
-                if (wide.Count == 0 || wide[^1] != node)
+                for (int column = range.First.Column >> TileShift; column <= range.Last.Column >> TileShift; column++)
                 {
-                    wide.Add(node);
+                    Update(tileReaders, TileKey(precedent.Sheet, row, column), node, add);
                 }
-            }
-            else
-            {
-                wide.RemoveAll(n => n == node);
             }
 
             return;
         }
 
-        for (int row = firstRow; row <= lastRow; row++)
+        (int, RangeAddress) key = (precedent.Sheet, range);
+        if (ranges.TryGetValue(key, out Node? shared))
         {
-            for (int column = firstColumn; column <= lastColumn; column++)
+            if (add)
             {
-                Update(tileReaders, TileKey(precedent.Sheet, row, column), node, add);
+                shared.Targets!.Add(node);
+            }
+            else if (shared.Targets!.Remove(node) && shared.Targets.Count == 0)
+            {
+                ranges.Remove(key);
+                Place(shared, precedent, add: false);
+            }
+        }
+        else if (add)
+        {
+            shared = new Node(default, [precedent], null) { Targets = [node] };
+            ranges.Add(key, shared);
+            Place(shared, precedent, add: true);
+        }
+    }
+
+    /// <summary>Enters a range's node where the cells of the range find it, or takes it out.</summary>
+    private void Place(Node shared, Precedent precedent, bool add)
+    {
+        RangeAddress range = precedent.Range;
+        bool rows = range.RowCount < range.ColumnCount;
+        if ((rows ? range.RowCount : range.ColumnCount) > MaxBlockedLines)
+        {
+            if (!broad.TryGetValue(precedent.Sheet, out HashSet<Node>? wide))
+            {
+                broad[precedent.Sheet] = wide = [];
+            }
+
+            _ = add ? wide.Add(shared) : wide.Remove(shared);
+            return;
+        }
+
+        (int firstLine, int lastLine) = rows ? (range.First.Row, range.Last.Row) : (range.First.Column, range.Last.Column);
+        (int first, int last) = rows ? (range.First.Column, range.Last.Column) : (range.First.Row, range.Last.Row);
+        for (int line = firstLine; line <= lastLine; line++)
+        {
+            // The fewest blocks of 1, 2, 4... cells, each starting at a multiple of its size, that make up the range.
+            int at = first;
+            while (at <= last)
+            {
+                int level = at == 0 ? 30 : BitOperations.TrailingZeroCount(at);
+                while (at + (1L << level) - 1 > last)
+                {
+                    level--;
+                }
+
+                long key = BlockKey(precedent.Sheet, rows, line, level, at >> level);
+                if (add)
+                {
+                    if (!blocks.TryGetValue(key, out Node? block))
+                    {
+                        blocks[key] = block = new Node(default, [], null) { Targets = [] };
+                        CollectionsMarshal.GetValueRefOrAddDefault(levels, LineKey(precedent.Sheet, rows, line), out _) |= 1 << level;
+                    }
+
+                    block.Targets!.Add(shared);
+                }
+                else if (blocks.TryGetValue(key, out Node? block) && block.Targets!.Remove(shared) && block.Targets.Count == 0)
+                {
+                    blocks.Remove(key);
+                }
+
+                at += 1 << level;
             }
         }
     }
+
+    private static long LineKey(int sheet, bool rows, int line) => ((long)sheet << 32) | (rows ? 1L << 31 : 0) | (uint)line;
+
+    // 16 bits of sheet, 1 of direction, 20 of line, 5 of level and 20 of the block's number.
+    private static long BlockKey(int sheet, bool rows, int line, int level, int index) =>
+        ((long)sheet << 46) | (rows ? 1L << 45 : 0) | ((long)line << 25) | ((long)level << 20) | (uint)index;
 
     /// <summary>Adds a reader to an index entry, or removes it; the entry is the node alone until a second one comes.</summary>
     private static void Update(Dictionary<long, object> index, long key, Node node, bool add)
@@ -623,12 +946,21 @@ internal sealed class DependencyGraph
         }
     }
 
-    /// <summary>A formula cell and the ranges it reads.</summary>
+    /// <summary>A formula cell and the ranges it reads; or, with <see cref="Targets"/>, a large range or a block that ranges are in.</summary>
     private sealed class Node(CellKey key, Precedent[] precedents, RangeAddress? output)
     {
         public CellKey Key { get; } = key;
 
-        public Precedent[] Precedents { get; } = precedents;
+        public Precedent[] Precedents { get; set; } = precedents;
+
+        /// <summary>What the formula was seen to read as it ran, beyond what its text names.</summary>
+        public Precedent[] Runtime { get; set; } = [];
+
+        /// <summary>Whether what it reads as it runs is no longer recorded, as that would make a cycle of it.</summary>
+        public bool RuntimeIgnored { get; set; }
+
+        /// <summary>For a range or a block, the nodes it leads to; null for a formula.</summary>
+        public HashSet<Node>? Targets { get; init; }
 
         /// <summary>The range an array formula fills, its own cell included; null for an ordinary formula.</summary>
         public RangeAddress? Output { get; set; } = output;
@@ -641,6 +973,14 @@ internal sealed class DependencyGraph
         public bool Reads(int sheet, CellAddress cell)
         {
             foreach (Precedent precedent in Precedents)
+            {
+                if (precedent.Sheet == sheet && precedent.Range.Contains(cell))
+                {
+                    return true;
+                }
+            }
+
+            foreach (Precedent precedent in Runtime)
             {
                 if (precedent.Sheet == sheet && precedent.Range.Contains(cell))
                 {

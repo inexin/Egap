@@ -274,14 +274,35 @@ internal sealed partial class OdpShapes
 
     private XElement? Connector(XElement element)
     {
-        if (element.Attr(SvgNs, "d") is { Length: > 0 })
+        if (element.Attr(SvgNs, "d") is { Length: > 0 } data && OdpGeometry.PathBounds(data) is { } path)
         {
-            return PathShape(element);
+            return ConnectorPath(element, data, path);
         }
 
         double x1 = OdpValues.Points(element.Attr(SvgNs, "x1")) ?? 0, y1 = OdpValues.Points(element.Attr(SvgNs, "y1")) ?? 0;
         double x2 = OdpValues.Points(element.Attr(SvgNs, "x2")) ?? 0, y2 = OdpValues.Points(element.Attr(SvgNs, "y2")) ?? 0;
         return LineShape(element, x1, y1, x2, y2);
+    }
+
+    /// <summary>
+    /// A connector drawn by its path (ODF 1.3 Part 3, 10.3.10): an open line. A connector has no svg:x or svg:width; its path is
+    /// in page coordinates of hundredths of a millimetre, or else is fitted between the connector's end points.
+    /// </summary>
+    private XElement? ConnectorPath(XElement element, string data, (double Left, double Top, double Right, double Bottom, double StartX, double StartY) path)
+    {
+        const double Unit = 72 / 2540.0;
+        double? x1 = OdpValues.Points(element.Attr(SvgNs, "x1")), y1 = OdpValues.Points(element.Attr(SvgNs, "y1"));
+        double? x2 = OdpValues.Points(element.Attr(SvgNs, "x2")), y2 = OdpValues.Points(element.Attr(SvgNs, "y2"));
+        double width = path.Right - path.Left, height = path.Bottom - path.Top;
+        double left = path.Left * Unit, top = path.Top * Unit, across = width * Unit, down = height * Unit;
+        if (x1 is { } ax && y1 is { } ay && x2 is { } bx && y2 is { } by && (Math.Abs((path.StartX * Unit) - ax) > 1 || Math.Abs((path.StartY * Unit) - ay) > 1))
+        {
+            (left, top, across, down) = (Math.Min(ax, bx), Math.Min(ay, by), Math.Abs(bx - ax), Math.Abs(by - ay));
+        }
+
+        string viewBox = string.Create(CultureInfo.InvariantCulture, $"{path.Left} {path.Top} {Math.Max(width, 1)} {Math.Max(height, 1)}");
+        XElement? geometry = OdpGeometry.SvgPath(data, viewBox, Emu(across), Emu(down));
+        return geometry is null ? null : PathLike(element, Xfrm(left, top, across, down, 0, false, false), geometry, open: true);
     }
 
     /// <summary>A straight line between two points, in points on the page, flipped as it runs.</summary>
