@@ -137,6 +137,7 @@ internal static class RunCommand
         }
 
         List<InputFile> files = Globber.Expand(session, inputs, options.ContainsKey("-r"));
+        session.Claim(files);
         Dictionary<SaveStep, OutputTemplate> templates = [];
         foreach (SaveStep save in plan.OfType<SaveStep>())
         {

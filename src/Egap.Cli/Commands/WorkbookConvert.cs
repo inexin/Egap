@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using Egami;
 using Egami.Pixels;
 
@@ -15,21 +17,21 @@ internal static class WorkbookConvert
     public static readonly string[] Images = ["png", "jpg", "webp", "tif"];
 
     /// <summary>A workbook as Excel prints it: its own page setup decides the pages.</summary>
-    public static void ToPdf(EgapSession session, InputFile file, string path, SheetPdfOptions pdf)
+    public static void ToPdf(EgapSession session, InputFile file, string path, string? password, SheetPdfOptions pdf)
     {
-        Workbook book = WorkbookFiles.Load(file);
+        Workbook book = WorkbookFiles.Load(file, password);
         SaveOptions.WriteFile(session, path, "pdf", temporary => book.SaveAsPdf(temporary, pdf));
     }
 
     /// <summary>A workbook's printed pages, one image per page.</summary>
-    public static List<string> ToImages(EgapSession session, InputFile file, OutputTemplate template, string extension, double dpi)
+    public static List<string> ToImages(EgapSession session, InputFile file, OutputTemplate template, string extension, double dpi, string? password)
     {
         if (template.IsStdout)
         {
             throw new UsageException("A workbook's pages are written to one file each; give a folder or a template such as out/{name}-{page}.png.");
         }
 
-        Workbook book = WorkbookFiles.Load(file);
+        Workbook book = WorkbookFiles.Load(file, password);
         List<string> written = [];
         int number = 0;
         foreach (SheetPage page in book.Paginate().Pages)
@@ -61,9 +63,22 @@ internal static class WorkbookConvert
         }
 
         List<string> written = [];
+        HashSet<string> names = new(StringComparer.OrdinalIgnoreCase);
         foreach (Worksheet sheet in sheets)
         {
-            string target = sheets.Count == 1 ? path : WorkbookFiles.SheetPath(path, sheet.Name);
+            string target = path;
+            if (sheets.Count > 1)
+            {
+                // Two sheet names may differ only in characters a file name cannot hold, or in case.
+                target = WorkbookFiles.SheetPath(path, sheet.Name);
+                for (int number = 2; !names.Add(target); number++)
+                {
+                    target = WorkbookFiles.SheetPath(path, $"{sheet.Name}-{number.ToString(CultureInfo.InvariantCulture)}");
+                }
+
+                OutputOptions.RefuseInput(session, target, target);
+            }
+
             Output.Write(session, target, stream => sheet.SaveAsCsv(stream));
             written.Add(target);
         }
@@ -93,7 +108,7 @@ internal static class WorkbookConvert
 
         if (WorkbookFiles.IsWorkbook(file.Path))
         {
-            return Workbook.Load(file.Path);
+            return Workbook.Load(file.Path, new WorkbookLoadOptions { Password = password });
         }
 
         if (Document.Identify(file.Path) == DocumentFormatKind.Pdf)
@@ -107,6 +122,12 @@ internal static class WorkbookConvert
             });
         }
 
-        return Workbook.FromTables(Document.Load(file.Path));
+        Document document = Document.Load(file.Path, out IReadOnlyList<ConversionWarning> warnings, new DocumentLoadOptions { Password = password });
+        foreach (ConversionWarning warning in warnings)
+        {
+            session.Warn($"{file.Display}: {warning.Message}");
+        }
+
+        return Workbook.FromTables(document);
     }
 }

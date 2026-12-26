@@ -30,7 +30,9 @@ internal sealed class InputOptions
     /// <summary>The inputs, expanded.</summary>
     public List<InputFile> Expand(EgapSession session, ParseResult result)
     {
-        return Globber.Expand(session, result.GetValue(Inputs) ?? [], result.GetValue(Recursive));
+        List<InputFile> files = Globber.Expand(session, result.GetValue(Inputs) ?? [], result.GetValue(Recursive));
+        session.Claim(files);
+        return files;
     }
 
     /// <summary>The batch options; <paramref name="inPlace"/> says whether the command allows outputs to replace inputs.</summary>

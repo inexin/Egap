@@ -19,6 +19,7 @@ internal static class CalcCommand
         command.SetAction(result =>
         {
             BatchOptions batch = inputs.Batch(session, result, output.IsInPlace(result));
+            session.Takes = ["xlsx", "xlsm", "xltx", "xltm"];
             List<InputFile> files = inputs.Expand(session, result);
             OutputTemplate? template = output.Template(session, result, files, extension: file => Path.GetExtension(file.Path!).TrimStart('.').ToLowerInvariant());
             return Batch.Run(session, files, batch, file =>

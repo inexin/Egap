@@ -181,6 +181,11 @@ internal static class PortfolioCommands
                         continue;
                     }
 
+                    if (session.InputAt(path) is { } input)
+                    {
+                        throw new InvalidOperationException($"'{path}' is the input {input}; egap never writes over an input. Give another folder with -o.");
+                    }
+
                     Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                     Output.Write(session, path, stream => stream.Write(bytes));
                     written.Add(path);
@@ -238,6 +243,11 @@ internal sealed class PortfolioEdit : Edit
             string folder = equals > 0 ? text[..equals].Trim('/') : string.Empty;
             string full = session.ResolvePath(equals > 0 ? text[(equals + 1)..] : text);
             files.Add((folder, Path.GetFileName(full), File.ReadAllBytes(full), new DateTimeOffset(File.GetLastWriteTimeUtc(full), TimeSpan.Zero)));
+        }
+
+        if (files.GroupBy(f => (string.Join('/', f.Folder.Split('/', StringSplitOptions.RemoveEmptyEntries)), f.Name)).FirstOrDefault(g => g.Count() > 1) is { } twice)
+        {
+            throw new UsageException($"Two --file values are named {twice.Key.Name} in one folder, and one would replace the other; put one in a folder with folder=path.");
         }
 
         PdfPortfolioView view = result.GetValue(_view) is { } v ? PortfolioCommands.View(v) : PdfPortfolioView.Details;

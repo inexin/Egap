@@ -212,7 +212,7 @@ internal sealed class StampEdit : Edit
         stamp = stamp with { PageRange = _pages.Range(result) ?? stamp.PageRange };
         return (document, context) =>
         {
-            PdfStampResult done = document.Stamp(stamp);
+            PdfStampResult done = document.Stamp(StampOptions.ForFile(stamp, context.File));
             session.Info($"{context.File.Display}: stamped {done.Pages} pages{(done.FirstBates is null ? string.Empty : $", Bates {done.FirstBates} to {done.LastBates}")}");
             return document;
         };

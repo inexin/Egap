@@ -38,7 +38,7 @@ internal static class InfoCommand
             {
                 if (file.Path is { } path && WorkbookFiles.IsWorkbook(path))
                 {
-                    workbooks[file.Index] = WorkbookInfo.Read(file);
+                    workbooks[file.Index] = WorkbookInfo.Read(file, secret);
                     return [];
                 }
 
@@ -256,9 +256,12 @@ internal static class InfoCommand
     {
         PdfRectangle box = page.CropBox;
         double unit = page.UserUnit > 0 ? page.UserUnit : 1;
-        (double width, double height) = (Math.Round(Math.Abs(box.Width) * unit, 2), Math.Round(Math.Abs(box.Height) * unit, 2));
+        (double width, double height) = (Finite(Math.Round(Math.Abs(box.Width) * unit, 2)), Finite(Math.Round(Math.Abs(box.Height) * unit, 2)));
         return Math.Abs(page.Rotate) % 180 == 90 ? (height, width) : (width, height);
     }
+
+    /// <summary>A length, or 0 for one a file's numbers put beyond what can be written.</summary>
+    private static double Finite(double length) => double.IsFinite(length) ? length : 0;
 
     /// <summary>The input's encryption from its encryption dictionary: <c>rc4-40</c>, <c>rc4-128</c>, <c>aes-128</c> or <c>aes-256</c>.</summary>
     private static string Encryption(PdfDocument document)

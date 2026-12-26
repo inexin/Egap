@@ -300,11 +300,46 @@ internal sealed class FillEdit : Edit
                 combo.Value = Text();
                 break;
             case PdfListBoxField list:
-                list.Select(value.ValueKind == JsonValueKind.Array ? [.. value.EnumerateArray().Select(v => v.GetString() ?? string.Empty)] : [Text() ?? string.Empty]);
+                list.Select(value.ValueKind == JsonValueKind.Array ? [.. value.EnumerateArray().Select(v => v.GetString() ?? string.Empty)] : Chosen(list, Text()));
                 break;
             default:
                 throw new InvalidOperationException($"The field '{name}' is not one egap fills (text, check box, radio, combo or list).");
         }
+    }
+
+    /// <summary>
+    /// The choices one value of a list box names: none for null or an empty one, else the value, or the several choices
+    /// <c>form list --json</c> joins with a comma.
+    /// </summary>
+    private static string[] Chosen(PdfListBoxField list, string? text)
+    {
+        List<string> options = [.. list.Options.Select(o => o.ExportValue)];
+        if (string.IsNullOrEmpty(text))
+        {
+            return options.Contains(string.Empty) && text is not null ? [string.Empty] : [];
+        }
+
+        if (options.Contains(text) || list.Options.Any(o => o.DisplayText == text))
+        {
+            return [text];
+        }
+
+        List<string> chosen = [];
+        for (int at = 0; at < text.Length;)
+        {
+            // The longest choice that stands here, followed by a comma or the end: a choice may hold a comma itself.
+            string? option = options.Where(o => o.Length > 0 && string.CompareOrdinal(text, at, o, 0, o.Length) == 0
+                && (at + o.Length == text.Length || string.CompareOrdinal(text, at + o.Length, ", ", 0, 2) == 0)).MaxBy(o => o.Length);
+            if (option is null)
+            {
+                return [text];
+            }
+
+            chosen.Add(option);
+            at += option.Length + 2;
+        }
+
+        return [.. chosen];
     }
 
     /// <summary>The values of a fill file: a flat object, or the fields of one file of <c>form list --json</c>.</summary>

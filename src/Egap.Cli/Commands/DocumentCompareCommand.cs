@@ -80,6 +80,7 @@ internal static class DocumentCompareCommand
     public static int Run(EgapSession session, ParseResult result, Options options, InputFile oldInput, InputFile newInput, string? oldPassword, string? newPassword, bool json)
     {
         Cli.RegisterFormats();
+        session.Claim([oldInput, newInput]);
         string? outputPath = Target(session, result.GetValue(options.Output), Outputs, "--output", "writes DOCX, RTF or ODT with tracked changes", out string? outputFormat);
         string? redlinePath = Target(session, result.GetValue(options.Redline), Redlines, "--redline", "writes PDF, HTML, EPUB or Markdown", out string? redlineFormat);
         DocumentCompareOptions compare = new()
@@ -182,6 +183,7 @@ internal static class DocumentCompareCommand
     /// <summary>Writes the result: DOCX, RTF and ODT with its tracked changes, the others in the Markup view.</summary>
     private static void Write(EgapSession session, Document document, string path, string format)
     {
+        OutputOptions.RefuseInput(session, path, path);
         IReadOnlyList<ConversionWarning> warnings = [];
         Output.Write(session, path, stream =>
         {

@@ -121,7 +121,7 @@ internal sealed class OcrEdit : Edit
             PdfOcrReport report = PdfOcr.MakeSearchableAsync(document, engine, run, session.Cancellation).GetAwaiter().GetResult();
             foreach (PdfOcrPageReport failed in report.Pages.Where(p => p.Status == PdfOcrPageStatus.Failed))
             {
-                session.Info($"{context.File.Display}: page {failed.PageIndex + 1} failed: {failed.Message}");
+                session.Warn($"{context.File.Display}: page {failed.PageIndex + 1} failed: {failed.Message}");
             }
 
             int read = report.Pages.Count(p => p.Status == PdfOcrPageStatus.Recognized);

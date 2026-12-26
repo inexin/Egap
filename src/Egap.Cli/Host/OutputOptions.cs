@@ -109,7 +109,7 @@ internal sealed class OutputOptions
 
     /// <summary>
     /// The full path (or <c>-</c>) for one input: a folder gets <c>{name}.&lt;extension&gt;</c>; anything else is the
-    /// template resolved. Refuses to write over the input unless in place.
+    /// template resolved. Refuses to write over an input unless in place.
     /// </summary>
     public static string PathFor(EgapSession session, OutputTemplate template, InputFile input, string extension, int part = 0)
     {
@@ -122,12 +122,27 @@ internal sealed class OutputOptions
             ? Path.Combine(template.Text, $"{input.Name}.{extension}")
             : template.Resolve(input, extension, part);
         string path = session.ResolvePath(text);
-        if (!session.InPlace && input.Path is { } source && Batch.SamePath(path, source))
+        if (input.Path is { } own)
         {
-            throw new UsageException($"'{text}' is the input {input.Display}; egap never writes over an input unless --in-place is given.");
+            session.Claim(own, input.Display);
+        }
+
+        // In place, a file may be written over itself, but still not over another input.
+        if (!(session.InPlace && input.Path is { } source && Batch.SamePath(path, source)))
+        {
+            RefuseInput(session, path, text);
         }
 
         return path;
+    }
+
+    /// <summary>Throws <see cref="UsageException"/> when a path names a file the run reads.</summary>
+    public static void RefuseInput(EgapSession session, string path, string shown)
+    {
+        if (session.InputAt(path) is { } input)
+        {
+            throw new UsageException($"'{shown}' is the input {input}; egap never writes over an input unless --in-place is given.");
+        }
     }
 
     /// <summary>The extension an output path asks for, lower case and without its dot, or <see langword="null"/>.</summary>

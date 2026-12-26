@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Xml;
@@ -19,8 +20,15 @@ internal sealed class EgapSession : CliHostSession
     /// <summary>The extensions egap reads: PDFs and everything <c>convert</c> takes.</summary>
     private static readonly HashSet<string> Readable = new(StringComparer.OrdinalIgnoreCase)
     {
-        "pdf", "html", "htm", "xhtml", "md", "markdown", "docx", "doc", "dot", "mcw", "txt", "png", "jpg", "jpeg", "gif", "bmp", "tif", "tiff", "webp", "djvu", "djv", "ps", "eps", "epsf", "epsi", "xps", "oxps",
+        "pdf", "html", "htm", "xhtml", "mht", "mhtml", "epub", "md", "markdown", "mdown", "mkd", "txt", "text",
+        "docx", "dotx", "docm", "dotm", "doc", "dot", "mcw", "rtf", "odt", "ott", "fodt", "fott", "fo", "xslfo", "fob", "xml", "eml", "emlx", "msg",
+        "xlsx", "xlsm", "xltx", "xltm", "ods", "csv", "tsv", "tab",
+        "pptx", "pptm", "ppsx", "ppsm", "potx", "potm", "ppt", "pps", "pot", "odp", "otp", "fodp",
+        "png", "jpg", "jpeg", "gif", "bmp", "tif", "tiff", "webp", "djvu", "djv", "ps", "eps", "epsf", "epsi", "xps", "oxps",
     };
+
+    /// <summary>The full paths of every input named so far, which no output may replace.</summary>
+    private readonly ConcurrentDictionary<string, string> _inputs = new(OutputOptions.PathComparer);
 
     public EgapSession(CliConsole console, string workingDirectory, Func<string, string?> environment)
         : base("egap", console, workingDirectory, environment)
@@ -39,8 +47,35 @@ internal sealed class EgapSession : CliHostSession
     /// <summary>Gets or sets the steps of a <c>run</c> given as values rather than words (<c>egap mcp</c>'s run tool).</summary>
     public object? Run { get; set; }
 
+    /// <summary>Gets or sets the extensions a command takes from a folder, when it reads fewer than egap does; null for all.</summary>
+    public IReadOnlyCollection<string>? Takes { get; set; }
+
+    /// <summary>Gets or sets how long one resource may take to fetch over the network, its body included.</summary>
+    public TimeSpan FetchTimeout { get; set; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>Gets or sets how long one <c>--regex</c> search may run.</summary>
+    public TimeSpan RegexTimeout { get; set; } = TimeSpan.FromSeconds(10);
+
     /// <inheritdoc/>
     public override string PatternExample => "*.pdf";
+
+    /// <summary>Remembers files as inputs of this run, so that no output replaces one.</summary>
+    public void Claim(IEnumerable<InputFile> inputs)
+    {
+        foreach (InputFile input in inputs)
+        {
+            if (input.Path is { } path)
+            {
+                _inputs.TryAdd(Path.GetFullPath(path), input.Display);
+            }
+        }
+    }
+
+    /// <summary>Remembers one more file the run reads, such as a template, so that no output replaces it.</summary>
+    public void Claim(string path, string display) => _inputs.TryAdd(Path.GetFullPath(path), display);
+
+    /// <summary>The input a full path names, as it was given; null when it names none.</summary>
+    public string? InputAt(string path) => path != "-" && _inputs.TryGetValue(Path.GetFullPath(path), out string? display) ? display : null;
 
     /// <summary>Sets the verbosity, the limits (from <c>EGAP_LIMITS</c> and then <c>--limit</c>) and strict reading.</summary>
     public void Configure(Verbosity verbosity, string? limits, bool strict)
@@ -53,7 +88,11 @@ internal sealed class EgapSession : CliHostSession
     }
 
     /// <inheritdoc/>
-    public override bool IsInput(string path) => Readable.Contains(Path.GetExtension(path).TrimStart('.'));
+    public override bool IsInput(string path)
+    {
+        string extension = Path.GetExtension(path).TrimStart('.');
+        return Takes is { } taken ? taken.Contains(extension, StringComparer.OrdinalIgnoreCase) : Readable.Contains(extension);
+    }
 
     /// <inheritdoc/>
     public override int? Failure(Exception error) => FailureOf(error);

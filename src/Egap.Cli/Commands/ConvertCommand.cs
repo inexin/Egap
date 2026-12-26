@@ -269,6 +269,10 @@ internal static class ConvertCommand
 
                 string path = OutputOptions.PathFor(session, template, file, target);
 
+                // A stamp's {file} is this input's name.
+                PdfConvertOptions own = stamped is null || target != "pdf" ? options
+                    : options with { Export = options.Export! with { Stamps = [StampOptions.ForFile(stamped, file)] } };
+
                 // Before the extensions: an XPS file under another name is still a package of fixed pages.
                 if (XpsFiles.IsXps(file.Path))
                 {
@@ -277,7 +281,7 @@ internal static class ConvertCommand
                         throw new UsageException($"{file.Display} is XPS; convert writes PDF from it" + (deckOptions ? ", and --slides, --hidden, --print and --no-notes apply to decks." : $", and {target.ToUpperInvariant()} from that PDF."));
                     }
 
-                    using PdfDocument fixedPages = XpsFiles.ToPdf(session, file, options);
+                    using PdfDocument fixedPages = XpsFiles.ToPdf(session, file, own);
                     SaveOptions.Save(session, fixedPages, path, saveOptions);
                     return [path];
                 }
@@ -330,7 +334,7 @@ internal static class ConvertCommand
                         throw new UsageException($"{file.Display} is not a workbook; convert writes images from workbooks, and egap render writes them from PDFs.");
                     }
 
-                    return WorkbookConvert.ToImages(session, file, template, target, result.GetValue(dpi));
+                    return WorkbookConvert.ToImages(session, file, template, target, result.GetValue(dpi), secret);
                 }
 
                 if (fromPdfToSheets && pageRange is not null && !isPdf)
@@ -361,12 +365,12 @@ internal static class ConvertCommand
                         session.Warn($"{file.Display}: a workbook prints with its own page setup; --page-size, --margins, --header, --footer and --toc apply to documents.");
                     }
 
-                    WorkbookConvert.ToPdf(session, file, path, new SheetPdfOptions
+                    WorkbookConvert.ToPdf(session, file, path, secret, new SheetPdfOptions
                     {
                         Tagged = options.Tagged,
                         Conformance = options.Conformance,
                         Pages = pageRange,
-                        Stamps = stamped is null ? null : [stamped],
+                        Stamps = stamped is null ? null : [StampOptions.ForFile(stamped, file)],
                         Optimize = options.Export?.Optimize,
                         OnWarning = warning => session.Warn($"{file.Display}: {warning.Message}"),
                     });
@@ -382,7 +386,7 @@ internal static class ConvertCommand
 
                     if (PostScriptFiles.IsPostScript(file.Path))
                     {
-                        using PdfDocument ran = PostScriptFiles.ToPdf(session, file, options);
+                        using PdfDocument ran = PostScriptFiles.ToPdf(session, file, own);
                         SaveOptions.Save(session, ran, path, saveOptions);
                         return [path];
                     }
@@ -394,7 +398,7 @@ internal static class ConvertCommand
                         throw new DocumentException($"{file.Display} names a style sheet ({named}), which was not run. A style sheet is a program, so run it only if you trust where the file came from: with --apply-stylesheet-instruction on the command line, or with --xsl (the xsl argument over MCP, after asking the user).");
                     }
 
-                    PdfConvertOptions told = WithLayoutWarnings(session, options, file.Display);
+                    PdfConvertOptions told = WithLayoutWarnings(session, own, file.Display);
                     using PdfDocument pdf = mail is { } drawn && EmailFiles.IsMessage(file.Path)
                         ? PdfConvert.FromDocument(LoadMessage(session, file, drawn), told)
                         : allowed.Length > 0 || network ? FromHtml(session, file.Path, told, allowed, network) : PdfConvert.FromFile(file.Path, told);
@@ -681,8 +685,11 @@ internal static class ConvertCommand
             OnWarning = warning => session.Warn($"{file.Display}: {warning}"),
         };
         using PdfDocument pdf = PdfInput.Open(session, file, password);
-        // Read as opened: a decrypted copy would be a file saved again, whose embedded source is not used.
-        return pdf.IsEncrypted ? PdfToDocument.Convert(pdf, options) : PdfToDocument.LoadPdf(file.Path!, options);
+        // The document that is open, so that --limit and --strict hold for all of the reading. It is read as opened: a
+        // decrypted copy would be a file saved again, whose embedded source is not used.
+        Document document = PdfToDocument.Convert(pdf, options);
+        document.FileName = file.Path;
+        return document;
     }
 
     /// <summary>
@@ -775,21 +782,24 @@ internal static class ConvertCommand
                 return null;
             }
 
+            // One time limit for the whole fetch: HttpClient's own ends once the headers are in.
+            using CancellationTokenSource time = CancellationTokenSource.CreateLinkedTokenSource(session.Cancellation);
+            time.CancelAfter(session.FetchTimeout);
             try
             {
-                using HttpClient client = new() { Timeout = TimeSpan.FromSeconds(10) };
-                using HttpResponseMessage response = client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult();
+                using HttpClient client = new() { Timeout = Timeout.InfiniteTimeSpan };
+                using HttpResponseMessage response = client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, time.Token).GetAwaiter().GetResult();
                 if (response.StatusCode != HttpStatusCode.OK || response.Content.Headers.ContentLength > MaxRemoteBytes)
                 {
                     session.Warn($"left out {uri}: {(int)response.StatusCode} {response.ReasonPhrase}{(response.Content.Headers.ContentLength > MaxRemoteBytes ? ", larger than 50 MB" : string.Empty)}.");
                     return null;
                 }
 
-                using Stream body = response.Content.ReadAsStream();
+                using Stream body = response.Content.ReadAsStreamAsync(time.Token).GetAwaiter().GetResult();
                 using MemoryStream buffer = new();
                 byte[] chunk = new byte[1 << 16];
                 int read;
-                while ((read = body.Read(chunk)) > 0)
+                while ((read = body.ReadAsync(chunk, time.Token).AsTask().GetAwaiter().GetResult()) > 0)
                 {
                     if (buffer.Length + read > MaxRemoteBytes)
                     {
@@ -803,7 +813,12 @@ internal static class ConvertCommand
                 session.Info($"fetched {uri} ({buffer.Length.ToString(CultureInfo.InvariantCulture)} bytes)");
                 return buffer.ToArray();
             }
-            catch (Exception error) when (error is HttpRequestException or TaskCanceledException or IOException)
+            catch (OperationCanceledException) when (!session.Cancellation.IsCancellationRequested)
+            {
+                session.Warn($"left out {uri}: it took longer than {session.FetchTimeout.TotalSeconds.ToString(CultureInfo.InvariantCulture)} s.");
+                return null;
+            }
+            catch (Exception error) when (error is HttpRequestException or IOException)
             {
                 session.Warn($"left out {uri}: {error.Message}");
                 return null;
@@ -955,7 +970,7 @@ internal static class ConvertCommand
             }
 
             string key = text[..equals].Trim().ToLowerInvariant(), value = text[(equals + 1)..].Trim();
-            string[] keys = SettingKeys[target];
+            string[] keys = SettingKeys.GetValueOrDefault(target, []);
             if (!keys.Contains(key))
             {
                 string? other = SettingKeys.FirstOrDefault(f => f.Value.Contains(key)).Key;

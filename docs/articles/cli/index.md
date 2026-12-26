@@ -20,9 +20,11 @@ Every command follows the same rules, which are those of Egami's `egami` command
   folders with `--recursive`, or `-` for standard input. Several inputs run at once (`--jobs`); a file that fails is
   reported and the rest carry on, unless `--fail-fast`.
 - **Outputs.** `-o` takes a file, a folder, a template such as `out/{name}.pdf` (`{name}`, `{ext}`, `{dir}`, `{index}`,
-  `{page}`) or `-` for standard output. egap never writes over an input unless you give `--in-place`, and every output
-  is written to a temporary file first, so a failed command leaves the old file as it was. Two inputs that would be
-  written to the same file, or two records of `merge-data --each`, stop the command before anything is written.
+  `{page}`) or `-` for standard output. egap never writes over an input unless you give `--in-place`, which lets a file
+  be written over itself but not over another input, and every output is written to a temporary file first, so a failed
+  command leaves the old file as it was. Two inputs that would be written to the same file, or two records of
+  `merge-data --each`, stop the command before anything is written. Two sheets whose names give one CSV file name are
+  numbered.
 - **Arguments from a file.** On a command line, `@args.rsp` reads more arguments from the file `args.rsp`. An argument
   that names a file as written, such as `@2x.png`, has a wildcard or names an output (the value of `-o`) is taken as it
   stands. A call to the `mcp` server and a workflow file read no such files.
@@ -241,6 +243,9 @@ egap portfolio extract portfolio.pdf -o files/
 egap invoice embed invoice.pdf --xml factur-x.xml -o e-invoice.pdf
 ```
 
+`redact` warns of each `--text` or `--regex` that matched nothing. `attach extract` numbers a second file of the same
+name (`report-2.txt`), and `attach add` and `portfolio create` refuse two files that would share one name in the PDF.
+
 The lengths of `redact --rect` are measured on the page as a viewer shows it: from the lower left corner of its crop box,
 after its rotation.
 
@@ -276,7 +281,8 @@ egap color flyer.pdf --target FOGRA39 -o flyer-cmyk.pdf
 
 `ocr` makes scans searchable through an OCR program you install, such as Tesseract: it runs the program on each page
 image and adds the words as invisible text. The output is PDF/A-2b unless `--pdfa none`. Pages that already have text are
-left alone; `--mode redo` replaces an earlier OCR layer and `--mode force` reads every page.
+left alone; `--mode redo` replaces an earlier OCR layer and `--mode force` reads every page. A page the program fails on
+is left as it was, with a warning.
 
 ```sh
 egap ocr scan.pdf --engine-command "tesseract {image} {output} -l {langs} --dpi {dpi} hocr" --lang eng -o searchable.pdf
