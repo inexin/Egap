@@ -95,7 +95,7 @@ internal sealed class TextCollector : PdfContentWalker
         double size = Math.Sqrt(Math.Abs((m.A * m.D) - (m.B * m.C)));
         double space = font is not null && !font.IsComposite && font.GetWidth(32) is > 0 and var w ? w : 250;
         Item item = new(new PdfTextGlyph(text, box, font, size, State.FillColor, glyph.Code) { Origin = origin, End = end }, dx, dy, size, space / 1000 * size);
-        details?.Add(item.Glyph, new GlyphDetails(m, State.TextRenderMode, FontResource(), State.FillAlpha, MarkedContent.Any(c => c.OptionalContent is not null)));
+        details?.Add(item.Glyph, new GlyphDetails(m, (byte)Math.Clamp(State.TextRenderMode, 0, byte.MaxValue), FontResource(), (float)State.FillAlpha, MarkedContent.Any(c => c.OptionalContent is not null)));
         if (spans.Count > 0 && spans.Peek() is List<Item> span)
         {
             span.Add(item);
@@ -339,4 +339,4 @@ internal sealed class TextCollector : PdfContentWalker
 /// A glyph's text rendering matrix (text space, font size included, to default user space), its rendering mode (<c>Tr</c>),
 /// its font as the resources hold it, its fill opacity and whether it is in optional content.
 /// </summary>
-internal readonly record struct GlyphDetails(PdfMatrix Matrix, int RenderMode, PdfObject? FontResource, double Alpha, bool InLayer);
+internal readonly record struct GlyphDetails(PdfMatrix Matrix, byte RenderMode, PdfObject? FontResource, float Alpha, bool InLayer);

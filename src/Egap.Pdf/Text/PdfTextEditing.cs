@@ -477,6 +477,6 @@ internal static class TextReplacer
 
         // Glyph space is y down on the canvas and y up in PDF text space: flip, then the match's own text matrix.
         canvas.Concat(new Matrix3x2((float)m.A, (float)m.B, (float)-m.C, (float)-m.D, (float)m.E, (float)m.F));
-        canvas.DrawText(text, new Vector2(at, 0), font, new SolidPaint(new RgbaF32(color.R, color.G, color.B, color.A * (float)detail.Alpha)));
+        canvas.DrawText(text, new Vector2(at, 0), font, new SolidPaint(new RgbaF32(color.R, color.G, color.B, color.A * detail.Alpha)));
     }
 }
