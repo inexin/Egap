@@ -2,7 +2,7 @@ namespace Egap.Pdf.Redaction;
 
 /// <summary>
 /// What a removal means for the structure tree (14.7): elements whose marked content or object lost something, and the
-/// elements above them, no longer repeat it in <c>/ActualText</c>, <c>/Alt</c> or <c>/E</c>, references to removed
+/// elements above them, no longer repeat it in <c>/ActualText</c>, <c>/Alt</c>, <c>/E</c> or <c>/T</c>, references to removed
 /// annotations go, and references to a form or image that was replaced lead to its copy, or go with it.
 /// </summary>
 internal static class StructureCleanup
@@ -125,7 +125,9 @@ internal static class StructureCleanup
         {
             for (PdfDictionary? element = start; element is not null && cleaned.Add(element); element = parents.GetValueOrDefault(element))
             {
+                // An element's title can say what its content said; a property list has none.
                 Strip(element);
+                element.Remove("T");
             }
         }
     }
