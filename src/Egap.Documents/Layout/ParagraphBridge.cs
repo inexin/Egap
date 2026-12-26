@@ -1542,7 +1542,9 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
         {
             bool onlyDefaults = tabs.Count == 0;
             double after = tabs.Count > 0 ? tabs[^1].Position : 0;
-            for (double stop = (Math.Floor((origin + after) / interval) + 1) * interval; stop <= DefaultStopsReach; stop += interval)
+            // Nor from further before the margin than they reach after it, however far out an indent is.
+            double from = Math.Clamp(origin + after, -DefaultStopsReach, DefaultStopsReach);
+            for (double stop = (Math.Floor(from / interval) + 1) * interval; stop <= DefaultStopsReach; stop += interval)
             {
                 if (stop - origin > 0.01)
                 {
