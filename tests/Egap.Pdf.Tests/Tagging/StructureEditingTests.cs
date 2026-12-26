@@ -109,6 +109,29 @@ public sealed class StructureEditingTests
         Assert.Equal("nb", Assert.Single(target.Structure.Root!.Elements).Language);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheCataloguesLanguageComesWithImportedPages(bool merged)
+    {
+        using PdfDocument source = PdfDocument.Create();
+        PdfPage page = Page(source, "/P <</MCID 0>> BDC EMC");
+        source.Catalog["Lang"] = PdfString.FromText("de-DE");
+        source.Structure.Add(PdfStructureType.Document).Add(PdfStructureType.P).AddMarkedContent(page, 0);
+        using PdfDocument target = PdfDocument.Create();
+        target.Catalog["Lang"] = PdfString.FromText("en-US");
+        Page(target, "");
+        if (merged)
+        {
+            target.Structure.Add(PdfStructureType.Document);
+        }
+
+        target.Pages.Import(source, [0]);
+
+        PdfStructureElement came = merged ? Assert.Single(target.Structure.Root!.Elements) : target.Structure.Root!;
+        Assert.Equal("de-DE", came.Language);
+    }
+
     /// <summary>A page with a header cell of id h1 and a data cell that names it, and a note on a second page.</summary>
     private static PdfDocument Table()
     {

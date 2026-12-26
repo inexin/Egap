@@ -659,16 +659,16 @@ public sealed class PdfStructureTree
         // Two documents with one top element of the same grouping kind (a Document or Part each) merge below one: the
         // source's top element's children come, not the element itself, unless it holds content of its own.
         IEnumerable<PdfStructureElement> tops = source.Children;
-        string? language = null;
+        // What the copies were written in, and what they would be read as here.
+        string? language = copier.Source.Catalog.GetText("Lang");
+        string? inherited = (Root is { StandardType.Name: "Document" or "Part" or "Art" or "Sect" or "Div" } holder ? holder.Language : null)
+            ?? document.Catalog.GetText("Lang");
         if (source.Root is PdfStructureElement sourceTop && Root is PdfStructureElement ownTop && sourceTop.StandardType == ownTop.StandardType
             && sourceTop.StandardType.Name is "Document" or "Part"
             && KidEntries(sourceTop.Dictionary).All(raw => source.Node(raw, null) is PdfStructureElement))
         {
             tops = sourceTop.Elements;
-            if (sourceTop.Language is string theirLanguage && theirLanguage != (ownTop.Language ?? document.Catalog.GetText("Lang")))
-            {
-                language = theirLanguage;
-            }
+            language = sourceTop.Language ?? language;
         }
 
         // Each source element is copied once: one listed twice, or among its own kids, would else be copied without end.
@@ -680,7 +680,7 @@ public sealed class PdfStructureTree
             {
                 copies.Add(copy);
                 PdfDictionary dictionary = (PdfDictionary)document.Objects[copy];
-                if (language is not null && dictionary["Lang"] is null)
+                if (language is not null && language != inherited && dictionary["Lang"] is null)
                 {
                     dictionary["Lang"] = PdfString.FromText(language);
                 }
