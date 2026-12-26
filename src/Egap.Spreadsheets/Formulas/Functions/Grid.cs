@@ -87,6 +87,39 @@ internal readonly struct Grid
         return new Grid(new SheetArea(area.Sheet, new RangeAddress(first.Row, first.Column, lastRow, lastColumn)));
     }
 
+    /// <summary>The first error among the values, row by row, or null when there is none.</summary>
+    public EvalValue? FirstError()
+    {
+        if (isArea)
+        {
+            foreach ((int row, int column) in area.Sheet.Store.ErrorsAndFormulas(area.Range))
+            {
+                EvalValue value = EvalValue.FromCell(area.Sheet.GetValue(row, column));
+                if (value.IsError)
+                {
+                    return value;
+                }
+            }
+
+            return null;
+        }
+
+        if (array is null)
+        {
+            return scalar.IsError ? scalar : null;
+        }
+
+        foreach (EvalValue value in array.Items)
+        {
+            if (value.IsError)
+            {
+                return value;
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>The positions that may hold a value, row by row; a sheet area gives only the cells in use.</summary>
     public IEnumerable<(int Row, int Column)> Occupied()
     {

@@ -295,12 +295,26 @@ internal sealed partial class OdtReader
         }
     }
 
-    private static void ApplyTableStyle(OdfStyle? style, Table table, List<double> grid, List<double?> relative)
+    private void ApplyTableStyle(OdfStyle? style, Table table, List<double> grid, List<double?> relative)
     {
         XElement? props = style?.Properties("table-properties");
         double? width = OdfUnits.Length(props?.Attr(StyleNs, "width"));
         string? align = props?.Attr(TableNs, "align");
-        if (align == "margins")
+        // With margins of its own, a table aligned to the margins is narrower than the text and starts at the left one.
+        double Margin(string side) => OdfUnits.Length(props?.Attr(FoNs, "margin-" + side) ?? props?.Attr(FoNs, "margin")) ?? 0;
+        double left = align == "margins" ? Margin("left") : 0;
+        double right = align == "margins" ? Margin("right") : 0;
+        if (left != 0 || right != 0)
+        {
+            PageSetup page = section.PageSetup;
+            double text = (page.PageWidth ?? 612) - (page.MarginLeft ?? 72) - (page.MarginRight ?? 72);
+            table.Format.Width = TableWidth.Points(width is > 0 ? width.Value : Math.Max(1, text - left - right));
+            if (left != 0)
+            {
+                table.Format.Indent = left;
+            }
+        }
+        else if (align == "margins")
         {
             table.Format.Width = TableWidth.Percent(100);
         }
@@ -413,7 +427,8 @@ internal sealed partial class OdtReader
                 "top" => VerticalAlignment.Top,
                 _ => f.VerticalAlignment,
             };
-            f.TextDirection = p.Attr(StyleNs, "writing-mode") switch
+            // LibreOffice writes bottom to top, which ODF 1.3 has no value for, as its own attribute.
+            f.TextDirection = (p.Attr(LoExtNs, "writing-mode") ?? p.Attr(StyleNs, "writing-mode")) switch
             {
                 "tb-rl" or "tb" => TextDirection.TopToBottom,
                 "bt-lr" => TextDirection.BottomToTop,

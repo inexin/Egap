@@ -361,9 +361,20 @@ internal sealed partial class DocxReader
         return color?.Name.LocalName switch
         {
             "srgbClr" when DocxProperties.ParseHex((string?)color.Attribute("val")) is Rgba8 rgb => DocumentColor.FromRgb(rgb),
-            "schemeClr" when DocxProperties.ThemeColorOf(SchemeName((string?)color.Attribute("val"))) is { } theme => DocumentColor.FromTheme(theme, 0, 0, default),
+            "schemeClr" when DocxProperties.ThemeColorOf(SchemeName((string?)color.Attribute("val"))) is { } theme => ThemeColorWith(color, theme),
             _ => null,
         };
+
+        // lumMod and lumOff as a tint and a shade: l(1 - shade)(1 - tint) + tint.
+        static DocumentColor ThemeColorWith(XElement color, ThemeColor theme)
+        {
+            double? mod = Share(color.Element(Ns.A + "lumMod")), off = Share(color.Element(Ns.A + "lumOff"));
+            double tint = Math.Clamp(off ?? 0, 0, 1);
+            double shade = mod is double m && tint < 1 ? Math.Clamp(Math.Round(1 - (m / (1 - tint)), 5), 0, 1) : 0;
+            return DocumentColor.FromTheme(theme, tint, shade, default);
+        }
+
+        static double? Share(XElement? change) => DocxUnits.Int((string?)change?.Attribute("val")) is int value ? value / 100000.0 : null;
 
         static string SchemeName(string? value)
         {

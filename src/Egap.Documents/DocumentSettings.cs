@@ -209,8 +209,15 @@ public sealed class DocumentSettings
     /// <summary>The symbol between a formula function's arguments (Word's w:listSeparator), a comma unless the file names another.</summary>
     internal char ListSeparator { get; set; } = ',';
 
+    // Whether note numbers start again in each section, as a file may say.
+    internal bool FootnotesRestartEachSection { get; set; }
+
+    internal bool EndnotesRestartEachSection { get; set; }
+
     internal void CopyFrom(DocumentSettings source)
     {
+        FootnotesRestartEachSection = source.FootnotesRestartEachSection;
+        EndnotesRestartEachSection = source.EndnotesRestartEachSection;
         DecimalSymbol = source.DecimalSymbol;
         ListSeparator = source.ListSeparator;
         defaultTabStop = source.defaultTabStop;

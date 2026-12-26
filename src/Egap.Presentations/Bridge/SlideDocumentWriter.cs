@@ -4,6 +4,7 @@ using System.Xml.Linq;
 
 using Egap.Documents;
 using Egap.Documents.Charts;
+using Egap.Documents.Office;
 using Egap.Presentations.Drawing;
 using Egap.Presentations.Pptx;
 
@@ -52,6 +53,11 @@ internal sealed class SlideDocumentWriter
         SlideDocumentWriter writer = new(deck, options);
         writer.Write();
         warnings = writer.Warnings();
+        if (deck.IntegrityNotChecked)
+        {
+            warnings = [.. warnings, new ConversionWarning(ConversionWarningKind.IntegrityNotChecked, OfficeEncryption.NotCheckedMessage, 1)];
+        }
+
         return writer.document;
     }
 

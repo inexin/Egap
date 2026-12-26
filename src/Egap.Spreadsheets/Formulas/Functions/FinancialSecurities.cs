@@ -336,7 +336,8 @@ internal static partial class FormulaFunctions
 
             double step = 1 + (yield / frequency);
             double total = redemption / Math.Pow(step, p.Count - 1 + fraction);
-            for (int k = 1; k <= p.Count; k++)
+            // No coupon adds nothing; its terms would be 0 over 0 where the power runs down to nothing.
+            for (int k = 1; coupon != 0 && k <= p.Count; k++)
             {
                 total += coupon / Math.Pow(step, k - 1 + fraction);
             }
@@ -660,8 +661,8 @@ internal static partial class FormulaFunctions
             {
                 double coupon = 100 * rate / frequency;
                 double step = 1 + (yield / frequency);
-                double total = (coupon * CouponPart) / Math.Pow(step, Exponent);
-                for (int k = 1; k <= After; k++)
+                double total = coupon == 0 ? 0 : (coupon * CouponPart) / Math.Pow(step, Exponent);
+                for (int k = 1; coupon != 0 && k <= After; k++)
                 {
                     total += coupon / Math.Pow(step, k + Exponent);
                 }

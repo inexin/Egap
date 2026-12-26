@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 
 namespace Egap.Spreadsheets.Formulas;
 
@@ -269,7 +270,7 @@ internal sealed class FormulaParser
     {
         char c = Peek();
         // #REF! is a reference that is gone, as Excel writes one an edit took out: A1 #REF!.
-        return char.IsLetter(c) || c is '_' or '\\' or '$' or '\'' or '(' or '[' || (char.IsAsciiDigit(c) && RowRangeLength(pos) > 0)
+        return IsNameStart(c) || c is '$' or '\'' or '(' or '[' || (char.IsAsciiDigit(c) && RowRangeLength(pos) > 0)
             || (c == '#' && text.AsSpan(pos).StartsWith("#REF!", StringComparison.OrdinalIgnoreCase));
     }
 
@@ -337,7 +338,7 @@ internal sealed class FormulaParser
             return NumberConstant();
         }
 
-        if (char.IsLetter(c) || c is '_' or '\\' or '$')
+        if (IsNameStart(c) || c == '$')
         {
             return Word();
         }
@@ -633,7 +634,7 @@ internal sealed class FormulaParser
         int start = pos;
         int end = BracketEnd(pos);
         char next = end < text.Length ? text[end] : '\0';
-        if (next == '!' || char.IsLetter(next) || next is '_' or '\\')
+        if (next == '!' || IsNameStart(next))
         {
             string book = text[(start + 1)..(end - 1)];
             if (book.Contains('[', StringComparison.Ordinal))
@@ -879,7 +880,16 @@ internal sealed class FormulaParser
         return plain.ToString();
     }
 
-    private static bool IsWordChar(char c) => char.IsLetterOrDigit(c) || c is '_' or '.' or '\\' or '?' or '$';
+    /// <summary>Whether a name, or a reference, goes on with a unit.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static bool IsWordChar(char c) => char.IsLetterOrDigit(c) || c is '_' or '.' or '\\' or '?' or '$' || (c > '\x7F' && IsMarkOrPair(c));
+
+    /// <summary>Whether a name can start with a unit: a letter, one half of a letter beyond U+FFFF, '_' or a backslash.</summary>
+    internal static bool IsNameStart(char c) => char.IsLetter(c) || char.IsHighSurrogate(c) || c is '_' or '\\';
+
+    /// <summary>The marks that spell vowels and tones in many scripts, and the halves of a surrogate pair.</summary>
+    private static bool IsMarkOrPair(char c) =>
+        char.IsSurrogate(c) || CharUnicodeInfo.GetUnicodeCategory(c) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark;
 
     /// <summary>A word: a cell, column or row reference, a name, a function, a table, a sheet, TRUE or FALSE.</summary>
     private FormulaNode Word()

@@ -417,7 +417,8 @@ internal static partial class FormulaFunctions
         }
 
         double years = y2 - y1 + 1;
-        double days = (ExcelValues.DateSerial(y2 + 1, 1, 1, context.Date1904) ?? 0) - (ExcelValues.DateSerial(y1, 1, 1, context.Date1904) ?? 0);
+        // The days up to 31 December of the last year, plus that day: the year 9999 has no 1 January after it.
+        double days = (ExcelValues.DateSerial(y2, 12, 31, context.Date1904) ?? 0) + 1 - (ExcelValues.DateSerial(y1, 1, 1, context.Date1904) ?? 0);
         return Number((end - start) / (days / years));
     }
 

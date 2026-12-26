@@ -549,11 +549,14 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
                         if (fields.Count > 0)
                         {
                             (FieldStart start, _, _) = fields.Pop();
-                            fields.Push((start, false, text.Length));
+
+                            // The result of a field inside another field's code is part of that code, which does not show.
+                            bool nested = fields.Count > 0 && fields.Peek().InCode;
+                            fields.Push((start, nested, text.Length));
 
                             // A deleted field shows nothing where deletions leave the line, like its stored result.
                             bool removed = !deletedInLine && (start.Revision?.Removes == true || revision?.Removes == true);
-                            if (!removed && replacing == 0 && pageField is not null && start.GetField() is { } field && (field.Kind is FieldKind.Page or FieldKind.NumPages or FieldKind.SectionPages or FieldKind.PageRef || Paginator.IsMarker(field))
+                            if (!removed && !nested && replacing == 0 && pageField is not null && start.GetField() is { } field && (field.Kind is FieldKind.Page or FieldKind.NumPages or FieldKind.SectionPages or FieldKind.PageRef || Paginator.IsMarker(field))
                                 && pageField(field) is { } value)
                             {
                                 // The layout's own number stands in for the stored result, in the result's first run's style.
@@ -561,7 +564,7 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
                                 AddText(value, start, resultFormat is null ? last ?? Mark() : Style(paragraph, resultFormat));
                                 replacing = fields.Count;
                             }
-                            else if (!removed && replacing == 0 && Barcode(start) is { } barcode)
+                            else if (!removed && !nested && replacing == 0 && Barcode(start) is { } barcode)
                             {
                                 // A barcode field shows its symbol, as Word draws it, in place of any stored result.
                                 AddObject(barcode, null, barcode.Width, barcode.Height);
@@ -580,7 +583,7 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
 
                             (FieldStart start, bool code, int resultStart) = fields.Pop();
                             bool removed = !deletedInLine && (start.Revision?.Removes == true || revision?.Removes == true);
-                            if (!removed && code && replacing == 0 && Barcode(start) is { } barcode)
+                            if (!removed && code && replacing == 0 && !(fields.Count > 0 && fields.Peek().InCode) && Barcode(start) is { } barcode)
                             {
                                 // A barcode field without a separator, as Word writes them, has no result to stand in for.
                                 AddObject(barcode, null, barcode.Width, barcode.Height);

@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.IO.Compression;
 using System.Text;
 using System.Xml;
@@ -28,6 +29,12 @@ internal sealed class OpcPackageWriter
         ["odttf"] = "application/vnd.openxmlformats-officedocument.obfuscatedFont",
         ["bin"] = "application/vnd.ms-office.vbaProject",
     };
+
+    // What a part name holds as it is (ECMA-376 Part 2); anything else is written as percent-encoded UTF-8.
+    private static readonly SearchValues<char> NameCharacters = SearchValues.Create("/-._~!$&'()*+,;=:@0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz");
+
+    // What a relationship target may not hold as it is. Its own escapes, query and fragment stay.
+    private static readonly SearchValues<char> UnsafeInTarget = SearchValues.Create(" \"<>\\^`{|}");
 
     private readonly List<(string Name, string ContentType, byte[] Data)> parts = [];
     private readonly Dictionary<string, List<OpcRelationship>> relationships = new(StringComparer.OrdinalIgnoreCase);
@@ -73,6 +80,12 @@ internal sealed class OpcPackageWriter
     public IReadOnlyList<OpcRelationship> RelationshipsOf(string sourceName)
     {
         return relationships.TryGetValue(sourceName, out List<OpcRelationship>? list) ? list : [];
+    }
+
+    /// <summary>The relationships added, by the source they are from.</summary>
+    public IEnumerable<(string Source, IReadOnlyList<OpcRelationship> Relationships)> Sources()
+    {
+        return relationships.Select(r => (r.Key, (IReadOnlyList<OpcRelationship>)r.Value));
     }
 
     /// <summary>Removes the relationships from <paramref name="sourceName"/> that <paramref name="match"/> picks.</summary>
@@ -137,12 +150,67 @@ internal sealed class OpcPackageWriter
 
         foreach ((string name, _, byte[] data) in parts)
         {
-            Write(zip, name[1..], data);
+            string escaped = EscapeName(name);
+            Write(zip, escaped[1..], data);
             if (relationships.TryGetValue(name, out List<OpcRelationship>? partRels) && partRels.Count > 0)
             {
-                Write(zip, OpcPackage.RelationshipsPartName(name)[1..], Serialize(Relationships(partRels)));
+                Write(zip, OpcPackage.RelationshipsPartName(escaped)[1..], Serialize(Relationships(partRels)));
             }
         }
+    }
+
+    /// <summary>
+    /// A part name as the ZIP and the content types hold it: names are kept decoded here, and written with a space or another
+    /// character a part name cannot hold as percent-encoded UTF-8.
+    /// </summary>
+    internal static string EscapeName(string name)
+    {
+        if (!name.AsSpan().ContainsAnyExcept(NameCharacters))
+        {
+            return name;
+        }
+
+        StringBuilder escaped = new(name.Length + 8);
+        Span<byte> utf8 = stackalloc byte[4];
+        foreach (Rune rune in name.EnumerateRunes())
+        {
+            if (rune.IsAscii && NameCharacters.Contains((char)rune.Value))
+            {
+                escaped.Append((char)rune.Value);
+                continue;
+            }
+
+            foreach (byte b in utf8[..rune.EncodeToUtf8(utf8)])
+            {
+                escaped.Append('%').Append(b.ToString("X2", System.Globalization.CultureInfo.InvariantCulture));
+            }
+        }
+
+        return escaped.ToString();
+    }
+
+    /// <summary>An internal target with the characters a URI cannot hold escaped; the escapes it has already stay.</summary>
+    private static string EscapeTarget(string target)
+    {
+        if (!target.AsSpan().ContainsAny(UnsafeInTarget))
+        {
+            return target;
+        }
+
+        StringBuilder escaped = new(target.Length + 8);
+        foreach (char c in target)
+        {
+            if (UnsafeInTarget.Contains(c))
+            {
+                escaped.Append('%').Append(((int)c).ToString("X2", System.Globalization.CultureInfo.InvariantCulture));
+            }
+            else
+            {
+                escaped.Append(c);
+            }
+        }
+
+        return escaped.ToString();
     }
 
     internal static byte[] Serialize(XDocument xml)
@@ -235,7 +303,7 @@ internal sealed class OpcPackageWriter
                 || (MediaDefaults.TryGetValue(extension, out string? media) && media == contentType);
             if (!byDefault)
             {
-                types.Add(new XElement(ns + "Override", new XAttribute("PartName", name), new XAttribute("ContentType", contentType)));
+                types.Add(new XElement(ns + "Override", new XAttribute("PartName", EscapeName(name)), new XAttribute("ContentType", contentType)));
             }
         }
 
@@ -248,7 +316,7 @@ internal sealed class OpcPackageWriter
         XElement root = new(ns + "Relationships");
         foreach (OpcRelationship relationship in list)
         {
-            XElement element = new(ns + "Relationship", new XAttribute("Id", relationship.Id), new XAttribute("Type", relationship.Type), new XAttribute("Target", relationship.Target));
+            XElement element = new(ns + "Relationship", new XAttribute("Id", relationship.Id), new XAttribute("Type", relationship.Type), new XAttribute("Target", relationship.External ? relationship.Target : EscapeTarget(relationship.Target)));
             if (relationship.External)
             {
                 element.Add(new XAttribute("TargetMode", "External"));

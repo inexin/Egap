@@ -35,7 +35,8 @@ internal static partial class FormulaFunctions
             squares += n * n;
         }
 
-        double variance = (squares - (sum * sum / count)) / (sample ? count - 1 : count);
+        // Equal values can leave a rounding error below nothing.
+        double variance = Math.Max(0, squares - (sum * sum / count)) / (sample ? count - 1 : count);
         return Number(root ? Math.Sqrt(variance) : variance);
     }
 
@@ -189,11 +190,14 @@ internal static partial class FormulaFunctions
     private static DatabaseRow[] DatabaseCriteria(in SheetArea table, in SheetArea criteria, EvalContext context)
     {
         RangeAddress range = criteria.Range;
+        // Columns past the cells in use have no heading, and every row past them is the same blank one: one stands for all.
+        int lastRow = Math.Min(range.Last.Row, Math.Max(criteria.Sheet.Store.LastRow(range), range.First.Row) + 1);
+        int lastColumn = Math.Min(range.Last.Column, criteria.Sheet.Store.LastColumn(range));
         List<DatabaseRow> rows = [];
-        for (int row = range.First.Row + 1; row <= range.Last.Row; row++)
+        for (int row = range.First.Row + 1; row <= lastRow; row++)
         {
             List<DatabaseTest> tests = [];
-            for (int column = range.First.Column; column <= range.Last.Column; column++)
+            for (int column = range.First.Column; column <= lastColumn; column++)
             {
                 CellValue head = criteria.Sheet.GetValue(range.First.Row, column);
                 int? target = head.Kind == CellValueKind.Text ? DatabaseColumn(head.Text, table) : null;

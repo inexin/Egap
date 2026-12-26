@@ -34,6 +34,19 @@ internal sealed partial class OdtReader
     private string? currentMaster;
     private Pending pending = new();
 
+    // The list level's indent of the paragraph being read, which its tab stops count from when it has no margin of its own.
+    private double? listIndent;
+    private bool listIndentWins;
+
+    // Comments by their annotation names, for the replies that name the one they answer.
+    private readonly Dictionary<string, Comment> commentsByName = new(StringComparer.Ordinal);
+
+    // The blocks of an index's entries as they are read, wherever a new section puts them.
+    private (BlockContext Context, List<Block> Blocks)? indexEntries;
+
+    // The headers and footers whose master has none for left pages, met before any master that has one.
+    private readonly Dictionary<(Section Section, HeaderFooterKind Even), XElement?> withoutEven = [];
+
     /// <summary>What waits for the next block or paragraph of a story: page-anchored frames, unknown markup, a page break.</summary>
     private sealed class Pending
     {
@@ -152,6 +165,7 @@ internal sealed partial class OdtReader
         }
 
         FinishStory(main);
+        FinishEvenPages();
         CloseComments();
         FinishHyphenation();
 
@@ -295,7 +309,8 @@ internal sealed partial class OdtReader
             return;
         }
 
-        if (context.Blocks.Count > 0 || master != currentMaster)
+        // An empty continuous section after others is where a column section ended: the master page starts a new page.
+        if (context.Blocks.Count > 0 || master != currentMaster || (document.Sections.Count > 1 && section.PageSetup.SectionStart == SectionStart.Continuous))
         {
             StartSection(context, SectionStart.NewPage, master);
         }
@@ -387,6 +402,10 @@ internal sealed partial class OdtReader
         }
 
         context.Blocks.AddTrusted(block);
+        if (indexEntries is { } index && index.Context == context)
+        {
+            index.Blocks.Add(block);
+        }
     }
 
     private void ReadBlocks(XElement container, BlockContext context, ListState? list)
@@ -421,11 +440,7 @@ internal sealed partial class OdtReader
                     ReadList(element, context, list);
                     return;
                 case "numbered-paragraph":
-                    foreach (XElement p in element.Elements().Where(e => e.Name == TextNs + "p" || e.Name == TextNs + "h"))
-                    {
-                        ReadParagraph(p, context, list);
-                    }
-
+                    ReadNumberedParagraph(element, context, list);
                     return;
                 case "section":
                     ReadSection(element, context, list);
@@ -495,7 +510,12 @@ internal sealed partial class OdtReader
             AddBlock(context, paragraph);
             RunFormat run = new();
             OdfStyle? common = CommonOf(style);
+            List? indented = list is not null ? list.List : p.Name == TextNs + "h" ? outlineList : null;
+            listIndent = indented is null || indented == List.None ? null
+                : indented.GetLevel(list?.Level ?? Math.Clamp((OdfUnits.Int(p.Attr(TextNs, "outline-level")) ?? 1) - 1, 0, 8)).ParagraphFormat.LeftIndent;
+            listIndentWins = list is not null;
             ApplyAutomatic(style, paragraph.Format, run, SizeOf(common is null ? null : ParentOf(common)));
+            listIndent = null;
             if (common?.Model is ParagraphStyle paragraphStyle)
             {
                 paragraph.Style = paragraphStyle;
@@ -533,6 +553,7 @@ internal sealed partial class OdtReader
                 }
             }
 
+            ClearInheritedTabStops(paragraph.Format, paragraph.Style ?? document.Styles.DefaultParagraphStyle);
             if (pending.PageBreak)
             {
                 paragraph.Format.PageBreakBefore = true;
@@ -604,9 +625,18 @@ internal sealed partial class OdtReader
             return;
         }
 
+        int? start = OdfUnits.Int(h.Attr(TextNs, "start-value"));
         if (h.Attr(TextNs, "is-list-header") == "true")
         {
             paragraph.Format.List = List.None;
+        }
+        else if (start is >= 0 || h.Attr(TextNs, "restart-numbering") == "true")
+        {
+            // Lists of one definition count on together: this one restarts the level, and the headings after it count on.
+            List restarted = NewList(outlineList.Definition, restart: false);
+            restarted.Overrides[level - 1].StartAt = Math.Clamp(start ?? outlineList.Definition.Levels[level - 1].StartAt, 0, 32767);
+            paragraph.Format.List = restarted;
+            paragraph.Format.ListLevel = level - 1;
         }
         else if (paragraph.Style?.ParagraphFormat.List != outlineList)
         {
@@ -701,6 +731,56 @@ internal sealed partial class OdtReader
         }
     }
 
+    /// <summary>
+    /// A paragraph that is in a list by itself (ODF 1.3 Part 3, 5.3.6): <c>text:list-id</c> names the list it counts in,
+    /// <c>text:style-name</c> its list style and <c>text:level</c> its level.
+    /// </summary>
+    private void ReadNumberedParagraph(XElement element, BlockContext context, ListState? outer)
+    {
+        int level = Math.Clamp((OdfUnits.Int(element.Attr(TextNs, "level")) ?? 1) - 1, 0, 8);
+        XElement? style = element.Attr(TextNs, "style-name") is { } name ? ListStyle(name) : null;
+        string? id = element.Attr(TextNs, "list-id");
+        List? list = null;
+        if (id is null || !listsById.TryGetValue(id, out list))
+        {
+            if (style is not null && !((id is null || element.Attr(TextNs, "continue-numbering") == "true") && lastListOfStyle.TryGetValue(style, out list)))
+            {
+                list = NewList(DefinitionOf(style), restart: true);
+            }
+        }
+
+        if (list is null || list == List.None)
+        {
+            Warn(ConversionWarningKind.FormattingDropped, "A numbered paragraph without a list style was read without a number.");
+            list = null;
+        }
+        else
+        {
+            if (OdfUnits.Int(element.Attr(TextNs, "start-value")) is >= 0 and var start)
+            {
+                list = NewList(list.Definition, restart: false);
+                list.Overrides[level].StartAt = Math.Min(start, 32767);
+            }
+
+            if (style is not null)
+            {
+                lastListOfStyle[style] = list;
+            }
+
+            if (id is not null && (listsById.ContainsKey(id) || listsById.Count < MaxEntries))
+            {
+                listsById[id] = list;
+            }
+        }
+
+        bool numbered = true;
+        foreach (XElement p in element.Elements().Where(e => e.Name == TextNs + "p" || e.Name == TextNs + "h"))
+        {
+            ReadParagraph(p, context, list is null ? outer : new ListState(list, level, style, !numbered));
+            numbered = false;
+        }
+    }
+
     private XElement? ListStyle(string name)
     {
         return listScope.GetValueOrDefault(name) ?? commonListStyles.GetValueOrDefault(name);
@@ -734,12 +814,49 @@ internal sealed partial class OdtReader
 
     private void ReadSection(XElement element, BlockContext context, ListState? list)
     {
-        OdfStyle? style = Find("section", element.Attr(TextNs, "style-name"));
+        if (element.Attr(TextNs, "display") is "none" || (element.Attr(TextNs, "display") == "condition" && element.Attr(TextNs, "is-hidden") == "true"))
+        {
+            KeepHidden(element);
+            return;
+        }
+
+        InColumns(Find("section", element.Attr(TextNs, "style-name")), context, list, () => ReadBlocks(element, context, list));
+    }
+
+    /// <summary>
+    /// A hidden section has no place in the model, which would show it: it is kept whole before the next block, for saving
+    /// as ODT, and left out of everything else.
+    /// </summary>
+    private void KeepHidden(XElement element)
+    {
+        Warn(ConversionWarningKind.FormattingDropped, "Hidden sections were left out; saving as OpenDocument keeps them.");
+
+        // A tracked change can begin or end inside; the kept copy drops the marks, whose changes are written anew.
+        List<XElement> marks = [.. element.Descendants().Where(e => e.Name.Namespace == TextNs && e.Name.LocalName is "change" or "change-start" or "change-end")];
+        foreach (XElement mark in marks)
+        {
+            StartOrEndChange(mark);
+        }
+
+        XElement kept = element;
+        if (marks.Count > 0)
+        {
+            Repeat(element);
+            kept = new XElement(element);
+            kept.Descendants().Where(e => e.Name.Namespace == TextNs && e.Name.LocalName is "change" or "change-start" or "change-end").Remove();
+        }
+
+        (pending.Before ??= []).Add(kept);
+    }
+
+    /// <summary>Reads blocks in the columns of a section style, as a continuous section of their own.</summary>
+    private void InColumns(OdfStyle? style, BlockContext context, ListState? list, Action read)
+    {
         XElement? columns = Chain(style).Select(s => s.Properties("section-properties")?.Element(StyleNs + "columns")).FirstOrDefault(c => c is not null);
         int count = OdfUnits.Int(columns?.Attr(FoNs, "column-count")) ?? 1;
         if (!context.Main || list is not null || columns is null || count <= 1)
         {
-            ReadBlocks(element, context, list);
+            read();
             return;
         }
 
@@ -747,6 +864,7 @@ internal sealed partial class OdtReader
         PageSetup before = section.PageSetup;
         (int? Count, double? Spacing, IReadOnlyList<TextColumn>? Columns, bool? Equal, bool? Separator) saved =
             (before.ColumnCount, before.ColumnSpacing, before.Columns, before.EqualColumnWidths, before.ColumnSeparator);
+        string? master = currentMaster;
         StartSection(context, SectionStart.Continuous, null);
         section.PageSetup.Columns = null;
         section.PageSetup.EqualColumnWidths = null;
@@ -756,14 +874,24 @@ internal sealed partial class OdtReader
             section.PageSetup.BalanceColumns = false;
         }
 
-        ReadBlocks(element, context, list);
+        read();
         StartSection(context, SectionStart.Continuous, null);
+        if (master != currentMaster)
+        {
+            // The page style changed inside: what follows has the new page style's columns.
+            saved = default;
+        }
+
         section.PageSetup.ColumnCount = saved.Count;
         section.PageSetup.ColumnSpacing = saved.Spacing;
         section.PageSetup.Columns = saved.Columns;
         section.PageSetup.EqualColumnWidths = saved.Equal;
         section.PageSetup.ColumnSeparator = saved.Separator;
         section.PageSetup.BalanceColumns = null;
+        if (master != currentMaster && currentMaster is not null)
+        {
+            ApplyPageColumns(section.PageSetup, currentMaster);
+        }
     }
 
     private void ReadInlines(XElement parent, InlineContext context, RunFormat format, CharacterStyle? characterStyle, double size)
@@ -991,7 +1119,9 @@ internal sealed partial class OdtReader
             characterStyle = span;
         }
 
-        ApplyAutomatic(style, null, result, size);
+        // Sizes and raises in percent are of the size the span's character style gives, when it gives one.
+        double basis = (common?.Model as CharacterStyle)?.BasedOnChain().Select(s => ((CharacterStyle)s).RunFormat.Size).FirstOrDefault(s => s is not null) ?? size;
+        ApplyAutomatic(style, null, result, basis);
         return (result, characterStyle);
     }
 
@@ -1108,7 +1238,7 @@ internal sealed partial class OdtReader
         }
         else if (!string.IsNullOrEmpty(href))
         {
-            link.Address = href;
+            link.Address = LinkAddress(href);
         }
 
         link.Target = element.Attr(OfficeNs, "target-frame-name") is { } frame && frame != "_self" ? frame : null;
@@ -1126,6 +1256,9 @@ internal sealed partial class OdtReader
             inLink = false;
         }
     }
+
+    // In a package a relative IRI starts at the package itself (ODF 1.3 Part 2, 3.7): "../" is the folder the file is in.
+    private string LinkAddress(string href) => !package.IsFlat && href.Length > 3 && href.StartsWith("../", StringComparison.Ordinal) ? href[3..] : href;
 
     /// <summary>
     /// A ruby (ODF 1.3 Part 3, 6.4): its base's inlines in a <see cref="Ruby"/>, <c>text:ruby-text</c> as its text and that
@@ -1231,7 +1364,20 @@ internal sealed partial class OdtReader
             Done = element.Attr(LoExtNs, "resolved") == "true",
         };
         ReadStory(element, comment.Story.Blocks);
-        if (element.Attr(OfficeNs, "name") is { } name && !openComments.ContainsKey(name))
+        string? name = element.Attr(OfficeNs, "name");
+
+        // LibreOffice names the comment a reply answers; one read before it, so that replies cannot answer each other.
+        if (element.Attr(LoExtNs, "parent-name") is { } parentName && commentsByName.TryGetValue(parentName, out Comment? parent))
+        {
+            comment.ParentId = parent.Id;
+        }
+
+        if (name is not null && commentsByName.Count < MaxEntries)
+        {
+            commentsByName.TryAdd(name, comment);
+        }
+
+        if (name is not null && !openComments.ContainsKey(name))
         {
             AddInline(context, new CommentRangeStart(document, comment), null, null);
             openComments[name] = (comment, context.Paragraph);
@@ -1281,10 +1427,20 @@ internal sealed partial class OdtReader
             ReadBlocks(title, context, list);
         }
 
-        int start = context.Blocks.Count;
-        foreach (XElement child in body.Elements().Where(e => e.Name != TextNs + "index-title"))
+        (BlockContext, List<Block>)? outer = indexEntries;
+        List<Block> read = [];
+        indexEntries = (context, read);
+        InColumns(Find("section", element.Attr(TextNs, "style-name")), context, list, () =>
         {
-            ReadBlock(child, context, list);
+            foreach (XElement child in body.Elements().Where(e => e.Name != TextNs + "index-title"))
+            {
+                ReadBlock(child, context, list);
+            }
+        });
+        indexEntries = outer;
+        if (outer is { } around && around.Item1 == context)
+        {
+            around.Item2.AddRange(read);
         }
 
         if (code is null)
@@ -1293,7 +1449,7 @@ internal sealed partial class OdtReader
         }
 
         // The index's entries are the result of a TOC field, as Word holds them.
-        List<Paragraph> entries = [.. context.Blocks.Skip(start).OfType<Paragraph>()];
+        List<Paragraph> entries = [.. read.OfType<Paragraph>()];
         if (entries.Count == 0)
         {
             Paragraph empty = new(document);

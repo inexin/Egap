@@ -296,7 +296,11 @@ internal sealed class OpcPackage
 /// <summary>One part of a package: its name, content type and bytes, its relationships read on first use.</summary>
 internal sealed class OpcPart(OpcPackage package, string name, byte[] data)
 {
+    // Past this many relationships an id is looked up in a map: a scan for every link and picture grew with the square of them.
+    private const int ScannedRelationships = 16;
+
     private IReadOnlyList<OpcRelationship>? relationships;
+    private Dictionary<string, OpcRelationship>? byId;
 
     public string Name { get; } = name;
 
@@ -343,7 +347,24 @@ internal sealed class OpcPart(OpcPackage package, string name, byte[] data)
     /// <summary>The relationship with <paramref name="id"/>, or null.</summary>
     public OpcRelationship? GetRelationship(string id)
     {
-        foreach (OpcRelationship relationship in Relationships)
+        IReadOnlyList<OpcRelationship> list = Relationships;
+        if (list.Count > ScannedRelationships)
+        {
+            if (byId is null)
+            {
+                Dictionary<string, OpcRelationship> map = new(list.Count, StringComparer.Ordinal);
+                foreach (OpcRelationship relationship in list)
+                {
+                    map.TryAdd(relationship.Id, relationship);
+                }
+
+                byId = map;
+            }
+
+            return byId.GetValueOrDefault(id);
+        }
+
+        foreach (OpcRelationship relationship in list)
         {
             if (relationship.Id == id)
             {

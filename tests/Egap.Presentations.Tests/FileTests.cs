@@ -1,6 +1,8 @@
 using System.Text;
+using System.Xml.Linq;
 
 using Egap.Documents;
+using Egap.Documents.Office;
 
 namespace Egap.Presentations.Tests;
 
@@ -29,6 +31,27 @@ public sealed class FileTests
         using MemoryStream plain = new();
         back.Save(plain);
         Assert.Equal((byte)'P', plain.ToArray()[0]);
+    }
+
+    [Fact]
+    public void ADocumentFromAnEncryptedDeckWithoutAnIntegrityRecordWarns()
+    {
+        using MemoryStream saved = new();
+        Presentation.Create().Save(saved, new PresentationSaveOptions { Password = Password });
+        CompoundFile file = CompoundFile.Read(saved.ToArray(), new DocumentLimits());
+        byte[] info = file.ReadStream("EncryptionInfo")!;
+        XDocument xml = XDocument.Parse(Encoding.UTF8.GetString(info.AsSpan(8)));
+        xml.Descendants().Single(e => e.Name.LocalName == "dataIntegrity").Remove();
+        using MemoryStream changed = new();
+        CompoundFileWriter.Write(changed, [("EncryptionInfo", [.. info[..8], .. Encoding.UTF8.GetBytes(xml.ToString(SaveOptions.DisableFormatting))]),
+            ("EncryptedPackage", file.ReadStream("EncryptedPackage")!)]);
+        PresentationLoadOptions options = new() { Password = Password };
+
+        Presentation.Load(new MemoryStream(changed.ToArray()), options).ToDocument(out IReadOnlyList<ConversionWarning> warnings);
+        Presentation.Load(new MemoryStream(saved.ToArray()), options).ToDocument(out IReadOnlyList<ConversionWarning> whole);
+
+        Assert.Contains(warnings, w => w.Kind == ConversionWarningKind.IntegrityNotChecked);
+        Assert.DoesNotContain(whole, w => w.Kind == ConversionWarningKind.IntegrityNotChecked);
     }
 
     [Fact]

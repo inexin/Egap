@@ -1,6 +1,6 @@
 using System.Globalization;
+using System.Numerics;
 using System.Text;
-
 
 namespace Egap.Spreadsheets.Formulas;
 
@@ -439,7 +439,7 @@ internal static partial class FormulaFunctions
 
         double rounded = Round(number, places, Rounding.Nearest);
         int shown = (int)Math.Clamp(places, 0, 127);
-        return EvalValue.FromText(rounded.ToString((noCommas ? "F" : "N") + shown.ToString(CultureInfo.InvariantCulture), Plain(context.Culture)));
+        return EvalValue.FromText(Written(rounded, (noCommas ? "F" : "N") + shown.ToString(CultureInfo.InvariantCulture), shown, Plain(context.Culture)));
     }
 
     /// <summary>
@@ -461,7 +461,31 @@ internal static partial class FormulaFunctions
         }
 
         double rounded = Round(number, places, Rounding.Nearest);
-        return EvalValue.FromText(rounded.ToString("C" + ((int)Math.Clamp(places, 0, 127)).ToString(CultureInfo.InvariantCulture), Plain(context.Culture)));
+        int shown = (int)Math.Clamp(places, 0, 127);
+        return EvalValue.FromText(Written(rounded, "C" + shown.ToString(CultureInfo.InvariantCulture), shown, Plain(context.Culture)));
+    }
+
+    /// <summary>A number in a format with <paramref name="places"/> decimals, with no more than the 15 significant digits Excel keeps.</summary>
+    private static string Written(double number, string format, int places, NumberFormatInfo numbers)
+    {
+        // A number is written with every digit its binary value has; past the 15th they must be zeros.
+        double size = Math.Abs(number);
+        if (size is < 1e-13 or double.PositiveInfinity || Math.Floor(Math.Log10(size)) + 1 + places <= 15)
+        {
+            return number.ToString(format, numbers);
+        }
+
+        // Conversion to decimal keeps 15 digits.
+        if (size < 7.9e27)
+        {
+            return ((decimal)number).ToString(format, numbers);
+        }
+
+        string digits = number.ToString("E14", CultureInfo.InvariantCulture);
+        int e = digits.IndexOf('E', StringComparison.Ordinal);
+        BigInteger whole = BigInteger.Parse(digits.AsSpan(0, e).ToString().Replace(".", "", StringComparison.Ordinal), CultureInfo.InvariantCulture)
+            * BigInteger.Pow(10, int.Parse(digits.AsSpan(e + 1), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture) - 14);
+        return whole.ToString(format, numbers);
     }
 
     /// <summary>The culture's number format with a plain hyphen for minus, as Excel writes it, not a Unicode minus sign.</summary>

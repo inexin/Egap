@@ -42,6 +42,9 @@ public sealed partial class Presentation
 
     internal PptxPackage Package { get; }
 
+    /// <summary>Whether the encrypted file it was loaded from had no integrity record; a document made from it warns.</summary>
+    internal bool IntegrityNotChecked { get; private set; }
+
     /// <summary>Whether the file was written in ISO/IEC 29500 Strict namespaces; a save keeps them.</summary>
     internal bool IsStrict => Package.IsStrict;
 
@@ -243,8 +246,10 @@ public sealed partial class Presentation
                 throw new DocumentPasswordException("The presentation is encrypted: give its password in the load options.", wrongPassword: false);
             }
 
-            byte[] decrypted = OfficeEncryption.Decrypt(file, options.Password, null, limits);
-            return Load(new MemoryStream(decrypted, writable: false), new PresentationLoadOptions { Limits = limits });
+            byte[] decrypted = OfficeEncryption.Decrypt(file, options.Password, null, limits, out bool notChecked);
+            Presentation loaded = Load(new MemoryStream(decrypted, writable: false), new PresentationLoadOptions { Limits = limits });
+            loaded.IntegrityNotChecked = notChecked;
+            return loaded;
         }
 
         if (IsCompound(stream))
