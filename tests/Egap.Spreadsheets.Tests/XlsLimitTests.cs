@@ -360,8 +360,25 @@ public sealed class XlsLimitTests
         return builder.Build();
     }
 
+    [Fact]
+    [Trait("Category", "Timing")]
+    public void ReadsManyValuesOutsideAPivotCachesRecordsQuickly()
+    {
+        // Fields that share their items but for the last one, then values that belong to no record.
+        const int fields = 16_384;
+        byte[] file = Pivot(fields, shared: false, records: 0, recordBytes: 0, cacheFields: i => i < fields - 1,
+            values: Enumerable.Repeat(Record(0x00CF), 600_000));
+
+        Stopwatch watch = Stopwatch.StartNew();
+        Workbook book = Load(file);
+        _ = book.Worksheets[0].PivotTables.Count;
+
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"Took {watch.Elapsed}.");
+    }
+
     /// <summary>A workbook with a pivot table of <paramref name="fields"/> fields over its first sheet.</summary>
-    private static byte[] Pivot(int fields, bool shared, int records, int recordBytes, int column = 0, byte[]? fieldExtra = null)
+    private static byte[] Pivot(int fields, bool shared, int records, int recordBytes, int column = 0, byte[]? fieldExtra = null,
+        Func<int, bool>? cacheFields = null, IEnumerable<byte[]>? values = null)
     {
         XlsBuilder builder = new XlsBuilder()
             .Global(0x00D5, U16(1))
@@ -384,7 +401,7 @@ public sealed class XlsLimitTests
         {
             // Only the first field of a shared cache keeps shared items; in the other cache none does.
             bool items = shared && i == 0;
-            cache.Add(Record(0x00C7, U16(items ? 1 : 0), U16(0), U16(0), U16(0), U16(0), U16(0), U16(items ? 1 : 0), U16(1), Characters("F")));
+            cache.Add(Record(0x00C7, U16(items || cacheFields?.Invoke(i) == true ? 1 : 0), U16(0), U16(0), U16(0), U16(0), U16(0), U16(items ? 1 : 0), U16(1), Characters("F")));
             if (items)
             {
                 cache.Add(Record(0x00C9, Double(1)));
@@ -396,6 +413,7 @@ public sealed class XlsLimitTests
             cache.Add(Record(0x00C8, new byte[Math.Min(recordBytes, 1)]));
         }
 
+        cache.AddRange(values ?? []);
         cache.Add(Record(0x000A));
         return Compound(("Workbook", builder.Stream()), ("_SX_DB_CUR/0001", [.. cache.SelectMany(r => r)]));
     }
