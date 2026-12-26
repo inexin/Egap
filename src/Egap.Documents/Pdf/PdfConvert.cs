@@ -123,7 +123,7 @@ public sealed record PdfConvertOptions
     /// <summary>Gets whether the PDF is tagged for accessibility. Defaults to false.</summary>
     public bool Tagged { get; init; }
 
-    /// <summary>Gets whether a DOCX of the document is embedded as the PDF's source, as <see cref="PdfExportOptions.EmbedSource"/> says. Defaults to false.</summary>
+    /// <summary>Gets whether a DOCX of the document is embedded as the PDF's source, as <see cref="PdfExportOptions.EmbedSource"/> says; not with a page range in <see cref="Export"/> that leaves pages out. Defaults to false.</summary>
     public bool EmbedSource { get; init; }
 
     /// <summary>
@@ -230,7 +230,7 @@ public static partial class PdfConvert
                 break;
             case ".DJVU" or ".DJV":
                 // A DjVu book keeps its pages' sizes and layers; an indirect one is read from beside its index.
-                return PdfDocument.FromDjVu(path);
+                return Finished(PdfDocument.FromDjVu(path), options, "DjVu book's");
             case ".PS" or ".EPS" or ".EPSF" or ".EPSI":
                 return FromPostScript(File.ReadAllBytes(path), options);
             default:
@@ -248,7 +248,7 @@ public static partial class PdfConvert
 
                 if (bytes is [(byte)'A', (byte)'T', (byte)'&', (byte)'T', (byte)'F', (byte)'O', (byte)'R', (byte)'M', _, _, _, _, (byte)'D', (byte)'J', (byte)'V', (byte)'U' or (byte)'M', ..])
                 {
-                    return PdfDocument.FromDjVu(path);
+                    return Finished(PdfDocument.FromDjVu(path), options, "DjVu book's");
                 }
 
                 document = Document.Load(path, new DocumentLoadOptions { Password = options.Password });
@@ -270,7 +270,8 @@ public static partial class PdfConvert
 
     /// <summary>
     /// A page for each image file, as <see cref="PdfDocument.FromImages(IEnumerable{string}, PdfImagePageOptions?)"/>
-    /// makes them, fitted onto <see cref="PdfConvertOptions.PageSize"/> within the margins when one is given.
+    /// makes them, fitted onto <see cref="PdfConvertOptions.PageSize"/> within the margins when one is given. The export's
+    /// page range, stamps, optimizing and PDF/A then apply.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="paths"/> is null.</exception>
     public static PdfDocument FromImages(IEnumerable<string> paths, PdfConvertOptions? options = null)
@@ -282,13 +283,19 @@ public static partial class PdfConvert
     /// <summary>
     /// Makes a PDF of a document already read, as <see cref="FromFile(string, PdfConvertOptions?)"/> does a file's: the page size,
     /// margins, table of contents, text header and footer, PDF/A and the rest of <paramref name="options"/> apply. For a document
-    /// read with options of its own format, such as an e-mail message with its attachments drawn.
+    /// read with options of its own format, such as an e-mail message with its attachments drawn. The document is not
+    /// changed: the options are set on a copy of it.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="document"/> is null.</exception>
     public static PdfDocument FromDocument(Document document, PdfConvertOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(document);
-        return ToPdf(document, options ?? PdfConvertOptions.Default, new Bands(document.FileName, null, null));
+        options ??= PdfConvertOptions.Default;
+        bool changes = options.TableOfContents != TableOfContentsMode.None || options.Header is not null || options.Footer is not null || options.PageSize is not null
+            || options.Margins is not null || options.Letterhead is not null || options.AppendPdfs is { Count: > 0 };
+
+        // The options are set on a copy: the caller's document stays as it was.
+        return ToPdf(changes ? document.CloneForExport() : document, options, new Bands(document.FileName, null, null));
     }
 
     /// <summary>Lays a document out on the options' page size and margins and exports it.</summary>
@@ -420,6 +427,54 @@ public static partial class PdfConvert
         }
     }
 
+    /// <summary>Pages made from pictures, then the page range, stamps, optimizing and PDF/A the export options ask for.</summary>
+    private static PdfDocument Finished(PdfDocument pdf, PdfConvertOptions options, string whose)
+    {
+        try
+        {
+            PdfExportOptions export = options.ExportOptions();
+            if (export.Pages is { } range)
+            {
+                Keep(pdf, range);
+            }
+
+            Finish(pdf, export, whose);
+            return pdf;
+        }
+        catch
+        {
+            pdf.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>Leaves the pages <paramref name="range"/> chooses, in its order, each once.</summary>
+    private static void Keep(PdfDocument pdf, PdfPageRange range)
+    {
+        List<PdfPage> chosen = [.. range.Resolve(pdf.Pages.Count).Distinct().Select(i => pdf.Pages[i])];
+        if (chosen.Count == 0)
+        {
+            throw new ArgumentException($"The page range '{range}' chooses none of the {pdf.Pages.Count} pages.", nameof(range));
+        }
+
+        HashSet<PdfPage> kept = [.. chosen];
+        for (int i = pdf.Pages.Count - 1; i >= 0; i--)
+        {
+            if (!kept.Contains(pdf.Pages[i]))
+            {
+                pdf.Pages.RemoveAt(i);
+            }
+        }
+
+        for (int i = 0; i < chosen.Count; i++)
+        {
+            if (pdf.Pages[i] != chosen[i])
+            {
+                pdf.Pages.Move(pdf.Pages.IndexOf(chosen[i]), i);
+            }
+        }
+    }
+
     /// <summary>The stamps, optimizing and PDF/A the export options ask of pages that were not laid out here.</summary>
     private static void Finish(PdfDocument pdf, PdfExportOptions export, string whose)
     {
@@ -497,7 +552,8 @@ public static partial class PdfConvert
             Margin = options?.Margins is { } m ? Math.Max(Math.Max(m.Top, m.Bottom), Math.Max(m.Left, m.Right)) : 0,
             KeepGeoReference = options?.KeepGeoReference ?? true,
         };
-        return PdfDocument.FromImages(images, pages);
+        PdfDocument pdf = PdfDocument.FromImages(images, pages);
+        return options is null ? pdf : Finished(pdf, options, "images'");
     }
 
     /// <summary>A file's bytes when it lies inside the folder; null for anything outside it, missing or unreadable.</summary>
@@ -525,7 +581,8 @@ public static partial class PdfConvert
             or [(byte)'G', (byte)'I', (byte)'F', (byte)'8', ..]
             or [(byte)'I', (byte)'I', 42, 0, ..]
             or [(byte)'M', (byte)'M', 0, 42, ..]
-            or [(byte)'B', (byte)'M', ..]
-            or [(byte)'R', (byte)'I', (byte)'F', (byte)'F', _, _, _, _, (byte)'W', (byte)'E', (byte)'B', (byte)'P', ..];
+            or [(byte)'R', (byte)'I', (byte)'F', (byte)'F', _, _, _, _, (byte)'W', (byte)'E', (byte)'B', (byte)'P', ..]
+            // "BM" alone starts many a text too: a bitmap's header has two reserved zero words and a known size of its own.
+            || (bytes is [(byte)'B', (byte)'M', _, _, _, _, 0, 0, 0, 0, _, _, _, _, 12 or 16 or 40 or 52 or 56 or 64 or 108 or 124, 0, 0, 0, ..]);
     }
 }

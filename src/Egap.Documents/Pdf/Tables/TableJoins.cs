@@ -35,7 +35,7 @@ internal static class TableJoins
                 continue;
             }
 
-            if (before is null || next is null || before.Columns != next.Columns || !SameColumns(before, next))
+            if (before is null || next is null || before.Columns != next.Columns || !SameColumns(before, next) || NamedApart(pages, i, before, next))
             {
                 continue;
             }
@@ -47,6 +47,38 @@ internal static class TableJoins
                 next.RepeatsHeader = true;
             }
         }
+    }
+
+    /// <summary>
+    /// Whether a caption above <paramref name="next"/> names it a table of its own: it says no "continued" and its label is not
+    /// that of a caption by <paramref name="before"/>, or by an earlier part of it.
+    /// </summary>
+    private static bool NamedApart(IReadOnlyList<PageDraft> pages, int page, TableDraft before, TableDraft next)
+    {
+        BlockDraft? caption = pages[page].Blocks.Where(b => b.Role == LayoutRole.Caption && b.Box.Bottom <= next.Box.Top + 1).MaxBy(b => b.Box.Bottom);
+        if (caption is null || caption.Text.Contains("cont", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        string? label = Roles.Label(caption.Text);
+        for (int at = page - 1; at >= 0; at--)
+        {
+            List<string> labels = [.. pages[at].Blocks.Where(b => b.Role == LayoutRole.Caption).Select(b => Roles.Label(b.Text)).OfType<string>()];
+            if (labels.Contains(label!))
+            {
+                return false;
+            }
+
+            // Further back only along the same table.
+            TableDraft? part = at == page - 1 ? before : Last(pages[at]);
+            if (part is not { Continues: true })
+            {
+                break;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>The page's lowest table when no body text follows it on the page.</summary>

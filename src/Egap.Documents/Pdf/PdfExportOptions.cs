@@ -108,6 +108,8 @@ public sealed record PdfExportOptions
     /// <c>AFRelationship /Source</c>), making a hybrid PDF that <see cref="PdfToDocument"/> opens again as the document instead of
     /// analysing its pages. Off by default. PDF/A-1 and PDF/A-2 do not allow it: the export throws an
     /// <see cref="ArgumentException"/> with them; PDF/A-3, PDF/A-4f and no PDF/A do. Redacting the PDF later removes the copy.
+    /// The copy holds the whole document, so the export throws an <see cref="ArgumentException"/> when <see cref="Pages"/>
+    /// leaves any page out; a range that covers every page works.
     /// </summary>
     public bool EmbedSource { get; init; }
 
@@ -127,7 +129,7 @@ public sealed record PdfExportOptions
     /// </summary>
     /// <remarks>
     /// The export throws an <see cref="ArgumentOutOfRangeException"/> when the range names a page the document does not have,
-    /// and an <see cref="ArgumentException"/> when it chooses no page.
+    /// and an <see cref="ArgumentException"/> when it chooses no page, or leaves a page out while <see cref="EmbedSource"/> is on.
     /// </remarks>
     public PdfPageRange? Pages { get; init; }
 

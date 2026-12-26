@@ -154,7 +154,8 @@ public static class PdfLayoutAnalyzer
                     List<PageLine> text = [.. draft.Content.Lines];
                     elements.Add(new LayoutFigure(PageAnalysis.Rect(f.Box), order, f.Tag is null ? 0.7 : 1, page,
                         [.. f.Images.Select(i => new LayoutImage(Match(i, placed, draft.Content), PageAnalysis.Rect(i.Bounds), [.. i.Corners.Select(PageAnalysis.Point)], i.Changed))],
-                        [.. f.Lines.Select(Line)], f.AltText, f.Decorative, FigureFinder.InLine(f, text), FigureFinder.Wrapped(f, text)));
+                        [.. f.Lines.Select(Line)], f.AltText, f.Decorative, FigureFinder.InLine(f, text), FigureFinder.Wrapped(f, text))
+                    { HasDrawings = f.Paths.Count > 0 });
                     break;
             }
         }
@@ -197,19 +198,35 @@ public static class PdfLayoutAnalyzer
         }
     }
 
-    /// <summary>The stored image a placed image is: the one drawn with the same matrix.</summary>
+    /// <summary>
+    /// The stored image a placed image is: the one drawn with the same matrix from the same stream or inline data; the first
+    /// with that matrix when none can be told to be the same.
+    /// </summary>
     internal static PdfImage? Match(PageImage image, IReadOnlyList<PdfPlacedImage>? placed, PageContent content)
     {
+        PdfImage? sameMatrix = null;
         foreach (PdfPlacedImage candidate in placed ?? [])
         {
             PdfMatrix m = candidate.Matrix * content.ToDisplayed;
             if (Math.Abs(m.A - image.Matrix.A) < 0.01 && Math.Abs(m.B - image.Matrix.B) < 0.01 && Math.Abs(m.C - image.Matrix.C) < 0.01
                 && Math.Abs(m.D - image.Matrix.D) < 0.01 && Math.Abs(m.E - image.Matrix.E) < 0.01 && Math.Abs(m.F - image.Matrix.F) < 0.01)
             {
-                return candidate.Image;
+                if (Same(candidate.Image, image))
+                {
+                    return candidate.Image;
+                }
+
+                sameMatrix ??= candidate.Image;
             }
         }
 
-        return null;
+        return sameMatrix;
+    }
+
+    private static bool Same(PdfImage stored, PageImage image)
+    {
+        return stored.Stream is not null
+            ? ReferenceEquals(stored.Stream, image.Stream)
+            : stored.Inline is PdfInlineImage a && image.Inline is PdfInlineImage b && a.Data.SequenceEqual(b.Data);
     }
 }
