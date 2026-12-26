@@ -150,7 +150,7 @@ public sealed partial class Worksheet
 
     /// <summary>The sheet's filter, as its file held it; null when it has none. A table's filter is the table's <see cref="SheetTable.AutoFilter"/>.</summary>
     public AutoFilter? AutoFilter =>
-        Source?.Kept.Select(k => k.Element).FirstOrDefault(e => e.Name.LocalName == "autoFilter") is { } element ? new AutoFilter(this, element) : null;
+        Kept.Select(k => k.Element).FirstOrDefault(e => e.Name.LocalName == "autoFilter") is { } element ? new AutoFilter(this, element) : null;
 
     /// <summary>Whether this sheet holds a linked book's kept values.</summary>
     internal bool IsLinked => linked;
@@ -172,10 +172,21 @@ public sealed partial class Worksheet
     internal bool IsDynamic(FormulaEntry entry) => spills.Count > 0 && spills.Contains(entry);
 
     /// <summary>Whether the sheet has a dynamic array formula that came through the API and so needs its cell marked in the file.</summary>
-    internal bool HasTypedSpill => spills.Count > 0 && formulas.Indexed().Any(f => spills.Contains(f.Entry) && !formulas.IsRead(f.Index));
+    internal bool HasTypedSpill => spills.Count > 0 && (Workbook.UnmarkedSpills || formulas.Indexed().Any(f => spills.Contains(f.Entry) && !formulas.IsRead(f.Index)));
 
     /// <summary>What the sheet's part held that the model does not, written back on save; null for a sheet made in code.</summary>
     internal Xlsx.SheetSource? Source { get; set; }
+
+    // What a sheet read from a format other than XLSX holds that the model does not, as XLSX's elements.
+    private readonly List<(double Rank, System.Xml.Linq.XElement Element)> converted = [];
+
+    /// <summary>The elements the model does not hold, in file order, with the place each takes in the worksheet.</summary>
+    internal List<(double Rank, System.Xml.Linq.XElement Element)> Kept => Source?.Kept ?? converted;
+
+    /// <summary>The sheetPr and sheetFormatPr of a sheet read from a format other than XLSX, for what the model does not hold of them.</summary>
+    internal System.Xml.Linq.XElement? ConvertedProperties { get; set; }
+
+    internal System.Xml.Linq.XElement? ConvertedFormat { get; set; }
 
     /// <summary>The cell at an A1 address such as <c>B4</c>.</summary>
     /// <exception cref="FormatException">The text is not a cell reference.</exception>

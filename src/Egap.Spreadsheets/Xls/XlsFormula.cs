@@ -23,6 +23,12 @@ internal sealed class XlsSupBook
     /// <summary>An XLSB file's linked names' sheets, by index in <see cref="Sheets"/>; -1, or none, for a workbook's name.</summary>
     public List<int> NameSheets { get; } = [];
 
+    /// <summary>An XLSB file's linked names' references, by index in <see cref="Names"/>; null for one without.</summary>
+    public Dictionary<int, string> NameReferences { get; } = [];
+
+    /// <summary>An XLSB file's DDE or OLE link as the <c>ddeLink</c> or <c>oleLink</c> element an XLSX file holds; null for another.</summary>
+    public System.Xml.Linq.XElement? DataLink { get; set; }
+
     /// <summary>The number Excel's formula text gives the linked file, <c>[n]</c>; 0 when it is not one.</summary>
     public int Number { get; set; }
 }

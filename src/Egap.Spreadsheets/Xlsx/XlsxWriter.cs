@@ -247,7 +247,9 @@ internal static class XlsxWriter
                 string linkName = FreeSheetName(parts, "/xl/externalLinks/externalLink");
                 string linkId = NextId();
                 linkIds.Add(linkId);
-                List<OpcRelationship> linkRels = [new OpcRelationship("rId1", XlsxNames.ExternalLinkPathRelationship, external.Target ?? "", true, external.Target ?? "")];
+                List<OpcRelationship> linkRels = external.DataLink is null
+                    ? [new OpcRelationship("rId1", XlsxNames.ExternalLinkPathRelationship, external.Target ?? "", true, external.Target ?? "")]
+                    : external.OleSource is { } oleFile ? [new OpcRelationship("rId1", XlsxNames.OleObjectRelationship, oleFile, true, oleFile)] : [];
                 Add(new OutPart(linkName, XlsxNames.ExternalLinkType, OpcPackageWriter.Serialize(ExternalLinkPart(external)), linkRels));
                 workbookRels.Add(new OpcRelationship(linkId, XlsxNames.ExternalLinkRelationship, RelativeTarget(workbookName, linkName), false, linkName));
             }
@@ -710,6 +712,17 @@ internal static class XlsxWriter
     private static XDocument ExternalLinkPart(ExternalBook external)
     {
         XNamespace ns = XlsxNames.Main;
+        if (external.DataLink is { } link)
+        {
+            XElement made = new(link);
+            if (external.OleSource is not null)
+            {
+                made.Add(new XAttribute(XlsxNames.R + "id", "rId1"));
+            }
+
+            return new XDocument(new XElement(ns + "externalLink", new XAttribute(XNamespace.Xmlns + "r", XlsxNames.RUri), made));
+        }
+
         XElement names = new(ns + "sheetNames");
         XElement data = new(ns + "sheetDataSet");
         for (int index = 0; index < external.MadeSheets.Count; index++)
@@ -758,8 +771,13 @@ internal static class XlsxWriter
         }
 
         return new XDocument(new XElement(ns + "externalLink", new XAttribute(XNamespace.Xmlns + "r", XlsxNames.RUri),
-            new XElement(ns + "externalBook", new XAttribute(XlsxNames.R + "id", "rId1"), names, data)));
+            new XElement(ns + "externalBook", new XAttribute(XlsxNames.R + "id", "rId1"), names, DefinedNames(external, ns), data)));
     }
+
+    private static XElement? DefinedNames(ExternalBook external, XNamespace ns) => external.MadeNames.Count == 0 ? null : new XElement(ns + "definedNames",
+        external.MadeNames.Select(n => new XElement(ns + "definedName", new XAttribute("name", XlsxNames.Encode(n.Name)),
+            n.RefersTo is { } refersTo ? new XAttribute("refersTo", "=" + XlsxNames.Encode(refersTo)) : null,
+            n.Sheet is { } sheet ? new XAttribute("sheetId", XlsxNames.Integer(sheet)) : null)));
 
     /// <summary>A part's XML as UTF-8 without a byte order mark, as Excel writes its parts.</summary>
     private static byte[] XmlBytes(XDocument document)
@@ -879,13 +897,10 @@ internal static class WorksheetPartWriter
             Add(name, element);
         }
 
-        if (source is not null)
-        {
-            // A kept element the objects write again (a drawing the reader could not read, when a picture is added) gives way.
-            HashSet<string> written = [.. (objects ?? []).Select(o => o.Name)];
-            elements.AddRange(source.Kept.Where(k => !(XlsxNames.IsMain(k.Element.Name.NamespaceName) && written.Contains(k.Element.Name.LocalName)))
-                .Select(k => (k.Rank, (XElement?)k.Element)));
-        }
+        // A kept element the objects write again (a drawing the reader could not read, when a picture is added) gives way.
+        HashSet<string> written = [.. (objects ?? []).Select(o => o.Name)];
+        elements.AddRange(sheet.Kept.Where(k => !(XlsxNames.IsMain(k.Element.Name.NamespaceName) && written.Contains(k.Element.Name.LocalName)))
+            .Select(k => (k.Rank, (XElement?)k.Element)));
 
         using MemoryStream output = new();
         using (XmlWriter writer = XmlWriter.Create(output, Settings))
@@ -952,7 +967,7 @@ internal static class WorksheetPartWriter
 
     private static XElement? SheetProperties(Worksheet sheet)
     {
-        XElement element = Patch(sheet.Source?.SheetProperties, "sheetPr");
+        XElement element = Patch(sheet.Source?.SheetProperties ?? sheet.ConvertedProperties, "sheetPr");
         element.Element(Ns + "tabColor")?.Remove();
         if (sheet.TabColor is { } color)
         {
@@ -1034,7 +1049,7 @@ internal static class WorksheetPartWriter
 
     private static XElement SheetFormat(Worksheet sheet)
     {
-        XElement element = Patch(sheet.Source?.SheetFormat, "sheetFormatPr");
+        XElement element = Patch(sheet.Source?.SheetFormat ?? sheet.ConvertedFormat, "sheetFormatPr");
         double height = sheet.DefaultRowHeight ?? XlsxNamesDefaults.RowHeight(element);
         Set(element, "defaultRowHeight", XlsxNames.Number(height));
         // Without customHeight Excel takes the default height from the normal font, whatever the file says.
@@ -1385,7 +1400,9 @@ internal static class WorksheetPartWriter
 
         WriteExtras(writer, sheet, row, column, attributes: true);
         bool typed = formula is not null && record.Kind == CellKind.Formula && !sheet.Formulas.IsRead((int)record.Payload);
-        if (typed && spillMark > 0 && sheet.IsDynamic(formula!))
+        // A cell an XLSX file marked keeps its own mark; one typed, or read from a file that marks them otherwise, takes this one.
+        if (spillMark > 0 && formula is not null && sheet.IsDynamic(formula)
+            && (typed || !(sheet.CellExtras.TryGetValue(Worksheet.Key(row, column), out XElement? held) && held.Attribute("cm") is not null)))
         {
             writer.WriteAttributeString("cm", XlsxNames.Integer(spillMark));
         }

@@ -27,6 +27,11 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
     private XElement? ruleChild;
     private (int Row, int Column) conditionalBase;
     private bool rowBreaks;
+    private bool userViews;
+    private XlsbFilter? filter;
+    private (int Spin, string? Algorithm, byte[] Hash, byte[] Salt)? strongPassword;
+    private string? strongRange;
+    private long searches;
     private string? vmlId;
     private string? drawingId;
 
@@ -160,6 +165,8 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
             case 49: // BrtCellMeta: the next cell's metadata, which marks a dynamic array formula.
                 cellMeta = (int)Math.Min(record.UInt32(), int.MaxValue);
                 return;
+            case 50: // BrtValueMeta: more of the next cell's metadata, such as a #SPILL! error's details.
+                return;
             case 427: // BrtShrFmla
                 {
                     (int r1, int r2, int c1, int c2) = record.Range();
@@ -226,6 +233,37 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
             case 535: // BrtSheetProtection
                 Protection(ref record);
                 break;
+            case 678: // BrtSheetProtectionIso: the password of the BrtSheetProtection that follows, as a salted hash.
+                {
+                    int spin = (int)Math.Min(record.UInt32(), int.MaxValue);
+                    record.Skip(16 * 4);
+                    strongPassword = StrongPassword(spin, ref record);
+                    break;
+                }
+
+            case 536: // BrtRangeProtection
+                EditableRange(ref record);
+                break;
+            case 680: // BrtRangeProtectionIso: as BrtRangeProtection, with a salted hash; the plain one that follows repeats it.
+                StrongEditableRange(ref record);
+                break;
+            case 422: // BrtBeginUserShViews: custom views have filters of their own.
+                userViews = true;
+                break;
+            case 425: // BrtEndUserShViews
+                userViews = false;
+                break;
+            case 161 when !userViews && sheet.AutoFilter is null: // BrtBeginAFilter
+                filter = XlsbFilter.Begin(ref record);
+                break;
+            case 162 when filter is not null: // BrtEndAFilter
+                sheet.Kept.Add((WorksheetOrder.Rank("autoFilter"), XlsbXml.Safe(filter.Element)));
+                sheet.HasFilterCriteria = filter.HasCriteria;
+                filter = null;
+                break;
+            case >= 163 and <= 175 when filter is not null:
+                filter.Read(type, ref record);
+                break;
             case 573: // BrtBeginDVals
                 sheet.DataValidations.Source = new XElement(Ns + "dataValidations");
                 break;
@@ -290,8 +328,8 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
                     PageSetup page = sheet.PageSetup;
                     page.CenterHorizontally = (flags & 0x01) != 0;
                     page.CenterVertically = (flags & 0x02) != 0;
-                    page.PrintGridLines = (flags & 0x04) != 0;
-                    page.PrintHeadings = (flags & 0x08) != 0;
+                    page.PrintHeadings = (flags & 0x04) != 0;
+                    page.PrintGridLines = (flags & 0x08) != 0;
                     break;
                 }
 
@@ -302,13 +340,8 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
                 PageSetup(ref record);
                 break;
             case 479: // BrtBeginHeaderFooter
-                {
-                    record.UInt16();
-                    string? header = record.NullableWideString(), footer = record.NullableWideString();
-                    sheet.PageSetup.Header = string.IsNullOrEmpty(header) ? null : header;
-                    sheet.PageSetup.Footer = string.IsNullOrEmpty(footer) ? null : footer;
-                    break;
-                }
+                HeaderFooter(ref record);
+                break;
 
             case 392: // BrtBeginRwBrk
                 rowBreaks = true;
@@ -339,6 +372,31 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
         }
 
         cellMeta = 0;
+    }
+
+    /// <summary>BrtBeginHeaderFooter ([MS-XLSB] 2.4.90): the flags and the six headers and footers.</summary>
+    private void HeaderFooter(ref XlsbReader record)
+    {
+        int flags = record.UInt16();
+        XElement element = new(Ns + "headerFooter",
+            (flags & 0x01) != 0 ? new XAttribute("differentOddEven", "1") : null,
+            (flags & 0x02) != 0 ? new XAttribute("differentFirst", "1") : null,
+            (flags & 0x04) == 0 ? new XAttribute("scaleWithDoc", "0") : null,
+            (flags & 0x08) == 0 ? new XAttribute("alignWithMargins", "0") : null);
+        string[] names = ["oddHeader", "oddFooter", "evenHeader", "evenFooter", "firstHeader", "firstFooter"];
+        for (int i = 0; i < names.Length && record.Remaining >= 4; i++)
+        {
+            string? text = record.NullableWideString();
+            if (!string.IsNullOrEmpty(text) && (i < 2 || (flags & (i < 4 ? 0x01 : 0x02)) != 0))
+            {
+                element.Add(new XElement(Ns + names[i], text));
+            }
+        }
+
+        PageSetup page = sheet.PageSetup;
+        page.SourceHeaderFooter = XlsbXml.Safe(element);
+        page.Header = (string?)element.Element(Ns + "oddHeader");
+        page.Footer = (string?)element.Element(Ns + "oddFooter");
     }
 
     private static bool Valid(int r1, int r2, int c1, int c2) =>
@@ -428,6 +486,9 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
     /// <summary>The cells of shared and array formulas, once the sheet's BrtShrFmla and BrtArrFmla records are read.</summary>
     private void Resolve()
     {
+        // Excel writes one shared formula for a first cell, so a cell looks at one or two; a file made otherwise gets only
+        // so many looks, and the cells past them keep the values Excel showed.
+        searches = 4_000_000 + (4L * pending.Count);
         foreach (Pending cell in pending)
         {
             string? text = null;
@@ -441,6 +502,7 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
                         Attributes = [new XAttribute("t", "array"), new XAttribute("ref", array.Range.ToString())],
                     };
                     sheet.SetRead(cell.Row, cell.Column, new CellRecord { Style = cell.Style }, entry, cell.Dynamic);
+                    book.UnmarkedSpills |= cell.Dynamic;
                     continue;
                 }
             }
@@ -469,6 +531,11 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
         {
             foreach (int index in list)
             {
+                if (--searches < 0)
+                {
+                    return null;
+                }
+
                 if (sharedFormulas[index].Range.Contains(cell))
                 {
                     return sharedFormulas[index];
@@ -481,6 +548,11 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
         CellAddress first = new(anchor.Row, anchor.Column);
         foreach (var shared in sharedFormulas)
         {
+            if (--searches < 0)
+            {
+                return null;
+            }
+
             if (shared.Range.Contains(first) && shared.Range.Contains(cell))
             {
                 return shared;
@@ -594,6 +666,12 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
             sheet.DefaultRowHeight = height / 20.0;
             sheet.DefaultRowFollowsFont = (flags & 0x01) == 0;
         }
+
+        // Rows are hidden unless their own record says otherwise.
+        if ((flags & 0x02) != 0)
+        {
+            sheet.ConvertedFormat = new XElement(Ns + "sheetFormatPr", new XAttribute("zeroHeight", "1"));
+        }
     }
 
     /// <summary>BrtWsProp: the tab colour and whether the sheet prints fitted to pages.</summary>
@@ -603,6 +681,12 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
         record.Byte();
         XElement? color = XlsbStyles.Color("tabColor", ref record);
         sheet.PageSetup.FitToPage = (flags & 0x100) != 0;
+        XAttribute? above = (flags & 0x40) == 0 ? new XAttribute("summaryBelow", "0") : null;
+        XAttribute? left = (flags & 0x80) == 0 ? new XAttribute("summaryRight", "0") : null;
+        if (above is not null || left is not null)
+        {
+            sheet.ConvertedProperties = new XElement(Ns + "sheetPr", new XElement(Ns + "outlinePr", above, left));
+        }
         if (color is not null && color.Attribute("auto") is null)
         {
             sheet.TabColor = XlsxStyles.ReadColor(color).Color;
@@ -689,7 +773,11 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
         }
 
         XElement element = new(Ns + "sheetProtection");
-        if (password != 0)
+        if (strongPassword is { } strong)
+        {
+            AddHash(element, strong);
+        }
+        else if (password != 0)
         {
             element.Add(new XAttribute("password", password.ToString("X4", CultureInfo.InvariantCulture)));
         }
@@ -716,6 +804,67 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
         }
 
         XlsxProtection.ReadSheet(sheet.Protection, XlsbXml.Safe(element));
+    }
+
+    /// <summary>An IsoPasswordData ([MS-XLSB] 2.5.80): the hash, the salt and the algorithm's name.</summary>
+    private static (int Spin, string? Algorithm, byte[] Hash, byte[] Salt) StrongPassword(int spin, ref XlsbReader record)
+    {
+        byte[] hash = record.Bytes((int)Math.Min(record.UInt32(), int.MaxValue)).ToArray();
+        byte[] salt = record.Bytes((int)Math.Min(record.UInt32(), int.MaxValue)).ToArray();
+        return (spin, record.NullableWideString(), hash, salt);
+    }
+
+    private static void AddHash(XElement element, (int Spin, string? Algorithm, byte[] Hash, byte[] Salt) password)
+    {
+        if (password.Algorithm is { Length: > 0 } algorithm)
+        {
+            element.Add(new XAttribute("algorithmName", algorithm), new XAttribute("hashValue", Convert.ToBase64String(password.Hash)),
+                new XAttribute("saltValue", Convert.ToBase64String(password.Salt)), new XAttribute("spinCount", Integer(password.Spin)));
+        }
+    }
+
+    /// <summary>BrtRangeProtection ([MS-XLSB] 2.4.765): cells a protected sheet lets be edited, maybe with a password.</summary>
+    private void EditableRange(ref XlsbReader record)
+    {
+        int password = record.UInt16();
+        List<RangeAddress> ranges = Ranges(ref record);
+        string name = record.WideString();
+
+        // The strong form of the same range was read just before; it holds the password.
+        if (strongRange == name)
+        {
+            strongRange = null;
+            return;
+        }
+
+        XElement element = new(Ns + "protectedRange");
+        if (password != 0)
+        {
+            element.Add(new XAttribute("password", password.ToString("X4", CultureInfo.InvariantCulture)));
+        }
+
+        AddRange(element, ranges, name);
+    }
+
+    private void StrongEditableRange(ref XlsbReader record)
+    {
+        int spin = (int)Math.Min(record.UInt32(), int.MaxValue);
+        List<RangeAddress> ranges = Ranges(ref record);
+        string name = record.WideString();
+        record.Skip((int)Math.Min(record.UInt32(), int.MaxValue)); // the security descriptor of who may edit without the password
+        XElement element = new(Ns + "protectedRange");
+        AddHash(element, StrongPassword(spin, ref record));
+        AddRange(element, ranges, name);
+        strongRange = name;
+    }
+
+    private void AddRange(XElement element, List<RangeAddress> ranges, string name)
+    {
+        if (ranges.Count > 0)
+        {
+            element.Add(new XAttribute("sqref", string.Join(' ', ranges)), new XAttribute("name", Cap(name)));
+            XlsxProtection.ReadRanges(sheet.Protection, XlsbXml.Safe(new XElement(Ns + "protectedRanges", element)));
+        }
     }
 
     private static readonly string[] ValidationTypes = ["none", "whole", "decimal", "list", "date", "time", "textLength", "custom"];
@@ -946,7 +1095,7 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
         return [.. attributes];
     }
 
-    private static readonly string[] ValueTypes = ["", "num", "min", "max", "percent", "percentile", "formula", "autoMin", "autoMax"];
+    private static readonly string[] ValueTypes = ["", "num", "min", "max", "percent", "percentile", "", "formula"];
 
     /// <summary>BrtCFVO: a threshold of a colour scale, data bar or icon set.</summary>
     private void ValueObject(ref XlsbReader record)
@@ -963,8 +1112,8 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
             formula = XlsbFormula.Decode(state.Links, tokens, extra, conditionalBase.Row, conditionalBase.Column);
         }
 
-        XElement cfvo = new(Ns + "cfvo", new XAttribute("type", (uint)type < (uint)ValueTypes.Length && type > 0 ? ValueTypes[type] : "num"));
-        if (type is 1 or 4 or 5 or 6)
+        XElement cfvo = new(Ns + "cfvo", new XAttribute("type", (uint)type < (uint)ValueTypes.Length && type is not (0 or 6) ? ValueTypes[type] : "num"));
+        if (type is 1 or 4 or 5 or 7)
         {
             cfvo.Add(new XAttribute("val", formula ?? XlsxNames.Number(number)));
         }
@@ -985,7 +1134,7 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
         }
     }
 
-    private static string? IconSetName(int set) => set switch
+    internal static string? IconSetName(int set) => set switch
     {
         0 => "3Arrows",
         1 => "3ArrowsGray",
