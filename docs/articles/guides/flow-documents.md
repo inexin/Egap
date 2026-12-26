@@ -488,9 +488,9 @@ comparison.Document.Save("contract-redline.docx");
 
 `Layout` breaks the document into pages, with floats, columns, headers and footers, and footnotes. Each page draws onto any
 Egami canvas. A footnote is at the foot of the page of its reference, and where the section has columns, at the foot of
-the column and as wide as it. A footnote too long for its page goes on at the foot of the next one. A table goes on in the next column or page between its rows, between a row's lines when the
-row is too tall for the room left, and through a vertically merged cell; a nested table's row taller than a page does the
-same. A continuous section starts below the longest column before it, or on the next page when nothing of it fits.
+the column and as wide as it. A footnote too long for its page goes on at the foot of the next one. A table goes on in the
+next column or page between its rows, between a row's lines when the row is too tall for the room left, and through a
+vertically merged cell; a nested table's row taller than a page does the same. A continuous section starts below the longest column before it, or on the next page when nothing of it fits.
 
 ```csharp
 using Egap.Documents;
