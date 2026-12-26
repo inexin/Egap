@@ -29,6 +29,9 @@ internal static partial class TextEngine
     /// <summary>The default tab stop spacing when the chain sets none: one inch.</summary>
     private const double DefaultTab = 914400;
 
+    /// <summary>The farthest a margin, indent or tab reaches, in EMUs: the widest slide PowerPoint makes.</summary>
+    private const double MaxLength = 51_206_400;
+
     /// <summary>Draws <paramref name="frame"/>'s text into <paramref name="rect"/> (before the insets), turned by <paramref name="rotation"/> degrees about its centre.</summary>
     public static void Draw(Canvas canvas, RectF rect, double rotation, TextFrame frame)
     {
@@ -63,8 +66,8 @@ internal static partial class TextEngine
         float fontScale = 1, spacingCut = 0;
         if (autofit?.Name.LocalName == "normAutofit")
         {
-            fontScale = (float)((PptxNames.Percent(autofit, "fontScale") ?? 100000) / 100000.0);
-            spacingCut = (float)((PptxNames.Percent(autofit, "lnSpcReduction") ?? 0) / 100000.0);
+            fontScale = (float)Math.Clamp((PptxNames.Percent(autofit, "fontScale") ?? 100000) / 100000.0, 0.01, 1);
+            spacingCut = (float)Math.Clamp((PptxNames.Percent(autofit, "lnSpcReduction") ?? 0) / 100000.0, 0, 1);
         }
 
         int saved = canvas.Save();
@@ -523,8 +526,8 @@ internal static partial class TextEngine
 
         // Line spacing: a share of each font's own line, less the autofit's reduction, or a height in points.
         XElement? lineSpacing = Bullets.First(chain, "lnSpc");
-        double? points = PptxNames.Long(lineSpacing?.Element(A + "spcPts"), "val") / 100.0;
-        double share = ((PptxNames.Percent(lineSpacing?.Element(A + "spcPct"), "val") ?? 100000) / 100000.0) - settings.SpacingCut;
+        double? points = SpacingPoints(lineSpacing);
+        double share = (SpacingShare(lineSpacing) ?? 1) - settings.SpacingCut;
         LineHeight? LineHeightOf(RunLook look, string font)
         {
             if (points is double exact)
@@ -876,18 +879,26 @@ internal static partial class TextEngine
             return null;
         }
 
-        if (PptxNames.Long(spacing.Element(A + "spcPts"), "val") is long points)
+        if (SpacingPoints(spacing) is double points)
         {
-            return points / 100f;
+            return (float)points;
         }
 
-        if (PptxNames.Percent(spacing.Element(A + "spcPct"), "val") is double percent)
+        if (SpacingShare(spacing) is double share)
         {
-            return (float)(percent / 100000.0 * look.Size * 1.2);
+            return (float)(share * look.Size * 1.2);
         }
 
         return null;
     }
+
+    /// <summary>A spacing's points (<c>a:spcPts</c>), within DrawingML's range of 0 to 1584.</summary>
+    private static double? SpacingPoints(XElement? spacing) =>
+        PptxNames.Long(spacing?.Element(A + "spcPts"), "val") is long points ? Math.Clamp(points, 0, 158400) / 100.0 : null;
+
+    /// <summary>A spacing's share of a line (<c>a:spcPct</c>), within DrawingML's range of 0 to 132.</summary>
+    private static double? SpacingShare(XElement? spacing) =>
+        PptxNames.Percent(spacing?.Element(A + "spcPct"), "val") is double percent ? Math.Clamp(percent / 100000.0, 0, 132) : null;
 
     private static string? Attribute(XElement?[] chain, string name)
     {
@@ -905,7 +916,7 @@ internal static partial class TextEngine
     private static double? Number(XElement?[] chain, string name) =>
         DrawingNs.Double(Attribute(chain, name));
 
-    private static float Emu(double? value, double fallback) => (float)((value ?? fallback) / ShapeTransform.EmusPerPoint);
+    private static float Emu(double? value, double fallback) => (float)(Math.Clamp(value ?? fallback, -MaxLength, MaxLength) / ShapeTransform.EmusPerPoint);
 
     /// <summary>Collects glyph outlines into a path, each glyph placed by <see cref="Matrix"/> and then by the layout's origin.</summary>
     private sealed class PathSink(Vector2 origin) : IGlyphOutlineSink

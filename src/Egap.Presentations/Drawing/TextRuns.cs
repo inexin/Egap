@@ -63,6 +63,9 @@ internal static class TextRuns
     private static readonly Rgba8 Black = new(0, 0, 0, 255);
     private static readonly XNamespace HyperlinkColor = "http://schemas.microsoft.com/office/drawing/2018/hyperlinkcolor";
 
+    /// <summary>The largest text size DrawingML has, in hundredths of a point; a larger one is read as it.</summary>
+    public const int MaxSize = 400_000;
+
     /// <summary>DrawingML's text size when nothing in the chain sets one: 18 points.</summary>
     public const float DefaultSize = 18;
 
@@ -87,7 +90,7 @@ internal static class TextRuns
             latin = theme.MinorLatinFont.Length > 0 ? theme.MinorLatinFont : "Calibri";
         }
 
-        float size = (float)((Number(sources, "sz") ?? (DefaultSize * 100)) / 100) * fontScale;
+        float size = (float)(Math.Clamp(Number(sources, "sz") ?? (DefaultSize * 100), 0, MaxSize) / 100) * fontScale;
         if (fontScale != 1)
         {
             // PowerPoint draws shrunk text at whole points: the autofit scale times the size, rounded.
@@ -148,9 +151,9 @@ internal static class TextRuns
             Flag(sources, "i"),
             underline,
             Text(sources, "strike") ?? "noStrike",
-            (float)((DrawingNs.Percent(Text(sources, "baseline")) ?? 0) / 100000),
+            (float)Math.Clamp((DrawingNs.Percent(Text(sources, "baseline")) ?? 0) / 100000, -10, 10),
             Text(sources, "cap") ?? "none",
-            (float)((Number(sources, "spc") ?? 0) / 100),
+            (float)(Math.Clamp(Number(sources, "spc") ?? 0, -MaxSize, MaxSize) / 100),
             kern is double k ? (float)(k / 100) : null,
             fill,
             color,

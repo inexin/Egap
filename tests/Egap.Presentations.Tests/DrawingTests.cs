@@ -442,6 +442,22 @@ public sealed class DrawingTests
         Assert.Equal(1280, raster.Width);
     }
 
+    [Theory]
+    [InlineData("<a:buSzPct val=\"1e45\"/><a:buChar char=\"-\"/>", "", "")]
+    [InlineData("<a:buSzPts val=\"9000000000000000000\"/><a:buChar char=\"-\"/>", "", "")]
+    [InlineData("<a:lnSpc><a:spcPct val=\"1e45\"/></a:lnSpc><a:spcBef><a:spcPts val=\"9000000000000000000\"/></a:spcBef>", "", "")]
+    [InlineData("", "sz=\"1e41\"", "")]
+    [InlineData("", "baseline=\"1e45\" spc=\"1e45\"", "")]
+    [InlineData("", "", "<a:normAutofit fontScale=\"1e45\" lnSpcReduction=\"-1e45\"/>")]
+    public void SizesPastDrawingMlsRangesAreDrawnAtItsLimits(string paragraph, string run, string fit)
+    {
+        Presentation deck = Load(Box(rawBody: $"<a:p><a:pPr>{paragraph}</a:pPr><a:r><a:rPr lang=\"en-US\" {run}/><a:t>Big</a:t></a:r></a:p>", body: fit));
+
+        using Raster<Rgba8> raster = deck.Slides[0].Render(Options);
+
+        Assert.Equal(1280, raster.Width);
+    }
+
     private static string Box(string text = "", string fill = "", string extra = "", string? rawBody = null, string body = "", string bodyAttributes = "")
     {
         string paragraphs = rawBody ?? (text.Length == 0 ? "<a:p><a:endParaRPr lang=\"en-US\"/></a:p>" : $"<a:p><a:r><a:rPr lang=\"en-US\"/><a:t>{text}</a:t></a:r></a:p>");
