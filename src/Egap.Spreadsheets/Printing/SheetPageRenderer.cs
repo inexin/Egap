@@ -13,7 +13,10 @@ namespace Egap.Spreadsheets.Printing;
 /// <summary>What one print of a workbook shares: the workbook, its fonts and colours, and the header and footer fields.</summary>
 internal sealed record PrintContext(Workbook Book, SheetFonts Fonts, SheetColors Colors, DateTime Time, string? FilePath)
 {
-    public PrintCache Cache { get; } = new();
+    private PrintCache? cache;
+
+    /// <summary>Made when a page first draws something it keeps, so that laying pages out makes none.</summary>
+    public PrintCache Cache => LazyInitializer.EnsureInitialized(ref cache);
 
     /// <summary>The pages of the whole print, chart sheets' included; set once all are laid out.</summary>
     public int TotalPages { get; set; }
