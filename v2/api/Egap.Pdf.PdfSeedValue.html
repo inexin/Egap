@@ -6,7 +6,7 @@
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
       <meta name="title" content="Class PdfSeedValue | Egap ">
       
-      <meta name="description" content="A signature field&#39;s seed values (/SV, ISO 32000-2, 12.7.5.5): constraints on how the field may be signed, honoured when signing (Phase 5 design Q7).">
+      <meta name="description" content="A signature field&#39;s seed values (/SV, ISO 32000-2, 12.7.5.5): constraints on how the field may be signed, honoured when signing. Signing fails when a required value is not met, also one Egap cannot honour: a legal attestation, /LockDocument true, a named appearance filter or a version above 2.">
       <link rel="icon" href="../images/favicon.ico">
       <link rel="stylesheet" href="../public/docfx.min.css">
       <link rel="stylesheet" href="../public/main.css">
@@ -89,7 +89,7 @@
 
 
   <h1 id="Egap_Pdf_PdfSeedValue" data-uid="Egap.Pdf.PdfSeedValue" class="text-break">
-Class PdfSeedValue  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Signatures/PdfSeedValue.cs/#L76"><i class="bi bi-code-slash"></i></a>
+Class PdfSeedValue  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Signatures/PdfSeedValue.cs/#L77"><i class="bi bi-code-slash"></i></a>
   </h1>
 
   <div class="facts text-secondary">
@@ -98,7 +98,8 @@ Class PdfSeedValue  <a class="header-action link-secondary" title="View source" 
   </div>
 
   <div class="markdown summary"><p>A signature field's seed values (<code>/SV</code>, ISO 32000-2, 12.7.5.5): constraints on how the field may be signed, honoured
-when signing (Phase 5 design Q7).</p>
+when signing. Signing fails when a required value is not met, also one Egap cannot honour: a legal
+attestation, <code>/LockDocument true</code>, a named appearance filter or a version above 2.</p>
 </div>
   <div class="markdown conceptual"></div>
 
@@ -155,7 +156,7 @@ when signing (Phase 5 design Q7).</p>
 
   <h3 id="Egap_Pdf_PdfSeedValue_AddRevocationInfo" data-uid="Egap.Pdf.PdfSeedValue.AddRevocationInfo">
   AddRevocationInfo
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Signatures/PdfSeedValue.cs/#L125"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Signatures/PdfSeedValue.cs/#L126"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Whether revocation information must be embedded (<code>/AddRevInfo</code>).</p>
@@ -187,7 +188,7 @@ when signing (Phase 5 design Q7).</p>
 
   <h3 id="Egap_Pdf_PdfSeedValue_Certificate" data-uid="Egap.Pdf.PdfSeedValue.Certificate">
   Certificate
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Signatures/PdfSeedValue.cs/#L128"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Signatures/PdfSeedValue.cs/#L129"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The certificate constraints (<code>/Cert</code>), or <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
@@ -219,7 +220,7 @@ when signing (Phase 5 design Q7).</p>
 
   <h3 id="Egap_Pdf_PdfSeedValue_Certification" data-uid="Egap.Pdf.PdfSeedValue.Certification">
   Certification
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Signatures/PdfSeedValue.cs/#L116"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Signatures/PdfSeedValue.cs/#L117"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The certification the signature must be, from <code>/MDP</code>; <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> when none is asked for.</p>
@@ -251,7 +252,7 @@ when signing (Phase 5 design Q7).</p>
 
   <h3 id="Egap_Pdf_PdfSeedValue_Dictionary" data-uid="Egap.Pdf.PdfSeedValue.Dictionary">
   Dictionary
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Signatures/PdfSeedValue.cs/#L95"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Signatures/PdfSeedValue.cs/#L96"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The seed value dictionary.</p>
@@ -283,7 +284,7 @@ when signing (Phase 5 design Q7).</p>
 
   <h3 id="Egap_Pdf_PdfSeedValue_DigestMethods" data-uid="Egap.Pdf.PdfSeedValue.DigestMethods">
   DigestMethods
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Signatures/PdfSeedValue.cs/#L107"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Signatures/PdfSeedValue.cs/#L108"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The acceptable digest methods, such as <code>SHA256</code>.</p>
@@ -315,7 +316,7 @@ when signing (Phase 5 design Q7).</p>
 
   <h3 id="Egap_Pdf_PdfSeedValue_Filter" data-uid="Egap.Pdf.PdfSeedValue.Filter">
   Filter
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Signatures/PdfSeedValue.cs/#L101"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Signatures/PdfSeedValue.cs/#L102"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The signature handler (<code>/Filter</code>), such as <code>Adobe.PPKLite</code>.</p>
@@ -347,7 +348,7 @@ when signing (Phase 5 design Q7).</p>
 
   <h3 id="Egap_Pdf_PdfSeedValue_Flags" data-uid="Egap.Pdf.PdfSeedValue.Flags">
   Flags
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Signatures/PdfSeedValue.cs/#L98"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Signatures/PdfSeedValue.cs/#L99"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Which values are required rather than suggested.</p>
@@ -379,7 +380,7 @@ when signing (Phase 5 design Q7).</p>
 
   <h3 id="Egap_Pdf_PdfSeedValue_LegalAttestations" data-uid="Egap.Pdf.PdfSeedValue.LegalAttestations">
   LegalAttestations
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Signatures/PdfSeedValue.cs/#L113"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Signatures/PdfSeedValue.cs/#L114"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The legal attestations a certification may give.</p>
@@ -411,7 +412,7 @@ when signing (Phase 5 design Q7).</p>
 
   <h3 id="Egap_Pdf_PdfSeedValue_Reasons" data-uid="Egap.Pdf.PdfSeedValue.Reasons">
   Reasons
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Signatures/PdfSeedValue.cs/#L110"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Signatures/PdfSeedValue.cs/#L111"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The acceptable reasons for signing; a single <code>&quot;.&quot;</code> means no reason may be given.</p>
@@ -443,7 +444,7 @@ when signing (Phase 5 design Q7).</p>
 
   <h3 id="Egap_Pdf_PdfSeedValue_SubFilters" data-uid="Egap.Pdf.PdfSeedValue.SubFilters">
   SubFilters
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Signatures/PdfSeedValue.cs/#L104"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Signatures/PdfSeedValue.cs/#L105"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The acceptable SubFilters, in order of preference.</p>
@@ -475,7 +476,7 @@ when signing (Phase 5 design Q7).</p>
 
   <h3 id="Egap_Pdf_PdfSeedValue_TimestampRequired" data-uid="Egap.Pdf.PdfSeedValue.TimestampRequired">
   TimestampRequired
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Signatures/PdfSeedValue.cs/#L122"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Signatures/PdfSeedValue.cs/#L123"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Whether a timestamp is required (<code>/TimeStamp /Ff</code> 1).</p>
@@ -507,7 +508,7 @@ when signing (Phase 5 design Q7).</p>
 
   <h3 id="Egap_Pdf_PdfSeedValue_TimestampUrl" data-uid="Egap.Pdf.PdfSeedValue.TimestampUrl">
   TimestampUrl
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Signatures/PdfSeedValue.cs/#L119"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Signatures/PdfSeedValue.cs/#L120"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The timestamp server to use (<code>/TimeStamp /URL</code>).</p>
@@ -539,7 +540,7 @@ when signing (Phase 5 design Q7).</p>
 </article>
 
         <div class="contribution d-print-none">
-          <a href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Signatures/PdfSeedValue.cs/#L76" class="edit-link">Edit this page</a>
+          <a href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Signatures/PdfSeedValue.cs/#L77" class="edit-link">Edit this page</a>
         </div>
 
 

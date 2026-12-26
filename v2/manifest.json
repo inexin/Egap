@@ -8527,7 +8527,7 @@
       "Uid": null,
       "IsMRef": true,
       "Title": "Egap.Pdf.PdfSeedValue",
-      "Summary": "<p sourcefile=\"api/Egap.Pdf.PdfSeedValue.yml\" sourcestartlinenumber=\"1\">A signature field's seed values (<code>/SV</code>, ISO 32000-2, 12.7.5.5): constraints on how the field may be signed, honoured\nwhen signing (Phase 5 design Q7).</p>\n"
+      "Summary": "<p sourcefile=\"api/Egap.Pdf.PdfSeedValue.yml\" sourcestartlinenumber=\"1\">A signature field's seed values (<code>/SV</code>, ISO 32000-2, 12.7.5.5): constraints on how the field may be signed, honoured\nwhen signing. Signing fails when a required value is not met, also one Egap cannot honour: a legal\nattestation, <code>/LockDocument true</code>, a named appearance filter or a version above 2.</p>\n"
     },
     {
       "type": "ManagedReference",

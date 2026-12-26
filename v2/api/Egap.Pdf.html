@@ -1021,7 +1021,8 @@ certificate's OCSP responder, then its CRL distribution point, through the calle
     <dl class="jumplist">
       <dt><a class="xref" href="Egap.Pdf.PdfSeedValue.html">PdfSeedValue</a></dt>
       <dd><p>A signature field's seed values (<code>/SV</code>, ISO 32000-2, 12.7.5.5): constraints on how the field may be signed, honoured
-when signing (Phase 5 design Q7).</p>
+when signing. Signing fails when a required value is not met, also one Egap cannot honour: a legal
+attestation, <code>/LockDocument true</code>, a named appearance filter or a version above 2.</p>
 </dd>
     </dl>
     <dl class="jumplist">

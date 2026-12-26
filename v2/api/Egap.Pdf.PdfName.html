@@ -159,7 +159,7 @@ text without the slash.</p>
 
 
   <h2 id="Egap_Pdf_PdfName_remarks">Remarks</h2>
-  <div class="markdown level0 remarks"><p>Names compare by their bytes. Common names are interned, so the same name from different files is usually one instance.
+  <div class="markdown level0 remarks"><p>Names compare by their bytes. Common names of up to 127 bytes are interned, so the same name from different files is usually one instance.
 A string converts to a name implicitly, so <code>dictionary[&quot;Type&quot;]</code> works wherever a name is expected.</p>
 </div>
 
@@ -172,7 +172,7 @@ A string converts to a name implicitly, so <code>dictionary[&quot;Type&quot;]</c
 
   <h3 id="Egap_Pdf_PdfName_Bytes" data-uid="Egap.Pdf.PdfName.Bytes">
   Bytes
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Objects/PdfName.cs/#L38"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Objects/PdfName.cs/#L41"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The name's bytes, without the slash and with <code>#xx</code> escapes resolved.</p>
@@ -204,7 +204,7 @@ A string converts to a name implicitly, so <code>dictionary[&quot;Type&quot;]</c
 
   <h3 id="Egap_Pdf_PdfName_Value" data-uid="Egap.Pdf.PdfName.Value">
   Value
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Objects/PdfName.cs/#L35"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Objects/PdfName.cs/#L38"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The name's text, without the slash: UTF-8 when the bytes are UTF-8, otherwise one character per byte.</p>
@@ -240,7 +240,7 @@ A string converts to a name implicitly, so <code>dictionary[&quot;Type&quot;]</c
 
   <h3 id="Egap_Pdf_PdfName_Equals_Egap_Pdf_PdfName_" data-uid="Egap.Pdf.PdfName.Equals(Egap.Pdf.PdfName)">
   Equals(PdfName?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Objects/PdfName.cs/#L72"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Objects/PdfName.cs/#L75"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Indicates whether the current object is equal to another object of the same type.</p>
@@ -279,7 +279,7 @@ A string converts to a name implicitly, so <code>dictionary[&quot;Type&quot;]</c
 
   <h3 id="Egap_Pdf_PdfName_Equals_System_Object_" data-uid="Egap.Pdf.PdfName.Equals(System.Object)">
   Equals(object?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Objects/PdfName.cs/#L78"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Objects/PdfName.cs/#L81"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Determines whether the specified object is equal to the current object.</p>
@@ -318,7 +318,7 @@ A string converts to a name implicitly, so <code>dictionary[&quot;Type&quot;]</c
 
   <h3 id="Egap_Pdf_PdfName_FromString_System_String_" data-uid="Egap.Pdf.PdfName.FromString(System.String)">
   FromString(string)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Objects/PdfName.cs/#L66"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Objects/PdfName.cs/#L69"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The name for a text, the named alternative to the implicit conversion.</p>
@@ -355,7 +355,7 @@ A string converts to a name implicitly, so <code>dictionary[&quot;Type&quot;]</c
 
   <h3 id="Egap_Pdf_PdfName_Get_System_ReadOnlySpan_System_Byte__" data-uid="Egap.Pdf.PdfName.Get(System.ReadOnlySpan{System.Byte})">
   Get(ReadOnlySpan&lt;byte&gt;)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Objects/PdfName.cs/#L48"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Objects/PdfName.cs/#L51"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The name with the given bytes.</p>
@@ -392,7 +392,7 @@ A string converts to a name implicitly, so <code>dictionary[&quot;Type&quot;]</c
 
   <h3 id="Egap_Pdf_PdfName_Get_System_String_" data-uid="Egap.Pdf.PdfName.Get(System.String)">
   Get(string)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Objects/PdfName.cs/#L41"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Objects/PdfName.cs/#L44"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The name for a text, encoded as UTF-8.</p>
@@ -429,7 +429,7 @@ A string converts to a name implicitly, so <code>dictionary[&quot;Type&quot;]</c
 
   <h3 id="Egap_Pdf_PdfName_GetHashCode" data-uid="Egap.Pdf.PdfName.GetHashCode">
   GetHashCode()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Objects/PdfName.cs/#L84"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Objects/PdfName.cs/#L87"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Serves as the default hash function.</p>
@@ -466,7 +466,7 @@ A string converts to a name implicitly, so <code>dictionary[&quot;Type&quot;]</c
 
   <h3 id="Egap_Pdf_PdfName_op_Equality_Egap_Pdf_PdfName_Egap_Pdf_PdfName_" data-uid="Egap.Pdf.PdfName.op_Equality(Egap.Pdf.PdfName,Egap.Pdf.PdfName)">
   operator ==(PdfName?, PdfName?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Objects/PdfName.cs/#L90"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Objects/PdfName.cs/#L93"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Whether two names are equal.</p>
@@ -505,7 +505,7 @@ A string converts to a name implicitly, so <code>dictionary[&quot;Type&quot;]</c
 
   <h3 id="Egap_Pdf_PdfName_op_Implicit_System_String__Egap_Pdf_PdfName" data-uid="Egap.Pdf.PdfName.op_Implicit(System.String)~Egap.Pdf.PdfName">
   implicit operator PdfName(string)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Objects/PdfName.cs/#L60"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Objects/PdfName.cs/#L63"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The name for a text.</p>
@@ -542,7 +542,7 @@ A string converts to a name implicitly, so <code>dictionary[&quot;Type&quot;]</c
 
   <h3 id="Egap_Pdf_PdfName_op_Inequality_Egap_Pdf_PdfName_Egap_Pdf_PdfName_" data-uid="Egap.Pdf.PdfName.op_Inequality(Egap.Pdf.PdfName,Egap.Pdf.PdfName)">
   operator !=(PdfName?, PdfName?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Objects/PdfName.cs/#L96"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Objects/PdfName.cs/#L99"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Whether two names differ.</p>
