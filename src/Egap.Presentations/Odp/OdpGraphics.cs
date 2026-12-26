@@ -14,6 +14,7 @@ namespace Egap.Presentations.Odp;
 /// </summary>
 internal static class OdpGraphics
 {
+    private static readonly XName OpacityName = DrawNs + "opacity-name";
     private static readonly XNamespace A = PptxNames.A;
     private static readonly XNamespace LoExt = LoExtNs;
 
@@ -49,7 +50,7 @@ internal static class OdpGraphics
         string fillColor = OdpValues.Hex(properties.Get(DrawNs, "fill-color")) ?? "99CCFF";
 
         // An opacity gradient (draw:opacity, ODF 1.3 Part 3, 16.40.2) takes the place of the one opacity.
-        XElement? fade = styles.Named("opacity", properties.Get(DrawNs, "opacity-name"));
+        XElement? fade = styles.Named("opacity", properties.GetValueOrDefault(OpacityName));
         if (fade is not null && properties.Get(DrawNs, "fill") is "hatch" or "bitmap")
         {
             opacity = (FadeAt(fade, "start") + FadeAt(fade, "end")) / 2;

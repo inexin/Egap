@@ -19,6 +19,7 @@ internal sealed partial class OdpShapes
     private static readonly XNamespace P = PptxNames.P;
     private static readonly XNamespace R = PptxNames.R;
     private static readonly XNamespace PresentationNs = "urn:oasis:names:tc:opendocument:xmlns:presentation:1.0";
+    private static readonly XName EventListeners = OfficeNs + "event-listeners";
 
     private readonly OdpReader reader;
     private readonly OdpStyles styles;
@@ -99,7 +100,7 @@ internal sealed partial class OdpShapes
             };
 
             // A link on the shape itself (ODF 1.3 Part 3, 10.3.19), as PowerPoint writes it.
-            string? href = element.Element(OfficeNs + "event-listeners")?.Elements(PresentationNs + "event-listener")
+            string? href = element.Element(EventListeners)?.Elements(PresentationNs + "event-listener")
                 .FirstOrDefault(e => e.Attr(PresentationNs, "action") is "show" && e.Attr(XLinkNs, "href") is { Length: > 0 })?.Attr(XLinkNs, "href");
             return shape is null || href is null ? shape : Linked(shape, href);
         }
@@ -494,7 +495,7 @@ internal sealed partial class OdpShapes
         }
 
         if (element.Attr(DrawNs, "display") == "none" || element.Attr(PresentationNs, "visibility") == "hidden"
-            || (element.Attr(DrawNs, "layer") is { } layer && styles.HiddenLayers.Contains(layer)))
+            || (styles.HiddenLayers.Count > 0 && element.Attr(DrawNs, "layer") is { } layer && styles.HiddenLayers.Contains(layer)))
         {
             cNvPr.Add(new XAttribute("hidden", "1"));
         }

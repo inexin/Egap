@@ -13,6 +13,11 @@ namespace Egap.Presentations.Odp;
 /// <summary>Pictures, tables and charts of a page.</summary>
 internal sealed partial class OdpShapes
 {
+    private static readonly XName ExtendedGraphicProperties = LoExtNs + "graphic-properties";
+    private static readonly XName ParagraphProperties = StyleNs + "paragraph-properties";
+    private static readonly XName TextAreaVerticalAlign = DrawNs + "textarea-vertical-align";
+    private static readonly XName RowsRepeated = TableNs + "number-rows-repeated";
+
     /// <summary>
     /// A picture frame (draw:frame with draw:image) as p:pic: the picture cropped by fo:clip, with its brightness, contrast,
     /// colour mode and transparency, and the frame's outline and shadow. A placeholder frame keeps its placeholder.
@@ -168,7 +173,7 @@ internal sealed partial class OdpShapes
 
         // A row stands for as many rows as it says (ODF 1.3 Part 3, 19.691), each cell of each counted below.
         List<XElement> rows = [.. table.Descendants(TableNs + "table-row").Where(r => r.Ancestors(TableNs + "table").First() == table)
-            .SelectMany(r => Enumerable.Repeat(r, Math.Clamp(int.TryParse(r.Attr(TableNs, "number-rows-repeated"), out int times) ? times : 1, 1, 1000)))];
+            .SelectMany(r => Enumerable.Repeat(r, Math.Clamp(int.TryParse((string?)r.Attribute(RowsRepeated), out int times) ? times : 1, 1, 1000)))];
         int columnCount = Math.Max(columns.Count, rows.Select(r => r.Elements().Count(c => c.Name == TableNs + "table-cell" || c.Name == TableNs + "covered-table-cell")).DefaultIfEmpty(0).Max());
         (XElement xfrm, long frameWidth, long frameHeight) = TransformAndSize(frame);
         while (columns.Count < columnCount)
@@ -347,7 +352,7 @@ internal sealed partial class OdpShapes
 
         // LibreOffice writes a cell's fill, padding and anchoring as graphic properties of its own namespace, and its borders
         // with the paragraph properties.
-        if (styles.Properties(part.Scope, "table-cell", styleName, LoExtNs + "graphic-properties") is { Count: > 0 } extended)
+        if (styles.Properties(part.Scope, "table-cell", styleName, ExtendedGraphicProperties) is { Count: > 0 } extended)
         {
             Dictionary<XName, string> both = new(graphic);
             foreach ((XName name, string value) in extended)
@@ -358,7 +363,8 @@ internal sealed partial class OdpShapes
             graphic = both;
         }
 
-        IReadOnlyDictionary<XName, string> paragraph = styles.Properties(part.Scope, "table-cell", styleName, StyleNs + "paragraph-properties");
+        // Only looked up for a side the cell's own properties give no border.
+        IReadOnlyDictionary<XName, string>? paragraph = null;
         List<XElement> paragraphs = text.Paragraphs(cell, "table-cell", styleName);
         XElement tc = new(A + "tc", new XElement(A + "txBody", new XElement(A + "bodyPr"), new XElement(A + "lstStyle"), paragraphs));
         XElement tcPr = new(A + "tcPr");
@@ -371,7 +377,7 @@ internal sealed partial class OdpShapes
             }
         }
 
-        if ((props.Get(StyleNs, "vertical-align") ?? graphic.Get(DrawNs, "textarea-vertical-align")) is { } align)
+        if ((props.Get(StyleNs, "vertical-align") ?? graphic.GetValueOrDefault(TextAreaVerticalAlign)) is { } align)
         {
             tcPr.Add(new XAttribute("anchor", align switch { "middle" => "ctr", "bottom" => "b", _ => "t" }));
         }
@@ -384,7 +390,8 @@ internal sealed partial class OdpShapes
         foreach ((string element, string side) in new[] { ("lnL", "left"), ("lnR", "right"), ("lnT", "top"), ("lnB", "bottom") })
         {
             if (Border(element, props.Get(FoNs, "border-" + side) ?? props.Get(FoNs, "border")
-                ?? paragraph.Get(FoNs, "border-" + side) ?? paragraph.Get(FoNs, "border")) is { } border)
+                ?? (paragraph ??= styles.Properties(part.Scope, "table-cell", styleName, ParagraphProperties)).Get(FoNs, "border-" + side)
+                ?? paragraph.Get(FoNs, "border")) is { } border)
             {
                 tcPr.Add(border);
             }

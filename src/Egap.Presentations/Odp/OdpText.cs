@@ -19,6 +19,26 @@ internal sealed class OdpText(OdpStyles styles, OdpPart part)
     private static readonly XNamespace Presentation = "urn:oasis:names:tc:opendocument:xmlns:presentation:1.0";
     private static readonly XNamespace Dr3dNs = "urn:oasis:names:tc:opendocument:xmlns:dr3d:1.0";
 
+    // Names looked up for every run are kept: making one is a lookup of its own.
+    private static readonly XName Opacity = LoExtNs + "opacity";
+    private static readonly XName TextShadowName = FoNs + "text-shadow";
+    private static readonly XName UnderlineColor = StyleNs + "text-underline-color";
+    private static readonly XName UnderlineName = "u";
+
+    private static readonly XName FoLanguageName = FoNs + "language";
+    private static readonly XName FoCountryName = FoNs + "country";
+    private static readonly XName FoFontWeightName = FoNs + "font-weight";
+    private static readonly XName FoFontStyleName = FoNs + "font-style";
+    private static readonly XName StyleTextLineThroughStyleName = StyleNs + "text-line-through-style";
+    private static readonly XName StyleTextLineThroughTypeName = StyleNs + "text-line-through-type";
+    private static readonly XName FoFontVariantName = FoNs + "font-variant";
+    private static readonly XName FoTextTransformName = FoNs + "text-transform";
+    private static readonly XName FoLetterSpacingName = FoNs + "letter-spacing";
+    private static readonly XName StyleTextPositionName = StyleNs + "text-position";
+    private static readonly XName StyleUseWindowFontColorName = StyleNs + "use-window-font-color";
+    private static readonly XName FoColorName = FoNs + "color";
+    private static readonly XName FoBackgroundColorName = FoNs + "background-color";
+
     private const double DefaultSize = 18;
 
     /// <summary>
@@ -230,7 +250,7 @@ internal sealed class OdpText(OdpStyles styles, OdpPart part)
 
         // ODF's least line height only takes effect above the text's own, about 1.2 times its largest size; DrawingML's
         // line spacing in points is exact, so a smaller one is left out.
-        if (pPr.Element(A + "lnSpc") is null && OdpValues.Points(props.Get(StyleNs, "line-height-at-least")) is { } least)
+        if (OdpValues.Points(props.Get(StyleNs, "line-height-at-least")) is { } least && pPr.Element(A + "lnSpc") is null)
         {
             long largest = paragraph.Elements().Select(e => e.Name == A + "endParaRPr" ? e : e.Element(A + "rPr"))
                 .Max(r => r is null ? 0 : (long?)r.Attribute("sz") ?? 0);
@@ -421,20 +441,20 @@ internal sealed class OdpText(OdpStyles styles, OdpPart part)
     private XElement RunProperties(string elementName, Dictionary<XName, string> text, XElement? link)
     {
         XElement rPr = new(A + elementName);
-        if (text.Get(FoNs, "language") is { Length: > 0 } language && language != "zxx" && language != "none")
+        if (text.GetValueOrDefault(FoLanguageName) is { Length: > 0 } language && language != "zxx" && language != "none")
         {
-            string country = text.Get(FoNs, "country") is { Length: > 0 } c && c != "none" ? "-" + c : "";
+            string country = text.GetValueOrDefault(FoCountryName) is { Length: > 0 } c && c != "none" ? "-" + c : "";
             rPr.Add(new XAttribute("lang", language + country));
         }
 
         double size = Size(text);
         rPr.Add(new XAttribute("sz", Math.Clamp((long)Math.Round(size * 100), 100, 400000)));
-        if (text.Get(FoNs, "font-weight") is { } weight)
+        if (text.GetValueOrDefault(FoFontWeightName) is { } weight)
         {
             rPr.Add(new XAttribute("b", weight is "bold" || (int.TryParse(weight, out int w) && w >= 600) ? "1" : "0"));
         }
 
-        if (text.Get(FoNs, "font-style") is { } style)
+        if (text.GetValueOrDefault(FoFontStyleName) is { } style)
         {
             rPr.Add(new XAttribute("i", style is "italic" or "oblique" ? "1" : "0"));
         }
@@ -444,43 +464,43 @@ internal sealed class OdpText(OdpStyles styles, OdpPart part)
             rPr.Add(new XAttribute("u", underline));
         }
 
-        if (text.Get(StyleNs, "text-line-through-style") is { } strike)
+        if (text.GetValueOrDefault(StyleTextLineThroughStyleName) is { } strike)
         {
-            rPr.Add(new XAttribute("strike", strike == "none" ? "noStrike" : text.Get(StyleNs, "text-line-through-type") == "double" ? "dblStrike" : "sngStrike"));
+            rPr.Add(new XAttribute("strike", strike == "none" ? "noStrike" : text.GetValueOrDefault(StyleTextLineThroughTypeName) == "double" ? "dblStrike" : "sngStrike"));
         }
 
-        if (text.Get(FoNs, "font-variant") == "small-caps")
+        if (text.GetValueOrDefault(FoFontVariantName) == "small-caps")
         {
             rPr.Add(new XAttribute("cap", "small"));
         }
-        else if (text.Get(FoNs, "text-transform") == "uppercase")
+        else if (text.GetValueOrDefault(FoTextTransformName) == "uppercase")
         {
             rPr.Add(new XAttribute("cap", "all"));
         }
 
-        if (OdpValues.Points(text.Get(FoNs, "letter-spacing")) is { } spacing && spacing != 0)
+        if (OdpValues.Points(text.GetValueOrDefault(FoLetterSpacingName)) is { } spacing && spacing != 0)
         {
             rPr.Add(new XAttribute("spc", Math.Clamp((long)Math.Round(spacing * 100), -400000, 400000)));
         }
 
-        if (Baseline(text.Get(StyleNs, "text-position")) is { } baseline && baseline != 0)
+        if (Baseline(text.GetValueOrDefault(StyleTextPositionName)) is { } baseline && baseline != 0)
         {
             rPr.Add(new XAttribute("baseline", baseline));
         }
 
-        string color = text.Get(StyleNs, "use-window-font-color") != "true" ? OdpValues.Hex(text.Get(FoNs, "color")) ?? "000000" : "000000";
-        rPr.Add(OdpGraphics.Solid(color, OdpValues.Percent(text.Get(LoExtNs, "opacity"))));
-        if (TextShadow(text.Get(FoNs, "text-shadow")) is { } shadow)
+        string color = text.GetValueOrDefault(StyleUseWindowFontColorName) != "true" ? OdpValues.Hex(text.GetValueOrDefault(FoColorName)) ?? "000000" : "000000";
+        rPr.Add(OdpGraphics.Solid(color, OdpValues.Percent(text.GetValueOrDefault(Opacity))));
+        if (TextShadow(text.GetValueOrDefault(TextShadowName)) is { } shadow)
         {
             rPr.Add(shadow);
         }
 
-        if (OdpValues.Hex(text.Get(FoNs, "background-color")) is { } highlight)
+        if (OdpValues.Hex(text.GetValueOrDefault(FoBackgroundColorName)) is { } highlight)
         {
             rPr.Add(new XElement(A + "highlight", OdpGraphics.Color(highlight)));
         }
 
-        if (rPr.Attribute("u") is { Value: not "none" } && OdpValues.Hex(text.Get(StyleNs, "text-underline-color")) is { } underlineColor)
+        if (rPr.Attribute(UnderlineName) is { Value: not "none" } && OdpValues.Hex(text.GetValueOrDefault(UnderlineColor)) is { } underlineColor)
         {
             rPr.Add(new XElement(A + "uFill", OdpGraphics.Solid(underlineColor)));
         }
