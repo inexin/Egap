@@ -137,6 +137,16 @@ public sealed class RtfFidelityTests
     }
 
     [Fact]
+    public void ARowWithACellPastItsDefinitionWritesTheSameRtfAgain()
+    {
+        Document document = Read(@"\trowd\cellx2000\intbl A\cell B\cell\row \trowd\cellx1000\cellx2000\intbl C\cell D\cell\row\pard E\par");
+
+        (string rtf, Document back) = Reread(document);
+
+        Assert.Equal(rtf, Reread(back).Rtf);
+    }
+
+    [Fact]
     [Trait("Category", "Timing")]
     public void ManyCharactersSplitOverTwoRunsAreJoinedInOnePass()
     {

@@ -216,13 +216,6 @@ internal sealed partial class RtfWriter
             Word("trwWidthB", start - left);
         }
 
-        int after = columns > 0 ? Math.Clamp(f.GridAfter ?? 0, 0, columns - before) : 0;
-        if (after > 0)
-        {
-            Word("trftsWidthA", 3);
-            Word("trwWidthA", edges![columns] - edges[columns - after]);
-        }
-
         int column = before;
         long right = start;
         double textWidth = Docx.ContainerTables.TextWidth(table);
