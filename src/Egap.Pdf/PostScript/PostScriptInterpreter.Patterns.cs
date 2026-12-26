@@ -100,6 +100,7 @@ internal sealed partial class PostScriptInterpreter
 
         PsObject copy = PsObject.Dictionary(new PsDictionary(source.Count + 1, global: false, SaveLevel));
         Allocate(256 + (source.Count * 48L), global: false);
+        Charge(source.Count / 4);
         foreach (KeyValuePair<PsObject, PsObject> entry in source.Entries)
         {
             copy.AsDictionary.Entries[entry.Key] = entry.Value;

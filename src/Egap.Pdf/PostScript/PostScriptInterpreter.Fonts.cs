@@ -816,6 +816,9 @@ internal sealed partial class PostScriptInterpreter
             return PsError.None;
         }
 
+        // The copy takes what its entries take, however many there are; a new dictionary counts the first 1,024 itself.
+        Allocate(64L * Math.Max(0, source.Count + 2 - 1024));
+        Charge(source.Count / 4);
         copy = NewDictionary(source.Count + 2);
         foreach (KeyValuePair<PsObject, PsObject> entry in source.Entries)
         {

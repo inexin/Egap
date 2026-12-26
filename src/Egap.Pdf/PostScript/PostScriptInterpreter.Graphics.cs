@@ -121,6 +121,7 @@ internal sealed partial class PostScriptInterpreter
             return;
         }
 
+        heldPaths.Clear();
         long held = path.Bytes;
         Hold(graphics, ref held);
         foreach (GraphicsEntry entry in graphicsStack)
@@ -133,7 +134,6 @@ internal sealed partial class PostScriptInterpreter
             Hold(kept.Key.State, ref held);
         }
 
-        Charge(heldPaths.Count);
         heldPaths.Clear();
         if (held > MemoryLeft)
         {
@@ -141,21 +141,28 @@ internal sealed partial class PostScriptInterpreter
         }
     }
 
+    /// <summary>Adds the paths a graphics state holds to <paramref name="held"/>, and counts the walk over it as work.</summary>
     private void Hold(PsGraphicsState state, ref long held)
     {
+        long visited = 1;
         Count(state.Path, ref held);
         for (PsClip? clip = state.Clip; clip is not null; clip = clip.Parent)
         {
+            visited++;
             Count(clip.Path, ref held);
         }
 
         for (PsClipStack? stack = state.ClipStack; stack is not null; stack = stack.Next)
         {
+            visited++;
             for (PsClip? clip = stack.Clip; clip is not null; clip = clip.Parent)
             {
+                visited++;
                 Count(clip.Path, ref held);
             }
         }
+
+        Charge(1 + (visited / 4));
 
         void Count(PsPath path, ref long total)
         {

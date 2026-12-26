@@ -399,6 +399,12 @@ internal sealed partial class PostScriptInterpreter
             return PsError.RangeCheck;
         }
 
+        // No family's name is longer, and a longer one is not made into text to find that out.
+        if (familyObject.AsName.Bytes.Length > 32)
+        {
+            return PsError.Undefined;
+        }
+
         string family = familyObject.AsName.ToString();
         PsObject? source = operand.Type == PsType.Name ? null : operand;
         switch (family)
@@ -582,9 +588,17 @@ internal sealed partial class PostScriptInterpreter
         return PsError.None;
     }
 
-    private static string ColorantName(in PsObject o)
+    /// <summary>A colorant's name as text: one for each name, and for a string a new one, counted before it is made.</summary>
+    private string ColorantName(in PsObject o)
     {
-        return o.Type == PsType.Name ? o.AsName.ToString() : System.Text.Encoding.Latin1.GetString(o.StringSpan);
+        if (o.Type == PsType.Name)
+        {
+            return NameText(o.AsName);
+        }
+
+        Charge(o.Length / 64);
+        Allocate((o.Length * 2L) + 32);
+        return System.Text.Encoding.Latin1.GetString(o.StringSpan);
     }
 
     private PsError ParseDeviceN(ReadOnlySpan<PsObject> parameters, PsObject? source, int depth, out PsColorSpace? space)
@@ -879,6 +893,9 @@ internal sealed partial class PostScriptInterpreter
             return PsError.RangeCheck;
         }
 
+        // Every string is looked at and compared each time, however short, and the space keeps a reference to each.
+        Charge(count + ((long)count * length / 64));
+        Allocate(8L * count);
         strings = new byte[count][];
         for (int i = 0; i < count; i++)
         {
@@ -893,7 +910,6 @@ internal sealed partial class PostScriptInterpreter
                 return PsError.RangeCheck;
             }
 
-            Charge(length / 64);
             strings[i] = TableString(s);
         }
 

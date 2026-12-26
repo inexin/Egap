@@ -569,6 +569,8 @@ internal sealed partial class PostScriptInterpreter
             return PsError.RangeCheck;
         }
 
+        // A name's text can be as long as a string's.
+        Charge(o.Type == PsType.String ? 0 : text.Length / 64);
         text.CopyTo(target.StringSpan);
         return ReplaceTwo(target.Interval(0, text.Length));
     }
