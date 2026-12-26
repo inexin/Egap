@@ -81,6 +81,9 @@ public sealed class PdfImage
 
     private readonly PdfInlineImage? inline;
 
+    // The limits an inline image's filters run under: those of the document whose content holds it.
+    private readonly PdfReadOptions readOptions = PdfReadOptions.Default;
+
     internal PdfImage(PdfStream stream, PdfDictionary? resources, PdfDocument? document = null)
     {
         Stream = stream;
@@ -89,9 +92,10 @@ public sealed class PdfImage
         Document = document;
     }
 
-    internal PdfImage(PdfInlineImage inline, PdfDictionary? resources)
+    internal PdfImage(PdfInlineImage inline, PdfDictionary? resources, PdfReadOptions? readOptions = null)
     {
         this.inline = inline;
+        this.readOptions = readOptions ?? PdfReadOptions.Default;
         Parameters = Expand(inline.Parameters);
         Resources = resources;
     }
@@ -202,7 +206,7 @@ public sealed class PdfImage
         ArgumentNullException.ThrowIfNull(image);
         PdfDocument document = Replaceable();
         encoding ??= PdfImageEncoding.Flate;
-        PdfStream encoded = encoding.Quality is int quality ? ImageEncoder.EncodeJpeg(document, image, quality) : ImageEncoder.Encode(document, image);
+        PdfStream encoded = encoding.Quality is int quality ? ImageEncoder.EncodeJpeg(document, image, quality, keepProfile: true) : ImageEncoder.Encode(document, image);
         Take(encoded);
     }
 
@@ -267,7 +271,7 @@ public sealed class PdfImage
         }
 
         byte[] encoded = inline!.Data.ToArray();
-        return FilterChain.Decode(Parameters, encoded, new DecodeContext(PdfReadOptions.Default, new WarningLog(strict: false), encoded.Length, null));
+        return FilterChain.Decode(Parameters, encoded, new DecodeContext(readOptions, new WarningLog(strict: false), encoded.Length, null));
     }
 
     /// <summary>An inline image's dictionary with full keys and filter names.</summary>

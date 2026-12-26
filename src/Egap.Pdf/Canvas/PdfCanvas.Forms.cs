@@ -83,7 +83,7 @@ public sealed partial class PdfCanvas
         });
         pattern.SetDecodedBytes(cells.ToArray());
         PdfName name = AddResource("Pattern", Page.Document.Objects.Add(pattern));
-        RectF bounds = DeviceClipBounds;
+        RectF bounds = ClipArea;
         content.Save().ColorSpace("Pattern").Color([], name);
         content.Rectangle(bounds.X, bounds.Y, bounds.Width, bounds.Height).Fill(false).Restore();
     }

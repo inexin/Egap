@@ -25,6 +25,9 @@ internal sealed class CMap
 
     private const int MaxCid = ushort.MaxValue;
 
+    /// <summary>How many operands of a block are gathered before its mappings are read: a multiple of two and of three.</summary>
+    private const int ReadAt = 3072;
+
     private readonly List<(byte[] Low, byte[] High)> codespaces = [];
     private readonly Dictionary<(int Length, int Code), int> cids = [];
     private readonly List<(int Length, int Low, int High, int Cid)> cidRanges = [];
@@ -154,7 +157,7 @@ internal sealed class CMap
         Span<byte> bytes = stackalloc byte[4];
         for (int length = 1; length <= 4; length++)
         {
-            if (length < 4 && code >= 1 << (8 * length))
+            if (length < 4 && (uint)code >= 1u << (8 * length))
             {
                 continue;
             }
@@ -375,6 +378,9 @@ internal sealed class CMap
         PostScriptScanner scanner = new(data) { Lenient = true, DoublePrecision = true };
         Operands operands = new();
         int mappings = 0;
+
+        // A block's mappings are read at its end, or once many are complete, so a block of any size keeps every one.
+        Block block = Block.None;
         while (scanner.Next() is var kind && kind != PostScriptTokenKind.EndOfData)
         {
             switch (kind)
@@ -392,10 +398,63 @@ internal sealed class CMap
                     operands.Add(OperandKind.Name, scanner.Bytes);
                     break;
                 case PostScriptTokenKind.Name:
-                    Run(scanner.Bytes, operands, ref mappings);
+                    ReadOnlySpan<byte> name = scanner.Bytes;
+                    if (name.StartsWith("begin"u8) || name.StartsWith("end"u8))
+                    {
+                        Block named = BlockOf(name);
+                        if (named != Block.None)
+                        {
+                            block = name[0] == 'b' ? named : Block.None;
+                            operands.InBlock = block != Block.None;
+                        }
+                    }
+
+                    Run(name, operands, ref mappings);
                     break;
             }
+
+            int stride = block switch
+            {
+                Block.None => 0,
+                Block.BfRange or Block.CidRange => 3,
+                _ => 2,
+            };
+            if (stride > 0 && operands.Count >= ReadAt && operands.Count % stride == 0 && operands.OpenArrays == 0)
+            {
+                switch (block)
+                {
+                    case Block.BfChar:
+                        ReadChars(operands, text: true, ref mappings);
+                        break;
+                    case Block.CidChar:
+                        ReadChars(operands, text: false, ref mappings);
+                        break;
+                    case Block.BfRange:
+                        ReadBfRanges(operands, ref mappings);
+                        break;
+                    case Block.CidRange:
+                        ReadCidRanges(operands, ref mappings);
+                        break;
+                    default:
+                        ReadCodespaces(operands);
+                        break;
+                }
+
+                operands.Clear();
+            }
         }
+    }
+
+    /// <summary>The block of mappings a <c>begin</c> or <c>end</c> operator names, or <see cref="Block.None"/> for any other.</summary>
+    private static Block BlockOf(ReadOnlySpan<byte> name)
+    {
+        ReadOnlySpan<byte> block = name[(name[0] == 'e' ? 3 : 5)..];
+        return block.SequenceEqual("bfchar"u8) ? Block.BfChar
+            : block.SequenceEqual("cidchar"u8) ? Block.CidChar
+            : block.SequenceEqual("bfrange"u8) ? Block.BfRange
+            : block.SequenceEqual("cidrange"u8) ? Block.CidRange
+            : block.SequenceEqual("codespacerange"u8) ? Block.Codespaces
+            : Block.None;
     }
 
     /// <summary>Runs one operator on the operands before it. The ones a CMap does not need leave them where they are.</summary>
@@ -568,6 +627,16 @@ internal sealed class CMap
         }
     }
 
+    private enum Block : byte
+    {
+        None,
+        BfChar,
+        CidChar,
+        BfRange,
+        CidRange,
+        Codespaces,
+    }
+
     private enum OperandKind : byte
     {
         Number,
@@ -594,10 +663,24 @@ internal sealed class CMap
 
         public int Count => stack.Count;
 
+        /// <summary>How many arrays are open and not yet closed.</summary>
+        public int OpenArrays { get; private set; }
+
+        /// <summary>Whether the operands are those of a block of mappings, which is read a mapping at a time.</summary>
+        public bool InBlock { get; set; }
+
+        /// <summary>Whether no more fit: an array within a block holds no more items than a CMap holds mappings.</summary>
+        private bool Full => InBlock && stack.Count > MaxMappings;
+
         public Operand this[Index index] => stack[index];
 
         public void Add(OperandKind kind, ReadOnlySpan<byte> value)
         {
+            if (Full)
+            {
+                return;
+            }
+
             if (value.Length > bytes.Length - used)
             {
                 Array.Resize(ref bytes, (int)Math.Min(Math.Max((long)used + value.Length, bytes.Length * 2L), Array.MaxLength));
@@ -610,8 +693,14 @@ internal sealed class CMap
 
         public void Add(Operand operand)
         {
+            if (Full)
+            {
+                return;
+            }
+
+            // Outside a block only the last few operands are ever used.
             stack.Add(operand);
-            if (stack.Count > 4096)
+            if (!InBlock && stack.Count > 4096)
             {
                 stack.RemoveRange(0, 2048);
             }
@@ -619,17 +708,21 @@ internal sealed class CMap
 
         public void Open()
         {
+            OpenArrays++;
             Add(new Operand(OperandKind.ArrayStart, 0, 0, 0));
         }
 
         /// <summary>An array closes: the operands since its opening bracket become the items of one.</summary>
         public void Close()
         {
-            int open = stack.FindLastIndex(o => o.Kind == OperandKind.ArrayStart);
+            int open = OpenArrays > 0 ? stack.FindLastIndex(o => o.Kind == OperandKind.ArrayStart) : -1;
             if (open < 0)
             {
+                OpenArrays = 0;
                 return;
             }
+
+            OpenArrays--;
 
             int start = items.Count, count = stack.Count - open - 1;
             items.AddRange(CollectionsMarshal.AsSpan(stack)[(open + 1)..]);
@@ -642,6 +735,7 @@ internal sealed class CMap
             stack.Clear();
             items.Clear();
             used = 0;
+            OpenArrays = 0;
         }
 
         public ReadOnlySpan<byte> Bytes(Operand operand)

@@ -359,6 +359,22 @@ public sealed class PdfStructureTree
         return new PdfMarkedContentReference(page.Dictionary, mcid, null) { Raw = raw };
     }
 
+    /// <summary>
+    /// Adds marked content that is in a form's content rather than the page's, and returns its marked-content reference, whose
+    /// <c>/Stm</c> the caller sets once the form is written.
+    /// </summary>
+    internal PdfDictionary AddStreamContent(PdfStructureElement element, PdfPage page, int mcid)
+    {
+        PdfDictionary reference = new() { ["Type"] = PdfName.Get("MCR"), ["MCID"] = new PdfInteger(mcid) };
+        if (page.Reference is PdfReference pageReference)
+        {
+            reference["Pg"] = pageReference;
+        }
+
+        Insert(element.Dictionary, reference, null);
+        return reference;
+    }
+
     internal PdfObjectReference AddObject(PdfStructureElement element, PdfPage page, PdfAnnotation annotation)
     {
         PdfObject target = (PdfObject?)annotation.Reference ?? throw new ArgumentException("The annotation must be on a page (an indirect object) to be tagged.", nameof(annotation));
