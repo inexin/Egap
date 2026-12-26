@@ -217,4 +217,52 @@ public sealed class MetadataTests
     {
         return PdfDate.ParsePdf(info.GetText("ModDate"));
     }
+
+    [Fact]
+    public void SettingXmpFromInfoLeavesMatchingPropertiesAlone()
+    {
+        using PdfDocument document = PdfDocument.Create();
+        document.Metadata.SetXmp(System.Xml.Linq.XDocument.Parse("""
+            <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:dc="http://purl.org/dc/elements/1.1/">
+              <rdf:Description rdf:about="">
+                <dc:title><rdf:Alt>
+                  <rdf:li xml:lang="x-default">Report</rdf:li><rdf:li xml:lang="fr-FR">Rapport</rdf:li>
+                </rdf:Alt></dc:title>
+                <dc:description><rdf:Alt>
+                  <rdf:li xml:lang="x-default">Old</rdf:li><rdf:li xml:lang="en">Old</rdf:li><rdf:li xml:lang="nb">Gammel</rdf:li>
+                </rdf:Alt></dc:description>
+                <dc:creator><rdf:Seq><rdf:li>Ada</rdf:li><rdf:li>Bo</rdf:li></rdf:Seq></dc:creator>
+              </rdf:Description>
+            </rdf:RDF>
+            """));
+        PdfDictionary info = new() { ["Title"] = PdfString.FromText("Report"), ["Author"] = PdfString.FromText("Ada; Bo"), ["Producer"] = PdfString.FromText("Maker"), ["Subject"] = PdfString.FromText("New") };
+        document.Trailer["Info"] = document.Objects.Add(info);
+
+        document.Metadata.SyncXmpFromInfo();
+
+        string xml = document.Metadata.GetXmp()!.ToString();
+        Assert.Contains("Rapport", xml, StringComparison.Ordinal);
+        Assert.Contains(">Ada<", xml, StringComparison.Ordinal);
+        Assert.Contains("Maker", xml, StringComparison.Ordinal);
+        Assert.Contains("Gammel", xml, StringComparison.Ordinal);
+        Assert.DoesNotContain(">Old<", xml, StringComparison.Ordinal);
+        Assert.Empty(document.Metadata.InfoXmpMismatches());
+    }
+
+    [Fact]
+    [Trait("Category", "Timing")]
+    public void AnExtensionSchemaWithManyUrisAndNamesIsCheckedQuickly()
+    {
+        const int count = 20_000;
+        string schema = string.Concat(Enumerable.Repeat("<s:namespaceURI/>", count)) + string.Concat(Enumerable.Repeat("<p:name>a</p:name>", count));
+        using PdfDocument document = PdfDocument.Create();
+        document.Metadata.SetXmp(System.Xml.Linq.XDocument.Parse(
+            "<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\" xmlns:s=\"http://www.aiim.org/pdfa/ns/schema#\" xmlns:p=\"http://www.aiim.org/pdfa/ns/property#\">"
+            + "<rdf:Description rdf:about=\"\"><s:x>" + schema + "</s:x></rdf:Description></rdf:RDF>"));
+        System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+
+        document.Metadata.XmpPdfAProblems();
+
+        Assert.InRange(watch.Elapsed.TotalSeconds, 0, 2);
+    }
 }
