@@ -34,6 +34,7 @@ internal sealed partial class HtmlWriter
     // Markup view: each author's place in the palette, the authors whose colours the style sheet needs, and the change
     // whose ins or del element is open.
     private readonly bool markup;
+    private readonly Dictionary<ParagraphStyle, ParagraphFormat> styleFormats = [];
     private Dictionary<string, int>? authors;
     private SortedSet<int>? authorsUsed;
     private Revision? openRevision;
@@ -583,7 +584,7 @@ internal sealed partial class HtmlWriter
         }
 
         body.Append('<').Append(tag);
-        List<(string, string)> direct = ParagraphCss(paragraph.Format, effective.Bidi);
+        List<(string, string)> direct = DirectCss(paragraph, effective.Bidi);
         KeepSpaces(paragraph, direct);
         Attributes(paragraph, direct, paragraph.Style ?? document.Styles.GetDefault(StyleType.Paragraph), effective.Bidi);
         body.Append('>');
@@ -754,7 +755,7 @@ internal sealed partial class HtmlWriter
             }
 
             open.Push(current with { Next = number + 1 });
-            List<(string, string)> direct = ParagraphCss(item.Format, format.Bidi);
+            List<(string, string)> direct = DirectCss(item, format.Bidi);
             // The list indents its items itself, from the side they start on.
             direct.RemoveAll(format.Bidi ? d => d.Item1 is "margin-right" or "text-indent" : d => d.Item1 is "margin-left" or "text-indent");
             // White space is kept around the item's own text only: on the item it would reach the lists nested in it, and
@@ -1724,6 +1725,52 @@ internal sealed partial class HtmlWriter
     }
 
     private List<(string, string)> StyleParagraphCss(ParagraphFormat format) => ParagraphCss(format, format.Bidi == true);
+
+    /// <summary>
+    /// A paragraph's own formatting as CSS. Its style's class puts start and end on the sides the style's direction gives;
+    /// where the paragraph runs the other way, the style's alignment and indents are said again on the paragraph's sides.
+    /// </summary>
+    private List<(string, string)> DirectCss(Paragraph paragraph, bool rightToLeft)
+    {
+        List<(string, string)> css = ParagraphCss(paragraph.Format, rightToLeft);
+        if ((paragraph.Style ?? document.Styles.GetDefault(StyleType.Paragraph)) is not ParagraphStyle style)
+        {
+            return css;
+        }
+
+        if (!styleFormats.TryGetValue(style, out ParagraphFormat? styled))
+        {
+            styleFormats[style] = styled = Merged(style, s => (s as ParagraphStyle)?.ParagraphFormat, document.Styles.DefaultParagraphFormat);
+        }
+
+        if ((styled.Bidi == true) == rightToLeft)
+        {
+            return css;
+        }
+
+        ParagraphFormat direct = paragraph.Format, moved = new();
+        if (direct.Alignment is null)
+        {
+            moved.Alignment = styled.Alignment;
+        }
+
+        // Both sides are said, as the class's margin on the side that is now the other one must give way.
+        if (styled.LeftIndent is not null || styled.RightIndent is not null)
+        {
+            if (direct.LeftIndent is null)
+            {
+                moved.LeftIndent = styled.LeftIndent ?? 0;
+            }
+
+            if (direct.RightIndent is null)
+            {
+                moved.RightIndent = styled.RightIndent ?? 0;
+            }
+        }
+
+        css.AddRange(ParagraphCss(moved, rightToLeft));
+        return css;
+    }
 
     /// <summary>
     /// A paragraph format as CSS. The model's left and right are the paragraph's start and end: right to left, CSS's right
