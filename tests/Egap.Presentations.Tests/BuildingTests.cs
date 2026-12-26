@@ -1,7 +1,9 @@
 using System.IO.Compression;
+using System.Text;
 using System.Xml.Linq;
 
 using Egap.Documents;
+using Egap.Presentations.Pptx;
 
 namespace Egap.Presentations.Tests;
 
@@ -9,6 +11,64 @@ namespace Egap.Presentations.Tests;
 public sealed class BuildingTests
 {
     private static readonly byte[] Png = Convert.FromBase64String(PptxBuilder.PngBase64);
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void RemovingOneShapeOfSeveralWrittenTwoWaysKeepsTheOthers(bool grouped)
+    {
+        const string mc = "http://schemas.openxmlformats.org/markup-compatibility/2006";
+        string shapes = PptxBuilder.Rectangle(5, "Five", 0, 0, 100, 100, "5") + PptxBuilder.Rectangle(6, "Six", 200, 0, 100, 100, "6");
+        if (grouped)
+        {
+            shapes = "<p:grpSp><p:nvGrpSpPr><p:cNvPr id=\"4\" name=\"Group\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>" + shapes + "</p:grpSp>";
+        }
+
+        PptxBuilder builder = new();
+        builder.Slides.Add($"<mc:AlternateContent xmlns:mc=\"{mc}\" xmlns:a14=\"http://schemas.microsoft.com/office/drawing/2010/main\"><mc:Choice Requires=\"a14\">{shapes}</mc:Choice><mc:Fallback>{shapes}</mc:Fallback></mc:AlternateContent>");
+        Presentation presentation = Presentation.Load(new MemoryStream(builder.Build()));
+        SlideShapeCollection collection = grouped ? Assert.IsType<GroupShape>(presentation.Slides[0].Shapes[0]).Shapes : presentation.Slides[0].Shapes;
+
+        Assert.True(collection.Remove(collection[0]));
+        Presentation reloaded = Reload(presentation);
+
+        SlideShapeCollection left = grouped ? Assert.IsType<GroupShape>(reloaded.Slides[0].Shapes[0]).Shapes : reloaded.Slides[0].Shapes;
+        Assert.Equal("Six", Assert.Single(left).Name);
+        Assert.DoesNotContain(reloaded.Slides[0].Xml.Root.Descendants(), e => e.Name.LocalName == "cNvPr" && (string?)e.Attribute("id") == "5");
+    }
+
+    [Fact]
+    public void RemovingASlideRemovesTheLinksToIt()
+    {
+        XNamespace a = "http://schemas.openxmlformats.org/drawingml/2006/main";
+        XNamespace r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+        Presentation presentation = Presentation.Create();
+        SlideLayout layout = presentation.SlideMasters[0].Layouts[6];
+        Slide first = presentation.Slides.Add(layout);
+        Slide second = presentation.Slides.Add(layout);
+        first.Shapes.AddTextBox(new ShapeTransform(0, 0, 3000000, 500000), "Go to two");
+        foreach (SlideBase page in new SlideBase[] { first, layout })
+        {
+            presentation.Package.AddRelationship(page.PartName, PptxNames.SlideRelationship, second.PartName, "rIdTwo", external: false);
+        }
+
+        XElement link = new(a + "hlinkClick", new XAttribute(r + "id", "rIdTwo"), new XAttribute("action", "ppaction://hlinksldjump"));
+        first.Xml.Root.Descendants(a + "rPr").First().Add(link);
+        first.Xml.MarkChanged();
+        layout.Xml.Root.Descendants().First(e => e.Name.LocalName == "cNvPr").Add(new XElement(link));
+        layout.Xml.MarkChanged();
+
+        Assert.True(presentation.Slides.Remove(second));
+        Presentation reloaded = Reload(presentation);
+
+        foreach (SlideBase page in new SlideBase[] { reloaded.Slides[0], reloaded.SlideMasters[0].Layouts[6] })
+        {
+            Assert.Empty(page.Xml.Root.Descendants(a + "hlinkClick"));
+            Assert.DoesNotContain(reloaded.Package.Relationships(page.PartName), relationship => relationship.Id == "rIdTwo");
+        }
+
+        Assert.Equal("Go to two", Assert.IsType<AutoShape>(reloaded.Slides[0].Shapes[0]).TextBody!.Text);
+    }
 
     [Fact]
     public void ANewPresentationHasOneMasterWithTheElevenLayouts()
@@ -28,6 +88,53 @@ public sealed class BuildingTests
         Assert.Equal("Egap", master.Theme!.Name);
         Assert.Null(presentation.NotesMasterPartName);
         Assert.Empty(presentation.Sections);
+    }
+
+    [Fact]
+    [Trait("Category", "Timing")]
+    public void ALongSlideListIsLoadedInTimeProportionalToIt()
+    {
+        // Entries that name no relationship of the presentation's, among as many relationships: each is looked up once.
+        const int Count = 40_000;
+        PptxBuilder builder = new();
+        byte[] package = builder.Build();
+        string list = string.Concat(Enumerable.Range(0, Count).Select(i => $"<p:sldId id=\"{1000 + i}\" r:id=\"none{i:D6}\"/>"));
+        string links = string.Concat(Enumerable.Range(0, Count).Select(i =>
+            $"<Relationship Id=\"link{i:D6}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink\" Target=\"https://example.com/\" TargetMode=\"External\"/>"));
+        const string Main = "ppt/presentation.xml", Rels = "ppt/_rels/presentation.xml.rels";
+        package = PptxBuilder.WithEntry(package, Main, Encoding.UTF8.GetBytes(PptxBuilder.Entry(package, Main).Replace("</p:sldIdLst>", list + "</p:sldIdLst>", StringComparison.Ordinal)));
+        package = PptxBuilder.WithEntry(package, Rels, Encoding.UTF8.GetBytes(PptxBuilder.Entry(package, Rels).Replace("</Relationships>", links + "</Relationships>", StringComparison.Ordinal)));
+
+        System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+        Presentation deck = Presentation.Load(new MemoryStream(package));
+
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), clock.Elapsed.ToString());
+        Assert.Single(deck.Slides);
+    }
+
+    [Theory]
+    [InlineData(500_000_000, 500_000_000, 51_206_400, 51_206_400)]
+    [InlineData(1, 51_206_400, 914_400, 51_206_400)]
+    [InlineData(-5, 0, 914_400, 914_400)]
+    public void ASizeOutsideWhatASlideCanHaveIsHeldToIt(long cx, long cy, long width, long height)
+    {
+        Presentation presentation = Presentation.Create();
+        foreach (string name in new[] { "sldSz", "notesSz" })
+        {
+            XElement size = presentation.Main.Root.Elements().Single(e => e.Name.LocalName == name);
+            size.SetAttributeValue("cx", cx);
+            size.SetAttributeValue("cy", cy);
+        }
+
+        presentation.Main.MarkChanged();
+        Presentation read = Reload(presentation);
+
+        Assert.Equal(new SlideSize(width, height), read.SlideSize);
+        Assert.Equal(new SlideSize(width, height), read.NotesSize);
+
+        // Setting the size read puts it in the file in place of the one that was there.
+        read.SlideSize = new SlideSize(width, height);
+        Assert.Equal(width, (long)read.Main.Root.Elements().Single(e => e.Name.LocalName == "sldSz").Attribute("cx")!);
     }
 
     [Fact]

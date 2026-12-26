@@ -27,8 +27,9 @@ internal sealed class ShapeLook
         e => e.Name == A + "sp3d",
     ];
 
-    private ShapeLook(XElement properties, XElement? style, List<XElement> textBodies, string? placeholderType)
+    private ShapeLook(XElement properties, XElement? style, XElement? ownBody, List<XElement> textBodies, string? placeholderType)
     {
+        OwnBody = ownBody;
         Properties = properties;
         Style = style;
         TextBodies = textBodies;
@@ -40,6 +41,12 @@ internal sealed class ShapeLook
 
     /// <summary>The shape's style (<c>p:style</c>) with its theme references, its own or the first in the chain.</summary>
     public XElement? Style { get; }
+
+    /// <summary>
+    /// The shape's own text body, or null when it has none. Its paragraphs are the shape's text; the bodies of its
+    /// placeholders only lend their settings.
+    /// </summary>
+    public XElement? OwnBody { get; }
 
     /// <summary>The text bodies, the shape's own first, then its layout placeholder's and master placeholder's.</summary>
     public List<XElement> TextBodies { get; }
@@ -90,7 +97,7 @@ internal sealed class ShapeLook
             type = (string?)root.Attribute("type") ?? type;
         }
 
-        return new ShapeLook(properties, style, bodies, type);
+        return new ShapeLook(properties, style, shape.Element.Element(P + "txBody"), bodies, type);
     }
 
     private static XElement? OwnProperties(SlideShape shape) => shape.Element.Element(P + "spPr");

@@ -447,7 +447,7 @@ internal sealed partial class SlideRenderer
         TextFrame frame = new(look, MasterTextStyle(look), presentation.Main.Root.Element(P + "defaultTextStyle"), Theme, Fonts, Fields)
         {
             Pictures = BulletPicture,
-            Links = observer is null ? null : (area, matrix, link) => observer.Link(ToPage(area, matrix), link, ownerPart),
+            Links = TextLinks(ownerPart),
         };
         if (frame.Upright)
         {
@@ -458,8 +458,41 @@ internal sealed partial class SlideRenderer
             rotation += 180;
         }
 
-        TextEngine.Draw(canvas, rect, rotation, frame);
+        DrawUnmirrored(rect, rotation, frame);
     }
+
+    /// <summary>
+    /// Draws text into <paramref name="rect"/>, turned by <paramref name="rotation"/> degrees. Where flipped groups around it
+    /// mirror the canvas, the text is mirrored back about its own centre: PowerPoint mirrors the shapes and where they stand,
+    /// never the letters, and a group flipped top to bottom turns its text upside down.
+    /// </summary>
+    private void DrawUnmirrored(RectF rect, double rotation, TextFrame frame)
+    {
+        if (canvas.Matrix.GetDeterminant() * pageMatrix.GetDeterminant() >= 0)
+        {
+            TextEngine.Draw(canvas, rect, rotation, frame);
+            return;
+        }
+
+        Vector2 center = new(rect.X + (rect.Width / 2), rect.Y + (rect.Height / 2));
+        int saved = canvas.Save();
+        try
+        {
+            canvas.Translate(center.X, center.Y);
+            canvas.Rotate((float)rotation);
+            canvas.Scale(-1, 1);
+            canvas.Translate(-center.X, -center.Y);
+            TextEngine.Draw(canvas, rect, 0, frame);
+        }
+        finally
+        {
+            canvas.RestoreToCount(saved);
+        }
+    }
+
+    /// <summary>Where the links of a text frame's runs are told: to the observer, as part <paramref name="ownerPart"/>'s.</summary>
+    private Action<RectF, Matrix3x2, XElement>? TextLinks(string ownerPart) =>
+        observer is null ? null : (area, matrix, link) => observer.Link(ToPage(area, matrix), link, ownerPart);
 
     /// <summary>A picture bullet's picture: the relationship is the part's that holds the bullet's element.</summary>
     private BlipImage? BulletPicture(XElement element, string id)

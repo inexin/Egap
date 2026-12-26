@@ -25,10 +25,12 @@ internal sealed class TextFrame
 
     private readonly XElement?[]?[] levels = new XElement?[]?[9];
     private readonly XElement? fontReference;
+    private readonly XElement? text;
 
     public TextFrame(ShapeLook look, XElement? masterStyle, XElement? defaultStyle, Theme theme, SlideFonts fonts, FieldValues fields)
     {
         Bodies = look.TextBodies;
+        text = look.OwnBody;
         MasterStyle = masterStyle;
         DefaultStyle = defaultStyle;
         Theme = theme;
@@ -46,6 +48,7 @@ internal sealed class TextFrame
     public TextFrame(XElement textBody, XElement body, XElement? runDefaults, XElement? masterStyle, XElement? defaultStyle, Theme theme, SlideFonts fonts, FieldValues fields)
     {
         Bodies = [textBody];
+        text = textBody;
         MasterStyle = masterStyle;
         DefaultStyle = defaultStyle;
         Theme = theme;
@@ -85,8 +88,8 @@ internal sealed class TextFrame
     /// <summary>Whether the text stays level when the shape turns (<c>upright</c>).</summary>
     public bool Upright => BodyAttribute("upright") is "1" or "true";
 
-    /// <summary>The paragraphs: the shape's own text body's.</summary>
-    public IEnumerable<XElement> Paragraphs => Bodies.Count > 0 ? Bodies[0].Elements(A + "p") : [];
+    /// <summary>The paragraphs: the shape's own text body's, none when it has no body of its own.</summary>
+    public IEnumerable<XElement> Paragraphs => text?.Elements(A + "p") ?? [];
 
     /// <summary>A body property attribute, the first the chain sets.</summary>
     public string? BodyAttribute(string name)

@@ -136,6 +136,7 @@ colours, Calibri Light and Calibri) and the eleven standard layouts, from Title 
 `SlideMaster.GetLayout` finds a layout by its type. `Slides.Add` and `Slides.Insert` add a slide that follows a layout,
 with an empty placeholder for each of the layout's but the date, footer and slide number; `Remove`, `RemoveAt` and `Move`
 take a slide out or move it, and a removed slide's notes page, comments and the pictures only it used go with it.
+Click and hover links to it elsewhere in the deck are removed too; the shapes and text that had them stay.
 
 `Shapes.AddShape` adds a preset shape (`rect`, `roundRect`, `ellipse` and the rest) filled in the theme's first accent
 colour, `AddTextBox` a text box, `AddPicture` a PNG, JPEG, GIF, BMP or TIFF picture (an image stored once however often it
@@ -520,10 +521,12 @@ What is drawn:
   columns, vertical text, rotation, the stored autofit scale, alignment, indents, line and paragraph spacing, tab stops,
   right-to-left paragraphs, bullets (characters, automatic numbers, pictures), fonts by script, bold, italic, underline
   styles, strikethrough, superscript and subscript, capitals, character spacing, kerning, solid and gradient text fills,
-  outlines, highlights, hyperlink colours, and slide number and date fields.
+  outlines, highlights, hyperlink colours, and slide number and date fields. An empty placeholder draws no text. Text
+  in a flipped group is not mirrored; a group flipped top to bottom turns it upside down.
 - Tables with their cell fills, borders, margins and text, merged cells, and their table style: the deck's own or one of
   PowerPoint's built-in styles, with the parts the table turns on (header and total rows, first and last columns, banded
-  rows and columns).
+  rows and columns). A table that names no style has a thin grid and no fill, as in PowerPoint. Turned text in a cell
+  wraps within the row's height and does not stretch the row.
 - Charts, drawn by Egap.Documents' chart renderer; SmartArt diagrams, from the drawing PowerPoint stores with them;
   equations in text; ink, with each stroke's colour, width, tip and transparency, highlighters at half strength; video and
   audio as their poster pictures.
@@ -817,7 +820,6 @@ deck.Save("salaries-locked.pptx", new PresentationSaveOptions { Password = "Long
 - Transitions and animations are kept and can be set or removed, but not played; animation effects cannot be added.
 - New placeholders on a slide copy the layout's type and index only; the inherited text and list styles are not worked
   out, only the position (`EffectiveTransform`).
-- Removing a slide leaves links to it from other slides as they are.
 - Importing a slide leaves out the fonts embedded in its deck and its custom shows; a slide from a deck of another size
   keeps its positions (use `SetSlideSize` first to match).
 - PowerPoint 97-2003 files (PPT) and files protected with rights management (IRM) are not read.

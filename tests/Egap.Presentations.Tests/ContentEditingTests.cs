@@ -2,6 +2,9 @@ using System.IO.Compression;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
+using Egami;
+using Egami.Pixels;
+
 using Egap.Documents.Charts;
 using Egap.Presentations.Pptx;
 
@@ -36,6 +39,127 @@ public sealed class ContentEditingTests
 
         Presentation back = BuildingTests.Reload(deck);
         Assert.Equal("Bye world", ((AutoShape)back.Slides[0].Shapes[0]).TextBody!.Text);
+    }
+
+    [Theory]
+    [InlineData(ChartType.Scatter)]
+    [InlineData(ChartType.Column)]
+    public void EachSeriesKeepsItsOwnCategoriesWhenAChartIsSaved(ChartType type)
+    {
+        Presentation deck = Presentation.Create();
+        Slide slide = deck.Slides.Add(deck.SlideMasters[0].GetLayout(SlideLayoutType.Blank)!);
+        Chart chart = Chart.Create(type);
+        ChartSeries one = chart.Plots[0].Series.Add([1.0, 2, 3], name: "One");
+        ChartSeries two = chart.Plots[0].Series.Add([4.0, 5, 6], name: "Two");
+        one.Values.SetNumbers([1, 2, 3]);
+        one.Categories.SetNumbers([1, 2, 3]);
+        two.Categories.SetNumbers([10, 20, 30]);
+        slide.Shapes.AddChart(chart, Box);
+
+        Presentation back = BuildingTests.Reload(deck);
+        Chart read = ((GraphicFrame)back.Slides[0].Shapes[0]).Chart!;
+
+        Assert.Equal([1, 2, 3], read.Series[0].Categories.Numbers);
+        Assert.Equal([10, 20, 30], read.Series[1].Categories.Numbers);
+        Assert.NotEqual(read.Series[0].Categories.Reference, read.Series[1].Categories.Reference);
+    }
+
+    [Fact]
+    public void SavingAChartClearsOnlyTheCellsItsWorkbookHas()
+    {
+        Presentation deck = Presentation.Create();
+        Slide slide = deck.Slides.Add(deck.SlideMasters[0].GetLayout(SlideLayoutType.Blank)!);
+        Chart chart = Chart.Create(ChartType.Column);
+        chart.Plots[0].Series.Add([1.0, 2, 3], name: "One");
+        slide.Shapes.AddChart(chart, Box);
+        Presentation back = BuildingTests.Reload(deck);
+        Chart read = ((GraphicFrame)back.Slides[0].Shapes[0]).Chart!;
+
+        // A reference far past the data, as a file may give: 26 columns of 100,000 rows.
+        read.Series[0].Values.Reference = "Sheet1!$B$2:$AA$100001";
+        using MemoryStream saved = new();
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        back.Save(saved);
+
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 60_000_000);
+        Presentation again = Presentation.Load(new MemoryStream(saved.ToArray()));
+        Chart written = ((GraphicFrame)again.Slides[0].Shapes[0]).Chart!;
+        Assert.Equal([1, 2, 3], written.Series[0].Values.Numbers);
+    }
+
+    [Theory]
+    [InlineData("3000000000")]
+    [InlineData("2147483647")]
+    public void ASpanPastTheTableEndsAtItsEdge(string span)
+    {
+        Presentation deck = Presentation.Create();
+        Slide slide = deck.Slides.Add(deck.SlideMasters[0].GetLayout(SlideLayoutType.Blank)!);
+        SlideTable table = slide.Shapes.AddTable(3, 2, Box).Table!;
+        XElement first = slide.Xml.Root.Descendants(A + "tc").First();
+        first.SetAttributeValue("rowSpan", span);
+        first.SetAttributeValue("gridSpan", span);
+
+        Assert.Equal((3, 2), (table.Cell(0, 0).RowSpan, table.Cell(0, 0).ColumnSpan));
+        using Raster<Rgba8> drawn = slide.Render(new SlideRenderOptions { Width = 320 });
+        using MemoryStream pdf = new();
+        deck.SaveAsPdf(pdf);
+        table.Split(table.Cell(0, 0));
+        Assert.Equal((1, 1), (table.Cell(0, 0).RowSpan, table.Cell(0, 0).ColumnSpan));
+    }
+
+    [Fact]
+    public void ReplacePutsManyMatchesAcrossRunsAndLineBreaksInPlace()
+    {
+        Presentation deck = Presentation.Create();
+        Slide slide = deck.Slides.Add(deck.SlideMasters[0].GetLayout(SlideLayoutType.Blank)!);
+        AutoShape box = slide.Shapes.AddTextBox(Box, "x");
+        XElement paragraph = box.TextBody!.Element.Element(A + "p")!;
+        paragraph.ReplaceNodes(Run("one two o", bold: true), Run("ne", bold: false), new XElement(A + "br"), Run("one", bold: false));
+        box.TextBody.Refresh();
+
+        Assert.Equal(3, deck.Replace("one", "1"));
+        Assert.Equal("1 two 1\v1", box.TextBody.Text);
+        Assert.Equal(1, deck.Replace(new Regex("\\v1"), "!"));
+
+        // A match that starts at the line break gets a run of its own.
+        Assert.Equal(["1 two 1", "!"], box.TextBody.Element.Descendants(A + "t").Select(t => t.Value));
+        Assert.Empty(box.TextBody.Element.Descendants(A + "br"));
+    }
+
+    [Fact]
+    public void ReplacingManyMatchesInOneRunCopiesItOnce()
+    {
+        Presentation deck = Presentation.Create();
+        Slide slide = deck.Slides.Add(deck.SlideMasters[0].GetLayout(SlideLayoutType.Blank)!);
+        AutoShape box = slide.Shapes.AddTextBox(Box, new string('a', 20_000));
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal(20_000, deck.Replace("a", "b"));
+
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 40_000_000);
+        Assert.Equal(new string('b', 20_000), box.TextBody!.Text);
+    }
+
+    [Fact]
+    [Trait("Category", "Timing")]
+    public void FindAndReplaceTakeTimeInProportionToTheText()
+    {
+        Presentation deck = Presentation.Create();
+        Slide slide = deck.Slides.Add(deck.SlideMasters[0].GetLayout(SlideLayoutType.Blank)!);
+        AutoShape many = slide.Shapes.AddTextBox(Box, "x");
+        many.TextBody!.Element.Element(A + "p")!.Remove();
+        many.TextBody.Element.Add(Enumerable.Range(0, 60_000).Select(_ => new XElement(A + "p", Run("a", bold: false))));
+        many.TextBody.Refresh();
+        AutoShape longOne = slide.Shapes.AddTextBox(Box, "x");
+        longOne.TextBody!.Element.Element(A + "p")!.ReplaceNodes(Enumerable.Range(0, 60_000).Select(_ => Run("q", bold: false)));
+        longOne.TextBody.Refresh();
+
+        System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Empty(deck.Find("zzz"));
+        Assert.Equal(60_000, deck.Replace("q", ""));
+
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), clock.Elapsed.ToString());
+        Assert.Equal("", longOne.TextBody.Text);
     }
 
     [Fact]

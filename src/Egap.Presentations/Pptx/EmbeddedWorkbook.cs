@@ -106,7 +106,8 @@ internal static class EmbeddedWorkbook
             }
         }
 
-        string? sharedCategories = series.Select(s => s.Categories.Reference).FirstOrDefault(r => r is not null);
+        ChartData? sharedData = series.Select(s => s.Categories).FirstOrDefault(c => c.Reference is not null);
+        string? sharedCategories = sharedData?.Reference;
         Dictionary<string, ChartData> writtenCategories = new(StringComparer.OrdinalIgnoreCase);
         foreach (ChartSeries s in series)
         {
@@ -128,11 +129,30 @@ internal static class EmbeddedWorkbook
                 s.NameReference = new Range(cells.Sheet, cells.Left, cells.Top - 1, cells.Left, cells.Top - 1).ToString();
             }
 
+            // A series shares the first categories' cells only where its own are the same; other categories or X values get a
+            // column of their own. A scatter or bubble series reads its X values, so those it shared and no longer matches move out.
             ChartData categories = s.Categories;
             if (categories.Reference is null && categories.Count > 0)
             {
-                sharedCategories ??= new Range(first.Name, 1, 2, 1, categories.Count + 1).ToString();
-                categories.Reference = sharedCategories;
+                if (sharedCategories is null)
+                {
+                    sharedData = categories;
+                    sharedCategories = new Range(first.Name, 1, 2, 1, categories.Count + 1).ToString();
+                    categories.Reference = sharedCategories;
+                }
+                else if (SameData(categories, sharedData!))
+                {
+                    categories.Reference = sharedCategories;
+                }
+                else
+                {
+                    categories.Reference = OwnColumn(categories.Count);
+                }
+            }
+            else if (categories.Count > 0 && s.Element.Parent?.Name.LocalName is "scatterChart" or "bubbleChart"
+                && categories.Reference is { } taken && writtenCategories.TryGetValue(taken, out ChartData? other) && !SameData(categories, other))
+            {
+                categories.Reference = OwnColumn(categories.Count);
             }
 
             Write(book, values);
@@ -162,6 +182,30 @@ internal static class EmbeddedWorkbook
                 sheet.Set(nameCell.Left, nameCell.Top, s.Name);
             }
         }
+
+        string OwnColumn(int count)
+        {
+            Range made = new(first.Name, nextColumn, 2, nextColumn, count + 1);
+            nextColumn++;
+            return made.ToString();
+        }
+    }
+
+    /// <summary>Whether two sets of categories or X values hold the same, so that they can read the same cells.</summary>
+    private static bool SameData(ChartData one, ChartData other)
+    {
+        if (one.IsNumeric != other.IsNumeric || one.Count != other.Count)
+        {
+            return false;
+        }
+
+        if (one.IsNumeric)
+        {
+            return one.Numbers.SequenceEqual(other.Numbers);
+        }
+
+        IReadOnlyList<IReadOnlyList<string?>> levels = one.TextLevels, others = other.TextLevels;
+        return levels.Count == others.Count && levels.Zip(others).All(pair => pair.First.SequenceEqual(pair.Second));
     }
 
     /// <summary>Writes one set of a chart's values into the cells it reads, cutting or growing the reference to their number.</summary>
@@ -400,7 +444,9 @@ internal static class EmbeddedWorkbook
     /// <summary>A worksheet's cells, set one by one.</summary>
     private sealed class Sheet(PptxPackage package, string name, XmlPart xml, Book book)
     {
+        private readonly Dictionary<XElement, Numbered> cellsOf = [];
         private (int Left, int Top, int Right, int Bottom)? covered;
+        private Numbered? rows;
 
         public string Name { get; } = name;
 
@@ -425,31 +471,84 @@ internal static class EmbeddedWorkbook
             });
         }
 
-        /// <summary>Empties the cells of a range.</summary>
+        /// <summary>
+        /// Empties the cells of a range: only the ones the sheet has, so that a range far larger than its data costs nothing more.
+        /// A cell that is styled stays, without its value.
+        /// </summary>
         public void Clear(Range range)
         {
-            for (int row = range.Top; row <= range.Bottom; row++)
+            foreach (XElement line in xml.Root.Element(S + "sheetData")?.Elements(S + "row") ?? [])
             {
-                for (int column = range.Left; column <= range.Right; column++)
+                if (PptxNames.Long(line, "r") is not long row || row < range.Top || row > range.Bottom)
                 {
-                    Set(column, row, (Action<XElement>?)null);
+                    continue;
+                }
+
+                bool emptied = false;
+                List<XNode> kept = [];
+                foreach (XNode node in line.Nodes())
+                {
+                    if (node is XElement cell && cell.Name == S + "c" && ColumnOf(cell) is int column && column >= range.Left && column <= range.Right)
+                    {
+                        emptied = true;
+                        cell.Attribute("t")?.Remove();
+                        cell.RemoveNodes();
+                        if (cell.Attribute("s") is null)
+                        {
+                            continue;
+                        }
+                    }
+
+                    kept.Add(node);
+                }
+
+                if (emptied)
+                {
+                    line.ReplaceNodes(kept);
+                    cellsOf.Remove(line);
+                    xml.MarkChanged();
                 }
             }
+        }
+
+        private static int? ColumnOf(XElement cell) => Range.Cell((string?)cell.Attribute("r") ?? "") is (int column, _) ? column : null;
+
+        private Numbered Rows(XElement data) => rows ??= new Numbered(data, S + "row", e => (int?)PptxNames.Long(e, "r"));
+
+        private Numbered Cells(XElement line)
+        {
+            if (!cellsOf.TryGetValue(line, out Numbered? cells))
+            {
+                cellsOf[line] = cells = new Numbered(line, S + "c", ColumnOf);
+            }
+
+            return cells;
         }
 
         /// <summary>Sets a cell: its value and type taken away, then <paramref name="fill"/> given it; a cell with nothing to fill goes, unless it is styled.</summary>
         private void Set(int column, int row, Action<XElement>? fill)
         {
             XElement data = xml.Root.Element(S + "sheetData") ?? AddSheetData();
-            XElement? line = FindOrAdd(data, S + "row", row, fill is not null, e => (int?)PptxNames.Long(e, "r"), () => new XElement(S + "row", new XAttribute("r", row)));
+            Numbered lines = Rows(data);
+            XElement? line = lines.Find(row);
+            if (line is null && fill is not null)
+            {
+                line = lines.Add(row, new XElement(S + "row", new XAttribute("r", row)));
+            }
+
             if (line is null)
             {
                 return;
             }
 
             string reference = Range.Column(column) + row.ToString(CultureInfo.InvariantCulture);
-            XElement? cell = FindOrAdd(line, S + "c", column, fill is not null, e => Range.Cell((string?)e.Attribute("r") ?? "") is (int c, _) ? c : null,
-                () => new XElement(S + "c", new XAttribute("r", reference)));
+            Numbered cells = Cells(line);
+            XElement? cell = cells.Find(column);
+            if (cell is null && fill is not null)
+            {
+                cell = cells.Add(column, new XElement(S + "c", new XAttribute("r", reference)));
+            }
+
             if (cell is null)
             {
                 return;
@@ -462,6 +561,7 @@ internal static class EmbeddedWorkbook
                 if (cell.Attribute("s") is null)
                 {
                     cell.Remove();
+                    cells.Remove(column);
                 }
             }
             else
@@ -477,54 +577,6 @@ internal static class EmbeddedWorkbook
                 xml.Root.Add(made);
                 return made;
             }
-        }
-
-        /// <summary>The child numbered <paramref name="number"/>, made in its place when <paramref name="make"/> and missing.</summary>
-        private static XElement? FindOrAdd(XElement parent, XName name, int number, bool make, Func<XElement, int?> numberOf, Func<XElement> made)
-        {
-            XElement? after = null;
-            foreach (XElement child in parent.Elements(name))
-            {
-                int? own = numberOf(child);
-                if (own == number)
-                {
-                    return child;
-                }
-
-                if (own < number)
-                {
-                    after = child;
-                }
-                else if (own > number)
-                {
-                    break;
-                }
-            }
-
-            if (!make)
-            {
-                return null;
-            }
-
-            XElement element = made();
-            if (after is not null)
-            {
-                after.AddAfterSelf(element);
-            }
-            else if (parent.Elements(name).FirstOrDefault() is { } firstChild)
-            {
-                firstChild.AddBeforeSelf(element);
-            }
-            else if (name == S + "c")
-            {
-                parent.Add(element);
-            }
-            else
-            {
-                parent.AddFirst(element);
-            }
-
-            return element;
         }
 
         /// <summary>A table that holds the chart's data grows or shrinks to cover it, its columns named from its header row.</summary>
@@ -598,8 +650,8 @@ internal static class EmbeddedWorkbook
         /// <summary>The text of a cell written inline or as a number, or null.</summary>
         private string? Text(int column, int row)
         {
-            string reference = Range.Column(column) + row.ToString(CultureInfo.InvariantCulture);
-            XElement? cell = xml.Root.Element(S + "sheetData")?.Elements(S + "row").SelectMany(r => r.Elements(S + "c")).FirstOrDefault(c => (string?)c.Attribute("r") == reference);
+            XElement? data = xml.Root.Element(S + "sheetData");
+            XElement? cell = data is not null && Rows(data).Find(row) is { } line ? Cells(line).Find(column) : null;
             if (cell is null)
             {
                 return null;
@@ -611,6 +663,59 @@ internal static class EmbeddedWorkbook
                 "s" => int.TryParse((string?)cell.Element(S + "v"), NumberStyles.None, CultureInfo.InvariantCulture, out int index) ? book.SharedString(index) : null,
                 _ => (string?)cell.Element(S + "v"),
             };
+        }
+    }
+    /// <summary>
+    /// The rows of a sheet, or the cells of a row, by their numbers, read once: each is then found, or its place for a new one,
+    /// at once however many there are.
+    /// </summary>
+    private sealed class Numbered
+    {
+        private readonly XElement parent;
+        private readonly List<int> numbers = [];
+        private readonly List<XElement> elements = [];
+
+        public Numbered(XElement parent, XName name, Func<XElement, int?> numberOf)
+        {
+            this.parent = parent;
+            foreach ((int number, XElement element) in parent.Elements(name).Select(e => (Number: numberOf(e), Element: e))
+                .Where(p => p.Number is not null).Select(p => (p.Number!.Value, p.Element)).OrderBy(p => p.Value))
+            {
+                if (numbers.Count == 0 || numbers[^1] != number)
+                {
+                    numbers.Add(number);
+                    elements.Add(element);
+                }
+            }
+        }
+
+        public XElement? Find(int number) => numbers.BinarySearch(number) is var at && at >= 0 ? elements[at] : null;
+
+        /// <summary>Puts a child with a number none has after the one before it.</summary>
+        public XElement Add(int number, XElement element)
+        {
+            int at = ~numbers.BinarySearch(number);
+            if (at > 0)
+            {
+                elements[at - 1].AddAfterSelf(element);
+            }
+            else
+            {
+                parent.AddFirst(element);
+            }
+
+            numbers.Insert(at, number);
+            elements.Insert(at, element);
+            return element;
+        }
+
+        public void Remove(int number)
+        {
+            if (numbers.BinarySearch(number) is var at && at >= 0)
+            {
+                numbers.RemoveAt(at);
+                elements.RemoveAt(at);
+            }
         }
     }
 }

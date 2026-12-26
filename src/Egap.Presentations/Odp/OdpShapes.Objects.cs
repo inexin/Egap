@@ -199,10 +199,9 @@ internal sealed partial class OdpShapes
             }
         }
 
-        if (table.Attr(TableNs, "template-name") is { } template && Guid().IsMatch(template))
-        {
-            tblPr.Add(new XElement(A + "tableStyleId", template));
-        }
+        // A table that names no style is drawn with a grid; ODF's cells say what lines they have, so it gets the style without.
+        string style = table.Attr(TableNs, "template-name") is { } template && Guid().IsMatch(template) ? template : Drawing.TableStyles.Plain;
+        tblPr.Add(new XElement(A + "tableStyleId", style));
 
         tbl.Add(tblPr, new XElement(A + "tblGrid", columns.Select(w => new XElement(A + "gridCol", new XAttribute("w", w)))));
 
