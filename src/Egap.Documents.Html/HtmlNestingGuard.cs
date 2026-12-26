@@ -138,9 +138,9 @@ internal static class HtmlNestingGuard
         int kept = 0;
         bool over = false;
 
-        // The formatting elements not yet closed by an end tag of their own, as the tree builder lists them; a null name
-        // marks where a cell or the like began.
-        List<(string? Name, int Start, int Length, bool Kept)> formatting = [];
+        // The formatting elements not yet closed by an end tag of their own, as the tree builder lists them, one part for
+        // the page and one more for each open cell or the like.
+        List<Listed> formatting = [new()];
         int copied = 0;
         int i = 0;
         while (i < html.Length)
@@ -202,13 +202,7 @@ internal static class HtmlNestingGuard
 
                 if (Formatting.Contains(name))
                 {
-                    // The end tag of a formatting element takes the last of its name off the list.
-                    int listed = LastListed(name);
-                    if (listed >= 0)
-                    {
-                        keep = formatting[listed].Kept;
-                        formatting.RemoveAt(listed);
-                    }
+                    Unlist(name, ref keep);
                 }
             }
             else
@@ -264,11 +258,8 @@ internal static class HtmlNestingGuard
                             open.RemoveAt(same);
                         }
 
-                        int listed = LastListed(name);
-                        if (listed >= 0)
-                        {
-                            formatting.RemoveAt(listed);
-                        }
+                        bool unused = true;
+                        Unlist(name, ref unused);
                     }
 
                     keep = kept < MaxDepth;
@@ -282,7 +273,7 @@ internal static class HtmlNestingGuard
                     kept += keep ? 1 : 0;
                     if (!foreign && Markers.Contains(name))
                     {
-                        formatting.Add((null, 0, 0, true));
+                        formatting.Add(new Listed());
                     }
                 }
             }
@@ -310,13 +301,9 @@ internal static class HtmlNestingGuard
             for (int k = open.Count - 1; k >= at; k--)
             {
                 kept -= open[k].Kept ? 1 : 0;
-                if (Markers.Contains(open[k].Name))
+                if (Markers.Contains(open[k].Name) && formatting.Count > 1)
                 {
-                    int marker = formatting.FindLastIndex(f => f.Name is null);
-                    if (marker >= 0)
-                    {
-                        formatting.RemoveRange(marker, formatting.Count - marker);
-                    }
+                    formatting.RemoveAt(formatting.Count - 1);
                 }
             }
 
@@ -337,47 +324,79 @@ internal static class HtmlNestingGuard
             return -1;
         }
 
-        // Where the last of a name is listed since the last marker, or -1.
-        int LastListed(string name)
+        // The end tag of a formatting element takes the last of its name off the list since the last marker; kept says
+        // whether that start tag was kept, and is left as it is when none is listed.
+        void Unlist(string name, ref bool kept)
         {
-            for (int k = formatting.Count - 1; k >= 0 && formatting[k].Name is not null; k--)
+            Listed scope = formatting[^1];
+            if (!scope.Names.TryGetValue(name, out List<(int Start, int Length, int Dropped)>? entries) || entries.Count == 0)
             {
-                if (string.Equals(formatting[k].Name, name, StringComparison.OrdinalIgnoreCase))
-                {
-                    return k;
-                }
+                return;
             }
 
-            return -1;
+            (int start, int length, int dropped) = entries[^1];
+            kept = dropped == 0;
+            if (dropped > 1)
+            {
+                entries[^1] = (start, length, dropped - 1);
+                return;
+            }
+
+            entries.RemoveAt(entries.Count - 1);
+            scope.Count -= dropped == 0 ? 1 : 0;
         }
 
         // Lists a formatting start tag; false when it is one too many. Of equal tags the builder keeps three (WHATWG
         // 13.2.4.3, the Noah's Ark clause).
         bool ListFormatting(string name, int start, int length)
         {
-            int count = 0, equal = 0, earliest = -1;
-            for (int k = formatting.Count - 1; k >= 0 && formatting[k].Name is not null; k--)
+            Listed scope = formatting[^1];
+            if (!scope.Names.TryGetValue(name, out List<(int Start, int Length, int Dropped)>? entries))
             {
-                if (formatting[k].Kept)
+                scope.Names[name] = entries = [];
+            }
+
+            int equal = 0, earliest = -1;
+            for (int k = entries.Count - 1; k >= 0; k--)
+            {
+                if (entries[k].Dropped == 0 && html.AsSpan(entries[k].Start, entries[k].Length).SequenceEqual(html.AsSpan(start, length)))
                 {
-                    count++;
-                    if (html.AsSpan(formatting[k].Start, formatting[k].Length).SequenceEqual(html.AsSpan(start, length)))
-                    {
-                        equal++;
-                        earliest = k;
-                    }
+                    equal++;
+                    earliest = k;
                 }
             }
 
             if (equal >= 3)
             {
-                formatting.RemoveAt(earliest);
-                count--;
+                entries.RemoveAt(earliest);
+                scope.Count--;
+
+                // The runs of tags left out on either side of it are one run now.
+                if (earliest > 0 && earliest < entries.Count && entries[earliest - 1].Dropped > 0 && entries[earliest].Dropped > 0)
+                {
+                    entries[earliest - 1] = (0, 0, entries[earliest - 1].Dropped + entries[earliest].Dropped);
+                    entries.RemoveAt(earliest);
+                }
             }
 
-            bool fits = count < MaxUnclosedFormatting;
-            formatting.Add((name, start, length, fits));
-            return fits;
+            if (scope.Count < MaxUnclosedFormatting)
+            {
+                entries.Add((start, length, 0));
+                scope.Count++;
+                return true;
+            }
+
+            // Tags left out one after another are counted, not listed, so the list stays short however many there are.
+            if (entries.Count > 0 && entries[^1].Dropped > 0)
+            {
+                entries[^1] = (0, 0, entries[^1].Dropped + 1);
+            }
+            else
+            {
+                entries.Add((0, 0, 1));
+            }
+
+            return false;
         }
 
         static bool Contains(string[] names, string name)
@@ -392,6 +411,16 @@ internal static class HtmlNestingGuard
 
             return false;
         }
+    }
+
+    // The formatting elements listed since a marker, by name, the last one at the end. An entry is one kept start tag
+    // (Dropped 0, its place in the page) or a run of start tags left out.
+    private sealed class Listed
+    {
+        public Dictionary<string, List<(int Start, int Length, int Dropped)>> Names { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        // How many of the entries are kept ones.
+        public int Count;
     }
 
     private static bool IsSpace(char c) => c is ' ' or '\t' or '\n' or '\r' or '\f';
