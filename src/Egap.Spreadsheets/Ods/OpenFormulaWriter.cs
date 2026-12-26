@@ -29,6 +29,8 @@ internal static class OpenFormulaWriter
         ["NORMSINV"] = "LEGACY.NORMSINV",
         ["TDIST"] = "LEGACY.TDIST",
         ["FORMULATEXT"] = "FORMULA",
+        ["CHISQ.DIST"] = "CHISQDIST",
+        ["CHISQ.INV"] = "CHISQINV",
         ["F.DIST"] = "FDIST",
         ["F.INV"] = "FINV",
         ["SKEW.P"] = "SKEWP",

@@ -362,6 +362,22 @@ public sealed class OdsFidelityTests
     [InlineData("of:=$$'Rate'*2", "Rate*2")]
     public void TranslatesFormulaForms(string formula, string excel) => Assert.Equal(excel, OpenFormula.ToExcel(formula, out _));
 
+    [Theory]
+    [InlineData("CHISQ.DIST(A2,3,TRUE)", "CHISQDIST(")]
+    [InlineData("CHISQ.INV(0.95,3)", "CHISQINV(")]
+    public void AFunctionWithAnOdfNameIsSavedUnderIt(string formula, string odf)
+    {
+        Workbook book = Workbook.Create();
+        book.Worksheets[0]["A1"].Formula = formula;
+        using MemoryStream saved = new();
+        book.Save(saved, new WorkbookSaveOptions { Format = WorkbookFormat.Ods });
+        using ZipArchive zip = new(new MemoryStream(saved.ToArray()));
+        using StreamReader reader = new(zip.GetEntry("content.xml")!.Open());
+
+        Assert.Contains("of:=" + odf, reader.ReadToEnd(), StringComparison.Ordinal);
+        Assert.Equal("_xlfn." + formula, RoundTrip(book).Worksheets[0]["A1"].Formula);
+    }
+
     private static Cell Formatted(string dataStyle, string value) => Load(Flat(
         Row($"<table:table-cell table:style-name=\"ce1\" office:value-type=\"float\" office:value=\"{value}\"/>"),
         dataStyle + "<style:style style:name=\"ce1\" style:family=\"table-cell\" style:data-style-name=\"N0\"/>")).Worksheets[0]["A1"];
