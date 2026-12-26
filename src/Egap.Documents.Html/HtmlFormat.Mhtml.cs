@@ -61,8 +61,12 @@ public static partial class HtmlFormat
     public static IReadOnlyList<ConversionWarning> SaveMhtml(Document document, string path, HtmlSaveOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(path);
-        using FileStream stream = File.Create(path);
-        return SaveMhtml(document, stream, options);
+        ArgumentNullException.ThrowIfNull(document);
+
+        // Made before the file is opened, so that a save that fails leaves what was there.
+        byte[] archive = MhtmlWriter.Write(document, options ?? new HtmlSaveOptions(), out IReadOnlyList<ConversionWarning> warnings);
+        File.WriteAllBytes(path, archive);
+        return warnings;
     }
 
     /// <summary>Writes the document as an MHTML web archive to a stream, returning what HTML could not hold.</summary>

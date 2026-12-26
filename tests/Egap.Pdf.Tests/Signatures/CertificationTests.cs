@@ -89,6 +89,11 @@ public sealed class CertificationTests
     [InlineData("/Ff 32 /AddRevInfo true", "revocation")]
     [InlineData("/Cert << /Ff 1 /Subject [<3003020100>] >>", "signer certificates")]
     [InlineData("/Cert << /Ff 32 /KeyUsage [(XX1XXXXXX)] >>", "key usage")]
+    [InlineData("/Cert << /Ff 8 /SubjectDN [<< /CN (Egap CMS Test) /O (Acme) >>] >>", "subject names")]
+    [InlineData("/Ff 4 /V 3", "version 3")]
+    [InlineData("/Ff 16 /LegalAttestation [(Nothing hidden)]", "legal attestation")]
+    [InlineData("/Ff 128 /LockDocument /true", "locked")]
+    [InlineData("/Ff 256 /AppearanceFilter (Company)", "named appearance")]
     public async Task UnmetSeedValuesStopSigning(string seed, string named)
     {
         byte[] withField = Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(SignedFiles.Signed(fieldEntries: $"/SV << /Type /SV {seed} >>")).Replace("/V 6 0 R", "/V  null", StringComparison.Ordinal));
@@ -106,7 +111,8 @@ public sealed class CertificationTests
     [Fact]
     public async Task MetSeedValuesSign()
     {
-        const string seed = "/SV << /Type /SV /Ff 74 /SubFilter [/adbe.pkcs7.detached] /Reasons [(Approved)] /DigestMethod [/SHA256 /SHA512] /Cert << /Ff 32 /KeyUsage [(1XXXXXXXX)] >> >>";
+        const string seed = "/SV << /Type /SV /Ff 462 /V 2 /LockDocument /auto /SubFilter [/adbe.pkcs7.detached] /Reasons [(Approved)] /DigestMethod [/SHA256 /SHA512] "
+            + "/Cert << /Ff 40 /KeyUsage [(1XXXXXXXX)] /SubjectDN [<< /O (Acme) >> << /2.5.4.3 (egap cms test) >>] >> >>";
         byte[] withField = Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(SignedFiles.Signed(fieldEntries: seed)).Replace("/V 6 0 R", "/V  null", StringComparison.Ordinal));
         (X509Certificate2 certificate, AsymmetricAlgorithm key) = CmsTests.SelfSigned("p256");
         using (certificate)

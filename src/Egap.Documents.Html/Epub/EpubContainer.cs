@@ -107,9 +107,10 @@ internal sealed class EpubContainer
             data = entries[real];
         }
 
-        if (data is not null && obfuscated.TryGetValue(name, out string? key))
+        // Put back once and kept, so what reads an entry many times shares its bytes.
+        if (data is not null && obfuscated.Remove(name, out string? key))
         {
-            data = Deobfuscate(data, key);
+            entries[name] = data = Deobfuscate(data, key);
         }
 
         return data;

@@ -73,10 +73,18 @@ public sealed class PdfSignatureReport
     /// <summary>Whether the signer's certificate chains to a trust anchor, valid at the verification time.</summary>
     public PdfVerdict Chain { get; internal set; } = PdfVerdict.Indeterminate;
 
-    /// <summary>Whether the signature timestamp is valid, covers this signature and comes from a trusted authority; not applicable without one.</summary>
+    /// <summary>
+    /// Whether the signature timestamp is valid, covers this signature and comes from a trusted authority whose certificates
+    /// are not known to be revoked (revocation data that cannot be found is only a warning); not applicable without one.
+    /// With several timestamps it is the best verdict among them.
+    /// </summary>
     public PdfVerdict Timestamp { get; internal set; } = PdfVerdict.NotApplicable;
 
-    /// <summary>Whether the signer's certificates were not revoked, from the file's own data or a revocation source.</summary>
+    /// <summary>
+    /// Whether the signer's certificates were not revoked, from the file's own data or a revocation source. Indeterminate
+    /// when an issuer's certificate is not at hand, or an answer that names no next update is more than 24 hours older than
+    /// the time checked.
+    /// </summary>
     public PdfVerdict Revocation { get; internal set; } = PdfVerdict.Indeterminate;
 
     /// <summary>

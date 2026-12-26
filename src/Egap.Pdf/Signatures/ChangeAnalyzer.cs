@@ -45,6 +45,7 @@ internal static class ChangeAnalyzer
         Signature = 1 << 13,
         Dss = 1 << 14,
         Other = 1 << 15,
+        FieldData = 1 << 16,
     }
 
     /// <summary>What is judged at most this level for a signature: its DocMDP, or a certification's before it, else annotations.</summary>
@@ -281,6 +282,14 @@ internal static class ChangeAnalyzer
         if (roles == Role.None)
         {
             return hadEntry ? (Suspicious, $"{what}, used by neither revision, was changed.") : (Suspicious, $"{what} was added, but nothing uses it.");
+        }
+
+        // A field's value, lock or seed value held in an object of its own is no field: the field it belongs to says what
+        // changing it needs (the value of a locked or signed field, and any other entry that exists, may not change).
+        const Role Itself = Role.Catalog | Role.Form | Role.Page | Role.Pages | Role.Content | Role.Resource | Role.Annotation | Role.Widget | Role.Field | Role.Signature | Role.Other;
+        if ((roles & Role.FieldData) != 0 && (roles & Itself) == 0 && !(newValue is PdfDictionary held && IsAnnotationOrField(held)))
+        {
+            return (owned != 0 ? owned : FormFilling, $"{what}, a field's value or settings, was {(!hasEntry ? "removed" : hadEntry ? "changed" : "added")}.");
         }
 
         if (!hasEntry)
@@ -935,6 +944,7 @@ internal static class ChangeAnalyzer
                 "Parent" => Role.Field,
                 "Popup" => Role.Annotation,
                 "V" when (owner.GetName("FT")?.Value ?? "") == "Sig" || child.Resolve() is PdfDictionary { } v && v.ContainsKey("ByteRange") => Role.Signature,
+                "V" or "RV" or "Lock" or "SV" when role != Role.Annotation => Role.FieldData,
                 _ => role == Role.Annotation ? Role.Annotation : Role.Field,
             },
             Role.Form => key switch

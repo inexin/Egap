@@ -14,6 +14,9 @@ internal sealed class XrefReader(PdfSource source, PdfReadOptions options, Warni
     /// <summary>Trailer keys that describe one section and are not merged into the file's trailer.</summary>
     private static readonly HashSet<string> SectionKeys = ["Prev", "XRefStm", "Type", "W", "Index", "Length", "Filter", "DecodeParms", "DL", "F", "FFilter", "FDecodeParms"];
 
+    /// <summary>The most entries a cross-reference may list however small the file.</summary>
+    private const int EntriesAlwaysAllowed = 65_536;
+
     /// <summary>Where the data of each cross-reference stream read starts, so that none is decoded twice.</summary>
     private readonly HashSet<long> readStreams = [];
 
@@ -57,6 +60,8 @@ internal sealed class XrefReader(PdfSource source, PdfReadOptions options, Warni
             {
                 table.AddIfAbsent(number, entry);
             }
+
+            CheckEntriesFit(table.Count, at);
 
             if (table.Count > options.MaxObjects)
             {
@@ -342,6 +347,11 @@ internal sealed class XrefReader(PdfSource source, PdfReadOptions options, Warni
                     throw new PdfLimitException(nameof(PdfReadOptions.MaxObjects), $"The cross-reference lists more than {options.MaxObjects} objects.");
                 }
 
+                if ((i & 0xFFF) == 0)
+                {
+                    CheckEntriesFit(entries.Count, offset);
+                }
+
                 switch (type)
                 {
                     case 0:
@@ -364,7 +374,21 @@ internal sealed class XrefReader(PdfSource source, PdfReadOptions options, Warni
             }
         }
 
+        CheckEntriesFit(entries.Count, offset);
         return Self(found, offset, entries, dictionary);
+    }
+
+    /// <summary>
+    /// Refuses a cross-reference that lists more objects than the file has bytes (or, for a small file, than
+    /// <see cref="EntriesAlwaysAllowed"/>): a few compressed bytes can list millions, and each takes memory. The file is
+    /// then read by scanning it instead.
+    /// </summary>
+    private void CheckEntriesFit(int count, long offset)
+    {
+        if (count > Math.Max(EntriesAlwaysAllowed, source.Length))
+        {
+            throw new PdfException($"The cross-reference lists {count} objects, more than a file of {source.Length} bytes can hold.", offset, null);
+        }
     }
 
     /// <summary>

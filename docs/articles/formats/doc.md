@@ -21,16 +21,19 @@ letter.SaveAsDocx("letter.docx");
 
 The reader follows [MS-DOC] and what Word writes. It reads:
 
-- The text through the piece table, fast-saved files included, in Unicode or in the file's code page.
-- Character and paragraph formatting, the style sheet, fonts, tab stops, borders and shading.
+- The text through the piece table, fast-saved files included, in Unicode or in the file's code page. Word 6 and Word 95
+  text is in the code page of its font, else of the document's language.
+- Character and paragraph formatting, the style sheet (with the conditional formats of table styles), fonts, tab stops,
+  borders and shading.
 - Lists from the list and list override tables, and the paragraph numbering of Word 6 and Word 95.
 - Tables, nested tables and merged cells; a row that starts right of the table's leftmost edge, or ends left of its
   rightmost, skips the grid columns there (`RowFormat.GridBefore` and `GridAfter`).
 - Sections with their page setup and columns, and their headers and footers.
 - Footnotes and endnotes, comments with their ranges, authors and initials, fields, bookmarks, and tracked insertions and
   deletions with their authors and dates.
-- The document settings Word keeps in the file (the DOP), such as the default tab stop, track changes and automatic
-  hyphenation with its zone, line limit and capitals switch.
+- The document settings Word keeps in the file (the DOP), such as the default tab stop, track changes, mirrored margins,
+  note numbering and automatic hyphenation with its zone, line limit and capitals switch.
+- The document's properties, such as title, author, subject, keywords and dates.
 - Pictures in the line (PNG, JPEG, EMF, WMF, Macintosh PICT, device-independent bitmaps and TIFF) with their size, scale
   and cropping.
 - Floating pictures, text boxes, rectangles, ellipses and other simple shapes from the file's drawings ([MS-ODRAW]),
@@ -78,6 +81,7 @@ egap convert report.doc -o report.docx --password-env REPORT_PASSWORD
 - OLE objects come in as the picture the file keeps for them; their data is not read.
 - Theme colours and fonts are what Word saved for them: a binary file keeps the colour, not the theme slot.
 - Headers, footers and drawings of Word 6 and Word 95 files are left out with a warning, and so are their comment ranges.
+  A few of their formatting properties are not read either, with one warning for the document.
 
 ## Limits
 

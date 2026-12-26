@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Text;
 
 using Egap.Documents.Docx;
+using Egap.Documents.Office;
 using Egap.Documents.Word;
 
 namespace Egap.Documents.Doc;
@@ -43,6 +44,22 @@ internal sealed partial class DocReader
         }
 
         document.Settings.EvenAndOddHeaders = (dop[0] & 1) != 0;
+        document.Settings.MirrorMargins = (BinaryPrimitives.ReadUInt16LittleEndian(dop[6..]) & 0x0020) != 0;
+        document.Settings.TrackRevisions = (BinaryPrimitives.ReadUInt16LittleEndian(dop[4..]) & 0x8000) != 0;
+
+        // DopBase's nEdn, and for Word 97 and 2000 the note number formats at the end of the Dop97 ([MS-DOC] 2.7.4); later
+        // versions give the formats in each section's properties.
+        if (!fib.IsWord6 && dop.Length >= 54 && BinaryPrimitives.ReadUInt16LittleEndian(dop[52..]) >> 2 is int endnoteStart and > 0)
+        {
+            document.Settings.EndnoteStartAt = endnoteStart;
+        }
+
+        if (!fib.IsWord6 && dop.Length >= 496 && fib.Version <= 0x00D9)
+        {
+            document.Settings.FootnoteNumberStyle = WordProperties.NumberStyleOf(BinaryPrimitives.ReadUInt16LittleEndian(dop[492..]));
+            document.Settings.EndnoteNumberStyle = WordProperties.NumberStyleOf(BinaryPrimitives.ReadUInt16LittleEndian(dop[494..]));
+        }
+
         int start = BinaryPrimitives.ReadUInt16LittleEndian(dop[2..]) >> 2;
         if (start > 0)
         {
@@ -68,6 +85,74 @@ internal sealed partial class DocReader
             document.Settings.HyphenationZone = BinaryPrimitives.ReadUInt16LittleEndian(dop[14..]) / 20.0;
             document.Settings.ConsecutiveHyphenLimit = Math.Min((int)BinaryPrimitives.ReadUInt16LittleEndian(dop[16..]), short.MaxValue);
         }
+    }
+
+    // The sections' note numbering: the model numbers notes one way through the document, the first section's.
+    private void ReadNoteNumbering(List<(int End, DocSep Sep)> sections)
+    {
+        DocSep first = sections[0].Sep;
+        DocumentSettings settings = document.Settings;
+        if (first.FootnoteFormat is int footnote)
+        {
+            settings.FootnoteNumberStyle = WordProperties.NumberStyleOf(footnote);
+        }
+
+        if (first.EndnoteFormat is int endnote)
+        {
+            settings.EndnoteNumberStyle = WordProperties.NumberStyleOf(endnote);
+        }
+
+        if (!first.FootnoteRestarts && first.FootnoteStart is int footnoteStart and > 0)
+        {
+            settings.FootnoteStartAt = footnoteStart;
+        }
+
+        if (!first.EndnoteRestarts && first.EndnoteStart is int endnoteStart and > 0)
+        {
+            settings.EndnoteStartAt = endnoteStart;
+        }
+
+        if (sections.Exists(s => s.Sep.FootnoteFormat != first.FootnoteFormat || s.Sep.EndnoteFormat != first.EndnoteFormat))
+        {
+            warnings.Add(ConversionWarningKind.FormattingDropped, "Sections of the Word document number their notes differently; the first section's numbering is used.");
+        }
+    }
+
+    // The summary information and, for the category, the document summary information ([MS-OSHARED] 2.3.3), as the
+    // document's properties. An encrypted file's may be encrypted with it, which this reader does not open.
+    private void ReadSummary(CompoundFile file)
+    {
+        Dictionary<int, object> summary = Summary("\u0005SummaryInformation");
+        if (summary.Count == 0)
+        {
+            if (fib.IsEncrypted && (file.Find("encryption") is not null || file.Find("EncryptedSummary") is not null))
+            {
+                warnings.Add(ConversionWarningKind.EncryptedContentDropped, "The title, author and other properties of the encrypted Word document are left out.");
+            }
+
+            return;
+        }
+
+        DocumentProperties properties = document.Properties;
+        properties.Title = Text(summary, OlePropertySet.Title);
+        properties.Subject = Text(summary, OlePropertySet.Subject);
+        properties.Author = Text(summary, OlePropertySet.Author);
+        properties.Keywords = Text(summary, OlePropertySet.Keywords);
+        properties.Comments = Text(summary, OlePropertySet.Comments);
+        properties.LastSavedBy = Text(summary, OlePropertySet.LastAuthor);
+        properties.Created = Date(OlePropertySet.Created);
+        properties.Saved = Date(OlePropertySet.Saved);
+
+        // The document summary's category has the id the summary's title has.
+        properties.Category = Text(Summary("\u0005DocumentSummaryInformation"), OlePropertySet.Title);
+
+        Dictionary<int, object> Summary(string name) => OlePropertySet.Read(
+            file.Find(name) is { Type: CompoundFileEntryType.Stream } stream && stream.Size <= 1 << 20 ? file.ReadStream(stream) : null);
+
+        static string? Text(Dictionary<int, object> set, int id) =>
+            set.TryGetValue(id, out object? value) && value is string text && OpcPackageWriter.XmlSafe(text) is { Length: > 0 } safe ? safe : null;
+
+        DateTimeOffset? Date(int id) => summary.TryGetValue(id, out object? value) && value is DateTime date && date.Year > 1601 ? new DateTimeOffset(date, TimeSpan.Zero) : null;
     }
 
     // SttbfRMark: the revision authors, which a revision's ibst names.

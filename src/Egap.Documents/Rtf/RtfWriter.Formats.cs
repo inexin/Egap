@@ -436,7 +436,7 @@ internal sealed partial class RtfWriter
 
         if (f.LineSpacing is double lineSpacing)
         {
-            switch (f.LineSpacingRule)
+            switch (f.LineSpacingRule ?? LineSpacingRule.Multiple)
             {
                 case LineSpacingRule.Multiple:
                     Word("sl", Math.Max(1, Clamp(lineSpacing * 240)));
@@ -830,7 +830,11 @@ internal sealed partial class RtfWriter
     /// another, the inch it has in layout, so that it does not take the first section's.
     /// </summary>
     private static double? SectionMargin(double? own, double? first) =>
-        own ?? (first is double margin && Twips(margin) != Twips(DefaultMargin) ? DefaultMargin : null);
+        own ?? SectionDefault(first, DefaultMargin);
+
+    /// <summary>What a section says where it sets none but the first section, whose value is the document's, sets another.</summary>
+    private static double? SectionDefault(double? first, double value) =>
+        first is double given && Twips(given) != Twips(value) ? value : null;
 
     private void SectionWords(PageSetup s)
     {
@@ -846,12 +850,14 @@ internal sealed partial class RtfWriter
             });
         }
 
-        if (s.PageWidth is double width && Twips(width) > 0)
+        // Letter paper and no gutter, as a section without them is laid out.
+        PageSetup firstPage = document.Sections[0].PageSetup;
+        if ((s.PageWidth ?? SectionDefault(firstPage.PageWidth, 612)) is double width && Twips(width) > 0)
         {
             Word("pgwsxn", Twips(width));
         }
 
-        if (s.PageHeight is double height && Twips(height) > 0)
+        if ((s.PageHeight ?? SectionDefault(firstPage.PageHeight, 792)) is double height && Twips(height) > 0)
         {
             Word("pghsxn", Twips(height));
         }
@@ -876,7 +882,7 @@ internal sealed partial class RtfWriter
             Word("margbsxn", Twips(bottom));
         }
 
-        if (s.Gutter is double gutter)
+        if ((s.Gutter ?? SectionDefault(firstPage.Gutter, 0)) is double gutter)
         {
             Word("guttersxn", Math.Max(0, Twips(gutter)));
         }

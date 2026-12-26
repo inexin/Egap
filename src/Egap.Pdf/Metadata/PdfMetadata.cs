@@ -225,6 +225,8 @@ public sealed class PdfMetadata
         }
 
         CreateXmp();
+        // A property that already says what Info says is left as it is, with its other languages and items.
+        HashSet<string> differing = [.. InfoXmpMismatches()];
         XmpPacket packet = Xmp()!;
         foreach ((string key, XName property, char kind) in InfoPairs)
         {
@@ -241,10 +243,18 @@ public sealed class PdfMetadata
                 value = clean;
             }
 
+            if (!differing.Contains(key))
+            {
+                continue;
+            }
+
             switch (kind)
             {
+                case 'a' when value is not null:
+                    packet.SetDefaultAlternative(property, value);
+                    break;
                 case 'a':
-                    packet.SetAlternative(property, value);
+                    packet.SetAlternative(property, null);
                     break;
                 case 's':
                     packet.SetSequence(property, value);
