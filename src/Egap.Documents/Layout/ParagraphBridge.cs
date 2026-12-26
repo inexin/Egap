@@ -556,7 +556,7 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
 
                             // A deleted field shows nothing where deletions leave the line, like its stored result.
                             bool removed = !deletedInLine && (start.Revision?.Removes == true || revision?.Removes == true);
-                            if (!removed && !nested && replacing == 0 && pageField is not null && start.GetField() is { } field && (field.Kind is FieldKind.Page or FieldKind.NumPages or FieldKind.SectionPages or FieldKind.PageRef || Paginator.IsMarker(field))
+                            if (!removed && !nested && replacing == 0 && pageField is not null && start.GetField() is { } field && Paginator.ShowsPageText(field)
                                 && pageField(field) is { } value)
                             {
                                 // The layout's own number stands in for the stored result, in the result's first run's style.
@@ -588,7 +588,7 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
                                 // A barcode field without a separator, as Word writes them, has no result to stand in for.
                                 AddObject(barcode, null, barcode.Width, barcode.Height);
                             }
-                            else if (!removed && !code && start.GetField() is { } field && (field.Kind is FieldKind.Page or FieldKind.NumPages or FieldKind.SectionPages or FieldKind.PageRef || Paginator.IsMarker(field)))
+                            else if (!removed && !code && start.GetField() is { } field && Paginator.ShowsPageText(field))
                             {
                                 pageFields.Add((field, resultStart, text.Length - resultStart));
                             }

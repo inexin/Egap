@@ -25,7 +25,7 @@ internal static class AnnotationRemoval
             counters.Removed.Add(gone.Dictionary);
             if (gone is PdfWidgetAnnotation)
             {
-                Detach(page.Document, gone.Dictionary, gone.Reference);
+                Detach(page.Document, gone.Dictionary, gone.Reference, counters.Fields ??= new Forms.WidgetFields(page.Document));
             }
         }
 
@@ -55,9 +55,9 @@ internal static class AnnotationRemoval
     }
 
     /// <summary>Takes a removed widget out of its field, and the field out of the form when no other widget shows it.</summary>
-    private static void Detach(PdfDocument document, PdfDictionary widget, PdfReference? reference)
+    private static void Detach(PdfDocument document, PdfDictionary widget, PdfReference? reference, Forms.WidgetFields fields)
     {
-        if (PdfField.ForWidget(widget, reference, document) is not PdfField field)
+        if (PdfField.ForWidget(widget, reference, document, fields) is not PdfField field)
         {
             Clear(widget);
             return;

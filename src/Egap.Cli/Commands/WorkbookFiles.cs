@@ -15,7 +15,7 @@ internal static class WorkbookFiles
     }
 
     /// <summary>The workbook in an input, which must be a named file holding one.</summary>
-    public static Workbook Load(InputFile file)
+    public static Workbook Load(InputFile file, string? password = null)
     {
         if (file.Path is null)
         {
@@ -27,7 +27,7 @@ internal static class WorkbookFiles
             throw new UsageException($"{file.Display} is not an XLSX, XLSM, XLTX, XLTM, CSV or TSV workbook.");
         }
 
-        return Workbook.Load(file.Path);
+        return Workbook.Load(file.Path, new WorkbookLoadOptions { Password = password });
     }
 
     /// <summary><paramref name="path"/> with the sheet's name before the extension, what a file system might refuse as underscores.</summary>

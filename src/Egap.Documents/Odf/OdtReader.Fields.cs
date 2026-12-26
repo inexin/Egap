@@ -231,9 +231,9 @@ internal sealed partial class OdtReader
             code = (at < 0 ? code : code[..at]) + " \\@ " + '"' + picture + '"';
         }
 
-        if (name == "page-number" && PageOffset(element) is var offset and not 0)
+        if (name == "page-number" && PageOffset(element) is var (selected, offset) && (selected != 0 || offset != 0))
         {
-            AddOffsetPage(context, offset, NumberSwitch(element.Attr(StyleNs, "num-format")), result, format, characterStyle);
+            AddOffsetPage(context, selected, offset, NumberSwitch(element.Attr(StyleNs, "num-format")), result, format, characterStyle);
             return true;
         }
 
@@ -261,8 +261,10 @@ internal sealed partial class OdtReader
         return true;
     }
 
-    /// <summary>How far from its own page a page number field counts (ODF 1.3 Part 3, 19.851 and 19.869).</summary>
-    private static int PageOffset(XElement element)
+    /// <summary>
+    /// The page a page number field selects and how far from its own page it counts (ODF 1.3 Part 3, 19.851 and 19.869).
+    /// </summary>
+    private static (int Selected, int Offset) PageOffset(XElement element)
     {
         int selected = element.Attr(TextNs, "select-page") switch
         {
@@ -270,16 +272,16 @@ internal sealed partial class OdtReader
             "next" => 1,
             _ => 0,
         };
-        return selected + Math.Clamp(OdfUnits.Int(element.Attr(TextNs, "page-adjust")) ?? 0, -32767, 32767);
+        return (selected, Math.Clamp(selected + Math.Clamp(OdfUnits.Int(element.Attr(TextNs, "page-adjust")) ?? 0, -32767, 32767), -32767, 32767));
     }
 
     /// <summary>
     /// The number of another page as Word writes it, <c>{ = { PAGE } + 1 }</c>: a formula field with a PAGE field in its code.
     /// </summary>
-    private void AddOffsetPage(InlineContext context, int offset, string? numberSwitch, string result, RunFormat format, CharacterStyle? characterStyle)
+    private void AddOffsetPage(InlineContext context, int selected, int offset, string? numberSwitch, string result, RunFormat format, CharacterStyle? characterStyle)
     {
-        Warn(ConversionWarningKind.LayoutApproximated, "Page numbers of other pages were read as formula fields, which the layout shows with their stored numbers.");
-        AddInline(context, new FieldStart(document), null, null);
+        FieldStart start = AddInline(context, new FieldStart(document), null, null);
+        OdtExtension.Of(start).SelectedPage = selected;
         AddInline(context, new Run(document, "= "), format, characterStyle);
         AddInline(context, new FieldStart(document), null, null);
         AddInline(context, new Run(document, "PAGE"), format, characterStyle);

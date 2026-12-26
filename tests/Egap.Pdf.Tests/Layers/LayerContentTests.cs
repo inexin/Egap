@@ -25,7 +25,7 @@ public sealed class LayerContentTests
         {
             Assert.Equal(1, pdf.Layers[0].RemoveContent());
 
-            Assert.Equal("BT /F1 12 Tf 2 0 0 2 0 0 cm 0 g 0 0 10 10 re W n 3 Tr (hidden) Tj 0 Tr (shown) Tj ET", Text(page));
+            Assert.Equal("BT /F1 12 Tf 2 0 0 2 0 0 cm 0 g 0 0 10 10 re W n [-3002.0] TJ (shown) Tj ET", Text(page));
         }
     }
 
@@ -116,6 +116,60 @@ public sealed class LayerContentTests
         }
     }
 
+    [Fact]
+    public void ADisplacementWithoutGlyphsStillMovesWhatFollows()
+    {
+        (PdfDocument pdf, PdfPage page) = Document("BT /F1 12 Tf /OC /L1 BDC [-500] TJ [() 200 ()] TJ [] TJ EMC (shown) Tj ET");
+        using (pdf)
+        {
+            Assert.Equal(1, pdf.Layers[0].RemoveContent());
+
+            Assert.Equal("BT /F1 12 Tf [-500] TJ [200] TJ (shown) Tj ET", Text(page));
+        }
+    }
+
+    [Fact]
+    public void TheTextOfARemovedLayerCannotBeExtracted()
+    {
+        (PdfDocument pdf, PdfPage page) = Document(
+            "BT /F1 12 Tf 10 50 Td /OC /L1 BDC /Span << /MCID 0 /ActualText (hidden) >> BDC (hidden) Tj (more) ' 1 2 (last) \" EMC EMC (shown) Tj ET");
+        using (pdf)
+        {
+            Assert.Equal(1, pdf.Layers[0].RemoveContent());
+
+            Assert.DoesNotContain("hidden", Text(page));
+            Assert.Equal("shown", page.ExtractText().Replace(" ", "").Trim());
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RemovingAHiddenLayerKeepsContentShownWhileItIsOff(bool expression)
+    {
+        (PdfDocument pdf, PdfPage page) = Document("/OC /M BDC 0 0 1 1 re f EMC");
+        using (pdf)
+        {
+            PdfReference l1 = pdf.Layers[0].Reference;
+            pdf.Layers[0].IsVisible = false;
+            PdfDictionary ocmd = new() { ["Type"] = PdfName.Get("OCMD") };
+            if (expression)
+            {
+                ocmd["VE"] = new PdfArray { PdfName.Get("Not"), l1 };
+            }
+            else
+            {
+                ocmd["P"] = PdfName.Get("AllOff");
+                ocmd["OCGs"] = new PdfArray { l1 };
+            }
+
+            ((PdfDictionary)page.Resources!["Properties"]!)["M"] = ocmd;
+            Assert.True(pdf.Layers.Remove(pdf.Layers[0], removeContent: true));
+
+            Assert.Contains("0 0 1 1 re f", Text(page));
+        }
+    }
+
     private static PdfStream Form(string content)
     {
         PdfStream form = new(new PdfDictionary
@@ -146,6 +200,10 @@ public sealed class LayerContentTests
         page.Resources = new PdfDictionary
         {
             ["Properties"] = new PdfDictionary { ["L1"] = l1, ["L2"] = l2 },
+            ["Font"] = new PdfDictionary
+            {
+                ["F1"] = new PdfDictionary { ["Type"] = PdfName.Get("Font"), ["Subtype"] = PdfName.Get("Type1"), ["BaseFont"] = PdfName.Get("Helvetica") },
+            },
             ["XObject"] = new PdfDictionary { ["Im0"] = pdf.Objects.Add(new PdfStream(new PdfDictionary { ["Subtype"] = PdfName.Get("Image") })) },
         };
         return (pdf, page);

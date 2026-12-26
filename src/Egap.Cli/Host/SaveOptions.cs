@@ -79,13 +79,22 @@ internal sealed class SaveOptions
         {
             int before = document.Warnings.Count;
             document.Save(stream, options);
-            if (!options.AllowInvalidatingSignatures && document.Warnings.Skip(before).FirstOrDefault(w => w.Code == PdfWarningCode.SignatureInvalidated) is { } broken)
-            {
-                throw new InvalidOperationException($"{broken.Message} Nothing was written; add --allow-invalidating-signatures to save anyway.");
-            }
-
-            session.Report(path, document.Warnings.Skip(before));
+            CheckSaved(session, path, document, before, options.AllowInvalidatingSignatures);
         });
+    }
+
+    /// <summary>
+    /// Looks at the warnings a save added after the first <paramref name="before"/>: fails on a broken signature that was
+    /// not allowed, else reports them.
+    /// </summary>
+    public static void CheckSaved(EgapSession session, string path, PdfDocument document, int before, bool allowInvalidating)
+    {
+        if (!allowInvalidating && document.Warnings.Skip(before).FirstOrDefault(w => w.Code == PdfWarningCode.SignatureInvalidated) is { } broken)
+        {
+            throw new InvalidOperationException($"{broken.Message} Nothing was written; add --allow-invalidating-signatures to save anyway.");
+        }
+
+        session.Report(path, document.Warnings.Skip(before));
     }
 
     /// <summary>

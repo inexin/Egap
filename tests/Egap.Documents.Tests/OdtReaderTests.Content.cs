@@ -54,8 +54,7 @@ public sealed partial class OdtReaderTests
     [InlineData("text:select-page=\"current\" text:page-adjust=\"3\"", "+ 3")]
     public void AnOffsetPageNumberCountsFromItsPage(string attributes, string formula)
     {
-        Document document = Read(new Parts($"<text:p>See page <text:page-number {attributes}>5</text:page-number></text:p>"), out IReadOnlyList<ConversionWarning> warnings);
-        Assert.Contains(warnings, w => w.Kind == ConversionWarningKind.LayoutApproximated);
+        Document document = Read($"<text:p>See page <text:page-number {attributes}>5</text:page-number></text:p>");
         FieldStart[] fields = [.. document.Descendants<FieldStart>()];
         Assert.Equal(2, fields.Length);
         Assert.Equal("=", FieldCode.Parse(fields[0].GetField()!.Code).Instruction);

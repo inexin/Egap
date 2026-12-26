@@ -90,6 +90,7 @@ public sealed partial class PdfForm : IReadOnlyList<PdfField>
     public void Reset(IEnumerable<PdfField>? fields = null)
     {
         IEnumerable<PdfField> chosen = fields is null ? GetTerminalFields() : Terminals(fields);
+        using IDisposable data = PdfXfa.Batch(document);
         foreach (PdfField field in chosen.Where(f => f is not (PdfSignatureField or PdfPushButtonField)).ToList())
         {
             PdfObject? reset = field.RawDefaultValue switch
@@ -217,12 +218,28 @@ public sealed partial class PdfForm : IReadOnlyList<PdfField>
                 return;
             }
 
+            bool removed = false;
             for (int i = siblings.Count - 1; i >= 0; i--)
             {
                 if (ReferenceEquals(siblings.Get(i), node.Dictionary))
                 {
                     siblings.RemoveAt(i);
+                    removed = true;
                 }
+            }
+
+            // A /Parent that does not list the field leaves it where it is listed: in /Fields.
+            if (!removed && node.Parent is not null && Dictionary?.Get<PdfArray>("Fields") is PdfArray fields)
+            {
+                for (int i = fields.Count - 1; i >= 0; i--)
+                {
+                    if (ReferenceEquals(fields.Get(i), node.Dictionary))
+                    {
+                        fields.RemoveAt(i);
+                    }
+                }
+
+                return;
             }
 
             if (siblings.Count > 0 || node.Parent is null)

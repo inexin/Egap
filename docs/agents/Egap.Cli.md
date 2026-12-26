@@ -77,7 +77,8 @@ egap mcp --allow ./contracts
 ## Conventions
 
 - Inputs are files, globs that egap expands itself (`*`, `?`, `**`), folders with `--recursive`, or `-` for standard
-  input. Several inputs run at once (`--jobs`); a file that fails is reported and the rest carry on unless `--fail-fast`.
+  input. From a folder a command takes only the files it reads: PDFs for most commands. Several inputs run at once
+  (`--jobs`); a file that fails is reported and the rest carry on unless `--fail-fast`.
 - `-o` takes a file, a folder, a template such as `out/{name}.pdf` (`{name}`, `{ext}`, `{dir}`, `{index}`, `{page}`) or
   `-`. egap never writes over an input unless `--in-place`.
 - Pages are numbered from 1: `1,3,5-10`, `z` for the last, `r2` for the second to last, `:odd`, `:even`, `x` to leave

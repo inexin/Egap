@@ -6,7 +6,7 @@ and draws them again as they change.
 ```sh
 dotnet tool install -g Egap.Preview
 egap-preview                  # shows what programs send with document.ShowPreview()
-egap-preview letter.docx      # shows a DOCX file, again whenever it is saved
+egap-preview letter.docx      # shows a DOCX file, again whenever it is saved, also while Word has it open
 ```
 
 In code, call `ShowPreview()` on a document (Egap.Documents) and run the program under `dotnet watch`: each run sends the

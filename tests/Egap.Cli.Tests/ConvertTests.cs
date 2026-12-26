@@ -166,7 +166,7 @@ public sealed class ConvertTests : IDisposable
     }
 
     /// <summary>A package of two 2 by 1 inch pages, each a red square; OpenXPS when asked.</summary>
-    private static byte[] Xps(bool openXps = false, string fill = "#FF0000")
+    internal static byte[] Xps(bool openXps = false, string fill = "#FF0000")
     {
         string ns = openXps ? "http://schemas.openxps.org/oxps/v1.0" : "http://schemas.microsoft.com/xps/2005/06";
         string page = $"<FixedPage xmlns=\"{ns}\" Width=\"192\" Height=\"96\" xml:lang=\"und\"><Path Fill=\"{fill}\" Data=\"M0,0 H48 V48 H0 Z\"/></FixedPage>";

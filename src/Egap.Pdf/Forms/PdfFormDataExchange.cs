@@ -35,6 +35,7 @@ public sealed partial class PdfForm
         List<string> unknown = [];
         List<string> readOnly = [];
         List<string> rejected = [];
+        using IDisposable xfa = PdfXfa.Batch(document);
         foreach (PdfFormValue value in data.Records[options.Record])
         {
             if (!byName.TryGetValue(value.Name, out PdfField? field) || !field.IsTerminal)

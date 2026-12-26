@@ -112,7 +112,7 @@ internal sealed partial class Paginator
         {
             cancellation.ThrowIfCancellationRequested();
             FieldKind kind = field.Kind;
-            usesCounts |= kind is FieldKind.NumPages or FieldKind.SectionPages;
+            usesCounts |= kind is FieldKind.NumPages or FieldKind.SectionPages || (kind == FieldKind.Formula && LooksAhead(field));
             usesRefs |= kind == FieldKind.PageRef;
             if (IsMarker(field))
             {
@@ -711,6 +711,11 @@ internal sealed partial class Paginator
         if (IsMarker(field))
         {
             return MarkerText(field);
+        }
+
+        if (field.Kind == FieldKind.Formula)
+        {
+            return PageFormulaText(field);
         }
 
         if (field.Kind == FieldKind.PageRef)

@@ -93,7 +93,8 @@ public sealed class PdfLayer : IEquatable<PdfLayer>
     /// <returns>How many marked sequences and XObject draws were removed.</returns>
     /// <remarks>
     /// Hidden content still sets the graphics state, so a sequence whose state changes outlive it keeps them: its painting
-    /// is taken out instead. Only page content streams that change are rewritten (Phase 3 design Q4).
+    /// is taken out instead, and its text gives way to displacements, so it cannot be extracted afterwards. Only page content
+    /// streams that change are rewritten (Phase 3 design Q4).
     /// </remarks>
     public int RemoveContent()
     {

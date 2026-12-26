@@ -102,6 +102,7 @@ internal static class FdfFormat
         Dictionary<PdfFormComment, PdfReference> references = new(ReferenceEqualityComparer.Instance);
         List<(PdfFormComment Comment, PdfDictionary Dictionary)> written = [];
         PdfArray annots = [];
+        Dictionary<PdfFormComment, string> names = XfdfComments.Names(comments);
         foreach (PdfFormComment comment in comments)
         {
             if (references.ContainsKey(comment) || CommentCopy.Copy(comment.Annotation.Dictionary) is not PdfMarkupAnnotation copy)
@@ -110,6 +111,11 @@ internal static class FdfFormat
             }
 
             PdfDictionary dictionary = copy.Dictionary;
+            if (names.TryGetValue(comment, out string? name))
+            {
+                dictionary["NM"] = PdfString.FromText(name);
+            }
+
             dictionary["Page"] = new PdfInteger(comment.PageIndex);
             objects.Add(dictionary);
             PdfReference reference = new(objects.Count, 0);
@@ -120,9 +126,11 @@ internal static class FdfFormat
 
         foreach ((PdfFormComment comment, PdfDictionary dictionary) in written)
         {
-            if (comment.InReplyTo is PdfFormComment parent && references.TryGetValue(parent, out PdfReference? irt))
+            // In FDF /IRT is the name of the comment replied to, as that one need not be in the same file (Table 170).
+            string? parent = comment.InReplyTo is PdfFormComment target ? names.GetValueOrDefault(target) ?? target.Annotation.Name : comment.InReplyToName;
+            if (parent is not null)
             {
-                dictionary["IRT"] = irt;
+                dictionary["IRT"] = PdfString.FromText(parent);
             }
 
             if (comment.PopupRectangle is PdfRectangle rectangle)
@@ -194,9 +202,34 @@ internal static class FdfFormat
             data.Comments.Add(comment);
         }
 
+        // A name many comments share, or name as their parent, is turned into text once.
+        Dictionary<PdfString, string> texts = new(ReferenceEqualityComparer.Instance);
+        string Text(PdfString value) => texts.TryGetValue(value, out string? text) ? text : texts[value] = value.ToText();
+
+        Dictionary<(int Page, string Name), PdfFormComment> named = [];
+        foreach ((_, PdfFormComment comment) in read)
+        {
+            if (comment.Annotation.Dictionary.Get<PdfString>("NM") is PdfString name)
+            {
+                named.TryAdd((comment.PageIndex, Text(name)), comment);
+            }
+        }
+
         foreach ((PdfDictionary from, PdfFormComment to) in read)
         {
-            if (from.Get<PdfDictionary>("IRT") is PdfDictionary target)
+            if (from.Get<PdfString>("IRT") is PdfString id)
+            {
+                string name = Text(id);
+                if (named.TryGetValue((to.PageIndex, name), out PdfFormComment? parent) && !ReferenceEquals(parent, to))
+                {
+                    to.InReplyTo = parent;
+                }
+                else
+                {
+                    to.InReplyToName = name;
+                }
+            }
+            else if (from.Get<PdfDictionary>("IRT") is PdfDictionary target)
             {
                 if (comments.TryGetValue(target, out PdfFormComment? parent))
                 {

@@ -44,8 +44,8 @@ internal static class CheckCommands
             using HttpClient? http = result.GetValue(online) ? new HttpClient { Timeout = TimeSpan.FromSeconds(30) } : null;
             PdfVerifyOptions options = PdfVerifyOptions.Default with
             {
-                TrustAnchors = [.. (result.GetValue(trust) ?? []).Select(f => X509CertificateLoader.LoadCertificateFromFile(session.ResolvePath(f)))],
-                ExtraCertificates = [.. (result.GetValue(extra) ?? []).Select(f => X509CertificateLoader.LoadCertificateFromFile(session.ResolvePath(f)))],
+                TrustAnchors = [.. (result.GetValue(trust) ?? []).Select(f => SignCommand.Loaded(f, () => X509CertificateLoader.LoadCertificateFromFile(session.ResolvePath(f))))],
+                ExtraCertificates = [.. (result.GetValue(extra) ?? []).Select(f => SignCommand.Loaded(f, () => X509CertificateLoader.LoadCertificateFromFile(session.ResolvePath(f))))],
                 UseSystemTrust = result.GetValue(systemTrust),
                 Revocation = http is null ? PdfVerifyOptions.Default.Revocation : PdfRevocationSource.Online(http),
                 VerificationTime = result.GetValue(at) is { } time ? MetadataCommand.Date(time, "--at") : null,

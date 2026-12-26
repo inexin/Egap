@@ -37,6 +37,7 @@ internal static class TextCommand
         command.SetAction(result =>
         {
             BatchOptions batch = inputs.Batch(session, result);
+            session.Takes = [.. EgapSession.PdfFiles, .. EgapSession.Decks, .. EgapSession.Messages];
             List<InputFile> files = inputs.Expand(session, result);
             OutputTemplate? template = output.Template(session, result, files, required: false);
             PdfPageRange? range = pages.Range(result);
