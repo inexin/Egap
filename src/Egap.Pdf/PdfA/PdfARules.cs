@@ -33,6 +33,9 @@ internal sealed partial class PdfARules
     private readonly List<PdfAIssue> issues = [];
     private readonly Dictionary<PdfStream, PdfDictionary> inherited = new(ReferenceEqualityComparer.Instance);
 
+    /// <summary>While checking: the appearances conversion would draw, judged like the content the file has.</summary>
+    private readonly List<PdfStream> foreseen = [];
+
     private PdfARules(PdfDocument document, PdfAConformance conformance, PdfAConvertOptions options, bool fixing, bool allowLossy)
     {
         this.document = document;
@@ -72,15 +75,22 @@ internal sealed partial class PdfARules
         (List<PdfDictionary> resources, List<PdfStream> forms) = ResourceWalker.Walk(document);
         ContentStreams(resources, forms);
         Limits();
-        DeviceN(resources);
         if (part > 1)
         {
+            DeviceN(resources);
             Jpeg2000();
         }
 
-        Fonts(resources, TextUse.Scan(document, forms, ResourcesOf));
+        Dictionary<PdfDictionary, HashSet<int>> used = TextUse.Scan(document, forms, ResourcesOf);
+        Fonts(resources, used);
+        if (foreseen.Count > 0)
+        {
+            resources = [.. resources, .. foreseen.Select(f => f.Dictionary.Get<PdfDictionary>("Resources")).OfType<PdfDictionary>()];
+            forms = [.. forms, .. foreseen];
+        }
+
         Graphics(resources, forms);
-        Colors(resources, forms);
+        Colors(forms, used);
         Gaps();
         Streams();
     }
@@ -161,33 +171,9 @@ internal sealed partial class PdfARules
         }
     }
 
-    /// <summary>The output intent, the XMP packet, its identification and its agreement with the Info dictionary.</summary>
+    /// <summary>The XMP packet, its identification and its agreement with the Info dictionary.</summary>
     private void Metadata()
     {
-        PdfArray? intents = document.Catalog.Get<PdfArray>("OutputIntents");
-        List<PdfDictionary> pdfa = [.. (intents ?? []).Select(i => i.Resolve()).OfType<PdfDictionary>().Where(d => d.GetName("S")?.Value == "GTS_PDFA1")];
-        if (pdfa.Count == 0)
-        {
-            string added = options.OutputIntentProfile is { } given ? $"the given {ColorScan.ProfileSpace(given.Span)} profile" : "sRGB";
-            Issue("6.2.3", $"the file has no PDF/A output intent; one with {added} is added", () => PdfAWriter.AddOutputIntent(document, options.OutputIntentProfile, options.OutputCondition));
-        }
-        else
-        {
-            List<PdfStream?> profiles = [.. pdfa.Select(d => d.Get<PdfStream>("DestOutputProfile"))];
-            if (profiles.Any(p => p is null) || profiles.Select(p => p!.Dictionary).Distinct(ReferenceEqualityComparer.Instance).Count() > 1)
-            {
-                Issue("6.2.3", "the PDF/A output intents lack a profile or name different ones; they are replaced by one sRGB intent", () =>
-                {
-                    foreach (PdfDictionary intent in pdfa)
-                    {
-                        intent["S"] = PdfName.Get("GTS_PDFX");
-                    }
-
-                    PdfAWriter.AddOutputIntent(document, options.OutputIntentProfile, options.OutputCondition);
-                });
-            }
-        }
-
         PdfMetadata metadata = document.Metadata;
         if (document.Catalog.Get("Metadata") is not null && !metadata.HasXmp)
         {
@@ -440,6 +426,10 @@ internal sealed partial class PdfARules
                 if (needsAppearance && dictionary.Get<PdfDictionary>("AP")?.Get("N") is null)
                 {
                     Issue("6.3.3", $"a {subtype} annotation has no appearance; one is drawn", () => Appearance(annotation, box), number);
+                    if (!fixing)
+                    {
+                        Foresee(annotation);
+                    }
                 }
 
                 // A button's normal appearance is a dictionary of states (ISO 19005-2 6.3.3), the state chosen by /AS.
@@ -482,6 +472,17 @@ internal sealed partial class PdfARules
         }
     }
 
+    /// <summary>Draws, without storing it, the appearance conversion would give the annotation.</summary>
+    private void Foresee(PdfAnnotation annotation)
+    {
+        // A copy grows its rectangle for line endings and borders, so the annotation itself stays as it was.
+        if (AppearanceBuilder.Supports(annotation)
+            && AppearanceBuilder.Build(PdfAnnotation.FromDictionary(annotation.Dictionary.Clone(), null, document), document) is PdfStream drawn)
+        {
+            foreseen.Add(drawn);
+        }
+    }
+
     private void Appearance(PdfAnnotation annotation, PdfRectangle box)
     {
         if (AppearanceBuilder.Update(annotation, document))
@@ -509,6 +510,20 @@ internal sealed partial class PdfARules
 
         if (form.GetBool("NeedAppearances") == true)
         {
+            if (!fixing)
+            {
+                foreach (PdfField field in document.Form.GetTerminalFields())
+                {
+                    foreach (PdfWidgetAnnotation widget in field.Widgets)
+                    {
+                        if (Egap.Pdf.Forms.FieldAppearance.Build(field, widget) is PdfStream drawn)
+                        {
+                            foreseen.Add(drawn);
+                        }
+                    }
+                }
+            }
+
             Issue("6.4.1", "the form asks viewers to draw field appearances; Egap draws them", () =>
             {
                 form.Remove("NeedAppearances");
@@ -544,6 +559,15 @@ internal sealed partial class PdfARules
         if (conformance == PdfAConformance.PdfA4f && attachments.Count == 0)
         {
             Issue("6.9", "a PDF/A-4f file must carry at least one attachment; use PDF/A-4 without one");
+        }
+
+        // Files kept outside the name tree (file attachment annotations, /AF entries) follow the same rules. PDF/A-1 removes
+        // the annotations.
+        HashSet<PdfDictionary> associatedElsewhere = new(ReferenceEqualityComparer.Instance);
+        Dictionary<PdfDictionary, PdfDictionary> annotated = new(ReferenceEqualityComparer.Instance);
+        if (part > 1)
+        {
+            attachments.AddRange(OtherFiles(attachments, associatedElsewhere, annotated));
         }
 
         if (attachments.Count == 0)
@@ -583,13 +607,83 @@ internal sealed partial class PdfARules
                 Issue("6.8", $"the attachment {attachment.Name} has no MIME type; it is given application/octet-stream", () => stream.Dictionary["Subtype"] = PdfName.Get("application/octet-stream"));
             }
 
-            if (attachment.Reference is PdfReference reference && !associated.Any(a => a is PdfReference r && r.ObjectNumber == reference.ObjectNumber))
+            PdfDictionary? annotation = annotated.GetValueOrDefault(spec);
+            bool listed = associatedElsewhere.Contains(spec)
+                || (attachment.Reference is PdfReference held && associated.Any(a => a is PdfReference r && r.ObjectNumber == held.ObjectNumber));
+            if (!listed && (attachment.Reference is not null || annotation is not null))
             {
                 Issue("6.8", $"the attachment {attachment.Name} is not among the document's associated files; it is added", () =>
                 {
+                    if (attachment.Reference is not PdfReference reference)
+                    {
+                        // A file specification written inside its annotation becomes an object both can name.
+                        reference = document.Objects.Add(spec.Clone());
+                        annotation!["FS"] = reference;
+                    }
+
                     associated.Add(reference);
                     document.Catalog["AF"] = associated;
                 });
+            }
+        }
+    }
+
+    /// <summary>The embedded files the name tree does not list: file attachment annotations' and pages' associated ones.</summary>
+    private List<PdfAttachment> OtherFiles(List<PdfAttachment> listed, HashSet<PdfDictionary> associated, Dictionary<PdfDictionary, PdfDictionary> annotated)
+    {
+        HashSet<PdfDictionary> seen = new(listed.Select(a => a.FileSpecification), ReferenceEqualityComparer.Instance);
+        List<PdfAttachment> found = [];
+        foreach (PdfObject item in document.Catalog.Get<PdfArray>("AF") ?? [])
+        {
+            Add(item, inList: true);
+        }
+
+        for (int i = 0; i < document.Pages.Count; i++)
+        {
+            PdfPage page = document.Pages[i];
+            foreach (PdfObject item in page.Dictionary.Get<PdfArray>("AF") ?? [])
+            {
+                Add(item, inList: true);
+            }
+
+            foreach (PdfAnnotation annotation in page.Annotations)
+            {
+                PdfDictionary dictionary = annotation.Dictionary;
+                foreach (PdfObject item in dictionary.Get<PdfArray>("AF") ?? [])
+                {
+                    Add(item, inList: true);
+                }
+
+                if (dictionary.GetName("Subtype")?.Value == "FileAttachment" && dictionary["FS"] is PdfObject file)
+                {
+                    if (file.Resolve() is PdfDictionary spec)
+                    {
+                        annotated.TryAdd(spec, dictionary);
+                    }
+
+                    Add(file, inList: false);
+                }
+            }
+        }
+
+        return found;
+
+        void Add(PdfObject item, bool inList)
+        {
+            if (item.Resolve() is not PdfDictionary spec || spec.Get<PdfDictionary>("EF") is null)
+            {
+                return;
+            }
+
+            if (inList)
+            {
+                associated.Add(spec);
+            }
+
+            if (seen.Add(spec))
+            {
+                string name = spec.GetText("UF") ?? spec.GetText("F") ?? "(unnamed)";
+                found.Add(new PdfAttachment(name, spec, item as PdfReference));
             }
         }
     }
@@ -1167,11 +1261,12 @@ internal sealed partial class PdfARules
     }
 
     /// <summary>Device colours the output intent covers (ISO 19005-2 6.2.4.3): RGB with an RGB intent, CMYK with a CMYK one.</summary>
-    private void Colors(List<PdfDictionary> resources, List<PdfStream> forms)
+    private void Colors(List<PdfStream> forms, Dictionary<PdfDictionary, HashSet<int>> used)
     {
-        string intent = ColorScan.IntentSpace(document) ?? (options.OutputIntentProfile is { } given ? ColorScan.ProfileSpace(given.Span) : "RGB");
         ColorScan scan = new(document);
         scan.Run(forms, ResourcesOf);
+        scan.Glyphs(used);
+        string intent = OutputIntent(scan);
         if (scan.UsesCmyk && intent != "CMYK")
         {
             Issue("6.2.4.3", $"the content uses DeviceCMYK colours and the output intent is {intent}; pass a CMYK profile as PdfAConvertOptions.OutputIntentProfile");
@@ -1181,8 +1276,6 @@ internal sealed partial class PdfARules
         {
             Issue("6.2.4.3", $"the content uses DeviceRGB colours and the output intent is {intent}");
         }
-
-        _ = resources;
     }
 
     /// <summary>LZW is not allowed (ISO 19005-2 6.1.7.2): such streams are decoded and written again with Flate.</summary>
