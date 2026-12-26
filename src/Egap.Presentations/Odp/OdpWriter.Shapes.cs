@@ -224,7 +224,7 @@ internal sealed partial class OdpWriter
 
         (XElement? line, Rgba8? linePlaceholder) = ShapePainter.LineOf(look.Properties, look.Style, sheet.Theme);
         (XElement? effects, Rgba8? effectPlaceholder) = ShapePainter.EffectsOf(look.Properties, look.Style, sheet.Theme);
-        Fill(graphic, fill, fillPlaceholder, sheet, shape.Owner.PartName, size: new Vector2((float)(box.Width / ShapeTransform.EmusPerPoint), (float)(box.Height / ShapeTransform.EmusPerPoint)));
+        Fill(graphic, fill, fillPlaceholder, sheet, look.FillPart ?? shape.Owner.PartName, size: new Vector2((float)(box.Width / ShapeTransform.EmusPerPoint), (float)(box.Height / ShapeTransform.EmusPerPoint)));
         Line(graphic, line, linePlaceholder, sheet);
         Shadow(graphic, effects, effectPlaceholder, sheet);
 

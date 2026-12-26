@@ -315,7 +315,7 @@ internal static partial class TextEngine
 
             if (frame.Links is { } links)
             {
-                ReportLinks(canvas, band, origin, links);
+                ReportLinks(canvas, segment, layout.Lines[band.First].Top - 0.01f, layout.Lines[band.Last].Bottom + 0.01f, origin, links);
             }
         }
         finally
@@ -365,7 +365,10 @@ internal static partial class TextEngine
                 ReadOnlySpan<Vector2> positions = glyphs.Positions;
                 for (int g = 0; g < glyphs.Count; g++)
                 {
-                    sink.Matrix = new Matrix3x2(scale, 0, 0, -scale, positions[g].X, positions[g].Y);
+                    // Turned glyphs, as sideways text in a vertical line, carry their own turn and place.
+                    sink.Matrix = glyphs.Transforms.IsEmpty
+                        ? new Matrix3x2(scale, 0, 0, -scale, positions[g].X, positions[g].Y)
+                        : glyphs.Transforms[g] is var t ? new Matrix3x2(scale * t.ScaleCos, scale * t.ScaleSin, scale * t.ScaleSin, -scale * t.ScaleCos, t.Tx, t.Ty) : default;
                     glyphs.Font.Typeface.GetGlyphOutline(glyphs.Glyphs[g], sink);
                 }
 
@@ -380,12 +383,11 @@ internal static partial class TextEngine
     }
 
     /// <summary>Tells where the band's linked runs are drawn: a rectangle a line per run, in the canvas's units.</summary>
-    private static void ReportLinks(Canvas canvas, Band band, Vector2 origin, Action<RectF, Matrix3x2, XElement> links)
+    private static void ReportLinks(Canvas canvas, Segment segment, float top, float bottom, Vector2 origin, Action<RectF, Matrix3x2, XElement> links)
     {
-        TextLayout layout = band.Segment.Layout;
-        float top = layout.Lines[band.First].Top - 0.01f, bottom = layout.Lines[band.Last].Bottom + 0.01f;
+        TextLayout layout = segment.Layout;
         int start = 0;
-        foreach (TextAtom atom in band.Segment.Atoms)
+        foreach (TextAtom atom in segment.Atoms)
         {
             int end = start + atom.Text.Length;
             if (atom.Look.Link is { } link && end > start)
@@ -449,15 +451,44 @@ internal static partial class TextEngine
             if (mode == WritingMode.VerticalRl)
             {
                 x -= before + width;
-                canvas.DrawTextLayout(segment.Layout, new Vector2(x, inner.Y + segment.X));
+                DrawColumn(canvas, block, new Vector2(x, inner.Y + segment.X), mode, settings.Frame);
                 x -= block.After;
             }
             else
             {
                 x += before;
-                canvas.DrawTextLayout(segment.Layout, new Vector2(x, inner.Y + segment.X));
+                DrawColumn(canvas, block, new Vector2(x, inner.Y + segment.X), mode, settings.Frame);
                 x += width + block.After;
             }
+        }
+    }
+
+    /// <summary>A vertical paragraph's lines, with their equations, outlines, links and picture bullet, as horizontal text has them.</summary>
+    private static void DrawColumn(Canvas canvas, Block block, Vector2 origin, WritingMode mode, TextFrame frame)
+    {
+        Segment segment = block.Segment;
+        TextLayout layout = segment.Layout;
+        canvas.DrawTextLayout(layout, origin, null, segment.Atoms.Exists(a => a.Math is not null) ? (c, index, box) => DrawMath(c, segment, index, box) : null);
+        if (layout.Lines.Count == 0)
+        {
+            return;
+        }
+
+        if (block.Outlined)
+        {
+            Outline(canvas, layout, 0, layout.Lines.Count - 1, origin, segment, frame);
+        }
+
+        if (frame.Links is { } links)
+        {
+            ReportLinks(canvas, segment, float.NegativeInfinity, float.PositiveInfinity, origin, links);
+        }
+
+        // A picture bullet stands before the head of the first line: the rightmost one where the lines run right to left.
+        if (block.Bullet is { Picture: { } picture } bullet)
+        {
+            float x = mode == WritingMode.VerticalRl ? origin.X + layout.Width - bullet.Size : origin.X;
+            picture.Draw(canvas, new RectF(x, origin.Y - bullet.Size, bullet.Size, bullet.Size), null, frame.Theme);
         }
     }
 
@@ -468,6 +499,7 @@ internal static partial class TextEngine
         List<Block> blocks = [];
         string?[] schemes = new string?[9];
         int[] counts = new int[9];
+        int[] starts = new int[9];
         foreach (XElement p in frame.Paragraphs)
         {
             XElement? pPr = p.Element(A + "pPr");
@@ -478,13 +510,13 @@ internal static partial class TextEngine
                 schemes[deeper] = null;
             }
 
-            blocks.Add(LayParagraph(p, chain, settings, width, mode, orientation, level, schemes, counts));
+            blocks.Add(LayParagraph(p, chain, settings, width, mode, orientation, level, schemes, counts, starts));
         }
 
         return blocks;
     }
 
-    private static Block LayParagraph(XElement p, XElement?[] chain, Settings settings, float width, WritingMode? mode, TextOrientation orientation, int level, string?[] schemes, int[] counts)
+    private static Block LayParagraph(XElement p, XElement?[] chain, Settings settings, float width, WritingMode? mode, TextOrientation orientation, int level, string?[] schemes, int[] counts, int[] starts)
     {
         TextFrame frame = settings.Frame;
         float fontScale = settings.FontScale;
@@ -564,8 +596,11 @@ internal static partial class TextEngine
             if (kind?.Name.LocalName == "buAutoNum")
             {
                 string scheme = (string?)kind.Attribute("type") ?? "arabicPeriod";
-                counts[level] = schemes[level] == scheme ? counts[level] + 1 : (int)(PptxNames.Long(kind, "startAt") ?? 1);
+                // A new scheme or a new start begins the numbers again.
+                int startAt = (int)(PptxNames.Long(kind, "startAt") ?? 1);
+                counts[level] = schemes[level] == scheme && starts[level] == startAt ? counts[level] + 1 : startAt;
                 schemes[level] = scheme;
+                starts[level] = startAt;
             }
             else
             {
@@ -586,9 +621,19 @@ internal static partial class TextEngine
                 atoms.Insert(0, new TextAtom(bulletText.Paragraph.Text + " ", bulletText.Paragraph.GetStyle(0), lead));
             }
 
-            float room = Math.Max(1, width - marL - marR);
+            // A picture bullet takes its own room at the head.
+            float picture = bullet?.Picture is null ? 0 : bullet.Size;
+            float room = Math.Max(1, width - marL - marR - picture);
             TextLayout layout = Layout(atoms, ParagraphStyleOf(chain, frame, mark, rtl, mode, orientation, 0, room, settings, LineHeightOf(mark, mark.Latin)), room, true);
-            return new Block { Segment = new Segment(layout, marL, atoms), Before = before, After = after, Atoms = atoms };
+            return new Block
+            {
+                Segment = new Segment(layout, marL + picture, atoms),
+                Before = before,
+                After = after,
+                Atoms = atoms,
+                Outlined = atoms.Exists(a => a.Look.Outline is not null),
+                Bullet = bullet?.Picture is null ? null : bullet,
+            };
         }
 
         // Where the first line and the rest start, from the column's start edge: the bullet hangs in the indent when it fits.
