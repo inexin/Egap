@@ -327,66 +327,20 @@ internal sealed class MarkdownWriter
     }
 
     /// <summary>
-    /// Whether a run is hidden text, as formatting resolves it. The formatting is resolved only when something that applies to
-    /// the run says anything of hiding, as in most documents nothing does.
+    /// Whether a run is hidden text, as formatting resolves it. The formatting is resolved only when a style or the defaults
+    /// say anything of hiding, as in most documents none does.
     /// </summary>
-    private bool IsHidden(Run run)
+    private bool IsHidden(Run run) => run.Format.Hidden ?? (StylesHide() && run.GetEffectiveFormat().Hidden);
+
+    private bool? stylesHide;
+
+    private bool StylesHide() => stylesHide ??= document.Styles.DefaultRunFormat.Hidden is not null || document.Styles.Any(style => style switch
     {
-        if (run.Format.Hidden is bool direct)
-        {
-            return direct;
-        }
-
-        return MayBeHidden(run) && run.GetEffectiveFormat().Hidden;
-    }
-
-    private bool MayBeHidden(Run run)
-    {
-        if (document.Styles.DefaultRunFormat.Hidden is not null)
-        {
-            return true;
-        }
-
-        for (Style? s = run.Style; s is CharacterStyle character; s = s.BasedOn)
-        {
-            if (character.RunFormat.Hidden is not null)
-            {
-                return true;
-            }
-        }
-
-        Node? node = run.Parent;
-        while (node is not null and not Paragraph)
-        {
-            node = node.Parent;
-        }
-
-        if (node is not Paragraph paragraph)
-        {
-            return false;
-        }
-
-        for (Style? s = paragraph.Style ?? document.Styles.DefaultParagraphStyle; s is ParagraphStyle styled; s = s.BasedOn)
-        {
-            if (styled.RunFormat.Hidden is not null)
-            {
-                return true;
-            }
-        }
-
-        if (paragraph.Parent is Cell { Row.Table: { } table })
-        {
-            for (Style? s = table.Style ?? document.Styles.DefaultTableStyle; s is TableStyle tableStyle; s = s.BasedOn)
-            {
-                if (tableStyle.RunFormat.Hidden is not null || Enum.GetValues<TableStyleRegion>().Any(r => tableStyle[r].RunFormat.Hidden is not null))
-                {
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
+        ParagraphStyle paragraph => paragraph.RunFormat.Hidden is not null,
+        CharacterStyle character => character.RunFormat.Hidden is not null,
+        TableStyle table => table.RunFormat.Hidden is not null || Enum.GetValues<TableStyleRegion>().Any(r => table[r].RunFormat.Hidden is not null),
+        _ => false,
+    });
 
     /// <summary>
     /// The text boxes of the paragraph just collected, as blocks after it: each as plain blocks, or as a block quote when the
@@ -1387,11 +1341,9 @@ internal sealed class MarkdownWriter
     /// <summary>The markers open for the text written so far, closed and opened as formatting changes.</summary>
     private sealed class InlineState
     {
-        private readonly List<string> open = [];
+        private readonly List<(string Marker, int At)> open = [];
 
-        /// <summary>Where each open marker starts in the text, and each closed pair; made only for emphasised text.</summary>
-        private List<int>? openAt;
-
+        /// <summary>The closed pairs of markers that CommonMark may not read as emphasis.</summary>
         private List<(int Open, int Close, string Marker)>? pairs;
 
         /// <summary>What waits to be written; made only for a paragraph that has any, as most have not.</summary>
@@ -1486,25 +1438,13 @@ internal sealed class MarkdownWriter
         public void Set(StringBuilder text, bool bold, bool italic, bool strike, string leading)
         {
             FlushCode(text);
-            List<string> wanted = [];
-            if (strike && !Outer.Strike)
-            {
-                wanted.Add("~~");
-            }
-
-            if (bold && !Outer.Bold)
-            {
-                wanted.Add("**");
-            }
-
-            if (italic && !Outer.Italic)
-            {
-                wanted.Add("*");
-            }
+            bool wantStrike = strike && !Outer.Strike;
+            bool wantBold = bold && !Outer.Bold;
+            bool wantItalic = italic && !Outer.Italic;
 
             // Keep the open markers that are still wanted (as far as they nest), close the rest, then open what is missing.
             int keep = 0;
-            while (keep < open.Count && wanted.Contains(open[keep]))
+            while (keep < open.Count && open[keep].Marker switch { "~~" => wantStrike, "**" => wantBold, _ => wantItalic })
             {
                 keep++;
             }
@@ -1514,15 +1454,52 @@ internal sealed class MarkdownWriter
             WriteBreak(text);
             text.Append(PendingSpace).Append(leading);
             PendingSpace = "";
-            foreach (string marker in wanted)
+            Open(text, "~~", wantStrike);
+            Open(text, "**", wantBold);
+            Open(text, "*", wantItalic);
+        }
+
+        private void Open(StringBuilder text, string marker, bool wanted)
+        {
+            if (wanted && !IsOpen(marker))
             {
-                if (!open.Contains(marker))
+                open.Add((marker, text.Length));
+                text.Append(marker);
+            }
+        }
+
+        private bool IsOpen(string marker)
+        {
+            foreach ((string at, int _) in open)
+            {
+                if (at == marker)
                 {
-                    (openAt ??= []).Add(text.Length);
-                    text.Append(marker);
-                    open.Add(marker);
+                    return true;
                 }
             }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Whether the pair about to close at the text's end may fail: its opening marker does, or a space or punctuation
+        /// stands before the closing one, whose other side is not written yet.
+        /// </summary>
+        private static bool MayFail(StringBuilder text, int at, int length)
+        {
+            if (!CanOpen(text, at, length))
+            {
+                return true;
+            }
+
+            int end = text.Length;
+            while (end > 0 && text[end - 1] == text[at] && !Escaped(text, end - 1))
+            {
+                end--;
+            }
+
+            int before = Before(text, end);
+            return IsSpace(before) || IsPunctuation(before);
         }
 
         public void Close(StringBuilder text)
@@ -1652,9 +1629,13 @@ internal sealed class MarkdownWriter
         {
             for (int i = open.Count - 1; i >= keep; i--)
             {
-                (pairs ??= []).Add((openAt![i], text.Length, open[i]));
-                openAt.RemoveAt(i);
-                text.Append(open[i]);
+                (string marker, int at) = open[i];
+                if (MayFail(text, at, marker.Length))
+                {
+                    (pairs ??= []).Add((at, text.Length, marker));
+                }
+
+                text.Append(marker);
                 open.RemoveAt(i);
             }
         }

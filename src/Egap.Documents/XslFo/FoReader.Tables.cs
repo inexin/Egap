@@ -219,7 +219,7 @@ internal sealed partial class FoReader
         ColumnBorders(context);
         if (table.Rows.Count == 0)
         {
-            flow.PendingMarkers = context.Markers.PendingMarkers;
+            flow.PendingMarkers = context.TakeMarkers();
             if (span)
             {
                 EndSpan(flow);
@@ -406,8 +406,22 @@ internal sealed partial class FoReader
 
         public bool Static { get; } = inStatic;
 
+        private Flow? markers;
+
         /// <summary>Holds the markers that go with the next cell.</summary>
-        public Flow Markers { get; } = new(new Body(table.Document), 1) { Static = inStatic };
+        public Flow Markers => markers ??= new(new Body(Table.Document), 1) { Static = Static };
+
+        /// <summary>The markers waiting for a cell, which then waits for none.</summary>
+        public List<(string Class, string Text, int Table)>? TakeMarkers()
+        {
+            List<(string Class, string Text, int Table)>? waiting = markers?.PendingMarkers;
+            if (markers is not null)
+            {
+                markers.PendingMarkers = null;
+            }
+
+            return waiting;
+        }
 
         /// <summary>Ids that go at the start of the first cell.</summary>
         public List<string> Ids { get; } = ids;
@@ -641,6 +655,11 @@ internal sealed partial class FoReader
     /// <summary>A cell's height (block-progression-dimension or height) is its row's least, when it spans no other row.</summary>
     private static void CellHeight(FoStyle style, Cell cell, RowFormat row)
     {
+        if (!style.Has("height") && !style.HasAny("block-progression-dimension"))
+        {
+            return;
+        }
+
         if ((style.Component("block-progression-dimension", "minimum") is [{ IsNumeric: true } min, ..] ? min.Resolve(0) : style.Length("height")) is > 0 and double height)
         {
             height += (cell.Format.MarginTop ?? 0) + (cell.Format.MarginBottom ?? 0);
@@ -746,8 +765,8 @@ internal sealed partial class FoReader
     }
 
     private static bool HasBorder(FoStyle style) =>
-        style.Border(FoEdge.Before) is not null || style.Border(FoEdge.After) is not null
-        || style.Border(FoEdge.Start) is not null || style.Border(FoEdge.End) is not null;
+        style.HasAny("border") && (style.Border(FoEdge.Before) is not null || style.Border(FoEdge.After) is not null
+        || style.Border(FoEdge.Start) is not null || style.Border(FoEdge.End) is not null);
 
     /// <summary>The borders a row or group gives one of its cells: its sides to the cells at the table's sides.</summary>
     private static void TakeBorders(CellSlot slot, FoStyle from, TableContext context, bool top, bool bottom)
@@ -854,8 +873,7 @@ internal sealed partial class FoReader
         Flow inside = new(cell, content) { Static = context.Static };
         inside.PendingIds.AddRange(context.Ids);
         context.Ids.Clear();
-        inside.PendingMarkers = context.Markers.PendingMarkers;
-        context.Markers.PendingMarkers = null;
+        inside.PendingMarkers = context.TakeMarkers();
         AddId(element, inside, false);
         Content(element, style, inside, null, default, depth + 1);
         Finish(inside);

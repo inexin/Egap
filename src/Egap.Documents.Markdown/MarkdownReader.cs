@@ -111,16 +111,35 @@ internal sealed class MarkdownReader
         return document;
     }
 
-    /// <summary>Which notes the body refers to, outside the notes themselves.</summary>
+    /// <summary>
+    /// Which notes the body refers to, outside the notes themselves; asked only when a note refers to a note, as few do.
+    /// </summary>
     private void FindNotes(MarkdownDocument syntax)
     {
-        if (!syntax.OfType<FootnoteGroup>().Any())
+        foreach (Markdig.Syntax.Block block in syntax)
         {
-            return;
-        }
+            if (block is FootnoteGroup notes && References(notes, null))
+            {
+                placedNotes = [];
+                foreach (Markdig.Syntax.Block other in syntax)
+                {
+                    if (other is not FootnoteGroup)
+                    {
+                        References(other, placedNotes);
+                    }
+                }
 
-        placedNotes = [];
-        Stack<Markdig.Syntax.Block> blocks = new(syntax.Where(b => b is not FootnoteGroup));
+                return;
+            }
+        }
+    }
+
+    /// <summary>Whether the blocks refer to a note, adding each one referred to into <paramref name="found"/>.</summary>
+    private static bool References(Markdig.Syntax.Block root, HashSet<MdFootnote>? found)
+    {
+        bool any = false;
+        Stack<Markdig.Syntax.Block> blocks = new();
+        blocks.Push(root);
         while (blocks.TryPop(out Markdig.Syntax.Block? block))
         {
             if (block is ContainerBlock container)
@@ -132,12 +151,31 @@ internal sealed class MarkdownReader
             }
             else if (block is LeafBlock { Inline: { } inline })
             {
-                foreach (FootnoteLink reference in inline.Descendants<FootnoteLink>())
+                for (Markdig.Syntax.Inlines.Inline? at = inline.FirstChild; at is not null;)
                 {
-                    placedNotes.Add(reference.Footnote);
+                    if (at is FootnoteLink { IsBackLink: false } reference)
+                    {
+                        any = true;
+                        found?.Add(reference.Footnote);
+                    }
+
+                    if (at is ContainerInline { FirstChild: { } first })
+                    {
+                        at = first;
+                        continue;
+                    }
+
+                    while (at.NextSibling is null && at.Parent is { } parent && parent != inline)
+                    {
+                        at = parent;
+                    }
+
+                    at = at.NextSibling;
                 }
             }
         }
+
+        return any;
     }
 
     /// <summary>Where blocks go: the container, the block quote depth, the list and level they are in, the extra indent.</summary>
