@@ -162,18 +162,17 @@ public static class RtfFormat
 
     /// <summary>
     /// Writes <paramref name="document"/> as RTF to <paramref name="path"/>. Text outside ASCII is written as Unicode escapes,
-    /// pictures as PNG, JPEG, EMF or WMF (other images are converted to PNG), and what the reader kept is written back. A file
-    /// already at the path is replaced only once the document has been written out.
+    /// pictures as PNG, JPEG, EMF or WMF (other images are converted to PNG), and what the reader kept is written back.
+    /// A file at the path is replaced once the new one is written whole, so a save that fails leaves it.
     /// </summary>
     /// <returns>What RTF could not hold, such as margin boxes, content controls and SVG pictures.</returns>
     public static IReadOnlyList<ConversionWarning> Save(Document document, string path, RtfSaveOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentException.ThrowIfNullOrEmpty(path);
-        // Built first: a failure to write the document leaves a file that is already there as it was.
+        // Built first: a document that cannot be written fails before any file is touched.
         RtfWriter writer = RtfWriter.Build(document, options ?? new RtfSaveOptions());
-        using FileStream stream = File.Create(path);
-        return writer.CopyTo(stream);
+        return FileSave.To(path, writer.CopyTo);
     }
 
     /// <summary>Writes <paramref name="document"/> as RTF to <paramref name="stream"/>, which is left open.</summary>

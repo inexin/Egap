@@ -156,6 +156,8 @@ public sealed class ListLevel : IFormatOwner
         ParagraphFormat.SetRawSilently(ParagraphFormat.ListId, null);
     }
 
+    internal void LinkFrom(ListLevel source, CloneContext context) => linkedStyle = context.Map(source.linkedStyle);
+
     private void Set<T>(ref T field, T value, [System.Runtime.CompilerServices.CallerMemberName] string property = "")
     {
         if (!EqualityComparer<T>.Default.Equals(field, value))

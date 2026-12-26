@@ -41,6 +41,9 @@ internal sealed partial class DocxReader
     private readonly List<Inline> pendingMarks = [];
     private readonly List<XElement> pendingRaw = [];
 
+    // Marks between rows or cells, for the next row or cell to take.
+    private readonly List<XElement> pendingTableRaw = [];
+
     // The move ranges open where the reader is (ECMA-376 17.13.5.22-25): their ids and the names moves inside them take.
     private Dictionary<string, string>? moveRangeIds;
     private string? moveFromName;
@@ -101,6 +104,7 @@ internal sealed partial class DocxReader
         ReadSettings();
         ReadProperties();
         ReadFonts();
+        data.EmbeddedFonts = [.. document.EmbeddedFonts];
         ReadNoteParts();
         ReadCommentParts();
 
@@ -209,6 +213,13 @@ internal sealed partial class DocxReader
         DocxExtension extension = DocxExtension.Of(section);
         extension.Original = sectPr;
         DocxProperties.ReadSection(sectPr, section.PageSetup, e => extension.AddUnknownProperty("sectPr", e));
+        if (sectPr.Element(Ns.W + "pgNumType")?.W("fmt") is { } pageFormat)
+        {
+            ReadNumberFormat(pageFormat);
+        }
+
+        section.FootnoteRules = ReadNoteRules(sectPr.Element(Ns.W + "footnotePr"));
+        section.EndnoteRules = ReadNoteRules(sectPr.Element(Ns.W + "endnotePr"));
         PageSetup snapshot = new();
         snapshot.CopyRaw(section.PageSetup);
         extension.Snapshot = snapshot;
@@ -351,12 +362,7 @@ internal sealed partial class DocxReader
 
                 break;
             case "bookmarkStart" or "bookmarkEnd" or "commentRangeStart" or "commentRangeEnd" or "permStart" or "permEnd":
-                if (ReadMark(element) is { } mark)
-                {
-                    DocxExtension.Of(mark).Hoisted = true;
-                    pendingMarks.Add(mark);
-                }
-
+                Hoist(element);
                 pendingRaw.Add(element);
                 break;
             case "proofErr" or "moveFromRangeStart" or "moveFromRangeEnd" or "moveToRangeStart" or "moveToRangeEnd"
@@ -407,6 +413,10 @@ internal sealed partial class DocxReader
             foreach (Inline mark in pendingMarks)
             {
                 paragraph.Inlines.AddTrusted(mark);
+                if (DocxExtension.Of(mark).Original?.Annotation<HoistedMark>() is { } hoisted)
+                {
+                    hoisted.Home = paragraph;
+                }
             }
 
             pendingMarks.Clear();
@@ -543,6 +553,12 @@ internal sealed partial class DocxReader
         }
 
         ReadRows(element, table, null);
+        if (table.Rows.Count > 0 && pendingTableRaw.Count > 0)
+        {
+            DocxExtension.Of(table.Rows[^1]).After = [.. pendingTableRaw];
+        }
+
+        pendingTableRaw.Clear();
         if (table.Rows.Count == 0)
         {
             // A table without rows is not one Word opens; keep it as markup.
@@ -570,11 +586,30 @@ internal sealed partial class DocxReader
             {
                 ReadRows(new XElement("choice", MarkupCompatibility.Choose(element, Ns.Understood)), table, controls);
             }
-            else if (element.Name.LocalName is "bookmarkStart" or "bookmarkEnd" or "commentRangeStart" or "commentRangeEnd" && ReadMark(element) is { } mark)
+            else if (element.Name.LocalName is "bookmarkStart" or "bookmarkEnd" or "commentRangeStart" or "commentRangeEnd" && Hoist(element))
             {
-                pendingMarks.Add(mark);
+                pendingTableRaw.Add(element);
             }
         }
+    }
+
+    /// <summary>
+    /// Takes a mark that sits outside any paragraph into the next one; the element is annotated, so that the writer can tell
+    /// whether the mark is still there.
+    /// </summary>
+    private bool Hoist(XElement element)
+    {
+        if (ReadMark(element) is not { } mark)
+        {
+            return false;
+        }
+
+        element.AddAnnotation(new HoistedMark(mark));
+        DocxExtension extension = DocxExtension.Of(mark);
+        extension.Original = element;
+        extension.Hoisted = true;
+        pendingMarks.Add(mark);
+        return true;
     }
 
     private void ReadRow(XElement element, Table table, XElement[]? controls)
@@ -583,6 +618,12 @@ internal sealed partial class DocxReader
         DocxExtension extension = DocxExtension.Of(row, controls);
         extension.Original = element;
         extension.PartName = currentPart.Name;
+        if (pendingTableRaw.Count > 0)
+        {
+            extension.Before = [.. pendingTableRaw];
+            pendingTableRaw.Clear();
+        }
+
         if (element.HasAttributes)
         {
             extension.Attributes = [.. element.Attributes()];
@@ -603,6 +644,12 @@ internal sealed partial class DocxReader
         }
 
         ReadCells(element, row, null);
+        if (row.Cells.Count > 0 && pendingTableRaw.Count > 0)
+        {
+            DocxExtension.Of(row.Cells[^1]).After = [.. pendingTableRaw];
+        }
+
+        pendingTableRaw.Clear();
     }
 
     private void ReadCells(XElement container, Row row, XElement[]? controls)
@@ -615,6 +662,12 @@ internal sealed partial class DocxReader
                 DocxExtension extension = DocxExtension.Of(cell, controls);
                 extension.Original = element;
                 extension.PartName = currentPart.Name;
+                if (pendingTableRaw.Count > 0)
+                {
+                    extension.Before = [.. pendingTableRaw];
+                    pendingTableRaw.Clear();
+                }
+
                 if (element.HasAttributes)
                 {
                     extension.Attributes = [.. element.Attributes()];
@@ -636,9 +689,9 @@ internal sealed partial class DocxReader
             {
                 ReadCells(new XElement("choice", MarkupCompatibility.Choose(element, Ns.Understood)), row, controls);
             }
-            else if (element.Name.LocalName is "bookmarkStart" or "bookmarkEnd" or "commentRangeStart" or "commentRangeEnd" && ReadMark(element) is { } mark)
+            else if (element.Name.LocalName is "bookmarkStart" or "bookmarkEnd" or "commentRangeStart" or "commentRangeEnd" && Hoist(element))
             {
-                pendingMarks.Add(mark);
+                pendingTableRaw.Add(element);
             }
         }
     }
@@ -690,6 +743,11 @@ internal sealed partial class DocxReader
                     break;
                 case "text" when e.Name.Namespace == Ns.W:
                     properties.Kind = ContentControlKind.PlainText;
+                    if (e.HasAttributes)
+                    {
+                        extension.AddUnknownProperty("sdtPr", e);
+                    }
+
                     break;
                 case "date" when e.Name.Namespace == Ns.W:
                     properties.Kind = ContentControlKind.Date;
@@ -734,6 +792,11 @@ internal sealed partial class DocxReader
                     break;
                 case "repeatingSection" when e.Name.Namespace == Ns.W15:
                     properties.Kind = ContentControlKind.RepeatingSection;
+                    if (e.HasElements || e.HasAttributes)
+                    {
+                        extension.AddUnknownProperty("sdtPr", e);
+                    }
+
                     break;
                 default:
                     extension.AddUnknownProperty("sdtPr", e);
@@ -743,7 +806,7 @@ internal sealed partial class DocxReader
     }
 
     /// <summary>A drop-down list's or combo box's items: each <c>w:listItem</c>'s display text, else its value.</summary>
-    private static List<string> ListItems(XElement list)
+    internal static List<string> ListItems(XElement list)
     {
         return [.. list.Elements(Ns.W + "listItem").Select(i => (string?)i.Attribute(Ns.W + "displayText") ?? (string?)i.Attribute(Ns.W + "value") ?? string.Empty)];
     }
@@ -1292,7 +1355,7 @@ internal sealed partial class DocxReader
     }
 
     /// <summary>The character a w:sym stands for, or null when its code is not one.</summary>
-    private static string? SymbolText(XElement sym)
+    internal static string? SymbolText(XElement sym)
     {
         return sym.W("char") is { } hex && int.TryParse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int code) && code is > 0 and <= 0xFFFF
             && !char.IsSurrogate((char)code) ? ((char)code).ToString() : null;
@@ -1590,7 +1653,7 @@ internal sealed partial class DocxReader
         return true;
     }
 
-    private static DateTimeOffset? DateOf(XElement element)
+    internal static DateTimeOffset? DateOf(XElement element)
     {
         return element.W("date") is { } date && DateTimeOffset.TryParse(date, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out DateTimeOffset value) ? value : null;
     }

@@ -166,6 +166,32 @@ public sealed class ListCollection : IReadOnlyCollection<List>
         }
     }
 
+    /// <summary>
+    /// Gives the levels copied from <paramref name="source"/> their linked styles. The lists are copied before the styles, as
+    /// styles name lists, so the styles are looked up once they are there.
+    /// </summary>
+    internal void LinkStyles(ListCollection source, CloneContext context)
+    {
+        for (int i = 0; i < source.definitions.Count; i++)
+        {
+            for (int level = 0; level < 9; level++)
+            {
+                definitions[i].Levels[level].LinkFrom(source.definitions[i].Levels[level], context);
+            }
+        }
+
+        for (int i = 0; i < source.lists.Count; i++)
+        {
+            for (int level = 0; level < 9; level++)
+            {
+                if (source.lists[i].Overrides[level].Level is { } from)
+                {
+                    lists[i].Overrides[level].Level!.LinkFrom(from, context);
+                }
+            }
+        }
+    }
+
     /// <summary>The list in this document that stands for <paramref name="list"/> of another one: a copy, made once per import.</summary>
     internal List Import(List list, CloneContext context, Dictionary<object, object> imported)
     {

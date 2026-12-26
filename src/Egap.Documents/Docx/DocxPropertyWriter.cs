@@ -642,8 +642,15 @@ internal static class DocxPropertyWriter
     {
         if (kept is not null)
         {
-            foreach (XElement extra in kept)
+            foreach (XElement read in kept)
             {
+                XElement? extra = read;
+                if (name == "pPr" && read.Name.Namespace == Ns.W && read.Name.LocalName is "ind" or "spacing"
+                    && (extra = StandingUnits(read, generated.Find(g => g.Name == read.Name))) is null)
+                {
+                    continue;
+                }
+
                 if (generated.Find(g => g.Name == extra.Name) is { } same)
                 {
                     foreach (XAttribute attribute in extra.Attributes())
@@ -685,6 +692,46 @@ internal static class DocxPropertyWriter
         // namespaces after them in the order they came.
         List<XElement> sorted = [.. generated.Select((e, i) => (e, i)).OrderBy(x => Rank(x.e, order)).ThenBy(x => x.i).Select(x => x.e)];
         return new XElement(Ns.W + name, sorted);
+    }
+
+    /// <summary>
+    /// The character and line counts of a kept w:ind or w:spacing whose values are still the ones read: Word takes a count
+    /// over the point value beside it (ECMA-376 Part 1, 17.3.1.12 and 17.3.1.33), so one for a value that was changed goes.
+    /// Null when none stays.
+    /// </summary>
+    private static XElement? StandingUnits(XElement kept, XElement? written)
+    {
+        XElement? standing = null;
+        foreach (XAttribute attribute in kept.Attributes())
+        {
+            string count = attribute.Name.LocalName;
+            string? value = count switch
+            {
+                "leftChars" or "startChars" => "left",
+                "rightChars" or "endChars" => "right",
+                "firstLineChars" or "hangingChars" => "firstLine",
+                "beforeLines" => "before",
+                "afterLines" => "after",
+                _ => null,
+            };
+            if (value is not null && Value(kept, value) == Value(written, value))
+            {
+                (standing ??= new XElement(kept.Name)).Add(new XAttribute(attribute));
+            }
+        }
+
+        return standing;
+
+        static double? Value(XElement? element, string name)
+        {
+            // A hanging indent is a first line indent below zero, and stands before one.
+            if (name == "firstLine" && DocxUnits.Raw((string?)element?.Attribute(Ns.W + "hanging")) is double hanging)
+            {
+                return -Math.Round(hanging);
+            }
+
+            return DocxUnits.Raw((string?)element?.Attribute(Ns.W + name)) is double number ? Math.Round(number) : null;
+        }
     }
 
     private static int Rank(XElement element, string[] order)
@@ -863,12 +910,42 @@ internal static class DocxPropertyWriter
             ShadingPattern.ThinDiagonalStripe => "thinDiagStripe",
             ShadingPattern.ThinHorizontalCross => "thinHorzCross",
             ShadingPattern.ThinDiagonalCross => "thinDiagCross",
-            ShadingPattern.Percent => "pct" + Math.Round(shading.Percent).ToString(CultureInfo.InvariantCulture),
+            ShadingPattern.Percent => PercentShading(shading.Percent),
             _ => "clear",
         });
         Color(e, shading.PatternColor, "color", "themeColor", "themeTint", "themeShade");
         Color(e, shading.Fill, "fill", "themeFill", "themeFillTint", "themeFillShade");
         return e;
+    }
+
+    /// <summary>
+    /// The nearest of the shades ST_Shd has (ECMA-376 Part 1, 17.18.78): it names no other percentage. A share next to none
+    /// is clear, and one next to full is solid.
+    /// </summary>
+    private static string PercentShading(double percent)
+    {
+        if (percent < 2.5)
+        {
+            return "clear";
+        }
+
+        if (percent > 97.5)
+        {
+            return "solid";
+        }
+
+        // pct12, pct37, pct62 and pct87 stand for the half percentages.
+        ReadOnlySpan<double> shades = [5, 10, 12.5, 15, 20, 25, 30, 35, 37.5, 40, 45, 50, 55, 60, 62.5, 65, 70, 75, 80, 85, 87.5, 90, 95];
+        double nearest = shades[0];
+        foreach (double shade in shades)
+        {
+            if (Math.Abs(shade - percent) <= Math.Abs(nearest - percent))
+            {
+                nearest = shade;
+            }
+        }
+
+        return "pct" + ((int)nearest).ToString(CultureInfo.InvariantCulture);
     }
 
     public static XElement Width(string name, TableWidth width)

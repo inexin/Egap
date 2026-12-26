@@ -17,6 +17,7 @@ internal static class ContainerTables
     /// <summary>The table for a flex or grid container, or a one-cell table for a boxed group's blocks; null for other blocks.</summary>
     public static Table? For(Block block, double textWidth)
     {
+        textWidth = Available(block, textWidth);
         return block switch
         {
             FlexContainer flex => Flex(flex, textWidth),
@@ -33,6 +34,42 @@ internal static class ContainerTables
         return Math.Max(36, (setup?.PageWidth ?? 612) - (setup?.MarginLeft ?? 72) - (setup?.MarginRight ?? 72));
     }
 
+    /// <summary>
+    /// The width there is for a block: inside a table cell the cell's, in a section of columns a column's, else the text width.
+    /// </summary>
+    private static double Available(Block block, double textWidth)
+    {
+        if (block.GetAncestor<Cell>() is { Parent: Row { Parent: Table table } row } cell)
+        {
+            double width = Width(cell.Format.Width ?? default, textWidth) ?? 0;
+            if (width == 0 && table.Grid is { } grid)
+            {
+                int column = row.Format.GridBefore ?? 0;
+                for (int i = 0; row.Cells[i] != cell; i++)
+                {
+                    column += row.Cells[i].Format.GridSpan ?? 1;
+                }
+
+                width = grid.Skip(column).Take(cell.Format.GridSpan ?? 1).Sum();
+            }
+
+            if (width == 0)
+            {
+                width = Available(table, textWidth) / row.Cells.Count;
+            }
+
+            return Math.Max(9, width - (cell.Format.MarginLeft ?? table.Format.CellMarginLeft ?? 5.4) - (cell.Format.MarginRight ?? table.Format.CellMarginRight ?? 5.4));
+        }
+
+        if (block.GetAncestor<Body>()?.Section?.PageSetup is { ColumnCount: int count and > 1 } setup)
+        {
+            double column = setup.Columns is { Count: > 0 } columns ? columns.Min(c => c.Width) : (textWidth - (setup.ColumnSpacing ?? 36) * (count - 1)) / count;
+            return Math.Max(36, column);
+        }
+
+        return textWidth;
+    }
+
     private static Table Flex(FlexContainer flex, double textWidth)
     {
         double width = Inner(flex.Box, textWidth);
@@ -41,6 +78,11 @@ internal static class ContainerTables
         if (flex.Layout.Direction is FlexDirection.RowReverse or FlexDirection.ColumnReverse)
         {
             items.Reverse();
+        }
+
+        if (items.Count == 0)
+        {
+            return Empty(table, [width]);
         }
 
         if (!flex.Layout.IsRow)
@@ -156,6 +198,11 @@ internal static class ContainerTables
             columns = grid.Length;
         }
 
+        if (rows == 0 || columns == 0)
+        {
+            return Empty(table, columns == 0 ? [width] : grid);
+        }
+
         table.Grid = grid;
         // Items placed on the same cell share it: the first sets the cell, the others add their blocks to it.
         Dictionary<(int Row, int Column), GridSlot> starts = [];
@@ -168,12 +215,23 @@ internal static class ContainerTables
             }
         }
 
-        Dictionary<(int Row, int Column), GridSlot> covered = [];
-        foreach (GridSlot slot in slots)
+        // The positions a cell above reaches down to, filled as the cells are written.
+        Dictionary<(int Row, int Column), (int Span, Cell Cell)> covered = [];
+
+        // An item that starts inside another's span joins that cell: a table has no place of its own for it.
+        void Join(Cell cell, int r, int c)
         {
-            for (int r = slot.Row + 1; r < slot.Row + slot.RowSpan && r < rows; r++)
+            if (!starts.TryGetValue((r, c), out GridSlot slot))
             {
-                covered[(r, slot.Column)] = slot;
+                return;
+            }
+
+            foreach (GridSlot other in (ReadOnlySpan<GridSlot>)[slot, .. sharing.GetValueOrDefault((r, c)) ?? []])
+            {
+                foreach (Block block in other.Item.Blocks)
+                {
+                    cell.Blocks.Add((Block)block.Clone());
+                }
             }
         }
 
@@ -183,9 +241,30 @@ internal static class ContainerTables
             int c = 0;
             while (c < columns)
             {
-                if (starts.TryGetValue((r, c), out GridSlot slot))
+                if (covered.TryGetValue((r, c), out (int Span, Cell Cell) above))
                 {
-                    int span = Math.Min(slot.ColumnSpan, columns - c);
+                    Cell continuation = row.AddCell();
+                    continuation.Format.VerticalMerge = VerticalMerge.Continue;
+                    if (above.Span > 1)
+                    {
+                        continuation.Format.GridSpan = above.Span;
+                    }
+
+                    for (int i = 0; i < above.Span; i++)
+                    {
+                        Join(above.Cell, r, c + i);
+                    }
+
+                    c += above.Span;
+                }
+                else if (starts.TryGetValue((r, c), out GridSlot slot))
+                {
+                    int span = 1;
+                    while (span < slot.ColumnSpan && c + span < columns && !covered.ContainsKey((r, c + span)))
+                    {
+                        span++;
+                    }
+
                     Cell cell = AddCell(row, slot.Item, slot.Item.Box, grid.Skip(c).Take(span).Sum(), Align(slot.Item.AlignSelf ?? layout.AlignItems));
                     foreach (GridSlot other in sharing.GetValueOrDefault((r, c)) ?? [])
                     {
@@ -193,6 +272,11 @@ internal static class ContainerTables
                         {
                             cell.Blocks.Add((Block)block.Clone());
                         }
+                    }
+
+                    for (int i = 1; i < span; i++)
+                    {
+                        Join(cell, r, c + i);
                     }
 
                     if (span > 1)
@@ -203,18 +287,10 @@ internal static class ContainerTables
                     if (slot.RowSpan > 1)
                     {
                         cell.Format.VerticalMerge = VerticalMerge.Restart;
-                    }
-
-                    c += span;
-                }
-                else if (covered.TryGetValue((r, c), out GridSlot above))
-                {
-                    int span = Math.Min(above.ColumnSpan, columns - c);
-                    Cell continuation = row.AddCell();
-                    continuation.Format.VerticalMerge = VerticalMerge.Continue;
-                    if (span > 1)
-                    {
-                        continuation.Format.GridSpan = span;
+                        for (int below = r + 1; below < r + slot.RowSpan && below < rows; below++)
+                        {
+                            covered[(below, c)] = (span, cell);
+                        }
                     }
 
                     c += span;
@@ -238,6 +314,19 @@ internal static class ContainerTables
                     c += span;
                 }
             }
+        }
+
+        return table;
+    }
+
+    /// <summary>A container with nothing in it: a table of one empty cell, as one without rows or cells is not a table.</summary>
+    private static Table Empty(Table table, double[] grid)
+    {
+        table.Grid = grid;
+        Cell cell = table.AddRow().AddCell();
+        if (grid.Length > 1)
+        {
+            cell.Format.GridSpan = grid.Length;
         }
 
         return table;

@@ -579,7 +579,7 @@ public sealed class Island : Inline
             });
         }
 
-        return CopyInline(new Island(context.Target, Kind, Format, Markup)
+        Node copy = CopyInline(new Island(context.Target, Kind, Format, Markup)
         {
             Fallback = Fallback,
             Width = Width,
@@ -589,6 +589,8 @@ public sealed class Island : Inline
             ChartPart = ChartPart,
             IsChartCopy = ChartPart is not null,
         });
+        Docx.DocxDrawings.CopyTo(this, copy);
+        return copy;
     }
 }
 

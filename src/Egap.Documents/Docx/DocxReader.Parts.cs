@@ -67,23 +67,56 @@ internal sealed partial class DocxReader
             DocxProperties.ReadParagraph(defaults.Element(Ns.W + "pPrDefault")?.Element(Ns.W + "pPr"), document.Styles.DefaultParagraphFormat);
         }
 
+        // With very many styles, walking each one's chain to find loops takes too long: the roots are tracked instead.
+        Dictionary<Style, Style>? roots = read.Count > 1000 ? [] : null;
         foreach ((XElement element, Style style) in read)
         {
-            ReadStyle(element, style);
+            ReadStyle(element, style, roots);
         }
     }
 
-    private void ReadStyle(XElement element, Style style)
+    /// <summary>The style at the end of a style's chain, remembering the way for the next question.</summary>
+    private static Style Root(Style style, Dictionary<Style, Style> roots)
+    {
+        while ((roots.GetValueOrDefault(style) ?? style.BasedOn) is { } next)
+        {
+            if ((roots.GetValueOrDefault(next) ?? next.BasedOn) is { } after)
+            {
+                roots[style] = after;
+                style = after;
+            }
+            else
+            {
+                return next;
+            }
+        }
+
+        return style;
+    }
+
+    private void ReadStyle(XElement element, Style style, Dictionary<Style, Style>? roots)
     {
         if (element.Element(Ns.W + "basedOn").Val() is { } basedOn && document.Styles[basedOn] is { } parent && parent.Type == style.Type)
         {
-            try
+            // A loop of basedOn links: the style keeps no base.
+            if (roots is not null && style.BasedOn is null)
             {
-                style.BasedOn = parent;
+                if (Root(parent, roots) != style)
+                {
+                    style.SetBaseUnchecked(parent);
+                }
             }
-            catch (ArgumentException)
+            else
             {
-                // A loop of basedOn links; the style keeps no base.
+                // A base that replaces another one moves roots: they are found again.
+                roots?.Clear();
+                try
+                {
+                    style.BasedOn = parent;
+                }
+                catch (ArgumentException)
+                {
+                }
             }
         }
 
@@ -277,7 +310,7 @@ internal sealed partial class DocxReader
 
         if (lvl.Element(Ns.W + "numFmt").Val() is { } format)
         {
-            WordProperties.Set(level, WordListLevelProperty.NumberStyle, (int)DocxProperties.NumberFormat(format));
+            WordProperties.Set(level, WordListLevelProperty.NumberStyle, (int)ReadNumberFormat(format));
         }
 
         if (lvl.Element(Ns.W + "lvlText") is { } text)
@@ -320,6 +353,36 @@ internal sealed partial class DocxReader
         DocxProperties.ReadRun(lvl.Element(Ns.W + "rPr"), level.RunFormat);
     }
 
+    /// <summary>Whether note properties start the numbers again in each section; null when they do not say.</summary>
+    private bool? RestartsEachSection(XElement properties)
+    {
+        string? restart = properties.Element(Ns.W + "numRestart").Val();
+        if (restart == "eachPage")
+        {
+            Warn(ConversionWarningKind.LayoutApproximated, "Note numbers that start again on each page run on through the document.");
+        }
+
+        return restart is null ? null : restart == "eachSect";
+    }
+
+    private NoteRules? ReadNoteRules(XElement? properties)
+    {
+        return properties is null ? null : new NoteRules(
+            RestartsEachSection(properties),
+            DocxUnits.Int(properties.Element(Ns.W + "numStart").Val()) is int start && start >= 1 ? start : null,
+            properties.Element(Ns.W + "numFmt").Val() is { } format ? ReadNumberFormat(format) : null);
+    }
+
+    private NumberStyle ReadNumberFormat(string format)
+    {
+        if (!DocxProperties.IsNumberFormat(format))
+        {
+            Warn(ConversionWarningKind.LayoutApproximated, "A number format the document model does not have is shown as 1, 2, 3.");
+        }
+
+        return DocxProperties.NumberFormat(format);
+    }
+
     private void ReadSettings()
     {
         if (Related(OpcRelationshipTypes.Settings)?.LoadXml().Root is not { } root)
@@ -356,9 +419,10 @@ internal sealed partial class DocxReader
         DocxHyphenation.Read(root, settings);
         if (root.Element(Ns.W + "footnotePr") is { } footnotePr)
         {
+            settings.FootnotesRestartEachSection = RestartsEachSection(footnotePr) ?? false;
             if (footnotePr.Element(Ns.W + "numFmt").Val() is { } format)
             {
-                WordProperties.Set(settings, WordNoteProperty.FootnoteNumberStyle, (int)DocxProperties.NumberFormat(format));
+                WordProperties.Set(settings, WordNoteProperty.FootnoteNumberStyle, (int)ReadNumberFormat(format));
             }
 
             if (DocxUnits.Int(footnotePr.Element(Ns.W + "numStart").Val()) is int start && start >= 1)
@@ -369,9 +433,10 @@ internal sealed partial class DocxReader
 
         if (root.Element(Ns.W + "endnotePr") is { } endnotePr)
         {
+            settings.EndnotesRestartEachSection = RestartsEachSection(endnotePr) ?? false;
             if (endnotePr.Element(Ns.W + "numFmt").Val() is { } format)
             {
-                WordProperties.Set(settings, WordNoteProperty.EndnoteNumberStyle, (int)DocxProperties.NumberFormat(format));
+                WordProperties.Set(settings, WordNoteProperty.EndnoteNumberStyle, (int)ReadNumberFormat(format));
             }
 
             if (DocxUnits.Int(endnotePr.Element(Ns.W + "numStart").Val()) is int start && start >= 1)
