@@ -132,7 +132,10 @@ namespace Egap.Pdf.Cleanup
         {
             try
             {
-                if (page.GetContent().Count(op => Painting.Contains(op.Operator)) != 1 || page.GetImages() is not [PdfPlacedImage placed]
+                // Painting operators are counted inside forms too: text or graphics there show as much as the page's own.
+                PaintCounter painting = new();
+                painting.Walk(page);
+                if (painting.Count != 1 || page.GetImages() is not [PdfPlacedImage placed]
                     || placed.Image.Stream is null || placed.Image.IsStencilMask)
                 {
                     return null;
@@ -153,7 +156,7 @@ namespace Egap.Pdf.Cleanup
             Raster<Rgba8> raster;
             try
             {
-                raster = scan.ToRaster<Rgba8>(new PdfImageOptions { ApplyMasks = false });
+                raster = scan.ToRaster<Rgba8>(new PdfImageOptions { KeepFinerMasks = true });
             }
             catch (PdfException)
             {
@@ -162,6 +165,8 @@ namespace Egap.Pdf.Cleanup
 
             using (raster)
             {
+                // Nothing else shows on the page, so what a mask hides is the white paper.
+                OnWhite(raster);
                 float angle = raster.DetectSkew((float)options.MaxAngle);
                 if (!(Math.Abs(angle) >= options.MinAngle))
                 {
@@ -195,6 +200,43 @@ namespace Egap.Pdf.Cleanup
 
             document.ResetRenderCache();
             return true;
+        }
+
+        private static void OnWhite(Raster<Rgba8> raster)
+        {
+            for (int y = 0; y < raster.Height; y++)
+            {
+                foreach (ref Rgba8 p in raster.Row(y))
+                {
+                    if (p.A != 255)
+                    {
+                        int paper = 255 * (255 - p.A);
+                        p = new Rgba8((byte)(((p.R * p.A) + paper + 127) / 255), (byte)(((p.G * p.A) + paper + 127) / 255), (byte)(((p.B * p.A) + paper + 127) / 255), 255);
+                    }
+                }
+            }
+        }
+
+        private sealed class PaintCounter : PdfContentWalker
+        {
+            public int Count { get; private set; }
+
+            protected override void OnOperation(PdfOperation operation)
+            {
+                // Do paints what it names: a form's content is counted as it is walked, an image below.
+                if (operation.Operator != "Do" && Painting.Contains(operation.Operator))
+                {
+                    Count++;
+                }
+            }
+
+            protected override void OnImage(PdfStream? image, PdfInlineImage? inlineImage, PdfName? name)
+            {
+                if (image is not null)
+                {
+                    Count++;
+                }
+            }
         }
     }
 }

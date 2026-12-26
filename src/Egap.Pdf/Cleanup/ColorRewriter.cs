@@ -20,6 +20,13 @@ internal sealed class ColorRewriter
     private readonly HashSet<PdfObject> done = new(ReferenceEqualityComparer.Instance);
     private readonly List<PdfWarning> warnings = [];
 
+    /// <summary>Shared by every space read here, so each profile is read once and has one transform in the target.</summary>
+    private readonly ColorContext colors = new();
+
+    /// <summary>The <c>/ColorSpace</c> resources of the content converted, and those of content that could not be.</summary>
+    private readonly HashSet<PdfDictionary> spaceResources = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<PdfDictionary> unconverted = new(ReferenceEqualityComparer.Instance);
+
     private ColorRewriter(PdfDocument document, ColorTarget target)
     {
         this.document = document;
@@ -68,6 +75,7 @@ internal sealed class ColorRewriter
             rewriter.Page(page);
         }
 
+        rewriter.RemoveDefaultSpaces();
         return rewriter;
     }
 
@@ -76,6 +84,42 @@ internal sealed class ColorRewriter
     private static readonly ImageColorSpace[] Devices = [Gray, ImageColorSpace.Read(PdfName.Get("DeviceRGB"), null, null), ImageColorSpace.Read(PdfName.Get("DeviceCMYK"), null, null)];
 
     private static ImageColorSpace Device(int components) => Devices[components switch { 1 => 0, 3 => 1, _ => 2 }];
+
+    private static string DefaultSpaceName(int components) => components switch { 1 => "DefaultGray", 3 => "DefaultRGB", _ => "DefaultCMYK" };
+
+    /// <summary>The space a device operator paints in: the resources' default space for it when there is one (8.6.5.6).</summary>
+    private ImageColorSpace Device(int components, PdfDictionary resources)
+    {
+        if (resources.Get<PdfDictionary>("ColorSpace") is not PdfDictionary spaces || !spaces.ContainsKey(DefaultSpaceName(components)))
+        {
+            return Device(components);
+        }
+
+        return Read(PdfName.Get(components switch { 1 => "DeviceGray", 3 => "DeviceRGB", _ => "DeviceCMYK" }), resources) ?? Device(components);
+    }
+
+    /// <summary>
+    /// A default space for the target's device space would read the converted colours a second time: it goes, once everything
+    /// is converted.
+    /// </summary>
+    private void RemoveDefaultSpaces()
+    {
+        string key = DefaultSpaceName(target.Components);
+        HashSet<PdfDictionary> kept = new(unconverted.Select(r => r.Get<PdfDictionary>("ColorSpace")).OfType<PdfDictionary>(), ReferenceEqualityComparer.Instance);
+        foreach (PdfDictionary resources in spaceResources)
+        {
+            if (resources.Get<PdfDictionary>("ColorSpace") is PdfDictionary spaces && spaces.ContainsKey(key) && !kept.Contains(spaces)
+                && Converts(Device(target.Components, resources)))
+            {
+                spaces.Remove(key);
+            }
+        }
+    }
+
+    /// <summary>Whether what is painted in the space is rewritten: the target converts it, and it marks something (8.6.6.4).</summary>
+    private bool Converts(ImageColorSpace space) => !PaintsNothing(space) && target.Converts(space);
+
+    private static bool PaintsNothing(ImageColorSpace space) => space.PaintsNothing || space is ImageColorSpace.IndexedSpace indexed && PaintsNothing(indexed.Base);
 
     private void Page(PdfPage page)
     {
@@ -90,6 +134,7 @@ internal sealed class ColorRewriter
         }
         catch (PdfException e) when (e is not PdfLimitException)
         {
+            unconverted.Add(resources);
             warnings.Add(new PdfWarning(PdfWarningCode.MalformedContent, $"A page's content could not be converted: {e.Message}"));
         }
 
@@ -112,7 +157,7 @@ internal sealed class ColorRewriter
                     };
                     foreach (PdfStream stream in streams)
                     {
-                        Form(stream);
+                        Form(stream, page.Resources);
                         Drain();
                     }
                 }
@@ -193,7 +238,7 @@ internal sealed class ColorRewriter
                         Image(xobject, resources);
                         break;
                     case "Form":
-                        Form(xobject);
+                        Form(xobject, resources);
                         break;
                 }
             }
@@ -204,7 +249,7 @@ internal sealed class ColorRewriter
             switch (value)
             {
                 case PdfStream tiling:
-                    Form(tiling);
+                    Form(tiling, resources);
                     break;
                 case PdfDictionary shadingPattern when shadingPattern.Get("Shading")?.Resolve() is PdfObject shading:
                     Shading(shading, resources);
@@ -229,7 +274,7 @@ internal sealed class ColorRewriter
             {
                 if (mask.Get("G")?.Resolve() is PdfStream group)
                 {
-                    Form(group);
+                    Form(group, resources);
                 }
 
                 if (mask.Get<PdfArray>("BC") is { Count: 1 or 3 or 4 })
@@ -256,15 +301,18 @@ internal sealed class ColorRewriter
         nesting--;
     }
 
-    /// <summary>A form XObject, tiling pattern or appearance: its content, its group's colour space and its resources.</summary>
-    private void Form(PdfStream form)
+    /// <summary>
+    /// A form XObject, tiling pattern or appearance: its content, its group's colour space and its resources. One without
+    /// resources of its own takes its names from <paramref name="inherited"/>, those of the content that draws it.
+    /// </summary>
+    private void Form(PdfStream form, PdfDictionary? inherited)
     {
         if (!done.Add(form))
         {
             return;
         }
 
-        PdfDictionary resources = form.Dictionary.Get<PdfDictionary>("Resources") ?? [];
+        PdfDictionary resources = form.Dictionary.Get<PdfDictionary>("Resources") ?? inherited ?? [];
         Stream(form, resources);
         if (form.Dictionary.ContainsKey("PatternType"))
         {
@@ -288,15 +336,16 @@ internal sealed class ColorRewriter
         }
         catch (PdfException e) when (e is not PdfLimitException)
         {
+            unconverted.Add(resources);
             warnings.Add(new PdfWarning(PdfWarningCode.MalformedContent, $"A content stream could not be converted: {e.Message}"));
         }
     }
 
-    private static ImageColorSpace? Read(PdfObject? value, PdfDictionary? resources)
+    private ImageColorSpace? Read(PdfObject? value, PdfDictionary? resources)
     {
         try
         {
-            return ImageColorSpace.Read(value, resources, null);
+            return ImageColorSpace.Read(value, resources, colors);
         }
         catch (Exception e) when (e is PdfException or InvalidDataException)
         {
@@ -349,23 +398,35 @@ internal sealed class ColorRewriter
     /// <summary>The content with every converted colour operator in the target, or null when nothing changed.</summary>
     private PdfContent? Rewrite(PdfContent content, PdfDictionary resources)
     {
+        spaceResources.Add(resources);
         PdfContent result = [];
         bool changed = false;
         ColorState state = new(Gray, Gray, null, null, [0], [0], false, false, 1, 1);
         Stack<ColorState> saved = new();
         bool inText = false;
 
+        // Where in the result the path being built starts, -1 outside one: a colour is set before it, never inside it (8.2).
+        int pathStart = -1;
+
         // Pure black for neutral text and thin rules: the colorimetric colour comes back when text or the rule ends.
-        void Pure(bool fill)
+        void Pure(bool fill, int at = -1)
         {
             ImageColorSpace? space = fill ? state.Fill : state.Stroke;
-            if ((fill ? state.FillPure : state.StrokePure) || (fill ? state.FillPattern : state.StrokePattern) is not null || space is null || !target.Converts(space)
+            if ((fill ? state.FillPure : state.StrokePure) || (fill ? state.FillPattern : state.StrokePattern) is not null || space is null || !Converts(space)
                 || target.PureBlack(space, fill ? state.FillValues : state.StrokeValues) is not double[] black)
             {
                 return;
             }
 
-            result.Add(SetColor(fill, black));
+            if (at < 0)
+            {
+                result.Add(SetColor(fill, black));
+            }
+            else
+            {
+                result.Insert(at, SetColor(fill, black));
+            }
+
             state = fill ? state with { FillPure = true } : state with { StrokePure = true };
             changed = true;
             Changed.PureBlack++;
@@ -385,6 +446,16 @@ internal sealed class ColorRewriter
 
         foreach (PdfOperation op in content)
         {
+            int painted = -1;
+            if (op.Operator is "m" or "re" && pathStart < 0)
+            {
+                pathStart = result.Count;
+            }
+            else if (op.Operator is "S" or "s" or "f" or "F" or "f*" or "B" or "B*" or "b" or "b*" or "n")
+            {
+                (painted, pathStart) = (pathStart, -1);
+            }
+
             switch (op.Operator)
             {
                 case "q":
@@ -419,7 +490,7 @@ internal sealed class ColorRewriter
                     break;
                 case "S" or "s" or "b" or "b*" or "B" or "B*" when !inText && state.LineWidth * state.Scale <= target.ThinRule:
                     {
-                        Pure(fill: false);
+                        Pure(fill: false, painted);
                         bool pure = state.StrokePure;
                         result.Add(op);
                         if (pure)
@@ -433,12 +504,12 @@ internal sealed class ColorRewriter
                 case "g" or "G" or "rg" or "RG" or "k" or "K":
                     {
                         bool fill = op.Operator is "g" or "rg" or "k";
-                        ImageColorSpace space = Device(op.Operator is "g" or "G" ? 1 : op.Operator is "rg" or "RG" ? 3 : 4);
+                        ImageColorSpace space = Device(op.Operator is "g" or "G" ? 1 : op.Operator is "rg" or "RG" ? 3 : 4, resources);
                         double[] values = Numbers(op, space.Components);
                         state = fill
                             ? state with { Fill = space, FillPattern = null, FillValues = values, FillPure = false }
                             : state with { Stroke = space, StrokePattern = null, StrokeValues = values, StrokePure = false };
-                        if (!target.Converts(space))
+                        if (!Converts(space))
                         {
                             break;
                         }
@@ -465,7 +536,7 @@ internal sealed class ColorRewriter
                             // A pattern keeps its space: the pattern itself is converted; an uncoloured one's base goes to the target.
                             ImageColorSpace? under = value.Resolve() is PdfArray { Count: > 1 } withBase ? Read(withBase[1], resources) : null;
                             state = fill ? state with { FillPattern = under ?? Gray, FillPure = false } : state with { StrokePattern = under ?? Gray, StrokePure = false };
-                            if (under is not null && target.Converts(under))
+                            if (under is not null && Converts(under))
                             {
                                 PdfName patternSpace = PdfName.Get(target.Components == 1 ? "EgPatternGray" : "EgPattern" + target.Space.Value[6..]);
                                 if (resources.Get<PdfDictionary>("ColorSpace") is not PdfDictionary spaces)
@@ -479,6 +550,8 @@ internal sealed class ColorRewriter
                                 continue;
                             }
 
+                            // A spot base that is kept gets its alternate in the target, as one selected directly does.
+                            Alternate(value!, resources);
                             break;
                         }
 
@@ -490,13 +563,17 @@ internal sealed class ColorRewriter
                             break;
                         }
 
-                        // The space's initial colour: full ink for Separation and DeviceN, else zero.
+                        // The space's initial colour (8.6.8): full ink for Separation and DeviceN, black for DeviceCMYK, else zero.
                         double[] initial = new double[read.Components];
                         System.Array.Fill(initial, read.Family == ColorFamily.Separation ? 1 : 0);
+                        if ((value?.Resolve() as PdfName ?? (value?.Resolve() as PdfArray)?.Get(0).Resolve() as PdfName)?.Value is "DeviceCMYK" or "CMYK" && initial.Length == 4)
+                        {
+                            initial[3] = 1;
+                        }
                         state = fill
                             ? state with { Fill = read, FillPattern = null, FillValues = initial, FillPure = false }
                             : state with { Stroke = read, StrokePattern = null, StrokeValues = initial, StrokePure = false };
-                        if (!target.Converts(read))
+                        if (!Converts(read))
                         {
                             if (read.Family == ColorFamily.Separation && value is not null)
                             {
@@ -520,7 +597,7 @@ internal sealed class ColorRewriter
                         ImageColorSpace? space = fill ? state.Fill : state.Stroke;
                         if (pattern is not null)
                         {
-                            if (target.Converts(pattern) && op.Operands.Count > 1 && op.Operands[^1] is PdfName patternName)
+                            if (Converts(pattern) && op.Operands.Count > 1 && op.Operands[^1] is PdfName patternName)
                             {
                                 double[] tint = Numbers(op, Math.Min(op.Operands.Count - 1, pattern.Components));
                                 result.Add(new PdfOperation(op.Operator, [.. target.Convert(pattern, tint).Select(v => (PdfObject)new PdfReal(v)), patternName]));
@@ -538,7 +615,7 @@ internal sealed class ColorRewriter
 
                         double[] values = Numbers(op, space.Components);
                         state = fill ? state with { FillValues = values, FillPure = false } : state with { StrokeValues = values, StrokePure = false };
-                        if (!target.Converts(space))
+                        if (!Converts(space))
                         {
                             break;
                         }
@@ -584,6 +661,12 @@ internal sealed class ColorRewriter
             return;
         }
 
+        if (value.Resolve() is PdfArray { Count: 2 } pattern && pattern.GetName(0)?.Value == "Pattern")
+        {
+            Alternate(pattern[1], resources, depth + 1);
+            return;
+        }
+
         if (!target.RetargetsAlternates || value.Resolve() is not PdfArray { Count: >= 4 } array || !done.Add(array))
         {
             return;
@@ -597,7 +680,7 @@ internal sealed class ColorRewriter
         }
 
         if (family is not ("Separation" or "DeviceN") || Read(array, resources) is not ImageColorSpace space || space.Alternate is not ImageColorSpace alternate
-            || !target.Converts(alternate) || target.Converts(space))
+            || !target.Converts(alternate) || Converts(space))
         {
             return;
         }
@@ -656,6 +739,7 @@ internal sealed class ColorRewriter
     /// <summary>An image XObject in the target: decoded and written at 8 bits, or an Indexed image's palette converted.</summary>
     private void Image(PdfStream stream, PdfDictionary resources)
     {
+        spaceResources.Add(resources);
         if (!done.Add(stream) || stream.Dictionary.GetBool("ImageMask") == true)
         {
             return;
@@ -674,7 +758,7 @@ internal sealed class ColorRewriter
 
             space = ImageColorSpace.Read(PdfName.Get("DeviceRGB"), null, null);
         }
-        else if (!target.Converts(space))
+        else if (!Converts(space))
         {
             if (space.Family is ColorFamily.Separation or ColorFamily.Indexed && spaceObject is not null)
             {
@@ -840,7 +924,7 @@ internal sealed class ColorRewriter
 
         try
         {
-            if (Read(image.Parameters.Get("ColorSpace"), resources) is not ImageColorSpace space || !target.Converts(space))
+            if (Read(image.Parameters.Get("ColorSpace"), resources) is not ImageColorSpace space || !Converts(space))
             {
                 return null;
             }
@@ -882,7 +966,7 @@ internal sealed class ColorRewriter
             return;
         }
 
-        if (!target.Converts(space))
+        if (!Converts(space))
         {
             if (space.Family is ColorFamily.Separation && d.Get("ColorSpace") is PdfObject kept)
             {
