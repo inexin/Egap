@@ -279,8 +279,10 @@ public sealed class FormEditingTests
         Assert.False(pdf.Form.Xfa!.SetDataValue("list[\u0661]", "x"));
     }
 
-    [Fact]
-    public void FieldsAreAddedWhereTheFormHoldsItsFontsDirectly()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FieldsAreAddedWhereTheFormHoldsItsFontsDirectly(bool asArray)
     {
         using PdfDocument pdf = PdfDocument.Create();
         pdf.Pages.AddBlank(new PdfRectangle(0, 0, 200, 200));
@@ -288,7 +290,15 @@ public sealed class FormEditingTests
         pdf.Catalog["AcroForm"] = new PdfDictionary
         {
             ["Fields"] = new PdfArray(),
-            ["DR"] = new PdfDictionary { ["Font"] = new PdfDictionary { ["Helv"] = Font("Helvetica"), ["ZaDb"] = Font("ZapfDingbats") } },
+            ["DR"] = new PdfDictionary
+            {
+                ["Font"] = new PdfDictionary
+                {
+                    // An array is no font, but a damaged file may hold one there.
+                    ["Helv"] = asArray ? new PdfArray { Font("Helvetica") } : Font("Helvetica"),
+                    ["ZaDb"] = Font("ZapfDingbats"),
+                },
+            },
         };
 
         pdf.Form.AddPushButton("go", 0, new PdfRectangle(10, 10, 60, 30), "Go");

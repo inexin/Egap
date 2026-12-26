@@ -596,8 +596,13 @@ public sealed partial class PdfForm
         PdfDictionary fonts = [];
         PdfDictionary formFonts = EnsureForm().Get<PdfDictionary>("DR")!.Get<PdfDictionary>("Font")!;
 
-        // A font written directly in the form's resources is copied: a dictionary has one place.
-        PdfObject Named(string name) => formFonts[name] is PdfDictionary direct ? direct.Clone() : formFonts[name]!;
+        // A font written directly in the form's resources is copied: a dictionary or array has one place.
+        PdfObject Named(string name) => formFonts[name] switch
+        {
+            PdfDictionary dictionary => dictionary.Clone(),
+            PdfArray array => array.Clone(),
+            var other => other!,
+        };
         if (dingbats)
         {
             fonts["ZaDb"] = Named("ZaDb");
