@@ -206,4 +206,41 @@ public sealed class ParsingLimitTests
         Assert.Equal(data, result);
         Assert.Contains(log.ToArray(), w => w.Code == PdfWarningCode.MalformedFilterParameters);
     }
+
+    [Fact]
+    public void ACrossReferenceWithMoreEntriesThanTheFileCanHoldIsNotUsed()
+    {
+        FileBuilder file = new FileBuilder().Object(1, "<< /Type /Catalog /Pages 2 0 R >>").Object(2, "<< /Type /Pages /Kids [] /Count 0 >>");
+        byte[] rows = new byte[500_000];
+        rows.AsSpan().Fill(1);
+        long at = file.Position;
+        file.Stream(3, "/Type /XRef /W [0 1 0] /Index [0 500000] /Size 500000 /Root 1 0 R /Filter /FlateDecode", FlateFilter.Encode(rows));
+
+        using PdfDocument pdf = PdfDocument.Open(file.StartXref(at).ToArray());
+
+        Assert.True(pdf.Rebuilt);
+        Assert.InRange(pdf.Objects.Count, 2, 10);
+    }
+
+    [Fact]
+    public void StreamsWithoutALengthDoNotReadTheRestOfTheFile()
+    {
+        FileBuilder file = new();
+        for (int i = 1; i <= 200; i++)
+        {
+            file.Raw($"{i} 0 obj <<>>stream\nendstream endobj\n");
+        }
+
+        file.Raw(new string('%', 4 << 20) + "\n%%EOF\n");
+        using PdfSource source = PdfSource.FromStream(new MemoryStream(file.ToArray()), leaveOpen: false);
+        ObjectParser parser = new(new Lexer(new SourceReader(source), new WarningLog(strict: false)), PdfReadOptions.Default, null);
+        long at = SourceSearch.IndexOf(source, "1 0 obj"u8, 0);
+        for (int i = 1; i <= 200; i++)
+        {
+            at = SourceSearch.IndexOf(source, System.Text.Encoding.ASCII.GetBytes($"{i} 0 obj"), at);
+            Assert.IsType<PdfStream>(parser.ParseIndirectObject(at).Value);
+        }
+
+        Assert.InRange(((BlockCache)source).BlockReads, 1, 20);
+    }
 }
