@@ -25,6 +25,24 @@ public sealed class PatternRemovalTests
     }
 
     [Fact]
+    public void APatternAFormPaintsWithFromOutsideLosesWhatItDraws()
+    {
+        using PdfDocument pdf = Build(
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 595 842] >>",
+            "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /XObject << /Fm0 7 0 R >> /Pattern << /P0 5 0 R >> >> >>",
+            Stream("/Pattern cs /P0 scn /Fm0 Do"),
+            Stream("BT /F1 12 Tf 72 700 Td (Pattern words) Tj ET", $"{Pattern} /BBox [0 0 595 842] /XStep 595 /YStep 842"),
+            Helvetica,
+            Stream("0 0 595 842 re f", "/Type /XObject /Subtype /Form /BBox [0 0 595 842]"));
+
+        Redact(pdf);
+
+        using PdfDocument saved = Saved(pdf);
+        Assert.False(Holds(saved, "Pattern words"));
+    }
+
+    [Fact]
     public void ASmallCellRepeatedUnderAnAreaLosesWhatItDraws()
     {
         using PdfDocument pdf = Tiled("/Pattern cs /P0 scn 0 0 595 842 re f", "/BBox [0 0 100 20] /XStep 100 /YStep 20", "BT /F1 8 Tf 2 5 Td (Tiled words) Tj ET");

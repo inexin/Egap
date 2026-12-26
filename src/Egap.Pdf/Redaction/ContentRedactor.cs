@@ -1047,6 +1047,14 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
                 if (areas.Any(a => Overlaps(a, State.Matrix.Transform(box))))
                 {
                     Forms[index] = new FormHit(form, name, State.Clone());
+
+                    // The form may paint with a pattern set out here, which the names in here are not those of.
+                    if (Edit is null)
+                    {
+                        PdfRectangle drawn = State.Matrix.Transform(box);
+                        NotePattern(State.FillColor.Pattern, drawn);
+                        NotePattern(State.StrokeColor.Pattern, drawn);
+                    }
                 }
             }
 
