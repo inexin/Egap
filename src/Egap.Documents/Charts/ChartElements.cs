@@ -203,8 +203,7 @@ public sealed class ChartTitle
                 return (string?)tx.Element(ChartNs.Cx + "txData")?.Element(ChartNs.Cx + "v");
             }
 
-            XElement? cache = tx.Element(ChartNs.C + "strRef")?.Element(ChartNs.C + "strCache");
-            return (string?)cache?.Elements(ChartNs.C + "pt").FirstOrDefault()?.Element(ChartNs.C + "v");
+            return ChartText.Cached(tx.Element(ChartNs.C + "strRef")?.Element(ChartNs.C + "strCache"));
         }
         set
         {
@@ -333,7 +332,12 @@ public sealed class ChartTitle
             return null;
         }
 
-        List<string> paragraphs = [.. body.Elements(ChartNs.A + "p").Select(p => string.Concat(p.Elements().Where(e => e.Name.LocalName is "r" or "fld").Select(r => (string?)r.Element(ChartNs.A + "t"))))];
+        List<string> paragraphs = [.. body.Elements(ChartNs.A + "p").Select(p => string.Concat(p.Elements().Select(e => e.Name.LocalName switch
+        {
+            "r" or "fld" => (string?)e.Element(ChartNs.A + "t"),
+            "br" => "\n",
+            _ => null,
+        })))];
         return paragraphs.All(p => p.Length == 0) ? null : string.Join('\n', paragraphs);
     }
 
@@ -729,16 +733,24 @@ public sealed class ChartDataLabels
 
         IEnumerable<string> lines = rich.Elements(ChartNs.A + "p").Select(p => string.Concat(p.Elements().Select(e =>
             e.Name == ChartNs.A + "r" ? (string?)e.Element(ChartNs.A + "t") ?? ""
+            : e.Name == ChartNs.A + "br" ? "\n"
             : e.Name == ChartNs.A + "fld" ? field((string?)e.Attribute("type") ?? "") ?? (string?)e.Element(ChartNs.A + "t") ?? ""
             : "")));
         return string.Join('\n', lines);
     }
 
     /// <summary>The labels' fill and outline.</summary>
-    public ChartFormat Format => new(node);
+    public ChartFormat Format => new(Formatted);
 
     /// <summary>How the labels' text looks.</summary>
-    public ChartTextFormat TextFormat => new(node["txPr"]);
+    public ChartTextFormat TextFormat => new(Formatted["txPr"]);
+
+    /// <summary>The labels' element for formatting: writing there first makes a c: element one the schema takes formatting in.</summary>
+    private ChartNode Formatted => extended ? node : new ChartNode(node.Ns, node.Find, () =>
+    {
+        SetAll();
+        return node.Ensure();
+    });
 
     private bool Show(string name, string attribute) =>
         extended ? node["visibility"].BoolAttribute(attribute) == true : node.Bool(name) == true;
