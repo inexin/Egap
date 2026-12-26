@@ -200,10 +200,10 @@ internal static class SheetObjectReader
             ShowInputMessage = XlsxNames.Bool((string?)element.Attribute("showInputMessage"), false),
             ShowErrorMessage = XlsxNames.Bool((string?)element.Attribute("showErrorMessage"), false),
             ErrorStyle = ErrorStyle((string?)element.Attribute("errorStyle")),
-            PromptTitle = (string?)element.Attribute("promptTitle"),
-            Prompt = (string?)element.Attribute("prompt"),
-            ErrorTitle = (string?)element.Attribute("errorTitle"),
-            Error = (string?)element.Attribute("error"),
+            PromptTitle = Decoded(element.Attribute("promptTitle")),
+            Prompt = Decoded(element.Attribute("prompt")),
+            ErrorTitle = Decoded(element.Attribute("errorTitle")),
+            Error = Decoded(element.Attribute("error")),
             Source = element,
         });
     }
@@ -346,7 +346,7 @@ internal static class SheetObjectReader
             table.ColumnList.Add(new SheetTableColumn(XlsxNames.Decode((string?)column.Attribute("name") ?? ""))
             {
                 TotalsRowFunction = TotalsFunction((string?)column.Attribute("totalsRowFunction")),
-                TotalsRowLabel = (string?)column.Attribute("totalsRowLabel"),
+                TotalsRowLabel = Decoded(column.Attribute("totalsRowLabel")),
                 TotalsRowFormula = (string?)column.Element(ns + "totalsRowFormula"),
                 CalculatedFormula = (string?)column.Element(ns + "calculatedColumnFormula"),
                 Source = column,

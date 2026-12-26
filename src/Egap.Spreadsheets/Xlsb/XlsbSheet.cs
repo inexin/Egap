@@ -568,7 +568,7 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
         {
             First = (int)first,
             Last = (int)last,
-            Width = Math.Min(width / 256.0, 255),
+            Width = Math.Min(width / 256.0, 256),
             Hidden = (flags & 0x01) != 0,
             OutlineLevel = (flags >> 8) & 0x07,
             Collapsed = (flags & 0x1000) != 0,
@@ -584,9 +584,9 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
         record.UInt16();
         int height = record.UInt16();
         int flags = record.UInt16();
-        if (width != 0xFFFFFFFF && width / 256.0 <= 255)
+        if (width != 0xFFFFFFFF && width / 256.0 <= 256)
         {
-            sheet.DefaultColumnWidth = width / 256.0;
+            sheet.DefaultColumnWidth = Math.Min(width / 256.0, 255);
         }
 
         if (height / 20.0 <= 409)
@@ -759,10 +759,10 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
         Flag(element, "showDropDown", flags, 0x200);
         Flag(element, "showInputMessage", flags, 0x40000);
         Flag(element, "showErrorMessage", flags, 0x80000);
-        Text(element, "errorTitle", errorTitle);
-        Text(element, "error", error);
-        Text(element, "promptTitle", title);
-        Text(element, "prompt", prompt);
+        Escaped(element, "errorTitle", errorTitle);
+        Escaped(element, "error", error);
+        Escaped(element, "promptTitle", title);
+        Escaped(element, "prompt", prompt);
         element.Add(new XAttribute("sqref", string.Join(' ', ranges)));
 
         // Relative references count from the top left of the ranges' bounds.
@@ -788,6 +788,9 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
             element.Add(new XAttribute(name, "1"));
         }
     }
+
+    /// <summary>Adds an ST_Xstring attribute, which an XLSX holds with its <c>_xHHHH_</c> escapes.</summary>
+    private static void Escaped(XElement element, string name, string? value) => Text(element, name, value is null ? null : XlsxNames.Encode(value));
 
     private static void Text(XElement element, string name, string? value)
     {

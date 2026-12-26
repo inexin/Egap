@@ -334,10 +334,10 @@ internal static class SheetObjectWriter
             item.SetAttributeValue("showDropDown", rule.ShowDropDown ? null : "1");
             item.SetAttributeValue("showInputMessage", rule.ShowInputMessage ? "1" : null);
             item.SetAttributeValue("showErrorMessage", rule.ShowErrorMessage ? "1" : null);
-            item.SetAttributeValue("errorTitle", rule.ErrorTitle);
-            item.SetAttributeValue("error", rule.Error);
-            item.SetAttributeValue("promptTitle", rule.PromptTitle);
-            item.SetAttributeValue("prompt", rule.Prompt);
+            item.SetAttributeValue("errorTitle", Encoded(rule.ErrorTitle));
+            item.SetAttributeValue("error", Encoded(rule.Error));
+            item.SetAttributeValue("promptTitle", Encoded(rule.PromptTitle));
+            item.SetAttributeValue("prompt", Encoded(rule.Prompt));
             item.SetAttributeValue("sqref", Sqref(rule.Ranges));
             item.Elements(ns + "formula1").Remove();
             item.Elements(ns + "formula2").Remove();
@@ -489,7 +489,7 @@ internal static class SheetObjectWriter
                 TableTotalsFunction.Variance => "var",
                 _ => Operatorish(column.TotalsRowFunction),
             });
-            item.SetAttributeValue("totalsRowLabel", column.TotalsRowLabel);
+            item.SetAttributeValue("totalsRowLabel", Encoded(column.TotalsRowLabel));
             if (column.CalculatedFormula is { Length: > 0 } calculated)
             {
                 item.Add(new XElement(ns + "calculatedColumnFormula", calculated));

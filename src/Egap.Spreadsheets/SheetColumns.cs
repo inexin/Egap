@@ -187,7 +187,8 @@ public sealed class SheetColumn
     /// <exception cref="ArgumentOutOfRangeException">The width is outside 0 to 255.</exception>
     public double? Width
     {
-        get => Span is { } span && !double.IsNaN(span.Width) ? span.Width : null;
+        // Excel writes its widest column as 255.7109375, its padding included; that is kept and saved, and read here as 255.
+        get => Span is { } span && !double.IsNaN(span.Width) ? Math.Min(span.Width, 255) : null;
         set
         {
             if (value is { } width && !(width is >= 0 and <= 255))
