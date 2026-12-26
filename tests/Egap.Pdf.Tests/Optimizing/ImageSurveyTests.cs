@@ -73,6 +73,52 @@ public sealed class ImageSurveyTests
     }
 
     [Fact]
+    public void AnAppearanceAndAPatternWithoutResourcesDrawThePagesImages()
+    {
+        using PdfDocument pdf = PdfDocument.Create();
+        PdfReference image = pdf.Objects.Add(Image(100, 100, Flat(100, 100)));
+        PdfReference drawn = pdf.Objects.Add(Image(100, 100, Gradient(100, 100)));
+        PdfStream pattern = new(new PdfDictionary
+        {
+            ["PatternType"] = new PdfInteger(1),
+            ["PaintType"] = new PdfInteger(1),
+            ["TilingType"] = new PdfInteger(1),
+            ["BBox"] = new PdfArray { new PdfInteger(0), new PdfInteger(0), new PdfInteger(10), new PdfInteger(10) },
+            ["XStep"] = new PdfInteger(10),
+            ["YStep"] = new PdfInteger(10),
+        });
+        pattern.SetDecodedBytes("q 10 0 0 10 0 0 cm /Tile Do Q"u8.ToArray());
+        PdfStream appearance = new(new PdfDictionary
+        {
+            ["Type"] = PdfName.Get("XObject"),
+            ["Subtype"] = PdfName.Get("Form"),
+            ["BBox"] = new PdfArray { new PdfInteger(0), new PdfInteger(0), new PdfInteger(200), new PdfInteger(200) },
+        });
+        appearance.SetDecodedBytes("q 200 0 0 200 0 0 cm /Im Do Q"u8.ToArray());
+        PdfPage page = pdf.Pages.AddBlank();
+        page.Resources = new PdfDictionary
+        {
+            ["XObject"] = new PdfDictionary { ["Im"] = image, ["Tile"] = drawn },
+            ["Pattern"] = new PdfDictionary { ["P"] = pdf.Objects.Add(pattern) },
+        };
+        page.SetContent(PdfContent.Parse("q 20 0 0 20 0 0 cm /Im Do Q /Pattern cs /P scn 0 0 50 50 re f"u8));
+        PdfDictionary annotation = new()
+        {
+            ["Type"] = PdfName.Get("Annot"),
+            ["Subtype"] = PdfName.Get("Stamp"),
+            ["Rect"] = new PdfArray { new PdfInteger(100), new PdfInteger(100), new PdfInteger(300), new PdfInteger(300) },
+            ["AP"] = new PdfDictionary { ["N"] = pdf.Objects.Add(appearance) },
+        };
+        page.Dictionary["Annots"] = new PdfArray { pdf.Objects.Add(annotation) };
+
+        IReadOnlyList<SurveyedImage> images = ImageSurvey.Run(pdf);
+
+        Assert.Equal(2, images.Count);
+        Assert.Equal(200, images.Single(i => i.InAppearance).PlacedWidth, 6);
+        Assert.Contains(page.GetImages(), i => i.Matrix.A == 10);
+    }
+
+    [Fact]
     public void UserUnitsMakeAPlacementLarger()
     {
         using PdfDocument pdf = PdfDocument.Create();

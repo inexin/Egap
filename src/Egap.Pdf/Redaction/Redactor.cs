@@ -23,8 +23,6 @@ internal static class Redactor
         RedactionCounters counters = new();
         int applied = 0;
 
-        // Before anything changes, so a document left part way through is still saved whole.
-        document.MarkRedacted();
         for (int i = 0; i < document.Pages.Count; i++)
         {
             PdfPage page = document.Pages[i];
@@ -34,15 +32,17 @@ internal static class Redactor
                 continue;
             }
 
-            // Before the pages change, for the same reason.
+            // Before anything changes, so a document left part way through is still saved whole.
             if (applied == 0)
             {
+                document.MarkRedacted();
                 SourceCopy.Remove(document);
             }
 
             List<(PdfRectangle Area, PdfRgbColor? Fill)> marked = [.. redactions.SelectMany(r => Areas(r).Select(a => (a, r.InteriorColor))).Where(m => m.a.Width > 0 && m.a.Height > 0)];
             List<PdfRectangle> areas = [.. marked.Select(m => m.Area)];
             HashSet<PdfObject> used = new(ReferenceEqualityComparer.Instance);
+            counters.Page = page.Dictionary;
             if (areas.Count > 0)
             {
                 Redact(document, page, new ContentRedactor(document, areas, [.. marked.Select(m => m.Fill)], options, counters), used);
@@ -73,7 +73,11 @@ internal static class Redactor
             Prune(page, used, counters);
         }
 
-        Finish(document, counters);
+        if (applied > 0)
+        {
+            Finish(document, counters);
+        }
+
         return new PdfRedactionResult(applied, counters.Glyphs, counters.Paths, counters.Images, counters.Forms, counters.Annotations);
     }
 
@@ -90,7 +94,7 @@ internal static class Redactor
 
         document.WrittenResources.Finish();
         document.MarkRedacted();
-        RedactionCounters counters = new();
+        RedactionCounters counters = new() { Page = page.Dictionary };
         HashSet<PdfObject> used = new(ReferenceEqualityComparer.Instance);
         Redact(document, page, new ContentRedactor(document, areas, [.. areas.Select(_ => (PdfRgbColor?)null)], options, counters) { Edit = edit }, used);
         Prune(page, used, counters);

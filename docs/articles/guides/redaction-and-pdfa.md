@@ -6,7 +6,8 @@ Redaction removes the covered text, paths and image pixels from the file for rea
 is left in older revisions. What goes with them:
 
 - the original images and forms, unless something else still draws them;
-- the words that repeat the covered content (`/ActualText`, `/Alt` and `/E`) on its marked content and structure elements;
+- the words that repeat the covered content (`/ActualText`, `/Alt` and `/E`) on its marked content and structure elements,
+  and the titles (`/T`) of those elements;
 - a covered form field with its value, when no other widget shows it;
 - the thumbnail and private application data of each redacted page;
 - the editable copy of the document that a [hybrid PDF](pdf-export-and-conversion.md) from Egap.Documents carries.

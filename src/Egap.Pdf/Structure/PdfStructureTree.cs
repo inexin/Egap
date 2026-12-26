@@ -29,6 +29,9 @@ public sealed class PdfStructureTree
     private readonly ConditionalWeakTable<PdfDictionary, StrongBox<int>> nextMcid = [];
     private Dictionary<PdfDictionary, int>? listedMcid;
 
+    /// <summary>For an <c>/ID</c> that imports have had to rename, the number the next one of it is tried with.</summary>
+    private readonly Dictionary<PdfString, int> nextSuffix = [];
+
     internal PdfStructureTree(PdfDocument document)
     {
         this.document = document;
@@ -656,16 +659,16 @@ public sealed class PdfStructureTree
         // Two documents with one top element of the same grouping kind (a Document or Part each) merge below one: the
         // source's top element's children come, not the element itself, unless it holds content of its own.
         IEnumerable<PdfStructureElement> tops = source.Children;
-        string? language = null;
+        // What the copies were written in, and what they would be read as here.
+        string? language = copier.Source.Catalog.GetText("Lang");
+        string? inherited = (Root is { StandardType.Name: "Document" or "Part" or "Art" or "Sect" or "Div" } holder ? holder.Language : null)
+            ?? document.Catalog.GetText("Lang");
         if (source.Root is PdfStructureElement sourceTop && Root is PdfStructureElement ownTop && sourceTop.StandardType == ownTop.StandardType
             && sourceTop.StandardType.Name is "Document" or "Part"
             && KidEntries(sourceTop.Dictionary).All(raw => source.Node(raw, null) is PdfStructureElement))
         {
             tops = sourceTop.Elements;
-            if (sourceTop.Language is string theirLanguage && theirLanguage != (ownTop.Language ?? document.Catalog.GetText("Lang")))
-            {
-                language = theirLanguage;
-            }
+            language = sourceTop.Language ?? language;
         }
 
         // Each source element is copied once: one listed twice, or among its own kids, would else be copied without end.
@@ -677,7 +680,7 @@ public sealed class PdfStructureTree
             {
                 copies.Add(copy);
                 PdfDictionary dictionary = (PdfDictionary)document.Objects[copy];
-                if (language is not null && dictionary["Lang"] is null)
+                if (language is not null && language != inherited && dictionary["Lang"] is null)
                 {
                     dictionary["Lang"] = PdfString.FromText(language);
                 }
@@ -812,9 +815,17 @@ public sealed class PdfStructureTree
             }
 
             PdfString name = id;
-            for (int n = 2; ids.TryGet(name, out _); n++)
+            if (ids.TryGet(name, out _))
             {
-                name = PdfString.FromBytes([.. id.Bytes, .. Encoding.ASCII.GetBytes(string.Create(CultureInfo.InvariantCulture, $"-{n}"))]);
+                // Counted on from the last one given, so that many elements with one id are not each tried from 2.
+                int n = nextSuffix.GetValueOrDefault(id, 2);
+                do
+                {
+                    name = PdfString.FromBytes([.. id.Bytes, .. Encoding.ASCII.GetBytes(string.Create(CultureInfo.InvariantCulture, $"-{n++}"))]);
+                }
+                while (ids.TryGet(name, out _));
+
+                nextSuffix[id] = n;
             }
 
             ((PdfDictionary)document.Objects[copy])["ID"] = name;

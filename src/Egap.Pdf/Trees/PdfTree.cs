@@ -40,6 +40,9 @@ internal abstract class PdfTree<TKey>
     private List<KeyValuePair<TKey, PdfObject>>? everyEntry;
     private long readAt;
 
+    // One view of a tree may be kept and looked in by several threads, which share what it has read.
+    private readonly Lock gate = new();
+
     private protected PdfTree(PdfDictionary root, PdfObjectTable objects, WarningLog log)
     {
         ArgumentNullException.ThrowIfNull(root);
@@ -63,6 +66,7 @@ internal abstract class PdfTree<TKey>
     /// </summary>
     public List<KeyValuePair<TKey, PdfObject>> Entries()
     {
+        using Lock.Scope held = gate.EnterScope();
         List<KeyValuePair<TKey, PdfObject>> entries = Read(out bool broken);
         if (broken)
         {
@@ -148,6 +152,7 @@ internal abstract class PdfTree<TKey>
     /// <summary>Finds the value stored for a key, as stored (references not followed).</summary>
     public bool TryGet(TKey key, out PdfObject value)
     {
+        using Lock.Scope held = gate.EnterScope();
         Refresh();
         if (Descend(key, exact: true) is { } path)
         {
@@ -279,6 +284,7 @@ internal abstract class PdfTree<TKey>
     /// </summary>
     public bool TryGetFloor(TKey key, out KeyValuePair<TKey, PdfObject> entry)
     {
+        using Lock.Scope held = gate.EnterScope();
         Refresh();
         if (Descend(key, exact: false) is { } path)
         {
@@ -343,6 +349,7 @@ internal abstract class PdfTree<TKey>
     public void Set(TKey key, PdfObject value)
     {
         ArgumentNullException.ThrowIfNull(value);
+        using Lock.Scope held = gate.EnterScope();
         Refresh();
         List<(PdfDictionary Node, int Index)> path = DescendForEdit(key, out Check check);
         PdfDictionary leafNode = path[^1].Node;
@@ -377,6 +384,7 @@ internal abstract class PdfTree<TKey>
     /// <returns>Whether there was one.</returns>
     public bool Remove(TKey key)
     {
+        using Lock.Scope held = gate.EnterScope();
         Refresh();
         List<(PdfDictionary Node, int Index)> path = DescendForEdit(key, out Check check);
         if (path[^1].Node.Get<PdfArray>(EntriesKey) is not PdfArray leaf || Search(leaf, key) is var index && index < 0)

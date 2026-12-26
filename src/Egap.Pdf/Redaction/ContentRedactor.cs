@@ -15,8 +15,8 @@ namespace Egap.Pdf.Redaction;
 /// </summary>
 internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRectangle> areas, IReadOnlyList<PdfRgbColor?> fills, PdfRedactionOptions options, RedactionCounters counters, Func<PdfDictionary, bool>? visible = null)
 {
-    /// <summary>The most forms redacted in one run, and the most operations walked in them; forms past it are removed.</summary>
-    private const int MaxFormWalks = 20_000, MaxFormOperations = 20_000_000;
+    /// <summary>The most tiles of a pattern looked at one by one; a pattern painted over more is redacted as a whole cell.</summary>
+    private const int MaxTiles = 16;
 
     /// <summary>Exactly which glyphs go and what takes their place; null for the glyphs the areas cover.</summary>
     public TextEdit? Edit { get; init; }
@@ -36,8 +36,12 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
     public PdfContent? Redact(PdfContent content, PdfDictionary? resources, PdfGraphicsState state, PdfDictionary owner, int depth)
     {
         Recorder recorder = new(areas, options, visible) { Edit = Edit };
+        PdfMatrix initial = state.Matrix;
         recorder.Walk(content, resources, state, document.Options);
-        if (!recorder.Touched)
+
+        // A tiling pattern under an area holds what it draws in the file, so a copy of it redacted takes its place.
+        HashSet<int> painted = RedactPatterns(recorder.Patterns, resources, initial, depth);
+        if (!recorder.Touched && painted.Count == 0)
         {
             return null;
         }
@@ -61,7 +65,7 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
         }
 
         // What is taken out, for the marked content around it, and where each sequence's BDC went.
-        HashSet<int> changed = [.. removed, .. recorder.HiddenOperations];
+        HashSet<int> changed = [.. removed, .. recorder.HiddenOperations, .. painted];
         Dictionary<int, int> sequences = [];
         HashSet<int> moved = [];
         int closing = -1;
@@ -160,6 +164,7 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
 
                 if (redactedForm.Copy is PdfReference copy && resources is not null)
                 {
+                    counters.Replaced(form.Form, copy);
                     result.Add(new PdfOperation("Do", AddXObject(resources, copy, form.Name.Value)));
                     changed.Add(i);
                     continue;
@@ -192,7 +197,13 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
                 {
                     // Inline images too become XObjects of their own: an inline image cannot be written back in place.
                     counters.Images++;
-                    result.Add(new PdfOperation("Do", AddXObject(resources, document.Objects.Add(redactedImage), image.Name?.Value ?? "Im")));
+                    PdfReference replacement = document.Objects.Add(redactedImage);
+                    if (image.Image.Stream is PdfStream original)
+                    {
+                        counters.Replaced(original, replacement);
+                    }
+
+                    result.Add(new PdfOperation("Do", AddXObject(resources, replacement, image.Name?.Value ?? "Im")));
                     changed.Add(i);
                     continue;
                 }
@@ -544,7 +555,7 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
             return known;
         }
 
-        if (depth >= document.Options.MaxNestingDepth || counters.FormWalks >= MaxFormWalks || counters.FormOperations >= MaxFormOperations || !open.Add(form.Form))
+        if (depth >= document.Options.MaxNestingDepth || !counters.MayWalk(form.Form) || !open.Add(form.Form))
         {
             return Unreadable();
         }
@@ -566,8 +577,7 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
                 return done[key] = Unreadable();
             }
 
-            counters.FormWalks++;
-            counters.FormOperations += content.Count;
+            counters.Walked(form.Form, content.Count);
             PdfDictionary formResources = own?.Clone() ?? resources;
             PdfContent? redacted = Redact(content, formResources, state, form.Form.Dictionary, depth + 1);
             if (redacted is null)
@@ -607,6 +617,142 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
     }
 
     /// <summary>
+    /// Redacts the cell of each tiling pattern painted under an area, in a copy that takes its name; returns the operations
+    /// that paint with a pattern that lost something.
+    /// </summary>
+    private HashSet<int> RedactPatterns(List<PatternPaint> paints, PdfDictionary? resources, PdfMatrix start, int depth)
+    {
+        HashSet<int> painted = [];
+        if (resources is null)
+        {
+            return painted;
+        }
+
+        foreach (IGrouping<PdfName, PatternPaint> uses in paints.GroupBy(p => p.Name))
+        {
+            if (resources.Get<PdfDictionary>("Pattern")?.Get(uses.Key) is not PdfStream pattern || pattern.Dictionary.GetInt("PatternType") != 1
+                || (PdfMatrix.FromArray(pattern.Dictionary.Get<PdfArray>("Matrix")) ?? PdfMatrix.Identity) * start is var matrix && !matrix.TryInvert(out PdfMatrix inverse)
+                || PdfRectangle.FromArray(pattern.Dictionary.Get<PdfArray>("BBox")) is not PdfRectangle box)
+            {
+                continue;
+            }
+
+            if (RedactPattern(pattern, CellAreas(pattern, box.Normalize(), uses.Select(u => inverse.Transform(u.Region))), resources, depth) is not PdfStream copy)
+            {
+                continue;
+            }
+
+            PdfReference reference = document.Objects.Add(copy);
+            counters.Replaced(pattern, reference);
+            ContentGraph.OwnCategory(resources, "Pattern")[uses.Key] = reference;
+            painted.UnionWith(uses.Select(u => u.Operation));
+        }
+
+        return painted;
+    }
+
+    /// <summary>
+    /// The areas of a pattern's cell that the regions, in pattern space, reach: each region moved to the first tile from every
+    /// tile it touches, or the whole cell when there are too many.
+    /// </summary>
+    private static List<PdfRectangle> CellAreas(PdfStream pattern, PdfRectangle box, IEnumerable<PdfRectangle> regions)
+    {
+        double across = Math.Abs(pattern.Dictionary.GetNumber("XStep") ?? 0), up = Math.Abs(pattern.Dictionary.GetNumber("YStep") ?? 0);
+        List<PdfRectangle> cell = [];
+        double tiles = 0;
+        foreach (PdfRectangle region in regions)
+        {
+            double left = Math.Ceiling((region.Left - box.Right) / across), right = Math.Floor((region.Right - box.Left) / across);
+            double bottom = Math.Ceiling((region.Bottom - box.Top) / up), top = Math.Floor((region.Top - box.Bottom) / up);
+            tiles += Math.Max(0, right - left + 1) * Math.Max(0, top - bottom + 1);
+            if (!(tiles <= MaxTiles))
+            {
+                return [box];
+            }
+
+            for (double i = left; i <= right; i++)
+            {
+                for (double j = bottom; j <= top; j++)
+                {
+                    PdfRectangle moved = new(region.Left - (i * across), region.Bottom - (j * up), region.Right - (i * across), region.Top - (j * up));
+                    if (Overlaps(moved, box))
+                    {
+                        cell.Add(moved);
+                    }
+                }
+            }
+        }
+
+        return cell;
+    }
+
+    /// <summary>
+    /// The pattern with what the areas cover taken out of its cell; null when nothing is. A cell that cannot be redacted
+    /// (unreadable, nested too deep or past the run's budget) is left empty. Paths stay: they hold no text or pixels, and a
+    /// pattern repeats them far from the areas.
+    /// </summary>
+    private PdfStream? RedactPattern(PdfStream pattern, List<PdfRectangle> cell, PdfDictionary resources, int depth)
+    {
+        if (cell.Count == 0 || open.Contains(pattern))
+        {
+            return null;
+        }
+
+        PdfDictionary? own = pattern.Dictionary.Get<PdfDictionary>("Resources");
+        PdfDictionary cellResources = own?.Clone() ?? resources;
+        PdfContent? content = null, redacted = null;
+        bool readable = depth < document.Options.MaxNestingDepth && counters.MayWalk(pattern) && pattern.UndecodedFilter is null;
+        if (readable)
+        {
+            try
+            {
+                content = PdfContent.Read(pattern);
+            }
+            catch (PdfException e) when (e is not PdfLimitException)
+            {
+                readable = false;
+            }
+        }
+
+        if (content is not null)
+        {
+            counters.Walked(pattern, content.Count);
+            open.Add(pattern);
+            try
+            {
+                ContentRedactor inside = new(document, cell, [.. cell.Select(_ => (PdfRgbColor?)null)], options with { Paths = PdfRedactPaths.None }, counters);
+                inside.open.UnionWith(open);
+                redacted = inside.Redact(content, cellResources, new PdfGraphicsState(PdfMatrix.Identity), pattern.Dictionary, depth + 1);
+            }
+            finally
+            {
+                open.Remove(pattern);
+            }
+
+            if (redacted is null)
+            {
+                return null;
+            }
+        }
+
+        PdfStream copy = new(pattern.Dictionary.Clone());
+        copy.Dictionary.Remove("Filter");
+        copy.Dictionary.Remove("DecodeParms");
+        copy.Dictionary.Remove("Metadata");
+        if (own is not null && content is not null)
+        {
+            HashSet<PdfObject> before = new(ReferenceEqualityComparer.Instance);
+            ContentGraph.Use(content, cellResources, before);
+            ContentGraph.Prune(cellResources, redacted!, before, counters.Candidates);
+            copy.Dictionary["Resources"] = cellResources;
+        }
+
+        copy.SetDecodedBytes(redacted?.ToBytes() ?? []);
+        counters.Forms++;
+        return copy;
+    }
+
+    /// <summary>
     /// Registers an XObject in the resources and returns its name: the one it has, else one not yet taken, made from
     /// <paramref name="stem"/>.
     /// </summary>
@@ -642,6 +788,9 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
 
         public double InsertedAdvance { get; init; }
     }
+
+    /// <summary>A tiling pattern painted by an operation where an area reaches: the part of the area it paints.</summary>
+    internal sealed record PatternPaint(int Operation, PdfName Name, PdfRectangle Region);
 
     /// <summary>A form drawn by an operation, with the graphics state it inherits, its matrix applied.</summary>
     internal sealed record FormHit(PdfStream Form, PdfName Name, PdfGraphicsState State);
@@ -686,6 +835,8 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
         public HashSet<int> HiddenOperations { get; } = [];
 
         public Dictionary<int, FormHit> Forms { get; } = [];
+
+        public List<PatternPaint> Patterns { get; } = [];
 
         public Dictionary<int, ImageHit> Images { get; } = [];
 
@@ -759,6 +910,13 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
             }
 
             Glyphs.Add(hit);
+
+            // The pattern a removed glyph was painted with may hold what it showed.
+            if (covered && Edit is null)
+            {
+                NotePattern(state.FillColor.Pattern, box);
+                NotePattern(state.StrokeColor.Pattern, box);
+            }
         }
 
         protected override void OnPaintPath(PdfPath path, PdfPathPaint paint)
@@ -789,6 +947,19 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
             }
 
             bool painted = (paint & (PdfPathPaint.Stroke | PdfPathPaint.Fill | PdfPathPaint.EvenOddFill)) != 0;
+            if (Edit is null)
+            {
+                if ((paint & (PdfPathPaint.Fill | PdfPathPaint.EvenOddFill)) != 0)
+                {
+                    NotePattern(State.FillColor.Pattern, bounds);
+                }
+
+                if ((paint & PdfPathPaint.Stroke) != 0)
+                {
+                    NotePattern(State.StrokeColor.Pattern, bounds);
+                }
+            }
+
             bool covered = areas.Any(a => Contains(a, bounds));
             bool pattern = (paint & (PdfPathPaint.Fill | PdfPathPaint.EvenOddFill)) != 0 && (State.FillColor.Pattern is not null || State.FillColor.Family == "Pattern");
             bool remove = painted && options.Paths switch
@@ -818,6 +989,22 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
             }
         }
 
+        private void NotePattern(PdfName? pattern, PdfRectangle bounds)
+        {
+            if (pattern is null)
+            {
+                return;
+            }
+
+            foreach (PdfRectangle area in areas)
+            {
+                if (Overlaps(area, bounds))
+                {
+                    Patterns.Add(new PatternPaint(index, pattern, area.Intersect(bounds)));
+                }
+            }
+        }
+
         protected override void OnImage(PdfStream? image, PdfInlineImage? inlineImage, PdfName? name)
         {
             if (Depth != 0 || options.Images == PdfRedactImages.None)
@@ -835,6 +1022,10 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
             if (drawn is not null)
             {
                 Images[index] = new ImageHit(drawn, name, State.Matrix);
+                if (drawn.IsStencilMask && Edit is null)
+                {
+                    NotePattern(State.FillColor.Pattern, placed);
+                }
             }
         }
 
@@ -856,6 +1047,14 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
                 if (areas.Any(a => Overlaps(a, State.Matrix.Transform(box))))
                 {
                     Forms[index] = new FormHit(form, name, State.Clone());
+
+                    // The form may paint with a pattern set out here, which the names in here are not those of.
+                    if (Edit is null)
+                    {
+                        PdfRectangle drawn = State.Matrix.Transform(box);
+                        NotePattern(State.FillColor.Pattern, drawn);
+                        NotePattern(State.StrokeColor.Pattern, drawn);
+                    }
                 }
             }
 
@@ -987,10 +1186,31 @@ internal sealed class RedactionCounters
     /// <summary>The fields of the widgets removed, looked up through one walk of the form.</summary>
     public Forms.WidgetFields? Fields { get; set; }
 
-    /// <summary>The forms walked and the operations in them, against the run's budget.</summary>
-    public int FormWalks { get; set; }
+    /// <summary>
+    /// The budget for walking a form or pattern that was walked before: so many walks and operators for the run, and more
+    /// for each page redacted. A first walk is free, as the file holds what it reads.
+    /// </summary>
+    private const long MaxWalksAgain = 20_000, WalksAgainPerPage = 16, MaxOperationsAgain = 20_000_000, OperationsAgainPerPage = 100_000;
 
-    public int FormOperations { get; set; }
+    private readonly HashSet<PdfStream> walked = new(ReferenceEqualityComparer.Instance);
+    private long walksAgain, operationsAgain, pages;
+
+    /// <summary>Whether a form or pattern may still be walked.</summary>
+    public bool MayWalk(PdfStream stream)
+    {
+        return !walked.Contains(stream)
+            || (walksAgain < MaxWalksAgain + (WalksAgainPerPage * pages) && operationsAgain < MaxOperationsAgain + (OperationsAgainPerPage * pages));
+    }
+
+    /// <summary>Notes a walk of a form or pattern and its operators.</summary>
+    public void Walked(PdfStream stream, int operations)
+    {
+        if (!walked.Add(stream))
+        {
+            walksAgain++;
+            operationsAgain += operations;
+        }
+    }
 
     /// <summary>Resources the redacted content used, to be dropped where nothing uses them any more.</summary>
     public HashSet<PdfObject> Candidates { get; } = new(ReferenceEqualityComparer.Instance);
@@ -1000,4 +1220,39 @@ internal sealed class RedactionCounters
 
     /// <summary>The annotations removed.</summary>
     public HashSet<PdfDictionary> Removed { get; } = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The page being redacted, or null outside one.</summary>
+    public PdfDictionary? Page
+    {
+        get;
+        set
+        {
+            field = value;
+            pages += value is null ? 0 : 1;
+        }
+    }
+
+    /// <summary>The redacted copies of XObjects, by the original and the page that draws the copy.</summary>
+    private readonly Dictionary<(PdfStream Original, PdfDictionary? Page), PdfReference> copies = [];
+
+    private readonly Dictionary<PdfStream, PdfReference> anyCopy = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Notes that <paramref name="copy"/> is drawn in place of <paramref name="original"/>.</summary>
+    public void Replaced(PdfStream original, PdfReference copy)
+    {
+        copies.TryAdd((original, Page), copy);
+        anyCopy.TryAdd(original, copy);
+    }
+
+    /// <summary>The copy drawn on a page in place of an XObject, or null when that page draws none.</summary>
+    public PdfReference? CopyOn(PdfStream original, PdfDictionary? page)
+    {
+        return copies.GetValueOrDefault((original, page));
+    }
+
+    /// <summary>A copy drawn anywhere in place of an XObject, or null when there is none.</summary>
+    public PdfReference? CopyOf(PdfStream original)
+    {
+        return anyCopy.GetValueOrDefault(original);
+    }
 }
