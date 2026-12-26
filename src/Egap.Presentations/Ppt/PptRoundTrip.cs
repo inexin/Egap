@@ -29,7 +29,7 @@ internal sealed class PptRoundTrip
         this.maxDepth = maxDepth;
     }
 
-    /// <summary>The name of the package's main part (the target of its root relationship).</summary>
+    /// <summary>The name of the package's main part: the target of its root relationship, or for a theme's package the theme.</summary>
     public string MainName { get; private set; } = "";
 
     /// <summary>The main part's root element.</summary>
@@ -89,6 +89,18 @@ internal sealed class PptRoundTrip
             if (main is null || !parts.TryGetValue(main, out byte[]? mainBytes) || Parse(mainBytes, limits.MaxDepth) is not { } root)
             {
                 return null;
+            }
+
+            // A theme's package (RoundTripTheme12Atom) has a theme manager as its main part, which relates to the theme.
+            if (root.Name.LocalName == "themeManager"
+                && trip.Targets(main).FirstOrDefault(t => !t.External && t.Type.EndsWith("/theme", StringComparison.Ordinal)).Target is { } theme)
+            {
+                if (!parts.TryGetValue(theme, out byte[]? themeBytes) || Parse(themeBytes, limits.MaxDepth) is not { } themeRoot)
+                {
+                    return null;
+                }
+
+                (main, root) = (theme, themeRoot);
             }
 
             trip.MainName = main;
