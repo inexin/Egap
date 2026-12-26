@@ -30,23 +30,6 @@ public sealed class PrintLayoutTests
         return pdf.Pages[page].ExtractText().Trim();
     }
 
-    private static bool Blank(SheetPage page)
-    {
-        using Raster<Rgba8> image = page.Render(72);
-        for (int y = 0; y < image.Height; y++)
-        {
-            for (int x = 0; x < image.Width; x++)
-            {
-                if (image.GetPixel(x, y).R < 250 || image.GetPixel(x, y).G < 250)
-                {
-                    return false;
-                }
-            }
-        }
-
-        return true;
-    }
-
     private static byte[] Red()
     {
         using Raster<Rgba8> raster = Raster.Create(8, 8, new Rgba8(255, 0, 0, 255));
@@ -82,8 +65,17 @@ public sealed class PrintLayoutTests
         picture.From = new DrawingPosition(CellAddress.Parse("B5"), 0, 10_000);
         picture.To = new DrawingPosition(CellAddress.Parse("C5"), 0, 900_000);
         sheet.Rows[4].Hidden = true;
+        sheet["D10"].Value = "below";
 
-        Assert.All(sheet.Paginate(Portable).Pages, p => Assert.True(Blank(p)));
+        using Raster<Rgba8> page = sheet.Paginate(Portable).Pages.Single().Render(72);
+        for (int y = 0; y < page.Height; y++)
+        {
+            for (int x = 0; x < page.Width; x++)
+            {
+                Rgba8 pixel = page.GetPixel(x, y);
+                Assert.False(pixel.R > 200 && pixel.G < 60, $"picture at {x}, {y}");
+            }
+        }
     }
 
     [Fact]
@@ -204,7 +196,7 @@ public sealed class PrintLayoutTests
     public void ManyRowsWithAFarRightCellPaginateSoon()
     {
         Worksheet sheet = Sheet();
-        for (int r = 1; r <= 100_000; r++)
+        for (int r = 1; r <= 300_000; r++)
         {
             sheet[r, 0].Value = "x";
         }
@@ -215,7 +207,7 @@ public sealed class PrintLayoutTests
 
         Assert.Throws<Egap.Documents.DocumentLimitException>(() => sheet.Paginate(Portable));
 
-        Assert.True(time.Elapsed < TimeSpan.FromSeconds(20), time.Elapsed.ToString());
+        Assert.True(time.Elapsed < TimeSpan.FromSeconds(8), time.Elapsed.ToString());
     }
 
     [Fact]
