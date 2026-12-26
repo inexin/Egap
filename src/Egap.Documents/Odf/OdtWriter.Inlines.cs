@@ -477,8 +477,8 @@ internal sealed partial class OdtWriter
 
                 writer.Text(run.Text, RunStyle(run));
                 break;
-            case Tab:
-                writer.Tab(null);
+            case Tab { Formatting: var formatting }:
+                writer.Tab(formatting is null ? null : RunStyle(formatting));
                 break;
             case Break { Kind: BreakKind.Line }:
                 writer.LineBreak();

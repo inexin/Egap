@@ -73,7 +73,8 @@ internal static class FileSave
         if (exists)
         {
             // A file that cannot be written (read-only, or open elsewhere) is refused here, as writing over it would be.
-            new FileStream(target, FileMode.Open, FileAccess.Write, FileShare.None).Dispose();
+            // Readers may hold it: on Unix an unshared open locks them out, though writing over the file would not.
+            new FileStream(target, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete).Dispose();
         }
 
         string directory = Path.GetDirectoryName(Path.GetFullPath(target)) ?? ".";

@@ -402,7 +402,8 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
             _ = length;
         }
 
-        if (noteMark is not null)
+        // A mark of the note's own is often written at the start of its text, and is not shown twice.
+        if (noteMark is not null && !(noteMark.CustomMark is { Length: > 0 } custom && paragraph.GetText().AsSpan().TrimStart().StartsWith(custom, StringComparison.Ordinal)))
         {
             // The note's own text starts with its mark, as Word's footnoteRef shows it.
             TextStyle markStyle = Mark();

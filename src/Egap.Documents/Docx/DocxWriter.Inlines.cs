@@ -156,9 +156,19 @@ internal sealed partial class DocxWriter
                 // Text is field code while the innermost open field is before its separator (17.16.23).
                 WriteRun(run, kept, target, openFields is { Count: > 0 } && openFields[^1], deleted);
                 break;
-            case Tab:
-                target.Add(RunWith(kept, kept?.Original?.Name == Ns.W + "ptab" ? new XElement(kept.Original) : new XElement(Ns.W + "tab")));
-                break;
+            case Tab tab:
+                {
+                    XElement tabRun = RunWith(kept, kept?.Original?.Name == Ns.W + "ptab" ? new XElement(kept.Original) : new XElement(Ns.W + "tab"));
+                    // A tab from another format, or made by a field update, has no run properties kept: its own are written.
+                    if (kept?.RunProperties is null && tab.Formatting is { } formatting && DocxPropertyWriter.Run(formatting.Format, formatting.Style, null) is { } tabProperties)
+                    {
+                        tabRun.AddFirst(tabProperties);
+                    }
+
+                    target.Add(tabRun);
+                    break;
+                }
+
             case Break breakNode:
                 {
                     XElement br = kept?.Original is { } original && original.Name == Ns.W + "br" ? new XElement(original) : new XElement(Ns.W + "br");
@@ -851,7 +861,11 @@ internal sealed partial class DocxWriter
                     }
                     else if (content.Ancestors(MarkupCompatibility.Mc + "Fallback").FirstOrDefault() is { } fallback && !first.Ancestors().Contains(fallback))
                     {
-                        fallback.Remove();
+                        // A fallback with two boxes is met twice, and goes once.
+                        if (fallback.Parent is not null)
+                        {
+                            fallback.Remove();
+                        }
                     }
                     else
                     {

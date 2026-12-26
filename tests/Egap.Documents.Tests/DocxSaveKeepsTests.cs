@@ -3,6 +3,7 @@ using System.Text;
 using System.Xml.Linq;
 
 using Egap.Documents.Docx;
+using Egap.Documents.Layout;
 using Egap.Documents.Office;
 
 namespace Egap.Documents.Tests;
@@ -391,6 +392,43 @@ public class DocxSaveKeepsTests
             ("/word/settings.xml", WordType + "settings+xml", "<w:settings " + Namespaces + ">" + settings + "</w:settings>", Relationships + "settings")]);
 
         Assert.Equal([first, second], document.Descendants<Footnote>().Select(f => f.Mark));
+    }
+
+    [Fact]
+    public void ANoteWithAMarkOfItsOwnGetsNoAutomaticNumberAndShowsItsMarkOnce()
+    {
+        const string Footnotes = "<w:footnotes " + Namespaces + "><w:footnote w:id=\"1\"><w:p><w:r><w:t>* text</w:t></w:r></w:p></w:footnote></w:footnotes>";
+        Document document = Load("<w:p><w:r><w:t>body</w:t></w:r><w:r><w:footnoteReference w:id=\"1\" w:customMarkFollows=\"1\"/><w:t>*</w:t></w:r></w:p>", [
+            ("/word/footnotes.xml", WordType + "footnotes+xml", Footnotes, Relationships + "footnotes")]);
+        LayoutOptions options = new() { Fonts = new FontSettings { UseSystemFonts = false } };
+        Assert.Contains(document.Layout(options).Pages[0].Boxes.OfType<AreaBox>().SelectMany(a => a.Descendants().OfType<LineBox>()), l => l.Text == "* text");
+
+        document.Descendants<Run>().Single(r => r.Text == "* text").Text = "* more";
+
+        Assert.DoesNotContain(Part(Save(document), "word/footnotes.xml").Descendants(), e => e.Name.LocalName == "footnoteRef");
+    }
+
+    [Fact]
+    public void ADocumentIsSavedOverAFileAReaderThatSharesItHolds()
+    {
+        string path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName() + ".docx");
+        try
+        {
+            Document document = new();
+            document.AddSection().Body.AddParagraph("first");
+            document.Save(path);
+            document.Descendants<Run>().Single().Text = "second";
+            using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            {
+                document.Save(path);
+            }
+
+            Assert.Equal("second", Document.Load(path).Descendants<Run>().Single().Text);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     [Fact]

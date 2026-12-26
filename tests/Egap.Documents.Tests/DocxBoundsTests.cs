@@ -513,6 +513,21 @@ public class DocxBoundsTests
         ]);
     }
 
+    [Fact]
+    public void AnEditedNestedBoxWithTwoBoxesInItsFallbackIsSaved()
+    {
+        const string Box = "<v:rect style=\"width:9pt;height:9pt\"><v:textbox><w:txbxContent>";
+        const string End = "</w:txbxContent></v:textbox></v:rect>";
+        string body = "<w:p><w:r><mc:AlternateContent><mc:Choice Requires=\"v\"><w:pict>" + Box + NestedBoxes(1, "inner") + End
+            + "</w:pict></mc:Choice><mc:Fallback><w:pict>" + Box + End + Box + End + "</w:pict></mc:Fallback></mc:AlternateContent></w:r></w:p>";
+        Document document = Load(body);
+        document.Descendants<Run>().Single(r => r.Text == "inner").Text = "changed";
+
+        Document saved = DocxFormat.Load(new MemoryStream(Save(document)));
+
+        Assert.Single(saved.Descendants<Run>(), r => r.Text == "changed");
+    }
+
     private static string NestedBoxes(int depth, string text)
     {
         string inner = $"<w:p><w:r><w:t>{text}</w:t></w:r></w:p>";

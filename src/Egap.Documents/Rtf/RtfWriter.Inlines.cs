@@ -66,9 +66,20 @@ internal sealed partial class RtfWriter
             case Run run:
                 WriteRun(run);
                 break;
-            case Tab:
+            case Tab { Formatting: var formatting }:
                 bool tab = OpenMarked(inline);
-                Word("tab");
+                if (formatting is null)
+                {
+                    Word("tab");
+                }
+                else
+                {
+                    Open();
+                    RunWords(FormatOf(formatting), formatting.Style is { IsInDocument: true } ? formatting.Style : null);
+                    Word("tab");
+                    Close();
+                }
+
                 CloseMarked(tab);
                 break;
             case Break @break:

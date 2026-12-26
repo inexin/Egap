@@ -403,4 +403,37 @@ public class EditingTests
         first.Runs.Single().Revision = new Revision(RevisionKind.Deletion, "Ada");
         return (doc, p);
     }
+
+    [Theory]
+    [InlineData(DocumentFormatKind.Docx)]
+    [InlineData(DocumentFormatKind.Rtf)]
+    [InlineData(DocumentFormatKind.Odt)]
+    public void ATabKeepsItsFormattingWhenSaved(DocumentFormatKind format)
+    {
+        Document document = new();
+        Paragraph paragraph = document.AddSection().Body.AddParagraph("a");
+        Tab tab = paragraph.AddTab();
+        tab.Formatting = new Run(document);
+        tab.Formatting.Format.Underline = UnderlineStyle.Single;
+        paragraph.AddRun("b");
+
+        using MemoryStream stream = new();
+        if (format == DocumentFormatKind.Docx)
+        {
+            DocxFormat.Save(document, stream);
+        }
+        else if (format == DocumentFormatKind.Rtf)
+        {
+            RtfFormat.Save(document, stream);
+        }
+        else
+        {
+            OdtFormat.Save(document, stream);
+        }
+
+        stream.Position = 0;
+        Tab read = Assert.Single(Document.Load(stream).Descendants<Tab>());
+
+        Assert.Equal(UnderlineStyle.Single, read.Formatting?.Format.Underline);
+    }
 }
