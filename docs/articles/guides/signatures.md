@@ -54,6 +54,10 @@ delta CRL, an indirect CRL, or one whose issuing distribution point leaves the c
 A good answer that names no next update counts only when issued at most 24 hours before that time. When an issuer's
 certificate is not at hand, revocation is indeterminate.
 
+Signing a field with seed values (`/SV`) fails when a required one is not met, such as the certificate's subject name.
+It also fails for required values Egap cannot honour: a legal attestation, `/LockDocument true`, a named appearance
+filter or a version above 2.
+
 A timestamp authority's certificates are checked for revocation too: a revoked one makes the timestamp invalid, and
 missing revocation data only adds a warning. A signature may carry several timestamps; the report takes the best.
 
