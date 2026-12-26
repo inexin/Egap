@@ -324,7 +324,7 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
             case 471 when ruleChild is not null: // BrtCFVO
                 ValueObject(ref record);
                 break;
-            case 564 when ruleChild is not null: // BrtColor
+            case 564 when ruleChild is not null && ruleChild.Elements(Ns + "color").Take(3).Count() < 3: // BrtColor: a rule has up to three.
                 if (XlsbStyles.Color("color", ref record) is { } color)
                 {
                     ruleChild.Add(color);

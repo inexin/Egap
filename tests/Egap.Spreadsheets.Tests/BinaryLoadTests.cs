@@ -149,6 +149,17 @@ public sealed class BinaryLoadTests
         Assert.Equal($"[1]{new string('S', 31)}!$A$1", book.Worksheets[0]["A1"].Formula);
     }
 
+    [Fact]
+    public void KeepsAsManyXlsbColorsAsARuleCanHave()
+    {
+        byte[] color = Record(564, (byte)5, (byte)0, (ushort)0, (byte)255, (byte)0, (byte)0, (byte)255);
+        byte[] after = Conditional(Join(Rule([]), Record(469), Join([.. Enumerable.Repeat<object>(color, 1000)]), Record(470), Record(464)));
+
+        Workbook book = Workbook.Load(XlsbFile(after: after));
+
+        Assert.Equal(3, Saved(book, "xl/worksheets/sheet1.xml").Descendants(Ns + "color").Count());
+    }
+
     [Theory]
     [InlineData(467, 468, 2)]
     [InlineData(469, 470, 3)]
