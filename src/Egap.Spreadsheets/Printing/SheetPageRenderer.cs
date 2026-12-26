@@ -66,6 +66,7 @@ internal sealed partial class SheetPageRenderer
     private readonly List<Segment> rows = [];
     private readonly List<Segment> columns = [];
     private readonly List<RangeAddress> merges = [];
+    private readonly HashSet<RangeAddress>? pageMerges;
     private ConditionalDrawing? conditional;
     private PivotFormats? pivotFormats;
     private bool pivotsRead;
@@ -111,14 +112,20 @@ internal sealed partial class SheetPageRenderer
 
         ContentWidth = x;
         ContentHeight = y;
-        foreach (RangeAddress merged in sheet.MergedCells)
+        HashSet<RangeAddress> onPage = [];
+        foreach (Segment row in rows)
         {
-            if (rows.Any(r => merged.Last.Row >= r.First && merged.First.Row <= r.Last)
-                && columns.Any(c => merged.Last.Column >= c.First && merged.First.Column <= c.Last))
+            foreach (Segment column in columns)
             {
-                merges.Add(merged);
+                if (row.Last >= row.First && column.Last >= column.First)
+                {
+                    sheet.MergedCells.Collect(new RangeAddress(row.First, column.First, row.Last, column.Last), onPage);
+                }
             }
         }
+
+        merges.AddRange(onPage);
+        pageMerges = onPage;
 
         static double Add(List<Segment> list, int first, int last, double start, Func<int, int, double> size)
         {
@@ -216,6 +223,12 @@ internal sealed partial class SheetPageRenderer
     /// <summary>The merged range holding the cell, among those on the page, or null.</summary>
     private RangeAddress? MergeAt(int row, int column)
     {
+        // A page with many goes through the sheet's index.
+        if (merges.Count > MergedCellCollection.Unindexed)
+        {
+            return sheet.MergedCells.Find(new CellAddress(row, column)) is { } found && pageMerges!.Contains(found) ? found : null;
+        }
+
         foreach (RangeAddress merged in merges)
         {
             if (merged.Contains(new CellAddress(row, column)))
@@ -586,7 +599,8 @@ internal sealed partial class SheetPageRenderer
         canvas.StrokeRect(new RectF(0, 0, headingWidth, headingHeight), stroke, line);
         foreach (Segment column in columns)
         {
-            double x = column.Start;
+            // A later part of a wide column starts left of the page's part; its heading shows where the column does.
+            double x = column.Start - column.Skip;
             for (int c = column.First; c <= column.Last; c++)
             {
                 double width = grid.Column(c);
@@ -595,10 +609,17 @@ internal sealed partial class SheetPageRenderer
                     continue;
                 }
 
-                RectF rect = Rect(x, 0, width, headingHeight);
+                double left = Math.Max(x, column.Start);
+                double right = Math.Min(x + width, column.Start + column.Size);
+                x += width;
+                if (right <= left)
+                {
+                    continue;
+                }
+
+                RectF rect = Rect(left, 0, right - left, headingHeight);
                 canvas.StrokeRect(rect, stroke, line);
                 Centered(CellAddress.ColumnName(c), rect, style);
-                x += width;
             }
         }
 

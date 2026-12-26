@@ -9,7 +9,7 @@ namespace Egap.Spreadsheets;
 public sealed class MergedCellCollection : IReadOnlyCollection<RangeAddress>
 {
     /// <summary>Up to this many ranges a lookup goes through them all; past it, through an index.</summary>
-    private const int Unindexed = 128;
+    internal const int Unindexed = 128;
 
     private readonly List<RangeAddress> ranges = [];
     private MergeIndex? index;
@@ -96,7 +96,26 @@ public sealed class MergedCellCollection : IReadOnlyCollection<RangeAddress>
         }
     }
 
-    private bool Overlaps(RangeAddress range) => ranges.Count > Unindexed ? Index().Overlaps(range) : ranges.Exists(range.Intersects);
+    /// <summary>Whether a merged range holds any cell of <paramref name="range"/>.</summary>
+    internal bool Overlaps(RangeAddress range) => ranges.Count > Unindexed ? Index().Overlaps(range) : ranges.Exists(range.Intersects);
+
+    /// <summary>Adds the merged ranges that hold a cell of <paramref name="range"/> to <paramref name="found"/>.</summary>
+    internal void Collect(RangeAddress range, HashSet<RangeAddress> found)
+    {
+        if (ranges.Count > Unindexed)
+        {
+            Index().Collect(range, found);
+            return;
+        }
+
+        foreach (RangeAddress merged in ranges)
+        {
+            if (range.Intersects(merged))
+            {
+                found.Add(merged);
+            }
+        }
+    }
 
     private void Insert(RangeAddress range)
     {
@@ -108,11 +127,14 @@ public sealed class MergedCellCollection : IReadOnlyCollection<RangeAddress>
     {
         if (index is null)
         {
-            index = new MergeIndex();
+            // Built before it is kept, as pages drawn on several threads may ask at once.
+            MergeIndex built = new();
             foreach (RangeAddress range in ranges)
             {
-                index.Add(range);
+                built.Add(range);
             }
+
+            index = built;
         }
 
         return index;

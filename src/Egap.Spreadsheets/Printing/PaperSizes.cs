@@ -1,6 +1,6 @@
 namespace Egap.Spreadsheets.Printing;
 
-/// <summary>The paper sizes of <see cref="PageSetup.PaperSize"/>: ECMA-376 Part 1, 18.18.43's codes, in points, portrait.</summary>
+/// <summary>The paper sizes of <see cref="PageSetup.PaperSize"/>: ECMA-376 Part 1, 18.18.43's codes, which are Windows' paper codes, in points, portrait.</summary>
 internal static class PaperSizes
 {
     private const double Inch = 72;
@@ -50,7 +50,7 @@ internal static class PaperSizes
         [40] = In(8.5, 12),
         [41] = In(8.5, 13),
         [42] = Mm(250, 353),
-        [43] = Mm(200, 148),
+        [43] = Mm(100, 148), // Windows' Japanese postcard; ECMA-376 names it as it names 69.
         [44] = In(9, 11),
         [45] = In(10, 11),
         [46] = In(15, 11),
@@ -74,6 +74,56 @@ internal static class PaperSizes
         [66] = Mm(420, 594),
         [67] = Mm(297, 420),
         [68] = Mm(322, 445),
+        [69] = Mm(200, 148),
+        [70] = Mm(105, 148),
+        [71] = Mm(240, 332),
+        [72] = Mm(216, 277),
+        [73] = Mm(120, 235),
+        [74] = Mm(90, 205),
+        [75] = In(11, 8.5),
+        [76] = Mm(420, 297),
+        [77] = Mm(297, 210),
+        [78] = Mm(210, 148),
+        [79] = Mm(364, 257),
+        [80] = Mm(257, 182),
+        [81] = Mm(148, 100),
+        [82] = Mm(148, 200),
+        [83] = Mm(148, 105),
+        [84] = Mm(332, 240),
+        [85] = Mm(277, 216),
+        [86] = Mm(235, 120),
+        [87] = Mm(205, 90),
+        [88] = Mm(128, 182),
+        [89] = Mm(182, 128),
+        [90] = In(12, 11),
+        [91] = Mm(105, 235),
+        [92] = Mm(235, 105),
+        [93] = Mm(146, 215),
+        [94] = Mm(97, 151),
+        [95] = Mm(97, 151),
+        [96] = Mm(102, 165),
+        [97] = Mm(102, 176),
+        [98] = Mm(125, 176),
+        [99] = Mm(110, 208),
+        [100] = Mm(110, 220),
+        [101] = Mm(120, 230),
+        [102] = Mm(160, 230),
+        [103] = Mm(120, 309),
+        [104] = Mm(229, 324),
+        [105] = Mm(324, 458),
+        [106] = Mm(215, 146),
+        [107] = Mm(151, 97),
+        [108] = Mm(151, 97),
+        [109] = Mm(165, 102),
+        [110] = Mm(176, 102),
+        [111] = Mm(176, 125),
+        [112] = Mm(208, 110),
+        [113] = Mm(220, 110),
+        [114] = Mm(230, 120),
+        [115] = Mm(230, 160),
+        [116] = Mm(309, 120),
+        [117] = Mm(324, 229),
+        [118] = Mm(458, 324),
     };
 
     /// <summary>The paper of <paramref name="code"/>, portrait, in points; US Letter for a code not in the table.</summary>

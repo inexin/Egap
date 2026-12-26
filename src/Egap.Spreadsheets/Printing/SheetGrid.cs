@@ -280,9 +280,13 @@ internal sealed class SheetGrid
         return total;
     }
 
-    /// <summary>The place of a drawing anchor in points from the sheet's top-left corner.</summary>
+    /// <summary>
+    /// The place of a drawing anchor in points from the sheet's top-left corner. An offset goes no further than its cell, so
+    /// an anchor in a hidden row or column adds nothing.
+    /// </summary>
     public (double X, double Y) Position(DrawingPosition position) =>
-        (Columns(0, position.Cell.Column - 1) + Emu(position.OffsetX), Rows(0, position.Cell.Row - 1) + Emu(position.OffsetY));
+        (Columns(0, position.Cell.Column - 1) + Math.Min(Emu(position.OffsetX), Column(position.Cell.Column)),
+            Rows(0, position.Cell.Row - 1) + Math.Min(Emu(position.OffsetY), Row(position.Cell.Row)));
 
     /// <summary>A drawing's rectangle in points from the sheet's top-left corner.</summary>
     public (double X, double Y, double Width, double Height) Bounds(SheetDrawing drawing)

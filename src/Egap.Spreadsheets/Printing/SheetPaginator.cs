@@ -53,6 +53,9 @@ internal sealed class SheetPaginator
     /// <summary>The most empty columns a text centred across a selection takes into its box.</summary>
     private const int MaxCenteredColumns = 1024;
 
+    /// <summary>The columns searched one at a time for the last cell of each row, before one walk over the rest.</summary>
+    private const int ColumnsOneByOne = 8;
+
     private readonly int pagesBefore;
 
     private readonly Dictionary<int, bool> showing = [];
@@ -218,7 +221,8 @@ internal sealed class SheetPaginator
             return reach;
         }
 
-        for (int column = lastColumn - 1; column >= used.First.Column && missing > 0; column--)
+        int column = lastColumn - 1;
+        for (; column >= used.First.Column && column >= lastColumn - ColumnsOneByOne && missing > 0; column--)
         {
             foreach ((int row, int found) in sheet.Store.Occupied(new RangeAddress(used.First.Row, column, used.Last.Row, column)))
             {
@@ -231,10 +235,24 @@ internal sealed class SheetPaginator
             }
         }
 
+        if (column >= used.First.Column && missing > 0)
+        {
+            // Rows still without a cell, as blank rows are: one walk over the columns left, not one for each.
+            foreach ((int row, int found) in sheet.Store.Occupied(new RangeAddress(used.First.Row, used.First.Column, used.Last.Row, column)))
+            {
+                int index = row - used.First.Row;
+                if (lastInRow[index] != 0 && lastInRow[index] <= column + 1 && sheet.Store.Get(row, found).Kind != CellKind.Empty)
+                {
+                    lastInRow[index] = found + 1;
+                }
+            }
+        }
+
         double reachEdge = grid.Columns(0, reach);
         for (int i = 0; i < lastInRow.Length; i++)
         {
-            int row = used.First.Row + i, column = lastInRow[i] - 1;
+            int row = used.First.Row + i;
+            column = lastInRow[i] - 1;
             if (column < 0)
             {
                 continue;
@@ -571,11 +589,24 @@ internal sealed class SheetPaginator
             }
         }
 
-        foreach (RangeAddress merged in Sheet.MergedCells)
+        if (columns.Offset == 0)
         {
-            if (merged.Intersects(page) && (columns.Offset == 0 || merged.Last.Column > columns.First))
+            if (Sheet.MergedCells.Overlaps(page))
             {
                 return true;
+            }
+        }
+        else
+        {
+            // On a later part of a wide column, only a merge that goes on past that column counts.
+            HashSet<RangeAddress> merged = [];
+            Sheet.MergedCells.Collect(page, merged);
+            foreach (RangeAddress range in merged)
+            {
+                if (range.Last.Column > columns.First)
+                {
+                    return true;
+                }
             }
         }
 
@@ -647,9 +678,15 @@ internal sealed class SheetPaginator
                 // Hidden rows or columns at the end belong to the page before.
                 bands[^1] = bands[^1] with { Last = i - 1 };
             }
-            else if (splitWide && i - 1 == start && used > room + Epsilon && room >= MinColumnPart)
+            else if (splitWide && used > room + Epsilon && room >= MinColumnPart)
             {
                 // A column wider than the page fills it and goes on over: its last part shares a page with the next columns.
+                // Only hidden columns can stand before it in the run; they print nothing.
+                while (size(start) <= 0)
+                {
+                    start++;
+                }
+
                 bands.Add(new Band(start, start, new WidePart(skip, room)));
                 skip += room;
                 continue;
