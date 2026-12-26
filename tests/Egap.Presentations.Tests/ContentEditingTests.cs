@@ -38,6 +38,29 @@ public sealed class ContentEditingTests
         Assert.Equal("Bye world", ((AutoShape)back.Slides[0].Shapes[0]).TextBody!.Text);
     }
 
+    [Theory]
+    [InlineData(ChartType.Scatter)]
+    [InlineData(ChartType.Column)]
+    public void EachSeriesKeepsItsOwnCategoriesWhenAChartIsSaved(ChartType type)
+    {
+        Presentation deck = Presentation.Create();
+        Slide slide = deck.Slides.Add(deck.SlideMasters[0].GetLayout(SlideLayoutType.Blank)!);
+        Chart chart = Chart.Create(type);
+        ChartSeries one = chart.Plots[0].Series.Add([1.0, 2, 3], name: "One");
+        ChartSeries two = chart.Plots[0].Series.Add([4.0, 5, 6], name: "Two");
+        one.Values.SetNumbers([1, 2, 3]);
+        one.Categories.SetNumbers([1, 2, 3]);
+        two.Categories.SetNumbers([10, 20, 30]);
+        slide.Shapes.AddChart(chart, Box);
+
+        Presentation back = BuildingTests.Reload(deck);
+        Chart read = ((GraphicFrame)back.Slides[0].Shapes[0]).Chart!;
+
+        Assert.Equal([1, 2, 3], read.Series[0].Categories.Numbers);
+        Assert.Equal([10, 20, 30], read.Series[1].Categories.Numbers);
+        Assert.NotEqual(read.Series[0].Categories.Reference, read.Series[1].Categories.Reference);
+    }
+
     [Fact]
     public void ReplacePutsManyMatchesAcrossRunsAndLineBreaksInPlace()
     {

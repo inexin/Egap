@@ -106,7 +106,8 @@ internal static class EmbeddedWorkbook
             }
         }
 
-        string? sharedCategories = series.Select(s => s.Categories.Reference).FirstOrDefault(r => r is not null);
+        ChartData? sharedData = series.Select(s => s.Categories).FirstOrDefault(c => c.Reference is not null);
+        string? sharedCategories = sharedData?.Reference;
         Dictionary<string, ChartData> writtenCategories = new(StringComparer.OrdinalIgnoreCase);
         foreach (ChartSeries s in series)
         {
@@ -128,11 +129,30 @@ internal static class EmbeddedWorkbook
                 s.NameReference = new Range(cells.Sheet, cells.Left, cells.Top - 1, cells.Left, cells.Top - 1).ToString();
             }
 
+            // A series shares the first categories' cells only where its own are the same; other categories or X values get a
+            // column of their own. A scatter or bubble series reads its X values, so those it shared and no longer matches move out.
             ChartData categories = s.Categories;
             if (categories.Reference is null && categories.Count > 0)
             {
-                sharedCategories ??= new Range(first.Name, 1, 2, 1, categories.Count + 1).ToString();
-                categories.Reference = sharedCategories;
+                if (sharedCategories is null)
+                {
+                    sharedData = categories;
+                    sharedCategories = new Range(first.Name, 1, 2, 1, categories.Count + 1).ToString();
+                    categories.Reference = sharedCategories;
+                }
+                else if (SameData(categories, sharedData!))
+                {
+                    categories.Reference = sharedCategories;
+                }
+                else
+                {
+                    categories.Reference = OwnColumn(categories.Count);
+                }
+            }
+            else if (categories.Count > 0 && s.Element.Parent?.Name.LocalName is "scatterChart" or "bubbleChart"
+                && categories.Reference is { } taken && writtenCategories.TryGetValue(taken, out ChartData? other) && !SameData(categories, other))
+            {
+                categories.Reference = OwnColumn(categories.Count);
             }
 
             Write(book, values);
@@ -162,6 +182,30 @@ internal static class EmbeddedWorkbook
                 sheet.Set(nameCell.Left, nameCell.Top, s.Name);
             }
         }
+
+        string OwnColumn(int count)
+        {
+            Range made = new(first.Name, nextColumn, 2, nextColumn, count + 1);
+            nextColumn++;
+            return made.ToString();
+        }
+    }
+
+    /// <summary>Whether two sets of categories or X values hold the same, so that they can read the same cells.</summary>
+    private static bool SameData(ChartData one, ChartData other)
+    {
+        if (one.IsNumeric != other.IsNumeric || one.Count != other.Count)
+        {
+            return false;
+        }
+
+        if (one.IsNumeric)
+        {
+            return one.Numbers.SequenceEqual(other.Numbers);
+        }
+
+        IReadOnlyList<IReadOnlyList<string?>> levels = one.TextLevels, others = other.TextLevels;
+        return levels.Count == others.Count && levels.Zip(others).All(pair => pair.First.SequenceEqual(pair.Second));
     }
 
     /// <summary>Writes one set of a chart's values into the cells it reads, cutting or growing the reference to their number.</summary>
