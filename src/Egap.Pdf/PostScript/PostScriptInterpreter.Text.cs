@@ -794,7 +794,8 @@ internal sealed partial class PostScriptInterpreter
             }
         }
 
-        if (g.WMode == 0)
+        PsObject? cdev = Lookup(leaf, "CDevProc") is { } given && IsProcedure(given) ? given : null;
+        if (g.WMode == 0 && cdev is null)
         {
             return (w0, w0y);
         }
@@ -815,35 +816,39 @@ internal sealed partial class PostScriptInterpreter
             ReadOnlySpan<PsObject> v = m2.ArraySpan;
             (w1x, w1y, vx, vy) = (v[0].NumberValue, v[1].NumberValue, v[2].NumberValue, v[3].NumberValue);
         }
-        else if (Lookup(leaf, "CDevProc") is { } cdev && IsProcedure(cdev))
+
+        // CDevProc may change the metrics of either mode; it runs after the dictionaries, with the eleven values (PLRM 5.9.3).
+        if (cdev is { } procedure && HasRoom(12))
         {
-            // CDevProc may change the metrics; it runs with the eleven values (PLRM 5.9.3).
-            if (HasRoom(12))
+            Push(PsObject.Real(w0));
+            Push(PsObject.Real(w0y));
+            for (int k = 0; k < 4; k++)
             {
-                Push(PsObject.Real(w0));
                 Push(PsObject.Real(0));
-                for (int k = 0; k < 4; k++)
-                {
-                    Push(PsObject.Real(0));
-                }
-
-                Push(PsObject.Real(w1x));
-                Push(PsObject.Real(w1y));
-                Push(PsObject.Real(vx));
-                Push(PsObject.Real(vy));
-                Push(g.Selector >= 0 && name is null ? PsObject.Integer(g.Selector) : NameObject(name ?? ".notdef"));
-                int before = operandCount - 11;
-                if (Call(cdev) == PsError.None && operandCount >= before + 10)
-                {
-                    double Num(int depth) => Peek(depth).IsNumber ? Peek(depth).NumberValue : 0;
-                    (w1x, w1y, vx, vy) = (Num(3), Num(2), Num(1), Num(0));
-                }
-
-                if (operandCount > before)
-                {
-                    Pop(operandCount - before);
-                }
             }
+
+            Push(PsObject.Real(w1x));
+            Push(PsObject.Real(w1y));
+            Push(PsObject.Real(vx));
+            Push(PsObject.Real(vy));
+            Push(g.Selector >= 0 && name is null ? PsObject.Integer(g.Selector) : NameObject(name ?? ".notdef"));
+            int before = operandCount - 11;
+            if (Call(procedure) == PsError.None && operandCount >= before + 10)
+            {
+                double Num(int depth) => Peek(depth).IsNumber ? Peek(depth).NumberValue : 0;
+                (w0, w0y, w1x, w1y, vx, vy) = (Num(9), Num(8), Num(3), Num(2), Num(1), Num(0));
+            }
+
+            if (operandCount > before)
+            {
+                Pop(operandCount - before);
+            }
+        }
+
+        if (g.WMode == 0)
+        {
+            vx = vy = 0;
+            return (w0, w0y);
         }
 
         return (w1x, w1y);
@@ -1194,8 +1199,15 @@ internal sealed partial class PostScriptInterpreter
         PsMatrix ctm = graphics.Matrix;
         (double ox, double oy) = (graphics.Path.CurrentX, graphics.Path.CurrentY);
         bool hasPoint = graphics.Path.HasCurrentPoint;
-        if (mode != TextMode.CharPath && t3 is not null && t3.TryGet(key, out PdfReference cachedFont, out byte cachedCode, out wx, out wy))
+        if (mode != TextMode.CharPath && t3 is not null && t3.TryGet(key, out PdfReference cachedFont, out byte cachedCode, out wx, out wy, out var cachedVertical))
         {
+            if (g.WMode == 1 && cachedVertical is { } kept)
+            {
+                (wx, wy, vx, vy) = kept;
+                (double sx, double sy) = VerticalShift(g, ctm, vx, vy);
+                (ox, oy) = (ox - sx, oy - sy);
+            }
+
             if (painting && hasPoint)
             {
                 ShowType3(pdf!, g, cachedFont, cachedCode, wx, ox, oy);
@@ -1244,6 +1256,7 @@ internal sealed partial class PostScriptInterpreter
         GlyphBuild glyphBuild = new() { Capturing = capture };
         GlyphBuild? outer = build;
         PsPath? outerTarget = charPathTarget;
+        int depth = graphicsStack.Count;
         PsError gsave = GSave();
         if (gsave != PsError.None)
         {
@@ -1270,7 +1283,10 @@ internal sealed partial class PostScriptInterpreter
         if (capture)
         {
             glyphCtm.TryInvert(out PsMatrix toGlyph);
-            pdf!.BeginGlyph(toGlyph, graphics.Clip);
+
+            // The clip in force applies to the text as shown; the glyph's content holds only the clips it sets itself.
+            graphics.Clip = null;
+            pdf!.BeginGlyph(toGlyph, null);
         }
 
         build = glyphBuild;
@@ -1329,7 +1345,7 @@ internal sealed partial class PostScriptInterpreter
                     byte[] stream = [.. Encoding.ASCII.GetBytes(prefix), .. content];
                     string? text = g.Composite ? null : GlyphText(g, name, null) ?? Type3CodeText(g, name);
                     int fontCount = t3!.FontCount;
-                    captured = t3.Add(key, glyphBuild.Uncolored, g.Composite || name is null ? -1 : g.Selector & 0xFF, g.Composite ? null : name, text, stream, resources, glyphBuild.Wx, glyphBuild.Wy, glyphBuild.Uncolored ? glyphBuild.Box : null, out bool added);
+                    captured = t3.Add(key, glyphBuild.Uncolored, g.Composite || name is null ? -1 : g.Selector & 0xFF, g.Composite ? null : name, text, stream, resources, glyphBuild.Wx, glyphBuild.Wy, glyphBuild.Uncolored ? glyphBuild.Box : null, out bool added, glyphBuild.Vertical);
                     if (added)
                     {
                         // A PDF font holds tables of 256 codes.
@@ -1349,7 +1365,17 @@ internal sealed partial class PostScriptInterpreter
             buildDepth--;
             build = outer;
             charPathTarget = outerTarget;
-            GRestore();
+
+            // Whatever gsaves the procedure left go with it, and its own grestore of the glyph's state is not done twice.
+            while (graphicsStack.Count > depth + 1 && graphicsStack[^1].SaveLevel == 0)
+            {
+                graphicsStack.RemoveAt(graphicsStack.Count - 1);
+            }
+
+            if (graphicsStack.Count > depth)
+            {
+                GRestore();
+            }
         }
 
         if (error != PsError.None)
@@ -1359,9 +1385,12 @@ internal sealed partial class PostScriptInterpreter
 
         wx = glyphBuild.Wx;
         wy = glyphBuild.Wy;
+        double shiftX = 0, shiftY = 0;
         if (g.WMode == 1 && glyphBuild.Vertical is { } v)
         {
+            // The glyph's origin lies v before the current point (PLRM 5.4).
             (wx, wy, vx, vy) = v;
+            (shiftX, shiftY) = VerticalShift(g, ctm, vx, vy);
         }
 
         if (gathered is not null)
@@ -1373,7 +1402,7 @@ internal sealed partial class PostScriptInterpreter
                 return PsError.LimitCheck;
             }
 
-            target.Append(gathered);
+            target.Append(gathered, -shiftX, -shiftY);
             if (outerTarget is null)
             {
                 WritablePath().MoveTo(ox, oy);
@@ -1381,10 +1410,17 @@ internal sealed partial class PostScriptInterpreter
         }
         else if (captured is { } shown)
         {
-            ShowType3(pdf!, g, shown.Font, shown.Code, wx, ox, oy);
+            ShowType3(pdf!, g, shown.Font, shown.Code, wx, ox - shiftX, oy - shiftY);
         }
 
         return PsError.None;
+    }
+
+    /// <summary>The vector v of a glyph written vertically, from glyph space to device space.</summary>
+    private static (double X, double Y) VerticalShift(Glyph g, in PsMatrix ctm, double vx, double vy)
+    {
+        (double x, double y) = g.Matrix.TransformDistance(vx, vy);
+        return ctm.TransformDistance(x, y);
     }
 
     private void ShowType3(PostScriptPdfDevice pdf, Glyph g, PdfReference font, byte code, double wx, double ox, double oy)

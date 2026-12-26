@@ -105,7 +105,22 @@ internal sealed class PsTransfer
                     }
                 }
 
-                (from, to) = (Value(function, subtractive, from), Value(function, subtractive, to));
+                if (from is >= 0 and <= 1 && to is >= 0 and <= 1)
+                {
+                    (from, to) = (Value(function, subtractive, from), Value(function, subtractive, to));
+                }
+                else
+                {
+                    // Values are clipped before the function (PLRM 4.8). A line that takes 0 to 1 onto all of 0 to 1 gives
+                    // the same when extended and clipped after; any other line does not.
+                    double zero = Value(function, subtractive, 0), one = Value(function, subtractive, 1);
+                    if (Math.Abs(Math.Min(zero, one)) > 1e-6 || Math.Abs(Math.Max(zero, one) - 1) > 1e-6)
+                    {
+                        return null;
+                    }
+
+                    (from, to) = (zero + ((one - zero) * from), zero + ((one - zero) * to));
+                }
             }
 
             (made[2 * i], made[(2 * i) + 1]) = (from, to);

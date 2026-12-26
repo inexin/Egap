@@ -985,12 +985,24 @@ internal sealed partial class PostScriptInterpreter
         {
             if (dictionaries[i].AsDictionary.Entries.TryGetValue(k, out value))
             {
+                ChargeSearch(dictionaryCount - i);
                 return true;
             }
         }
 
+        ChargeSearch(dictionaryCount);
         value = default;
         return false;
+    }
+
+    /// <summary>Counts a search through many dictionaries: a step for every sixteen.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void ChargeSearch(int searched)
+    {
+        if (searched >= 16)
+        {
+            Charge(searched / 16);
+        }
     }
 
     /// <summary>The dictionary on the stack that holds <paramref name="key"/>, from the top, or -1.</summary>
@@ -1001,10 +1013,12 @@ internal sealed partial class PostScriptInterpreter
         {
             if (dictionaries[i].AsDictionary.Entries.ContainsKey(k))
             {
+                ChargeSearch(dictionaryCount - i);
                 return i;
             }
         }
 
+        ChargeSearch(dictionaryCount);
         return -1;
     }
 
@@ -1409,6 +1423,7 @@ internal sealed partial class PostScriptInterpreter
 
         CloseNewFilters(save.Level);
         DropBitmapFonts(save.Level);
+        DropDerivedFonts(save.Level);
         SaveLevel = save.Level - 1;
         RestoreGraphics(save.Level);
         return ReturnToDevice(left);
