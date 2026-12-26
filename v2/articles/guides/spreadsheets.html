@@ -704,6 +704,14 @@ checked against what Excel calculates: <code>tools/excel-function-oracle.ps1</co
 <code>tools/excel-workbook-oracle.ps1</code> has Excel build, calculate and save whole workbooks, which the tests calculate again
 with <code>CalculateFull</code> and compare cell by cell. Text that depends on the culture, such as FIXED, DOLLAR, dates read from
 text and numbers joined into text, follows <code>book.Culture</code>.</p>
+<p>Some calls give <code>#VALUE!</code> instead of running on:</p>
+<ul>
+<li>SEARCH takes at most 255 characters to find, as in Excel. FIND takes any number.</li>
+<li>TEXTSPLIT, CHOOSEROWS and CHOOSECOLS make arrays of at most 4,194,304 cells, and XNPV and XIRR read ranges of at most
+as many.</li>
+<li>A FILTERXML expression may take 50,000,000 steps through its document, which only predicates nested over thousands of
+elements come near.</li>
+</ul>
 <h4 id="regular-expressions">Regular expressions</h4>
 <p>REGEXTEST, REGEXEXTRACT, REGEXREPLACE and the regular expression match mode of XLOOKUP and XMATCH take Excel's patterns,
 which follow PCRE2: Unicode throughout, so <code>\w</code> and <code>\d</code> take any letter and digit, <code>^</code> and <code>$</code> know CR, LF and CRLF line
@@ -723,6 +731,9 @@ is <code>#VALUE!</code> there. Egap runs every pattern it can without backtracki
 not depend on the machine: that one is <code>FALSE</code>. A pattern that needs backtracking (lookarounds, back references,
 atomic groups, or a <code>$</code> on text with a CR) runs with a two-second limit per match and gives <code>#VALUE!</code> when it hits it,
 as Excel does at its limit.</li>
+<li>Classes nest 15 deep and <code>${n:-...}</code> and <code>${n:+...}</code> in a replacement 10 deep, as in Excel. A class also takes at most
+1,024 <code>~~</code>, and a pattern whose .NET form is longer than about 2,000,000 characters gives <code>#VALUE!</code>; Excel has no such
+limit on <code>~~</code>.</li>
 <li>A global replace with a pattern that matches empty text skips the place after a CRLF in Excel, not in Egap.</li>
 </ul>
 <h4 id="grouping-pivots-and-the-workbook">Grouping, pivots and the workbook</h4>
