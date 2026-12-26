@@ -321,8 +321,12 @@ internal sealed partial class RtfReader
                     break;
                 case RtfTokenKind.ControlWord when tokens.Word is "txe" or "rxe":
                     string name = tokens.Word;
+                    collected.Flush();
                     string value = ReadText();
                     switches.Append(name == "txe" ? " \\t \"" : " \\r \"").Append(Quoted(value)).Append('"');
+
+                    // Not in a group of its own, it ran to the end of the entry's group, which it closed.
+                    more = depth >= groupDepth;
                     break;
                 case RtfTokenKind.ControlWord when tokens.Word is "bxe" or "ixe":
                     switches.Append(tokens.Word == "bxe" ? " \\b" : " \\i");

@@ -671,6 +671,22 @@ internal sealed partial class DocxReader
         }
 
         ReadCells(element, row, null);
+
+        // A span past a row's 63 cells is taken as far as the table's grid has columns for it, so that a few cells cannot
+        // make a row of any width.
+        int column = row.Format.GridBefore ?? 0;
+        foreach (Cell cell in row.Cells)
+        {
+            int span = cell.Format.GridSpan ?? 1;
+            if (span > WordProperties.MaxCells)
+            {
+                span = Math.Min(span, Math.Max(WordProperties.MaxCells, (table.Grid?.Count ?? 0) - column));
+                cell.Format.GridSpan = span;
+            }
+
+            column = (int)Math.Min(int.MaxValue, (long)column + span);
+        }
+
         if (row.Cells.Count > 0 && pendingTableRaw.Count > 0)
         {
             DocxExtension.Of(row.Cells[^1]).After = [.. pendingTableRaw];

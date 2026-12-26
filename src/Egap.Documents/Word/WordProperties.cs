@@ -685,8 +685,8 @@ internal static class WordProperties
                 cell.VerticalMerge = (VerticalMerge)(int)value;
                 break;
             case WordTableProperty.CellGridSpan:
-                // A row has at most Word's 63 columns, so no cell spans more.
-                cell.GridSpan = value > 1 ? (int)Math.Min(value, MaxCells) : null;
+                // A span counts columns of the grid, which may have more than a row has cells.
+                cell.GridSpan = value > 1 ? (int)Math.Min(value, MaxGridSpan) : null;
                 break;
             case WordTableProperty.CellVerticalAlignment:
                 cell.VerticalAlignment = (VerticalAlignment)(int)value;
@@ -843,6 +843,9 @@ internal static class WordProperties
 
     /// <summary>The most cells a row keeps, as Word does.</summary>
     public const int MaxCells = 63;
+
+    /// <summary>The most grid columns one cell spans as read.</summary>
+    public const int MaxGridSpan = 1000;
 
     // ---- Lists, styles, notes and fields ----
 

@@ -149,6 +149,18 @@ public class DocxBoundsTests
     }
 
     [Fact]
+    public void ACellSpansAsManyColumnsAsTheGridHas()
+    {
+        string grid = string.Concat(Enumerable.Repeat("<w:gridCol w:w=\"100\"/>", 80));
+        Document document = Load($"<w:tbl><w:tblGrid>{grid}</w:tblGrid><w:tr><w:tc><w:tcPr><w:gridSpan w:val=\"80\"/></w:tcPr><w:p/></w:tc></w:tr>"
+            + "<w:tr><w:tc><w:tcPr><w:gridSpan w:val=\"70\"/></w:tcPr><w:p/></w:tc><w:tc><w:tcPr><w:gridSpan w:val=\"70\"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl>");
+
+        Table table = document.Sections[0].Body.Tables.Single();
+        Assert.Equal(80, table.Rows[0].Cells[0].Format.GridSpan);
+        Assert.Equal([70, 63], table.Rows[1].Cells.Select(c => c.Format.GridSpan ?? 1));
+    }
+
+    [Fact]
     public void AnRtfPartNamedManyTimesIsReadOnlyAsFarAsTheLimitAllows()
     {
         string chunks = string.Concat(Enumerable.Repeat("<w:altChunk r:id=\"rIdC\"/>", 10));
