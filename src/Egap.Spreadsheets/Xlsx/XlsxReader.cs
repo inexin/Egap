@@ -544,12 +544,13 @@ internal static class SheetDataReader
 
         int depth = reader.Depth;
         int nextRow = 0;
+        bool hidesRows = XlsxNames.Bool((string?)sheet.Source?.SheetFormat?.Attribute("zeroHeight"), false);
         reader.Read();
         while (!reader.EOF && reader.Depth > depth)
         {
             if (reader.NodeType == XmlNodeType.Element && reader.LocalName == "row")
             {
-                nextRow = ReadRow(book, sheet, reader, nextRow, source, maxDepth) + 1;
+                nextRow = ReadRow(book, sheet, reader, nextRow, source, maxDepth, hidesRows) + 1;
             }
             else
             {
@@ -563,7 +564,7 @@ internal static class SheetDataReader
         }
     }
 
-    private static int ReadRow(Workbook book, Worksheet sheet, XmlReader reader, int row, WorkbookSource source, int maxDepth)
+    private static int ReadRow(Workbook book, Worksheet sheet, XmlReader reader, int row, WorkbookSource source, int maxDepth, bool hidesRows)
     {
         RowRecord record = new();
         List<XAttribute>? extra = null;
@@ -656,7 +657,7 @@ internal static class SheetDataReader
         record.Extra = extra?.ToArray();
 
         // Where rows without a record are hidden, a visible row keeps a record of its own.
-        if (!record.Hidden && XlsxNames.Bool((string?)sheet.Source?.SheetFormat?.Attribute("zeroHeight"), false))
+        if (hidesRows && !record.Hidden)
         {
             record.Extra ??= [];
         }

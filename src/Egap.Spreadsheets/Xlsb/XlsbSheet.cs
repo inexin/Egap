@@ -73,9 +73,13 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
                 }
             }
 
-            foreach (XElement shape in shapes.Values)
+            // Most drawings name no picture, and their shapes are then saved as they are.
+            if (pictures.Count > 0 || vml.Data.AsSpan().IndexOf("relid"u8) >= 0)
             {
-                shape.AddAnnotation(pictures);
+                foreach (XElement shape in shapes.Values)
+                {
+                    shape.AddAnnotation(pictures);
+                }
             }
         }
 
