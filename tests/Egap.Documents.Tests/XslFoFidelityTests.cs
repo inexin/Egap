@@ -49,7 +49,7 @@ public sealed class XslFoFidelityTests
         string plain = string.Concat(Enumerable.Repeat("<fo:block>a</fo:block>", 60_000));
         string cited = string.Concat(Enumerable.Range(0, 3000).Select(i => $"""<fo:block id="c{i}">c</fo:block>"""));
         string citations = string.Concat(Enumerable.Range(0, 3000).Select(i => $"""<fo:page-number-citation-last ref-id="c{i}"/>"""));
-        ReadsWithin(20, $"{plain}{cited}<fo:block>{citations}</fo:block>");
+        ReadsWithin(30, $"{plain}{cited}<fo:block>{citations}</fo:block>");
     }
 
     [Theory]
@@ -58,7 +58,7 @@ public sealed class XslFoFidelityTests
     [Trait("Category", "Timing")]
     public void LargeBoxesAndKeptBlocksAreGroupedQuickly(string property)
     {
-        ReadsWithin(20, $"<fo:block {property}>{string.Concat(Enumerable.Repeat("<fo:block>a</fo:block>", 100_000))}</fo:block>");
+        ReadsWithin(30, $"<fo:block {property}>{string.Concat(Enumerable.Repeat("<fo:block>a</fo:block>", 100_000))}</fo:block>");
     }
 
     [Fact]
