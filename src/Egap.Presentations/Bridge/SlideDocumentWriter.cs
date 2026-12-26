@@ -252,7 +252,7 @@ internal sealed class SlideDocumentWriter
             return;
         }
 
-        DocumentList?[] numbered = new DocumentList?[9];
+        Numbering numbered = new();
         foreach (XElement p in bodies[0].Elements(A + "p"))
         {
             WriteParagraph(body, page, p, bodies, masterStyle, style, numbered);
@@ -260,11 +260,18 @@ internal sealed class SlideDocumentWriter
     }
 
     /// <summary>
-    /// A paragraph with text, in its list when it is bulleted or numbered. <paramref name="numbered"/> holds the text body's
-    /// numbered list of each level.
+    /// A text body's numbering as it stands: each level's numbered list, and whether a paragraph without a number ended the
+    /// level's numbers, so that the next numbered one starts again.
     /// </summary>
+    private sealed class Numbering
+    {
+        public readonly DocumentList?[] Lists = new DocumentList?[9];
+        public readonly bool[] Ended = new bool[9];
+    }
+
+    /// <summary>A paragraph with text, in its list when it is bulleted or numbered.</summary>
     private void WriteParagraph(BlockContainer body, SlideBase page, XElement p, List<XElement> bodies, XElement? masterStyle, ParagraphStyle? style,
-        DocumentList?[] numbered)
+        Numbering numbered)
     {
         if (Text(p).Trim().Length == 0)
         {
@@ -280,11 +287,19 @@ internal sealed class SlideDocumentWriter
 
         XElement? kind = Bullets.Kind(Chain(p.Element(A + "pPr"), level, bodies, masterStyle));
 
-        // A paragraph ends the sublists under its level.
-        Array.Clear(numbered, level + 1, numbered.Length - level - 1);
+        // A paragraph ends the sublists under its level, and one without a number ends the numbers of its own.
+        Array.Clear(numbered.Lists, level + 1, numbered.Lists.Length - level - 1);
+        Array.Clear(numbered.Ended, level + 1, numbered.Ended.Length - level - 1);
+        bool number = kind?.Name.LocalName == "buAutoNum";
+        if (!number)
+        {
+            numbered.Ended[level] |= numbered.Lists[level] is not null;
+            numbered.Lists[level] = null;
+        }
+
         if (kind is not null)
         {
-            paragraph.Format.List = kind.Name.LocalName == "buAutoNum" ? NumberedList(numbered, level, kind) : bulleted ??= document.Lists.AddBulleted();
+            paragraph.Format.List = number ? NumberedList(numbered, level, kind) : bulleted ??= document.Lists.AddBulleted();
             paragraph.Format.ListLevel = level;
         }
 
@@ -292,8 +307,9 @@ internal sealed class SlideDocumentWriter
     }
 
     /// <summary>The list of a numbered paragraph: the level's, when its numbering goes on, else one set up for it.</summary>
-    private DocumentList NumberedList(DocumentList?[] numbered, int level, XElement autoNumber)
+    private DocumentList NumberedList(Numbering state, int level, XElement autoNumber)
     {
+        DocumentList?[] numbered = state.Lists;
         (string Type, int Start) numbering = ((string?)autoNumber.Attribute("type") ?? "arabicPeriod", (int)Math.Clamp(PptxNames.Long(autoNumber, "startAt") ?? 1, 1, 32767));
         if (numbered[level] is { } current && numberings[(current, level)] == numbering)
         {
@@ -307,7 +323,7 @@ internal sealed class SlideDocumentWriter
             parent--;
         }
 
-        DocumentList list = parent >= 0 && numberings[(numbered[parent]!, parent)].Type == numbering.Type
+        DocumentList list = parent >= 0 && !state.Ended[level] && numberings[(numbered[parent]!, parent)].Type == numbering.Type
             && (!numberings.TryGetValue((numbered[parent]!, level), out (string Type, int Start) used) || used == numbering)
             ? numbered[parent]!
             : document.Lists.AddNumbered();
@@ -316,6 +332,7 @@ internal sealed class SlideDocumentWriter
             SetUp(list.Definition.Levels[level], numbering.Type, numbering.Start);
         }
 
+        state.Ended[level] = false;
         return numbered[level] = list;
     }
 
@@ -472,15 +489,27 @@ internal sealed class SlideDocumentWriter
         }
 
         ShapeTransform? transform = picture.EffectiveTransform;
-        // In a group, its size is in the group's units.
-        double width = transform is { Width: > 0 } w ? w.WidthPoints * Math.Abs(scaleX) : 72;
-        double height = transform is { Height: > 0 } h ? h.HeightPoints * Math.Abs(scaleY) : 72;
+        SlideSize size = deck.SlideSize;
+        double width = Sized(transform is { Width: > 0 } w ? w.WidthPoints : null, scaleX, size.WidthPoints);
+        double height = Sized(transform is { Height: > 0 } h ? h.HeightPoints : null, scaleY, size.HeightPoints);
         Picture inline = body.AddParagraph().AddPicture(new ImageData(part.Data, ImageData.GuessContentType(part.Data)), width, height);
         inline.Title = picture.Name.Length > 0 ? picture.Name : null;
         inline.Description = description.Length > 0 ? description : null;
         if (picture.Element.Element(P + "blipFill")?.Element(A + "srcRect") is { } crop)
         {
             inline.Crop = (Cut(crop, "l"), Cut(crop, "t"), Cut(crop, "r"), Cut(crop, "b"));
+        }
+
+        // In a group, a size is in the group's units. A scale that makes it many times the slide's is not believed.
+        static double Sized(double? own, double scale, double slide)
+        {
+            if (own is not { } points)
+            {
+                return 72;
+            }
+
+            double scaled = points * Math.Abs(scale);
+            return scaled <= slide * 10 ? scaled : Math.Min(points, slide);
         }
 
         static double Cut(XElement rect, string side) => Math.Clamp((PptxNames.Percent(rect, side) ?? 0) / 100000.0, -10, 1);
@@ -496,21 +525,27 @@ internal sealed class SlideDocumentWriter
 
         Table table = body.AddTable(0, 0);
         int columns = source.Columns.Count;
+        // Each cell's span as its merged block has it, carried down the rows, so a covered cell need not look up for it.
+        List<int> above = [];
         foreach (SlideTableRow sourceRow in source.Rows)
         {
             Row row = table.AddRow();
             int used = 0;
+            List<int> spans = [];
             foreach (SlideTableCell cell in sourceRow.Cells)
             {
+                int column = spans.Count;
+                spans.Add(cell.IsCoveredVertically && column < above.Count ? above[column]
+                    : cell.IsCoveredHorizontally && column > 0 ? spans[column - 1]
+                    : cell.ColumnSpan);
                 if (cell.IsCoveredHorizontally)
                 {
                     continue;
                 }
 
                 DocumentCell target = row.AddCell();
-                SlideTableCell origin = cell.Origin;
                 // A cell spans no further than the grid goes, as PowerPoint shows it.
-                int span = Math.Clamp(origin.ColumnSpan, 1, Math.Max(1, columns - used));
+                int span = Math.Clamp(spans[column], 1, Math.Max(1, columns - used));
                 used += span;
                 if (span > 1)
                 {
@@ -538,6 +573,8 @@ internal sealed class SlideDocumentWriter
                     target.AddParagraph();
                 }
             }
+
+            above = spans;
         }
 
         if (PptxNames.Bool(source.Element.Element(A + "tblPr"), "firstRow", fallback: false))
@@ -550,7 +587,7 @@ internal sealed class SlideDocumentWriter
     private void WriteCellText(BlockContainer body, SlideBase page, XElement textBody)
     {
         List<XElement> bodies = [textBody];
-        DocumentList?[] numbered = new DocumentList?[9];
+        Numbering numbered = new();
         foreach (XElement p in textBody.Elements(A + "p"))
         {
             WriteParagraph(body, page, p, bodies, null, null, numbered);
