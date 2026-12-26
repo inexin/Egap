@@ -142,7 +142,7 @@ internal static class TextRuns
             Flag(sources, "i"),
             underline,
             Text(sources, "strike") ?? "noStrike",
-            (float)((Number(sources, "baseline") ?? 0) / 100000),
+            (float)((DrawingNs.Percent(Text(sources, "baseline")) ?? 0) / 100000),
             Text(sources, "cap") ?? "none",
             (float)((Number(sources, "spc") ?? 0) / 100),
             kern is double k ? (float)(k / 100) : null,
@@ -394,7 +394,7 @@ internal static class TextRuns
     }
 
     private static double? Number(XElement?[] sources, string name) =>
-        double.TryParse(Text(sources, name), NumberStyles.Float, CultureInfo.InvariantCulture, out double value) ? value : null;
+        DrawingNs.Double(Text(sources, name));
 
     private static bool Flag(XElement?[] sources, string name) => Text(sources, name) is "1" or "true";
 }

@@ -2,6 +2,7 @@ using System.Xml.Linq;
 
 using Egap.Documents;
 using Egap.Documents.Charts;
+using Egap.Documents.Docx;
 using Egap.Presentations.Pptx;
 
 namespace Egap.Presentations;
@@ -98,7 +99,8 @@ public sealed partial class SlideShapeCollection
     /// <summary>
     /// Adds a frame holding a copy of <paramref name="chart"/>, made with <see cref="Chart.Create"/> or taken from another
     /// frame, a workbook or a document, with its series' values written into a workbook of its own on save, as PowerPoint
-    /// keeps a chart's data. The frame's <see cref="GraphicFrame.Chart"/> is the copy.
+    /// keeps a chart's data. The frame's <see cref="GraphicFrame.Chart"/> is the copy. The pictures and drawings of a chart
+    /// taken from another frame of this presentation come with it; those of a chart from anywhere else are left out.
     /// </summary>
     /// <exception cref="ArgumentNullException">The chart is null.</exception>
     /// <exception cref="ArgumentException">The chart is one of the newer types (<c>cx:</c>), which Egap does not add to slides yet.</exception>
@@ -128,7 +130,9 @@ public sealed partial class SlideShapeCollection
             external.Remove();
         }
 
+        string? source = owner.Presentation.PartOfChart(chart);
         package.AddXmlPart(partName, "application/vnd.openxmlformats-officedocument.drawingml.chart+xml", copy.Root.Document!);
+        BringRelated(package, copy.Root, source, partName);
         string rid = package.AddRelationship(owner.PartName, ChartRelationship, partName);
         owner.Presentation.TrackChart(copy, package.Xml(package.GetPart(partName)!), made: true);
         XElement nonVisual = NonVisualElement("nvGraphicFramePr", "cNvGraphicFramePr", id, name);
@@ -144,6 +148,48 @@ public sealed partial class SlideShapeCollection
             xfrm,
             new XElement(PptxNames.A + "graphic", new XElement(PptxNames.A + "graphicData", new XAttribute("uri", PptxNames.ChartUri),
                 new XElement(c + "chart", new XAttribute(XNamespace.Xmlns + "c", c.NamespaceName), new XAttribute(XNamespace.Xmlns + "r", PptxNames.R.NamespaceName), new XAttribute(PptxNames.R + "id", rid)))));
+    }
+
+    /// <summary>
+    /// Makes what a copied chart's <c>r:</c> ids name hers too: from the part it was copied from, a picture shared and a
+    /// drawing over it copied. An id with nothing to name (a chart from outside this presentation) goes with its element.
+    /// </summary>
+    private static void BringRelated(PptxPackage package, XElement root, string? source, string partName)
+    {
+        foreach (XElement element in root.Descendants().Where(e => e.Attributes().Any(Names)).ToList())
+        {
+            if (element.Document is null)
+            {
+                continue;
+            }
+
+            foreach (XAttribute attribute in element.Attributes().Where(Names).ToList())
+            {
+                if (source is not null && package.Relationship(source, attribute.Value) is { } relationship
+                    && (relationship.External || package.GetPart(relationship.TargetName) is not null))
+                {
+                    string type = PartCopier.Transitional(relationship.Type);
+                    string to = relationship.External ? relationship.Target
+                        : OpcRelationshipTypes.Same(type, PptxNames.ImageRelationship) ? relationship.TargetName
+                        : new PartCopier(package, package).Copy(relationship.TargetName);
+                    if (package.Relationship(partName, attribute.Value) is null)
+                    {
+                        package.AddRelationship(partName, type, to, attribute.Value, relationship.External);
+                    }
+                }
+                else if (element.Name == PptxNames.A + "blip")
+                {
+                    // A picture fill without its picture is no fill: the automatic one draws.
+                    element.Parent!.Remove();
+                }
+                else
+                {
+                    element.Remove();
+                }
+            }
+        }
+
+        static bool Names(XAttribute attribute) => attribute.Name.Namespace == PptxNames.R && attribute.Value.Length > 0;
     }
 
     private SlideShape Append(XElement element, Chart chart)
@@ -165,6 +211,20 @@ public sealed partial class Presentation
         {
             charts.Add((chart, part, made));
         }
+    }
+
+    /// <summary>The name of the part a chart read or made here is kept in, or null for a chart from elsewhere.</summary>
+    internal string? PartOfChart(Chart chart)
+    {
+        foreach ((Chart tracked, XmlPart part, _) in charts)
+        {
+            if (tracked == chart && Package.GetPart(part.Part.Name) is { } current && current.Xml == part)
+            {
+                return current.Name;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>Writes each chart changed or made since it was read into its part, and its values into its workbook.</summary>

@@ -63,8 +63,8 @@ internal static partial class TextEngine
         float fontScale = 1, spacingCut = 0;
         if (autofit?.Name.LocalName == "normAutofit")
         {
-            fontScale = (float)((PptxNames.Long(autofit, "fontScale") ?? 100000) / 100000.0);
-            spacingCut = (float)((PptxNames.Long(autofit, "lnSpcReduction") ?? 0) / 100000.0);
+            fontScale = (float)((PptxNames.Percent(autofit, "fontScale") ?? 100000) / 100000.0);
+            spacingCut = (float)((PptxNames.Percent(autofit, "lnSpcReduction") ?? 0) / 100000.0);
         }
 
         int saved = canvas.Save();
@@ -492,7 +492,7 @@ internal static partial class TextEngine
         // Line spacing: a share of each font's own line, less the autofit's reduction, or a height in points.
         XElement? lineSpacing = Bullets.First(chain, "lnSpc");
         double? points = PptxNames.Long(lineSpacing?.Element(A + "spcPts"), "val") / 100.0;
-        double share = ((PptxNames.Long(lineSpacing?.Element(A + "spcPct"), "val") ?? 100000) / 100000.0) - settings.SpacingCut;
+        double share = ((PptxNames.Percent(lineSpacing?.Element(A + "spcPct"), "val") ?? 100000) / 100000.0) - settings.SpacingCut;
         LineHeight? LineHeightOf(RunLook look, string font)
         {
             if (points is double exact)
@@ -836,7 +836,7 @@ internal static partial class TextEngine
             return points / 100f;
         }
 
-        if (PptxNames.Long(spacing.Element(A + "spcPct"), "val") is long percent)
+        if (PptxNames.Percent(spacing.Element(A + "spcPct"), "val") is double percent)
         {
             return (float)(percent / 100000.0 * look.Size * 1.2);
         }
@@ -858,7 +858,7 @@ internal static partial class TextEngine
     }
 
     private static double? Number(XElement?[] chain, string name) =>
-        double.TryParse(Attribute(chain, name), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double value) ? value : null;
+        DrawingNs.Double(Attribute(chain, name));
 
     private static float Emu(double? value, double fallback) => (float)((value ?? fallback) / ShapeTransform.EmusPerPoint);
 

@@ -458,10 +458,10 @@ internal static partial class ShapePainter
                         // fill-to rectangle it is the centre, and within one each missing side is 0, as for any relative rectangle.
                         XElement? to = shade.Element(A + "fillToRect");
                         double side = to is null ? 50000 : 0;
-                        double l = (DrawingNs.Double((string?)to?.Attribute("l")) ?? side) / 100000;
-                        double t = (DrawingNs.Double((string?)to?.Attribute("t")) ?? side) / 100000;
-                        double r = (DrawingNs.Double((string?)to?.Attribute("r")) ?? side) / 100000;
-                        double b = (DrawingNs.Double((string?)to?.Attribute("b")) ?? side) / 100000;
+                        double l = (DrawingNs.Percent((string?)to?.Attribute("l")) ?? side) / 100000;
+                        double t = (DrawingNs.Percent((string?)to?.Attribute("t")) ?? side) / 100000;
+                        double r = (DrawingNs.Percent((string?)to?.Attribute("r")) ?? side) / 100000;
+                        double b = (DrawingNs.Percent((string?)to?.Attribute("b")) ?? side) / 100000;
                         Vector2 focus = new(bounds.X + (float)(bounds.Width * l), bounds.Y + (float)(bounds.Height * t));
                         float reach = Math.Max(
                             Math.Max(Vector2.Distance(focus, new Vector2(bounds.Left, bounds.Top)), Vector2.Distance(focus, new Vector2(bounds.Right, bounds.Top))),
