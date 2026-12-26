@@ -264,6 +264,7 @@ internal static class AttachmentPages
     {
         Section section = document.Sections.Count > 0 ? document.Sections[0].Clone(deep: false) : new Section(document);
         section.PageSetup.SectionStart = SectionStart.NewPage;
+        OwnStories(document, section);
         document.Sections.Add(section);
         section.Body.Blocks.Add(Heading(document, name));
         return section;
@@ -289,6 +290,7 @@ internal static class AttachmentPages
             {
                 copy.PageSetup.SectionStart = SectionStart.NewPage;
                 copy.Body.Blocks.Insert(0, Heading(document, name));
+                OwnStories(document, copy);
                 first = false;
             }
 
@@ -296,6 +298,25 @@ internal static class AttachmentPages
         }
 
         context.Finish();
+    }
+
+    /// <summary>
+    /// Gives an attachment's first section an empty header or footer for each kind it lacks and an earlier section has, so its
+    /// pages do not show the message's or another attachment's.
+    /// </summary>
+    private static void OwnStories(Document document, Section section)
+    {
+        foreach (Section earlier in document.Sections)
+        {
+            foreach (HeaderFooter story in earlier.HeadersFooters)
+            {
+                // A last page's header or footer is never taken from an earlier section.
+                if (story.Kind is not (HeaderFooterKind.HeaderLast or HeaderFooterKind.FooterLast))
+                {
+                    section.HeadersFooters.GetOrAdd(story.Kind);
+                }
+            }
+        }
     }
 
     /// <summary>Single line spacing, so a picture's line is no taller than the picture where the message's style spaces lines out.</summary>
