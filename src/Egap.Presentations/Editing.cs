@@ -182,8 +182,9 @@ public sealed partial class Presentation
     }
 
     /// <summary>Takes out what used a relationship that is gone: hyperlinks (the text or shape stays) and a comments part's mention.</summary>
-    private static void RemoveReferences(XmlPart xml, string id)
+    private static bool RemoveReferences(XmlPart xml, string id)
     {
+        bool removed = false;
         foreach (XElement element in xml.Root.Descendants().Where(e => e.Attributes().Any(a => a.Name.Namespace == PptxNames.R && a.Value == id)).ToList())
         {
             if (element.Name.LocalName.StartsWith("hlink", StringComparison.Ordinal) || element.Name.LocalName == "snd")
@@ -200,7 +201,10 @@ public sealed partial class Presentation
             }
 
             xml.MarkChanged();
+            removed = true;
         }
+
+        return removed;
     }
 
     /// <summary>Legacy comments copied: each takes its author here (made when missing) and the author's next number.</summary>

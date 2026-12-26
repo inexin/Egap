@@ -716,6 +716,11 @@ internal static partial class FormulaFunctions
         }
 
         int width = lines.Max(l => l.Count);
+        if ((long)lines.Count * width > EvalContext.MaxArrayCells)
+        {
+            return Error(CellError.Value);
+        }
+
         EvalValue[] items = new EvalValue[lines.Count * width];
         for (int r = 0; r < lines.Count; r++)
         {
@@ -1058,6 +1063,12 @@ internal static partial class FormulaFunctions
 
                 chosen.Add(number > 0 ? number - 1 : size + number);
             }
+
+            // Each chosen row or column is as long as the array's other side.
+            if (chosen.Count * (long)(columns ? array.Rows : array.Columns) > EvalContext.MaxArrayCells)
+            {
+                return Error(CellError.Value);
+            }
         }
 
         return columns ? Columns(array, chosen) : Rows(array, chosen);
@@ -1114,6 +1125,10 @@ internal static partial class FormulaFunctions
                 }
 
                 text.Append(ValueText(array[r, c], strict, context));
+                if (text.Length > CellValue.MaxTextLength)
+                {
+                    return Error(CellError.Value);
+                }
             }
         }
 

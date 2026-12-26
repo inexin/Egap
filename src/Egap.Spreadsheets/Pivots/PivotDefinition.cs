@@ -15,6 +15,9 @@ internal sealed class PivotDefinition
     /// <summary>The data fields' place in <see cref="RowFields"/> or <see cref="ColumnFields"/>.</summary>
     public const int DataField = -2;
 
+    /// <summary>The most row fields, or column fields, a table Egap lays out has.</summary>
+    private const int MaxAxisFields = 256;
+
     public PivotDefinition(XDocument document)
     {
         Document = document;
@@ -131,19 +134,37 @@ internal sealed class PivotDefinition
     /// <summary>Why the table cannot be laid out again, or null when it can.</summary>
     public string? Problem { get; }
 
+    /// <summary>Whether every field the rows, columns, pages and values name is one the table has.</summary>
+    public bool NamesOnlyItsFields =>
+        RowFields.Concat(ColumnFields).All(f => f == DataField || (uint)f < (uint)Fields.Count)
+        && PageFields.All(p => (uint)p.Field < (uint)Fields.Count) && DataFields.All(d => (uint)d.Field < (uint)Fields.Count);
+
     private string? Check()
     {
-        foreach (int field in RowFields.Concat(ColumnFields))
-        {
-            if (field != DataField && (uint)field >= (uint)Fields.Count)
-            {
-                return "The pivot table names a field it does not have.";
-            }
-        }
-
-        if (PageFields.Any(p => (uint)p.Field >= (uint)Fields.Count) || DataFields.Any(d => (uint)d.Field >= (uint)Fields.Count))
+        if (!NamesOnlyItsFields)
         {
             return "The pivot table names a field it does not have.";
+        }
+
+        if (RowFields.Count > MaxAxisFields || ColumnFields.Count > MaxAxisFields)
+        {
+            return $"The pivot table has more than {MaxAxisFields} fields on its rows or columns.";
+        }
+
+        HashSet<int> onAxes = [];
+        if (RowFields.Concat(ColumnFields).Any(f => f != DataField && !onAxes.Add(f)))
+        {
+            return "The pivot table has a field on its rows or columns more than once.";
+        }
+
+        if (Root.Element(Ns + "filters")?.HasElements == true || Fields.Any(f => f.AutoShow))
+        {
+            return "The pivot table has label, value or Top 10 filters, which Egap does not apply.";
+        }
+
+        if (!SortsAreWorkedOut(RowFields) || !SortsAreWorkedOut(ColumnFields))
+        {
+            return "The pivot table sorts a field by a value in a way Egap does not work out.";
         }
 
         if (DataFields.Any(d => d.ShowDataAs is not "normal"))
@@ -172,6 +193,24 @@ internal sealed class PivotDefinition
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Whether each field of an axis that sorts by a value sorts by one data field alone, with the data fields' own place,
+    /// when the axis has it, after the field.
+    /// </summary>
+    private bool SortsAreWorkedOut(List<int> axis)
+    {
+        for (int level = 0; level < axis.Count; level++)
+        {
+            if (axis[level] != DataField && Fields[axis[level]] is { SortsByValue: true } field
+                && ((uint)(field.SortData ?? -1) >= (uint)DataFields.Count || axis.IndexOf(DataField) is >= 0 and int data && data < level))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -253,6 +292,30 @@ internal sealed class PivotDefinition
             }
 
             fields.SetAttributeValue("count", XlsxNames.Integer(fields.Elements(ns + element).Count()));
+        }
+
+        // A sort by a value names its data field by number; one whose data field is gone goes.
+        List<XElement> dataList = root.Element(ns + "dataFields")?.Elements(ns + "dataField").ToList() ?? [];
+        List<int> newData = [];
+        int kept = 0;
+        foreach (XElement data in dataList)
+        {
+            newData.Add(Map(XlsxNames.Int((string?)data.Attribute("fld"), -1)) == -1 ? -1 : kept++);
+        }
+
+        foreach (XElement scope in after.Elements(ns + "autoSortScope").ToList())
+        {
+            foreach (XElement x in PivotFieldDefinition.SortReferences(scope).Where(PivotFieldDefinition.IsDataReference).Elements(ns + "x").ToList())
+            {
+                int old = XlsxNames.Int((string?)x.Attribute("v"), 0);
+                if ((uint)old >= (uint)newData.Count || newData[old] < 0)
+                {
+                    scope.Remove();
+                    break;
+                }
+
+                x.SetAttributeValue("v", XlsxNames.Integer(newData[old]));
+            }
         }
 
         Fields("rowFields", "field", "x");
@@ -431,6 +494,15 @@ internal sealed class PivotFieldDefinition
             Subtotals.Add("default");
         }
 
+        AutoShow = Bool("autoShow", false);
+        if (SortType is "ascending" or "descending" && element.Element(ns + "autoSortScope") is { } scope)
+        {
+            SortsByValue = true;
+            XElement[] references = [.. SortReferences(scope)];
+            XElement[] values = references is [{ } reference] && IsDataReference(reference) ? [.. reference.Elements(ns + "x")] : [];
+            SortData = values is [{ } x] ? XlsxNames.Int((string?)x.Attribute("v"), 0) : null;
+        }
+
         ItemsElement = element.Element(ns + "items");
         foreach (XElement item in ItemsElement?.Elements(ns + "item") ?? [])
         {
@@ -462,6 +534,15 @@ internal sealed class PivotFieldDefinition
 
     public string SortType { get; }
 
+    /// <summary>Whether <see cref="SortType"/> orders the items by a value (autoSortScope), not by their labels.</summary>
+    public bool SortsByValue { get; }
+
+    /// <summary>The data field the items are sorted by, or null when the sort is not by one data field alone.</summary>
+    public int? SortData { get; }
+
+    /// <summary>Whether the field shows only its top or bottom items (a Top 10 filter as Excel 2003 keeps it).</summary>
+    public bool AutoShow { get; }
+
     public int? NumberFormatId { get; }
 
     public string? SubtotalCaption { get; }
@@ -478,6 +559,16 @@ internal sealed class PivotFieldDefinition
     public IEnumerable<PivotItemDefinition> DataItems => Items.Where(i => i.Type == "data");
 
     private bool Bool(string name, bool fallback) => XlsxNames.Bool((string?)Element.Attribute(name), fallback);
+
+    /// <summary>The references of a sort by a value: which values it sorts by.</summary>
+    public static IEnumerable<XElement> SortReferences(XElement scope)
+    {
+        XNamespace ns = scope.Name.Namespace;
+        return scope.Element(ns + "pivotArea")?.Element(ns + "references")?.Elements(ns + "reference") ?? [];
+    }
+
+    /// <summary>Whether a reference names data fields: its field is -2, written as an unsigned number.</summary>
+    public static bool IsDataReference(XElement reference) => (string?)reference.Attribute("field") is "4294967294" or "-2";
 }
 
 /// <summary>An item of a pivot field: a shared item it shows, or a subtotal.</summary>
@@ -524,7 +615,14 @@ internal sealed class DataFieldDefinition(XElement element)
 
     public string Subtotal { get; } = (string?)element.Attribute("subtotal") ?? "sum";
 
-    public string ShowDataAs { get; } = (string?)element.Attribute("showDataAs") ?? "normal";
+    /// <summary>
+    /// How the value is shown: <c>showDataAs</c>, or what Excel 2010 and later put in the field's x14 extension, such as
+    /// <c>percentOfParentRow</c>.
+    /// </summary>
+    public string ShowDataAs { get; } = element.Element(element.Name.Namespace + "extLst")?.Elements(element.Name.Namespace + "ext")
+        .Select(e => (string?)e.Element(SlicerModel.X14 + "dataField")?.Attribute("pivotShowAs"))
+        .FirstOrDefault(s => s is not (null or "normal"))
+        ?? (string?)element.Attribute("showDataAs") ?? "normal";
 
     public int NumberFormatId { get; } = XlsxNames.Int((string?)element.Attribute("numFmtId"), 0);
 }

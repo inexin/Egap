@@ -251,8 +251,10 @@ internal static partial class FormulaFunctions
             }
 
             // Over very many periods the growth swamps the balance, which stays small, so it is taken from the end instead.
+            // Past 2^53 taking 1 from a period leaves it as it is, so there it comes off the distance to the end.
+            double toEnd = period < 1L << 53 ? period - 1 - periods : period - periods - 1;
             double balance = future == 0 && Math.Pow(1 + rate, period - 1) > 1e6
-                ? -present * (1 - Math.Pow(1 + rate, period - 1 - periods)) / (1 - Math.Pow(1 + rate, -periods))
+                ? -present * (1 - Math.Pow(1 + rate, toEnd)) / (1 - Math.Pow(1 + rate, -periods))
                 : Future(rate, period - 1, payment, present, due);
             return due != 0 ? balance * rate / (1 + rate) : balance * rate;
         }
@@ -291,8 +293,12 @@ internal static partial class FormulaFunctions
 
             double payment = Plain(rate, periods, present, 0, type);
             double total = 0;
-            for (double period = Math.Ceiling(first); period <= Math.Floor(last); period++)
+            // The periods are counted apart: past 2^53, adding 1 to one leaves it as it is.
+            double start = Math.Ceiling(first);
+            int count = (int)(Math.Floor(last) - start);
+            for (int i = 0; i <= count; i++)
             {
+                double period = start + i;
                 double part = InterestPart(rate, period, periods, present, 0, type);
                 total += interest ? part : payment - part;
             }

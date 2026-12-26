@@ -214,6 +214,13 @@ internal static partial class FormulaFunctions
 
         if (arguments.Length < 4)
         {
+            // The result's length before it is built: each character may be replaced by thousands.
+            if (old.Length > 0 && with.Length > old.Length
+                && text.Length + ((long)text.AsSpan().Count(old) * (with.Length - old.Length)) > CellValue.MaxTextLength)
+            {
+                return Error(CellError.Value);
+            }
+
             return EvalValue.FromText(old.Length == 0 ? text : text.Replace(old, with, StringComparison.Ordinal));
         }
 
@@ -245,6 +252,8 @@ internal static partial class FormulaFunctions
         return EvalValue.FromText(string.Concat(text.AsSpan(0, at), with, text.AsSpan(at + old.Length)));
     }
 
+    private const int MaxSearchLength = 255;
+
     /// <summary>FIND (case kept, no wildcards) and SEARCH (case ignored, wildcards): the 1-based position, or #VALUE!.</summary>
     private static EvalValue Find(EvalValue[] arguments, EvalContext context, bool search)
     {
@@ -253,6 +262,12 @@ internal static partial class FormulaFunctions
             || !Optional(arguments, 2, 1, context, out double start, out error))
         {
             return error;
+        }
+
+        // SEARCH takes at most 255 characters to find, as in Excel; FIND takes any number.
+        if (search && find.Length > MaxSearchLength)
+        {
+            return Error(CellError.Value);
         }
 
         start = Math.Truncate(start);
@@ -512,9 +527,12 @@ internal static partial class FormulaFunctions
     {
         StringBuilder result = new();
         int count = 0;
+
+        // Where blank cells add nothing, only the cells in use are walked: a reference may be billions of cells.
+        bool skipBlanks = ignoreEmpty || Array.TrueForAll(delimiters, d => d.Length == 0);
         for (int i = first; i < arguments.Length; i++)
         {
-            foreach (EvalValue value in Cells(arguments[i]))
+            foreach (EvalValue value in Cells(arguments[i], skipBlanks))
             {
                 if (!Str(value, context, out string text, out EvalValue error))
                 {
@@ -543,14 +561,24 @@ internal static partial class FormulaFunctions
         return EvalValue.FromText(result.ToString());
     }
 
-    /// <summary>Every cell of an argument in row order, blanks included, as CONCAT and TEXTJOIN walk them.</summary>
-    private static IEnumerable<EvalValue> Cells(EvalValue argument)
+    /// <summary>Every cell of an argument in row order, as CONCAT and TEXTJOIN walk them, with the blank ones of a reference or not.</summary>
+    private static IEnumerable<EvalValue> Cells(EvalValue argument, bool skipBlanks)
     {
         if (argument.Kind == EvalKind.Reference)
         {
             foreach (SheetArea area in argument.Areas)
             {
                 Grid grid = Grid.Of(EvalValue.FromArea(area.Sheet, area.Range))!.Value;
+                if (skipBlanks)
+                {
+                    foreach ((int row, int column) in grid.Occupied())
+                    {
+                        yield return grid[row, column];
+                    }
+
+                    continue;
+                }
+
                 HashSet<(int, int)> filled = [.. grid.Occupied()];
                 for (int row = 0; row < grid.Rows; row++)
                 {

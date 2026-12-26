@@ -175,14 +175,15 @@ internal sealed class OdsDataStyles
             case TokenKind.Text:
                 style.Add(new XElement(NumberNs + "text-content"));
                 break;
-            case TokenKind.Fill:
-                style.Add(new XElement(NumberNs + "fill-character", token.Text));
+            case TokenKind.Fill when XmlChars.Clean(token.Text) is { Length: > 0 } fill:
+                style.Add(new XElement(NumberNs + "fill-character", fill));
                 break;
         }
     }
 
     private static void AddText(XElement style, string text)
     {
+        text = XmlChars.Clean(text);
         if (style.LastNode is XElement last && last.Name == NumberNs + "text")
         {
             last.Value += text;
@@ -408,7 +409,7 @@ internal sealed class OdsDataStyles
                 after += tokens[i].Kind == TokenKind.Digit ? 1 : 0;
             }
 
-            number.Add(new XElement(NumberNs + "embedded-text", new XAttribute(NumberNs + "position", after.ToString(CultureInfo.InvariantCulture)), text));
+            number.Add(new XElement(NumberNs + "embedded-text", new XAttribute(NumberNs + "position", after.ToString(CultureInfo.InvariantCulture)), XmlChars.Clean(text)));
         }
 
         return number;

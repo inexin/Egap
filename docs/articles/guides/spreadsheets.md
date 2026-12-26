@@ -135,7 +135,9 @@ Formulas come in OpenFormula, the ODF formula language, and are translated to Ex
 `[$'My sheet'.A1]` becomes `'My sheet'!A1`, semicolons between arguments become commas, and functions take Excel's names.
 What-if tables, which ODS keeps as `MULTIPLE.OPERATIONS` in each cell, become Excel data tables. A reference to another
 file, `['file:///c:/rates.ods'#$Sheet1.A1]`, becomes Excel's `[1]Sheet1!A1`, and the values the file keeps for that
-file's sheets become the linked book's, which formulas calculate from and which save with the workbook.
+file's sheets become the linked book's, which formulas calculate from and which save with the workbook. A sheet whose
+name Excel does not allow, such as one longer than 31 characters, takes the next free `SheetN`, and the formulas, names and
+print ranges that refer to it follow.
 
 ```csharp
 using Egap.Spreadsheets;
@@ -148,7 +150,8 @@ book.Save("budget.xlsx");
 
 Cell values of every type, formulas with their last results, array formulas, merged cells, cell styles and number formats,
 column widths, row heights, hidden and grouped rows and columns, hidden sheets and tab colours, named ranges and
-expressions, and print ranges are read. Charts, pictures, notes, conditional
+expressions, and print ranges are read. A data style whose format code would be longer than Excel's 255 characters shows
+as General. Charts, pictures, notes, conditional
 formats, data validation and sheet protection are not read yet; ODF hashes its passwords differently from Excel, so a
 protected ODS sheet loads unprotected.
 
@@ -182,6 +185,8 @@ limit throws a `DocumentLimitException`, and one that is not a workbook a `Docum
 or XLS may hold. It bounds the pictures an XLS keeps compressed too, as `MaxPartSize` and `MaxCompressionRatio` do. A file
 in which two sheets name the same part, or an XLS whose sheets share more records than twice its size, is not a workbook.
 Rows and cells past Excel's last row and column are left out.
+An ODS file's groups and header sections of rows and columns may nest as deep as XML may, and it may repeat hidden,
+grouped or styled rows, and formulas, up to 8,388,608 times each.
 
 From a damaged or oversized XLS, a formula whose text passes 65,536 characters keeps its value only, and a chart keeps its
 first 255 series. A shape is read from its older records when its newer XML does not read, or when that XML adds up to more
@@ -753,6 +758,14 @@ checked against what Excel calculates: `tools/excel-function-oracle.ps1` runs th
 with `CalculateFull` and compare cell by cell. Text that depends on the culture, such as FIXED, DOLLAR, dates read from
 text and numbers joined into text, follows `book.Culture`.
 
+Some calls give `#VALUE!` instead of running on:
+
+- SEARCH takes at most 255 characters to find, as in Excel. FIND takes any number.
+- TEXTSPLIT, CHOOSEROWS and CHOOSECOLS make arrays of at most 4,194,304 cells, and XNPV and XIRR read ranges of at most
+  as many.
+- A FILTERXML expression may take 50,000,000 steps through its document, which only predicates nested over thousands of
+  elements come near.
+
 #### Regular expressions
 
 REGEXTEST, REGEXEXTRACT, REGEXREPLACE and the regular expression match mode of XLOOKUP and XMATCH take Excel's patterns,
@@ -773,6 +786,9 @@ expression and runs it without backtracking where it can. Where it differs from 
   not depend on the machine: that one is `FALSE`. A pattern that needs backtracking (lookarounds, back references,
   atomic groups, or a `$` on text with a CR) runs with a two-second limit per match and gives `#VALUE!` when it hits it,
   as Excel does at its limit.
+- Classes nest 15 deep and `${n:-...}` and `${n:+...}` in a replacement 10 deep, as in Excel. A class also takes at most
+  1,024 `~~`, and a pattern whose .NET form is longer than about 2,000,000 characters gives `#VALUE!`; Excel has no such
+  limit on `~~`.
 - A global replace with a pattern that matches empty text skips the place after a CRLF in Excel, not in Egap.
 
 #### Grouping, pivots and the workbook
@@ -1058,12 +1074,23 @@ page fields, hidden items, subtotals (the default or Sum, Count, Average, Max, M
 StdDevP, Var and VarP), grand totals and the compact, outline, tabular and classic layouts are laid out with Excel's
 labels, which name numbers and dates by `Workbook.Culture`. The source may be a range, an Excel table or a defined name,
 also one given by a formula such as `OFFSET`; it follows rows and columns put in or taken out and sheets renamed. A source
-column added or taken away adds or takes away its field, matched by header name as Excel does.
+column added or taken away adds or takes away its field, matched by header name as Excel does. The empty rows after a
+source's last value count as one blank record, so a source of whole columns works as in Excel.
+
+A field sorted by a value, largest or smallest first by one of the values, is sorted by it within the item above, an item
+with no value counting as 0. Items with equal values keep the field's own order, which may differ from Excel's.
 
 `Refresh` throws `InvalidOperationException` and changes nothing when the source's header row has a blank cell, or when a
 table would grow over another pivot table or off the sheet; Excel refuses those too. `CanRefresh` is false for a table
-that reads another workbook or a cube, groups items, has calculated fields or items, or shows values as a share or a
-difference; such a table is kept as it was read.
+that reads another workbook or a cube, groups items, has calculated fields or items, shows values as a share, a
+difference, a rank or a running total, has label, value or Top 10 filters, sorts a field by a value in a particular row or
+column, or has a field on its rows or columns twice; such a table is kept as it was read, and so are the others of its
+cache.
+
+A refresh also throws `InvalidOperationException` and changes nothing when the work would be far beyond a real table:
+more than 256 fields on the rows or the columns, a source of over 4 million cells with less than one in 16 filled, over 8
+million items with no data gone through, over 268 million value cells or 16 million written cells, or a value that is an
+error to sort by.
 
 `sheet.PivotTables.Add` makes a pivot table from a range, an Excel table or a defined name, as Excel's Insert PivotTable
 does. `PivotTableOptions` names the source's fields by their headers: `Rows`, `Columns` and `Filters` (Excel's report

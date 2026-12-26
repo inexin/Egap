@@ -50,15 +50,17 @@ internal static partial class FormulaFunctions
                     charge *= (12 - month) / 12;
                 }
 
-                // Once the charges no longer change the total, every period up to a last short one is the same.
+                // Once the charges no longer change the total, every later period is the same but for a last short one. The
+                // loop can't count to a period past 2^53, so that one is worked out here.
                 if (total + charge == total || double.IsInfinity(total))
                 {
-                    if (period <= life)
+                    charge = (cost - total) * rate;
+                    if (period > life)
                     {
-                        break;
+                        charge *= (12 - month) / 12;
                     }
 
-                    p = Math.Max(p, period - 1);
+                    break;
                 }
 
                 total += charge;

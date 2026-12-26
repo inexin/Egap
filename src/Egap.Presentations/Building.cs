@@ -1,5 +1,6 @@
 using System.Xml.Linq;
 
+using Egap.Documents;
 using Egap.Documents.Docx;
 using Egap.Presentations.Pptx;
 
@@ -37,11 +38,49 @@ public sealed partial class Presentation
         }
 
         main.MarkChanged();
+        RemoveLinksTo(slide);
         Slides.List.Remove(slide);
         Sections.SlideRemoved(slide);
         List<string> related = [.. Package.Relationships(slide.PartName).Where(r => !r.External).Select(r => r.TargetName)];
         Package.RemovePart(slide.PartName);
         Package.RemoveUnreferenced(related);
+    }
+
+    /// <summary>
+    /// Takes the click and hover links to a slide about to go out of the other slides, layouts, masters and notes pages, with
+    /// their relationships, so that nothing is left pointing at a part that is not there.
+    /// </summary>
+    private void RemoveLinksTo(Slide slide)
+    {
+        // The slide's own notes page goes out with it, so it is not read.
+        string? notes = Package.Related(slide.PartName, PptxNames.NotesSlideRelationship)?.Name;
+        foreach ((string source, string id) in Package.RelationshipsTo(slide.PartName, PptxNames.SlideRelationship))
+        {
+            // The presentation's own entry is the slide list's, taken out already.
+            if (source == main.Part.Name || source == slide.PartName || source == notes || Package.GetPart(source) is not { } part)
+            {
+                continue;
+            }
+
+            XmlPart xml;
+            try
+            {
+                xml = Package.Xml(part);
+            }
+            catch (DocumentException)
+            {
+                continue;
+            }
+
+            bool removed = RemoveReferences(xml, id);
+            bool stillUsed = xml.Root.Descendants().Attributes().Any(a => a.Name.Namespace == PptxNames.R && a.Value == id);
+
+            // A notes page relates to its slide without naming it in its XML; that relationship stays.
+            if (!stillUsed && (removed || !part.ContentType.EndsWith(".notesSlide+xml", StringComparison.OrdinalIgnoreCase)))
+            {
+                Package.RemoveRelationship(source, id);
+            }
+        }
     }
 
     internal void MoveSlide(Slide slide, int index)

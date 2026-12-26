@@ -485,8 +485,9 @@ internal static partial class FormulaFunctions
             }
 
             // Up to a year on, by the calendar.
+            // In the calendar's last year the day a year on is past it, and Excel gives #NUM!.
             (int y, int m, int d) = Parts(settlement, c.Date1904);
-            return maturity <= Shifted(y, m, d, false, 12, c);
+            return Month(y, m, 12).Year <= 9999 && maturity <= Shifted(y, m, d, false, 12, c);
         }
 
         private static EvalValue BillEquivalent(double[] v, EvalContext c)
@@ -802,6 +803,11 @@ internal static partial class FormulaFunctions
                 // interest date on a month's end, a coupon in maturity's own month ends the run even short of maturity, and what's
                 // still to pay then stops there.
                 (int y, int m, int d) = Parts(from, c.Date1904);
+                if (Month(y, m, step).Year > 9999)
+                {
+                    return false;
+                }
+
                 double to = Shifted(y, m, d, false, step, c);
                 (int toYear, int toMonth, _) = Parts(to, c.Date1904);
                 final = to >= maturity || (toYear == maturityYear && toMonth == maturityMonth && lastAtEnd);
