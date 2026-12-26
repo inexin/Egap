@@ -22,7 +22,7 @@ Hidden sheets, rows and columns are left out, and so are rows and columns that s
 bold, italic, alignment and hyperlinks carry over; the layout finds column widths from the text. Formulas show the values
 saved with the file, and a workbook saved with no values is calculated first. CSV fields show exactly as written, and a CSV
 file has no heading. Pictures, charts and notes are left out with a `ConversionWarning`, and a sheet stops at two million
-table cells with one too.
+table cells, and the workbook at four million, with one too.
 
 ## Tables as spreadsheets
 
@@ -56,12 +56,13 @@ as `&P`.
 Text becomes numbers, percentages, dates, times and amounts of money, such as `$1,234.50`, `(1,234.50)` and `1.234,50 kr`,
 each with a number format that shows it as written. With no `Culture`, the decimal and thousands separators and the order
 of day and month are guessed from the document's own numbers and dates; `DecimalSeparator` and `ThousandsSeparator`
-override either. `Layout` puts every page on one sheet instead, with a table that runs on across pages joined without its
+override either. A number of more than 15 significant digits, such as a card or account number, stays text. `Layout` puts every page on one sheet instead, with a table that runs on across pages joined without its
 repeated header, or each table on a sheet of its own as `FromTables` does.
 
 The page's look carries over too. Table rules and lines drawn between cells become cell borders on the sides they run
 along, thin, medium or thick by their width, dashed or dotted as drawn, in their colour, and two thin rules close together
-a double border. Shaded boxes fill the cells they cover, empty ones too. Pictures and drawn figures go over the cells at
+a double border. Shaded boxes fill the cells they cover, empty ones too; past a million shaded or bordered cells, the rest
+are left plain, with a warning. Pictures and drawn figures go over the cells at
 their place and size on the page: a lone image keeps its stored bytes when it is a JPEG and its pixels as a PNG, anything
 else is drawn from the page at `FigureResolution` dots per inch. A scanned page with no text becomes a picture, reported
 through `OnWarning`; `FromPdfAsync` with an `OcrEngine` reads its text into cells instead, as the

@@ -247,4 +247,69 @@ public sealed class CsvTests
         Assert.Throws<ArgumentException>(() => new CsvOptions { NewLine = "|" });
         Assert.Throws<ArgumentException>(() => Save(Workbook.Create().Worksheets[0], new CsvOptions { Separator = '"' }));
     }
+
+    [Fact]
+    public void ASheetOfValuesVeryFarApartIsNotWrittenAsText()
+    {
+        Workbook book = Workbook.Create();
+        Worksheet sheet = book.Worksheets[0];
+        sheet["A1"].Value = 1;
+        sheet["XFD1048576"].Value = 2;
+        using CappedStream stream = new(1 << 20);
+        Assert.Throws<InvalidOperationException>(() => sheet.SaveAsCsv(stream));
+        Assert.Equal(0, stream.Length);
+    }
+
+    [Fact]
+    public void AFormattedEmptyCellFarAwayIsLeftOutOfTheText()
+    {
+        Worksheet sheet = Workbook.Create().Worksheets[0];
+        sheet["A1"].Value = 1;
+        sheet["B2"].Value = 2;
+        sheet["XFD1048576"].NumberFormat = "0.00";
+        using CappedStream stream = new(1 << 20);
+        sheet.SaveAsCsv(stream, new CsvOptions { Separator = ',', Encoding = new UTF8Encoding(false) });
+        Assert.Equal("1,\r\n,2\r\n", Encoding.UTF8.GetString(stream.ToArray()));
+    }
+
+    [Fact]
+    public void APasswordIsRefusedForTextAndNoFileIsWritten()
+    {
+        Workbook book = Workbook.Create();
+        book.Worksheets[0]["A1"].Value = "x";
+        string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".csv");
+        try
+        {
+            Assert.Throws<NotSupportedException>(() => book.Save(path, new WorkbookSaveOptions { Password = "secret" }));
+            Assert.False(File.Exists(path));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    /// <summary>A memory stream that refuses to grow past a size.</summary>
+    private sealed class CappedStream(int cap) : MemoryStream
+    {
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            Check(count);
+            base.Write(buffer, offset, count);
+        }
+
+        public override void Write(ReadOnlySpan<byte> buffer)
+        {
+            Check(buffer.Length);
+            base.Write(buffer);
+        }
+
+        private void Check(int count)
+        {
+            if (Position + count > cap)
+            {
+                throw new IOException("The text is too long.");
+            }
+        }
+    }
 }

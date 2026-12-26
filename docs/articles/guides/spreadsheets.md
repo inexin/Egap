@@ -61,7 +61,8 @@ out, as Excel does.
 `WorkbookLoadOptions.Password` opens an encrypted XLSX, XLSM, XLTX or XLTM file, with agile encryption (Excel 2010 and
 later) or standard encryption (Excel 2007), and `WorkbookSaveOptions.Password` encrypts one when saved. Egap writes
 agile encryption, AES-256 with SHA-512 and 100,000 spins as Excel writes it, unless `WorkbookSaveOptions.Encryption`
-asks for `WorkbookEncryption.Standard`. Excel opens Egap's encrypted files with the password.
+asks for `WorkbookEncryption.Standard`. Excel opens Egap's encrypted files with the password. CSV and TSV files cannot be
+encrypted: saving one with a password throws `NotSupportedException`.
 
 ```csharp
 using Egap.Spreadsheets;
@@ -360,6 +361,7 @@ New rows take the formatting of the row above, and new columns that of the colum
 Columns put in inside a table become columns of the table named `Column1`, `Column2` and so on, and a structured reference
 to a table column that is taken out becomes `#REF!`. The edits refuse what Excel refuses: pushing cells with a value or a
 style off the end of the sheet, changing part of an array formula, and taking a table's header row without the rest of it.
+Deleting all of a table's data rows but not its header keeps the first of them, emptied, as a table needs a data row.
 An edit that would move or change a pivot table is refused too, while a pivot table's source follows the edit. Sheet protection does not block the edits, as it does not block writing cells: it guards what a person does in Excel. References from other
 workbooks, references across several sheets (`Sheet1:Sheet3!A1`) and the anchors of form controls stay as they were.
 
@@ -395,7 +397,7 @@ refers to the cells that move follows them; a reference to a cell written over b
 another sheet name the sheet they left. A range with only a strip along one edge in the cells that move, or in the cells
 written over, changes as in Excel: moved to another sheet, it loses the strip; moved straight along its rows or columns on
 the sheet, its ends follow the cells that move and pull back from the cells written over; a range wider than the cells
-that move loses a strip they are written over. Merges the cells land on are unmerged. A table moves with the cells when all of it is in them, on its own sheet.
+that move loses a strip they are written over. Merges the cells land on are unmerged. A table moves with the cells when all of it is in them, on its own sheet, and not onto another table.
 
 The pastes refuse what Excel refuses: taking or writing over part of an array formula, a move that takes part of a
 merged cell or table, a copy that writes over part of a merged cell, a copy onto its own cells that cuts a merge, and a
@@ -877,7 +879,9 @@ rows or fields than a sheet holds, or a field longer than 32,767 characters, thr
 Writing shows each value as its cell does (`cell.Text`), as Excel saves CSV; set `WriteFormattedText` to false to write
 numbers in full and dates as serial numbers. It writes UTF-8 with a byte order mark, so Excel reads it as UTF-8, uses the
 culture's list separator unless you name one (a semicolon where the comma is the decimal separator), ends rows with
-`\r\n` and pads every row to the same number of fields. `WriteSeparatorHint` adds a `sep=` line for Excel.
+`\r\n` and pads every row to the same number of fields. `WriteSeparatorHint` adds a `sep=` line for Excel. A very large
+sheet that is nearly all empty, more than 67 million fields and more than 64 for each value, ends at its last value;
+when the values alone lie that far apart, saving throws `InvalidOperationException`.
 
 `Workbook.Load` and `Workbook.Save` take `.csv`, `.tsv` and `.tab` paths too, with `WorkbookLoadOptions.Csv` and
 `WorkbookSaveOptions.Csv` for the options; saving writes the first visible sheet.

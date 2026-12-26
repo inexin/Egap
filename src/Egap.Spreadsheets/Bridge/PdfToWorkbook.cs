@@ -80,6 +80,7 @@ internal static partial class PdfToWorkbook
     private static Workbook Build(PdfDocument pdf, List<PageDraft> drafts, PdfToWorkbookOptions options, WarningCollector warnings, CancellationToken cancellationToken)
     {
         Workbook book = Workbook.CreateEmpty();
+        StyleBudget budget = new();
         List<PageScene> scenes = [.. drafts.Select(d => d.Scene)];
         PdfValues? values = options.DetectTypes
             ? PdfValues.For(scenes.SelectMany(Texts), options.Culture, options.DecimalSeparator, options.ThousandsSeparator, book)
@@ -88,13 +89,13 @@ internal static partial class PdfToWorkbook
         if (options.Layout == PdfSheetLayout.SheetPerTable)
         {
             book = TableImporter.FromLayouts(drafts.Select(d => PdfLayoutAnalyzer.Publish(pdf.Pages[d.Content.Index], d)),
-                new TableImportOptions { DetectTypes = options.DetectTypes, Culture = values?.Culture ?? options.Culture ?? System.Globalization.CultureInfo.InvariantCulture });
+                new TableImportOptions { DetectTypes = options.DetectTypes }, values);
         }
         else if (options.Layout == PdfSheetLayout.OneSheet)
         {
             if (scenes.Count > 0)
             {
-                new SheetBuilder(book.Worksheets.Add("Document"), pdf, scenes, values, warnings, options.FigureResolution).Build();
+                new SheetBuilder(book.Worksheets.Add("Document"), pdf, scenes, values, warnings, options.FigureResolution, budget).Build();
             }
         }
         else
@@ -102,7 +103,7 @@ internal static partial class PdfToWorkbook
             foreach (PageScene scene in scenes)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                new SheetBuilder(book.Worksheets.Add($"Page {scene.Index + 1}"), pdf, [scene], values, warnings, options.FigureResolution).Build();
+                new SheetBuilder(book.Worksheets.Add($"Page {scene.Index + 1}"), pdf, [scene], values, warnings, options.FigureResolution, budget).Build();
             }
         }
 
@@ -261,7 +262,20 @@ internal static partial class PdfToWorkbook
     private sealed record Picture(int Page, PageScene Scene, PageBox Box, FigureDraft? Figure);
 
     /// <summary>Builds one sheet from one page or, stacked, several.</summary>
-    private sealed class SheetBuilder(Worksheet sheet, PdfDocument pdf, List<PageScene> scenes, PdfValues? values, WarningCollector warnings, double dpi)
+    /// <summary>
+    /// How much of a workbook the pages' fills and borders may style, so that a page of very many rows and columns cannot
+    /// make a cell of every crossing: the cells styled, and the cells looked at on the way, over all sheets.
+    /// </summary>
+    private sealed class StyleBudget
+    {
+        public int Cells { get; set; } = 1_000_000;
+
+        public long Visits { get; set; } = 16_000_000;
+
+        public bool Warned { get; set; }
+    }
+
+    private sealed class SheetBuilder(Worksheet sheet, PdfDocument pdf, List<PageScene> scenes, PdfValues? values, WarningCollector warnings, double dpi, StyleBudget budget)
     {
         /// <summary>How far, in points, a rule may stand above a row's top and still be its top border.</summary>
         private const double RuleTolerance = 2;
@@ -1148,7 +1162,7 @@ internal static partial class PdfToWorkbook
             HashSet<(int, int)> linked = [];
             foreach (Piece piece in placed.Values)
             {
-                Cell(piece);
+                Cell(piece, placed);
                 Links(piece, linked);
             }
 
@@ -1161,7 +1175,7 @@ internal static partial class PdfToWorkbook
             Pictures();
         }
 
-        private void Cell(Piece piece)
+        private void Cell(Piece piece, Dictionary<(int Row, int Column), Piece> placed)
         {
             string text = piece.Text.Replace("​", "", StringComparison.Ordinal).Trim();
             if (text.Length > CellValue.MaxTextLength)
@@ -1218,10 +1232,69 @@ internal static partial class PdfToWorkbook
             }
 
             int lastRow = Math.Min(piece.LastRow, CellAddress.MaxRows - 1), lastColumn = Math.Min(piece.LastColumn, CellAddress.MaxColumns - 1);
-            RangeAddress range = new(piece.Row, piece.Column, lastRow, lastColumn);
+            RangeAddress range = Clear(new RangeAddress(piece.Row, piece.Column, lastRow, lastColumn), placed);
             if (range.First != range.Last && !sheet.MergedCells.Any(merged => merged.Intersects(range)))
             {
                 sheet.MergedCells.Add(range);
+            }
+        }
+
+        /// <summary>
+        /// A merge's range cut back to stop before any other text in it, as that of an L-shaped cell round a box: a sheet
+        /// shows only the first cell of a merge.
+        /// </summary>
+        private static RangeAddress Clear(RangeAddress range, Dictionary<(int Row, int Column), Piece> placed)
+        {
+            if (range.First == range.Last)
+            {
+                return range;
+            }
+
+            (int top, int left) = (range.First.Row, range.First.Column);
+            int lastRow = range.Last.Row, lastColumn = range.Last.Column;
+
+            // By the range's cells or by the pieces, whichever are fewer.
+            if (range.CellCount <= placed.Count)
+            {
+                for (int row = top; row <= range.Last.Row; row++)
+                {
+                    for (int column = left; column <= range.Last.Column; column++)
+                    {
+                        if (placed.TryGetValue((row, column), out Piece? other))
+                        {
+                            Keep(row, column, other);
+                        }
+                    }
+                }
+            }
+            else
+            {
+                foreach (((int row, int column), Piece other) in placed)
+                {
+                    if (row >= top && row <= range.Last.Row && column >= left && column <= range.Last.Column)
+                    {
+                        Keep(row, column, other);
+                    }
+                }
+            }
+
+            return new RangeAddress(top, left, lastRow, lastColumn);
+
+            void Keep(int row, int column, Piece other)
+            {
+                if ((row, column) == (top, left) || other.Text.AsSpan().Trim("\u200B \t\n").IsEmpty)
+                {
+                    return;
+                }
+
+                if (row > top)
+                {
+                    lastRow = Math.Min(lastRow, row - 1);
+                }
+                else
+                {
+                    lastColumn = Math.Min(lastColumn, column - 1);
+                }
             }
         }
 
@@ -1535,7 +1608,8 @@ internal static partial class PdfToWorkbook
                     }
 
                     PageBox box = shape.Bounds;
-                    for (int row = first; row <= last; row++)
+                    (int from, int to) = (FirstMiddle(box.Left, inclusive: true), FirstMiddle(box.Right, inclusive: false));
+                    for (int row = first; row <= last && from < to; row++)
                     {
                         double y = (rows[row].Top + Bottom(row)) / 2;
                         if (y < box.Top || y > box.Bottom)
@@ -1543,10 +1617,9 @@ internal static partial class PdfToWorkbook
                             continue;
                         }
 
-                        for (int column = 0; column < edges.Count; column++)
+                        for (int column = from; column < to && Visit(); column++)
                         {
-                            double x = (edges[column] + Right(column)) / 2;
-                            if (x >= box.Left && x <= box.Right)
+                            if (fills.ContainsKey((row, column)) || Take())
                             {
                                 fills[(row, column)] = shape.Fill!.Value;
                             }
@@ -1563,6 +1636,44 @@ internal static partial class PdfToWorkbook
                     cell.Style = cell.Style with { Fill = CellFill.Solid(CellColor.FromRgb(fill.R, fill.G, fill.B)) };
                 }
             }
+        }
+
+        /// <summary>The first column whose middle is past <paramref name="x"/>, or at it when <paramref name="inclusive"/>.</summary>
+        private int FirstMiddle(double x, bool inclusive)
+        {
+            int lo = 0, hi = edges.Count;
+            while (lo < hi)
+            {
+                int mid = (lo + hi) / 2;
+                double middle = (edges[mid] + Right(mid)) / 2;
+                if (middle < x || (!inclusive && middle == x))
+                {
+                    lo = mid + 1;
+                }
+                else
+                {
+                    hi = mid;
+                }
+            }
+
+            return lo;
+        }
+
+        /// <summary>Counts a cell looked at; false when the workbook's budget for that is spent.</summary>
+        private bool Visit() => budget.Visits-- > 0 || Spent();
+
+        /// <summary>Counts a cell to be styled; false when the workbook's budget for that is spent.</summary>
+        private bool Take() => budget.Cells-- > 0 || Spent();
+
+        private bool Spent()
+        {
+            if (!budget.Warned)
+            {
+                budget.Warned = true;
+                warnings.Add(ConversionWarningKind.FormattingDropped, "The pages' fills and rules cover too many cells; some cells are left without their shading or borders.");
+            }
+
+            return false;
         }
 
         private static bool Filling(SceneShape shape, PageScene scene)
@@ -1648,7 +1759,9 @@ internal static partial class PdfToWorkbook
                 return;
             }
 
-            for (int column = 0; column < edges.Count; column++)
+            int from = edges.BinarySearch(rule.From);
+            from = Math.Max((from < 0 ? ~from : from) - 2, 0);
+            for (int column = from; column < edges.Count && edges[column] < rule.To && Visit(); column++)
             {
                 double left = edges[column], right = Right(column);
                 double overlap = Math.Min(rule.To, right) - Math.Max(rule.From, left);
@@ -1672,7 +1785,7 @@ internal static partial class PdfToWorkbook
                 (column, side) = (edges.Count - 1, 1);
             }
 
-            for (int row = first; row <= last; row++)
+            for (int row = first; row <= last && Visit(); row++)
             {
                 double top = rows[row].Top, bottom = Bottom(row);
                 double overlap = Math.Min(rule.To, bottom) - Math.Max(rule.From, top);
@@ -1683,10 +1796,15 @@ internal static partial class PdfToWorkbook
             }
         }
 
-        private static void Add(Dictionary<(int Row, int Column), CellEdges> found, int row, int column, int side, SceneRule rule)
+        private void Add(Dictionary<(int Row, int Column), CellEdges> found, int row, int column, int side, SceneRule rule)
         {
             if (!found.TryGetValue((row, column), out CellEdges? cell))
             {
+                if (!Take())
+                {
+                    return;
+                }
+
                 found[(row, column)] = cell = new CellEdges();
             }
 

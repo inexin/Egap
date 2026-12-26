@@ -13,8 +13,12 @@ internal static class WorkbookDocument
     /// </summary>
     internal const long MaxCells = 2_000_000;
 
-    public static Document Build(Workbook book, bool sheetHeadings, out IReadOnlyList<ConversionWarning> warnings)
+    /// <summary>The most table cells all sheets together become.</summary>
+    internal const long MaxTotalCells = 2 * MaxCells;
+
+    public static Document Build(Workbook book, bool sheetHeadings, out IReadOnlyList<ConversionWarning> warnings, long maxTotalCells = MaxTotalCells)
     {
+        long left = maxTotalCells;
         Document document = new();
         List<ConversionWarning> found = [];
         foreach (Worksheet sheet in book.VisibleSheets)
@@ -25,7 +29,7 @@ internal static class WorkbookDocument
                 section.Body.AddParagraph(sheet.Name).Style = (ParagraphStyle)document.Styles.AddBuiltIn(BuiltInStyle.Heading1);
             }
 
-            new SheetTableWriter(sheet, section.Body, found).Write();
+            left -= new SheetTableWriter(sheet, section.Body, found).Write(Math.Min(left, MaxCells));
             if (sheet.Drawings.Count > 0)
             {
                 found.Add(new ConversionWarning(ConversionWarningKind.DrawingDropped, $"Sheet \"{sheet.Name}\": pictures, charts and shapes are left out.", sheet.Drawings.Count));
@@ -56,13 +60,20 @@ internal static class WorkbookDocument
         // How many entries and grid rows the merges and links may visit; only a file made to be slow comes near it.
         private long budget = MaxCells * 16;
 
-        public void Write()
+        /// <summary>Writes the sheet's table, of at most <paramref name="most"/> cells but for its last row, and returns how many it made.</summary>
+        public long Write(long most)
         {
             ReadEntries();
             int[] rows = [.. entries.Where(e => !e.Dropped).Select(e => e.Row).Distinct().Order()];
             if (rows.Length == 0)
             {
-                return;
+                return 0;
+            }
+
+            if (most <= 0)
+            {
+                warnings.Add(new ConversionWarning(ConversionWarningKind.TableSimplified, $"Sheet \"{sheet.Name}\": its table is left out, as the workbook's sheets before it make as many cells as a document holds.", 1));
+                return 0;
             }
 
             int[] columns = [.. entries.Where(e => !e.Dropped).Select(e => e.Column).Distinct().Order()];
@@ -80,7 +91,7 @@ internal static class WorkbookDocument
             long written = 0;
             for (int r = 0; r < rows.Length; r++)
             {
-                if (written >= MaxCells)
+                if (written >= most)
                 {
                     warnings.Add(new ConversionWarning(ConversionWarningKind.TableSimplified, $"Sheet \"{sheet.Name}\": only its first {r} rows with values fit, of {rows.Length}.", 1));
                     break;
@@ -93,6 +104,8 @@ internal static class WorkbookDocument
             {
                 table.Rows[0].Format.IsHeader = true;
             }
+
+            return written;
         }
 
         private static ParagraphAlignment? AlignmentOf(CellHorizontalAlignment horizontal, CellValueKind kind) => horizontal switch

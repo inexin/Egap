@@ -248,18 +248,22 @@ public sealed partial class Worksheet
     /// <summary>
     /// Writes the sheet as comma- or tab-separated text, from A1 to the last used cell: a tab for a <c>.tsv</c> or
     /// <c>.tab</c> path, otherwise a comma, unless the options name one. Values are written as their cells show them; see
-    /// <see cref="CsvOptions"/>.
+    /// <see cref="CsvOptions"/>. A very large sheet that is nearly all empty, more than 67 million fields and more than 64
+    /// for each value, ends at its last value instead, leaving out formatted empty cells beyond it.
     /// </summary>
     /// <exception cref="ArgumentNullException">The path is null.</exception>
+    /// <exception cref="InvalidOperationException">The values alone lie that far apart; no file is written.</exception>
     public void SaveAsCsv(string path, CsvOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(path);
+        CellAddress? extent = Csv.CsvWriter.Extent(this);
         using FileStream stream = File.Create(path);
-        Csv.CsvWriter.Write(this, stream, path, options);
+        Csv.CsvWriter.Write(this, extent, stream, path, options);
     }
 
     /// <summary>Writes the sheet as comma- or tab-separated text to a stream, a comma unless the options name another separator.</summary>
     /// <exception cref="ArgumentNullException">The stream is null.</exception>
+    /// <exception cref="InvalidOperationException">The sheet's values lie too far apart; see <see cref="SaveAsCsv(string, CsvOptions?)"/>.</exception>
     public void SaveAsCsv(Stream stream, CsvOptions? options = null) => Csv.CsvWriter.Write(this, stream, null, options);
 
     /// <summary>
@@ -383,6 +387,11 @@ public sealed partial class Worksheet
     /// <summary>Stores a number without the checks <see cref="CellValue"/> makes; the fast path for <see cref="Cell.SetNumber"/>.</summary>
     internal void SetNumber(int row, int column, double number)
     {
+        if (spills.Count != 0)
+        {
+            SpillOverwritten(row, column);
+        }
+
         Changed(row, column);
         ref readonly CellRecord old = ref store.Get(row, column);
         if (old.Kind == CellKind.Formula)
@@ -611,15 +620,14 @@ public sealed partial class Worksheet
             }
 
             bool first = range.First == cell;
-            for (int r = range.First.Row; r <= range.Last.Row; r++)
+
+            // Only the cells that hold something: the range a file gives can be far larger than what is in it.
+            foreach ((int r, int c) in store.Occupied(range).ToList())
             {
-                for (int c = range.First.Column; c <= range.Last.Column; c++)
+                if (r != range.First.Row || c != range.First.Column)
                 {
-                    if (r != range.First.Row || c != range.First.Column)
-                    {
-                        SetCalculated(r, c, CellValue.Empty);
-                        Changed(r, c);
-                    }
+                    SetCalculated(r, c, CellValue.Empty);
+                    Changed(r, c);
                 }
             }
 
@@ -677,6 +685,11 @@ public sealed partial class Worksheet
 
     internal void Clear(int row, int column)
     {
+        if (spills.Count != 0)
+        {
+            SpillOverwritten(row, column);
+        }
+
         Changed(row, column);
         ref readonly CellRecord old = ref store.Get(row, column);
         if (old.Kind == CellKind.Formula)

@@ -120,7 +120,12 @@ public sealed partial class Workbook
     internal WorkbookSource? Source { get; set; }
 
     /// <summary>The pivot tables and caches read from the file, read when first needed.</summary>
-    internal PivotModel Pivots => field ??= PivotModel.Load(this);
+    internal PivotModel Pivots => pivots ??= PivotModel.Load(this);
+
+    private PivotModel? pivots;
+
+    /// <summary>Whether there may be pivot caches: read from the file, made in code, or still to be made from an XLS file.</summary>
+    private bool HasPivotCaches => Source is not null || pivots is not null || MadePivots is not null;
 
     private Pivots.SlicerModel? slicers;
 
@@ -151,7 +156,7 @@ public sealed partial class Workbook
     internal void SheetRenamed(string from, string to)
     {
         string Renamed(string text) => Formulas.SheetRename.Apply(text, from, to);
-        if (Source is not null)
+        if (HasPivotCaches)
         {
             foreach (Pivots.PivotCache cache in Pivots.Caches)
             {
@@ -243,7 +248,7 @@ public sealed partial class Workbook
     internal void CellsMoving(Worksheet edited, Formulas.SheetEdit edit, Dictionary<string, HashSet<string>?> lost)
     {
         string Shift(string text, CellAddress origin, Worksheet? home) => Formulas.ReferenceShift.Apply(text, origin, home, edited, edit, lost);
-        if (Source is not null)
+        if (HasPivotCaches)
         {
             foreach (Pivots.PivotCache cache in Pivots.Caches)
             {
@@ -587,6 +592,11 @@ public sealed partial class Workbook
         ArgumentException.ThrowIfNullOrEmpty(path);
         if (options?.Format is null && IsCsv(path))
         {
+            if (!string.IsNullOrEmpty(options?.Password))
+            {
+                throw new NotSupportedException("A text file cannot be encrypted; save as a workbook to use a password.");
+            }
+
             Worksheet sheet = Worksheets.FirstOrDefault(s => s.Visibility == SheetVisibility.Visible)
                 ?? throw new InvalidOperationException("The workbook has no visible sheet to save as CSV.");
             sheet.SaveAsCsv(path, options?.Csv);
