@@ -162,11 +162,16 @@ public static class PdfColorConverter
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
     public static PdfColorConversionResult Convert(PdfDocument document, PdfColorConversionOptions? options = null, CancellationToken cancellationToken = default)
     {
-        return Convert(document, options, forceDevice: false, cancellationToken);
+        return Convert(document, options, forceDevice: false, cancellationToken: cancellationToken);
     }
 
-    /// <summary>The conversion; with <paramref name="forceDevice"/>, ICC-based CMYK in the target's own profile becomes DeviceCMYK too (PDF/X-1a).</summary>
-    internal static PdfColorConversionResult Convert(PdfDocument document, PdfColorConversionOptions? options, bool forceDevice, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// The conversion; with <paramref name="forceDevice"/>, ICC-based CMYK in the target's own profile becomes DeviceCMYK too
+    /// (PDF/X-1a); with <paramref name="hardMasks"/>, a colour key becomes a stencil mask, not a soft mask, which is
+    /// transparency (PDF/X-1a and X-3).
+    /// </summary>
+    internal static PdfColorConversionResult Convert(PdfDocument document, PdfColorConversionOptions? options, bool forceDevice, bool hardMasks = false,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(document);
         options ??= PdfColorConversionOptions.Default;
@@ -181,6 +186,7 @@ public static class PdfColorConverter
             BlackText = options.BlackText,
             ThinRuleWidth = options.ThinRuleWidth,
             ForceDevice = forceDevice,
+            HardMasks = hardMasks,
         };
         try
         {

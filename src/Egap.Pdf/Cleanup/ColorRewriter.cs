@@ -815,7 +815,11 @@ internal sealed class ColorRewriter
 
             stream.Dictionary["ColorSpace"] = target.Space;
             stream.SetEncodedBytes(encoded.GetEncodedBytes());
-            if (alpha.Length > 0 && alpha.Length == width * height)
+            if (colorKey && target is IccTarget { HardMasks: true } && alpha.Length == width * height)
+            {
+                stream.Dictionary["Mask"] = document.Objects.Add(Stencil(alpha, width, height));
+            }
+            else if (alpha.Length > 0 && alpha.Length == width * height)
             {
                 PdfStream mask = ImageRecompressor.FlateStream(alpha, width, height, 1);
                 mask.Dictionary["Type"] = PdfName.Get("XObject");
@@ -830,6 +834,33 @@ internal sealed class ColorRewriter
         {
             warnings.Add(new PdfWarning(PdfWarningCode.MalformedContent, $"An image could not be converted: {e.Message}"));
         }
+    }
+
+    /// <summary>A stencil mask image (8.9.6.3) that leaves out the samples whose alpha is under half.</summary>
+    private static PdfStream Stencil(byte[] alpha, int width, int height)
+    {
+        int stride = (width + 7) / 8;
+        byte[] bits = new byte[stride * height];
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x++)
+            {
+                if (alpha[(y * width) + x] < 128)
+                {
+                    bits[(y * stride) + (x / 8)] |= (byte)(0x80 >> (x % 8));
+                }
+            }
+        }
+
+        PdfStream mask = new();
+        mask.SetDecodedBytes(bits);
+        mask.Dictionary["Type"] = PdfName.Get("XObject");
+        mask.Dictionary["Subtype"] = PdfName.Get("Image");
+        mask.Dictionary["Width"] = new PdfInteger(width);
+        mask.Dictionary["Height"] = new PdfInteger(height);
+        mask.Dictionary["ImageMask"] = PdfBoolean.True;
+        mask.Dictionary["BitsPerComponent"] = new PdfInteger(1);
+        return mask;
     }
 
     /// <summary>A colour key mask as alpha, from the image decoded with its masks.</summary>
