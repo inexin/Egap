@@ -27,6 +27,18 @@ public class HtmlReaderTests
         </body></html>
         """;
 
+    [Theory]
+    [InlineData("<ul><li>a<ul><li>x</li></ul></li><li>b<ol><li>one</li><li>two</li></ol></li><li>c<ol><li>one</li></ol></li></ul>", "1. 2. 1.")]
+    [InlineData("<ol><li>a<ol type=a><li>x</li></ol></li><li>b<ol><li>one</li></ol></li><li>c<ol><li>one</li><li>two</li></ol></li></ol>", "a. 1. 1. 2.")]
+    public void NestedListsOfAnotherKindEachNumberFromTheStart(string html, string labels)
+    {
+        Document document = HtmlFormat.Parse(html);
+
+        Assert.Equal(labels, string.Join(' ', document.Sections[0].Body.Paragraphs
+            .Where(p => p.Format.ListLevel == 1 && p.ListLabel is { } label && label.Text.EndsWith('.'))
+            .Select(p => p.ListLabel!.Text)));
+    }
+
     [Fact]
     public void BlocksInlinesAndPageSetup()
     {
