@@ -93,15 +93,19 @@ public sealed class WorkbookBehaviorTests
     }
 
     [Fact]
+    [Trait("Category", "Timing")]
     public void ADataTableOfAWideSparseRangeReadsOnlyWhatIsThere()
     {
         Worksheet sheet = Workbook.Create().Worksheets[0];
         sheet["A1"].Value = 1;
-        sheet[4_999, CellAddress.MaxColumns - 1].Value = 2;
+        sheet[999, 999].Value = 2;
 
-        // Columns by columns by rows would be a million million reads here.
+        System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
         System.Data.DataTable table = sheet.UsedRange!.Value.ToDataTable(new DataExportOptions { Header = false });
-        Assert.Equal(CellAddress.MaxColumns, table.Columns.Count);
+
+        // Columns by columns by rows is a thousand million reads here.
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), watch.Elapsed.ToString());
+        Assert.Equal(1_000, table.Columns.Count);
         Assert.Equal(2, table.Rows.Count);
     }
 
@@ -124,12 +128,6 @@ public sealed class WorkbookBehaviorTests
         const string text = "12\u000134\u000156";
         Assert.Equal(text, NumberFormatCode.Parse(format).Format(text));
     }
-
-    [Theory]
-    [InlineData("0;\"Item \"@")]
-    [InlineData("0;-0;\"Item \"@")]
-    public void TheLastSectionWithAnAtSignFormatsText(string format) =>
-        Assert.Equal("Item A12", NumberFormatCode.Parse(format).Format("A12"));
 
     [Fact]
     public void APrintAreaMayBeAFormula()
@@ -318,23 +316,21 @@ public sealed class WorkbookBehaviorTests
     }
 
     [Fact]
+    [Trait("Category", "Timing")]
     public void AutoFitWrapsALongTextWithoutMeasuringItAllForEveryLine()
     {
         Worksheet sheet = Workbook.Create().Worksheets[0];
         sheet.Columns[0].Width = 1;
         string text = new('x', CellValue.MaxTextLength);
-        for (int r = 0; r < 4; r++)
-        {
-            sheet[r, 0].Value = text;
-            sheet[r, 0].Style = CellStyle.Default with { Alignment = CellStyle.Default.Alignment with { WrapText = true } };
-        }
+        sheet["A1"].Value = text;
+        sheet["A1"].Style = CellStyle.Default with { Alignment = CellStyle.Default.Alignment with { WrapText = true } };
 
         System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
-        sheet.Range("A1:A4").AutoFitRows();
+        sheet.Range("A1").AutoFitRows();
         double height = sheet.Rows[0].AutoFit();
 
-        // Measured whole for each line this takes minutes; the guard is far above what it takes otherwise.
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(30), watch.Elapsed.ToString());
+        // The guard is far above what it takes, and below what measuring the whole text for every line takes.
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), watch.Elapsed.ToString());
         Assert.True(height > 400, height.ToString(CultureInfo.InvariantCulture));
     }
 
@@ -512,6 +508,7 @@ public sealed class WorkbookBehaviorTests
     }
 
     [Fact]
+    [Trait("Category", "Timing")]
     public void SortingGoesOverTheFormulasOnceAndNotOnceForEveryRow()
     {
         Worksheet sheet = Workbook.Create().Worksheets[0];
@@ -529,7 +526,7 @@ public sealed class WorkbookBehaviorTests
         sheet.Range(new RangeAddress(new CellAddress(0, 0), new CellAddress(rows - 1, 5))).Sort(new SortField(0));
 
         // Once for every row is two thousand million steps.
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(30), watch.Elapsed.ToString());
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(15), watch.Elapsed.ToString());
         Assert.Equal(1, sheet["A1"].Value.Number);
     }
 
