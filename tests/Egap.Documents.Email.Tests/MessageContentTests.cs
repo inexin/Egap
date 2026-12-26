@@ -204,11 +204,13 @@ public sealed class MessageContentTests
     public void SkippedCharactersAfterUnicodeFollowTheirGroup(string rtf, string expected) =>
         Assert.Equal(expected, RtfUnwrap.Unwrap(Encoding.ASCII.GetBytes(rtf), html: false, new DocumentLimits()));
 
-    [Fact]
+    [Theory]
+    [InlineData("end}")]
+    [InlineData("end")]
     [Trait("Category", "Timing")]
-    public void ManyPlaceholdersPastTheAttachmentsArePlacedInLinearTime()
+    public void ManyPlaceholdersPastTheAttachmentsArePlacedInLinearTime(string tail)
     {
-        byte[] rtf = Encoding.ASCII.GetBytes(@"{\rtf1\ansi " + string.Concat(Enumerable.Repeat(@"\objattph ", 100_000)) + "end}");
+        byte[] rtf = Encoding.ASCII.GetBytes(@"{\rtf1\ansi " + string.Concat(Enumerable.Repeat(@"\objattph ", 100_000)) + tail);
         byte[] msg = new TestMsg().Set(0x001A, "IPM.Note").Set(0x0037, "S").Set(0x1009, TestMsg.CompressRtf(rtf))
             .Attach("a.bin", "application/octet-stream", [1]).Build();
         System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();

@@ -393,6 +393,19 @@ public sealed class XslFoFidelityTests
     }
 
     [Fact]
+    public void OutputXmlCannotHoldIsReportedAsADocumentThatCannotBeRead()
+    {
+        // XPath counts UTF-16 units, so five of them end inside the character outside the basic plane.
+        XslFoStylesheet stylesheet = XslFoStylesheet.Parse("""
+            <xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+              <xsl:template match="/"><a><xsl:value-of select="substring(name, 1, 5)"/></a></xsl:template>
+            </xsl:stylesheet>
+            """);
+        XslFoLoadOptions options = new() { Stylesheet = stylesheet };
+        Assert.Throws<DocumentException>(() => XslFoFormat.Parse("<name>abcd\U0001F600</name>", options));
+    }
+
+    [Fact]
     public void AParameterValueXmlCannotHoldIsRefusedByName()
     {
         XslFoStylesheet stylesheet = XslFoStylesheet.Parse("""
