@@ -243,6 +243,11 @@ public class PdfField : IEquatable<PdfField>
     /// </summary>
     internal static PdfField WithParents(PdfDictionary dictionary, PdfReference? reference, PdfDocument document)
     {
+        if (dictionary.Get<PdfDictionary>(ParentKey) is null)
+        {
+            return Create(dictionary, reference, null, document, new(ReferenceEqualityComparer.Instance) { dictionary });
+        }
+
         List<(PdfDictionary Dictionary, PdfReference? Reference)> above = [];
         HashSet<PdfDictionary> path = new(ReferenceEqualityComparer.Instance) { dictionary };
         for (PdfDictionary node = dictionary; path.Count < PdfForm.MaxDepth && node.Get<PdfDictionary>(ParentKey) is PdfDictionary next && path.Add(next); node = next)

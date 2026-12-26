@@ -332,13 +332,20 @@ public sealed partial class PdfForm
             throw new ArgumentException("The widget's rectangle must have a size.", nameof(rectangle));
         }
 
-        // Refuses numbers a PDF cannot hold.
-        _ = r.ToArray();
+        if (!double.IsFinite(r.Left) || !double.IsFinite(r.Bottom) || !double.IsFinite(r.Right) || !double.IsFinite(r.Top))
+        {
+            throw new ArgumentOutOfRangeException(nameof(rectangle), "PDF real numbers must be finite.");
+        }
     }
 
     /// <summary>Refuses a name below a field that has a value, before anything is added; see <see cref="Link"/>.</summary>
     private void CheckParents(string name)
     {
+        if (!name.Contains('.', StringComparison.Ordinal))
+        {
+            return;
+        }
+
         string[] parts = name.Split('.');
         PdfArray? siblings = Dictionary?.Get<PdfArray>("Fields");
         for (int i = 0; i < parts.Length - 1 && siblings is not null; i++)

@@ -29,20 +29,8 @@ public sealed class PdfNamedDestinations
         PdfObject? value = null;
         if (Tree() is NameTree tree)
         {
-            foreach (PdfString key in Keys(name))
-            {
-                if (tree.TryGet(key, out PdfObject found))
-                {
-                    value = found;
-                    break;
-                }
-            }
-
-            // Only after a miss, as listing them reads the whole tree.
-            if (value is null && UnusualKey(tree, name) is PdfString own && tree.TryGet(own, out PdfObject other))
-            {
-                value = other;
-            }
+            // The text string first, so a name found there costs nothing more.
+            value = tree.TryGet(PdfString.FromText(name), out PdfObject found) ? found : TryGetOtherwise(tree, name);
         }
 
         value ??= document.Catalog.Get<PdfDictionary>("Dests")?[PdfName.Get(name)];
@@ -53,6 +41,21 @@ public sealed class PdfNamedDestinations
         }
 
         return false;
+    }
+
+    /// <summary>The value of a name stored as something else than a text string.</summary>
+    private static PdfObject? TryGetOtherwise(NameTree tree, string name)
+    {
+        foreach (PdfString key in Keys(name).Skip(1))
+        {
+            if (tree.TryGet(key, out PdfObject found))
+            {
+                return found;
+            }
+        }
+
+        // Only after a miss, as listing them reads the whole tree.
+        return UnusualKey(tree, name) is PdfString own && tree.TryGet(own, out PdfObject other) ? other : null;
     }
 
     /// <summary>Every name, in the name tree's order and then the old dictionary's, each once.</summary>
