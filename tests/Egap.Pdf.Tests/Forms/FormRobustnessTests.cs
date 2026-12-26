@@ -259,6 +259,18 @@ public sealed class FormRobustnessTests
     }
 
     [Theory]
+    [InlineData("0", true, false)]
+    [InlineData("Off", true, false)]
+    [InlineData("1", false, true)]
+    public void ATemplateThatGivesOnlyTheOnValueStillReadsOff(string data, bool before, bool after)
+    {
+        using PdfDocument pdf = Xfa(data, before, "<items><integer>1</integer></items>");
+        Assert.True(pdf.Form.Xfa!.ConvertToAcroForm());
+
+        Assert.Equal(after, Assert.IsType<PdfCheckBoxField>(pdf.Form.GetTerminalFields()[0]).IsChecked);
+    }
+
+    [Theory]
     [InlineData(true, "Y")]
     [InlineData(false, "N")]
     public void SettingACheckBoxWritesTheTemplatesValue(bool check, string written)

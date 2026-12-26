@@ -279,7 +279,7 @@ public sealed partial class PdfXfa
     {
         if (items is (string on, var off, var neutral))
         {
-            return value == on ? true : value.Length == 0 || value == off || value == neutral ? false : null;
+            return value == on ? true : value.Length == 0 || value == off || value == neutral || (off is null && value is "0" or "Off") ? false : null;
         }
 
         if (value is "" or "0" or "Off")
