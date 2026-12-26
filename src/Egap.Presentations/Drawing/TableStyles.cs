@@ -11,6 +11,15 @@ namespace Egap.Presentations.Drawing;
 /// </summary>
 internal static class TableStyles
 {
+    /// <summary>
+    /// The style PowerPoint draws a table in that names none: No Style, Table Grid. The deck's default
+    /// (<c>a:tblStyleLst/@def</c>) is the style its new tables are given.
+    /// </summary>
+    public const string Unnamed = "{5940675A-B579-460E-94D1-54222C63F5DA}";
+
+    /// <summary>No Style, No Grid: text alone, for a table that is to have no lines.</summary>
+    public const string Plain = "{2D5ABB26-0587-4C30-8999-92F81FD0307C}";
+
     private static readonly XNamespace A = PptxNames.A;
     private static readonly Lazy<Dictionary<string, XElement>> BuiltIn = new(ReadBuiltIn);
 
@@ -35,9 +44,6 @@ internal static class TableStyles
 
         return BuiltIn.Value.GetValueOrDefault(id.ToUpperInvariant());
     }
-
-    /// <summary>The id of the deck's default table style (<c>a:tblStyleLst/@def</c>), for a table that names none.</summary>
-    public static string? Default(Presentation presentation) => (string?)Own(presentation)?.Attribute("def");
 
     private static XElement? Own(Presentation presentation)
     {

@@ -205,6 +205,13 @@ public sealed class OdpTests
     }
 
     [Fact]
+    public void ATableWithNoTemplateGetsTheStyleWithoutLines()
+    {
+        Presentation deck = Presentation.Load(new MemoryStream(Package(MediaType)));
+        Assert.Contains("{2D5ABB26-0587-4C30-8999-92F81FD0307C}", deck.Slides[1].Xml.Root.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ADamagedOdpIsADocumentException()
     {
         byte[] bytes = Package(MediaType, content: "<office:document-content " + Ns + "><office:body><office:text/></office:body></office:document-content>");

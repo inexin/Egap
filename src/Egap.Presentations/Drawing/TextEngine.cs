@@ -141,6 +141,19 @@ internal static partial class TextEngine
         return used + top + bottom;
     }
 
+    /// <summary>How tall one line of <paramref name="frame"/>'s text stands, its top and bottom insets included.</summary>
+    public static float LineHeight(TextFrame frame)
+    {
+        float insets = Emu(frame.BodyNumber("tIns"), 45720) + Emu(frame.BodyNumber("bIns"), 45720);
+        if (!frame.Paragraphs.Any())
+        {
+            return insets;
+        }
+
+        List<Block> blocks = Lay(new Settings(frame, new RectF(0, 0, 1e5f, 1e5f), false, 1, 0), 1e5f, null, TextOrientation.Mixed);
+        return blocks.Count > 0 && blocks[0].Segment.Layout.Lines is [var line, ..] ? insets + line.Bottom - line.Top : insets;
+    }
+
     /// <summary>The body-wide settings a paragraph is laid out with.</summary>
     private sealed record Settings(TextFrame Frame, RectF Inner, bool Wrap, float FontScale, float SpacingCut);
 

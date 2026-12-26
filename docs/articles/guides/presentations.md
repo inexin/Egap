@@ -521,10 +521,12 @@ What is drawn:
   columns, vertical text, rotation, the stored autofit scale, alignment, indents, line and paragraph spacing, tab stops,
   right-to-left paragraphs, bullets (characters, automatic numbers, pictures), fonts by script, bold, italic, underline
   styles, strikethrough, superscript and subscript, capitals, character spacing, kerning, solid and gradient text fills,
-  outlines, highlights, hyperlink colours, and slide number and date fields.
+  outlines, highlights, hyperlink colours, and slide number and date fields. An empty placeholder draws no text. Text
+  in a flipped group is not mirrored; a group flipped top to bottom turns it upside down.
 - Tables with their cell fills, borders, margins and text, merged cells, and their table style: the deck's own or one of
   PowerPoint's built-in styles, with the parts the table turns on (header and total rows, first and last columns, banded
-  rows and columns).
+  rows and columns). A table that names no style has a thin grid and no fill, as in PowerPoint. Turned text in a cell
+  wraps within the row's height and does not stretch the row.
 - Charts, drawn by Egap.Documents' chart renderer; SmartArt diagrams, from the drawing PowerPoint stores with them;
   equations in text; ink, with each stroke's colour, width, tip and transparency, highlighters at half strength; video and
   audio as their poster pictures.
