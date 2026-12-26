@@ -287,7 +287,7 @@ internal sealed class MarkdownWriter
     /// </summary>
     private bool IsGone(Paragraph paragraph)
     {
-        bool deleted = options.RevisionView == RevisionView.Final && paragraph.MarkRevision is { Removes: true };
+        bool deleted = AcceptsChanges && paragraph.MarkRevision is { Removes: true };
         bool hidden = paragraph.MarkFormat.Hidden == true;
         if ((!deleted && !hidden) || !HoldsNothingShown(paragraph.Inlines))
         {
@@ -310,7 +310,7 @@ internal sealed class MarkdownWriter
     {
         foreach (Inline inline in inlines)
         {
-            bool nothing = (options.RevisionView == RevisionView.Final && inline.Revision is { Removes: true }) || inline switch
+            bool nothing = (AcceptsChanges && inline.Revision is { Removes: true }) || inline switch
             {
                 Run run => run.Text.Length == 0 || IsHidden(run),
                 Hyperlink link => HoldsNothingShown(link.Inlines),
@@ -325,6 +325,9 @@ internal sealed class MarkdownWriter
 
         return true;
     }
+
+    // Every view but the markup one writes the document as accepted; the original one is turned back before writing.
+    private bool AcceptsChanges => options.RevisionView != RevisionView.Markup;
 
     /// <summary>
     /// Whether a run is hidden text, as formatting resolves it. The formatting is resolved only when a style or the defaults
@@ -404,7 +407,8 @@ internal sealed class MarkdownWriter
         }
 
         (Picture? picture, Paragraph? caption) = IsCaption(first) ? (SolePicture(second), first) : IsCaption(second) ? (SolePicture(first), second) : (null, null);
-        if (picture is null || caption is null || (picture.SourceUrl is null && images.Skips(picture)) || PictureUrl(picture) is not { } url)
+        if (picture is null || caption is null || IsGone(first) || IsGone(second) || (AcceptsChanges && picture.Revision is { Removes: true })
+            || HoldsNothingShown(caption.Inlines) || (picture.SourceUrl is null && images.Skips(picture)) || PictureUrl(picture) is not { } url)
         {
             return null;
         }
@@ -412,9 +416,60 @@ internal sealed class MarkdownWriter
         // A line break as a character reference: a blank line would end the HTML block, and Markdown would show the rest.
         static string Encode(string text) => System.Net.WebUtility.HtmlEncode(text).ReplaceLineEndings("&#10;");
         string img = $"<img src=\"{Encode(url)}\" alt=\"{Encode(picture.Description ?? "")}\">";
-        string figcaption = $"<figcaption>{Encode(caption.GetText().Trim())}</figcaption>";
+        string figcaption = $"<figcaption>{Encode(ShownText(caption).Trim())}</figcaption>";
         List<string> lines = ["<figure>", .. caption == first ? (string[])[figcaption, img] : [img, figcaption], "</figure>"];
         return (lines, i + 1);
+    }
+
+    /// <summary>A paragraph's text as written where no inline formatting goes: without field codes, deleted and hidden text.</summary>
+    private string ShownText(Paragraph paragraph)
+    {
+        StringBuilder text = new();
+        Stack<bool> fields = new();
+        int codes = 0;
+        Add(paragraph.Inlines);
+        return text.ToString();
+
+        void Add(NodeCollection<Inline> inlines)
+        {
+            foreach (Inline inline in inlines)
+            {
+                if (AcceptsChanges && inline.Revision is { Removes: true })
+                {
+                    continue;
+                }
+
+                switch (inline)
+                {
+                    case FieldStart:
+                        fields.Push(true);
+                        codes++;
+                        break;
+                    case FieldSeparator when fields.Count > 0:
+                        codes -= fields.Pop() ? 1 : 0;
+                        fields.Push(false);
+                        break;
+                    case FieldEnd when fields.Count > 0:
+                        codes -= fields.Pop() ? 1 : 0;
+                        break;
+                    case CompositeInline composite:
+                        Add(composite.Inlines);
+                        break;
+                    case Run run when codes == 0 && !IsHidden(run):
+                        text.Append(run.Text);
+                        break;
+                    case Run:
+                        break;
+                    default:
+                        if (codes == 0)
+                        {
+                            text.Append(inline.GetText());
+                        }
+
+                        break;
+                }
+            }
+        }
     }
 
     private IReadOnlyList<MarkdownFrame> FramesOf(Block block, FrameState state, bool heading = false)
@@ -792,7 +847,7 @@ internal sealed class MarkdownWriter
         List<ParagraphAlignment?> alignments = [];
         foreach (Row row in table.Rows)
         {
-            if (options.RevisionView == RevisionView.Final && row.Revision is { Removes: true })
+            if (AcceptsChanges && row.Revision is { Removes: true })
             {
                 warnings.Add(ConversionWarningKind.ChangesAccepted, "tracked changes, written as if accepted");
                 continue;
@@ -871,6 +926,20 @@ internal sealed class MarkdownWriter
         }
     }
 
+    /// <summary>Whether a paragraph inside <paramref name="outer"/> is in a table row deleted as a tracked change.</summary>
+    private bool IsRemoved(Paragraph paragraph, Block outer)
+    {
+        for (Node? node = paragraph.Parent; AcceptsChanges && node is not null && node != outer.Parent; node = node.Parent)
+        {
+            if (node is Row { Revision.Removes: true })
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>A cell's blocks as parts of its one line; a paragraph's text boxes follow it as parts of their own.</summary>
     private void CellParts(NodeCollection<Block> blocks, List<string> parts, bool header)
     {
@@ -892,7 +961,11 @@ internal sealed class MarkdownWriter
             else
             {
                 warnings.Add(ConversionWarningKind.TableSimplified, "nested tables and blocks in cells, written as text");
-                parts.Add(Escape(block.GetText().Replace(ControlChar.ParagraphBreak, ' ').Trim(), atLineStart: false));
+                Paragraph[] nested = [.. block.Descendants<Paragraph>()];
+                string inside = nested.Length == 0
+                    ? block.GetText().Replace(ControlChar.ParagraphBreak, ' ')
+                    : string.Join(' ', nested.Where(n => !IsRemoved(n, block) && !IsGone(n)).Select(ShownText));
+                parts.Add(Escape(inside.ReplaceLineEndings(" ").Trim(), atLineStart: false));
             }
         }
     }

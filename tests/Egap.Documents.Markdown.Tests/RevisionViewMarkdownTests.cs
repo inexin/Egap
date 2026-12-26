@@ -84,4 +84,57 @@ public class RevisionViewMarkdownTests
 
         Assert.Equal("See <ins>[the site](https://example.com/)</ins>\n", markdown);
     }
+
+    [Fact]
+    public void TheSimpleViewLeavesDeletedParagraphsAndRowsOutAsTheFinalViewDoes()
+    {
+        Document document = new();
+        Body body = document.AddSection().Body;
+        body.AddParagraph("Kept.");
+        Paragraph gone = body.AddParagraph();
+        gone.AddRun("Gone.").Revision = new Revision(RevisionKind.Deletion, "Bob");
+        gone.MarkRevision = new Revision(RevisionKind.Deletion, "Bob");
+        Table table = new(document);
+        body.Blocks.Add(table);
+        table.AddRow().AddCell().AddParagraph("Head");
+        Row row = table.AddRow();
+        row.Revision = new Revision(RevisionKind.Deletion, "Bob");
+        row.AddCell().AddParagraph().AddRun("Cut").Revision = new Revision(RevisionKind.Deletion, "Bob");
+        body.AddParagraph("End.");
+
+        string final = document.ToMarkdown(new MarkdownSaveOptions { RevisionView = RevisionView.Final });
+
+        Assert.Equal(final, document.ToMarkdown(new MarkdownSaveOptions { RevisionView = RevisionView.Simple }));
+    }
+
+    [Fact]
+    public void AFigureAndANestedTableHoldOnlyTheTextShown()
+    {
+        Document document = new();
+        Body body = document.AddSection().Body;
+        Picture picture = new(document, new ImageData(new byte[] { 1 }, "image/png"), 3, 3);
+        body.AddParagraph().Inlines.Add(picture);
+        picture.SourceUrl = "a.png";
+        Paragraph caption = body.AddParagraph();
+        caption.Style = document.Styles.AddParagraphStyle("Caption", "caption");
+        caption.AddRun("Figure ");
+        caption.AddField("SEQ Figure", "1");
+        caption.AddRun(" secret").Format.Hidden = true;
+        caption.AddRun(" dropped").Revision = new Revision(RevisionKind.Deletion, "Bob");
+        Table table = new(document);
+        body.Blocks.Add(table);
+        Cell cell = table.AddRow().AddCell();
+        Table inner = new(document);
+        cell.Blocks.Add(inner);
+        Paragraph nested = inner.AddRow().AddCell().AddParagraph("Seen");
+        nested.AddRun(" secret").Format.Hidden = true;
+        nested.AddField("DATE", " today");
+
+        string markdown = document.ToMarkdown(new MarkdownSaveOptions { CaptionsAsFigures = true });
+
+        Assert.Contains("<figcaption>Figure 1</figcaption>", markdown, StringComparison.Ordinal);
+        Assert.Contains("Seen today", markdown, StringComparison.Ordinal);
+        Assert.DoesNotContain("secret", markdown, StringComparison.Ordinal);
+        Assert.DoesNotContain("DATE", markdown, StringComparison.Ordinal);
+    }
 }
