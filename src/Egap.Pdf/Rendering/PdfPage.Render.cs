@@ -85,8 +85,15 @@ public sealed partial class PdfPage
         if (options.SimulateOverprint)
         {
             // The soft proof is pixels: it is drawn as an image where the page goes.
-            using Raster<Rgba8> proof = Render<Rgba8>(options, cancellationToken);
+            Raster<Rgba8> proof = Render<Rgba8>(options, cancellationToken);
             canvas.DrawImage(proof, new RectF(0, 0, proof.Width, proof.Height));
+
+            // A canvas that records keeps the image and draws it later; the garbage collector takes it then.
+            if (DrawsAtOnce(canvas))
+            {
+                proof.Dispose();
+            }
+
             return;
         }
 
@@ -110,6 +117,12 @@ public sealed partial class PdfPage
         PictureRecorder recorder = new(new RectF(0, 0, geometry.Width, geometry.Height));
         Draw(recorder, geometry.PageToDevice, options, background: true, cancellationToken);
         return recorder.Finish();
+    }
+
+    /// <summary>Whether a canvas draws an image as it is given, rather than keeping it to draw later.</summary>
+    internal static bool DrawsAtOnce(Canvas canvas)
+    {
+        return canvas is InkCanvas || (canvas.GetType() is { IsGenericType: true } type && type.GetGenericTypeDefinition() == typeof(RasterCanvas<>));
     }
 
     private void Draw(Canvas canvas, Matrix3x2 pageToDevice, PdfRenderOptions options, bool background, CancellationToken cancellationToken)

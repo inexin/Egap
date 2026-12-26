@@ -461,7 +461,8 @@ internal sealed partial class PostScriptInterpreter
 
     private PsError ReadMasked(PsImage image, PsImage mask, int interleave, out bool draw)
     {
-        draw = Draws(image);
+        // A mask without pixels lets none of the image through, and PDF has no such mask.
+        draw = Draws(image) && mask.Width > 0 && mask.Height > 0;
         PsError error;
         if (interleave == 3)
         {

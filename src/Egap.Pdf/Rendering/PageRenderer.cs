@@ -105,6 +105,14 @@ internal sealed partial class PageRenderer : PdfContentWalker
             return;
         }
 
+        // The fill and stroke of one operator are one object: where either is not opaque, they are a knockout group, so the
+        // stroke does not show the fill under it (11.7.4.4).
+        if ((draw & PdfPathPaint.Stroke) != 0 && (draw & (PdfPathPaint.Fill | PdfPathPaint.EvenOddFill)) != 0
+            && (state.FillAlpha < 1 || state.StrokeAlpha < 1 || BlendModeOf(state.BlendMode) != Egami.Operations.BlendMode.SourceOver))
+        {
+            canvas.SaveLayer(new LayerOptions { Knockout = true });
+        }
+
         if ((draw & (PdfPathPaint.Fill | PdfPathPaint.EvenOddFill)) != 0)
         {
             Path filled = ToPath(path, (draw & PdfPathPaint.EvenOddFill) != 0 ? FillRule.EvenOdd : FillRule.NonZero);

@@ -159,7 +159,14 @@ internal sealed class PdfUARules
             switch (operation.Operator)
             {
                 case "BDC":
-                    bool mcid = operation.Operands.Count > 1 && operation.Operands[1].Resolve() is PdfDictionary properties && properties.GetInt("MCID") is not null;
+                    // The property list may be written in place or named in the page's /Properties (ISO 32000-1 14.6.2).
+                    PdfObject? given = operation.Operands.Count > 1 ? operation.Operands[1].Resolve() : null;
+                    if (given is PdfName listed)
+                    {
+                        given = page.Resources?.Get<PdfDictionary>("Properties")?.Get(listed)?.Resolve();
+                    }
+
+                    bool mcid = given is PdfDictionary properties && properties.GetInt("MCID") is not null;
                     covered.Push(mcid || operation.GetName(0)?.Value == "Artifact" || (covered.Count > 0 && covered.Peek()));
                     break;
                 case "BMC":

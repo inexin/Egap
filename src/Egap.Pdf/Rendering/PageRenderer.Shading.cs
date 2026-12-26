@@ -1,5 +1,6 @@
 using System.Numerics;
 
+using Egami.Colors;
 using Egami.Drawing;
 using Egami.Pixels;
 
@@ -84,10 +85,16 @@ internal sealed partial class PageRenderer
         }
 
         Paint shaded = Shaded(paint, alpha, m);
-        if (ready.Background is RgbaF32 background && ready.Background.Value.A > 0)
+        if (ready.Background is RgbaF32 background && background.A > 0)
         {
-            // The background fills the area the shading leaves (8.7.4.3): the gradient over its colour.
-            shaded = new BlendPaint(new SolidPaint(background with { A = (float)alpha }), shaded, Egami.Operations.BlendMode.SourceOver) { BlendMode = shaded.BlendMode, Antialias = shaded.Antialias };
+            // The background fills the area the shading leaves (8.7.4.3). Both are one object: blended at full strength, then
+            // painted at the alpha.
+            shaded = new BlendPaint(new SolidPaint(background), shaded with { Opacity = 1, BlendMode = Egami.Operations.BlendMode.SourceOver }, Egami.Operations.BlendMode.SourceOver)
+            {
+                Opacity = (float)alpha,
+                BlendMode = shaded.BlendMode,
+                Antialias = shaded.Antialias,
+            };
         }
 
         return shaded;
@@ -111,7 +118,10 @@ internal sealed partial class PageRenderer
         {
             InkMap? inks = Inks;
             TransferTable? transfer = inks is null ? Transfer : null;
-            return cache.Shading(shading, inks, transfer, () => Shadings.Read(shading, colors, Resources, ColorContext.IntentOf(State.RenderingIntent), inks, transfer));
+            PdfDictionary? dictionary = shading as PdfDictionary ?? (shading as PdfStream)?.Dictionary;
+            RenderingIntent intent = ColorContext.IntentOf(State.RenderingIntent);
+            ColorUse use = new(colors, intent, ColorUse.NamedSpace(dictionary?.Get("ColorSpace"), Resources));
+            return cache.Shading(shading, use, inks, transfer, () => Shadings.Read(shading, colors, Resources, intent, inks, transfer));
         }
         catch (Exception e) when (e is InvalidDataException or ArgumentException or PdfException and not PdfLimitException)
         {
@@ -121,8 +131,22 @@ internal sealed partial class PageRenderer
     }
 
     /// <summary>A mesh shading drawn with <c>sh</c>: its triangles and patches in the current user space.</summary>
-    private void DrawMesh(ShadingPaint shading, double alpha)
+    private void DrawMesh(ShadingPaint shading, double alpha, bool layered = false)
     {
-        shading.Mesh?.Draw(canvas, new SolidPaint(new RgbaF32(1, 1, 1, 1)) { Opacity = (float)alpha, BlendMode = BlendModeOf(State.BlendMode), Antialias = settings.AntialiasPaths });
+        if (shading.Mesh is not MeshShading mesh)
+        {
+            return;
+        }
+
+        // A shading is one object whose later patches replace earlier ones: under an alpha or blend mode they are drawn
+        // together in a layer, which takes both.
+        Egami.Operations.BlendMode blend = BlendModeOf(State.BlendMode);
+        bool together = !layered && (alpha < 1 || blend != Egami.Operations.BlendMode.SourceOver);
+        int saved = together ? canvas.SaveLayer(new LayerOptions { Opacity = (float)alpha, BlendMode = blend }) : 0;
+        mesh.Draw(canvas, new SolidPaint(new RgbaF32(1, 1, 1, 1)) { Antialias = settings.AntialiasPaths });
+        if (together)
+        {
+            canvas.RestoreToCount(saved);
+        }
     }
 }
