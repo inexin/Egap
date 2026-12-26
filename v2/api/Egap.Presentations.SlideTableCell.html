@@ -187,10 +187,11 @@ Class SlideTableCell  <a class="header-action link-secondary" title="View source
 
   <h3 id="Egap_Presentations_SlideTableCell_ColumnSpan" data-uid="Egap.Presentations.SlideTableCell.ColumnSpan">
   ColumnSpan
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Tables.cs/#L569"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Tables.cs/#L572"><i class="bi bi-code-slash"></i></a>
   </h3>
 
-  <div class="markdown level1 summary"><p>The number of grid columns the cell spans (<code>gridSpan</code>): 1 unless it starts a horizontal merge.</p>
+  <div class="markdown level1 summary"><p>The number of grid columns the cell spans (<code>gridSpan</code>): 1 unless it starts a horizontal merge, and at most the
+columns from its own to the right.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -219,7 +220,7 @@ Class SlideTableCell  <a class="header-action link-secondary" title="View source
 
   <h3 id="Egap_Presentations_SlideTableCell_IsCoveredHorizontally" data-uid="Egap.Presentations.SlideTableCell.IsCoveredHorizontally">
   IsCoveredHorizontally
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Tables.cs/#L572"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Tables.cs/#L577"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Whether a merge from a cell to the left covers this one (<code>hMerge</code>).</p>
@@ -251,7 +252,7 @@ Class SlideTableCell  <a class="header-action link-secondary" title="View source
 
   <h3 id="Egap_Presentations_SlideTableCell_IsCoveredVertically" data-uid="Egap.Presentations.SlideTableCell.IsCoveredVertically">
   IsCoveredVertically
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Tables.cs/#L575"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Tables.cs/#L580"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Whether a merge from a cell above covers this one (<code>vMerge</code>).</p>
@@ -283,7 +284,7 @@ Class SlideTableCell  <a class="header-action link-secondary" title="View source
 
   <h3 id="Egap_Presentations_SlideTableCell_Origin" data-uid="Egap.Presentations.SlideTableCell.Origin">
   Origin
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Tables.cs/#L578"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Tables.cs/#L583"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The cell whose text the merged block shows: this one unless it is covered.</p>
@@ -382,7 +383,7 @@ Class SlideTableCell  <a class="header-action link-secondary" title="View source
   <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Tables.cs/#L566"><i class="bi bi-code-slash"></i></a>
   </h3>
 
-  <div class="markdown level1 summary"><p>The number of rows the cell spans (<code>rowSpan</code>): 1 unless it starts a vertical merge.</p>
+  <div class="markdown level1 summary"><p>The number of rows the cell spans (<code>rowSpan</code>): 1 unless it starts a vertical merge, and at most the rows from its own down.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -411,7 +412,7 @@ Class SlideTableCell  <a class="header-action link-secondary" title="View source
 
   <h3 id="Egap_Presentations_SlideTableCell_Text" data-uid="Egap.Presentations.SlideTableCell.Text">
   Text
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Tables.cs/#L615"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Tables.cs/#L620"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The cell's text, as <a class="xref" href="Egap.Presentations.TextBody.html#Egap_Presentations_TextBody_Text">Text</a> gives and takes it.</p>
@@ -449,7 +450,7 @@ Class SlideTableCell  <a class="header-action link-secondary" title="View source
 
   <h3 id="Egap_Presentations_SlideTableCell_TextBody" data-uid="Egap.Presentations.SlideTableCell.TextBody">
   TextBody
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Tables.cs/#L598"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Tables.cs/#L603"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The cell's text (<code>a:txBody</code>), made when the cell has none.</p>
