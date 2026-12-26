@@ -1432,7 +1432,7 @@ pivot table would move.</p>
 
   <h3 id="Egap_Spreadsheets_Worksheet_Paginate_Egap_Spreadsheets_SheetPrintOptions_" data-uid="Egap.Spreadsheets.Worksheet.Paginate(Egap.Spreadsheets.SheetPrintOptions)">
   Paginate(SheetPrintOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Worksheet.cs/#L285"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Worksheet.cs/#L288"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The sheet laid out on pages as Excel prints it: its print area or used cells, at its scale or fitted to its pages,
@@ -1605,7 +1605,7 @@ broken at its page breaks, with its titles, headings, gridlines, header and foot
 
   <h3 id="Egap_Spreadsheets_Worksheet_Replace_System_String_System_String_Egap_Spreadsheets_FindOptions_" data-uid="Egap.Spreadsheets.Worksheet.Replace(System.String,System.String,Egap.Spreadsheets.FindOptions)">
   Replace(string, string, FindOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Worksheet.Find.cs/#L45"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Worksheet.Find.cs/#L48"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Replaces matching text in the sheet's formulas and values, as Excel's Replace All does, and gives how many cells
@@ -1646,6 +1646,9 @@ changed. See <a class="xref" href="Egap.Spreadsheets.CellRange.html#Egap_Spreads
   <pre><code class="lang-csharp">int changed = sheet.Replace("Sheet1!", "Data!");</code></pre>
 
 
+  <h4 class="section" id="Egap_Spreadsheets_Worksheet_Replace_System_String_System_String_Egap_Spreadsheets_FindOptions__remarks">Remarks</h4>
+  <div class="markdown level1 remarks"><p>The cells a formula spills into are left alone. A General cell takes the number format of what is typed, such as a date's.</p>
+</div>
 
   <h4 class="section">Exceptions</h4>
   <dl class="parameters">
@@ -1653,7 +1656,7 @@ changed. See <a class="xref" href="Egap.Spreadsheets.CellRange.html#Egap_Spreads
     <dd><p>The text is null or empty, the replacement is null, or the options look in values or notes.</p>
 </dd>
     <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.invalidoperationexception">InvalidOperationException</a></dt>
-    <dd><p>A replacement makes a formula Excel's grammar refuses; the cells before it stay replaced, as in Excel.</p>
+    <dd><p>A replacement makes a formula Excel's grammar refuses, or changes part of an array formula; the cells before it stay replaced, as in Excel.</p>
 </dd>
   </dl>
 
@@ -1663,7 +1666,7 @@ changed. See <a class="xref" href="Egap.Spreadsheets.CellRange.html#Egap_Spreads
 
   <h3 id="Egap_Spreadsheets_Worksheet_SaveAsCsv_System_IO_Stream_Egap_Spreadsheets_CsvOptions_" data-uid="Egap.Spreadsheets.Worksheet.SaveAsCsv(System.IO.Stream,Egap.Spreadsheets.CsvOptions)">
   SaveAsCsv(Stream, CsvOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Worksheet.cs/#L278"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Worksheet.cs/#L281"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Writes the sheet as comma- or tab-separated text to a stream, a comma unless the options name another separator.</p>
@@ -1752,7 +1755,7 @@ for each value, ends at its last value instead, leaving out formatted empty cell
 
   <h3 id="Egap_Spreadsheets_Worksheet_SaveAsPdf_System_IO_Stream_Egap_Spreadsheets_SheetPdfOptions_" data-uid="Egap.Spreadsheets.Worksheet.SaveAsPdf(System.IO.Stream,Egap.Spreadsheets.SheetPdfOptions)">
   SaveAsPdf(Stream, SheetPdfOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Worksheet.cs/#L306"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Worksheet.cs/#L309"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Writes the sheet's printed pages as a PDF to a stream, which is left open.</p>
@@ -1795,7 +1798,7 @@ for each value, ends at its last value instead, leaving out formatted empty cell
 
   <h3 id="Egap_Spreadsheets_Worksheet_SaveAsPdf_System_String_Egap_Spreadsheets_SheetPdfOptions_" data-uid="Egap.Spreadsheets.Worksheet.SaveAsPdf(System.String,Egap.Spreadsheets.SheetPdfOptions)">
   SaveAsPdf(string, SheetPdfOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Worksheet.cs/#L297"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Worksheet.cs/#L300"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Writes the sheet's printed pages to a PDF file.</p>
@@ -1838,7 +1841,7 @@ for each value, ends at its last value instead, leaving out formatted empty cell
 
   <h3 id="Egap_Spreadsheets_Worksheet_ToPdf_Egap_Spreadsheets_SheetPdfOptions_" data-uid="Egap.Spreadsheets.Worksheet.ToPdf(Egap.Spreadsheets.SheetPdfOptions)">
   ToPdf(SheetPdfOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Worksheet.cs/#L292"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Worksheet.cs/#L295"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Makes a new PDF of the sheet's printed pages, open for more changes before it is saved; with

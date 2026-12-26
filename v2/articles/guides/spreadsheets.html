@@ -256,9 +256,11 @@ than a 64th of <code>MaxTotalSize</code> (32 MiB by default) over all shapes.</p
 <h2 id="workbooks-and-sheets">Workbooks and sheets</h2>
 <p><code>Workbook.Create()</code> starts a workbook with one empty sheet named <code>Sheet1</code>, as Excel does; <code>Workbook.CreateEmpty()</code> starts
 one with none. <code>book.Worksheets</code> holds the sheets in tab order: <code>Add</code> and <code>Insert</code> make a sheet (named <code>SheetN</code> when you
-give no name), <code>Remove</code> takes one out, <code>Move</code> changes its position, and the indexers find a sheet by position or by name.</p>
-<p>Sheet names follow Excel's rules: 1 to 31 characters, none of <code>: \ / ? * [ ]</code>, no apostrophe at the start or end, and no
-two sheets with the same name, case ignored. A name that breaks a rule throws an <code>ArgumentException</code>.</p>
+give no name), <code>Remove</code> takes one out, <code>Move</code> changes its position, and the indexers find a sheet by position or by name.
+What referred to a removed sheet reads <code>#REF!</code>, as in Excel.</p>
+<p>Sheet names follow Excel's rules: 1 to 31 characters, none of <code>: \ / ? * [ ]</code> and no control characters, no apostrophe at
+the start or end, and no two sheets with the same name, case ignored, chart sheets among them. A name that breaks a rule
+throws an <code>ArgumentException</code>.</p>
 <p><code>sheet.Visibility</code> hides a sheet's tab (<code>Hidden</code>) or hides it so that only code can show it again (<code>VeryHidden</code>), and
 <code>sheet.TabColor</code> colours the tab. <code>book.Date1904</code> says whether dates count from 1904, as old Mac workbooks do.</p>
 <h2 id="cells">Cells</h2>
@@ -433,7 +435,7 @@ apostrophes left out but for breaking a tie, and letters by <code>Workbook.Cultu
 Each row moves as if copied, with its values, styles, notes and links, and its formulas' relative references move with it,
 except those with a sheet name, which Excel leaves alone; formulas elsewhere that refer to the sorted cells don't change.
 Hidden rows stay where they are. Merged cells below the header, or part of an array formula, are refused, as Excel refuses
-them. Keys sort by formulas' last results, so calculate first when
+them, and so is a range that holds cells of a spilled array. Keys sort by formulas' last results, so calculate first when
 they have changed.</p>
 <pre><code class="lang-csharp">using Egap.Spreadsheets;
 
@@ -462,8 +464,9 @@ if (sheet.AutoFilter is { } filter)
 Find All and Replace All do, with <code>*</code>, <code>?</code> and <code>~</code> as Excel's wildcards. <code>FindOptions</code> sets match case, whole cell, the
 order, and where to look: in what the formula bar shows (formulas with <code>=</code>, in Excel's English form, and values as typed,
 in the workbook's culture), in what cells show, or in notes. Replacing works in the formula bar's text: every match is
-replaced, and the result is entered as if typed, so a formula stays a formula and <code>12</code> becomes a number. When a
-replacement makes a formula Excel refuses, the replace stops there, as Excel's does.</p>
+replaced, and the result is entered as if typed, so a formula stays a formula and <code>12</code> becomes a number, and a General cell
+takes the number format of what is typed, such as a date's. The cells a formula spills into are left alone, and part of an
+array formula is refused. When a replacement makes a formula Excel refuses, the replace stops there, as Excel's does.</p>
 <pre><code class="lang-csharp">using Egap.Spreadsheets;
 
 Workbook book = Workbook.Load(&quot;budget.xlsx&quot;);
@@ -895,7 +898,8 @@ whole-column range reads only as far as the sheet holds anything.</p>
 <h2 id="tables-validation-and-conditional-formatting">Tables, validation and conditional formatting</h2>
 <p><code>sheet.Tables</code> holds Excel tables: a named range with a header row, filter buttons, a style and an optional totals row,
 which formulas can name, as in <code>SUM(Sales[Amount])</code>. <code>Add</code> names empty header cells <code>Column1</code>, <code>Column2</code> and so on and
-turns other values into text, as Excel does; saving keeps the header cells and the column names the same.
+turns other values into text, as Excel does; saving keeps the header cells and the column names the same. Setting a
+table's <code>Name</code> or a column's <code>Name</code> renames it in the formulas that refer to it, and a column's also writes its header cell.
 <code>sheet.DataValidations</code> says what cells take and shows drop-down lists and input messages, and
 <code>sheet.ConditionalFormats</code> holds rules that style cells by their values or draw bars, colour scales and icons in them.</p>
 <pre><code class="lang-csharp">using Egap.Spreadsheets;

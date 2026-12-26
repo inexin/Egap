@@ -159,8 +159,8 @@ bubble sizes and error amounts must be numbers, so <code>SetText</code> throws o
 <p>A property only one kind of part has reads as null on the other, and setting it there does nothing: a <code>cx:</code> chart has no
 markers, plot groupings or manual layouts, and a <code>c:</code> chart has no bins or subtotals.</p>
 <h2 id="making-a-chart">Making a chart</h2>
-<p><code>AddChart</code> reads a range: a first row of text gives the names, leading text columns the categories and each other column a
-series. A scatter chart takes its X values from the first column, and a bubble chart reads X, then Y and size for each series.</p>
+<p><code>AddChart</code> reads a range: leading text columns give the categories and each other column a series. The first row gives the
+series their names when one of them has text there, or when the top left cell is empty. A scatter chart takes its X values from the first column, and a bubble chart reads X, then Y and size for each series.</p>
 <pre><code class="lang-csharp">using Egap.Documents.Charts;
 using Egap.Spreadsheets;
 
