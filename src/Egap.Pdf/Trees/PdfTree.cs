@@ -1,4 +1,7 @@
+using System.Runtime.CompilerServices;
+
 using Egap.Pdf.IO;
+using Egap.Pdf.Objects;
 
 namespace Egap.Pdf.Trees;
 
@@ -21,16 +24,20 @@ internal abstract class PdfTree<TKey>
     private static readonly PdfName Kids = "Kids";
     private static readonly PdfName Limits = "Limits";
 
+    // What reading a whole tree found, by its root, so that every view of the tree shares it: it holds until one of the
+    // indirect objects the tree's nodes are part of changes. Without it, edits through new views take quadratic time.
+    private static readonly ConditionalWeakTable<PdfDictionary, Check> Checks = new();
+
     private readonly PdfObjectTable objects;
     private readonly WarningLog log;
     private bool warned;
-    private bool checkedForEdit;
 
     // What lookups have read, good until an object changes: the nodes' kids, the leaves found sorted, and the entries of a
     // tree that cannot be walked. Without it, looking up every name of such a tree takes quadratic time.
     private readonly Dictionary<PdfDictionary, List<(PdfDictionary Node, TKey Low, TKey High)>?> orderedKids = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<PdfArray> sortedLeaves = new(ReferenceEqualityComparer.Instance);
     private List<KeyValuePair<TKey, PdfObject>>? allEntries;
+    private List<KeyValuePair<TKey, PdfObject>>? everyEntry;
     private long readAt;
 
     private protected PdfTree(PdfDictionary root, PdfObjectTable objects, WarningLog log)
@@ -59,23 +66,34 @@ internal abstract class PdfTree<TKey>
         List<KeyValuePair<TKey, PdfObject>> entries = Read(out bool broken);
         if (broken)
         {
-            Warn("its nodes loop, are malformed, have wrong limits or hold entries out of order");
-            List<KeyValuePair<TKey, PdfObject>> sorted = [.. entries.Index().OrderBy(e => e.Item.Key, Comparer<TKey>.Create(Compare)).ThenBy(e => e.Index).Select(e => e.Item)];
-            entries.Clear();
-            foreach (KeyValuePair<TKey, PdfObject> entry in sorted)
-            {
-                if (entries.Count == 0 || Compare(entries[^1].Key, entry.Key) != 0)
-                {
-                    entries.Add(entry);
-                }
-            }
+            WarnBroken();
+            Sort(entries);
         }
 
         return entries;
     }
 
+    private void WarnBroken()
+    {
+        Warn("its nodes loop, are malformed, have wrong limits or hold entries out of order");
+    }
+
+    /// <summary>Sorts the entries of a broken tree, keeping the first of duplicate keys.</summary>
+    private void Sort(List<KeyValuePair<TKey, PdfObject>> entries)
+    {
+        List<KeyValuePair<TKey, PdfObject>> sorted = [.. entries.Index().OrderBy(e => e.Item.Key, Comparer<TKey>.Create(Compare)).ThenBy(e => e.Index).Select(e => e.Item)];
+        entries.Clear();
+        foreach (KeyValuePair<TKey, PdfObject> entry in sorted)
+        {
+            if (entries.Count == 0 || Compare(entries[^1].Key, entry.Key) != 0)
+            {
+                entries.Add(entry);
+            }
+        }
+    }
+
     /// <summary>Every entry in tree order, and whether anything in the tree is malformed.</summary>
-    private List<KeyValuePair<TKey, PdfObject>> Read(out bool broken)
+    private List<KeyValuePair<TKey, PdfObject>> Read(out bool broken, HashSet<IndirectEntry>? owners = null)
     {
         List<KeyValuePair<TKey, PdfObject>> entries = [];
         broken = false;
@@ -84,6 +102,11 @@ internal abstract class PdfTree<TKey>
         seen.Add(Root);
         while (pending.TryPop(out PdfDictionary? node))
         {
+            if (owners is not null)
+            {
+                Watch(owners, node);
+            }
+
             broken |= node != Root && !LimitsMatch(node);
             if (node[EntriesKey] is not null || node[Kids] is null)
             {
@@ -136,8 +159,7 @@ internal abstract class PdfTree<TKey>
                 return true;
             }
 
-            value = PdfNull.Instance;
-            return false;
+            return TryGetDespiteLimits(key, out value);
         }
 
         int found = Floor(allEntries ??= Entries(), key);
@@ -149,6 +171,88 @@ internal abstract class PdfTree<TKey>
 
         value = PdfNull.Instance;
         return false;
+    }
+
+    /// <summary>
+    /// After a walk down by <c>/Limits</c> found nothing: in a tree with wrong ones the key may be elsewhere, so a tree that
+    /// reading it whole shows to be broken is searched entry by entry.
+    /// </summary>
+    private bool TryGetDespiteLimits(TKey key, out PdfObject value)
+    {
+        value = PdfNull.Instance;
+        if (Root[Kids] is null)
+        {
+            return false;
+        }
+
+        if (everyEntry is null)
+        {
+            if (Checked() is { Broken: false })
+            {
+                return false;
+            }
+
+            everyEntry = Read(out bool broken);
+            if (!broken)
+            {
+                return false;
+            }
+
+            Sort(everyEntry);
+        }
+
+        int found = Floor(everyEntry, key);
+        if (found < 0 || Compare(everyEntry[found].Key, key) != 0)
+        {
+            return false;
+        }
+
+        WarnBroken();
+        value = everyEntry[found].Value;
+        return true;
+    }
+
+    /// <summary>What reading the whole tree found, kept until a node's object changes; reads it when there is nothing to go on.</summary>
+    private Check Checked()
+    {
+        if (Checks.TryGetValue(Root, out Check? check) && check.Owners.All(o => o.ChangedAt <= check.At))
+        {
+            return check;
+        }
+
+        HashSet<IndirectEntry> owners = [];
+        Read(out bool broken, owners);
+        check = new Check(owners, broken) { At = objects.ChangeCount };
+
+        // A root outside the document's objects has nothing to tell of its changes.
+        if (PdfObjectTable.OwnerOf(Root) is not null)
+        {
+            Checks.AddOrUpdate(Root, check);
+        }
+
+        return check;
+    }
+
+    private static void Watch(HashSet<IndirectEntry> owners, PdfDictionary node)
+    {
+        foreach (PdfObject? part in (ReadOnlySpan<PdfObject?>)[node, node.Get<PdfArray>(Kids), node.Get<PdfArray>("Names") ?? node.Get<PdfArray>("Nums")])
+        {
+            if (part is not null && PdfObjectTable.OwnerOf(part) is { } owner)
+            {
+                owners.Add(owner);
+            }
+        }
+    }
+
+    /// <summary>After an edit of its own, what was checked still holds, with any node the edit made watched too.</summary>
+    private void Keep(Check check, IEnumerable<PdfDictionary> path)
+    {
+        foreach (PdfDictionary node in path)
+        {
+            Watch(check.Owners, node);
+        }
+
+        check.At = objects.ChangeCount;
     }
 
     /// <summary>
@@ -205,7 +309,6 @@ internal abstract class PdfTree<TKey>
         if (readAt != objects.ChangeCount)
         {
             Forget();
-            checkedForEdit = false;
         }
     }
 
@@ -214,6 +317,7 @@ internal abstract class PdfTree<TKey>
         orderedKids.Clear();
         sortedLeaves.Clear();
         allEntries = null;
+        everyEntry = null;
         readAt = objects.ChangeCount;
     }
 
@@ -222,7 +326,7 @@ internal abstract class PdfTree<TKey>
     {
         ArgumentNullException.ThrowIfNull(value);
         Refresh();
-        List<(PdfDictionary Node, int Index)> path = DescendForEdit(key);
+        List<(PdfDictionary Node, int Index)> path = DescendForEdit(key, out Check check);
         PdfDictionary leafNode = path[^1].Node;
         if (leafNode.Get<PdfArray>(EntriesKey) is not PdfArray leaf)
         {
@@ -234,6 +338,7 @@ internal abstract class PdfTree<TKey>
         if (index >= 0)
         {
             leaf[(index * 2) + 1] = value;
+            Keep(check, path.Select(p => p.Node));
             Forget();
             return;
         }
@@ -244,8 +349,9 @@ internal abstract class PdfTree<TKey>
 
         // Limits first, so a split gives its new node the right ones, then again for the nodes the split changed.
         FixLimits(path);
-        SplitUp(path);
+        SplitUp(path, check);
         FixLimits(path);
+        Keep(check, path.Select(p => p.Node));
         Forget();
     }
 
@@ -254,7 +360,7 @@ internal abstract class PdfTree<TKey>
     public bool Remove(TKey key)
     {
         Refresh();
-        List<(PdfDictionary Node, int Index)> path = DescendForEdit(key);
+        List<(PdfDictionary Node, int Index)> path = DescendForEdit(key, out Check check);
         if (path[^1].Node.Get<PdfArray>(EntriesKey) is not PdfArray leaf || Search(leaf, key) is var index && index < 0)
         {
             return false;
@@ -279,6 +385,7 @@ internal abstract class PdfTree<TKey>
         }
 
         FixLimits(path);
+        Keep(check, path.Select(p => p.Node));
         Forget();
         return true;
     }
@@ -375,28 +482,20 @@ internal abstract class PdfTree<TKey>
     }
 
     /// <summary>
-    /// The path to the leaf where <paramref name="key"/> is or belongs, for an edit. The first edit through this view reads
-    /// the whole tree once, since a wrong <c>/Limits</c> anywhere would send keys to the wrong leaf; a broken tree is
-    /// rebuilt. Later edits through the same view only walk their path.
+    /// The path to the leaf where <paramref name="key"/> is or belongs, for an edit. The first edit of a tree reads it
+    /// whole, since a wrong <c>/Limits</c> anywhere would send keys to the wrong leaf; a broken tree is rebuilt. Later edits
+    /// only walk their path, until something else changes a node.
     /// </summary>
-    private List<(PdfDictionary Node, int Index)> DescendForEdit(TKey key)
+    private List<(PdfDictionary Node, int Index)> DescendForEdit(TKey key, out Check check)
     {
-        if (!checkedForEdit)
-        {
-            checkedForEdit = true;
-            Read(out bool broken);
-            if (broken)
-            {
-                Rebuild();
-            }
-        }
-
-        if (TryDescendForEdit(key) is { } path)
+        check = Checked();
+        if (!check.Broken && TryDescendForEdit(key) is { } path)
         {
             return path;
         }
 
         Rebuild();
+        check = Checked();
         return TryDescendForEdit(key)!;
     }
 
@@ -424,9 +523,8 @@ internal abstract class PdfTree<TKey>
             path.Add((node, chosen));
         }
 
-        PdfObject? entries = node[EntriesKey];
-        return entries is null ? (node == Root ? path : null)
-            : node.Get<PdfArray>(EntriesKey) is PdfArray leaf && entries is PdfArray && IsSortedLeaf(leaf) ? path
+        return node[EntriesKey] is null ? (node == Root ? path : null)
+            : node.Get<PdfArray>(EntriesKey) is PdfArray leaf && IsSortedLeaf(leaf) ? path
             : null;
     }
 
@@ -546,7 +644,7 @@ internal abstract class PdfTree<TKey>
     }
 
     /// <summary>Splits every node on the path that holds more than <see cref="MaxNodeSize"/> kids or entries, leaf first.</summary>
-    private void SplitUp(List<(PdfDictionary Node, int Index)> path)
+    private void SplitUp(List<(PdfDictionary Node, int Index)> path, Check check)
     {
         for (int depth = path.Count - 1; depth >= 0; depth--)
         {
@@ -580,12 +678,15 @@ internal abstract class PdfTree<TKey>
                 SetLimits(first);
                 SetLimits(sibling);
                 path.Insert(1, (first, 0));
+                Watch(check.Owners, first);
+                Watch(check.Owners, sibling);
                 return;
             }
 
             SetLimits(sibling);
             PdfArray parentKids = path[depth - 1].Node.Get<PdfArray>(Kids)!;
             parentKids.Insert(path[depth].Index + 1, objects.Add(sibling));
+            Watch(check.Owners, sibling);
         }
     }
 
@@ -697,15 +798,14 @@ internal abstract class PdfTree<TKey>
         Root[Kids] = new PdfArray(level.Select(n => (PdfObject)objects.Add(n)));
     }
 
-    /// <summary>A value that can be put in a new place: a direct array or dictionary is taken out of its old one.</summary>
+    /// <summary>
+    /// A value that can be put in a new place: a direct array or dictionary is let go of its old one, which nothing reaches
+    /// after the rebuild. It stays the same object, so a caller holding it can still move it.
+    /// </summary>
     private static PdfObject Detach(PdfObject value)
     {
-        return value switch
-        {
-            PdfArray array => array.Clone(),
-            PdfDictionary dictionary => dictionary.Clone(),
-            _ => value,
-        };
+        Containment.Release(value);
+        return value;
     }
 
     private void Warn(string what)
@@ -715,5 +815,15 @@ internal abstract class PdfTree<TKey>
             warned = true;
             log.Add(PdfWarningCode.MalformedTree, $"A {Kind} was malformed: {what}.");
         }
+    }
+
+    private sealed class Check(HashSet<IndirectEntry> owners, bool broken)
+    {
+        public HashSet<IndirectEntry> Owners { get; } = owners;
+
+        public bool Broken { get; } = broken;
+
+        /// <summary>The change count the owners were last seen at.</summary>
+        public long At { get; set; }
     }
 }
