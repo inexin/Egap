@@ -506,7 +506,7 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
             Changes = changes,
             Anchors = anchors,
             Vanishes = deletionAnchors && paragraph.MarkRevision is { Removes: true } && labelLength == 0 && objects.Count == 0 && floats.Count == 0
-                && paragraph.Inlines.OfType<Run>().All(r => r.Revision is { Removes: true } || r.Text.Length == 0),
+                && spans.Count == 0,
             MissingDictionaries = unhyphenated,
             Rubies = rubies,
             TabLeaders = leaders,
@@ -1216,8 +1216,14 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
 
     private const double LeastDefaultTabStop = 1;
 
-    /// <summary>The default tab stops alone, at the interval they were made for, shared by paragraphs with no stops of their own.</summary>
-    private (double Interval, List<EgamiTab> Stops)? defaultTabs;
+    /// <summary>
+    /// The default tab stops alone, by the interval and box edge they were made for, shared by paragraphs with no stops of
+    /// their own.
+    /// </summary>
+    private readonly Dictionary<(double Interval, double Origin), List<EgamiTab>> defaultTabs = [];
+
+    /// <summary>How many of those lists are kept: a document has a few indents, and more are made again.</summary>
+    private const int MaxDefaultTabLists = 64;
 
     private static readonly FontFeature[] NoLigatures = [FontFeature.Parse("liga=0"), FontFeature.Parse("clig=0")];
 
@@ -1524,24 +1530,29 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
         // default font (CSS tab-size), so the stops are given explicitly, as far as any page reaches.
         // At least a point apart, however small the file says: finer stops add nothing to see and there is one for each.
         double interval = document.Settings.DefaultTabStop > 0 ? Math.Max(document.Settings.DefaultTabStop, LeastDefaultTabStop) : 36;
+        // Word counts them from the margin, whatever the indent; elsewhere (CSS's tab-size) they count from the box's edge.
+        double origin = !format.Bidi && document.Settings.WordCompatibility.SpacesLikeWord ? lineStart : 0;
         IReadOnlyList<EgamiTab> stops = tabs;
-        if (tabs.Count == 0 && defaultTabs is { } shared && shared.Interval == interval)
+        if (tabs.Count == 0 && defaultTabs.TryGetValue((interval, origin), out List<EgamiTab>? shared))
         {
-            // Most paragraphs have only the default stops; they share one list.
-            stops = shared.Stops;
+            // Most paragraphs have only the default stops; those with one box edge share a list.
+            stops = shared;
         }
         else
         {
             bool onlyDefaults = tabs.Count == 0;
             double after = tabs.Count > 0 ? tabs[^1].Position : 0;
-            for (double stop = (Math.Floor(after / interval) + 1) * interval; stop <= DefaultStopsReach; stop += interval)
+            for (double stop = (Math.Floor((origin + after) / interval) + 1) * interval; stop <= DefaultStopsReach; stop += interval)
             {
-                tabs.Add(new EgamiTab((float)stop));
+                if (stop - origin > 0.01)
+                {
+                    tabs.Add(new EgamiTab((float)(stop - origin)));
+                }
             }
 
-            if (onlyDefaults)
+            if (onlyDefaults && defaultTabs.Count < MaxDefaultTabLists)
             {
-                defaultTabs = (interval, tabs);
+                defaultTabs[(interval, origin)] = tabs;
             }
         }
 

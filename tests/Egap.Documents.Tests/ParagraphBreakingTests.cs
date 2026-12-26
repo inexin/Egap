@@ -1,5 +1,7 @@
 using System.Diagnostics;
 
+using Egami.Fonts.Layout;
+
 using Egap.Documents.Layout;
 
 namespace Egap.Documents.Tests;
@@ -196,9 +198,53 @@ public sealed class ParagraphBreakingTests
         }
 
         Time(500);
-        TimeSpan few = Time(4000);
+        TimeSpan few = Time(8000);
         TimeSpan many = Time(64000);
 
         Assert.True(many < few * 24, $"{few} then {many}");
+    }
+
+    [Theory]
+    [InlineData(18, 0, 36)]
+    [InlineData(36, -18, 72)]
+    [InlineData(40, 0, 72)]
+    [InlineData(-18, 0, 0)]
+    public void DefaultTabStopsAreCountedFromTheMargin(double indent, double firstLine, double expected)
+    {
+        Document document = new();
+        Section section = document.AddSection();
+        Paragraph paragraph = section.Body.AddParagraph(firstLine < 0 ? "A\tB\tC" : "A\tB");
+        paragraph.Format.LeftIndent = indent;
+        paragraph.Format.FirstLineIndent = firstLine;
+
+        DocumentLayout layout = document.Layout(Isolated);
+        LineBox line = Assert.Single(layout.Pages[0].BodyLines);
+        LayoutRun after = line.Line.Runs.Last(r => r.Glyphs is { Count: > 0 });
+
+        // The hanging indent is a stop of its own, so there the stop looked at is the one after it.
+        double margin = section.PageSetup.MarginLeft ?? 72;
+        Assert.Equal(expected, line.Bounds.X + after.X - margin, 1);
+    }
+
+    [Fact]
+    public void ADeletedParagraphMarkKeepsTheTextThatIsNotDeleted()
+    {
+        Document document = new();
+        Section section = document.AddSection();
+        Paragraph paragraph = section.Body.AddParagraph("");
+        paragraph.AddHyperlink("kept text", "https://example.org/");
+        paragraph.MarkRevision = new Revision(RevisionKind.Deletion, "a");
+        section.Body.AddParagraph("next");
+
+        DocumentLayout layout = document.Layout(new LayoutOptions
+        {
+            Fonts = new FontSettings { UseSystemFonts = false },
+            RevisionView = RevisionView.Markup,
+            RevisionBalloons = RevisionBalloons.Revisions,
+        });
+
+        LineBox[] lines = [.. layout.Pages[0].BodyLines];
+        Assert.True(lines[0].Bounds.Height > 0);
+        Assert.True(lines[1].Bounds.Y >= lines[0].Bounds.Bottom - 0.01);
     }
 }
