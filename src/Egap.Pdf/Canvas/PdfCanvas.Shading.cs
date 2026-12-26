@@ -1,6 +1,5 @@
 using System.Buffers.Binary;
 using System.Numerics;
-using System.Runtime.CompilerServices;
 
 using Egami;
 using Egami.Drawing;
@@ -41,9 +40,6 @@ public sealed partial class PdfCanvas
 
     /// <summary>How many times larger <see cref="TileXObject"/> writes a small tile.</summary>
     private const int TileEnlargement = 4;
-
-    /// <summary>The enlarged copy of each small tile, kept while the tile is.</summary>
-    private static readonly ConditionalWeakTable<Raster, Raster<Rgba8>> EnlargedTiles = [];
 
     /// <summary>Whether the drawing call in progress opened its own <c>q</c> that <see cref="Finish"/> must close.</summary>
     private bool restoreAfterDraw;
@@ -626,27 +622,26 @@ public sealed partial class PdfCanvas
             return ImageXObject(image);
         }
 
-        Raster<Rgba8> enlarged = EnlargedTiles.GetValue(image, static tile =>
-        {
-            using Raster<Rgba8> source = tile.As<Rgba8>();
-            Raster<Rgba8> blocks = Raster.Create(tile.Width * TileEnlargement, tile.Height * TileEnlargement, default(Rgba8));
-            for (int y = 0; y < blocks.Height; y++)
-            {
-                Span<Rgba8> from = source.Row(y / TileEnlargement), to = blocks.Row(y);
-                for (int x = 0; x < to.Length; x++)
-                {
-                    to[x] = from[x / TileEnlargement];
-                }
-            }
+        return ImageXObject(image, tile: true);
+    }
 
-            return blocks;
-        });
-        return Page.Document.WrittenResources.ForInstance(enlarged, () =>
+    /// <summary>Writes a small tile <see cref="TileEnlargement"/> times larger, marked not to be smoothed.</summary>
+    private PdfReference WriteTile(Raster tile)
+    {
+        using Raster<Rgba8> source = tile.As<Rgba8>();
+        using Raster<Rgba8> enlarged = Raster.Create(tile.Width * TileEnlargement, tile.Height * TileEnlargement, default(Rgba8));
+        for (int y = 0; y < enlarged.Height; y++)
         {
-            PdfStream stream = ImageEncoder.Encode(Page.Document, enlarged);
-            stream.Dictionary["Interpolate"] = PdfBoolean.False;
-            return Page.Document.Objects.Add(stream);
-        });
+            Span<Rgba8> from = source.Row(y / TileEnlargement), to = enlarged.Row(y);
+            for (int x = 0; x < to.Length; x++)
+            {
+                to[x] = from[x / TileEnlargement];
+            }
+        }
+
+        PdfStream stream = ImageEncoder.Encode(Page.Document, enlarged);
+        stream.Dictionary["Interpolate"] = PdfBoolean.False;
+        return Page.Document.Objects.Add(stream);
     }
 
     /// <summary>

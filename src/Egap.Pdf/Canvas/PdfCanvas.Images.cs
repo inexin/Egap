@@ -14,9 +14,10 @@ using Egap.Pdf.Images;
 namespace Egap.Pdf;
 
 /// <summary>
-/// Images on the PDF canvas. A raster becomes an image XObject written once however often it is drawn: 8 or 16 bits as the
-/// raster has them, gray when every pixel is, alpha as a soft mask, and the raster's ICC profile as an ICCBased colour space
-/// when it is an RGB or gray profile. A JPEG drawn as an <see cref="EncodedImage"/> is embedded as it is stored, with
+/// Images on the PDF canvas. A raster becomes an image XObject written once however often it is drawn unchanged: 8 or 16
+/// bits as the raster has them, gray when every pixel is, alpha as a soft mask, and the raster's ICC profile as an ICCBased
+/// colour space when it is an RGB or gray profile. Its pixels and profile are read at each draw, so a raster changed since
+/// an earlier draw is written again and each draw shows what the raster held then. A JPEG drawn as an <see cref="EncodedImage"/> is embedded as it is stored, with
 /// <c>/DCTDecode</c>, when it is a plain 8-bit gray or colour JPEG (Phase 3 task 7's hook); anything else is decoded first.
 /// </summary>
 public sealed partial class PdfCanvas
@@ -131,7 +132,8 @@ public sealed partial class PdfCanvas
     private void PlaceDeviceImage(Raster image, RectF device)
     {
         CloseGroup();
-        PdfName name = AddResource("XObject", ImageXObject(image));
+        // The image is this fallback's own, drawn once.
+        PdfName name = AddResource("XObject", WriteImage(image));
         content.Save().Transform(device.Width, 0, 0, -device.Height, device.X, device.Y + device.Height).Draw(name).Restore();
     }
 
@@ -251,10 +253,25 @@ public sealed partial class PdfCanvas
         return top < 0 ? null : new Rect(left, top, right - left + 1, bottom - top + 1);
     }
 
-    /// <summary>The raster's image XObject, written the first time it is drawn.</summary>
-    private PdfReference ImageXObject(Raster image)
+    /// <summary>
+    /// The raster's image XObject, written the first time it is drawn and again when its pixels or profile have changed since.
+    /// With <paramref name="tile"/>, the enlarged form a small pattern tile drawn with nearest sampling takes.
+    /// </summary>
+    private PdfReference ImageXObject(Raster image, bool tile = false)
     {
-        return Page.Document.WrittenResources.ForInstance(image, () => WriteImage(image));
+        Dictionary<(RasterFingerprint, bool Tile), PdfReference> written =
+            Page.Document.WrittenResources.ForInstance(image, static () => new Dictionary<(RasterFingerprint, bool), PdfReference>());
+        (RasterFingerprint, bool) key = (RasterFingerprint.Of(image), tile);
+        lock (written)
+        {
+            if (!written.TryGetValue(key, out PdfReference? xObject))
+            {
+                xObject = tile ? WriteTile(image) : WriteImage(image);
+                written.Add(key, xObject);
+            }
+
+            return xObject;
+        }
     }
 
     private PdfReference WriteImage(Raster image)

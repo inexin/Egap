@@ -3,7 +3,9 @@ using System.Text;
 
 using Egami;
 using Egami.Drawing;
+using Egami.Colors;
 using Egami.Fonts;
+using Egami.Operations;
 using Egami.Pixels;
 
 namespace Egap.Pdf.Tests.Canvas;
@@ -213,4 +215,74 @@ public sealed class PdfCanvasFidelityTests
         // 300 units at 300 units an inch are one inch: 300 pixels at 300 dpi, and the blur around them.
         Assert.InRange(image.Width, 300, 340);
     }
+    [Fact]
+    public void ARasterChangedBetweenTwoDrawsIsWrittenAgain()
+    {
+        using Raster<Rgba8> image = Raster.Create<Rgba8>(8, 8, new Rgba8(255, 0, 0, 255));
+        using PdfDocument pdf = PdfDocument.Create();
+        PdfPage page = pdf.Pages.AddBlank(new PdfRectangle(0, 0, 100, 100));
+        using (PdfCanvas canvas = new(page))
+        {
+            canvas.DrawImage(image, new RectF(0, 0, 20, 20));
+            canvas.DrawImage(image, new RectF(20, 0, 20, 20));
+            image.Row(3)[5] = new Rgba8(254, 0, 0, 255);
+            canvas.DrawImage(image, new RectF(40, 0, 20, 20));
+            image.Metadata.IccProfile = ColorProfile.DisplayP3.ToIcc();
+            canvas.DrawImage(image, new RectF(60, 0, 20, 20));
+            image.Metadata.IccProfile = default;
+            image.Row(3)[5] = new Rgba8(255, 0, 0, 255);
+            canvas.DrawImage(image, new RectF(80, 0, 20, 20));
+        }
+
+        // Unchanged, or changed back, it is the image already written.
+        Assert.Equal(3, page.Resources!.Get<PdfDictionary>("XObject")!.Entries.Select(e => e.Value).Distinct().Count());
+        using Raster<Rgba8> raster = page.Render(new PdfRenderOptions { Dpi = 72 });
+        Assert.Equal((255, 0), (raster.GetPixel(10, 10).R, raster.GetPixel(10, 10).G));
+        Assert.Equal(raster.GetPixel(10, 10), raster.GetPixel(90, 10));
+        Assert.Equal(raster.GetPixel(10, 10), raster.GetPixel(30, 10));
+    }
+
+    [Fact]
+    public void APaddedRasterChangedBetweenTwoDrawsIsWrittenAgain()
+    {
+        Rgba8[] pixels = new Rgba8[12 * 8];
+        using Raster<Rgba8> image = Raster.Wrap<Rgba8>(pixels, 8, 8, 12);
+        using PdfDocument pdf = PdfDocument.Create();
+        PdfPage page = pdf.Pages.AddBlank(new PdfRectangle(0, 0, 100, 100));
+        using (PdfCanvas canvas = new(page))
+        {
+            canvas.DrawImage(image, new RectF(0, 0, 20, 20));
+            pixels[10] = new Rgba8(1, 2, 3, 255);
+            canvas.DrawImage(image, new RectF(20, 0, 20, 20));
+            pixels[13] = new Rgba8(1, 2, 3, 255);
+            canvas.DrawImage(image, new RectF(40, 0, 20, 20));
+        }
+
+        // A byte in a row's padding is no part of the picture; one in its second row is.
+        Assert.Equal(2, page.Resources!.Get<PdfDictionary>("XObject")!.Entries.Select(e => e.Value).Distinct().Count());
+    }
+
+    [Fact]
+    public void ASmallPatternTileChangedBetweenTwoFillsIsWrittenAgain()
+    {
+        using Raster<Rgba8> tile = Raster.Create<Rgba8>(4, 4, new Rgba8(255, 0, 0, 255));
+        using PdfDocument pdf = PdfDocument.Create();
+        PdfPage page = pdf.Pages.AddBlank(new PdfRectangle(0, 0, 100, 100));
+        ImagePaint paint = new(tile, TileMode.Repeat, TileMode.Repeat, new SamplingOptions { Filter = ResampleFilter.Nearest });
+        using (PdfCanvas canvas = new(page))
+        {
+            canvas.FillRect(new RectF(0, 0, 40, 40), paint);
+            for (int y = 0; y < 4; y++)
+            {
+                tile.Row(y).Fill(new Rgba8(0, 0, 255, 255));
+            }
+
+            canvas.FillRect(new RectF(50, 0, 40, 40), paint);
+        }
+
+        using Raster<Rgba8> raster = page.Render(new PdfRenderOptions { Dpi = 72 });
+        Assert.Equal((255, 0), (raster.GetPixel(20, 20).R, raster.GetPixel(20, 20).B));
+        Assert.Equal((0, 255), (raster.GetPixel(70, 20).R, raster.GetPixel(70, 20).B));
+    }
+
 }
