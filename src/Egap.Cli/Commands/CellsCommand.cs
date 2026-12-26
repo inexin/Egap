@@ -35,7 +35,7 @@ internal static class CellsCommand
         command.SetAction(result =>
         {
             BatchOptions batch = inputs.Batch(session, result);
-            session.Takes = ["xlsx", "xlsm", "xltx", "xltm", "ods", "csv", "tsv", "tab"];
+            session.Takes = EgapSession.Sheets;
             List<InputFile> files = inputs.Expand(session, result);
             int most = result.GetValue(maxCells);
             if (most <= 0)

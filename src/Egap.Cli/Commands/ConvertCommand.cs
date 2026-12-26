@@ -106,6 +106,7 @@ internal static class ConvertCommand
                 batch = batch with { Jobs = 1 };
             }
 
+            session.Takes = EgapSession.Convertible;
             List<InputFile> files = inputs.Expand(session, result);
             OutputTemplate template = output.Template(session, result, files)!;
             string target = Target(result.GetValue(to), template);

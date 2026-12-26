@@ -12,7 +12,7 @@ internal sealed class InputOptions
 
     public Argument<string[]> Inputs { get; }
 
-    public Option<bool> Recursive { get; } = new("--recursive", "-r") { Description = "Take every file egap reads in folders given as inputs, at any depth." };
+    public Option<bool> Recursive { get; } = new("--recursive", "-r") { Description = "Take every file the command reads in folders given as inputs, at any depth." };
 
     public Option<int> Jobs { get; } = new("--jobs", "-j") { Description = "How many files to work on at once; 0 (the default) for one per processor.", HelpName = "count" };
 

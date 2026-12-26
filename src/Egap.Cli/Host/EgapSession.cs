@@ -17,15 +17,28 @@ namespace Egap.Cli.Host;
 /// </summary>
 internal sealed class EgapSession : CliHostSession
 {
-    /// <summary>The extensions egap reads: PDFs and everything <c>convert</c> takes.</summary>
-    private static readonly HashSet<string> Readable = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "pdf", "html", "htm", "xhtml", "mht", "mhtml", "epub", "md", "markdown", "mdown", "mkd", "txt", "text",
-        "docx", "dotx", "docm", "dotm", "doc", "dot", "mcw", "rtf", "odt", "ott", "fodt", "fott", "fo", "xslfo", "fob", "xml", "eml", "emlx", "msg",
-        "xlsx", "xlsm", "xltx", "xltm", "ods", "csv", "tsv", "tab",
-        "pptx", "pptm", "ppsx", "ppsm", "potx", "potm", "ppt", "pps", "pot", "odp", "otp", "fodp",
+    /// <summary>What a command takes from a folder unless it says otherwise: most read PDFs alone.</summary>
+    public static readonly string[] PdfFiles = ["pdf"];
+
+    /// <summary>The workbooks egap calculates.</summary>
+    public static readonly string[] Workbooks = ["xlsx", "xlsm", "xltx", "xltm"];
+
+    /// <summary>The files whose cells egap reads.</summary>
+    public static readonly string[] Sheets = [.. Workbooks, "csv", "tsv", "tab"];
+
+    /// <summary>The presentations egap reads.</summary>
+    public static readonly string[] Decks = ["pptx", "pptm", "ppsx", "ppsm", "potx", "potm", "ppt", "pps", "pot", "odp", "otp", "fodp"];
+
+    /// <summary>The e-mail messages egap reads.</summary>
+    public static readonly string[] Messages = ["eml", "emlx", "msg"];
+
+    /// <summary>What <c>convert</c> reads.</summary>
+    public static readonly string[] Convertible =
+    [
+        .. PdfFiles, .. Sheets, .. Decks, .. Messages, "html", "htm", "xhtml", "mht", "mhtml", "epub", "md", "markdown", "mdown", "mkd", "txt", "text",
+        "docx", "dotx", "docm", "dotm", "doc", "dot", "mcw", "rtf", "odt", "ott", "fodt", "fott", "fo", "xslfo", "fob", "xml",
         "png", "jpg", "jpeg", "gif", "bmp", "tif", "tiff", "webp", "djvu", "djv", "ps", "eps", "epsf", "epsi", "xps", "oxps",
-    };
+    ];
 
     /// <summary>The full paths of every input named so far, which no output may replace.</summary>
     private readonly ConcurrentDictionary<string, string> _inputs = new(OutputOptions.PathComparer);
@@ -47,7 +60,7 @@ internal sealed class EgapSession : CliHostSession
     /// <summary>Gets or sets the steps of a <c>run</c> given as values rather than words (<c>egap mcp</c>'s run tool).</summary>
     public object? Run { get; set; }
 
-    /// <summary>Gets or sets the extensions a command takes from a folder, when it reads fewer than egap does; null for all.</summary>
+    /// <summary>Gets or sets the extensions a command takes from a folder; null for <see cref="PdfFiles"/>.</summary>
     public IReadOnlyCollection<string>? Takes { get; set; }
 
     /// <summary>Gets or sets how long one resource may take to fetch over the network, its body included.</summary>
@@ -91,7 +104,7 @@ internal sealed class EgapSession : CliHostSession
     public override bool IsInput(string path)
     {
         string extension = Path.GetExtension(path).TrimStart('.');
-        return Takes is { } taken ? taken.Contains(extension, StringComparer.OrdinalIgnoreCase) : Readable.Contains(extension);
+        return (Takes ?? PdfFiles).Contains(extension, StringComparer.OrdinalIgnoreCase);
     }
 
     /// <inheritdoc/>

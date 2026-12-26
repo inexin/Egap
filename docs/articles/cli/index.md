@@ -17,8 +17,9 @@ egap merge cover.pdf body.pdf#2-z appendix.pdf -o book.pdf
 Every command follows the same rules, which are those of Egami's `egami` command.
 
 - **Inputs.** Files, globs (`*`, `?`, `[abc]`, `**`) that egap expands itself, so they behave the same in every shell,
-  folders with `--recursive`, or `-` for standard input. Several inputs run at once (`--jobs`); a file that fails is
-  reported and the rest carry on, unless `--fail-fast`.
+  folders with `--recursive`, or `-` for standard input. From a folder a command takes only the files it reads: PDFs for
+  most commands. Several inputs run at once (`--jobs`); a file that fails is reported and the rest carry on, unless
+  `--fail-fast`.
 - **Outputs.** `-o` takes a file, a folder, a template such as `out/{name}.pdf` (`{name}`, `{ext}`, `{dir}`, `{index}`,
   `{page}`) or `-` for standard output. egap never writes over an input unless you give `--in-place`, which lets a file
   be written over itself but not over another input, and every output is written to a temporary file first, so a failed

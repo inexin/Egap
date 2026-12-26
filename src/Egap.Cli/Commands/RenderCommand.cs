@@ -46,6 +46,7 @@ internal static class RenderCommand
         command.SetAction(result =>
         {
             BatchOptions batch = inputs.Batch(session, result);
+            session.Takes = [.. EgapSession.PdfFiles, .. EgapSession.Decks];
             List<InputFile> files = inputs.Expand(session, result);
             OutputTemplate template = output.Template(session, result, files)!;
             if (template.IsStdout)

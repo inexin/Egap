@@ -27,6 +27,7 @@ internal static class InfoCommand
         command.SetAction(result =>
         {
             BatchOptions batch = inputs.Batch(session, result);
+            session.Takes = [.. EgapSession.PdfFiles, .. EgapSession.Sheets, .. EgapSession.Decks, .. EgapSession.Messages];
             List<InputFile> files = inputs.Expand(session, result);
             string? secret = password.Read(session, result);
             bool everything = result.GetValue(all), asJson = result.GetValue(json);
