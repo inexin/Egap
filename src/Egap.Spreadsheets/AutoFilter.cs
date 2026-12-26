@@ -303,7 +303,8 @@ public sealed class AutoFilter
         bool top = Flag(top10, "top", true), percent = Flag(top10, "percent", false);
         List<double> numbers = Numbers(column, firstRow, lastRow);
         double wanted = TryNumber((string?)top10.Attribute("val"), out double v) ? v : 10;
-        int count = percent ? (int)Math.Floor(numbers.Count * wanted / 100) : (int)wanted;
+        // Excel shows at least one item of a percentage, however small a share of the items it is.
+        int count = percent ? wanted > 0 ? Math.Max(1, (int)Math.Floor(numbers.Count * wanted / 100)) : 0 : (int)wanted;
         if (numbers.Count == 0 || count < 1)
         {
             return _ => false;

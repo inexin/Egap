@@ -118,6 +118,7 @@ public sealed partial class Worksheet
             }
         }
 
+        List<KeptPlace> places = KeptPlaces(edit);
         Dictionary<string, HashSet<string>?> lost = LostTables(edit);
         book.CellsMoving(this, edit, lost);
         MoveCells(edit);
@@ -125,6 +126,7 @@ public sealed partial class Worksheet
         MoveRanges(edit);
         MoveTables(edit);
         MoveObjects(edit);
+        RestorePlaces(edit, places);
         MoveKept(edit);
         if (edit.Insert && edit.At > 0)
         {
@@ -132,6 +134,125 @@ public sealed partial class Worksheet
         }
 
         sharedMasters = null;
+    }
+
+    /// <summary>
+    /// A drawing anchored to two cells that the file says is not to size with them: its extent in the edit's direction, in
+    /// EMUs, and for one that is not to move either, its start too, as they were before the edit.
+    /// </summary>
+    private readonly record struct KeptPlace(SheetDrawing Drawing, long? Start, long Size);
+
+    /// <summary>Where the drawings that keep their size stand before an edit.</summary>
+    private List<KeptPlace> KeptPlaces(SheetEdit edit)
+    {
+        List<KeptPlace> places = [];
+        Ruler? ruler = null;
+        foreach (SheetDrawing drawing in Drawings)
+        {
+            string? editAs = drawing.AnchorKind == DrawingAnchorKind.TwoCell ? (string?)drawing.Source?.Attribute("editAs") : null;
+
+            // An edit past the drawing changes neither.
+            if (editAs is not ("oneCell" or "absolute") || edit.At > (edit.Rows ? drawing.To.Cell.Row : drawing.To.Cell.Column))
+            {
+                continue;
+            }
+
+            ruler ??= new Ruler(this, edit.Rows);
+            long start = ruler.Place(drawing.From);
+            places.Add(new KeptPlace(drawing, editAs == "absolute" ? start : null, Math.Max(0, ruler.Place(drawing.To) - start)));
+        }
+
+        return places;
+    }
+
+    /// <summary>Gives the drawings that keep their size, or their place too, the corners that do so after the edit.</summary>
+    private void RestorePlaces(SheetEdit edit, List<KeptPlace> places)
+    {
+        if (places.Count == 0)
+        {
+            return;
+        }
+
+        Ruler ruler = new(this, edit.Rows);
+        foreach ((SheetDrawing drawing, long? start, long size) in places)
+        {
+            if (start is { } place)
+            {
+                drawing.From = ruler.At(drawing.From, place);
+            }
+
+            drawing.To = ruler.At(drawing.To, ruler.Place(drawing.From) + size);
+        }
+
+        Drawings.Changed = true;
+    }
+
+    /// <summary>
+    /// How far down the rows, or across the columns, each one starts, in EMUs: the default size for each, put right for the
+    /// ones with a size of their own, so that a place far down the sheet costs no more than one near its top.
+    /// </summary>
+    private sealed class Ruler
+    {
+        private readonly bool rows;
+        private readonly long usual;
+        private readonly int[] odd;
+
+        /// <summary>For each of <see cref="odd"/> and one past them, how much those before it add to the usual size.</summary>
+        private readonly long[] added;
+
+        public Ruler(Worksheet sheet, bool rows)
+        {
+            this.rows = rows;
+            Printing.TextMeter meter = new(sheet.Workbook);
+
+            // A row or column past the sheet's used ones, with no settings, has the default size.
+            usual = rows ? sheet.RowPixels(-1, meter) * 9525L : sheet.ColumnPixels(-1, meter) * 9525L;
+            odd = rows
+                ? [.. sheet.RowRecords.Keys.Order()]
+                : [.. sheet.ColumnSpans.Spans.SelectMany(s => Enumerable.Range(s.First, Math.Min(s.Last, CellAddress.MaxColumns - 1) - s.First + 1))];
+            added = new long[odd.Length + 1];
+            for (int i = 0; i < odd.Length; i++)
+            {
+                int index = odd[i];
+                long extent = rows
+                    ? sheet.IsRowHidden(index) ? 0 : sheet.RowPixels(index, meter) * 9525L
+                    : sheet.IsColumnHidden(index) ? 0 : sheet.ColumnPixels(index, meter) * 9525L;
+                added[i + 1] = added[i] + extent - usual;
+            }
+        }
+
+        /// <summary>How far down or across the sheet a drawing's corner is.</summary>
+        public long Place(DrawingPosition corner) => rows ? Start(corner.Cell.Row) + corner.OffsetY : Start(corner.Cell.Column) + corner.OffsetX;
+
+        /// <summary>The corner at a distance down or across the sheet, its other direction kept.</summary>
+        public DrawingPosition At(DrawingPosition corner, long distance)
+        {
+            // The last row or column that starts no further on than the distance.
+            int low = 0, high = (rows ? CellAddress.MaxRows : CellAddress.MaxColumns) - 1;
+            while (low < high)
+            {
+                int middle = (low + high + 1) >>> 1;
+                if (Start(middle) <= distance)
+                {
+                    low = middle;
+                }
+                else
+                {
+                    high = middle - 1;
+                }
+            }
+
+            long offset = distance - Start(low);
+            return rows
+                ? new DrawingPosition(new CellAddress(low, corner.Cell.Column), corner.OffsetX, offset)
+                : new DrawingPosition(new CellAddress(corner.Cell.Row, low), offset, corner.OffsetY);
+        }
+
+        private long Start(int index)
+        {
+            int found = Array.BinarySearch(odd, index);
+            return (index * usual) + added[found < 0 ? ~found : found];
+        }
     }
 
     /// <summary>Whether deleting rows would take every data row of a table and leave its header.</summary>
@@ -170,7 +291,7 @@ public sealed partial class Worksheet
 
         foreach (FormulaEntry entry in formulas.Entries)
         {
-            if (entry.Text.Length > 0 && entry.Attribute("t") is "array" or "dataTable" && !IsDynamic(entry)
+            if (IsFixedArray(entry) && !IsDynamic(entry)
                 && RangeAddress.TryParse(entry.Attribute("ref"), out RangeAddress range) && Splits(edit, range))
             {
                 throw new InvalidOperationException("Part of an array formula can't be changed.");
@@ -690,10 +811,50 @@ public sealed partial class Worksheet
                     }
                     else
                     {
+                        XElement? container = element.Parent.Parent;
                         element.Parent.Remove();
+                        DropEmptied(container);
                     }
                 }
             }
+
+            // An extension list left with nothing in it goes too.
+            if (kept.Name.LocalName == "extLst" && !kept.HasElements && i < held.Count && held[i].Element == kept)
+            {
+                held.RemoveAt(i);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Takes out what the last validation, format or sparkline of an extension list leaves behind, which the schema does not
+    /// allow empty, and puts the counts right.
+    /// </summary>
+    private static void DropEmptied(XElement? container)
+    {
+        while (container is not null && container.Name.LocalName != "extLst")
+        {
+            bool empty = container.Name.LocalName == "sparklineGroup"
+                ? !container.Elements().Any(e => e.Name.LocalName == "sparklines")
+                : !container.HasElements;
+            if (!empty)
+            {
+                if (container.Attribute("count") is { } count)
+                {
+                    count.Value = container.Elements().Count().ToString(System.Globalization.CultureInfo.InvariantCulture);
+                }
+
+                return;
+            }
+
+            XElement? up = container.Parent;
+            if (up is null)
+            {
+                return;
+            }
+
+            container.Remove();
+            container = up;
         }
     }
 
@@ -819,7 +980,11 @@ public sealed partial class Worksheet
             {
                 int r = edit.Rows ? edit.At + i : row;
                 int c = edit.Rows ? column : edit.At + i;
-                store.Set(r, c, new CellRecord { Style = style });
+
+                // A new cell may hold something already, such as the header of a column inserted in a table.
+                CellRecord record = store.Get(r, c);
+                record.Style = style;
+                store.Set(r, c, record);
             }
         }
     }

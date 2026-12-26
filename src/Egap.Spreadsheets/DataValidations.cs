@@ -381,6 +381,13 @@ public sealed class DataValidationCollection : IReadOnlyList<DataValidation>
         };
     }
 
+    /// <summary>An item of a quoted list, cut to the characters a cell holds, as a file may give a longer one.</summary>
+    private static CellValue ListItem(string item)
+    {
+        string text = item.Trim(' ');
+        return CellValue.TextUnchecked(text.Length > CellValue.MaxTextLength ? text[..CellValue.MaxTextLength] : text);
+    }
+
     /// <summary>
     /// A list rule's items: the quoted list's, split at commas with the spaces around each taken off, or the values of the
     /// cells its formula refers to, up to the last row and column of their sheet that hold anything.
@@ -398,7 +405,7 @@ public sealed class DataValidationCollection : IReadOnlyList<DataValidation>
         fixedItems = formula.Length >= 2 && formula[0] == '"' && formula[^1] == '"';
         if (fixedItems)
         {
-            return [.. formula[1..^1].Replace("\"\"", "\"", StringComparison.Ordinal).Split(',').Select(item => CellValue.FromText(item.Trim(' ')))];
+            return [.. formula[1..^1].Replace("\"\"", "\"", StringComparison.Ordinal).Split(',').Select(ListItem)];
         }
 
         List<CellValue> items = [];

@@ -432,6 +432,8 @@ internal static class DataTransfer
         private readonly DataExportOptions options;
         private readonly CultureInfo culture;
         private readonly string[] names;
+        private List<(int First, int Last)>? held;
+        private Type?[]? types;
 
         public Reader(CellRange cells, DataExportOptions options)
         {
@@ -474,15 +476,73 @@ internal static class DataTransfer
         /// <summary>The rows of data, without the header and, when asked, the empty rows.</summary>
         public IEnumerable<int> Rows()
         {
-            for (int r = range.First.Row + (options.Header ? 1 : 0); r <= range.Last.Row; r++)
+            int first = range.First.Row + (options.Header ? 1 : 0);
+            if (!options.SkipEmptyRows)
             {
-                if (options.SkipEmptyRows && Empty(r))
+                return first > range.Last.Row ? [] : Enumerable.Range(first, range.Last.Row - first + 1);
+            }
+
+            if (held is null)
+            {
+                Scan(typed: false);
+            }
+
+            return InRuns(held!);
+        }
+
+        /// <summary>
+        /// Finds, from the cells the sheet holds rather than by reading every cell of every row, the rows that hold something
+        /// and, when asked, the type each column's cells share, both in one pass.
+        /// </summary>
+        private void Scan(bool typed)
+        {
+            // Kept as runs of rows, as most sheets have few.
+            List<(int First, int Last)> runs = [];
+            Type?[]? shared = typed ? new Type?[Columns] : null;
+            foreach ((int row, int column) in Data())
+            {
+                if ((runs.Count == 0 || runs[^1].Last != row) && !sheet.GetValue(row, column).IsEmpty)
                 {
-                    continue;
+                    if (runs.Count > 0 && runs[^1].Last == row - 1)
+                    {
+                        runs[^1] = (runs[^1].First, row);
+                    }
+                    else
+                    {
+                        runs.Add((row, row));
+                    }
                 }
 
-                yield return r;
+                if (shared is not null)
+                {
+                    int at = column - range.First.Column;
+                    if (shared[at] != typeof(object) && Natural(row, column) is { } type)
+                    {
+                        shared[at] = shared[at] is { } found && found != type ? typeof(object) : type;
+                    }
+                }
             }
+
+            held = runs;
+            types = shared;
+        }
+
+        private static IEnumerable<int> InRuns(List<(int First, int Last)> runs)
+        {
+            foreach ((int first, int last) in runs)
+            {
+                for (int row = first; row <= last; row++)
+                {
+                    yield return row;
+                }
+            }
+        }
+
+        /// <summary>The cells of the data rows that the sheet holds, row by row.</summary>
+        private IEnumerable<(int Row, int Column)> Data()
+        {
+            int first = range.First.Row + (options.Header ? 1 : 0);
+            return first > range.Last.Row ? [] : sheet.Store.Occupied(new RangeAddress(first, range.First.Column, range.Last.Row, range.Last.Column));
         }
 
         /// <summary>
@@ -492,26 +552,18 @@ internal static class DataTransfer
         [return: DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicFields | DynamicallyAccessedMemberTypes.PublicProperties)]
         public Type ColumnType(int column)
         {
-            Type? found = null;
-            foreach (int row in Rows())
+            if (types is null)
             {
-                Type? type = Natural(row, range.First.Column + column);
-                if (type is null)
-                {
-                    continue;
-                }
-
-                if (found is null)
-                {
-                    found = type;
-                }
-                else if (found != type)
-                {
-                    return typeof(object);
-                }
+                Scan(typed: true);
             }
 
-            return found ?? typeof(string);
+            Type shared = types![column] ?? typeof(string);
+            return shared == typeof(double) ? typeof(double)
+                : shared == typeof(DateTime) ? typeof(DateTime)
+                : shared == typeof(TimeSpan) ? typeof(TimeSpan)
+                : shared == typeof(bool) ? typeof(bool)
+                : shared == typeof(string) ? typeof(string)
+                : typeof(object);
         }
 
         /// <summary>A cell's value as the column's type: null for an empty cell.</summary>
@@ -680,19 +732,6 @@ internal static class DataTransfer
 
         private string Text(int row, int column) =>
             NumberFormatCode.Get(sheet.Workbook.Styles[sheet.GetStyleIndex(row, column)].NumberFormat).Format(sheet.GetValue(row, column), culture, sheet.Workbook.Date1904);
-
-        private bool Empty(int row)
-        {
-            for (int c = range.First.Column; c <= range.Last.Column; c++)
-            {
-                if (!sheet.GetValue(row, c).IsEmpty)
-                {
-                    return false;
-                }
-            }
-
-            return true;
-        }
 
         private static string Describe(CellValue value) => value.Kind switch
         {

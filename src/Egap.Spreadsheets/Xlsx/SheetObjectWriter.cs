@@ -233,9 +233,21 @@ internal static class SheetObjectWriter
 
         int next = used.Count == 0 ? 1 : used.Max() + 1;
         Dictionary<ConditionalFormatRule, int> priorities = [];
-        foreach (ConditionalFormatRule rule in rules)
+        if (counts.Any(c => c.Key > 0 && c.Value > 1))
         {
-            priorities[rule] = used.Contains(rule.Priority) && rule.Priority > 0 ? rule.Priority : next++;
+            // Rules that share a number, as copied ones do, are numbered in the order they apply: by their numbers, then in
+            // the sheet's order, the rules without one last.
+            foreach (ConditionalFormatRule rule in rules.OrderBy(r => r.Priority > 0 ? r.Priority : int.MaxValue))
+            {
+                priorities[rule] = priorities.Count + 1;
+            }
+        }
+        else
+        {
+            foreach (ConditionalFormatRule rule in rules)
+            {
+                priorities[rule] = used.Contains(rule.Priority) && rule.Priority > 0 ? rule.Priority : next++;
+            }
         }
 
         foreach (ConditionalFormat format in sheet.ConditionalFormats)
@@ -278,7 +290,7 @@ internal static class SheetObjectWriter
         element.SetAttributeValue("text", rule.Text);
         XNamespace ns = element.Name.Namespace;
         element.Elements(ns + "formula").Remove();
-        XElement[] formulas = [.. rule.Formulas.Take(3).Select(f => new XElement(ns + "formula", f))];
+        XElement[] formulas = [.. rule.Formulas.Take(3).Select(f => new XElement(ns + "formula", ConditionalFormatRule.Stored(f)))];
         if (element.HasElements)
         {
             element.AddFirst(formulas);
@@ -402,7 +414,6 @@ internal static class SheetObjectWriter
             element.SetAttributeValue("count", Attr(sheet.Tables.Count));
             foreach (SheetTable table in sheet.Tables)
             {
-                table.SyncColumns();
                 string id;
                 if (table.Source is { } read && table.RelationshipId is { } readId && relationships.Any(r => r.Id == readId))
                 {

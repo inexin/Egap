@@ -31,12 +31,15 @@ public sealed partial class Worksheet
     /// Replaces matching text in the sheet's formulas and values, as Excel's Replace All does, and gives how many cells
     /// changed. See <see cref="CellRange.Replace(string, string, FindOptions?)"/>.
     /// </summary>
+    /// <remarks>
+    /// The cells a formula spills into are left alone. A General cell takes the number format of what is typed, such as a date's.
+    /// </remarks>
     /// <param name="what">The text to find.</param>
     /// <param name="replacement">The text to put in its place, taken as it is.</param>
     /// <param name="options">How to match; null for Excel's defaults. Only <see cref="FindLookIn.Formulas"/> can be replaced.</param>
     /// <returns>How many cells changed.</returns>
     /// <exception cref="ArgumentException">The text is null or empty, the replacement is null, or the options look in values or notes.</exception>
-    /// <exception cref="InvalidOperationException">A replacement makes a formula Excel's grammar refuses; the cells before it stay replaced, as in Excel.</exception>
+    /// <exception cref="InvalidOperationException">A replacement makes a formula Excel's grammar refuses, or changes part of an array formula; the cells before it stay replaced, as in Excel.</exception>
     /// <example>
     /// <code>
     /// int changed = sheet.Replace("Sheet1!", "Data!");
@@ -66,6 +69,11 @@ public sealed partial class Worksheet
         Regex pattern = Pattern(what, options);
         TypeDetector? detector = null;
         int changed = 0;
+
+        // The cells array formulas fill with their results, which hold no text of their own to replace in.
+        List<(RangeAddress Range, bool Spilled)> arrays = [.. formulas.Entries
+            .Where(e => e.ArrayRange is { } filled && filled.First != filled.Last)
+            .Select(e => (e.ArrayRange!.Value, IsDynamic(e)))];
         foreach ((int row, int column) in Visit(range, options))
         {
             if (Searched(row, column, FindLookIn.Formulas) is not { Length: > 0 } text)
@@ -80,6 +88,17 @@ public sealed partial class Worksheet
             }
 
             Cell cell = this[row, column];
+            if (arrays.Count > 0 && !HasFormula(row, column) && Filling(arrays, cell.Address) is ({ CellCount: > 1 } array2, var spilled))
+            {
+                // A spill is the formula's to fill, so it is passed over; a fixed array cannot be changed in part.
+                if (spilled)
+                {
+                    continue;
+                }
+
+                throw new InvalidOperationException($"Part of the array formula at {array2} can't be changed.");
+            }
+
             if (replaced.Length > 1 && replaced[0] == '=')
             {
                 if (ArrayRangeAt(row, column) is { } array && array.First != array.Last)
@@ -103,7 +122,7 @@ public sealed partial class Worksheet
             else
             {
                 detector ??= new TypeDetector(Workbook.Culture, Workbook);
-                SetValue(row, column, detector.Detect(replaced)?.Value ?? DateAsTyped(replaced, cell) ?? CellValue.FromText(replaced));
+                SetTyped(cell, detector.Detect(replaced), replaced);
             }
 
             changed++;
@@ -115,6 +134,39 @@ public sealed partial class Worksheet
         }
 
         return changed;
+    }
+
+    /// <summary>The array whose results fill a cell, or nothing. Apart from the loop, so that its lambda costs no cell anything.</summary>
+    private static (RangeAddress Range, bool Spilled) Filling(List<(RangeAddress Range, bool Spilled)> arrays, CellAddress cell) =>
+        arrays.Find(a => a.Range.Contains(cell));
+
+    /// <summary>
+    /// Writes text as typed into a cell: what it reads as, with that value's number format where the cell has the General one,
+    /// as Excel does.
+    /// </summary>
+    private void SetTyped(Cell cell, (CellValue Value, int Style)? detected, string text)
+    {
+        if (detected is not { } read)
+        {
+            SetValue(cell.Row, cell.Column, DateAsTyped(text, cell) ?? CellValue.FromText(text));
+            return;
+        }
+
+        CellValue value = read.Value;
+        string? format = read.Style == 0 ? null : Workbook.Styles[read.Style].NumberFormat;
+
+        // A date is read in the 1900 date system.
+        if (Workbook.Date1904 && value.Kind == CellValueKind.Number && format is not null
+            && NumberFormatCode.Get(format) is { IsDateTime: true, IsTimeOnly: false })
+        {
+            value = value.Number >= 1462 ? CellValue.FromNumber(value.Number - 1462) : CellValue.FromText(text);
+        }
+
+        SetValue(cell.Row, cell.Column, value);
+        if (format is not null && value.Kind == CellValueKind.Number && string.Equals(cell.NumberFormat, "General", StringComparison.OrdinalIgnoreCase))
+        {
+            cell.NumberFormat = format;
+        }
     }
 
     /// <summary>
@@ -276,6 +328,8 @@ public sealed partial class Worksheet
 
                 pattern.Append(c switch
                 {
+                    // Stars alone take the whole text once, not also the nothing left after it.
+                    '*' when what.AsSpan().IndexOfAnyExcept('*') < 0 => ".+",
                     '*' => ".*",
                     '?' => ".",
                     _ => Regex.Escape(c.ToString()),

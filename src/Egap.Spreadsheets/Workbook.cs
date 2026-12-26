@@ -161,7 +161,6 @@ public sealed partial class Workbook
     /// <summary>Writes a sheet's new name into whatever refers to the sheet.</summary>
     internal void SheetRenamed(string from, string to)
     {
-        string Renamed(string text) => Formulas.SheetRename.Apply(text, from, to);
         if (HasPivotCaches)
         {
             foreach (Pivots.PivotCache cache in Pivots.Caches)
@@ -170,10 +169,53 @@ public sealed partial class Workbook
             }
         }
 
-        string? RenamedOrNull(string? text) => text is null ? null : Renamed(text);
+        RewriteFormulas((text, _, _) => Formulas.SheetRename.Apply(text, from, to), links: true);
+
+        // What it compiled names the old sheet.
+        Calculator = null;
+    }
+
+    /// <summary>
+    /// Turns references to a sheet that is gone into <c>#REF!</c> and narrows 3-D references that ended at it, as Excel does
+    /// when a sheet is deleted. <paramref name="order"/> is the sheets' names in tab order, the removed one still among them.
+    /// </summary>
+    internal void SheetRemoved(string name, IReadOnlyList<string> order) =>
+        RewriteFormulas((text, _, cell) => Formulas.SheetRemove.Apply(text, cell ?? default, name, order), links: false);
+
+    /// <summary>Writes a table's new name into whatever refers to the table.</summary>
+    internal void TableRenamed(string from, string to)
+    {
+        if (HasPivotCaches)
+        {
+            foreach (Pivots.PivotCache cache in Pivots.Caches)
+            {
+                cache.TableRenamed(from, to);
+            }
+        }
+
+        RewriteFormulas((text, _, _) => Formulas.TableRename.Apply(text, from, to), links: true);
+        Recompile();
+    }
+
+    /// <summary>Writes the new names of a table's columns, given by the old, into the references to them.</summary>
+    internal void TableColumnsRenamed(SheetTable table, Dictionary<string, string> columns)
+    {
+        RewriteFormulas(
+            (text, sheet, cell) => Formulas.TableRename.Columns(text, table.Name, columns, sheet == table.Worksheet && cell is { } at && table.Range.Contains(at)),
+            links: false);
+        Recompile();
+    }
+
+    /// <summary>
+    /// Rewrites the text of every formula, name, rule, threshold and chart reference of the workbook, and the places links
+    /// go to when <paramref name="links"/> is set. <paramref name="rewrite"/> is given the text, the sheet it is on, or null,
+    /// and the cell it is written for, or null.
+    /// </summary>
+    private void RewriteFormulas(Func<string, Worksheet?, CellAddress?, string> rewrite, bool links)
+    {
         foreach (DefinedName name in Names)
         {
-            string text = Renamed(name.Formula);
+            string text = rewrite(name.Formula, name.Sheet, null);
             if (text != name.Formula)
             {
                 bool typed = name.Typed;
@@ -184,44 +226,53 @@ public sealed partial class Workbook
 
         foreach (Worksheet sheet in Worksheets)
         {
-            foreach (Storage.FormulaEntry entry in sheet.Formulas.Entries)
-            {
-                entry.Text = Renamed(entry.Text);
-            }
+            string Rewritten(string text, CellAddress? cell) => rewrite(text, sheet, cell);
+            string? Optional(string? text, CellAddress? cell) => text is null ? null : rewrite(text, sheet, cell);
+            sheet.RewriteCellFormulas((text, cell) => rewrite(text, sheet, cell));
 
-            foreach (Hyperlink link in sheet.Hyperlinks)
+            if (links)
             {
-                link.Location = RenamedOrNull(link.Location);
+                foreach (Hyperlink link in sheet.Hyperlinks)
+                {
+                    link.Location = Optional(link.Location, null);
+                }
             }
 
             foreach (DataValidation rule in sheet.DataValidations)
             {
-                rule.Formula1 = RenamedOrNull(rule.Formula1);
-                rule.Formula2 = RenamedOrNull(rule.Formula2);
+                CellAddress? anchor = rule.RangeList.Count > 0 ? rule.RangeList[0].First : null;
+                rule.Formula1 = Optional(rule.Formula1, anchor);
+                rule.Formula2 = Optional(rule.Formula2, anchor);
             }
 
             foreach (ConditionalFormat format in sheet.ConditionalFormats)
             {
+                CellAddress? anchor = format.RangeList.Count > 0 ? format.RangeList[0].First : null;
                 foreach (ConditionalFormatRule rule in format.Rules)
                 {
                     for (int i = 0; i < rule.Formulas.Count; i++)
                     {
-                        rule.Formulas[i] = Renamed(rule.Formulas[i]);
+                        rule.FormulaList[i] = Rewritten(rule.FormulaList[i], anchor);
                     }
+
+                    rule.RewriteThresholds(text => Rewritten(text, anchor));
                 }
             }
 
-            foreach (SheetTableColumn column in sheet.Tables.SelectMany(t => t.Columns))
+            foreach (SheetTable table in sheet.Tables)
             {
-                column.TotalsRowFormula = RenamedOrNull(column.TotalsRowFormula);
-                column.CalculatedFormula = RenamedOrNull(column.CalculatedFormula);
+                foreach (SheetTableColumn column in table.Columns)
+                {
+                    column.TotalsRowFormula = Optional(column.TotalsRowFormula, table.Range.First);
+                    column.CalculatedFormula = Optional(column.CalculatedFormula, table.Range.First);
+                }
             }
 
             foreach (SheetDrawing drawing in sheet.Drawings)
             {
                 foreach (Egap.Documents.Charts.Chart chart in drawing.Charts)
                 {
-                    chart.RewriteReferences(Renamed);
+                    chart.RewriteReferences(text => Rewritten(text, null));
                 }
             }
 
@@ -230,18 +281,15 @@ public sealed partial class Workbook
             {
                 foreach (System.Xml.Linq.XElement formula in kept.Descendants(ExcelMain + "f"))
                 {
-                    formula.Value = Renamed(formula.Value);
+                    formula.Value = Rewritten(formula.Value, null);
                 }
             }
         }
 
         foreach (ChartSheet page in ChartSheets)
         {
-            page.Chart?.RewriteReferences(Renamed);
+            page.Chart?.RewriteReferences(text => rewrite(text, null, null));
         }
-
-        // What it compiled names the old sheet.
-        Calculator = null;
     }
 
     /// <summary>
@@ -324,6 +372,8 @@ public sealed partial class Workbook
                     {
                         rule.FormulaList[i] = Rule(rule.FormulaList[i], format.RangeList, sheet)!;
                     }
+
+                    rule.RewriteThresholds(text => Shift(text, default, sheet));
                 }
             }
 
@@ -372,6 +422,14 @@ public sealed partial class Workbook
         string Move(string text, CellAddress origin, Worksheet? home, bool relocated = false) => Formulas.ReferenceMove.Apply(text, origin, home, move, relocated);
         string? MoveOrNull(string? text, CellAddress origin, Worksheet? home) => text is null ? null : Move(text, origin, home);
 
+        if (HasPivotCaches)
+        {
+            foreach (Pivots.PivotCache cache in Pivots.Caches)
+            {
+                cache.CellsMoved(move);
+            }
+        }
+
         foreach (DefinedName name in Names)
         {
             string text = Formulas.ReferenceMove.Apply(name.Formula, default, name.Sheet, move, name: true);
@@ -412,6 +470,8 @@ public sealed partial class Workbook
                     {
                         rule.Formulas[i] = Move(rule.Formulas[i], anchor, sheet);
                     }
+
+                    rule.RewriteThresholds(text => Move(text, default, sheet));
                 }
             }
 
@@ -640,6 +700,16 @@ public sealed partial class Workbook
         if (encrypt && format == WorkbookFormat.Fods)
         {
             throw new NotSupportedException("A flat FODS file cannot be encrypted; save as ODS or OTS to use a password.");
+        }
+
+        // A header cell that changed names its column now: that rewrites the formulas, rules and references that use the
+        // name, wherever they are, so it is done for every table before any part is written.
+        foreach (Worksheet sheet in Worksheets)
+        {
+            foreach (SheetTable table in sheet.Tables)
+            {
+                table.SyncColumns();
+            }
         }
 
         if (format is WorkbookFormat.Ods or WorkbookFormat.Ots or WorkbookFormat.Fods)

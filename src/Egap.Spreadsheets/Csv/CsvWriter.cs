@@ -61,6 +61,16 @@ internal static class CsvWriter
         static long Fields(CellAddress last) => (last.Row + 1L) * (last.Column + 1);
     }
 
+    /// <summary>The separator the options and the path name.</summary>
+    /// <exception cref="ArgumentException">It is one no field can be told apart by.</exception>
+    public static char Separator(string? path, CsvOptions options)
+    {
+        char separator = options.SeparatorFor(path) ?? (options.Culture.TextInfo.ListSeparator is [char list] ? list : ',');
+        return separator is '"' or '\r' or '\n'
+            ? throw new ArgumentException("The separator cannot be a quote or a line break.", nameof(options))
+            : separator;
+    }
+
     public static void Write(Worksheet sheet, Stream stream, string? path, CsvOptions? options) =>
         Write(sheet, Extent(sheet), stream, path, options);
 
@@ -69,11 +79,7 @@ internal static class CsvWriter
         ArgumentNullException.ThrowIfNull(stream);
         options ??= new CsvOptions();
         CultureInfo culture = options.Culture;
-        char separator = options.SeparatorFor(path) ?? (culture.TextInfo.ListSeparator is [char list] ? list : ',');
-        if (separator is '"' or '\r' or '\n')
-        {
-            throw new ArgumentException("The separator cannot be a quote or a line break.", nameof(options));
-        }
+        char separator = Separator(path, options);
 
         using StreamWriter writer = new(stream, options.Encoding ?? new UTF8Encoding(true), bufferSize: 65536, leaveOpen: true);
         writer.NewLine = options.NewLine;

@@ -126,6 +126,43 @@ internal sealed class PivotCache
         }
     }
 
+    /// <summary>Moves the source range with cells cut and pasted, as Excel moves a reference to them.</summary>
+    public void CellsMoved(CellMove move)
+    {
+        if (WorksheetSource is null || (string?)WorksheetSource.Attribute("name") is not null
+            || !string.Equals((string?)WorksheetSource.Attribute("sheet"), move.From.Name, StringComparison.OrdinalIgnoreCase)
+                && !string.Equals((string?)WorksheetSource.Attribute("sheet"), move.To.Name, StringComparison.OrdinalIgnoreCase)
+            || !RangeAddress.TryParse((string?)WorksheetSource.Attribute("ref"), out RangeAddress range))
+        {
+            return;
+        }
+
+        Worksheet home = string.Equals((string?)WorksheetSource.Attribute("sheet"), move.From.Name, StringComparison.OrdinalIgnoreCase) ? move.From : move.To;
+        (Area? moved, bool across) = ReferenceMove.Moved(new Area(AreaKind.Range, range.First.Row, range.First.Column, range.Last.Row, range.Last.Column, AreaFlags.None), home, move);
+        if (moved is not { } area)
+        {
+            return;
+        }
+
+        WorksheetSource.SetAttributeValue("ref", area.Kind == AreaKind.Error ? "#REF!" : new RangeAddress(area.FirstRow, area.FirstColumn, area.LastRow, area.LastColumn).ToString());
+        if (across)
+        {
+            WorksheetSource.SetAttributeValue("sheet", move.To.Name);
+        }
+
+        Changed = true;
+    }
+
+    /// <summary>Follows a table's new name, when the source is the table.</summary>
+    public void TableRenamed(string from, string to)
+    {
+        if (WorksheetSource is not null && string.Equals((string?)WorksheetSource.Attribute("name"), from, StringComparison.OrdinalIgnoreCase))
+        {
+            WorksheetSource.SetAttributeValue("name", to);
+            Changed = true;
+        }
+    }
+
     /// <summary>Follows a sheet's new name.</summary>
     public void SheetRenamed(string from, string to)
     {

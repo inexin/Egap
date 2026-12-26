@@ -132,12 +132,17 @@ public readonly struct CellRange : IEnumerable<Cell>, IEquatable<CellRange>
     }
 
     /// <summary>Gives every cell in the range one style, keeping their values.</summary>
+    /// <remarks><see cref="CellStyle.Default"/> also takes the styles of whole columns and rows in the range away.</remarks>
     public void SetStyle(CellStyle style)
     {
         ArgumentNullException.ThrowIfNull(style);
         int index = sheet.Workbook.Styles.Add(style);
         Worksheet owner = sheet;
         ForEach((row, column) => owner.SetStyleIndex(row, column, index), index == 0);
+        if (index == 0)
+        {
+            owner.ClearInheritedStyles(Address);
+        }
     }
 
     /// <summary>
@@ -152,14 +157,20 @@ public readonly struct CellRange : IEnumerable<Cell>, IEquatable<CellRange>
         Storage.StyleTable styles = sheet.Workbook.Styles;
         ForEach((row, column) =>
         {
-            int from = owner.GetStyleIndex(row, column);
+            // An empty cell with no style of its own starts from the one its row or column gives it.
+            Storage.CellRecord record = owner.Store.Get(row, column);
+            bool vacant = record.IsVacant;
+            int from = vacant ? owner.InheritedStyleIndex(row, column) : record.Style;
             if (!changed.TryGetValue(from, out int to))
             {
                 to = styles.Add(change(styles[from]), from);
                 changed.Add(from, to);
             }
 
-            owner.SetStyleIndex(row, column, to);
+            if (!vacant || to != from)
+            {
+                owner.SetStyleIndex(row, column, to);
+            }
         }, false);
     }
 
@@ -290,7 +301,7 @@ public readonly struct CellRange : IEnumerable<Cell>, IEquatable<CellRange>
     /// <param name="keys">The keys, most important first.</param>
     /// <exception cref="ArgumentException">No key is given.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A key is outside the range.</exception>
-    /// <exception cref="InvalidOperationException">The range has merged cells, part of an array formula or a pivot table.</exception>
+    /// <exception cref="InvalidOperationException">The range has merged cells, part of an array formula or spilled array, or a pivot table.</exception>
     /// <example>
     /// <code>
     /// sheet.Range("A2:C20").Sort(new SortField(2, Descending: true), new SortField(0));
@@ -319,7 +330,7 @@ public readonly struct CellRange : IEnumerable<Cell>, IEquatable<CellRange>
     /// <exception cref="ArgumentNullException">The options are null.</exception>
     /// <exception cref="ArgumentException">No key is given.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A key is outside the range.</exception>
-    /// <exception cref="InvalidOperationException">The range has merged cells, part of an array formula or a pivot table.</exception>
+    /// <exception cref="InvalidOperationException">The range has merged cells, part of an array formula or spilled array, or a pivot table.</exception>
     /// <example>
     /// <code>
     /// sheet.Range("A1:D50").Sort(new SortOptions { HasHeader = true }, new SortField(1));

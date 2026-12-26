@@ -44,23 +44,51 @@ public sealed class WorksheetCollection : IReadOnlyList<Worksheet>
         ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)index, (uint)sheets.Count, nameof(index));
         name ??= FreeName();
         CheckName(name, null);
+        return Place(index, name);
+    }
+
+    /// <summary>
+    /// Adds a sheet a file holds, at the end. The file's other sheets, such as chart sheets, do not take its name from it, as
+    /// a file that gives two sheets one name still loads.
+    /// </summary>
+    internal Worksheet AddRead(string? name)
+    {
+        name ??= FreeName();
+        CheckName(name, null, others: false);
+        return Place(sheets.Count, name);
+    }
+
+    private Worksheet Place(int index, string name)
+    {
         Worksheet sheet = new(workbook, name);
         sheets.Insert(index, sheet);
+
+        // A sheet may come into a 3-D reference's span, or bear a name a formula was waiting for.
+        if (sheets.Any(s => s.Formulas.Count > 0))
+        {
+            workbook.Recompile();
+        }
+
         return sheet;
     }
 
-    /// <summary>Removes a sheet from the workbook; the sheet can no longer be used.</summary>
+    /// <summary>Removes a sheet from the workbook; the sheet can no longer be used. What referred to it reads <c>#REF!</c>.</summary>
     /// <returns>Whether the sheet was in this workbook.</returns>
     public bool Remove(Worksheet sheet)
     {
         ArgumentNullException.ThrowIfNull(sheet);
-        if (!sheets.Remove(sheet))
+        int at = sheets.IndexOf(sheet);
+        if (at < 0)
         {
             return false;
         }
 
+        string[] order = [.. sheets.Select(s => s.Name)];
+        sheets.RemoveAt(at);
         workbook.Names.RemoveLocalTo(sheet);
         sheet.Detach();
+        workbook.SheetRemoved(sheet.Name, order);
+        workbook.Recompile();
         return true;
     }
 
@@ -78,6 +106,12 @@ public sealed class WorksheetCollection : IReadOnlyList<Worksheet>
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)index, (uint)sheets.Count, nameof(index));
         sheets.RemoveAt(from);
         sheets.Insert(index, sheet);
+
+        // Which sheets a 3-D reference such as Sheet1:Sheet3!A1 spans follows their order.
+        if (from != index)
+        {
+            workbook.Recompile();
+        }
     }
 
     /// <summary>The tab position of a sheet, or -1 when it is not in this workbook.</summary>
@@ -108,14 +142,18 @@ public sealed class WorksheetCollection : IReadOnlyList<Worksheet>
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
-    /// <summary>Checks that a sheet may take a name: 1 to 31 characters, none of <c>: \ / ? * [ ]</c>, no apostrophe at either end, and not another sheet's.</summary>
-    internal void CheckName(string name, Worksheet? renamed)
+    /// <summary>
+    /// Checks that a sheet may take a name: 1 to 31 characters, none of <c>: \ / ? * [ ]</c> or those a file cannot hold, no
+    /// apostrophe at either end, and not another sheet's, a chart sheet's among them unless <paramref name="others"/> is false.
+    /// </summary>
+    internal void CheckName(string name, Worksheet? renamed, bool others = true)
     {
         ArgumentNullException.ThrowIfNull(name);
-        if (name.Length is 0 or > 31 || name.AsSpan().IndexOfAny(ForbiddenInNames) >= 0 || name[0] == '\'' || name[^1] == '\'')
+        if (name.Length is 0 or > 31 || name.AsSpan().IndexOfAny(ForbiddenInNames) >= 0 || name[0] == '\'' || name[^1] == '\''
+            || !ReferenceEquals(XmlChars.Clean(name), name))
         {
             throw new ArgumentException(
-                $"'{name}' is not a sheet name Excel allows: 1 to 31 characters, none of : \\ / ? * [ ], and no apostrophe at either end.",
+                $"'{name}' is not a sheet name Excel allows: 1 to 31 characters, none of : \\ / ? * [ ] or control characters, and no apostrophe at either end.",
                 nameof(name));
         }
 
@@ -123,14 +161,25 @@ public sealed class WorksheetCollection : IReadOnlyList<Worksheet>
         {
             throw new ArgumentException($"The workbook already has a sheet named '{other.Name}'.", nameof(name));
         }
+
+        // A sheet keeping its own name, in another case, takes it from no one.
+        if (others && !name.Equals(renamed?.Name, StringComparison.OrdinalIgnoreCase) && TakenByOtherSheet(name))
+        {
+            throw new ArgumentException($"The workbook already has a sheet named '{name}'.", nameof(name));
+        }
     }
+
+    /// <summary>Whether a chart sheet, or another sheet of the file that is kept as it is, has a name.</summary>
+    private bool TakenByOtherSheet(string name) =>
+        workbook.ChartSheets.Any(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+        || workbook.Source?.KeptSheets.Any(s => name.Equals((string?)s.Element.Attribute("name"), StringComparison.OrdinalIgnoreCase)) == true;
 
     private string FreeName()
     {
         for (int n = sheets.Count + 1; ; n++)
         {
             string name = "Sheet" + n.ToString(CultureInfo.InvariantCulture);
-            if (!Contains(name))
+            if (!Contains(name) && !TakenByOtherSheet(name))
             {
                 return name;
             }

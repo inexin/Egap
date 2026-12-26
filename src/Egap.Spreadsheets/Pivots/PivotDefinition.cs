@@ -100,6 +100,26 @@ internal sealed class PivotDefinition
 
     public List<PageFieldDefinition> PageFields { get; } = [];
 
+    /// <summary>
+    /// Where each page field's caption goes, from the table's top left, its item one column on: above the table with a row
+    /// between, a field to a row unless <c>pageWrap</c> starts another column of them, down then over or, with
+    /// <c>pageOverThenDown</c>, over then down. Each column of fields is three columns wide, the third left empty.
+    /// </summary>
+    public (int Row, int Column)[] PageCells()
+    {
+        int count = PageFields.Count;
+        if (count == 0)
+        {
+            return [];
+        }
+
+        int wrap = XlsxNames.Int((string?)Root.Attribute("pageWrap"), 0);
+        wrap = wrap > 0 ? Math.Min(wrap, count) : count;
+        bool over = XlsxNames.Bool((string?)Root.Attribute("pageOverThenDown"), false);
+        int rows = over ? (count + wrap - 1) / wrap : wrap;
+        return [.. Enumerable.Range(0, count).Select(k => over ? ((k / wrap) - 1 - rows, k % wrap * 3) : ((k % wrap) - 1 - rows, k / wrap * 3))];
+    }
+
     public List<DataFieldDefinition> DataFields { get; } = [];
 
     public bool DataOnRows { get; }

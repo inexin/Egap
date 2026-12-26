@@ -44,11 +44,42 @@ public sealed class SheetTableColumn
 {
     internal SheetTableColumn(string name)
     {
-        Name = name;
+        this.name = name;
     }
 
+    private string name;
+
     /// <summary>The column's name, unique in the table; the header row shows it.</summary>
-    public string Name { get; set; }
+    /// <remarks>
+    /// Setting the name of a column of a table with a header row writes it into the header cell and into the formulas that
+    /// refer to the column, as renaming it in Excel does. A name another column has gets a number after it.
+    /// </remarks>
+    public string Name
+    {
+        get => name;
+        set
+        {
+            if (value == name)
+            {
+                return;
+            }
+
+            if (Table is { } table)
+            {
+                table.Rename(this, value);
+            }
+            else
+            {
+                name = value;
+            }
+        }
+    }
+
+    /// <summary>The table the column is in, once it is in one.</summary>
+    internal SheetTable? Table { get; set; }
+
+    /// <summary>Sets the name alone, leaving the header cell and formulas.</summary>
+    internal void SetName(string value) => name = value;
 
     /// <summary>What the totals row shows for the column.</summary>
     public TableTotalsFunction TotalsRowFunction { get; set; }
@@ -99,7 +130,9 @@ public sealed class SheetTable
                 return;
             }
 
-            SheetTableCollection.CheckName(Worksheet.Workbook, value, this);
+            Workbook book = Worksheet.Workbook;
+            SheetTableCollection.CheckName(book, value, this);
+            book.TableRenamed(name, value);
             name = value;
         }
     }
@@ -155,10 +188,34 @@ public sealed class SheetTable
     /// <summary>What the model held when the file was read, to tell whether the part can be written back as it was.</summary>
     internal string? ReadState { get; set; }
 
+    /// <summary>Gives a column a new name, in its header cell and the formulas that refer to it too.</summary>
+    internal void Rename(SheetTableColumn column, string value)
+    {
+        int at = ColumnList.IndexOf(column);
+        if (at < 0 || !ShowHeaderRow || at >= Range.ColumnCount || string.IsNullOrEmpty(value))
+        {
+            column.SetName(value);
+            return;
+        }
+
+        HashSet<string> others = new(ColumnList.Where(c => c != column).Select(c => c.Name), StringComparer.OrdinalIgnoreCase);
+        string unique = value;
+        for (int n = 2; others.Contains(unique); n++)
+        {
+            unique = value + n;
+        }
+
+        string old = column.Name;
+        column.SetName(unique);
+        Worksheet[Range.First.Row, Range.First.Column + at].Value = unique;
+        Worksheet.Workbook.TableColumnsRenamed(this, new(StringComparer.OrdinalIgnoreCase) { [old] = unique });
+    }
+
     /// <summary>The columns' names made unique and as many as the range is wide, taking header cells' text where there is some and writing the names into the others.</summary>
     internal void SyncColumns()
     {
         int width = Range.ColumnCount;
+        int had = Math.Min(Columns.Count, width);
         while (Columns.Count > width)
         {
             ColumnList.RemoveAt(ColumnList.Count - 1);
@@ -170,25 +227,54 @@ public sealed class SheetTable
         }
 
         HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, string> renamed = new(StringComparer.OrdinalIgnoreCase);
         for (int i = 0; i < width; i++)
         {
-            if (ShowHeaderRow && Worksheet.Cells.GetValue(Range.First.Row, Range.First.Column + i) is { Kind: CellValueKind.Text } header && header.Text.Length > 0)
+            SheetTableColumn column = Columns[i];
+            string old = column.Name;
+            string given = old;
+            if (ShowHeaderRow)
             {
-                Columns[i].Name = header.Text;
+                // Whatever the header cell holds names the column, as Excel makes text of a number or date typed there.
+                Cell header = Worksheet[Range.First.Row, Range.First.Column + i];
+                CellValue held = header.Value;
+                string shown = held.Kind == CellValueKind.Text ? held.Text : held.Kind == CellValueKind.Empty ? "" : header.Text;
+                if (shown.Length > 0)
+                {
+                    given = shown;
+                }
             }
 
-            string unique = Columns[i].Name.Length == 0 ? "Column" + (i + 1) : Columns[i].Name;
+            string unique = given.Length == 0 ? "Column" + (i + 1) : given;
             for (int n = 2; !seen.Add(unique); n++)
             {
-                unique = Columns[i].Name + n;
+                unique = given + n;
             }
 
-            Columns[i].Name = unique;
+            column.SetName(unique);
+            column.Table = this;
+            // A column made just now has had no formulas naming it.
+            if (i < had && unique != old && old.Length > 0)
+            {
+                renamed.TryAdd(old, unique);
+            }
+
             if (ShowHeaderRow && Worksheet.Cells.GetValue(Range.First.Row, Range.First.Column + i) is var value && (value.Kind != CellValueKind.Text || value.Text != unique))
             {
                 // Excel repairs a file whose header cells do not show the column names.
                 Worksheet[Range.First.Row, Range.First.Column + i].Value = unique;
             }
+        }
+
+        // A name another column has now still means a column, so only names that are gone are written over.
+        foreach (string old in renamed.Keys.Where(k => Columns.Any(c => c.Name.Equals(k, StringComparison.OrdinalIgnoreCase))).ToList())
+        {
+            renamed.Remove(old);
+        }
+
+        if (renamed.Count > 0)
+        {
+            Worksheet.Workbook.TableColumnsRenamed(this, renamed);
         }
     }
 }
@@ -282,7 +368,15 @@ public sealed class SheetTableCollection : IReadOnlyList<SheetTable>
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
-    internal void AddRead(SheetTable table) => tables.Add(table);
+    internal void AddRead(SheetTable table)
+    {
+        foreach (SheetTableColumn column in table.ColumnList)
+        {
+            column.Table = table;
+        }
+
+        tables.Add(table);
+    }
 
     internal static void CheckName(Workbook book, string name, SheetTable? renamed)
     {

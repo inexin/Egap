@@ -310,9 +310,9 @@ internal sealed class PivotModel
                 }
 
                 List<RangeAddress> taken = plans.FirstOrDefault(p => p.Table == other).Layout is { } planned
-                    ? Areas(planned.Range, planned.PageArea)
-                    : Areas(other.Range, PageArea(other.Definition));
-                if (Areas(layout.Range, layout.PageArea).Any(a => taken.Any(a.Intersects)))
+                    ? Areas(planned.Range, planned.PageAreas)
+                    : Areas(other.Range, PageAreas(other.Definition));
+                if (Areas(layout.Range, layout.PageAreas).Any(a => taken.Any(a.Intersects)))
                 {
                     throw new InvalidOperationException($"The pivot table {table.Name} would overlap the pivot table {other.Name}.");
                 }
@@ -325,7 +325,7 @@ internal sealed class PivotModel
         // Every old area is cleared before any table is written, as one table may grow into cells another no longer takes.
         foreach ((PivotTable table, _, _) in plans)
         {
-            foreach (RangeAddress old in Areas(table.Range, PageArea(table.Definition)))
+            foreach (RangeAddress old in Areas(table.Range, PageAreas(table.Definition)))
             {
                 table.Worksheet.Range(old).ClearContents();
             }
@@ -380,7 +380,7 @@ internal sealed class PivotModel
             HashSet<CellAddress> buttons = [.. layout.Buttons.Select(b => new CellAddress(anchor.Row + b.Row, anchor.Column + b.Column))];
             HashSet<CellAddress> expanders = [.. layout.ExpandButtons.Select(b => new CellAddress(anchor.Row + b.Row, anchor.Column + b.Column))];
             RangeAddress area = layout.Range;
-            int first = layout.PageArea is { } pages ? Math.Min(pages.First.Row, area.First.Row) : area.First.Row;
+            int first = layout.PageAreas.Count > 0 ? Math.Min(layout.PageAreas.Min(p => p.First.Row), area.First.Row) : area.First.Row;
             for (int column = area.First.Column; column <= area.Last.Column; column++)
             {
                 sheet.AutoFitColumn(column, first, area.Last.Row, meter, formats is null ? null : formats.Style,
@@ -433,15 +433,14 @@ internal sealed class PivotModel
         }
     }
 
-    private static List<RangeAddress> Areas(RangeAddress range, RangeAddress? pages) => pages is { } p ? [range, p] : [range];
+    private static List<RangeAddress> Areas(RangeAddress range, IReadOnlyList<RangeAddress> pages) => [range, .. pages];
 
-    /// <summary>Where a table's page fields are: a row each above it, with a row between.</summary>
-    private static RangeAddress? PageArea(PivotDefinition definition)
+    /// <summary>Where a table's page fields are: each one's caption and item above it.</summary>
+    private static List<RangeAddress> PageAreas(PivotDefinition definition)
     {
-        int count = definition.PageFields.Count;
         CellAddress anchor = definition.Range.First;
-        return count == 0 || anchor.Row - 1 - count < 0
-            ? null
-            : new RangeAddress(anchor.Row - 1 - count, anchor.Column, anchor.Row - 2, Math.Min(anchor.Column + 1, CellAddress.MaxColumns - 1));
+        return [.. definition.PageCells()
+            .Where(c => anchor.Row + c.Row >= 0 && anchor.Column + c.Column < CellAddress.MaxColumns)
+            .Select(c => new RangeAddress(anchor.Row + c.Row, anchor.Column + c.Column, anchor.Row + c.Row, Math.Min(anchor.Column + c.Column + 1, CellAddress.MaxColumns - 1)))];
     }
 }

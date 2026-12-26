@@ -164,7 +164,7 @@ public sealed partial class ConditionalFormatEvaluation
                     applies = Matches(rule, row, column);
                     if (applies && rule.Rule.Style is { } format)
                     {
-                        int stated = rule.Rule.ReadStyle is { } read && Equals(read.Style, format) ? rule.Rule.StatedFontFlags : 0;
+                        int stated = rule.Rule.ReadStyle is { } read && Equals(read.Style, format) ? rule.Rule.StatedFlags : 0;
                         Merge(format, stated, ref set, ref font, ref fill, ref borders, ref numberFormat);
                     }
 
@@ -669,7 +669,7 @@ public sealed partial class ConditionalFormatEvaluation
     {
         CellFont given = format.Font;
         CellFont none = CellFont.Default;
-        if ((set & Parts.Color) == 0 && given.Color != none.Color)
+        if ((set & Parts.Color) == 0 && (given.Color != none.Color || (stated & 16) != 0))
         {
             font = font with { Color = given.Color };
             set |= Parts.Color;
@@ -700,13 +700,13 @@ public sealed partial class ConditionalFormatEvaluation
             set |= Parts.Strikethrough;
         }
 
-        if ((set & Parts.Fill) == 0 && format.Fill != CellFill.None)
+        if ((set & Parts.Fill) == 0 && (format.Fill != CellFill.None || (stated & 32) != 0))
         {
             fill = format.Fill;
             set |= Parts.Fill;
         }
 
-        if ((set & Parts.NumberFormat) == 0 && format.NumberFormat != CellStyle.Default.NumberFormat)
+        if ((set & Parts.NumberFormat) == 0 && (format.NumberFormat != CellStyle.Default.NumberFormat || (stated & 64) != 0))
         {
             numberFormat = format.NumberFormat;
             set |= Parts.NumberFormat;

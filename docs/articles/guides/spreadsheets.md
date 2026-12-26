@@ -205,9 +205,11 @@ than a 64th of `MaxTotalSize` (32 MiB by default) over all shapes.
 `Workbook.Create()` starts a workbook with one empty sheet named `Sheet1`, as Excel does; `Workbook.CreateEmpty()` starts
 one with none. `book.Worksheets` holds the sheets in tab order: `Add` and `Insert` make a sheet (named `SheetN` when you
 give no name), `Remove` takes one out, `Move` changes its position, and the indexers find a sheet by position or by name.
+What referred to a removed sheet reads `#REF!`, as in Excel.
 
-Sheet names follow Excel's rules: 1 to 31 characters, none of `: \ / ? * [ ]`, no apostrophe at the start or end, and no
-two sheets with the same name, case ignored. A name that breaks a rule throws an `ArgumentException`.
+Sheet names follow Excel's rules: 1 to 31 characters, none of `: \ / ? * [ ]` and no control characters, no apostrophe at
+the start or end, and no two sheets with the same name, case ignored, chart sheets among them. A name that breaks a rule
+throws an `ArgumentException`.
 
 `sheet.Visibility` hides a sheet's tab (`Hidden`) or hides it so that only code can show it again (`VeryHidden`), and
 `sheet.TabColor` colours the tab. `book.Date1904` says whether dates count from 1904, as old Mac workbooks do.
@@ -426,7 +428,7 @@ apostrophes left out but for breaking a tie, and letters by `Workbook.Culture`, 
 Each row moves as if copied, with its values, styles, notes and links, and its formulas' relative references move with it,
 except those with a sheet name, which Excel leaves alone; formulas elsewhere that refer to the sorted cells don't change.
 Hidden rows stay where they are. Merged cells below the header, or part of an array formula, are refused, as Excel refuses
-them. Keys sort by formulas' last results, so calculate first when
+them, and so is a range that holds cells of a spilled array. Keys sort by formulas' last results, so calculate first when
 they have changed.
 
 ```csharp
@@ -461,8 +463,9 @@ if (sheet.AutoFilter is { } filter)
 Find All and Replace All do, with `*`, `?` and `~` as Excel's wildcards. `FindOptions` sets match case, whole cell, the
 order, and where to look: in what the formula bar shows (formulas with `=`, in Excel's English form, and values as typed,
 in the workbook's culture), in what cells show, or in notes. Replacing works in the formula bar's text: every match is
-replaced, and the result is entered as if typed, so a formula stays a formula and `12` becomes a number. When a
-replacement makes a formula Excel refuses, the replace stops there, as Excel's does.
+replaced, and the result is entered as if typed, so a formula stays a formula and `12` becomes a number, and a General cell
+takes the number format of what is typed, such as a date's. The cells a formula spills into are left alone, and part of an
+array formula is refused. When a replacement makes a formula Excel refuses, the replace stops there, as Excel's does.
 
 ```csharp
 using Egap.Spreadsheets;
@@ -977,7 +980,8 @@ whole-column range reads only as far as the sheet holds anything.
 
 `sheet.Tables` holds Excel tables: a named range with a header row, filter buttons, a style and an optional totals row,
 which formulas can name, as in `SUM(Sales[Amount])`. `Add` names empty header cells `Column1`, `Column2` and so on and
-turns other values into text, as Excel does; saving keeps the header cells and the column names the same.
+turns other values into text, as Excel does; saving keeps the header cells and the column names the same. Setting a
+table's `Name` or a column's `Name` renames it in the formulas that refer to it, and a column's also writes its header cell.
 `sheet.DataValidations` says what cells take and shows drop-down lists and input messages, and
 `sheet.ConditionalFormats` holds rules that style cells by their values or draw bars, colour scales and icons in them.
 

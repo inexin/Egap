@@ -63,8 +63,8 @@ internal sealed class PivotLayout
     /// <summary>Where the table goes.</summary>
     public RangeAddress Range { get; private set; }
 
-    /// <summary>Where the page fields go, or null when there are none.</summary>
-    public RangeAddress? PageArea { get; private set; }
+    /// <summary>Where the page fields go, a range for each one's caption and item.</summary>
+    public List<RangeAddress> PageAreas { get; } = [];
 
     /// <summary>The cells, from the table's top left, that show a field's button: beside its caption, or a page field's item.</summary>
     public List<(int Row, int Column)> Buttons { get; } = [];
@@ -987,8 +987,8 @@ internal sealed class PivotLayout
         }
 
         CellAddress anchor = definition.Range.First;
-        int top = -1 - count;
-        if (anchor.Row + top < 0)
+        (int Row, int Column)[] cells = definition.PageCells();
+        if (cells.Any(c => anchor.Row + c.Row < 0 || anchor.Column + c.Column + 1 >= CellAddress.MaxColumns))
         {
             throw new InvalidOperationException($"The pivot table {definition.Name} has no room above it for its page fields.");
         }
@@ -996,22 +996,22 @@ internal sealed class PivotLayout
         for (int k = 0; k < count; k++)
         {
             PageFieldDefinition page = definition.PageFields[k];
-            Put(top + k, 0, FieldCaption(page.Field));
+            (int row, int column) = cells[k];
+            Put(row, column, FieldCaption(page.Field));
+            PageAreas.Add(new RangeAddress(anchor.Row + row, anchor.Column + column, anchor.Row + row, anchor.Column + column + 1));
 
             // A page field's button sits beside its item, not its caption.
-            Buttons.Add((top + k, 1));
+            Buttons.Add((row, column + 1));
             if (page.Item is { } item && item < definition.Fields[page.Field].DataItems.Count())
             {
-                PutLabel(top + k, 1, page.Field, item);
+                PutLabel(row, column + 1, page.Field, item);
             }
             else
             {
                 PivotFieldDefinition pageField = definition.Fields[page.Field];
-                Put(top + k, 1, pageField.MultipleItemSelectionAllowed && pageField.DataItems.Any(i => i.Hidden) ? "(Multiple Items)" : "(All)");
+                Put(row, column + 1, pageField.MultipleItemSelectionAllowed && pageField.DataItems.Any(i => i.Hidden) ? "(Multiple Items)" : "(All)");
             }
         }
-
-        PageArea = new RangeAddress(anchor.Row + top, anchor.Column, anchor.Row - 2, anchor.Column + 1);
     }
 
     private void WriteItems(string name, List<Line> lines, string[] after)

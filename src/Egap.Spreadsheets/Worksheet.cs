@@ -267,7 +267,10 @@ public sealed partial class Worksheet
     public void SaveAsCsv(string path, CsvOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(path);
+        // Whatever can refuse the save does so before the file there is emptied.
+        _ = Workbook;
         CellAddress? extent = Csv.CsvWriter.Extent(this);
+        Csv.CsvWriter.Separator(path, options ?? new CsvOptions());
         using FileStream stream = File.Create(path);
         Csv.CsvWriter.Write(this, extent, stream, path, options);
     }
@@ -699,6 +702,103 @@ public sealed partial class Worksheet
             record.Style = style;
             record.Stated = stated;
             store.Set(row, column, record);
+        }
+    }
+
+    /// <summary>The style index the cell's row, or else its column, gives it when it has none of its own.</summary>
+    internal int InheritedStyleIndex(int row, int column) =>
+        RowRecords.TryGetValue(row, out RowRecord? record) && record.Style >= 0 ? record.Style
+        : ColumnSpans.Find(column) is { Style: >= 0 } span ? span.Style : 0;
+
+    /// <summary>
+    /// Gives the default style to the range's empty cells that take another one from their row or column. Whole columns and
+    /// rows lose their own style, as in Excel, rather than each of their cells getting one.
+    /// </summary>
+    internal void ClearInheritedStyles(RangeAddress range)
+    {
+        bool wholeColumns = range.IsWholeColumns, wholeRows = range.IsWholeRows;
+        List<ColumnSpan> styled = [.. ColumnSpans.Spans.Where(s => s.Style > 0 && s.First <= range.Last.Column && s.Last >= range.First.Column)];
+        List<int> styledRows = [.. RowRecords.Where(r => r.Value.Style > 0 && r.Key >= range.First.Row && r.Key <= range.Last.Row).Select(r => r.Key)];
+        if (styled.Count == 0 && styledRows.Count == 0)
+        {
+            return;
+        }
+
+        if (wholeColumns)
+        {
+            for (int column = range.First.Column; styled.Count > 0 && column <= range.Last.Column; column++)
+            {
+                if (ColumnSpans.Find(column) is { Style: > 0 })
+                {
+                    ColumnSpans.Change(column, span => span.Style = -1);
+                }
+            }
+
+            if (wholeRows)
+            {
+                foreach (int row in styledRows)
+                {
+                    Rows[row].Style = null;
+                }
+
+                return;
+            }
+
+            // A row's style still shows where it crosses the columns.
+            Cover(styledRows, range.First.Column, range.Last.Column);
+            return;
+        }
+
+        if (wholeRows)
+        {
+            // A column's style still shows in a row that states none, so such a row states the default one.
+            if (ColumnSpans.Spans.Any(s => s.Style > 0))
+            {
+                for (int row = range.First.Row; row <= range.Last.Row; row++)
+                {
+                    Rows[row].Style = CellStyle.Default;
+                }
+            }
+            else
+            {
+                foreach (int row in styledRows)
+                {
+                    Rows[row].Style = null;
+                }
+            }
+
+            return;
+        }
+
+        Cover(styledRows, range.First.Column, range.Last.Column);
+        foreach (ColumnSpan span in styled)
+        {
+            for (int row = range.First.Row; row <= range.Last.Row; row++)
+            {
+                if (!RowRecords.TryGetValue(row, out RowRecord? record) || record.Style < 0)
+                {
+                    Default(row, Math.Max(span.First, range.First.Column), Math.Min(span.Last, range.Last.Column));
+                }
+            }
+        }
+
+        void Cover(List<int> rows, int first, int last)
+        {
+            foreach (int row in rows)
+            {
+                Default(row, first, last);
+            }
+        }
+
+        void Default(int row, int first, int last)
+        {
+            for (int column = first; column <= last; column++)
+            {
+                if (store.Get(row, column).IsVacant)
+                {
+                    SetStyleIndex(row, column, 0);
+                }
+            }
         }
     }
 
